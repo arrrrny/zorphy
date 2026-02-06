@@ -13,7 +13,7 @@ abstract class $Chat {
   DateTime get createdAt;
   DateTime? get updatedAt;
 
-  factory $Chat.create({required UserMessage message}) => Chat(
+  static Chat create({required UserMessage message}) => Chat(
         title: message.text.substring(
           0,
           message.text.length > 60 ? 60 : message.text.length,
