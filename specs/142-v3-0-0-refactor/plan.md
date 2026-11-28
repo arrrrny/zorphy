@@ -1,5 +1,14 @@
 # Implementation Plan: zorphy 3.0.0 — Shared-Part Generation + Lean-Flavor Auto-Migration
 
+> **⚠️ SUPERSEDED (issue #366).** This plan describes the pre-merge draft
+> (`.zorphy.part` via build_runner's shared part, an `enhanced-parts` experiment
+> requirement, and lean/standard/full presets with a `zorphy_migrator lean`
+> selector). The implementation that ships is the opposite: a colocated
+> `<library>.zorphy.dart` written as a plain `build_to: source` output (#309) and
+> zero-preset archetypes (#233). The authoritative spec is
+> [spec.md](./spec.md); the as-built ledger is [tasks.md](./tasks.md). Kept only
+> as decision history — do NOT implement the steps below.
+
 **Branch**: `142-v3-0-0-refactor` | **Date**: 2026-11-16 | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `/specs/142-v3-0-0-refactor/spec.md`
