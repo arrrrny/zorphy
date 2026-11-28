@@ -253,10 +253,17 @@ jobs:
           echo "matrix SDK: ${{ matrix.sdk }}"
           dart --version
       - name: Install dependencies (zorphy_annotation)
-        run: dart pub get
+        # Drop the committed lock so every leg re-resolves cleanly — the repo
+        # commits pubspec.lock and a lock that admits this SDK would otherwise
+        # be reused instead of exercised (see the job comment above).
+        run: |
+          rm -f pubspec.lock
+          dart pub get
         working-directory: zorphy_annotation
       - name: Install dependencies (zorphy)
-        run: dart pub get
+        run: |
+          rm -f pubspec.lock
+          dart pub get
         working-directory: zorphy
       - name: Log resolved analyzer version
         working-directory: zorphy
@@ -264,7 +271,9 @@ jobs:
           resolved=$(dart pub deps --style=compact | grep -m1 -o 'analyzer [0-9.]*' | awk '{print $2}')
           echo "resolved analyzer: $resolved (SDK ${{ matrix.sdk }})"
       - name: Install dependencies (example)
-        run: dart pub get
+        run: |
+          rm -f pubspec.lock
+          dart pub get
         working-directory: zorphy/example
       - name: Emission suite (generated-source analyzer gates)
         working-directory: zorphy
