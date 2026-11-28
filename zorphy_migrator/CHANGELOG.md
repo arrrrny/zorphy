@@ -1,3 +1,8 @@
+## [Unreleased]
+
+### Change
+- **SDK floor raised to `>=3.12.0 <4.0.0` (was `>=3.11.0`) (#365).** Moves with `zorphy` / `zorphy_annotation` (the 3.11.0 floor was unsatisfiable for the generator's build/test workflow). 3.13.3 and stable stay supported.
+
 ## [3.0.0-dev.7] - 2026-11-28
 
 ### Change
