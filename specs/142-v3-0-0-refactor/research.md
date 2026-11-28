@@ -1,5 +1,11 @@
 # Research: zorphy 3.0.0 — Shared Parts & Lean-Flavor Migration
 
+> **⚠️ SUPERSEDED (issue #366).** This research records the pre-merge
+> investigation (build_runner shared part, `enhanced-parts`, preset flavors). The
+> shipped design is a colocated `<library>.zorphy.dart` plain source output (#309)
+> and zero-preset archetypes (#233). See [spec.md](./spec.md) for the
+> authoritative architecture; kept here only as decision history.
+
 ## R1. source_gen PartBuilder vs LibrarySourceSink (RESOLVED)
 
 **Question**: Can `source_gen` 4.3.1 `PartBuilder` emit into a shared part via `LibrarySourceSink`?
