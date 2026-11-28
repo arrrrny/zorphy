@@ -643,8 +643,23 @@ class BoundaryCodecEmitter {
     final path = _literal('/${field.name}');
     final out = <Code>[
       Code('final Object? $rawVar = raw[${_literal(field.name)}];'),
-      Code('${field.baseType}? $local;'),
     ];
+    final type = _classify(field, known, typeParams);
+    if (!field.isNullable && _isSimpleShape(type.shape)) {
+      // A non-nullable scalar/number/dateTime/enum field decodes in a single
+      // unconditional assignment. Emit it as a `final` local with the decode
+      // inlined so no analyzer version flags `prefer_final_locals` on the
+      // generated source (the 3.12.0/3.13.3 SDK-compat legs resolve an
+      // analyzer that does; the declare-then-assign form failed them).
+      out.add(
+        Code(
+          'final ${field.baseType}? $local = '
+          '${_simpleDecodeExpr(field, type, rawVar, path)};',
+        ),
+      );
+      return out;
+    }
+    out.add(Code('${field.baseType}? $local;'));
     final decode = _decode(field, known, typeParams, rawVar, local, path);
     if (field.isNullable) {
       // An ABSENT nullable field is legal: decode only when the key is there,
@@ -657,6 +672,46 @@ class BoundaryCodecEmitter {
       out.addAll(decode);
     }
     return out;
+  }
+
+  /// Whether [shape] decodes in a single unconditional expression — the shapes
+  /// whose non-nullable local can be emitted `final` with an inlined
+  /// initializer. The collection/param/node shapes expand to multiple
+  /// statements under a null guard and stay declare-then-assign.
+  bool _isSimpleShape(_Shape shape) => switch (shape) {
+    _Shape.dateTime ||
+    _Shape.number ||
+    _Shape.scalar ||
+    _Shape.enumValue => true,
+    _Shape.typeParam || _Shape.node || _Shape.list || _Shape.map => false,
+  };
+
+  /// The decode expression (no trailing `;`) for a simple-shape field.
+  String _simpleDecodeExpr(
+    BoundaryField field,
+    _FieldType type,
+    String rawVar,
+    String path,
+  ) {
+    final base = field.baseType;
+    switch (type.shape) {
+      case _Shape.dateTime:
+        return '_boundaryDateTime($rawVar, $path, violations)';
+      case _Shape.number:
+        return '_boundaryDouble($rawVar, $path, violations)';
+      case _Shape.scalar:
+        return '_boundaryAs<$base>($rawVar, $path, violations)';
+      case _Shape.enumValue:
+        // Decode by NAME (mirrors the patch wire path), recording a
+        // `FieldViolation` at the field pointer when no constant matches.
+        return 'ZorphyPatchWire.enumByName<$base>('
+            '$base.values, $rawVar, $path, violations)';
+      case _Shape.typeParam:
+      case _Shape.node:
+      case _Shape.list:
+      case _Shape.map:
+        throw StateError('not a simple shape: ${type.shape}');
+    }
   }
 
   /// The assignment statements that decode [rawVar] into [local].
@@ -673,24 +728,11 @@ class BoundaryCodecEmitter {
 
     switch (type.shape) {
       case _Shape.dateTime:
-        return [
-          Code('$local = _boundaryDateTime($rawVar, $path, violations);'),
-        ];
       case _Shape.number:
-        return [Code('$local = _boundaryDouble($rawVar, $path, violations);')];
       case _Shape.scalar:
-        return [
-          Code('$local = _boundaryAs<$base>($rawVar, $path, violations);'),
-        ];
-
       case _Shape.enumValue:
-        // Decode by NAME (mirrors the patch wire path), recording a
-        // `FieldViolation` at the field pointer when no constant matches.
         return [
-          Code(
-            '$local = ZorphyPatchWire.enumByName<$base>('
-            '$base.values, $rawVar, $path, violations);',
-          ),
+          Code('$local = ${_simpleDecodeExpr(field, type, rawVar, path)};'),
         ];
 
       case _Shape.typeParam:
