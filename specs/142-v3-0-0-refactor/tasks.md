@@ -65,7 +65,8 @@ Legend:
 
 ## Verification
 
-- `cd zorphy && dart test test/parser/shared_part_builder_cache_test.dart`
-- `cd zorphy && dart analyze`
-- `cd zorphy && dart test test/release/` (release + documentation guards)
+- `(cd zorphy && dart test test/parser/shared_part_builder_cache_test.dart)`
+- `(cd zorphy/example && dart pub get && dart run build_runner build --delete-conflicting-outputs)`
+- `(cd zorphy && dart analyze)`
+- `(cd zorphy && dart test test/release/)` (release + documentation guards)
 - `./scripts/local_ci.sh`
