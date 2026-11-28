@@ -59,6 +59,26 @@ enum PerformanceOutcome { green, red, inconclusive }
 /// The three-valued outcome of a whole cost guard: correctness plus timing.
 enum GuardOutcome { green, red, inconclusive }
 
+/// The verdict a `dart test` wrapper should reach from the cost-guard
+/// benchmark's three-valued process exit code (arrrrny/zorphy#359).
+enum BenchmarkExitVerdict { green, red, inconclusive }
+
+/// Maps the benchmark subprocess [exitCode] to a [BenchmarkExitVerdict].
+///
+/// The benchmark is three-valued by design (#237): `0` green, `1` red (a real
+/// correctness failure or a stable timing regression), `2` inconclusive (the
+/// host was overloaded or too noisy to measure). A default-suite wrapper must
+/// read the environmental INCONCLUSIVE as a SKIP, never as a red suite —
+/// otherwise a shared, loaded lane host turns an environmental verdict into
+/// flaky redness that agents re-run trying to characterize (#359). Any other
+/// code (a compile failure, the `-1` timeout sentinel, a crash) is a real
+/// failure and stays red.
+BenchmarkExitVerdict classifyBenchmarkExit(int exitCode) => switch (exitCode) {
+  0 => BenchmarkExitVerdict.green,
+  2 => BenchmarkExitVerdict.inconclusive,
+  _ => BenchmarkExitVerdict.red,
+};
+
 /// The verdict of the overload admission check.
 class LoadVerdict {
   const LoadVerdict({
