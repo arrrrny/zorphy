@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zorphy_migrator/src/cli.dart';
@@ -626,6 +627,104 @@ class EmptyBody_ {
       );
       expect(item.line, 12);
       expect(item.reason, contains('custom method'));
+    });
+  });
+
+  group('escaping and idempotence (#368)', () {
+    /// Renders [model] and returns the migrated source.
+    String render(FreezedClassModel model) =>
+        ZorphyRenderer(siblingClassNames: {model.name}).render(model);
+
+    FreezedClassModel unionModel(List<FreezedField> variantFields) =>
+        FreezedClassModel(
+          name: 'Result',
+          filePath: '/x/result.dart',
+          typeParameters: const [],
+          fields: const [],
+          variants: [
+            UnionVariant(
+              className: 'Ok',
+              factoryName: 'ok',
+              fields: variantFields,
+            ),
+          ],
+          hasFromJson: false,
+          hasToJson: false,
+          isUnfreezed: false,
+          manualItems: const [],
+          spanStart: 0,
+          spanEnd: 0,
+        );
+
+    test(
+      'a union variant field with a quote/backslash wire name stays valid Dart',
+      () {
+        // A @JsonKey whose wire name carries a quote and a backslash must
+        // survive onto the concrete variant's `final` field without breaking
+        // the literal (the escaping contract the code_builder migration keeps).
+        final annotation = "@JsonKey(name: 'a\\\"b\\\\c')";
+        final model = unionModel([
+          FreezedField(
+            name: 'label',
+            type: 'String',
+            isRequired: true,
+            jsonKeyAnnotations: [annotation],
+          ),
+        ]);
+
+        final source = render(model);
+        expect(source, contains(annotation));
+        final parse = parseString(content: source, throwIfDiagnostics: false);
+        expect(
+          parse.errors,
+          isEmpty,
+          reason: 'migrated union must parse cleanly',
+        );
+      },
+    );
+
+    test('rendering is deterministic across repeated calls', () {
+      final model = unionModel([
+        FreezedField(name: 'value', type: 'String', isRequired: true),
+        FreezedField(name: 'code', type: 'int', isRequired: false),
+      ]);
+      final renderer = ZorphyRenderer(siblingClassNames: {model.name});
+      expect(renderer.render(model), renderer.render(model));
+    });
+
+    test('a second migration of migrated output is a no-op', () async {
+      // The migrated union output carries no @freezed model, so re-detecting
+      // it yields nothing migratable — the codemod is idempotent.
+      final model = unionModel([
+        FreezedField(name: 'value', type: 'String', isRequired: true),
+      ]);
+      final migrated = render(model);
+
+      final scratch = Directory.systemTemp.createTempSync('zorphy_idem_368');
+      addTearDown(() => scratch.deleteSync(recursive: true));
+      final inputFile = File(p.join(scratch.path, 'result.dart'))
+        ..writeAsStringSync(migrated);
+      File(p.join(scratch.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: idem_368\n'
+        'environment:\n'
+        '  sdk: ">=3.8.0 <4.0.0"\n'
+        'dependencies:\n'
+        '  freezed_annotation: ^3.1.0\n',
+      );
+      final pubGet = Process.runSync('dart', [
+        'pub',
+        'get',
+      ], workingDirectory: scratch.path);
+      if (pubGet.exitCode != 0) {
+        fail('pub get failed in scratch package: ${pubGet.stderr}');
+      }
+
+      final models = await FreezedDetector().detect([inputFile.absolute.path]);
+      expect(
+        models.where((m) => m.isMigratable),
+        isEmpty,
+        reason: 'migrated output must not re-migrate',
+      );
     });
   });
 }
