@@ -26,6 +26,28 @@ import 'package:test/test.dart';
 import '../../benchmark/cost_guards.dart';
 
 void main() {
+  group('benchmark exit classification (#359)', () {
+    test('exit 0 is green', () {
+      expect(classifyBenchmarkExit(0), BenchmarkExitVerdict.green);
+    });
+
+    test('exit 1 (RED) stays red — a real regression must fail the suite', () {
+      expect(classifyBenchmarkExit(1), BenchmarkExitVerdict.red);
+    });
+
+    test('exit 2 (INCONCLUSIVE) is inconclusive, never a red suite', () {
+      // The #359 flake: a shared, loaded lane host makes the benchmark exit 2
+      // (environmental), and the default-suite wrapper must read that as a SKIP
+      // rather than turning an environmental verdict into flaky redness.
+      expect(classifyBenchmarkExit(2), BenchmarkExitVerdict.inconclusive);
+    });
+
+    test('the -1 timeout sentinel and any crash code are red', () {
+      expect(classifyBenchmarkExit(-1), BenchmarkExitVerdict.red);
+      expect(classifyBenchmarkExit(137), BenchmarkExitVerdict.red);
+    });
+  });
+
   group('overload admission (#237)', () {
     test('a host within the load budget is admitted', () {
       final verdict = classifyLoad(
