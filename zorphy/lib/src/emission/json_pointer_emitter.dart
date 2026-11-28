@@ -215,7 +215,7 @@ final class JsonPointerEmitter {
     }
     final arms = [
       for (final leaf in leaves)
-        '${leaf.cleanName} _node => '
+        'final ${leaf.cleanName} _node => '
             '_node.copyWith($field: $valueExpr),',
     ];
     return 'switch (root) { ${arms.join(' ')} }';
@@ -230,7 +230,7 @@ final class JsonPointerEmitter {
   String _subtypeRead(String className, _Field field) {
     final arms = <String>[
       for (final entry in field.subtypes.entries)
-        '${entry.key} _node => _node.${field.name},',
+        'final ${entry.key} _node => _node.${field.name},',
     ];
     final fallback = _coversEveryLeaf(className, field) ? '' : ' _ => null';
     return '(root) => switch (root) { ${arms.join(' ')}$fallback }';
@@ -244,7 +244,7 @@ final class JsonPointerEmitter {
   String _subtypeWrite(String className, _Field field) {
     final arms = <String>[
       for (final entry in field.subtypes.entries)
-        '${entry.key} _node => '
+        'final ${entry.key} _node => '
             '_node.copyWith(${field.name}: value as ${entry.value}),',
     ];
     final fallback = _coversEveryLeaf(className, field) ? '' : ' _ => root';

@@ -191,7 +191,7 @@ final class EntityDescriptorGenerator {
     if (leaves.isEmpty) return 'entity';
     final arms = [
       for (final leaf in leaves)
-        '${leaf.cleanName} _node => '
+        'final ${leaf.cleanName} _node => '
             '_node.copyWith($field: $valueExpr),',
     ];
     return 'switch (entity) { ${arms.join(' ')} }';

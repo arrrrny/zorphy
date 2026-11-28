@@ -284,7 +284,7 @@ final class PolymorphicMatcherEmitter {
     }
     final patterns = [
       for (final arm in arms)
-        '${arm.typeName} value => ${arm.parameterName}(value)',
+        'final ${arm.typeName} value => ${arm.parameterName}(value)',
     ];
     // `value` is bound per arm, so each case reads its own value with no
     // shadowing of the callbacks above.
