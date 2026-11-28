@@ -52,7 +52,7 @@ Both are breaking (`3.0.0`) and ship together so adopters get one migration.
 ## Success Criteria
 
 - An agent reading only this spec, the task ledger, and `AGENTS.md` can implement or review v3 without choosing between contradictory contracts.
-- `cd zorphy && dart test test/shared_part_builder_test.dart` is green.
+- `cd zorphy && dart test test/parser/shared_part_builder_cache_test.dart` is green.
 - `cd zorphy && dart analyze` is clean.
 - The existing shared-part, migration, analyzer-14, and release-guard tests remain green.
 
