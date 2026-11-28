@@ -1,3 +1,7 @@
+## [3.0.0-dev.8] - 2026-11-28
+
+### Change
+- lib/src tree-diff release guard (#358); cost_guards self-skip under host overload (#359); carries public merge API export from dev.7, unblocks zuraffa#2216
 ## [3.0.0-dev.7] - 2026-11-28
 
 ### Change
