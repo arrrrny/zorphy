@@ -1,3 +1,8 @@
+## [3.0.0-dev.7] - 2026-11-28
+
+### Change
+- restore smart-merge module (#348/#355); ban Impl class/file names (#341); unblocks zuraffa#2212
+
 ## [3.0.0-dev.6] - 2026-11-28
 
 ### Change
