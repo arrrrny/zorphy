@@ -49,6 +49,16 @@ class MergeStrategy {
     final sorted = List<SourceRegion>.from(regions)
       ..sort((a, b) => a.startLine.compareTo(b.startLine));
 
+    // Parse the generated content's generated regions ONCE, and track which
+    // ones have already been assigned to an existing region so a single
+    // generated block is never emitted into two existing regions and no
+    // generated region is silently dropped (CodeRabbit findings on
+    // merge_strategy.dart:169 and :175).
+    final generatedRegions = RegionParser.parse(
+      generatedContent,
+    ).where((r) => r.type == RegionType.generated).toList();
+    final usedGenerated = <int>{};
+
     final existingLines = existingContent.split('\n');
     final buffer = StringBuffer();
     final diffs = <String>[];
@@ -71,8 +81,11 @@ class MergeStrategy {
       }
 
       if (region.type == RegionType.preserved) {
-        // Preserved regions are always kept as-is.
+        // Preserved regions are always kept as-is, followed by a line
+        // separator so the following source is not joined onto the
+        // end-marker comment (`// @end-preserveclass A {}`).
         buffer.write(region.content);
+        buffer.writeln();
       } else if (region.type == RegionType.generated) {
         // Extract any @preserve blocks from the existing generated region
         // before replacing it.
@@ -80,10 +93,13 @@ class MergeStrategy {
           region.content,
         );
 
-        // Replace the generated region with the new generated content.
+        // Replace the generated region with the new generated content,
+        // consuming the matching generated region so it cannot be reused.
         final replacement = _findGeneratedReplacement(
           existingRegion: region,
           generatedContent: generatedContent,
+          generatedRegions: generatedRegions,
+          usedGenerated: usedGenerated,
         );
 
         if (replacement != null) {
@@ -122,6 +138,19 @@ class MergeStrategy {
       cursor = region.endLine > cursor ? region.endLine : cursor;
     }
 
+    // Emit any generated region that was never assigned to an existing
+    // region, so generated content is never silently dropped
+    // (CodeRabbit finding on merge_strategy.dart:175).
+    for (int g = 0; g < generatedRegions.length; g++) {
+      if (usedGenerated.contains(g)) continue;
+      final content = generatedRegions[g].content;
+      final formatted = _safeFormat(content);
+      if (buffer.isNotEmpty) buffer.writeln();
+      buffer.write(formatted);
+      buffer.writeln();
+      diffs.add('Appended unmatched generated block ${g + 1}');
+    }
+
     // Emit remaining user code after the last region.
     if (cursor < existingLines.length) {
       buffer.write(existingLines.sublist(cursor).join('\n'));
@@ -143,57 +172,51 @@ class MergeStrategy {
   /// Try to find the replacement content in the generated source
   /// for a given existing generated region.
   ///
+  /// [generatedRegions] is the generated content's parsed generated regions
+  /// and [usedGenerated] tracks which of them (by index) have already been
+  /// assigned to an earlier existing region, so each generated region is
+  /// emitted at most once (CodeRabbit findings on merge_strategy.dart:169
+  /// and :175). The chosen region's index is added to [usedGenerated].
+  ///
   /// When the generated content contains `// GENERATED` / `// END GENERATED`
-  /// markers, returns the full generated block (markers included) so the
-  /// output preserves the marker structure.
-  /// Otherwise falls back to declaration-level matching.
+  /// markers, returns the matching generated block (markers included) so the
+  /// output preserves the marker structure. Otherwise falls back to
+  /// declaration-level matching.
   static String? _findGeneratedReplacement({
     required SourceRegion existingRegion,
     required String generatedContent,
+    required List<SourceRegion> generatedRegions,
+    required Set<int> usedGenerated,
   }) {
     final generatedLines = generatedContent.split('\n');
 
-    // If the generated content has GENERATED markers, use the full
-    // block (including markers) as the replacement.
-    final genStartIdx = generatedLines.indexWhere(
-      (l) => l.trim().startsWith('// GENERATED'),
-    );
-    final genEndIdx = generatedLines.lastIndexWhere(
-      (l) => l.trim().startsWith('// END GENERATED'),
-    );
-
-    if (genStartIdx >= 0 && genEndIdx > genStartIdx) {
-      return generatedLines.sublist(genStartIdx, genEndIdx + 1).join('\n');
+    if (generatedRegions.isNotEmpty) {
+      final names = _declarationNames(existingRegion.content);
+      // Match by declaration name among the regions not yet consumed. A
+      // sole generated block is NOT blindly assigned to every existing
+      // region: it is used only when it corresponds to this region (its
+      // declarations intersect, or this region names none).
+      for (int g = 0; g < generatedRegions.length; g++) {
+        if (usedGenerated.contains(g)) continue;
+        final rNames = _declarationNames(generatedRegions[g].content);
+        final corresponds =
+            names.isEmpty || rNames.isEmpty || rNames.any(names.contains);
+        if (corresponds) {
+          usedGenerated.add(g);
+          return generatedRegions[g].content;
+        }
+      }
+      return null;
     }
 
-    // Fallback: match declarations by name.
-    final regionContent = existingRegion.content;
-    final declNames = <String>[];
-
-    final classMatch = RegExp(
-      r'(?:abstract\s+|sealed\s+)?class\s+(\$?[A-Za-z_][A-Za-z0-9_\$]*)',
-    ).firstMatch(regionContent);
-    if (classMatch != null) {
-      declNames.add(classMatch.group(1)!);
-    }
-
-    final extMatch = RegExp(r'extension\s+(\w+)').firstMatch(regionContent);
-    if (extMatch != null && !declNames.contains(extMatch.group(1))) {
-      declNames.add(extMatch.group(1)!);
-    }
-
-    final enumMatch = RegExp(
-      r'enum\s+([A-Za-z_][A-Za-z0-9_]*)',
-    ).firstMatch(regionContent);
-    if (enumMatch != null && !declNames.contains(enumMatch.group(1))) {
-      declNames.add(enumMatch.group(1)!);
-    }
-
+    // Fallback: the generated content has no markers. Collect EVERY
+    // declaration in the existing region (not just the first match) and
+    // match all corresponding generated declarations in source order.
+    final declNames = _declarationNames(existingRegion.content);
     if (declNames.isEmpty) return null;
 
     final generatedDecls = extractDeclarationsFromSource(generatedContent);
     final matchingDecls = <Declaration>[];
-
     for (final decl in generatedDecls) {
       if (declNames.contains(decl.name)) {
         matchingDecls.add(decl);
@@ -202,7 +225,6 @@ class MergeStrategy {
 
     if (matchingDecls.isEmpty) return null;
 
-    // Return concatenated declarations in source order.
     final buffer = StringBuffer();
     for (int i = 0; i < matchingDecls.length; i++) {
       final decl = matchingDecls[i];
@@ -212,8 +234,19 @@ class MergeStrategy {
       );
     }
 
-    return buffer.toString();
+    // Wrap the fallback replacement in the generated boundary markers so
+    // a preserved method inside the existing class keeps its generated
+    // markers on the next regeneration pass.
+    return '${RegionParser.generatedStart}\n'
+        '${buffer.toString()}\n'
+        '${RegionParser.generatedEnd}';
   }
+
+  /// The top-level declaration names present in [content], in source
+  /// order.
+  static List<String> _declarationNames(String content) => [
+    for (final d in extractDeclarationsFromSource(content)) d.name,
+  ];
 
   /// Splice preserved blocks into the replacement content.
   static String _splicePreservedBlocks(
@@ -224,33 +257,75 @@ class MergeStrategy {
 
     final lines = replacement.split('\n');
 
-    // Find the last closing brace at column 0 (end of class).
-    int lastBrace = -1;
-    for (int i = lines.length - 1; i >= 0; i--) {
-      if (lines[i].trim() == '}') {
-        lastBrace = i;
-        break;
-      }
-    }
-
-    if (lastBrace < 0) {
-      // No class brace found — append at end.
-      for (final block in preservedBlocks) {
-        lines.add('');
-        lines.addAll(block.content.split('\n'));
-      }
-      return lines.join('\n');
-    }
-
-    // Insert preserved blocks before the last closing brace.
-    final insertLines = <String>[];
     for (final block in preservedBlocks) {
-      insertLines.add('');
-      insertLines.addAll(block.content.split('\n'));
+      // If the replacement already carries this preserved block (e.g. it
+      // was threaded through unchanged), do not insert a duplicate.
+      if (replacement.contains(block.content.trim())) continue;
+
+      final blockLines = block.content.split('\n');
+
+      // A null enclosing declaration is a TOP-LEVEL preserved block: it
+      // must be inserted at a top-level boundary (before the generated end
+      // marker), never inside the last class's body — otherwise a top-level
+      // caller can no longer resolve it (CodeRabbit finding on
+      // merge_strategy.dart:238).
+      if (block.enclosingDeclaration == null) {
+        final topLevelAt = _topLevelInsertIndex(lines);
+        lines.insertAll(topLevelAt, ['', ...blockLines]);
+        continue;
+      }
+
+      // Restore the block to its original enclosing declaration so a
+      // preserved method of A does not land inside B. When the matched
+      // declaration's closing brace cannot be located, do NOT fall back to
+      // another class's brace (which would misplace the member) — append
+      // the block at the end as a last resort
+      // (CodeRabbit finding on merge_strategy.dart:264).
+      final insertAt = _closingBraceFor(lines, block.enclosingDeclaration);
+
+      if (insertAt < 0) {
+        // No brace found for the named declaration — append at end.
+        lines.add('');
+        lines.addAll(blockLines);
+        continue;
+      }
+
+      lines.insertAll(insertAt, ['', ...blockLines]);
     }
 
-    lines.insertAll(lastBrace, insertLines);
     return lines.join('\n');
+  }
+
+  /// Index at which a top-level preserved block should be inserted: just
+  /// before the generated end marker when present, otherwise at the end of
+  /// the content.
+  static int _topLevelInsertIndex(List<String> lines) {
+    for (int i = lines.length - 1; i >= 0; i--) {
+      if (lines[i].trim() == RegionParser.generatedEnd) return i;
+    }
+    return lines.length;
+  }
+
+  /// Index of the line holding the closing brace of [declName] in [lines]
+  /// (preserved members are inserted BEFORE it). The closing brace is found
+  /// even when it shares its line with the declaration or other tokens
+  /// (CodeRabbit finding on merge_strategy.dart:264). Returns `-1` when
+  /// [declName] is `null` or its closing brace cannot be located — the
+  /// caller must NOT fall back to an unrelated declaration's brace.
+  static int _closingBraceFor(List<String> lines, String? declName) {
+    if (declName == null) return -1;
+    final decls = extractDeclarationsFromSource(lines.join('\n'));
+    for (final d in decls) {
+      if (d.name == declName && d.endLine > d.startLine) {
+        // d.endLine is exclusive (the line after the closing brace). Search
+        // the declaration's own span for a line carrying a `}` — including
+        // a `}` that shares its line with other tokens (`class A {}`).
+        for (int i = d.endLine - 1; i >= d.startLine; i--) {
+          if (lines[i].contains('}')) return i;
+        }
+      }
+    }
+    return -1;
   }
 
   /// Format Dart source, returning raw on failure.
