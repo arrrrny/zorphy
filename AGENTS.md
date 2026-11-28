@@ -21,32 +21,43 @@ MORE restrictive for this repo.
 > They are owned by `~/.agents/AGENTS.md` (synced from `arrrrny/skills`), which
 > every agent loads first per the pointer above — the local copy of those rules
 > is not lost by this rewrite.
-# AGENTS.md — zorphy 3.0.0-dev.3 -> 3.0.0 Closure & Emitter Improvements Constitution
+# AGENTS.md — zorphy 3.0.0 Constitution (zero-preset archetypes + colocated shared part)
 
-> **Status:** Authoritative Remediation & Improvement Constitution for `arrrrny/zorphy` (`zorphy_annotation`, `zorphy`, `zorphy_migrator`)  
-> **Baseline:** Built on empirical inspection of `zorphy` / `zorphy_annotation` `3.0.0-dev.2` (`polymorphic_class_emitter.dart`, `boundary_codec_emitter.dart:296,774`, and downstream `zuraffa#2149` analyzer output).  
-> **Release Strategy:** Cut synchronized **`3.0.0-dev.3`** across all **3** packages (`zorphy_annotation`, `zorphy`, `zorphy_migrator`), verify downstream `zuraffa` v8 green, then promote all 3 packages to **`3.0.0`** final without burning `4.0.0`.
+> **Status:** Authoritative constitution for `arrrrny/zorphy` (`zorphy_annotation`, `zorphy`, `zorphy_migrator`).
+> **Baseline:** The implementation that ships — zero-preset archetypes (`@ZorphyEntity`, `@ZorphyValue`, `@ZorphyUnion`, `@ZorphyIntent`, `@ZorphyState`) and one colocated `<library>.zorphy.dart` part per library written as a plain `build_to: source` output (#309, #233). The full as-built architecture is specified in `specs/142-v3-0-0-refactor/spec.md`; the task ledger is `specs/142-v3-0-0-refactor/tasks.md`.
+> **Release Strategy:** Cut synchronized versions across all **3** packages (`zorphy_annotation`, `zorphy`, `zorphy_migrator`), verify downstream `zuraffa` green, then promote to **`3.0.0`** final. The release gate below is the authority on how a release is proven.
 
 ---
 
-## 1. Empirical Evidence & New Gaps Found in `3.0.0-dev.2`
+## 1. Current architecture (authoritative)
 
-Inspection of `zorphy 3.0.0-dev.2` and downstream `zuraffa#2149` revealed three high-impact emitter gaps alongside the remaining closure items:
+The shipped v3 architecture is the only contract; the pre-merge draft (shared
+`.zorphy.part` via build_runner's shared part, an `enhanced-parts` experiment
+requirement, lean/standard/full presets with a `zorphy_migrator lean` selector,
+analyzer 13 coverage) is **superseded and rejected** — see the "Superseded
+design" section of `specs/142-v3-0-0-refactor/spec.md`. Do not implement it.
 
-1. **Gap A — `@ZorphyUnion` Sealed Root Drops Variant Redirecting Factories & Root Static/Factory Members (`ZRP-008`, #271):**
-   * *Evidence (`polymorphic_class_emitter.dart`):* `@ZorphyUnion()` emits `const AppFailure();`, abstract getters, final variant classes (`NetworkFailure.fromTrusted(...)`), and static `fromWire`/`toWire` on the root—but **drops** the source's redirecting factories (`factory $AppFailure.network(...) = $NetworkFailure;`) and **drops** user-declared `static` methods / body `factory` constructors (such as `AppFailure.from(error, [st])`).
-   * *Impact:* Forces consumers (`AppFailure`, `CachePolicy`, `AsyncSlice`, `MockScenarioPolicy`) into verbose variant-class imports or hand-written top-level wrapper functions, breaking Dart 3 dot-shorthand (`.network(...)`, `.staleWhileRevalidate(...)`, `.ready(...)`).
-   * *Fix:* Emit `const factory AppFailure.network({...}) = NetworkFailure.fromTrusted;` redirecting factories on the generated `sealed` root for every variant, AND copy user-declared `static` methods and body `factory` constructors from `$Union` onto the generated `sealed` root (rewriting `$Variant` -> `Variant`).
-2. **Gap B — `BoundaryCodecEmitter` Skips Generic Nodes Instead of Emitting Codec-Parameterized `toWire`/`fromWire` (`ZRP-009`, #272):**
-   * *Evidence (`boundary_codec_emitter.dart:296,774`):* `if (current.typeParameters.isNotEmpty) return; // "a generic node … receives no codec"`.
-   * *Impact:* Every generic wrapper class (`QueryParams<T>`, `CreateParams<T>`, `UpdateParams<T>`, `AsyncSlice<T>`) loses `toWire` and `fromWire`, forcing downstream packages to hand-write serialization boilerplate.
-   * *Fix:* For generic nodes `<T, ...>`, emit **codec-parameterized** `Map<String, Object?> toWire(Map<String, Object?> Function(T) encodeT)` and `static Foo<T> fromWire<T>(Map<String, Object?> raw, ZorphyBoundaryResult<T> Function(Map<String, Object?>) decodeT)` (with built-in primitive fast paths when `T` is bounded to `String`/`int`/`double`/`bool`).
-3. **Gap C — Nullable Generic Type Parameters Emit `T?` Causing `unnecessary_question_mark` (`ZRP-010`, #273):**
-   * *Evidence (`toggle_params.part.dart` in `zuraffa#2149`):* For `class ToggleParams<I>` (where `I`'s implicit bound `Object?` is already nullable), emitting `I? id` triggers Dart analyzer warning `unnecessary_question_mark`, failing `dart analyze --fatal-infos`.
-   * *Fix:* Check `typeSystem.isNullable(typeParam.bound)` in the emitter; when `true`, emit `I fieldName` instead of `I? fieldName`.
-4. **Closure Items and Their Tracking Issues (`ZRP-001` – `ZRP-011`):**
-   * *Shipped in the `3.0.0-dev.2` batch:* `ZRP-001` `<Entity>Fields` (`ZorphyField<T, V>`) + `ZorphyFilter<T>` / `ZorphySort<T>` (#247); `ZRP-002` `ZorphyPatch<T>` `changedPaths`, `conflictingPaths()`, `composePatches()`, and atomic list replacement (#248); `ZRP-003` `ZorphyEntityDescriptor<T>` (`<Entity>.descriptor`) for reflection-free generic `ZfaStore` (#251); `ZRP-004` `.zorphy.dart` directive stripping and file deletion, shipped as `dart run zorphy:migrate_v3` inside the `zorphy` package (#249); `ZRP-005` 3-package SemVer prerelease sync & publish (#250); `ZRP-006` `README.md` `#v3-migration`, website pages, `#236` notes, and deterministic structural CI guards (#252).
-   * *Open in the `3.0.0-dev.3` batch (epic #270):* `ZRP-008` (#271), `ZRP-009` (#272), `ZRP-010` (#273), `ZRP-011` codemod and `package:meta` gaps reported by the downstream `zuraffa#2149` adoption (#274), the `ZRP-006` follow-up docs pass (#275), and `ZRP-007` publishing `3.0.0-dev.3` (#276). Promotion to `3.0.0` final stays on #254.
+1. **Colocated shared part, plain source output.** `zorphy/lib/src/shared_part_builder.dart`
+   (`zorphySharedPartBuilder`) writes `buildStep.inputId.changeExtension('.zorphy.dart')`
+   beside the input library as a plain `build_to: source` output. It deliberately
+   does NOT use build_runner's `adds_to_library` / `BuildStep.librarySourceSink`,
+   which forces output under the reserved `_br_/` tree — the mirror tree #309 retires.
+   Each library emits ONLY the classes it declares; the same-package import closure
+   is resolved so cross-library bases resolve into `superTypes`/`extends`.
+2. **Zero-preset archetypes.** A class carries exactly one archetype that names
+   what it IS. Polymorphism is declarative (`discriminator`, `explicitSubTypes`,
+   `principalKey`); there are no presets and no `generate*` feature flags. The
+   `archetype_zero_toggle_gate_test.dart` release gate pins this.
+3. **Analyzer 14 only.** CI's `analyzer_compat` pins analyzer 14; the published
+   constraint is `^14.0.0`. The analyzer 13.x leg is retired.
+4. **Module-deletion guard.** Deleting a file under a package's `lib/src/` since
+   the previous `v*` tag fails the pre-publish gate (`scripts/check_lib_src_tree.sh`,
+   #358) unless `ZORPHY_ALLOW_LIB_SRC_DELETIONS=1` names the removal and its
+   replacement in the changelog. "internal" is not "safe to delete silently".
+
+The closure items and emitter gaps that were once tracked as `3.0.0-dev.2`/
+`dev.3` status now live in the issue tracker (epic #270 and its children), not in
+this file. This constitution records only durable invariants.
 
 ---
 
@@ -69,7 +80,7 @@ zorphy/ (monorepo)
 
 1. **100% `package:code_builder` Emission — ZERO `StringBuffer`.**
 2. **Clean `dart analyze --fatal-infos` on Generated `.g.dart`:** Emitted code must never trigger `unnecessary_question_mark`, `unused_import`, or `unnecessary_cast`.
-3. **All 3 Packages Version-Locked:** Never publish `zorphy_annotation` and `zorphy` without `zorphy_migrator` at the exact same version string (`3.0.0-dev.3` -> `3.0.0`).
+3. **All 3 Packages Version-Locked:** Never publish `zorphy_annotation` and `zorphy` without `zorphy_migrator` at the exact same version string (every prerelease and the final `3.0.0` ship in lockstep).
 4. **Deterministic CI Assertions Only:** Gate CI on structural invariants (`changedPaths`, `conflictingPaths`, `resolvePath`, zero `dart:mirrors`) rather than wall-clock latency under host load.
 5. **Wire-capability matrix (hard rule):** Behavior for a field kind is defined ONCE, in `zorphy/test/release/wire_capability_matrix_test.dart`, for every consumption path (boundary codec, patch envelope, mock seeder). A behavior fix lands on ALL affected paths in the same PR or not at all; a new field kind adds its full row before the emitter that uses it merges. No second `#215`-style single-path fix may merge without the matrix rows it affects.
 

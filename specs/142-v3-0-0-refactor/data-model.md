@@ -1,5 +1,11 @@
 # Data Model: zorphy 3.0.0
 
+> **⚠️ SUPERSEDED (issue #366).** The `SharedPartBuilder`/`LeanFlavorProposal`
+> model below is the pre-merge draft. The shipped builder is
+> `zorphySharedPartBuilder` writing a colocated `<library>.zorphy.dart` plain
+> source output, and there is no lean/preset model (#309, #233). See
+> [spec.md](./spec.md); kept only as decision history.
+
 ## Entities
 
 ### SharedPartBuilder (new, `zorphy/lib/src/shared_part_builder.dart`)

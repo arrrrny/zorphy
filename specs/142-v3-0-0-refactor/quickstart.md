@@ -1,5 +1,12 @@
 # Quickstart: zorphy 3.0.0
 
+> **⚠️ SUPERSEDED (issue #366).** Steps 1–3 below describe the pre-merge draft
+> (`enhanced-parts`, `.zorphy.part`, `zorphy_migrator lean`). The shipped flow is:
+> upgrade `zorphy`/`zorphy_annotation` to `^3.0.0`, run
+> `dart run build_runner build --delete-conflicting-outputs`, and get one
+> colocated `<library>.zorphy.dart` per library — no experiment, no lean command.
+> See [spec.md](./spec.md); the contributor/smoke steps remain valid.
+
 ## For consumers (shared parts)
 
 1. Upgrade `zorphy: ^3.0.0` and `zorphy_annotation: ^3.0.0`.
