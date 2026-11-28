@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Added
+
+- **Release guard against silent internal-module deletions (#358).** `scripts/check_lib_src_tree.sh` diffs the previous `v*` release tag's `lib/src` tree against the release tree and fails the pre-publish gate when any file under a package's `lib/src/` was deleted. `3.0.0-dev.6` dropped `zorphy/lib/src/merge/` with no changelog callout, breaking `implementation_imports` consumers (`MergeMode`/`MergeOrchestrator`) at compile time; "internal" is not "safe to delete silently" because the fleet documents `implementation_imports` as a supported pattern. A deliberate deletion is still possible, but only loudly — set `ZORPHY_ALLOW_LIB_SRC_DELETIONS=1` and name the removal plus its replacement path in the changelog.
+
 ### Fix
 
 - Preserve cross-library union field and factory types, and keep nullable generic field `?` suffixes in generated constructors (#351). The source-declared type is now recovered whenever an `InvalidType` appears anywhere in the type — including nested in a type argument such as `List<AppFailure>` — and the lookup walks mixin, enum and extension-type members, not only classes.
@@ -8,6 +12,9 @@
 
 ### Change
 - concrete-enum toJson fix (#336); collection diff equality + nested-nullable decode (#339); enterprise remediation + hygiene
+
+### Fixed
+- **The internal `lib/src/merge/` module is back (#358, restored in #347).** `3.0.0-dev.6` ("enterprise remediation + hygiene") unintentionally deleted `zorphy/lib/src/merge/` — `MergeMode`, `MergeOrchestrator`, `MergeStrategy` and the AST-diff/region-parser helpers — with no changelog callout or deprecation window. The module was never a public `zorphy.dart` export, so consumers importing it via `implementation_imports` (e.g. zuraffa's `lib/src/core/transaction/smart_merge_writer.dart`) broke at compile time on a routine constraint bump. It is restored at its original import path — `package:zorphy/src/merge/merge.dart` (barrel re-exporting `merge_orchestrator.dart`, `merge_strategy.dart`, `merge_types.dart`) — so no consumer import changes are needed; the symbols' home is unchanged. The new `check_lib_src_tree.sh` release guard (above) makes any future internal-module deletion a release-blocking, visible event instead of a silent one.
 
 ## [3.0.0-dev.5] - 2026-11-27
 
