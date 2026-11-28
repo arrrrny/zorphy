@@ -27,23 +27,23 @@ VersionConstraint _sdkConstraintFor(String pubspecPath) {
 
 void main() {
   group('SDK floor alignment (2.5.0)', () {
-    test('zorphy declares an SDK floor of >=3.11.0', () {
+    test('zorphy declares an SDK floor of >=3.12.0', () {
       final constraint = _sdkConstraintFor('pubspec.yaml');
-      expect(constraint.allows(Version(3, 11, 0)), isTrue);
-      expect(constraint.allows(Version(3, 10, 9)), isFalse);
+      expect(constraint.allows(Version(3, 12, 0)), isTrue);
+      expect(constraint.allows(Version(3, 11, 9)), isFalse);
       expect(constraint.allows(Version(3, 8, 0)), isFalse);
       expect(constraint.allows(Version(3, 13, 0)), isTrue);
     });
 
-    test('zorphy_migrator declares an SDK floor of >=3.11.0', () {
+    test('zorphy_migrator declares an SDK floor of >=3.12.0', () {
       final constraint = _sdkConstraintFor('../zorphy_migrator/pubspec.yaml');
-      expect(constraint.allows(Version(3, 11, 0)), isTrue);
-      expect(constraint.allows(Version(3, 10, 9)), isFalse);
+      expect(constraint.allows(Version(3, 12, 0)), isTrue);
+      expect(constraint.allows(Version(3, 11, 9)), isFalse);
       expect(constraint.allows(Version(3, 8, 0)), isFalse);
       expect(constraint.allows(Version(3, 13, 0)), isTrue);
     });
 
-    test('resolved direct dependencies support the 3.11.0 floor', () {
+    test('resolved direct dependencies support the 3.12.0 floor', () {
       final configFile = File('.dart_tool/package_config.json');
       expect(
         configFile.existsSync(),
@@ -89,24 +89,27 @@ void main() {
       }
 
       // The locked analyzer on Dart 3.13+ is 14.7.0 (sdk: ^3.13.0); the
-      // 3.11-compatible 14.x release a Dart 3.11 resolution picks inside
-      // `^14.0.0` is 14.1.0 (sdk: ^3.11.0). Its pubspec comes from a
-      // repository-owned fixture rather than the pub cache: published versions
-      // are immutable, while the cache is ambient — CI resolves ^14.0.0 to the
-      // newest 14.x and never downloads 14.1.0, so a cache lookup made this
-      // test pass or fail on machine state alone.
+      // floor-compatible 14.x release a Dart 3.12 resolution picks inside
+      // `^14.0.0` is 14.5.0 (sdk: ^3.11.0). The 3.12.0 floor is set by the
+      // dev-only `json_serializable` 6.15 (sdk: ^3.12.0) that the example's
+      // codegen needs, not by the analyzer — the analyzer still admits 3.11.0.
+      // Its pubspec comes from a repository-owned fixture rather than the pub
+      // cache: published versions are immutable, while the cache is ambient —
+      // CI resolves ^14.0.0 to the newest 14.x and never downloads the floor
+      // release, so a cache lookup made this test pass or fail on machine
+      // state alone. The fixture (sdk: ^3.11.0) admits the 3.12.0 floor.
       final analyzerFloorConstraint = _sdkConstraintFor(
         'test/release/fixtures/analyzer-14.1.0.pubspec.yaml',
       );
       expect(
-        analyzerFloorConstraint.allows(Version(3, 11, 0)),
+        analyzerFloorConstraint.allows(Version(3, 12, 0)),
         isTrue,
-        reason: 'analyzer 14.1.0 must admit Dart 3.11.0',
+        reason: 'the floor-compatible analyzer must admit Dart 3.12.0',
       );
       expect(
         analyzerFloorConstraint.allows(Version(3, 10, 9)),
         isFalse,
-        reason: 'analyzer 14.1.0 must reject Dart 3.10.9',
+        reason: 'the floor-compatible analyzer must reject Dart 3.10.9',
       );
     });
   });
