@@ -23,7 +23,7 @@ Legend:
   `superTypes`/`extends` (local-node emission). (#309, #278)
 - [x] T5. Bounded resolution caches (retained IR graphs + parsed libraries, capped
   and cleared) so multi-library builds do not grow memory unbounded. (#309)
-- [x] T6. `zorphy/test/shared_part_builder_test.dart` + cache tests prove one
+- [x] T6. `zorphy/test/parser/shared_part_builder_cache_test.dart` + cache tests prove one
   colocated `.zorphy.dart` per library, analyzer-clean, with the `// ignore_for_file`
   header preserved. (#309)
 - [x] T7. CLI `create` template emits `part '<library>.zorphy.dart';`
@@ -65,7 +65,7 @@ Legend:
 
 ## Verification
 
-- `cd zorphy && dart test test/shared_part_builder_test.dart`
+- `cd zorphy && dart test test/parser/shared_part_builder_cache_test.dart`
 - `cd zorphy && dart analyze`
 - `cd zorphy && dart test test/release/` (release + documentation guards)
 - `./scripts/local_ci.sh`
