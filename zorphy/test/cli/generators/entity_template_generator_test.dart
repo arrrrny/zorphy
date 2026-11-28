@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zorphy/src/cli/entity_creator.dart';
@@ -242,5 +243,98 @@ void main() {
         expect(uri, isNot(endsWith('.part.dart')));
       },
     );
+  });
+
+  group('escaping and determinism (#368)', () {
+    /// Parses [source] and returns the syntax diagnostics, so a generated
+    /// scaffold with a broken literal fails loudly instead of analyzing later.
+    List<String> syntaxErrors(String source) {
+      final result = parseString(content: source, throwIfDiagnostics: false);
+      return result.errors.map((d) => d.toString()).toList();
+    }
+
+    test(
+      'a JSON name with a quote, backslash and dollar escapes to valid Dart',
+      () {
+        final jsonName = 'a"b\\c' + r'$d';
+        final source = EntityTemplateGenerator.generate(
+          EntityConfig(
+            name: 'Weird',
+            kind: ZorphyKind.valueObject,
+            fields: [
+              FieldDefinition(name: 'note', type: 'String', jsonName: jsonName),
+            ],
+          ),
+          const [],
+        );
+
+        // The wire name survives the SAME escaping contract as before, and the
+        // scaffold is valid Dart (a broken literal would not parse).
+        final escaped =
+            "'${EntityTemplateGenerator.escapeDartStringLiteral(jsonName)}'";
+        expect(source, contains('@JsonKey(name: $escaped)'));
+        expect(syntaxErrors(source), isEmpty);
+      },
+    );
+
+    test('a JSON name with a newline escapes to a single-line literal', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Line',
+          kind: ZorphyKind.valueObject,
+          fields: [
+            FieldDefinition(name: 'x', type: 'String', jsonName: 'a\nb'),
+          ],
+        ),
+        const [],
+      );
+
+      expect(source, contains(r"@JsonKey(name: 'a\nb')"));
+      expect(syntaxErrors(source), isEmpty);
+    });
+
+    test('generic and nested field types are preserved verbatim', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Box',
+          kind: ZorphyKind.valueObject,
+          fields: [
+            FieldDefinition(name: 'items', type: 'List<CartItem>'),
+            FieldDefinition(
+              name: 'lookup',
+              type: 'Map<String, List<Country>>',
+              nullable: true,
+            ),
+          ],
+        ),
+        const [],
+      );
+
+      expect(source, contains('List<CartItem> get items;'));
+      expect(source, contains('Map<String, List<Country>>? get lookup;'));
+      expect(syntaxErrors(source), isEmpty);
+    });
+
+    test('generation is deterministic apart from the timestamp line', () {
+      EntityConfig config() => const EntityConfig(
+        name: 'Todo',
+        fields: [
+          FieldDefinition(name: 'id', type: 'String'),
+          FieldDefinition(name: 'title', type: 'String', jsonName: 'the_title'),
+        ],
+      );
+
+      // Strip the `// Generated at:` line — the only intentional
+      // wall-clock-dependent output — then the two runs must be identical.
+      String withoutTimestamp(String source) => source
+          .split('\n')
+          .where((l) => !l.startsWith('// Generated at:'))
+          .join('\n');
+
+      final first = EntityTemplateGenerator.generate(config(), const []);
+      final second = EntityTemplateGenerator.generate(config(), const []);
+      expect(withoutTimestamp(first), withoutTimestamp(second));
+      expect(syntaxErrors(first), isEmpty);
+    });
   });
 }
