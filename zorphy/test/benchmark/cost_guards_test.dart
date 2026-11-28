@@ -15,19 +15,30 @@
 //
 // The test asserts the whole chain exits 0 and prints the all-green banner, so
 // a regression in any guard — or a missing generated surface — fails this
-// build. It rides the existing `dart test` CI step; the dedicated `cost_guards`
-// workflow job still cannot be committed (the lane credential lacks the
-// `workflow` scope `.github/workflows/*` requires).
+// build. It rides the existing `dart test` CI step: on a quiet CI runner the
+// host is admitted, so this is the authoritative green/red measurement, and a
+// RED (exit 1) still fails the suite.
 //
 // Three-valued semantics (#237): the benchmark exits 1 on RED and 2 on
 // INCONCLUSIVE (host overloaded / too noisy); the release gate treats anything
 // but exit 0 as NOT passing, so it can never close on an inconclusive result.
+//
+// Default-suite behaviour (#359): this wrapper runs inside the plain `dart test`
+// step that lane agents and CI share. An INCONCLUSIVE verdict is ENVIRONMENTAL
+// (a loaded shared host), not a code regression, so this wrapper SELF-SKIPS on
+// it — a pre-probe skips an already-overloaded host before the expensive
+// generation step, and an exit-2 result after the run skips too. A RED (1), a
+// compile failure, or a timeout still FAILS the suite. The authoritative
+// green/red measurement is this same `dart test` step on a quiet CI runner,
+// where the host is admitted and a RED (exit 1) fails the suite.
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+
+import '../../benchmark/cost_guards.dart';
 
 /// The package root: the nearest ancestor of the current working directory (or
 /// the test script's directory) that holds both a `pubspec.yaml` and the
@@ -196,49 +207,83 @@ Future<int?> _resolvedAnalyzerMajor(Directory root) async {
 
 void main() {
   group('Chord v2 cost guards (ISSUE-018 / #234)', () {
-    test(
-      'the generated-code benchmark passes all four guards (exit 0, green)',
-      () async {
-        final root = _packageRoot();
-        final analyzerMajor = await _resolvedAnalyzerMajor(root);
-        if (analyzerMajor != null && analyzerMajor < 14) {
-          markTestSkipped(
-            'build_runner 2.17.x requires analyzer 14+ (AnalysisOptionsBuilder); '
-            'codegen cannot run under the analyzer-$analyzerMajor compat leg. '
-            'The default test job and the analyzer-14 leg cover this benchmark.',
-          );
-          return;
-        }
-        final dart = Platform.resolvedExecutable;
-        // The internal deadline is shorter than the test's timeout so a stalled
-        // generation is killed and reported here, rather than leaving package:test
-        // to tear down an isolate whose child processes are still alive.
-        final result = await runWithDeadline(
-          dart,
-          <String>['run', 'benchmark/cost_guards_benchmark.dart'],
-          cwd: root.path,
-          deadline: const Duration(minutes: 4),
+    test('the generated-code benchmark passes all four guards (exit 0, green)', () async {
+      final root = _packageRoot();
+      final analyzerMajor = await _resolvedAnalyzerMajor(root);
+      if (analyzerMajor != null && analyzerMajor < 14) {
+        markTestSkipped(
+          'build_runner 2.17.x requires analyzer 14+ (AnalysisOptionsBuilder); '
+          'codegen cannot run under the analyzer-$analyzerMajor compat leg. '
+          'The default test job and the analyzer-14 leg cover this benchmark.',
         );
+        return;
+      }
 
-        final out = '${result.stdout}\n${result.stderr}';
-        expect(
-          result.exitCode,
-          0,
-          reason:
-              'benchmark exited ${result.exitCode} (-1=TIMEOUT, 1=RED, '
-              '2=INCONCLUSIVE; a compile failure here means a generated surface '
-              'the guards name — diff / changeTo* / resolvePath / fromWire — is '
-              'missing):\n$out',
+      // Self-skip under host overload (#359). The benchmark is three-valued by
+      // design: an overloaded or too-noisy shared lane host makes it exit 2
+      // (INCONCLUSIVE), which is an ENVIRONMENTAL verdict, not a code
+      // regression. A default-suite wrapper that read that as a failure turned
+      // a shared host's load into flaky redness agents re-ran trying to
+      // characterize. Probe the SAME admission check the benchmark uses BEFORE
+      // spawning the (expensive) build_runner subprocess: an overloaded host
+      // skips here, invisibly, instead of burning a generation + measurement
+      // only to report INCONCLUSIVE. The authoritative measurement is this
+      // same `dart test` step on a quiet CI runner, where the host is admitted.
+      final load = classifyLoad(
+        loadAverage1m: readLoadAverage1m(),
+        cpuCount: Platform.numberOfProcessors,
+        maxLoadPerCore: maxLoadPerCoreFromEnv(),
+      );
+      if (!load.admitted) {
+        markTestSkipped(
+          'cost guards skipped under host overload (#359): ${load.detail}. '
+          'This is environmental, not a code regression; the authoritative '
+          'measurement is this same `dart test` step on a quiet CI runner.',
         );
-        expect(
-          result.stdout,
-          contains('ALL 4 COST GUARDS GREEN'),
-          reason:
-              'the benchmark must exercise generated output and pass all '
-              'four guards:\n$out',
-        );
-      },
-      timeout: const Timeout(Duration(minutes: 5)),
-    );
+        return;
+      }
+
+      final dart = Platform.resolvedExecutable;
+      // The internal deadline is shorter than the test's timeout so a stalled
+      // generation is killed and reported here, rather than leaving package:test
+      // to tear down an isolate whose child processes are still alive.
+      final result = await runWithDeadline(
+        dart,
+        <String>['run', 'benchmark/cost_guards_benchmark.dart'],
+        cwd: root.path,
+        deadline: const Duration(minutes: 4),
+      );
+
+      final out = '${result.stdout}\n${result.stderr}';
+      // The benchmark's three-valued exit: a RED (1) or a compile/crash/timeout
+      // failure fails the suite; an INCONCLUSIVE (2) — load that spiked after
+      // the pre-probe, or a timing band too noisy to call — SKIPS rather than
+      // reading as a red suite (#359). classifyBenchmarkExit is the single
+      // source of that mapping, pinned in cost_guards_reliability_test.dart.
+      switch (classifyBenchmarkExit(result.exitCode)) {
+        case BenchmarkExitVerdict.inconclusive:
+          markTestSkipped(
+            'cost guards INCONCLUSIVE on this host (#359) — environmental '
+            '(host overloaded or too noisy to measure), not a code '
+            'regression; the authoritative measurement is this same `dart '
+            'test` step on a quiet CI runner.\n$out',
+          );
+        case BenchmarkExitVerdict.red:
+          fail(
+            'benchmark exited ${result.exitCode} (-1=TIMEOUT, 1=RED, '
+            '2=INCONCLUSIVE; a compile failure here means a generated '
+            'surface the guards name — diff / changeTo* / resolvePath / '
+            'fromWire — is missing):\n$out',
+          );
+        case BenchmarkExitVerdict.green:
+          expect(
+            result.stdout,
+            contains('ALL 4 COST GUARDS GREEN'),
+            reason:
+                'the benchmark must exercise generated output and pass all '
+                'four guards:\n$out',
+          );
+      }
+    }, timeout: const Timeout(Duration(minutes: 5)));
   });
 }

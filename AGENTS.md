@@ -109,7 +109,9 @@ the release commit, split into **two phases** around the publish (issue #325):
    version (the latest `annotation-v*` tag) and stay on its numeric base line,
    a resolve-allowed `dart pub get` per package (proves the constraints are
    satisfiable against *published* versions), format from `zorphy/` with no
-   package resolution, the release guard tests, and the stacked-PR orphan
+   package resolution, the release guard tests, a `lib/src` tree-diff guard
+   (`check_lib_src_tree.sh`, issue #358) that fails on any internal module
+   deleted since the previous `v*` tag, and the stacked-PR orphan
    sweep. It MUST NOT run `dart pub get --enforce-lockfile`: at this point the
    release commit's internal constraints still carry the previous line while
    the committed lockfiles pin the previous version — the new version does not
