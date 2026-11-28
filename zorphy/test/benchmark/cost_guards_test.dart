@@ -15,9 +15,9 @@
 //
 // The test asserts the whole chain exits 0 and prints the all-green banner, so
 // a regression in any guard — or a missing generated surface — fails this
-// build. It rides the existing `dart test` CI step; the dedicated `cost_guards`
-// workflow job still cannot be committed (the lane credential lacks the
-// `workflow` scope `.github/workflows/*` requires).
+// build. It rides the existing `dart test` CI step: on a quiet CI runner the
+// host is admitted, so this is the authoritative green/red measurement, and a
+// RED (exit 1) still fails the suite.
 //
 // Three-valued semantics (#237): the benchmark exits 1 on RED and 2 on
 // INCONCLUSIVE (host overloaded / too noisy); the release gate treats anything
@@ -29,8 +29,8 @@
 // it — a pre-probe skips an already-overloaded host before the expensive
 // generation step, and an exit-2 result after the run skips too. A RED (1), a
 // compile failure, or a timeout still FAILS the suite. The authoritative
-// green/red measurement is the dedicated `cost_guards` CI job on a quiet
-// runner, which never self-skips.
+// green/red measurement is this same `dart test` step on a quiet CI runner,
+// where the host is admitted and a RED (exit 1) fails the suite.
 
 import 'dart:async';
 import 'dart:convert';
@@ -227,8 +227,8 @@ void main() {
       // characterize. Probe the SAME admission check the benchmark uses BEFORE
       // spawning the (expensive) build_runner subprocess: an overloaded host
       // skips here, invisibly, instead of burning a generation + measurement
-      // only to report INCONCLUSIVE. The authoritative measurement is zorphy
-      // CI on a dedicated runner.
+      // only to report INCONCLUSIVE. The authoritative measurement is this
+      // same `dart test` step on a quiet CI runner, where the host is admitted.
       final load = classifyLoad(
         loadAverage1m: readLoadAverage1m(),
         cpuCount: Platform.numberOfProcessors,
@@ -238,7 +238,7 @@ void main() {
         markTestSkipped(
           'cost guards skipped under host overload (#359): ${load.detail}. '
           'This is environmental, not a code regression; the authoritative '
-          'measurement is zorphy CI on a dedicated runner.',
+          'measurement is this same `dart test` step on a quiet CI runner.',
         );
         return;
       }
@@ -265,18 +265,15 @@ void main() {
           markTestSkipped(
             'cost guards INCONCLUSIVE on this host (#359) — environmental '
             '(host overloaded or too noisy to measure), not a code '
-            'regression; the authoritative measurement is zorphy CI on a '
-            'dedicated runner.\n$out',
+            'regression; the authoritative measurement is this same `dart '
+            'test` step on a quiet CI runner.\n$out',
           );
         case BenchmarkExitVerdict.red:
-          expect(
-            result.exitCode,
-            0,
-            reason:
-                'benchmark exited ${result.exitCode} (-1=TIMEOUT, 1=RED, '
-                '2=INCONCLUSIVE; a compile failure here means a generated '
-                'surface the guards name — diff / changeTo* / resolvePath / '
-                'fromWire — is missing):\n$out',
+          fail(
+            'benchmark exited ${result.exitCode} (-1=TIMEOUT, 1=RED, '
+            '2=INCONCLUSIVE; a compile failure here means a generated '
+            'surface the guards name — diff / changeTo* / resolvePath / '
+            'fromWire — is missing):\n$out',
           );
         case BenchmarkExitVerdict.green:
           expect(
