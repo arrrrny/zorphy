@@ -7,9 +7,9 @@ import 'package:yaml/yaml.dart';
 /// format step must format against the SAME language version.
 ///
 /// `dart format` chooses the tall vs. short style from the language version in
-/// the resolved package config (the pubspec's SDK lower bound, `>=3.11.0`).
+/// the resolved package config (the pubspec's SDK lower bound, `>=3.12.0`).
 /// The release gate runs `dart pub get` before it formats (`pre_publish_gate`
-/// in `scripts/publish.sh`), so it resolves language 3.11 and formats tall —
+/// in `scripts/publish.sh`), so it resolves language 3.12 and formats tall —
 /// matching the tall-style tree committed in `style: reformat zorphy/`. The CI
 /// `format` job used to run `dart format` with no `dart pub get`, so it had no
 /// package config, fell back to the short style, and disagreed with the gate on

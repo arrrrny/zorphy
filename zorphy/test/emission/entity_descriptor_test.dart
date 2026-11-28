@@ -26,6 +26,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/probe_analysis_options.dart';
 import '../support/provision_example_fixture.dart';
 
 void main() {
@@ -92,6 +93,7 @@ void main() {
         '  zorphy_annotation:\n'
         '    path: $annotationRoot\n',
       );
+      writeProbeAnalysisOptions(probe.path);
       Directory('${probe.path}/lib').createSync();
       Directory('${probe.path}/bin').createSync();
       File('${probe.path}/lib/generated.dart').writeAsStringSync(

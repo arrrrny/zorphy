@@ -14,6 +14,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
+import '../support/probe_analysis_options.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 
@@ -56,6 +57,7 @@ void _expectAnalyzes(String out) {
     '  zorphy_annotation:\n'
     '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
   );
+  writeProbeAnalysisOptions(fixture.path);
   Directory('${fixture.path}/lib').createSync();
   File('${fixture.path}/lib/emitted.dart').writeAsStringSync(
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n$out",

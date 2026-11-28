@@ -225,6 +225,65 @@ jobs:
         run: dart test
         working-directory: zorphy_migrator
 
+  # Generated-code contract across the supported SDK matrix (#365). Each leg
+  # resolves dependencies CLEANLY — its own `dart pub get` per package, never
+  # the stable `prepared-workspace` artifact or its `.dart_tool`/lock — so an
+  # SDK-incompatible resolution cannot produce a false green, then runs the
+  # emission suite (the generated-source analyzer gates) and regenerates +
+  # analyzes the example with `--fatal-infos`. Stable is retained here as its
+  # own leg with `fail-fast: false`; the full stable suite and release gates
+  # above are unchanged. 3.11.0 is intentionally absent: it cannot resolve the
+  # generation toolchain (see the Unreleased CHANGELOG entry), so the floor is
+  # 3.12.0. Each leg logs the SDK version, the resolved analyzer version, the
+  # emission test count and the generated-code analysis result.
+  generated_code_sdk_compat:
+    runs-on: ubuntu-latest
+    needs: [version_sync]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["3.12.0", "3.13.3", "stable"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - name: Log SDK version
+        run: |
+          echo "matrix SDK: ${{ matrix.sdk }}"
+          dart --version
+      - name: Install dependencies (zorphy_annotation)
+        # Drop the committed lock so every leg re-resolves cleanly — the repo
+        # commits pubspec.lock and a lock that admits this SDK would otherwise
+        # be reused instead of exercised (see the job comment above).
+        run: |
+          rm -f pubspec.lock
+          dart pub get
+        working-directory: zorphy_annotation
+      - name: Install dependencies (zorphy)
+        run: |
+          rm -f pubspec.lock
+          dart pub get
+        working-directory: zorphy
+      - name: Log resolved analyzer version
+        working-directory: zorphy
+        run: |
+          resolved=$(dart pub deps --style=compact | grep -m1 -o 'analyzer [0-9.]*' | awk '{print $2}')
+          echo "resolved analyzer: $resolved (SDK ${{ matrix.sdk }})"
+      - name: Install dependencies (example)
+        run: |
+          rm -f pubspec.lock
+          dart pub get
+        working-directory: zorphy/example
+      - name: Emission suite (generated-source analyzer gates)
+        working-directory: zorphy
+        run: dart test test/emission --concurrency=1
+      - name: Generate example + analyze generated code with fatal infos
+        working-directory: zorphy/example
+        run: |
+          dart run build_runner build --delete-conflicting-outputs
+          dart analyze --fatal-infos
+
   # Stacked-PR integrity gate (issue #315): the same check the pre-push hook
   # runs, exercised in CI so a force-push that orphans a merged PR's content is
   # caught even when a contributor never installed the hook. The gate's own

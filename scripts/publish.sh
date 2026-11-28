@@ -136,7 +136,7 @@ pre_publish_gate() {
     done
 
     # 4. Format from zorphy/ AFTER step 3's `dart pub get`: the resolved package
-    #    config pins the package's declared language version (>=3.11 → tall
+    #    config pins the package's declared language version (>=3.12 → tall
     #    style). CI's `format` job now builds the same environment by running
     #    `dart pub get` before `dart format` (issue #327), so the gate, CI and
     #    the committed tree all agree on tall style instead of the gate resolving

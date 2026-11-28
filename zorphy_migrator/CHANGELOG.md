@@ -1,7 +1,13 @@
+## [Unreleased]
+
+### Change
+- **SDK floor raised to `>=3.12.0 <4.0.0` (was `>=3.11.0`) (#365).** Moves with `zorphy` / `zorphy_annotation` (the 3.11.0 floor was unsatisfiable for the generator's build/test workflow). 3.13.3 and stable stay supported.
+
 ## [3.0.0-dev.8] - 2026-11-28
 
 ### Change
 - lib/src tree-diff release guard (#358); cost_guards self-skip under host overload (#359); carries public merge API export from dev.7, unblocks zuraffa#2216
+
 ## [3.0.0-dev.7] - 2026-11-28
 
 ### Change
