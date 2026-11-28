@@ -112,3 +112,26 @@ script exits non-zero. Runs from the `Stacked-PR Integrity Sweep` workflow
 
 Points `core.hooksPath` at the tracked `scripts/git-hooks` directory so the
 pre-push gate runs in every clone without per-clone setup.
+
+### `check_lib_src_tree.sh`
+
+**Pre-publish guard against silent internal-module deletions (issue #358).**
+
+```bash
+./scripts/check_lib_src_tree.sh [previous-ref]
+```
+
+Diffs the previous release tag's `lib/src` tree against the release tree and
+fails (exit 1) when any file under `zorphy/lib/src`, `zorphy_annotation/lib/src`
+or `zorphy_migrator/lib/src` was deleted. `3.0.0-dev.6` dropped
+`zorphy/lib/src/merge/` (`MergeMode`/`MergeOrchestrator`) with no changelog
+callout, breaking `implementation_imports` consumers at compile time — "internal"
+is not "safe to delete silently" because the fleet documents
+`implementation_imports` as a supported pattern.
+
+- The previous ref defaults to the highest `v*` release tag in the clone
+  (`annotation-v*` / `migrator-v*` are excluded by the glob).
+- A deliberate deletion is still possible, but only loudly: export
+  `ZORPHY_ALLOW_LIB_SRC_DELETIONS=1` to acknowledge it, and name the removal
+  plus its replacement path in the changelog yourself.
+- Wired as step 5b of `publish.sh`'s pre-publish gate.

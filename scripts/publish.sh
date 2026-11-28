@@ -148,6 +148,17 @@ pre_publish_gate() {
     echo "  == dart test test/release/"
     run bash -c "cd '$check_dir/zorphy' && dart test test/release/"
 
+    # 5b. Internal-module deletion guard (issue #358): a release must not
+    #     SILENTLY drop a file under any package's lib/src/ tree. dev.6 deleted
+    #     zorphy/lib/src/merge/ with no changelog callout and broke
+    #     implementation_imports consumers (MergeMode/MergeOrchestrator) at
+    #     compile time. The guard diffs the previous v* tag's lib/src tree
+    #     against the release tree and fails on any deletion unless the release
+    #     explicitly acknowledges it (ZORPHY_ALLOW_LIB_SRC_DELETIONS=1) and
+    #     names the removal + replacement in the changelog.
+    echo "  == check_lib_src_tree.sh"
+    run bash -c "cd '$check_dir' && bash scripts/check_lib_src_tree.sh"
+
     # 6. Stacked-PR orphan sweep (issue #315): no merged PR's content may have
     #    evaporated before a release ships. A failing sweep aborts the release,
     #    exactly like any other gate step (set -e).
