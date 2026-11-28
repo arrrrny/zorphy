@@ -18,6 +18,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
+import '../support/probe_analysis_options.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
@@ -355,6 +356,7 @@ class \$AsyncSliceFailed<T> implements \$AsyncSlice<T> {
             '  zorphy_annotation:\n'
             '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
           );
+          writeProbeAnalysisOptions(fixture.path);
           Directory('${fixture.path}/lib').createSync();
           File('${fixture.path}/lib/emitted.dart').writeAsStringSync(
             "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n"
@@ -490,6 +492,7 @@ class $Violation implements $AppFailure {
           '  zorphy_annotation:\n'
           '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
         );
+        writeProbeAnalysisOptions(fixture.path);
         Directory('${fixture.path}/lib').createSync();
         File('${fixture.path}/lib/emitted.dart').writeAsStringSync(
           "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n$out",
@@ -589,6 +592,7 @@ class $NetworkFailure implements $AppFailure {
           '  zorphy_annotation:\n'
           '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
         );
+        writeProbeAnalysisOptions(fixture.path);
         Directory('${fixture.path}/lib').createSync();
         File('${fixture.path}/lib/emitted.dart').writeAsStringSync(
           "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n$out",
@@ -665,6 +669,7 @@ class $Box<T> {
             'dev_dependencies:\n'
             '  test: any\n',
           );
+          writeProbeAnalysisOptions(fixture.path);
           Directory('${fixture.path}/lib').createSync();
           Directory('${fixture.path}/test').createSync();
           File('${fixture.path}/lib/emitted.dart').writeAsStringSync(
@@ -893,6 +898,7 @@ class $Wrapped<T> implements $Envelope<T> {
           '  zorphy_annotation:\n'
           '    path: $annotationRoot\n',
         );
+        writeProbeAnalysisOptions(probe.path);
         Directory('${probe.path}/lib').createSync();
         Directory('${probe.path}/bin').createSync();
         File('${probe.path}/lib/generated.dart').writeAsStringSync(
@@ -1011,6 +1017,7 @@ class $NetworkFailure implements $AppFailure {
         '  zorphy_annotation:\n'
         '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
       );
+      writeProbeAnalysisOptions(probe.path);
       Directory('${probe.path}/lib').createSync();
       File('${probe.path}/lib/generated.dart').writeAsStringSync(
         "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n$body",
