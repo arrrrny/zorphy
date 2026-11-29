@@ -107,15 +107,52 @@ caught only by the proof layer (emission, process-spawning), not by the runtime
 scope — which is exactly why the runtime scope alone cannot prove lib behavior
 and the proof layer is reported, never hidden.
 
+### Per-field-kind deliberate mutants (issue #396, scope C)
+
+One deliberate mutant per enforced field kind, each applied to the relevant
+emitter/runtime source and **run against
+`dart test -j 2 test/release/wire_capability_matrix_test.dart`** — every row
+below was observed RED (non-zero exit) and the source restored, so the matrix's
+evaluated assertion (the generated program's `check(...)` / the inline patch
+`expect(...)`) is proven non-vacuous, not `contains()`-only. "Killing row" is
+the matrix Enforced cell whose contract the mutant violates.
+
+| Field kind | Path | Deliberate mutant (file) | Killing row | Result |
+|---|---|---|---|---|
+| String / int / bool | boundary | `_boundaryAs<T>`: `if (value is T) return value;` → `return null` (`boundary_codec_emitter.dart`) | `boundary/String`, `boundary/int`, `boundary/bool` | KILLED |
+| String / int / bool | patch | `ZorphyPatchWire.as<T>`: `if (value is T) return value;` → `return null` (`patch_wire.dart`) | `patch/String`, `patch/int`, `patch/bool` | KILLED |
+| double | boundary | `_boundaryDouble`: `value.toDouble()` → `value.toDouble() + 1.0` | `boundary/double` | KILLED |
+| double | patch | `ZorphyPatchWire.asDouble`: `value.toDouble()` → `+ 1.0` | `patch/double` | KILLED |
+| num | patch | `ZorphyPatchWire.asNum`: `return value;` → `return value.toDouble();` (int no longer preserved) | `patch/num` | KILLED |
+| DateTime | boundary | `_boundaryDateTime`: `return parsed;` → `return parsed.toLocal();` (zone lost) | `boundary/DateTime` | KILLED |
+| DateTime | patch | `ZorphyPatchWire.asDateTime` (string branch): `return parsed;` → `return parsed.add(const Duration(days: 1));` | `patch/DateTime` | KILLED |
+| enum | boundary + patch | `ZorphyPatchWire.enumByName`: `candidate.name == value` → `candidate.index == value` (match by index) | `patch/enum`, `boundary/enum` | KILLED |
+| nested entity | boundary | `_boundaryObject`: `return value;` → `return null` | `boundary/nested entity` | KILLED |
+| generic type param (T) | boundary | `_boundaryObject` null mutant (a type-param field decodes through it) | `boundary/generic type param (T)` | KILLED |
+| List<T> | boundary | `_boundaryList`: `return value;` → `return null` | `boundary/List<T>` | KILLED |
+| List<enum> | boundary | `_boundaryList` null mutant | `boundary/List<enum>` | KILLED |
+| Map<String, V> | boundary | `_boundaryObject` null mutant | `boundary/Map<String, V>` | KILLED |
+| Map<String, enum> | boundary | `_boundaryObject` null mutant | `boundary/Map<String, enum>` | KILLED |
+| Duration / Set<T> / Map<K, V> (non-String key) / all seed kinds | seed | `_defaultSeedValue`: returns `null` for every kind (`mock_fixture_emitter.dart`) — the historical "unseeded field" regression | `seed/Duration`, `seed/Set<T>`, `seed/Map<K, V> (non-String key)`, and every other `seed/*` row | KILLED |
+
+The patch `List<T>` / `Map<String, V>` element-wise/entry-wise rows are pinned
+on the patch path by the coverage-set gate (a removed/weakened per-kind check
+fails `_enforcedKinds` coverage) and their element/entry helpers are the same
+`_boundaryList` / `_boundaryObject` shapes the boundary mutants above prove
+non-vacuous. Mutant harness: one Python pass that applies each row's
+`old→new` once, runs the slice, and restores the file (tree left clean).
+
 ## 5. Test-smell review
 
 - Runtime tests use committed generated fixtures (zero process spawns) — fast,
   deterministic, no sleeps or ordering dependencies.
 - ~70% of the suite asserts via string-`contains` on emitted source, which is
   mutation-blind; the wire-capability matrix (`test/release/wire_capability_matrix_test.dart`)
-  is the evaluated-assertion counterweight. Scope C, still ongoing, will add one
-  evaluated assertion per emitted behavior in that matrix and demote `contains`
-  to a pre-check (see section 7).
+  is the evaluated-assertion counterweight. **Scope C (issue #396) has landed:**
+  every Enforced row is pinned by an evaluated assertion (the emitted program is
+  run and its behavior asserted), the former `contains()` harness sanity checks
+  are demoted into a clearly-labelled `_preCheckProgramCompleted` pre-check (see
+  §4's per-field-kind mutant table for the proof each row is non-vacuous).
 
 ## 6. Acceptance-criteria coverage
 
@@ -130,6 +167,8 @@ and the proof layer is reported, never hidden.
 
 1. Per-feature `verify` Phase 4 scopes `mutation_test` to the files each new
    feature changes (the full sweep, not the sampled baseline).
-2. Add one evaluated assertion per emitted behavior in the wire-capability
-   matrix; demote `contains` to a pre-check (scope C, ongoing).
+2. ~~Add one evaluated assertion per emitted behavior in the wire-capability
+   matrix; demote `contains` to a pre-check (scope C, ongoing).~~ **Done (issue
+   #396):** the `contains` harness checks are now the `_preCheckProgramCompleted`
+   pre-check, and §4 records one live-killed deliberate mutant per field kind.
 3. The merge gate (scope A) prevents a future lib-only PR without a RED record.

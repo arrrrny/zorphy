@@ -638,7 +638,11 @@ void main() {
       () {
         final program = _buildBoundaryProgram();
         final output = _runProgram(program, 'zorphy_316_boundary');
-        expect(output, contains('ALL BOUNDARY CHECKS PASSED'));
+        _preCheckProgramCompleted(
+          output,
+          'ALL BOUNDARY CHECKS PASSED',
+          'boundary',
+        );
 
         final covered = _coverage(output, 'boundary');
         expect(
@@ -673,7 +677,7 @@ void main() {
     test('every Enforced seed kind is seeded (never UnsupportedError)', () {
       final program = _buildSeedProgram();
       final output = _runProgram(program, 'zorphy_316_seed');
-      expect(output, contains('ALL SEED CHECKS PASSED'));
+      _preCheckProgramCompleted(output, 'ALL SEED CHECKS PASSED', 'seed');
 
       final covered = _coverage(output, 'seed');
       expect(
@@ -685,6 +689,23 @@ void main() {
       );
     });
   });
+}
+
+/// PRE-CHECK ONLY — proves the generated program ran to its final marker
+/// instead of throwing partway through. This is NOT the contract proof (issue
+/// #396): the evaluated proof is the `COVERAGE` set equality against the
+/// matrix's Enforced kinds PLUS the in-program `check(...)` calls, which throw
+/// on any behavioral regression. The former bare `expect(output, contains(...))`
+/// sanity checks are demoted into this clearly-labelled pre-check so a reviewer
+/// can see they are preconditions, not the assertion that pins the behavior.
+void _preCheckProgramCompleted(String output, String marker, String label) {
+  expect(
+    output,
+    contains(marker),
+    reason:
+        '$label: PRE-CHECK the program reached its end marker (the '
+        'contract proof is the COVERAGE set + the in-program check(...) calls)',
+  );
 }
 
 /// Extracts the `COVERAGE:<path>:<kind>` set a generated program printed.
