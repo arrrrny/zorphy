@@ -2,14 +2,16 @@
 // (arrrrny/zorphy#368).
 //
 // The v3 constitution (AGENTS.md §3.1) is "100% package:code_builder
-// Emission — ZERO StringBuffer". This audit covers every CLI/MCP Dart-source
-// emitter: the archetype template
-// (`lib/src/cli/generators/entity_template_generator.dart`), the enum/index/
-// field-insertion orchestrator (`lib/src/cli/entity_creator.dart`), and the MCP
-// handlers (`lib/src/mcp/zorphy_mcp_server.dart`). MCP handlers delegate source
-// creation to those code_builder-backed helpers and must not regress to
-// hand-assembled Dart source. Report-formatting buffers elsewhere in the CLI are
-// intentionally out of scope.
+// Emission — ZERO StringBuffer". This audit covers every Dart-source emitter:
+// the whole `lib/src/emission/` and `lib/src/emitters/` directories (derived
+// from the tree, so a new emitter is gated the day it lands), plus the CLI/MCP
+// emitters that live outside them — the archetype template
+// (`lib/src/cli/generators/entity_template_generator.dart`), the
+// enum/index/field-insertion orchestrator (`lib/src/cli/entity_creator.dart`),
+// and the MCP handlers (`lib/src/mcp/zorphy_mcp_server.dart`). MCP handlers
+// delegate source creation to those code_builder-backed helpers and must not
+// regress to hand-assembled Dart source. Report-formatting buffers elsewhere in
+// the CLI are intentionally out of scope, as §3.1 permits them.
 //
 // It also covers the migrator's renderer
 // (`zorphy_migrator/lib/src/mapping.dart`), which lives in the sibling
@@ -47,36 +49,57 @@ void main() {
   group('Dart-source emitters carry no StringBuffer (#368, #385)', () {
     final bufferRe = RegExp(r'\bStringBuffer\b');
     final root = _packageRoot();
-    final emitters = <String, String>{
-      'entity_template_generator.dart':
-          '${root.path}/lib/src/cli/generators/entity_template_generator.dart',
-      'entity_creator.dart': '${root.path}/lib/src/cli/entity_creator.dart',
-      'zorphy_mcp_server.dart':
-          '${root.path}/lib/src/mcp/zorphy_mcp_server.dart',
+
+    // The target set is DERIVED from the tree, not enumerated. A hardcoded
+    // list silently stops covering a new emitter the day it is added — the
+    // rule then protects only the files someone remembered to name. Every
+    // Dart file under the emission directories is gated automatically, and
+    // the named CLI/MCP emitters stay covered explicitly because they live
+    // outside those directories.
+    final targets = <String, File>{
+      for (final dir in const ['lib/src/emission', 'lib/src/emitters'])
+        for (final file in _dartFilesIn('${root.path}/$dir')) file.path: file,
+      for (final path in const [
+        'lib/src/cli/generators/entity_template_generator.dart',
+        'lib/src/cli/entity_creator.dart',
+        'lib/src/mcp/zorphy_mcp_server.dart',
+      ])
+        '${root.path}/$path': File('${root.path}/$path'),
     };
 
-    for (final entry in emitters.entries) {
-      test('${entry.key} builds source without StringBuffer', () {
-        final file = File(entry.value);
+    test('the derived emitter set is non-empty and every path exists', () {
+      // Guards the guard: a rename or a moved directory must fail loudly
+      // here rather than silently shrink coverage to zero. `_dartFilesIn`
+      // returns an empty list for a missing directory, and the named CLI/MCP
+      // emitters above are always present, so without the explicit source-dir
+      // existence check a renamed/moved `lib/src/emission`/`lib/src/emitters`
+      // would leave `targets` non-empty and every path resolvable — the guard
+      // would pass while coverage silently collapsed to the 3 named emitters.
+      // That is the exact anti-drift failure this audit exists to prevent
+      // (#425 review).
+      const srcDirs = ['lib/src/emission', 'lib/src/emitters'];
+      for (final dir in srcDirs) {
         expect(
-          file.existsSync(),
+          Directory('${root.path}/$dir').existsSync(),
           isTrue,
-          reason: 'expected the Dart-source emitter at ${file.path}',
+          reason: 'emitter source dir moved or renamed: $dir',
         );
+      }
+      expect(targets, isNotEmpty);
+      final missing = targets.values.where((f) => !f.existsSync()).toList();
+      expect(
+        missing.map((f) => f.path),
+        isEmpty,
+        reason: 'derived emitter paths that no longer exist',
+      );
+    });
+
+    for (final file in targets.values) {
+      final name = file.path.substring(root.path.length + 1);
+      test('$name builds source without StringBuffer', () {
         _expectNoStringBuffer(file, bufferRe);
       });
     }
-
-    test('entity_creator.dart builds source without StringBuffer', () {
-      final root = _packageRoot();
-      final file = File('${root.path}/lib/src/cli/entity_creator.dart');
-      expect(
-        file.existsSync(),
-        isTrue,
-        reason: 'expected the CLI emission orchestrator at ${file.path}',
-      );
-      _expectNoStringBuffer(file, bufferRe);
-    });
 
     test('zorphy_migrator mapping.dart builds source without StringBuffer', () {
       final file = File('${root.path}/../zorphy_migrator/lib/src/mapping.dart');
@@ -90,6 +113,21 @@ void main() {
       _expectNoStringBuffer(file, bufferRe);
     });
   });
+}
+
+/// Every `.dart` file under [dir], recursing into subdirectories so a future
+/// emitter added in a nested folder is gated the day it lands (the tree is
+/// flat today, but a non-recursive listing would silently miss a subdirectory
+/// emitter — #425 review), sorted by path for a stable test order.
+List<File> _dartFilesIn(String dir) {
+  final directory = Directory(dir);
+  if (!directory.existsSync()) return const [];
+  return directory
+      .listSync(recursive: true)
+      .whereType<File>()
+      .where((f) => f.path.endsWith('.dart'))
+      .toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
 }
 
 void _expectNoStringBuffer(File file, RegExp bufferRe) {

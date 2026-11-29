@@ -68,17 +68,17 @@ String replaceDollarTypesWithConcrete(String type) {
           bracketDepth--;
           currentArgument.add(char);
         } else if (char == ',' && bracketDepth == 0) {
-          arguments.add(currentArgument.join().trim());
+          arguments.add(currentArgument.join());
           currentArgument = <String>[];
         } else {
           currentArgument.add(char);
         }
       }
-      arguments.add(currentArgument.join().trim());
+      arguments.add(currentArgument.join());
 
       final processedArgs = arguments
           .map((arg) => _processNestedType(arg))
-          .join(', ');
+          .join(',');
 
       // Remove $ only from the base type name if it has a prefix
       final cleanedBase = baseType.contains('.')
