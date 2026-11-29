@@ -75,6 +75,14 @@ void main() {
         replaceDollarTypesWithConcrete('Map<String, List<int>>'),
         'Map<String, List<int>>',
       );
+      expect(
+        replaceDollarTypesWithConcrete(r'Map<List<$A, $B>, $C>'),
+        'Map<List<A, B>, C>',
+      );
+      expect(
+        replaceDollarTypesWithConcrete(r'Map<String, Map<$A,$B>>'),
+        'Map<String, Map<A,B>>',
+      );
     });
 
     test(r'top-level comma split with $ args on both sides', () {
@@ -188,6 +196,32 @@ void main() {
       expect(result.first.className, 'C');
     });
 
+    test('matched interface fields are actually appended to the result', () {
+      final result = getDistinctFields(
+        [NameTypeClassComment('x', 'String', 'C')],
+        [ifaceWith('x', 'int')],
+      );
+      expect(result, hasLength(1));
+      expect(result.single.name, 'x');
+      expect(result.single.type, 'String');
+    });
+
+    test('interface declaration order has priority over class field order', () {
+      final result = getDistinctFields(
+        [
+          NameTypeClassComment('y', 'String', 'C'),
+          NameTypeClassComment('x', 'int', 'C'),
+        ],
+        [
+          Interface('I', const [], const [], [
+            NameType('x', 'int'),
+            NameType('y', 'String'),
+          ]),
+        ],
+      );
+      expect(result.map((field) => field.name), ['x', 'y']);
+    });
+
     test('interface-only field is synthesized with the interface name', () {
       final result = getDistinctFields(
         [NameTypeClassComment('b', 'int', 'C')],
@@ -275,6 +309,8 @@ void main() {
       expect(parseListMapFieldType('Map<String, int>'), isNull); // no List<
       expect(parseListMapFieldType('int'), isNull); // both fail
       expect(parseListMapFieldType('List'), isNull); // both fail
+      expect(parseListMapFieldType('List<Map'), isNull); // no '>', Map arm
+      expect(parseListMapFieldType('List<Map<String, int'), isNull);
     });
   });
 
@@ -338,6 +374,7 @@ void main() {
       ], 'C');
       expect(out, contains('enum C\$ {'));
       expect(out, contains('a,b'));
+      expect(out, endsWith('}\n'));
     });
 
     test(r'strips $ from the class name in the enum name', () {
@@ -362,8 +399,21 @@ void main() {
         out,
         contains('class EmptyPatch extends PatchBase<Empty, Empty\$>'),
       );
+      expect(
+        out,
+        contains('EmptyPatch extends PatchBase<Empty, Empty\$> {\n\n'),
+      );
       expect(out, contains('Empty applyTo(Empty entity)'));
+      expect(
+        out,
+        contains(
+          '  Empty applyTo(Empty entity) {\n'
+          '    return entity.patchWithEmpty(this);\n'
+          '  }',
+        ),
+      );
       expect(out, contains('enum Empty\$ { none }'));
+      expect(out, contains('}\n\n/// Placeholder field enum'));
     });
 
     test('scalar field emits a withX setter with a nullable param', () {
@@ -374,6 +424,17 @@ void main() {
       );
       expect(out, contains('CPatch withTitle(String? value)'));
       expect(out, contains('patchMap[C\$.title] = value;'));
+      expect(out, contains('    return this;\n  }\n'));
+      expect(out, contains('  }\n\n'));
+      expect(
+        out,
+        contains(
+          '  CPatch withTitle(String? value) {\n'
+          '    patchMap[C\$.title] = value;\n'
+          '    return this;\n'
+          '  }',
+        ),
+      );
       // A scalar (non-Zorphy) field gets no nested patch methods: String is
       // not a known class, not a List</Map< of one, so the whole
       // isZorphyType disjunction is false and the else arm is skipped.
@@ -439,6 +500,34 @@ void main() {
       expect(out, contains('CPatch withChildPatch(ChildPatch patch)'));
       expect(out, contains('CPatch withChildPatchFunc('));
       expect(out, contains('ChildPatch Function(ChildPatch)'));
+      expect(out, contains('    return this;\n  }\n\n'));
+      expect(
+        out,
+        contains('      return patch(currentPatch).applyTo(current as Child);'),
+      );
+      expect(
+        out,
+        contains(
+          '  CPatch withChildPatchFunc(ChildPatch Function(ChildPatch) patch) {\n'
+          '    patchMap[C\$.child] = (dynamic current) {\n'
+          '      var currentPatch = ChildPatch();\n'
+          '      return patch(currentPatch).applyTo(current as Child);\n'
+          '    };\n'
+          '    return this;\n'
+          '  }',
+        ),
+      );
+      expect(out, contains('    };\n    return this;\n  }'));
+      expect(
+        out,
+        contains(
+          '  CPatch withChildPatch(ChildPatch patch) {\n'
+          '    patchMap[C\$.child] = patch;\n'
+          '    return this;\n'
+          '  }',
+        ),
+      );
+      expect(out, endsWith('}'));
     });
 
     test('known (cross-file) class field emits nested patch methods', () {
@@ -459,6 +548,37 @@ void main() {
       expect(out, contains('CPatch updateItemsAt('));
       expect(out, contains('ItemPatch Function(ItemPatch)'));
       expect(out, contains('List<Item>.from(list)'));
+      expect(
+        out,
+        contains(
+          'updatedList[index] = patch(ItemPatch()).applyTo(updatedList[index]);',
+        ),
+      );
+      expect(
+        out,
+        contains(
+          '      if (index >= 0 && index < updatedList.length) {\n'
+          '        updatedList[index] = patch(ItemPatch()).applyTo(updatedList[index]);\n'
+          '      }',
+        ),
+      );
+      expect(
+        out,
+        contains(
+          '  CPatch updateItemsAt(int index, ItemPatch Function(ItemPatch) patch) {\n'
+          '    patchMap[C\$.items] = (List<dynamic> list) {\n'
+          '      var updatedList = List<Item>.from(list);\n'
+          '      if (index >= 0 && index < updatedList.length) {\n'
+          '        updatedList[index] = patch(ItemPatch()).applyTo(updatedList[index]);\n'
+          '      }\n'
+          '      return updatedList;\n'
+          '    };\n'
+          '    return this;\n'
+          '  }',
+        ),
+      );
+      expect(out, contains('      return updatedList;\n'));
+      expect(out, contains('    return this;\n  }\n\n'));
     });
 
     test(r'Map<String, $Value> field emits updateXValue', () {
@@ -469,6 +589,35 @@ void main() {
       );
       expect(out, contains('CPatch updateByKeyValue('));
       expect(out, contains('Map.from(map)'));
+      expect(
+        out,
+        contains('patch(ValuePatch()).applyTo(updatedMap[key] as Value)'),
+      );
+      expect(
+        out,
+        contains(
+          '      if (updatedMap.containsKey(key)) {\n'
+          '        updatedMap[key] = patch(ValuePatch()).applyTo(updatedMap[key] as Value);\n'
+          '      }',
+        ),
+      );
+      expect(
+        out,
+        contains(
+          '  CPatch updateByKeyValue(String key, ValuePatch Function(ValuePatch) patch) {\n'
+          '    patchMap[C\$.byKey] = (Map<dynamic, dynamic> map) {\n'
+          '      var updatedMap = Map.from(map);\n'
+          '      if (updatedMap.containsKey(key)) {\n'
+          '        updatedMap[key] = patch(ValuePatch()).applyTo(updatedMap[key] as Value);\n'
+          '      }\n'
+          '      return updatedMap;\n'
+          '    };\n'
+          '    return this;\n'
+          '  }',
+        ),
+      );
+      expect(out, contains('      return updatedMap;\n'));
+      expect(out, contains('    return this;\n  }\n\n'));
     });
 
     test(r'$$abstract single field emits no nested patch (continue)', () {
@@ -528,6 +677,23 @@ void main() {
         const ['Value'],
       );
       expect(zorphy, contains('if (updatedMap.containsKey(key)) {'));
+    });
+
+    test('List and Map Zorphy guards require the matching collection arm', () {
+      final list = getPatchClass(
+        [NameTypeClassComment('items', r'List<$Item>', 'C')],
+        'C',
+        const ['Item'],
+      );
+      expect(list, contains('updateItemsAt'));
+
+      final map = getPatchClass(
+        [NameTypeClassComment('values', r'Map<String, $Value>', 'C')],
+        'C',
+        const ['Value'],
+      );
+      expect(map, contains('updateValuesValue'));
+      expect(map, contains('Map<dynamic, dynamic> map'));
     });
 
     test('non-List non-Map field is not treated as a collection', () {
