@@ -11,8 +11,7 @@
 /// 1. a `static const <Entity>descriptor = _<Entity>Descriptor();` field spliced
 ///    INTO the generated class (through [PolymorphicClassEmitter]'s
 ///    `extraFields` hook), and
-/// 2. a top-level `final class _&lt;Entity&gt;Descriptor implements
-///    ZorphyEntityDescriptor&lt;&lt;Entity&gt;&gt;` appended to the library fragment.
+/// 2. a top-level `final class _<Entity>Descriptor implements ZorphyEntityDescriptor<<Entity>>` appended to the library fragment.
 ///
 /// The descriptor is the first generic seam over two STATIC surfaces the
 /// composer already emits: `fromWire` (a static on the entity) and `diff` (a
