@@ -180,11 +180,13 @@ class (the `$`-prefix is dropped in the output).
 ```dart
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-// zorphy 3.0 emits a shared part under lib/_br_/ and build_runner writes the
-// `part` directive for you — there is nothing to declare here.
+// zorphy 3.0 writes a colocated <library>.zorphy.dart part beside this file.
+// Declare `part '<library>.zorphy.dart';` in the library file yourself — the
+// builder writes the part body but does not insert the directive for you.
 
-@ZorphyValue()
+@ZorphyEntity(principalKey: #id)
 abstract class $User {
+  String get id;
   String get name;
   int get age;
   String? get email;
@@ -201,10 +203,13 @@ Use the generated class:
 
 ```dart
 void main() {
-  final user = User(name: 'Alice', age: 30);
+  final user = User.fromTrusted(id: 'u1', name: 'Alice', age: 30);
 
   // Partial update via the patch system (diff two instances, then apply)
-  final patch = UserPatch.diff(user, User(name: 'Alice', age: 31));
+  final patch = UserPatch.diff(
+    user,
+    User.fromTrusted(id: user.id, name: 'Alice', age: 31),
+  );
   final olderUser = patch.apply(user);
 
   // Wire codec (replaces the legacy JSON codec)

@@ -14,7 +14,7 @@ three-way merge primitives, and an AI-agent CLI/MCP server.
 | Immutable data classes | ✅ | ✅ |
 | Wire codecs (`toWire` / `fromWire`) with boundary validation | ✅ | ✅ (JSON) |
 | Sealed unions | ✅ `@ZorphyUnion()` + Dart 3 pattern matching | ✅ via `when`/`map` helpers |
-| **Nested patch system** (partial updates of deep graphs) | ✅ `EntityPatch.diff(a, b).apply(target)` | ❌ manual deep-copy chains |
+| **Nested patch system** (partial updates of deep graphs) | ✅ `EntityPatch.diff(a, b).apply(target)` | ⚠️ generated deep-copy API updates a nested field, but no diff-and-apply patch of a whole graph |
 | **Filter/query descriptors** (`Field<E, T>` + `Entity.descriptor`) | ✅ | ❌ |
 | **Three-way merge** (`changedPaths` / `conflictingPaths` / `compose`) | ✅ | ❌ |
 | **changeTo conversions** between subtypes | ✅ | ❌ |
@@ -35,9 +35,10 @@ three-way merge primitives, and an AI-agent CLI/MCP server.
 
 ### 1. Simple data class
 
-**freezed** declares a concrete class with a generated JSON factory and a
-mixin; **zorphy** declares an abstract archetype and generates the concrete
-class:
+**freezed** declares a concrete class with an optional JSON factory (declared
+by the developer and delegated to generated code only when serialization is
+needed) and a mixin; **zorphy** declares an abstract archetype and generates
+the concrete class:
 
 ```dart
 @ZorphyEntity(principalKey: #id)
@@ -51,8 +52,9 @@ abstract class $User {
 ### 2. Sealed union
 
 **freezed** models a union as a concrete class with factory constructors routed
-through `when`/`map` helpers; **zorphy** emits a real sealed hierarchy with
-exhaustive Dart 3 `switch`:
+through `when`/`map` helpers (and supports abstract data classes and sealed
+union bases, also usable with Dart `switch`); **zorphy** emits a real sealed
+hierarchy with exhaustive Dart 3 `switch`:
 
 ```dart
 @ZorphyUnion()
@@ -72,7 +74,8 @@ String describe(Result r) => switch (r) {
 
 ### 3. Nested partial update
 
-**freezed** requires manual deep-copy chains to update a nested field;
+**freezed** can update a nested field through its generated deep-copy API, but
+reconstructing a whole changed graph still means manual copy chains;
 **zorphy**'s patch system composes a nested sub-patch and applies it:
 
 ```dart
