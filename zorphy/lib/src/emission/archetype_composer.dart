@@ -193,6 +193,49 @@ final class ArchetypeComposer {
             roots: ir.roots,
             diagnostics: ir.diagnostics,
           );
+    // A concrete leaf's `copyWith` getter names a top-level
+    // `<Class>CopyWith` interface (issue #432). That interface is a top-level
+    // declaration, so its name must not collide with a model class emitted in
+    // the SAME library: a model literally named `$TaskCopyWith` beside `$Task`
+    // cleans to `TaskCopyWith` — the exact name `$Task`'s interface takes — and
+    // the library fails `duplicate_definition` (review finding on #436). Refuse
+    // generation loudly, the way the pruned-field check above does, instead of
+    // emitting a library that cannot compile. Scoped to the locally-emitted
+    // nodes (`topLevelIr`), so a cross-library base's name in another library
+    // is not counted here.
+    final localModelNames = <String>{
+      for (final node in topLevelIr.nodes.values) node.cleanName,
+    };
+    // Build the candidate leaf set from the SAME walk the class emitter uses —
+    // `emittableLeaves` per non-intent root — intersected with the locally
+    // emitted nodes (`topLevelIr`). A leaf the emitter prunes (a non-generic
+    // child of a generic root, rejected by `isEmittableChild`) never emits its
+    // `<Name>CopyWith` interface, so its name cannot collide with a local
+    // model; running the guard over every IR leaf would reject a library that
+    // generated before this change (review finding on #437).
+    final emittedLeafQualNames = <String>{
+      for (final root in ir.roots)
+        if (root.archetype != ArchetypeKind.intent)
+          for (final leaf
+              in root.isConcreteLeaf
+                  ? [root]
+                  : PolymorphicClassEmitter.emittableLeaves(root))
+            leaf.qualifiedName,
+    };
+    for (final node in topLevelIr.nodes.values) {
+      if (!emittedLeafQualNames.contains(node.qualifiedName)) continue;
+      final interfaceName = '${node.cleanName}CopyWith';
+      if (localModelNames.contains(interfaceName)) {
+        throw ArgumentError.value(
+          node.cleanName,
+          'copyWith interface',
+          'the generated `$interfaceName` interface collides with a model '
+              'class of the same name in this library, so the library would '
+              'not compile (duplicate_definition). Rename the model so no '
+              'class is named `<OtherClass>CopyWith`.',
+        );
+      }
+    }
     // The lens + JSON-Pointer surfaces (ISSUE-0230) are IR-native: they read
     // the whole graph, not one hierarchy, because a node's resolver dispatches
     // into its subtypes and nested types. Compute them once per library.
