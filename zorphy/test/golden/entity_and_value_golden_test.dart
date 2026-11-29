@@ -215,7 +215,14 @@ void main() {
     });
 
     test('the leaf declares copyWith, ==, hashCode and toString', () {
-      expect(source, contains('OrderNotification copyWith({'));
+      // #432: `copyWith` is a getter returning the typed `OrderNotificationCopyWith`
+      // interface, backed by a private carrier class emitted beside the leaf.
+      expect(source, contains('OrderNotificationCopyWith get copyWith'));
+      expect(
+        source,
+        contains('abstract interface class OrderNotificationCopyWith'),
+      );
+      expect(source, contains('final class _OrderNotificationCopyWith'));
       expect(source, contains('bool operator ==('));
       expect(source, contains('int get hashCode'));
       expect(source, contains('String toString()'));
