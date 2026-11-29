@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Added
+- **TDD mutation-gate mechanisms (#415).** Moves with `zorphy` / `zorphy_migrator`: mechanism 1 (`emitter_evaluated_test.dart` byte-exact runtime emitter proof) + mechanism 2 (`proof_layer_mutant_completeness_test.dart` deliberate-mutant completeness). AC1's literal 100% score gate is blocked by three provably-equivalent runtime mutants (`helpers.dart` L129/L301/L307) — a maintainer decision to exclude documented equivalents is required. Gate for `3.0.0-dev.10` / zuraffa v8.
+
 ### Removed
 - **The agent annotation family is gone: `@AgentTool`, `@AgentRisk`, `@AgentInternal`, `@AgentExclude`, `@AgentToolParam`, `@AgentDirective` and `AgentRiskTier` were deleted with `lib/src/agent_annotations.dart`.** They have been dead since the v3 migration gate (#233) removed `agent_directive_generator.dart` and the `AgentDirective` model: the annotations still exported and their doc comment still promised an `AgentDirective` const in the generated `.zorphy.dart`, but no generator read them and no test covered them, so every consumer that annotated a class was silently ignored. Replacement path: none — the v3 archetype surface (`@ZorphyEntity` / `@ZorphyValue` / `@ZorphyUnion` / `@ZorphyIntent` / `@ZorphyState`) is the only class annotation API; an agent/MCP exposure layer belongs in the consuming plugin, not in the annotation package. Deleting a module under `lib/src/` is acknowledged here per the #358 tree-diff guard.
 

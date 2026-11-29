@@ -199,3 +199,33 @@ asserts this table has exactly one row per behavior, each citing its killing tes
    #396):** the `contains` harness checks are now the `_preCheckProgramCompleted`
    pre-check, and §4 records one live-killed deliberate mutant per field kind.
 3. The merge gate (scope A) prevents a future lib-only PR without a RED record.
+## 8. AC1 100% score gate — equivalent-mutant blocker (issue #415)
+
+Mechanism 1 (runtime scope) is proven byte-exact by
+`test/runtime/emitter_evaluated_test.dart`; mechanism 2 (proof layer) is complete
+in §4. The remaining AC1 — a committed `killed == total` score gate — is
+**unattainable as a literal 100%**: three runtime-scope mutants are provably
+**equivalent** (un-killable by any behavioral test), verified by a 32-input
+corpus + rich-patch master-vs-mutant output diff (identical output) on this
+branch's tree:
+
+| Mutant | File | Why equivalent |
+|---|---|---|
+| `!startsWith('List<') \|\| !endsWith('>')` → `&&` | helpers.dart L129 (`parseListMapFieldType`) | the one-sided-failure fall-through extracts a non-Map element and returns null anyway |
+| `startsWith("List<") &&` → `\|\|` | helpers.dart L301 (`getPatchClass` isZorphy) | masked by the inner `elementTypeIsZorphy` gate |
+| `startsWith("Map<") &&` → `\|\|` | helpers.dart L307 (`getPatchClass` isZorphy) | masked by the inner `valueTypeIsZorphy` gate |
+
+(Note: the `replaceDollarTypesWithConcrete` depth/comma mutants L64/L67/L70 are
+NOT equivalent on this branch — the #416/#417 `trim()` + `join(', ')` change made
+the depth tracking output-relevant, so they are killable; an earlier master-based
+analysis that called them equivalent does not apply to this diverged tree.)
+
+A literal 100% gate therefore needs a maintainer decision: exclude these three
+documented equivalents from `total` (the gate then asserts `killed == total` on
+the killable set), or delete the legacy string-emitter code that carries
+L129/L301/L307. Not done unilaterally — the fleet hard rule forbids weakening a
+gate to manufacture a green. The score gate (`mutation_score_gate_test.dart` +
+committed `mutation-score.json`) and the kill of the remaining non-equivalent
+survivors (the `getPatchClass`/`getEnumPropertyList` `lines.add` cluster, via
+exact-output goldens — those functions are unchanged by #416/#417) are the
+follow-up to reach the killable 100%.

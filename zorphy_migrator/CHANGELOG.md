@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Added
+- **TDD mutation-gate mechanisms (#415).** Moves with `zorphy` / `zorphy_annotation`: mechanism 1 (`emitter_evaluated_test.dart`) + mechanism 2 (`proof_layer_mutant_completeness_test.dart`). AC1's literal 100% score gate is blocked by three provably-equivalent runtime mutants (`helpers.dart` L129/L301/L307) pending a maintainer decision to exclude documented equivalents. Gate for `3.0.0-dev.10` / zuraffa v8.
+
 ### Change
 - **SDK floor raised to `>=3.12.0 <4.0.0` (was `>=3.11.0`) (#365).** Moves with `zorphy` / `zorphy_annotation` (the 3.11.0 floor was unsatisfiable for the generator's build/test workflow). 3.13.3 and stable stay supported.
 
