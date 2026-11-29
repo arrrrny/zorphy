@@ -17,7 +17,10 @@ abstract class $User {
 
 // Usage
 final user = User(id: 'u1', name: 'Alice', age: 30);
-final patched = UserPatch.diff(user, user.copyWith(name: 'Bob')).apply(user);
+final patched = UserPatch.diff(
+  user,
+  User(id: 'u1', name: 'Bob', age: 30),
+).apply(user);
 ```
 
 ## Wire Serialization
@@ -66,7 +69,7 @@ abstract class $Account {
 }
 ```
 
-## Computed Updates with copyWith
+## Computed Updates with the Patch Algebra
 
 ```dart
 @ZorphyEntity(principalKey: #id)
@@ -76,8 +79,11 @@ abstract class $Counter {
   String get label;
 }
 
-// Increment using copyWith
-final next = counter.copyWith(value: counter.value + 1);
+// Increment by diffing against the next value, then applying the patch.
+final next = CounterPatch.diff(
+  counter,
+  Counter(id: counter.id, value: counter.value + 1, label: counter.label),
+).apply(counter);
 ```
 
 ## Nested Objects & Patching

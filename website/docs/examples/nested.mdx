@@ -27,8 +27,11 @@ A patch diff carries a nested sub-patch for a nested `@ZorphyValue` /
 
 ```dart
 final before = person;
-final after = person.copyWith(
-  address: person.address.copyWith(city: 'Los Angeles'),
+final after = Person(
+  id: person.id,
+  name: person.name,
+  age: person.age,
+  address: Address(street: person.address.street, city: 'Los Angeles'),
 );
 final personPatch = PersonPatch.diff(before, after);
 final updated = personPatch.apply(person);

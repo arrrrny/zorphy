@@ -23,6 +23,24 @@ jobs:
             (cd "$pkg" && dart pub get --enforce-lockfile)
           done
 
+  # TDD artifact merge gate (issue #392, scope A): a PR that touches
+  # `zorphy/lib/**` or `zorphy_annotation/lib/**` MUST carry at least one
+  # `specs/*/tdd/cycle-log.md` entry ADDED in the same PR, with a RED record
+  # (the failing command + output). Deterministic, no LLM — it diffs the PR's
+  # changed paths against the cycle-log diff and fails closed. The gate's own
+  # behaviour is covered by zorphy/test/release/tdd_artifact_gate_test.dart
+  # (run in the test job); here we exercise the script against the real PR diff.
+  tdd_artifact_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The gate diffs the PR against its merge base, so the full history
+          # (both the base branch tip and the PR commits) must be present.
+          fetch-depth: 0
+      - name: TDD artifact gate
+        run: bash scripts/tdd_artifact_gate.sh --base "origin/${{ github.base_ref }}" --head HEAD
+
   format:
     runs-on: ubuntu-latest
     steps:
@@ -66,6 +84,17 @@ jobs:
       - name: Install dependencies (example)
         run: dart pub get
         working-directory: zorphy/example
+      - name: Run build_runner (zorphy audit fixtures)
+        # The Golden Matrix suite (test/audit/v3_golden_matrix_and_structural_guards_test.dart)
+        # and its probe import the generated _golden_matrix_fixtures.zorphy.dart
+        # via a compile-time `part`, so the file must exist before `dart analyze`
+        # runs on a fresh checkout — the analyze job only restores this artifact
+        # and never generates. Scope the build to the audit subtree, exactly as
+        # the test does at runtime (arrrrny/zorphy#411). MUST run BEFORE the
+        # example build below: a build_runner run at the zorphy/ root cleans the
+        # nested example/ outputs, so example must be generated last to survive.
+        run: dart run build_runner build --build-filter 'test/audit/**'
+        working-directory: zorphy
       - name: Run build_runner (example)
         run: dart run build_runner build --delete-conflicting-outputs
         working-directory: zorphy/example
