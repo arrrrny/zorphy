@@ -69,7 +69,22 @@ void main() {
 
     test('the derived emitter set is non-empty and every path exists', () {
       // Guards the guard: a rename or a moved directory must fail loudly
-      // here rather than silently shrink coverage to zero.
+      // here rather than silently shrink coverage to zero. `_dartFilesIn`
+      // returns an empty list for a missing directory, and the named CLI/MCP
+      // emitters above are always present, so without the explicit source-dir
+      // existence check a renamed/moved `lib/src/emission`/`lib/src/emitters`
+      // would leave `targets` non-empty and every path resolvable — the guard
+      // would pass while coverage silently collapsed to the 3 named emitters.
+      // That is the exact anti-drift failure this audit exists to prevent
+      // (#425 review).
+      const srcDirs = ['lib/src/emission', 'lib/src/emitters'];
+      for (final dir in srcDirs) {
+        expect(
+          Directory('${root.path}/$dir').existsSync(),
+          isTrue,
+          reason: 'emitter source dir moved or renamed: $dir',
+        );
+      }
       expect(targets, isNotEmpty);
       final missing = targets.values.where((f) => !f.existsSync()).toList();
       expect(
@@ -100,12 +115,15 @@ void main() {
   });
 }
 
-/// Every `.dart` file directly under [dir], sorted for a stable test order.
+/// Every `.dart` file under [dir], recursing into subdirectories so a future
+/// emitter added in a nested folder is gated the day it lands (the tree is
+/// flat today, but a non-recursive listing would silently miss a subdirectory
+/// emitter — #425 review), sorted by path for a stable test order.
 List<File> _dartFilesIn(String dir) {
   final directory = Directory(dir);
   if (!directory.existsSync()) return const [];
   return directory
-      .listSync()
+      .listSync(recursive: true)
       .whereType<File>()
       .where((f) => f.path.endsWith('.dart'))
       .toList()
