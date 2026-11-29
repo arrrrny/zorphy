@@ -174,7 +174,11 @@ final class ArchetypeComposer {
       }
     }
 
-    const codec = BoundaryCodecEmitter();
+    // `maxDepth` bounds BOTH directions (issue #384): the decode guard alone
+    // left a self-referencing value graph free to overflow on the way out, so
+    // the composed codec encodes under the same bound its `fromWire` decodes
+    // with. 64 is the `fromWire` default, so the two halves always agree.
+    const codec = BoundaryCodecEmitter(maxDepth: 64);
     // The top-level per-node surfaces iterate `ir.nodes`; scope them to the
     // locally-emitted nodes when a filter is given (issue #278), so a
     // cross-library base's surfaces are not repeated into the leaf's library.
