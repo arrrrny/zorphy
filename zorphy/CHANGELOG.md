@@ -1,7 +1,7 @@
 ## [Unreleased]
 
 ### Added
-
+- **100% mutation merge gate (#423, AC3 of #415).** The `mutation_gate` CI job (ci.yaml + dart.yml) regenerates the scoped mutation sweep (`zorphy/mutation-scope.xml` — `test/runtime` plus the pure-unit sources it covers, the scope fixed by #395) and `scripts/mutation_gate.sh` fails closed below 100%: a PR touching the runtime-scope lib sources must carry a report that kills every runtime mutant. The proof layer (`lib/src/emission/`, `lib/src/generation/`, `lib/src/parser/`) stays excluded by declared scope and reported, never hidden. Gate behaviour is pinned by `test/release/mutation_gate_test.dart`; a real per-rule xunit sweep (29/29 killed on `type_ref.dart`) verified the parser against mutation_test 1.8.1 output. Unblocks the `3.0.0-dev.10` publish (#397).
 - **Golden Matrix CI suite (#411).** `zorphy/test/audit/v3_golden_matrix_and_structural_guards_test.dart` compiles and runs all five v3 archetypes (`@ZorphyEntity`, `@ZorphyValue`, `@ZorphyUnion`, `@ZorphyState`, `@ZorphyIntent`) across generics, nullable-field generics, sealed unions with redirecting custom factories, self-referencing trees (`maxDepth` guard on both encode and decode), and `ZorphyWireMode.tolerant` / `strict`, driven by the real `build_runner` output (`_golden_matrix_fixtures.dart` → `_golden_matrix_probe.dart`). A static `dart:mirrors` import ban is the reflection-free half; both halves are load-independent and fail the gate on a non-zero exit.
 
 ### Docs
