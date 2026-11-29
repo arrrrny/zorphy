@@ -1,21 +1,11 @@
 // StringBuffer emission audit for the remaining Dart-source emitters
 // (arrrrny/zorphy#368).
 //
-// The v3 constitution (AGENTS.md §3.1) is "100% package:code_builder
-// Emission — ZERO StringBuffer". The core archetype emitters conform, but two
-// verified Dart-source paths used to assemble classes through a StringBuffer:
-// this package's CLI entity scaffolder
-// (`lib/src/cli/generators/entity_template_generator.dart`) and the migrator's
-// renderer (`zorphy_migrator/lib/src/mapping.dart`).
-//
-// This is a NARROW audit: it rejects `StringBuffer` in exactly those two
-// Dart-source emitter files, not a repository-wide ban on non-source string
-// assembly (the smart-merge buffers, report formatting and CLI prose
-// legitimately use it). The migrator file lives in the sibling
-// `zorphy_migrator` package; this test reaches it by a bounded relative path
-// from the package root, and SKIPS that half (loudly) when the sibling
-// checkout is absent — the migrator package carries the same audit for its own
-// file, so the invariant is still gated where it runs.
+// This audit covers every CLI/MCP Dart-source emitter: the archetype
+// template, enum/index/field-insertion helpers, and the MCP handlers. MCP
+// handlers delegate source creation to those code_builder-backed helpers and
+// must not regress to hand-assembled Dart source. Report-formatting buffers
+// elsewhere in the CLI are intentionally out of scope.
 
 import 'dart:io';
 
@@ -43,29 +33,30 @@ Directory _packageRoot() {
 }
 
 void main() {
-  group('Dart-source emitters carry no StringBuffer (#368)', () {
-    // Matches a real `StringBuffer` use, not a doc comment that merely names
-    // it in prose (the files reference the rule in their class docs).
+  group('Dart-source emitters carry no StringBuffer (#368, #385)', () {
     final bufferRe = RegExp(r'\bStringBuffer\b');
-
-    test(
-      'entity_template_generator.dart builds source without StringBuffer',
-      () {
-        final root = _packageRoot();
-        final file = File(
+    final root = _packageRoot();
+    final emitters = <String, String>{
+      'entity_template_generator.dart':
           '${root.path}/lib/src/cli/generators/entity_template_generator.dart',
-        );
+      'entity_creator.dart': '${root.path}/lib/src/cli/entity_creator.dart',
+      'zorphy_mcp_server.dart':
+          '${root.path}/lib/src/mcp/zorphy_mcp_server.dart',
+    };
+
+    for (final entry in emitters.entries) {
+      test('${entry.key} builds source without StringBuffer', () {
+        final file = File(entry.value);
         expect(
           file.existsSync(),
           isTrue,
-          reason: 'expected the CLI entity scaffolder at ${file.path}',
+          reason: 'expected the Dart-source emitter at ${file.path}',
         );
         _expectNoStringBuffer(file, bufferRe);
-      },
-    );
+      });
+    }
 
     test('zorphy_migrator mapping.dart builds source without StringBuffer', () {
-      final root = _packageRoot();
       final file = File('${root.path}/../zorphy_migrator/lib/src/mapping.dart');
       if (!file.existsSync()) {
         markTestSkipped(
