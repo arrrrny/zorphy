@@ -81,6 +81,46 @@ void main() {
       // Kills the `bracketDepth == 0` -> `!= 0` mutant on the comma branch:
       // at top level (depth 0) the comma MUST split the arguments.
       expect(replaceDollarTypesWithConcrete(r'Map<$K, $V>'), 'Map<K, V>');
+      expect(replaceDollarTypesWithConcrete('Map<int, int>'), 'Map<int, int>');
+    });
+
+    test('a comma inside nested brackets must NOT split the outer args', () {
+      // Kills the `char == ',' && bracketDepth == 0` -> `||` mutant: under
+      // `||` a nested comma (depth > 0) would wrongly split.
+      expect(
+        replaceDollarTypesWithConcrete('Map<String, Map<int, int>>'),
+        'Map<String, Map<int, int>>',
+      );
+    });
+
+    test('generic base and inner content use exact bracket offsets', () {
+      // Kills the substring offset-swap mutants (54/55): the base is
+      // everything before the FIRST '<' and the inner content is between
+      // firstBracket+1 and lastBracket.
+      expect(replaceDollarTypesWithConcrete(r'List<$A>'), 'List<A>');
+      expect(
+        replaceDollarTypesWithConcrete(r'Map<$K, List<$V>>'),
+        'Map<K, List<V>>',
+      );
+    });
+
+    test(
+      'prefixed generic keeps the whole prefix and cleans only the tail',
+      () {
+        // Kills the lastIndexOf('.') ± 1 mutants on the generic path.
+        expect(replaceDollarTypesWithConcrete(r'p.q.r<$X>'), 'p.q.r<X>');
+      },
+    );
+
+    test('simple prefixed type cleans only after the LAST dot', () {
+      // Kills the lastIndexOf('.') ± 1 mutants on the simple path: only the
+      // segment after the last dot has its $ stripped.
+      expect(replaceDollarTypesWithConcrete(r'foo.$Bar.Baz'), r'foo.$Bar.Baz');
+    });
+
+    test('inner nullable generic arg keeps its ?', () {
+      // Kills the `input.length - 1` -> `+ 1` mutant on the simple path.
+      expect(replaceDollarTypesWithConcrete(r'List<$X?>'), 'List<X?>');
     });
   });
 
