@@ -15,6 +15,10 @@ targets:
           explicit_to_json: false
           include_if_null: false
           generic_argument_factories: true
+      # Zorphy owns the colocated .g.dart output for v3 scaffolds; the
+      # transitively auto-applied combining builder would claim the same file.
+      source_gen|combining_builder:
+        enabled: false
 
 # Global options for better performance
 global_options:
