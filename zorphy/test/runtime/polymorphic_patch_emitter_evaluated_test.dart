@@ -1959,5 +1959,56 @@ void main() {
       expect(has(src, 'return NoteSharedPatch(id: id, t: t, x: x);'), isTrue);
       expect(has(src, 'return NoteSharedPatch(id: id, t: t);'), isFalse);
     });
+
+    test('intermediate shared-override || chain matches raw AND member names '
+        '(line 222)', () {
+      final src = _emitter.emitIntermediatePatch(
+        name: 'M',
+        rootName: 'R',
+        basePatchName: 'RP',
+        fields: [
+          field('_priv', 'String'),
+          field('pub', 'int'),
+          field('own', 'int'),
+        ],
+        sharedFields: const ['_priv', 'pub'],
+        leafNames: const ['L'],
+      );
+      expect(has(src, '@override final PatchValue<String> priv;'), isTrue);
+      expect(has(src, '@override final PatchValue<int> pub;'), isTrue);
+      expect(has(src, '@override final PatchValue<int> own;'), isFalse);
+    });
+
+    test('wire encode List arm requires the List< prefix (line 1211 && chain): '
+        'a Map field takes the MapEntry arm, never the element map', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('m', 'Map<String, int>')],
+      );
+      expect(
+        has(
+          src,
+          "wire['m'] = this.m.valueOrNull?.map((key, value) => MapEntry(key, value));",
+        ),
+        isTrue,
+      );
+      expect(
+        has(src, "wire['m'] = this.m.valueOrNull?.map((element)"),
+        isFalse,
+      );
+    });
+
+    test(
+      '_typeArguments || guard (line 1226): Foo> (no <) takes the plain read',
+      () {
+        final weird = _emitter.emitStandalone(
+          name: 'Doc',
+          fields: [field('w', 'Foo>')],
+        );
+        expect(has(weird, 'ZorphyPatchWire.as<Foo>'), isTrue);
+        expect(has(weird, 'listValue'), isFalse);
+        expect(has(weird, 'mapValue'), isFalse);
+      },
+    );
   });
 }
