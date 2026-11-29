@@ -134,20 +134,24 @@ class JsonKeyInfo {
 
     if (name != null) params.add("name: '$name'");
     if (ignore != null) params.add("ignore: $ignore");
-    if (includeDefaultValue && defaultValue != null)
+    if (includeDefaultValue && defaultValue != null) {
       params.add("defaultValue: $defaultValue");
+    }
     if (required != null) params.add("required: $required");
     if (includeIfNull != null) params.add("includeIfNull: $includeIfNull");
-    if (includeFromJson != null)
+    if (includeFromJson != null) {
       params.add("includeFromJson: $includeFromJson");
+    }
     if (includeToJson != null) params.add("includeToJson: $includeToJson");
-    if (disallowNullValue != null)
+    if (disallowNullValue != null) {
       params.add("disallowNullValue: $disallowNullValue");
+    }
     if (toJson != null) params.add("toJson: $toJson");
     if (fromJson != null) params.add("fromJson: $fromJson");
     if (converter != null) params.add("converter: $converter");
-    if (unknownEnumValue != null)
+    if (unknownEnumValue != null) {
       params.add("unknownEnumValue: $unknownEnumValue");
+    }
 
     if (params.isEmpty) return "JsonKey()";
     return "JsonKey(${params.join(", ")})";

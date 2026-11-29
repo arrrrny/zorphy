@@ -11,9 +11,10 @@
 /// place and deletes the stale 2.x `<file>.zorphy.dart` parts from disk.
 ///
 /// Usage:
-///   dart run zorphy:migrate_v3 <path> [--apply]
+///   `dart run zorphy:migrate_v3 <path> [--apply]`
 ///
 /// Exit codes: 0 = clean (or dry-run completed), 2 = usage / IO error.
+library;
 
 import 'dart:io';
 

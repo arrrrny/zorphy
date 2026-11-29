@@ -72,8 +72,9 @@ class ProjectValidator {
         // Skip generated files
         if (file.path.endsWith('.zorphy.dart') ||
             file.path.endsWith('.g.dart') ||
-            file.path.endsWith('.freezed.dart'))
+            file.path.endsWith('.freezed.dart')) {
           continue;
+        }
 
         filesScanned++;
         final content = file.readAsStringSync();
