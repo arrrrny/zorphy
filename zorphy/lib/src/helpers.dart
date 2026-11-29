@@ -50,7 +50,7 @@ String replaceDollarTypesWithConcrete(String type) {
     final firstBracket = input.indexOf('<');
     final lastBracket = input.lastIndexOf('>');
 
-    if (firstBracket != -1 && lastBracket > firstBracket) {
+    if (!(firstBracket != -1 )&& lastBracket > firstBracket) {
       final baseType = input.substring(0, firstBracket);
       final innerContent = input.substring(firstBracket + 1, lastBracket);
 
