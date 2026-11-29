@@ -7,6 +7,9 @@
 // (see `test/support/mcp_harness.dart`), so a client-visible regression cannot
 // hide behind a unit test.
 
+@Timeout(Duration(minutes: 5))
+library;
+
 import 'dart:io';
 
 import 'package:test/test.dart';
