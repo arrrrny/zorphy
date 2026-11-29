@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Removed
+- **The agent annotation family is gone: `@AgentTool`, `@AgentRisk`, `@AgentInternal`, `@AgentExclude`, `@AgentToolParam`, `@AgentDirective` and `AgentRiskTier` were deleted with `lib/src/agent_annotations.dart`.** They have been dead since the v3 migration gate (#233) removed `agent_directive_generator.dart` and the `AgentDirective` model: the annotations still exported and their doc comment still promised an `AgentDirective` const in the generated `.zorphy.dart`, but no generator read them and no test covered them, so every consumer that annotated a class was silently ignored. Replacement path: none — the v3 archetype surface (`@ZorphyEntity` / `@ZorphyValue` / `@ZorphyUnion` / `@ZorphyIntent` / `@ZorphyState`) is the only class annotation API; an agent/MCP exposure layer belongs in the consuming plugin, not in the annotation package. Deleting a module under `lib/src/` is acknowledged here per the #358 tree-diff guard.
+
 ### Change
 - **SDK floor raised to `>=3.12.0 <4.0.0` (was `>=3.11.0`) (#365).** Moves with `zorphy` / `zorphy_migrator`: the 3.11.0 floor was unsatisfiable for the generator's build/test workflow (`json_serializable` 6.15 needs `sdk: ^3.12.0`, and the 3.11-compatible 6.14 caps `analyzer` below the `^14.0.0` `zorphy` requires). 3.13.3 and stable stay supported.
 

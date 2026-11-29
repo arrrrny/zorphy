@@ -37,7 +37,7 @@ export 'src/archetypes.dart';
 export 'src/intent.dart';
 export 'src/merge_mode.dart';
 export 'src/patch_base.dart';
-export 'src/agent_annotations.dart';
+
 export 'src/boundary.dart';
 export 'src/zorphy_wire_mode.dart';
 export 'src/patch_wire.dart';
