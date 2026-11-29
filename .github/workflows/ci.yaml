@@ -41,6 +41,42 @@ jobs:
       - name: TDD artifact gate
         run: bash scripts/tdd_artifact_gate.sh --base "origin/${{ github.base_ref }}" --head HEAD
 
+  # 100% mutation merge gate (issue #423, AC3 of epic #415): a PR that
+  # touches the runtime-scope lib sources MUST carry a mutation report that
+  # kills 100% of the runtime mutants. The job regenerates the report with
+  # the scoped sweep (zorphy/mutation-scope.xml — the scope fixed by #395:
+  # test/runtime + the pure-unit sources it covers) and runs the gate script
+  # against the real PR diff. Deterministic, no LLM — it fails closed below
+  # 100% (a missing/stale/gapped report is a gap, never an assumption). The
+  # gate's own behaviour is covered by
+  # zorphy/test/release/mutation_gate_test.dart (run in the test job).
+  mutation_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The gate diffs the PR against its merge base, so the full history
+          # (both the base branch tip and the PR commits) must be present.
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies (zorphy_annotation)
+        run: dart pub get
+        working-directory: zorphy_annotation
+      - name: Install dependencies (zorphy)
+        run: dart pub get
+        working-directory: zorphy
+      - name: Scoped mutation sweep (test/runtime scope, #395)
+        working-directory: zorphy
+        run: |
+          dart run mutation_test -f xunit -o mutation-out mutation-scope.xml
+      - name: 100% mutation gate
+        run: |
+          bash scripts/mutation_gate.sh \
+            --base "origin/${{ github.base_ref }}" --head HEAD \
+            --report zorphy/mutation-out/mutation-test.xunit.xml
+
   format:
     runs-on: ubuntu-latest
     steps:

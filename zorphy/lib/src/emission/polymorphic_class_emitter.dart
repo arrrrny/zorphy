@@ -334,6 +334,16 @@ final class PolymorphicClassEmitter {
           extraFields: extraFields[node.className] ?? const [],
         ),
       );
+      // A concrete leaf's `copyWith` getter names its carrier pair, so the
+      // pair is emitted right after the leaf (issue #432).
+      if (node.isConcreteLeaf) {
+        final allFields = _withInheritedFields(
+          node,
+          fields[node.className] ?? const <PolymorphicField>[],
+          fields,
+        );
+        specs.addAll(copyWithCarrierSpecs(node, allFields));
+      }
       for (final child in node.directSubTypes) {
         // Issue #231: a child is pruned only when it cannot NAME its parent —
         // a generic parent needs every type parameter bound in the `extends`
@@ -374,6 +384,7 @@ final class PolymorphicClassEmitter {
     return _emitter.emitSpecs([
       ..._sentinelDeclarations(),
       _classSpec(node, {node.className: fields}, const []),
+      if (node.isConcreteLeaf) ...copyWithCarrierSpecs(node, fields),
     ]);
   }
   // ── Class shape ───────────────────────────────────────────────────
@@ -1382,7 +1393,7 @@ final class PolymorphicClassEmitter {
     bool isEntity,
   ) {
     final methods = <Method>[
-      _copyWith(node, fields),
+      _copyWithGetter(node, fields),
       _equals(node, fields),
       _hashCode(node, fields),
       _toString(node, fields),
@@ -1390,48 +1401,145 @@ final class PolymorphicClassEmitter {
     return methods;
   }
 
-  /// `OrderNotification copyWith({String? id, ..., Object? nickname = _sentinel})`
+  /// The top-level specs pairing a leaf's public `<Class>CopyWith` interface
+  /// with its private `_<Class>CopyWith` carrier (issue #432).
   ///
-  /// A nullable field's parameter defaults to [_sentinel] and the body tests
-  /// `identical(nickname, _sentinel)` — that is what lets `copyWith(nickname:
-  /// null)` CLEAR the field, which a plain `nickname ?? this.nickname` can
-  /// never express.
-  ///
-  /// A generic class keeps its type arguments in both the return type and the
-  /// `fromTrusted` call (`SliceLoading<T> copyWith(...)`): the bare name
-  /// would re-instantiate them as `dynamic` and lose the receiver's argument.
-  Method _copyWith(ZorphyNodeIr node, List<PolymorphicField> fields) {
-    final selfType = '${node.cleanName}${typeArgumentList(node)}';
-    return Method((m) {
-      m.name = 'copyWith';
-      m.returns = referType(selfType);
-      for (final field in fields) {
-        m.optionalParameters.add(
-          Parameter((p) {
-            p.name = field.name;
-            p.named = true;
-            // Omitted must mean "keep", so neither kind of parameter is
-            // `required`:
-            //  - a non-nullable field takes `${T}?` and falls back with `??`;
-            //  - a nullable field takes `Object?` defaulting to the sentinel,
-            //    which is what makes an EXPLICIT `null` mean "clear" while an
-            //    omitted argument still means "keep".
-            p.type = referType(
-              field.isNullable ? 'Object?' : '${_lowerType(field.type)}?',
-            );
-            if (field.isNullable) p.defaultTo = Code(sentinel);
+  /// The interface's `call` exposes strictly typed parameters (`T? staleData`),
+  /// so `copyWith(staleData: 'wrong')` on a `Failed<int>` is a compile-time
+  /// error. The carrier widens the same parameters to `Object? = _sentinel` —
+  /// a valid contravariant override, since `T? <: Object?` for every `T` —
+  /// which keeps the three-way sentinel semantics (omitted keeps, explicit
+  /// `null` clears, value replaces) at runtime. Emitted once per leaf, beside
+  /// the leaf's own class.
+  List<Spec> copyWithCarrierSpecs(
+    ZorphyNodeIr node,
+    List<PolymorphicField> fields,
+  ) {
+    final interfaceName = '${node.cleanName}CopyWith';
+    final carrierName = '_${node.cleanName}CopyWith';
+    final typeParams = node.typeParameters;
+    final typeArgs = typeArgumentList(node);
+    final selfType = '${node.cleanName}$typeArgs';
+
+    String paramType(PolymorphicField field) => field.isNullable
+        ? _lowerType(field.emittedType)
+        : '${_lowerType(field.type)}?';
+
+    return [
+      Class((c) {
+        c.name = interfaceName;
+        c.abstract = true;
+        c.modifier = ClassModifier.interface;
+        for (final parameter in typeParams) {
+          c.types.add(genericParameterSpec(parameter));
+        }
+        c.methods.add(
+          Method((m) {
+            m.name = 'call';
+            m.returns = referType(selfType);
+            for (final field in fields) {
+              m.optionalParameters.add(
+                Parameter((p) {
+                  p.name = field.name;
+                  p.named = true;
+                  p.type = referType(paramType(field));
+                }),
+              );
+            }
           }),
         );
-      }
-      final args = [
-        for (final field in fields)
-          if (field.isNullable)
-            '${field.name}: identical(${field.name}, $sentinel) '
-                '? this.${field.name} : ${field.name} as ${_lowerType(field.emittedType)}'
-          else
-            '${field.name}: ${field.name} ?? this.${field.name}',
-      ];
-      m.body = Code('return $selfType.fromTrusted(${args.join(', ')});');
+      }),
+      Class((c) {
+        c.name = carrierName;
+        c.modifier = ClassModifier.final$;
+        for (final parameter in typeParams) {
+          c.types.add(genericParameterSpec(parameter));
+        }
+        c.implements.add(referType('$interfaceName$typeArgs'));
+        c.fields.add(
+          Field((f) {
+            f.name = '_value';
+            f.modifier = FieldModifier.final$;
+            f.type = referType(selfType);
+          }),
+        );
+        c.constructors.add(
+          Constructor((ctor) {
+            ctor.constant = true;
+            ctor.requiredParameters.add(
+              Parameter((p) {
+                p.name = '_value';
+                p.toThis = true;
+              }),
+            );
+          }),
+        );
+        c.methods.add(
+          Method((m) {
+            m.name = 'call';
+            m.returns = referType(selfType);
+            m.annotations.add(refer('override'));
+            for (final field in fields) {
+              m.optionalParameters.add(
+                Parameter((p) {
+                  p.name = field.name;
+                  p.named = true;
+                  // The carrier widens the interface's typed parameter to
+                  // `Object?` — a valid contravariant override, since
+                  // `T? <: Object?` for every `T`. A nullable field defaults
+                  // to the sentinel so an explicit `null` still means "clear";
+                  // a non-nullable field takes a plain `Object?` (omitted or
+                  // `null` both mean "keep", as `?? this.field` did).
+                  p.type = referType('Object?');
+                  if (field.isNullable) p.defaultTo = Code(sentinel);
+                }),
+              );
+            }
+            final args = [
+              for (final field in fields)
+                if (field.isNullable)
+                  '${field.name}: identical(${field.name}, $sentinel) '
+                      '? _value.${field.name} : ${field.name} as ${_lowerType(field.emittedType)}'
+                else
+                  '${field.name}: ${field.name} == null '
+                      '? _value.${field.name} : ${field.name} as ${_lowerType(field.type)}',
+            ];
+            // A zero-field leaf still reads `_value` here, so the carrier's
+            // field is never `unused_field` in the generated library.
+            final body = args.isEmpty
+                ? 'return $selfType.fromTrusted();'
+                : 'return $selfType.fromTrusted(${args.join(', ')});';
+            m.body = Code('_value; // ignore: unused_local_variable\n$body');
+          }),
+        );
+      }),
+    ];
+  }
+
+  /// `<Class>CopyWith<T> get copyWith => _<Class>CopyWith<T>(this);`
+  ///
+  /// `copyWith` is a GETTER returning a callable, not a method (issue #432):
+  /// the public `<Class>CopyWith` interface types every parameter strictly
+  /// (`T? staleData`), so an invalid argument is a COMPILE-time error, while
+  /// the private carrier's `call` widens the parameters to
+  /// `Object? = _sentinel` — a valid contravariant override — keeping the
+  /// sentinel's three-way semantics: omitted keeps the value, an explicit
+  /// `null` CLEARS a nullable field, and a value replaces it. A method-shaped
+  /// `copyWith({Object? staleData = _sentinel, ...})` with an `as T?` cast
+  /// instead accepted any value at compile time and crashed at runtime.
+  ///
+  /// A generic class keeps its type arguments in both the return type and the
+  /// `fromTrusted` call (`SliceLoadingCopyWith<T> get copyWith`): the bare
+  /// name would re-instantiate them as `dynamic` and lose the receiver's
+  /// argument.
+  Method _copyWithGetter(ZorphyNodeIr node, List<PolymorphicField> fields) {
+    final typeArgs = typeArgumentList(node);
+    return Method((m) {
+      m.type = MethodType.getter;
+      m.name = 'copyWith';
+      m.returns = referType('${node.cleanName}CopyWith$typeArgs');
+      m.lambda = true;
+      m.body = Code('_${node.cleanName}CopyWith$typeArgs(this)');
     });
   }
 
