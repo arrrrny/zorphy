@@ -102,11 +102,7 @@ class PolymorphicPatchEmitter {
     _requireSubtypes(subtypeNames);
     _requireNoReservedFields(fields);
     return _emit([
-      buildRootClass(
-        rootName: rootName,
-        fields: fields,
-        subtypeNames: subtypeNames,
-      ),
+      buildRootClass(rootName: rootName, fields: fields, subtypeNames: subtypeNames),
       buildSharedClass(
         rootName: rootName,
         fields: fields,
@@ -148,19 +144,10 @@ class PolymorphicPatchEmitter {
   /// same field/algebra surface [buildSubtypeClass] emits for a leaf, minus
   /// the `extends` edge, plus the `with<Name>` fluent builders
   /// [MockFixtureEmitter]'s `samplePatch()` builds through.
-  String emitStandalone({
-    required String name,
-    required List<NameTypeClassComment> fields,
-  }) {
+  String emitStandalone({required String name, required List<NameTypeClassComment> fields}) {
     _requireNoReservedFields(fields);
     return _emit([
-      buildSubtypeClass(
-        subtypeName: name,
-        rootName: name,
-        fields: fields,
-        sharedFields: const [],
-        standalone: true,
-      ),
+      buildSubtypeClass(subtypeName: name, rootName: name, fields: fields, sharedFields: const [], standalone: true),
     ]);
   }
 
@@ -232,46 +219,21 @@ class PolymorphicPatchEmitter {
       );
 
       for (final field in fields) {
-        final isShared =
-            shared.contains(field.name) ||
-            shared.contains(_memberName(field.name));
+        final isShared = shared.contains(field.name) || shared.contains(_memberName(field.name));
         c.fields.add(_patchValueField(field, overridesRoot: isShared));
       }
 
       for (final field in fields) {
-        c.methods.add(
-          _fluentBuilder(patchName: patchName, field: field, fields: fields),
-        );
+        c.methods.add(_fluentBuilder(patchName: patchName, field: field, fields: fields));
       }
 
       c.methods.add(_isEmptyGetter(fields));
       c.methods.add(_isNotEmptyGetter());
-      c.methods.add(
-        _intermediateApplyMethod(
-          intermediate,
-          fields,
-          leafNames,
-          leafFieldTypes,
-        ),
-      );
+      c.methods.add(_intermediateApplyMethod(intermediate, fields, leafNames, leafFieldTypes));
       c.methods.add(_concreteComposeMethod(root, fields, patchName));
-      c.methods.add(
-        _concreteInvertMethod(
-          root,
-          fields,
-          patchName,
-          entityName: intermediate,
-          guardKind: true,
-        ),
-      );
+      c.methods.add(_concreteInvertMethod(root, fields, patchName, entityName: intermediate, guardKind: true));
       c.methods.add(_concreteToWireMethod(fields));
-      c.methods.add(
-        _concreteToEnvelopeMethod(
-          entityType: intermediate,
-          fields: fields,
-          patchKind: intermediate,
-        ),
-      );
+      c.methods.add(_concreteToEnvelopeMethod(entityType: intermediate, fields: fields, patchKind: intermediate));
       c.methods.add(_concreteFromWire(patchName, fields));
       c.methods.add(_diffMethod(intermediate, fields));
     });
@@ -309,12 +271,8 @@ class PolymorphicPatchEmitter {
           final name = _memberName(f.name);
           final narrowed = leafFieldTypes[leaf]?[f.name];
           final value = 'this.$name.valueOrNull';
-          final written = narrowed == null
-              ? value
-              : '$value as ${_concreteType(narrowed)}';
-          lines.add(
-            '  $name: this.$name.isUnchanged ? target.$name : $written,',
-          );
+          final written = narrowed == null ? value : '$value as ${_concreteType(narrowed)}';
+          lines.add('  $name: this.$name.isUnchanged ? target.$name : $written,');
         }
         lines.add(');');
         lines.add('}');
@@ -400,9 +358,7 @@ class PolymorphicPatchEmitter {
       c.methods.add(_rootToWireMethod(fields));
       c.methods.add(_rootToEnvelopeMethod(fields));
       c.methods.add(_rootDiffMethod(root, fields));
-      c.methods.add(
-        _rootFromWireMethod(root, fields, subtypeNames: subtypeNames),
-      );
+      c.methods.add(_rootFromWireMethod(root, fields, subtypeNames: subtypeNames));
     });
   }
 
@@ -442,27 +398,11 @@ class PolymorphicPatchEmitter {
 
       c.methods.add(_isEmptyGetter(fields));
       c.methods.add(_isNotEmptyGetter());
-      c.methods.add(
-        _sharedApplyMethod(root, fields, subtypeNames, subtypeFieldTypes),
-      );
+      c.methods.add(_sharedApplyMethod(root, fields, subtypeNames, subtypeFieldTypes));
       c.methods.add(_concreteComposeMethod(root, fields, sharedName));
-      c.methods.add(
-        _concreteInvertMethod(
-          root,
-          fields,
-          sharedName,
-          entityName: root,
-          guardKind: false,
-        ),
-      );
+      c.methods.add(_concreteInvertMethod(root, fields, sharedName, entityName: root, guardKind: false));
       c.methods.add(_concreteToWireMethod(fields));
-      c.methods.add(
-        _concreteToEnvelopeMethod(
-          entityType: root,
-          fields: fields,
-          patchKind: 'shared',
-        ),
-      );
+      c.methods.add(_concreteToEnvelopeMethod(entityType: root, fields: fields, patchKind: 'shared'));
       c.methods.add(_sharedFromWireMethod(root, fields));
     });
   }
@@ -516,16 +456,12 @@ class PolymorphicPatchEmitter {
       );
 
       for (final field in fields) {
-        final isShared =
-            shared.contains(field.name) ||
-            shared.contains(_memberName(field.name));
+        final isShared = shared.contains(field.name) || shared.contains(_memberName(field.name));
         c.fields.add(_patchValueField(field, overridesRoot: isShared));
       }
 
       for (final field in fields) {
-        c.methods.add(
-          _fluentBuilder(patchName: patchName, field: field, fields: fields),
-        );
+        c.methods.add(_fluentBuilder(patchName: patchName, field: field, fields: fields));
       }
 
       c.methods.add(_isEmptyGetter(fields));
@@ -553,13 +489,7 @@ class PolymorphicPatchEmitter {
         ),
       );
       c.methods.add(_concreteToWireMethod(fields));
-      c.methods.add(
-        _concreteToEnvelopeMethod(
-          entityType: subtype,
-          fields: fields,
-          patchKind: subtype,
-        ),
-      );
+      c.methods.add(_concreteToEnvelopeMethod(entityType: subtype, fields: fields, patchKind: subtype));
       c.methods.add(_diffMethod(subtype, fields));
       c.methods.add(_subtypeFromWireMethod(subtype, root, fields, shared));
     });
@@ -577,8 +507,7 @@ class PolymorphicPatchEmitter {
     required List<NameTypeClassComment> fields,
   }) {
     final member = _memberName(field.name);
-    final capitalized =
-        member.substring(0, 1).toUpperCase() + member.substring(1);
+    final capitalized = member.substring(0, 1).toUpperCase() + member.substring(1);
     final args = <String>[
       for (final f in fields)
         f.name == field.name
@@ -611,8 +540,7 @@ class PolymorphicPatchEmitter {
   /// concrete `copyWith(payload: …)` (`argument_type_not_assignable`, seen on
   /// the covariant_nested fixture). The generators that consume these specs
   /// all work in the concrete space, so the patch surface must too.
-  static String _concreteType(String? type) =>
-      helpers.replaceDollarTypesWithConcrete(type ?? '');
+  static String _concreteType(String? type) => helpers.replaceDollarTypesWithConcrete(type ?? '');
 
   /// Whether a declared field type is a collection compared by content
   /// (`List`/`Map`/`Set`). Dart compares collections by identity, so a
@@ -620,9 +548,7 @@ class PolymorphicPatchEmitter {
   /// spurious change and conflict with a concurrent genuine edit (#215).
   static bool _isCollectionType(String type) {
     final bare = type.replaceAll('?', '').trim();
-    return bare.startsWith('List<') ||
-        bare.startsWith('Map<') ||
-        bare.startsWith('Set<');
+    return bare.startsWith('List<') || bare.startsWith('Map<') || bare.startsWith('Set<');
   }
 
   Method _patchValueGetter(NameTypeClassComment field) => Method((m) {
@@ -632,10 +558,7 @@ class PolymorphicPatchEmitter {
       ..returns = referType('PatchValue<${_concreteType(field.type)}>');
   });
 
-  Field _patchValueField(
-    NameTypeClassComment field, {
-    required bool overridesRoot,
-  }) => Field((f) {
+  Field _patchValueField(NameTypeClassComment field, {required bool overridesRoot}) => Field((f) {
     f
       ..name = _memberName(field.name)
       ..modifier = FieldModifier.final$
@@ -665,9 +588,7 @@ class PolymorphicPatchEmitter {
     m.annotations.add(refer('override'));
     m.body = fields.isEmpty
         ? const Code('return true;')
-        : Code(
-            'return ${fields.map((f) => '${_memberName(f.name)}.isUnchanged').join(' && ')};',
-          );
+        : Code('return ${fields.map((f) => '${_memberName(f.name)}.isUnchanged').join(' && ')};');
   });
 
   /// `bool get isNotEmpty` — the `ZorphyPatch` contract declares it alongside
@@ -733,20 +654,19 @@ class PolymorphicPatchEmitter {
 
   /// The root's `toEnvelope`, abstract — every concrete patch answers with the
   /// envelope its own class name requires.
-  Method _rootToEnvelopeMethod(List<NameTypeClassComment> fields) =>
-      Method((m) {
-        m
-          ..name = 'toEnvelope'
-          ..returns = referType('Map<String, Object?>')
-          ..optionalParameters.add(
-            Parameter((p) {
-              p
-                ..name = 'principalKey'
-                ..named = true
-                ..type = referType('Object?');
-            }),
-          );
-      });
+  Method _rootToEnvelopeMethod(List<NameTypeClassComment> fields) => Method((m) {
+    m
+      ..name = 'toEnvelope'
+      ..returns = referType('Map<String, Object?>')
+      ..optionalParameters.add(
+        Parameter((p) {
+          p
+            ..name = 'principalKey'
+            ..named = true
+            ..type = referType('Object?');
+        }),
+      );
+  });
 
   /// The shared patch's `apply`: dispatch each concrete subtype to its own
   /// patch, so the target keeps its subtype and its own fields survive.
@@ -790,9 +710,7 @@ class PolymorphicPatchEmitter {
         // The entity parameter is named `target`: qualify the PATCH field
         // with `this` so a field named `target` is not shadowed by it.
         final value = 'this.${name}.valueOrNull';
-        final written = narrowed == null
-            ? value
-            : '$value as ${_concreteType(narrowed)}';
+        final written = narrowed == null ? value : '$value as ${_concreteType(narrowed)}';
         lines.add('  $name: this.$name.isUnchanged ? target.$name : $written,');
       }
       lines.add(');');
@@ -806,10 +724,7 @@ class PolymorphicPatchEmitter {
   });
 
   /// The subtype's `apply`, narrowed to the subtype.
-  Method _subtypeApplyMethod(
-    String subtype,
-    List<NameTypeClassComment> fields,
-  ) => Method((m) {
+  Method _subtypeApplyMethod(String subtype, List<NameTypeClassComment> fields) => Method((m) {
     m
       ..name = applyMethodName
       ..returns = referType(subtype)
@@ -823,17 +738,12 @@ class PolymorphicPatchEmitter {
 
     // Rebuild through the entity's own copyWith: the patch never mutates, and
     // an unchanged field keeps the target's value by not being passed.
-    final lines = <String>[
-      'if (isEmpty) return target;',
-      'return target.copyWith(',
-    ];
+    final lines = <String>['if (isEmpty) return target;', 'return target.copyWith('];
     for (final field in fields) {
       final name = _memberName(field.name);
       // `target` is the entity parameter; qualify the patch field with `this`
       // so a field named `target` reads the patch, not the parameter.
-      lines.add(
-        '  $name: this.$name.isUnchanged ? target.$name : this.$name.valueOrNull,',
-      );
+      lines.add('  $name: this.$name.isUnchanged ? target.$name : this.$name.valueOrNull,');
     }
     lines.add(');');
     m.body = Code(lines.join('\n'));
@@ -846,46 +756,43 @@ class PolymorphicPatchEmitter {
   /// builds the concrete `<Root>SharedPatch` (which IS a `<Root>Patch`): an
   /// O(1) `identical` fast path returns the empty shared patch, then each
   /// shared field is set only when it changed.
-  Method _rootDiffMethod(String root, List<NameTypeClassComment> fields) =>
-      Method((m) {
-        final patchName = '${_clean(root)}Patch';
-        final sharedName = '${_clean(root)}$sharedPatchSuffix';
-        m
-          ..name = 'diff'
-          ..static = true
-          ..returns = referType(patchName);
-        m.requiredParameters.addAll([
-          Parameter((p) {
-            p
-              ..name = 'previous'
-              ..type = referType(root);
-          }),
-          Parameter((p) {
-            p
-              ..name = 'next'
-              ..type = referType(root);
-          }),
-        ]);
-        final lines = <String>[
-          'if (identical(previous, next)) return $sharedName();',
-        ];
-        final args = <String>[];
-        for (final field in fields) {
-          final member = _memberName(field.name);
-          final type = _concreteType(field.type);
-          final changed = _isCollectionType(type)
-              ? '!zorphyCollectionEquals(previous.$member, next.$member)'
-              : 'previous.$member != next.$member';
-          lines.add(
-            'final $member = $changed '
-            '? PatchValue<$type>.set(next.$member) '
-            ': const PatchValue<$type>.unchanged();',
-          );
-          args.add('$member: $member');
-        }
-        lines.add('return $sharedName(${args.join(', ')});');
-        m.body = Code(lines.join('\n'));
-      });
+  Method _rootDiffMethod(String root, List<NameTypeClassComment> fields) => Method((m) {
+    final patchName = '${_clean(root)}Patch';
+    final sharedName = '${_clean(root)}$sharedPatchSuffix';
+    m
+      ..name = 'diff'
+      ..static = true
+      ..returns = referType(patchName);
+    m.requiredParameters.addAll([
+      Parameter((p) {
+        p
+          ..name = 'previous'
+          ..type = referType(root);
+      }),
+      Parameter((p) {
+        p
+          ..name = 'next'
+          ..type = referType(root);
+      }),
+    ]);
+    final lines = <String>['if (identical(previous, next)) return $sharedName();'];
+    final args = <String>[];
+    for (final field in fields) {
+      final member = _memberName(field.name);
+      final type = _concreteType(field.type);
+      final changed = _isCollectionType(type)
+          ? '!zorphyCollectionEquals(previous.$member, next.$member)'
+          : 'previous.$member != next.$member';
+      lines.add(
+        'final $member = $changed '
+        '? PatchValue<$type>.set(next.$member) '
+        ': const PatchValue<$type>.unchanged();',
+      );
+      args.add('$member: $member');
+    }
+    lines.add('return $sharedName(${args.join(', ')});');
+    m.body = Code(lines.join('\n'));
+  });
 
   /// `static diff(previous, next)` for a concrete or standalone patch
   /// (ISSUE-0229, arrrrny/zorphy#229).
@@ -897,46 +804,41 @@ class PolymorphicPatchEmitter {
   /// typed [PatchValue] per field, so a nested node, a list or a map is
   /// replaced wholesale rather than as a delta — the granular delta algebra
   /// lives on the legacy legacy patch emitter surface, whose field map is untyped.
-  Method _diffMethod(String entityName, List<NameTypeClassComment> fields) =>
-      Method((m) {
-        final patchName = '${_clean(entityName)}Patch';
-        m
-          ..name = 'diff'
-          ..static = true
-          ..returns = referType(patchName);
-        m.requiredParameters.addAll([
-          Parameter((p) {
-            p
-              ..name = 'previous'
-              ..type = referType(entityName);
-          }),
-          Parameter((p) {
-            p
-              ..name = 'next'
-              ..type = referType(entityName);
-          }),
-        ]);
-        final lines = <String>[
-          'if (identical(previous, next)) return $patchName();',
-          'var changes = $patchName();',
-        ];
-        for (final field in fields) {
-          final member = _memberName(field.name);
-          final type = _concreteType(field.type);
-          final changed = _isCollectionType(type)
-              ? '!zorphyCollectionEquals(previous.$member, next.$member)'
-              : 'previous.$member != next.$member';
-          lines.add(
-            'if ($changed) '
-            'changes = changes.with${_capitalize(member)}(next.$member);',
-          );
-        }
-        lines.add('return changes;');
-        m.body = Code(lines.join('\n'));
-      });
+  Method _diffMethod(String entityName, List<NameTypeClassComment> fields) => Method((m) {
+    final patchName = '${_clean(entityName)}Patch';
+    m
+      ..name = 'diff'
+      ..static = true
+      ..returns = referType(patchName);
+    m.requiredParameters.addAll([
+      Parameter((p) {
+        p
+          ..name = 'previous'
+          ..type = referType(entityName);
+      }),
+      Parameter((p) {
+        p
+          ..name = 'next'
+          ..type = referType(entityName);
+      }),
+    ]);
+    final lines = <String>['if (identical(previous, next)) return $patchName();', 'var changes = $patchName();'];
+    for (final field in fields) {
+      final member = _memberName(field.name);
+      final type = _concreteType(field.type);
+      final changed = _isCollectionType(type)
+          ? '!zorphyCollectionEquals(previous.$member, next.$member)'
+          : 'previous.$member != next.$member';
+      lines.add(
+        'if ($changed) '
+        'changes = changes.with${_capitalize(member)}(next.$member);',
+      );
+    }
+    lines.add('return changes;');
+    m.body = Code(lines.join('\n'));
+  });
 
-  static String _capitalize(String member) =>
-      member.substring(0, 1).toUpperCase() + member.substring(1);
+  static String _capitalize(String member) => member.substring(0, 1).toUpperCase() + member.substring(1);
 
   /// `compose` for a concrete patch: `next`'s set fields win, this one's fill
   /// the rest. Kinds must match — merging a sibling subtype's patch, or a
@@ -1062,9 +964,7 @@ class PolymorphicPatchEmitter {
   });
 
   /// `toWire` for a concrete patch: only the fields it actually sets.
-  Method _concreteToWireMethod(List<NameTypeClassComment> fields) => Method((
-    m,
-  ) {
+  Method _concreteToWireMethod(List<NameTypeClassComment> fields) => Method((m) {
     m
       ..name = 'toWire'
       ..returns = referType('Map<String, Object?>');
@@ -1125,125 +1025,115 @@ class PolymorphicPatchEmitter {
   /// `entityType` is validated against the WHOLE hierarchy — the root name or
   /// any subtype — because a subtype patch names its own entity, and only a
   /// name outside the hierarchy is a decode error.
-  Method _rootFromWireMethod(
-    String root,
-    List<NameTypeClassComment> fields, {
-    required List<String> subtypeNames,
-  }) => Method((m) {
-    final patchName = '${root}Patch';
-    final sharedName = '$root$sharedPatchSuffix';
-    m
-      ..name = 'fromWire'
-      ..static = true
-      ..returns = referType('ZorphyBoundaryResult<$patchName>')
-      ..requiredParameters.add(
-        Parameter((p) {
-          p
-            ..name = 'raw'
-            ..type = referType('Map<String, Object?>');
-        }),
-      );
+  Method _rootFromWireMethod(String root, List<NameTypeClassComment> fields, {required List<String> subtypeNames}) =>
+      Method((m) {
+        final patchName = '${root}Patch';
+        final sharedName = '$root$sharedPatchSuffix';
+        m
+          ..name = 'fromWire'
+          ..static = true
+          ..returns = referType('ZorphyBoundaryResult<$patchName>')
+          ..requiredParameters.add(
+            Parameter((p) {
+              p
+                ..name = 'raw'
+                ..type = referType('Map<String, Object?>');
+            }),
+          );
 
-    final cleanSubtypes = subtypeNames.map(_clean).toList();
-    final kinds = ['shared', ...cleanSubtypes].join(', ');
-    // Only an EMITTED subtype kind is valid: `hierarchy` also contains the root
-    // name, which no patch ever emits as a patchKind (#215).
-    final subtypeList =
-        'const <String>[${cleanSubtypes.map((sub) => "'$sub'").join(', ')}]';
-    final hierarchy =
-        "const <String>['$root'"
-        '${cleanSubtypes.map((s) => ", '$s'").join()}]';
-    final sharedKeys = fields.map((f) => _memberName(f.name)).toList();
-    final sharedKeyList =
-        'const <String>['
-        '${sharedKeys.map((k) => "'$k'").join(', ')}]';
+        final cleanSubtypes = subtypeNames.map(_clean).toList();
+        final kinds = ['shared', ...cleanSubtypes].join(', ');
+        // Only an EMITTED subtype kind is valid: `hierarchy` also contains the root
+        // name, which no patch ever emits as a patchKind (#215).
+        final subtypeList = 'const <String>[${cleanSubtypes.map((sub) => "'$sub'").join(', ')}]';
+        final hierarchy =
+            "const <String>['$root'"
+            '${cleanSubtypes.map((s) => ", '$s'").join()}]';
+        final sharedKeys = fields.map((f) => _memberName(f.name)).toList();
+        final sharedKeyList =
+            'const <String>['
+            '${sharedKeys.map((k) => "'$k'").join(', ')}]';
 
-    final lines = <String>[
-      'final kind = ZorphyPatchWire.patchKindOf(raw);',
-      'if (kind == null) {',
-      '  return BoundaryErr<$patchName>('
-          "targetType: '$patchName', violations: <FieldViolation>["
-          'FieldViolation('
-          "path: '/$_patchKindKey', "
-          "expected: 'String (one of: $kinds)', "
-          'actual: ZorphyPatchWire.describe(null))]);',
-      '}',
-      'final hierarchy = $hierarchy;',
-      'final entityType = ZorphyPatchWire.entityTypeOf(raw);',
-      'if (entityType != null && !hierarchy.contains(entityType)) {',
-      '  return BoundaryErr<$patchName>('
-          "targetType: '$patchName', violations: <FieldViolation>["
-          'FieldViolation('
-          "path: '/$_entityTypeKey', "
-          "expected: 'one of: \${hierarchy.join(', ')}', "
-          'actual: ZorphyPatchWire.describe(entityType))]);',
-      '}',
-      "final ops = ZorphyPatchWire.opsOf(raw, '', <FieldViolation>[]);",
-      'if (ops == null) {',
-      '  return BoundaryErr<$patchName>('
-          "targetType: '$patchName', violations: <FieldViolation>["
-          'FieldViolation('
-          "path: '/$_opsKey', expected: 'Map<String, Object?>', "
-          "actual: ZorphyPatchWire.describe(raw['$_opsKey']))]);",
-      '}',
-      "if (kind == 'shared' || $subtypeList.contains(kind)) {",
-      // Shared-surface decode: the shared patch IS a root patch, and it is the
-      // one concrete root-typed patch a generated library always declares.
-      '  final prefix = ZorphyPatchWire.opsPathOf(raw);',
-      '  final decoded = $sharedName.fromWire(ops);',
-      // Unknown-key validation applies to EVERY kind, including shared: the
-      // old early return let a shared envelope silently discard an op it
-      // could not express (#215).
-      '  final sharedKeys = $sharedKeyList;',
-      '  final unknown = <FieldViolation>[];',
-      '  for (final key in ops.keys) {',
-      '    if (!sharedKeys.contains(key)) {',
-      '      unknown.add(FieldViolation('
-          "path: '\$prefix/\$key', "
-          "expected: 'one of: \${sharedKeys.join(', ')}', "
-          'actual: ZorphyPatchWire.describe(ops[key])));',
-      '    }',
-      '  }',
-      // Prefix decoded field violations on BOTH kinds: a subtype field error
-      // used to read `/readAt` beside `/ops/itemCount` (#215).
-      '  return decoded.fold<ZorphyBoundaryResult<$patchName>>(',
-      '    (value) => unknown.isEmpty',
-      '        ? BoundaryOk<$patchName>(value)',
-      '        : BoundaryErr<$patchName>('
-          "targetType: '$patchName', violations: unknown),",
-      '    (error) => BoundaryErr<$patchName>('
-          'targetType: error.targetType, '
-          'violations: <FieldViolation>[...ZorphyPatchWire.prefix('
-          'error.violations, prefix), ...unknown]),',
-      '  );',
-      '}',
-      'return BoundaryErr<$patchName>('
-          "targetType: '$patchName', violations: <FieldViolation>["
-          'FieldViolation('
-          "path: '/$_patchKindKey', "
-          "expected: 'String (one of: $kinds)', "
-          'actual: ZorphyPatchWire.describe(kind))]);',
-    ];
-    m.body = Code(lines.join('\n'));
-  });
+        final lines = <String>[
+          'final kind = ZorphyPatchWire.patchKindOf(raw);',
+          'if (kind == null) {',
+          '  return BoundaryErr<$patchName>('
+              "targetType: '$patchName', violations: <FieldViolation>["
+              'FieldViolation('
+              "path: '/$_patchKindKey', "
+              "expected: 'String (one of: $kinds)', "
+              'actual: ZorphyPatchWire.describe(null))]);',
+          '}',
+          'final hierarchy = $hierarchy;',
+          'final entityType = ZorphyPatchWire.entityTypeOf(raw);',
+          'if (entityType != null && !hierarchy.contains(entityType)) {',
+          '  return BoundaryErr<$patchName>('
+              "targetType: '$patchName', violations: <FieldViolation>["
+              'FieldViolation('
+              "path: '/$_entityTypeKey', "
+              "expected: 'one of: \${hierarchy.join(', ')}', "
+              'actual: ZorphyPatchWire.describe(entityType))]);',
+          '}',
+          "final ops = ZorphyPatchWire.opsOf(raw, '', <FieldViolation>[]);",
+          'if (ops == null) {',
+          '  return BoundaryErr<$patchName>('
+              "targetType: '$patchName', violations: <FieldViolation>["
+              'FieldViolation('
+              "path: '/$_opsKey', expected: 'Map<String, Object?>', "
+              "actual: ZorphyPatchWire.describe(raw['$_opsKey']))]);",
+          '}',
+          "if (kind == 'shared' || $subtypeList.contains(kind)) {",
+          // Shared-surface decode: the shared patch IS a root patch, and it is the
+          // one concrete root-typed patch a generated library always declares.
+          '  final prefix = ZorphyPatchWire.opsPathOf(raw);',
+          '  final decoded = $sharedName.fromWire(ops);',
+          // Unknown-key validation applies to EVERY kind, including shared: the
+          // old early return let a shared envelope silently discard an op it
+          // could not express (#215).
+          '  final sharedKeys = $sharedKeyList;',
+          '  final unknown = <FieldViolation>[];',
+          '  for (final key in ops.keys) {',
+          '    if (!sharedKeys.contains(key)) {',
+          '      unknown.add(FieldViolation('
+              "path: '\$prefix/\$key', "
+              "expected: 'one of: \${sharedKeys.join(', ')}', "
+              'actual: ZorphyPatchWire.describe(ops[key])));',
+          '    }',
+          '  }',
+          // Prefix decoded field violations on BOTH kinds: a subtype field error
+          // used to read `/readAt` beside `/ops/itemCount` (#215).
+          '  return decoded.fold<ZorphyBoundaryResult<$patchName>>(',
+          '    (value) => unknown.isEmpty',
+          '        ? BoundaryOk<$patchName>(value)',
+          '        : BoundaryErr<$patchName>('
+              "targetType: '$patchName', violations: unknown),",
+          '    (error) => BoundaryErr<$patchName>('
+              'targetType: error.targetType, '
+              'violations: <FieldViolation>[...ZorphyPatchWire.prefix('
+              'error.violations, prefix), ...unknown]),',
+          '  );',
+          '}',
+          'return BoundaryErr<$patchName>('
+              "targetType: '$patchName', violations: <FieldViolation>["
+              'FieldViolation('
+              "path: '/$_patchKindKey', "
+              "expected: 'String (one of: $kinds)', "
+              'actual: ZorphyPatchWire.describe(kind))]);',
+        ];
+        m.body = Code(lines.join('\n'));
+      });
 
   /// A concrete subtype's `static fromWire(raw)` — its own ops map.
-  Method _subtypeFromWireMethod(
-    String subtype,
-    String root,
-    List<NameTypeClassComment> fields,
-    Set<String> shared,
-  ) => _concreteFromWire('${subtype}Patch', fields);
+  Method _subtypeFromWireMethod(String subtype, String root, List<NameTypeClassComment> fields, Set<String> shared) =>
+      _concreteFromWire('${subtype}Patch', fields);
 
   /// The shared patch's `static fromWire(raw)` — the root fields' ops map.
   ///
   /// The root's `fromWire` dispatches `patchKind: 'shared'` here, so the
   /// shared patch has to be decodable on its own even though the sealed ROOT
   /// patch is what a caller usually holds.
-  Method _sharedFromWireMethod(
-    String root,
-    List<NameTypeClassComment> fields,
-  ) => _concreteFromWire('$root$sharedPatchSuffix', fields);
+  Method _sharedFromWireMethod(String root, List<NameTypeClassComment> fields) =>
+      _concreteFromWire('$root$sharedPatchSuffix', fields);
 
   /// The `fromWire` body both concrete patches share.
   ///
@@ -1252,10 +1142,7 @@ class PolymorphicPatchEmitter {
   /// the same decode. A field absent from the map stays
   /// [PatchValue.unchanged]; a field present but corrupt is a violation and
   /// makes the whole result an error.
-  Method _concreteFromWire(
-    String patchName,
-    List<NameTypeClassComment> fields,
-  ) => Method((m) {
+  Method _concreteFromWire(String patchName, List<NameTypeClassComment> fields) => Method((m) {
     m
       ..name = 'fromWire'
       ..static = true
@@ -1358,19 +1245,13 @@ class PolymorphicPatchEmitter {
   ///
   /// Every arm answers a `PatchValue<T>?`: `PatchValue.set(<decoded>)` on a
   /// clean read, `null` when the read recorded a violation.
-  String _wireDecodeExpression(
-    NameTypeClassComment field,
-    String value, {
-    required String nome,
-  }) {
+  String _wireDecodeExpression(NameTypeClassComment field, String value, {required String nome}) {
     final declared = _concreteType(field.type);
     // Strip only the OUTER nullable suffix: `List<int?>` / `Map<String, int?>`
     // must keep their nullable element/value types so a valid `[null]` patch
     // decodes instead of failing the `as<int>` cast. A deliberate field clear
     // is still handled by the outer-null branch below (#215).
-    final bare = declared.endsWith('?')
-        ? declared.substring(0, declared.length - 1).trim()
-        : declared;
+    final bare = declared.endsWith('?') ? declared.substring(0, declared.length - 1).trim() : declared;
     // The read path carries the envelope prefix (`$prefix/<field>`), so an
     // envelope decode reports `/ops/<field>` and a bare patch `/<field>` (#284).
     final path = _literal('\$prefix/$nome');
@@ -1383,9 +1264,7 @@ class PolymorphicPatchEmitter {
     final nullable = declared.endsWith('?');
     // Emit the branch ONLY for a nullable declaration: a constant-false
     // `if` still type-checks its body and records dead code in analysis.
-    final nullBranch = nullable
-        ? 'if ($value == null) return PatchValue<$declared>.set(null); '
-        : '';
+    final nullBranch = nullable ? 'if ($value == null) return PatchValue<$declared>.set(null); ' : '';
     return '(() { $nullBranch'
         'final $local = $read; '
         'return $local == null '
@@ -1393,12 +1272,7 @@ class PolymorphicPatchEmitter {
         ': PatchValue<$declared>.set($local); })()';
   }
 
-  String _readValue(
-    NameTypeClassComment field,
-    String type,
-    String value,
-    String path,
-  ) {
+  String _readValue(NameTypeClassComment field, String type, String value, String path) {
     if (type.endsWith('?')) {
       final bare = type.substring(0, type.length - 1).trim();
       return '($value == null ? null : ${_readValue(field, bare, value, path)})';
@@ -1470,8 +1344,7 @@ class PolymorphicPatchEmitter {
     );
   });
 
-  static String _literal(String value) =>
-      "'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'";
+  static String _literal(String value) => "'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'";
 
   /// The envelope key naming the entity (or hierarchy root) type.
   static const String _entityTypeKey = 'entityType';
@@ -1491,9 +1364,7 @@ class PolymorphicPatchEmitter {
   /// unambiguous instead of failing silently at decode time.
   static void _requireNoReservedFields(List<NameTypeClassComment> fields) {
     for (final field in fields) {
-      final member = field.name.startsWith('_')
-          ? field.name.substring(1)
-          : field.name;
+      final member = field.name.startsWith('_') ? field.name.substring(1) : field.name;
       if (ZorphyPatchWire.reservedEnvelopeKeys.contains(member)) {
         throw ArgumentError.value(
           member,
@@ -1519,6 +1390,5 @@ class PolymorphicPatchEmitter {
 
   static String _clean(String name) => name.replaceAll(r'$', '');
 
-  static String _memberName(String name) =>
-      name.startsWith('_') ? name.substring(1) : name;
+  static String _memberName(String name) => name.startsWith('_') ? name.substring(1) : name;
 }
