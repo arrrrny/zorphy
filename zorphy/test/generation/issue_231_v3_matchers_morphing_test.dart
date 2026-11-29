@@ -427,11 +427,11 @@ void main() {
               'return SliceData<T>.fromTrusted(value: value, source: source);',
             ),
           );
-          // copyWith keeps the class's type argument in its return type and
-          // its fromTrusted call — the bare name would re-instantiate T as
-          // dynamic.
-          expect(composed, contains('SliceData<T> copyWith({'));
-          expect(composed, contains('SliceLoading<T> copyWith({'));
+          // copyWith keeps the class's type argument in its getter's return
+          // type and the carrier's fromTrusted call — the bare name would
+          // re-instantiate T as dynamic (#432).
+          expect(composed, contains('SliceDataCopyWith<T> get copyWith'));
+          expect(composed, contains('SliceLoadingCopyWith<T> get copyWith'));
         },
       );
 

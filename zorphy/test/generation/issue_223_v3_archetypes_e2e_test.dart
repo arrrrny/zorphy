@@ -104,7 +104,8 @@ void main() {
     test("@ZorphyValue: the issue's \$Greeting repro generates", () {
       expect(v3, contains('final class Greeting implements ZorphyValueBase'));
       expect(v3, contains('const Greeting.fromTrusted({'));
-      expect(v3, contains('Greeting copyWith({'));
+      // #432: copyWith is a getter returning the typed CopyWith interface.
+      expect(v3, contains('GreetingCopyWith get copyWith'));
     });
 
     test('boundary codec: fromWire/toWire on every non-intent hierarchy', () {
