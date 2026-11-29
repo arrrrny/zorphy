@@ -63,7 +63,19 @@ void check(bool condition, String message) {
   if (!condition) throw StateError('FAILED: $message');
 }
 
-Map<String, Object?> encodeProduct(Product value) => value.toWire();
+// The codec parameters carry the recursion policy (issue #384): a decoder is
+// `Function(raw, {mode, depth, maxDepth})` and an encoder
+// `Function(value, {depth, maxDepth})`, so a RECURSIVE generic cannot re-enter
+// at depth 0 in tolerant mode. Both wrappers forward what they were handed.
+ZorphyBoundaryResult<Product> decodeProduct(
+  Map<String, Object?> raw, {
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  int depth = 0,
+  int maxDepth = 64,
+}) => Product.fromWire(raw, mode: mode, depth: depth, maxDepth: maxDepth);
+
+Map<String, Object?> encodeProduct(Product value, {int depth = 0, int maxDepth = 64}) =>
+    value.toWire(depth: depth, maxDepth: maxDepth);
 
 void main() {
   // Product is the wrapped type; its own fromWire/toWire are passed directly
@@ -81,7 +93,7 @@ void main() {
     'items': items,
   };
 
-  final ok = CreateParams.fromWire<Product>(wire, Product.fromWire);
+  final ok = CreateParams.fromWire<Product>(wire, decodeProduct);
   check(ok.isOk, 'a well-formed generic payload decodes');
   final params = ok.getOrThrow();
   check(params.data.sku == 'sku-1', 'the wrapped value decoded');
@@ -188,7 +200,12 @@ final class Product {
 
   const Product.fromTrusted({required this.sku, required this.price});
 
-  static ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final Object? raw_sku = raw['sku'];
     String? _sku;
@@ -204,7 +221,7 @@ final class Product {
         Product.fromTrusted(sku: _sku!, price: _price!));
   }
 
-  Map<String, Object?> toWire() {
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     final map = <String, Object?>{};
     map['sku'] = this.sku;
     map['price'] = this.price;
