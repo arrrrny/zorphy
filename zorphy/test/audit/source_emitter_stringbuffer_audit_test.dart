@@ -1,11 +1,22 @@
 // StringBuffer emission audit for the remaining Dart-source emitters
 // (arrrrny/zorphy#368).
 //
-// This audit covers every CLI/MCP Dart-source emitter: the archetype
-// template, enum/index/field-insertion helpers, and the MCP handlers. MCP
-// handlers delegate source creation to those code_builder-backed helpers and
-// must not regress to hand-assembled Dart source. Report-formatting buffers
-// elsewhere in the CLI are intentionally out of scope.
+// The v3 constitution (AGENTS.md §3.1) is "100% package:code_builder
+// Emission — ZERO StringBuffer". This audit covers every CLI/MCP Dart-source
+// emitter: the archetype template
+// (`lib/src/cli/generators/entity_template_generator.dart`), the enum/index/
+// field-insertion orchestrator (`lib/src/cli/entity_creator.dart`), and the MCP
+// handlers (`lib/src/mcp/zorphy_mcp_server.dart`). MCP handlers delegate source
+// creation to those code_builder-backed helpers and must not regress to
+// hand-assembled Dart source. Report-formatting buffers elsewhere in the CLI are
+// intentionally out of scope.
+//
+// It also covers the migrator's renderer
+// (`zorphy_migrator/lib/src/mapping.dart`), which lives in the sibling
+// `zorphy_migrator` package; this test reaches it by a bounded relative path
+// from the package root, and SKIPS that half (loudly) when the sibling
+// checkout is absent — the migrator package carries the same audit for its own
+// file, so the invariant is still gated where it runs.
 
 import 'dart:io';
 
@@ -55,6 +66,17 @@ void main() {
         _expectNoStringBuffer(file, bufferRe);
       });
     }
+
+    test('entity_creator.dart builds source without StringBuffer', () {
+      final root = _packageRoot();
+      final file = File('${root.path}/lib/src/cli/entity_creator.dart');
+      expect(
+        file.existsSync(),
+        isTrue,
+        reason: 'expected the CLI emission orchestrator at ${file.path}',
+      );
+      _expectNoStringBuffer(file, bufferRe);
+    });
 
     test('zorphy_migrator mapping.dart builds source without StringBuffer', () {
       final file = File('${root.path}/../zorphy_migrator/lib/src/mapping.dart');

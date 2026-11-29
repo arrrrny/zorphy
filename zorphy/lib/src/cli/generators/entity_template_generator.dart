@@ -381,6 +381,26 @@ class EntityTemplateGenerator {
     }
   }
 
+  /// Emits [fields] as a code_builder-built class body for insertion into an
+  /// existing source class. The temporary class is never written; only its
+  /// formatted body is returned so user-owned source is not re-emitted.
+  static String generateFieldInsertions(List<FieldDefinition> fields) {
+    final source = _emit([
+      Class((c) {
+        c
+          ..name = '_FieldInsertions'
+          ..abstract = true;
+        _addFields(c, fields);
+      }),
+    ]);
+    final open = source.indexOf('{');
+    final close = source.lastIndexOf('}');
+    if (open < 0 || close <= open) {
+      throw StateError('code_builder did not emit a field-insertion class');
+    }
+    return source.substring(open + 1, close);
+  }
+
   /// Emits static final class members in "name:type:value" format.
   static void _addStatics(ClassBuilder c, List<String> staticMembers) {
     for (final entry in staticMembers) {

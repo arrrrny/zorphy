@@ -451,33 +451,14 @@ class EntityCreator {
       insertPosition = allMatches.last.end;
     }
 
-    final methods = fields.map((field) {
-      return Method((method) {
-        method
-          ..name = field.name
-          ..type = MethodType.getter
-          ..returns = refer(field.fullType);
-        if (field.jsonName != null) {
-          method.annotations.add(
-            refer('JsonKey').call([], {'name': literal(field.jsonName!)}),
-          );
-        }
-      });
-    }).toList();
-    final holder = Class(
-      (b) => b
-        ..name = '_Fields'
-        ..methods.addAll(methods),
-    );
-    final emitted = EntityTemplateGenerator.emitLibrary([holder]);
-    final fieldSource = emitted.substring(
-      emitted.indexOf('{') + 1,
-      emitted.lastIndexOf('}'),
-    );
+    if (fields.isEmpty) return content;
 
-    return '${content.substring(0, insertPosition)}\n'
-        '$fieldSource\n'
-        '${content.substring(insertPosition)}';
+    final fieldInsertions = EntityTemplateGenerator.generateFieldInsertions(
+      fields,
+    );
+    return content.substring(0, insertPosition) +
+        '\n$fieldInsertions' +
+        content.substring(insertPosition);
   }
 
   String _formatClassName(String name) {
