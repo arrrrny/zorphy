@@ -1923,6 +1923,41 @@ void main() {
         fields: [field('m', 'Map<String, int>')],
       );
       expect(has(map, 'ZorphyPatchWire.mapValue<String, int>('), isTrue);
+      // A Map with the wrong arity ('Map<String>' — one arg) must NOT take
+      // the mapValue branch: the `args.length == 2` arm of the && chain.
+      final badMap = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('m', 'Map<String>')],
+      );
+      expect(has(badMap, 'mapValue'), isFalse);
+    });
+
+    test('fromWire guards ops with `ops != null && ops.containsKey` — both '
+        'arms pinned (line 1173 && chain)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('a', 'String')],
+      );
+      expect(has(src, "if (ops != null && ops.containsKey('a')) {"), isTrue);
+      // The guard text appears exactly once per field; a mutant dropping the
+      // `ops != null` arm changes the literal.
+      expect(src.split("ops != null && ops.containsKey('a')").length - 1, 1);
+    });
+
+    test('root diff constructor call carries every field arg (line 791 '
+        'removeVoidCall2 on args.add in the root diff)', () {
+      final src = _emitter.emitRoot(
+        rootName: 'Note',
+        fields: [
+          field('id', 'String'),
+          field('t', 'String'),
+          field('x', 'int'),
+        ],
+        subtypeNames: const ['Leaf'],
+      );
+      // All three args in declaration order; the mutant drops the last add.
+      expect(has(src, 'return NoteSharedPatch(id: id, t: t, x: x);'), isTrue);
+      expect(has(src, 'return NoteSharedPatch(id: id, t: t);'), isFalse);
     });
   });
 }
