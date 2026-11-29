@@ -78,7 +78,8 @@ zorphy/ (monorepo)
 
 ## 3. Non-Negotiable Rules
 
-1. **100% `package:code_builder` Emission — ZERO `StringBuffer`.**
+1. **100% `package:code_builder` Emission — ZERO `StringBuffer` in code-emission paths.**
+   Every path that constructs Dart declarations, directives, or generated source MUST build `package:code_builder` specs and emit them through `DartEmitter`. `StringBuffer` is permitted only for non-emission work: terminal/display/report formatting, parsing or tokenizing strings, and smart-merge manipulation of existing source text. Those exceptions MUST NOT construct new Dart declarations; they are not a loophole around the zero-`StringBuffer` codegen rule.
 2. **Clean `dart analyze --fatal-infos` on Generated `.g.dart`:** Emitted code must never trigger `unnecessary_question_mark`, `unused_import`, or `unnecessary_cast`.
 3. **All 3 Packages Version-Locked:** Never publish `zorphy_annotation` and `zorphy` without `zorphy_migrator` at the exact same version string (every prerelease and the final `3.0.0` ship in lockstep).
 4. **Deterministic CI Assertions Only:** Gate CI on structural invariants (`changedPaths`, `conflictingPaths`, `resolvePath`, zero `dart:mirrors`) rather than wall-clock latency under host load.
