@@ -28,10 +28,9 @@ import '../helpers.dart' as helpers;
 ///
 /// ## Why subtypes extend rather than implement two patch interfaces
 ///
-/// The issue's sketch has `&lt;Subtype&gt;Patch implements &lt;Root&gt;Patch,
-/// ZorphyPatch&lt;&lt;Subtype&gt;&gt;`. That is not expressible in Dart: a class gets one
+/// The issue's sketch has `<Subtype>Patch implements <Root>Patch, ZorphyPatch<<Subtype>>`. That is not expressible in Dart: a class gets one
 /// signature per member name, and those two interfaces demand different ones
-/// (`compose(ZorphyPatch&lt;Root&gt;)` vs `compose(ZorphyPatch&lt;Subtype&gt;))`), while
+/// (`compose(ZorphyPatch<Root>)` vs `compose(ZorphyPatch<Subtype>)`), while
 /// `ZorphyPatch` uses its type parameter in both parameter and return
 /// position, so the two instantiations are unrelated types.
 ///

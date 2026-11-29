@@ -215,8 +215,7 @@ final class ZorphyFieldIr {
 /// One redirecting variant factory declared on a `@ZorphyUnion` root
 /// (`factory $AppFailure.network({...}) = $NetworkFailure;`, issue #271).
 ///
-/// The sealed root re-emits it as a `const factory &lt;Union&gt;.&lt;name&gt;({...}) =
-/// &lt;Variant&gt;.fromTrusted;` so a consumer can construct a variant through the
+/// The sealed root re-emits it as a `const factory <Union>.<name>({...}) = <Variant>.fromTrusted;` so a consumer can construct a variant through the
 /// root — and Dart 3 dot-shorthand (`.network(...)`) resolves — without
 /// importing the variant class or hand-writing a top-level wrapper.
 final class ZorphyVariantFactoryIr {

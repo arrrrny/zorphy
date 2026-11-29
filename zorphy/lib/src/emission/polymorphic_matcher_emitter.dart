@@ -293,8 +293,7 @@ final class PolymorphicMatcherEmitter {
     ]);
   });
 
-  /// `T maybeWhen&lt;T&gt;({T Function(Leaf)? leaf, ..., required T Function()
-  /// orElse})` as guarded branches.
+  /// `T maybeWhen<T>({T Function(Leaf)? leaf, ..., required T Function() orElse})` as guarded branches.
   Method _maybeWhen(List<_Arm> arms, String resultType) => Method((m) {
     m.name = 'maybeWhen';
     m.types.add(refer(resultType));
