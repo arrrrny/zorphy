@@ -66,8 +66,7 @@ void main() {
       expect(dirs, isNotEmpty, reason: 'no specs/ directories found');
       final missing = <String>[
         for (final dir in dirs)
-          if (!File('$_repoRoot/specs/$dir/tdd/test-list.md').existsSync())
-            dir,
+          if (!File('$_repoRoot/specs/$dir/tdd/test-list.md').existsSync()) dir,
       ];
       expect(
         missing,
@@ -78,52 +77,55 @@ void main() {
       );
     });
 
-    test('every lib-only feature has a DONE/TODO row with a real test file', () {
-      final testList = _read('specs/142-v3-0-0-refactor/tdd/test-list.md');
-      final missingRows = <String>[
-        for (final issue in _libOnlyFeatures.keys)
-          if (!testList.contains(issue)) issue,
-      ];
-      expect(
-        missingRows,
-        isEmpty,
-        reason:
-            'lib-only features with no row in 142 test-list.md: '
-            '${missingRows.join(', ')}',
-      );
-
-      final missingFiles = <String>[
-        for (final entry in _libOnlyFeatures.entries)
-          if (!File('$_repoRoot/zorphy/${entry.value}').existsSync())
-            '${entry.key} -> ${entry.value}',
-      ];
-      expect(
-        missingFiles,
-        isEmpty,
-        reason:
-            'lib-only feature rows naming a test file that does not exist: '
-            '${missingFiles.join(', ')}',
-      );
-
-      // A row is DONE only when its named test file exists — assert one table
-      // row line carries the issue id, the DONE state, and the test file.
-      final rows = testList.split('\n').where((l) => l.startsWith('|'));
-      for (final entry in _libOnlyFeatures.entries) {
-        final hit = rows.any(
-          (row) =>
-              row.contains(entry.key) &&
-              row.contains('DONE') &&
-              row.contains(entry.value),
-        );
+    test(
+      'every lib-only feature has a DONE/TODO row with a real test file',
+      () {
+        final testList = _read('specs/142-v3-0-0-refactor/tdd/test-list.md');
+        final missingRows = <String>[
+          for (final issue in _libOnlyFeatures.keys)
+            if (!testList.contains(issue)) issue,
+        ];
         expect(
-          hit,
-          isTrue,
+          missingRows,
+          isEmpty,
           reason:
-              '${entry.key} needs one table row containing DONE and its test '
-              'file (${entry.value})',
+              'lib-only features with no row in 142 test-list.md: '
+              '${missingRows.join(', ')}',
         );
-      }
-    });
+
+        final missingFiles = <String>[
+          for (final entry in _libOnlyFeatures.entries)
+            if (!File('$_repoRoot/zorphy/${entry.value}').existsSync())
+              '${entry.key} -> ${entry.value}',
+        ];
+        expect(
+          missingFiles,
+          isEmpty,
+          reason:
+              'lib-only feature rows naming a test file that does not exist: '
+              '${missingFiles.join(', ')}',
+        );
+
+        // A row is DONE only when its named test file exists — assert one table
+        // row line carries the issue id, the DONE state, and the test file.
+        final rows = testList.split('\n').where((l) => l.startsWith('|'));
+        for (final entry in _libOnlyFeatures.entries) {
+          final hit = rows.any(
+            (row) =>
+                row.contains(entry.key) &&
+                row.contains('DONE') &&
+                row.contains(entry.value),
+          );
+          expect(
+            hit,
+            isTrue,
+            reason:
+                '${entry.key} needs one table row containing DONE and its test '
+                'file (${entry.value})',
+          );
+        }
+      },
+    );
 
     test('verification.md has one row per FR and per NFR of spec.md', () {
       final spec = _read('specs/142-v3-0-0-refactor/spec.md');
@@ -150,9 +152,9 @@ void main() {
       // (`| FR-1: …`, verification style).
       final rowIds = <String>{
         for (final line in verification.split('\n'))
-          for (final m in RegExp(r'^\|\s*\**\s*(FR-\d+|NFR-\d+)\b').allMatches(
-            line,
-          ))
+          for (final m in RegExp(
+            r'^\|\s*\**\s*(FR-\d+|NFR-\d+)\b',
+          ).allMatches(line))
             m[1]!,
       };
 

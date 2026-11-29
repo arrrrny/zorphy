@@ -60,11 +60,10 @@ void main() {
     test(
       'dart test test/runtime/ passes (exit code is the deterministic gate)',
       () {
-        final result = Process.runSync(
-          Platform.resolvedExecutable,
-          ['test', 'test/runtime'],
-          workingDirectory: '$_repoRoot/zorphy',
-        );
+        final result = Process.runSync(Platform.resolvedExecutable, [
+          'test',
+          'test/runtime',
+        ], workingDirectory: '$_repoRoot/zorphy');
 
         expect(
           result.exitCode,
