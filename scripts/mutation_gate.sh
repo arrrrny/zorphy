@@ -9,10 +9,13 @@
 # or gapped report is a gap, never an assumption.
 #
 # Scope (issue #395): the mutation scope is `test/runtime/` + the pure-unit
-# lib sources it covers. Proof-layer sources (`lib/src/emission/`,
-# `lib/src/generation/`, `lib/src/parser/`, …) are excluded by declared scope —
-# they are mutation-intractable (process-spawning proof layer) and reported,
-# never hidden. A PR touching only proof-layer sources is exempt.
+# lib sources it covers. Proof-layer sources (`lib/src/generation/`,
+# `lib/src/parser/`, and the intractable codegen emitters under
+# `lib/src/emission/`) are excluded by declared scope — they are
+# mutation-intractable (process-spawning proof layer) and reported, never
+# hidden. The two runtime-covered emitters `mutation-scope.xml` mutates
+# (`emitter.dart`, `polymorphic_patch_emitter.dart`) stay in scope. A PR
+# touching only excluded sources is exempt.
 #
 # Usage:
 #   bash scripts/mutation_gate.sh --base <ref> --head <ref> [--report <path>]
@@ -69,11 +72,27 @@ LIB_PATHS=(
 
 # The mutation scope inside the lib trees (issue #395, scope C): the pure-unit
 # sources `test/runtime/` covers. Proof-layer subtrees are excluded by declared
-# scope — a change confined to them is exempt.
+# scope — a change confined to them is exempt. The single source of truth for
+# what is mutated is `zorphy/mutation-scope.xml`; this list must stay a subset
+# of its complement. `generation/` and `parser/` are wholly intractable (no
+# scope file lives there), so they are excluded by directory. `emission/` is
+# NOT wholly excluded: `mutation-scope.xml` mutates `emitter.dart` and
+# `polymorphic_patch_emitter.dart` (both runtime-covered), so only the
+# intractable codegen emitters in that directory are excluded by name.
 SCOPE_EXCLUDES=(
-    "zorphy/lib/src/emission/"
     "zorphy/lib/src/generation/"
     "zorphy/lib/src/parser/"
+    "zorphy/lib/src/emission/archetype_composer\.dart"
+    "zorphy/lib/src/emission/boundary_codec_emitter\.dart"
+    "zorphy/lib/src/emission/emission_name_helpers\.dart"
+    "zorphy/lib/src/emission/entity_descriptor_generator\.dart"
+    "zorphy/lib/src/emission/entity_fields_generator\.dart"
+    "zorphy/lib/src/emission/json_pointer_emitter\.dart"
+    "zorphy/lib/src/emission/lens_emitter\.dart"
+    "zorphy/lib/src/emission/polymorphic_class_emitter\.dart"
+    "zorphy/lib/src/emission/polymorphic_matcher_emitter\.dart"
+    "zorphy/lib/src/emission/polymorphic_morphing_emitter\.dart"
+    "zorphy/lib/src/emission/wire_kind\.dart"
 )
 
 # Changed paths in the PR (base..head), scoped to the lib trees. A failed
@@ -113,10 +132,14 @@ fi
 
 # Parse the xunit totals mutation_test emits (`-f xunit`): one <testsuite>
 # per mutation rule, each carrying tests="N" failures="F" errors="E".
-# `tests` counts every mutant; a mutant is killed when its testcase carries a
-# failure/error. Timeouts are errors too. Sum across ALL suites — the report
-# groups mutants by rule (builtin.and, builtin.op.eq, …), so the first suite
-# alone is never the scope total.
+# `tests` counts every mutant. In mutation_test's xunit (xunit_report.dart +
+# file_mutation_results.dart) the per-suite attributes are:
+#   failures = undetectedCount            (survivors — tests passed anyway)
+#   errors   = blockedCount = timeout + notCovered
+# so `failures + errors` is the NOT-killed count; a killed mutant contributes
+# to neither (it carries no failure/error child). Killed = tests - failures -
+# errors. Sum across ALL suites — the report groups mutants by rule
+# (builtin.and, builtin.op.eq, …), so the first suite alone is never the total.
 TESTS="$(
     grep -o 'tests="[0-9]*"' "$REPORT" | grep -o '[0-9]*' \
         | awk '{s+=$1} END {print s+0}' || true
@@ -142,10 +165,13 @@ if [ "$TESTS" -eq 0 ]; then
     exit 1
 fi
 
-KILLED=$(( FAILURES + ERRORS ))
-UNDETECTED=$(( TESTS - KILLED ))
-if [ "$UNDETECTED" -ne 0 ]; then
-    echo "mutation_gate: FAIL — $UNDETECTED undetected mutant(s) of $TESTS in the mutation scope." >&2
+# `failures + errors` is the NOT-killed count (survivors + blocked); a mutant
+# is killed only when it appears in neither. Fail closed unless every mutant
+# was killed — i.e. failures + errors must be 0.
+NOT_KILLED=$(( FAILURES + ERRORS ))
+if [ "$NOT_KILLED" -ne 0 ]; then
+    echo "mutation_gate: FAIL — $NOT_KILLED mutant(s) of $TESTS NOT killed in the mutation scope" >&2
+    echo "  ($FAILURES undetected survivor(s) + $ERRORS blocked/timeout(s))." >&2
     echo "  Changed runtime-scope paths:" >&2
     printf '%s\n' "$CHANGED_RUNTIME" | sed 's/^/    /' >&2
     echo "  Every runtime-scope mutant must be killed; see $REPORT for the survivors." >&2
