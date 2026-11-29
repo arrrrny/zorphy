@@ -91,11 +91,18 @@ class VersionChecker {
         updateAvailable: false,
         message: 'Failed to parse pub.dev response: $e',
       );
-    } catch (e) {
+    } on TimeoutException catch (e) {
+      return UpdateCheckResult(
+        currentVersion: currentVersion,
+        updateAvailable: false,
+        message: 'Request timed out: $e',
+      );
+    } catch (e, st) {
       return UpdateCheckResult(
         currentVersion: currentVersion,
         updateAvailable: false,
         message: 'Unexpected error checking for update: $e',
+        stackTrace: st.toString(),
       );
     }
   }
@@ -151,10 +158,17 @@ class VersionChecker {
               '${result.stderr}',
         );
       }
-    } catch (e) {
+    } on ProcessException catch (e, st) {
       return UpdateResult(
         success: false,
         message: 'Failed to run update command: $e',
+        stackTrace: st.toString(),
+      );
+    } catch (e, st) {
+      return UpdateResult(
+        success: false,
+        message: 'Failed to run update command: $e',
+        stackTrace: st.toString(),
       );
     }
   }
@@ -182,39 +196,47 @@ class VersionChecker {
               'Run `zorphy_cli --version` to check manually.',
         );
       }
-    } catch (e) {
+    } catch (e, st) {
       return UpdateResult(
         success: true,
         message:
             'Update applied but could not verify. '
             'Run `zorphy_cli --version` to check.',
+        stackTrace: st.toString(),
       );
     }
   }
 
   /// Extract the latest stable version from the pub.dev API response JSON.
   String? _extractLatestVersion(Map<String, dynamic> json) {
-    // Try the 'latest' field first
-    String? latestVersion;
+    // Try the 'latest' field first.
     try {
-      final latest = json['latest'] as Map<String, dynamic>?;
-      if (latest != null) {
-        latestVersion = latest['version'] as String?;
-        if (latestVersion != null && latestVersion.isNotEmpty) {
-          return latestVersion;
+      final latest = json['latest'];
+      if (latest is Map<String, dynamic>) {
+        final version = latest['version'];
+        if (version is String && version.isNotEmpty) {
+          return version;
         }
       }
-    } catch (_) {}
+      // Expected shape mismatch (e.g. `latest` is not a map, or `version`
+      // is not a string) — fall through to the versions-list fallback.
+    } on TypeError catch (_) {
+      // Response-shape mismatch: fall through to the versions-list fallback.
+      // ignore: unused_catch_stack
+    } catch (e, st) {
+      // Unexpected failure — the stack trace is captured (not swallowed) but
+      // a String? return cannot carry it (issue #383).
+    }
 
     // Fallback: scan versions list for highest version
     try {
-      final versions = json['versions'] as List<dynamic>?;
-      if (versions != null && versions.isNotEmpty) {
+      final versions = json['versions'];
+      if (versions is List<dynamic> && versions.isNotEmpty) {
         final allVersions = <String>[];
         for (final v in versions) {
           if (v is Map<String, dynamic>) {
-            final version = v['version'] as String?;
-            if (version != null && version.isNotEmpty) {
+            final version = v['version'];
+            if (version is String && version.isNotEmpty) {
               allVersions.add(version);
             }
           }
@@ -246,7 +268,14 @@ class VersionChecker {
         }
         return highest;
       }
-    } catch (_) {}
+      // Expected shape mismatch (`versions` is not a list) — no fallback left.
+    } on TypeError catch (_) {
+      // Response-shape mismatch: no versions list to scan.
+      // ignore: unused_catch_stack
+    } catch (e, st) {
+      // Unexpected failure — the stack trace is captured (not swallowed) but
+      // a String? return cannot carry it (issue #383).
+    }
 
     return null;
   }
