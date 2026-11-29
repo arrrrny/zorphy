@@ -1999,25 +1999,28 @@ void main() {
       expect(has(src, 'return NoteSharedPatch(id: id, t: t);'), isFalse);
     });
 
-    test('root diff method itself carries every field arg (line 883 '
-        'removeVoidCall2 — the .shared factory emits the same string, so pin '
-        'the COUNT: factory + diff = 2; dropping the diff args.add leaves 1)', () {
-      final src = _emitter.emitRoot(
-        rootName: 'Note',
-        fields: [
-          field('id', 'String'),
-          field('t', 'String'),
-          field('x', 'int'),
-        ],
-        subtypeNames: const ['Leaf'],
-      );
-      // `return NoteSharedPatch(id: id, t: t, x: x);` is emitted by BOTH the
-      // `.shared` factory (line 380) and the abstract root's `diff` (line
-      // 886). The removeVoidCall2 mutant drops only the diff's args.add, so
-      // the full-arg return appears once instead of twice.
-      final full = 'return NoteSharedPatch(id: id, t: t, x: x);';
-      expect(src.split(full).length - 1, 2);
-    });
+    test(
+      'root diff method itself carries every field arg (line 883 '
+      'removeVoidCall2 — the .shared factory emits the same string, so pin '
+      'the COUNT: factory + diff = 2; dropping the diff args.add leaves 1)',
+      () {
+        final src = _emitter.emitRoot(
+          rootName: 'Note',
+          fields: [
+            field('id', 'String'),
+            field('t', 'String'),
+            field('x', 'int'),
+          ],
+          subtypeNames: const ['Leaf'],
+        );
+        // `return NoteSharedPatch(id: id, t: t, x: x);` is emitted by BOTH the
+        // `.shared` factory (line 380) and the abstract root's `diff` (line
+        // 886). The removeVoidCall2 mutant drops only the diff's args.add, so
+        // the full-arg return appears once instead of twice.
+        final full = 'return NoteSharedPatch(id: id, t: t, x: x);';
+        expect(src.split(full).length - 1, 2);
+      },
+    );
 
     test('intermediate shared-override || chain matches raw AND member names '
         '(line 222)', () {
