@@ -512,6 +512,27 @@ void main() {
       );
     });
 
+    test('top-level dynamic field gets the explicit-null CLEAR branch (#433)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('payload', 'dynamic')],
+      );
+      // `dynamic` admits null, so an explicit null is a deliberate set-to-null
+      // rather than a failed read that would degrade to `unchanged()`.
+      expect(
+        has(src, 'if (rawValue == null) return PatchValue<dynamic>.set(null);'),
+        isTrue,
+      );
+      // Non-null values stay on the existing nullable read path.
+      expect(
+        has(
+          src,
+          r"""ZorphyPatchWire.as<dynamic>( rawValue, '$prefix/payload', violations, nullable: true, )""",
+        ),
+        isTrue,
+      );
+    });
+
     test('nullable list elements keep their ? in the element reader', () {
       final src = standaloneAllKinds();
       expect(has(src, 'ZorphyPatchWire.listValue<int?>('), isTrue);

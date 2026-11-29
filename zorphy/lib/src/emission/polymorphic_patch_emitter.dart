@@ -1381,9 +1381,13 @@ class PolymorphicPatchEmitter {
     // read: `nullable: true` alone cannot distinguish the two (#215).
     final local = '${nome}Decoded';
     final nullable = declared.endsWith('?');
-    // Emit the branch ONLY for a nullable declaration: a constant-false
+    // Emit the branch for a nullable declaration OR a top-level `dynamic`
+    // field: `dynamic` admits null, so an explicit null is a deliberate
+    // set-to-null, not a failed read. Without this the null falls through to
+    // the sentinel below and `_concreteFromWire` substitutes
+    // `PatchValue.unchanged()`, dropping the clear (#433). A constant-false
     // `if` still type-checks its body and records dead code in analysis.
-    final nullBranch = nullable
+    final nullBranch = (nullable || declared == 'dynamic')
         ? 'if ($value == null) return PatchValue<$declared>.set(null); '
         : '';
     return '(() { $nullBranch'
