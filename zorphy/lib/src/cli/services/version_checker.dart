@@ -308,8 +308,10 @@ class VersionChecker {
     final currentPre = _prereleaseIdentifiers(current);
     final latestPre = _prereleaseIdentifiers(latest);
     if (currentPre == null && latestPre == null) return false; // equal
-    if (currentPre == null) return false; // stable current beats prerelease latest
-    if (latestPre == null) return true; // stable latest beats prerelease current
+    if (currentPre == null)
+      return false; // stable current beats prerelease latest
+    if (latestPre == null)
+      return true; // stable latest beats prerelease current
     // Both are prereleases of the same base: compare identifiers numerically
     // when both are numeric, lexically otherwise (a `-` split on `.`).
     for (var i = 0; i < currentPre.length && i < latestPre.length; i++) {
