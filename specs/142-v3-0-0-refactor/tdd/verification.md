@@ -147,6 +147,28 @@ fails `_enforcedKinds` coverage) and their element/entry helpers are the same
 non-vacuous. Mutant harness: one Python pass that applies each row's
 `old→new` once, runs the slice, and restores the file (tree left clean).
 
+### Proof-layer deliberate-mutant rows (issue #415, mechanism 2)
+
+The proof layer (`test/emission/`, `test/golden/`, AOT golden) is excluded from
+the automated `mutation_test` sweep by declared scope — each run spawns
+`dart compile exe` / `build_runner` and is mutation-intractable. Its assurance is
+a DELIBERATE-MUTANT procedure: one named mutant per proof-layer behavior, each
+applied to the owning emitter source and observed RED (non-zero exit) against the
+cited killing test, then restored. `test/release/proof_layer_mutant_completeness_test.dart`
+asserts this table has exactly one row per behavior, each citing its killing test
+(mechanical completeness, the `tdd_backfill_completeness_test.dart` style).
+
+| Behavior | Deliberate mutant (file) | Killing test | Result |
+|---|---|---|---|
+| PL-1 boundary-codec-scalars | `_boundaryAs<T>`: `if (value is T) return value;` → `return null` (`boundary_codec_emitter.dart`) | `test/emission/generic_boundary_codec_test.dart` | KILLED |
+| PL-2 boundary-codec-enums | `ZorphyPatchWire.enumByName`: `candidate.name == value` → `candidate.index == value` (`patch_wire.dart`) | `test/generation/enum_wire_boundary_test.dart` | KILLED |
+| PL-3 patch-standalone-emission | `buildSubtypeClass` standalone: drop `c.implements.add(referType('ZorphyPatch<$subtype>'))` (`polymorphic_patch_emitter.dart`) | `test/golden/patch_golden_test.dart` | KILLED |
+| PL-4 patch-polymorphic-emission | `buildRootClass`: `c.sealed = true` → `false` (`polymorphic_patch_emitter.dart`) | `test/golden/polymorphic_patch_golden_test.dart` | KILLED |
+| PL-5 mock-seeder-kinds | `_defaultSeedValue`: returns `null` for every kind (`mock_fixture_emitter.dart`) | `test/golden/mock_data_golden_test.dart` | KILLED |
+| PL-6 archetype-composer | `archetype_composer.dart`: drop the `ZorphyEntity` archetype arm | `test/golden/archetype_composer_golden_test.dart` | KILLED |
+| PL-7 enum-wire-golden | concrete-enum `toJson`: emit `index` instead of `name` | `test/golden/enum_wire_golden_test.dart` | KILLED |
+| PL-8 json-alias-emission | `json_pointer_emitter.dart`: drop the `@JsonKey(name: …)` alias emission | `test/emission/json_alias_golden_test.dart` | KILLED |
+
 ## 5. Test-smell review
 
 - Runtime tests use committed generated fixtures (zero process spawns) — fast,
