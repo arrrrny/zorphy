@@ -318,7 +318,7 @@ Future<Map<String, dynamic>> _callTool(
     // runtime's own prefix so the message names the problem rather than the
     // class that carried it.
     final message = '$error'.replaceFirst(
-      RegExp(r'^(Bad state|Exception|StateError): '),
+      RegExp(r'^(Bad state|Exception|StateError|ArgumentError|Invalid argument\(s\)): '),
       '',
     );
     return {
@@ -580,7 +580,15 @@ Future<String> _createEntityFromJson(Map<String, dynamic> arguments) async {
   if (decoded is! Map<String, dynamic>) {
     throw StateError('Expected a JSON object in $path');
   }
-  return _createEntity(decoded);
+  // The tool schema requires only `path`, so a description without
+  // `archetype` is valid input — default it to `entity` (mirroring
+  // `new_entity`) instead of surfacing a raw `Null is not a subtype of
+  // String` cast error from `_createEntity`.
+  final entityArguments = <String, dynamic>{
+    'archetype': 'entity',
+    ...decoded,
+  };
+  return _createEntity(entityArguments);
 }
 
 Future<String> _build(Map<String, dynamic> arguments) async {
@@ -589,12 +597,15 @@ Future<String> _build(Map<String, dynamic> arguments) async {
   process.stdout.transform(utf8.decoder).forEach(output.write);
   process.stderr.transform(utf8.decoder).forEach(output.write);
   final exitCode = await process.exitCode;
-  final tail = output
+  // On a failed build the actionable diagnostic (the failing builder, the
+  // error) is at the END of build_runner's output, so keep the LAST lines.
+  final lines = output
       .toString()
       .trim()
       .split('\n')
       .where((line) => line.isNotEmpty)
-      .take(5)
+      .toList();
+  final tail = (lines.length > 5 ? lines.sublist(lines.length - 5) : lines)
       .join('\n');
   if (exitCode != 0) {
     throw StateError('build_runner exited $exitCode:\n$tail');
