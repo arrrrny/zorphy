@@ -66,10 +66,12 @@ void main() {
     });
 
     test('the leaf payload includes the inherited field in copyWith', () {
-      expect(
-        circle,
-        contains('Circle copyWith({String? color, double? radius})'),
-      );
+      // #432: copyWith is a getter returning the typed CopyWith interface,
+      // whose `call` carries every field (inherited included) as a typed
+      // optional parameter.
+      expect(circle, contains('CircleCopyWith get copyWith'));
+      expect(circle, contains('double? radius'));
+      expect(circle, contains('String? color'));
     });
 
     test('the leaf Fields descriptor lists the inherited field (#247)', () {
