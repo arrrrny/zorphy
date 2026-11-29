@@ -21,6 +21,11 @@ TypeReference referType(String type) {
   final ltIndex = cleanType.indexOf('<');
   if (ltIndex != -1) {
     final rtIndex = cleanType.lastIndexOf('>');
+    if (rtIndex < ltIndex) {
+      return TypeReference((t) {
+        t.symbol = type;
+      });
+    }
     final baseName = cleanType.substring(0, ltIndex);
     final typeArgsStr = cleanType.substring(ltIndex + 1, rtIndex);
 
