@@ -325,6 +325,16 @@ final class PolymorphicClassEmitter {
     // root has empty `superTypes`, so this seed is empty there and the
     // traversal stays the sole authority for every descendant.
     void walk(ZorphyNodeIr node, List<ZorphyNodeIr> ancestors) {
+      // A concrete leaf's inherited-field union is needed by BOTH the class
+      // spec and its carrier pair, so compute it once here and hand it to each
+      // (review finding on #436: the union was built twice per leaf).
+      final allFields = node.isConcreteLeaf
+          ? _withInheritedFields(
+              node,
+              fields[node.className] ?? const <PolymorphicField>[],
+              fields,
+            )
+          : null;
       specs.add(
         _classSpec(
           node,
@@ -332,17 +342,13 @@ final class PolymorphicClassEmitter {
           ancestors,
           extraMethods: extraMethods[node.className] ?? const [],
           extraFields: extraFields[node.className] ?? const [],
+          allFields: allFields,
         ),
       );
       // A concrete leaf's `copyWith` getter names its carrier pair, so the
       // pair is emitted right after the leaf (issue #432).
       if (node.isConcreteLeaf) {
-        final allFields = _withInheritedFields(
-          node,
-          fields[node.className] ?? const <PolymorphicField>[],
-          fields,
-        );
-        specs.addAll(copyWithCarrierSpecs(node, allFields));
+        specs.addAll(copyWithCarrierSpecs(node, allFields!));
       }
       for (final child in node.directSubTypes) {
         // Issue #231: a child is pruned only when it cannot NAME its parent —
@@ -384,7 +390,8 @@ final class PolymorphicClassEmitter {
     return _emitter.emitSpecs([
       ..._sentinelDeclarations(),
       _classSpec(node, {node.className: fields}, const []),
-      if (node.isConcreteLeaf) ...copyWithCarrierSpecs(node, fields),
+      if (node.isConcreteLeaf)
+        ...copyWithCarrierSpecs(node, fields, includeSuperInterface: false),
     ]);
   }
   // ── Class shape ───────────────────────────────────────────────────
@@ -395,14 +402,20 @@ final class PolymorphicClassEmitter {
     List<ZorphyNodeIr> ancestors, {
     List<Method> extraMethods = const [],
     List<Field> extraFields = const [],
+    List<PolymorphicField>? allFields,
   }) {
     final ownFields = fields[node.className] ?? const <PolymorphicField>[];
     // A leaf redeclares its inherited fields (`@override final String id;`),
     // so its field list is the union of its own and every ancestor's, nearest
-    // last. The root has no ancestors and keeps just its own.
-    final allFields = node.isConcreteLeaf
-        ? _withInheritedFields(node, ownFields, fields)
-        : ownFields;
+    // last. The root has no ancestors and keeps just its own. A caller that
+    // already computed the union for the leaf's carrier pair (the `emit` walk)
+    // passes it in, so the inherited-field union is built once per leaf, not
+    // twice (review finding on #436).
+    final resolvedAllFields =
+        allFields ??
+        (node.isConcreteLeaf
+            ? _withInheritedFields(node, ownFields, fields)
+            : ownFields);
     final isEntity = node.archetype == ArchetypeKind.entity;
 
     return Class((c) {
@@ -451,7 +464,7 @@ final class PolymorphicClassEmitter {
                 in fields[ancestor.className] ?? const <PolymorphicField>[])
               field.name,
         };
-        for (final field in allFields) {
+        for (final field in resolvedAllFields) {
           c.fields.add(
             Field((f) {
               f.name = field.name;
@@ -467,11 +480,11 @@ final class PolymorphicClassEmitter {
             }),
           );
         }
-        c.constructors.add(_fromTrustedConstructor(node, allFields));
+        c.constructors.add(_fromTrustedConstructor(node, resolvedAllFields));
         // A no-arg constructor can only exist when every final field has an
         // initializer, i.e. when the leaf declares none.
-        if (allFields.isEmpty) c.constructors.add(_constConstructor());
-        c.methods.addAll(_valueMethods(node, allFields, isEntity));
+        if (resolvedAllFields.isEmpty) c.constructors.add(_constConstructor());
+        c.methods.addAll(_valueMethods(node, resolvedAllFields, isEntity));
       } else {
         // A sealed root/intermediate declares the contract as abstract
         // getters and supplies the `const` primary constructor subclasses
@@ -1401,6 +1414,59 @@ final class PolymorphicClassEmitter {
     return methods;
   }
 
+  /// The `<Super>CopyWith` type reference a leaf's `CopyWith` interface must
+  /// `implements`, or `null` when the leaf has no superclass that exposes a
+  /// `copyWith` getter.
+  ///
+  /// A superclass exposes a `copyWith` getter exactly when it is a concrete
+  /// leaf in ITS OWN library — its subtypes live in other libraries, so it is
+  /// emitted as a standalone `final class` with a `copyWith` getter there. The
+  /// cross-library leaf's getter then overrides that getter, and the child
+  /// interface must implement the parent's `CopyWith` interface (return-type
+  /// covariance) or the library fails `invalid_override` (review finding on
+  /// #436). A sealed superclass (subtypes in the same library) emits no getter,
+  /// so its leaf needs no `implements` and the interface stays standalone.
+  ///
+  /// The reference binds the parent's type parameters with the CHILD's own
+  /// (arities already match, #231): `CircleCopyWith implements
+  /// IntermediateCopyWith`, `SliceDataCopyWith<T> implements
+  /// AsyncSliceCopyWith<T>`.
+  String? _copyWithSuperInterface(ZorphyNodeIr node) {
+    final superTypes = node.superTypes;
+    if (superTypes.isEmpty) return null;
+    final parent = superTypes.first;
+    // Only a parent that is itself a concrete leaf in its own library emits a
+    // `copyWith` getter to override. `isConcreteLeaf` is the GLOBAL leaf-ness
+    // (no subtype anywhere); a cross-library base is a leaf in its own library
+    // even though a foreign subtype makes it non-leaf globally — so ask the
+    // library-LOCAL question instead: does any of the parent's subtypes live in
+    // the parent's OWN library? If none does, the parent is a local leaf and
+    // emits the getter.
+    if (!_isLocalLeaf(parent)) return null;
+    final typeArgs = typeArgumentList(node);
+    return '${parent.cleanName}CopyWith$typeArgs';
+  }
+
+  /// Whether [node] is a concrete leaf WITHIN its own library — no subtype is
+  /// declared in the same library. A cross-library base whose only subtypes are
+  /// foreign is a local leaf (it emits its own `copyWith` getter); a base with
+  /// a same-library subtype is a sealed intermediate (no getter).
+  static bool _isLocalLeaf(ZorphyNodeIr node) {
+    final prefix = _libraryPrefix(node);
+    for (final child in node.directSubTypes) {
+      if (_libraryPrefix(child) == prefix) return false;
+    }
+    return true;
+  }
+
+  /// The `libraryUri` part of a node's `qualifiedName` (`libraryUri#ClassName`).
+  static String _libraryPrefix(ZorphyNodeIr node) {
+    final separator = node.qualifiedName.indexOf('#');
+    return separator == -1
+        ? node.qualifiedName
+        : node.qualifiedName.substring(0, separator);
+  }
+
   /// The top-level specs pairing a leaf's public `<Class>CopyWith` interface
   /// with its private `_<Class>CopyWith` carrier (issue #432).
   ///
@@ -1413,13 +1479,26 @@ final class PolymorphicClassEmitter {
   /// the leaf's own class.
   List<Spec> copyWithCarrierSpecs(
     ZorphyNodeIr node,
-    List<PolymorphicField> fields,
-  ) {
+    List<PolymorphicField> fields, {
+    bool includeSuperInterface = true,
+  }) {
     final interfaceName = '${node.cleanName}CopyWith';
     final carrierName = '_${node.cleanName}CopyWith';
     final typeParams = node.typeParameters;
     final typeArgs = typeArgumentList(node);
     final selfType = '${node.cleanName}$typeArgs';
+    // A cross-library leaf's `copyWith` getter overrides the getter its
+    // superclass generated in the superclass's OWN library, so the child
+    // interface must implement that superclass's `CopyWith` interface — with
+    // the child's type arguments binding the parent's parameters — or the
+    // overriding getter's return type is unrelated and the library fails with
+    // `invalid_override` (review finding on #436). A standalone interface (no
+    // superclass, or a sealed superclass with no getter) is left unchanged.
+    // `emitNode` emits a self-contained fragment with no `extends`, so it must
+    // not name a superclass interface the fragment does not declare.
+    final superInterface = includeSuperInterface
+        ? _copyWithSuperInterface(node)
+        : null;
 
     String paramType(PolymorphicField field) => field.isNullable
         ? _lowerType(field.emittedType)
@@ -1430,6 +1509,9 @@ final class PolymorphicClassEmitter {
         c.name = interfaceName;
         c.abstract = true;
         c.modifier = ClassModifier.interface;
+        if (superInterface != null) {
+          c.implements.add(referType(superInterface));
+        }
         for (final parameter in typeParams) {
           c.types.add(genericParameterSpec(parameter));
         }
@@ -1505,11 +1587,13 @@ final class PolymorphicClassEmitter {
                       '? _value.${field.name} : ${field.name} as ${_lowerType(field.type)}',
             ];
             // A zero-field leaf still reads `_value` here, so the carrier's
-            // field is never `unused_field` in the generated library.
+            // field is never `unused_field` in the generated library. The bare
+            // `_value;` expression statement is that read — `_value` is a
+            // FIELD, not a local, so no `unused_local_variable` ignore applies.
             final body = args.isEmpty
                 ? 'return $selfType.fromTrusted();'
                 : 'return $selfType.fromTrusted(${args.join(', ')});';
-            m.body = Code('_value; // ignore: unused_local_variable\n$body');
+            m.body = Code('_value;\n$body');
           }),
         );
       }),

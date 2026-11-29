@@ -277,5 +277,43 @@ void main() {
         );
       },
     );
+
+    test(
+      'a model named <Other>CopyWith is refused at generation (#436)',
+      () async {
+        // A leaf `$Task` emits a top-level `TaskCopyWith` interface; a sibling
+        // model `$TaskCopyWith` cleans to the SAME name, so the library would
+        // fail `duplicate_definition`. Generation must refuse loudly instead of
+        // emitting a non-compiling library.
+        const collisionFixture =
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Task {
+  final String title;
+  const $Task({required this.title});
+}
+
+@ZorphyValue()
+final class $TaskCopyWith {
+  final int n;
+  const $TaskCopyWith({required this.n});
+}
+''';
+        final ir = await _resolve({'nodes.dart': collisionFixture});
+        expect(
+          () => const ArchetypeComposer().compose(ir),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('TaskCopyWith'),
+            ),
+          ),
+        );
+      },
+    );
   });
 }
