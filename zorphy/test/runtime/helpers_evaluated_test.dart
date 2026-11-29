@@ -148,9 +148,13 @@ void main() {
 
     test('comma splitting preserves exact spacing of each argument', () {
       // Kills the remaining comma-branch mutants: the split happens at
-      // top-level commas only and each argument keeps its own spacing
-      // (trimmed), e.g. 'Map<$K,$V>' joins back with ', '.
+      // top-level commas only and each argument keeps its own exact spacing
+      // (no trim), e.g. 'Map<$K,$V>' joins back with ',' -> 'Map<K,V>'.
       expect(replaceDollarTypesWithConcrete(r'Map<$K,$V>'), 'Map<K,V>');
+      // Regression: a '>' with no matching '<' must NOT enter the generic
+      // branch (firstBracket == -1). The inverted-guard mutant crashed here
+      // with RangeError on substring(0, -1); pin the master behaviour.
+      expect(replaceDollarTypesWithConcrete('a>b'), 'a>b');
       expect(
         replaceDollarTypesWithConcrete('Map<int,List<int>>'),
         'Map<int,List<int>>',
