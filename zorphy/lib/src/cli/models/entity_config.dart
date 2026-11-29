@@ -1,9 +1,37 @@
-/// The semantic kind of a scaffolded class.
-///
-/// Local to the CLI model: the v3 annotation surface has no `kind` toggle
-/// (issue #233), so the scaffolder maps this onto the archetype it emits —
-/// [entity] → `@ZorphyEntity`, [valueObject] → `@ZorphyValue`.
+export '../../archetype.dart';
+
+import '../../archetype.dart';
+
+/// Legacy semantic kind retained for source compatibility with callers of
+/// [EntityConfig]. New CLI/MCP inputs use [ZorphyArchetype] directly.
 enum ZorphyKind { entity, valueObject }
+
+/// One variant of a `@ZorphyUnion` scaffold.
+class UnionVariantDefinition {
+  final String name;
+  final List<FieldDefinition> fields;
+
+  const UnionVariantDefinition({required this.name, this.fields = const []});
+
+  String get className {
+    final clean = name.replaceAll(RegExp(r'^\$+'), '');
+    final parts = clean.split(RegExp(r'[_\s\-]+'));
+    return parts
+        .map(
+          (part) => part.isEmpty
+              ? ''
+              : '${part[0].toUpperCase()}${part.substring(1)}',
+        )
+        .join();
+  }
+
+  String get factoryName {
+    final value = className;
+    return value.isEmpty
+        ? value
+        : '${value[0].toLowerCase()}${value.substring(1)}';
+  }
+}
 
 /// Configuration for entity creation
 class EntityConfig {
@@ -24,8 +52,30 @@ class EntityConfig {
   final bool prefixNested;
 
   /// The semantic kind of this class — [ZorphyKind.entity] (default) or
-  /// [ZorphyKind.valueObject].
+  /// [ZorphyKind.valueObject]. Retained for source compatibility; new callers
+  /// should set [archetype].
   final ZorphyKind kind;
+
+  /// The explicit v3 archetype. When null, the legacy [kind]/[isSealed]
+  /// inputs are lowered for source compatibility.
+  final ZorphyArchetype? archetype;
+
+  /// Principal-key field for an entity archetype (defaults to `id`).
+  final String principalKey;
+
+  /// Required replay-safety decision for an intent archetype.
+  final bool? replaySafe;
+
+  /// Inline variants emitted for a union archetype.
+  final List<UnionVariantDefinition> variants;
+
+  ZorphyArchetype get effectiveArchetype {
+    if (archetype != null) return archetype!;
+    if (isSealed) return ZorphyArchetype.union;
+    return kind == ZorphyKind.entity
+        ? ZorphyArchetype.entity
+        : ZorphyArchetype.value;
+  }
 
   /// Custom JSON key used for polymorphic type dispatch in `fromJson`
   /// and `toJson`. When null, defaults to `'__typename'`.
@@ -58,6 +108,10 @@ class EntityConfig {
     this.dryRun = false,
     this.prefixNested = true,
     this.kind = ZorphyKind.entity,
+    this.archetype,
+    this.principalKey = 'id',
+    this.replaySafe,
+    this.variants = const [],
     this.typeKey,
     this.subtypeWireValue,
     this.staticMembers = const [],
@@ -102,6 +156,10 @@ class EntityConfig {
     bool? dryRun,
     bool? prefixNested,
     ZorphyKind? kind,
+    ZorphyArchetype? archetype,
+    String? principalKey,
+    bool? replaySafe,
+    List<UnionVariantDefinition>? variants,
     String? typeKey,
     String? subtypeWireValue,
     List<String>? staticMembers,
@@ -123,6 +181,10 @@ class EntityConfig {
       dryRun: dryRun ?? this.dryRun,
       prefixNested: prefixNested ?? this.prefixNested,
       kind: kind ?? this.kind,
+      archetype: archetype ?? this.archetype,
+      principalKey: principalKey ?? this.principalKey,
+      replaySafe: replaySafe ?? this.replaySafe,
+      variants: variants ?? this.variants,
       typeKey: typeKey ?? this.typeKey,
       subtypeWireValue: subtypeWireValue ?? this.subtypeWireValue,
       staticMembers: staticMembers ?? this.staticMembers,
