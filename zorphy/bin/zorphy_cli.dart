@@ -338,7 +338,10 @@ class _ListCommand extends Command<void> {
       'ZorphyIntent',
     };
     final declarations = <(String, String)>[];
-    await for (final entity in entityDir.list(recursive: true, followLinks: false)) {
+    await for (final entity in entityDir.list(
+      recursive: true,
+      followLinks: false,
+    )) {
       if (entity is! File ||
           !entity.path.endsWith('.dart') ||
           entity.path.endsWith('.g.dart') ||

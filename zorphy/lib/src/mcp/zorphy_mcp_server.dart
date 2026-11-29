@@ -56,9 +56,7 @@ Future<void> main(List<String> args) async {
   // request onto one future makes each tool call atomic with respect to the
   // library files it reads and writes.
   var queue = Future<void>.value();
-  stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((
-    line,
-  ) {
+  stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
     if (line.trim().isEmpty) return;
     queue = queue.then((_) => _processLine(line));
   });
@@ -331,7 +329,10 @@ Future<String> _listEntities(Map<String, dynamic> arguments) async {
     'ZorphyIntent',
   };
   final declarations = <String>[];
-  await for (final entity in directory.list(recursive: true, followLinks: false)) {
+  await for (final entity in directory.list(
+    recursive: true,
+    followLinks: false,
+  )) {
     if (entity is! File ||
         !entity.path.endsWith('.dart') ||
         entity.path.endsWith('.g.dart') ||
@@ -398,9 +399,7 @@ List<FieldDefinition> _fieldDefinitions(dynamic rawFields) {
   if (rawFields == null) return const [];
   return (rawFields as List)
       .cast<Map<String, dynamic>>()
-      .map(
-        (field) => _decodeField(field),
-      )
+      .map((field) => _decodeField(field))
       .toList();
 }
 
