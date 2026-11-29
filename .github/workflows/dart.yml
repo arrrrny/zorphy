@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Ban Impl class and file names
         run: bash scripts/check_class_names.sh
 
@@ -19,6 +21,24 @@ jobs:
 
       - name: Check version sync
         run: bash scripts/check_version_sync.sh
+
+      - name: TDD artifact gate (lib change without a RED record fails)
+        # On push to master there is no PR base; diff the full pushed range
+        # (the push event's `before`..`after` SHAs) so a multi-commit push is
+        # checked end-to-end, not just the tip commit against its parent
+        # (issue #392, scope A). An unavailable `before` (a new branch's first
+        # push, or a force-push that disowns the old tip) falls back to the
+        # single-commit range so the gate still runs.
+        run: |
+          before="${{ github.event.before }}"
+          after="${{ github.sha }}"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
+            || ! git rev-parse --verify -q "$before" >/dev/null; then
+            echo "tdd_artifact_gate: no usable before SHA ('$before'); diffing HEAD~1..HEAD"
+            bash scripts/tdd_artifact_gate.sh --base "HEAD~1" --head "$after"
+          else
+            bash scripts/tdd_artifact_gate.sh --base "$before" --head "$after"
+          fi
 
       - name: Enforce lockfiles (each committed pubspec.lock must match its pubspec.yaml)
         run: |
