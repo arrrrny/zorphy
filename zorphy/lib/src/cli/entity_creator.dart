@@ -155,7 +155,7 @@ class EntityCreator {
         pairs.add((member, wire));
       }
 
-      final needsJsonValue = pairs.any((p) => p.$1 != p.$2) && pairs.isNotEmpty;
+      final needsJsonValue = pairs.any((p) => p.$1 != p.$2);
       final enumSpec = Enum((b) {
         b.name = config.className;
         for (final (member, wire) in pairs) {
@@ -421,7 +421,8 @@ class EntityCreator {
 
     int insertPosition;
     if (allMatches.isEmpty) {
-      insertPosition = content.indexOf('{', classMatch.end) + 1;
+      final openBrace = content.indexOf('{', classMatch.end);
+      insertPosition = openBrace < 0 ? classMatch.end : openBrace + 1;
     } else {
       insertPosition = allMatches.last.end;
     }
