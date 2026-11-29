@@ -69,13 +69,14 @@ hundreds of mutants).
 **Tool**: `mutation_test` 1.8.1 (added to `zorphy/pubspec.yaml` dev_dependencies);
 scoped command recorded in `.specify/memory/tdd-profile.md` `mutation:`.
 
-**FULL sweep (2026-11-29, `feat/issue-392`)**: 522 mutants across the five
-`lib/src/**` files covered by `test/runtime/` (`ast/type_ref.dart`,
-`common/name_type.dart`, `emission/emitter.dart`,
-`emission/polymorphic_patch_emitter.dart`, `helpers.dart`), each run against
-`dart test -j 6 test/runtime/`. Score: **SEE PR #393 EVIDENCE TABLE** —
-killed/total recorded there from the actual `mutation_test` md/xml report
-(`/tmp/z392-mut-report`). A runtime-scope lib mutant known killed:
+**FULL sweep (2026-11-29, `feat/issue-392`, wall 55m13s)**: `mutation_test`
+1.8.1 over the five `lib/src/**` files covered by `test/runtime/`
+(`ast/type_ref.dart`, `common/name_type.dart`, `emission/emitter.dart`,
+`emission/polymorphic_patch_emitter.dart`, `helpers.dart`), each mutant run
+against `dart test -j 6 test/runtime/`. **Score: 158 killed / 523 total =
+30.2%**, 0 timeouts, 234 mutants not covered by the runtime scope (the
+proof-layer gap below, reported not hidden). Report:
+`mutation-test-report.xml`. A runtime-scope lib mutant known killed:
 `polymorphic_patch_emitter.dart` reserved-field guard — mutating
 `_requireNoReservedFields` to a no-op is killed by
 `test/runtime/patch_wire_generation_guard_test.dart` (4 reserved names ×
