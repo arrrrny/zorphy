@@ -225,10 +225,7 @@ Future<Map<String, dynamic>> _callTool(
 Future<Map<String, dynamic>> _createEntity(Map<String, dynamic> args) async {
   final name = args['name'] as String;
   final fields = (args['fields'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-  final generateJson = args['generateJson'] as bool? ?? true;
-  final generateCompareTo = args['generateCompareTo'] as bool? ?? true;
   final sealed = args['sealed'] as bool? ?? false;
-  final nonSealed = args['nonSealed'] as bool? ?? false;
   final extendsInterface = args['extends'] as String?;
   final explicitSubTypes = (args['explicitSubTypes'] as List?)?.cast<String>();
 
@@ -278,22 +275,22 @@ Future<Map<String, dynamic>> _createEntity(Map<String, dynamic> args) async {
   }
   buf.writeln();
   buf.writeln("part '$snakeName.zorphy.dart';");
-  if (generateJson) {
-    buf.writeln("part '$snakeName.g.dart';");
-  }
   buf.writeln();
 
   final opts = <String>[];
-  if (generateJson) opts.add('generateJson: true');
-  if (generateCompareTo) opts.add('generateCompareTo: true');
-  if (nonSealed) opts.add('nonSealed: true');
   if (explicitSubTypes != null && explicitSubTypes.isNotEmpty) {
     opts.add(
       'explicitSubTypes: [${explicitSubTypes.map((s) => '\$$s').join(', ')}]',
     );
   }
+  final arguments = opts.isEmpty ? '' : opts.join(', ');
+  final archetype = _archetypeAnnotation(
+    sealed: sealed,
+    principalKey: _principalKeyOf(fields),
+    arguments: arguments,
+  );
 
-  buf.writeln('@Zorphy(${opts.join(', ')})');
+  buf.writeln('@$archetype');
   final prefix = sealed ? r'$$' : r'$';
   buf.write('abstract class $prefix$className');
   if (extendsInterface != null) {
@@ -522,6 +519,37 @@ Map<String, dynamic> _error(dynamic id, int code, String message) {
     'id': id,
     'error': {'code': code, 'message': message},
   };
+}
+
+/// The v3 archetype annotation for a scaffold (issue #233: zero-preset, one
+/// archetype, no `generate*` toggles).
+///
+/// A sealed root is a `@ZorphyUnion`; a class with an identity field is an
+/// `@ZorphyEntity` carrying that `principalKey`; anything else is a
+/// `@ZorphyValue`. [arguments] carries the extra options v3 still has
+/// (`explicitSubTypes:`).
+String _archetypeAnnotation({
+  required bool sealed,
+  required String? principalKey,
+  required String arguments,
+}) {
+  if (sealed) return 'ZorphyUnion($arguments)';
+  if (principalKey == null) return 'ZorphyValue($arguments)';
+  final extra = arguments.isEmpty ? '' : ', $arguments';
+  return 'ZorphyEntity(principalKey: #$principalKey$extra)';
+}
+
+/// The identity field of a scaffold: the first field named `id`, `uuid` or
+/// `code`, or `null` when the class declares no identity — which makes it a
+/// `@ZorphyValue`, since an `@ZorphyEntity` without a `principalKey` is
+/// rejected as `ZORPHY_E001`.
+String? _principalKeyOf(List<dynamic> fields) {
+  const identityNames = <String>{'id', 'uuid', 'code'};
+  for (final field in fields) {
+    final name = (field as Map<String, dynamic>)['name'] as String;
+    if (identityNames.contains(name)) return name;
+  }
+  return null;
 }
 
 String _formatClassName(String name) {
