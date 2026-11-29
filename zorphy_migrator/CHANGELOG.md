@@ -1,6 +1,7 @@
 ## [Unreleased]
 
 ### Change
+- **100% mutation merge gate (#423, AC3 of #415).** No migrator runtime change: the new `mutation_gate` CI job (ci.yaml + dart.yml) + `scripts/mutation_gate.sh` enforce the 100% mutation kill on the runtime scope (`zorphy/mutation-scope.xml`, the #395 scope) for every PR, fail-closed below 100%. Moves with `zorphy` / `zorphy_annotation` toward the `3.0.0-dev.10` TDD-gate publish (#397).
 - **SDK floor raised to `>=3.12.0 <4.0.0` (was `>=3.11.0`) (#365).** Moves with `zorphy` / `zorphy_annotation` (the 3.11.0 floor was unsatisfiable for the generator's build/test workflow). 3.13.3 and stable stay supported.
 
 ## [3.0.0-dev.8] - 2026-11-28
