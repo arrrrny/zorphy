@@ -49,31 +49,41 @@ Future<void> main(List<String> args) async {
   await SharedResources.instance;
   stderr.writeln('Zorphy MCP Server v$_version starting...');
 
+  // Serialize request handling. The stdio listener fires an async callback per
+  // input line; without serialization a second `tools/call` can run while the
+  // first awaits file I/O, so `migrate_v3` could overwrite a getter an
+  // `add_field` wrote between the migration's read and write. Chaining every
+  // request onto one future makes each tool call atomic with respect to the
+  // library files it reads and writes.
+  var queue = Future<void>.value();
   stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((
     line,
-  ) async {
+  ) {
     if (line.trim().isEmpty) return;
-
-    dynamic id;
-    try {
-      final request = jsonDecode(line);
-      if (request is! Map<String, dynamic>) return;
-      id = request['id'];
-      final response = await _handleRequest(request);
-      if (id != null) stdout.writeln(jsonEncode(response));
-    } catch (error, stack) {
-      stderr.writeln('Error: $error\n$stack');
-      if (id != null) {
-        stdout.writeln(
-          jsonEncode({
-            'jsonrpc': '2.0',
-            'id': id,
-            'error': {'code': -32603, 'message': 'Internal error: $error'},
-          }),
-        );
-      }
-    }
+    queue = queue.then((_) => _processLine(line));
   });
+}
+
+Future<void> _processLine(String line) async {
+  dynamic id;
+  try {
+    final request = jsonDecode(line);
+    if (request is! Map<String, dynamic>) return;
+    id = request['id'];
+    final response = await _handleRequest(request);
+    if (id != null) stdout.writeln(jsonEncode(response));
+  } catch (error, stack) {
+    stderr.writeln('Error: $error\n$stack');
+    if (id != null) {
+      stdout.writeln(
+        jsonEncode({
+          'jsonrpc': '2.0',
+          'id': id,
+          'error': {'code': -32603, 'message': 'Internal error: $error'},
+        }),
+      );
+    }
+  }
 }
 
 Future<Map<String, dynamic>> _handleRequest(
@@ -230,7 +240,9 @@ Future<Map<String, dynamic>> _callTool(
       case 'add_field':
         return _text(await _addField(arguments!));
       case 'list_entities':
-        return _text(await _listEntities(arguments!));
+        // MCP 2024-11-05 makes `tools/call.params.arguments` optional; pass an
+        // empty map so `_listEntities` falls back to its default directory.
+        return _text(await _listEntities(arguments ?? const {}));
       case 'migrate_v3':
         return _text(await _migrateV3(arguments!));
       default:
@@ -254,6 +266,7 @@ Future<String> _createEntity(Map<String, dynamic> arguments) async {
   final outputDir = arguments['outputDir'] as String?;
   final fields = _fieldDefinitions(arguments['fields']);
   final variants = _variantDefinitions(arguments['variants']);
+  final dryRun = arguments['dryRun'] as bool? ?? false;
   final result = await EntityCreator(baseOutputDir: outputDir).create(
     EntityConfig(
       name: name,
@@ -264,13 +277,16 @@ Future<String> _createEntity(Map<String, dynamic> arguments) async {
       fields: fields,
       variants: variants,
       extendsInterface: arguments['extends'] as String?,
-      dryRun: arguments['dryRun'] as bool? ?? false,
+      dryRun: dryRun,
     ),
   );
   if (!result.isSuccess) {
     throw StateError(result.error ?? 'Unknown Zorphy creation error');
   }
-  return 'Created ${archetype.name}: ${result.className}\n'
+  // A dry run returns the proposed path without writing the file — label it as
+  // a preview so a client does not proceed as if the file exists.
+  final verb = dryRun ? 'Would create' : 'Created';
+  return '$verb ${archetype.name}: ${result.className}\n'
       'Path: ${result.filePath}\n'
       'Fields: ${result.fields.length}';
 }
@@ -315,7 +331,7 @@ Future<String> _listEntities(Map<String, dynamic> arguments) async {
     'ZorphyIntent',
   };
   final declarations = <String>[];
-  await for (final entity in directory.list(recursive: true)) {
+  await for (final entity in directory.list(recursive: true, followLinks: false)) {
     if (entity is! File ||
         !entity.path.endsWith('.dart') ||
         entity.path.endsWith('.g.dart') ||
@@ -356,17 +372,49 @@ Future<String> _migrateV3(Map<String, dynamic> arguments) async {
   return result.output.isEmpty ? 'migrate_v3 completed.' : result.output;
 }
 
+/// Split a comma-separated field list on depth-0 commas only, so a generic
+/// type argument (`Map<String, int>`) stays intact. Mirrors the CLI
+/// `_CreateCommand._parseFields` so `V:a:String,b:Int` yields two fields here
+/// exactly as it does on the CLI (string-variant asymmetry finding).
+List<String> _splitFields(String input) {
+  var depth = 0;
+  final fields = <String>[];
+  var current = '';
+  for (final char in input.split('')) {
+    if (char == '<') depth++;
+    if (char == '>') depth--;
+    if (char == ',' && depth == 0) {
+      if (current.trim().isNotEmpty) fields.add(current.trim());
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  if (current.trim().isNotEmpty) fields.add(current.trim());
+  return fields;
+}
+
 List<FieldDefinition> _fieldDefinitions(dynamic rawFields) {
   if (rawFields == null) return const [];
   return (rawFields as List)
       .cast<Map<String, dynamic>>()
       .map(
-        (field) => FieldDefinition(
-          name: field['name'] as String,
-          type: field['type'] as String,
-        ),
+        (field) => _decodeField(field),
       )
       .toList();
+}
+
+/// Decode one object-form field (`{"name": ..., "type": ...}`) into a
+/// [FieldDefinition], preserving a trailing `?` on the type as `nullable` so
+/// object-form and string-form (`Selected:note:String?`) variants produce the
+/// same optional parameter. `FieldNormalizer` strips the `?` from [type] but
+/// never sets `nullable`, so the flag must be detected here.
+FieldDefinition _decodeField(Map<String, dynamic> field) {
+  final name = field['name'] as String;
+  final rawType = field['type'] as String;
+  final isNullable = rawType.endsWith('?');
+  final type = isNullable ? rawType.substring(0, rawType.length - 1) : rawType;
+  return FieldDefinition(name: name, type: type, nullable: isNullable);
 }
 
 List<UnionVariantDefinition> _variantDefinitions(dynamic rawVariants) {
@@ -384,7 +432,7 @@ List<UnionVariantDefinition> _variantDefinitions(dynamic rawVariants) {
         name: raw.substring(0, separator).trim(),
         fields: fieldSource.isEmpty
             ? const []
-            : [FieldDefinition.parse(fieldSource)],
+            : _splitFields(fieldSource).map(FieldDefinition.parse).toList(),
       );
     }
     final variant = raw as Map<String, dynamic>;

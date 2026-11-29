@@ -69,13 +69,11 @@ dev_dependencies:
     );
     cliKernel = p.join(fixture.path, 'zorphy_cli.dill');
     mcpKernel = p.join(fixture.path, 'zorphy_mcp_server.dill');
-  });
 
-  tearDownAll(() {
-    if (fixture.existsSync()) fixture.deleteSync(recursive: true);
-  });
-
-  test('create exposes v3 archetype inputs and no deleted v2 flags', () async {
+    // Compile BOTH kernels here, not in the first test, so each test works
+    // independently under name-filtered execution: `setUpAll` assigns the
+    // paths above, then produces the files, so a run that selects only the
+    // scaffold/build/analyze test still finds a real kernel.
     final compiles = await Future.wait([
       runDart([
         'compile',
@@ -94,7 +92,13 @@ dev_dependencies:
     ]);
     expectSuccess(compiles[0], 'CLI kernel compile');
     expectSuccess(compiles[1], 'MCP kernel compile');
+  });
 
+  tearDownAll(() {
+    if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+  });
+
+  test('create exposes v3 archetype inputs and no deleted v2 flags', () async {
     final help = await runCli([
       'create',
       '--help',

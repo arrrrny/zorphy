@@ -14,6 +14,16 @@ builders:
   # Both are plain `build_to: source` outputs, never an `_br_/` mirror tree.
   # Handles the zero-preset v3 archetype annotations and resolves polymorphic
   # ordering internally (topological order over the implements $$Base graph).
+  #
+  # `.g.dart` OWNERSHIP: Zorphy claims `.g.dart` only as the colocated v3
+  # scaffold part, and the builder emits nothing (so claims no output) for a
+  # library with no Zorphy declarations — `build()` returns on an empty
+  # compose. A zorphy-scaffolded library therefore must NOT also run
+  # json_serializable / built_value: those emit their own `.g.dart` and the
+  # shared `.g.dart` target would become ambiguous. Keep the two builders in
+  # separate libraries (Zorphy for archetype scaffolds, json_serializable for
+  # plain DTOs). `source_gen|combining_builder` is disabled below for the same
+  # reason — its auto-applied combiner would otherwise claim the same files.
   zorphy:
     target: "zorphy"
     import: "package:zorphy/builder.dart"
