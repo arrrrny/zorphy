@@ -134,8 +134,8 @@ class EntityCreator {
         fields: normalizedFields,
         created: true,
       );
-    } catch (e) {
-      return EntityResult.failure(e.toString());
+    } catch (e, st) {
+      return EntityResult.failure(e.toString(), stackTrace: st.toString());
     }
   }
 
@@ -239,8 +239,8 @@ class EntityCreator {
         content: content,
         created: true,
       );
-    } catch (e) {
-      return EnumResult.failure(e.toString());
+    } catch (e, st) {
+      return EnumResult.failure(e.toString(), stackTrace: st.toString());
     }
   }
 
@@ -287,8 +287,8 @@ class EntityCreator {
         fields: normalizedFields,
         created: true,
       );
-    } catch (e) {
-      return EntityResult.failure(e.toString());
+    } catch (e, st) {
+      return EntityResult.failure(e.toString(), stackTrace: st.toString());
     }
   }
 
@@ -426,7 +426,9 @@ class EntityCreator {
       ),
       for (final enumName in allEnums) Directive.export('$enumName.dart'),
     ];
-    await indexFile.writeAsString(EntityTemplateGenerator.emitLibrary(specs));
+    await indexFile.writeAsString(
+      EntityTemplateGenerator.emitLibrary(specs, name: 'enums'),
+    );
   }
 
   String _insertFields(
@@ -446,7 +448,8 @@ class EntityCreator {
 
     int insertPosition;
     if (allMatches.isEmpty) {
-      insertPosition = content.indexOf('{', classMatch.end) + 1;
+      final openBrace = content.indexOf('{', classMatch.end);
+      insertPosition = openBrace < 0 ? classMatch.end : openBrace + 1;
     } else {
       insertPosition = allMatches.last.end;
     }

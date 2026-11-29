@@ -108,8 +108,11 @@ class EntityTemplateGenerator {
   // --- emission helpers -----------------------------------------------------
 
   /// Formats [specs] as one Dart library, formatted once.
-  static String emitLibrary(List<Spec> specs) {
-    final library = Library((b) => b.body.addAll(specs));
+  static String emitLibrary(List<Spec> specs, {String? name}) {
+    final library = Library((b) {
+      if (name != null) b.name = name;
+      b.body.addAll(specs);
+    });
     final raw = library
         .accept(DartEmitter(useNullSafetySyntax: true))
         .toString();
