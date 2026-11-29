@@ -91,11 +91,18 @@ class VersionChecker {
         updateAvailable: false,
         message: 'Failed to parse pub.dev response: $e',
       );
-    } catch (e) {
+    } on TimeoutException catch (e) {
+      return UpdateCheckResult(
+        currentVersion: currentVersion,
+        updateAvailable: false,
+        message: 'Request timed out: $e',
+      );
+    } catch (e, st) {
       return UpdateCheckResult(
         currentVersion: currentVersion,
         updateAvailable: false,
         message: 'Unexpected error checking for update: $e',
+        stackTrace: st.toString(),
       );
     }
   }
@@ -151,10 +158,17 @@ class VersionChecker {
               '${result.stderr}',
         );
       }
-    } catch (e) {
+    } on ProcessException catch (e, st) {
       return UpdateResult(
         success: false,
         message: 'Failed to run update command: $e',
+        stackTrace: st.toString(),
+      );
+    } catch (e, st) {
+      return UpdateResult(
+        success: false,
+        message: 'Failed to run update command: $e',
+        stackTrace: st.toString(),
       );
     }
   }
@@ -182,12 +196,13 @@ class VersionChecker {
               'Run `zorphy_cli --version` to check manually.',
         );
       }
-    } catch (e) {
+    } catch (e, st) {
       return UpdateResult(
         success: true,
         message:
             'Update applied but could not verify. '
             'Run `zorphy_cli --version` to check.',
+        stackTrace: st.toString(),
       );
     }
   }

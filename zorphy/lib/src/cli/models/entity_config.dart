@@ -248,6 +248,10 @@ class EntityResult {
   final bool created;
   final String? error;
 
+  /// Stack trace captured when an unexpected error is caught, or null on
+  /// success / handled typed failures (issue #383).
+  final String? stackTrace;
+
   const EntityResult({
     required this.className,
     required this.filePath,
@@ -256,9 +260,10 @@ class EntityResult {
     this.fields = const [],
     this.created = true,
     this.error,
+    this.stackTrace,
   });
 
-  const EntityResult.failure(this.error)
+  const EntityResult.failure(this.error, {this.stackTrace})
     : className = '',
       filePath = '',
       content = '',
@@ -314,15 +319,20 @@ class EnumResult {
   final bool created;
   final String? error;
 
+  /// Stack trace captured when an unexpected error is caught, or null on
+  /// success / handled typed failures (issue #383).
+  final String? stackTrace;
+
   const EnumResult({
     required this.enumName,
     required this.filePath,
     required this.content,
     this.created = true,
     this.error,
+    this.stackTrace,
   });
 
-  const EnumResult.failure(this.error)
+  const EnumResult.failure(this.error, {this.stackTrace})
     : enumName = '',
       filePath = '',
       content = '',
