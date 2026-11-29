@@ -112,6 +112,26 @@ void main() {
         expect(result.stackTrace, isNotEmpty);
       },
     );
+
+    test(
+      'malformed response shape falls back without throwing (no bare catch)',
+      () {
+        final checker = VersionChecker(currentVersion: '2.0.0');
+        // Both `latest` and `versions[].version` are ints, not the expected
+        // map/string shapes — the old `as` casts threw and were swallowed by
+        // bare catches. Type checks must handle this without crashing.
+        final result = checker.checkForUpdateSync(
+          pubDevResponse: {
+            'latest': 42,
+            'versions': [
+              {'version': 42},
+            ],
+          },
+        );
+        expect(result.latestVersion, isNull);
+        expect(result.updateAvailable, isFalse);
+      },
+    );
   });
 
   group('ProjectValidator typed exception handling', () {
