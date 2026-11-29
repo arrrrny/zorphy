@@ -9,9 +9,8 @@ stacks:
     single: 'dart test -n "{name}" {file}'
     file: 'dart test {file}'
     suite: 'dart test'
-    watch: 'dart test --watch {file}'
-    coverage: 'dart test --coverage'
-    mutation: 'dart test test/runtime && dart run mutation_test --test-directory test/runtime --mutate "{files}"'
+    coverage: 'dart test --coverage=coverage'
+    mutation: 'dart run mutation_test (XML config selects targets; per-mutant command: dart test test/runtime)'
     acceptance: 'dart test test/emission test/release'
     property: glados
     approval: test/golden

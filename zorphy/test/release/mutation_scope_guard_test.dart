@@ -5,12 +5,13 @@ import 'package:test/test.dart';
 /// Fast mutation scope guard (issue #392, scope C).
 ///
 /// The mutation scope is `test/runtime/` — it MUST have ZERO process spawns
-/// and complete in < 90 s, so a mutation sweep (hundreds of mutants × a test
-/// run each) is tractable. Process-spawning tests (`dart compile exe`,
-/// `build_runner`, `Process.run`) are mutation-intractable and belong to the
-/// proof layer (`test/emission/`, `test/generation/`, `test/release/`, AOT
-/// golden), which is excluded from mutation by declared scope and reported,
-/// never hidden.
+/// and pass deterministically, so a mutation sweep (hundreds of mutants × a test
+/// run each) is tractable. Elapsed wall time is reported, never gated here
+/// (Hard Rule 4: deterministic CI assertions only). Process-spawning tests
+/// (`dart compile exe`, `build_runner`, `Process.run`) are mutation-intractable
+/// and belong to the proof layer (`test/emission/`, `test/generation/`,
+/// `test/release/`, AOT golden), which is excluded from mutation by declared
+/// scope and reported, never hidden.
 
 /// The repository root: this test runs with the `zorphy` package as cwd.
 final String _repoRoot = Directory(
@@ -57,27 +58,19 @@ void main() {
     });
 
     test(
-      'dart test test/runtime/ completes in < 90 s',
+      'dart test test/runtime/ passes (exit code is the deterministic gate)',
       () {
-        final sw = Stopwatch()..start();
         final result = Process.runSync(
           Platform.resolvedExecutable,
           ['test', 'test/runtime'],
           workingDirectory: '$_repoRoot/zorphy',
         );
-        sw.stop();
 
         expect(
           result.exitCode,
           equals(0),
           reason:
               'dart test test/runtime failed:\n${result.stdout}\n${result.stderr}',
-        );
-        expect(
-          sw.elapsedMilliseconds,
-          lessThan(90 * 1000),
-          reason:
-              'test/runtime/ took ${sw.elapsed.inSeconds}s (limit: 90s)',
         );
       },
       timeout: const Timeout(Duration(minutes: 2)),

@@ -141,9 +141,24 @@ void main() {
         reason: 'spec.md declares no FR/NFR requirements to trace',
       );
 
+      // Parse the requirement cell of each table row (the first `|`-delimited
+      // cell) and collect the exact requirement IDs it names. A bare substring
+      // search would let the NFR-1 row satisfy FR-1 (and vice versa), or a
+      // passing mention in prose satisfy a missing row — so match the complete
+      // ID as a whole token anchored at the start of a requirement cell. The
+      // cell may wrap the ID in `**` (spec style) or leave it plain
+      // (`| FR-1: …`, verification style).
+      final rowIds = <String>{
+        for (final line in verification.split('\n'))
+          for (final m in RegExp(r'^\|\s*\**\s*(FR-\d+|NFR-\d+)\b').allMatches(
+            line,
+          ))
+            m[1]!,
+      };
+
       final uncovered = <String>[
         for (final id in requirementIds)
-          if (!verification.contains(id)) id,
+          if (!rowIds.contains(id)) id,
       ];
       expect(
         uncovered,
@@ -154,7 +169,7 @@ void main() {
       );
     });
 
-    test('the mutation scope guard pins spawn==0 and wall < 90s', () {
+    test('the mutation scope guard pins spawn==0 as a deterministic gate', () {
       final guard = _read('zorphy/test/release/mutation_scope_guard_test.dart');
       expect(
         guard,
@@ -163,8 +178,11 @@ void main() {
       );
       expect(
         guard,
-        contains('lessThan(90 * 1000)'),
-        reason: 'wall-time assertion must be < 90s',
+        isNot(contains('lessThan(90 * 1000)')),
+        reason:
+            'the release gate must not fail on elapsed wall time (Hard Rule 4: '
+            'deterministic CI assertions only) — elapsed time is reported, '
+            'never gated',
       );
     });
   });

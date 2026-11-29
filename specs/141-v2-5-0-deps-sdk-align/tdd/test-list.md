@@ -22,7 +22,7 @@ behaviors credited `DONE`/`BASELINE`/`TODO` against real tests/gates.
 | A3 | Analyze-clean gate exists, passes, runs in the fast tier | SC-003 | example | DONE | `test/analysis/**` + CI `analyze` |
 | A4 | Generated output byte-identical to 2.4.6 for standard fixtures | SC-004 | approval | BASELINE | `test/golden/**` |
 | A5 | `dart test` (concurrency 2) green, `./scripts/local_ci.sh` exits 0 | SC-005 | example | BASELINE | CI `test` job |
-| A6 | `check_version_sync.sh` passes; zorphy = zorphy_annotation = 2.5.0 | SC-006 | example | DONE | `test/release/version_sync_test.dart` |
+| A6 | `check_version_sync.sh` passes; zorphy, zorphy_annotation, and zorphy_migrator versions are equal | SC-006 | example | DONE | `test/release/version_sync_test.dart` (version-equality across the 3 packages) |
 
 ## Out of scope
 

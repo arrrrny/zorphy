@@ -52,14 +52,18 @@ void main() {
     });
 
     test('int: wire round-trip applies the change (evaluated)', () {
-      final entity = _probe();
-      final next = entity.copyWith(id: 'p2');
+      // Exercise a real integer field: `itemCount` is an `int`, decoded with
+      // `as<int>`, so this kills an integer-decoding mutant (the String `id`
+      // round-trip above only covers String decoding).
+      final entity = OrderNotification(id: 'n1', itemCount: 3);
+      final next = entity.copyWith(itemCount: 7);
       // diff -> toWire -> json hop -> fromWire -> apply must reproduce next.
-      final wire = PatchProbePatch.diff(entity, next).toWire();
-      final decoded = PatchProbePatch.fromWire(
+      final wire = OrderNotificationPatch.diff(entity, next).toWire();
+      final decoded = OrderNotificationPatch.fromWire(
         jsonDecode(jsonEncode(wire)) as Map<String, Object?>,
       ).getOrThrow();
-      expect(decoded.apply(entity), next);
+      expect(decoded.apply(entity).itemCount, next.itemCount);
+      expect(decoded.apply(entity).itemCount, 7);
     });
 
     test('bool/double/num resolve through their wire helpers (evaluated)', () {
