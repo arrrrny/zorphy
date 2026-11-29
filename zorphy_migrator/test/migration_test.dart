@@ -101,6 +101,7 @@ void main() {
       'exchangeable_object_static_factory',
       'exchangeable_object_static_factory_doc',
       'exchangeable_object_static_factory_preserve',
+      'exchangeable_object_static_factory_edge',
     ]) {
       test('$name converts byte-identical to expected.dart', () async {
         final dir = p.join(fixturesDir, name);

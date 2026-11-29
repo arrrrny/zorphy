@@ -289,21 +289,39 @@ class ZorphyRenderer {
         ..static = true
         ..returns = refer(method.returnType?.toSource() ?? 'void')
         ..docs.addAll(docLines);
+      // A static getter (`static Foo_ get empty => Foo_();`) is admitted by the
+      // detector's static+return-type guard; keep it a getter so `$Foo.empty`
+      // stays a `Foo` rather than a function.
+      if (method.isGetter) b.type = MethodType.getter;
       for (final t
           in method.typeParameters?.typeParameters ?? const <TypeParameter>[]) {
         b.types.add(refer(t.toSource()));
       }
       for (final a in method.metadata) {
-        b.annotations.add(CodeExpression(Code(a.toSource())));
+        b.annotations.add(_annotationExpression(a.toSource()));
       }
       for (final p
           in method.parameters?.parameters ?? const <FormalParameter>[]) {
         final param = Parameter((pb) {
           pb.name = p.name?.lexeme ?? 'x';
-          final typeSource = p.type?.toSource();
+          // `p.type` on a function-typed parameter (`int decode(String text)`)
+          // is only the callback's return type; reconstruct the full function
+          // type from its suffix so the preserved body still calls a function,
+          // not an `int`.
+          final suffix = p.functionTypedSuffix;
+          String? typeSource;
+          if (suffix != null) {
+            final typeParams = suffix.typeParameters?.toSource() ?? '';
+            final question = suffix.question != null ? '?' : '';
+            typeSource =
+                '${p.type?.toSource() ?? 'void'} Function'
+                '$typeParams${suffix.formalParameters.toSource()}$question';
+          } else {
+            typeSource = p.type?.toSource();
+          }
           if (typeSource != null) pb.type = refer(typeSource);
           for (final a in p.metadata) {
-            pb.annotations.add(CodeExpression(Code(a.toSource())));
+            pb.annotations.add(_annotationExpression(a.toSource()));
           }
           if (p is FieldFormalParameter) pb.toThis = true;
           if (p is SuperFormalParameter) pb.toSuper = true;
@@ -324,13 +342,18 @@ class ZorphyRenderer {
       }
       final body = method.body;
       if (body is BlockFunctionBody) {
-        b.body = Code(wrapped.substring(
-            body.block.leftBracket.end, body.block.rightBracket.offset));
+        b.body = Code(
+          wrapped.substring(
+            body.block.leftBracket.end,
+            body.block.rightBracket.offset,
+          ),
+        );
       } else if (body is ExpressionFunctionBody) {
         b
           ..lambda = true
           ..body = Code(
-              wrapped.substring(body.expression.offset, body.expression.end));
+            wrapped.substring(body.expression.offset, body.expression.end),
+          );
       }
       if (body.isAsynchronous) {
         b.modifier = body.isGenerator
