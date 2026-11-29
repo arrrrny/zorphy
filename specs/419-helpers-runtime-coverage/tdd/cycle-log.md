@@ -48,6 +48,16 @@ where the input had none.
 
 ## Cycle 3 — kill the remaining built-in mutants
 
+**RED evidence**
+
+- `dart run mutation_test -o <report-dir> -f all helpers_mutation.xml`
+  → `FAILED: 2/170 (1.18%) mutations were not detected!`
+- The remaining bracket-depth mutants changed nested comma splitting:
+  `bracketDepth == 0` was mutated to `bracketDepth != 0` and
+  `!(bracketDepth == 0)`.
+
+**GREEN evidence**
+
 - Refactored nested comma handling to an explicit `switch (bracketDepth)`
   instead of a bracket-depth comparison.
 - Simplified List/Map Zorphy collection detection to remove redundant prefix
