@@ -10,11 +10,14 @@ abstract class $$Event {
 
 @ZorphyValue()
 class $NamedEvent implements $$Event {
+  const $NamedEvent(this.label, this.retryCount, this.priority);
+
   @JsonKey(name: 'wire_label')
   final String label;
+
   @JsonKey(defaultValue: 7)
   final int retryCount;
+
   @JsonKey(defaultValue: 3, name: 'priority_wire')
   final int priority;
-  const $NamedEvent(this.label, this.retryCount, this.priority);
 }
