@@ -94,9 +94,17 @@ final class _RecordingPlugin extends ZorphyPlugin {
 
   final List<String> calls = <String>[];
 
+  /// Method names present on the spec each [transformClass] call RECEIVED, in
+  /// call order — so a test can prove a plugin saw its predecessor's output
+  /// (the fold), not the original spec handed to every plugin unchanged.
+  final List<List<String>> receivedClassMethods = <List<String>>[];
+
   @override
   Class transformClass(Class spec, PluginContext context) {
     calls.add('class:${context.cleanName}');
+    receivedClassMethods.add(
+      spec.methods.map((method) => method.name ?? '').toList(growable: false),
+    );
     return _tagged(spec, 'pluginClass');
   }
 
@@ -273,6 +281,13 @@ void main() {
       // Both plugins recorded the call; the registry applied them in order.
       expect(first.calls, contains('class:Status'));
       expect(second.calls, contains('class:Status'));
+
+      // The fold is real: the first plugin received the bare spec (no methods),
+      // and the second received the first's output — carrying its `pluginClass`
+      // marker method. A registry that handed the original spec to every plugin
+      // would leave the second's received methods empty and fail here.
+      expect(first.receivedClassMethods.single, isNot(contains('pluginClass')));
+      expect(second.receivedClassMethods.single, contains('pluginClass'));
     });
 
     test('extraLibraryDirectives concatenates across plugins', () {
