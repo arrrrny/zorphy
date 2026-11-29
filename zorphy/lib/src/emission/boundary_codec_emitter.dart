@@ -223,6 +223,32 @@ class BoundaryCodecEmitter {
             ..type = referType('Map<String, Object?>');
         }),
       );
+      // Schema-evolution policy and recursion guard (issue #384). Both are
+      // OPTIONAL with the pre-#384 defaults (`tolerant`, `maxDepth: 64`), so
+      // every existing call site and the `fromJson` alias keep type-checking.
+      m.optionalParameters.addAll([
+        Parameter((p) {
+          p
+            ..name = 'mode'
+            ..named = true
+            ..type = referType('ZorphyWireMode')
+            ..defaultTo = const Code('ZorphyWireMode.tolerant');
+        }),
+        Parameter((p) {
+          p
+            ..name = 'depth'
+            ..named = true
+            ..type = referType('int')
+            ..defaultTo = const Code('0');
+        }),
+        Parameter((p) {
+          p
+            ..name = 'maxDepth'
+            ..named = true
+            ..type = referType('int')
+            ..defaultTo = const Code('64');
+        }),
+      ]);
       // One decoder per type parameter, in declaration order. Each consumes
       // the field's raw map (so `Product.fromWire` can be passed directly) and
       // its violations merge with the wrapper field violations.
@@ -524,7 +550,8 @@ class BoundaryCodecEmitter {
       body
         ..add(
           Code(
-            '      return ${leaf.cleanName}.fromWire(raw).fold'
+            '      return ${leaf.cleanName}.fromWire(raw, '
+            'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold'
             '<ZorphyBoundaryResult<$clean>>(',
           ),
         )
@@ -592,7 +619,43 @@ class BoundaryCodecEmitter {
     // and the `fromWire` return type agree.
     final resultType = _resultType(node, typeParams);
     final paramSet = typeParams.toSet();
-    final body = <Code>[const Code('final violations = <FieldViolation>[];')];
+    final body = <Code>[
+      const Code('final violations = <FieldViolation>[];'),
+      // Recursion guard (issue #384): a self-referencing tree decoded without a
+      // depth bound would recurse until the isolate overflows. Bail with a
+      // structured `max_depth_exceeded` violation BEFORE reading any field,
+      // so a 100-level tree with `maxDepth: 64` returns a `BoundaryErr` instead
+      // of crashing.
+      Code(
+        'if (depth > maxDepth) { return BoundaryErr<$resultType>('
+        'targetType: ${_literal(clean)}, violations: <FieldViolation>['
+        'FieldViolation(path: \'\', expected: \'depth <= \$maxDepth\', '
+        'actual: \'depth \$depth\', code: \'max_depth_exceeded\')]); }',
+      ),
+    ];
+
+    // Strict mode (issue #384): reject any key the type does not declare with
+    // an `unknown_field` violation. Tolerant mode (the default) ignores
+    // additive keys from a newer server schema. The declared set includes the
+    // discriminator for a leaf that sits in a hierarchy, since `toWire` stamps
+    // it and a round trip must accept it back.
+    final declaredNames = <String>[
+      for (final field in own) field.name,
+      if (node.superTypes.isNotEmpty) node.discriminatorKey,
+    ];
+    body.add(Code('if (mode == ZorphyWireMode.strict) {'));
+    body.add(Code('  for (final key in raw.keys) {'));
+    body.add(Code('    if (!${_literalSet(declaredNames)}.contains(key)) {'));
+    body.add(
+      Code(
+        '      violations.add(FieldViolation(path: \'/\$key\', '
+        'expected: \'a declared field\', actual: \'unknown key\', '
+        'code: \'unknown_field\')); }',
+      ),
+    );
+    body
+      ..add(const Code('  }'))
+      ..add(const Code('}'));
 
     for (final field in own) {
       body.addAll(_readField(field, known, paramSet));
@@ -763,7 +826,8 @@ class BoundaryCodecEmitter {
           ),
           Code('if (map_${field.name} != null) {'),
           Code(
-            '  $base.fromWire(map_${field.name}).fold('
+            '  $base.fromWire(map_${field.name}, '
+            'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold('
             '(value) { $local = value; }, '
             '(error) => violations.addAll('
             '_boundaryPrefix(error.violations, $path)));',
@@ -912,7 +976,8 @@ class BoundaryCodecEmitter {
           ),
           Code('    if ($variable != null) {'),
           Code(
-            '      $elementType.fromWire($variable).fold'
+            '      $elementType.fromWire($variable, '
+            'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold'
             '((value) => $nodeAssign, '
             '(error) => violations.addAll('
             '_boundaryPrefix(error.violations, $pathVar)));',
@@ -1226,6 +1291,11 @@ class BoundaryCodecEmitter {
   static String _literal(String value) =>
       "'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'";
 
+  /// A Dart set literal `<String>{...}` of [values] as quoted strings, for the
+  /// strict-mode declared-field membership test (issue #384).
+  static String _literalSet(Iterable<String> values) =>
+      '<String>{${values.map(_literal).join(', ')}}';
+
   static String _local(BoundaryField field) => '_${field.name}';
 
   /// The bare names of [typeParameters] (`T extends num` -> `T`), in order.
@@ -1311,6 +1381,7 @@ return violations
         path: path + violation.path,
         expected: violation.expected,
         actual: violation.actual,
+        code: violation.code,
       ),
     )
     .toList();''');
