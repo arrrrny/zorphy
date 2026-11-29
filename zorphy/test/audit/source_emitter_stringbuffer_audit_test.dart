@@ -5,10 +5,11 @@
 // Emission — ZERO StringBuffer". The core archetype emitters conform, but two
 // verified Dart-source paths used to assemble classes through a StringBuffer:
 // this package's CLI entity scaffolder
-// (`lib/src/cli/generators/entity_template_generator.dart`) and the migrator's
-// renderer (`zorphy_migrator/lib/src/mapping.dart`).
+// (`lib/src/cli/generators/entity_template_generator.dart`), its enum and
+// field-emission orchestrator (`lib/src/cli/entity_creator.dart`), and the
+// migrator's renderer (`zorphy_migrator/lib/src/mapping.dart`).
 //
-// This is a NARROW audit: it rejects `StringBuffer` in exactly those two
+// This is a NARROW audit: it rejects `StringBuffer` in exactly those three
 // Dart-source emitter files, not a repository-wide ban on non-source string
 // assembly (the smart-merge buffers, report formatting and CLI prose
 // legitimately use it). The migrator file lives in the sibling
@@ -63,6 +64,17 @@ void main() {
         _expectNoStringBuffer(file, bufferRe);
       },
     );
+
+    test('entity_creator.dart builds source without StringBuffer', () {
+      final root = _packageRoot();
+      final file = File('${root.path}/lib/src/cli/entity_creator.dart');
+      expect(
+        file.existsSync(),
+        isTrue,
+        reason: 'expected the CLI emission orchestrator at ${file.path}',
+      );
+      _expectNoStringBuffer(file, bufferRe);
+    });
 
     test('zorphy_migrator mapping.dart builds source without StringBuffer', () {
       final root = _packageRoot();
