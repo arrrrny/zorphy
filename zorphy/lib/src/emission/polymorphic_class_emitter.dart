@@ -1297,7 +1297,9 @@ final class PolymorphicClassEmitter {
   }
 
   static int _endOfLineComment(String s, int i) {
-    while (i < s.length && s.codeUnitAt(i) != 0x0a) i++;
+    while (i < s.length && s.codeUnitAt(i) != 0x0a) {
+      i++;
+    }
     return i;
   }
 

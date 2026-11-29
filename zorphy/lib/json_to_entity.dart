@@ -1,5 +1,6 @@
 /// JSON to Zorphy entity converter
 /// Infers types from JSON and generates Zorphy entities
+library;
 
 class JsonToEntity {
   final bool prefixNested;

@@ -4,6 +4,7 @@
 ///
 /// This CLI is designed to make it easy for AI agents and developers to create
 /// Zorphy entity classes with proper structure and organization.
+library;
 
 import 'dart:io';
 import 'dart:convert';
@@ -304,10 +305,12 @@ class _ListCommand extends Command<void> {
         if (await dartFile.exists()) {
           final content = await dartFile.readAsString();
           print('  $entityName');
-          if (content.contains('generateJson: true'))
+          if (content.contains('generateJson: true')) {
             print('     - JSON support');
-          if (content.contains('abstract class \$\$'))
+          }
+          if (content.contains('abstract class \$\$')) {
             print('     - Sealed class');
+          }
         }
       }
     }
@@ -484,8 +487,9 @@ class _FromJsonCommand extends Command<void> {
 
   String _inferType(dynamic value) {
     if (value == null) return 'dynamic';
-    if (value is String)
+    if (value is String) {
       return DateTime.tryParse(value) != null ? 'DateTime' : 'String';
+    }
     if (value is int) return 'int';
     if (value is double) return 'double';
     if (value is bool) return 'bool';

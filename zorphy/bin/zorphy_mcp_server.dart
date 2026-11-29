@@ -4,6 +4,7 @@
 ///
 /// Model Context Protocol server for AI agents to create and manage Zorphy entities.
 /// Follows conventions: lib/src/domain/entities/entity_snake/entity_snake.dart
+library;
 
 import 'dart:io';
 import 'dart:convert';
