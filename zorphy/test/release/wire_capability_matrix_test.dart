@@ -933,17 +933,31 @@ void main() {
   }
 
   // generic type param: routed through the caller's codec, violations re-path.
+  // The codec parameter's contract carries the recursion policy: a decoder is
+  // `Function(raw, {mode, depth, maxDepth})` so a RECURSIVE generic cannot
+  // re-enter at depth 0 in tolerant mode. This cell's `int` argument is a
+  // leaf, so the policy is accepted and not forwarded further.
   final boxOk = Box.fromWire<int>(
     <String, Object?>{'item': <String, Object?>{'n': 41}},
-    (raw) => _decodeInt(raw),
+    // The defaults are what makes the closure satisfy the codec-parameter
+    // type: an optional named parameter with no default is implicitly
+    // nullable and does not type-check against a non-nullable one.
+    (raw, {mode = ZorphyWireMode.tolerant, depth = 0, maxDepth = 64}) =>
+        _decodeInt(raw),
   );
   check(boxOk.isOk, 'a generic payload decodes through decodeT');
   check(boxOk.getOrThrow().item == 41, 'the wrapped T decoded');
-  final boxEncoded = boxOk.getOrThrow().toWire((i) => <String, Object?>{'n': i});
+  final boxEncoded = boxOk
+      .getOrThrow()
+      .toWire((i, {depth = 0, maxDepth = 64}) => <String, Object?>{'n': i});
   check((boxEncoded['item'] as Map)['n'] == 41, 'the wrapped T encoded via encodeT');
   final boxBad = Box.fromWire<int>(
     <String, Object?>{'item': <String, Object?>{'n': 'x'}},
-    (raw) => _decodeInt(raw),
+    // The defaults are what makes the closure satisfy the codec-parameter
+    // type: an optional named parameter with no default is implicitly
+    // nullable and does not type-check against a non-nullable one.
+    (raw, {mode = ZorphyWireMode.tolerant, depth = 0, maxDepth = 64}) =>
+        _decodeInt(raw),
   );
   check(!boxBad.isOk, 'a corrupt wrapped T is an error');
   check(

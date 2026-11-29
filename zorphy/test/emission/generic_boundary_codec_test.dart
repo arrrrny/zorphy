@@ -72,9 +72,19 @@ void main() {
         _emit([const BoundaryCodecEmitter().toWire(node, fields)]),
       );
       expect(compact, contains('Map<String,Object?>toWire('));
-      expect(compact, contains('Map<String,Object?>Function(Tvalue)encodeT'));
+      // The encoder's contract carries the recursion knobs, so a recursive
+      // generic encode cannot reset the bound (issue #384).
+      expect(
+        compact,
+        contains(
+          'Map<String,Object?>Function(Tvalue,{intdepth,intmaxDepth})encodeT',
+        ),
+      );
       // The `T` field routes through the encoder; the scalar is unchanged.
-      expect(compact, contains("map['data']=encodeT(this.data);"));
+      expect(
+        compact,
+        contains("map['data']=encodeT(this.data,depth:depth+1);"),
+      );
       expect(compact, contains("map['idempotencyKey']=_idempotencyKey;"));
     });
 
@@ -91,11 +101,17 @@ void main() {
         expect(
           compact,
           contains(
-            'ZorphyBoundaryResult<T>Function(Map<String,Object?>raw)decodeT',
+            'ZorphyBoundaryResult<T>Function(Map<String,Object?>raw,'
+            '{ZorphyWireModemode,intdepth,intmaxDepth})decodeT',
           ),
         );
         // The decoder consumes the field's raw map and its violations merge.
-        expect(compact, contains('decodeT(map_data)'));
+        expect(
+          compact,
+          contains(
+            'decodeT(map_data,mode:mode,depth:depth+1,maxDepth:maxDepth)',
+          ),
+        );
         expect(compact, contains("_boundaryPrefix(error.violations,'/data')"));
         expect(compact, contains('CreateParams.fromTrusted('));
       },
@@ -114,7 +130,9 @@ void main() {
       expect(compact, contains('final_value=this.value;'));
       expect(
         compact,
-        contains('if(_value!=null){map[\'value\']=encodeT(_value);}'),
+        contains(
+          'if(_value!=null){map[\'value\']=encodeT(_value,depth:depth+1);}',
+        ),
       );
     });
 
@@ -128,7 +146,12 @@ void main() {
       );
       // An absent nullable key is legal: decode only when present.
       expect(compact, contains('if(raw_value!=null){'));
-      expect(compact, contains('decodeT(map_value)'));
+      expect(
+        compact,
+        contains(
+          'decodeT(map_value,mode:mode,depth:depth+1,maxDepth:maxDepth)',
+        ),
+      );
     });
   });
 
@@ -147,19 +170,35 @@ void main() {
       expect(
         toWire,
         contains(
-          'Map<String,Object?>Function(Avalue)encodeA,'
-          'Map<String,Object?>Function(Bvalue)encodeB',
+          'Map<String,Object?>Function(Avalue,{intdepth,intmaxDepth})encodeA,'
+          'Map<String,Object?>Function(Bvalue,{intdepth,intmaxDepth})encodeB',
         ),
       );
-      expect(toWire, contains("map['first']=encodeA(this.first);"));
-      expect(toWire, contains("map['second']=encodeB(this.second);"));
+      expect(
+        toWire,
+        contains("map['first']=encodeA(this.first,depth:depth+1);"),
+      );
+      expect(
+        toWire,
+        contains("map['second']=encodeB(this.second,depth:depth+1);"),
+      );
 
       final fromWire = _compact(
         _emit([const BoundaryCodecEmitter().fromWire(node, fields)]),
       );
       expect(fromWire, contains('fromWire<A,B>('));
-      expect(fromWire, contains('decodeA(map_first)'));
-      expect(fromWire, contains('decodeB(map_second)'));
+      expect(
+        fromWire,
+        contains(
+          'decodeA(map_first,mode:mode,depth:depth+1,maxDepth:maxDepth)',
+        ),
+      );
+      expect(
+        fromWire,
+        contains(
+          'decodeB(map_second,mode:mode,depth:depth+1,maxDepth:maxDepth)',
+        ),
+      );
     });
   });
 
@@ -174,7 +213,10 @@ void main() {
       );
       expect(
         toWire,
-        contains("map['items']=this.items.map(encodeT).toList();"),
+        contains(
+          "map['items']=this.items.map((e)=>encodeT(e,depth:depth+1))"
+          '.toList();',
+        ),
       );
 
       final fromWire = _compact(
@@ -182,7 +224,12 @@ void main() {
       );
       // Each element decodes through the parameter decoder and re-paths under
       // the element pointer.
-      expect(fromWire, contains('decodeT(element_items)'));
+      expect(
+        fromWire,
+        contains(
+          'decodeT(element_items,mode:mode,depth:depth+1,maxDepth:maxDepth)',
+        ),
+      );
       expect(fromWire, contains("path_items='/items'+'[\$i]'"));
     });
   });
@@ -199,8 +246,16 @@ void main() {
           _emit([const BoundaryCodecEmitter().toWire(node, fields)]),
         );
         // No `?` after the function type: the parameter is required.
-        expect(toWire, contains('Function(Tvalue)encodeT)'));
-        expect(toWire, isNot(contains('Function(Tvalue)encodeT?')));
+        expect(
+          toWire,
+          contains(
+            'Function(Tvalue,{intdepth,intmaxDepth})encodeT,{intdepth=0,})',
+          ),
+        );
+        expect(
+          toWire,
+          isNot(contains('Function(Tvalue,{intdepth,intmaxDepth})encodeT?')),
+        );
       });
     },
   );
