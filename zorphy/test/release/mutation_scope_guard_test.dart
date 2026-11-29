@@ -31,9 +31,15 @@ const _spawnTokens = <String>[
 ];
 
 /// Wall budget for `dart test test/runtime/` under CI (issue #395 AC2). The
-/// measured runtime is ~5 s (90 tests, zero spawns); 30 s is a generous margin
-/// that absorbs CI host load without admitting a slow, mutation-intractable
-/// scope. Enforced only when the `CI` environment variable is set.
+/// measured runtime is ~5 s (90 tests, zero spawns); 30 s is a 6× margin sized
+/// to absorb full-suite concurrency — under the merge gate's whole-suite
+/// `dart test` run (default concurrency), the inner `dart test test/runtime`
+/// subprocess competes for CPU with sibling test files, so the wall measurement
+/// is taken under scheduler load, not in isolation. The margin is deliberately
+/// generous so the assertion stays on the bounded scope (spawn-free, fast)
+/// without admitting a slow, mutation-intractable scope, and without flaking on
+/// host contention (Hard Rule 4). Enforced only when the `CI` environment
+/// variable is set.
 const _wallBudget = Duration(seconds: 30);
 
 void main() {
@@ -97,6 +103,9 @@ void main() {
               'tests to the proof layer (test/generation/, test/emission/).',
         );
       }
-    }, timeout: const Timeout(Duration(minutes: 2)));
+      // The Timeout below is deliberately larger than `_wallBudget` so that,
+      // under CI, a genuine hang trips the actionable wall-budget assertion
+      // above first rather than this generic backstop (issue #416 nitpick).
+    }, timeout: const Timeout(Duration(minutes: 5)));
   });
 }
