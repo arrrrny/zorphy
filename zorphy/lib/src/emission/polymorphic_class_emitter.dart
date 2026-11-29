@@ -1434,16 +1434,36 @@ final class PolymorphicClassEmitter {
   String? _copyWithSuperInterface(ZorphyNodeIr node) {
     final superTypes = node.superTypes;
     if (superTypes.isEmpty) return null;
-    final parent = superTypes.first;
-    // Only a parent that is itself a concrete leaf in its own library emits a
-    // `copyWith` getter to override. `isConcreteLeaf` is the GLOBAL leaf-ness
-    // (no subtype anywhere); a cross-library base is a leaf in its own library
-    // even though a foreign subtype makes it non-leaf globally — so ask the
-    // library-LOCAL question instead: does any of the parent's subtypes live in
-    // the parent's OWN library? If none does, the parent is a local leaf and
-    // emits the getter.
-    if (!_isLocalLeaf(parent)) return null;
-    final typeArgs = typeArgumentList(node);
+    // Walk `superTypes` in order and select the nearest ancestor that is a
+    // concrete leaf in ITS OWN library — that ancestor emits a `copyWith`
+    // getter the leaf's getter overrides, so the leaf's `CopyWith` interface
+    // must implement the ancestor's (review findings on #436/#437). A
+    // same-library intermediate declares no getter of its own (it inherits the
+    // nearest ancestor's), so skipping it and binding to the ancestor keeps
+    // `CircleCopyWith` a subtype of `ShapeCopyWith` instead of an unrelated
+    // interface that fails `invalid_override`. `isConcreteLeaf` is the GLOBAL
+    // leaf-ness; a cross-library base is a leaf in its own library even though
+    // a foreign subtype makes it non-leaf globally — so ask the library-LOCAL
+    // question (`_isLocalLeaf`). When no ancestor qualifies the interface stays
+    // standalone (`null`).
+    ZorphyNodeIr? parent;
+    for (final candidate in superTypes) {
+      if (_isLocalLeaf(candidate)) {
+        parent = candidate;
+        break;
+      }
+    }
+    if (parent == null) return null;
+    // Bind the parent's type parameters with the CHILD's own (arities already
+    // match, #231) — but only when the parent is generic. A non-generic parent
+    // interface declares no type parameters, so passing type arguments to it
+    // (`CircleCopyWith<T> implements ShapeCopyWith<T>` where `ShapeCopyWith`
+    // is non-generic) does not compile; the `extends` clause already handles
+    // this via `_superTypeName`, and the interface reference must use the same
+    // rule (review finding on #437).
+    final typeArgs = parent.typeParameters.isEmpty
+        ? ''
+        : typeArgumentList(node);
     return '${parent.cleanName}CopyWith$typeArgs';
   }
 

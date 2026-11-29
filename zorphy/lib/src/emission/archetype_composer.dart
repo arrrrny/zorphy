@@ -206,8 +206,23 @@ final class ArchetypeComposer {
     final localModelNames = <String>{
       for (final node in topLevelIr.nodes.values) node.cleanName,
     };
+    // Build the candidate leaf set from the SAME walk the class emitter uses —
+    // `emittableLeaves` per non-intent root — intersected with the locally
+    // emitted nodes (`topLevelIr`). A leaf the emitter prunes (a non-generic
+    // child of a generic root, rejected by `isEmittableChild`) never emits its
+    // `<Name>CopyWith` interface, so its name cannot collide with a local
+    // model; running the guard over every IR leaf would reject a library that
+    // generated before this change (review finding on #437).
+    final emittedLeafQualNames = <String>{
+      for (final root in ir.roots)
+        if (root.archetype != ArchetypeKind.intent)
+          for (final leaf in root.isConcreteLeaf
+              ? [root]
+              : PolymorphicClassEmitter.emittableLeaves(root))
+            leaf.qualifiedName,
+    };
     for (final node in topLevelIr.nodes.values) {
-      if (!node.isConcreteLeaf) continue;
+      if (!emittedLeafQualNames.contains(node.qualifiedName)) continue;
       final interfaceName = '${node.cleanName}CopyWith';
       if (localModelNames.contains(interfaceName)) {
         throw ArgumentError.value(
