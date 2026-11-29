@@ -65,10 +65,15 @@ LIB_PATHS=(
 # Changelog / release / dependency bumps are carved out by the caller (title
 # prefix or label); the script itself only enforces the lib-vs-RED rule.
 
-# Changed paths in the PR (base..head), scoped to the lib trees.
-CHANGED_LIB="$(
-    git -C "$ROOT_DIR" diff --name-only "$BASE..$HEAD" -- "${LIB_PATHS[@]}" 2>/dev/null || true
-)"
+# Changed paths in the PR (base..head), scoped to the lib trees. A failed
+# comparison (an invalid base ref, a git error) is propagated as a hard error —
+# never suppressed into an empty result that would silently pass the gate.
+if ! CHANGED_LIB="$(
+    git -C "$ROOT_DIR" diff --name-only "$BASE..$HEAD" -- "${LIB_PATHS[@]}"
+)"; then
+    echo "tdd_artifact_gate: FAIL — git diff $BASE..$HEAD failed (invalid base ref?)." >&2
+    exit 2
+fi
 
 # No lib change → nothing to gate.
 if [ -z "$CHANGED_LIB" ]; then
@@ -94,16 +99,30 @@ if [ -z "$CHANGED_LOGS" ]; then
     exit 1
 fi
 
-# At least one of the added/modified cycle-logs must carry a RED record: the
-# `**RED evidence**` marker plus a failing-command line. Fail closed if none do.
+# At least one of the added/modified cycle-logs must carry a RED record ADDED in
+# THIS PR's diff: the `**RED evidence**` marker, a failing test command, AND the
+# failure output, all within the added (`+`) lines. Inspecting the added patch
+# (not the whole file) rejects a title-only edit of a pre-existing log, and
+# requiring the failure output alongside the command rejects a log that records
+# only a successful command. Fail closed if none do.
 RED_FOUND=0
 while IFS= read -r log; do
     [ -z "$log" ] && continue
+    # The added lines of this log in the base..head patch, with the leading `+`
+    # stripped. A new RED record must live entirely in these added lines.
+    ADDED="$(
+        git -C "$ROOT_DIR" diff "$BASE..$HEAD" -- "$log" 2>/dev/null \
+            | grep '^+' | grep -v '^+++' | sed 's/^+//'
+    )"
+    [ -z "$ADDED" ] && continue
     # The RED marker is `**RED evidence` (the closing `**` may be followed by a
     # parenthetical, e.g. `**RED evidence (commands run):**` in the real logs).
-    if grep -q '\*\*RED evidence' "$ROOT_DIR/$log" 2>/dev/null \
-        && grep -Eq 'dart test|flutter test|→.*(\+[0-9]+ -[1-9]|Some tests failed|FAIL|Error:)' \
-            "$ROOT_DIR/$log" 2>/dev/null; then
+    # Require the marker, a test command, and failure output together in the
+    # added record — a successful command alone is not RED evidence.
+    if printf '%s\n' "$ADDED" | grep -q '\*\*RED evidence' \
+        && printf '%s\n' "$ADDED" | grep -Eq 'dart test|flutter test' \
+        && printf '%s\n' "$ADDED" \
+            | grep -Eq '→.*(\+[0-9]+ -[1-9]|Some tests failed|FAIL|Error:)'; then
         RED_FOUND=1
         break
     fi

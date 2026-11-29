@@ -113,9 +113,9 @@ and the proof layer is reported, never hidden.
   deterministic, no sleeps or ordering dependencies.
 - ~70% of the suite asserts via string-`contains` on emitted source, which is
   mutation-blind; the wire-capability matrix (`test/release/wire_capability_matrix_test.dart`)
-  is the evaluated-assertion counterweight. Scope C adds one evaluated assertion
-  per emitted behavior in that matrix (AOT probe) and demotes `contains` to a
-  pre-check.
+  is the evaluated-assertion counterweight. Scope C, still ongoing, will add one
+  evaluated assertion per emitted behavior in that matrix and demote `contains`
+  to a pre-check (see section 7).
 
 ## 6. Acceptance-criteria coverage
 
