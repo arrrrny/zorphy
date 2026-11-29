@@ -89,9 +89,12 @@ void main() {
 
       test('comparison to non-NameType is false', () {
         final nt = NameType('field', 'String');
-        expect(nt == 'string', isFalse);
-        expect(nt == 42, isFalse);
-        expect(nt == null, isFalse);
+        final Object? stringOther = 'string';
+        final Object? intOther = 42;
+        final Object? nullOther = null;
+        expect(nt == stringOther, isFalse);
+        expect(nt == intOther, isFalse);
+        expect(nt == nullOther, isFalse);
       });
 
       test('runtimeType check prevents subclass equality', () {
@@ -353,9 +356,12 @@ void main() {
 
       test('comparison to non-NameTypeClassComment is false', () {
         final ntcc = NameTypeClassComment('field', 'String', 'MyClass');
-        expect(ntcc == 'string', isFalse);
-        expect(ntcc == 42, isFalse);
-        expect(ntcc == null, isFalse);
+        final Object? stringOther = 'string';
+        final Object? intOther = 42;
+        final Object? nullOther = null;
+        expect(ntcc == stringOther, isFalse);
+        expect(ntcc == intOther, isFalse);
+        expect(ntcc == nullOther, isFalse);
       });
 
       test('runtimeType check prevents subclass equality', () {
