@@ -297,13 +297,15 @@ final class $Doc {
 }
 ''';
 
-    test('runtime: explicit null clears, omitted keeps, value replaces', () async {
-      final ir = await _resolve({'nodes.dart': dynamicPayload});
-      final emitted = const ArchetypeComposer().compose(ir);
-      final probe = _probePackage(
-        emitted,
-        extra: {
-          'main.dart': '''
+    test(
+      'runtime: explicit null clears, omitted keeps, value replaces',
+      () async {
+        final ir = await _resolve({'nodes.dart': dynamicPayload});
+        final emitted = const ArchetypeComposer().compose(ir);
+        final probe = _probePackage(
+          emitted,
+          extra: {
+            'main.dart': '''
 import 'emitted.dart';
 
 void main() {
@@ -334,19 +336,20 @@ void main() {
   print('RUNTIME OK');
 }
 ''',
-        },
-      );
-      final run = _run([
-        'run',
-        'lib/main.dart',
-      ], workingDirectory: probe.path);
-      expect(
-        run.exitCode,
-        0,
-        reason: 'runtime probe failed:\n${run.stdout}\n${run.stderr}',
-      );
-      expect('${run.stdout}', contains('RUNTIME OK'));
-    });
+          },
+        );
+        final run = _run([
+          'run',
+          'lib/main.dart',
+        ], workingDirectory: probe.path);
+        expect(
+          run.exitCode,
+          0,
+          reason: 'runtime probe failed:\n${run.stdout}\n${run.stderr}',
+        );
+        expect('${run.stdout}', contains('RUNTIME OK'));
+      },
+    );
 
     test('emitted carrier gives dynamic the sentinel default', () async {
       final ir = await _resolve({'nodes.dart': dynamicPayload});
