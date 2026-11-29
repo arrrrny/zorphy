@@ -66,6 +66,17 @@ jobs:
       - name: Install dependencies (example)
         run: dart pub get
         working-directory: zorphy/example
+      - name: Run build_runner (zorphy audit fixtures)
+        # The Golden Matrix suite (test/audit/v3_golden_matrix_and_structural_guards_test.dart)
+        # and its probe import the generated _golden_matrix_fixtures.zorphy.dart
+        # via a compile-time `part`, so the file must exist before `dart analyze`
+        # runs on a fresh checkout — the analyze job only restores this artifact
+        # and never generates. Scope the build to the audit subtree, exactly as
+        # the test does at runtime (arrrrny/zorphy#411). MUST run BEFORE the
+        # example build below: a build_runner run at the zorphy/ root cleans the
+        # nested example/ outputs, so example must be generated last to survive.
+        run: dart run build_runner build --build-filter 'test/audit/**'
+        working-directory: zorphy
       - name: Run build_runner (example)
         run: dart run build_runner build --delete-conflicting-outputs
         working-directory: zorphy/example

@@ -3,7 +3,7 @@ sidebar_position: 1
 title: Getting Started
 ---
 
-Zorphy turns small, readable Dart definitions into fully featured, immutable data classes. You describe the fields and the archetype. Zorphy generates constructors, `copyWith`, equality, the wire codecs, patch helpers, and more.
+Zorphy turns small, readable Dart definitions into fully featured, immutable data classes. You describe the fields and the archetype. Zorphy generates constructors, equality, the wire codecs, patch helpers, a reflection-free descriptor, and more.
 
 ## Install
 
@@ -24,7 +24,7 @@ abstract class $User {
 You get:
 
 - A concrete `User` class with a constructor.
-- `copyWith`, `==`, `hashCode`, `toString`.
+- `==`, `hashCode`, `toString`.
 - The wire codecs `toWire` / `fromWire`.
 - A patch class `UserPatch` (`diff` / `apply` / `compose` / `invert`).
 
