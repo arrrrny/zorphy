@@ -122,6 +122,49 @@ void main() {
       // Kills the `input.length - 1` -> `+ 1` mutant on the simple path.
       expect(replaceDollarTypesWithConcrete(r'List<$X?>'), 'List<X?>');
     });
+
+    test('bracket depth inc/dec keep nested generics intact', () {
+      // Kills the `bracketDepth++` / `bracketDepth--` mutants: with the
+      // depth tracking broken, nested brackets mis-split the arguments.
+      expect(
+        replaceDollarTypesWithConcrete('Map<int, List<int>>'),
+        'Map<int, List<int>>',
+      );
+      expect(
+        replaceDollarTypesWithConcrete('List<Map<int, int>>'),
+        'List<Map<int, int>>',
+      );
+    });
+
+    test('plain characters pass through the else branch verbatim', () {
+      // Kills the else-branch mutants on the char loop.
+      expect(replaceDollarTypesWithConcrete('List<int>'), 'List<int>');
+    });
+
+    test('no-prefix generic base is fully dollar-stripped', () {
+      // Kills the baseType.replaceAll('\$', '') arg-swap mutant.
+      expect(replaceDollarTypesWithConcrete(r'$A<$B>'), 'A<B>');
+    });
+
+    test('comma splitting preserves exact spacing of each argument', () {
+      // Kills the remaining comma-branch mutants: the split happens at
+      // top-level commas only and each argument keeps its own spacing
+      // (trimmed), e.g. 'Map<$K,$V>' joins back with ', '.
+      expect(replaceDollarTypesWithConcrete(r'Map<$K,$V>'), 'Map<K,V>');
+      expect(
+        replaceDollarTypesWithConcrete('Map<int,List<int>>'),
+        'Map<int,List<int>>',
+      );
+      expect(
+        replaceDollarTypesWithConcrete('Map<int , int>'),
+        'Map<int , int>',
+      );
+      expect(
+        replaceDollarTypesWithConcrete('List<Map<int,int>>'),
+        'List<Map<int,int>>',
+      );
+      expect(replaceDollarTypesWithConcrete('A<B,C<D,E>>'), 'A<B,C<D,E>>');
+    });
   });
 
   group('helpers.getDistinctFields (evaluated, #419)', () {
