@@ -58,13 +58,28 @@ slice; the merge task is the fleet's only whole-suite owner).
 
 ## 4. Mutation baseline (scoped, sampled — issue #392 scope C)
 
-**Scope**: `test/runtime/` + pure-unit emitters (target < 30 s, zero process
-spawns). The proof layer (`test/emission/`, `test/release/`, AOT golden) is
-excluded by declared scope — it spawns `dart compile exe` / `build_runner` and
-is mutation-intractable (143 s/run × hundreds of mutants).
+**Scope**: `test/runtime/` + pure-unit emitters (measured **5.1 s** wall,
+**0 process spawns**, 90 tests after the 10 spawning files moved to
+`test/generation/` — enforced by `mutation_scope_guard_test.dart` as hard
+`spawn == 0` and `wall < 90 s`). The proof layer (`test/emission/`,
+`test/release/`, AOT golden) is excluded by declared scope — it spawns
+`dart compile exe` / `build_runner` and is mutation-intractable (143 s/run ×
+hundreds of mutants).
 
 **Tool**: `mutation_test` 1.8.1 (added to `zorphy/pubspec.yaml` dev_dependencies);
 scoped command recorded in `.specify/memory/tdd-profile.md` `mutation:`.
+
+**FULL sweep (2026-11-29, `feat/issue-392`)**: 522 mutants across the five
+`lib/src/**` files covered by `test/runtime/` (`ast/type_ref.dart`,
+`common/name_type.dart`, `emission/emitter.dart`,
+`emission/polymorphic_patch_emitter.dart`, `helpers.dart`), each run against
+`dart test -j 6 test/runtime/`. Score: **SEE PR #393 EVIDENCE TABLE** —
+killed/total recorded there from the actual `mutation_test` md/xml report
+(`/tmp/z392-mut-report`). A runtime-scope lib mutant known killed:
+`polymorphic_patch_emitter.dart` reserved-field guard — mutating
+`_requireNoReservedFields` to a no-op is killed by
+`test/runtime/patch_wire_generation_guard_test.dart` (4 reserved names ×
+standalone/polymorphic).
 
 **Sampled deliberate-mutant baseline** (the proof layer's procedure, recorded as
 sampled per Hard Rule 5 — the full `mutation_test` sweep is the per-feature
@@ -74,6 +89,16 @@ Phase-4 follow-up, not this backfill):
 |---|---|---|
 | M1 | `compose`: `id: next.id.isUnchanged ? this.id : next.id` → `id: this.id` | `patch_algebra_property_test.dart` — 2 failures (composition order, burst coalescing) |
 | M2 | `compose`: `if (next.isEmpty) return this;` → `return next;` | `patch_algebra_property_test.dart` — load/assertion failure (detected) |
+
+**Evaluated patch-path mutants (scope 4, `test/runtime/patch_wire_evaluated_test.dart`)** —
+each killed by an assertion that RUNS the emitted patch:
+
+| Mutant | Killed by |
+|---|---|
+| `ZorphyPatchWire.asDateTime` drops the `_hasValidIsoCalendar` guard (2020-01-42 normalizes) | `patch_wire_evaluated_test.dart` — bad date must be a violation at `/t` |
+| `enumByName` matches by index instead of name | `patch_wire_evaluated_test.dart` — unknown name `'nope'` is a violation |
+| `asDouble` coerces a non-num String | `patch_wire_evaluated_test.dart` — `'free'` is a violation at `/d` |
+| `asNum` accepts a String | `patch_wire_evaluated_test.dart` — `'7'` is a violation at `/n` |
 
 **Baseline score: 2/2 sampled mutants killed (100% of the sample).** This is a
 baseline, not a gate. The structural finding stands: a lib-source mutation is
