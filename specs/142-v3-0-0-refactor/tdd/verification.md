@@ -32,15 +32,15 @@ issue #392 closes; the merge gate (scope A) now prevents a repeat.
 
 | Behavior | Class | Evidence |
 |---|---|---|
-| Colocated `<library>.zorphy.dart` emitted as plain `build_to: source` (FR-1) | LIKELY | `test/parser/shared_part_builder_cache_test.dart`, `test/release/v3_spec_consistency_test.dart` |
-| Runtime semantics preserved: copyWith, equality, patch, boundary codec, mock (FR-2) | LIKELY | `test/runtime/**` (16 files, 111 tests), `test/emission/**` |
-| Exactly one zero-preset archetype per class, no presets/flags (FR-3) | LIKELY | `test/release/archetype_zero_toggle_gate_test.dart` |
-| Same-package import closure; each library emits only its classes (FR-4) | LIKELY | `test/parser/shared_part_builder_cache_test.dart`, `test/generation/cross_entity_reference_test.dart` |
-| Local-node scoped emission (FR-5) | LIKELY | `test/emission/**`, `test/golden/**` |
-| CLI `create` writes `part '<library>.zorphy.dart';` (FR-6) | LIKELY | `test/cli/**` (`EntityTemplateGenerator.sharedPartUri`) |
-| Deterministic, `dart_style`-formatted output with `// ignore_for_file` (NFR-1) | LIKELY | `test/emission/json_alias_golden_test.dart`, format gate in CI |
-| Bounded resolution caches (NFR-2) | LIKELY | `test/parser/shared_part_builder_cache_test.dart` (`test: lock the shared part IR cache lifetime`) |
-| Analyzer 14 only (NFR-3) | LIKELY | `analyzer_compat` CI job, `test/release/sdk_floor_alignment_test.dart` |
+| FR-1: colocated `<library>.zorphy.dart` as plain `build_to: source` | LIKELY | `test/parser/shared_part_builder_cache_test.dart`, `test/release/v3_spec_consistency_test.dart` |
+| FR-2: runtime semantics preserved (copyWith, equality, patch, boundary codec, mock) | LIKELY | `test/runtime/**` (6 files, 77 tests), `test/emission/**` |
+| FR-3: exactly one zero-preset archetype per class, no presets/flags | LIKELY | `test/release/archetype_zero_toggle_gate_test.dart` |
+| FR-4: same-package import closure; each library emits only its classes | LIKELY | `test/parser/shared_part_builder_cache_test.dart`, `test/generation/issue_278_cross_library_base_merge_test.dart` |
+| FR-5: local-node scoped emission | LIKELY | `test/emission/**`, `test/golden/**` |
+| FR-6: CLI `create` writes `part '<library>.zorphy.dart';` | LIKELY | `test/cli/generators/entity_template_generator_test.dart` (`sharedPartUri` / colocated) |
+| NFR-1: deterministic, `dart_style`-formatted output with `// ignore_for_file` | LIKELY | `test/emission/json_alias_golden_test.dart`, format gate in CI |
+| NFR-2: bounded resolution caches | LIKELY | `test/parser/shared_part_builder_cache_test.dart` (cache lifetime) |
+| NFR-3: analyzer 14 only | LIKELY | `analyzer_compat` CI job, `test/release/sdk_floor_alignment_test.dart` |
 
 No behavior is NO_TEST at the acceptance level; the gap is **test-first
 evidence**, not coverage. The merge gate (scope A) is the remediation.
