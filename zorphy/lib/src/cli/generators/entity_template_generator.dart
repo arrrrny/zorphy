@@ -38,6 +38,10 @@ class EntityTemplateGenerator {
       ..._importSpecs(imports),
       Directive.part(sharedPartUri(config)),
       _classSpec(config),
+      if (config.effectiveArchetype == ZorphyArchetype.union)
+        ...config.variants.map(
+          (variant) => _unionVariantClassSpec(config, variant),
+        ),
     ]);
   }
 
@@ -66,9 +70,7 @@ class EntityTemplateGenerator {
     List<FieldDefinition> fields,
     EntityConfig parentConfig,
   ) {
-    final parentRef = parentIsSealed || parentConfig.isNonSealed
-        ? '\$\$$parentClassName'
-        : '\$$parentClassName';
+    final parentRef = '\$$parentClassName';
     return _emit([
       _inlineSubtypeClassSpec(subtypeName, parentClassName, parentRef, fields),
     ]);
@@ -77,9 +79,9 @@ class EntityTemplateGenerator {
   /// The `part` URI of the colocated generated file for [config]'s library
   /// (issue #309).
   ///
-  /// The generated file is `<library>.zorphy.dart`, sitting BESIDE the source
-  /// library it extends (`lib/a/b.dart` gets `lib/a/b.zorphy.dart`, and a
-  /// library outside `lib/` gets `<name>.zorphy.dart` beside it at the same
+  /// The generated file is `<library>.g.dart`, sitting BESIDE the source
+  /// library it extends (`lib/a/b.dart` gets `lib/a/b.g.dart`, and a
+  /// library outside `lib/` gets `<name>.g.dart` beside it at the same
   /// path). This restores the v2-lineage colocated convention: the v3
   /// `lib/_br_/` mirror tree (`<library>.part.dart` under a parallel `_br_/`
   /// directory) is retired — `_br_` is not a recognized community convention,
@@ -88,8 +90,8 @@ class EntityTemplateGenerator {
   ///
   /// The path is fixed by the builder, NOT by this `part` directive:
   /// `zorphySharedPartBuilder` is a plain `build_to: source` output builder
-  /// that writes `buildStep.inputId.changeExtension('.zorphy.dart')` beside
-  /// the source library. It deliberately does not use build_runner's
+  /// that selects `.g.dart` for CLI/MCP scaffolds and retains `.zorphy.dart`
+  /// for existing libraries. It deliberately does not use build_runner's
   /// `adds_to_library` / `BuildStep.librarySourceSink`, which forces the
   /// shared part under build_runner's reserved `_br_/` tree regardless of the
   /// consumer's directive. Changing a `part` directive alone therefore does
@@ -101,13 +103,16 @@ class EntityTemplateGenerator {
   /// could carry a quote into the single-quoted literal. The method stays a
   /// pure function of its inputs and never touches the filesystem.
   static String sharedPartUri(EntityConfig config) =>
-      '${config.snakeName}.zorphy.dart';
+      '${config.snakeName}.g.dart';
 
   // --- emission helpers -----------------------------------------------------
 
   /// Formats [specs] as one Dart library, formatted once.
-  static String _emit(List<Spec> specs) {
-    final library = Library((b) => b.body.addAll(specs));
+  static String emitLibrary(List<Spec> specs, {String? name}) {
+    final library = Library((b) {
+      if (name != null) b.name = name;
+      b.body.addAll(specs);
+    });
     final raw = library
         .accept(DartEmitter(useNullSafetySyntax: true))
         .toString();
@@ -115,6 +120,8 @@ class EntityTemplateGenerator {
       languageVersion: DartFormatter.latestLanguageVersion,
     ).format(raw);
   }
+
+  static String _emit(List<Spec> specs) => emitLibrary(specs);
 
   /// The auto-generated header comment. A `Code` span (not a declaration),
   /// with a trailing newline so the following directive starts on its own
@@ -156,7 +163,15 @@ class EntityTemplateGenerator {
           refer(_normalizeExtendsInterface(config.extendsInterface!)),
         );
       }
-      _addFields(c, config.fields, prependAutoId: _ownsIdentity(config));
+      _addFields(
+        c,
+        config.fields,
+        prependAutoId: _ownsIdentity(config),
+        principalKey: config.principalKey,
+      );
+      if (config.effectiveArchetype == ZorphyArchetype.union) {
+        _addUnionVariantFactories(c, config);
+      }
       _addStatics(c, config.staticMembers);
     });
   }
@@ -166,9 +181,7 @@ class EntityTemplateGenerator {
     String parentClassName,
     bool parentIsSealed,
   ) {
-    final parentRef = parentIsSealed || config.isNonSealed
-        ? '\$\$$parentClassName'
-        : '\$$parentClassName';
+    final parentRef = '\$$parentClassName';
     return Class((c) {
       c
         ..name = '\$${config.className}'
@@ -199,12 +212,10 @@ class EntityTemplateGenerator {
     });
   }
 
-  /// The source abstract class name a scaffold declares: `$$Name` for a
-  /// sealed / non-sealed root, `$Name` otherwise.
+  /// The source abstract class name a scaffold declares. V3 unions use the
+  /// same single-`$` source convention as every other archetype.
   static String _abstractClassName(EntityConfig config) =>
-      config.isSealed || config.isNonSealed
-      ? '\$\$${config.className}'
-      : '\$${config.className}';
+      '\$${config.className}';
 
   /// Builds the v3 archetype annotation for [config].
   ///
@@ -214,13 +225,25 @@ class EntityTemplateGenerator {
   /// `@ZorphyValue`. The legacy `generate*` / `kind` / `autoId` / `typeKey`
   /// toggles are gone.
   static Expression _annotationSpec(EntityConfig config) {
-    if (config.isSealed) return refer('ZorphyUnion').call([]);
-    if (config.kind == ZorphyKind.entity) {
-      return refer(
-        'ZorphyEntity',
-      ).call([], {'principalKey': CodeExpression(Code('#id'))});
+    switch (config.effectiveArchetype) {
+      case ZorphyArchetype.entity:
+        return refer('ZorphyEntity').call([], {
+          'principalKey': CodeExpression(Code('#${config.principalKey}')),
+        });
+      case ZorphyArchetype.value:
+        return refer('ZorphyValue').call([]);
+      case ZorphyArchetype.union:
+        return refer('ZorphyUnion').call([]);
+      case ZorphyArchetype.state:
+        return refer('ZorphyState').call([]);
+      case ZorphyArchetype.intent:
+        if (config.replaySafe == null) {
+          throw ArgumentError('Intent scaffolds require replaySafe.');
+        }
+        return refer(
+          'ZorphyIntent',
+        ).call([], {'replaySafe': literal(config.replaySafe!)});
     }
-    return refer('ZorphyValue').call([]);
   }
 
   /// Whether this scaffold is a root `@ZorphyEntity`, whose annotation
@@ -232,8 +255,7 @@ class EntityTemplateGenerator {
   /// interface inherits its identity instead, so an inherited getter is
   /// never redeclared.
   static bool _ownsIdentity(EntityConfig config) =>
-      !config.isSealed &&
-      config.kind == ZorphyKind.entity &&
+      config.effectiveArchetype == ZorphyArchetype.entity &&
       config.extendsInterface == null;
 
   /// Normalize the extends interface name to use the `$`-prefixed source
@@ -251,6 +273,94 @@ class EntityTemplateGenerator {
     return '\$$name';
   }
 
+  static void _addUnionVariantFactories(
+    ClassBuilder root,
+    EntityConfig config,
+  ) {
+    for (final variant in config.variants) {
+      final fields = _mergedVariantFields(config, variant);
+      root.constructors.add(
+        Constructor((constructor) {
+          constructor
+            ..name = variant.factoryName
+            ..factory = true
+            ..redirect = refer('\$${variant.className}');
+          for (final field in fields) {
+            constructor.optionalParameters.add(
+              Parameter(
+                (parameter) => parameter
+                  ..name = field.name
+                  ..named = true
+                  ..required = !field.nullable
+                  ..type = refer(field.fullType),
+              ),
+            );
+          }
+        }),
+      );
+    }
+  }
+
+  /// The fields a concrete variant class must declare: the union's common root
+  /// fields merged with the variant's own fields.
+  ///
+  /// A concrete variant `implements $Result`, so it must implement every getter
+  /// the abstract root declares — an empty variant of a union with a common
+  /// `requestId` field otherwise fails analysis with a missing implementation.
+  /// A variant field whose name matches a common field wins (the variant is
+  /// the more specific declaration); the common field is dropped in that case.
+  static List<FieldDefinition> _mergedVariantFields(
+    EntityConfig root,
+    UnionVariantDefinition variant,
+  ) {
+    final variantNames = {for (final field in variant.fields) field.name};
+    return [
+      for (final field in root.fields)
+        if (!variantNames.contains(field.name)) field,
+      ...variant.fields,
+    ];
+  }
+
+  static Class _unionVariantClassSpec(
+    EntityConfig root,
+    UnionVariantDefinition variant,
+  ) {
+    final fields = _mergedVariantFields(root, variant);
+    return Class((c) {
+      c
+        ..name = '\$${variant.className}'
+        ..docs.add('/// ${variant.className} variant of ${root.className}')
+        ..annotations.add(refer('ZorphyValue').call([]))
+        ..implements.add(refer('\$${root.className}'));
+      for (final field in fields) {
+        c.fields.add(
+          Field(
+            (f) => f
+              ..name = field.name
+              ..modifier = FieldModifier.final$
+              ..type = refer(field.fullType),
+          ),
+        );
+      }
+      c.constructors.add(
+        Constructor((constructor) {
+          constructor..constant = true;
+          for (final field in fields) {
+            constructor.optionalParameters.add(
+              Parameter(
+                (parameter) => parameter
+                  ..name = field.name
+                  ..named = true
+                  ..required = !field.nullable
+                  ..toThis = true,
+              ),
+            );
+          }
+        }),
+      );
+    });
+  }
+
   /// Adds the getter declarations for [fields], emitting an
   /// `@JsonKey(name: ...)` annotation above a getter when the field's
   /// [FieldDefinition.jsonName] differs from its Dart [FieldDefinition.name].
@@ -261,13 +371,15 @@ class EntityTemplateGenerator {
     ClassBuilder c,
     List<FieldDefinition> fields, {
     bool prependAutoId = false,
+    String? principalKey,
   }) {
-    final hasIdField = fields.any((f) => f.name == 'id');
-    if (prependAutoId && !hasIdField) {
+    final hasPrincipalKey =
+        principalKey != null && fields.any((f) => f.name == principalKey);
+    if (prependAutoId && principalKey != null && !hasPrincipalKey) {
       c.methods.add(
         Method(
           (m) => m
-            ..name = 'id'
+            ..name = principalKey
             ..type = MethodType.getter
             ..returns = refer('String'),
         ),

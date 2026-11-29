@@ -18,13 +18,12 @@ final class _CachedIr {
 }
 
 /// A [Builder] that emits generated source into a single colocated part file
-/// per library (`<library>.zorphy.dart` beside the input), rather than one
-/// output file per annotated class.
+/// per library, rather than one output file per annotated class.
 ///
-/// Zorphy 3.0.0 (issue #309): one colocated `<library>.zorphy.dart` per
-/// library, written as a plain `build_to: source` output. All entities in a
-/// library share a single part, making cross-entity polymorphic dispatch a
-/// single compilation unit and collapsing N files into one.
+/// Existing libraries keep `<library>.zorphy.dart`; CLI/MCP v3 scaffolds that
+/// declare `part '<library>.g.dart';` receive that extension. Both are plain
+/// `build_to: source` outputs, and all classes in a library still share one
+/// compilation unit.
 ///
 /// This is deliberately NOT build_runner's `adds_to_library` /
 /// [BuildStep.librarySourceSink] shared part: build_runner forces that output
@@ -39,7 +38,7 @@ Builder zorphySharedPartBuilder(BuilderOptions options) {
 class _ZorphySharedPartBuilder extends Builder {
   @override
   Map<String, List<String>> get buildExtensions => {
-    '.dart': ['.zorphy.dart'],
+    '.dart': ['.zorphy.dart', '.g.dart'],
   };
 
   @override
@@ -109,15 +108,35 @@ class _ZorphySharedPartBuilder extends Builder {
     );
     if (output.isEmpty) return;
 
-    // Issue #309: emit a colocated `<library>.zorphy.dart` part file beside the
-    // input library (the v2 shape, carrying the v3 shared-part content). This
-    // is a plain `build_to: source` output — NOT build_runner's `adds_to_library`
-    // shared part, which build_runner forces under its reserved `_br_/` tree
-    // (`build_runner/lib/src/build/br_outputs.dart`) regardless of the consumer's
-    // `part` directive. A colocated file is the only way to retire `_br_/`.
-    final outputId = buildStep.inputId.changeExtension('.zorphy.dart');
-    final libraryName = buildStep.inputId.pathSegments.last;
-    final partOf = "part of '$libraryName';\n\n";
+    // Emit one colocated part beside the input library. A source that declares
+    // the CLI/MCP `.g.dart` part gets that name; every existing `.zorphy.dart`
+    // library keeps its established output. This remains a plain
+    // `build_to: source` output, never an `_br_/` mirror tree.
+    //
+    // Select the output from the PARSED part directives, not raw source text:
+    // a regex over the source matches a commented-out directive and misses a
+    // double-quoted one, either of which would pick the wrong extension. The
+    // directive URI is compared against this library's own colocated basename,
+    // so a mismatched part name never selects an extension the library did not
+    // ask for.
+    final libraryFileName = buildStep.inputId.pathSegments.last;
+    final baseName = libraryFileName.endsWith('.dart')
+        ? libraryFileName.substring(0, libraryFileName.length - '.dart'.length)
+        : libraryFileName;
+    var hasGPart = false;
+    var hasZorphyPart = false;
+    for (final fragment in inputLibrary.fragments) {
+      for (final part in fragment.partIncludes) {
+        final uri = part.uri;
+        if (uri is! DirectiveUriWithRelativeUriString) continue;
+        final name = uri.relativeUriString;
+        if (name == '$baseName.g.dart') hasGPart = true;
+        if (name == '$baseName.zorphy.dart') hasZorphyPart = true;
+      }
+    }
+    final extension = hasGPart && !hasZorphyPart ? '.g.dart' : '.zorphy.dart';
+    final outputId = buildStep.inputId.changeExtension(extension);
+    final partOf = "part of '$libraryFileName';\n\n";
     await buildStep.writeAsString(
       outputId,
       '$partOf${_withLintHeader(output)}',

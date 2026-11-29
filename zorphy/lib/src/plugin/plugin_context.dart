@@ -7,31 +7,11 @@
 /// archetypes (issue #386, ZRP-013).
 library;
 
+export '../archetype.dart';
+
+import '../archetype.dart';
 import '../emission/emission_name_helpers.dart';
 import '../parser/polymorphic_ir.dart';
-
-/// The v3 archetype a node was declared with, as a plugin sees it.
-///
-/// This is the plugin-facing mirror of [ArchetypeKind] with the union kept
-/// distinct: a `@ZorphyUnion` lowers to [ArchetypeKind.value] internally, but a
-/// plugin must be able to tell a union from a plain `@ZorphyValue` — so the
-/// union is surfaced as [union] here, resolved from [ZorphyNodeIr.isUnion].
-enum ZorphyArchetype {
-  /// `@ZorphyEntity`.
-  entity,
-
-  /// `@ZorphyValue` (a plain value object, NOT a union).
-  value,
-
-  /// `@ZorphyUnion` — a closed set of value variants.
-  union,
-
-  /// `@ZorphyState`.
-  state,
-
-  /// `@ZorphyIntent`.
-  intent,
-}
 
 /// One field a node declares, as a plugin reads it.
 final class PluginField {
