@@ -283,8 +283,9 @@ String getPatchClass(
     // Check if this is a Zorphy type (starts with $ and not a generic)
     bool isKnownClassType(String type, bool isEnum) {
       if (isEnum) return false;
-      if (type.contains('Function'))
+      if (type.contains('Function')) {
         return false; // Function types are not Zorphy types
+      }
       if (type.startsWith("\$")) return true;
       if (knownClasses.any((k) => type == k)) return true;
 
