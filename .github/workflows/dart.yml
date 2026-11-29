@@ -59,6 +59,13 @@ jobs:
         run: dart run build_runner build --delete-conflicting-outputs
         working-directory: zorphy/example
 
+      - name: Run build_runner (zorphy audit fixtures)
+        # The Golden Matrix suite's probe imports the generated
+        # _golden_matrix_fixtures.zorphy.dart via a compile-time `part`, so it
+        # must exist before `dart analyze` on a fresh checkout (arrrrny/zorphy#411).
+        run: dart run build_runner build --build-filter 'test/audit/**'
+        working-directory: zorphy
+
       - name: Analyze (zorphy)
         run: dart analyze
         working-directory: zorphy
