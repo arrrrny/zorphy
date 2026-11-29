@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  mutation-scope.xml — the 100% mutation gate's sweep config (issue #423, AC3
+  of epic #415; scope fixed by #395).
+
+  The mutation scope is the pure-unit lib sources `test/runtime/` covers:
+  zero process spawns, < 30 s wall. The proof layer (`lib/src/emission/`,
+  `lib/src/generation/`, `lib/src/parser/`, AOT golden) is excluded by
+  declared scope — it spawns `dart compile exe` / `build_runner` and is
+  mutation-intractable; its deliberate-mutant procedure is recorded as sampled
+  in specs/142-v3-0-0-refactor/tdd/verification.md, never hidden.
+
+  Run from the `zorphy/` package directory (the tdd-profile.md `cwd`):
+
+    dart run mutation_test -f xunit -o <out-dir> mutation-scope.xml
+
+  Each mutant is verified against the runtime suite; every mutant must be
+  killed (scripts/mutation_gate.sh reads the xunit report and fails closed
+  below 100%).
+-->
+<mutations version="1.2">
+  <files>
+    <file>lib/src/ast/type_ref.dart</file>
+    <file>lib/src/common/name_type.dart</file>
+    <file>lib/src/emission/emitter.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter.dart</file>
+    <file>lib/src/helpers.dart</file>
+  </files>
+  <commands>
+    <command group="test" expected-return="0" working-directory=".">dart test -j 2 test/runtime</command>
+  </commands>
+</mutations>
