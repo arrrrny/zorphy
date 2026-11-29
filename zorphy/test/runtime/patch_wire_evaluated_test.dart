@@ -95,7 +95,7 @@ void main() {
     test('List<T>: element-wise wire round-trip applies (evaluated)', () {
       final patch = PatchProbePatch().withTags(<String>['x', 'y']);
       final wire = patch.toWire();
-      expect(wire['tags'], isA<List>()); // pre-check
+      expect(wire['tags'], isA<List<Object?>>()); // pre-check
       final decoded = PatchProbePatch.fromWire(
         jsonDecode(jsonEncode(wire)) as Map<String, Object?>,
       ).getOrThrow();
@@ -105,7 +105,7 @@ void main() {
     test('Map<String, V>: entry-wise wire round-trip applies (evaluated)', () {
       final patch = PatchProbePatch().withScores(<String, int>{'k': 1});
       final wire = patch.toWire();
-      expect(wire['scores'], isA<Map>()); // pre-check
+      expect(wire['scores'], isA<Map<Object?, Object?>>()); // pre-check
       final decoded = PatchProbePatch.fromWire(
         jsonDecode(jsonEncode(wire)) as Map<String, Object?>,
       ).getOrThrow();
