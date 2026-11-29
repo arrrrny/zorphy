@@ -45,3 +45,17 @@ where the input had none.
 - `cd zorphy && dart test -j 2 test/runtime/` — full runtime suite green
   (zero process spawns), the evaluated helpers suite included.
 - `dart analyze` / `dart format` clean on the touched files.
+
+## Cycle 3 — kill the remaining built-in mutants
+
+- Refactored nested comma handling to an explicit `switch (bracketDepth)`
+  instead of a bracket-depth comparison.
+- Simplified List/Map Zorphy collection detection to remove redundant prefix
+  checks already guaranteed by the collection regex match.
+- Strengthened `helpers_evaluated_test.dart` for interface declaration order,
+  nested generics, malformed List/Map inputs, and exact patch method blocks.
+- Final no-exclusion mutation run:
+  `dart run mutation_test -o <report-dir> -f all helpers_mutation.xml`
+  → **166/166 mutations killed, 0 survivors, rating A**.
+- Full runtime scope:
+  `dart test -j 2 test/runtime/` → **376 tests passed**.
