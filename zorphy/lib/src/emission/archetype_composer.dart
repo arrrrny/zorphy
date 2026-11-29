@@ -221,7 +221,11 @@ final class ArchetypeComposer {
       for (final leaf in leaves) {
         final hasNullable = [leaf, ...leaf.superTypes].any(
           (owner) => (ownFields[owner.className] ?? const []).any(
-            (field) => field.isNullable,
+            // A plain `dynamic` field also backs the sentinel: it admits null
+            // even without a source `?`, and `copyWith` gives it the same
+            // three-way clear/keep semantics as a nullable field (#433).
+            (field) => field.isNullable ||
+                PolymorphicClassEmitter.isDynamicField(field),
           ),
         );
         if (hasNullable) {
