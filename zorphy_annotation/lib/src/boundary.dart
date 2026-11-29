@@ -166,7 +166,8 @@ final class FieldViolation {
   ///
   /// * `'unknown_field'` — a [ZorphyWireMode.strict] decode met a key the
   ///   target type does not declare.
-  /// * `'max_depth_exceeded'` — a recursive decode hit the `maxDepth` guard.
+  /// * `'max_depth_exceeded'` — a recursive codec hit the `maxDepth` guard,
+  ///   on the decode side or the encode side.
   ///
   /// See [ZorphyWireMode] for the policy that produces `'unknown_field'`.
   final String? code;

@@ -1,17 +1,24 @@
 // Runtime tests for arrrrny/zorphy#384: the `ZorphyWireMode` schema-evolution
 // policy (tolerant vs strict) and the `maxDepth` recursion guard on the
-// generated boundary codec.
+// generated boundary codec — in BOTH directions.
 //
 // Like `hierarchical_from_wire_test.dart`, this composes a complete tiny
-// program — a self-referencing entity with the EMITTER'S REAL output spliced
-// into its body — and runs it, asserting each of the issue's acceptance
-// criteria against the running generated code:
+// program — the EMITTER'S REAL output spliced into real classes — and runs it,
+// asserting each of the issue's acceptance criteria against the running
+// generated code:
 //
 //   - tolerant mode (the default) ignores an additive unknown key;
-//   - strict mode rejects it with a `code: 'unknown_field'` violation;
+//   - strict mode rejects it with a `code: 'unknown_field'` violation, at an
+//     RFC 6901-escaped pointer;
 //   - a 100-level self-referencing tree with `maxDepth: 64` returns a
 //     `max_depth_exceeded` violation instead of a StackOverflowError;
-//   - the declared discriminator round-trips under strict mode.
+//   - the declared discriminator round-trips under strict mode through a REAL
+//     sealed root (dispatch), and a flat polymorphic payload decodes at
+//     `maxDepth: 0` because dispatch consumes no structural depth;
+//   - a recursive GENERIC codec cannot reset the guard: the decoder receives
+//     `mode`/`depth`/`maxDepth` and a 20 000-level `Box` still bails;
+//   - the encode side is bounded by the same number (`toWire` throws a
+//     structured `max_depth_exceeded` StateError instead of overflowing).
 @Timeout(Duration(minutes: 5))
 library;
 
@@ -29,6 +36,7 @@ ZorphyNodeIr _node({
   List<ZorphyNodeIr> superTypes = const [],
   String discriminatorValue = '',
   String? principalKey,
+  List<String> typeParameters = const [],
 }) => ZorphyNodeIr(
   className: className,
   cleanName: className.replaceAll(r'$', ''),
@@ -44,6 +52,7 @@ ZorphyNodeIr _node({
   principalKey: principalKey,
   replaySafe: null,
   isSyntheticLeaf: false,
+  typeParameters: typeParameters,
 );
 
 /// A self-referencing entity: a `$Node` whose `child` is another `$Node`. The
@@ -54,21 +63,56 @@ ZorphyNodeIr _node({
   return (node: node, known: <String>{'Node'});
 }
 
+/// A REAL sealed hierarchy: a root with one concrete leaf, so the emitted
+/// dispatch and the leaf's own discriminator stamp are both exercised. The
+/// earlier fixture was a standalone node with no `superTypes`, which is why the
+/// claimed discriminator coverage proved nothing.
+({ZorphyNodeIr root, ZorphyNodeIr leaf, Set<String> known}) _sealed() {
+  final root = _node(
+    className: r'$Notification',
+    isSealedRoot: true,
+    discriminatorValue: '',
+  );
+  final leaf = _node(
+    className: r'$OrderNotification',
+    superTypes: [root],
+    discriminatorValue: 'order',
+  );
+  return (
+    root: _node(
+      className: r'$Notification',
+      isSealedRoot: true,
+      children: [leaf],
+      discriminatorValue: '',
+    ),
+    leaf: leaf,
+    known: <String>{'Notification', 'OrderNotification'},
+  );
+}
+
+/// A generic concrete leaf whose `item` field is the type parameter — the
+/// ZRP-009 shape a recursive generic codec is built from.
+({ZorphyNodeIr node, Set<String> known}) _genericBox() {
+  final node = _node(className: r'$Box', typeParameters: ['T']);
+  return (node: node, known: const <String>{});
+}
+
 const _fields = <String, List<BoundaryField>>{
   r'$Node': [
     BoundaryField(name: 'id', type: 'String'),
     BoundaryField(name: 'child', type: r'$Node?'),
   ],
+  r'$Notification': [],
+  r'$OrderNotification': [BoundaryField(name: 'id', type: 'String')],
+  r'$Box': [BoundaryField(name: 'item', type: 'T')],
 };
 
 /// Emits one node's codec members as source text.
-String _codecFor(ZorphyNodeIr node, Set<String> known) =>
+String _codecFor(ZorphyNodeIr node, Set<String> known, {int? maxDepth}) =>
     ZorphyEmitter().emitSpecs(
-      const BoundaryCodecEmitter().emitCodec(
-        node,
-        _fields,
-        additionalNodes: known,
-      ),
+      BoundaryCodecEmitter(
+        maxDepth: maxDepth,
+      ).emitCodec(node, _fields, additionalNodes: known),
     );
 
 /// Indents every non-blank line of [text] by two spaces so it lands inside a
@@ -105,6 +149,22 @@ void main() {
   );
   check(unknown.path == '/futureField', 'unknown_field names the offending key');
 
+  // ── strict: the pointer is RFC 6901 escaped, never ambiguous ────────
+  final slashed = Map<String, Object?>.of(wire)..['a/b'] = 1;
+  final tilde = Map<String, Object?>.of(wire)..['~1'] = 1;
+  final escaped = Node.fromWire(slashed, mode: ZorphyWireMode.strict)
+      as BoundaryErr<Node>;
+  check(
+    escaped.violations.any((v) => v.path == '/a~1b'),
+    'a key holding / is escaped in the pointer',
+  );
+  final tildeErr = Node.fromWire(tilde, mode: ZorphyWireMode.strict)
+      as BoundaryErr<Node>;
+  check(
+    tildeErr.violations.any((v) => v.path == '/~01'),
+    'a key holding ~ is escaped in the pointer',
+  );
+
   // ── strict accepts a clean payload (declared fields only) ───────────
   final strictClean = Node.fromWire(wire, mode: ZorphyWireMode.strict);
   check(strictClean.isOk, 'strict accepts a payload with only declared keys');
@@ -134,15 +194,153 @@ void main() {
   final withinBound = Node.fromWire(shallow as Map<String, Object?>);
   check(withinBound.isOk, 'a tree within maxDepth decodes');
 
+  // ── the declared discriminator round-trips under STRICT mode ────────
+  // This is the case the old standalone fixture could not exercise: dispatch
+  // through the sealed root, then the leaf's own tag accepted back.
+  final order = const OrderNotification.fromTrusted(id: 'o-1');
+  final orderWire = order.toWire();
+  check(orderWire['kind'] == 'order', 'toWire stamps the declared tag');
+  final dispatched = Notification.fromWire(
+    orderWire,
+    mode: ZorphyWireMode.strict,
+  );
+  check(dispatched.isOk, 'strict dispatch accepts the declared discriminator');
+  check(
+    dispatched.getOrThrow().id == 'o-1',
+    'dispatch re-typed the leaf onto the root contract',
+  );
+  final unknownTag = Notification.fromWire(
+    <String, Object?>{'kind': 'nope', 'id': 'x'},
+    mode: ZorphyWireMode.strict,
+  );
+  check(!unknownTag.isOk, 'an unknown tag is a structured error');
+
+  // ── dispatch consumes NO structural depth ───────────────────────────
+  // A flat polymorphic payload is one leaf, no field traversal: `maxDepth: 0`
+  // must still accept it. Charging dispatch a level (the pre-fix behaviour)
+  // rejected it outright.
+  final flat = Notification.fromWire(orderWire, maxDepth: 0);
+  check(flat.isOk, 'a flat polymorphic payload decodes at maxDepth 0');
+
+  // ── the encode side is bounded by the same number ───────────────────
+  // A 20 000-node chain would overflow an unguarded `toWire`; the guard must
+  // throw a STRUCTURED StateError naming max_depth_exceeded instead.
+  Node chain = leaf;
+  for (var i = 0; i < 20000; i++) {
+    chain = Node.fromTrusted(id: 'c-$i', child: chain);
+  }
+  Object? encodeFailure;
+  try {
+    chain.toWire(maxDepth: 64);
+  } on StateError catch (error) {
+    encodeFailure = error;
+  }
+  check(encodeFailure != null, 'a 20 000-node chain does not overflow toWire');
+  check(
+    encodeFailure.toString().contains('max_depth_exceeded'),
+    'the encode guard names max_depth_exceeded',
+  );
+  // Within the bound the same call succeeds.
+  check(
+    Node.fromTrusted(id: 'ok', child: leaf).toWire(maxDepth: 64)['id'] == 'ok',
+    'an encode within maxDepth succeeds',
+  );
+
+  // ── a recursive GENERIC codec cannot reset the guard ────────────────
+  // `Box<T>`'s decoder is the caller's function; it receives the policy and
+  // forwards it, so the recursion is bounded exactly like a static one. The
+  // pre-fix decoder type carried `raw` only, so every level re-entered at
+  // depth 0 in tolerant mode and 20 000 levels overflowed with maxDepth: 2.
+  Object? boxDeep = <String, Object?>{'item': <String, Object?>{'n': 0}};
+  for (var i = 0; i < 20000; i++) {
+    boxDeep = <String, Object?>{'item': boxDeep};
+  }
+  final boxBounded = Box.fromWire<int>(
+    boxDeep as Map<String, Object?>,
+    (raw, {mode = ZorphyWireMode.tolerant, depth = 0, maxDepth = 64}) =>
+        decodeBox(raw, mode: mode, depth: depth, maxDepth: maxDepth),
+    maxDepth: 2,
+  );
+  check(!boxBounded.isOk, 'a recursive generic decode is bounded too');
+  check(
+    (boxBounded as BoundaryErr<Box<int>>).violations.any(
+      (v) => v.code == 'max_depth_exceeded',
+    ),
+    'the generic recursion reports max_depth_exceeded',
+  );
+  // …and the policy is FORWARDED, not reset: a strict decode of an additive
+  // key at the inner level still rejects it.
+  final boxStrict = Box.fromWire<int>(
+    <String, Object?>{'item': <String, Object?>{'n': 1, 'extra': true}},
+    (raw, {mode = ZorphyWireMode.tolerant, depth = 0, maxDepth = 64}) =>
+        decodeBox(raw, mode: mode, depth: depth, maxDepth: maxDepth),
+    mode: ZorphyWireMode.strict,
+  );
+  check(!boxStrict.isOk, 'strict mode reaches the generic inner decode');
+
   print('ALL WIRE MODE DEPTH CHECKS PASSED');
+}
+
+/// The type argument's own codec: a recursive `Box<int>` decode that forwards
+/// the policy it was handed instead of restarting at depth 0.
+ZorphyBoundaryResult<int> decodeBox(
+  Map<String, Object?> raw, {
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  int depth = 0,
+  int maxDepth = 64,
+}) {
+  if (depth > maxDepth) {
+    return const BoundaryErr<int>(
+      targetType: 'int',
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '',
+          expected: 'depth <= maxDepth',
+          actual: 'too deep',
+          code: 'max_depth_exceeded',
+        ),
+      ],
+    );
+  }
+  final inner = raw['item'];
+  if (inner is Map<String, Object?>) {
+    return decodeBox(inner, mode: mode, depth: depth + 1, maxDepth: maxDepth);
+  }
+  final n = inner is int ? inner : null;
+  return n == null
+      ? const BoundaryErr<int>(
+          targetType: 'int',
+          violations: <FieldViolation>[
+            FieldViolation(
+              path: '/item',
+              expected: 'int',
+              actual: 'not an int',
+            ),
+          ],
+        )
+      : BoundaryOk<int>(n);
 }
 ''';
 
 /// Builds the whole program: the minimal self-referencing class, the real
-/// emitted codec inside it, the shared helpers, and the checks.
+/// sealed root/leaf pair, the generic box, the real emitted codecs inside
+/// them, the shared helpers, and the checks.
 String _buildProgram() {
   final fixture = _selfReferencing();
-  final helpers = ZorphyEmitter().emitSpecs(BoundaryCodecEmitter.helperSpecs());
+  final sealed = _sealed();
+  final box = _genericBox();
+  final nodes = [fixture.node, sealed.root, sealed.leaf, box.node];
+  final helpers = ZorphyEmitter().emitSpecs(
+    BoundaryCodecEmitter.usedHelperSpecs(
+      nodes,
+      _fields,
+      additionalNodes: <String>{
+        ...fixture.known,
+        ...sealed.known,
+        ...box.known,
+      },
+    ),
+  );
 
   return '''
 // GENERATED BY test/enterprise/wire_mode_and_max_depth_test.dart — do not edit.
@@ -154,7 +352,33 @@ final class Node {
 
   const Node.fromTrusted({required this.id, this.child});
 
-${_indent(_codecFor(fixture.node, fixture.known))}
+${_indent(_codecFor(fixture.node, fixture.known, maxDepth: 64))}
+}
+
+final class Notification {
+  final String id;
+
+  const Notification({required this.id});
+
+  const Notification.fromTrusted({required String id}) : this(id: id);
+
+${_indent(_codecFor(sealed.root, sealed.known, maxDepth: 64))}
+}
+
+final class OrderNotification extends Notification {
+  const OrderNotification({required String id}) : super(id: id);
+
+  const OrderNotification.fromTrusted({required String id}) : this(id: id);
+
+${_indent(_codecFor(sealed.leaf, sealed.known, maxDepth: 64))}
+}
+
+final class Box<T> {
+  final T item;
+
+  const Box.fromTrusted({required this.item});
+
+${_indent(_codecFor(box.node, box.known, maxDepth: 64))}
 }
 
 $helpers

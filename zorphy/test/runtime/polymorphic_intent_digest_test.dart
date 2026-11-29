@@ -268,7 +268,14 @@ void main() {
       );
       expect(emitted, contains('String get intentName =>'));
       expect(emitted, contains('String intentDigest() =>'));
-      expect(emitted, contains('Map<String, Object?> toWire()'));
+      // The intent `toWire` carries the same recursion bound an entity codec
+      // that embeds it forwards (issue #384).
+      expect(
+        emitted,
+        contains(
+          'Map<String, Object?> toWire({int depth = 0, int maxDepth = 64})',
+        ),
+      );
     });
 
     test(
