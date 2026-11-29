@@ -1,5 +1,9 @@
 /// Zorphy v3 MCP server.
 ///
+/// Deliberately NOT exposed over MCP:
+///   * `watch` — a blocking file-watch loop that never returns a result;
+///   * `self-update` — replaces the running binary mid-session.
+///
 /// Tool inputs select a zero-preset archetype and declarative identity/variant
 /// data. All Dart source emission is delegated to the CLI's code_builder
 /// pipeline; this server contains no source-string emitter.
@@ -14,6 +18,8 @@ import 'package:analyzer/dart/ast/ast.dart';
 
 import '../cli/entity_creator.dart';
 import '../cli/models/entity_config.dart';
+import '../cli/services/doctor_service.dart';
+import '../cli/services/project_validator.dart';
 import '../migration/migrate_v3_runner.dart';
 
 const String _version = '3.0.0';
@@ -222,6 +228,57 @@ List<Map<String, dynamic>> _getTools() {
         'required': ['path'],
       },
     },
+    {
+      'name': 'new_entity',
+      'description': 'Quick-create a minimal v3 entity (CLI: zorphy new).',
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          'name': {'type': 'string'},
+          'fields': fieldsSchema,
+          'outputDir': {'type': 'string'},
+        },
+        'required': ['name'],
+      },
+    },
+    {
+      'name': 'create_entity_from_json',
+      'description':
+          'Scaffold an archetype from a JSON description (CLI: from-json).',
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          'path': {'type': 'string', 'description': 'JSON file to read.'},
+        },
+        'required': ['path'],
+      },
+    },
+    {
+      'name': 'build',
+      'description': 'Run build_runner over the project (CLI: zorphy build).',
+      'inputSchema': {'type': 'object', 'properties': <String, dynamic>{}},
+    },
+    {
+      'name': 'validate',
+      'description':
+          "Validate the project's v3 declarations (CLI: zorphy validate).",
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          'directory': {'type': 'string', 'default': '.'},
+        },
+      },
+    },
+    {
+      'name': 'doctor',
+      'description': 'Diagnose stale generated files (CLI: zorphy doctor).',
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          'directory': {'type': 'string', 'default': '.'},
+        },
+      },
+    },
   ];
 }
 
@@ -243,13 +300,30 @@ Future<Map<String, dynamic>> _callTool(
         return _text(await _listEntities(arguments ?? const {}));
       case 'migrate_v3':
         return _text(await _migrateV3(arguments!));
+      case 'new_entity':
+        return _text(await _newEntity(arguments!));
+      case 'create_entity_from_json':
+        return _text(await _createEntityFromJson(arguments!));
+      case 'build':
+        return _text(await _build(arguments ?? const {}));
+      case 'validate':
+        return _text(await _validate(arguments ?? const {}));
+      case 'doctor':
+        return _text(await _doctor(arguments ?? const {}));
       default:
         throw ArgumentError('Unknown tool: $name');
     }
   } catch (error) {
+    // A tool failure is a text result, never a dropped connection. Strip the
+    // runtime's own prefix so the message names the problem rather than the
+    // class that carried it.
+    final message = '$error'.replaceFirst(
+      RegExp(r'^(Bad state|Exception|StateError): '),
+      '',
+    );
     return {
       'content': [
-        {'type': 'text', 'text': 'Error: $error'},
+        {'type': 'text', 'text': 'Error: $message'},
       ],
       'isError': true,
     };
@@ -310,7 +384,8 @@ Future<String> _addField(Map<String, dynamic> arguments) async {
     baseOutputDir: outputDir,
   ).addFields(name, fields, outputDir: outputDir);
   if (!result.isSuccess) {
-    throw StateError(result.error ?? 'Unknown Zorphy creation error');
+    final reason = result.error ?? 'Unknown Zorphy creation error';
+    throw StateError('$reason (entity: $name)');
   }
   return 'Added ${fields.length} field(s) to ${result.className}';
 }
@@ -345,6 +420,10 @@ Future<String> _listEntities(Map<String, dynamic> arguments) async {
       throwIfDiagnostics: false,
     );
     for (final declaration in parsed.unit.declarations) {
+      if (declaration is EnumDeclaration) {
+        declarations.add('${declaration.namePart.typeName.lexeme} — enum');
+        continue;
+      }
       if (declaration is! ClassDeclaration) continue;
       for (final annotation in declaration.metadata) {
         if (archetypes.contains(annotation.name.name)) {
@@ -459,3 +538,98 @@ Map<String, dynamic> _error(dynamic id, int code, String message) => {
   'id': id,
   'error': {'code': code, 'message': message},
 };
+
+Future<String> _newEntity(Map<String, dynamic> arguments) async {
+  final name = arguments['name'] as String;
+  final outputDir = arguments['outputDir'] as String?;
+  final fields = _fieldDefinitions(
+    (arguments['fields'] as List?)?.cast<Map<String, dynamic>>() ??
+        const <Map<String, dynamic>>[],
+  );
+  // `new` is the quick path: no fields given means a single identity field, so
+  // the scaffold is a usable entity rather than an empty one.
+  final effective = fields.isEmpty
+      ? _fieldDefinitions(const <Map<String, dynamic>>[
+          {'name': 'id', 'type': 'String'},
+        ])
+      : fields;
+  final result = await EntityCreator(baseOutputDir: outputDir).create(
+    EntityConfig(
+      name: name,
+      outputDir: outputDir,
+      archetype: ZorphyArchetype.entity,
+      principalKey: 'id',
+      fields: effective,
+    ),
+  );
+  if (!result.isSuccess) {
+    throw StateError(result.error ?? 'Unknown Zorphy creation error');
+  }
+  return 'Created ${result.className}\n'
+      'Path: ${result.filePath}\n'
+      'Fields: ${result.fields.length}';
+}
+
+Future<String> _createEntityFromJson(Map<String, dynamic> arguments) async {
+  final path = arguments['path'] as String;
+  final file = File(path);
+  if (!file.existsSync()) {
+    throw StateError('JSON file not found: $path');
+  }
+  final decoded = jsonDecode(file.readAsStringSync());
+  if (decoded is! Map<String, dynamic>) {
+    throw StateError('Expected a JSON object in $path');
+  }
+  return _createEntity(decoded);
+}
+
+Future<String> _build(Map<String, dynamic> arguments) async {
+  final process = await Process.start('dart', ['run', 'build_runner', 'build']);
+  final output = StringBuffer();
+  process.stdout.transform(utf8.decoder).forEach(output.write);
+  process.stderr.transform(utf8.decoder).forEach(output.write);
+  final exitCode = await process.exitCode;
+  final tail = output
+      .toString()
+      .trim()
+      .split('\n')
+      .where((line) => line.isNotEmpty)
+      .take(5)
+      .join('\n');
+  if (exitCode != 0) {
+    throw StateError('build_runner exited $exitCode:\n$tail');
+  }
+  return 'Build succeeded.\n$tail';
+}
+
+Future<String> _validate(Map<String, dynamic> arguments) async {
+  final directory = arguments['directory'] as String? ?? Directory.current.path;
+  final result = ProjectValidator(
+    projectDir: directory,
+    sourceDirs: const ['lib'],
+  ).validate();
+  if (!result.hasIssues) {
+    return 'No problems found (${result.filesScanned} files scanned).';
+  }
+  final buffer = StringBuffer(
+    '${result.findings.length} problem(s) in ${result.validatedDir}:',
+  );
+  for (final finding in result.findings) {
+    final where = finding.filePath == null ? '' : ' (${finding.filePath})';
+    buffer.writeln('- [${finding.severity.name}] ${finding.message}$where');
+  }
+  return buffer.toString();
+}
+
+Future<String> _doctor(Map<String, dynamic> arguments) async {
+  final directory = arguments['directory'] as String? ?? Directory.current.path;
+  final result = await DoctorService(
+    projectDir: directory,
+    sourceDirs: const ['lib'],
+  ).run(dryRun: true);
+  return 'Project: ${result.projectDir}\n'
+      'Dart: ${Platform.version}\n'
+      'Health: ${result.health.name}\n'
+      'Deleted (dry run): ${result.deletedFiles.length}\n'
+      'Regenerated: ${result.regeneratedCount}';
+}
