@@ -475,6 +475,24 @@ void main() {
       );
     });
 
+    test('Map<String, dynamic> value decoder passes nullable: true (#433)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('argSchema', 'Map<String, dynamic>?')],
+      );
+      expect(has(src, 'ZorphyPatchWire.mapValue<String, dynamic>('), isTrue);
+      // `dynamic` admits null, so a legal `{'const': null}` entry must not
+      // record a violation: the value decoder needs `nullable: true`.
+      expect(
+        has(
+          src,
+          'ZorphyPatchWire.as<dynamic>( entry, entryPath, violations, '
+          'nullable: true, )',
+        ),
+        isTrue,
+      );
+    });
+
     test('DateTime/double/num/enum decode through their wire helpers', () {
       final src = standaloneAllKinds();
       expect(has(src, 'ZorphyPatchWire.asDateTime('), isTrue);
