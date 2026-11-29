@@ -112,19 +112,31 @@ class _ZorphySharedPartBuilder extends Builder {
     // the CLI/MCP `.g.dart` part gets that name; every existing `.zorphy.dart`
     // library keeps its established output. This remains a plain
     // `build_to: source` output, never an `_br_/` mirror tree.
-    final source = await buildStep.readAsString(buildStep.inputId);
-    final hasGPart = RegExp(
-      r"^part\s+'[^']+\.g\.dart';",
-      multiLine: true,
-    ).hasMatch(source);
-    final hasZorphyPart = RegExp(
-      r"^part\s+'[^']+\.zorphy\.dart';",
-      multiLine: true,
-    ).hasMatch(source);
+    //
+    // Select the output from the PARSED part directives, not raw source text:
+    // a regex over the source matches a commented-out directive and misses a
+    // double-quoted one, either of which would pick the wrong extension. The
+    // directive URI is compared against this library's own colocated basename,
+    // so a mismatched part name never selects an extension the library did not
+    // ask for.
+    final libraryFileName = buildStep.inputId.pathSegments.last;
+    final baseName = libraryFileName.endsWith('.dart')
+        ? libraryFileName.substring(0, libraryFileName.length - '.dart'.length)
+        : libraryFileName;
+    var hasGPart = false;
+    var hasZorphyPart = false;
+    for (final fragment in inputLibrary.fragments) {
+      for (final part in fragment.partIncludes) {
+        final uri = part.uri;
+        if (uri is! DirectiveUriWithRelativeUriString) continue;
+        final name = uri.relativeUriString;
+        if (name == '$baseName.g.dart') hasGPart = true;
+        if (name == '$baseName.zorphy.dart') hasZorphyPart = true;
+      }
+    }
     final extension = hasGPart && !hasZorphyPart ? '.g.dart' : '.zorphy.dart';
     final outputId = buildStep.inputId.changeExtension(extension);
-    final libraryName = buildStep.inputId.pathSegments.last;
-    final partOf = "part of '$libraryName';\n\n";
+    final partOf = "part of '$libraryFileName';\n\n";
     await buildStep.writeAsString(
       outputId,
       '$partOf${_withLintHeader(output)}',

@@ -15,7 +15,7 @@ import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:zorphy/zorphy_cli.dart';
 
-const String _version = '3.0.0';
+const String _version = '3.0.0-dev.8';
 
 Future<void> main(List<String> args) async {
   var showVersion = false;
@@ -90,6 +90,7 @@ class _CreateCommand extends Command<void> {
     argParser.addMultiOption('field', help: 'Add field: "name:type"');
     argParser.addMultiOption(
       'variant',
+      splitCommas: false,
       help: 'Add union variant: "Variant:field:type"',
     );
     argParser.addOption('extends', help: 'Interface to extend');
@@ -337,7 +338,7 @@ class _ListCommand extends Command<void> {
       'ZorphyIntent',
     };
     final declarations = <(String, String)>[];
-    await for (final entity in entityDir.list(recursive: true)) {
+    await for (final entity in entityDir.list(recursive: true, followLinks: false)) {
       if (entity is! File ||
           !entity.path.endsWith('.dart') ||
           entity.path.endsWith('.g.dart') ||

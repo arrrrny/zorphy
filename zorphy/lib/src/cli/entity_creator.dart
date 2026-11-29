@@ -154,10 +154,19 @@ class EntityCreator {
         config.variants.isEmpty) {
       throw ArgumentError('Union scaffolds require at least one --variant.');
     }
-    final names = <String>{};
+    // Reserve the union root name: a variant whose class name equals the root
+    // would emit `$Result` twice in the same library (duplicate definition).
+    final names = <String>{config.className};
     for (final variant in config.variants) {
       if (!_isValidDartIdentifier(variant.className)) {
         throw ArgumentError('Invalid union variant name: ${variant.name}');
+      }
+      // The factory name is emitted verbatim (`factory $Result.default()`), so
+      // a reserved keyword such as `default` would not compile.
+      if (!_isValidDartIdentifier(variant.factoryName)) {
+        throw ArgumentError(
+          'Invalid union variant factory name: ${variant.factoryName}',
+        );
       }
       if (!names.add(variant.className)) {
         throw ArgumentError('Duplicate union variant: ${variant.className}');
@@ -436,7 +445,13 @@ class EntityCreator {
     String className,
     List<FieldDefinition> fields,
   ) {
-    final classPattern = RegExp(r'abstract class \$+' + className + r'\s*\{');
+    // Allow an optional `extends` / `implements` clause between the class name
+    // and the body brace — a scaffold created with `extends:` emits
+    // `abstract class $Admin implements $User {`, which the old `name\s*{`
+    // pattern rejected with "Could not find class definition".
+    final classPattern = RegExp(
+      r'abstract class \$+' + className + r'\b[^{]*\{',
+    );
     final classMatch = classPattern.firstMatch(content);
 
     if (classMatch == null) {

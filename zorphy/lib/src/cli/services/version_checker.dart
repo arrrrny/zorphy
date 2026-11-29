@@ -282,6 +282,13 @@ class VersionChecker {
 
   /// Compare two semantic versions. Returns true if [latest] is newer
   /// than [current].
+  ///
+  /// A prerelease of the same numeric base is OLDER than the stable release
+  /// (`3.0.0-dev.8` < `3.0.0`): the numeric comparison alone treats them as
+  /// equal, so a CLI installed as `3.0.0-dev.8` would never learn that stable
+  /// `3.0.0` shipped. When the numeric parts tie, the version WITHOUT a
+  /// prerelease suffix wins; two prereleases of the same base compare by their
+  /// numeric identifiers (`-2` > `-10` is false, `-10` > `-2` is true).
   bool _isNewer(String current, String latest) {
     final currentParts = _parseVersion(current);
     final latestParts = _parseVersion(latest);
@@ -296,7 +303,42 @@ class VersionChecker {
       if (l > c) return true;
       if (l < c) return false;
     }
-    return false; // equal
+
+    // Numeric bases are equal — the prerelease suffix breaks the tie.
+    final currentPre = _prereleaseIdentifiers(current);
+    final latestPre = _prereleaseIdentifiers(latest);
+    if (currentPre == null && latestPre == null) return false; // equal
+    if (currentPre == null) return false; // stable current beats prerelease latest
+    if (latestPre == null) return true; // stable latest beats prerelease current
+    // Both are prereleases of the same base: compare identifiers numerically
+    // when both are numeric, lexically otherwise (a `-` split on `.`).
+    for (var i = 0; i < currentPre.length && i < latestPre.length; i++) {
+      final c = currentPre[i];
+      final l = latestPre[i];
+      final cn = int.tryParse(c);
+      final ln = int.tryParse(l);
+      if (cn != null && ln != null) {
+        if (ln > cn) return true;
+        if (ln < cn) return false;
+      } else {
+        final cmp = l.compareTo(c);
+        if (cmp > 0) return true;
+        if (cmp < 0) return false;
+      }
+    }
+    return latestPre.length > currentPre.length;
+  }
+
+  /// The prerelease identifiers of [version] (the `-…` segment split on `.`),
+  /// or null when the version is a stable release. The build (`+…`) suffix is
+  /// ignored, matching [parseVersion]'s numeric parse.
+  static List<String>? _prereleaseIdentifiers(String version) {
+    final withoutBuild = version.split('+').first;
+    final dash = withoutBuild.indexOf('-');
+    if (dash < 0) return null;
+    final pre = withoutBuild.substring(dash + 1);
+    if (pre.isEmpty) return null;
+    return pre.split('.');
   }
 
   /// Parse "2.0.0" or "v2.0.0-beta.1" into [2, 0, 0].

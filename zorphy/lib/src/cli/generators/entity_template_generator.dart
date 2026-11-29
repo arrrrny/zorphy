@@ -170,7 +170,7 @@ class EntityTemplateGenerator {
         principalKey: config.principalKey,
       );
       if (config.effectiveArchetype == ZorphyArchetype.union) {
-        _addUnionVariantFactories(c, config.variants);
+        _addUnionVariantFactories(c, config);
       }
       _addStatics(c, config.staticMembers);
     });
@@ -275,16 +275,17 @@ class EntityTemplateGenerator {
 
   static void _addUnionVariantFactories(
     ClassBuilder root,
-    List<UnionVariantDefinition> variants,
+    EntityConfig config,
   ) {
-    for (final variant in variants) {
+    for (final variant in config.variants) {
+      final fields = _mergedVariantFields(config, variant);
       root.constructors.add(
         Constructor((constructor) {
           constructor
             ..name = variant.factoryName
             ..factory = true
             ..redirect = refer('\$${variant.className}');
-          for (final field in variant.fields) {
+          for (final field in fields) {
             constructor.optionalParameters.add(
               Parameter(
                 (parameter) => parameter
@@ -300,17 +301,38 @@ class EntityTemplateGenerator {
     }
   }
 
+  /// The fields a concrete variant class must declare: the union's common root
+  /// fields merged with the variant's own fields.
+  ///
+  /// A concrete variant `implements $Result`, so it must implement every getter
+  /// the abstract root declares — an empty variant of a union with a common
+  /// `requestId` field otherwise fails analysis with a missing implementation.
+  /// A variant field whose name matches a common field wins (the variant is
+  /// the more specific declaration); the common field is dropped in that case.
+  static List<FieldDefinition> _mergedVariantFields(
+    EntityConfig root,
+    UnionVariantDefinition variant,
+  ) {
+    final variantNames = {for (final field in variant.fields) field.name};
+    return [
+      for (final field in root.fields)
+        if (!variantNames.contains(field.name)) field,
+      ...variant.fields,
+    ];
+  }
+
   static Class _unionVariantClassSpec(
     EntityConfig root,
     UnionVariantDefinition variant,
   ) {
+    final fields = _mergedVariantFields(root, variant);
     return Class((c) {
       c
         ..name = '\$${variant.className}'
         ..docs.add('/// ${variant.className} variant of ${root.className}')
         ..annotations.add(refer('ZorphyValue').call([]))
         ..implements.add(refer('\$${root.className}'));
-      for (final field in variant.fields) {
+      for (final field in fields) {
         c.fields.add(
           Field(
             (f) => f
@@ -323,7 +345,7 @@ class EntityTemplateGenerator {
       c.constructors.add(
         Constructor((constructor) {
           constructor..constant = true;
-          for (final field in variant.fields) {
+          for (final field in fields) {
             constructor.optionalParameters.add(
               Parameter(
                 (parameter) => parameter
