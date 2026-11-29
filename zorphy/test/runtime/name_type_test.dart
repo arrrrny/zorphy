@@ -109,17 +109,20 @@ void main() {
       });
 
       test('hash includes name', () {
-        final nt1 = NameType('field1', 'String');
-        final nt2 = NameType('field2', 'String');
-        // Not guaranteed to differ, but highly likely with different strings
-        expect(nt1.hashCode == nt2.hashCode, isFalse);
+        final nt = NameType('field1', 'String');
+        // Deterministic: the hash is exactly name ^ type, so changing the
+        // name changes the recomputed combination (kills the `^` mutants
+        // without relying on probabilistic hash inequality).
+        final other = NameType('field2', 'String');
+        expect(nt.hashCode, equals('field1'.hashCode ^ 'String'.hashCode));
+        expect(other.hashCode, equals('field2'.hashCode ^ 'String'.hashCode));
       });
 
       test('hash includes type', () {
-        final nt1 = NameType('field', 'String');
-        final nt2 = NameType('field', 'int');
-        // Not guaranteed to differ, but highly likely with different types
-        expect(nt1.hashCode == nt2.hashCode, isFalse);
+        final nt = NameType('field', 'String');
+        final other = NameType('field', 'int');
+        expect(nt.hashCode, equals('field'.hashCode ^ 'String'.hashCode));
+        expect(other.hashCode, equals('field'.hashCode ^ 'int'.hashCode));
       });
 
       test('hash is stable across multiple calls', () {
@@ -135,10 +138,11 @@ void main() {
       });
 
       test('hash includes null type distinctly', () {
-        final nt1 = NameType('field', 'String');
-        final nt2 = NameType('field', null);
-        // Not guaranteed to differ, but highly likely
-        expect(nt1.hashCode == nt2.hashCode, isFalse);
+        final nt = NameType('field', 'String');
+        final other = NameType('field', null);
+        // Deterministic: null type contributes null.hashCode to the `^`.
+        expect(nt.hashCode, equals('field'.hashCode ^ 'String'.hashCode));
+        expect(other.hashCode, equals('field'.hashCode ^ null.hashCode));
       });
 
       test('instances with same null types have same hash', () {
@@ -174,11 +178,7 @@ void main() {
 
   group('NameTypeClassComment (issue #421)', () {
     test('constructor stores all fields with defaults', () {
-      final ntcc = NameTypeClassComment(
-        'field',
-        'String',
-        'MyClass',
-      );
+      final ntcc = NameTypeClassComment('field', 'String', 'MyClass');
       expect(ntcc.name, 'field');
       expect(ntcc.type, 'String');
       expect(ntcc.className, 'MyClass');
@@ -379,19 +379,71 @@ void main() {
       test('hash includes name', () {
         final ntcc1 = NameTypeClassComment('field1', 'String', 'MyClass');
         final ntcc2 = NameTypeClassComment('field2', 'String', 'MyClass');
-        expect(ntcc1.hashCode == ntcc2.hashCode, isFalse);
+        // Deterministic: hash == name ^ type ^ className ^ isGetterOnly.
+        expect(
+          ntcc1.hashCode,
+          equals(
+            'field1'.hashCode ^
+                'String'.hashCode ^
+                'MyClass'.hashCode ^
+                false.hashCode,
+          ),
+        );
+        expect(
+          ntcc2.hashCode,
+          equals(
+            'field2'.hashCode ^
+                'String'.hashCode ^
+                'MyClass'.hashCode ^
+                false.hashCode,
+          ),
+        );
       });
 
       test('hash includes type', () {
         final ntcc1 = NameTypeClassComment('field', 'String', 'MyClass');
         final ntcc2 = NameTypeClassComment('field', 'int', 'MyClass');
-        expect(ntcc1.hashCode == ntcc2.hashCode, isFalse);
+        expect(
+          ntcc1.hashCode,
+          equals(
+            'field'.hashCode ^
+                'String'.hashCode ^
+                'MyClass'.hashCode ^
+                false.hashCode,
+          ),
+        );
+        expect(
+          ntcc2.hashCode,
+          equals(
+            'field'.hashCode ^
+                'int'.hashCode ^
+                'MyClass'.hashCode ^
+                false.hashCode,
+          ),
+        );
       });
 
       test('hash includes className', () {
         final ntcc1 = NameTypeClassComment('field', 'String', 'Class1');
         final ntcc2 = NameTypeClassComment('field', 'String', 'Class2');
-        expect(ntcc1.hashCode == ntcc2.hashCode, isFalse);
+        expect(
+          ntcc1.hashCode,
+          equals(
+            'field'.hashCode ^
+                'String'.hashCode ^
+                'Class1'.hashCode ^
+                false.hashCode,
+          ),
+        );
+        expect(
+          ntcc2.hashCode,
+          equals(
+            'field'.hashCode ^
+                'String'.hashCode ^
+                'Class2'.hashCode ^
+                false.hashCode,
+          ),
+        );
       });
 
       test('hash includes isGetterOnly', () {
@@ -407,7 +459,24 @@ void main() {
           'MyClass',
           isGetterOnly: true,
         );
-        expect(ntcc1.hashCode == ntcc2.hashCode, isFalse);
+        expect(
+          ntcc1.hashCode,
+          equals(
+            'field'.hashCode ^
+                'String'.hashCode ^
+                'MyClass'.hashCode ^
+                false.hashCode,
+          ),
+        );
+        expect(
+          ntcc2.hashCode,
+          equals(
+            'field'.hashCode ^
+                'String'.hashCode ^
+                'MyClass'.hashCode ^
+                true.hashCode,
+          ),
+        );
       });
 
       test('hash is stable across multiple calls', () {
@@ -581,10 +650,7 @@ void main() {
 
       test('renders disallowNullValue parameter', () {
         const jki = JsonKeyInfo(disallowNullValue: true);
-        expect(
-          jki.toAnnotationString(),
-          contains('disallowNullValue: true'),
-        );
+        expect(jki.toAnnotationString(), contains('disallowNullValue: true'));
       });
 
       test('renders toJson parameter', () {
@@ -594,10 +660,7 @@ void main() {
 
       test('renders fromJson parameter', () {
         const jki = JsonKeyInfo(fromJson: 'fromJsonMethod');
-        expect(
-          jki.toAnnotationString(),
-          contains('fromJson: fromJsonMethod'),
-        );
+        expect(jki.toAnnotationString(), contains('fromJson: fromJsonMethod'));
       });
 
       test('renders converter parameter', () {
@@ -691,11 +754,7 @@ void main() {
       });
 
       test('omits null parameters', () {
-        const jki = JsonKeyInfo(
-          name: 'n',
-          ignore: null,
-          required: null,
-        );
+        const jki = JsonKeyInfo(name: 'n', ignore: null, required: null);
         expect(jki.params, ['name']);
       });
     });
