@@ -27,3 +27,9 @@ export 'src/cli/utils/naming_utils.dart';
 
 // v2 -> v3 migration codemod (ISSUE-019)
 export 'src/migration/v3_codemod.dart';
+
+// Typed v3 plugin pipeline (issue #386, ZRP-013): third-party plugins inspect
+// archetypes through `PluginContext` and transform emitted specs through
+// `ZorphyPlugin` / `PluginRegistry`.
+export 'src/plugin/plugin_context.dart';
+export 'src/plugin/zorphy_plugin.dart';
