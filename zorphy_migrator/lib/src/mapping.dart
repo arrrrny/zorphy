@@ -289,12 +289,22 @@ class ZorphyRenderer {
         ..static = true
         ..returns = refer(method.returnType?.toSource() ?? 'void')
         ..docs.addAll(docLines);
+      for (final t
+          in method.typeParameters?.typeParameters ?? const <TypeParameter>[]) {
+        b.types.add(refer(t.toSource()));
+      }
+      for (final a in method.metadata) {
+        b.annotations.add(CodeExpression(Code(a.toSource())));
+      }
       for (final p
           in method.parameters?.parameters ?? const <FormalParameter>[]) {
         final param = Parameter((pb) {
           pb.name = p.name?.lexeme ?? 'x';
           final typeSource = p.type?.toSource();
           if (typeSource != null) pb.type = refer(typeSource);
+          for (final a in p.metadata) {
+            pb.annotations.add(CodeExpression(Code(a.toSource())));
+          }
           if (p is FieldFormalParameter) pb.toThis = true;
           if (p is SuperFormalParameter) pb.toSuper = true;
           final def = p.defaultClause?.value.toSource();
@@ -314,8 +324,18 @@ class ZorphyRenderer {
       }
       final body = method.body;
       if (body is BlockFunctionBody) {
-        final source = body.toSource();
-        b.body = Code(source.substring(1, source.length - 1));
+        b.body = Code(wrapped.substring(
+            body.block.leftBracket.end, body.block.rightBracket.offset));
+      } else if (body is ExpressionFunctionBody) {
+        b
+          ..lambda = true
+          ..body = Code(
+              wrapped.substring(body.expression.offset, body.expression.end));
+      }
+      if (body.isAsynchronous) {
+        b.modifier = body.isGenerator
+            ? MethodModifier.asyncStar
+            : MethodModifier.async;
       }
     });
   }

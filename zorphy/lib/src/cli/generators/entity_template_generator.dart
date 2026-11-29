@@ -137,9 +137,10 @@ class EntityTemplateGenerator {
 
   static Spec _importSpec(String import) {
     final match = RegExp(
-      r"""^\s*import\s+['"](.+)['"]\s*;?\s*$""",
+      r"""^\s*import\s+(?:'([^']*)'|"([^"']*)")\s*;?\s*$""",
     ).firstMatch(import);
-    if (match != null) return Directive.import(match.group(1)!);
+    final uri = match?.group(1) ?? match?.group(2);
+    if (uri != null) return Directive.import(uri);
     return Code('$import\n');
   }
 
