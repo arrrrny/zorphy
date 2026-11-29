@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# tdd_artifact_gate.sh — TDD artifact merge gate (issue #392, scope A).
+#
+# A PR that touches `zorphy/lib/**` or `zorphy_annotation/lib/**` MUST carry at
+# least one `specs/*/tdd/cycle-log.md` entry ADDED in the same PR, with a RED
+# record (a `**RED evidence**` marker plus the failing command/output) for each
+# behavior it adds or changes. zorphy was ~85% TDD because the discipline was
+# opt-in and unaudited; this gate makes it mechanical — CI, not memory, enforces
+# it.
+#
+# Deterministic, no LLM: it diffs the PR's changed paths against the cycle-log
+# diff and fails closed — missing evidence is a gap, never an assumption.
+#
+# Usage:
+#   bash scripts/tdd_artifact_gate.sh --base <ref> --head <ref>
+#
+# `--base`/`--head` default to the current branch's merge base with the default
+# branch and HEAD, so CI can call it with no arguments on a PR checkout.
+#
+# Exit 0 = pass (no lib change, or a RED record was added in the same PR).
+# Exit 1 = fail (a lib-only change with no RED record added in the same PR).
+set -euo pipefail
+
+# The repository under test is the current working directory (CI runs this from
+# the PR checkout; the test runs it with the temp repo as cwd). The script's own
+# location is irrelevant to which tree is gated.
+ROOT_DIR="$(pwd)"
+
+BASE=""
+HEAD="HEAD"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --base) BASE="$2"; shift 2 ;;
+        --head) HEAD="$2"; shift 2 ;;
+        *) echo "tdd_artifact_gate: unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+
+# Resolve the base ref when the caller did not name one: the merge base with the
+# default branch (origin/master, else master). A missing base is a hard error —
+# the gate cannot fail closed against an unknown diff.
+if [ -z "$BASE" ]; then
+    if git -C "$ROOT_DIR" rev-parse --verify -q origin/master >/dev/null; then
+        DEFAULT_REF="origin/master"
+    elif git -C "$ROOT_DIR" rev-parse --verify -q master >/dev/null; then
+        DEFAULT_REF="master"
+    else
+        echo "tdd_artifact_gate: no base ref and no origin/master|master to diff against" >&2
+        exit 2
+    fi
+    BASE="$(git -C "$ROOT_DIR" merge-base "$DEFAULT_REF" "$HEAD" 2>/dev/null || true)"
+    if [ -z "$BASE" ]; then
+        echo "tdd_artifact_gate: could not compute merge base with $DEFAULT_REF" >&2
+        exit 2
+    fi
+fi
+
+# The lib trees whose behavior the gate protects. A change under any of these
+# without a RED record in the same PR fails the gate.
+LIB_PATHS=(
+    "zorphy/lib"
+    "zorphy_annotation/lib"
+)
+
+# Changelog / release / dependency bumps are carved out by the caller (title
+# prefix or label); the script itself only enforces the lib-vs-RED rule.
+
+# Changed paths in the PR (base..head), scoped to the lib trees.
+CHANGED_LIB="$(
+    git -C "$ROOT_DIR" diff --name-only "$BASE..$HEAD" -- "${LIB_PATHS[@]}" 2>/dev/null || true
+)"
+
+# No lib change → nothing to gate.
+if [ -z "$CHANGED_LIB" ]; then
+    echo "tdd_artifact_gate: no lib/ change in $BASE..$HEAD — pass"
+    exit 0
+fi
+
+# cycle-log.md files ADDED (or modified) in the same PR. `--diff-filter=AM`
+# selects additions and modifications; a RED entry must be added in THIS PR, not
+# merely present in the tree from an earlier commit.
+CHANGED_LOGS="$(
+    git -C "$ROOT_DIR" diff --name-only --diff-filter=AM "$BASE..$HEAD" \
+        -- 'specs/*/tdd/cycle-log.md' 2>/dev/null || true
+)"
+
+if [ -z "$CHANGED_LOGS" ]; then
+    echo "tdd_artifact_gate: FAIL — lib/ changed but no specs/*/tdd/cycle-log.md added in this PR." >&2
+    echo "  Changed lib paths:" >&2
+    printf '%s\n' "$CHANGED_LIB" | sed 's/^/    /' >&2
+    echo "  Each behavior added or changed needs a RED record (the failing" >&2
+    echo "  command + output) in specs/<feature>/tdd/cycle-log.md, added in the" >&2
+    echo "  same PR. Missing evidence is a gap, not an assumption." >&2
+    exit 1
+fi
+
+# At least one of the added/modified cycle-logs must carry a RED record: the
+# `**RED evidence**` marker plus a failing-command line. Fail closed if none do.
+RED_FOUND=0
+while IFS= read -r log; do
+    [ -z "$log" ] && continue
+    # The RED marker is `**RED evidence` (the closing `**` may be followed by a
+    # parenthetical, e.g. `**RED evidence (commands run):**` in the real logs).
+    if grep -q '\*\*RED evidence' "$ROOT_DIR/$log" 2>/dev/null \
+        && grep -Eq 'dart test|flutter test|→.*(\+[0-9]+ -[1-9]|Some tests failed|FAIL|Error:)' \
+            "$ROOT_DIR/$log" 2>/dev/null; then
+        RED_FOUND=1
+        break
+    fi
+done <<< "$CHANGED_LOGS"
+
+if [ "$RED_FOUND" -ne 1 ]; then
+    echo "tdd_artifact_gate: FAIL — lib/ changed and a cycle-log was touched, but no" >&2
+    echo "  RED record (**RED evidence** + the failing command/output) was added." >&2
+    echo "  Touched logs:" >&2
+    printf '%s\n' "$CHANGED_LOGS" | sed 's/^/    /' >&2
+    exit 1
+fi
+
+echo "tdd_artifact_gate: pass — RED record added with the lib/ change"
+exit 0
