@@ -1,5 +1,6 @@
-/// The v3 archetype emitted for a scaffolded class.
-enum ZorphyArchetype { entity, value, union, state, intent }
+export '../../archetype.dart';
+
+import '../../archetype.dart';
 
 /// Legacy semantic kind retained for source compatibility with callers of
 /// [EntityConfig]. New CLI/MCP inputs use [ZorphyArchetype] directly.
