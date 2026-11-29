@@ -111,7 +111,7 @@ void main() {
     });
   });
 
-  group('the part directive names the colocated <library>.zorphy.dart', () {
+  group('the part directive names the colocated <library>.g.dart', () {
     String partDirective(EntityConfig config, {bool subtype = false}) {
       // EntityCreator resolves the on-disk output dir to a package-relative
       // one before generating; the generator itself stays filesystem-free.
@@ -136,10 +136,7 @@ void main() {
     }
 
     test('the default location is colocated beside the library', () {
-      expect(
-        partDirective(const EntityConfig(name: 'Todo')),
-        'todo.zorphy.dart',
-      );
+      expect(partDirective(const EntityConfig(name: 'Todo')), 'todo.g.dart');
     });
 
     test('follows a custom lib/ output dir', () {
@@ -147,7 +144,7 @@ void main() {
         partDirective(
           const EntityConfig(name: 'Money', outputDir: 'lib/src/core/params'),
         ),
-        'money.zorphy.dart',
+        'money.g.dart',
       );
     });
 
@@ -156,7 +153,7 @@ void main() {
         partDirective(
           const EntityConfig(name: 'Sample', outputDir: 'test/fixtures'),
         ),
-        'sample.zorphy.dart',
+        'sample.g.dart',
       );
     });
 
@@ -168,7 +165,7 @@ void main() {
             outputDir: '/tmp/proj/lib/src/domain/entities',
           ),
         ),
-        'todo.zorphy.dart',
+        'todo.g.dart',
       );
     });
 
@@ -177,7 +174,7 @@ void main() {
         partDirective(
           const EntityConfig(name: 'Sample', outputDir: '/tmp/proj/src'),
         ),
-        'sample.zorphy.dart',
+        'sample.g.dart',
       );
     });
 
@@ -188,7 +185,7 @@ void main() {
         final inside = p.join(root.path, 'domain', 'entities');
         expect(
           partDirective(EntityConfig(name: 'Sample', outputDir: inside)),
-          'sample.zorphy.dart',
+          'sample.g.dart',
         );
       } finally {
         root.deleteSync(recursive: true);
@@ -208,7 +205,7 @@ void main() {
         final inside = p.join(packageRoot, 'domain', 'entities');
         expect(
           partDirective(EntityConfig(name: 'Sample', outputDir: inside)),
-          'sample.zorphy.dart',
+          'sample.g.dart',
         );
       } finally {
         root.deleteSync(recursive: true);
@@ -218,31 +215,28 @@ void main() {
     test('the part literal is the bare colocated file name', () {
       // Colocation means the part URI never embeds the output dir, so no
       // path segment (and no quote in one) can reach the single-quoted
-      // literal — the directive is always `<snakeName>.zorphy.dart`.
+      // literal — the directive is always `<snakeName>.g.dart`.
       final source = EntityTemplateGenerator.generate(
         const EntityConfig(name: 'Sample', outputDir: "lib/owner's_models"),
         const [],
       );
-      expect(source, contains("part 'sample.zorphy.dart';"));
+      expect(source, contains("part 'sample.g.dart';"));
       expect(source, isNot(contains('_br_')));
     });
 
     test('a subtype library points at its own colocated part', () {
       expect(
         partDirective(const EntityConfig(name: 'Circle'), subtype: true),
-        'circle.zorphy.dart',
+        'circle.g.dart',
       );
     });
 
-    test(
-      'the part is named <library>.zorphy.dart, never a _br_ mirror path',
-      () {
-        final uri = partDirective(const EntityConfig(name: 'Todo'));
-        expect(uri, endsWith('.zorphy.dart'));
-        expect(uri, isNot(contains('_br_')));
-        expect(uri, isNot(endsWith('.part.dart')));
-      },
-    );
+    test('the part is named <library>.g.dart, never a _br_ mirror path', () {
+      final uri = partDirective(const EntityConfig(name: 'Todo'));
+      expect(uri, endsWith('.g.dart'));
+      expect(uri, isNot(contains('_br_')));
+      expect(uri, isNot(endsWith('.part.dart')));
+    });
   });
 
   group('escaping and determinism (#368)', () {
