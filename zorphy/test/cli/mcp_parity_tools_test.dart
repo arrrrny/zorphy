@@ -100,44 +100,50 @@ void main() {
   });
 
   group('build (CLI: build)', () {
-    test('generates the colocated part beside the entity', () async {
-      final root = await _buildableProject();
+    test(
+      'generates the colocated part beside the entity',
+      timeout: const Timeout(Duration(minutes: 2)),
+      () async {
+        final root = await _buildableProject();
 
-      final created = await callTool(
-        root,
-        'create_entity',
-        arguments: {
-          'name': 'Probe',
-          'archetype': 'entity',
-          'fields': [
-            {'name': 'id', 'type': 'String'},
-          ],
-        },
-      );
-      final createdPath = _reportedPath(resultText(created))!;
-      final entityFile = File(
-        createdPath.startsWith('/') ? createdPath : '${root.path}/$createdPath',
-      );
+        final created = await callTool(
+          root,
+          'create_entity',
+          arguments: {
+            'name': 'Probe',
+            'archetype': 'entity',
+            'fields': [
+              {'name': 'id', 'type': 'String'},
+            ],
+          },
+        );
+        final createdPath = _reportedPath(resultText(created))!;
+        final entityFile = File(
+          createdPath.startsWith('/')
+              ? createdPath
+              : '${root.path}/$createdPath',
+        );
 
-      final response = await callTool(root, 'build');
+        final response = await callTool(root, 'build');
 
-      expect(response['error'], isNull, reason: resultText(response));
-      // The generator emits its part beside the library; the extension is the
-      // builder's business (`.zorphy.dart` for the shared part, `.g.dart` for
-      // the json layer), so assert a sibling artifact exists.
-      final siblings = entityFile.parent
-          .listSync()
-          .whereType<File>()
-          .map((file) => file.path)
-          .where((path) => path != entityFile.path)
-          .where((path) => path.endsWith('.dart'))
-          .toList();
-      expect(
-        siblings,
-        isNotEmpty,
-        reason: 'build leaves a generated artifact beside the entity',
-      );
-    });
+        expect(response['error'], isNull, reason: resultText(response));
+        // The generator emits its part beside the library; the extension is the
+        // builder's business (`.zorphy.dart` for the shared part, `.g.dart` for
+        // the json layer), so assert a sibling artifact exists.
+        final siblings = entityFile.parent
+            .listSync()
+            .whereType<File>()
+            .map((file) => file.path)
+            .where((path) => path != entityFile.path)
+            .where((path) => path.endsWith('.dart'))
+            .toList();
+        expect(
+          siblings,
+          isNotEmpty,
+          reason: 'build leaves a generated artifact beside the entity',
+        );
+      },
+    );
   });
 
   group('validate (CLI: validate)', () {

@@ -318,7 +318,9 @@ Future<Map<String, dynamic>> _callTool(
     // runtime's own prefix so the message names the problem rather than the
     // class that carried it.
     final message = '$error'.replaceFirst(
-      RegExp(r'^(Bad state|Exception|StateError|ArgumentError|Invalid argument\(s\)): '),
+      RegExp(
+        r'^(Bad state|Exception|StateError|ArgumentError|Invalid argument\(s\)): ',
+      ),
       '',
     );
     return {
@@ -584,23 +586,20 @@ Future<String> _createEntityFromJson(Map<String, dynamic> arguments) async {
   // `archetype` is valid input — default it to `entity` (mirroring
   // `new_entity`) instead of surfacing a raw `Null is not a subtype of
   // String` cast error from `_createEntity`.
-  final entityArguments = <String, dynamic>{
-    'archetype': 'entity',
-    ...decoded,
-  };
+  final entityArguments = <String, dynamic>{'archetype': 'entity', ...decoded};
   return _createEntity(entityArguments);
 }
 
 Future<String> _build(Map<String, dynamic> arguments) async {
   final process = await Process.start('dart', ['run', 'build_runner', 'build']);
-  final output = StringBuffer();
-  process.stdout.transform(utf8.decoder).forEach(output.write);
-  process.stderr.transform(utf8.decoder).forEach(output.write);
+  final output = <String>[];
+  process.stdout.transform(utf8.decoder).forEach(output.add);
+  process.stderr.transform(utf8.decoder).forEach(output.add);
   final exitCode = await process.exitCode;
   // On a failed build the actionable diagnostic (the failing builder, the
   // error) is at the END of build_runner's output, so keep the LAST lines.
   final lines = output
-      .toString()
+      .join('')
       .trim()
       .split('\n')
       .where((line) => line.isNotEmpty)
@@ -622,14 +621,14 @@ Future<String> _validate(Map<String, dynamic> arguments) async {
   if (!result.hasIssues) {
     return 'No problems found (${result.filesScanned} files scanned).';
   }
-  final buffer = StringBuffer(
+  final lines = <String>[
     '${result.findings.length} problem(s) in ${result.validatedDir}:',
-  );
+  ];
   for (final finding in result.findings) {
     final where = finding.filePath == null ? '' : ' (${finding.filePath})';
-    buffer.writeln('- [${finding.severity.name}] ${finding.message}$where');
+    lines.add('- [${finding.severity.name}] ${finding.message}$where');
   }
-  return buffer.toString();
+  return lines.join('\n');
 }
 
 Future<String> _doctor(Map<String, dynamic> arguments) async {
