@@ -13,7 +13,7 @@
 
 # Zorphy
 
-**Zorphy** is a powerful code generation package for Dart/Flutter that provides clean, immutable class definitions with advanced features including copyWith methods, JSON serialization, equality, toString, inheritance support, and sophisticated patch mechanisms.
+**Zorphy** is a powerful code generation package for Dart/Flutter that provides clean, immutable class definitions with advanced features including a nested patch system, wire codecs with boundary validation, structural equality, `toString`, inheritance support, and a reflection-free descriptor.
 
 ## Sponsor
 
@@ -69,10 +69,9 @@ filter/query selectors, and an AI-agent CLI/MCP server.
 | Capability | zorphy 3.0 | freezed 3.2.5 |
 | --- | --- | --- |
 | Immutable data classes | ✅ | ✅ |
-| CopyWith | ✅ `copyWith` + field-selector `copyWithField` | ✅ |
 | Wire codecs + polymorphic discriminators | ✅ `toWire` / `fromWire` | ✅ (JSON only) |
 | Sealed unions | ✅ `@ZorphyUnion()` + Dart 3 pattern matching | ✅ via `when`/`map` helpers |
-| **Nested patch system** (partial updates of deep graphs) | ✅ `UserPatch.diff(a, b).apply(user)` | ❌ manual nested copyWith chains |
+| **Nested patch system** (partial updates of deep graphs) | ✅ `UserPatch.diff(a, b).apply(user)` | ❌ manual deep-copy chains |
 | **Reflection-free descriptor** (`Entity.descriptor`) | ✅ `ZorphyEntityDescriptor<T>` | ❌ |
 | **Filter/query selectors** (`Field<E, T>`) | ✅ | ❌ |
 | **Patch algebra** (`changedPaths` / `conflictingPaths` / `compose`) | ✅ | ❌ |
@@ -89,17 +88,9 @@ sealed base. Freezed's ecosystem is older and larger.
 
 ### Side by side
 
-**1. Simple value class** — freezed:
-
-```dart
-@freezed
-class User with _$User {
-  const factory User({required String id, required String name, String? email}) = _User;
-  factory User.fromJson(Map<String, dynamic> json) => _$UserFromJson(json);
-}
-```
-
-zorphy (a `@ZorphyValue` — an immutable value object with no identity):
+**1. Simple value class** — freezed declares a concrete class with a generated
+JSON factory and a mixin; zorphy declares an abstract archetype and generates
+the concrete class:
 
 ```dart
 @ZorphyValue()
@@ -110,18 +101,10 @@ abstract class $User {
 }
 ```
 
-**2. Sealed union** — freezed:
-
-```dart
-@freezed
-class Result with _$Result {
-  const factory Result.ok(String value) = Ok;
-  const factory Result.err(String message) = Err;
-}
-```
-
-zorphy (a real sealed `@ZorphyUnion()` with redirecting variant factories,
-exhaustive Dart 3 switch):
+**2. Sealed union** — freezed models a union as a concrete class with factory
+constructors routed through `when`/`map` helpers; zorphy emits a real sealed
+`@ZorphyUnion()` with redirecting variant factories and exhaustive Dart 3
+switch:
 
 ```dart
 @ZorphyUnion()
@@ -148,12 +131,7 @@ String describe(Result r) => switch (r) {
 };
 ```
 
-**3. Nested partial update** — freezed requires manual deep copyWith:
-
-```dart
-user.copyWith(address: user.address.copyWith(city: 'Berlin'));
-```
-
+**3. Nested partial update** — freezed requires manual deep-copy chains;
 zorphy's patch system composes:
 
 ```dart
@@ -170,8 +148,8 @@ zorphy_migrator migrate lib/ --dry-run    # preview unified diff
 zorphy_migrator migrate lib/ --apply --report MIGRATION.md
 ```
 
-It converts simple classes, sealed unions, `@Default`, `@JsonKey`, and
-fromJson/toJson automatically, and reports anything that needs human
+It converts simple classes, sealed unions, `@Default`, `@JsonKey`, and JSON
+factory constructors automatically, and reports anything that needs human
 attention with `file:line` — nothing is silently dropped. See the
 [migration guide](https://arrrrny.github.io/zorphy/docs/migrating-from-freezed).
 
@@ -225,8 +203,9 @@ Use the generated class:
 void main() {
   final user = User(name: 'Alice', age: 30);
 
-  // Copy with changes
-  final olderUser = user.copyWith(age: 31);
+  // Partial update via the patch system (diff two instances, then apply)
+  final patch = UserPatch.diff(user, User(name: 'Alice', age: 31));
+  final olderUser = patch.apply(user);
 
   // Wire codec (replaces the legacy JSON codec)
   final wire = user.toWire();
@@ -354,21 +333,9 @@ annotations. Before running the codemod, bump `zorphy` and
 `zorphy_annotation` to `^3.0.0` (they move in lockstep), then run
 `dart pub get`. The `migrate_v3` executable ships with 3.0, not with 2.x.
 
-### v2 → v3 at a glance
-
-| v2 (removed) | v3 (replacement) |
-| --- | --- |
-| `@Zorphy(...)` / `@Zorphy2(...)` on an `id`-bearing class | `@ZorphyEntity(principalKey: #id)` |
-| `@Zorphy(...)` on an `id`-less class | `@ZorphyValue()` |
-| `@ZorphySealed(...)` / `$$Base` sealed roots | `@ZorphyUnion()` (closed) / `@ZorphyState()` (composed) |
-| every `preset:` / `generate*` argument (`generateJson`, `generatePatch`, `generateCompareTo`, `generateFilter`, `generateCopyWithFn`, `explicitSubTypes`, `nonSealed`, `hidePublicConstructor`, …) | deleted — an archetype names what the class IS; polymorphism is `discriminator` + `explicitSubTypes` on the annotation |
-| `copyWith(...)` / `copyWithField(...)` / `copyWithFn(...)` | `ZorphyPatch` — `EntityPatch.diff(before, after).apply(target)` |
-| `toJson()` / `fromJson()` / `toJsonLean()` | `toWire()` / `fromWire()` (the v3 wire codecs; no JSON codec is generated) |
-| `<Entity>Patch.create()..withX(...)` + `patchWith<Entity>(...)` | `<Entity>Patch.diff(before, after)` + `patch.apply(target)` (`compose` / `invert` / `changedPaths` for three-way sync) |
-| `compareTo<Entity>(other)` | `<Entity>.descriptor` + `Field<E, T>` selectors (`ProductFields`-style) and the patch `changedPaths` / `conflictingPaths` |
-| `Entity.descriptor` (implicit) | `Entity.descriptor` — a reflection-free `ZorphyEntityDescriptor<T>` (`principalKeyField`, `fields`) |
-| hand-written `part '*.zorphy.dart';` + per-file `<file>.zorphy.dart` | one shared `<library>.part.dart` under `lib/_br_/`; `build_runner` inserts the `part` directive |
-| `dart run build_runner build --delete-conflicting-outputs` | `dart run build_runner build` (the flag was removed in build_runner 2.17) |
+The full v2 → v3 mapping — every removed preset and `generate*` argument, the
+partial-update and JSON-codec replacements, and the Morphy migration — lives in
+[`MIGRATION_V3.md`](MIGRATION_V3.md).
 
 ### Codemod
 
@@ -384,27 +351,6 @@ archetypes plus the `fromWire` / `toWire` codecs. After migrating:
    `part '*.zorphy.dart';` line — 3.0 emits one shared `<library>.part.dart`
    under `lib/_br_/` and `build_runner` inserts the `part` directive itself.
 2. Run `dart run build_runner build` to regenerate the shared parts.
-
-The v3 wire codecs (`fromWire` / `toWire`) replace the legacy
-`fromJson` / `toJson`; generated output no longer emits JSON codecs.
-
-## 🔄 Migration from Morphy
-
-Zorphy is designed for easy migration from Morphy:
-
-1. Replace `@Morphy` with `@Zorphy`
-2. Replace `morphy_annotation` dependency with `zorphy_annotation`
-3. Replace `zikzak_morphy` dependency with `zorphy`
-4. Run `dart run build_runner clean`
-5. Run `dart run build_runner build`
-
-**Key Differences:**
-
-- Better patch system with nested support
-- Enhanced generic handling
-- Improved error messages
-- More flexible inheritance patterns
-- Built-in CLI and MCP server for AI agents
 
 ## 🐛 Troubleshooting
 
@@ -439,8 +385,8 @@ abstract class $B<T2> implements $A<T1> { }
 ### Circular Dependencies
 
 The v3 generator resolves build order automatically from the archetype
-annotations — there is no build-order annotation to declare, and no
-`@Zorphy2` to migrate. Declare each class with its archetype and run
+annotations — there is no build-order annotation to declare and no legacy
+annotation to migrate. Declare each class with its archetype and run
 `dart run build_runner build`.
 
 ## License
