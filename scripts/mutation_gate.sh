@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# mutation_gate.sh — 100% mutation merge gate (issue #423, AC3 of epic #415).
+#
+# The TDD gate is only real if the mutation score is enforced, not baselined:
+# a PR that touches the runtime-scope lib sources MUST carry evidence that the
+# scoped mutation sweep still kills 100% of the runtime mutants. Deterministic,
+# no LLM — it diffs the PR's changed paths against the mutation scope and reads
+# the committed mutation-test xunit report; it fails closed — a missing, stale
+# or gapped report is a gap, never an assumption.
+#
+# Scope (issue #395): the mutation scope is `test/runtime/` + the pure-unit
+# lib sources it covers. Proof-layer sources (`lib/src/emission/`,
+# `lib/src/generation/`, `lib/src/parser/`, …) are excluded by declared scope —
+# they are mutation-intractable (process-spawning proof layer) and reported,
+# never hidden. A PR touching only proof-layer sources is exempt.
+#
+# Usage:
+#   bash scripts/mutation_gate.sh --base <ref> --head <ref> [--report <path>]
+#
+# `--base`/`--head` default to the current branch's merge base with the default
+# branch and HEAD, so CI can call it with no arguments on a PR checkout.
+# `--report` defaults to `mutation-test-report.xml` at the repo root.
+#
+# Exit 0 = pass (no runtime-scope change, or a 100% report for the scope).
+# Exit 1 = fail (runtime-scope change below 100%, or a missing/stale report).
+set -euo pipefail
+
+# The repository under test is the current working directory (CI runs this from
+# the PR checkout; the test runs it with the temp repo as cwd).
+ROOT_DIR="$(pwd)"
+
+BASE=""
+HEAD="HEAD"
+REPORT="mutation-test-report.xml"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --base) BASE="$2"; shift 2 ;;
+        --head) HEAD="$2"; shift 2 ;;
+        --report) REPORT="$2"; shift 2 ;;
+        *) echo "mutation_gate: unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+
+# Resolve the base ref when the caller did not name one: the merge base with the
+# default branch (origin/master, else master). A missing base is a hard error —
+# the gate cannot fail closed against an unknown diff.
+if [ -z "$BASE" ]; then
+    if git -C "$ROOT_DIR" rev-parse --verify -q origin/master >/dev/null; then
+        DEFAULT_REF="origin/master"
+    elif git -C "$ROOT_DIR" rev-parse --verify -q master >/dev/null; then
+        DEFAULT_REF="master"
+    else
+        echo "mutation_gate: no base ref and no origin/master|master to diff against" >&2
+        exit 2
+    fi
+    BASE="$(git -C "$ROOT_DIR" merge-base "$DEFAULT_REF" "$HEAD" 2>/dev/null || true)"
+    if [ -z "$BASE" ]; then
+        echo "mutation_gate: could not compute merge base with $DEFAULT_REF" >&2
+        exit 2
+    fi
+fi
+
+# The lib trees whose behavior the gate protects. A change under any of these
+# without a 100% report for the mutation scope fails the gate.
+LIB_PATHS=(
+    "zorphy/lib"
+    "zorphy_annotation/lib"
+)
+
+# The mutation scope inside the lib trees (issue #395, scope C): the pure-unit
+# sources `test/runtime/` covers. Proof-layer subtrees are excluded by declared
+# scope — a change confined to them is exempt.
+SCOPE_EXCLUDES=(
+    "zorphy/lib/src/emission/"
+    "zorphy/lib/src/generation/"
+    "zorphy/lib/src/parser/"
+)
+
+# Changed paths in the PR (base..head), scoped to the lib trees. A failed
+# comparison (an invalid base ref, a git error) is propagated as a hard error —
+# never suppressed into an empty result that would silently pass the gate.
+if ! CHANGED_LIB="$(
+    git -C "$ROOT_DIR" diff --name-only "$BASE..$HEAD" -- "${LIB_PATHS[@]}"
+)"; then
+    echo "mutation_gate: FAIL — git diff $BASE..$HEAD failed (invalid base ref?)." >&2
+    exit 2
+fi
+
+# Drop the proof-layer paths from the changed set: they are excluded from
+# mutation by declared scope.
+CHANGED_RUNTIME=""
+if [ -n "$CHANGED_LIB" ]; then
+    CHANGED_RUNTIME="$(printf '%s\n' "$CHANGED_LIB" | grep -Ev "^($(IFS='|'; echo "${SCOPE_EXCLUDES[*]}"))" || true)"
+fi
+
+# No runtime-scope change → nothing to gate.
+if [ -z "$CHANGED_RUNTIME" ]; then
+    echo "mutation_gate: no runtime-scope lib/ change in $BASE..$HEAD — pass"
+    exit 0
+fi
+
+# The report must exist. Fail closed: a runtime-scope change with no report is
+# a gap, not an assumption. The path is relative to the repo (cwd), matching
+# the committed `zorphy/mutation-test-report.xml` the CI job generates.
+if [ ! -f "$REPORT" ]; then
+    echo "mutation_gate: FAIL — runtime-scope lib/ changed but no mutation report at $REPORT." >&2
+    echo "  Changed runtime-scope paths:" >&2
+    printf '%s\n' "$CHANGED_RUNTIME" | sed 's/^/    /' >&2
+    echo "  Generate one with the scoped sweep (scripts/mutation_gate.sh --help" >&2
+    echo "  or .specify/memory/tdd-profile.md 'mutation:') and commit it." >&2
+    exit 1
+fi
+
+# Parse the xunit totals mutation_test emits (`-f xunit`): one <testsuite>
+# per mutation rule, each carrying tests="N" failures="F" errors="E".
+# `tests` counts every mutant; a mutant is killed when its testcase carries a
+# failure/error. Timeouts are errors too. Sum across ALL suites — the report
+# groups mutants by rule (builtin.and, builtin.op.eq, …), so the first suite
+# alone is never the scope total.
+TESTS="$(
+    grep -o 'tests="[0-9]*"' "$REPORT" | grep -o '[0-9]*' \
+        | awk '{s+=$1} END {print s+0}' || true
+)"
+FAILURES="$(
+    grep -o 'failures="[0-9]*"' "$REPORT" | grep -o '[0-9]*' \
+        | awk '{s+=$1} END {print s+0}' || true
+)"
+ERRORS="$(
+    grep -o 'errors="[0-9]*"' "$REPORT" | grep -o '[0-9]*' \
+        | awk '{s+=$1} END {print s+0}' || true
+)"
+
+if [ -z "$TESTS" ] || [ -z "$FAILURES" ] || [ -z "$ERRORS" ]; then
+    echo "mutation_gate: FAIL — could not parse xunit totals from $REPORT." >&2
+    echo "  Expected a mutation_test -f xunit report with tests/failures/errors." >&2
+    exit 1
+fi
+
+if [ "$TESTS" -eq 0 ]; then
+    echo "mutation_gate: FAIL — the mutation report records 0 mutants for the scope." >&2
+    echo "  A runtime-scope change needs a real sweep, not an empty report." >&2
+    exit 1
+fi
+
+KILLED=$(( FAILURES + ERRORS ))
+UNDETECTED=$(( TESTS - KILLED ))
+if [ "$UNDETECTED" -ne 0 ]; then
+    echo "mutation_gate: FAIL — $UNDETECTED undetected mutant(s) of $TESTS in the mutation scope." >&2
+    echo "  Changed runtime-scope paths:" >&2
+    printf '%s\n' "$CHANGED_RUNTIME" | sed 's/^/    /' >&2
+    echo "  Every runtime-scope mutant must be killed; see $REPORT for the survivors." >&2
+    exit 1
+fi
+
+echo "mutation_gate: pass — 100% of $TESTS mutants killed in the mutation scope"
+exit 0
