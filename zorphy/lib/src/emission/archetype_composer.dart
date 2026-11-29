@@ -216,9 +216,10 @@ final class ArchetypeComposer {
     final emittedLeafQualNames = <String>{
       for (final root in ir.roots)
         if (root.archetype != ArchetypeKind.intent)
-          for (final leaf in root.isConcreteLeaf
-              ? [root]
-              : PolymorphicClassEmitter.emittableLeaves(root))
+          for (final leaf
+              in root.isConcreteLeaf
+                  ? [root]
+                  : PolymorphicClassEmitter.emittableLeaves(root))
             leaf.qualifiedName,
     };
     for (final node in topLevelIr.nodes.values) {
