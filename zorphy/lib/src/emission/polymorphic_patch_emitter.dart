@@ -1431,6 +1431,13 @@ class PolymorphicPatchEmitter {
     if (type == 'num') {
       return 'ZorphyPatchWire.asNum($value, $path, violations)';
     }
+    // `dynamic` admits null (e.g. a `Map<String, dynamic>` value or a
+    // `List<dynamic>` element may legally be null), so the boundary read must
+    // not record a violation for it — pass `nullable: true` (#433).
+    if (type == 'dynamic') {
+      return 'ZorphyPatchWire.as<dynamic>($value, $path, violations, '
+          'nullable: true)';
+    }
     return 'ZorphyPatchWire.as<$type>($value, $path, violations)';
   }
 
