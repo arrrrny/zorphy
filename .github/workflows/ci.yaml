@@ -23,6 +23,24 @@ jobs:
             (cd "$pkg" && dart pub get --enforce-lockfile)
           done
 
+  # TDD artifact merge gate (issue #392, scope A): a PR that touches
+  # `zorphy/lib/**` or `zorphy_annotation/lib/**` MUST carry at least one
+  # `specs/*/tdd/cycle-log.md` entry ADDED in the same PR, with a RED record
+  # (the failing command + output). Deterministic, no LLM — it diffs the PR's
+  # changed paths against the cycle-log diff and fails closed. The gate's own
+  # behaviour is covered by zorphy/test/release/tdd_artifact_gate_test.dart
+  # (run in the test job); here we exercise the script against the real PR diff.
+  tdd_artifact_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The gate diffs the PR against its merge base, so the full history
+          # (both the base branch tip and the PR commits) must be present.
+          fetch-depth: 0
+      - name: TDD artifact gate
+        run: bash scripts/tdd_artifact_gate.sh --base "origin/${{ github.base_ref }}" --head HEAD
+
   format:
     runs-on: ubuntu-latest
     steps:
