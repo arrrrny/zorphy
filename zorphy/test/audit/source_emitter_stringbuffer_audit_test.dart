@@ -2,7 +2,7 @@
 // (arrrrny/zorphy#368).
 //
 // The v3 constitution (AGENTS.md §3.1) is "100% package:code_builder
-// Emission — ZERO StringBuffer". The core archetype emitters conform, but two
+// Emission — ZERO StringBuffer". The core archetype emitters conform, but three
 // verified Dart-source paths used to assemble classes through a StringBuffer:
 // this package's CLI entity scaffolder
 // (`lib/src/cli/generators/entity_template_generator.dart`), its enum and
