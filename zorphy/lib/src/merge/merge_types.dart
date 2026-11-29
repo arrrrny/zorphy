@@ -1,6 +1,7 @@
 /// AST-Based Smart Regeneration — shared types.
 ///
 /// Defines the data structures used by the merge engine.
+library;
 
 // Re-export canonical MergeMode from zorphy_annotation to ensure
 // type identity between annotation consumers and the merge engine.
