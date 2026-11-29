@@ -49,6 +49,31 @@ classification is in `tdd/verification.md` (LIKELY, not PROVEN).
 | U7 | CLI `create` writes `part '<library>.zorphy.dart';` (`sharedPartUri`) | FR-6 | example | DONE | `test/cli/**` |
 | U8 | Output is deterministic, `dart_style`-formatted, carries `// ignore_for_file` | NFR-1 | example | DONE | `test/emission/json_alias_golden_test.dart` + format gate |
 
+## Lib-only feature backfill (issue #392, scope B)
+
+The ~16 lib-only commits below landed test-after (no RED cycle-log record).
+Each row is `DONE` only because the named test file exists and asserts the
+behavior; the honest LIKELY classification is in `tdd/verification.md`.
+
+| id | feature (issue) | state | test |
+|----|-----------------|-------|------|
+| L1 | #176 — drop legacy v2 presets / `generate*` toggles | DONE | `test/release/archetype_zero_toggle_gate_test.dart` |
+| L2 | #181 — v3 patch algebra primitives (compose/invert/diff) | DONE | `test/runtime/patch_algebra_property_test.dart` |
+| L3 | #187 — `ZorphyBoundaryResult<T>` + `FieldViolation` pointer paths | DONE | `test/emission/generic_boundary_codec_test.dart` |
+| L4 | #215 — enum wire encode/decode on the patch path | DONE | `test/generation/enum_wire_boundary_test.dart` |
+| L5 | #301 — `<Entity>Fields` registry erases entry value types | DONE | `test/golden/archetype_composer_golden_test.dart` |
+| L6 | #303 — `ZorphyNested` predicate projection through a field | DONE | `test/runtime/nested_and_collection_patch_test.dart` |
+| L7 | #309 — colocated `<library>.zorphy.dart`, retire `_br_/` mirror tree | DONE | `test/parser/shared_part_builder_cache_test.dart` |
+| L8 | #310 — `fromJson`/`toJson` aliases over `fromWire`/`toWire` | DONE | `test/emission/json_alias_golden_test.dart` |
+| L9 | #313 — enum wire support at boundary codec + MockData | DONE | `test/generation/enum_collection_wire_test.dart` |
+| L10 | #317 — enum wire support for collections and intents (review) | DONE | `test/generation/enum_wire_boundary_test.dart` |
+| L11 | #319 — wire-capability matrix drift gate | DONE | `test/release/wire_capability_matrix_test.dart` |
+| L12 | #337 — ban `Impl` class/file names | DONE | `test/audit/class_name_convention_test.dart` |
+| L13 | #347 — smart-merge module public export restored | DONE | `test/merge_public_api_test.dart` |
+| L14 | #351 — analyzer 13 compat leg dropped from CI | DONE | `test/release/sdk_floor_alignment_test.dart` |
+| L15 | #358 — `lib/src` tree-diff release guard | DONE | `test/release/lib_src_tree_diff_guard_test.dart` |
+| L16 | #368 — remaining source emitters on code_builder | DONE | `test/audit/source_emitter_stringbuffer_audit_test.dart` |
+
 ## Invariants and edge cases still to place
 
 - A lib-source mutation is caught only by the proof layer (emission), not the
