@@ -1749,4 +1749,180 @@ void main() {
       );
     });
   });
+
+  // ── round-4 survivors: removeVoidCall deletes `m.annotations.add(refer(
+  //    'override'))` (the @override annotation disappears from emitted
+  //    source) and a handful of member-builder calls. Each is killed by
+  //    asserting the exact @override-annotated declaration / member. ────────
+
+  group('round-4 survivor kills (issue #420)', () {
+    test('every algebra member on the root is @override-annotated '
+        '(lines 690 / 707 / 722 / 730 removeVoidCall2)', () {
+      final src = _emitter.emitRoot(
+        rootName: 'Note',
+        fields: [field('id', 'String')],
+        subtypeNames: const ['Leaf'],
+      );
+      for (final decl in [
+        'Note apply(covariant Note target);',
+        'NotePatch compose(covariant NotePatch next);',
+        'NotePatch invert(Note before);',
+        'Map<String, Object?> toWire();',
+      ]) {
+        expect(has(src, '@override $decl'), isTrue, reason: decl);
+      }
+    });
+
+    test('isEmpty / isNotEmpty getters are @override bool getters '
+        '(lines 664 / 680)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('a', 'String')],
+      );
+      expect(has(src, '@override bool get isEmpty'), isTrue);
+      expect(has(src, '@override bool get isNotEmpty'), isTrue);
+    });
+
+    test('shared apply and subtype apply are @override '
+        '(lines 768 / 816)', () {
+      final shared = _emitter.emitRoot(
+        rootName: 'Note',
+        fields: [field('id', 'String')],
+        subtypeNames: const ['Leaf'],
+        subtypeFieldTypes: const {},
+      );
+      expect(has(shared, '@override Note apply(Note target)'), isTrue);
+      final sub = _emitter.emitSubtypePatch(
+        subtypeName: 'Leaf',
+        rootName: 'Note',
+        fields: [field('b', 'String')],
+        sharedFields: const [],
+      );
+      expect(has(sub, '@override Leaf apply(covariant Leaf target)'), isTrue);
+    });
+
+    test('intermediate apply is @override (line 292)', () {
+      final src = _emitter.emitIntermediatePatch(
+        name: 'M',
+        rootName: 'R',
+        basePatchName: 'RP',
+        fields: [field('x', 'String')],
+        sharedFields: const [],
+        leafNames: const ['L'],
+      );
+      expect(has(src, '@override M apply(covariant M target)'), isTrue);
+    });
+
+    test('concrete compose / invert / toWire are @override '
+        '(lines 966 / 1028 / 1070)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('a', 'String')],
+      );
+      expect(
+        has(src, '@override DocPatch compose(ZorphyPatch<Doc> next)'),
+        isTrue,
+      );
+      expect(has(src, '@override DocPatch invert(Doc before)'), isTrue);
+      expect(has(src, '@override Map<String, Object?> toWire()'), isTrue);
+    });
+
+    test('isEmpty getter is added on the intermediate and root/shared classes '
+        '(lines 245 / 393 / 441 removeVoidCall2 on _isEmptyGetter)', () {
+      final inter = _emitter.emitIntermediatePatch(
+        name: 'M',
+        rootName: 'R',
+        basePatchName: 'RP',
+        fields: [field('x', 'String')],
+        sharedFields: const [],
+        leafNames: const ['L'],
+      );
+      expect(has(inter, 'bool get isEmpty'), isTrue);
+      final root = _emitter.emitRoot(
+        rootName: 'Note',
+        fields: [field('id', 'String')],
+        subtypeNames: const ['Leaf'],
+      );
+      // root + shared both declare it
+      expect(root.split('bool get isEmpty').length - 1, 2);
+    });
+
+    test('intermediate carries toEnvelope and diff (lines 267 / 275)', () {
+      final src = _emitter.emitIntermediatePatch(
+        name: 'M',
+        rootName: 'R',
+        basePatchName: 'RP',
+        fields: [field('x', 'String')],
+        sharedFields: const [],
+        leafNames: const ['L'],
+      );
+      expect(has(src, "'patchKind': 'M',"), isTrue);
+      expect(has(src, 'static MPatch diff(M previous, M next)'), isTrue);
+    });
+
+    test('root diff emits one args entry per field (line 883 '
+        'removeVoidCall2 on args.add)', () {
+      final src = _emitter.emitRoot(
+        rootName: 'Note',
+        fields: [field('id', 'String'), field('t', 'String')],
+        subtypeNames: const ['Leaf'],
+      );
+      // The constructor call must carry BOTH fields in order — removing
+      // args.add drops the second entry and the emitted call reads
+      // `NoteSharedPatch(id: id)`.
+      expect(has(src, 'return NoteSharedPatch(id: id, t: t);'), isTrue);
+      expect(has(src, 'return NoteSharedPatch(id: id);'), isFalse);
+    });
+
+    test('emitRoot runs the subtype guard BEFORE the reserved-field guard '
+        '(line 101 removeVoidCall1 on the _requireSubtypes call)', () {
+      // With both violations present, the original emitRoot throws the
+      // subtype error first (its _requireSubtypes call precedes
+      // _requireNoReservedFields); the mutant skips it and throws the
+      // reserved-field error ('fields') instead.
+      expect(
+        () => _emitter.emitRoot(
+          rootName: 'Note',
+          fields: [field('ops', 'String')],
+          subtypeNames: const [],
+        ),
+        throwsA(
+          isA<ArgumentError>().having((e) => e.name, 'name', 'subtypeNames'),
+        ),
+      );
+    });
+
+    test('_typeArguments: a non-generic type returns null (plain as<T> read), '
+        'a generic type splits (line 1339 || chain)', () {
+      final plain = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('a', 'String')],
+      );
+      final gen = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('l', 'List<String>')],
+      );
+      // plain: no listValue/mapValue anywhere, only as<String>
+      expect(has(plain, 'ZorphyPatchWire.as<String>('), isTrue);
+      expect(has(plain, 'listValue'), isFalse);
+      // generic: listValue present, no bare as<List<String>>
+      expect(has(gen, 'ZorphyPatchWire.listValue<String>('), isTrue);
+      expect(has(gen, 'as<List<String>>'), isFalse);
+      // A type ending in '>' but containing no '<' exercises the `open < 0`
+      // arm of the ||: the original returns null (plain as<T> read), the
+      // or->and mutant proceeds to split and emits a collection reader.
+      final weird = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('w', 'Foo>')],
+      );
+      expect(has(weird, 'ZorphyPatchWire.as<Foo>'), isTrue);
+      expect(has(weird, 'listValue'), isFalse);
+      expect(has(weird, 'mapValue'), isFalse);
+      final map = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('m', 'Map<String, int>')],
+      );
+      expect(has(map, 'ZorphyPatchWire.mapValue<String, int>('), isTrue);
+    });
+  });
 }
