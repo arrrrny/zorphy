@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Ban Impl class and file names
         run: bash scripts/check_class_names.sh
 
@@ -19,6 +21,12 @@ jobs:
 
       - name: Check version sync
         run: bash scripts/check_version_sync.sh
+
+      - name: TDD artifact gate (lib change without a RED record fails)
+        # On push to master there is no PR base; diff the pushed commit range
+        # against its parent so a lib-only push without a RED cycle-log entry
+        # fails here too (issue #392, scope A).
+        run: bash scripts/tdd_artifact_gate.sh --base "HEAD~1" --head HEAD
 
       - name: Enforce lockfiles (each committed pubspec.lock must match its pubspec.yaml)
         run: |
