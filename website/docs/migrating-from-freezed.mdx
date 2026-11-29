@@ -29,7 +29,7 @@ Exit codes: `0` = clean migration, `1` = items need manual attention,
 | --- | --- |
 | `@freezed class Foo with _$Foo { const factory Foo({...}) = _Foo; }` | `@ZorphyEntity(principalKey: #id) abstract class $Foo { ... }` (or `@ZorphyValue()` when `id`-less) |
 | Union `factory Foo.ok(T v) = Ok;` | `@ZorphyUnion()` base + `$Ok implements $Foo` variants |
-| `factory Foo.fromJson(...)` | the v3 wire codecs (`toWire` / `fromWire`) — no toggle |
+| freezed JSON factory constructor | the v3 wire codecs (`toWire` / `fromWire`) — no toggle |
 | `@Default(expr)` | a field initializer on the getter |
 | Field types referencing other migrated classes | rewritten to `$`-prefixed form (`List<CartItem>` → `List<$CartItem>`) |
 
