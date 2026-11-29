@@ -52,6 +52,9 @@ void main() {
   setUpAll(() async {
     fixture = await Directory.systemTemp.createTemp('issue_385_e2e_');
     entitiesDir = p.join(fixture.path, 'lib', 'src', 'domain', 'entities');
+    final annotationPath = p
+        .normalize(p.join(packageRoot.path, '..', 'zorphy_annotation'))
+        .replaceAll(r'\', '/');
     File(p.join(fixture.path, 'pubspec.yaml')).writeAsStringSync('''
 name: issue_385_e2e
 environment:
@@ -62,6 +65,14 @@ dependencies:
   zorphy_annotation: ^3.0.0-dev.8
 dev_dependencies:
   build_runner: ^2.17.1
+dependency_overrides:
+  # Resolve the annotation from the sibling working copy so the scaffold's
+  # generated code (which may reference symbols added on master but not yet
+  # published, e.g. ZorphyWireMode) analyzes against the in-repo source. `pub`
+  # ignores this file for published consumers; the release gate proves the
+  # published constraints separately. Mirrors zorphy/pubspec_overrides.yaml.
+  zorphy_annotation:
+    path: $annotationPath
 ''');
     expectSuccess(
       await runDart(['pub', 'get'], workingDirectory: fixture.path),
