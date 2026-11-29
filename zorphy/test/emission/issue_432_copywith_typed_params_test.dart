@@ -278,4 +278,84 @@ void main() {
       },
     );
   });
+
+  group('issue #433 — plain dynamic copyWith clear vs keep', () {
+    // A plain `dynamic` field has `isNullable == false` but admits null. The
+    // carrier must give it the sentinel three-way semantics: an explicit
+    // `null` CLEARS the field, an omitted argument KEEPS it, a value
+    // replaces it. Exercised at runtime through the real emitted carrier.
+    const dynamicPayload =
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Doc {
+  final String id;
+  final dynamic payload;
+  const $Doc({required this.id, required this.payload});
+}
+''';
+
+    test('runtime: explicit null clears, omitted keeps, value replaces', () async {
+      final ir = await _resolve({'nodes.dart': dynamicPayload});
+      final emitted = const ArchetypeComposer().compose(ir);
+      final probe = _probePackage(
+        emitted,
+        extra: {
+          'main.dart': '''
+import 'emitted.dart';
+
+void main() {
+  final orig = Doc.fromTrusted(id: 'd1', payload: 'hello');
+
+  // Omitted argument keeps the current value.
+  final kept = orig.copyWith();
+  if (kept.payload != 'hello') {
+    throw StateError('omitted must keep, got \${kept.payload}');
+  }
+
+  // Explicit null clears the field (the #433 contract).
+  final cleared = orig.copyWith(payload: null);
+  if (cleared.payload != null) {
+    throw StateError('explicit null must clear, got \${cleared.payload}');
+  }
+
+  // A non-null value replaces it.
+  final replaced = orig.copyWith(payload: 42);
+  if (replaced.payload != 42) {
+    throw StateError('value must replace, got \${replaced.payload}');
+  }
+
+  // The non-dynamic field is untouched by the change.
+  if (cleared.id != 'd1') {
+    throw StateError('non-dynamic field must keep, got \${cleared.id}');
+  }
+  print('RUNTIME OK');
+}
+''',
+        },
+      );
+      final run = _run([
+        'run',
+        'lib/main.dart',
+      ], workingDirectory: probe.path);
+      expect(
+        run.exitCode,
+        0,
+        reason: 'runtime probe failed:\n${run.stdout}\n${run.stderr}',
+      );
+      expect('${run.stdout}', contains('RUNTIME OK'));
+    });
+
+    test('emitted carrier gives dynamic the sentinel default', () async {
+      final ir = await _resolve({'nodes.dart': dynamicPayload});
+      final emitted = const ArchetypeComposer().compose(ir);
+      // The carrier parameter carries the sentinel default and the
+      // `identical(..., _sentinel)` three-way guard — not the plain
+      // `== null ? keep` form that silently dropped the clear.
+      expect(emitted, contains('Object? payload = _sentinel'));
+      expect(emitted, contains('identical(payload, _sentinel)'));
+    });
+  });
 }
