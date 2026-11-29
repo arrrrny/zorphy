@@ -51,18 +51,33 @@ void _write(Directory root, String relative, String content) {
     ..writeAsStringSync(content);
 }
 
-/// A synthetic xunit mutation report with the given totals, in mutation_test's
-/// real shape: one `<testsuite>` per mutation rule, each with its own
-/// tests/failures/errors totals (the gate sums across all suites).
-String _xunitReport({int tests = 10, int failures = 0, int errors = 10}) {
-  final killed = failures + errors;
+/// A synthetic xunit mutation report in mutation_test's REAL shape
+/// (`xunit_report.dart` + `file_mutation_results.dart`): one `<testsuite>` per
+/// mutation rule, each carrying its own `tests`/`failures`/`errors` totals
+/// (the gate sums across all suites). The per-suite attributes are
+/// `failures = undetectedCount` (survivors — tests passed anyway) and
+/// `errors = blockedCount` (timeout + notCovered); a KILLED mutant carries no
+/// failure/error child, so `killed = tests - failures - errors`. The defaults
+/// describe a 100%-kill report (0 failures, 0 errors). Mirroring the real
+/// schema here is what makes a future verdict inversion turn this suite red.
+String _xunitReport({int tests = 10, int failures = 0, int errors = 0}) {
+  // Split the totals across two rule suites, keeping each suite's
+  // failures + errors within its own test count (as the real tool does).
+  final firstTests = tests > 4 ? 4 : tests;
+  final secondTests = tests - firstTests;
+  final firstFailures = failures > firstTests ? firstTests : failures;
+  final secondFailures = failures - firstFailures;
+  final firstErrors = errors > (firstTests - firstFailures)
+      ? firstTests - firstFailures
+      : errors;
+  final secondErrors = errors - firstErrors;
   return '''<?xml version="1.0" encoding="UTF-8"?>
 <testsuites>
-  <testsuite id="0" name="builtin.and" tests="4" failures="${killed > 4 ? 4 : killed}" errors="0" time="1.0">
-    <testcase name="m0" classname="lib/src/placeholder.dart" time="0.1"/>
+  <testsuite id="0" name="builtin.and" tests="$firstTests" failures="$firstFailures" errors="$firstErrors" time="1.0">
+    <testcase name="Line1_builtin_and_0" classname="lib/src/placeholder.dart" time="0.1"/>
   </testsuite>
-  <testsuite id="1" name="builtin.op.eq" tests="${tests - 4}" failures="${killed > 4 ? killed - 4 : 0}" errors="0" time="1.0">
-    <testcase name="m1" classname="lib/src/placeholder.dart" time="0.1"/>
+  <testsuite id="1" name="builtin.op.eq" tests="$secondTests" failures="$secondFailures" errors="$secondErrors" time="1.0">
+    <testcase name="Line2_builtin_op_eq_0" classname="lib/src/placeholder.dart" time="0.1"/>
   </testsuite>
 </testsuites>
 ''';
@@ -134,10 +149,11 @@ void main() {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
         'zorphy/lib/src/placeholder.dart': '// changed, survivor\n',
+        // A survivor is recorded in `failures` (undetectedCount).
         'zorphy/mutation-test-report.xml': _xunitReport(
           tests: 10,
-          failures: 0,
-          errors: 9,
+          failures: 9,
+          errors: 0,
         ),
       }, 'feat: runtime lib change with a survivor');
 
@@ -160,14 +176,13 @@ void main() {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
         'zorphy/lib/src/placeholder.dart': '// changed, timeout\n',
-        // A timeout is recorded as an error on its testcase by mutation_test;
-        // the xunit totals alone cannot distinguish it, so the gate also
-        // greps the report for the timeout marker mutation_test emits.
-        'zorphy/mutation-test-report.xml':
-            _xunitReport(tests: 10, failures: 0, errors: 9).replaceFirst(
-              '<testcase name="synthetic"/>',
-              '<testcase name="timeout-mutant"><error message="timeout"/></testcase>',
-            ),
+        // A timeout (or not-covered mutant) is recorded in `errors`
+        // (blockedCount); the gate must treat it as not-killed, so it fails.
+        'zorphy/mutation-test-report.xml': _xunitReport(
+          tests: 10,
+          failures: 0,
+          errors: 9,
+        ),
       }, 'feat: runtime lib change with a timeout');
 
       final result = runGate(base, head);
@@ -202,11 +217,12 @@ void main() {
     });
 
     test('a lib change OUTSIDE the runtime scope is exempt', () {
-      // Proof-layer files (emission/, generation/, parser/…) are excluded
-      // from mutation by declared scope; a PR touching only those passes.
+      // Proof-layer files (generation/, parser/, and the intractable emission
+      // codegen emitters) are excluded from mutation by declared scope; a PR
+      // touching only those passes. `generation/` is wholly excluded.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
-        'zorphy/lib/src/emission/placeholder.dart': '// proof layer only\n',
+        'zorphy/lib/src/generation/placeholder.dart': '// proof layer only\n',
       }, 'feat: proof-layer lib change only');
 
       final result = runGate(base, head);
@@ -216,6 +232,26 @@ void main() {
         result.exitCode,
         0,
         reason: 'a proof-layer-only change must pass the gate:\n$out',
+      );
+    });
+
+    test('an in-scope emission emitter change is NOT exempt', () {
+      // mutation-scope.xml mutates emitter.dart and polymorphic_patch_emitter.dart;
+      // the gate must NOT blanket-exclude emission/, so a change to one of
+      // these runtime-covered emitters requires a report (fails closed here).
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/emission/emitter.dart': '// changed emitter\n',
+      }, 'feat: in-scope emission emitter change');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'an in-scope emission emitter change must require a report:\n$out',
       );
     });
 
