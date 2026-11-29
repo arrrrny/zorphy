@@ -61,10 +61,26 @@ void main() {
     });
 
     test('closing bracket before the opening one is not a generic', () {
-      // Kills the `firstBracket != -1 && lastBracket > firstBracket` -> `||`
-      // mutant: a `>` before any `<` must fall through to the simple path.
-      expect(replaceDollarTypesWithConcrete('a>b'), 'a>b');
-      expect(replaceDollarTypesWithConcrete(r'$X>'), 'X>');
+      // Kills both negations of `lastBracket > firstBracket`: with `>` before
+      // any `<`, indexOf('<') == -1 so the generic path is skipped entirely.
+      // A `>` with a `<` AFTER it (lastIndexOf('>') < indexOf('<')) is not a
+      // generic either — e.g. 'a>b<c' keeps the simple path.
+      expect(replaceDollarTypesWithConcrete('a>b<c'), 'a>b<c');
+    });
+
+    test('generic brackets must nest to be treated as one generic', () {
+      // Kills the `char == '<'` / `char == '>'` -> `!=` mutants: with those
+      // flipped, the bracket-depth tracking inverts and the output changes.
+      expect(
+        replaceDollarTypesWithConcrete('Map<String, List<int>>'),
+        'Map<String, List<int>>',
+      );
+    });
+
+    test(r'top-level comma split with $ args on both sides', () {
+      // Kills the `bracketDepth == 0` -> `!= 0` mutant on the comma branch:
+      // at top level (depth 0) the comma MUST split the arguments.
+      expect(replaceDollarTypesWithConcrete(r'Map<$K, $V>'), 'Map<K, V>');
     });
   });
 
@@ -165,12 +181,13 @@ void main() {
       expect(parseListMapFieldType('Map<String, int>'), isNull);
     });
 
-    test('null when List< prefix present and > present but not a list shape', () {
-      // Kills the `!startsWith || !endsWith` -> `&&` mutant: `List<x>` passes
-      // both single-sided checks, so the element check must reject it —
-      // covered above; here both sides fail at once.
-      expect(parseListMapFieldType('int'), isNull);
-      expect(parseListMapFieldType('List'), isNull);
+    test('null when only one of the List<> guards fails', () {
+      // Kills the `!startsWith('List<') || !endsWith('>')` -> `&&` mutant:
+      // under `&&` a string failing exactly one side would wrongly pass.
+      expect(parseListMapFieldType('List<int'), isNull); // no '>'
+      expect(parseListMapFieldType('Map<String, int>'), isNull); // no List<
+      expect(parseListMapFieldType('int'), isNull); // both fail
+      expect(parseListMapFieldType('List'), isNull); // both fail
     });
   });
 
@@ -408,24 +425,40 @@ void main() {
 
     test('Map<String, int> value is not Zorphy: no updateXValue', () {
       // Kills the `innerType.startsWith("Map<") && …` -> `||` mutant: a Map
-      // field whose value is NOT a Zorphy type must not enter the Map arm.
+      // field whose value is NOT a Zorphy type must not enter the Map arm
+      // via the || fall-through.
       final out = getPatchClass(
         [NameTypeClassComment('m', 'Map<String, int>', 'C')],
         'C',
         const [],
       );
       expect(out, isNot(contains('updateMValue(')));
+      // And the emitted updateByKeyValue guard keeps containsKey (kills the
+      // `!(containsKey(key))` mutant on the Map arm).
+      final zorphy = getPatchClass(
+        [NameTypeClassComment('byKey', r'Map<String, $Value>', 'C')],
+        'C',
+        const ['Value'],
+      );
+      expect(zorphy, contains('if (updatedMap.containsKey(key)) {'));
     });
 
     test('non-List non-Map field is not treated as a collection', () {
       // Kills the `innerType.startsWith("List<") && …` -> `||` mutant: a
-      // plain scalar must not enter the List arm.
-      final out = getPatchClass(
+      // plain scalar must not enter the List arm via the || fall-through,
+      // and a $Zorphy single type must not emit updateXAt either.
+      final scalar = getPatchClass(
         [NameTypeClassComment('s', 'String', 'C')],
         'C',
         const [],
       );
-      expect(out, isNot(contains('updateSAt(')));
+      expect(scalar, isNot(contains('updateSAt(')));
+      final single = getPatchClass(
+        [NameTypeClassComment('x', r'$Child', 'C')],
+        'C',
+        const ['Child'],
+      );
+      expect(single, isNot(contains('updateXAt(')));
     });
 
     test('updateXAt body guards index bounds with &&', () {
@@ -436,10 +469,7 @@ void main() {
         'C',
         const ['Item'],
       );
-      expect(
-        out,
-        contains('if (index >= 0 && index < updatedList.length) {'),
-      );
+      expect(out, contains('if (index >= 0 && index < updatedList.length) {'));
     });
 
     test('dynamic-typed field keeps dynamic (no nullable suffix)', () {
