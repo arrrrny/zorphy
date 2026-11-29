@@ -639,6 +639,28 @@ switch (result) {
   the parent pointer, so a bad field inside the second element reports
   `/children[1]/contractId`.
 
+### Schema policy and the recursion bound (#384)
+
+Both directions take the same two optional named knobs, so a codec that
+decodes untrusted input can encode under the identical policy:
+
+```dart
+Notification.fromWire(raw, mode: ZorphyWireMode.strict, maxDepth: 64);
+value.toWire(maxDepth: 64);          // throws StateError('max_depth_exceeded: …')
+```
+
+- `mode` — `ZorphyWireMode.tolerant` (the default) ignores an additive key a
+  newer server schema wrote; `strict` rejects it with a `FieldViolation` whose
+  `code` is `'unknown_field'`, at an RFC 6901-escaped pointer.
+- `maxDepth` — bounds the recursion in BOTH directions. Exceeding it on decode
+  answers a `BoundaryErr` carrying `code: 'max_depth_exceeded'`; on encode it
+  throws a `StateError` naming the same code. Dispatch (choosing a leaf) costs
+  NO depth: only a field, list element or map value does.
+- A **generic** codec's parameter functions carry the policy — a decoder is
+  `Function(raw, {mode, depth, maxDepth})` and an encoder
+  `Function(value, {depth, maxDepth})` — so a recursive generic codec forwards
+  the bound instead of re-entering at depth 0.
+
 A `DateTime` is an ISO-8601 string on the wire, `double` accepts an `int`
 (a JSON `1` is a legal `1.0`), and an absent nullable field is a null value,
 not a violation. Nothing is an `as`-cast, so arbitrary corrupt maps cannot

@@ -158,10 +158,25 @@ final class FieldViolation {
   /// The actual value/type found, e.g. `String ("free")`.
   final String actual;
 
+  /// A machine-readable reason for the violation, when one applies.
+  ///
+  /// A plain shape mismatch leaves this `null` (the [expected]/[actual] pair
+  /// already describes it); a policy violation names itself here so a caller
+  /// can branch on the cause without parsing prose:
+  ///
+  /// * `'unknown_field'` — a [ZorphyWireMode.strict] decode met a key the
+  ///   target type does not declare.
+  /// * `'max_depth_exceeded'` — a recursive codec hit the `maxDepth` guard,
+  ///   on the decode side or the encode side.
+  ///
+  /// See [ZorphyWireMode] for the policy that produces `'unknown_field'`.
+  final String? code;
+
   const FieldViolation({
     required this.path,
     required this.expected,
     required this.actual,
+    this.code,
   });
 
   @override
@@ -170,8 +185,9 @@ final class FieldViolation {
       other is FieldViolation &&
           path == other.path &&
           expected == other.expected &&
-          actual == other.actual;
+          actual == other.actual &&
+          code == other.code;
 
   @override
-  int get hashCode => Object.hash(path, expected, actual);
+  int get hashCode => Object.hash(path, expected, actual, code);
 }
