@@ -122,8 +122,8 @@ class EntityCreator {
         fields: normalizedFields,
         created: true,
       );
-    } catch (e) {
-      return EntityResult.failure(e.toString());
+    } catch (e, st) {
+      return EntityResult.failure(e.toString(), stackTrace: st.toString());
     }
   }
 
@@ -207,8 +207,8 @@ class EntityCreator {
         content: content,
         created: true,
       );
-    } catch (e) {
-      return EnumResult.failure(e.toString());
+    } catch (e, st) {
+      return EnumResult.failure(e.toString(), stackTrace: st.toString());
     }
   }
 
@@ -255,8 +255,8 @@ class EntityCreator {
         fields: normalizedFields,
         created: true,
       );
-    } catch (e) {
-      return EntityResult.failure(e.toString());
+    } catch (e, st) {
+      return EntityResult.failure(e.toString(), stackTrace: st.toString());
     }
   }
 
