@@ -624,4 +624,56 @@ void main() {
       expect(out, contains('CPatch withCPatch(ChildPatch patch)'));
     });
   });
+
+  // Full-output equality (issue #433 mutation-gate completion): dropping any
+  // `lines.add(...)` in these emitters changes the exact string, so pinning the
+  // whole output kills every removeVoidCall mutant in getEnumPropertyList /
+  // getPatchClass at once (lines 205/225/229/238/274/341/345/373/377/397/414/419).
+  group('helpers emit full-output equality (#433 mutation gate)', () {
+    test('enum output is byte-exact', () {
+      expect(getEnumPropertyList([NameTypeClassComment('a', 'String', 'C'), NameTypeClassComment('b', 'int', 'C')], 'C'), "enum C\$ {\na,b\n}\n");
+    });
+    test('fieldless output is byte-exact', () {
+      expect(getPatchClass(const [], 'Empty', const []), "class EmptyPatch extends PatchBase<Empty, Empty\$> {\n\n  Empty applyTo(Empty entity) {\n    return entity.patchWithEmpty(this);\n  }\n\n}\n\n/// Placeholder field enum for fieldless [Empty].\nenum Empty\$ { none }");
+    });
+    test('scalar output is byte-exact', () {
+      expect(getPatchClass([NameTypeClassComment('title', 'String', 'C')], 'C', const []), "class CPatch extends PatchBase<C, C\$> {\n\n  C applyTo(C entity) {\n    return entity.patchWithC(this);\n  }\n\n  CPatch withTitle(String? value) {\n    patchMap[C\$.title] = value;\n    return this;\n  }\n\n}");
+    });
+    test('list output is byte-exact', () {
+      expect(getPatchClass([NameTypeClassComment('items', r'List<$Item>', 'C')], 'C', const ['Item']), "class CPatch extends PatchBase<C, C\$> {\n\n  C applyTo(C entity) {\n    return entity.patchWithC(this);\n  }\n\n  CPatch withItems(List<Item>? value) {\n    patchMap[C\$.items] = value;\n    return this;\n  }\n\n  CPatch updateItemsAt(int index, ItemPatch Function(ItemPatch) patch) {\n    patchMap[C\$.items] = (List<dynamic> list) {\n      var updatedList = List<Item>.from(list);\n      if (index >= 0 && index < updatedList.length) {\n        updatedList[index] = patch(ItemPatch()).applyTo(updatedList[index]);\n      }\n      return updatedList;\n    };\n    return this;\n  }\n\n}");
+    });
+    test('map output is byte-exact', () {
+      expect(getPatchClass([NameTypeClassComment('byKey', r'Map<String, $Value>', 'C')], 'C', const ['Value']), "class CPatch extends PatchBase<C, C\$> {\n\n  C applyTo(C entity) {\n    return entity.patchWithC(this);\n  }\n\n  CPatch withByKey(Map<String, Value>? value) {\n    patchMap[C\$.byKey] = value;\n    return this;\n  }\n\n  CPatch updateByKeyValue(String key, ValuePatch Function(ValuePatch) patch) {\n    patchMap[C\$.byKey] = (Map<dynamic, dynamic> map) {\n      var updatedMap = Map.from(map);\n      if (updatedMap.containsKey(key)) {\n        updatedMap[key] = patch(ValuePatch()).applyTo(updatedMap[key] as Value);\n      }\n      return updatedMap;\n    };\n    return this;\n  }\n\n}");
+    });
+    test('single output is byte-exact', () {
+      expect(getPatchClass([NameTypeClassComment('child', r'$Child', 'C')], 'C', const ['Child']), "class CPatch extends PatchBase<C, C\$> {\n\n  C applyTo(C entity) {\n    return entity.patchWithC(this);\n  }\n\n  CPatch withChild(Child? value) {\n    patchMap[C\$.child] = value;\n    return this;\n  }\n\n  CPatch withChildPatch(ChildPatch patch) {\n    patchMap[C\$.child] = patch;\n    return this;\n  }\n\n  CPatch withChildPatchFunc(ChildPatch Function(ChildPatch) patch) {\n    patchMap[C\$.child] = (dynamic current) {\n      var currentPatch = ChildPatch();\n      return patch(currentPatch).applyTo(current as Child);\n    };\n    return this;\n  }\n\n}");
+    });
+  });
+
+  group('helpers operator mutants distinguished (#433 mutation gate)', () {
+    test('replaceDollarTypesWithConcrete keeps a nested generic arg with a comma (kills the char-loop ==/!= and depth mutants on lines 64/67/70)', () {
+      // A '<' that opens a NESTED generic before the outer comma: flipping
+      // `char == '<'`/`char == '>'` or the `bracketDepth == 0` comma guard
+      // mis-splits the arguments and drops the `, C>` tail.
+      expect(replaceDollarTypesWithConcrete('Map<A<B>, C>'), 'Map<A<B>, C>');
+      expect(replaceDollarTypesWithConcrete(r'Map<$A<B>, $C>'), 'Map<A<B>, C>');
+    });
+    test('parseListMapFieldType proceeds only when BOTH List< and > hold (kills the || -> && mutant on line 129)', () {
+      // 'List<Mapx' has the List< prefix but no closing >: the original OR
+      // returns null; the AND mutant proceeds and yields element 'Map'.
+      expect(parseListMapFieldType('List<Mapx'), isNull);
+      expect(parseListMapFieldType('List<Map>'), isNotNull);
+    });
+    test('getDistinctFields adds a class field via the interface loop in interface order (kills the removeVoidCall on line 21)', () {
+      // Interface field order [x, a] with x matching a class field: the
+      // interface loop must add the CLASS x before the synthesized a. Dropping
+      // that add re-orders the result to [a, x, y].
+      final result = getDistinctFields(
+        [NameTypeClassComment('x', 'String', 'C'), NameTypeClassComment('y', 'bool', 'C')],
+        [Interface('I', const [], const [], [NameType('x', 'int'), NameType('a', 'String')])],
+      );
+      expect(result.map((f) => f.name), ['x', 'a', 'y']);
+      expect(result.first.className, 'C');
+    });
+  });
 }
