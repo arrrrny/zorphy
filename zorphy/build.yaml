@@ -3,6 +3,10 @@ targets:
     builders:
       zorphy:zorphy:
         enabled: true
+      # Zorphy owns colocated .g.dart outputs for v3 scaffolds; source_gen's
+      # transitively auto-applied combining builder would claim the same files.
+      source_gen|combining_builder:
+        enabled: false
 
 builders:
   # Colocated shared-part builder. Existing libraries keep `.zorphy.dart`;
