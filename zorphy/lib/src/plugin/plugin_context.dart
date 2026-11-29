@@ -98,14 +98,14 @@ final class PluginContext {
         ArchetypeKind.value =>
           isUnion ? ZorphyArchetype.union : ZorphyArchetype.value,
       },
-      cleanName: concreteTypeName(node.cleanName),
+      cleanName: node.cleanName,
       principalKey: node.principalKey,
       fields: List.unmodifiable(
         node.fields.map(
           (field) => PluginField(
             name: field.name,
             type: concreteTypeName(field.type),
-            isNullable: field.isNullable,
+            isNullable: field.emitsQuestionMark,
           ),
         ),
       ),
