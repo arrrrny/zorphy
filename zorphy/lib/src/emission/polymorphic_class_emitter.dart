@@ -1524,6 +1524,16 @@ final class PolymorphicClassEmitter {
         ? _lowerType(field.emittedType)
         : '${_lowerType(field.type)}?';
 
+    // A plain `dynamic` field admits null even though its source `?` is
+    // absent (`isNullable == false`): the patch contract requires an explicit
+    // `null` to CLEAR it, while an omitted argument keeps the current value.
+    // The plain non-nullable `== null ? keep : …` form cannot tell the two
+    // apart, so `dynamic` takes the nullable sentinel three-way form too
+    // (#433 review). Every other non-nullable field keeps the keep-on-null
+    // form unchanged.
+    bool usesSentinel(PolymorphicField field) =>
+        field.isNullable || PolymorphicClassEmitter.isDynamicField(field);
+
     return [
       Class((c) {
         c.name = interfaceName;
@@ -1588,19 +1598,20 @@ final class PolymorphicClassEmitter {
                   p.named = true;
                   // The carrier widens the interface's typed parameter to
                   // `Object?` — a valid contravariant override, since
-                  // `T? <: Object?` for every `T`. A nullable field defaults
-                  // to the sentinel so an explicit `null` still means "clear";
-                  // a non-nullable field takes a plain `Object?` (omitted or
+                  // `T? <: Object?` for every `T`. A nullable field (or a
+                  // plain `dynamic` field, which admits null) defaults to the
+                  // sentinel so an explicit `null` still means "clear"; a
+                  // non-nullable field takes a plain `Object?` (omitted or
                   // `null` both mean "keep", as `?? this.field` did).
                   p.type = referType('Object?');
-                  if (field.isNullable) p.defaultTo = Code(sentinel);
+                  if (usesSentinel(field)) p.defaultTo = Code(sentinel);
                 }),
               );
             }
             final args = [
               for (final field in fields)
-                if (field.isNullable)
-                  '${field.name}: identical(${field.name}, $sentinel) '
+                if (usesSentinel(field))
+                  '${field.name}: _zorphyCopyWithIdentical(${field.name}, $sentinel) '
                       '? _value.${field.name} : ${field.name} as ${_lowerType(field.emittedType)}'
                 else
                   '${field.name}: ${field.name} == null '
@@ -1725,6 +1736,14 @@ final class PolymorphicClassEmitter {
   /// Lowers `$`-prefixed class names the way every other generator does.
   static String _lowerType(String type) => type.replaceAll(r'$', '');
 
+  /// Whether [field] is a plain `dynamic` field (no `?`, no type arguments).
+  ///
+  /// `dynamic` admits null at the type level even though the source `?` is
+  /// absent, so `copyWith` must give it the sentinel three-way semantics — an
+  /// explicit `null` clears, an omitted argument keeps (#433 review).
+  static bool isDynamicField(PolymorphicField field) =>
+      !field.isNullable && field.type.trim() == 'dynamic';
+
   /// The `extends`-clause spelling of [parent] as seen from [child]
   /// (issue #231): the bare name for a non-generic parent, the parent name
   /// bound with the CHILD's own type parameters for a generic one —
@@ -1775,6 +1794,32 @@ final class PolymorphicClassEmitter {
         f.modifier = FieldModifier.constant;
         f.type = referType('Object');
         f.assignment = Code('$sentinelType()');
+      }),
+      // The carrier's identity test must not be shadowed by a carrier
+      // parameter that happens to be named `identical` (a `dynamic`/nullable
+      // field of that name emits `Object? identical`, which would make a bare
+      // `identical(...)` call resolve to the parameter and fail to compile —
+      // review finding on #435). Route the test through this library-private
+      // top-level helper, whose name no field parameter can shadow.
+      Method((m) {
+        m
+          ..name = '_zorphyCopyWithIdentical'
+          ..returns = refer('bool')
+          ..requiredParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'a'
+                ..type = refer('Object?'),
+            ),
+          )
+          ..requiredParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'b'
+                ..type = refer('Object?'),
+            ),
+          )
+          ..body = const Code('return identical(a, b);');
       }),
     ];
   }
