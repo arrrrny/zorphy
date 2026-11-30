@@ -97,6 +97,16 @@ removed `ifPresent` consumer call. The evaluated runtime suite kills **7/7
 mutants**, with zero undetected, timeout, and not-covered results. No production
 source was changed.
 
+### File 6 baseline and result
+
+`zorphy_annotation/lib/src/List_E.dart` generated **14 baseline mutants**. Tests
+exposed three real defects: nonzero `growable` returned a fixed-length list,
+duplicate elements were compared by first index, and equal wrappers had
+identity-based list hashes. The same source file was corrected to use a growable
+filled list, positional equality, and `Object.hashAll`. The final sweep generates
+12 mutants and kills **12/12**, with zero undetected, timeout, and not-covered
+results.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
