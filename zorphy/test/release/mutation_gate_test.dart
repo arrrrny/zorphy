@@ -83,6 +83,12 @@ String _xunitReport({int tests = 10, int failures = 0, int errors = 0}) {
 ''';
 }
 
+/// A synthetic HTML completeness report in mutation_test 1.8.1's REAL shape
+/// (`html_report.dart` `createFileReportLine`): each file's row spans MULTIPLE
+/// lines — the `FileLink` cell, the `killed / total` cell and `</tr>` each on
+/// their own line. The gate splits on `</tr>`, so a multi-line fixture is what
+/// makes these tests exercise the production parser; a single-line fixture would
+/// mask a regression to a line-based scan (the bug this suite now locks out).
 String _htmlReport({
   List<String> zeroFiles = const [],
   String count = '0 / 0',
@@ -90,11 +96,14 @@ String _htmlReport({
   final rows = zeroFiles
       .map(
         (path) =>
-            '<tr><td class="FileLink"><a href="$path.html">$path</a></td>'
-            '<td>$count</td></tr>',
+            '''
+<tr>
+<td class="FileLink"><a href="$path.html">$path</a></td>
+<td>$count</td>
+</tr>''',
       )
-      .join();
-  return '<html><body><table><tbody>$rows</tbody></table></body></html>';
+      .join('\n');
+  return '<html><body><table><tbody>\n$rows\n</tbody></table></body></html>';
 }
 
 void main() {
@@ -129,6 +138,14 @@ void main() {
     String commit(Map<String, String> files, String message) {
       for (final entry in files.entries) {
         _write(root, entry.key, entry.value);
+      }
+      // A real sweep writes the HTML completeness report alongside the xunit in
+      // the SAME run; mirror that whenever an xunit is committed without an
+      // explicit HTML so the gate's same-run freshness check sees a fresh pair
+      // (the HTML is written last, so it is never older than the xunit).
+      if (files.containsKey('zorphy/mutation-test-report.xml') &&
+          !files.containsKey('zorphy/mutation-test-report.html')) {
+        _write(root, 'zorphy/mutation-test-report.html', _htmlReport());
       }
       _git(root, ['add', '-A']);
       _git(root, ['commit', '-q', '-m', message]);
@@ -317,6 +334,42 @@ void main() {
         reason: 'nonzero evidence must fail:\n$out',
       );
       expect(out, contains('lib/src/other.dart'));
+    });
+
+    test('a stale HTML report older than the xunit FAILS closed', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, fully killed\n',
+        'zorphy/mutation-test-report.xml': _xunitReport(),
+        // A zero-mutant row that WOULD pass the completeness check — but the
+        // HTML is from an earlier run (older mtime than the xunit), so the
+        // same-run freshness assertion must reject it.
+        'zorphy/mutation-test-report.html': _htmlReport(
+          zeroFiles: ['lib/src/other.dart'],
+        ),
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2"><files>'
+            '<file>lib/src/placeholder.dart</file>'
+            '<file>lib/src/other.dart</file>'
+            '</files></mutations>',
+      }, 'feat: runtime lib change with a stale HTML report');
+
+      // Age the HTML behind the xunit to simulate a stale committed report.
+      final html = File('${root.path}/zorphy/mutation-test-report.html');
+      final xml = File('${root.path}/zorphy/mutation-test-report.xml');
+      html.setLastModifiedSync(
+        xml.lastModifiedSync().subtract(const Duration(seconds: 5)),
+      );
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'a stale HTML report must fail closed:\n$out',
+      );
+      expect(out, contains('older than the xunit report'));
     });
 
     test('a lib change OUTSIDE the runtime scope is exempt', () {
