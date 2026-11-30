@@ -19,6 +19,7 @@
 #
 # Usage:
 #   bash scripts/mutation_gate.sh --base <ref> --head <ref> [--report <path>]
+#       [--require-report]
 #
 # `--base`/`--head` default to the current branch's merge base with the default
 # branch and HEAD, so CI can call it with no arguments on a PR checkout.
@@ -36,11 +37,13 @@ BASE=""
 HEAD="HEAD"
 REPORT="mutation-test-report.xml"
 SCOPE_FILE="zorphy/mutation-scope.xml"
+REQUIRE_REPORT=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --base) BASE="$2"; shift 2 ;;
         --head) HEAD="$2"; shift 2 ;;
         --report) REPORT="$2"; shift 2 ;;
+        --require-report) REQUIRE_REPORT=1; shift ;;
         *) echo "mutation_gate: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -114,7 +117,7 @@ if [ -n "$CHANGED_LIB" ]; then
 fi
 
 # No runtime-scope change → nothing to gate.
-if [ -z "$CHANGED_RUNTIME" ]; then
+if [ -z "$CHANGED_RUNTIME" ] && [ "$REQUIRE_REPORT" -eq 0 ]; then
     echo "mutation_gate: no runtime-scope lib/ change in $BASE..$HEAD — pass"
     exit 0
 fi
@@ -136,6 +139,28 @@ if [ ! -f "$SCOPE_FILE" ]; then
     exit 1
 fi
 
+HTML_REPORT="$(dirname "$REPORT")/mutation-test-report.html"
+if [ ! -f "$HTML_REPORT" ]; then
+    echo "mutation_gate: FAIL — HTML completeness report is missing at $HTML_REPORT." >&2
+    exit 1
+fi
+
+# Bind the report pair to the exact commit under review. CI generates both
+# reports in a fresh output directory and writes this marker after the sweep, so
+# stale reports from another commit cannot satisfy the completeness fallback.
+RUN_HEAD_FILE="$(dirname "$REPORT")/mutation-run.head"
+if [ ! -f "$RUN_HEAD_FILE" ]; then
+    echo "mutation_gate: FAIL — mutation run marker is missing at $RUN_HEAD_FILE." >&2
+    exit 1
+fi
+REPORT_HEAD="$(tr -d '[:space:]' < "$RUN_HEAD_FILE")"
+EXPECTED_HEAD="$(git -C "$ROOT_DIR" rev-parse "$HEAD")"
+if [ "$REPORT_HEAD" != "$EXPECTED_HEAD" ]; then
+    echo "mutation_gate: FAIL — mutation report $REPORT_HEAD does not match HEAD $EXPECTED_HEAD." >&2
+    echo "  Regenerate the report pair from the exact commit under review." >&2
+    exit 1
+fi
+
 SCOPE_TARGETS="$(
     { grep -o '<file>[^<]*</file>' "$SCOPE_FILE" || true; } \
         | sed 's:^<file>\(.*\)</file>$:\1:'
@@ -145,12 +170,41 @@ if [ -z "$SCOPE_TARGETS" ]; then
     exit 1
 fi
 
+ZERO_MUTANT_FILES="$(
+    # mutation_test 1.8.1 emits each file row across multiple lines and nests a
+    # detection-rate table inside it. Track row depth so the nested </tr> does
+    # not end the file row before its killed / total counts are reached.
+    awk '
+        /<td[^>]*class="FileLink"/ {
+            path = $0
+            sub(/^.*<a [^>]*>/, "", path)
+            sub(/<\/a>.*$/, "", path)
+            current = path
+            depth = 1
+            if ($0 ~ /0 \/ 0/) zero[current] = 1
+            next
+        }
+        depth > 0 {
+            if ($0 ~ /0 \/ 0/) zero[current] = 1
+            opens = gsub(/<tr[ >]/, "")
+            closes = gsub(/<\/tr>/, "")
+            depth += opens - closes
+            if (depth <= 0) { depth = 0; current = "" }
+        }
+        END { for (path in zero) print path }
+    ' "$HTML_REPORT"
+)"
+
 MISSING_SCOPE_FILES=""
 while IFS= read -r target; do
     [ -z "$target" ] && continue
-    if ! grep -Fq "classname=\"$target\"" "$REPORT"; then
-        MISSING_SCOPE_FILES="${MISSING_SCOPE_FILES}${target}"$'\n'
+    if grep -Fq "classname=\"$target\"" "$REPORT"; then
+        continue
     fi
+    if grep -Fxq "$target" <<< "$ZERO_MUTANT_FILES"; then
+        continue
+    fi
+    MISSING_SCOPE_FILES="${MISSING_SCOPE_FILES}${target}"$'\n'
 done <<< "$SCOPE_TARGETS"
 
 if [ -n "$MISSING_SCOPE_FILES" ]; then
