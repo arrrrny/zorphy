@@ -55,6 +55,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 16 | `query/filter.dart` | [#457](https://github.com/arrrrny/zorphy/pull/457) | 61/61 |
 | 17 | `zorphy_query_predicates.dart` | [#458](https://github.com/arrrrny/zorphy/pull/458) | 63/63 |
 | 18 | `archetype.dart` | [#459](https://github.com/arrrrny/zorphy/pull/459) | 0/0 |
+| 19 | `declared_type_text.dart` | pending | pending (baseline 2/11) |
 
 ## Original baseline (pre-rollout)
 
@@ -216,6 +217,18 @@ and not-covered results. No production source was changed.
 report contains the file's `0 / 0` row while xunit is empty. An evaluated runtime
 test pins the five public archetype values, declaration order, names, and indices.
 No production source was changed.
+
+### File 19 baseline and result
+
+`zorphy/lib/src/parser/declared_type_text.dart` generated **11 baseline mutants**.
+The baseline killed two and left nine survivors across null-library fallback,
+constructor/field/getter matching, and declaration-kind checks. Real analyzer
+fixtures exposed a production defect: concrete getters parse as
+`MethodDeclaration` with `isGetter == true`, but recovery only handled
+`GetterDeclaration`. The same source file now recovers concrete getter return
+types, removes the unreachable experimental branch, and has a direct null-library
+fallback test. The final sweep generates **16 mutants** and kills **16/16**, with
+zero undetected, timeout, and not-covered results.
 
 ## Priority model
 
