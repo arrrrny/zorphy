@@ -262,10 +262,31 @@ final class ArchetypeComposer {
           ...PolymorphicClassEmitter.emittableLeaves(root),
       ];
       for (final leaf in leaves) {
-        final hasNullable = [leaf, ...leaf.superTypes].any(
-          (owner) => (ownFields[owner.className] ?? const []).any(
-            (field) => field.isNullable,
-          ),
+        // The sentinel backs a leaf `copyWith` only for the fields that leaf
+        // actually emits — its EFFECTIVE set after same-name overrides, where
+        // the leaf's own declaration replaces an inherited one. Scanning every
+        // ancestor field would force the declaration for a hierarchy whose only
+        // nullable/dynamic field is overridden by a non-nullable leaf field,
+        // leaving an unreferenced `_sentinel` (`unused_element`) in the library
+        // (review finding on #435). Mirror `_withInheritedFields`: farthest
+        // ancestor first, nearer overwriting farther, the leaf's own last.
+        final effectiveFields = <String, PolymorphicField>{};
+        for (final owner in leaf.superTypes.reversed) {
+          for (final field
+              in ownFields[owner.className] ?? const <PolymorphicField>[]) {
+            effectiveFields[field.name] = field;
+          }
+        }
+        for (final field
+            in ownFields[leaf.className] ?? const <PolymorphicField>[]) {
+          effectiveFields[field.name] = field;
+        }
+        // A plain `dynamic` field also backs the sentinel: it admits null
+        // even without a source `?`, and `copyWith` gives it the same
+        // three-way clear/keep semantics as a nullable field (#433).
+        final hasNullable = effectiveFields.values.any(
+          (field) =>
+              field.isNullable || PolymorphicClassEmitter.isDynamicField(field),
         );
         if (hasNullable) {
           needsSentinel = true;
