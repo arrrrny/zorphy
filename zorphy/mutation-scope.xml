@@ -69,6 +69,7 @@
     <file>lib/src/cli/models/validation_result.dart</file>
     <file>lib/src/cli/models/entity_config.dart</file>
     <file>../zorphy_annotation/lib/src/merge_mode.dart</file>
+    <file>lib/src/emission/entity_fields_generator.dart</file>
     <file>../zorphy_annotation/lib/src/archetypes.dart</file>
   </files>
   <commands>
