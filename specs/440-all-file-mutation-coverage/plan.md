@@ -116,6 +116,17 @@ source file now uses `wireNameFor(key)` for scalar and function values. The fina
 sweep generates 28 mutants and kills **28/28**, with zero undetected, timeout, and
 not-covered results.
 
+### File 9 baseline
+
+`zorphy_annotation/lib/src/patch.dart` generated **139 baseline mutants**. The
+baseline killed 121 and left 18 survivors. A 20-test evaluated algebra suite now
+covers the legacy hook, extension methods, nested composition, exact operation
+wire/hash/string behavior, delta identity, and diff edge cases. The first post-test
+sweep killed 126/139; redundant identity guards were removed, direct two-way
+generic equality assertions were added, and nonempty compose/invert/apply paths
+are now covered. The final sweep generates 135 mutants and kills **135/135**,
+with zero undetected, timeout, and not-covered results.
+
 ### File 11 baseline and result
 
 `zorphy_annotation/lib/src/query/query_iterables.dart` generated **5 baseline
