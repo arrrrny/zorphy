@@ -77,6 +77,18 @@ The fixed parser also extracts
 `../zorphy_annotation/lib/src/zorphy_wire_mode.dart` from the real zero-mutant
 wire-mode report.
 
+## Cycle 5 — HEAD-bound same-run evidence
+
+The review's mtime freshness check assumed HTML was written after xunit, but
+`mutation_test` writes HTML first. CI now removes the generated output directory,
+runs one sweep, and records `git rev-parse HEAD` in `mutation-run.head`. The gate
+requires that marker to equal the reviewed HEAD, binding both reports to the
+exact commit without relying on filesystem timestamp order.
+
+```text
+00:00 +13: All tests passed!
+```
+
 ## Aggregate status
 
 Pending CI for the full scope including `lens.dart`.
