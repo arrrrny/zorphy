@@ -116,6 +116,19 @@ source file now uses `wireNameFor(key)` for scalar and function values. The fina
 sweep generates 28 mutants and kills **28/28**, with zero undetected, timeout, and
 not-covered results.
 
+### File 8 baseline
+
+`zorphy_annotation/lib/src/patch_wire.dart` generated **265 mutants**. The first
+baseline run reached 263/265 before the command timeout, so it produced no final
+survivor report. Evaluated tests exposed a real metadata bug: `prefix` dropped a
+nested violation's `code`. The same source file now preserves that code, and the
+24-test primitive suite is green. The first post-fix sweep killed 241/265 and left
+24 survivors in exact violation paths, known-length arithmetic, an ISO fractional
+regex, map replacement observability, and equivalent `opsOf` null logic. The
+`opsOf` branch was simplified and the missing exact assertions were added. The
+final sweep generates 260 mutants and kills **260/260**, with zero undetected,
+timeout, and not-covered results.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
