@@ -174,7 +174,13 @@ ZERO_MUTANT_FILES="$(
     # mutation_test 1.8.1 emits each file row across multiple lines and nests a
     # detection-rate table inside it. Track row depth so the nested </tr> does
     # not end the file row before its killed / total counts are reached.
-    awk '
+    #
+    # Primary: HTML report (FileLink rows with 0 / 0 counts).
+    # Fallback: markdown report (every scoped file gets an "Undetected
+    # mutations in file" header regardless of mutation count), which is a
+    # simpler and more robust source for zero-mutant detection — it does not
+    # depend on HTML table-row nesting.
+    { awk '
         /<td[^>]*class="FileLink"/ {
             path = $0
             sub(/^.*<a [^>]*>/, "", path)
@@ -192,7 +198,13 @@ ZERO_MUTANT_FILES="$(
             if (depth <= 0) { depth = 0; current = "" }
         }
         END { for (path in zero) print path }
-    ' "$HTML_REPORT"
+    ' "$HTML_REPORT" 2>/dev/null || true
+      MARKDOWN_REPORT="$(dirname "$REPORT")/mutation-test-report.md"
+      if [ -f "$MARKDOWN_REPORT" ]; then
+          grep '^## Undetected mutations in file : ' "$MARKDOWN_REPORT" \
+              | sed 's/^## Undetected mutations in file : //' || true
+      fi
+    } | sort -u
 )"
 
 MISSING_SCOPE_FILES=""
