@@ -81,6 +81,14 @@ map-key validation, finite-number enforcement, and digest argument handling.
 The evaluated runtime suite kills **16/16 mutants**, with zero undetected,
 timeout, and not-covered results. No production source was changed.
 
+### File 4 baseline and result
+
+`zorphy_annotation/lib/src/lens.dart` generated **0 mutants**. The real sweep
+reported `0/0` and an empty xunit suite, so the gate now uses the fresh HTML
+report's per-file `0 / 0` row as completeness evidence. CI emits all report
+formats and uses `--require-report` so test-only expansion PRs cannot skip the
+full-scope check. Evaluated lens law tests were added for future mutation rules.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come

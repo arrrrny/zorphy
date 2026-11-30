@@ -70,12 +70,13 @@ jobs:
       - name: Scoped mutation sweep (test/runtime scope, #395)
         working-directory: zorphy
         run: |
-          dart run mutation_test -f xunit -o mutation-out mutation-scope.xml
+          dart run mutation_test -f all -o mutation-out mutation-scope.xml
       - name: 100% mutation gate
         run: |
           bash scripts/mutation_gate.sh \
             --base "origin/${{ github.base_ref }}" --head HEAD \
-            --report zorphy/mutation-out/mutation-test.xunit.xml
+            --report zorphy/mutation-out/mutation-test.xunit.xml \
+            --require-report
 
   format:
     runs-on: ubuntu-latest
