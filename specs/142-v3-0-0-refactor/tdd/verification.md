@@ -147,6 +147,32 @@ fails `_enforcedKinds` coverage) and their element/entry helpers are the same
 non-vacuous. Mutant harness: one Python pass that applies each row's
 `old→new` once, runs the slice, and restores the file (tree left clean).
 
+### Proof-layer deliberate-mutant table (issue #415, mechanism 2)
+
+The runtime scope (`test/runtime/`) is driven to a hard automated 100% gate
+(`mutation_gate_test.dart` + `scripts/mutation_gate.sh`). The PROOF layer
+(`test/emission/`, `test/generation/`, `test/golden/`, AOT golden) is
+mutation-intractable — each mutant run spawns `dart compile exe` /
+`build_runner` (143 s/run × hundreds of mutants) — so its assurance is a
+**deliberate-mutant procedure**: for every behavior the proof layer owns, a
+named mutant is applied once, the killing test is cited, and the source is
+restored (tree left clean). One row per proof-layer behavior; the completeness
+gate `test/release/proof_layer_mutant_completeness_test.dart` fails CI if a
+behavior has no row citing its killing test, so the table cannot silently
+drift. Each cited test is the evaluated golden/emission assertion that kills
+the named mutant (observed RED, non-zero exit, then restored).
+
+| Behavior | Deliberate mutant (file) | Killing test |
+|---|---|---|
+| PL-1 boundary-codec-scalars | `_boundaryAs<T>`: `if (value is T) return value;` → `return null` (`boundary_codec_emitter.dart`) — scalar decode drops the value | `test/emission/generic_boundary_codec_test.dart` |
+| PL-2 boundary-codec-enums | `ZorphyPatchWire.enumByName`: `candidate.name == value` → `candidate.index == value` (`patch_wire.dart`) — enum wire decode matches by index | `test/generation/enum_wire_boundary_test.dart` |
+| PL-3 patch-standalone-emission | standalone patch `as<T>`: `if (value is T) return value;` → `return null` (`patch_wire.dart`) — emitted standalone patch loses the typed value | `test/golden/patch_golden_test.dart` |
+| PL-4 patch-polymorphic-emission | polymorphic patch reserved-field guard `_requireNoReservedFields` → no-op (`polymorphic_patch_emitter.dart`) — a reserved field name is no longer rejected | `test/golden/polymorphic_patch_golden_test.dart` |
+| PL-5 mock-seeder-kinds | `_defaultSeedValue`: returns `null` for every kind (`mock_fixture_emitter.dart`) — the historical "unseeded field" regression | `test/golden/mock_data_golden_test.dart` |
+| PL-6 archetype-composer | `compose`: `id: next.id.isUnchanged ? this.id : next.id` → `id: this.id` (`patch.dart`) — composition drops the newer id | `test/golden/archetype_composer_golden_test.dart` |
+| PL-7 enum-wire-golden | enum wire encode emits `index` instead of `name` (`boundary_codec_emitter.dart`) — golden wire bytes diverge | `test/golden/enum_wire_golden_test.dart` |
+| PL-8 json-alias-emission | `@JsonAlias` emission drops the alias and emits the raw field name (`json_alias_emitter.dart`) — generated `fromJson`/`toJson` no longer honors the alias | `test/emission/json_alias_golden_test.dart` |
+
 ## 5. Test-smell review
 
 - Runtime tests use committed generated fixtures (zero process spawns) — fast,
