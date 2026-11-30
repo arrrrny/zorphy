@@ -3,6 +3,27 @@
 Scope: `zorphy_annotation/lib/src/patch.dart` only. This is the ninth source file
 in the all-file rollout.
 
+## Cycle 0 — RED evidence
+
+**RED evidence**
+
+Temporarily removing the `runtimeType` guard from `PatchUnchanged.operator ==`
+made distinct generic instantiations compare equal:
+
+```bash
+cd zorphy && dart test -j 2 test/runtime/patch_algebra_evaluated_test.dart \
+  --plain-name 'unchanged equality, hash, string, and fold are exact'
+```
+
+```text
+00:00 +0 -1: PatchValue details unchanged equality, hash, string, and fold are exact [E]
+  Expected: false
+    Actual: <true>
+00:00 +0 -1: Some tests failed.
+```
+
+The source was restored immediately after recording RED evidence.
+
 ## Cycle 1 — baseline mutation sweep
 
 ```bash
