@@ -54,6 +54,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 15 | `zorphy_field.dart` | [#456](https://github.com/arrrrny/zorphy/pull/456) | 11/11 |
 | 16 | `query/filter.dart` | [#457](https://github.com/arrrrny/zorphy/pull/457) | 61/61 |
 | 17 | `zorphy_query_predicates.dart` | [#458](https://github.com/arrrrny/zorphy/pull/458) | 63/63 |
+| 18 | `archetype.dart` | [#459](https://github.com/arrrrny/zorphy/pull/459) | 0/0 |
 
 ## Original baseline (pre-rollout)
 
@@ -208,6 +209,13 @@ and inclusive comparison boundaries. Evaluated runtime tests now cover every
 predicate, logical combinator, nested resolver, malformed wire path, and sort
 contract. The final sweep kills **63/63 mutants**, with zero undetected, timeout,
 and not-covered results. No production source was changed.
+
+### File 18 baseline and result
+
+`zorphy/lib/src/archetype.dart` generated **0 mutants**. The same-run HTML
+report contains the file's `0 / 0` row while xunit is empty. An evaluated runtime
+test pins the five public archetype values, declaration order, names, and indices.
+No production source was changed.
 
 ## Priority model
 
