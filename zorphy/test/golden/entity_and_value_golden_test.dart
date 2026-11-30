@@ -393,7 +393,7 @@ void main() {
       // makes `copyWith(nickname: null)` CLEAR the field instead of keeping
       // the old value.
       expect(source, contains('_sentinel'));
-      expect(source, contains('identical(nickname, _sentinel)'));
+      expect(source, contains('_zorphyCopyWithIdentical(nickname, _sentinel)'));
     });
   });
 
@@ -642,7 +642,7 @@ void main() {
       );
 
       expect(source, contains('_ZorphyCopyWithSentinel'));
-      expect(source, contains('identical(nickname, _sentinel)'));
+      expect(source, contains('_zorphyCopyWithIdentical(nickname, _sentinel)'));
 
       final result = _analyzeEmitted(source);
       expect(
