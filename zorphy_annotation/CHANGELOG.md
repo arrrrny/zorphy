@@ -1,4 +1,4 @@
-## [Unreleased]
+## [3.0.0-dev.10] - 2026-11-30
 
 ### Added
 - **100% mutation merge gate (#423, AC3 of #415).** A PR that touches the runtime-scope lib sources must now carry mutation evidence that kills 100% of the runtime mutants: the `mutation_gate` CI job (ci.yaml + dart.yml) regenerates the scoped sweep (`zorphy/mutation-scope.xml` — the `test/runtime` scope fixed by #395) and `scripts/mutation_gate.sh` fails closed below 100%, reading the xunit report's totals. A missing/stale/gapped report is a gap, never an assumption. Together with the TDD artifact gate (#392) this makes the 100% TDD gate mechanical, unblocking the `3.0.0-dev.10` publish (#397).
