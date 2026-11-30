@@ -24,6 +24,8 @@ function type or dispatch.
 
 ## Cycle 2 — RED evidence
 
+**RED evidence**
+
 Added a concrete descriptor implementation and a generic runtime contract test.
 Temporarily swapping the parameter **types** of `applyPatch` made the test fail to
 compile:
