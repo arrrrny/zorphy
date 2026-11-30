@@ -14,7 +14,7 @@ void main() {
   );
 
   test('plugin hook defaults are identity and contribute no directives', () {
-    const plugin = _IdentityPluginImpl();
+    const plugin = _IdentityPlugin();
     final spec = Class((builder) => builder.name = 'Product');
 
     expect(plugin.transformClass(spec, context), same(spec));
@@ -74,8 +74,8 @@ void main() {
   });
 }
 
-final class _IdentityPluginImpl extends ZorphyPlugin {
-  const _IdentityPluginImpl();
+final class _IdentityPlugin extends ZorphyPlugin {
+  const _IdentityPlugin();
 }
 
 final class _RecordingPlugin extends ZorphyPlugin {
