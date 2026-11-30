@@ -35,6 +35,7 @@ ROOT_DIR="$(pwd)"
 BASE=""
 HEAD="HEAD"
 REPORT="mutation-test-report.xml"
+SCOPE_FILE="zorphy/mutation-scope.xml"
 while [ $# -gt 0 ]; do
     case "$1" in
         --base) BASE="$2"; shift 2 ;;
@@ -127,6 +128,34 @@ if [ ! -f "$REPORT" ]; then
     printf '%s\n' "$CHANGED_RUNTIME" | sed 's/^/    /' >&2
     echo "  Generate one with the scoped sweep (scripts/mutation_gate.sh --help" >&2
     echo "  or .specify/memory/tdd-profile.md 'mutation:') and commit it." >&2
+    exit 1
+fi
+
+if [ ! -f "$SCOPE_FILE" ]; then
+    echo "mutation_gate: FAIL — mutation scope manifest is missing at $SCOPE_FILE." >&2
+    exit 1
+fi
+
+SCOPE_TARGETS="$(
+    { grep -o '<file>[^<]*</file>' "$SCOPE_FILE" || true; } \
+        | sed 's:^<file>\(.*\)</file>$:\1:'
+)"
+if [ -z "$SCOPE_TARGETS" ]; then
+    echo "mutation_gate: FAIL — mutation scope manifest $SCOPE_FILE lists no files." >&2
+    exit 1
+fi
+
+MISSING_SCOPE_FILES=""
+while IFS= read -r target; do
+    [ -z "$target" ] && continue
+    if ! grep -Fq "classname=\"$target\"" "$REPORT"; then
+        MISSING_SCOPE_FILES="${MISSING_SCOPE_FILES}${target}"$'\n'
+    fi
+done <<< "$SCOPE_TARGETS"
+
+if [ -n "$MISSING_SCOPE_FILES" ]; then
+    echo "mutation_gate: FAIL — report $REPORT does not include every scoped source file:" >&2
+    printf '%s' "$MISSING_SCOPE_FILES" | sed 's/^/    /' >&2
     exit 1
 fi
 
