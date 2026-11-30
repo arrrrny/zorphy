@@ -116,6 +116,15 @@ source file now uses `wireNameFor(key)` for scalar and function values. The fina
 sweep generates 28 mutants and kills **28/28**, with zero undetected, timeout, and
 not-covered results.
 
+### File 11 baseline and result
+
+`zorphy_annotation/lib/src/query/query_iterables.dart` generated **5 baseline
+mutants**. The baseline killed four and left one survivor: removing `list.sort`
+from `orderBy` did not fail the configured suite. Evaluated tests now cover null and
+non-null filters, null sorting, ascending/descending order, copy semantics, and
+source immutability. The final sweep kills **5/5 mutants**, with zero undetected,
+timeout, and not-covered results. No production source was changed.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
