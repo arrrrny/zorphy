@@ -3,6 +3,21 @@
 Scope: `zorphy_annotation/lib/src/equality.dart` only. This is the second source
 file in the all-file rollout.
 
+## Cycle 0 — RED: comparator inversion probe
+
+**RED evidence**
+
+In a disposable worktree at `465bc89`, the `ListEquality.operator ==` runtime-type
+comparison was deliberately inverted to `!=` and the evaluated suite was run:
+
+- `cd zorphy && dart test -j 2 test/runtime/equality_evaluated_test.dart`
+  → `00:00 +22 -1: Some tests failed.`
+  - `list comparators compare by concrete generic runtime type` —
+    `Expected: <Instance of 'ListEquality<Object?>'> Actual: <Instance of 'ListEquality<Object?>>'>`.
+
+The scratch mutation was reverted immediately. This proves the comparator
+assertions fail when the production relation is wrong.
+
 ## Cycle 1 — RED: baseline mutation sweep
 
 Command run from `zorphy/` with the local annotation override:
