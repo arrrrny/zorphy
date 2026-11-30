@@ -475,6 +475,24 @@ void main() {
       );
     });
 
+    test('Map<String, dynamic> value decoder passes nullable: true (#433)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('argSchema', 'Map<String, dynamic>?')],
+      );
+      expect(has(src, 'ZorphyPatchWire.mapValue<String, dynamic>('), isTrue);
+      // `dynamic` admits null, so a legal `{'const': null}` entry must not
+      // record a violation: the value decoder needs `nullable: true`.
+      expect(
+        has(
+          src,
+          'ZorphyPatchWire.as<dynamic>( entry, entryPath, violations, '
+          'nullable: true, )',
+        ),
+        isTrue,
+      );
+    });
+
     test('DateTime/double/num/enum decode through their wire helpers', () {
       final src = standaloneAllKinds();
       expect(has(src, 'ZorphyPatchWire.asDateTime('), isTrue);
@@ -490,6 +508,27 @@ void main() {
       final src = standaloneAllKinds();
       expect(
         has(src, 'if (rawValue == null) return PatchValue<String?>.set(null);'),
+        isTrue,
+      );
+    });
+
+    test('top-level dynamic field gets the explicit-null CLEAR branch (#433)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('payload', 'dynamic')],
+      );
+      // `dynamic` admits null, so an explicit null is a deliberate set-to-null
+      // rather than a failed read that would degrade to `unchanged()`.
+      expect(
+        has(src, 'if (rawValue == null) return PatchValue<dynamic>.set(null);'),
+        isTrue,
+      );
+      // Non-null values stay on the existing nullable read path.
+      expect(
+        has(
+          src,
+          r"""ZorphyPatchWire.as<dynamic>( rawValue, '$prefix/payload', violations, nullable: true, )""",
+        ),
         isTrue,
       );
     });
@@ -1966,6 +2005,29 @@ void main() {
       expect(has(src, 'return NoteSharedPatch(id: id, t: t, x: x);'), isTrue);
       expect(has(src, 'return NoteSharedPatch(id: id, t: t);'), isFalse);
     });
+
+    test(
+      'root diff method itself carries every field arg (line 883 '
+      'removeVoidCall2 — the .shared factory emits the same string, so pin '
+      'the COUNT: factory + diff = 2; dropping the diff args.add leaves 1)',
+      () {
+        final src = _emitter.emitRoot(
+          rootName: 'Note',
+          fields: [
+            field('id', 'String'),
+            field('t', 'String'),
+            field('x', 'int'),
+          ],
+          subtypeNames: const ['Leaf'],
+        );
+        // `return NoteSharedPatch(id: id, t: t, x: x);` is emitted by BOTH the
+        // `.shared` factory (line 380) and the abstract root's `diff` (line
+        // 886). The removeVoidCall2 mutant drops only the diff's args.add, so
+        // the full-arg return appears once instead of twice.
+        final full = 'return NoteSharedPatch(id: id, t: t, x: x);';
+        expect(src.split(full).length - 1, 2);
+      },
+    );
 
     test('intermediate shared-override || chain matches raw AND member names '
         '(line 222)', () {
