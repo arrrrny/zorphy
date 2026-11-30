@@ -2,7 +2,7 @@ name: CI Gate
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, 'test/all-file-mutation-*']
 
 jobs:
   version_sync:
