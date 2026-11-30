@@ -26,6 +26,7 @@
   <files>
     <file>../zorphy_annotation/lib/src/boundary.dart</file>
     <file>../zorphy_annotation/lib/src/equality.dart</file>
+    <file>../zorphy_annotation/lib/src/intent.dart</file>
     <file>lib/src/ast/type_ref.dart</file>
     <file>lib/src/common/name_type.dart</file>
     <file>lib/src/emission/emitter.dart</file>
