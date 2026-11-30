@@ -61,6 +61,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 22 | `plugin_context.dart` | [#464](https://github.com/arrrrny/zorphy/pull/464) | 6/6 |
 | 23 | `zorphy_plugin.dart` | [#465](https://github.com/arrrrny/zorphy/pull/465) | 5/5 |
 | 24 | `analysis/cross_entity_import_detector.dart` | [#467](https://github.com/arrrrny/zorphy/pull/467) | 101/101 |
+| 25 | `parser/archetype_parser.dart` | [#468](https://github.com/arrrrny/zorphy/pull/468) | 65/65 |
 
 ## Original baseline (pre-rollout)
 
@@ -276,6 +277,15 @@ unobservable word-character ranges. Behavior-preserving simplification removed
 the equivalent guards; exact boundary fixtures killed the remaining survivors.
 The final sweep kills **101/101 remaining mutants**, with zero undetected,
 timeout, and not-covered results.
+
+### File 25 baseline and result
+
+`zorphy/lib/src/parser/archetype_parser.dart` generated **65 mutants**. The
+analyzer-backed suite killed **65/65** in both baseline and final sweeps, with
+zero undetected, timeout, and not-covered results. The fixtures also exposed and
+fixed analyzer 14's unnamed-constructor naming mismatch: `new` is normalized to
+the IR/body-map empty name so unnamed body factories are carried while unnamed
+redirects are not emitted as variant factories.
 
 ## Priority model
 
