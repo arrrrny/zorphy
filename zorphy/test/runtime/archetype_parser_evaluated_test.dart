@@ -1,4 +1,5 @@
 @Timeout(Duration(minutes: 2))
+@Tags(['analyzer'])
 library;
 
 import 'dart:io';
@@ -25,7 +26,10 @@ class _LibraryFixture {
 
   Future<void> dispose() async {
     await collection.dispose();
-    if (directory.existsSync()) directory.deleteSync(recursive: true);
+    // Remove the per-process root (the fixture's parent), not just the
+    // fixture child, so a run leaves nothing behind (issue #468).
+    final root = directory.parent;
+    if (root.existsSync()) root.deleteSync(recursive: true);
   }
 }
 
@@ -33,9 +37,17 @@ Future<_LibraryFixture> _createLibraryFixture(
   Map<String, String> sources,
   String libraryName,
 ) async {
-  final root = Directory('test/.archetype_parser_tmp').absolute.path;
-  Directory(root).createSync(recursive: true);
-  final fixture = Directory(root).createTempSync('fixture_');
+  // A per-process unique root (issue #468): the old fixed
+  // `test/.archetype_parser_tmp` was shared by every concurrent run of this
+  // suite on a host, so two runs collided on one directory. `createTempSync`
+  // under `test/` gives each process its own root while keeping the fixture
+  // inside the package tree, where the analyzer resolves
+  // `package:zorphy_annotation` via `.dart_tool/package_config.json` (a
+  // system-temp root has no package config and the annotation fails to
+  // resolve). The whole root is removed in `tearDownAll`, which runs even when
+  // a test throws.
+  final root = Directory('test').createTempSync('.archetype_parser_').absolute;
+  final fixture = Directory(root.path).createTempSync('fixture_');
   for (final entry in sources.entries) {
     File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
   }
