@@ -240,4 +240,51 @@ void main() {
       );
     });
   });
+
+  group('Map<String, dynamic> value decoder keeps a legal null entry (#433)', () {
+    // Mirrors the decodeValue the emitter now emits for a `Map<String, dynamic>`
+    // field: `as<dynamic>(..., nullable: true)`. A legal `{'const': null}`
+    // entry must decode without a violation and be retained.
+    test('a null map value decodes cleanly and is retained', () {
+      final violations = <FieldViolation>[];
+      final decoded = ZorphyPatchWire.mapValue<String, dynamic>(
+        const <String, Object?>{'const': null},
+        'argSchema',
+        violations,
+        decodeKey: (key, keyPath, violations) =>
+            ZorphyPatchWire.as<String>(key, keyPath, violations),
+        decodeValue: (entry, entryPath, violations) =>
+            ZorphyPatchWire.as<dynamic>(
+              entry,
+              entryPath,
+              violations,
+              nullable: true,
+            ),
+      );
+      expect(violations, isEmpty);
+      expect(decoded, isNotNull);
+      expect(decoded!.containsKey('const'), isTrue);
+      expect(decoded['const'], isNull);
+    });
+
+    test('non-null argSchema maps still decode unchanged', () {
+      final violations = <FieldViolation>[];
+      final decoded = ZorphyPatchWire.mapValue<String, dynamic>(
+        const <String, Object?>{'type': 'string', 'const': 'x'},
+        'argSchema',
+        violations,
+        decodeKey: (key, keyPath, violations) =>
+            ZorphyPatchWire.as<String>(key, keyPath, violations),
+        decodeValue: (entry, entryPath, violations) =>
+            ZorphyPatchWire.as<dynamic>(
+              entry,
+              entryPath,
+              violations,
+              nullable: true,
+            ),
+      );
+      expect(violations, isEmpty);
+      expect(decoded, {'type': 'string', 'const': 'x'});
+    });
+  });
 }
