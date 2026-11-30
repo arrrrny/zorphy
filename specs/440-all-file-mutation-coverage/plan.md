@@ -89,6 +89,42 @@ report's per-file `0 / 0` row as completeness evidence. CI emits all report
 formats and uses `--require-report` so test-only expansion PRs cannot skip the
 full-scope check. Evaluated lens law tests were added for future mutation rules.
 
+### File 5 baseline and result
+
+`zorphy_annotation/lib/src/opt.dart` generated **7 mutants**. The baseline killed
+four and left three survivors: inverted `isPresent`/`isEmpty` getters and a
+removed `ifPresent` consumer call. The evaluated runtime suite kills **7/7
+mutants**, with zero undetected, timeout, and not-covered results. No production
+source was changed.
+
+### File 6 baseline and result
+
+`zorphy_annotation/lib/src/List_E.dart` generated **14 baseline mutants**. Tests
+exposed three real defects: nonzero `growable` returned a fixed-length list,
+duplicate elements were compared by first index, and equal wrappers had
+identity-based list hashes. The same source file was corrected to use a growable
+filled list, positional equality, and `Object.hashAll`. The final sweep generates
+12 mutants and kills **12/12**, with zero undetected, timeout, and not-covered
+results.
+
+### File 7 baseline and result
+
+`zorphy_annotation/lib/src/patch_base.dart` generated **27 baseline mutants**.
+Tests exposed a real wire-name bug: `toJson` used `key.name`, so an escaped
+`name_` key serialized as `name_` instead of the configured wire name. The same
+source file now uses `wireNameFor(key)` for scalar and function values. The final
+sweep generates 28 mutants and kills **28/28**, with zero undetected, timeout, and
+not-covered results.
+
+### File 11 baseline and result
+
+`zorphy_annotation/lib/src/query/query_iterables.dart` generated **5 baseline
+mutants**. The baseline killed four and left one survivor: removing `list.sort`
+from `orderBy` did not fail the configured suite. Evaluated tests now cover null and
+non-null filters, null sorting, ascending/descending order, copy semantics, and
+source immutability. The final sweep kills **5/5 mutants**, with zero undetected,
+timeout, and not-covered results. No production source was changed.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come

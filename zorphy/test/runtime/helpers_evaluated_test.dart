@@ -789,6 +789,32 @@ void main() {
       expect(out, contains(r'class CPatch extends PatchBase<C, C$>'));
       expect(out, contains('CPatch withCPatch(ChildPatch patch)'));
     });
+
+    test(
+      'escaped field names emit wireNameFor override mapping to original names',
+      () {
+        final out = getPatchClass(
+          [
+            NameTypeClassComment('name', 'String', 'C'),
+            NameTypeClassComment('values', 'int', 'C'),
+            NameTypeClassComment('index', 'bool', 'C'),
+            NameTypeClassComment('other', 'double', 'C'),
+          ],
+          'C',
+          const [],
+        );
+        expect(
+          out,
+          contains(
+            '  @override\n  String wireNameFor(C\$ key) {\n    switch (key) {\n      case C\$.name_:\n        return \'name\';\n      case C\$.values_:\n        return \'values\';\n      case C\$.index_:\n        return \'index\';\n    }\n    return key.name;\n  }',
+          ),
+        );
+        expect(out, contains('patchMap[C\$.name_] = value;'));
+        expect(out, contains('patchMap[C\$.values_] = value;'));
+        expect(out, contains('patchMap[C\$.index_] = value;'));
+        expect(out, contains('patchMap[C\$.other] = value;'));
+      },
+    );
   });
 
   // Full-output equality (issue #433 mutation-gate completion): dropping any
