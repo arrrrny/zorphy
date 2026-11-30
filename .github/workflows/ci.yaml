@@ -2,7 +2,7 @@ name: CI Gate
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, 'test/all-file-mutation-*']
 
 jobs:
   version_sync:
@@ -67,15 +67,36 @@ jobs:
       - name: Install dependencies (zorphy)
         run: dart pub get
         working-directory: zorphy
+      # Scope the (slow) full sweep + `--require-report` to PRs that can affect
+      # the mutation verdict: a runtime-scope lib change, the scope manifest, or
+      # the gate script itself. A test-only / docs-only PR does not couple to the
+      # sweep's runtime (review finding #4); the gate's own diff logic already
+      # passes such a PR, so skipping the sweep is behaviour-preserving.
+      - name: Determine whether the mutation sweep is required
+        id: mutation_scope
+        run: |
+          base="origin/${{ github.base_ref }}"
+          changed="$(git diff --name-only "$base"...HEAD)"
+          if printf '%s\n' "$changed" | grep -Eq \
+              '^(zorphy/lib/|zorphy_annotation/lib/|zorphy/mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Scoped mutation sweep (test/runtime scope, #395)
+        if: steps.mutation_scope.outputs.required == 'true'
         working-directory: zorphy
         run: |
-          dart run mutation_test -f xunit -o mutation-out mutation-scope.xml
+          rm -rf mutation-out
+          dart run mutation_test -f all -o mutation-out mutation-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
       - name: 100% mutation gate
+        if: steps.mutation_scope.outputs.required == 'true'
         run: |
           bash scripts/mutation_gate.sh \
             --base "origin/${{ github.base_ref }}" --head HEAD \
-            --report zorphy/mutation-out/mutation-test.xunit.xml
+            --report zorphy/mutation-out/mutation-test.xunit.xml \
+            --require-report
 
   format:
     runs-on: ubuntu-latest
