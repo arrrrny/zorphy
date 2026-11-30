@@ -116,6 +116,13 @@ source file now uses `wireNameFor(key)` for scalar and function values. The fina
 sweep generates 28 mutants and kills **28/28**, with zero undetected, timeout, and
 not-covered results.
 
+### File 10 baseline and result
+
+`zorphy_annotation/lib/src/query/field.dart` generated **2 mutants**, both
+constructor argument-order changes. The baseline annotation suite and the new
+evaluated runtime descriptor tests kill **2/2**, with zero undetected, timeout,
+and not-covered results. No production source was changed.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
