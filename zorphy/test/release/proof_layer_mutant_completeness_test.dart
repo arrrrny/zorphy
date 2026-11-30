@@ -30,7 +30,7 @@ final String _repoRoot = Directory(
 /// naming BOTH the behavior id and this test file.
 const _proofLayerBehaviors = <String, String>{
   'PL-1 boundary-codec-scalars':
-      'test/emission/generic_boundary_codec_test.dart',
+      'test/golden/boundary_codec_golden_test.dart',
   'PL-2 boundary-codec-enums': 'test/generation/enum_wire_boundary_test.dart',
   'PL-3 patch-standalone-emission': 'test/golden/patch_golden_test.dart',
   'PL-4 patch-polymorphic-emission':
@@ -58,14 +58,19 @@ void main() {
       final text = verification.readAsStringSync();
 
       // The §4 section only: rows before "## 4." belong to other sections and
-      // must not satisfy a proof-layer row.
+      // rows after the NEXT level-two heading belong to §5+, so neither may
+      // satisfy a proof-layer row. Bound the slice at the next "## " heading.
       final section4Start = text.indexOf('## 4.');
       expect(
         section4Start,
         isNot(-1),
         reason: 'verification.md must carry a "## 4." mutation section',
       );
-      final section4 = text.substring(section4Start);
+      final afterSection4 = text.substring(section4Start);
+      final nextHeading = afterSection4.indexOf('\n## ', 1);
+      final section4 = nextHeading == -1
+          ? afterSection4
+          : afterSection4.substring(0, nextHeading);
 
       final missing = <String>[
         for (final entry in _proofLayerBehaviors.entries)
@@ -97,11 +102,18 @@ void main() {
 }
 
 /// True when [section4] has a table row (a `|`-line) naming both [behaviorId]
-/// and [testPath].
+/// and [testPath] as COMPLETE cells. A cell is compared after trimming and
+/// removing Markdown code/emphasis delimiters, so a citation that merely
+/// contains the inventory path as a substring (e.g. a trailing typo that keeps
+/// the path a prefix) does not satisfy the row.
 bool _hasRow(String section4, String behaviorId, String testPath) {
   for (final line in section4.split('\n')) {
     if (!line.startsWith('|')) continue;
-    if (line.contains(behaviorId) && line.contains(testPath)) return true;
+    final cells = line
+        .split('|')
+        .map((cell) => cell.trim().replaceAll(RegExp(r'[`*]'), ''))
+        .toList();
+    if (cells.contains(behaviorId) && cells.contains(testPath)) return true;
   }
   return false;
 }
