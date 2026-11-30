@@ -67,9 +67,15 @@ String replaceDollarTypesWithConcrete(String type) {
         } else if (char == '>') {
           bracketDepth--;
           currentArgument.add(char);
-        } else if (char == ',' && bracketDepth == 0) {
-          arguments.add(currentArgument.join());
-          currentArgument = <String>[];
+        } else if (char == ',') {
+          switch (bracketDepth) {
+            case 0:
+              arguments.add(currentArgument.join());
+              currentArgument = <String>[];
+              break;
+            default:
+              currentArgument.add(char);
+          }
         } else {
           currentArgument.add(char);
         }
@@ -296,22 +302,16 @@ String getPatchClass(
       return false;
     }
 
-    bool listElementIsZorphy(String type) {
-      if (!type.startsWith("List<")) return false;
-      final match = RegExp(r'^List<(.+)>$').firstMatch(type);
-      return match != null && isKnownClassType(match.group(1) ?? "", false);
-    }
-
-    bool mapValueIsZorphy(String type) {
-      if (!type.startsWith("Map<")) return false;
-      final match = RegExp(r'^Map<(.+), (.+)>$').firstMatch(type);
-      return match != null && isKnownClassType(match.group(2) ?? "", false);
-    }
-
     final isZorphyType =
         isKnownClassType(innerType, field.isEnum) ||
-        listElementIsZorphy(innerType) ||
-        mapValueIsZorphy(innerType);
+        (() {
+          final match = RegExp(r'^List<(.+)>$').firstMatch(innerType);
+          return match != null && isKnownClassType(match.group(1) ?? "", false);
+        }()) ||
+        (() {
+          final match = RegExp(r'^Map<(.+), (.+)>$').firstMatch(innerType);
+          return match != null && isKnownClassType(match.group(2) ?? "", false);
+        }());
 
     if (isZorphyType && !isGenericType) {
       // Handle List types
