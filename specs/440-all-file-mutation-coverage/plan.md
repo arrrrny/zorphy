@@ -442,6 +442,10 @@ The completeness gate must compare the committed inventory and scope manifests
 to the files present in fresh xunit reports. A nonzero aggregate mutant total is
 not sufficient evidence that every file ran.
 
+Analyzer-backed focused suites can take 10–20 seconds per mutant. Measure the
+clean suite once and size local sweep timeouts as mutant count × measured duration
+plus overhead; do not abandon a healthy run by reusing a short aggregate timeout.
+
 ## Evidence record
 
 Each row's PR should record:
