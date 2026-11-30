@@ -107,6 +107,15 @@ filled list, positional equality, and `Object.hashAll`. The final sweep generate
 12 mutants and kills **12/12**, with zero undetected, timeout, and not-covered
 results.
 
+### File 7 baseline and result
+
+`zorphy_annotation/lib/src/patch_base.dart` generated **27 baseline mutants**.
+Tests exposed a real wire-name bug: `toJson` used `key.name`, so an escaped
+`name_` key serialized as `name_` instead of the configured wire name. The same
+source file now uses `wireNameFor(key)` for scalar and function values. The final
+sweep generates 28 mutants and kills **28/28**, with zero undetected, timeout, and
+not-covered results.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
