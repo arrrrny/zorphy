@@ -66,14 +66,17 @@ void main() {
       expect(c.exitCode, 0, reason: '${c.stdout}${c.stderr}');
     }
 
-    Future<ProcessResult> runGuard({String? override}) => Process.run(
-      'bash',
-      ['scripts/check_lib_src_tree.sh'],
-      workingDirectory: root.path,
-      environment: {
-        if (override != null) 'ZORPHY_ALLOW_LIB_SRC_DELETIONS': override,
-      },
-    );
+    Future<ProcessResult> runGuard({String? override}) {
+      // `env -u` / an inline assignment makes the child hermetic: a bare
+      // `environment: {}` map still inherits the parent's
+      // ZORPHY_ALLOW_LIB_SRC_DELETIONS on this platform, so an ambient
+      // override (set for the release's pre-publish gate) would otherwise
+      // leak in and flip the fail-closed cases to exit 0.
+      final command = override != null
+          ? 'ZORPHY_ALLOW_LIB_SRC_DELETIONS=$override bash scripts/check_lib_src_tree.sh'
+          : 'env -u ZORPHY_ALLOW_LIB_SRC_DELETIONS bash scripts/check_lib_src_tree.sh';
+      return Process.run('bash', ['-c', command], workingDirectory: root.path);
+    }
 
     setUp(() async {
       root = Directory.systemTemp.createTempSync('zorphy_lib_src_guard_');
