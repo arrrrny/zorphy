@@ -117,9 +117,8 @@ class CrossEntityImportDetector {
   /// Regex for cross-entity field references.
   ///
   /// Matches any identifier starting with `$` followed by an uppercase
-  /// letter and more word characters. The optional leading `final ` is
-  /// consumed (and stripped) when present.
-  static final _fieldTypeRegex = RegExp(r'(?:final\s+)?\$[A-Z][a-zA-Z0-9_]*');
+  /// letter and more word characters.
+  static final _fieldTypeRegex = RegExp(r'\$[A-Z][a-zA-Z0-9_]*');
 
   /// Detects missing cross-entity imports in [source].
   ///
@@ -163,13 +162,7 @@ class CrossEntityImportDetector {
     // types referenced as field types that point at ANOTHER entity.
     final rawDetectedTypes = <String>{};
     for (final match in _fieldTypeRegex.allMatches(source)) {
-      final typeName = match.group(0);
-      if (typeName == null) continue;
-      // Strip leading `final ` if the optional prefix matched.
-      final cleanName = typeName.replaceFirst(RegExp(r'^final\s+'), '');
-      if (cleanName.isNotEmpty && cleanName.startsWith(r'$')) {
-        rawDetectedTypes.add(cleanName);
-      }
+      rawDetectedTypes.add(match.group(0)!);
     }
 
     // Filter out self-references — types declared in THIS file. They are
@@ -221,6 +214,13 @@ class CrossEntityImportDetector {
   /// Scans [source] for `import 'uri';` / `import "uri";` statements
   /// and returns the set of import URIs.
   ///
+  /// A quoted URI is collected only when it is non-empty: `import '';`
+  /// contributes nothing. An *unterminated* literal (no closing quote
+  /// before end of input) is treated as a URI running to end of input,
+  /// so `import 'unterminated.dart` collects `unterminated.dart` — the
+  /// contract is "a non-empty tail after the opening quote counts as an
+  /// import", which is deliberate rather than incidental.
+  ///
   /// Exposed publicly so callers (and tests) can reuse the same
   /// regex the detector uses.
   static Set<String> scanImportUris(String source) => _scanImportUris(source);
@@ -264,10 +264,9 @@ class CrossEntityImportDetector {
       }
 
       // Detect a real `import` statement (not a longer identifier) and
-      // collect its quoted URI.
-      if (c == 'i' &&
-          source.startsWith('import', i) &&
-          (i + 6 >= source.length || !_isWordChar(source[i + 6]))) {
+      // collect its quoted URI. Longer identifiers fail both the boundary
+      // check and the quote check after the keyword.
+      if (source.startsWith('import', i)) {
         final before = i == 0 ? ' ' : source[i - 1];
         final isBoundary =
             before == ' ' ||
@@ -300,14 +299,6 @@ class CrossEntityImportDetector {
       i++;
     }
     return uris;
-  }
-
-  static bool _isWordChar(String ch) {
-    return ch.compareTo('a') >= 0 && ch.compareTo('z') <= 0 ||
-        ch.compareTo('A') >= 0 && ch.compareTo('Z') <= 0 ||
-        ch.compareTo('0') >= 0 && ch.compareTo('9') <= 0 ||
-        ch == '_' ||
-        ch == r'$';
   }
 
   /// Converts a PascalCase / camelCase name to snake_case.
