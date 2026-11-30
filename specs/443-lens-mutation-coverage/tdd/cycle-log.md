@@ -62,6 +62,21 @@ cd zorphy_annotation && dart test -j 2
 - gate unit suite: **12 tests passed**;
 - touched analyzer, formatter, shell syntax, and diff checks: clean.
 
+## Cycle 4 — real HTML row shape
+
+CI rejected `lens.dart` despite the valid `0 / 0` HTML row. The real report nests
+a detection-rate `<tr>` inside the file row, so the parser's first-`</tr>` logic
+ended the row before reaching the counts. The regression fixture now mirrors the
+real multiline table, and the parser tracks nested row depth.
+
+```text
+00:00 +13: All tests passed!
+```
+
+The fixed parser also extracts
+`../zorphy_annotation/lib/src/zorphy_wire_mode.dart` from the real zero-mutant
+wire-mode report.
+
 ## Aggregate status
 
 Pending CI for the full scope including `lens.dart`.
