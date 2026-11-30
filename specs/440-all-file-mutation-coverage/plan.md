@@ -73,6 +73,14 @@ remaining survivors were killed by evaluated equality, hash, and asymmetric
 fallback assertions. The final sweep kills **76/76 remaining mutants**, with zero
 undetected, timeout, and not-covered results.
 
+### File 3 baseline and result
+
+`zorphy_annotation/lib/src/intent.dart` generated **16 mutants**. The baseline
+killed five and left eleven survivors across scalar/collection canonicalization,
+map-key validation, finite-number enforcement, and digest argument handling.
+The evaluated runtime suite kills **16/16 mutants**, with zero undetected,
+timeout, and not-covered results. No production source was changed.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
