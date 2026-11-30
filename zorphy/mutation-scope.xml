@@ -56,6 +56,7 @@
     <file>lib/src/helpers.dart</file>
     <file>../zorphy_annotation/lib/src/merge_mode.dart</file>
     <file>lib/src/emission/emission_name_helpers.dart</file>
+    <file>lib/src/emission/entity_fields_generator.dart</file>
     <file>../zorphy_annotation/lib/src/archetypes.dart</file>
   </files>
   <commands>

@@ -290,6 +290,40 @@ void main() {
       );
     });
 
+    test('registry doc names the registry when one is emitted', () {
+      final code = _emit();
+      expect(code, contains('resolve wire pointers through'));
+      expect(code, contains('ProductFields.all'));
+    });
+
+    test('registry doc drops the pointer sentence when the registry is '
+        'withheld', () {
+      // A field occupying every registry candidate (`all`, `allFields`,
+      // `$$all`) loses the registry — the docs must then carry no pointer
+      // sentence and never name a `.null` registry.
+      final packed = _node(
+        r'$Packed',
+        archetype: ArchetypeKind.entity,
+        fields: [
+          _field('all', 'String'),
+          _field('allFields', 'String'),
+          _field(r'$$all', 'String'),
+        ],
+      );
+      final ir = PolymorphicIr(
+        nodes: {packed.qualifiedName: packed},
+        roots: [packed],
+        diagnostics: const [],
+      );
+      final code = ZorphyEmitter().emitSpecs(
+        const EntityFieldsGenerator().fieldsClasses(ir),
+      );
+      expect(code, contains('abstract final class PackedFields'));
+      expect(code, isNot(contains('resolve wire pointers through')));
+      expect(code, isNot(contains('PackedFields.null')));
+      expect(code, isNot(contains('static final List')));
+    });
+
     test('helper names stay unique across same-cased fields', () {
       // `title` and `Title` would both lower to `_getTitle`; the second
       // helper gets an extra underscore instead of emitting a duplicate.
