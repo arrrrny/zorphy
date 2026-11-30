@@ -210,7 +210,9 @@ void main() {
       );
       expect(
         emitted,
-        contains('identical(id, _sentinel) ? _value.id : id as I?'),
+        contains(
+          '_zorphyCopyWithIdentical(id, _sentinel) ? _value.id : id as I?',
+        ),
         reason: 'copyWith must take the clear-to-null sentinel path',
       );
       expect(
