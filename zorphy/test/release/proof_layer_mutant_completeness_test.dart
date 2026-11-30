@@ -21,16 +21,14 @@ import 'package:test/test.dart';
 /// kills the named mutant.
 ///
 /// The repository root: this test runs with the `zorphy` package as cwd.
-final String _repoRoot = Directory(
-  '${Directory.current.path}/..',
-).resolveSymbolicLinksSync();
+final String _repoRoot = Directory('${Directory.current.path}/..')
+    .resolveSymbolicLinksSync();
 
 /// Every proof-layer behavior and the killing test that owns it. A behavior is
 /// "covered" only when verification.md §4 carries one deliberate-mutant row
 /// naming BOTH the behavior id and this test file.
 const _proofLayerBehaviors = <String, String>{
-  'PL-1 boundary-codec-scalars':
-      'test/golden/boundary_codec_golden_test.dart',
+  'PL-1 boundary-codec-scalars': 'test/golden/boundary_codec_golden_test.dart',
   'PL-2 boundary-codec-enums': 'test/generation/enum_wire_boundary_test.dart',
   'PL-3 patch-standalone-emission': 'test/golden/patch_golden_test.dart',
   'PL-4 patch-polymorphic-emission':
