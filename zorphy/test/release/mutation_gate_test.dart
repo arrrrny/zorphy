@@ -97,6 +97,13 @@ void main() {
       // A base commit so the gate has a diff base (the PR's base).
       _write(root, 'zorphy/lib/src/placeholder.dart', '// base\n');
       _write(root, 'README.md', '# base\n');
+      _write(
+        root,
+        'zorphy/mutation-scope.xml',
+        '<mutations version="1.2"><files>'
+            '<file>lib/src/placeholder.dart</file>'
+            '</files></mutations>',
+      );
       _git(root, ['add', '-A']);
       _git(root, ['commit', '-q', '-m', 'base']);
     });
@@ -214,6 +221,30 @@ void main() {
         contains('report'),
         reason: 'the failure must name the missing report:\n$out',
       );
+    });
+
+    test('a 100% report missing a scoped source file FAILS closed', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, fully killed\n',
+        'zorphy/mutation-test-report.xml': _xunitReport(),
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2"><files>'
+            '<file>lib/src/placeholder.dart</file>'
+            '<file>lib/src/other.dart</file>'
+            '</files></mutations>',
+      }, 'feat: runtime lib change with an incomplete report');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'a report that omits a scoped file must fail:\n$out',
+      );
+      expect(out, contains('lib/src/other.dart'));
+      expect(out, contains('every scoped source file'));
     });
 
     test('a lib change OUTSIDE the runtime scope is exempt', () {
