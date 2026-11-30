@@ -55,7 +55,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 16 | `query/filter.dart` | [#457](https://github.com/arrrrny/zorphy/pull/457) | 61/61 |
 | 17 | `zorphy_query_predicates.dart` | [#458](https://github.com/arrrrny/zorphy/pull/458) | 63/63 |
 | 18 | `archetype.dart` | [#459](https://github.com/arrrrny/zorphy/pull/459) | 0/0 |
-| 19 | `declared_type_text.dart` | pending | pending (baseline 2/11) |
+| 19 | `declared_type_text.dart` | [#461](https://github.com/arrrrny/zorphy/pull/461) | 16/16 |
 
 ## Original baseline (pre-rollout)
 
