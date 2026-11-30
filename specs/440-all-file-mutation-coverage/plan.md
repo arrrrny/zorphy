@@ -56,6 +56,23 @@ killed 33 and left five survivors:
 The evaluated runtime suite kills **38/38 mutants**, with zero undetected,
 timeout, and not-covered results. No production source was changed.
 
+### File 2 baseline
+
+`zorphy_annotation/lib/src/equality.dart` generated **80 mutants**. The baseline
+killed 71 and left nine survivors:
+
+- two redundant `identical(...) || runtimeType == runtimeType` branches whose
+  `||`→`&&` mutants are behaviorally equivalent;
+- two comparator runtime-type equality inversions;
+- two null-ternary inversions in list/map hashing;
+- one swapped argument pair in `ZorphyCollections.equals`;
+- two set/map hash fold additions changed to subtraction.
+
+The equivalent `||` branches were simplified rather than allowlisted. The
+remaining survivors were killed by evaluated equality, hash, and asymmetric
+fallback assertions. The final sweep kills **76/76 remaining mutants**, with zero
+undetected, timeout, and not-covered results.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
