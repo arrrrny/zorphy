@@ -1336,7 +1336,8 @@ class PolymorphicPatchEmitter {
 
   List<String>? _typeArguments(String type) {
     final open = type.indexOf('<');
-    if (open < 0 || !type.endsWith('>')) return null;
+    if (open < 0) return null;
+    if (!type.endsWith('>')) return null;
     final inner = type.substring(open + 1, type.length - 1);
     final args = <String>[];
     var depth = 0;
