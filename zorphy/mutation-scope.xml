@@ -72,6 +72,7 @@
     <file>lib/src/emission/entity_fields_generator.dart</file>
     <file>../zorphy_annotation/lib/src/archetypes.dart</file>
     <file>lib/src/emission/lens_emitter.dart</file>
+    <file>lib/src/emission/polymorphic_morphing_emitter.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>
