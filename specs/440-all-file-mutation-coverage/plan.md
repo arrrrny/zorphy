@@ -125,6 +125,24 @@ non-null filters, null sorting, ascending/descending order, copy semantics, and
 source immutability. The final sweep kills **5/5 mutants**, with zero undetected,
 timeout, and not-covered results. No production source was changed.
 
+### File 12 baseline and result
+
+`zorphy_annotation/lib/src/query/sort.dart` generated **12 mutants**. The
+unmodified expanded runtime suite already killed **12/12**, with zero undetected,
+timeout, and not-covered results. Direct evaluated tests were added for constructor
+and extension direction, JSON serialization, equal values, comparable ordering,
+null placement, and non-comparable fallback behavior. No production source was
+changed.
+
+### File 13 baseline and result
+
+`zorphy_annotation/lib/src/zorphy_wire_mode.dart` generated **0 mutants**. The
+same-run HTML report contains the file's `0 / 0` row while xunit is empty. An
+evaluated runtime test pins the public `tolerant`/`strict` vocabulary and
+declaration order. The final aggregate-scope sweep used `-f all` and again
+reported zero mutants with the same-run `0 / 0` row. No production source was
+changed.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
@@ -253,7 +271,11 @@ first to build momentum, except where a dependency must be covered first.
 ## Per-file PR protocol
 
 1. Claim the next unclaimed row; check open PRs and issues before starting.
-2. Create a branch from current `master` in an isolated worktree.
+2. Create a branch from the current stack tip in an isolated worktree. The
+   production file named by the claimed row is the mutation target — a test-only
+   change can add it to scope without modifying it, so it need not appear in the
+   three-dot diff. The CI trigger includes `test/all-file-mutation-*` base
+   branches. Retarget to `master` after the base lands, preserving merge history.
 3. Add exactly that one production file to the appropriate mutation scope.
 4. Run an unmodified baseline sweep for the file and save the mutant count and
    survivor locations.
@@ -264,7 +286,10 @@ first to build momentum, except where a dependency must be covered first.
    exempt future changes to it.
 8. Run the package test suite, analyzer, formatter, scope guard, and aggregate
    mutation gate. Record exact commands and results in the PR.
-9. Commit once, push, and open one PR. Link the previous and next backlog rows.
+9. Commit once, push, and open one draft PR against the immediate predecessor.
+   Link the previous and next backlog rows. Never run regression tests in the
+   same worktree while `mutation_test` is active; the runner temporarily mutates
+   source files.
 10. Mark the row complete only after the PR's real CI mutation job is green and
     the report includes that file.
 
