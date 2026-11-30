@@ -267,8 +267,20 @@ final class PolymorphicMorphingEmitter {
     required bool required,
   }) => Parameter((p) {
     p.name = field.name;
-    p.type = referType(field.emittedType);
+    // Lower `$` exactly as the `fromTrusted` constructor, the storage field
+    // and `copyWith` do: a recursive or sibling-variant field keeps its
+    // abstract source spelling (`$$Root`, `$Variant`) in [emittedType], and a
+    // parameter that names it would not resolve in the generated library —
+    // the `fromTrusted` call the body forwards to wants the CONCRETE type
+    // (#460). `_lowerType` strips the `$`/`$$` marker, mapping the source
+    // type to its generated class name.
+    p.type = referType(_lowerType(field.emittedType));
     p.named = true;
     p.required = required;
   });
+
+  /// The declared type with the `$`/`$$` abstract-base marker stripped —
+  /// the same lowering [PolymorphicClassEmitter] applies to every other
+  /// emitted surface.
+  static String _lowerType(String type) => type.replaceAll(r'$', '');
 }
