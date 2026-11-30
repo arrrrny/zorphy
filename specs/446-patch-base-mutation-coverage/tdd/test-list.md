@@ -7,7 +7,7 @@ exposed by the new tests.
 ## Acceptance behaviors → tests
 
 | # | Behavior | Test file | Status |
-|---:----------|-----------|--------|
+|---:|----------|-----------|--------|
 | 1 | Default/empty/provided constructors preserve map ownership and immutability | `zorphy/test/runtime/patch_base_evaluated_test.dart` | DONE |
 | 2 | Changed paths handle raw, nested-empty, nested-leaf, and escaped wire names | `zorphy/test/runtime/patch_base_evaluated_test.dart` | DONE |
 | 3 | Conflicting paths honor equality, ancestry, siblings, and token boundaries | `zorphy/test/runtime/patch_base_evaluated_test.dart` | DONE |

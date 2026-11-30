@@ -248,6 +248,31 @@ String getPatchClass(
     return lines.join('\n');
   }
 
+  final escapedFields = fields.where((field) {
+    final base = field.name.startsWith('_')
+        ? field.name.substring(1)
+        : field.name;
+    return _reservedEnumMemberNames.contains(base);
+  }).toList();
+
+  if (escapedFields.isNotEmpty) {
+    lines.add('  @override');
+    lines.add('  String wireNameFor($enumName key) {');
+    lines.add('    switch (key) {');
+    for (final field in escapedFields) {
+      final base = field.name.startsWith('_')
+          ? field.name.substring(1)
+          : field.name;
+      final member = enumMemberName(field.name);
+      lines.add('      case $enumName.$member:');
+      lines.add("        return '$base';");
+    }
+    lines.add('    }');
+    lines.add('    return key.name;');
+    lines.add('  }');
+    lines.add('');
+  }
+
   // Generate with methods
   for (var field in fields) {
     final name = field.name.startsWith("_")

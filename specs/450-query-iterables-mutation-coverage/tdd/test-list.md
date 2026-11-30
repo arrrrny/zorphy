@@ -6,7 +6,7 @@ Feature: evaluate every mutant generated for
 ## Acceptance behaviors → tests
 
 | # | Behavior | Test file | Status |
-|---:----------|-----------|--------|
+|---:|----------|-----------|--------|
 | 1 | A null filter returns the original iterable | `zorphy/test/runtime/query_iterables_evaluated_test.dart` | DONE |
 | 2 | Equality and inequality filters evaluate real items | `zorphy/test/runtime/query_iterables_evaluated_test.dart` | DONE |
 | 3 | A null sort returns an independent list snapshot | `zorphy/test/runtime/query_iterables_evaluated_test.dart` | DONE |

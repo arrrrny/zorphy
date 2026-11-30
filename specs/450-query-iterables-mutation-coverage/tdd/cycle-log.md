@@ -67,9 +67,9 @@ Success: true, Quality rating: A
 ## No-regression checks
 
 ```bash
-cd zorphy && dart test -j 2 test/runtime
-cd zorphy_annotation && dart test -j 2
-cd zorphy && dart test -j 2 test/release/mutation_gate_test.dart
+(cd zorphy && dart test -j 2 test/runtime)
+(cd zorphy_annotation && dart test -j 2)
+(cd zorphy && dart test -j 2 test/release/mutation_gate_test.dart)
 ```
 
 - runtime suite: **478 tests passed**;
