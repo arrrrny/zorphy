@@ -145,6 +145,17 @@ if [ ! -f "$HTML_REPORT" ]; then
     exit 1
 fi
 
+# Same-run freshness: the HTML report is the fallback completeness evidence, so
+# it MUST come from the same sweep as the xunit report. A stale committed HTML
+# (an earlier run's `0 / 0` row for a file that now has mutants) predates the
+# freshly generated xunit; reject it so the fallback is genuinely fail-closed,
+# not merely existence-checked.
+if [ "$HTML_REPORT" -ot "$REPORT" ]; then
+    echo "mutation_gate: FAIL — HTML completeness report $HTML_REPORT is older than the xunit report $REPORT." >&2
+    echo "  The HTML fallback must come from the same sweep; regenerate both reports together." >&2
+    exit 1
+fi
+
 SCOPE_TARGETS="$(
     { grep -o '<file>[^<]*</file>' "$SCOPE_FILE" || true; } \
         | sed 's:^<file>\(.*\)</file>$:\1:'
@@ -155,19 +166,25 @@ if [ -z "$SCOPE_TARGETS" ]; then
 fi
 
 ZERO_MUTANT_FILES="$(
+    # mutation_test 1.8.1 (html_report.dart createFileReportLine) emits each
+    # file's row across MULTIPLE lines: the FileLink cell, the `killed / total`
+    # cell and `</tr>` each arrive on their own line. Splitting the report on
+    # `</tr>` (RS) yields one record per row regardless of line layout, so a
+    # real generator-shaped report and a single-line fixture parse identically —
+    # the row-tolerant scan the review asked for (newline-normalize / split on
+    # `</tr>`). A row is zero-mutant evidence only when its FileLink cell and a
+    # `0 / 0` count share the same record.
     awk '
-        /<td class="FileLink"/ {
-            path = $0
-            sub(/^.*<a [^>]*>/, "", path)
-            sub(/<\/a>.*$/, "", path)
-            current = path
-            if ($0 ~ /0 \/ 0/) zero[current] = 1
-            if ($0 ~ /<\/tr>/) { in_row = 0; current = "" } else { in_row = 1 }
-            next
+        BEGIN { RS = "</tr>" }
+        {
+            gsub(/\n/, " ")
+            if ($0 ~ /<td class="FileLink"/) {
+                path = $0
+                sub(/^.*<a [^>]*>/, "", path)
+                sub(/<\/a>.*$/, "", path)
+                if ($0 ~ /0 \/ 0/) print path
+            }
         }
-        in_row && /0 \/ 0/ { zero[current] = 1 }
-        in_row && /<\/tr>/ { in_row = 0; current = "" }
-        END { for (path in zero) print path }
     ' "$HTML_REPORT"
 )"
 
