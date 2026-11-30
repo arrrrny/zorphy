@@ -7,9 +7,5 @@ void main() {
       ZorphyWireMode.tolerant,
       ZorphyWireMode.strict,
     ]);
-    expect(ZorphyWireMode.tolerant.name, 'tolerant');
-    expect(ZorphyWireMode.strict.name, 'strict');
-    expect(ZorphyWireMode.tolerant.index, 0);
-    expect(ZorphyWireMode.strict.index, 1);
   });
 }

@@ -24,8 +24,8 @@ evidence for zero-mutant files.
 
 ## Cycle 2 — RED evidence
 
-Added a direct runtime test for the public `tolerant`/`strict` vocabulary,
-declaration order, names, and indices. Temporarily swapping the enum declarations
+Added a direct runtime test for the public `tolerant`/`strict` vocabulary and
+declaration order. Temporarily swapping the enum declarations
 made the test fail:
 
 ```bash
@@ -57,7 +57,7 @@ The focused suite passes **1/1 test** on unmodified source. The final sweep used
 
 - runtime suite: **499 tests passed**;
 - annotation suite: **147 tests passed**;
-- mutation gate suite: **12 tests passed**;
+- mutation gate suite: **13 tests passed**;
 - touched source/test analyzer and formatter checks: clean;
 - `git diff --check`: clean.
 

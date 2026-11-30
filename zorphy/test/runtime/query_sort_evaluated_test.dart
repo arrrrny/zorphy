@@ -45,7 +45,7 @@ void main() {
     expect(nullable.desc().compare(1, null), isNegative);
   });
 
-  test('non-comparable and mixed values compare as zero', () {
+  test('non-comparable values compare as zero', () {
     final field = Field<Object, Object?>('value', (item) => item);
     final first = Object();
     final second = Object();
@@ -56,5 +56,20 @@ void main() {
     expect(field.desc().compare(1, second), 0);
     expect(field.asc().compare(first, 1), 0);
     expect(field.desc().compare(first, 1), 0);
+  });
+
+  // `Sort.compare` is the comparator `orderBy` hands to `list.sort`, so two
+  // different Comparable kinds reach `compareTo` with a mismatched `other` and
+  // throw. That is the documented limitation: a heterogeneous field cannot be
+  // sorted, only compared against values of a matching kind.
+  test('mixed comparable kinds throw TypeError in compare and orderBy', () {
+    final field = Field<Object?, Object?>('value', (item) => item);
+
+    expect(() => field.asc().compare(1, 'a'), throwsA(isA<TypeError>()));
+    expect(() => field.desc().compare(1, 'a'), throwsA(isA<TypeError>()));
+    expect(
+      () => <Object?>[1, 'a', 2].orderBy(field.asc()),
+      throwsA(isA<TypeError>()),
+    );
   });
 }

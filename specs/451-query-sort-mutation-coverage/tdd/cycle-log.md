@@ -25,7 +25,8 @@ were added to make the sort contract explicit in the file's own increment.
 ## Cycle 2 — RED evidence
 
 Added six evaluated tests for constructors/extensions, serialization, equality,
-comparable ordering, null placement, and non-comparable fallback. Temporarily
+comparable ordering, null placement, and non-comparable equality; a seventh pins
+the heterogeneous-comparable `TypeError` contract. Temporarily
 inverting the `valA == null` return made the null-order test fail:
 
 ```bash
@@ -44,7 +45,7 @@ The source was restored immediately after recording RED evidence.
 
 ## Cycle 3 — GREEN and mutation verification
 
-The focused suite passes **6/6 tests** on unmodified source.
+The focused suite passes **7/7 tests** on unmodified source.
 
 ```bash
 dart run mutation_test -f xunit -o .dart_tool/query-sort-final \
@@ -69,9 +70,9 @@ cd zorphy_annotation && dart test -j 2
 cd zorphy && dart test -j 2 test/release/mutation_gate_test.dart
 ```
 
-- runtime suite: **484 tests passed** on a clean rerun after mutation restoration;
+- runtime suite: **500 tests passed** (499 at `12faee8` plus this PR's added heterogeneous-comparable test) on a clean rerun after mutation restoration;
 - annotation suite: **147 tests passed**;
-- mutation gate suite: **12 tests passed**;
+- mutation gate suite: **13 tests passed**;
 - touched source/test analyzer and formatter checks: clean;
 - `git diff --check`: clean.
 

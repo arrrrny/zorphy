@@ -138,8 +138,10 @@ changed.
 
 `zorphy_annotation/lib/src/zorphy_wire_mode.dart` generated **0 mutants**. The
 same-run HTML report contains the file's `0 / 0` row while xunit is empty. An
-evaluated runtime test pins the public `tolerant`/`strict` vocabulary, declaration
-order, indices, and names. No production source was changed.
+evaluated runtime test pins the public `tolerant`/`strict` vocabulary and
+declaration order. The final aggregate-scope sweep used `-f all` and again
+reported zero mutants with the same-run `0 / 0` row. No production source was
+changed.
 
 ## Priority model
 
