@@ -54,8 +54,8 @@ No production source was changed.
 ## No-regression checks
 
 ```bash
-cd zorphy && dart test -j 2 test/runtime
-cd zorphy_annotation && dart test -j 2
+(cd zorphy && dart test -j 2 test/runtime)
+(cd zorphy_annotation && dart test -j 2)
 ```
 
 - runtime suite: **437 tests passed**;

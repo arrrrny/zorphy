@@ -6,7 +6,7 @@ target and kill every generated mutant without changing production behavior.
 ## Acceptance behaviors → tests
 
 | # | Behavior | Test file | Status |
-|---:----------|-----------|--------|
+|---:|----------|-----------|--------|
 | 1 | Empty/present construction and nullable extension preserve state | `zorphy/test/runtime/opt_evaluated_test.dart` | DONE |
 | 2 | `orElse` and `orElseGet` use fallbacks only when empty | `zorphy/test/runtime/opt_evaluated_test.dart` | DONE |
 | 3 | `ifPresent` invokes the consumer exactly once only for present values | `zorphy/test/runtime/opt_evaluated_test.dart` | DONE |
