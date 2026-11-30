@@ -201,6 +201,42 @@ abstract class \$QuadFirst<T, TResult, TValue, TOut>
     implements \$Quad<T, TResult, TValue, TOut> {}
 ''';
 
+/// Issue #460 — a RECURSIVE union: variants carry fields typed as the union
+/// root (`List<$$ShadNode>`, `$$ShadNode?`) or as a sibling variant
+/// (`List<$SelectOptionNode>`). The morphing emitter must lower those
+/// abstract source spellings to the concrete generated types, exactly as the
+/// `fromTrusted` constructor does — otherwise every `changeTo*` body fails
+/// `argument_type_not_assignable`.
+const _recursiveUnionSource = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$\$ShadNode {
+  String? get id;
+}
+
+@ZorphyValue()
+abstract class \$CardNode implements \$\$ShadNode {
+  String? get title;
+  List<\$\$ShadNode> get content;
+  \$\$ShadNode? get header;
+}
+
+@ZorphyValue()
+abstract class \$SelectNode implements \$\$ShadNode {
+  List<\$SelectOptionNode> get options;
+  String? get value;
+}
+
+@ZorphyValue()
+abstract class \$SelectOptionNode implements \$\$ShadNode {
+  String get value;
+  String get label;
+}
+''';
+
 /// Composes the v3 surface for the library at [libraryPath] through the
 /// production pipeline the generator itself calls, on the group's SHARED
 /// [collection] — one analyzer context for every fixture, so composing the
@@ -297,6 +333,7 @@ void main() {
         'renamed.dart': _renamedParamSource,
         'tight_bound.dart': _tightBoundSource,
         'collision.dart': _collisionSource,
+        'nodes.dart': _recursiveUnionSource,
       };
 
       String partNameOf(String libraryName) =>
@@ -553,6 +590,27 @@ void main() {
           // T, TResult, TValue and TOut are all declared by the union, so the
           // result parameter is a fresh suffixed name, not a shadowed one.
           expect(composed, contains('TResult2 when<TResult2>({'));
+        },
+      );
+
+      test(
+        'recursive union (#460): changeTo* morphing parameters lower the '
+        'abstract root/variant spelling to the concrete generated type',
+        () async {
+          final composed = composedByLibrary['nodes.dart']!;
+
+          // The recursive root field `List<$$ShadNode>` must emit as
+          // `List<ShadNode>` in the morphing parameter — not the abstract
+          // source spelling, which the forwarded `fromTrusted` rejects.
+          expect(composed, contains('required List<ShadNode> content'));
+          expect(composed, contains('ShadNode? header'));
+          // A sibling-variant field `List<$SelectOptionNode>` lowers to
+          // `List<SelectOptionNode>`.
+          expect(composed, contains('required List<SelectOptionNode> options'));
+          // No morphing parameter may keep a `$`/`$$` abstract marker.
+          expect(composed, isNot(contains('List<\$\$ShadNode>')));
+          expect(composed, isNot(contains('List<\$SelectOptionNode>')));
+          expect(composed, isNot(contains('\$\$ShadNode? header')));
         },
       );
 
