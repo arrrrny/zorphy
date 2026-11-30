@@ -24,6 +24,8 @@ cd zorphy && dart test -j 2 test/runtime/patch_algebra_evaluated_test.dart \
 
 The source was restored immediately after recording RED evidence.
 
+Command result: `cd zorphy && dart test -j 2 test/runtime/patch_algebra_evaluated_test.dart --plain-name 'unchanged equality, hash, string, and fold are exact'` → `00:00 +0 -1: Some tests failed.`
+
 ## Cycle 1 — baseline mutation sweep
 
 ```bash
