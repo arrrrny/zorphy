@@ -1,4 +1,4 @@
-## [Unreleased]
+## [3.0.0-dev.10] - 2026-11-30
 
 ### Added
 - **100% mutation merge gate (#423, AC3 of #415).** The `mutation_gate` CI job (ci.yaml + dart.yml) regenerates the scoped mutation sweep (`zorphy/mutation-scope.xml` — `test/runtime` plus the pure-unit sources it covers, the scope fixed by #395) and `scripts/mutation_gate.sh` fails closed below 100%: a PR touching the runtime-scope lib sources must carry a report that kills every runtime mutant. The proof layer (`lib/src/emission/`, `lib/src/generation/`, `lib/src/parser/`) stays excluded by declared scope and reported, never hidden. Gate behaviour is pinned by `test/release/mutation_gate_test.dart`; a real per-rule xunit sweep (29/29 killed on `type_ref.dart`) verified the parser against mutation_test 1.8.1 output. Unblocks the `3.0.0-dev.10` publish (#397).
