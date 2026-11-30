@@ -87,7 +87,9 @@ jobs:
         if: steps.mutation_scope.outputs.required == 'true'
         working-directory: zorphy
         run: |
+          rm -rf mutation-out
           dart run mutation_test -f all -o mutation-out mutation-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
       - name: 100% mutation gate
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
