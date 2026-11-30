@@ -54,6 +54,7 @@
     <file>lib/src/emission/emitter.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter.dart</file>
     <file>lib/src/helpers.dart</file>
+    <file>../zorphy_annotation/lib/src/merge_mode.dart</file>
     <file>../zorphy_annotation/lib/src/archetypes.dart</file>
   </files>
   <commands>
