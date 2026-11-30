@@ -27,9 +27,36 @@ The rollout is complete only when all of the following are true:
 5. Each coverage increment contains exactly one newly covered production source
    file, its tests, and the minimum gate/manifest changes needed to enforce it.
 
-## Current baseline
+## Increment progress
 
-`zorphy/mutation-scope.xml` currently lists only five files:
+The original five-file scope is retained in every aggregate sweep:
+`type_ref.dart` and `emitter.dart` ([#428](https://github.com/arrrrny/zorphy/pull/428)),
+`polymorphic_patch_emitter.dart` ([#429](https://github.com/arrrrny/zorphy/pull/429)),
+`name_type.dart` ([#426](https://github.com/arrrrny/zorphy/pull/426)), and
+`helpers.dart` ([#438](https://github.com/arrrrny/zorphy/pull/438)).
+
+| Order | Target | PR | Local mutation result |
+|---:|---|---|---|
+| 1 | `boundary.dart` | [#440](https://github.com/arrrrny/zorphy/pull/440) | 38/38 |
+| 2 | `equality.dart` | [#441](https://github.com/arrrrny/zorphy/pull/441) | 76/76 |
+| 3 | `intent.dart` | [#442](https://github.com/arrrrny/zorphy/pull/442) | 16/16 |
+| 4 | `lens.dart` | [#444](https://github.com/arrrrny/zorphy/pull/444) | 0/0 |
+| 5 | `opt.dart` | [#445](https://github.com/arrrrny/zorphy/pull/445) | 7/7 |
+| 6 | `List_E.dart` | [#446](https://github.com/arrrrny/zorphy/pull/446) | 12/12 |
+| 7 | `patch_base.dart` | [#447](https://github.com/arrrrny/zorphy/pull/447) | 28/28 |
+| 8 | `patch_wire.dart` | [#448](https://github.com/arrrrny/zorphy/pull/448) | 260/260 |
+| 9 | `patch.dart` | [#449](https://github.com/arrrrny/zorphy/pull/449) | 135/135 |
+| 10 | `query/field.dart` | [#450](https://github.com/arrrrny/zorphy/pull/450) | 2/2 |
+| 11 | `query/query_iterables.dart` | [#451](https://github.com/arrrrny/zorphy/pull/451) | 5/5 |
+| 12 | `query/sort.dart` | [#452](https://github.com/arrrrny/zorphy/pull/452) | 12/12 |
+| 13 | `zorphy_wire_mode.dart` | [#454](https://github.com/arrrrny/zorphy/pull/454) | 0/0 |
+| 14 | `zorphy_entity_descriptor.dart` | [#455](https://github.com/arrrrny/zorphy/pull/455) | 5/5 |
+| 15 | `zorphy_field.dart` | [#456](https://github.com/arrrrny/zorphy/pull/456) | 11/11 |
+| 16 | `query/filter.dart` | [#457](https://github.com/arrrrny/zorphy/pull/457) | 61/61 |
+
+## Original baseline (pre-rollout)
+
+`zorphy/mutation-scope.xml` originally listed only five files:
 
 - `zorphy/lib/src/ast/type_ref.dart`
 - `zorphy/lib/src/common/name_type.dart`
@@ -161,6 +188,15 @@ lenses, every predicate factory, comparable and string options, sort direction,
 nested values, and exact first-match pointer lookup. The final sweep kills
 **11/11 mutants**, with zero undetected, timeout, and not-covered results. No
 production source was changed.
+
+### File 16 baseline and result
+
+`zorphy_annotation/lib/src/query/filter.dart` generated **61 baseline mutants**.
+The baseline killed 56 and left five survivors: the nested-null inversion and
+four inclusive-boundary replacements in `Gte`/`Lte`. Evaluated runtime tests now
+cover every filter class, logical combinator, nested branch, and field extension.
+The final sweep kills **61/61 mutants**, with zero undetected, timeout, and
+not-covered results. No production source was changed.
 
 ## Priority model
 
