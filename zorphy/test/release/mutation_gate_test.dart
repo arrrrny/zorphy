@@ -143,16 +143,19 @@ void main() {
         _write(root, entry.key, entry.value);
       }
       // A real sweep writes the HTML completeness report alongside the xunit in
-      // the SAME run; mirror that whenever an xunit is committed without an
-      // explicit HTML so the gate's same-run freshness check sees a fresh pair
-      // (the HTML is written last, so it is never older than the xunit).
+      // the SAME run and then records the exact HEAD in mutation-run.head.
       if (files.containsKey('zorphy/mutation-test-report.xml') &&
           !files.containsKey('zorphy/mutation-test-report.html')) {
         _write(root, 'zorphy/mutation-test-report.html', _htmlReport());
       }
       _git(root, ['add', '-A']);
       _git(root, ['commit', '-q', '-m', message]);
-      return _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = _run(root, ['git', 'rev-parse', 'HEAD']);
+      if (files.containsKey('zorphy/mutation-test-report.xml') &&
+          !files.containsKey('zorphy/mutation-run.head')) {
+        _write(root, 'zorphy/mutation-run.head', head);
+      }
+      return head;
     }
 
     /// Runs the gate script against [base]..[head] in [root]. The report path
@@ -339,30 +342,21 @@ void main() {
       expect(out, contains('lib/src/other.dart'));
     });
 
-    test('a stale HTML report older than the xunit FAILS closed', () {
+    test('a mutation report bound to another HEAD FAILS closed', () {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
         'zorphy/lib/src/placeholder.dart': '// changed, fully killed\n',
         'zorphy/mutation-test-report.xml': _xunitReport(),
-        // A zero-mutant row that WOULD pass the completeness check — but the
-        // HTML is from an earlier run (older mtime than the xunit), so the
-        // same-run freshness assertion must reject it.
         'zorphy/mutation-test-report.html': _htmlReport(
           zeroFiles: ['lib/src/other.dart'],
         ),
+        'zorphy/mutation-run.head': base,
         'zorphy/mutation-scope.xml':
             '<mutations version="1.2"><files>'
             '<file>lib/src/placeholder.dart</file>'
             '<file>lib/src/other.dart</file>'
             '</files></mutations>',
-      }, 'feat: runtime lib change with a stale HTML report');
-
-      // Age the HTML behind the xunit to simulate a stale committed report.
-      final html = File('${root.path}/zorphy/mutation-test-report.html');
-      final xml = File('${root.path}/zorphy/mutation-test-report.xml');
-      html.setLastModifiedSync(
-        xml.lastModifiedSync().subtract(const Duration(seconds: 5)),
-      );
+      }, 'feat: runtime lib change with a stale mutation report');
 
       final result = runGate(base, head);
       final out = '${result.stdout}\n${result.stderr}';
@@ -370,9 +364,9 @@ void main() {
       expect(
         result.exitCode,
         isNot(0),
-        reason: 'a stale HTML report must fail closed:\n$out',
+        reason: 'a report from another commit must fail closed:\n$out',
       );
-      expect(out, contains('older than the xunit report'));
+      expect(out, contains('does not match HEAD'));
     });
 
     test('a lib change OUTSIDE the runtime scope is exempt', () {
