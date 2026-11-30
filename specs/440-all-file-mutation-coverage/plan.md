@@ -141,6 +141,17 @@ same-run HTML report contains the file's `0 / 0` row while xunit is empty. An
 evaluated runtime test pins the public `tolerant`/`strict` vocabulary, declaration
 order, indices, and names. No production source was changed.
 
+### File 14 baseline and result
+
+`zorphy_annotation/lib/src/zorphy_entity_descriptor.dart` generated **5 baseline
+mutants**. Four survivors only swapped positional parameter names in abstract
+declarations. A concrete descriptor contract test was added, and the declarations
+now use wildcard parameters without changing positional types or order. Three
+resulting whitespace-only mutants are killed by a new scope-aware mutation command
+that runs the runtime suite and a non-writing format check over every scoped
+source. The final sweep kills **5/5 mutants**, with zero undetected, timeout, and
+not-covered results.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
