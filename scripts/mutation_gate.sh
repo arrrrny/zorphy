@@ -93,7 +93,6 @@ SCOPE_EXCLUDES=(
     "zorphy/lib/src/emission/boundary_codec_emitter\.dart"
     "zorphy/lib/src/emission/json_pointer_emitter\.dart"
     "zorphy/lib/src/emission/polymorphic_class_emitter\.dart"
-    "zorphy/lib/src/emission/polymorphic_morphing_emitter\.dart"
 )
 
 # Changed paths in the PR (base..head), scoped to the lib trees. A failed
