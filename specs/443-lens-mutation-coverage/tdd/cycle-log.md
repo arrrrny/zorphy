@@ -70,7 +70,7 @@ ended the row before reaching the counts. The regression fixture now mirrors the
 real multiline table, and the parser tracks nested row depth.
 
 ```text
-00:00 +12: All tests passed!
+00:00 +13: All tests passed!
 ```
 
 The fixed parser also extracts
