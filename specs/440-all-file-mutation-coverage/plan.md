@@ -58,6 +58,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 19 | `declared_type_text.dart` | [#461](https://github.com/arrrrny/zorphy/pull/461) | 16/16 |
 | 20 | `common/classes.dart` | [#462](https://github.com/arrrrny/zorphy/pull/462) | 2/2 |
 | 21 | `wire_kind.dart` | [#463](https://github.com/arrrrny/zorphy/pull/463) | 5/5 |
+| 22 | `plugin_context.dart` | pending | pending (baseline 4/6) |
 
 ## Original baseline (pre-rollout)
 
@@ -247,6 +248,14 @@ baseline killed three and left two string-literal survivors in matrix keys.
 Evaluated runtime tests now pin every matrix key, enum order, all three classifier
 sets, and their derived union. The final sweep and no-regression results are
 recorded after completion.
+
+### File 22 baseline and result
+
+`zorphy/lib/src/plugin/plugin_context.dart` generated **6 baseline mutants**.
+The baseline killed four and left two union-flag survivors. Evaluated runtime
+tests now cover every archetype mapping, union root/variant discrimination,
+non-union sealed nodes, immutable field snapshots, nullability, and string forms.
+The final sweep and no-regression results are recorded after completion.
 
 ## Priority model
 
