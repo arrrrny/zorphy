@@ -56,6 +56,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 17 | `zorphy_query_predicates.dart` | [#458](https://github.com/arrrrny/zorphy/pull/458) | 63/63 |
 | 18 | `archetype.dart` | [#459](https://github.com/arrrrny/zorphy/pull/459) | 0/0 |
 | 19 | `declared_type_text.dart` | [#461](https://github.com/arrrrny/zorphy/pull/461) | 16/16 |
+| 20 | `common/classes.dart` | pending | 2/2 |
 
 ## Original baseline (pre-rollout)
 
@@ -229,6 +230,14 @@ fixtures exposed a production defect: concrete getters parse as
 types, removes the unreachable experimental branch, and has a direct null-library
 fallback test. The final sweep generates **16 mutants** and kills **16/16**, with
 zero undetected, timeout, and not-covered results.
+
+### File 20 baseline and result
+
+`zorphy/lib/src/common/classes.dart` generated **2 mutants**. The unmodified
+expanded runtime suite already killed **2/2**, with zero undetected, timeout, and
+not-covered results. Direct evaluated tests now pin both `Interface` constructors,
+null normalization, flags, metadata, descriptor values, and string forms. No
+production source was changed.
 
 ## Priority model
 
