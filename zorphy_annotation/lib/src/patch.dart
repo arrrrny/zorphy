@@ -154,7 +154,6 @@ final class PatchUnchanged<V> extends PatchValue<V> {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) ||
       other is PatchUnchanged<V> && runtimeType == other.runtimeType;
 
   @override
@@ -173,10 +172,9 @@ final class PatchSet<V> extends PatchValue<V> {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) ||
       other is PatchSet<V> &&
-          runtimeType == other.runtimeType &&
-          other.value == value;
+      runtimeType == other.runtimeType &&
+      other.value == value;
 
   @override
   int get hashCode => value.hashCode;
@@ -258,10 +256,9 @@ final class PatchNested<Sub, SubPatch extends ZorphyPatch<Sub>>
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) ||
       other is PatchNested<Sub, SubPatch> &&
-          runtimeType == other.runtimeType &&
-          other.patch == patch;
+      runtimeType == other.runtimeType &&
+      other.patch == patch;
 
   @override
   int get hashCode => patch.hashCode;
@@ -437,10 +434,9 @@ final class MapReplaceAll<K, V> extends MapPatchOp<K, V> {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) ||
       other is MapReplaceAll<K, V> &&
-          runtimeType == other.runtimeType &&
-          _mapEquality.equals(other.entries, entries);
+      runtimeType == other.runtimeType &&
+      _mapEquality.equals(other.entries, entries);
 
   @override
   int get hashCode => _mapEquality.hash(entries);
