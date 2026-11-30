@@ -30,7 +30,7 @@ dart test -j 2 test/runtime/cross_entity_import_detector_evaluated_test.dart
 ```
 
 ```text
-00:00 +18 -6: Some tests failed.
+→ 00:00 +18 -6: Some tests failed.
 Failing tests:
   detect detects nullable final generic map and duplicate references
   detect requires the exact canonical path suffix for an import
