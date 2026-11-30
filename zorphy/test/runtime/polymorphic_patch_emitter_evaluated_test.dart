@@ -1906,11 +1906,11 @@ void main() {
         fields: [field('id', 'String'), field('t', 'String')],
         subtypeNames: const ['Leaf'],
       );
-      // The constructor call must carry BOTH fields in order — removing
-      // args.add drops the second entry and the emitted call reads
-      // `NoteSharedPatch(id: id)`.
-      expect(has(src, 'return NoteSharedPatch(id: id, t: t);'), isTrue);
-      expect(has(src, 'return NoteSharedPatch(id: id);'), isFalse);
+      final diffStart = src.indexOf('static NotePatch diff(');
+      expect(diffStart, greaterThanOrEqualTo(0));
+      final diffBlock = src.substring(diffStart);
+      expect(has(diffBlock, 'return NoteSharedPatch(id: id, t: t);'), isTrue);
+      expect(has(diffBlock, 'return NoteSharedPatch(id: id);'), isFalse);
     });
 
     test('emitRoot runs the subtype guard BEFORE the reserved-field guard '
@@ -1957,6 +1957,13 @@ void main() {
       expect(has(weird, 'ZorphyPatchWire.as<Foo>'), isTrue);
       expect(has(weird, 'listValue'), isFalse);
       expect(has(weird, 'mapValue'), isFalse);
+      final missingClose = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('w', 'Foo<Bar')],
+      );
+      expect(has(missingClose, 'ZorphyPatchWire.as<Foo<Bar>'), isTrue);
+      expect(has(missingClose, 'listValue'), isFalse);
+      expect(has(missingClose, 'mapValue'), isFalse);
       final map = _emitter.emitStandalone(
         name: 'Doc',
         fields: [field('m', 'Map<String, int>')],
