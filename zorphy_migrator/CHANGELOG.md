@@ -1,4 +1,4 @@
-## [Unreleased]
+## [3.0.0-dev.10] - 2026-11-30
 
 ### Change
 - **100% mutation merge gate (#423, AC3 of #415).** No migrator runtime change: the new `mutation_gate` CI job (ci.yaml + dart.yml) + `scripts/mutation_gate.sh` enforce the 100% mutation kill on the runtime scope (`zorphy/mutation-scope.xml`, the #395 scope) for every PR, fail-closed below 100%. Moves with `zorphy` / `zorphy_annotation` toward the `3.0.0-dev.10` TDD-gate publish (#397).
