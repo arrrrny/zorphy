@@ -296,20 +296,22 @@ String getPatchClass(
       return false;
     }
 
+    bool listElementIsZorphy(String type) {
+      if (!type.startsWith("List<")) return false;
+      final match = RegExp(r'^List<(.+)>$').firstMatch(type);
+      return match != null && isKnownClassType(match.group(1) ?? "", false);
+    }
+
+    bool mapValueIsZorphy(String type) {
+      if (!type.startsWith("Map<")) return false;
+      final match = RegExp(r'^Map<(.+), (.+)>$').firstMatch(type);
+      return match != null && isKnownClassType(match.group(2) ?? "", false);
+    }
+
     final isZorphyType =
         isKnownClassType(innerType, field.isEnum) ||
-        (innerType.startsWith("List<") &&
-            (() {
-              final match = RegExp(r'^List<(.+)>$').firstMatch(innerType);
-              return match != null &&
-                  isKnownClassType(match.group(1) ?? "", false);
-            })()) ||
-        (innerType.startsWith("Map<") &&
-            (() {
-              final match = RegExp(r'^Map<(.+), (.+)>$').firstMatch(innerType);
-              return match != null &&
-                  isKnownClassType(match.group(2) ?? "", false);
-            })());
+        listElementIsZorphy(innerType) ||
+        mapValueIsZorphy(innerType);
 
     if (isZorphyType && !isGenericType) {
       // Handle List types
