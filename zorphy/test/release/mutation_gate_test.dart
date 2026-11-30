@@ -312,6 +312,33 @@ void main() {
       );
     });
 
+    test('a zero-mutant scoped file with markdown evidence PASSES', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, fully killed\n',
+        'zorphy/mutation-test-report.xml': _xunitReport(),
+        'zorphy/mutation-test-report.html': _htmlReport(),
+        'zorphy/mutation-test-report.md':
+            '# Mutation report\n\n'
+            '## Undetected mutations in file : lib/src/other.dart\n',
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2"><files>'
+            '<file>lib/src/placeholder.dart</file>'
+            '<file>lib/src/other.dart</file>'
+            '</files></mutations>',
+      }, 'feat: runtime lib change with a zero-mutant scoped file (markdown)');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a markdown zero-mutant header must prove a zero-mutant file ran:\n$out',
+      );
+    });
+
     test('a nonzero HTML row does not count as zero-mutant evidence', () {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
