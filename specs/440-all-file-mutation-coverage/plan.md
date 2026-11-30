@@ -62,6 +62,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 23 | `zorphy_plugin.dart` | [#465](https://github.com/arrrrny/zorphy/pull/465) | 5/5 |
 | 24 | `analysis/cross_entity_import_detector.dart` | [#467](https://github.com/arrrrny/zorphy/pull/467) | 101/101 |
 | 25 | `parser/archetype_parser.dart` | [#468](https://github.com/arrrrny/zorphy/pull/468) | 65/65 |
+| 26 | `parser/polymorphic_ir.dart` | [#469](https://github.com/arrrrny/zorphy/pull/469) | 7/7 |
 
 ## Original baseline (pre-rollout)
 
@@ -286,6 +287,12 @@ zero undetected, timeout, and not-covered results. The fixtures also exposed and
 fixed analyzer 14's unnamed-constructor naming mismatch: `new` is normalized to
 the IR/body-map empty name so unnamed body factories are carried while unnamed
 redirects are not emitted as variant factories.
+
+### File 26 baseline and result
+
+`zorphy/lib/src/parser/polymorphic_ir.dart` generated **7 mutants**. Direct
+runtime tests killed **7/7** in both baseline and final sweeps, with zero
+undetected, timeout, and not-covered results. No production source was changed.
 
 ## Priority model
 
