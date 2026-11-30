@@ -33,6 +33,7 @@ void main() {
           fields: const [
             ZorphyFieldIr(name: 'id', type: 'String'),
             ZorphyFieldIr(name: 'note', type: 'String', isNullable: true),
+            ZorphyFieldIr(name: 'owner', type: r'$Owner'),
           ],
         ),
       );
@@ -42,9 +43,21 @@ void main() {
       expect(context.principalKey, 'id');
       expect(context.isUnionRoot, isFalse);
       expect(context.isUnionVariant, isFalse);
-      expect(context.fields.map((field) => field.name), ['id', 'note']);
-      expect(context.fields.map((field) => field.type), ['String', 'String']);
-      expect(context.fields.map((field) => field.isNullable), [false, true]);
+      expect(context.fields.map((field) => field.name), [
+        'id',
+        'note',
+        'owner',
+      ]);
+      expect(context.fields.map((field) => field.type), [
+        'String',
+        'String',
+        'Owner',
+      ]);
+      expect(context.fields.map((field) => field.isNullable), [
+        false,
+        true,
+        false,
+      ]);
       expect(context.toString(), '${entry.value.name}:Product');
     }
   });
@@ -76,6 +89,7 @@ void main() {
     );
 
     expect(context.archetype, ZorphyArchetype.entity);
+    expect(context.principalKey, isNull);
     expect(context.isUnionRoot, isFalse);
     expect(context.isUnionVariant, isFalse);
   });
