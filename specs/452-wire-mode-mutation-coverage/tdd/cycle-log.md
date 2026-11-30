@@ -55,7 +55,7 @@ The focused suite passes **1/1 test** on unmodified source. The final sweep used
 (cd zorphy && dart test -j 2 test/release/mutation_gate_test.dart)
 ```
 
-- runtime suite: **499 tests passed**;
+- runtime suite: **500 tests passed** (499 at `12faee8` plus this PR's added heterogeneous-comparable test);
 - annotation suite: **147 tests passed**;
 - mutation gate suite: **13 tests passed**;
 - touched source/test analyzer and formatter checks: clean;
