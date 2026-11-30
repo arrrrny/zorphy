@@ -6,7 +6,12 @@ SCOPE_FILE="${1:-$ROOT_DIR/zorphy/mutation-scope.xml}"
 TEST_TARGET="${2:-test/runtime}"
 
 cd "$ROOT_DIR/zorphy"
-dart test -j 2 "$TEST_TARGET"
+# The `analyzer` tag (issue #468) marks analyzer-backed suites —
+# `archetype_parser_evaluated_test.dart` stands up an AnalysisContextCollection
+# per run, which would multiply tens of seconds across every mutant in the
+# scope. The mutation sweep exercises the pure-unit contract only; the
+# analyzer-tagged coverage still runs in the normal `dart test` gate.
+dart test -j 2 --exclude-tags analyzer "$TEST_TARGET"
 
 targets=()
 while IFS= read -r target; do

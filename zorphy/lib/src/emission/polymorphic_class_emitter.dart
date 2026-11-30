@@ -973,6 +973,16 @@ final class PolymorphicClassEmitter {
     // #271 §3.4 makes the GENERATED factory yield to it, never the reverse); it
     // only yields to a member the root already carries from another emitter.
     for (final member in node.userMembers) {
+      // An unnamed body factory (`factory $Root() { ... }`) normalizes to the
+      // empty name (issue #468). A sealed union root already carries the
+      // generated `const Root();` from `_constConstructor()`, so emitting the
+      // forwarded body factory too would declare two unnamed constructors —
+      // invalid Dart. Skip it with the same diagnostic every other collision
+      // uses, rather than silently dropping the author's factory.
+      if (member.isFactory && member.name.isEmpty) {
+        _logSkippedUnnamedFactory(node);
+        continue;
+      }
       if (member.name.isNotEmpty && !taken.add(member.name)) {
         _logSkipped(node, member.name);
         continue;
@@ -1395,6 +1405,14 @@ final class PolymorphicClassEmitter {
     print(
       'zorphy: union ${node.cleanName} — skipped member "$name": the sealed '
       'root already declares a member with that name',
+    );
+  }
+
+  void _logSkippedUnnamedFactory(ZorphyNodeIr node) {
+    // ignore: avoid_print
+    print(
+      'zorphy: union ${node.cleanName} — skipped unnamed body factory: the '
+      'sealed root already declares the generated unnamed const constructor',
     );
   }
 
