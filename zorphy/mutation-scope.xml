@@ -18,9 +18,9 @@
 
     dart run mutation_test -f all -o <out-dir> mutation-scope.xml
 
-  Each mutant is verified against the runtime suite; every mutant must be
-  killed (scripts/mutation_gate.sh reads the xunit report and fails closed
-  below 100%).
+  Each mutant is verified against the runtime suite and a non-writing format
+  check of every scoped source; every mutant must be killed
+  (scripts/mutation_gate.sh reads the xunit report and fails closed below 100%).
 -->
 <mutations version="1.2">
   <files>
@@ -34,6 +34,8 @@
     <file>../zorphy_annotation/lib/src/query/query_iterables.dart</file>
     <file>../zorphy_annotation/lib/src/query/sort.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_wire_mode.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_field.dart</file>
     <file>lib/src/ast/type_ref.dart</file>
     <file>lib/src/common/name_type.dart</file>
     <file>lib/src/emission/emitter.dart</file>
@@ -41,6 +43,6 @@
     <file>lib/src/helpers.dart</file>
   </files>
   <commands>
-    <command group="test" expected-return="0" working-directory=".">dart test -j 2 test/runtime</command>
+    <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>
   </commands>
 </mutations>
