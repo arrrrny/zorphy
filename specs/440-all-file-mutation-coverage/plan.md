@@ -60,6 +60,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 21 | `wire_kind.dart` | [#463](https://github.com/arrrrny/zorphy/pull/463) | 5/5 |
 | 22 | `plugin_context.dart` | [#464](https://github.com/arrrrny/zorphy/pull/464) | 6/6 |
 | 23 | `zorphy_plugin.dart` | [#465](https://github.com/arrrrny/zorphy/pull/465) | 5/5 |
+| 24 | `analysis/cross_entity_import_detector.dart` | [#467](https://github.com/arrrrny/zorphy/pull/467) | 101/101 |
 
 ## Original baseline (pre-rollout)
 
@@ -265,6 +266,16 @@ unmodified expanded runtime suite already killed **5/5**, with zero undetected,
 timeout, and not-covered results. Direct evaluated tests now pin identity defaults,
 empty-registry behavior, ordered transform folds, and directive concatenation. No
 production source was changed.
+
+### File 24 baseline and result
+
+`zorphy/lib/src/analysis/cross_entity_import_detector.dart` generated **148 mutants**.
+The focused baseline killed 126 and left 22 survivors across redundant regex and
+import guards, block-comment boundaries, import-keyword arithmetic, and
+unobservable word-character ranges. Behavior-preserving simplification removed
+the equivalent guards; exact boundary fixtures killed the remaining survivors.
+The final sweep kills **101/101 remaining mutants**, with zero undetected,
+timeout, and not-covered results.
 
 ## Priority model
 
