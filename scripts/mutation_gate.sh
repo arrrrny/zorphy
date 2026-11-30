@@ -156,17 +156,22 @@ fi
 
 ZERO_MUTANT_FILES="$(
     awk '
-        /<td class="FileLink"/ {
+        /<td[^>]*class="FileLink"/ {
             path = $0
             sub(/^.*<a [^>]*>/, "", path)
             sub(/<\/a>.*$/, "", path)
             current = path
+            depth = 1
             if ($0 ~ /0 \/ 0/) zero[current] = 1
-            if ($0 ~ /<\/tr>/) { in_row = 0; current = "" } else { in_row = 1 }
             next
         }
-        in_row && /0 \/ 0/ { zero[current] = 1 }
-        in_row && /<\/tr>/ { in_row = 0; current = "" }
+        depth > 0 {
+            if ($0 ~ /0 \/ 0/) zero[current] = 1
+            opens = gsub(/<tr[ >]/, "")
+            closes = gsub(/<\/tr>/, "")
+            depth += opens - closes
+            if (depth <= 0) { depth = 0; current = "" }
+        }
         END { for (path in zero) print path }
     ' "$HTML_REPORT"
 )"

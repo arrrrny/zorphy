@@ -90,8 +90,17 @@ String _htmlReport({
   final rows = zeroFiles
       .map(
         (path) =>
-            '<tr><td class="FileLink"><a href="$path.html">$path</a></td>'
-            '<td>$count</td></tr>',
+            '''<tr><td width="60%" class="FileLink"><a href="$path.html">$path</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">$count</td>
+  <td class="ItemReportHigh" width="10%">$count</td>
+</tr>''',
       )
       .join();
   return '<html><body><table><tbody>$rows</tbody></table></body></html>';
