@@ -214,6 +214,13 @@ class CrossEntityImportDetector {
   /// Scans [source] for `import 'uri';` / `import "uri";` statements
   /// and returns the set of import URIs.
   ///
+  /// A quoted URI is collected only when it is non-empty: `import '';`
+  /// contributes nothing. An *unterminated* literal (no closing quote
+  /// before end of input) is treated as a URI running to end of input,
+  /// so `import 'unterminated.dart` collects `unterminated.dart` — the
+  /// contract is "a non-empty tail after the opening quote counts as an
+  /// import", which is deliberate rather than incidental.
+  ///
   /// Exposed publicly so callers (and tests) can reuse the same
   /// regex the detector uses.
   static Set<String> scanImportUris(String source) => _scanImportUris(source);

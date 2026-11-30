@@ -116,7 +116,12 @@ class $$Product {
       expect(result.detectedTypes, isEmpty);
     });
 
-    test('ignores lower-case dollar identifiers and non-type text', () {
+    test('collects dollar identifiers from raw text, including comments', () {
+      // The detector scans raw source text and does NOT strip comments, so a
+      // `$Type` written inside a `//` or `/* */` comment is still collected.
+      // This is a known comment-blind spot (the class doc warns about it), not
+      // a claim that comment occurrences are non-types — the name states the
+      // real contract so the assertion cannot be read as the opposite.
       const source = r'''
 @ZorphyEntity()
 class $Product {
@@ -235,6 +240,41 @@ import	"two.dart";
     });
 
     test('accepts every supported import boundary and deduplicates URIs', () {
+      // The supported boundary set in scanImportUris is: beginning-of-input,
+      // space, `\n`, `\t`, `;`, `{`, `}`, `(`. Each is exercised explicitly
+      // below so "every" is literally true; the unsupported boundaries
+      // (`= , : ] >`) are covered by the sibling rejection tests.
+      expect(CrossEntityImportDetector.scanImportUris("import 'bof.dart';"), {
+        'bof.dart',
+      });
+      expect(
+        CrossEntityImportDetector.scanImportUris(" import 'space.dart';"),
+        {'space.dart'},
+      );
+      expect(
+        CrossEntityImportDetector.scanImportUris("\nimport 'newline.dart';"),
+        {'newline.dart'},
+      );
+      expect(CrossEntityImportDetector.scanImportUris("\timport 'tab.dart';"), {
+        'tab.dart',
+      });
+      expect(CrossEntityImportDetector.scanImportUris(";import 'semi.dart';"), {
+        'semi.dart',
+      });
+      expect(
+        CrossEntityImportDetector.scanImportUris("{import 'brace.dart';"),
+        {'brace.dart'},
+      );
+      expect(
+        CrossEntityImportDetector.scanImportUris("}import 'close.dart';"),
+        {'close.dart'},
+      );
+      expect(
+        CrossEntityImportDetector.scanImportUris("(import 'paren.dart';"),
+        {'paren.dart'},
+      );
+
+      // Duplicate URIs written after different boundaries deduplicate to one.
       const source = r'''
 import 'same.dart';
 ;

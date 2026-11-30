@@ -25,6 +25,12 @@ file explicitly named.
 
 **RED evidence (focused suite before fixture correction):**
 
+> Internal note — this RED run predates the fixture correction and is **not**
+> reproducible from the checked-in tree (which carries 30 green tests). The
+> correction landed in commit `ecd4421` ("test(mutation): cover cross-entity
+> import detection"); the `+18 -6` below is the pre-correction focused run,
+> kept as a historical note rather than as reproducible TDD proof.
+
 ```bash
 dart test -j 2 test/runtime/cross_entity_import_detector_evaluated_test.dart
 ```
