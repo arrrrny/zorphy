@@ -396,7 +396,148 @@ void main() {
       // `identical(..., _sentinel)` three-way guard — not the plain
       // `== null ? keep` form that silently dropped the clear.
       expect(emitted, contains('Object? payload = _sentinel'));
-      expect(emitted, contains('identical(payload, _sentinel)'));
+      expect(emitted, contains('_zorphyCopyWithIdentical(payload, _sentinel)'));
+    });
+
+    test(
+      'a field named `identical` compiles and keeps sentinel semantics',
+      () async {
+        // A plain `dynamic` field literally named `identical` widens the
+        // carrier parameter to `Object? identical`, which shadows the
+        // `identical` function from dart:core. The identity test must route
+        // through the unshadowable top-level helper so the generated library
+        // still compiles (review finding on #435).
+        const identicalField =
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Widget {
+  final String id;
+  final dynamic identical;
+  const $Widget({required this.id, required this.identical});
+}
+''';
+        final ir = await _resolve({'nodes.dart': identicalField});
+        final emitted = const ArchetypeComposer().compose(ir);
+        // The unshadowable helper is emitted and used; the bare, shadowable
+        // `identical(identical, …)` form is gone.
+        expect(emitted, contains('_zorphyCopyWithIdentical'));
+        expect(emitted, isNot(contains('identical(identical, _sentinel)')));
+
+        final probe = _probePackage(
+          emitted,
+          extra: {
+            'main.dart': '''
+import 'emitted.dart';
+
+void main() {
+  final orig = Widget.fromTrusted(id: 'w1', identical: 'keep-me');
+
+  // Omitted keeps.
+  if (orig.copyWith().identical != 'keep-me') {
+    throw StateError('omitted must keep');
+  }
+  // Explicit null clears.
+  if (orig.copyWith(identical: null).identical != null) {
+    throw StateError('explicit null must clear');
+  }
+  // A value replaces.
+  if (orig.copyWith(identical: 7).identical != 7) {
+    throw StateError('value must replace');
+  }
+  print('RUNTIME OK');
+}
+''',
+          },
+        );
+        final run = _run([
+          'run',
+          'lib/main.dart',
+        ], workingDirectory: probe.path);
+        expect(
+          run.exitCode,
+          0,
+          reason: 'runtime probe failed:\n${run.stdout}\n${run.stderr}',
+        );
+        expect('${run.stdout}', contains('RUNTIME OK'));
+      },
+    );
+  });
+
+  group('issue #435 — sentinel declaration follows effective leaf fields', () {
+    // `needsSentinel` must inspect each emitted leaf's EFFECTIVE field set
+    // after same-name overrides, not every ancestor declaration. A nullable
+    // ancestor field overridden by a non-nullable leaf field is used by NO
+    // carrier, so emitting `_sentinel` for it leaves an `unused_element`
+    // warning in the generated library (review finding on #435).
+    const overriddenNullable =
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Record {
+  String get id;
+  String? get note;
+}
+
+@ZorphyEntity(principalKey: #id)
+final class \$TextRecord extends \$Record {
+  final String note;
+  const \$TextRecord({required this.id, required this.note});
+}
+''';
+
+    test(
+      'an overridden nullable field does not force the sentinel declaration',
+      () async {
+        final ir = await _resolve({'nodes.dart': overriddenNullable});
+        final emitted = const ArchetypeComposer().compose(ir);
+        // No effective field is nullable/dynamic once the leaf overrides
+        // `note` with a non-nullable String, so the sentinel is not declared.
+        expect(
+          emitted,
+          isNot(contains('_ZorphyCopyWithSentinel')),
+          reason: 'an overridden nullable field must not emit the sentinel',
+        );
+        // And the library still compiles clean (no unused_element).
+        final probe = _probePackage(emitted);
+        final analyze = _run([
+          'analyze',
+          '--fatal-infos',
+          'lib/emitted.dart',
+        ], workingDirectory: probe.path);
+        expect(
+          analyze.exitCode,
+          0,
+          reason: 'analyze failed:\n${analyze.stdout}\n${analyze.stderr}',
+        );
+      },
+    );
+
+    test('an unoverridden nullable field still emits the sentinel', () async {
+      const keptNullable =
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Record {
+  String get id;
+  String? get note;
+}
+
+@ZorphyEntity(principalKey: #id)
+final class \$TextRecord extends \$Record {
+  final String body;
+  const \$TextRecord({required this.id, this.note, required this.body});
+}
+''';
+      final ir = await _resolve({'nodes.dart': keptNullable});
+      final emitted = const ArchetypeComposer().compose(ir);
+      expect(emitted, contains('_ZorphyCopyWithSentinel'));
     });
   });
 }

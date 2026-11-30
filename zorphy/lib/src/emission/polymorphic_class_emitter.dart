@@ -1611,7 +1611,7 @@ final class PolymorphicClassEmitter {
             final args = [
               for (final field in fields)
                 if (usesSentinel(field))
-                  '${field.name}: identical(${field.name}, $sentinel) '
+                  '${field.name}: _zorphyCopyWithIdentical(${field.name}, $sentinel) '
                       '? _value.${field.name} : ${field.name} as ${_lowerType(field.emittedType)}'
                 else
                   '${field.name}: ${field.name} == null '
@@ -1794,6 +1794,32 @@ final class PolymorphicClassEmitter {
         f.modifier = FieldModifier.constant;
         f.type = referType('Object');
         f.assignment = Code('$sentinelType()');
+      }),
+      // The carrier's identity test must not be shadowed by a carrier
+      // parameter that happens to be named `identical` (a `dynamic`/nullable
+      // field of that name emits `Object? identical`, which would make a bare
+      // `identical(...)` call resolve to the parameter and fail to compile —
+      // review finding on #435). Route the test through this library-private
+      // top-level helper, whose name no field parameter can shadow.
+      Method((m) {
+        m
+          ..name = '_zorphyCopyWithIdentical'
+          ..returns = refer('bool')
+          ..requiredParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'a'
+                ..type = refer('Object?'),
+            ),
+          )
+          ..requiredParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'b'
+                ..type = refer('Object?'),
+            ),
+          )
+          ..body = const Code('return identical(a, b);');
       }),
     ];
   }
