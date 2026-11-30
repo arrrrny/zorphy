@@ -269,11 +269,11 @@ first to build momentum, except where a dependency must be covered first.
 ## Per-file PR protocol
 
 1. Claim the next unclaimed row; check open PRs and issues before starting.
-2. Create a branch from the current stack tip in an isolated worktree. Open a
-   draft against the immediate predecessor branch so the three-dot diff contains
-   exactly one production file; the CI trigger includes
-   `test/all-file-mutation-*` base branches. Retarget to `master` after the base
-   lands, preserving merge history.
+2. Create a branch from the current stack tip in an isolated worktree. The
+   production file named by the claimed row is the mutation target — a test-only
+   change can add it to scope without modifying it, so it need not appear in the
+   three-dot diff. The CI trigger includes `test/all-file-mutation-*` base
+   branches. Retarget to `master` after the base lands, preserving merge history.
 3. Add exactly that one production file to the appropriate mutation scope.
 4. Run an unmodified baseline sweep for the file and save the mutant count and
    survivor locations.

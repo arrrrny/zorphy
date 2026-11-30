@@ -50,9 +50,9 @@ The focused suite passes **1/1 test** on unmodified source. The final sweep used
 ## No-regression checks
 
 ```bash
-cd zorphy && dart test -j 2 test/runtime
-cd zorphy_annotation && dart test -j 2
-cd zorphy && dart test -j 2 test/release/mutation_gate_test.dart
+(cd zorphy && dart test -j 2 test/runtime)
+(cd zorphy_annotation && dart test -j 2)
+(cd zorphy && dart test -j 2 test/release/mutation_gate_test.dart)
 ```
 
 - runtime suite: **499 tests passed**;
