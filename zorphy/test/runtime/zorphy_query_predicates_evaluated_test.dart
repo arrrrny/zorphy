@@ -76,14 +76,25 @@ void main() {
 
   test('scalar predicates preserve matching and exact wire maps', () {
     final cases =
-        <({ZorphyFilter<_Product> filter, Map<String, dynamic> wire})>[
+        <
+          ({
+            ZorphyFilter<_Product> filter,
+            Map<String, dynamic> wire,
+            bool matchProduct,
+            bool matchExpensive,
+          })
+        >[
           (
             filter: id.equals('p1'),
             wire: {'field': '/id', 'op': 'eq', 'value': 'p1'},
+            matchProduct: true,
+            matchExpensive: false,
           ),
           (
             filter: id.notEquals('p1'),
             wire: {'field': '/id', 'op': 'neq', 'value': 'p1'},
+            matchProduct: false,
+            matchExpensive: true,
           ),
           (
             filter: id.isIn(['p1', 'p9']),
@@ -92,43 +103,64 @@ void main() {
               'op': 'in',
               'value': ['p1', 'p9'],
             },
+            matchProduct: true,
+            matchExpensive: false,
           ),
-          (filter: note.isNull(), wire: {'field': '/note', 'op': 'isNull'}),
+          (
+            filter: note.isNull(),
+            wire: {'field': '/note', 'op': 'isNull'},
+            matchProduct: true,
+            matchExpensive: false,
+          ),
           (
             filter: note.isNotNull(),
             wire: {'field': '/note', 'op': 'isNotNull'},
+            matchProduct: false,
+            matchExpensive: true,
           ),
           (
             filter: price.lessThan(10),
             wire: {'field': '/price', 'op': 'lt', 'value': 10},
+            matchProduct: true,
+            matchExpensive: false,
           ),
           (
             filter: price.lessThanOrEqual(9.99),
             wire: {'field': '/price', 'op': 'lte', 'value': 9.99},
+            matchProduct: true,
+            matchExpensive: false,
           ),
           (
             filter: price.greaterThan(9),
             wire: {'field': '/price', 'op': 'gt', 'value': 9},
+            matchProduct: true,
+            matchExpensive: true,
           ),
           (
             filter: price.greaterThanOrEqual(9.99),
             wire: {'field': '/price', 'op': 'gte', 'value': 9.99},
+            matchProduct: true,
+            matchExpensive: true,
           ),
           (
             filter: id.contains('p'),
             wire: {'field': '/id', 'op': 'contains', 'value': 'p'},
+            matchProduct: true,
+            matchExpensive: true,
           ),
           (
             filter: id.startsWith('p'),
             wire: {'field': '/id', 'op': 'startsWith', 'value': 'p'},
+            matchProduct: true,
+            matchExpensive: true,
           ),
         ];
 
     for (final entry in cases) {
       expect(entry.filter.toWire(), entry.wire);
       final restored = build(entry.wire);
-      expect(restored.matches(product), entry.filter.matches(product));
-      expect(restored.matches(expensive), entry.filter.matches(expensive));
+      expect(restored.matches(product), entry.matchProduct);
+      expect(restored.matches(expensive), entry.matchExpensive);
     }
 
     expect(id.equals('p1').matches(product), isTrue);
@@ -175,6 +207,14 @@ void main() {
       ZorphyContains<_Product>(note.asObject, 'gift').matches(product),
       isFalse,
     );
+    expect(
+      ZorphyStartsWith<_Product>(note.asObject, 'gift').matches(expensive),
+      isTrue,
+    );
+    expect(
+      ZorphyStartsWith<_Product>(note.asObject, 'gift').matches(product),
+      isFalse,
+    );
   });
 
   test('and, or, and not preserve logic, wire shape, and empty identities', () {
@@ -201,6 +241,15 @@ void main() {
     expect(not.matches(expensive), isTrue);
     expect(ZorphyAnd<_Product>([]).matches(product), isTrue);
     expect(ZorphyOr<_Product>([]).matches(product), isFalse);
+
+    final restoredAnd = build(and.toWire());
+    expect(restoredAnd.matches(product), isTrue);
+    expect(restoredAnd.matches(expensive), isFalse);
+    expect(build(no.or(yes).toWire()).matches(product), isTrue);
+    expect(build(no.or(price.lessThan(0)).toWire()).matches(product), isFalse);
+    final restoredNot = build(not.toWire());
+    expect(restoredNot.matches(product), isFalse);
+    expect(restoredNot.matches(expensive), isTrue);
   });
 
   test('and and or short-circuit before a throwing getter', () {
@@ -289,6 +338,33 @@ void main() {
       expect(() => build(wire), throwsFormatException, reason: '$wire');
     }
   });
+
+  test(
+    'fromWire surfaces a TypeError for non-String op/field and non-Map filters',
+    () {
+      // The doc comment promises FormatException, but fromWire reads op/field
+      // through `as String?` and filters[] elements through `as Map`, so a
+      // non-String / non-Map arrives as a TypeError. Pin the behaviour actually
+      // thrown so the gap cannot drift silently; hardening the casts into
+      // FormatExceptions is a separate (production) change.
+      final typeErrors = <Map<String, dynamic>>[
+        {'field': '/id', 'op': 42},
+        {'field': 42, 'op': 'eq'},
+        {
+          'op': 'and',
+          'filters': [1, 2],
+        },
+        {
+          'op': 'or',
+          'filters': [null],
+        },
+      ];
+
+      for (final wire in typeErrors) {
+        expect(() => build(wire), throwsA(isA<TypeError>()), reason: '$wire');
+      }
+    },
+  );
 
   test(
     'fromWire preserves caseSensitive false and defaults non-bool to true',
