@@ -125,6 +125,15 @@ non-null filters, null sorting, ascending/descending order, copy semantics, and
 source immutability. The final sweep kills **5/5 mutants**, with zero undetected,
 timeout, and not-covered results. No production source was changed.
 
+### File 12 baseline and result
+
+`zorphy_annotation/lib/src/query/sort.dart` generated **12 mutants**. The
+unmodified expanded runtime suite already killed **12/12**, with zero undetected,
+timeout, and not-covered results. Direct evaluated tests were added for constructor
+and extension direction, JSON serialization, equal values, comparable ordering,
+null placement, and non-comparable fallback behavior. No production source was
+changed.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
