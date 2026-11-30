@@ -59,7 +59,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 20 | `common/classes.dart` | [#462](https://github.com/arrrrny/zorphy/pull/462) | 2/2 |
 | 21 | `wire_kind.dart` | [#463](https://github.com/arrrrny/zorphy/pull/463) | 5/5 |
 | 22 | `plugin_context.dart` | [#464](https://github.com/arrrrny/zorphy/pull/464) | 6/6 |
-| 23 | `zorphy_plugin.dart` | pending | 5/5 |
+| 23 | `zorphy_plugin.dart` | [#465](https://github.com/arrrrny/zorphy/pull/465) | 5/5 |
 
 ## Original baseline (pre-rollout)
 
