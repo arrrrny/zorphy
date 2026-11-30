@@ -53,6 +53,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 14 | `zorphy_entity_descriptor.dart` | [#455](https://github.com/arrrrny/zorphy/pull/455) | 5/5 |
 | 15 | `zorphy_field.dart` | [#456](https://github.com/arrrrny/zorphy/pull/456) | 11/11 |
 | 16 | `query/filter.dart` | [#457](https://github.com/arrrrny/zorphy/pull/457) | 61/61 |
+| 17 | `zorphy_query_predicates.dart` | [#458](https://github.com/arrrrny/zorphy/pull/458) | 63/63 |
 
 ## Original baseline (pre-rollout)
 
@@ -197,6 +198,16 @@ four inclusive-boundary replacements in `Gte`/`Lte`. Evaluated runtime tests now
 cover every filter class, logical combinator, nested branch, and field extension.
 The final sweep kills **61/61 mutants**, with zero undetected, timeout, and
 not-covered results. No production source was changed.
+
+### File 17 baseline and result
+
+`zorphy_annotation/lib/src/zorphy_query_predicates.dart` generated **63 baseline
+mutants**. The baseline killed 55 and left eight survivors across sort pointer
+validation, null comparison, case-sensitivity defaults, descending wire parsing,
+and inclusive comparison boundaries. Evaluated runtime tests now cover every
+predicate, logical combinator, nested resolver, malformed wire path, and sort
+contract. The final sweep kills **63/63 mutants**, with zero undetected, timeout,
+and not-covered results. No production source was changed.
 
 ## Priority model
 
