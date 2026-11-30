@@ -145,14 +145,19 @@ if [ ! -f "$HTML_REPORT" ]; then
     exit 1
 fi
 
-# Same-run freshness: the HTML report is the fallback completeness evidence, so
-# it MUST come from the same sweep as the xunit report. A stale committed HTML
-# (an earlier run's `0 / 0` row for a file that now has mutants) predates the
-# freshly generated xunit; reject it so the fallback is genuinely fail-closed,
-# not merely existence-checked.
-if [ "$HTML_REPORT" -ot "$REPORT" ]; then
-    echo "mutation_gate: FAIL — HTML completeness report $HTML_REPORT is older than the xunit report $REPORT." >&2
-    echo "  The HTML fallback must come from the same sweep; regenerate both reports together." >&2
+# Bind the report pair to the exact commit under review. CI generates both
+# reports in a fresh output directory and writes this marker after the sweep, so
+# stale reports from another commit cannot satisfy the completeness fallback.
+RUN_HEAD_FILE="$(dirname "$REPORT")/mutation-run.head"
+if [ ! -f "$RUN_HEAD_FILE" ]; then
+    echo "mutation_gate: FAIL — mutation run marker is missing at $RUN_HEAD_FILE." >&2
+    exit 1
+fi
+REPORT_HEAD="$(tr -d '[:space:]' < "$RUN_HEAD_FILE")"
+EXPECTED_HEAD="$(git -C "$ROOT_DIR" rev-parse "$HEAD")"
+if [ "$REPORT_HEAD" != "$EXPECTED_HEAD" ]; then
+    echo "mutation_gate: FAIL — mutation report $REPORT_HEAD does not match HEAD $EXPECTED_HEAD." >&2
+    echo "  Regenerate the report pair from the exact commit under review." >&2
     exit 1
 fi
 
