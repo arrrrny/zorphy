@@ -118,9 +118,9 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
       if (value != null) {
         if (value is Function) {
           final result = value();
-          json[key.name] = _convertToJson(result);
+          json[wireNameFor(key)] = _convertToJson(result);
         } else {
-          json[key.name] = _convertToJson(value);
+          json[wireNameFor(key)] = _convertToJson(value);
         }
       }
     });
