@@ -152,6 +152,16 @@ that runs the runtime suite and a non-writing format check over every scoped
 source. The final sweep kills **5/5 mutants**, with zero undetected, timeout, and
 not-covered results.
 
+### File 15 baseline and result
+
+`zorphy_annotation/lib/src/zorphy_field.dart` generated **11 baseline mutants**.
+The baseline killed ten and left one survivor: `byPointer` accepted nonmatching
+pointers. Evaluated runtime tests now cover metadata/accessors, type erasure,
+lenses, every predicate factory, comparable and string options, sort direction,
+nested values, and exact first-match pointer lookup. The final sweep kills
+**11/11 mutants**, with zero undetected, timeout, and not-covered results. No
+production source was changed.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
