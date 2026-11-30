@@ -89,6 +89,14 @@ report's per-file `0 / 0` row as completeness evidence. CI emits all report
 formats and uses `--require-report` so test-only expansion PRs cannot skip the
 full-scope check. Evaluated lens law tests were added for future mutation rules.
 
+### File 5 baseline and result
+
+`zorphy_annotation/lib/src/opt.dart` generated **7 mutants**. The baseline killed
+four and left three survivors: inverted `isPresent`/`isEmpty` getters and a
+removed `ifPresent` consumer call. The evaluated runtime suite kills **7/7
+mutants**, with zero undetected, timeout, and not-covered results. No production
+source was changed.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
