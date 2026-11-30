@@ -241,7 +241,8 @@ final class ArchetypeParser {
       final target = constructor.redirectedConstructor?.enclosingElement;
       if (target is! ClassElement) continue;
       final name = constructor.name;
-      if (name == null || name.isEmpty) continue;
+      // Analyzer 14 names an unnamed constructor `new`, not a variant name.
+      if (name == null || name.isEmpty || name == 'new') continue;
       factories.add(
         ZorphyVariantFactoryIr(
           name: name,
@@ -323,7 +324,9 @@ final class ArchetypeParser {
       if (!constructor.isFactory) continue;
       // A redirecting factory is a variant, not a user member.
       if (constructor.redirectedConstructor != null) continue;
-      final name = constructor.name ?? '';
+      final declaredName = constructor.name;
+      // The body map keys unnamed constructors as `''`, not analyzer `new`.
+      final name = declaredName == 'new' ? '' : declaredName ?? '';
       final body = bodyByName[name];
       if (body == null) continue;
       members.add(
