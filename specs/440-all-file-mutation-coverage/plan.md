@@ -59,6 +59,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 20 | `common/classes.dart` | [#462](https://github.com/arrrrny/zorphy/pull/462) | 2/2 |
 | 21 | `wire_kind.dart` | [#463](https://github.com/arrrrny/zorphy/pull/463) | 5/5 |
 | 22 | `plugin_context.dart` | [#464](https://github.com/arrrrny/zorphy/pull/464) | 6/6 |
+| 23 | `zorphy_plugin.dart` | pending | 5/5 |
 
 ## Original baseline (pre-rollout)
 
@@ -256,6 +257,14 @@ The baseline killed four and left two union-flag survivors. Evaluated runtime
 tests now cover every archetype mapping, union root/variant discrimination,
 non-union sealed nodes, immutable field snapshots, nullability, and string forms.
 The final sweep and no-regression results are recorded after completion.
+
+### File 23 baseline and result
+
+`zorphy/lib/src/plugin/zorphy_plugin.dart` generated **5 mutants**. The
+unmodified expanded runtime suite already killed **5/5**, with zero undetected,
+timeout, and not-covered results. Direct evaluated tests now pin identity defaults,
+empty-registry behavior, ordered transform folds, and directive concatenation. No
+production source was changed.
 
 ## Priority model
 
