@@ -1,0 +1,67 @@
+# TDD Cycle Log — 443: lens.dart and zero-mutant completeness
+
+Scope: `zorphy_annotation/lib/src/lens.dart` only, plus the minimum gate changes
+needed to account for a source file that generates zero mutants.
+
+## Cycle 1 — baseline: zero mutants
+
+```bash
+dart run mutation_test -f xunit -o .dart_tool/lens-baseline \
+  .dart_tool/lens-mutation.xml
+```
+
+```text
+Found 0 mutations in 1 source files!
+Total tests: 0
+Undetected Mutations: 0 (0.00%)
+Timeouts: 0
+Not covered by tests: 0
+```
+
+The xunit report is `<testsuites/>`, so it cannot prove the file ran. The HTML
+report contains the real per-file row with `0 / 0` detection counts.
+
+## Cycle 2 — fail-closed zero-mutant evidence
+
+- CI now runs `dart run mutation_test -f all`, producing xunit and HTML from the
+  same sweep.
+- The gate accepts a scoped file absent from xunit only when its HTML row says
+  `0 / 0`.
+- CI passes `--require-report`, so test-only expansion PRs still verify the
+  complete scope.
+- Regression tests cover valid zero-mutant evidence, nonzero evidence, missing
+  evidence, and forced verification on test-only changes.
+
+```bash
+dart test -j 2 test/release/mutation_gate_test.dart
+```
+
+```text
+00:00 +12: All tests passed!
+```
+
+## Cycle 3 — evaluated lens behavior
+
+Added `zorphy/test/runtime/lens_evaluated_test.dart` with five tests covering
+direct/composed reads and writes, sibling preservation, immutability, and all
+three lens laws.
+
+```text
+00:00 +5: All tests passed!
+```
+
+## No-regression checks
+
+```bash
+cd zorphy && dart test -j 2 test/runtime
+cd zorphy_annotation && dart test -j 2
+```
+
+- runtime suite: **425 tests passed**;
+- annotation suite: **147 tests passed**;
+- gate unit suite: **12 tests passed**;
+- touched analyzer, formatter, shell syntax, and diff checks: clean.
+
+## Aggregate status
+
+Pending CI for the full scope including `lens.dart`.

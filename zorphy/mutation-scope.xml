@@ -16,7 +16,7 @@
 
   Run from the `zorphy/` package directory (the tdd-profile.md `cwd`):
 
-    dart run mutation_test -f xunit -o <out-dir> mutation-scope.xml
+    dart run mutation_test -f all -o <out-dir> mutation-scope.xml
 
   Each mutant is verified against the runtime suite; every mutant must be
   killed (scripts/mutation_gate.sh reads the xunit report and fails closed
@@ -27,6 +27,7 @@
     <file>../zorphy_annotation/lib/src/boundary.dart</file>
     <file>../zorphy_annotation/lib/src/equality.dart</file>
     <file>../zorphy_annotation/lib/src/intent.dart</file>
+    <file>../zorphy_annotation/lib/src/lens.dart</file>
     <file>lib/src/ast/type_ref.dart</file>
     <file>lib/src/common/name_type.dart</file>
     <file>lib/src/emission/emitter.dart</file>
