@@ -61,7 +61,7 @@ behavior; the honest LIKELY classification is in `tdd/verification.md`.
 | L2 | #181 — v3 patch algebra primitives (compose/invert/diff) | DONE | `test/runtime/patch_algebra_property_test.dart` |
 | L3 | #187 — `ZorphyBoundaryResult<T>` + `FieldViolation` pointer paths | DONE | `test/emission/generic_boundary_codec_test.dart` |
 | L4 | #215 — enum wire encode/decode on the patch path | DONE | `test/generation/enum_wire_boundary_test.dart` |
-| L5 | #301 — `<Entity>Fields` registry erases entry value types | DONE | `test/golden/archetype_composer_golden_test.dart` |
+| L5 | #301 — `<Entity>Fields` registry erases entry value types | DONE | `test/runtime/archetype_composer_golden_test.dart` |
 | L6 | #303 — `ZorphyNested` predicate projection through a field | DONE | `test/runtime/nested_and_collection_patch_test.dart` |
 | L7 | #309 — colocated `<library>.zorphy.dart`, retire `_br_/` mirror tree | DONE | `test/parser/shared_part_builder_cache_test.dart` |
 | L8 | #310 — `fromJson`/`toJson` aliases over `fromWire`/`toWire` | DONE | `test/emission/json_alias_golden_test.dart` |
