@@ -438,9 +438,11 @@ abstract class \$Product {
     });
   });
 
-  group('v3 codemod — stale part directives (#249)', () {
-    test('a stale v2 zorphy part directive is stripped on migration', () {
-      const source = '''
+  group('v3 codemod — part directives (#249, #538)', () {
+    test(
+      'a correctly-named zorphy part directive survives migration (#538)',
+      () {
+        const source = '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'product.zorphy.dart';
@@ -451,16 +453,21 @@ abstract class \$Product {
   String get id;
 }
 ''';
-      final out = codemod.transform(source, fileName: 'product.dart');
-      expect(out, isNot(contains('.zorphy.dart')));
-      expect(out, isNot(contains("part '")));
-      expect(out, contains('@ZorphyEntity(principalKey: #id)'));
-    });
+        final out = codemod.transform(source, fileName: 'product.dart');
+        // v3 requires the library's own `part '<library>.zorphy.dart';`
+        // directive: the builder emits a `part of`-headed file but does not add
+        // the directive itself, so stripping it breaks analysis (#538).
+        expect(out, contains("part 'product.zorphy.dart';"));
+        // The stale json part still goes (no @JsonSerializable in this file).
+        expect(out, isNot(contains("part 'product.g.dart';")));
+        expect(out, contains('@ZorphyEntity(principalKey: #id)'));
+      },
+    );
 
-    test('a migrated-but-stale file loses only its zorphy part', () {
+    test('an already-v3 file keeps its zorphy part unchanged', () {
       // The annotation is already v3 and no codec is called, so the file
-      // carries no v2 construct BESIDES the stale part — the part still goes
-      // (v3 never keeps a hand-written zorphy part), the json part stays.
+      // carries no v2 construct — it is returned byte-for-byte unchanged, and
+      // the mandatory zorphy part survives (#538).
       const source = '''
 part 'product.zorphy.dart';
 part 'product.g.dart';
@@ -471,7 +478,8 @@ abstract class \$Product {
 }
 ''';
       final out = codemod.transform(source, fileName: 'product.dart');
-      expect(out, isNot(contains('.zorphy.dart')));
+      expect(out, source);
+      expect(out, contains("part 'product.zorphy.dart';"));
       expect(out, contains("part 'product.g.dart';"));
     });
 
@@ -487,8 +495,10 @@ class Other {
       expect(codemod.transform(source), source);
     });
 
-    test('the cleaner reports the stale zorphy parts the CLI must delete', () {
-      const source = '''
+    test(
+      'the cleaner reports only the stale zorphy parts the CLI must delete',
+      () {
+        const source = '''
 part 'a.zorphy.dart';
 part 'b.zorphy.dart';
 part 'a.g.dart';
@@ -496,21 +506,42 @@ part 'a.g.dart';
 @Zorphy()
 abstract class \$A {}
 ''';
+        final result = PartDirectiveCleaner.clean(
+          PartDirectiveCleanArg(
+            source: source,
+            libraryFileName: 'a.dart',
+            stripJsonParts: true,
+          ),
+        );
+        // `a.zorphy.dart` is the library's own part — kept, not reported. Only
+        // the differently-named `b.zorphy.dart` is stale and deleted (#538).
+        expect(result.removedZorphyParts, ['b.zorphy.dart']);
+        expect(result.removedJsonParts, ['a.g.dart']);
+        expect(result.restoredJsonPart, isNull);
+        expect(result.restoredZorphyPart, isNull);
+        expect(result.changed, isTrue);
+      },
+    );
+
+    test('a stale differently-named zorphy part is replaced with the correct '
+        'name (#538)', () {
+      const source = '''
+part 'legacy.zorphy.dart';
+
+@Zorphy()
+abstract class \$A {}
+''';
       final result = PartDirectiveCleaner.clean(
-        PartDirectiveCleanArg(
-          source: source,
-          libraryFileName: 'a.dart',
-          stripJsonParts: true,
-        ),
+        PartDirectiveCleanArg(source: source, libraryFileName: 'a.dart'),
       );
-      expect(result.removedZorphyParts, ['a.zorphy.dart', 'b.zorphy.dart']);
-      expect(result.removedJsonParts, ['a.g.dart']);
-      expect(result.restoredJsonPart, isNull);
-      expect(result.changed, isTrue);
+      expect(result.removedZorphyParts, ['legacy.zorphy.dart']);
+      expect(result.restoredZorphyPart, 'a.zorphy.dart');
+      expect(result.source, contains("part 'a.zorphy.dart';"));
+      expect(result.source, isNot(contains('legacy')));
     });
 
-    test('a file with its own @JsonSerializable classes gets exactly one clean '
-        'json part', () {
+    test('a file with its own @JsonSerializable classes gets a clean json part '
+        'and keeps its zorphy part', () {
       const source = '''
 part 'legacy.zorphy.dart';
 part 'legacy.g.dart';
@@ -534,9 +565,12 @@ abstract class \$Product {
         ),
       );
       expect(result.restoredJsonPart, 'product.g.dart');
+      // The stale `legacy.zorphy.dart` is replaced with the correct name.
+      expect(result.restoredZorphyPart, 'product.zorphy.dart');
       final out = result.source;
       expect(out, isNot(contains('legacy')));
-      expect("part '".allMatches(out), hasLength(1));
+      expect("part '".allMatches(out), hasLength(2));
+      expect(out, contains("part 'product.zorphy.dart';"));
       expect(out, contains("part 'product.g.dart';"));
     });
 
@@ -557,11 +591,12 @@ class Other {}
     test('a removed directive takes its trailing newline with it', () {
       // A PartDirective's `end` is its `;`, not the line end: without
       // consuming the newline the migrated library keeps a stray blank line
-      // where every part used to sit (#257 review).
-      const source =
-          "part 'a.zorphy.dart';\n\n@Zorphy()\nabstract class \$A {}\n";
+      // where every part used to sit (#257 review). A json part with no
+      // @JsonSerializable is removed without a re-insert, isolating the
+      // newline-consumption behavior.
+      const source = "part 'a.g.dart';\n\n@Zorphy()\nabstract class \$A {}\n";
       final out = PartDirectiveCleaner.clean(
-        PartDirectiveCleanArg(source: source),
+        PartDirectiveCleanArg(source: source, stripJsonParts: true),
       ).source;
       expect(out, isNot(contains('part ')));
       // Only the original blank line survives — not one per removed part.
@@ -570,19 +605,23 @@ class Other {}
 
     test('a CRLF trailing newline is consumed as one unit', () {
       const source =
-          "part 'a.zorphy.dart';\r\n@Zorphy()\r\nabstract class \$A {}\r\n";
+          "part 'a.g.dart';\r\n@Zorphy()\r\nabstract class \$A {}\r\n";
       final out = PartDirectiveCleaner.clean(
-        PartDirectiveCleanArg(source: source),
+        PartDirectiveCleanArg(source: source, stripJsonParts: true),
       ).source;
       expect(out, startsWith('@Zorphy()'));
     });
 
     test('a trailing comment is not swallowed with the directive', () {
-      const source = "part 'a.zorphy.dart'; // keep me\n@Zorphy()\n";
+      // A stale zorphy part is removed (and the correct name re-inserted), but
+      // a trailing comment on the removed line survives (#257 review).
+      const source = "part 'stale.zorphy.dart'; // keep me\nclass A {}\n";
       final out = PartDirectiveCleaner.clean(
-        PartDirectiveCleanArg(source: source),
+        PartDirectiveCleanArg(source: source, libraryFileName: 'a.dart'),
       ).source;
       expect(out, contains('// keep me'));
+      expect(out, isNot(contains('stale')));
+      expect(out, contains("part 'a.zorphy.dart';"));
     });
 
     test('an unparseable file is returned unchanged', () {
