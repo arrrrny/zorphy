@@ -1,0 +1,184 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+/// TDD artifact merge gate (issue #392, scope A).
+///
+/// zorphy was ~85% TDD, not 100%: the discipline was opt-in and unaudited, so
+/// the commits that mattered most — the v3 annotation/archetype surface — landed
+/// test-after or test-with, with no `specs/*/tdd/cycle-log.md` RED record. This
+/// gate makes the artifact mechanical: a PR that touches `zorphy/lib/**` or
+/// `zorphy_annotation/lib/**` MUST carry at least one `specs/*/tdd/cycle-log.md`
+/// entry added in the same PR, with a RED record (the failing command + output)
+/// for each behavior it adds or changes.
+///
+/// The gate is deterministic and LLM-free: it diffs the PR's changed paths
+/// against the cycle-log diff and fails closed — missing evidence is a gap,
+/// never an assumption. Carve-outs by title prefix / label (`style:`,
+/// `docs:`, `chore(release)`, `chore(deps)`) are honoured by the caller; the
+/// core lib-only-without-RED case is what these tests pin.
+///
+/// The gate logic lives in `scripts/tdd_artifact_gate.sh` (a standalone,
+/// testable bash script) so CI and this test exercise the SAME code path. These
+/// tests build a throwaway git repo, commit a lib-only change with and without a
+/// RED cycle-log entry, and assert the script's verdict.
+
+/// The repository root: this test runs with the `zorphy` package as cwd (the
+/// documented `dart test` invocation) and the package sits directly under it.
+final String _repoRoot = Directory(
+  '${Directory.current.path}/..',
+).resolveSymbolicLinksSync();
+
+/// Runs [command] in [root], returning the trimmed stdout.
+String _run(Directory root, List<String> command) {
+  final result = Process.runSync(
+    command.first,
+    command.sublist(1),
+    workingDirectory: root.path,
+  );
+  if (result.exitCode != 0) {
+    fail(
+      'command failed (${result.exitCode}): ${command.join(' ')}\n'
+      '${result.stdout}\n${result.stderr}',
+    );
+  }
+  return (result.stdout as String).trim();
+}
+
+void _git(Directory root, List<String> args) => _run(root, ['git', ...args]);
+
+/// Writes [content] to [relative] under [root], creating parents.
+void _write(Directory root, String relative, String content) {
+  File('${root.path}/$relative')
+    ..createSync(recursive: true)
+    ..writeAsStringSync(content);
+}
+
+/// A RED cycle-log entry: the minimum the gate requires — a `**RED evidence**`
+/// marker plus the failing command/output it must carry.
+const _redCycleLog = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — a behavior
+
+**RED evidence (commands run, outputs excerpted):**
+
+- `dart test test/runtime/example_test.dart` → `00:00 +0 -1: Some tests failed`
+''';
+
+void main() {
+  group('TDD artifact gate (issue #392)', () {
+    late Directory root;
+    late String gateScript;
+
+    setUp(() {
+      gateScript = '$_repoRoot/scripts/tdd_artifact_gate.sh';
+      root = Directory.systemTemp.createTempSync('zorphy_tdd_gate_');
+      _git(root, ['init', '-q']);
+      _git(root, ['config', 'user.email', 'test@example.com']);
+      _git(root, ['config', 'user.name', 'Test']);
+      // A base commit so the gate has a diff base (the PR's base).
+      _write(root, 'zorphy/lib/src/placeholder.dart', '// base\n');
+      _write(root, 'README.md', '# base\n');
+      _git(root, ['add', '-A']);
+      _git(root, ['commit', '-q', '-m', 'base']);
+    });
+
+    tearDown(() => root.deleteSync(recursive: true));
+
+    /// Commits [files] (relative path -> content) and returns the commit sha.
+    String commit(Map<String, String> files, String message) {
+      for (final entry in files.entries) {
+        _write(root, entry.key, entry.value);
+      }
+      _git(root, ['add', '-A']);
+      _git(root, ['commit', '-q', '-m', message]);
+      return _run(root, ['git', 'rev-parse', 'HEAD']);
+    }
+
+    /// Runs the gate script against [base]..[head] in [root].
+    ProcessResult runGate(String base, String head) => Process.runSync('bash', [
+      gateScript,
+      '--base',
+      base,
+      '--head',
+      head,
+    ], workingDirectory: root.path);
+
+    test('a lib-only change with no RED cycle-log entry FAILS the gate', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, no test\n',
+      }, 'feat: change lib without a test');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'a lib-only PR without a RED record must fail the gate:\n$out',
+      );
+      expect(
+        out,
+        contains('RED'),
+        reason: 'the failure must name the missing RED evidence:\n$out',
+      );
+    });
+
+    test('a lib-only change WITH a RED cycle-log entry PASSES the gate', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, with test\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _redCycleLog,
+      }, 'feat: change lib with a RED record');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason: 'a lib-only PR carrying a RED record must pass:\n$out',
+      );
+    });
+
+    test('a test-only change (no lib touch) is exempt', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/test/runtime/example_test.dart': '// new test only\n',
+      }, 'test: add a test, no lib change');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason: 'a PR that does not touch lib/ must pass the gate:\n$out',
+      );
+    });
+
+    test('a RED entry that is not added in the same PR does not count', () {
+      // The cycle-log entry exists at base, but the PR only touches lib — the
+      // entry must be ADDED in the same PR, not merely present in the tree.
+      final baseCommit = commit({
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _redCycleLog,
+      }, 'chore: seed a cycle log at base');
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, log is from base\n',
+      }, 'feat: lib change reusing an old log');
+
+      final result = runGate(baseCommit, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a RED entry not added in the same PR must not satisfy the '
+            'gate:\n$out',
+      );
+    });
+  });
+}

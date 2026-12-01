@@ -11,10 +11,10 @@ three-way merge primitives, and an AI-agent CLI/MCP server.
 
 | Capability | zorphy 3.0 | freezed 3.2.5 |
 | --- | --- | --- |
-| Immutable data classes + copyWith | ✅ | ✅ |
+| Immutable data classes | ✅ | ✅ |
 | Wire codecs (`toWire` / `fromWire`) with boundary validation | ✅ | ✅ (JSON) |
 | Sealed unions | ✅ `@ZorphyUnion()` + Dart 3 pattern matching | ✅ via `when`/`map` helpers |
-| **Nested patch system** (partial updates of deep graphs) | ✅ `EntityPatch.diff(a, b).apply(target)` | ❌ manual nested copyWith chains |
+| **Nested patch system** (partial updates of deep graphs) | ✅ `EntityPatch.diff(a, b).apply(target)` | ❌ manual deep-copy chains |
 | **Filter/query descriptors** (`Field<E, T>` + `Entity.descriptor`) | ✅ | ❌ |
 | **Three-way merge** (`changedPaths` / `conflictingPaths` / `compose`) | ✅ | ❌ |
 | **changeTo conversions** between subtypes | ✅ | ❌ |
@@ -35,17 +35,9 @@ three-way merge primitives, and an AI-agent CLI/MCP server.
 
 ### 1. Simple data class
 
-**freezed:**
-
-```dart
-@freezed
-class User with _$User {
-  const factory User({required String id, required String name, String? email}) = _User;
-  factory User.fromJson(Map<String, dynamic> json) => _$UserFromJson(json);
-}
-```
-
-**zorphy:**
+**freezed** declares a concrete class with a generated JSON factory and a
+mixin; **zorphy** declares an abstract archetype and generates the concrete
+class:
 
 ```dart
 @ZorphyEntity(principalKey: #id)
@@ -58,17 +50,9 @@ abstract class $User {
 
 ### 2. Sealed union
 
-**freezed:**
-
-```dart
-@freezed
-class Result with _$Result {
-  const factory Result.ok(String value) = Ok;
-  const factory Result.err(String message) = Err;
-}
-```
-
-**zorphy** (real sealed hierarchy, exhaustive Dart 3 switch):
+**freezed** models a union as a concrete class with factory constructors routed
+through `when`/`map` helpers; **zorphy** emits a real sealed hierarchy with
+exhaustive Dart 3 `switch`:
 
 ```dart
 @ZorphyUnion()
@@ -88,20 +72,15 @@ String describe(Result r) => switch (r) {
 
 ### 3. Nested partial update
 
-**freezed** requires manual deep copyWith chains:
-
-```dart
-user.copyWith(address: user.address.copyWith(city: 'Berlin'));
-```
-
-**zorphy**'s patch system composes:
+**freezed** requires manual deep-copy chains to update a nested field;
+**zorphy**'s patch system composes a nested sub-patch and applies it:
 
 ```dart
 final patch = ProfilePatch.diff(before, after); // carries a nested AddressPatch
 final updated = patch.apply(profile);
 ```
 
-All three zorphy examples are real, compilable code — see
+All zorphy examples are real, compilable code — see
 `zorphy/example/lib/comparison/` in the repo.
 
 ## Migrating from freezed

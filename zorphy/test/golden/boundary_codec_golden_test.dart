@@ -153,8 +153,20 @@ void main() {
       expect(source, contains("raw['kind']"));
       expect(source, contains("case 'order':"));
       expect(source, contains("case 'price_drop':"));
-      expect(compact, contains('OrderNotification.fromWire(raw)'));
-      expect(compact, contains('PriceDropNotification.fromWire(raw)'));
+      // Dispatch forwards the recursion policy UNCHANGED (`depth: depth`): entering
+      // a leaf traverses no field, so it must not consume a depth level.
+      expect(
+        compact,
+        contains(
+          'OrderNotification.fromWire(raw,mode:mode,depth:depth,maxDepth:maxDepth)',
+        ),
+      );
+      expect(
+        compact,
+        contains(
+          'PriceDropNotification.fromWire(raw,mode:mode,depth:depth,maxDepth:maxDepth)',
+        ),
+      );
     });
 
     test('a missing or unknown tag answers a structured violation', () {
@@ -188,7 +200,8 @@ void main() {
 
     test('toWire dispatches to the matching leaf without a cast', () {
       expect(compact, contains('if(valueisOrderNotification)'));
-      expect(compact, contains('returnvalue.toWire();'));
+      // Dispatch forwards the policy unchanged (no depth level charged).
+      expect(compact, contains('returnvalue.toWire(depth:depth);'));
       expect(source, isNot(contains(' as OrderNotification')));
     });
 
@@ -362,7 +375,12 @@ void main() {
           ),
         ]),
       );
-      expect(compact, contains('OrderLine.fromWire(element_lines)'));
+      expect(
+        compact,
+        contains(
+          'OrderLine.fromWire(element_lines,mode:mode,depth:depth+1,maxDepth:maxDepth)',
+        ),
+      );
       expect(compact, contains('_boundaryPrefix(error.violations,path_lines)'));
       expect(compact, contains("path_lines='/lines'+'[\$i]'"));
       expect(compact, contains('decoded_lines=<OrderLine>[]'));
@@ -388,7 +406,10 @@ void main() {
       );
       // Re-classifying the inner type without the hierarchy's known nodes
       // would make this a scalar list and leave the objects unencoded.
-      expect(compact, contains('lines.map((e)=>e.toWire()).toList()'));
+      expect(
+        compact,
+        contains('lines.map((e)=>e.toWire(depth:depth+1)).toList()'),
+      );
     });
 
     test('a Map<String, Node> field encodes its values through toWire', () {
@@ -406,7 +427,10 @@ void main() {
           ),
         ]),
       );
-      expect(compact, contains('byId.map((key,e)=>MapEntry(key,e.toWire()))'));
+      expect(
+        compact, // The formatter trails the argument comma; the assertion pins the recursion.
+        contains('byId.map((key,e)=>MapEntry(key,e.toWire(depth:depth+1)),)'),
+      );
     });
 
     test('a nullable member-call field is promoted into a local toWire', () {
@@ -492,8 +516,19 @@ void main() {
       // The decoded node (the fold's `value`), not the raw JSON map, is what
       // lands in the result — and the arrow closure carries no trailing `;`.
       expect(compact, contains('decoded_byId[entry.key]=value'));
-      expect(compact, contains('OrderLine.fromWire(element_byId)'));
-      expect(compact, contains("path_byId='/byId'+'/'+entry.key"));
+      expect(
+        compact,
+        contains(
+          'OrderLine.fromWire(element_byId,mode:mode,depth:depth+1,maxDepth:maxDepth)',
+        ),
+      );
+      // Map keys are RFC 6901 escaped into the pointer (#215's lesson).
+      expect(
+        compact,
+        contains(
+          "path_byId='/byId'+'/'+ZorphyPatchWire.pointerToken(entry.key)",
+        ),
+      );
     });
 
     test('a nested node field recurses through its own fromWire', () {
@@ -512,7 +547,12 @@ void main() {
           ),
         ]),
       );
-      expect(compact, contains('OrderLine.fromWire(map_line)'));
+      expect(
+        compact,
+        contains(
+          'OrderLine.fromWire(map_line,mode:mode,depth:depth+1,maxDepth:maxDepth)',
+        ),
+      );
       // A nullable node field is only decoded when the key is present.
       expect(compact, contains('if(raw_lastLine!=null)'));
     });

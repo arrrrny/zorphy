@@ -2,7 +2,7 @@ name: CI Gate
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, 'test/all-file-mutation-*']
 
 jobs:
   version_sync:
@@ -22,6 +22,81 @@ jobs:
             echo "== $pkg"
             (cd "$pkg" && dart pub get --enforce-lockfile)
           done
+
+  # TDD artifact merge gate (issue #392, scope A): a PR that touches
+  # `zorphy/lib/**` or `zorphy_annotation/lib/**` MUST carry at least one
+  # `specs/*/tdd/cycle-log.md` entry ADDED in the same PR, with a RED record
+  # (the failing command + output). Deterministic, no LLM — it diffs the PR's
+  # changed paths against the cycle-log diff and fails closed. The gate's own
+  # behaviour is covered by zorphy/test/release/tdd_artifact_gate_test.dart
+  # (run in the test job); here we exercise the script against the real PR diff.
+  tdd_artifact_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The gate diffs the PR against its merge base, so the full history
+          # (both the base branch tip and the PR commits) must be present.
+          fetch-depth: 0
+      - name: TDD artifact gate
+        run: bash scripts/tdd_artifact_gate.sh --base "origin/${{ github.base_ref }}" --head HEAD
+
+  # 100% mutation merge gate (issue #423, AC3 of epic #415): a PR that
+  # touches the runtime-scope lib sources MUST carry a mutation report that
+  # kills 100% of the runtime mutants. The job regenerates the report with
+  # the scoped sweep (zorphy/mutation-scope.xml — the scope fixed by #395:
+  # test/runtime + the pure-unit sources it covers) and runs the gate script
+  # against the real PR diff. Deterministic, no LLM — it fails closed below
+  # 100% (a missing/stale/gapped report is a gap, never an assumption). The
+  # gate's own behaviour is covered by
+  # zorphy/test/release/mutation_gate_test.dart (run in the test job).
+  mutation_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The gate diffs the PR against its merge base, so the full history
+          # (both the base branch tip and the PR commits) must be present.
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies (zorphy_annotation)
+        run: dart pub get
+        working-directory: zorphy_annotation
+      - name: Install dependencies (zorphy)
+        run: dart pub get
+        working-directory: zorphy
+      # Scope the (slow) full sweep + `--require-report` to PRs that can affect
+      # the mutation verdict: a runtime-scope lib change, the scope manifest, or
+      # the gate script itself. A test-only / docs-only PR does not couple to the
+      # sweep's runtime (review finding #4); the gate's own diff logic already
+      # passes such a PR, so skipping the sweep is behaviour-preserving.
+      - name: Determine whether the mutation sweep is required
+        id: mutation_scope
+        run: |
+          base="origin/${{ github.base_ref }}"
+          changed="$(git diff --name-only "$base"...HEAD)"
+          if printf '%s\n' "$changed" | grep -Eq \
+              '^(zorphy/lib/|zorphy_annotation/lib/|zorphy/mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Scoped mutation sweep (test/runtime scope, #395)
+        if: steps.mutation_scope.outputs.required == 'true'
+        working-directory: zorphy
+        run: |
+          rm -rf mutation-out
+          dart run mutation_test -f all -o mutation-out mutation-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
+      - name: 100% mutation gate
+        if: steps.mutation_scope.outputs.required == 'true'
+        run: |
+          bash scripts/mutation_gate.sh \
+            --base "origin/${{ github.base_ref }}" --head HEAD \
+            --report zorphy/mutation-out/mutation-test.xunit.xml \
+            --require-report
 
   format:
     runs-on: ubuntu-latest
@@ -66,6 +141,17 @@ jobs:
       - name: Install dependencies (example)
         run: dart pub get
         working-directory: zorphy/example
+      - name: Run build_runner (zorphy audit fixtures)
+        # The Golden Matrix suite (test/audit/v3_golden_matrix_and_structural_guards_test.dart)
+        # and its probe import the generated _golden_matrix_fixtures.zorphy.dart
+        # via a compile-time `part`, so the file must exist before `dart analyze`
+        # runs on a fresh checkout — the analyze job only restores this artifact
+        # and never generates. Scope the build to the audit subtree, exactly as
+        # the test does at runtime (arrrrny/zorphy#411). MUST run BEFORE the
+        # example build below: a build_runner run at the zorphy/ root cleans the
+        # nested example/ outputs, so example must be generated last to survive.
+        run: dart run build_runner build --build-filter 'test/audit/**'
+        working-directory: zorphy
       - name: Run build_runner (example)
         run: dart run build_runner build --delete-conflicting-outputs
         working-directory: zorphy/example

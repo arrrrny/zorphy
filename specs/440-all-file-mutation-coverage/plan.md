@@ -1,0 +1,260 @@
+# All-file mutation coverage rollout
+
+**Baseline:** `master` at `e41bb0d` (2026-11-30)  
+**Repository:** `arrrrny/zorphy`  
+**Execution unit:** one handwritten production Dart file per commit and PR
+
+## Objective and completion criteria
+
+Reach **100% killed mutants for every handwritten production Dart file** in:
+
+- `zorphy/lib/`
+- `zorphy_annotation/lib/`
+- `zorphy_migrator/lib/`
+
+Generated `*.g.dart` and `*.zorphy.dart` files are outputs, not mutation targets.
+Barrel-only files and files that produce zero mutants remain in the inventory and
+are closed only with a real report showing zero generated mutants.
+
+The rollout is complete only when all of the following are true:
+
+1. Every inventory row below has a linked PR and a mutation report.
+2. Every report has zero undetected, timeout, and not-covered mutants.
+3. The aggregate CI gate checks the complete inventory, not merely a nonzero
+   total from an arbitrary subset.
+4. No source file is hidden by a scope exclusion, whitelist, or equivalent-mutant
+   allowlist.
+5. Each coverage increment contains exactly one newly covered production source
+   file, its tests, and the minimum gate/manifest changes needed to enforce it.
+
+## Current baseline
+
+`zorphy/mutation-scope.xml` currently lists only five files:
+
+- `zorphy/lib/src/ast/type_ref.dart`
+- `zorphy/lib/src/common/name_type.dart`
+- `zorphy/lib/src/emission/emitter.dart`
+- `zorphy/lib/src/emission/polymorphic_patch_emitter.dart`
+- `zorphy/lib/src/helpers.dart`
+
+Issue #439 owns the three known survivors in that existing scope. Do not duplicate
+that work in an expansion PR. After #439 lands, re-run the scope and record the
+new total before adding another file.
+
+The current gate is diff-triggered and excludes most parser/emission sources. That
+is a temporary rollout state, not the all-file definition of done.
+
+### File 1 baseline and result
+
+`zorphy_annotation/lib/src/boundary.dart` generated **38 mutants**. The baseline
+killed 33 and left five survivors:
+
+- line 69: singular/plural violation wording;
+- line 110: `BoundaryOk.hashCode` argument order;
+- line 192: three `FieldViolation.hashCode` argument permutations.
+
+The evaluated runtime suite kills **38/38 mutants**, with zero undetected,
+timeout, and not-covered results. No production source was changed.
+
+### File 2 baseline
+
+`zorphy_annotation/lib/src/equality.dart` generated **80 mutants**. The baseline
+killed 71 and left nine survivors:
+
+- two redundant `identical(...) || runtimeType == runtimeType` branches whose
+  `||`→`&&` mutants are behaviorally equivalent;
+- two comparator runtime-type equality inversions;
+- two null-ternary inversions in list/map hashing;
+- one swapped argument pair in `ZorphyCollections.equals`;
+- two set/map hash fold additions changed to subtraction.
+
+The equivalent `||` branches were simplified rather than allowlisted. The
+remaining survivors were killed by evaluated equality, hash, and asymmetric
+fallback assertions. The final sweep kills **76/76 remaining mutants**, with zero
+undetected, timeout, and not-covered results.
+
+### File 3 baseline and result
+
+`zorphy_annotation/lib/src/intent.dart` generated **16 mutants**. The baseline
+killed five and left eleven survivors across scalar/collection canonicalization,
+map-key validation, finite-number enforcement, and digest argument handling.
+The evaluated runtime suite kills **16/16 mutants**, with zero undetected,
+timeout, and not-covered results. No production source was changed.
+
+### File 4 baseline and result
+
+`zorphy_annotation/lib/src/lens.dart` generated **0 mutants**. The real sweep
+reported `0/0` and an empty xunit suite, so the gate now uses the fresh HTML
+report's per-file `0 / 0` row as completeness evidence. CI emits all report
+formats and uses `--require-report` so test-only expansion PRs cannot skip the
+full-scope check. Evaluated lens law tests were added for future mutation rules.
+
+## Priority model
+
+Execute each ordered list from top to bottom. Within a tier, smaller files come
+first to build momentum, except where a dependency must be covered first.
+
+| Tier | Priority | Scope |
+|---|---|---|
+| P0 | Critical | Runtime trust boundaries, patch algebra, wire decoding, equality, intents, lenses, queries |
+| P1 | High | Parser/IR semantics, shared descriptors, analysis invariants, plugin contracts |
+| P2 | High | Source emitters and generated-code contracts |
+| P3 | Medium | Merge, migration, and lint behavior |
+| P4 | Medium | CLI and MCP behavior |
+| P5 | Foundational | Migrator package |
+
+## Ordered backlog
+
+### P0 — annotation runtime contracts
+
+| Order | File | LOC | Why now |
+|---:|---|---:|---|
+| 1 | `zorphy_annotation/lib/src/boundary.dart` | 193 | Trust-boundary success/failure semantics; first expansion PR |
+| 2 | `zorphy_annotation/lib/src/equality.dart` | 144 | Value equality used by runtime results and patches |
+| 3 | `zorphy_annotation/lib/src/intent.dart` | 102 | Replay safety and deterministic intent digests |
+| 4 | `zorphy_annotation/lib/src/lens.dart` | 65 | Focused update semantics |
+| 5 | `zorphy_annotation/lib/src/opt.dart` | 52 | Optional patch semantics |
+| 6 | `zorphy_annotation/lib/src/List_E.dart` | 105 | Runtime list extension behavior |
+| 7 | `zorphy_annotation/lib/src/patch_base.dart` | 160 | Base patch contract |
+| 8 | `zorphy_annotation/lib/src/patch_wire.dart` | 736 | Untrusted patch decoding and JSON-pointer handling |
+| 9 | `zorphy_annotation/lib/src/patch.dart` | 806 | Patch algebra and composition |
+| 10 | `zorphy_annotation/lib/src/query/field.dart` | 21 | Query field contract |
+| 11 | `zorphy_annotation/lib/src/query/query_iterables.dart` | 22 | Query execution helpers |
+| 12 | `zorphy_annotation/lib/src/query/sort.dart` | 49 | Sorting semantics |
+| 13 | `zorphy_annotation/lib/src/zorphy_wire_mode.dart` | 25 | Wire policy vocabulary |
+| 14 | `zorphy_annotation/lib/src/zorphy_entity_descriptor.dart` | 73 | Descriptor contract |
+| 15 | `zorphy_annotation/lib/src/zorphy_field.dart` | 144 | Field metadata contract |
+| 16 | `zorphy_annotation/lib/src/query/filter.dart` | 365 | Filter evaluation |
+| 17 | `zorphy_annotation/lib/src/zorphy_query_predicates.dart` | 457 | Predicate semantics |
+
+### P1 — parser, IR, analysis, and plugin contracts
+
+| Order | File | LOC |
+|---:|---|---:|
+| 18 | `zorphy/lib/src/archetype.dart` | 2 |
+| 19 | `zorphy/lib/src/parser/declared_type_text.dart` | 66 |
+| 20 | `zorphy/lib/src/common/classes.dart` | 128 |
+| 21 | `zorphy/lib/src/emission/wire_kind.dart` | 118 |
+| 22 | `zorphy/lib/src/plugin/plugin_context.dart` | 99 |
+| 23 | `zorphy/lib/src/plugin/zorphy_plugin.dart` | 115 |
+| 24 | `zorphy/lib/src/analysis/cross_entity_import_detector.dart` | 330 |
+| 25 | `zorphy/lib/src/parser/archetype_parser.dart` | 434 |
+| 26 | `zorphy/lib/src/parser/polymorphic_ir.dart` | 608 |
+| 27 | `zorphy/lib/src/parser/hierarchy_resolver.dart` | 927 |
+| 28 | `zorphy_annotation/lib/src/archetype_bases.dart` | 36 |
+| 29 | `zorphy_annotation/lib/src/archetypes.dart` | 177 |
+| 30 | `zorphy_annotation/lib/src/merge_mode.dart` | 15 |
+
+### P2 — emitters and generated-code contracts
+
+| Order | File | LOC |
+|---:|---|---:|
+| 31 | `zorphy/lib/src/emission/emission_name_helpers.dart` | 14 |
+| 32 | `zorphy/lib/src/emission/entity_fields_generator.dart` | 230 |
+| 33 | `zorphy/lib/src/emission/lens_emitter.dart` | 234 |
+| 34 | `zorphy/lib/src/emission/polymorphic_morphing_emitter.dart` | 274 |
+| 35 | `zorphy/lib/src/shared_part_builder.dart` | 297 |
+| 36 | `zorphy/lib/src/emission/polymorphic_matcher_emitter.dart` | 333 |
+| 37 | `zorphy/lib/src/emitters/intent_emitter.dart` | 346 |
+| 38 | `zorphy/lib/src/emission/json_pointer_emitter.dart` | 367 |
+| 39 | `zorphy/lib/src/emission/entity_descriptor_generator.dart` | 459 |
+| 40 | `zorphy/lib/src/emission/archetype_composer.dart` | 707 |
+| 41 | `zorphy/lib/src/emitters/mock_fixture_emitter.dart` | 990 |
+| 42 | `zorphy/lib/src/emission/boundary_codec_emitter.dart` | 1663 |
+| 43 | `zorphy/lib/src/emission/polymorphic_class_emitter.dart` | 1781 |
+
+### P3 — merge, migration, and lint behavior
+
+| Order | File | LOC |
+|---:|---|---:|
+| 44 | `zorphy/lib/src/merge/merge.dart` | 22 |
+| 45 | `zorphy/lib/src/merge/merge_types.dart` | 92 |
+| 46 | `zorphy/lib/src/merge/ast_diff.dart` | 171 |
+| 47 | `zorphy/lib/src/lints/no_bool_flags_lint.dart` | 215 |
+| 48 | `zorphy/lib/src/migration/part_directive_cleaner.dart` | 227 |
+| 49 | `zorphy/lib/src/merge/region_parser.dart` | 337 |
+| 50 | `zorphy/lib/src/merge/merge_strategy.dart` | 365 |
+| 51 | `zorphy/lib/src/merge/declaration_scanner.dart` | 383 |
+| 52 | `zorphy/lib/src/merge/merge_orchestrator.dart` | 356 |
+| 53 | `zorphy/lib/src/migration/migrate_v3_runner.dart` | 157 |
+| 54 | `zorphy/lib/src/migration/v3_codemod.dart` | 580 |
+
+### P4 — CLI and MCP behavior
+
+| Order | File | LOC |
+|---:|---|---:|
+| 55 | `zorphy/lib/src/cli/generators/index.dart` | 1 |
+| 56 | `zorphy/lib/src/cli/utils/index.dart` | 1 |
+| 57 | `zorphy/lib/src/cli/index.dart` | 6 |
+| 58 | `zorphy/lib/src/cli/models/index.dart` | 3 |
+| 59 | `zorphy/lib/src/cli/services/index.dart` | 4 |
+| 60 | `zorphy/lib/src/cli/models/update_result.dart` | 100 |
+| 61 | `zorphy/lib/src/cli/utils/naming_utils.dart` | 117 |
+| 62 | `zorphy/lib/src/cli/models/validation_result.dart` | 121 |
+| 63 | `zorphy/lib/src/cli/models/doctor_result.dart` | 131 |
+| 64 | `zorphy/lib/src/cli/services/import_resolver.dart` | 133 |
+| 65 | `zorphy/lib/src/cli/services/field_normalizer.dart` | 165 |
+| 66 | `zorphy/lib/src/cli/services/doctor_service.dart` | 216 |
+| 67 | `zorphy/lib/src/cli/models/entity_config.dart` | 404 |
+| 68 | `zorphy/lib/src/cli/services/project_validator.dart` | 396 |
+| 69 | `zorphy/lib/src/cli/services/version_checker.dart` | 415 |
+| 70 | `zorphy/lib/src/cli/generators/entity_template_generator.dart` | 450 |
+| 71 | `zorphy/lib/src/cli/entity_creator.dart` | 580 |
+| 72 | `zorphy/lib/src/mcp/zorphy_mcp_server.dart` | 645 |
+
+### P5 — migrator package
+
+| Order | File | LOC |
+|---:|---|---:|
+| 73 | `zorphy_migrator/lib/src/report.dart` | 110 |
+| 74 | `zorphy_migrator/lib/src/model.dart` | 157 |
+| 75 | `zorphy_migrator/lib/src/rewriter.dart` | 161 |
+| 76 | `zorphy_migrator/lib/src/cli.dart` | 228 |
+| 77 | `zorphy_migrator/lib/src/freezed_detector.dart` | 262 |
+| 78 | `zorphy_migrator/lib/src/mapping.dart` | 484 |
+| 79 | `zorphy_migrator/lib/src/exchangeable_detector.dart` | 487 |
+
+## Per-file PR protocol
+
+1. Claim the next unclaimed row; check open PRs and issues before starting.
+2. Create a branch from current `master` in an isolated worktree.
+3. Add exactly that one production file to the appropriate mutation scope.
+4. Run an unmodified baseline sweep for the file and save the mutant count and
+   survivor locations.
+5. Add focused, behavior-level tests that kill each survivor. Tests must execute
+   real code, not assert source text or mutation-tool metadata.
+6. Re-run the file sweep until killed equals total generated mutants.
+7. Add the file to the aggregate scope and remove any gate exclusion that would
+   exempt future changes to it.
+8. Run the package test suite, analyzer, formatter, scope guard, and aggregate
+   mutation gate. Record exact commands and results in the PR.
+9. Commit once, push, and open one PR. Link the previous and next backlog rows.
+10. Mark the row complete only after the PR's real CI mutation job is green and
+    the report includes that file.
+
+A surviving mutant that exposes a real defect may be fixed in the same PR, but
+the PR must explain the behavior change and keep the source-file count at one.
+
+## Gate scaling
+
+The existing five-file sweep is already slow. As scope grows, split mutation
+execution into deterministic shards (annotation runtime, zorphy runtime,
+parser/IR, emitters, merge/migration, CLI/MCP, migrator) while retaining one
+aggregate completeness gate. A shard may not pass with an empty report, a missing
+inventory file, or nonzero survivors/timeouts/not-covered mutants.
+
+The completeness gate must compare the committed inventory and scope manifests
+to the files present in fresh xunit reports. A nonzero aggregate mutant total is
+not sufficient evidence that every file ran.
+
+## Evidence record
+
+Each row's PR should record:
+
+- source file and baseline commit;
+- generated, killed, undetected, timeout, and not-covered counts;
+- xunit report path and the file's `classname` entry;
+- exact test, analyze, format, and gate commands;
+- CI run URL and final mutation-job verdict;
+- `skill sync: n/a` for test-only changes, or the skill PR link when behavior
+  changes.

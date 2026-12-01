@@ -85,6 +85,8 @@ void main() {
           'pub_semver': '^2.2.0',
           'test': '^1.31.1',
           'yaml': '^3.1.3',
+          // issue #392 scope C: the scoped mutation sweep tool (dev-only).
+          'mutation_test': '^1.8.1',
         };
 
         // issue #176 added the first dev dependency this package has: the v3

@@ -1,0 +1,467 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+/// 100% mutation merge gate (issue #423, AC3 of epic #415).
+///
+/// The TDD gate is only real if the mutation score is enforced, not baselined:
+/// a PR that touches the runtime-scope lib sources MUST carry evidence that the
+/// scoped mutation sweep still kills 100% of the runtime mutants. The gate
+/// logic lives in `scripts/mutation_gate.sh` (a standalone, testable bash
+/// script) so CI and this test exercise the SAME code path.
+///
+/// The score evidence is the committed `mutation-test-report.xml`: the gate
+/// reads the report's `detected` / `undetected` / `timeout` totals and fails
+/// closed below 100% — a missing, stale or gapped report is a gap, never an
+/// assumption. These tests build a throwaway git repo with a synthetic
+/// xunit report and assert the script's verdict on each shape.
+///
+/// The gate's own behaviour is covered here (run in the test job); the
+/// `mutation_gate` CI job runs the same script against the real PR diff and
+/// the freshly generated report.
+
+/// The repository root: this test runs with the `zorphy` package as cwd (the
+/// documented `dart test` invocation) and the package sits directly under it.
+final String _repoRoot = Directory(
+  '${Directory.current.path}/..',
+).resolveSymbolicLinksSync();
+
+/// Runs [command] in [root], returning the trimmed stdout.
+String _run(Directory root, List<String> command) {
+  final result = Process.runSync(
+    command.first,
+    command.sublist(1),
+    workingDirectory: root.path,
+  );
+  if (result.exitCode != 0) {
+    fail(
+      'command failed (${result.exitCode}): ${command.join(' ')}\n'
+      '${result.stdout}\n${result.stderr}',
+    );
+  }
+  return (result.stdout as String).trim();
+}
+
+void _git(Directory root, List<String> args) => _run(root, ['git', ...args]);
+
+/// Writes [content] to [relative] under [root], creating parents.
+void _write(Directory root, String relative, String content) {
+  File('${root.path}/$relative')
+    ..createSync(recursive: true)
+    ..writeAsStringSync(content);
+}
+
+/// A synthetic xunit mutation report in mutation_test's REAL shape
+/// (`xunit_report.dart` + `file_mutation_results.dart`): one `<testsuite>` per
+/// mutation rule, each carrying its own `tests`/`failures`/`errors` totals
+/// (the gate sums across all suites). The per-suite attributes are
+/// `failures = undetectedCount` (survivors — tests passed anyway) and
+/// `errors = blockedCount` (timeout + notCovered); a KILLED mutant carries no
+/// failure/error child, so `killed = tests - failures - errors`. The defaults
+/// describe a 100%-kill report (0 failures, 0 errors). Mirroring the real
+/// schema here is what makes a future verdict inversion turn this suite red.
+String _xunitReport({int tests = 10, int failures = 0, int errors = 0}) {
+  // Split the totals across two rule suites, keeping each suite's
+  // failures + errors within its own test count (as the real tool does).
+  final firstTests = tests > 4 ? 4 : tests;
+  final secondTests = tests - firstTests;
+  final firstFailures = failures > firstTests ? firstTests : failures;
+  final secondFailures = failures - firstFailures;
+  final firstErrors = errors > (firstTests - firstFailures)
+      ? firstTests - firstFailures
+      : errors;
+  final secondErrors = errors - firstErrors;
+  return '''<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite id="0" name="builtin.and" tests="$firstTests" failures="$firstFailures" errors="$firstErrors" time="1.0">
+    <testcase name="Line1_builtin_and_0" classname="lib/src/placeholder.dart" time="0.1"/>
+  </testsuite>
+  <testsuite id="1" name="builtin.op.eq" tests="$secondTests" failures="$secondFailures" errors="$secondErrors" time="1.0">
+    <testcase name="Line2_builtin_op_eq_0" classname="lib/src/placeholder.dart" time="0.1"/>
+  </testsuite>
+</testsuites>
+''';
+}
+
+/// A synthetic HTML completeness report in mutation_test 1.8.1's real shape:
+/// each file row spans multiple lines and nests a detection-rate table. The
+/// nested `</tr>` must not end the file row before its counts are read.
+String _htmlReport({
+  List<String> zeroFiles = const [],
+  String count = '0 / 0',
+}) {
+  final rows = zeroFiles
+      .map(
+        (path) =>
+            '''<tr><td width="60%" class="FileLink"><a href="$path.html">$path</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">$count</td>
+  <td class="ItemReportHigh" width="10%">$count</td>
+</tr>''',
+      )
+      .join('\n');
+  return '<html><body><table><tbody>\n$rows\n</tbody></table></body></html>';
+}
+
+void main() {
+  group('mutation gate (issue #423)', () {
+    late Directory root;
+    late String gateScript;
+
+    setUp(() {
+      gateScript = '$_repoRoot/scripts/mutation_gate.sh';
+      root = Directory.systemTemp.createTempSync('zorphy_mutation_gate_');
+      _git(root, ['init', '-q']);
+      _git(root, ['config', 'user.email', 'test@example.com']);
+      _git(root, ['config', 'user.name', 'Test']);
+      // A base commit so the gate has a diff base (the PR's base).
+      _write(root, 'zorphy/lib/src/placeholder.dart', '// base\n');
+      _write(root, 'README.md', '# base\n');
+      _write(
+        root,
+        'zorphy/mutation-scope.xml',
+        '<mutations version="1.2"><files>'
+            '<file>lib/src/placeholder.dart</file>'
+            '</files></mutations>',
+      );
+      _write(root, 'zorphy/mutation-test-report.html', _htmlReport());
+      _git(root, ['add', '-A']);
+      _git(root, ['commit', '-q', '-m', 'base']);
+    });
+
+    tearDown(() => root.deleteSync(recursive: true));
+
+    /// Commits [files] (relative path -> content) and returns the commit sha.
+    String commit(Map<String, String> files, String message) {
+      for (final entry in files.entries) {
+        _write(root, entry.key, entry.value);
+      }
+      // A real sweep writes the HTML completeness report alongside the xunit in
+      // the SAME run and then records the exact HEAD in mutation-run.head.
+      if (files.containsKey('zorphy/mutation-test-report.xml') &&
+          !files.containsKey('zorphy/mutation-test-report.html')) {
+        _write(root, 'zorphy/mutation-test-report.html', _htmlReport());
+      }
+      _git(root, ['add', '-A']);
+      _git(root, ['commit', '-q', '-m', message]);
+      final head = _run(root, ['git', 'rev-parse', 'HEAD']);
+      if (files.containsKey('zorphy/mutation-test-report.xml') &&
+          !files.containsKey('zorphy/mutation-run.head')) {
+        _write(root, 'zorphy/mutation-run.head', head);
+      }
+      return head;
+    }
+
+    /// Runs the gate script against [base]..[head] in [root]. The report path
+    /// is relative to the repo (cwd), matching the committed
+    /// `zorphy/mutation-test-report.xml` the CI job generates.
+    ProcessResult runGate(
+      String base,
+      String head, {
+      bool requireReport = false,
+    }) => Process.runSync('bash', [
+      gateScript,
+      '--base',
+      base,
+      '--head',
+      head,
+      '--report',
+      'zorphy/mutation-test-report.xml',
+      if (requireReport) '--require-report',
+    ], workingDirectory: root.path);
+
+    test('a runtime-scope lib change with a 100% report PASSES the gate', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, fully killed\n',
+        'zorphy/mutation-test-report.xml': _xunitReport(),
+      }, 'feat: runtime lib change with a 100% report');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a runtime-scope lib change with a 100% report must pass:\n$out',
+      );
+      expect(out, contains('100%'));
+    });
+
+    test('a runtime-scope lib change with an undetected mutant FAILS', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, survivor\n',
+        // A survivor is recorded in `failures` (undetectedCount).
+        'zorphy/mutation-test-report.xml': _xunitReport(
+          tests: 10,
+          failures: 9,
+          errors: 0,
+        ),
+      }, 'feat: runtime lib change with a survivor');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'a surviving mutant must fail the gate:\n$out',
+      );
+      expect(
+        out,
+        contains('undetected'),
+        reason: 'the failure must name the undetected mutant:\n$out',
+      );
+    });
+
+    test('a runtime-scope lib change with a timeout FAILS', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, timeout\n',
+        // A timeout (or not-covered mutant) is recorded in `errors`
+        // (blockedCount); the gate must treat it as not-killed, so it fails.
+        'zorphy/mutation-test-report.xml': _xunitReport(
+          tests: 10,
+          failures: 0,
+          errors: 9,
+        ),
+      }, 'feat: runtime lib change with a timeout');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'a timed-out mutant must fail the gate:\n$out',
+      );
+    });
+
+    test('a runtime-scope lib change with NO report FAILS closed', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, no report\n',
+      }, 'feat: runtime lib change without a report');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'a missing report must fail the gate (fail closed):\n$out',
+      );
+      expect(
+        out,
+        contains('report'),
+        reason: 'the failure must name the missing report:\n$out',
+      );
+    });
+
+    test('a 100% report missing a scoped source file FAILS closed', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, fully killed\n',
+        'zorphy/mutation-test-report.xml': _xunitReport(),
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2"><files>'
+            '<file>lib/src/placeholder.dart</file>'
+            '<file>lib/src/other.dart</file>'
+            '</files></mutations>',
+      }, 'feat: runtime lib change with an incomplete report');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'a report that omits a scoped file must fail:\n$out',
+      );
+      expect(out, contains('lib/src/other.dart'));
+      expect(out, contains('every scoped source file'));
+    });
+
+    test('a zero-mutant scoped file with HTML 0/0 evidence PASSES', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, fully killed\n',
+        'zorphy/mutation-test-report.xml': _xunitReport(),
+        'zorphy/mutation-test-report.html': _htmlReport(
+          zeroFiles: ['lib/src/other.dart'],
+        ),
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2"><files>'
+            '<file>lib/src/placeholder.dart</file>'
+            '<file>lib/src/other.dart</file>'
+            '</files></mutations>',
+      }, 'feat: runtime lib change with a zero-mutant scoped file');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason: 'a fresh HTML 0/0 row must prove a zero-mutant file ran:\n$out',
+      );
+    });
+
+    test('a nonzero HTML row does not count as zero-mutant evidence', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, fully killed\n',
+        'zorphy/mutation-test-report.xml': _xunitReport(),
+        'zorphy/mutation-test-report.html': _htmlReport(
+          zeroFiles: ['lib/src/other.dart'],
+          count: '1 / 1',
+        ),
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2"><files>'
+            '<file>lib/src/placeholder.dart</file>'
+            '<file>lib/src/other.dart</file>'
+            '</files></mutations>',
+      }, 'feat: runtime lib change with incomplete zero-mutant evidence');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'nonzero evidence must fail:\n$out',
+      );
+      expect(out, contains('lib/src/other.dart'));
+    });
+
+    test('a mutation report bound to another HEAD FAILS closed', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, fully killed\n',
+        'zorphy/mutation-test-report.xml': _xunitReport(),
+        'zorphy/mutation-test-report.html': _htmlReport(
+          zeroFiles: ['lib/src/other.dart'],
+        ),
+        'zorphy/mutation-run.head': base,
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2"><files>'
+            '<file>lib/src/placeholder.dart</file>'
+            '<file>lib/src/other.dart</file>'
+            '</files></mutations>',
+      }, 'feat: runtime lib change with a stale mutation report');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'a report from another commit must fail closed:\n$out',
+      );
+      expect(out, contains('does not match HEAD'));
+    });
+
+    test('a lib change OUTSIDE the runtime scope is exempt', () {
+      // Proof-layer files (generation/, parser/, and the intractable emission
+      // codegen emitters) are excluded from mutation by declared scope; a PR
+      // touching only those passes. `generation/` is wholly excluded.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/generation/placeholder.dart': '// proof layer only\n',
+      }, 'feat: proof-layer lib change only');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason: 'a proof-layer-only change must pass the gate:\n$out',
+      );
+    });
+
+    test('an in-scope emission emitter change is NOT exempt', () {
+      // mutation-scope.xml mutates emitter.dart and polymorphic_patch_emitter.dart;
+      // the gate must NOT blanket-exclude emission/, so a change to one of
+      // these runtime-covered emitters requires a report (fails closed here).
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/emission/emitter.dart': '// changed emitter\n',
+      }, 'feat: in-scope emission emitter change');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'an in-scope emission emitter change must require a report:\n$out',
+      );
+    });
+
+    test(
+      '--require-report fails closed for a test-only change without a report',
+      () {
+        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+        final head = commit({
+          'zorphy/test/runtime/example_test.dart': '// test only\n',
+        }, 'test: test-only change without a mutation report');
+
+        final result = runGate(base, head, requireReport: true);
+        final out = '${result.stdout}\n${result.stderr}';
+
+        expect(
+          result.exitCode,
+          isNot(0),
+          reason: 'forced verification must fail:\n$out',
+        );
+        expect(out, contains('no mutation report'));
+      },
+    );
+
+    test(
+      '--require-report verifies a complete report for a test-only change',
+      () {
+        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+        final head = commit({
+          'zorphy/test/runtime/example_test.dart': '// test only\n',
+          'zorphy/mutation-test-report.xml': _xunitReport(),
+        }, 'test: test-only change with a complete mutation report');
+
+        final result = runGate(base, head, requireReport: true);
+        final out = '${result.stdout}\n${result.stderr}';
+
+        expect(
+          result.exitCode,
+          0,
+          reason: 'forced complete verification must pass:\n$out',
+        );
+      },
+    );
+
+    test('a test-only change (no lib touch) is exempt', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/test/runtime/example_test.dart': '// new test only\n',
+      }, 'test: add a test, no lib change');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason: 'a PR that does not touch lib/ must pass the gate:\n$out',
+      );
+    });
+  });
+}

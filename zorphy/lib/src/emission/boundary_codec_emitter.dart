@@ -177,9 +177,21 @@ class BoundaryCodecEmitter {
   /// was written, and widening restores the written value).
   final bool widenNumbers;
 
+  /// The recursion bound the emitted `toWire` carries, or `null` for the
+  /// pre-#384 unbounded encode (issue #384).
+  ///
+  /// A codec that decodes untrusted input with a bound must encode with the
+  /// SAME bound, or a deep value graph still overflows on the way out. The
+  /// generators that build a codec for a hierarchy set this once, so every
+  /// member of the hierarchy agrees on one number; `null` emits no `maxDepth`
+  /// parameter at all, which is what keeps every existing `toWire()` call site
+  /// source-compatible.
+  final int? maxDepth;
+
   const BoundaryCodecEmitter({
     this.trustedConstructor = 'fromTrusted',
     this.widenNumbers = true,
+    this.maxDepth,
   });
 
   // ── Public API ────────────────────────────────────────────────────
@@ -223,9 +235,43 @@ class BoundaryCodecEmitter {
             ..type = referType('Map<String, Object?>');
         }),
       );
+      // Schema-evolution policy and recursion guard (issue #384). Both are
+      // OPTIONAL with the pre-#384 defaults (`tolerant`, `maxDepth: 64`), so
+      // every existing call site and the `fromJson` alias keep type-checking.
+      m.optionalParameters.addAll([
+        Parameter((p) {
+          p
+            ..name = 'mode'
+            ..named = true
+            ..type = referType('ZorphyWireMode')
+            ..defaultTo = const Code('ZorphyWireMode.tolerant');
+        }),
+        Parameter((p) {
+          p
+            ..name = 'depth'
+            ..named = true
+            ..type = referType('int')
+            ..defaultTo = const Code('0');
+        }),
+        Parameter((p) {
+          p
+            ..name = 'maxDepth'
+            ..named = true
+            ..type = referType('int')
+            ..defaultTo = const Code('64');
+        }),
+      ]);
       // One decoder per type parameter, in declaration order. Each consumes
-      // the field's raw map (so `Product.fromWire` can be passed directly) and
-      // its violations merge with the wrapper field violations.
+      // the field's raw map (so `Product.fromWire` can be passed directly)
+      // and its violations merge with the wrapper field violations.
+      //
+      // The recursion policy is part of the decoder's CONTRACT, not something
+      // the wrapper re-applies: a parameter's decoder is an arbitrary function
+      // the caller supplies, so it receives `mode`, `depth` and `maxDepth` and
+      // is responsible for forwarding them into the type argument's own
+      // `fromWire`. A decoder typed `raw`-only would re-enter at `depth: 0`
+      // and in tolerant mode, silently discarding the guard for every generic
+      // recursion (a 20 000-level `Box` still overflowed with `maxDepth: 2`).
       for (final parameter in typeParams) {
         m.requiredParameters.add(
           Parameter((p) {
@@ -233,13 +279,11 @@ class BoundaryCodecEmitter {
               ..name = _decoderName(parameter)
               // A function type is stored verbatim in the symbol (the same
               // escape-free trick `referType` uses for nullable types):
-              // code_builder's `FunctionType` carries no parameter names, and
-              // the issue's signature spells the raw-map parameter `raw`.
+              // code_builder's `FunctionType` carries no parameter names.
               ..type = TypeReference(
                 (t) => t
                   ..symbol =
-                      'ZorphyBoundaryResult<$parameter> '
-                      'Function(Map<String, Object?> raw)',
+                      'ZorphyBoundaryResult<$parameter> Function(Map<String, Object?> raw, {ZorphyWireMode mode, int depth, int maxDepth})',
               );
           }),
         );
@@ -263,10 +307,18 @@ class BoundaryCodecEmitter {
   /// fields and its discriminator. A generic node takes one encoder per type
   /// parameter, in declaration order; a field that mentions a parameter routes
   /// through that parameter's encoder.
+  ///
+  /// [maxDepth] bounds the encoding recursion the same way the decode side is
+  /// bounded (issue #384): a self-referencing value graph would otherwise
+  /// recurse until the isolate overflows. The default is `null` — unbounded,
+  /// the pre-#384 behaviour — so every existing call site keeps compiling and
+  /// a caller that decodes untrusted input can pass the SAME bound to both
+  /// directions.
   Method toWire(
     ZorphyNodeIr node,
     Map<String, List<BoundaryField>> fields, {
     Set<String> additionalNodes = const {},
+    int? maxDepth,
   }) {
     // Mirror `fromWire`: only a generic concrete LEAF gets the codec-
     // parameterized surface; a generic dispatch node stays fail-closed.
@@ -276,6 +328,25 @@ class BoundaryCodecEmitter {
       m
         ..name = 'toWire'
         ..returns = referType('Map<String, Object?>');
+      // The depth guard's knobs, named and optional. `depth` lets a nested
+      // encode continue the parent's count instead of restarting at zero.
+      m.optionalParameters.addAll([
+        Parameter((p) {
+          p
+            ..name = 'depth'
+            ..named = true
+            ..type = referType('int')
+            ..defaultTo = const Code('0');
+        }),
+        if (maxDepth != null)
+          Parameter((p) {
+            p
+              ..name = 'maxDepth'
+              ..named = true
+              ..type = referType('int')
+              ..defaultTo = Code('$maxDepth');
+          }),
+      ]);
       // One encoder per type parameter, in declaration order.
       for (final parameter in typeParams) {
         m.requiredParameters.add(
@@ -284,9 +355,13 @@ class BoundaryCodecEmitter {
               ..name = _encoderName(parameter)
               // Stored verbatim in the symbol for the same reason as the
               // decoder: a function type carries its parameter name `value`.
+              // The recursion knobs are part of the contract, exactly as on
+              // the decode side, so a recursive generic encode cannot reset
+              // the bound.
               ..type = TypeReference(
                 (t) => t
-                  ..symbol = 'Map<String, Object?> Function($parameter value)',
+                  ..symbol =
+                      'Map<String, Object?> Function($parameter value, {int depth, int maxDepth})',
               );
           }),
         );
@@ -311,7 +386,7 @@ class BoundaryCodecEmitter {
     Set<String> additionalNodes = const {},
   }) => [
     fromWire(node, fields, additionalNodes: additionalNodes),
-    toWire(node, fields, additionalNodes: additionalNodes),
+    toWire(node, fields, additionalNodes: additionalNodes, maxDepth: maxDepth),
   ];
 
   /// The `dart:convert` / ecosystem-compat `toJson` alias over [toWire] (#310).
@@ -524,7 +599,13 @@ class BoundaryCodecEmitter {
       body
         ..add(
           Code(
-            '      return ${leaf.cleanName}.fromWire(raw).fold'
+            // Dispatch is NOT a recursive field reference: entering a leaf
+            // traverses no field, list element or map value, so it must not
+            // consume structural depth. Charging it a level halved the usable
+            // budget (a 40-edge tree failed `maxDepth: 64`) and made a flat
+            // polymorphic payload fail `maxDepth: 0` outright.
+            '      return ${leaf.cleanName}.fromWire(raw, '
+            'mode: mode, depth: depth, maxDepth: maxDepth).fold'
             '<ZorphyBoundaryResult<$clean>>(',
           ),
         )
@@ -562,8 +643,20 @@ class BoundaryCodecEmitter {
     final body = <Code>[const Code('final value = this;')];
     // `is` promotion, not an `as` cast: the dispatch is total and the
     // promotion is what hands the leaf's own `toWire` the call.
+    // Dispatch forwards the policy UNCHANGED, exactly as the decode side does:
+    // selecting a leaf traverses no field, so it must not consume a depth
+    // level — and dropping `maxDepth` here would re-open the unbounded encode
+    // the leaf's own guard just closed.
+    final recursion = maxDepth == null
+        ? 'depth: depth'
+        : 'depth: depth, maxDepth: maxDepth';
     for (final leaf in leaves) {
-      body.add(Code('if (value is ${leaf.cleanName}) return value.toWire();'));
+      body.add(
+        Code(
+          'if (value is ${leaf.cleanName}) '
+          'return value.toWire($recursion);',
+        ),
+      );
     }
     // The boundary is symmetric with `fromWire`: an unknown subtype (e.g. a
     // plugin extending a sealed hierarchy at runtime) is ENCODED, never thrown
@@ -592,7 +685,47 @@ class BoundaryCodecEmitter {
     // and the `fromWire` return type agree.
     final resultType = _resultType(node, typeParams);
     final paramSet = typeParams.toSet();
-    final body = <Code>[const Code('final violations = <FieldViolation>[];')];
+    final body = <Code>[
+      const Code('final violations = <FieldViolation>[];'),
+      // Recursion guard (issue #384): a self-referencing tree decoded without a
+      // depth bound would recurse until the isolate overflows. Bail with a
+      // structured `max_depth_exceeded` violation BEFORE reading any field,
+      // so a 100-level tree with `maxDepth: 64` returns a `BoundaryErr` instead
+      // of crashing.
+      Code(
+        'if (depth > maxDepth) { return BoundaryErr<$resultType>('
+        'targetType: ${_literal(clean)}, violations: <FieldViolation>['
+        'FieldViolation(path: \'\', expected: \'depth <= \$maxDepth\', '
+        'actual: \'depth \$depth\', code: \'max_depth_exceeded\')]); }',
+      ),
+    ];
+
+    // Strict mode (issue #384): reject any key the type does not declare with
+    // an `unknown_field` violation. Tolerant mode (the default) ignores
+    // additive keys from a newer server schema. The declared set includes the
+    // discriminator for a leaf that sits in a hierarchy, since `toWire` stamps
+    // it and a round trip must accept it back.
+    final declaredNames = <String>[
+      for (final field in own) field.name,
+      if (node.superTypes.isNotEmpty) node.discriminatorKey,
+    ];
+    body.add(Code('if (mode == ZorphyWireMode.strict) {'));
+    body.add(Code('  for (final key in raw.keys) {'));
+    body.add(Code('    if (!${_literalSet(declaredNames)}.contains(key)) {'));
+    body.add(
+      Code(
+        // RFC 6901: a key holding `/` or `~` must be escaped, or `a/b` reads
+        // as two pointer segments and `~1` collides with `a/b` (#215's lesson
+        // on the patch path, applied here).
+        '      violations.add(FieldViolation('
+        "path: '/\${ZorphyPatchWire.pointerToken(key)}', "
+        'expected: \'a declared field\', actual: \'unknown key\', '
+        'code: \'unknown_field\')); }',
+      ),
+    );
+    body
+      ..add(const Code('  }'))
+      ..add(const Code('}'));
 
     for (final field in own) {
       body.addAll(_readField(field, known, paramSet));
@@ -738,7 +871,11 @@ class BoundaryCodecEmitter {
       case _Shape.typeParam:
         // A field that mentions a type parameter decodes through that
         // parameter's decoder, which consumes the field's raw map and whose
-        // violations merge under the field pointer.
+        // violations merge under the field pointer. The recursion policy is
+        // FORWARDED, never re-applied: the decoder is the caller's function
+        // and the only place that knows how to reach the type argument's own
+        // `fromWire`, so dropping `mode`/`depth`/`maxDepth` here is what let a
+        // recursive generic codec re-enter at depth 0 in tolerant mode.
         final decoder = _decoderName(type.inner);
         return [
           Code(
@@ -747,7 +884,8 @@ class BoundaryCodecEmitter {
           ),
           Code('if (map_${field.name} != null) {'),
           Code(
-            '  $decoder(map_${field.name}).fold('
+            '  $decoder(map_${field.name}, '
+            'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold('
             '(value) { $local = value; }, '
             '(error) => violations.addAll('
             '_boundaryPrefix(error.violations, $path)));',
@@ -763,7 +901,8 @@ class BoundaryCodecEmitter {
           ),
           Code('if (map_${field.name} != null) {'),
           Code(
-            '  $base.fromWire(map_${field.name}).fold('
+            '  $base.fromWire(map_${field.name}, '
+            'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold('
             '(value) { $local = value; }, '
             '(error) => violations.addAll('
             '_boundaryPrefix(error.violations, $path)));',
@@ -833,7 +972,10 @@ class BoundaryCodecEmitter {
       Code('if (map_$suffix != null) {'),
       Code('  final decoded_$suffix = <String, $valueType>{};'),
       Code('  for (final entry in map_$suffix.entries) {'),
-      Code("    final path_$suffix = $path + '/' + entry.key;"),
+      Code(
+        "    final path_$suffix = $path + '/' + "
+        'ZorphyPatchWire.pointerToken(entry.key);',
+      ),
     ];
     body.addAll(
       _elementDecode(
@@ -876,7 +1018,8 @@ class BoundaryCodecEmitter {
         // A collection element that is a type parameter decodes through that
         // parameter's decoder, re-pathing its violations under the element
         // pointer — the same shape as a nested node element, but through the
-        // codec parameter rather than a static `fromWire`.
+        // codec parameter rather than a static `fromWire`. The recursion policy
+        // travels with the call for the same reason as the scalar case.
         final paramAssign = assign
             .replaceAll(variable, 'value')
             .replaceFirst(RegExp(r';\s*$'), '');
@@ -888,7 +1031,8 @@ class BoundaryCodecEmitter {
           ),
           Code('    if ($variable != null) {'),
           Code(
-            '      $decoder($variable).fold'
+            '      $decoder($variable, '
+            'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold'
             '((value) => $paramAssign, '
             '(error) => violations.addAll('
             '_boundaryPrefix(error.violations, $pathVar)));',
@@ -912,7 +1056,8 @@ class BoundaryCodecEmitter {
           ),
           Code('    if ($variable != null) {'),
           Code(
-            '      $elementType.fromWire($variable).fold'
+            '      $elementType.fromWire($variable, '
+            'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold'
             '((value) => $nodeAssign, '
             '(error) => violations.addAll('
             '_boundaryPrefix(error.violations, $pathVar)));',
@@ -992,7 +1137,20 @@ class BoundaryCodecEmitter {
   ) {
     final own = fields[node.className] ?? const <BoundaryField>[];
     final paramSet = typeParams.toSet();
+    final clean = node.cleanName;
     final body = <Code>[];
+
+    // The encode side of the recursion guard (issue #384): the decode guard
+    // alone left `toWire` unbounded, so a 20 000-node chain still overflowed
+    // on the way OUT. The emitted signature carries `maxDepth` only when the
+    // emitter was built with one, so this block is absent — not dead — for
+    // every pre-#384 call site.
+    if (maxDepth != null) {
+      final reason =
+          'max_depth_exceeded: depth \$depth > maxDepth $maxDepth '
+          'while encoding $clean';
+      body.add(Code("if (depth > maxDepth) { throw StateError('$reason'); }"));
+    }
 
     // A leaf that sits in a hierarchy ALWAYS stamps its own tag, so a
     // round-trip through `toWire` dispatches back to this same leaf.
@@ -1043,9 +1201,15 @@ class BoundaryCodecEmitter {
   /// surface), so an enum writes its NAME there exactly as it does in the
   /// generated entity codec (issue #313 review: an intent with an enum field
   /// otherwise emitted the raw `Enum` and `jsonEncode` threw).
-  String wireExpression(BoundaryField field) {
+  ///
+  /// [recursion] overrides the recursion arguments a nested encode forwards —
+  /// the intent digest folds the same field map into a canonical JSON value, so
+  /// it passes `''` (there is no `depth` local in `intentDigest`).
+  String wireExpression(BoundaryField field, {String? recursion}) {
     final type = _classify(field, const {}, const {});
-    if (!field.isNullable) return _wireExpression(field, type);
+    if (!field.isNullable) {
+      return _wireExpression(field, type, recursion: recursion);
+    }
     // A nullable field cannot have a member called on it without a guard, and
     // its `null` is a canonical wire value that must survive unchanged. A bare
     // `this.field == null ? … : this.field.map(…)` does NOT compile: a public
@@ -1053,49 +1217,57 @@ class BoundaryCodecEmitter {
     // (the same local promotion `_leafToWireBody` uses for entities) and render
     // the expression against it through `source`.
     final local = '_${field.name}';
-    final expression = _wireExpression(field, type, source: local);
+    final expression = _wireExpression(
+      field,
+      type,
+      source: local,
+      recursion: recursion,
+    );
     return '(() { final $local = this.${field.name}; '
         'return $local == null ? null : $expression; })()';
   }
 
   /// [source] is the expression to encode — the field itself, or a local a
   /// nullable field was promoted into by [_leafToWireBody].
+  ///
   String _wireExpression(
     BoundaryField field,
     _FieldType type, {
     String? source,
+    String? recursion,
   }) {
     // An unqualified field name can be shadowed by the output `map` local in
     // `toWire` (e.g. a non-nullable field named `map`). Nullable fields arrive
     // with an explicit [source] local, so only the direct read is qualified.
     final name = source ?? 'this.${field.name}';
+    final args = recursion ?? _encodeRecursionArgs();
     switch (type.shape) {
       case _Shape.typeParam:
-        return '${_encoderName(type.inner)}($name)';
+        return args.isEmpty
+            ? '${_encoderName(type.inner)}($name)'
+            : '${_encoderName(type.inner)}($name, $args)';
       case _Shape.node:
-        return '$name.toWire()';
+        return '$name.toWire($args)';
       case _Shape.list:
         // `elementShape` is resolved by `_classify` with the hierarchy's
         // known node names; re-classifying `type.inner` here would lose that
         // context and turn a `List<Child>` into a scalar list whose elements
         // are never converted through `toWire()`.
-        return switch (type.elementShape) {
-          _Shape.typeParam => '$name.map(${_encoderName(type.inner)}).toList()',
-          _Shape.node => '$name.map((e) => e.toWire()).toList()',
-          _Shape.dateTime => '$name.map((e) => e.toIso8601String()).toList()',
-          _Shape.enumValue => '$name.map((e) => e.name).toList()',
-          _ => name,
-        };
+        final element = _encodeElement(
+          type.elementShape,
+          type.inner,
+          recursion: recursion,
+        );
+        return element == null ? name : '$name.map((e) => $element).toList()';
       case _Shape.map:
-        return switch (type.elementShape) {
-          _Shape.typeParam =>
-            '$name.map((key, e) => MapEntry(key, ${_encoderName(type.inner)}(e)))',
-          _Shape.node => '$name.map((key, e) => MapEntry(key, e.toWire()))',
-          _Shape.dateTime =>
-            '$name.map((key, e) => MapEntry(key, e.toIso8601String()))',
-          _Shape.enumValue => '$name.map((key, e) => MapEntry(key, e.name))',
-          _ => name,
-        };
+        final value = _encodeElement(
+          type.elementShape,
+          type.inner,
+          recursion: recursion,
+        );
+        return value == null
+            ? name
+            : '$name.map((key, e) => MapEntry(key, $value))';
       case _Shape.dateTime:
         return '$name.toIso8601String()';
       case _Shape.number:
@@ -1109,6 +1281,42 @@ class BoundaryCodecEmitter {
       case _Shape.enumValue:
         // This shape is analyzer-proven; dynamic wire values use other paths.
         return '$name.name';
+    }
+  }
+
+  /// The named arguments a nested encode forwards: the current `depth + 1`
+  /// (a field, list element or map value IS one structural level) and the
+  /// bound, when the emitted signature carries one.
+  ///
+  /// The pre-#384 call shape (no `maxDepth`) when the emitter carries no
+  /// bound; the digest seam overrides this with `''` at the call site.
+  String _encodeRecursionArgs() => maxDepth == null
+      ? 'depth: depth + 1'
+      : 'depth: depth + 1, maxDepth: maxDepth';
+
+  /// The per-element encode expression for a `List`/`Map` value of [shape],
+  /// or `null` when the element needs no conversion.
+  String? _encodeElement(_Shape shape, String inner, {String? recursion}) {
+    final args = recursion ?? _encodeRecursionArgs();
+    switch (shape) {
+      case _Shape.typeParam:
+        return args.isEmpty
+            ? '${_encoderName(inner)}(e)'
+            : '${_encoderName(inner)}(e, $args)';
+      case _Shape.node:
+        return 'e.toWire($args)';
+      case _Shape.dateTime:
+        return 'e.toIso8601String()';
+      case _Shape.enumValue:
+        return 'e.name';
+      case _Shape.list:
+      case _Shape.map:
+      case _Shape.number:
+      case _Shape.scalar:
+        // No conversion: a nested collection, a `num`/`double` element and a
+        // plain scalar are already wire values. Unchanged from before the
+        // recursion guard, which used the same `_ => name` fallback.
+        return null;
     }
   }
 
@@ -1226,6 +1434,11 @@ class BoundaryCodecEmitter {
   static String _literal(String value) =>
       "'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'";
 
+  /// A Dart set literal `<String>{...}` of [values] as quoted strings, for the
+  /// strict-mode declared-field membership test (issue #384).
+  static String _literalSet(Iterable<String> values) =>
+      '<String>{${values.map(_literal).join(', ')}}';
+
   static String _local(BoundaryField field) => '_${field.name}';
 
   /// The bare names of [typeParameters] (`T extends num` -> `T`), in order.
@@ -1311,6 +1524,7 @@ return violations
         path: path + violation.path,
         expected: violation.expected,
         actual: violation.actual,
+        code: violation.code,
       ),
     )
     .toList();''');

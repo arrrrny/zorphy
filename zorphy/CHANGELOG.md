@@ -1,4 +1,17 @@
-## [3.0.0] - 2026-11-29
+## [3.0.0] - 2026-11-30
+
+### Change
+- Release 3.0.0
+
+## [3.0.0-dev.10] - 2026-11-30
+
+### Added
+- **100% mutation merge gate (#423, AC3 of #415).** The `mutation_gate` CI job (ci.yaml + dart.yml) regenerates the scoped mutation sweep (`zorphy/mutation-scope.xml` — `test/runtime` plus the pure-unit sources it covers, the scope fixed by #395) and `scripts/mutation_gate.sh` fails closed below 100%: a PR touching the runtime-scope lib sources must carry a report that kills every runtime mutant. The proof layer (`lib/src/emission/`, `lib/src/generation/`, `lib/src/parser/`) stays excluded by declared scope and reported, never hidden. Gate behaviour is pinned by `test/release/mutation_gate_test.dart`; a real per-rule xunit sweep (29/29 killed on `type_ref.dart`) verified the parser against mutation_test 1.8.1 output. Unblocks the `3.0.0-dev.10` publish (#397).
+- **Golden Matrix CI suite (#411).** `zorphy/test/audit/v3_golden_matrix_and_structural_guards_test.dart` compiles and runs all five v3 archetypes (`@ZorphyEntity`, `@ZorphyValue`, `@ZorphyUnion`, `@ZorphyState`, `@ZorphyIntent`) across generics, nullable-field generics, sealed unions with redirecting custom factories, self-referencing trees (`maxDepth` guard on both encode and decode), and `ZorphyWireMode.tolerant` / `strict`, driven by the real `build_runner` output (`_golden_matrix_fixtures.dart` → `_golden_matrix_probe.dart`). A static `dart:mirrors` import ban is the reflection-free half; both halves are load-independent and fail the gate on a non-zero exit.
+
+### Docs
+
+- **README, example and website are now pure v3 (#411).** Removed every v2 marker (`copyWith` / `toJson` / `fromJson` / `@Zorphy(...)` / `@Zorphy2`) from `README.md`, `zorphy/example/`, and all 15 `website/docs/` pages; the v2 → v3 comparison tables and the Morphy migration moved into the new `MIGRATION_V3.md`.
 
 ### Change
 - **SDK floor raised to `>=3.12.0 <4.0.0` (was `>=3.11.0`) (#365).** The advertised 3.11.0 floor was unsatisfiable for the project's own build/test/generation workflow: the example's codegen needs `json_serializable` 6.15, which declares `sdk: ^3.12.0`, while the only 3.11-compatible `json_serializable` (6.14) caps `analyzer` below 14 — and `zorphy` depends on `analyzer: ^14.0.0`. The two cannot coexist on 3.11.0, so no clean `dart pub get` (and therefore no generated-code gate) resolves there. The runtime library itself still admits 3.11.0 (`analyzer` 14.5.0 declares `sdk: ^3.11.0`); this raises the *project* floor to the lowest SDK that resolves the full toolchain. Dart 3.13.3 (Zuraffa's consumer lane) and stable remain supported and are now gated in CI. All three packages (`zorphy_annotation`, `zorphy`, `zorphy_migrator`) move together.

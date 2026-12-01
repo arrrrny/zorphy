@@ -325,6 +325,16 @@ final class PolymorphicClassEmitter {
     // root has empty `superTypes`, so this seed is empty there and the
     // traversal stays the sole authority for every descendant.
     void walk(ZorphyNodeIr node, List<ZorphyNodeIr> ancestors) {
+      // A concrete leaf's inherited-field union is needed by BOTH the class
+      // spec and its carrier pair, so compute it once here and hand it to each
+      // (review finding on #436: the union was built twice per leaf).
+      final allFields = node.isConcreteLeaf
+          ? _withInheritedFields(
+              node,
+              fields[node.className] ?? const <PolymorphicField>[],
+              fields,
+            )
+          : null;
       specs.add(
         _classSpec(
           node,
@@ -332,8 +342,14 @@ final class PolymorphicClassEmitter {
           ancestors,
           extraMethods: extraMethods[node.className] ?? const [],
           extraFields: extraFields[node.className] ?? const [],
+          allFields: allFields,
         ),
       );
+      // A concrete leaf's `copyWith` getter names its carrier pair, so the
+      // pair is emitted right after the leaf (issue #432).
+      if (node.isConcreteLeaf) {
+        specs.addAll(copyWithCarrierSpecs(node, allFields!));
+      }
       for (final child in node.directSubTypes) {
         // Issue #231: a child is pruned only when it cannot NAME its parent —
         // a generic parent needs every type parameter bound in the `extends`
@@ -374,6 +390,8 @@ final class PolymorphicClassEmitter {
     return _emitter.emitSpecs([
       ..._sentinelDeclarations(),
       _classSpec(node, {node.className: fields}, const []),
+      if (node.isConcreteLeaf)
+        ...copyWithCarrierSpecs(node, fields, includeSuperInterface: false),
     ]);
   }
   // ── Class shape ───────────────────────────────────────────────────
@@ -384,14 +402,20 @@ final class PolymorphicClassEmitter {
     List<ZorphyNodeIr> ancestors, {
     List<Method> extraMethods = const [],
     List<Field> extraFields = const [],
+    List<PolymorphicField>? allFields,
   }) {
     final ownFields = fields[node.className] ?? const <PolymorphicField>[];
     // A leaf redeclares its inherited fields (`@override final String id;`),
     // so its field list is the union of its own and every ancestor's, nearest
-    // last. The root has no ancestors and keeps just its own.
-    final allFields = node.isConcreteLeaf
-        ? _withInheritedFields(node, ownFields, fields)
-        : ownFields;
+    // last. The root has no ancestors and keeps just its own. A caller that
+    // already computed the union for the leaf's carrier pair (the `emit` walk)
+    // passes it in, so the inherited-field union is built once per leaf, not
+    // twice (review finding on #436).
+    final resolvedAllFields =
+        allFields ??
+        (node.isConcreteLeaf
+            ? _withInheritedFields(node, ownFields, fields)
+            : ownFields);
     final isEntity = node.archetype == ArchetypeKind.entity;
 
     return Class((c) {
@@ -440,7 +464,7 @@ final class PolymorphicClassEmitter {
                 in fields[ancestor.className] ?? const <PolymorphicField>[])
               field.name,
         };
-        for (final field in allFields) {
+        for (final field in resolvedAllFields) {
           c.fields.add(
             Field((f) {
               f.name = field.name;
@@ -456,11 +480,11 @@ final class PolymorphicClassEmitter {
             }),
           );
         }
-        c.constructors.add(_fromTrustedConstructor(node, allFields));
+        c.constructors.add(_fromTrustedConstructor(node, resolvedAllFields));
         // A no-arg constructor can only exist when every final field has an
         // initializer, i.e. when the leaf declares none.
-        if (allFields.isEmpty) c.constructors.add(_constConstructor());
-        c.methods.addAll(_valueMethods(node, allFields, isEntity));
+        if (resolvedAllFields.isEmpty) c.constructors.add(_constConstructor());
+        c.methods.addAll(_valueMethods(node, resolvedAllFields, isEntity));
       } else {
         // A sealed root/intermediate declares the contract as abstract
         // getters and supplies the `const` primary constructor subclasses
@@ -1297,7 +1321,9 @@ final class PolymorphicClassEmitter {
   }
 
   static int _endOfLineComment(String s, int i) {
-    while (i < s.length && s.codeUnitAt(i) != 0x0a) i++;
+    while (i < s.length && s.codeUnitAt(i) != 0x0a) {
+      i++;
+    }
     return i;
   }
 
@@ -1380,7 +1406,7 @@ final class PolymorphicClassEmitter {
     bool isEntity,
   ) {
     final methods = <Method>[
-      _copyWith(node, fields),
+      _copyWithGetter(node, fields),
       _equals(node, fields),
       _hashCode(node, fields),
       _toString(node, fields),
@@ -1388,48 +1414,247 @@ final class PolymorphicClassEmitter {
     return methods;
   }
 
-  /// `OrderNotification copyWith({String? id, ..., Object? nickname = _sentinel})`
+  /// The `<Super>CopyWith` type reference a leaf's `CopyWith` interface must
+  /// `implements`, or `null` when the leaf has no superclass that exposes a
+  /// `copyWith` getter.
   ///
-  /// A nullable field's parameter defaults to [_sentinel] and the body tests
-  /// `identical(nickname, _sentinel)` — that is what lets `copyWith(nickname:
-  /// null)` CLEAR the field, which a plain `nickname ?? this.nickname` can
-  /// never express.
+  /// A superclass exposes a `copyWith` getter exactly when it is a concrete
+  /// leaf in ITS OWN library — its subtypes live in other libraries, so it is
+  /// emitted as a standalone `final class` with a `copyWith` getter there. The
+  /// cross-library leaf's getter then overrides that getter, and the child
+  /// interface must implement the parent's `CopyWith` interface (return-type
+  /// covariance) or the library fails `invalid_override` (review finding on
+  /// #436). A sealed superclass (subtypes in the same library) emits no getter,
+  /// so its leaf needs no `implements` and the interface stays standalone.
   ///
-  /// A generic class keeps its type arguments in both the return type and the
-  /// `fromTrusted` call (`SliceLoading<T> copyWith(...)`): the bare name
-  /// would re-instantiate them as `dynamic` and lose the receiver's argument.
-  Method _copyWith(ZorphyNodeIr node, List<PolymorphicField> fields) {
-    final selfType = '${node.cleanName}${typeArgumentList(node)}';
-    return Method((m) {
-      m.name = 'copyWith';
-      m.returns = referType(selfType);
-      for (final field in fields) {
-        m.optionalParameters.add(
-          Parameter((p) {
-            p.name = field.name;
-            p.named = true;
-            // Omitted must mean "keep", so neither kind of parameter is
-            // `required`:
-            //  - a non-nullable field takes `${T}?` and falls back with `??`;
-            //  - a nullable field takes `Object?` defaulting to the sentinel,
-            //    which is what makes an EXPLICIT `null` mean "clear" while an
-            //    omitted argument still means "keep".
-            p.type = referType(
-              field.isNullable ? 'Object?' : '${_lowerType(field.type)}?',
-            );
-            if (field.isNullable) p.defaultTo = Code(sentinel);
+  /// The reference binds the parent's type parameters with the CHILD's own
+  /// (arities already match, #231): `CircleCopyWith implements
+  /// IntermediateCopyWith`, `SliceDataCopyWith<T> implements
+  /// AsyncSliceCopyWith<T>`.
+  String? _copyWithSuperInterface(ZorphyNodeIr node) {
+    final superTypes = node.superTypes;
+    if (superTypes.isEmpty) return null;
+    // Walk `superTypes` in order and select the nearest ancestor that is a
+    // concrete leaf in ITS OWN library — that ancestor emits a `copyWith`
+    // getter the leaf's getter overrides, so the leaf's `CopyWith` interface
+    // must implement the ancestor's (review findings on #436/#437). A
+    // same-library intermediate declares no getter of its own (it inherits the
+    // nearest ancestor's), so skipping it and binding to the ancestor keeps
+    // `CircleCopyWith` a subtype of `ShapeCopyWith` instead of an unrelated
+    // interface that fails `invalid_override`. `isConcreteLeaf` is the GLOBAL
+    // leaf-ness; a cross-library base is a leaf in its own library even though
+    // a foreign subtype makes it non-leaf globally — so ask the library-LOCAL
+    // question (`_isLocalLeaf`). When no ancestor qualifies the interface stays
+    // standalone (`null`).
+    ZorphyNodeIr? parent;
+    for (final candidate in superTypes) {
+      if (_isLocalLeaf(candidate)) {
+        parent = candidate;
+        break;
+      }
+    }
+    if (parent == null) return null;
+    // Bind the parent's type parameters with the CHILD's own (arities already
+    // match, #231) — but only when the parent is generic. A non-generic parent
+    // interface declares no type parameters, so passing type arguments to it
+    // (`CircleCopyWith<T> implements ShapeCopyWith<T>` where `ShapeCopyWith`
+    // is non-generic) does not compile; the `extends` clause already handles
+    // this via `_superTypeName`, and the interface reference must use the same
+    // rule (review finding on #437).
+    final typeArgs = parent.typeParameters.isEmpty
+        ? ''
+        : typeArgumentList(node);
+    return '${parent.cleanName}CopyWith$typeArgs';
+  }
+
+  /// Whether [node] is a concrete leaf WITHIN its own library — no subtype is
+  /// declared in the same library. A cross-library base whose only subtypes are
+  /// foreign is a local leaf (it emits its own `copyWith` getter); a base with
+  /// a same-library subtype is a sealed intermediate (no getter).
+  static bool _isLocalLeaf(ZorphyNodeIr node) {
+    final prefix = _libraryPrefix(node);
+    for (final child in node.directSubTypes) {
+      if (_libraryPrefix(child) == prefix) return false;
+    }
+    return true;
+  }
+
+  /// The `libraryUri` part of a node's `qualifiedName` (`libraryUri#ClassName`).
+  static String _libraryPrefix(ZorphyNodeIr node) {
+    final separator = node.qualifiedName.indexOf('#');
+    return separator == -1
+        ? node.qualifiedName
+        : node.qualifiedName.substring(0, separator);
+  }
+
+  /// The top-level specs pairing a leaf's public `<Class>CopyWith` interface
+  /// with its private `_<Class>CopyWith` carrier (issue #432).
+  ///
+  /// The interface's `call` exposes strictly typed parameters (`T? staleData`),
+  /// so `copyWith(staleData: 'wrong')` on a `Failed<int>` is a compile-time
+  /// error. The carrier widens the same parameters to `Object? = _sentinel` —
+  /// a valid contravariant override, since `T? <: Object?` for every `T` —
+  /// which keeps the three-way sentinel semantics (omitted keeps, explicit
+  /// `null` clears, value replaces) at runtime. Emitted once per leaf, beside
+  /// the leaf's own class.
+  List<Spec> copyWithCarrierSpecs(
+    ZorphyNodeIr node,
+    List<PolymorphicField> fields, {
+    bool includeSuperInterface = true,
+  }) {
+    final interfaceName = '${node.cleanName}CopyWith';
+    final carrierName = '_${node.cleanName}CopyWith';
+    final typeParams = node.typeParameters;
+    final typeArgs = typeArgumentList(node);
+    final selfType = '${node.cleanName}$typeArgs';
+    // A cross-library leaf's `copyWith` getter overrides the getter its
+    // superclass generated in the superclass's OWN library, so the child
+    // interface must implement that superclass's `CopyWith` interface — with
+    // the child's type arguments binding the parent's parameters — or the
+    // overriding getter's return type is unrelated and the library fails with
+    // `invalid_override` (review finding on #436). A standalone interface (no
+    // superclass, or a sealed superclass with no getter) is left unchanged.
+    // `emitNode` emits a self-contained fragment with no `extends`, so it must
+    // not name a superclass interface the fragment does not declare.
+    final superInterface = includeSuperInterface
+        ? _copyWithSuperInterface(node)
+        : null;
+
+    String paramType(PolymorphicField field) => field.isNullable
+        ? _lowerType(field.emittedType)
+        : '${_lowerType(field.type)}?';
+
+    // A plain `dynamic` field admits null even though its source `?` is
+    // absent (`isNullable == false`): the patch contract requires an explicit
+    // `null` to CLEAR it, while an omitted argument keeps the current value.
+    // The plain non-nullable `== null ? keep : …` form cannot tell the two
+    // apart, so `dynamic` takes the nullable sentinel three-way form too
+    // (#433 review). Every other non-nullable field keeps the keep-on-null
+    // form unchanged.
+    bool usesSentinel(PolymorphicField field) =>
+        field.isNullable || PolymorphicClassEmitter.isDynamicField(field);
+
+    return [
+      Class((c) {
+        c.name = interfaceName;
+        c.abstract = true;
+        c.modifier = ClassModifier.interface;
+        if (superInterface != null) {
+          c.implements.add(referType(superInterface));
+        }
+        for (final parameter in typeParams) {
+          c.types.add(genericParameterSpec(parameter));
+        }
+        c.methods.add(
+          Method((m) {
+            m.name = 'call';
+            m.returns = referType(selfType);
+            for (final field in fields) {
+              m.optionalParameters.add(
+                Parameter((p) {
+                  p.name = field.name;
+                  p.named = true;
+                  p.type = referType(paramType(field));
+                }),
+              );
+            }
           }),
         );
-      }
-      final args = [
-        for (final field in fields)
-          if (field.isNullable)
-            '${field.name}: identical(${field.name}, $sentinel) '
-                '? this.${field.name} : ${field.name} as ${_lowerType(field.emittedType)}'
-          else
-            '${field.name}: ${field.name} ?? this.${field.name}',
-      ];
-      m.body = Code('return $selfType.fromTrusted(${args.join(', ')});');
+      }),
+      Class((c) {
+        c.name = carrierName;
+        c.modifier = ClassModifier.final$;
+        for (final parameter in typeParams) {
+          c.types.add(genericParameterSpec(parameter));
+        }
+        c.implements.add(referType('$interfaceName$typeArgs'));
+        c.fields.add(
+          Field((f) {
+            f.name = '_value';
+            f.modifier = FieldModifier.final$;
+            f.type = referType(selfType);
+          }),
+        );
+        c.constructors.add(
+          Constructor((ctor) {
+            ctor.constant = true;
+            ctor.requiredParameters.add(
+              Parameter((p) {
+                p.name = '_value';
+                p.toThis = true;
+              }),
+            );
+          }),
+        );
+        c.methods.add(
+          Method((m) {
+            m.name = 'call';
+            m.returns = referType(selfType);
+            m.annotations.add(refer('override'));
+            for (final field in fields) {
+              m.optionalParameters.add(
+                Parameter((p) {
+                  p.name = field.name;
+                  p.named = true;
+                  // The carrier widens the interface's typed parameter to
+                  // `Object?` — a valid contravariant override, since
+                  // `T? <: Object?` for every `T`. A nullable field (or a
+                  // plain `dynamic` field, which admits null) defaults to the
+                  // sentinel so an explicit `null` still means "clear"; a
+                  // non-nullable field takes a plain `Object?` (omitted or
+                  // `null` both mean "keep", as `?? this.field` did).
+                  p.type = referType('Object?');
+                  if (usesSentinel(field)) p.defaultTo = Code(sentinel);
+                }),
+              );
+            }
+            final args = [
+              for (final field in fields)
+                if (usesSentinel(field))
+                  '${field.name}: _zorphyCopyWithIdentical(${field.name}, $sentinel) '
+                      '? _value.${field.name} : ${field.name} as ${_lowerType(field.emittedType)}'
+                else
+                  '${field.name}: ${field.name} == null '
+                      '? _value.${field.name} : ${field.name} as ${_lowerType(field.type)}',
+            ];
+            // A zero-field leaf still reads `_value` here, so the carrier's
+            // field is never `unused_field` in the generated library. The bare
+            // `_value;` expression statement is that read — `_value` is a
+            // FIELD, not a local, so no `unused_local_variable` ignore applies.
+            final body = args.isEmpty
+                ? 'return $selfType.fromTrusted();'
+                : 'return $selfType.fromTrusted(${args.join(', ')});';
+            m.body = Code('_value;\n$body');
+          }),
+        );
+      }),
+    ];
+  }
+
+  /// `<Class>CopyWith<T> get copyWith => _<Class>CopyWith<T>(this);`
+  ///
+  /// `copyWith` is a GETTER returning a callable, not a method (issue #432):
+  /// the public `<Class>CopyWith` interface types every parameter strictly
+  /// (`T? staleData`), so an invalid argument is a COMPILE-time error, while
+  /// the private carrier's `call` widens the parameters to
+  /// `Object? = _sentinel` — a valid contravariant override — keeping the
+  /// sentinel's three-way semantics: omitted keeps the value, an explicit
+  /// `null` CLEARS a nullable field, and a value replaces it. A method-shaped
+  /// `copyWith({Object? staleData = _sentinel, ...})` with an `as T?` cast
+  /// instead accepted any value at compile time and crashed at runtime.
+  ///
+  /// A generic class keeps its type arguments in both the return type and the
+  /// `fromTrusted` call (`SliceLoadingCopyWith<T> get copyWith`): the bare
+  /// name would re-instantiate them as `dynamic` and lose the receiver's
+  /// argument.
+  Method _copyWithGetter(ZorphyNodeIr node, List<PolymorphicField> fields) {
+    final typeArgs = typeArgumentList(node);
+    return Method((m) {
+      m.type = MethodType.getter;
+      m.name = 'copyWith';
+      m.returns = referType('${node.cleanName}CopyWith$typeArgs');
+      m.lambda = true;
+      m.body = Code('_${node.cleanName}CopyWith$typeArgs(this)');
     });
   }
 
@@ -1474,6 +1699,11 @@ final class PolymorphicClassEmitter {
   }
 
   /// `hashCode` — every declared field, so equal instances hash equal.
+  ///
+  /// A fieldless (nullary) leaf has no field list to hash, so it defers to
+  /// [_nullaryHashCode], whose rule is the one `==` uses: `==` is
+  /// `other is <Leaf>` and therefore blind to the type argument. A leaf WITH
+  /// fields hashes `Object.hashAll` over them.
   Method _hashCode(ZorphyNodeIr node, List<PolymorphicField> fields) {
     return Method((m) {
       m.type = MethodType.getter;
@@ -1486,11 +1716,25 @@ final class PolymorphicClassEmitter {
         // (`Object.hash(x)`) and a >20-field leaf both fail to compile.
         // `Object.hashAll` accepts any nonempty iterable, covering both ends.
         fields.isEmpty
-            ? 'runtimeType.hashCode'
+            ? _nullaryHashCode(node)
             : 'Object.hashAll([${[for (final f in fields) _comparesByContent(node, f) ? 'ZorphyCollections.hash(${f.name})' : f.name].join(', ')}])',
       );
     });
   }
+
+  /// `hashCode` for a fieldless (nullary) leaf.
+  ///
+  /// A nullary leaf's `==` is `other is <Leaf>` (see [_equals]) — it ignores
+  /// every type argument, so `AsyncSliceIdle<int>() == AsyncSliceIdle<String>()`.
+  /// `runtimeType.hashCode` would include the type argument and disagree with
+  /// `==` across element types, breaking the `a == b => a.hashCode ==
+  /// b.hashCode` contract (#474). A generic leaf therefore hashes to a
+  /// per-class constant that does not depend on `T` — the string literal's
+  /// hash — matching the `==` that ignores `T`. A non-generic leaf's
+  /// `runtimeType` already carries no type argument, so it stays as-is.
+  String _nullaryHashCode(ZorphyNodeIr node) => node.typeParameters.isEmpty
+      ? 'runtimeType.hashCode'
+      : "'${node.cleanName}'.hashCode";
 
   /// `toString` — the class name and every field, in declaration order.
   Method _toString(ZorphyNodeIr node, List<PolymorphicField> fields) {
@@ -1510,6 +1754,14 @@ final class PolymorphicClassEmitter {
 
   /// Lowers `$`-prefixed class names the way every other generator does.
   static String _lowerType(String type) => type.replaceAll(r'$', '');
+
+  /// Whether [field] is a plain `dynamic` field (no `?`, no type arguments).
+  ///
+  /// `dynamic` admits null at the type level even though the source `?` is
+  /// absent, so `copyWith` must give it the sentinel three-way semantics — an
+  /// explicit `null` clears, an omitted argument keeps (#433 review).
+  static bool isDynamicField(PolymorphicField field) =>
+      !field.isNullable && field.type.trim() == 'dynamic';
 
   /// The `extends`-clause spelling of [parent] as seen from [child]
   /// (issue #231): the bare name for a non-generic parent, the parent name
@@ -1561,6 +1813,32 @@ final class PolymorphicClassEmitter {
         f.modifier = FieldModifier.constant;
         f.type = referType('Object');
         f.assignment = Code('$sentinelType()');
+      }),
+      // The carrier's identity test must not be shadowed by a carrier
+      // parameter that happens to be named `identical` (a `dynamic`/nullable
+      // field of that name emits `Object? identical`, which would make a bare
+      // `identical(...)` call resolve to the parameter and fail to compile —
+      // review finding on #435). Route the test through this library-private
+      // top-level helper, whose name no field parameter can shadow.
+      Method((m) {
+        m
+          ..name = '_zorphyCopyWithIdentical'
+          ..returns = refer('bool')
+          ..requiredParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'a'
+                ..type = refer('Object?'),
+            ),
+          )
+          ..requiredParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'b'
+                ..type = refer('Object?'),
+            ),
+          )
+          ..body = const Code('return identical(a, b);');
       }),
     ];
   }

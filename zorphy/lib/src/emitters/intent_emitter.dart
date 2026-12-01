@@ -154,9 +154,13 @@ final class IntentEmitter {
   /// - `widenNumbers: false` — `ZorphyIntentDigest` keeps the int `2` and the
   ///   double `2.0` distinct, so a `num` field must decode value-exact or the
   ///   digest would change across `fromWire(intent.toWire())`.
+  // `maxDepth: 64` matches the entity/value codec (issue #384): an intent can
+  // sit in an entity's field, so the entity encodes it through THIS `toWire`
+  // and both signatures must carry the same bound.
   static final BoundaryCodecEmitter _codec = const BoundaryCodecEmitter(
     trustedConstructor: null,
     widenNumbers: false,
+    maxDepth: 64,
   );
 
   /// `static ZorphyBoundaryResult<InspectProductIntent> fromWire(Map<String, Object?> raw);`
@@ -246,18 +250,52 @@ final class IntentEmitter {
       m
         ..name = 'toWire'
         ..returns = refer('Map<String, Object?>')
-        ..body = literalMap({
-          node.discriminatorKey: refer('intentName'),
-          // Go through the codec's shared encode seam so an enum field writes
-          // its NAME (and a collection of enums maps each element to its name)
-          // instead of leaving a raw `Enum` for `jsonEncode` to choke on.
-          for (final field in payload)
-            field.name: CodeExpression(
-              Code(_codec.wireExpression(_boundaryField(field))),
-            ),
-        }).code;
+        // An intent can be an ENTITY's field (#232), so the entity encodes it
+        // through this member and both signatures must carry the same recursion
+        // bound (issue #384). The guard mirrors the entity codec's.
+        ..optionalParameters.addAll([
+          Parameter((p) {
+            p
+              ..name = 'depth'
+              ..named = true
+              ..type = refer('int')
+              ..defaultTo = const Code('0');
+          }),
+          Parameter((p) {
+            p
+              ..name = 'maxDepth'
+              ..named = true
+              ..type = refer('int')
+              ..defaultTo = const Code('64');
+          }),
+        ])
+        ..body = Block.of([
+          Code(_depthGuard),
+          Code(
+            'return <String, Object?>{'
+            "'${node.discriminatorKey}': intentName"
+            '${_payloadEntries(payload)}};',
+          ),
+        ]);
     });
   }
+
+  /// The `toWire` payload entries after the discriminator: each field goes
+  /// through the codec's shared encode seam so an enum writes its NAME (and a
+  /// collection of enums maps each element to its name) instead of leaving a
+  /// raw `Enum` for `jsonEncode` to choke on.
+  String _payloadEntries(List<ZorphyFieldIr> payload) => payload
+      .map(
+        (field) =>
+            ", '${field.name}': "
+            '${_codec.wireExpression(_boundaryField(field))}',
+      )
+      .join();
+
+  /// The encode-side recursion guard, as emitted source (issue #384).
+  static const String _depthGuard =
+      "if (depth > maxDepth) { throw StateError('max_depth_exceeded: "
+      "depth \$depth > maxDepth \$maxDepth while encoding \$intentName'); }";
 
   /// `String intentDigest() => ZorphyIntentDigest.compute(intentName, {...});`
   ///
@@ -279,7 +317,9 @@ final class IntentEmitter {
           literalMap({
             for (final field in payload)
               field.name: CodeExpression(
-                Code(_codec.wireExpression(_boundaryField(field))),
+                Code(
+                  _codec.wireExpression(_boundaryField(field), recursion: ''),
+                ),
               ),
           }),
         ]).code;

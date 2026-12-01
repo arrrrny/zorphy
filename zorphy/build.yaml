@@ -3,22 +3,32 @@ targets:
     builders:
       zorphy:zorphy:
         enabled: true
+      # Zorphy owns colocated .g.dart outputs for v3 scaffolds; source_gen's
+      # transitively auto-applied combining builder would claim the same files.
+      source_gen|combining_builder:
+        enabled: false
 
 builders:
-  # Shared-part builder (since 3.0.0): one colocated `<library>.zorphy.dart`
-  # per library (issue #309), written as a plain `build_to: source` output.
-  # This is deliberately NOT `adds_to_library` — build_runner forces that
-  # output under its reserved `_br_/` tree regardless of the consumer's `part`
-  # directive, which is the mirror tree #309 retires. The `.zorphy.dart`
-  # extension below is the real on-disk file name, colocated with the source
-  # library it extends.
+  # Colocated shared-part builder. Existing libraries keep `.zorphy.dart`;
+  # CLI/MCP v3 scaffolds declare `.g.dart` and receive that extension instead.
+  # Both are plain `build_to: source` outputs, never an `_br_/` mirror tree.
   # Handles the zero-preset v3 archetype annotations and resolves polymorphic
   # ordering internally (topological order over the implements $$Base graph).
+  #
+  # `.g.dart` OWNERSHIP: Zorphy claims `.g.dart` only as the colocated v3
+  # scaffold part, and the builder emits nothing (so claims no output) for a
+  # library with no Zorphy declarations — `build()` returns on an empty
+  # compose. A zorphy-scaffolded library therefore must NOT also run
+  # json_serializable / built_value: those emit their own `.g.dart` and the
+  # shared `.g.dart` target would become ambiguous. Keep the two builders in
+  # separate libraries (Zorphy for archetype scaffolds, json_serializable for
+  # plain DTOs). `source_gen|combining_builder` is disabled below for the same
+  # reason — its auto-applied combiner would otherwise claim the same files.
   zorphy:
     target: "zorphy"
     import: "package:zorphy/builder.dart"
     builder_factories: ["zorphyBuilder"]
-    build_extensions: { ".dart": [".zorphy.dart"] }
+    build_extensions: { ".dart": [".zorphy.dart", ".g.dart"] }
     auto_apply: dependents
     build_to: source
     runs_before: ["json_serializable:json_serializable"]

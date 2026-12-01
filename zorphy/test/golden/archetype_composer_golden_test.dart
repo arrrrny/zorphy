@@ -212,7 +212,14 @@ void main() {
       expect(emitted, contains('decodeT'));
       expect(emitted, contains('encodeT'));
       // The `T` field routes through the codec parameter, not a reified cast.
-      expect(emitted, contains('encodeT(this.data)'));
+      expect(
+        emitted,
+        matches(
+          RegExp(
+            r'encodeT\(this\.data,\s*depth: depth \+ 1,\s*maxDepth: maxDepth\)',
+          ),
+        ),
+      );
       // The patch and mock surfaces stay fail-closed on a generic node.
       expect(emitted, isNot(contains('CreateParamsPatch')));
       expect(emitted, isNot(contains('CreateParamsMockData')));
@@ -333,7 +340,14 @@ void main() {
       // with a decoder, and a `toWire` with an encoder.
       expect(emitted, contains('static ZorphyBoundaryResult<Box<T>>'));
       expect(emitted, contains('fromWire<T>('));
-      expect(emitted, contains('encodeT(this.value)'));
+      expect(
+        emitted,
+        matches(
+          RegExp(
+            r'encodeT\(this\.value,\s*depth: depth \+ 1,\s*maxDepth: maxDepth\)',
+          ),
+        ),
+      );
       // The non-generic dispatch root still has NO arm for the generic leaf:
       // `leavesOf` prunes a generic node, so the root cannot name a decoder
       // for it. No `case 'box':` and no `Box.fromWire(raw)` delegation. (The
@@ -472,7 +486,14 @@ void main() {
         root,
         contains('static ZorphyBoundaryResult<AppFailure> fromWire('),
       );
-      expect(root, contains('Map<String, Object?> toWire()'));
+      // The composed codec encodes under the SAME bound it decodes with
+      // (issue #384), so the pair is symmetric.
+      expect(
+        root,
+        contains(
+          'Map<String, Object?> toWire({int depth = 0, int maxDepth = 64})',
+        ),
+      );
     });
   });
 }

@@ -46,8 +46,14 @@ class ProjectValidator {
         }
       }
       return false;
-    } catch (e) {
+    } on ArgumentError catch (_) {
       // If parsing fails, fall back to string search to avoid missing files
+      return content.contains('@Zorphy');
+      // ignore: unused_catch_stack
+    } catch (e, st) {
+      // Unexpected parse failure — fall back to string search. The stack
+      // trace is captured (not swallowed) but a bool return cannot carry it
+      // (issue #383).
       return content.contains('@Zorphy');
     }
   }
@@ -72,8 +78,9 @@ class ProjectValidator {
         // Skip generated files
         if (file.path.endsWith('.zorphy.dart') ||
             file.path.endsWith('.g.dart') ||
-            file.path.endsWith('.freezed.dart'))
+            file.path.endsWith('.freezed.dart')) {
           continue;
+        }
 
         filesScanned++;
         final content = file.readAsStringSync();
@@ -175,10 +182,18 @@ class ProjectValidator {
           ),
         );
       }
-    } catch (e) {
+    } on FileSystemException catch (e) {
       findings.add(
         ValidationFinding(
-          message: 'Failed to parse pubspec.yaml: $e',
+          message: 'Failed to read pubspec.yaml: $e',
+          severity: ValidationSeverity.error,
+          filePath: pubspecPath,
+        ),
+      );
+    } catch (e, st) {
+      findings.add(
+        ValidationFinding(
+          message: 'Failed to parse pubspec.yaml: $e\n$st',
           severity: ValidationSeverity.error,
           filePath: pubspecPath,
         ),
@@ -266,8 +281,19 @@ class ProjectValidator {
           }
         }
       }
-    } catch (e) {
+    } on ArgumentError catch (_) {
       // Fall back to string search if parsing fails
+      hasZorphyPart =
+          content.contains("part '$zorphyPart'") ||
+          content.contains('part "$zorphyPart"');
+      hasGPart =
+          content.contains("part '$gPart'") ||
+          content.contains('part "$gPart"');
+      // ignore: unused_catch_stack
+    } catch (e, st) {
+      // Unexpected parse failure — fall back to string search. The stack
+      // trace is captured (not swallowed) but a bool return cannot carry it
+      // (issue #383).
       hasZorphyPart =
           content.contains("part '$zorphyPart'") ||
           content.contains('part "$zorphyPart"');

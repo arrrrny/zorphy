@@ -28,8 +28,7 @@ import '../helpers.dart' as helpers;
 ///
 /// ## Why subtypes extend rather than implement two patch interfaces
 ///
-/// The issue's sketch has `<Subtype>Patch implements <Root>Patch,
-/// ZorphyPatch<<Subtype>>`. That is not expressible in Dart: a class gets one
+/// The issue's sketch has `<Subtype>Patch implements <Root>Patch, ZorphyPatch<<Subtype>>`. That is not expressible in Dart: a class gets one
 /// signature per member name, and those two interfaces demand different ones
 /// (`compose(ZorphyPatch<Root>)` vs `compose(ZorphyPatch<Subtype>)`), while
 /// `ZorphyPatch` uses its type parameter in both parameter and return
@@ -1337,7 +1336,8 @@ class PolymorphicPatchEmitter {
 
   List<String>? _typeArguments(String type) {
     final open = type.indexOf('<');
-    if (open < 0 || !type.endsWith('>')) return null;
+    if (open < 0) return null;
+    if (!type.endsWith('>')) return null;
     final inner = type.substring(open + 1, type.length - 1);
     final args = <String>[];
     var depth = 0;
@@ -1382,9 +1382,13 @@ class PolymorphicPatchEmitter {
     // read: `nullable: true` alone cannot distinguish the two (#215).
     final local = '${nome}Decoded';
     final nullable = declared.endsWith('?');
-    // Emit the branch ONLY for a nullable declaration: a constant-false
+    // Emit the branch for a nullable declaration OR a top-level `dynamic`
+    // field: `dynamic` admits null, so an explicit null is a deliberate
+    // set-to-null, not a failed read. Without this the null falls through to
+    // the sentinel below and `_concreteFromWire` substitutes
+    // `PatchValue.unchanged()`, dropping the clear (#433). A constant-false
     // `if` still type-checks its body and records dead code in analysis.
-    final nullBranch = nullable
+    final nullBranch = (nullable || declared == 'dynamic')
         ? 'if ($value == null) return PatchValue<$declared>.set(null); '
         : '';
     return '(() { $nullBranch'
@@ -1431,6 +1435,13 @@ class PolymorphicPatchEmitter {
     }
     if (type == 'num') {
       return 'ZorphyPatchWire.asNum($value, $path, violations)';
+    }
+    // `dynamic` admits null (e.g. a `Map<String, dynamic>` value or a
+    // `List<dynamic>` element may legally be null), so the boundary read must
+    // not record a violation for it — pass `nullable: true` (#433).
+    if (type == 'dynamic') {
+      return 'ZorphyPatchWire.as<dynamic>($value, $path, violations, '
+          'nullable: true)';
     }
     return 'ZorphyPatchWire.as<$type>($value, $path, violations)';
   }

@@ -231,9 +231,12 @@ class V3Codemod {
     for (final member in declaration.body.members) {
       if (member is FieldDeclaration) {
         for (final variable in member.fields.variables) {
-          if (variable.name.lexeme != 'id') continue;
-          if (_isTypeParameter(member.fields.type, typeParameters))
+          if (variable.name.lexeme != 'id') {
+            continue;
+          }
+          if (_isTypeParameter(member.fields.type, typeParameters)) {
             return false;
+          }
           return true;
         }
       } else if (member is MethodDeclaration &&
@@ -376,7 +379,9 @@ class V3Codemod {
     if (extendsClause != null) names.add(extendsClause.superclass.name.lexeme);
     final withClause = declaration.withClause;
     if (withClause != null) {
-      for (final mixin in withClause.mixinTypes) names.add(mixin.name.lexeme);
+      for (final mixin in withClause.mixinTypes) {
+        names.add(mixin.name.lexeme);
+      }
     }
     final implementsClause = declaration.implementsClause;
     if (implementsClause != null) {

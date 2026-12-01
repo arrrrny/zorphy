@@ -1,4 +1,15 @@
-## [3.0.0] - 2026-11-29
+## [3.0.0] - 2026-11-30
+
+### Change
+- Release 3.0.0
+
+## [3.0.0-dev.10] - 2026-11-30
+
+### Added
+- **100% mutation merge gate (#423, AC3 of #415).** A PR that touches the runtime-scope lib sources must now carry mutation evidence that kills 100% of the runtime mutants: the `mutation_gate` CI job (ci.yaml + dart.yml) regenerates the scoped sweep (`zorphy/mutation-scope.xml` — the `test/runtime` scope fixed by #395) and `scripts/mutation_gate.sh` fails closed below 100%, reading the xunit report's totals. A missing/stale/gapped report is a gap, never an assumption. Together with the TDD artifact gate (#392) this makes the 100% TDD gate mechanical, unblocking the `3.0.0-dev.10` publish (#397).
+
+### Removed
+- **The agent annotation family is gone: `@AgentTool`, `@AgentRisk`, `@AgentInternal`, `@AgentExclude`, `@AgentToolParam`, `@AgentDirective` and `AgentRiskTier` were deleted with `lib/src/agent_annotations.dart`.** They have been dead since the v3 migration gate (#233) removed `agent_directive_generator.dart` and the `AgentDirective` model: the annotations still exported and their doc comment still promised an `AgentDirective` const in the generated `.zorphy.dart`, but no generator read them and no test covered them, so every consumer that annotated a class was silently ignored. Replacement path: none — the v3 archetype surface (`@ZorphyEntity` / `@ZorphyValue` / `@ZorphyUnion` / `@ZorphyIntent` / `@ZorphyState`) is the only class annotation API; an agent/MCP exposure layer belongs in the consuming plugin, not in the annotation package. Deleting a module under `lib/src/` is acknowledged here per the #358 tree-diff guard.
 
 ### Change
 - **SDK floor raised to `>=3.12.0 <4.0.0` (was `>=3.11.0`) (#365).** Moves with `zorphy` / `zorphy_migrator`: the 3.11.0 floor was unsatisfiable for the generator's build/test workflow (`json_serializable` 6.15 needs `sdk: ^3.12.0`, and the 3.11-compatible 6.14 caps `analyzer` below the `^14.0.0` `zorphy` requires). 3.13.3 and stable stay supported.

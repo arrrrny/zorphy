@@ -1,29 +1,30 @@
 ---
 name: zorphy
-description: Generate Clean Architecture entities with Zorphy using consistent patterns for polymorphism, factories, nested objects, generics, patching, and JSON serialization.
+description: Generate Zorphy v3 archetypes with declarative identity, union variants, patches, and wire codecs.
 version: 1.0.0
 author: zorphy
 ---
 
 ## Overview
 
-- Creating or updating Zorphy-annotated entities
-- Adding polymorphic hierarchies with sealed or non-sealed behavior
-- Generating copyWith, patch, compareTo, or JSON support
+- Creating or updating zero-preset Zorphy v3 archetype declarations
+- Modeling entities, values, unions, state, and replay-safe intents
+- Generating concrete classes, patches, descriptors, and wire codecs
 - Defining nested, generic, or enum-backed models
 
 ## Inputs
 
-- Entity name and fields
-- Annotation options (generateJson, generateCopyWithFn, generateCompareTo, nonSealed, explicitSubTypes)
+- Class name and `archetype` (`entity`, `value`, `union`, `state`, `intent`)
+- Entity `principalKey` and repeatable `field` inputs
+- Union `variant` inputs such as `CreditCard:cardNumber:String`
+- Explicit `replaySafe` decision for intents
 - Target output directory
 
 ## Outputs
 
-- Abstract class with getters
-- Concrete class with immutable fields
-- copyWith, patchWith, compareTo, equals/hashCode, toString
-- JSON serialization and discriminator fields when enabled
+- One v3 archetype annotation and a colocated `part '<library>.g.dart';`
+- Concrete immutable classes, patches, descriptors, lenses, and wire codecs
+- No `generate*`, sealed/non-sealed, or JSON feature toggles
 
 ## Quick Start
 
@@ -31,29 +32,35 @@ CLI (from a project that depends on `zorphy_annotation` and lists `zorphy` under
 alone only resolves inside the `zorphy` package itself):
 
 ```bash
-dart run zorphy:zorphy_cli create --name User --output lib/src/domain/entities
+dart run zorphy:zorphy_cli create -n Product --archetype entity --principal-key id --field title:String
+dart run zorphy:zorphy_cli create -n PaymentMethod --archetype union --variant CreditCard:cardNumber:String
+dart run zorphy:zorphy_cli list
 ```
 
-MCP — this repo's server registers `create_entity`; `arrrrny/zuraffa`'s server
-registers `zuraffa_entity_create`. Arguments are a JSON object, not CLI flags,
-and both write under the fixed `lib/src/domain/entities` path:
+MCP — this repo's server registers `create_entity`, `list_entities`, and
+`migrate_v3`. Arguments are a JSON object, not CLI flags:
 
 ```jsonc
 // zorphy MCP server
 { "name": "create_entity",
-  "arguments": { "name": "User", "generateJson": true } }
+  "arguments": {
+    "name": "Product",
+    "archetype": "entity",
+    "principalKey": "id",
+    "fields": [{ "name": "title", "type": "String" }]
+  } }
 
-// zuraffa MCP server
-{ "name": "zuraffa_entity_create",
-  "arguments": { "name": "User", "json": true } }
+// v2 -> v3 codemod (dry-run unless apply is true)
+{ "name": "migrate_v3",
+  "arguments": { "path": "lib", "apply": false } }
 ```
 
 ## Workflow
 
-1. Define an abstract class using $ or $$ prefix
-2. Configure options on @Zorphy
-3. Run build or CLI generator
-4. Use the generated concrete class
+1. Choose the archetype that describes what the class is.
+2. Declare fields, principal identity, or union variants without feature flags.
+3. Run `dart run build_runner build --delete-conflicting-outputs`.
+4. Use the generated concrete type and `fromWire` / `toWire` boundary codecs.
 
 ## Patterns
 
@@ -631,6 +638,28 @@ switch (result) {
   field calls the element's own `fromWire` and re-paths its violations under
   the parent pointer, so a bad field inside the second element reports
   `/children[1]/contractId`.
+
+### Schema policy and the recursion bound (#384)
+
+Both directions take the same two optional named knobs, so a codec that
+decodes untrusted input can encode under the identical policy:
+
+```dart
+Notification.fromWire(raw, mode: ZorphyWireMode.strict, maxDepth: 64);
+value.toWire(maxDepth: 64);          // throws StateError('max_depth_exceeded: …')
+```
+
+- `mode` — `ZorphyWireMode.tolerant` (the default) ignores an additive key a
+  newer server schema wrote; `strict` rejects it with a `FieldViolation` whose
+  `code` is `'unknown_field'`, at an RFC 6901-escaped pointer.
+- `maxDepth` — bounds the recursion in BOTH directions. Exceeding it on decode
+  answers a `BoundaryErr` carrying `code: 'max_depth_exceeded'`; on encode it
+  throws a `StateError` naming the same code. Dispatch (choosing a leaf) costs
+  NO depth: only a field, list element or map value does.
+- A **generic** codec's parameter functions carry the policy — a decoder is
+  `Function(raw, {mode, depth, maxDepth})` and an encoder
+  `Function(value, {depth, maxDepth})` — so a recursive generic codec forwards
+  the bound instead of re-entering at depth 0.
 
 A `DateTime` is an ISO-8601 string on the wire, `double` accepts an `int`
 (a JSON `1` is a legal `1.0`), and an absent nullable field is a null value,
