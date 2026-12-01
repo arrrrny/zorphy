@@ -42,7 +42,11 @@ FreezedClassModel _plain({
   );
 }
 
-FreezedClassModel _union(String name, List<UnionVariant> variants) {
+FreezedClassModel _union(
+  String name,
+  List<UnionVariant> variants, {
+  String? doc,
+}) {
   return FreezedClassModel(
     name: name,
     filePath: 'lib/in.dart',
@@ -55,14 +59,17 @@ FreezedClassModel _union(String name, List<UnionVariant> variants) {
     manualItems: const [],
     spanStart: 0,
     spanEnd: 1,
+    docComment: doc,
   );
 }
 
 void main() {
   group('convertType', () {
     test('empty sibling set is identity', () {
-      expect(ZorphyRenderer().convertType('List<CartItem>?'),
-          'List<CartItem>?');
+      expect(
+        ZorphyRenderer().convertType('List<CartItem>?'),
+        'List<CartItem>?',
+      );
     });
 
     test('siblings get \$ prefix inside generics and nullables', () {
@@ -90,9 +97,7 @@ void main() {
 
   group('plain class rendering', () {
     test('String id field selects the entity principalKey annotation', () {
-      final out = ZorphyRenderer().render(
-        _plain(fields: [_f('id', 'String')]),
-      );
+      final out = ZorphyRenderer().render(_plain(fields: [_f('id', 'String')]));
       expect(out, contains('@ZorphyEntity(principalKey: #id)'));
       expect(out, isNot(contains('@ZorphyValue()')));
       expect(out, contains('abstract class \$Account {'));
@@ -100,9 +105,7 @@ void main() {
     });
 
     test('non-String id still renders ZorphyValue', () {
-      final out = ZorphyRenderer().render(
-        _plain(fields: [_f('id', 'int')]),
-      );
+      final out = ZorphyRenderer().render(_plain(fields: [_f('id', 'int')]));
       expect(out, contains('@ZorphyValue()'));
       expect(out, isNot(contains('ZorphyEntity')));
     });
@@ -138,13 +141,18 @@ void main() {
         ),
       );
       expect(out, contains("@JsonKey(defaultValue: 3, name: 'priority_wire')"));
-      expect(out, isNot(contains('@JsonKey(name: \'priority_wire\')\n  final')));
+      expect(
+        out,
+        isNot(contains('@JsonKey(name: \'priority_wire\')\n  final')),
+      );
     });
 
     test('jsonKey without default is preserved verbatim', () {
       final out = ZorphyRenderer().render(
         _plain(
-          fields: [_f('label', 'String', jsonKeys: ["@JsonKey(name: 'l')"])],
+          fields: [
+            _f('label', 'String', jsonKeys: ["@JsonKey(name: 'l')"]),
+          ],
         ),
       );
       expect(out, contains("@JsonKey(name: 'l')"));
@@ -156,6 +164,25 @@ void main() {
         _plain(fields: [_f('v', 'int', doc: '///the value')]),
       );
       expect(out, contains('///the value'));
+    });
+
+    test('default merges into a JsonKey that is not the first annotation', () {
+      // indexWhere finds the @JsonKey at index 1 (a non-JsonKey annotation
+      // leads the list); `>= 0` must merge there, not only at index 0.
+      final out = ZorphyRenderer().render(
+        _plain(
+          fields: [
+            _f(
+              'size',
+              'int',
+              defaultExpression: '5',
+              jsonKeys: ['@Deprecated(\'old\')', "@JsonKey(name: 'n')"],
+            ),
+          ],
+        ),
+      );
+      expect(out, contains("@JsonKey(defaultValue: 5, name: 'n')"));
+      expect(out, contains('@Deprecated'));
     });
 
     test('type parameters are carried', () {
@@ -173,7 +200,9 @@ void main() {
         UnionVariant(
           className: 'Ok',
           factoryName: 'ok',
-          fields: [FreezedField(name: 'value', type: 'String', isRequired: true)],
+          fields: [
+            FreezedField(name: 'value', type: 'String', isRequired: true),
+          ],
         ),
         UnionVariant(
           className: 'Err',
@@ -203,6 +232,21 @@ void main() {
       expect(out, contains('class \$Err implements \$\$Result {'));
       expect(out, contains('const \$Err(this.message, this.code);'));
     });
+    test('root class doc comment is emitted', () {
+      final docOut = ZorphyRenderer().render(
+        _union('Maybe', const [
+          UnionVariant(
+            className: 'Just',
+            factoryName: 'just',
+            fields: [
+              FreezedField(name: 'value', type: 'int', isRequired: true),
+            ],
+          ),
+        ], doc: '///A maybe.'),
+      );
+      expect(docOut, contains('///A maybe.'));
+      expect(docOut, contains('@ZorphyUnion()'));
+    });
   });
 
   group('exchangeable dialect', () {
@@ -221,8 +265,9 @@ void main() {
         spanEnd: 1,
         dialect: ModelDialect.exchangeableObject,
       );
-      final out = ZorphyRenderer(siblingClassNames: const {'URLRequest'})
-          .render(model);
+      final out = ZorphyRenderer(
+        siblingClassNames: const {'URLRequest'},
+      ).render(model);
       expect(out, contains('@ZorphyValue()'));
       expect(out, contains('abstract class \$NavigationAction {'));
       expect(out, contains('URLRequest get request;'));
@@ -253,8 +298,9 @@ void main() {
 ''',
         ],
       );
-      final out = ZorphyRenderer(siblingClassNames: const {'AndroidResource'})
-          .render(model);
+      final out = ZorphyRenderer(
+        siblingClassNames: const {'AndroidResource'},
+      ).render(model);
       expect(out, contains('static AndroidResource id('));
       expect(out, contains('return AndroidResource(name: name'));
       expect(out, contains("myAndroidResource_ = 'AndroidResource_'"));
@@ -280,7 +326,9 @@ void main() {
           'static Foo_ make(int retries) {\n  return Foo_(retries: retries);\n}',
         ],
       );
-      final out = ZorphyRenderer(siblingClassNames: const {'Foo'}).render(model);
+      final out = ZorphyRenderer(
+        siblingClassNames: const {'Foo'},
+      ).render(model);
       expect(out, contains('static Foo get empty => Foo();'));
       expect(out, contains('static Foo make(int retries) {'));
     });
@@ -306,8 +354,10 @@ void main() {
       expect(out, contains('enum NavigationType {'));
       expect(out, contains('///Activated.'));
       expect(out, contains('LINK_ACTIVATED'));
-      expect(out.indexOf('LINK_ACTIVATED') < out.indexOf('FORM_SUBMITTED'),
-          isTrue);
+      expect(
+        out.indexOf('LINK_ACTIVATED') < out.indexOf('FORM_SUBMITTED'),
+        isTrue,
+      );
     });
 
     test('enum without docs renders bare', () {
@@ -328,6 +378,118 @@ void main() {
       );
       final out = ZorphyRenderer().render(model);
       expect(out, contains('enum Svc { DEFAULT, VIDEO }'));
+    });
+
+    test('value object class doc comment is emitted', () {
+      final model = FreezedClassModel(
+        name: 'GeoPoint',
+        filePath: 'lib/in.dart',
+        typeParameters: const [],
+        fields: const [],
+        variants: const [],
+        hasFromJson: false,
+        hasToJson: false,
+        isUnfreezed: false,
+        manualItems: const [],
+        spanStart: 0,
+        spanEnd: 1,
+        docComment: '///A geographic point.',
+        dialect: ModelDialect.exchangeableObject,
+      );
+      final out = ZorphyRenderer().render(model);
+      expect(out, contains('///A geographic point.'));
+      expect(out, contains('@ZorphyValue()'));
+    });
+
+    test('exchangeable field docs and defaults ride the getter', () {
+      final model = FreezedClassModel(
+        name: 'Permission',
+        filePath: 'lib/in.dart',
+        typeParameters: const [],
+        fields: [
+          _f('label', 'String?', required: false, doc: '///Human label.'),
+          _f('flags', 'int', required: false, defaultExpression: '7'),
+        ],
+        variants: const [],
+        hasFromJson: false,
+        hasToJson: false,
+        isUnfreezed: false,
+        manualItems: const [],
+        spanStart: 0,
+        spanEnd: 1,
+        dialect: ModelDialect.exchangeableObject,
+      );
+      final out = ZorphyRenderer().render(model);
+      expect(out, contains('///Human label.'));
+      expect(out, contains('@JsonKey(defaultValue: 7)'));
+      expect(out, contains('int get flags;'));
+      expect(out, contains('String? get label;'));
+      // The no-default getter must NOT gain an annotation: pins the
+      // `!= null` polarity (a flipped condition tags `label` instead).
+      expect(out, isNot(contains('defaultValue: null')));
+      expect(out, contains('@JsonKey(defaultValue: 7)\n  int get flags;'));
+    });
+
+    test('enum class doc comment is emitted', () {
+      final model = FreezedClassModel(
+        name: 'CacheMode',
+        filePath: 'lib/in.dart',
+        typeParameters: const [],
+        fields: const [],
+        variants: const [],
+        hasFromJson: false,
+        hasToJson: false,
+        isUnfreezed: false,
+        manualItems: const [],
+        spanStart: 0,
+        spanEnd: 1,
+        docComment: '///How to cache.',
+        dialect: ModelDialect.exchangeableEnum,
+        enumMembers: ['NONE'],
+      );
+      final out = ZorphyRenderer().render(model);
+      expect(out, contains('///How to cache.'));
+      expect(out, contains('enum CacheMode { NONE }'));
+    });
+
+    test('static factory signature is reconstructed exactly', () {
+      // Pins the full parameter list: required-positional, nullable
+      // function-typed (the `?` after Function(...) comes from
+      // suffix.question), and required/optional named params — optional
+      // and named params travel through the optionalParameters path.
+      final model = FreezedClassModel(
+        name: 'Codec',
+        filePath: 'lib/in.dart',
+        typeParameters: const [],
+        fields: const [],
+        variants: const [],
+        hasFromJson: false,
+        hasToJson: false,
+        isUnfreezed: false,
+        manualItems: const [],
+        spanStart: 0,
+        spanEnd: 1,
+        dialect: ModelDialect.exchangeableObject,
+        staticMethods: [
+          'static Codec_ encode(int Function(String text)? encoder, '
+              '{required String tag, String? note}) {\n'
+              '  return Codec_(encoder, tag: tag, note: note);\n'
+              '}\n',
+        ],
+      );
+      final out = ZorphyRenderer(
+        siblingClassNames: const {'Codec'},
+      ).render(model);
+      expect(
+        out,
+        contains(
+          'static Codec encode(\n'
+          '    int Function(String text)? encoder, {\n'
+          '    required String tag,\n'
+          '    String? note,\n'
+          '  }) {',
+        ),
+      );
     });
   });
 }
