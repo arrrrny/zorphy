@@ -242,7 +242,21 @@ final class ArchetypeParser {
       if (target is! ClassElement) continue;
       final name = constructor.name;
       // Analyzer 14 names an unnamed constructor `new`, not a variant name.
-      if (name == null || name.isEmpty || name == 'new') continue;
+      // Emitting `factory Root.new() = Target;` would be invalid Dart, so an
+      // unnamed redirect is dropped — but log it, because `unionVariants`
+      // still lists its target and the two readers would otherwise disagree
+      // about the variant set with no diagnostic (issue #468).
+      if (name == null || name.isEmpty || name == 'new') {
+        if (target.name != null) {
+          // ignore: avoid_print
+          print(
+            'zorphy: union ${element.name ?? r"$"} — skipped unnamed '
+            'redirecting factory to ${target.name}: an unnamed redirect would '
+            'emit an invalid `factory ${element.name ?? r"$"}.new()`',
+          );
+        }
+        continue;
+      }
       factories.add(
         ZorphyVariantFactoryIr(
           name: name,

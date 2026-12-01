@@ -5,11 +5,14 @@
 
   The mutation scope is the pure-unit lib sources `test/runtime/` covers:
   zero process spawns, < 30 s wall. The proof layer (`lib/src/emission/`,
-  `lib/src/generation/`, `lib/src/parser/`, AOT golden) is excluded by
-  declared scope during the gradual all-file rollout — it spawns
-  `dart compile exe` / `build_runner` and is mutation-intractable; its
-  deliberate-mutant procedure is recorded as sampled in
-  specs/142-v3-0-0-refactor/tdd/verification.md, never hidden.
+  `lib/src/generation/`, AOT golden) is excluded by declared scope during the
+  gradual all-file rollout — it spawns `dart compile exe` / `build_runner` and
+  is mutation-intractable; its deliberate-mutant procedure is recorded as
+  sampled in specs/142-v3-0-0-refactor/tdd/verification.md, never hidden.
+  `lib/src/parser/archetype_parser.dart` is now IN scope (issue #468): it is
+  runtime-covered by `test/runtime/archetype_parser_evaluated_test.dart`, so it
+  is mutated like any other pure-unit source and `scripts/mutation_gate.sh`
+  no longer excludes the `parser/` directory.
 
   Cross-package targets are relative to this package. The CI job pins
   `zorphy_annotation` to the local checkout so those mutants are exercised.

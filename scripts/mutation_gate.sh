@@ -78,14 +78,17 @@ LIB_PATHS=(
 # sources `test/runtime/` covers. Proof-layer subtrees are excluded by declared
 # scope — a change confined to them is exempt. The single source of truth for
 # what is mutated is `zorphy/mutation-scope.xml`; this list must stay a subset
-# of its complement. `generation/` and `parser/` are wholly intractable (no
-# scope file lives there), so they are excluded by directory. `emission/` is
-# NOT wholly excluded: `mutation-scope.xml` mutates `emitter.dart` and
+# of its complement. `generation/` is wholly intractable (no scope file lives
+# there), so it is excluded by directory. `parser/` is NO LONGER wholly
+# excluded: `mutation-scope.xml` now mutates `parser/archetype_parser.dart`
+# (runtime-covered by `archetype_parser_evaluated_test.dart`), so a change to
+# that file must fire the gate — excluding the whole directory would reopen the
+# hole this scope entry exists to close (issue #468). `emission/` is NOT wholly
+# excluded: `mutation-scope.xml` mutates `emitter.dart` and
 # `polymorphic_patch_emitter.dart` (both runtime-covered), so only the
 # intractable codegen emitters in that directory are excluded by name.
 SCOPE_EXCLUDES=(
     "zorphy/lib/src/generation/"
-    "zorphy/lib/src/parser/"
     "zorphy/lib/src/emission/archetype_composer\.dart"
     "zorphy/lib/src/emission/boundary_codec_emitter\.dart"
     "zorphy/lib/src/emission/emission_name_helpers\.dart"
