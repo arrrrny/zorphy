@@ -504,18 +504,23 @@ Each row's PR should record:
   2 timeouts; row 49 owns the 38 survivors in `lib/src/merge/region_parser.dart`.
 - Kill set: `zorphy/test/runtime/region_parser_survivors_test.dart` — 24 pins over
   marker-branch polarity (L58-L96), `extractPreservedBlocks` end-guard (L129),
-  string/comment-aware first-token scan (L217-L287: triple/apostrophe/escape
+  string/comment-aware first-token scan (L217-L289: triple/apostrophe/escape
   persistence, block-comment `6*7` star, lone trailing slash/quote RangeErrors),
-  and `_enclosingDeclaration` range checks (L277).
+  and `_enclosingDeclaration` range checks (L281).
 - Focused-command lesson (row 71): local narrow test selection under-counts kills
   vs CI's full `test/runtime` per-mutant command; this row's pins were authored
   against the batch survivor list and the aggregate CI Gate run is the authority.
   Two `j += 2` block-open-reset mutants (L248) look equivalent under the
-  first-token rule and are left to the CI verdict. The L277 `>=`->`>` range-floor
-  mutant is likewise equivalent-in-practice: `extractPreservedBlocks` only ever
-  passes a marker line (first token `//`) as `line`, while `_declPattern`/
-  `_functionPattern` are `^`-anchored over non-comment lines, so `line ==
-  d.startLine` is unreachable and both operators admit every reachable input
-  (verified: full `test/runtime` suite green under the flip). Recorded here as
-  equivalent beside the L248 pair; the aggregate CI Gate run is the authority.
+  first-token rule and are left to the CI verdict. The `>=`->`>` range-floor
+  mutant at the old L277 was equivalent-in-practice for the same reason —
+  `extractPreservedBlocks` only ever passes a marker line (first token `//`) as
+  `line`, while `_declPattern`/`_functionPattern` are `^`-anchored over
+  non-comment lines, so `line == d.startLine` is unreachable and both operators
+  admit every reachable input (verified: full `test/runtime` suite green under
+  the flip). Instead of leaving it to the gate, `_enclosingDeclaration` was
+  rewritten to `line.clamp(start, end - 1) == line` (commit da8f3d7, cycle 4 in
+  `tdd/cycle-log.md`), which removes the mutable boundary with no exclusion or
+  allowlist; the `end - 1` bound that rewrite introduces is mutation-visible and
+  pinned by that cycle's RED/GREEN run. The aggregate CI Gate run remains the
+  authority for the row's survivors.
 - Scope: `lib/src/merge/region_parser.dart` added to `zorphy/mutation-scope.xml`.
