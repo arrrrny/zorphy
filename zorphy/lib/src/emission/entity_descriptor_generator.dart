@@ -71,10 +71,17 @@ final class EntityDescriptorGenerator {
 
   /// The top-level `_<Entity>Descriptor` class for every emittable entity, as
   /// specs the composer appends to the library fragment.
+  ///
+  /// A node that occupies every candidate field name (`descriptor`,
+  /// `entityDescriptor`, `$$descriptor`) has no registry field to reach its
+  /// descriptor, so the class would be unreachable dead code (`unused_element`
+  /// under `dart analyze`). It is skipped along with its field rather than
+  /// emitted as an orphan (issue #535, finding 3).
   List<Spec> descriptorClasses() {
     final specs = <Spec>[];
     for (final node in ir.nodes.values) {
       if (!_emittable(node)) continue;
+      if (_descriptorFieldName(node) == null) continue;
       specs.add(_buildDescriptorClass(node));
     }
     return specs;
@@ -181,6 +188,13 @@ final class EntityDescriptorGenerator {
   /// `copyWith` of its own, so the write dispatches on the runtime subtype the
   /// same way [JsonPointerEmitter] does — every concrete leaf below the root
   /// carries the root's visible fields.
+  ///
+  /// A GENERIC leaf below the root is pruned from the arms (a static
+  /// `copyWith` cannot name its type parameter), so the `switch (entity)` would
+  /// be non-exhaustive — `Gen<dynamic>` is a live runtime subtype with no arm.
+  /// When any such leaf exists the switch gets a `_ => entity` wildcard, the
+  /// same guard [JsonPointerEmitter] bakes in, so the generated code analyzes
+  /// clean instead of raising `non_exhaustive_switch_expression`.
   String _rebuild(ZorphyNodeIr node, String field, String type) {
     final valueExpr = 'value as $type';
     if (node.isConcreteLeaf) {
@@ -193,7 +207,20 @@ final class EntityDescriptorGenerator {
         '${leaf.cleanName} _node => '
             '_node.copyWith($field: $valueExpr),',
     ];
-    return 'switch (entity) { ${arms.join(' ')} }';
+    final fallback = _hasPrunedGenericLeaf(node) ? ' _ => entity' : '';
+    return 'switch (entity) { ${arms.join(' ')}$fallback }';
+  }
+
+  /// Whether a GENERIC leaf (one with type parameters) sits anywhere below
+  /// [node]. Such a leaf is pruned from [_concreteLeavesBelow], so a switch
+  /// over only the non-generic leaves is missing a live runtime subtype and
+  /// needs a wildcard arm to stay exhaustive.
+  bool _hasPrunedGenericLeaf(ZorphyNodeIr node) {
+    for (final child in node.directSubTypes) {
+      if (child.typeParameters.isNotEmpty) return true;
+      if (_hasPrunedGenericLeaf(child)) return true;
+    }
+    return false;
   }
 
   /// The concrete leaves strictly below [node], depth-first.
