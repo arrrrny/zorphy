@@ -30,6 +30,7 @@
     <file>lib/src/mapping.dart</file>
     <file>lib/src/rewriter.dart</file>
     <file>lib/src/freezed_detector.dart</file>
+    <file>lib/src/cli.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test/runtime</command>
