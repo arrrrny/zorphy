@@ -73,6 +73,7 @@
     <file>lib/src/migration/v3_codemod.dart</file>
     <file>lib/src/emission/boundary_codec_emitter.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter.dart</file>
+    <file>lib/src/merge/merge.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>
