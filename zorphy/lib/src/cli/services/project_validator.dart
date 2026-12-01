@@ -183,17 +183,12 @@ class ProjectValidator {
         );
       }
     } on FileSystemException catch (e) {
+      // The only failures the line scan above can raise are I/O or decode
+      // errors (`File.readAsLinesSync` wraps bad UTF-8 in a
+      // FileSystemException), so no wider catch is reachable here.
       findings.add(
         ValidationFinding(
           message: 'Failed to read pubspec.yaml: $e',
-          severity: ValidationSeverity.error,
-          filePath: pubspecPath,
-        ),
-      );
-    } catch (e, st) {
-      findings.add(
-        ValidationFinding(
-          message: 'Failed to parse pubspec.yaml: $e\n$st',
           severity: ValidationSeverity.error,
           filePath: pubspecPath,
         ),
@@ -216,10 +211,7 @@ class ProjectValidator {
 
     for (var i = headerIdx + 1; i < allLines.length; i++) {
       final line = allLines[i];
-      if (line.trim().isEmpty) {
-        result.add(line);
-        continue;
-      }
+      if (line.trim().isEmpty) continue;
       final indent = _leadingSpaces(line);
       // A line at the same or lesser indentation ends the section
       if (indent <= headerIndent) break;

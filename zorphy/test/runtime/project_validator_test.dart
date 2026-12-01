@@ -69,7 +69,7 @@ void main() {
       expect(f.message, 'pubspec.yaml not found');
       expect(f.severity, ValidationSeverity.error);
       expect(f.filePath, root.path);
-      expect(f.fixSuggestion, isNotNull);
+      expect(f.fixSuggestion, 'Ensure you are in a Dart/Flutter project root.');
       expect(r.validatedDir, root.path);
       expect(r.filesScanned, 0);
     });
@@ -338,6 +338,72 @@ void main() {
         'Run: dart run build'
         '_runner build --delete-conflicting-outputs',
       );
+      expect(
+        r.findings
+            .firstWhere(
+              (f) => f.message == "Generated file 'user.g.dart' does not exist",
+            )
+            .fixSuggestion,
+        'Run: dart run build'
+        '_runner build --delete-conflicting-outputs',
+      );
+    });
+
+    group('row 68 — sweep-1 survivor kills', () {
+      test('undecodable pubspec bytes land in the read catch', () {
+        File(p.join(root.path, 'pubspec.yaml'))
+          ..createSync()
+          ..writeAsBytesSync(const [0x6E, 0x61, 0x6D, 0x65, 0x3A, 0xFF, 0xFF]);
+        final r = validator().validate();
+        final f = r.findings.single;
+        expect(
+          f.message,
+          startsWith('Failed to read pubspec.yaml: FileSystemException'),
+        );
+        expect(f.message, contains("using encoding 'utf-8'"));
+        expect(r.errorCount, 1);
+        expect(r.warningCount, 0);
+      });
+
+      test('a shallower line ends a nested dependencies section', () {
+        put(
+          'pubspec.yaml',
+          'name: demo\n    dependencies:\n'
+              'zorphy: ^2.0\nzorphy_annotation: ^2.0\n',
+        );
+        final r = validator().validate();
+        expect(
+          hasMessage(r, "'zorphy' not found in dependencies"),
+          isTrue,
+          reason: 'indent 0 < header indent 4 must close the section',
+        );
+        expect(
+          hasMessage(r, "'zorphy_annotation' not found in dependencies"),
+          isTrue,
+        );
+      });
+
+      test('a stale zorphy part warns with the short rerun hint', () {
+        put('pubspec.yaml', _goodDeps);
+        put('lib/user.dart', _annotatedSrc, mtime: now);
+        put('lib/user.zorphy.dart', '', mtime: older);
+        put('lib/user.g.dart', '', mtime: newer);
+        final r = validator().validate();
+        final f = r.findings.single;
+        expect(
+          f.message,
+          "'user.zorphy.dart' is stale (source is newer than generated)",
+        );
+        expect(f.severity, ValidationSeverity.warning);
+        expect(f.filePath, p.join(root.path, 'lib', 'user.dart'));
+        expect(
+          f.fixSuggestion,
+          'Run: dart run build'
+          '_runner build',
+        );
+        expect(r.warningCount, 1);
+        expect(r.errorCount, 0);
+      });
     });
   });
 }
