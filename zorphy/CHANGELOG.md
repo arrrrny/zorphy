@@ -11,7 +11,7 @@
 
 ### Docs
 
-- **README, example and website are now pure v3 (#411).** Removed every v2 marker (`copyWith` / `toJson` / `fromJson` / `@Zorphy(...)` / `@Zorphy2`) from `README.md`, `zorphy/example/`, and all 15 `website/docs/` pages; the v2 → v3 comparison tables and the Morphy migration moved into the new `MIGRATION_V3.md`.
+- **README, example and website are now pure v3 (#411).** Removed every v2 marker (`copyWith` / `toJson` / `fromJson` / `@Zorphy(...)` / `@Zorphy2`) from `README.md`, `zorphy/example/`, and all 15 `website/docs/` pages; the v2 → v3 comparison tables and the Morphy migration live in the root `CHANGELOG.md`.
 
 ### Change
 - **SDK floor raised to `>=3.12.0 <4.0.0` (was `>=3.11.0`) (#365).** The advertised 3.11.0 floor was unsatisfiable for the project's own build/test/generation workflow: the example's codegen needs `json_serializable` 6.15, which declares `sdk: ^3.12.0`, while the only 3.11-compatible `json_serializable` (6.14) caps `analyzer` below 14 — and `zorphy` depends on `analyzer: ^14.0.0`. The two cannot coexist on 3.11.0, so no clean `dart pub get` (and therefore no generated-code gate) resolves there. The runtime library itself still admits 3.11.0 (`analyzer` 14.5.0 declares `sdk: ^3.11.0`); this raises the *project* floor to the lowest SDK that resolves the full toolchain. Dart 3.13.3 (Zuraffa's consumer lane) and stable remain supported and are now gated in CI. All three packages (`zorphy_annotation`, `zorphy`, `zorphy_migrator`) move together.
@@ -619,7 +619,7 @@ Generated code from both fixes passes `dart analyze` with zero findings.
 
 - The deprecated `const zorphy`/`const zorphy2` top-level constants previously carried `generateFilter: false` (while the class default was `true`); in 2.0 both paths resolve consistently to the `standard` preset (`generateFilter: true`). Affected files gain `Fields` filter descriptors on regeneration. Pin `generateFilter: false` explicitly to opt out.
 
-See MIGRATION-v2.md for the upgrade path.
+See the root `CHANGELOG.md` for the v2 upgrade path.
 
 ## [1.9.0] - 2026-07-21
 

@@ -335,7 +335,7 @@ annotations. Before running the codemod, bump `zorphy` and
 
 The full v2 → v3 mapping — every removed preset and `generate*` argument, the
 partial-update and JSON-codec replacements, and the Morphy migration — lives in
-[`MIGRATION_V3.md`](MIGRATION_V3.md).
+[`CHANGELOG.md`](CHANGELOG.md).
 
 ### Codemod
 
