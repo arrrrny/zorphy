@@ -384,7 +384,7 @@ final class HierarchyResolver {
     for (final getter in element.getters) {
       if (getter.isStatic) continue;
       final name = getter.name ?? '';
-      if (name.isEmpty || !seen.add(name)) continue;
+      if (!seen.add(name)) continue;
       final type = getter.returnType;
       final enumValues = _enumValues(type);
       fields.add(
@@ -402,25 +402,15 @@ final class HierarchyResolver {
         ),
       );
     }
-    for (final field in element.fields) {
-      if (field.isStatic) continue;
-      final name = field.name ?? '';
-      if (name.isEmpty || !seen.add(name)) continue;
-      final type = field.type;
-      final enumValues = _enumValues(type);
-      fields.add(
-        ZorphyFieldIr(
-          name: name,
-          type: _typeText(type, field.firstFragment),
-          isNullable: type.nullabilitySuffix == NullabilitySuffix.question,
-          isDomainBool: _isDomainBool(field),
-          constructorDefault: constructorDefaults[name],
-          isEnum: enumValues.isNotEmpty,
-          enumValues: enumValues,
-          enumElementTypes: _enumElementTypes(type),
-        ),
-      );
-    }
+    // No second pass over `element.fields`: every instance field already
+    // surfaced as its implicit getter (the invariant the `declaredByName`
+    // lookup exists for), so the getter loop has claimed every non-static
+    // name first. A fields-only loop could therefore only ever add static
+    // members — filtered out before the `fields.add` — making its body
+    // unreachable and its mutants unkillable by construction (specs/440
+    // row 27). Instance getters in resolved Dart always carry a non-empty
+    // name, so no name-emptiness guard exists here either (the `||`/`&&`
+    // mutant on a defensive one was unkillable).
     return List.unmodifiable(fields);
   }
 
@@ -729,11 +719,11 @@ final class HierarchyResolver {
     // Recurse into children, passing this node as their `root`.
     final finalizedChildren = <ZorphyNodeIr>[];
     for (final child in node.directSubTypes) {
+      // Every child node was produced from a declaration in `resolved`, so
+      // the lookup cannot miss: the old defensive null branch kept a
+      // statement-deletion mutant no reachable fixture could ever kill
+      // (specs/440 row 27).
       final childElement = _elementForChild(child, resolved);
-      if (childElement == null) {
-        finalizedChildren.add(child);
-        continue;
-      }
       _finalizeNode(childElement, stamped, parents, resolved);
       finalizedChildren.add(resolved[childElement]!.node);
     }
@@ -746,8 +736,7 @@ final class HierarchyResolver {
     final variantsWithoutFromTrusted = node.isUnion
         ? ArchetypeParser.unionVariantsWithoutFromTrusted([
             for (final child in node.directSubTypes)
-              if (_elementForChild(child, resolved) case final element?)
-                element,
+              _elementForChild(child, resolved),
           ])
         : const <String>{};
 
@@ -764,17 +753,18 @@ final class HierarchyResolver {
   }
 
   /// The element whose resolved node is [child], found by className.
-  static ClassElement? _elementForChild(
+  ///
+  /// Total by construction: every node that reaches a `directSubTypes` list
+  /// was produced from a declaration of [resolved], so a miss is a resolver
+  /// bug rather than a runtime shape — the old nullable lookup made its
+  /// caller's null branch unreachable, and unkillable, for every fixture
+  /// (specs/440 row 27).
+  static ClassElement _elementForChild(
     ZorphyNodeIr child,
     Map<ClassElement, _Declaration> resolved,
-  ) {
-    for (final declaration in resolved.values) {
-      if (declaration.node.className == child.className) {
-        return declaration.element;
-      }
-    }
-    return null;
-  }
+  ) => resolved.values
+      .firstWhere((d) => d.node.className == child.className)
+      .element;
 
   /// The reason [key] does not name a usable identity field, or `null`.
   static String? _principalKeyProblem(ClassElement element, String key) {
