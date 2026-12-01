@@ -490,6 +490,13 @@ void main() {
       expect(r.latestVersion, '1.0.0');
     });
 
+    test('build-suffix-only lists pool into the prerelease set', () async {
+      final r = await latestFrom(
+        '{"versions":[{"version":"2.0.0+1"},{"version":"2.5.0+2"}]}',
+      );
+      expect(r.latestVersion, '2.5.0+2');
+    });
+
     test('empty and null pools report nothing', () async {
       expect(
         (await latestFrom('{"versions":[]}')).message,
@@ -806,6 +813,21 @@ void main() {
         expect(r.message, contains('status 404'));
       },
     );
+
+    test('the http client closes its connections when done', () async {
+      final checker = VersionChecker(
+        currentVersion: '1.0.0',
+        apiBaseUrl: baseUrl,
+      );
+      await checker.checkForUpdate();
+      // The keep-alive connection must be gone once the fetch returns: the
+      // client is force-closed in a finally block. Poll briefly because the
+      // server observes the socket close asynchronously.
+      for (var i = 0; i < 40 && server.connectionsInfo().total > 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(server.connectionsInfo().total, 0);
+    });
   });
 }
 
