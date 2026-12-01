@@ -157,6 +157,21 @@ void main() {
     );
 
     test(
+      'finder joins projectDir BEFORE the sourceDir (root strays stay unseen)',
+      () async {
+        File(p.join(tmp.path, 'lib', 'a.zorphy.dart'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('x');
+        File(p.join(tmp.path, 'stray.zorphy.dart'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('x');
+        final service = DoctorService(projectDir: tmp.path);
+        final result = await service.run(dryRun: true);
+        expect(result.deletedFiles, [p.join(tmp.path, 'lib', 'a.zorphy.dart')]);
+      },
+    );
+
+    test(
       'default delete removes real files, reports missing ones as kept',
       () async {
         final doomed = File(p.join(tmp.path, 'lib', 'x.zorphy.dart'))
