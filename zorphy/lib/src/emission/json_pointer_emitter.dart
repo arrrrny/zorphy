@@ -146,12 +146,14 @@ final class JsonPointerEmitter {
       for (final entry in nested) {
         final field = entry.value;
         final target = _nestedTarget(field.type)!;
-        lines.add("if (pointer.startsWith('/${field.name}/')) {");
+        lines.add(
+          "if (pointer.startsWith('/${dartStringLiteral(field.name)}/')) {",
+        );
         lines.add('final nested = $target.resolvePath(remainder);');
         lines.add('if (nested == null) return null;');
         lines.add(
           'return ZorphyLens<$className, $target>('
-          "path: '/${field.name}', "
+          "path: '/${dartStringLiteral(field.name)}', "
           'get: (root) => root.${field.name}, '
           // Cast for parity with the visible arm below: the lens generic
           // carries `$target` today, but an explicit cast keeps this arm safe
@@ -169,7 +171,7 @@ final class JsonPointerEmitter {
     for (final entry in visible.entries) {
       final field = entry.value;
       lines.add(
-        "'/${field.name}' => ZorphyLens<$className, Object?>("
+        "'/${dartStringLiteral(field.name)}' => ZorphyLens<$className, Object?>("
         "path: '/${field.name}', "
         'get: (root) => root.${field.name}, '
         'set: (root, value) => '
@@ -179,7 +181,7 @@ final class JsonPointerEmitter {
     for (final entry in subtypeOnly.entries) {
       final field = entry.value;
       lines.add(
-        "'/${field.name}' => ZorphyLens<$className, Object?>("
+        "'/${dartStringLiteral(field.name)}' => ZorphyLens<$className, Object?>("
         "path: '/${field.name}', "
         'get: ${_subtypeRead(className, field)}, '
         'set: ${_subtypeWrite(className, field)}),',
