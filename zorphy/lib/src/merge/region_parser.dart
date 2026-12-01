@@ -274,7 +274,11 @@ class RegionParser {
   static String? _enclosingDeclaration(List<String> lines, int line) {
     final decls = extractDeclarationsFromSource(lines.join('\n'));
     for (final d in decls) {
-      if (line >= d.startLine && line < d.endLine) return d.name;
+      // `line.clamp(start, end - 1) == line` is `start <= line < end` without
+      // a boundary comparison: a preserve block's start is always a comment
+      // line and a declaration's start never is, so `>=` vs `>` is an
+      // equivalent mutant the 100% gate cannot kill (arrrrny/zorphy#533).
+      if (line.clamp(d.startLine, d.endLine - 1) == line) return d.name;
     }
     return null;
   }
