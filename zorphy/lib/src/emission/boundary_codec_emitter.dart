@@ -526,11 +526,16 @@ class BoundaryCodecEmitter {
     final shapes = <_Shape>{};
     final elementShapes = <_Shape>{};
     var hasDispatch = false;
+    // Every concrete leaf's `fromWire` emits the schemaVersion envelope check,
+    // which reports a non-int / future version through `_boundaryDescribe`, so a
+    // leaf references the helper even with no typed field shapes (#542).
+    var hasLeaf = false;
     for (final node in nodes) {
       final activeEmitter = noWidenClassNames.contains(node.className)
           ? noWidenEmitter
           : emitter;
       if (!node.isConcreteLeaf) hasDispatch = true;
+      if (node.isConcreteLeaf) hasLeaf = true;
       final known = activeEmitter._known(node, additionalNodes);
       final typeParams = _bareNames(node.typeParameters).toSet();
       for (final field in fields[node.className] ?? const <BoundaryField>[]) {
@@ -553,9 +558,10 @@ class BoundaryCodecEmitter {
     final usesTypeParam = uses(_Shape.typeParam);
 
     return [
-      // Every typed helper reports a mismatch through `_boundaryDescribe`,
-      // and a dispatch node's unknown-tag error does too.
-      if (shapes.isNotEmpty || hasDispatch) _describeHelper(),
+      // Every typed helper reports a mismatch through `_boundaryDescribe`, a
+      // dispatch node's unknown-tag error does too, and every concrete leaf's
+      // schemaVersion envelope check calls it — so any node with a codec uses it.
+      if (shapes.isNotEmpty || hasDispatch || hasLeaf) _describeHelper(),
       if (uses(_Shape.node) || usesTypeParam) _prefixHelper(),
       // A nested collection element decodes through the reified `is` test,
       // exactly like a scalar field.
