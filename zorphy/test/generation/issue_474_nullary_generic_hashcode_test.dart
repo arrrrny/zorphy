@@ -77,8 +77,9 @@ void check(bool condition, String message) {
 }
 
 void main() {
-  final a = const StatusIdle();
-  final b = const StatusIdle();
+  final a = StatusIdle();
+  final b = StatusIdle();
+  check(!identical(a, b), 'distinct instances must not be canonicalized');
   check(a == b, 'two nullary leaves of the same class must be ==');
   check(a.hashCode == b.hashCode,
       'equal nullary leaves must hash equal (a == b => hash equal)');
