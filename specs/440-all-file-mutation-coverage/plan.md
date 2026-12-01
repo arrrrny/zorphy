@@ -204,15 +204,23 @@ first to build momentum, except where a dependency must be covered first.
 
 ### P5 — migrator package
 
-| Order | File | LOC |
+Dry-counted 2026-12-01 (`mutation_test -d`, package-level config run from
+`zorphy_migrator/`, total **390 mutants** — the third column below is the real
+mutant count; the old LOC column was dropped because the P3/P4 tables mix the
+two). Adoption order after the gate-extension prep PR merges: ascending mutants
+(row IDs stay as backlog labels) → **74 → 73 → 78 → 75 → 77 → 76 → 79**.
+Prerequisite: `zorphy_migrator/mutation-scope.xml` + per-tree gate invocation
+land first (draft PR `ci/mutation-gate-migrator-prep`).
+
+| Row | File | Mutants |
 |---:|---|---:|
-| 73 | `zorphy_migrator/lib/src/report.dart` | 110 |
-| 74 | `zorphy_migrator/lib/src/model.dart` | 157 |
-| 75 | `zorphy_migrator/lib/src/rewriter.dart` | 161 |
-| 76 | `zorphy_migrator/lib/src/cli.dart` | 228 |
-| 77 | `zorphy_migrator/lib/src/freezed_detector.dart` | 262 |
-| 78 | `zorphy_migrator/lib/src/mapping.dart` | 484 |
-| 79 | `zorphy_migrator/lib/src/exchangeable_detector.dart` | 487 |
+| 73 | `zorphy_migrator/lib/src/report.dart` | 26 |
+| 74 | `zorphy_migrator/lib/src/model.dart` | 7 |
+| 75 | `zorphy_migrator/lib/src/rewriter.dart` | 55 |
+| 76 | `zorphy_migrator/lib/src/cli.dart` | 90 |
+| 77 | `zorphy_migrator/lib/src/freezed_detector.dart` | 61 |
+| 78 | `zorphy_migrator/lib/src/mapping.dart` | 52 |
+| 79 | `zorphy_migrator/lib/src/exchangeable_detector.dart` | 99 |
 
 ## Per-file PR protocol
 
