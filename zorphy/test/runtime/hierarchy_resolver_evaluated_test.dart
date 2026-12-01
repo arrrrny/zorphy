@@ -470,9 +470,9 @@ class \$Derived implements \$Base2 {}
             r'$NamedAccount',
             r'$Account',
           ]);
-          // Phase 3b passes each finalized node down as its children's `root`,
-          // so a depth-2 node carries its wired parent.
-          expect(leaf.root!.className, r'$NamedAccount');
+          // Phase 3b stamps every node with its hierarchy ROOT, not its
+          // immediate parent, so a depth-2 leaf carries the top root.
+          expect(leaf.root!.className, r'$Account');
         });
       },
     );

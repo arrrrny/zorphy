@@ -714,7 +714,9 @@ final class HierarchyResolver {
     );
     resolved[element] = _Declaration(element, stamped);
 
-    // Recurse into children, passing this node as their `root`.
+    // Recurse into children. A direct child's `root` is this node (the
+    // hierarchy root); every deeper descendant inherits that same top root
+    // rather than its immediate parent (`root ?? stamped`).
     final finalizedChildren = <ZorphyNodeIr>[];
     for (final child in node.directSubTypes) {
       // Every child node was produced from a declaration in `resolved`, so
@@ -722,7 +724,7 @@ final class HierarchyResolver {
       // statement-deletion mutant no reachable fixture could ever kill
       // (specs/440 row 27).
       final childElement = _elementForChild(child, resolved);
-      _finalizeNode(childElement, stamped, parents, resolved);
+      _finalizeNode(childElement, root ?? stamped, parents, resolved);
       finalizedChildren.add(resolved[childElement]!.node);
     }
 
