@@ -42,6 +42,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../emission/boundary_codec_emitter.dart';
 import '../emission/emitter.dart';
+import '../emission/emission_name_helpers.dart';
 import '../parser/polymorphic_ir.dart';
 
 /// The annotation package's import URI.
@@ -287,10 +288,17 @@ final class IntentEmitter {
   String _payloadEntries(List<ZorphyFieldIr> payload) => payload
       .map(
         (field) =>
-            ", '${field.name}': "
+            ", ${dartStringLiteral(field.name)}: "
             '${_codec.wireExpression(_boundaryField(field))}',
       )
       .join();
+
+  /// The `intentDigest` field map body (`{...}`) — the [toWireMethod] payload
+  /// minus the discriminator, with each key escaped through
+  /// [dartStringLiteral] so a `$`-bearing name stays one literal (zorphy#534).
+  String _digestEntries(List<ZorphyFieldIr> payload) =>
+      '{${payload.map((field) => '${dartStringLiteral(field.name)}: '
+          '${_codec.wireExpression(_boundaryField(field), recursion: '')}').join(', ')}}';
 
   /// The encode-side recursion guard, as emitted source (issue #384).
   static const String _depthGuard =
@@ -314,14 +322,10 @@ final class IntentEmitter {
           // above). Reading the raw Enum instance throws in
           // `ZorphyIntentDigest._canonicalJson`, so enum fields go through the
           // SAME encode seam as toWire — names on both sides (issue #313).
-          literalMap({
-            for (final field in payload)
-              field.name: CodeExpression(
-                Code(
-                  _codec.wireExpression(_boundaryField(field), recursion: ''),
-                ),
-              ),
-          }),
+          // The key is routed through `dartStringLiteral` (not `literalMap`,
+          // which splices a `$`-bearing name raw) so the digest map matches
+          // the toWire payload's escaping (zorphy#534).
+          CodeExpression(Code(_digestEntries(payload))),
         ]).code;
     });
   }
