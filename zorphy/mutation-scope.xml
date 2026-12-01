@@ -61,6 +61,7 @@
     <file>lib/src/emission/emitter.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter.dart</file>
     <file>lib/src/helpers.dart</file>
+    <file>lib/src/merge/declaration_scanner.dart</file>
     <file>lib/src/merge/region_parser.dart</file>
     <file>lib/src/merge/merge_strategy.dart</file>
     <file>lib/src/merge/merge_orchestrator.dart</file>
