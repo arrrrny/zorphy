@@ -312,10 +312,14 @@ class ZorphyRenderer {
           String? typeSource;
           if (suffix != null) {
             final typeParams = suffix.typeParameters?.toSource() ?? '';
-            final question = suffix.question != null ? '?' : '';
+            // No null-check on `suffix.question` here (specs/440 row 78): the
+            // legacy callback grammar parses the `?` as REQUIRED — the parser
+            // only builds a suffix after consuming the question token — so the
+            // ternary's `''` branch is unreachable and only produced
+            // equivalent mutants.
             typeSource =
                 '${p.type?.toSource() ?? 'void'} Function'
-                '$typeParams${suffix.formalParameters.toSource()}$question';
+                '$typeParams${suffix.formalParameters.toSource()}?';
           } else {
             typeSource = p.type?.toSource();
           }

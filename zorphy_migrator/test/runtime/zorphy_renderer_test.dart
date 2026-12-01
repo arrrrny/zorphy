@@ -491,5 +491,70 @@ void main() {
         ),
       );
     });
+
+    test('legacy callback syntax normalizes to the modern function type', () {
+      // `int decode(String text)? cb` parses as a FunctionTyped suffix whose
+      // `?` is REQUIRED by that grammar (the parser only builds a suffix after
+      // consuming the question token, and error recovery drops the trailing
+      // `cb, {String? note}`), so the suffix branch always emits `?` — line
+      // 315's ternary was unreachable-dead and was simplified to a literal.
+      final model = FreezedClassModel(
+        name: 'Decoder',
+        filePath: 'lib/in.dart',
+        typeParameters: const [],
+        fields: const [],
+        variants: const [],
+        hasFromJson: false,
+        hasToJson: false,
+        isUnfreezed: false,
+        manualItems: const [],
+        spanStart: 0,
+        spanEnd: 1,
+        dialect: ModelDialect.exchangeableObject,
+        staticMethods: [
+          'static Decoder_ legacy(int decode(String text)? cb, '
+              '{String? note}) {\n'
+              '  return Decoder_(cb, note: note);\n'
+              '}\n',
+        ],
+      );
+      final out = ZorphyRenderer(
+        siblingClassNames: const {'Decoder'},
+      ).render(model);
+      expect(
+        out,
+        contains('static Decoder legacy(int Function(String text)? decode) {'),
+      );
+    });
+
+    test('a sole optional-named param is emitted as a named parameter', () {
+      // Without any required-named sibling, the braces-vs-brackets choice is
+      // driven by this parameter alone: if the isOptionalNamed branch were
+      // skipped, the param would travel as positional and no `{}` would
+      // appear around `mode` at all.
+      final model = FreezedClassModel(
+        name: 'Runner',
+        filePath: 'lib/in.dart',
+        typeParameters: const [],
+        fields: const [],
+        variants: const [],
+        hasFromJson: false,
+        hasToJson: false,
+        isUnfreezed: false,
+        manualItems: const [],
+        spanStart: 0,
+        spanEnd: 1,
+        dialect: ModelDialect.exchangeableObject,
+        staticMethods: [
+          'static Runner_ run({String? mode}) {\n'
+              '  return Runner_(mode: mode);\n'
+              '}\n',
+        ],
+      );
+      final out = ZorphyRenderer(
+        siblingClassNames: const {'Runner'},
+      ).render(model);
+      expect(out, contains('static Runner run({String? mode}) {'));
+    });
   });
 }
