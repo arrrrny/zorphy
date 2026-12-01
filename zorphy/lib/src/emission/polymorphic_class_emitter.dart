@@ -53,6 +53,7 @@ import 'package:code_builder/code_builder.dart';
 import '../ast/type_ref.dart';
 import '../parser/polymorphic_ir.dart';
 import 'emitter.dart';
+import 'emission_name_helpers.dart';
 
 /// One declared field of a node: the name, its source type, nullability.
 ///
@@ -1764,8 +1765,8 @@ final class PolymorphicClassEmitter {
       m.lambda = true;
       m.body = Code(
         fields.isEmpty
-            ? "'${node.cleanName}'"
-            : "'${node.cleanName}($rendered)'",
+            ? "'${dartStringLiteral(node.cleanName)}'"
+            : "'${dartStringLiteral(node.cleanName)}($rendered)'",
       );
     });
   }
