@@ -14,9 +14,10 @@
   zorphy package's convention enforced by scripts/mutation_test_command.sh.
   Files are adopted ONE PER PR (campaign protocol): each row adds its
   file entry line plus the runtime suite that kills 100% of its mutants;
-  scripts/mutation_gate.sh is invoked per tree with
-  `--scope zorphy_migrator/mutation-scope.xml --lib-path zorphy_migrator/lib`
-  and fails closed below 100%.
+  scripts/mutation_gate.sh is invoked per tree with the scope and lib-path
+  flags pointed at this file and `zorphy_migrator/lib`, and fails closed
+  below 100% (double-hyphen flag spellings avoided here: XML comments may
+  not contain them).
 
   While <files> is empty the CI migrator step is inert (it triggers on
   zorphy_migrator/lib changes; a lib change with no scoped file is a gate
@@ -25,6 +26,7 @@
 <mutations version="1.2">
   <files>
     <file>lib/src/model.dart</file>
+    <file>lib/src/report.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test/runtime</command>
