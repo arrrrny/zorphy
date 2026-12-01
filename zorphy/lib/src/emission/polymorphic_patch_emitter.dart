@@ -1157,7 +1157,7 @@ class PolymorphicPatchEmitter {
     final sharedKeys = fields.map((f) => _memberName(f.name)).toList();
     final sharedKeyList =
         'const <String>['
-        '${sharedKeys.map((k) => "'$k'").join(', ')}]';
+        '${sharedKeys.map(dartStringLiteral).join(', ')}]';
 
     final lines = <String>[
       'final kind = ZorphyPatchWire.patchKindOf(raw);',

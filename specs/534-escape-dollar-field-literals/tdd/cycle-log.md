@@ -72,3 +72,54 @@ dart test test/emission/dollar_field_name_escape_test.dart
 00:04 +3: zorphy#534 — a $-bearing field name is escaped everywhere the composed library compiles clean under --fatal-infos
 00:08 +3: All tests passed!
 ```
+
+## Cycle 3 — RED: the rebuild-switch fallback must be conditional (CodeRabbit follow-up)
+
+The CodeRabbit review on #540 flagged that `_rebuild` in
+`entity_descriptor_generator.dart` / `json_pointer_emitter.dart` drops the
+generic (type-parameterized) leaves `_concreteLeavesBelow` skips, so a
+non-generic root that also admits a `Box<T>` leaf yields a non-exhaustive
+switch. The first attempt restored an UNCONDITIONAL `_ => entity` / `_ => root`
+arm — which is itself wrong: on an already-exhaustive switch that arm is an
+`unreachable_switch_case`, and the emitted library fails `dart analyze
+--fatal-infos`. The existing typed-copyWith suite pins exactly that, so it goes
+RED before the conditional design lands.
+
+**RED evidence (command run, output excerpted):**
+
+```bash
+dart test test/emission/issue_432_copywith_typed_params_test.dart
+```
+
+  → `00:22 +9 -1: Some tests failed.` with the unconditional fallback arm; the
+  composed library reports `5 issues found.`, excerpt:
+
+```text
+    warning - emitted.dart:77:13 - This case is covered by the previous cases. Try removing the case clause, or restructuring the preceding patterns. - unreachable_switch_case
+    warning - emitted.dart:847:11 - This case is covered by the previous cases. Try removing the case clause, or restructuring the preceding patterns. - unreachable_switch_case
+
+  5 issues found.
+
+Failing tests:
+  test/emission/issue_432_copywith_typed_params_test.dart: issue #435 — sentinel declaration follows effective leaf fields an overridden nullable field does not force the sentinel declaration
+```
+
+## Cycle 4 — GREEN: conditional fallback + escaped shared-key allowlist
+
+`_omitsGenericLeaf` gates the fallback arm so it is emitted ONLY when a generic
+subtree was actually skipped (a genuinely non-exhaustive switch), and the patch
+emitter's shared-field allowlist routes through `dartStringLiteral` so a
+`$`-bearing name is a literal string, not an interpolation. The analyzer
+acceptance in `dollar_field_name_escape_test.dart` now also rejects a nonzero
+`dart analyze` exit that produced no diagnostic (a crashed analysis) while still
+accepting warning-only results.
+
+**GREEN evidence (command run, output excerpted):**
+
+```bash
+dart test test/emission/
+```
+
+```text
+01:18 +100: All tests passed!
+```
