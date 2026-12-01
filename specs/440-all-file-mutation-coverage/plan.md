@@ -511,5 +511,11 @@ Each row's PR should record:
   vs CI's full `test/runtime` per-mutant command; this row's pins were authored
   against the batch survivor list and the aggregate CI Gate run is the authority.
   Two `j += 2` block-open-reset mutants (L248) look equivalent under the
-  first-token rule and are left to the CI verdict.
+  first-token rule and are left to the CI verdict. The L277 `>=`->`>` range-floor
+  mutant is likewise equivalent-in-practice: `extractPreservedBlocks` only ever
+  passes a marker line (first token `//`) as `line`, while `_declPattern`/
+  `_functionPattern` are `^`-anchored over non-comment lines, so `line ==
+  d.startLine` is unreachable and both operators admit every reachable input
+  (verified: full `test/runtime` suite green under the flip). Recorded here as
+  equivalent beside the L248 pair; the aggregate CI Gate run is the authority.
 - Scope: `lib/src/merge/region_parser.dart` added to `zorphy/mutation-scope.xml`.
