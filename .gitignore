@@ -104,3 +104,6 @@ app.*.map.json
 README_ISSUES.md
 ZORPHY_V3_REMAINING_ROADMAP.xlsx
 issues/
+
+# mutation_test sweep artifacts — regenerated, never commit
+mutation-test-report/
