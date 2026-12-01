@@ -24,6 +24,7 @@
 -->
 <mutations version="1.2">
   <files>
+    <file>lib/src/lints/no_bool_flags_lint.dart</file>
     <file>../zorphy_annotation/lib/src/boundary.dart</file>
     <file>../zorphy_annotation/lib/src/equality.dart</file>
     <file>../zorphy_annotation/lib/src/intent.dart</file>

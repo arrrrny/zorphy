@@ -7,7 +7,7 @@
 // makes two distinct commands indistinguishable on the wire. Both are reported
 // as `ZORPHY_LINT_NO_BOOL_FLAGS` diagnostics on the resolved IR, with a message
 // that names the replacement; `enforce` is the fail-the-build entry point a v3
-// caller invokes (the v3 pipeline is not yet the `build_runner` path).
+// caller invokes (the v3 pipeline is not yet the code-generation builder path).
 //
 // Coverage:
 //   - the lifecycle set on `@ZorphyState` and on `@ZorphyUnion` variants;
