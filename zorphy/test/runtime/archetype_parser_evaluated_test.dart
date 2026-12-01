@@ -644,10 +644,50 @@ class \$PartBodies {
       );
     });
 
-    test('drops an unnamed redirect and names the skipped target', () {
-      final logged = <String>[];
+    test(
+      'logs the unnamed redirect it drops, naming root and target',
+      () async {
+        final target = _ClassStub(name: r'$Target');
+        final root = _ClassStub(
+          name: r'$Root',
+          constructors: [
+            _ConstructorStub(
+              isFactory: true,
+              name: 'new',
+              redirectedConstructor: _ConstructorStub(
+                isFactory: false,
+                name: null,
+                redirectedConstructor: null,
+                enclosingElement: target,
+              ),
+            ),
+          ],
+          methods: const [],
+        );
+
+        final printed = <String>[];
+        await runZoned(
+          () async {
+            expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
+          },
+          zoneSpecification: ZoneSpecification(
+            print: (self, parent, zone, line) => printed.add(line),
+          ),
+        );
+
+        expect(printed, hasLength(1));
+        final message = printed.single;
+        expect(message, contains('union \$Root'));
+        expect(message, contains('skipped unnamed redirecting factory'));
+        expect(message, contains('to \$Target'));
+        expect(message, endsWith(r'`factory $Root.new()`'));
+      },
+    );
+
+    test('names an unnamed root as the literal \$ in the diagnostic', () async {
       final target = _ClassStub(name: r'$Target');
       final root = _ClassStub(
+        name: null,
         constructors: [
           _ConstructorStub(
             isFactory: true,
@@ -660,46 +700,57 @@ class \$PartBodies {
             ),
           ),
         ],
+        methods: const [],
       );
 
-      runZoned(
-        () => expect(ArchetypeParser.unionVariantFactories(root), isEmpty),
+      final printed = <String>[];
+      await runZoned(
+        () async {
+          expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
+        },
         zoneSpecification: ZoneSpecification(
-          print: (self, parent, zone, line) => logged.add(line),
+          print: (self, parent, zone, line) => printed.add(line),
         ),
       );
 
-      expect(logged, hasLength(1));
-      expect(logged.single, contains('skipped unnamed redirecting factory'));
-      expect(logged.single, contains(r'$Target'));
+      expect(printed.single, contains(r'union $ — skipped'));
+      expect(printed.single, endsWith(r'`factory $.new()`'));
     });
 
-    test('stays silent when the skipped redirect target is unnamed', () {
-      final logged = <String>[];
-      final root = _ClassStub(
-        constructors: [
-          _ConstructorStub(
-            isFactory: true,
-            name: 'new',
-            redirectedConstructor: _ConstructorStub(
-              isFactory: false,
-              name: null,
-              redirectedConstructor: null,
-              enclosingElement: _ClassStub(),
+    test(
+      'does not log when the dropped redirect targets a nameless class',
+      () async {
+        final target = _ClassStub(name: null);
+        final root = _ClassStub(
+          name: r'$Root',
+          constructors: [
+            _ConstructorStub(
+              isFactory: true,
+              name: 'new',
+              redirectedConstructor: _ConstructorStub(
+                isFactory: false,
+                name: null,
+                redirectedConstructor: null,
+                enclosingElement: target,
+              ),
             ),
+          ],
+          methods: const [],
+        );
+
+        final printed = <String>[];
+        await runZoned(
+          () async {
+            expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
+          },
+          zoneSpecification: ZoneSpecification(
+            print: (self, parent, zone, line) => printed.add(line),
           ),
-        ],
-      );
+        );
 
-      runZoned(
-        () => expect(ArchetypeParser.unionVariantFactories(root), isEmpty),
-        zoneSpecification: ZoneSpecification(
-          print: (self, parent, zone, line) => logged.add(line),
-        ),
-      );
-
-      expect(logged, isEmpty);
-    });
+        expect(printed, isEmpty);
+      },
+    );
   });
 }
 
