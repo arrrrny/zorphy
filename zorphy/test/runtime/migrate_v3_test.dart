@@ -751,4 +751,95 @@ class Other {}
     });
   });
 
+  // Row-54 sweep-1 survivor kills (10 mutants, /tmp/r54-sweep.log).
+  group('v3 codemod — zorphyTypes annotation disjuncts', () {
+    test('each v2 annotation name records its class alone', () {
+      expect(V3Codemod.zorphyTypesIn('@Zorphy() class A {}'), {'A'});
+      expect(V3Codemod.zorphyTypesIn('@Zorphy2() class B {}'), {'B'});
+      expect(V3Codemod.zorphyTypesIn('@ZorphySealed() class C {}'), {'C'});
+    });
+
+    test('an unrelated annotation records nothing', () {
+      expect(V3Codemod.zorphyTypesIn('@Zorphy3() class D {}'), isEmpty);
+      expect(
+        V3Codemod.zorphyTypesIn('@Zorphyx() class E {}\n@NotZorphy class F {}'),
+        isEmpty,
+      );
+    });
+
+    test('dollar-prefixed declarations record the bare generated name', () {
+      expect(
+        V3Codemod.zorphyTypesIn(
+          '@Zorphy() class \u0024G {}\n@Zorphy2() class \u0024H {}',
+        ),
+        {'G', 'H'},
+      );
+    });
+  });
+
+  group('v3 codemod — typed-variable discovery depth', () {
+    test('a zorphy-typed variable inside an initializer closure records', () {
+      const src =
+          '@Zorphy()\n'
+          'class User {}\n'
+          'void main() {\n'
+          '  final int n = () {\n'
+          '    final User inner = User.fromWire(m);\n'
+          '    return inner.fromJson(j);\n'
+          '  }();\n'
+          '}\n';
+      expect(const V3Codemod().transform(src), '''
+@ZorphyValue()
+class User {}
+void main() {
+  final int n = () {
+    final User inner = User.fromWire(m);
+    // TODO(trust-boundary): handle BoundaryErr
+    return User.fromWire(j).getOrThrow();
+  }();
+}
+''');
+    });
+
+    test('a typed parameter nested in a function type records', () {
+      const src =
+          '@Zorphy()\n'
+          'class User {}\n'
+          'void run(void Function(User u) make) {}\n'
+          'void go() => run((u) => u.fromJson(m));\n';
+      expect(const V3Codemod().transform(src), '''
+@ZorphyValue()
+class User {}
+void run(void Function(User u) make) {}
+// TODO(trust-boundary): handle BoundaryErr
+void go() => run((u) => User.fromWire(m).getOrThrow());
+''');
+    });
+  });
+
+  group('v3 codemod — trust-boundary TODO line placement', () {
+    test('receiver split across lines anchors the TODO at the real line '
+        'start', () {
+      // `call.offset + 1` lands on the newline right after the one-char
+      // receiver, inserting the TODO mid-statement instead of above it.
+      const src =
+          '@Zorphy()\n'
+          'class User {}\n'
+          'void main() {\n'
+          '  final User u = User.fromWire(m);\n'
+          '  u\n'
+          '      .fromJson(j);\n'
+          '}\n';
+      expect(const V3Codemod().transform(src), '''
+@ZorphyValue()
+class User {}
+void main() {
+  final User u = User.fromWire(m);
+  // TODO(trust-boundary): handle BoundaryErr
+  User
+      .fromWire(j);
+}
+''');
+    });
+  });
 }
