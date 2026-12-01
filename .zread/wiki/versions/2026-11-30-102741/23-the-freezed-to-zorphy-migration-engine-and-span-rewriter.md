@@ -140,8 +140,8 @@ Sources: [report.dart](zorphy_migrator/lib/src/report.dart#L3-L111)
 | Flag / Short Form | Default | Behavior | Effect on Exit Code |
 | --- | --- | --- | --- |
 | `migrate <path>` | Required | Target file or directory path to analyze and migrate | `2` if omitted or invalid |
-| `--dry-run` / `-n` | `true` (default) | Prints LCS unified diff to `stdout`; writes no files | `0` (or `1` with `--fail-on-manual`) |
-| `--apply` / `-a` | `false` | Rewrites migrated files in place on disk | `0` (or `1` with `--fail-on-manual`) |
+| `--dry-run` / `-n` | `true` (default) | Prints LCS unified diff to `stdout`; writes no files | `0` (or `1` with `--fail-on-manual`, or `1` when the target has Dart files but no models) |
+| `--apply` / `-a` | `false` | Rewrites migrated files in place on disk | `0` (or `1` with `--fail-on-manual`, or `1` when the target has Dart files but no models) |
 | `--report <file>` / `-r` | `null` | Writes Markdown migration report to `<file>` | Does not alter exit code |
 | `--fail-on-manual` | `false` | Exits with code `1` if any manual or informational items exist | `1` when items > 0 |
 | `--help` / `-h` | `false` | Prints CLI usage instructions and exits | `0` |
