@@ -20,7 +20,7 @@ Not covered by tests: 0
 The low score produced exit 255 after the report was written. The source was
 restored normally.
 
-## Cycle 2 — RED evidence and real getter defect
+## Cycle 2 — **RED evidence** and real getter defect
 
 Added real analyzer-resolved fixtures for valid types, nested invalid type
 arguments, class/mixin/extension/enum fields and getters, constructor parameters,
