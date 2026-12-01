@@ -360,9 +360,12 @@ lib/
 Libraries scaffolded by the CLI declare `part '<library>.g.dart';` and receive
 that extension instead. Both are plain `build_to: source` outputs written next
 to the input: there is no mirror tree, no generated directory, and no
-`part of '../../../…'` chain to break when a file moves. The builder writes the
-`part of` line inside the generated file; the `part` directive in your library
-is yours to declare.
+`part of '../../../…'` chain to break when a file moves.
+
+The `part` directive is **yours to declare and it is required**: the builder
+writes the `part of '<library>.dart';` line inside the generated file, but it
+does not add the matching `part` directive to your library. Without it the
+generated declarations are not part of the library and analysis fails.
 
 `zorphy/build.yaml` configures the builder:
 
@@ -430,10 +433,15 @@ dart run zorphy:migrate_v3 <path> --apply  # rewrite in place
 It strips every `preset:` / `generate*` argument and emits the v3 archetypes
 plus the `fromWire` / `toWire` codecs. Afterwards:
 
-1. Remove stale 2.x `<file>.zorphy.dart` files and the hand-written
-   `part '*.zorphy.dart';` directives that pointed at them — 3.0 writes one
-   colocated part per library, named after the library.
-2. Run `dart run build_runner build`.
+1. Delete the stale 2.x `<file>.zorphy.dart` files.
+2. Make sure each migrated library declares the `part` directive for its 3.0
+   colocated part, named after the library: `part '<library>.zorphy.dart';`
+   (or `part '<library>.g.dart';` for a CLI scaffold). The builder writes the
+   `part of` line inside the generated file but does **not** add the `part`
+   directive to your library — without it the generated declarations are not
+   part of the library and analysis fails, so add it back if the codemod
+   removed it.
+3. Run `dart run build_runner build`.
 
 ### From freezed
 
@@ -514,10 +522,11 @@ dart analyze --fatal-infos
 dart format --set-exit-if-changed .
 dart test
 
-# The release guard suite
-cd zorphy && dart test test/release/
+# The release guard suite (still inside zorphy/)
+dart test test/release/
 
-# Structural gates
+# Back to the repository root for the structural gates
+cd ..
 bash scripts/check_version_sync.sh
 bash scripts/check_class_names.sh
 bash scripts/check_lib_src_tree.sh
