@@ -1,0 +1,72 @@
+# Changelog
+
+All notable changes to the **zorphy** monorepo (`zorphy_annotation`, `zorphy`,
+`zorphy_migrator`) are recorded here. The three packages are version-locked and
+ship in lockstep. Per-package detail lives in each package's own
+`CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
+`zorphy_migrator/CHANGELOG.md`).
+
+## [3.0.0-dev] — unreleased
+
+Zorphy 3.0.0 is a breaking major. It drops every legacy preset and `generate*`
+toggle and unifies all five **zero-preset archetypes** — `@ZorphyEntity`,
+`@ZorphyValue`, `@ZorphyUnion`, `@ZorphyState`, `@ZorphyIntent`. A class carries
+exactly one archetype that names what it IS; polymorphism is declarative
+(`discriminator`, `explicitSubTypes`, `principalKey`).
+
+### Migrating v2 → v3
+
+> **Never hand-edit v2 annotations to migrate.** Bump `zorphy` and
+> `zorphy_annotation` to `^3.0.0` (they move in lockstep), run `dart pub get`,
+> then run the bundled `migrate_v3` codemod. The `migrate_v3` executable ships
+> with 3.0, not with 2.x.
+
+```bash
+dart run zorphy:migrate_v3 <path>          # dry-run preview
+dart run zorphy:migrate_v3 <path> --apply  # rewrite in place
+```
+
+The codemod strips every `preset:` / `generate*` argument and emits the
+zero-preset v3 archetypes plus the `fromWire` / `toWire` codecs. After migrating,
+delete the 2.x `<file>.zorphy.dart` files and any hand-written
+`part '*.zorphy.dart';` line, then run `dart run build_runner build` (3.0 emits
+one shared `<library>.part.dart` and `build_runner` inserts the `part` directive).
+
+### v2 → v3 at a glance
+
+| v2 (removed) | v3 (replacement) |
+| --- | --- |
+| `@Zorphy(...)` / `@Zorphy2(...)` on an `id`-bearing class | `@ZorphyEntity(principalKey: #id)` |
+| `@Zorphy(...)` on an `id`-less class | `@ZorphyValue()` |
+| `@ZorphySealed(...)` / `$$Base` sealed roots | `@ZorphyUnion()` (closed) / `@ZorphyState()` (composed) |
+| every `preset:` / `generate*` argument (`generateJson`, `generatePatch`, `generateCompareTo`, `generateFilter`, `generateCopyWithFn`, `explicitSubTypes`, `nonSealed`, `hidePublicConstructor`, …) | deleted — an archetype names what the class IS; polymorphism is `discriminator` + `explicitSubTypes` on the annotation |
+| `copyWith(...)` / `copyWithField(...)` / `copyWithFn(...)` | `ZorphyPatch` — `EntityPatch.diff(before, after).apply(target)` |
+| `toJson()` / `fromJson()` / `toJsonLean()` | `toWire()` / `fromWire()` (the v3 wire codecs; no JSON codec is generated) |
+| `<Entity>Patch.create()..withX(...)` + `patchWith<Entity>(...)` | `<Entity>Patch.diff(before, after)` + `patch.apply(target)` (`compose` / `invert` / `changedPaths` for three-way sync) |
+| `compareTo<Entity>(other)` | `<Entity>.descriptor` + `Field<E, T>` selectors and the patch `changedPaths` / `conflictingPaths` |
+| `Entity.descriptor` (implicit) | `Entity.descriptor` — a reflection-free `ZorphyEntityDescriptor<T>` (`principalKeyField`, `fields`) |
+| hand-written `part '*.zorphy.dart';` + per-file `<file>.zorphy.dart` | one shared `<library>.part.dart`; `build_runner` inserts the `part` directive |
+| `dart run build_runner build --delete-conflicting-outputs` | `dart run build_runner build` (the flag was removed in build_runner 2.17) |
+
+### From Morphy
+
+1. Replace `@Morphy` with the appropriate v3 archetype.
+2. Replace the `morphy_annotation` dependency with `zorphy_annotation`.
+3. Replace the `zikzak_morphy` dependency with `zorphy`.
+4. Run `dart run build_runner clean`, then `dart run build_runner build`.
+
+## [2.0.0]
+
+A major release with a small, deliberate breaking surface — most projects upgrade
+with zero code changes.
+
+- `analyzer` constraint widened to `>=13.0.0 <15.0.0` (14.x resolves without
+  overrides).
+- `@zorphy` const users (filter descriptors): both paths are consistent
+  (`standard` preset → `generateFilter: true`); annotate `@Zorphy(generateFilter:
+  false)` to keep exact 1.9.0 output.
+- `@zorphy2` alias keeps working (behaves like `@zorphy`); deprecated, to be
+  removed in a later major.
+- Fieldless explicit subtypes emit a minimal patch class + identity `patchWith`
+  (additive only).
+- Coming from freezed: use the `zorphy_migrator` codemod.
