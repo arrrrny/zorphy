@@ -4,6 +4,11 @@
 // disagree across element types, breaking the `a == b => a.hashCode ==
 // b.hashCode` contract and letting a Set hold both an `AsyncSlice<int>.idle()`
 // and an `AsyncSlice<String>.idle()` even though they are `==`.
+//
+// The fix preserves `runtimeType.hashCode` for a NON-generic nullary leaf, so
+// the second test pins that branch too: a later change that hashed such a leaf
+// by instance identity would keep the generic suite green while breaking the
+// same contract for every non-generic fieldless leaf.
 
 @Timeout(Duration(minutes: 5))
 library;
@@ -38,6 +43,87 @@ ZorphyNodeIr _node({
 );
 
 void main() {
+  test('a non-generic nullary leaf keeps runtimeType.hashCode', () {
+    final idle = _node(
+      className: r'$StatusIdle',
+      isSealedRoot: false,
+      isConcreteLeaf: true,
+    );
+    final none = _node(
+      className: r'$StatusNone',
+      isSealedRoot: false,
+      isConcreteLeaf: true,
+    );
+    final root = _node(
+      className: r'$Status',
+      isSealedRoot: true,
+      isConcreteLeaf: false,
+      children: [idle, none],
+    );
+
+    final emitted = const PolymorphicClassEmitter().emit(
+      root: root,
+      fields: {},
+    );
+
+    final program =
+        '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+$emitted
+
+void check(bool condition, String message) {
+  if (!condition) throw StateError(message);
+}
+
+void main() {
+  final a = const StatusIdle();
+  final b = const StatusIdle();
+  check(a == b, 'two nullary leaves of the same class must be ==');
+  check(a.hashCode == b.hashCode,
+      'equal nullary leaves must hash equal (a == b => hash equal)');
+
+  final both = <Object>{a, b};
+  check(both.length == 1,
+      'a Set must collapse equal nullary leaves to one element, got \${both.length}');
+
+  final other = const StatusNone();
+  check(a.hashCode != other.hashCode,
+      'unrelated nullary leaves must not collide');
+
+  print('NULLARY NON-GENERIC HASHCODE CHECKS PASSED');
+}
+''';
+
+    final directory = Directory(
+      'example/.dart_tool/zorphy_474_runtime',
+    ).absolute..createSync(recursive: true);
+    addTearDown(() {
+      if (directory.existsSync()) directory.deleteSync(recursive: true);
+    });
+
+    final file = File(
+      '${directory.path}/nullary_non_generic_hashcode_program.dart',
+    )..writeAsStringSync(program);
+
+    final result = Process.runSync(
+      Platform.resolvedExecutable,
+      ['run', file.path],
+      workingDirectory: 'example',
+      stdoutEncoding: const SystemEncoding(),
+      stderrEncoding: const SystemEncoding(),
+    );
+    final output = '${result.stdout}\n${result.stderr}';
+    expect(
+      result.exitCode,
+      0,
+      reason:
+          'generated nullary-non-generic-hashcode program failed:\n$output\n'
+          '---program---\n$program',
+    );
+    expect(output, contains('NULLARY NON-GENERIC HASHCODE CHECKS PASSED'));
+  });
+
   test('a nullary generic union leaf hashes consistently with ==', () {
     final idle = _node(
       className: r'$AsyncSliceIdle',

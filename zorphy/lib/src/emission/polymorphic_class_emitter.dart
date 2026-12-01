@@ -1699,6 +1699,11 @@ final class PolymorphicClassEmitter {
   }
 
   /// `hashCode` — every declared field, so equal instances hash equal.
+  ///
+  /// A fieldless (nullary) leaf has no field list to hash, so it defers to
+  /// [_nullaryHashCode], whose rule is the one `==` uses: `==` is
+  /// `other is <Leaf>` and therefore blind to the type argument. A leaf WITH
+  /// fields hashes `Object.hashAll` over them.
   Method _hashCode(ZorphyNodeIr node, List<PolymorphicField> fields) {
     return Method((m) {
       m.type = MethodType.getter;
