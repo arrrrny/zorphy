@@ -22,7 +22,7 @@ void main() {
     });
 
     test('preserve block yields a preserved region with exact bounds', () {
-      // L58 `&& !(...)` polarity flip, L59 dropped push, L65 dropped add,
+      // L58 `&& !(...)` polarity flip, L60 dropped push, L66 dropped add,
       // L63 flipped end-check, L64 flipped isNotEmpty all collapse this.
       final regions = RegionParser.parse(
         _src(['// @preserve', 'int a = 1;', '// @end-preserve']),
@@ -91,8 +91,8 @@ void main() {
     });
 
     test('generated region emitted exactly once with exact bounds', () {
-      // L80 dropped push, L84 flipped end-check, L85 flipped isNotEmpty,
-      // L86 dropped add.
+      // L81 dropped push, L84 flipped end-check, L85 flipped isNotEmpty,
+      // L87 dropped add.
       final regions = RegionParser.parse(
         _src(['// GENERATED - DO NOT EDIT', 'int a = 1;', '// END GENERATED']),
       );
@@ -168,14 +168,17 @@ void main() {
       );
     });
 
-    test('marker inside a double-quoted string is not a marker (L228)', () {
-      expect(
-        RegionParser.parse(
-          _src(['var s = "// @preserve"', '// @end-preserve']),
-        ),
-        isEmpty,
-      );
-    });
+    test(
+      'marker inside a double-quoted string is not a marker (string-awareness)',
+      () {
+        expect(
+          RegionParser.parse(
+            _src(['var s = "// @preserve"', '// @end-preserve']),
+          ),
+          isEmpty,
+        );
+      },
+    );
 
     test(
       'unterminated apostrophe string swallows following markers (L228, L285)',
@@ -238,8 +241,9 @@ void main() {
     });
 
     test('multiplication star does not open a block comment (L246 &&->||)', () {
-      // `||` opens a block comment on the `*` of `6*7`, swallowing the
-      // markers on the following lines.
+      // `||` opens a block comment at the `6` of `6*7` (the lookahead `*`
+      // satisfies the flipped guard), swallowing the markers on the
+      // following lines.
       expect(
         RegionParser.parse(
           _src([
@@ -295,7 +299,7 @@ void main() {
       expect(blocks.single.enclosingDeclaration, 'Second');
     });
 
-    test('block on a declaration first line still resolves (L277 > -> =)', () {
+    test('block on a declaration body line still resolves (range floor)', () {
       final blocks = RegionParser.extractPreservedBlocks(
         _src([
           'class Only {',
@@ -306,7 +310,7 @@ void main() {
         ]),
       );
       expect(blocks, hasLength(1));
-      expect(blocks.single.enclosingDeclaration, isNotNull);
+      expect(blocks.single.enclosingDeclaration, 'Only');
     });
 
     test(
