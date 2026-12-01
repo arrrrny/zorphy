@@ -181,7 +181,7 @@ void main() {
     );
 
     test(
-      'unterminated apostrophe string swallows following markers (L228, L285)',
+      'unterminated apostrophe string swallows following markers (L228, L289)',
       () {
         // Flipping the close comparison to `!=` ends the phantom string at
         // `t`, exposing the markers below; an unchecked triple probe reads
@@ -210,7 +210,7 @@ void main() {
     );
 
     test(
-      'apostrophe inside a triple string does not close it (L217, L219, L253, L287)',
+      'apostrophe inside a triple string does not close it (L217, L219, L253, L289)',
       () {
         final src = _src([
           "'''don't'''",
@@ -267,8 +267,8 @@ void main() {
       );
     });
 
-    test('line ending in a lone quote does not crash (L285)', () {
-      // `at - n.length > runes.length` is never true, so the triple check
+    test('line ending in a lone quote does not crash (L289)', () {
+      // `at + n.length > runes.length` is never true, so the triple check
       // runs off the end of the line.
       expect(
         () => RegionParser.parse(_src(['var broken = "', '// @preserve'])),
@@ -281,7 +281,7 @@ void main() {
     });
   });
 
-  group('_enclosingDeclaration range check (L277)', () {
+  group('_enclosingDeclaration range check (L281)', () {
     test('preserve block reports its enclosing declaration', () {
       final blocks = RegionParser.extractPreservedBlocks(
         _src([
@@ -314,7 +314,7 @@ void main() {
     });
 
     test(
-      'top-level block outside any declaration has null enclosing (L277 ||)',
+      'top-level block outside any declaration has null enclosing (L281 clamp)',
       () {
         final blocks = RegionParser.extractPreservedBlocks(
           _src(['// @preserve', 'int keep = 1;', '// @end-preserve']),
