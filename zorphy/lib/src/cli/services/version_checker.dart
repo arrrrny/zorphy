@@ -259,14 +259,10 @@ class VersionChecker {
 
         if (candidateVersions.isEmpty) return null;
 
-        // Find the highest version using existing comparison
-        String highest = candidateVersions.first;
-        for (final version in candidateVersions.skip(1)) {
-          if (_isNewer(highest, version)) {
-            highest = version;
-          }
-        }
-        return highest;
+        // Highest version by the existing comparison, folded in one pass.
+        return candidateVersions.reduce(
+          (highest, version) => _isNewer(highest, version) ? version : highest,
+        );
       }
       // Expected shape mismatch (`versions` is not a list) — no fallback left.
     } on TypeError catch (_) {
@@ -361,36 +357,29 @@ class VersionChecker {
       return fetchJson!(url, timeout: const Duration(seconds: 10));
     }
 
-    // Default: real HTTP fetch with overall timeout
+    // Default: real HTTP fetch. The connect timeout is the HttpClient's own
+    // [connectionTimeout]; the old wrapper timeout only armed a timer on an
+    // already-completed future and could never fire.
     final uri = Uri.parse(url);
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     try {
-      return await Future.value(null)
-          .timeout(
-            const Duration(seconds: 10),
-            onTimeout: () async {
-              throw TimeoutException('HTTP request timed out after 10 seconds');
-            },
-          )
-          .then((_) async {
-            final request = await client.getUrl(uri);
-            request.headers.set(
-              'User-Agent',
-              'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.0',
-            );
-            request.headers.set('Accept', 'application/json');
-            final response = await request.close();
+      final request = await client.getUrl(uri);
+      request.headers.set(
+        'User-Agent',
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.0',
+      );
+      request.headers.set('Accept', 'application/json');
+      final response = await request.close();
 
-            if (response.statusCode != 200) {
-              throw HttpException(
-                'pub.dev API returned status ${response.statusCode}',
-                uri: uri,
-              );
-            }
+      if (response.statusCode != 200) {
+        throw HttpException(
+          'pub.dev API returned status ${response.statusCode}',
+          uri: uri,
+        );
+      }
 
-            return await response.transform(utf8.decoder).join();
-          });
+      return await response.transform(utf8.decoder).join();
     } finally {
       client.close(force: true);
     }
