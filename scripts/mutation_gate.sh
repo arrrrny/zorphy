@@ -78,14 +78,17 @@ LIB_PATHS=(
 # sources `test/runtime/` covers. Proof-layer subtrees are excluded by declared
 # scope — a change confined to them is exempt. The single source of truth for
 # what is mutated is `zorphy/mutation-scope.xml`; this list must stay a subset
-# of its complement. `generation/` and `parser/` are wholly intractable (no
-# scope file lives there), so they are excluded by directory. `emission/` is
-# NOT wholly excluded: `mutation-scope.xml` mutates `emitter.dart` and
-# `polymorphic_patch_emitter.dart` (both runtime-covered), so only the
-# intractable codegen emitters in that directory are excluded by name.
+# of its complement. `generation/` no longer exists as a source tree, so its
+# exclusion is vestigial. `parser/` was EXCLUDED BY DIRECTORY until specs/440
+# row 27: every file under it is now a named `mutation-scope.xml` entry with a
+# 100% mutation report (declared_type_text #461, archetype_parser/polymorphic_ir
+# #469, hierarchy_resolver row 27), so the blanket exemption was dropped to
+# restore enforcement. `emission/` is NOT wholly excluded: `mutation-scope.xml`
+# mutates `emitter.dart` and `polymorphic_patch_emitter.dart` (both
+# runtime-covered), so only the intractable codegen emitters in that directory
+# are excluded by name.
 SCOPE_EXCLUDES=(
     "zorphy/lib/src/generation/"
-    "zorphy/lib/src/parser/"
     "zorphy/lib/src/emission/archetype_composer\.dart"
     "zorphy/lib/src/emission/boundary_codec_emitter\.dart"
     "zorphy/lib/src/emission/emission_name_helpers\.dart"
@@ -96,7 +99,6 @@ SCOPE_EXCLUDES=(
     "zorphy/lib/src/emission/polymorphic_class_emitter\.dart"
     "zorphy/lib/src/emission/polymorphic_matcher_emitter\.dart"
     "zorphy/lib/src/emission/polymorphic_morphing_emitter\.dart"
-    "zorphy/lib/src/emission/wire_kind\.dart"
 )
 
 # Changed paths in the PR (base..head), scoped to the lib trees. A failed
