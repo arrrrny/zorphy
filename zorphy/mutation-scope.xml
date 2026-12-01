@@ -58,6 +58,13 @@
     <file>lib/src/emission/emission_name_helpers.dart</file>
     <file>lib/src/emission/entity_fields_generator.dart</file>
     <file>../zorphy_annotation/lib/src/archetypes.dart</file>
+    <file>lib/src/emission/lens_emitter.dart</file>
+    <file>lib/src/emitters/intent_emitter.dart</file>
+    <file>lib/src/emission/polymorphic_matcher_emitter.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator.dart</file>
+    <file>lib/src/emission/polymorphic_morphing_emitter.dart</file>
+    <file>lib/src/shared_part_builder.dart</file>
+    <file>lib/src/emission/json_pointer_emitter.dart</file>
     <file>lib/src/emission/archetype_composer.dart</file>
     <file>lib/src/emitters/mock_fixture_emitter.dart</file>
   </files>
