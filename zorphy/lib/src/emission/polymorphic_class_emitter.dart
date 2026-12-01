@@ -1699,6 +1699,11 @@ final class PolymorphicClassEmitter {
   }
 
   /// `hashCode` — every declared field, so equal instances hash equal.
+  ///
+  /// A fieldless (nullary) leaf has no field list to hash, so it defers to
+  /// [_nullaryHashCode], whose rule is the one `==` uses: `==` is
+  /// `other is <Leaf>` and therefore blind to the type argument. A leaf WITH
+  /// fields hashes `Object.hashAll` over them.
   Method _hashCode(ZorphyNodeIr node, List<PolymorphicField> fields) {
     return Method((m) {
       m.type = MethodType.getter;
@@ -1711,11 +1716,25 @@ final class PolymorphicClassEmitter {
         // (`Object.hash(x)`) and a >20-field leaf both fail to compile.
         // `Object.hashAll` accepts any nonempty iterable, covering both ends.
         fields.isEmpty
-            ? 'runtimeType.hashCode'
+            ? _nullaryHashCode(node)
             : 'Object.hashAll([${[for (final f in fields) _comparesByContent(node, f) ? 'ZorphyCollections.hash(${f.name})' : f.name].join(', ')}])',
       );
     });
   }
+
+  /// `hashCode` for a fieldless (nullary) leaf.
+  ///
+  /// A nullary leaf's `==` is `other is <Leaf>` (see [_equals]) — it ignores
+  /// every type argument, so `AsyncSliceIdle<int>() == AsyncSliceIdle<String>()`.
+  /// `runtimeType.hashCode` would include the type argument and disagree with
+  /// `==` across element types, breaking the `a == b => a.hashCode ==
+  /// b.hashCode` contract (#474). A generic leaf therefore hashes to a
+  /// per-class constant that does not depend on `T` — the string literal's
+  /// hash — matching the `==` that ignores `T`. A non-generic leaf's
+  /// `runtimeType` already carries no type argument, so it stays as-is.
+  String _nullaryHashCode(ZorphyNodeIr node) => node.typeParameters.isEmpty
+      ? 'runtimeType.hashCode'
+      : "'${node.cleanName}'.hashCode";
 
   /// `toString` — the class name and every field, in declaration order.
   Method _toString(ZorphyNodeIr node, List<PolymorphicField> fields) {
