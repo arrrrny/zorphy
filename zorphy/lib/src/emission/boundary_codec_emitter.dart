@@ -188,10 +188,19 @@ class BoundaryCodecEmitter {
   /// source-compatible.
   final int? maxDepth;
 
+  /// Optional fallback upcaster when a node does not carry its own
+  /// `node.migrateWire`.
+  final Map<String, Object?> Function(
+    Map<String, Object?> raw,
+    int fromVersion,
+  )?
+  migrateWire;
+
   const BoundaryCodecEmitter({
     this.trustedConstructor = 'fromTrusted',
     this.widenNumbers = true,
     this.maxDepth,
+    this.migrateWire,
   });
 
   // ── Public API ────────────────────────────────────────────────────
@@ -285,6 +294,22 @@ class BoundaryCodecEmitter {
                   ..symbol =
                       'ZorphyBoundaryResult<$parameter> Function(Map<String, Object?> raw, {ZorphyWireMode mode, int depth, int maxDepth})',
               );
+          }),
+        );
+      }
+      final upcaster = node.migrateWire ?? migrateWire;
+      if (upcaster != null && node.migrateWireName == null) {
+        m.optionalParameters.add(
+          Parameter((p) {
+            p
+              ..name = 'migrateWire'
+              ..named = true
+              ..type = TypeReference(
+                (t) => t
+                  ..symbol =
+                      'Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?',
+              )
+              ..defaultTo = const Code('null');
           }),
         );
       }
@@ -685,8 +710,32 @@ class BoundaryCodecEmitter {
     // and the `fromWire` return type agree.
     final resultType = _resultType(node, typeParams);
     final paramSet = typeParams.toSet();
+    final upcaster = node.migrateWire ?? migrateWire;
+    final upcasterName = node.migrateWireName;
+    final upcasterCall = upcasterName != null
+        ? '$upcasterName(rawMap, persistedVersion)'
+        : upcaster != null
+        ? 'migrateWire?.call(rawMap, persistedVersion) ?? rawMap'
+        : 'rawMap';
     final body = <Code>[
       const Code('final violations = <FieldViolation>[];'),
+      Code(
+        'var rawMap = raw;\n'
+        "final persistedVersion = rawMap['schemaVersion'] ?? 1;\n"
+        'if (persistedVersion is! int) {\n'
+        "  violations.add(FieldViolation(path: '/schemaVersion', "
+        "expected: 'int', actual: _boundaryDescribe(persistedVersion)));\n"
+        '} else if (persistedVersion > ${node.schemaVersion}) {\n'
+        "  violations.add(FieldViolation(path: '/schemaVersion', "
+        "expected: 'int <= ${node.schemaVersion}', "
+        'actual: _boundaryDescribe(persistedVersion)));\n'
+        '} else if (persistedVersion < ${node.schemaVersion}) {\n'
+        '  rawMap = $upcasterCall;\n'
+        '}\n'
+        "if (rawMap.containsKey('schemaVersion')) {\n"
+        '  rawMap = Map<String, Object?>.of(rawMap)..remove(\'schemaVersion\');\n'
+        '}',
+      ),
       // Recursion guard (issue #384): a self-referencing tree decoded without a
       // depth bound would recurse until the isolate overflows. Bail with a
       // structured `max_depth_exceeded` violation BEFORE reading any field,
@@ -710,7 +759,7 @@ class BoundaryCodecEmitter {
       if (node.superTypes.isNotEmpty) node.discriminatorKey,
     ];
     body.add(Code('if (mode == ZorphyWireMode.strict) {'));
-    body.add(Code('  for (final key in raw.keys) {'));
+    body.add(Code('  for (final key in rawMap.keys) {'));
     body.add(Code('    if (!${_literalSet(declaredNames)}.contains(key)) {'));
     body.add(
       Code(
@@ -775,7 +824,7 @@ class BoundaryCodecEmitter {
     final local = _local(field);
     final path = _literal('/${field.name}');
     final out = <Code>[
-      Code('final Object? $rawVar = raw[${_literal(field.name)}];'),
+      Code('final Object? $rawVar = rawMap[${_literal(field.name)}];'),
     ];
     final type = _classify(field, known, typeParams);
     if (!field.isNullable && _isSimpleShape(type.shape)) {
@@ -1164,6 +1213,10 @@ class BoundaryCodecEmitter {
       );
     } else {
       body.add(const Code('final map = <String, Object?>{};'));
+    }
+
+    if (node.schemaVersion > 1) {
+      body.add(Code("map['schemaVersion'] = ${node.schemaVersion};"));
     }
 
     for (final field in own) {

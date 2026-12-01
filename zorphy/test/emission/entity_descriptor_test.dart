@@ -366,6 +366,17 @@ void main() {
   }
   _check(subtypeChangeFailed, 'subtype replacement fails loudly');
 
+  // Issue #542: schemaVersion envelope + migrateWire upcaster.
+  _check(Product.descriptor.schemaVersion == 1, 'Product schemaVersion == 1');
+  _check(Product.descriptor.migrateWire == null, 'Product migrateWire == null');
+  const v1Product = <String, Object?>{'id': 'p1', 'name': 'Widget'};
+  final v1Decoded = Product.descriptor.fromWire(v1Product);
+  _check(v1Decoded.isOk, 'v1 payload decodes on v1 entity');
+  _check(
+    v1Decoded.valueOrNull == const Product.fromTrusted(id: 'p1', name: 'Widget'),
+    'v1 payload preserved without data loss',
+  );
+
   // Conflict detection on DISTINCT patches: exact intersection, not union
   // and not a self-comparison that accepts any nonempty set.
   const productDesc = Product.descriptor;
