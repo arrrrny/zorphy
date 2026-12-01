@@ -71,8 +71,35 @@ zorphy/ (monorepo)
 ├── scripts/
 │   ├── check_version_sync.sh # Enforces identical versions AND matching zorphy_annotation constraints across ALL 3 packages
 │   └── publish.sh            # Publishes zorphy_annotation -> zorphy -> zorphy_migrator (supports -dev.N prereleases; --dry-run prints the plan and changes nothing)
-└── website/                  # Documentation site (all v2 guides updated to v3)
+└── website/                  # Astro + Starlight docs site (hand-written Guides + committed zread Wiki; served at zuraffa.com/zorphy/)
 ```
+
+### Docs site — Astro + Starlight, served at zuraffa.com/zorphy/
+
+The docs are a real Astro + Starlight site in `website/`, served under the shared
+**https://zuraffa.com/zorphy/** host — NOT this repo's own Pages. `zuraffa.com` is a
+single custom domain owned by `arrrrny/zuraffa`, and every public package gets a
+path subpath there (`zuraffa.com/<package>/`); path-based, not subdomains. (The old
+Docusaurus deploy to `arrrrny.github.io/zorphy` lost its workflow in #531 and was
+frozen; this site replaces it — see #539.)
+
+Two content sources:
+- **Guides** — hand-written Markdown, committed under `website/src/content/docs/guides/`. Edit them directly.
+- **Wiki** — the committed zread wiki (`.zread/wiki/`, 26 pages), generated into
+  `website/src/content/docs/wiki/` at build time by `website/scripts/sync_zread_docs.py`
+  (gitignored — never commit its output). After regenerating the wiki with
+  `zread generate --stdio`, commit `.zread/`; the site re-syncs on every build.
+
+```bash
+cd website && npm ci
+npm run build      # syncs the zread wiki, then astro build -> website/dist
+npm run dev        # local preview
+```
+
+`.github/workflows/docs-build.yml` is a **build gate** (push/PR touching `.zread/wiki/**`
+or `website/**`). The actual publish is driven cross-repo by `arrrrny/zuraffa`'s
+`static.yml`, which lists this repo in `tools/build-package-docs.sh` PACKAGES, builds the
+site with `SITE_BASE_URL=/zorphy/`, and mounts dist/ at `zuraffa.com/zorphy/`.
 
 ---
 

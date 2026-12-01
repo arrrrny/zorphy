@@ -86,4 +86,4 @@ All zorphy examples are real, compilable code — see
 ## Migrating from freezed
 
 Use the `zorphy_migrator` codemod — see the
-[migration guide](./migrating-from-freezed.mdx).
+[migration guide](./migrating-from-freezed/).
