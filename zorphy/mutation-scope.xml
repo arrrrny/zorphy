@@ -54,6 +54,7 @@
     <file>lib/src/emission/emitter.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter.dart</file>
     <file>lib/src/helpers.dart</file>
+    <file>lib/src/merge/region_parser.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>
