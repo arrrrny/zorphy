@@ -1,6 +1,6 @@
 // `@ZorphyMock` edge cases (pre-release hardening).
 //
-// `test/golden/mock_data_golden_test.dart` pins the happy path: a reserved
+// `test/runtime/mock_data_golden_test.dart` pins the happy path: a reserved
 // preset seeds its field and an `example:` literal is copied verbatim. This
 // file forces the corners the emitter's own contract names but no test covers:
 // a preset name outside [ZorphyMockPresets.all], a hint whose shape does not

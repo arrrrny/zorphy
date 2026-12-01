@@ -271,7 +271,13 @@ final class MockFixtureEmitter {
         return;
       }
 
-      if (!node.isConcreteLeaf && leaves.isEmpty) {
+      // A CONCRETE node always self-seeds: both public entries skip a node
+      // with type parameters before reaching here, so `leavesOf` returns it
+      // itself and `leaves` is never empty for one. An empty rotation list
+      // therefore already means "no emittable subtype below a non-leaf" —
+      // testing `isConcreteLeaf` again only added mutants no input can
+      // distinguish (specs/440 row 41).
+      if (leaves.isEmpty) {
         // Every subtype below this node is one this emitter cannot emit, so
         // there is no arm to rotate into and the node cannot construct itself.
         m.body = _unsupported(
@@ -613,7 +619,7 @@ final class MockFixtureEmitter {
       'num' => _code('${_render(seed)} % 97 + ${_stableOffset(field.name)}'),
       'double' => _code(
         '(${_render(seed)} % 97 + ${_stableOffset(field.name)}).toDouble()'
-        ' + 0.5',
+        ' - 0.5',
       ),
       'bool' => _code(
         '(${_render(seed)} + ${_stableOffset(field.name)}) % 2 == 0',
