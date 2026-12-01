@@ -1,110 +1,268 @@
-<!-- ZURAFFA-LAUNCH-PROMO (valid until Dec 1, 2026) -->
-## 🦒 [Zuraffa Browser](https://zuraffa.com) — now live
-
-<div align="center">
-  <a href="https://zuraffa.com"><img src="https://zuraffa.com/img/zuraffa-browser-home.jpg" alt="Zuraffa Browser — 10 Browsers. One window." width="800"></a>
-</div>
-
-**[Zuraffa Browser](https://zuraffa.com)** — the multi-tasking browser for AI agents & humans — is live on the [Mac App Store](https://apps.apple.com/app/id6811352058).
-
-🎁 **Launch offer: 6 months free with code `ZURAFFA`** — no credit card, no subscription, no payment. Redeem in-app until **Dec 1, 2026**.
-
----
-
 # Zorphy
 
-**Zorphy** is a powerful code generation package for Dart/Flutter that provides clean, immutable class definitions with advanced features including a nested patch system, wire codecs with boundary validation, structural equality, `toString`, inheritance support, and a reflection-free descriptor.
+[![CI Gate](https://github.com/arrrrny/zorphy/actions/workflows/ci.yaml/badge.svg)](https://github.com/arrrrny/zorphy/actions/workflows/ci.yaml)
 
-## Sponsor
+**A zero-preset Dart code generator: declare what a class *is*, get an immutable
+class, a nested patch, a boundary-safe wire codec and a reflection-free
+descriptor.**
 
-[![https://zuzu.dev](./assets/zikzak-ai.png)](https://zuzu.dev) [![Sponsored by ZikZak AI](https://img.shields.io/badge/Sponsored%20by-ZikZak%20AI-8A2BE2?style=flat-square&logo=heart)](https://zuzu.dev)
-
-Thanks to ZikZak AI for sponsoring this project!
-
-ZikZak AI is an AI-Powered Price Comparison app that you scan barcodes, and discover amazing savings instantly. Your personal shopping assistant that never sleeps.
-
-<a href="https://apps.apple.com/tr/app/zik-zak/id1563425450"><img src="assets/app-store-badge.png" width="160" style="margin-right: 8px;"></a>
-<a href="https://play.google.com/store/apps/details?id=dev.zuzu.zingo"><img src="assets/google-play-badge.png" width="160"></a>
-
-## 📖 Documentation
-
-Visit the official documentation at **[arrrrny.github.io/zorphy](https://arrrrny.github.io/zorphy/)** for detailed guides, examples, and API references.
-
-You can also find the package on **[pub.dev](https://pub.dev/packages/zorphy)**.
-
-## ✨ Features
-
-Zorphy v3 is a zero-preset code generator. A class is annotated with exactly
-**one of five archetypes** that names what the class IS — there are no
-`preset:` or `generate*` toggles to keep in sync.
-
-- 🧬 **Five archetypes** — `@ZorphyEntity`, `@ZorphyValue`, `@ZorphyUnion`,
-  `@ZorphyState`, `@ZorphyIntent`
-- 🔄 **CopyWith & patches** — every archetype gets a `<Name>Patch` with
-  `diff` / `apply`, `compose` / `invert`, and `changedPaths` / `conflictingPaths`
-  for three-way sync
-- 📦 **Wire codecs** — `toWire()` / `fromWire()` replace the legacy JSON codecs;
-  `fromWire` decodes untrusted data at a trust boundary and returns a
-  `ZorphyBoundaryResult<T>` instead of leaking a raw `TypeError`
-- 🔐 **Sealed unions & open hierarchies** — declarative polymorphism via a
-  `discriminator` field and `explicitSubTypes`, with exhaustive Dart 3 `switch`
-- 🏷️ **Reflection-free descriptor** — `Entity.descriptor` is a
-  `ZorphyEntityDescriptor<T>` exposing `Field<E, T>` selectors, the principal
-  key, `diff`, and the wire codec — valid under Dart AOT (no `dart:mirrors`)
-- 🔎 **Filter/query descriptors** — `Field<E, T>` selectors plus `eq` / `gt` /
-  `lt` / `contains` / `and` / `or` / `sort` helpers
-- 🧱 **Generics & polymorphism** — generic classes carry their type arguments
-  through the wire codecs; codec-parameterized `toWire` / `fromWire` close the
-  generic boundary
-- 🤖 **AI-Friendly CLI & MCP server** — scaffold and manage entities from an
-  agent or the command line
-- ⚖️ **Equality, `toString`, enums, self-referencing types** — generated for you
-
-## ⚖️ Zorphy vs Freezed
-
-Both generate immutable data classes. Zorphy goes further — it is a full
-**entity toolkit** with a nested patch system, a reflection-free descriptor,
-filter/query selectors, and an AI-agent CLI/MCP server.
-
-| Capability | zorphy 3.0 | freezed 3.2.5 |
-| --- | --- | --- |
-| Immutable data classes | ✅ | ✅ |
-| Wire codecs + polymorphic discriminators | ✅ `toWire` / `fromWire` | ✅ (JSON only) |
-| Sealed unions | ✅ `@ZorphyUnion()` + Dart 3 pattern matching | ✅ via `when`/`map` helpers |
-| **Nested patch system** (partial updates of deep graphs) | ✅ `UserPatch.diff(a, b).apply(user)` | ❌ manual deep-copy chains |
-| **Reflection-free descriptor** (`Entity.descriptor`) | ✅ `ZorphyEntityDescriptor<T>` | ❌ |
-| **Filter/query selectors** (`Field<E, T>`) | ✅ | ❌ |
-| **Patch algebra** (`changedPaths` / `conflictingPaths` / `compose`) | ✅ | ❌ |
-| Multiple interface inheritance with generics | ✅ | ❌ |
-| Self-referencing types | ✅ | ✅ |
-| CLI + MCP server for scaffolding | ✅ | ❌ |
-| analyzer 14 support | ✅ `>=13.0.0 <15.0.0` | ❌ caps `analyzer <11.0.0` (as of 2026-07-30) |
-
-**Where freezed differs (honest notes):** freezed's mixin pattern
-(`with _$Foo`) keeps the annotated class itself concrete; zorphy uses
-`abstract class $Foo` + generated `Foo`. freezed's `when`/`map` helpers
-are answered in zorphy by Dart 3's native exhaustive `switch` on the
-sealed base. Freezed's ecosystem is older and larger.
-
-### Side by side
-
-**1. Simple value class** — freezed declares a concrete class with a generated
-JSON factory and a mixin; zorphy declares an abstract archetype and generates
-the concrete class:
+Zorphy 3 is built on five archetypes. A class carries exactly one, and the
+generator derives its whole surface from that single declaration — there is no
+`preset:` argument, no `generate*` toggle, and no second annotation site to keep
+in sync.
 
 ```dart
-@ZorphyValue()
-abstract class $User {
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'task.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class $Task {
   String get id;
-  String get name;
-  String? get email;
+  String get title;
+  bool get done;
 }
 ```
 
-**2. Sealed union** — freezed models a union as a concrete class with factory
-constructors routed through `when`/`map` helpers; zorphy emits a real sealed
-`@ZorphyUnion()` with redirecting variant factories and exhaustive Dart 3
-switch:
+```dart
+void main() {
+  final task = Task.fromTrusted(id: '1', title: 'Ship 3.0.0', done: false);
+
+  // Patches: diff two instances, then apply.
+  final patch = TaskPatch.diff(task, task.copyWith(done: true));
+  final closed = patch.apply(task);
+
+  // Wire codecs: toWire writes, fromWire decodes untrusted data safely.
+  final wire = closed.toWire();
+  final restored = Task.fromWire(wire).getOrThrow();
+
+  print(restored.title);    // Ship 3.0.0
+  print(patch.changedPaths); // {/done}
+}
+```
+
+Part of the Zorphy 3 line — `zorphy_annotation`, `zorphy` and
+`zorphy_migrator`, version-locked and shipped together. The architecture and
+hard constraints are in [`AGENTS.md`](AGENTS.md); the v2 → v3 breaking changes
+are recorded in [`CHANGELOG.md`](CHANGELOG.md).
+
+---
+
+## Contents
+
+- [Why Zorphy exists](#why-zorphy-exists)
+- [Install](#install)
+- [The generated surface at a glance](#the-generated-surface-at-a-glance)
+- [Archetypes](#archetypes)
+- [Patches](#patches)
+- [Wire codecs and the trust boundary](#wire-codecs-and-the-trust-boundary)
+- [The reflection-free descriptor](#the-reflection-free-descriptor)
+- [Filters and sorts](#filters-and-sorts)
+- [Unions and polymorphism](#unions-and-polymorphism)
+- [Generics](#generics)
+- [CLI and MCP server](#cli-and-mcp-server)
+- [Generated files and build output](#generated-files-and-build-output)
+- [Repository analysis](#repository-analysis)
+- [Migrating v2 → v3](#migrating-v2--v3)
+- [Troubleshooting](#troubleshooting)
+- [Constraints and gates](#constraints-and-gates)
+- [Development](#development)
+- [Versioning and releases](#versioning-and-releases)
+- [License](#license)
+
+## Why Zorphy exists
+
+Most Dart model generators stop at "an immutable class with `copyWith`". Zorphy
+generates the parts you would otherwise hand-write at every layer:
+
+| Layer | Hand-written without Zorphy | Generated by Zorphy |
+| --- | --- | --- |
+| The value | immutable class, `==`, `hashCode`, `toString`, `copyWith` | same |
+| Partial update | deep-copy chains through every nested object | `<Name>Patch` with `diff` / `apply` / `compose` / `invert` |
+| The boundary | a `fromJson` that throws `TypeError` on bad input | `toWire` / `fromWire` returning `ZorphyBoundaryResult<T>` |
+| Querying | `where((e) => e.price < 100)` over an untyped list | `Field<E, T>` selectors on `<Name>Fields` |
+| Reflection | `runtimeType` switches, `dart:mirrors` | `<Name>.descriptor`, valid under AOT |
+| Agent tooling | none | the `zorphy` CLI and a Model Context Protocol server |
+
+The archetype model is what makes this derivable rather than configurable: one
+declaration already answers *is this an entity or a value, does it have an
+identity, is it a closed union* — which is why there are no feature flags left
+to get wrong.
+
+## Install
+
+```yaml
+dependencies:
+  zorphy_annotation: ^3.0.0
+
+dev_dependencies:
+  zorphy: ^3.0.0
+  build_runner: ^2.4.0
+```
+
+Requires Dart `>=3.12.0` and analyzer `^14.0.0` (the analyzer 13.x leg is
+retired).
+
+The CLI and MCP server ship in the same package:
+
+```bash
+dart pub global activate zorphy
+```
+
+## The generated surface at a glance
+
+| Surface | Types | What it gives you |
+| --- | --- | --- |
+| Immutable class | `<Name>` from `abstract class $<Name>` | `copyWith`, `copyWithField`, `==`, `hashCode`, `toString`, `fromTrusted` |
+| Archetypes | `@ZorphyEntity`, `@ZorphyValue`, `@ZorphyUnion`, `@ZorphyState`, `@ZorphyIntent` | one declaration, the whole surface |
+| Patches | `<Name>Patch` extends `PatchBase<Name, Name$>` | `diff` / `apply`, `compose` / `invert`, `changedPaths`, nested sub-patches |
+| Wire codecs | `toWire()`, `fromWire()` → `ZorphyBoundaryResult<T>` | decode at a trust boundary without leaking a raw `TypeError` |
+| Descriptor | `<Name>.descriptor` → `ZorphyEntityDescriptor<Name>` | principal key, fields, `diff`, `applyPatch`, wire seams — no reflection |
+| Filters and sorts | `<Name>Fields` (`Field<E, T>`) | `eq` / `neq` / `lt` / `gt` / `isIn` / `contains` / `has`, `asc()` / `desc()` |
+| Unions | sealed base + redirecting factories | exhaustive Dart 3 `switch` |
+| Migration | `zorphy_migrator` | freezed / `@ExchangeableObject` codemod with a `file:line` report |
+
+## Archetypes
+
+A class is annotated with exactly one archetype that names what the class IS.
+
+| Archetype | Use it for |
+| --- | --- |
+| `@ZorphyEntity(principalKey: #id)` | an aggregate root or event with its own identity |
+| `@ZorphyValue()` | an immutable value object with no identity |
+| `@ZorphyUnion()` | a closed discriminated union of sibling variants |
+| `@ZorphyState()` | a state node in a sealed state hierarchy |
+| `@ZorphyIntent(replaySafe: true)` | a replay-safe command / intent envelope |
+
+Declarations are `abstract class $<Name>`; the generator emits the concrete
+`<Name>` with the `$` dropped. Every archetype gets `copyWith`, equality,
+`toString`, a `<Name>Patch`, `toWire` / `fromWire` and a `<Name>.descriptor` —
+there is no way to opt out of parts of the surface.
+
+```dart
+@ZorphyEntity(principalKey: #id)
+abstract class $Product {
+  String get id;
+  String get name;
+  double get price;
+}
+
+@ZorphyValue()
+abstract class $Money {
+  int get minorUnits;
+  String get currency;
+}
+```
+
+Polymorphic hierarchies are declared with `implements`, and build order is
+resolved from the `implements $Base` graph — there is no ordering annotation.
+A root can be abstract, with concrete leaves beneath it, three or more levels
+deep.
+
+## Patches
+
+Every archetype gets a `<Name>Patch` extending `PatchBase<Name, Name$>`. It
+carries a typed `PatchValue` per field — `set` when it changed, `unchanged`
+when it did not — so an untouched field never reaches the wire.
+
+```dart
+final before = Product(id: 'p1', name: 'Lamp', price: 40);
+final after  = Product(id: 'p1', name: 'Lamp', price: 35);
+
+final patch = ProductPatch.diff(before, after);
+final cheaper = patch.apply(before);
+
+print(patch.changedPaths); // {/price}
+```
+
+A patch is a value, and the algebra is pinned by tests rather than documented
+hopefully:
+
+- **Composition** threads left to right —
+  `a.compose(b).apply(x)` equals `b.apply(a.apply(x))` — and the empty patch is
+  the O(1) neutral element.
+- **Inversion** round-trips: `p.invert(x).apply(p.apply(x))` equals `x`.
+- **Empty is a zero-copy no-op**: applying it returns the same instance.
+
+Three-way sync reads `changedPaths` on both sides and intersects them —
+`a.conflictingPaths(b)` is the conflict set, as a set of JSON pointers,
+computed without touching a runtime type. Patches also serialise
+(`toWire` / `fromWire` on the patch envelope), so a change can cross a wire and
+still apply on the far side.
+
+## Wire codecs and the trust boundary
+
+`toWire()` returns a `Map<String, Object?>`. `fromWire()` decodes untrusted data
+and returns a `ZorphyBoundaryResult<T>`: a sealed result carrying either the
+value or a list of `FieldViolation`s. A malformed payload never leaks a raw
+`TypeError` or `CastError` to the caller.
+
+```dart
+final result = Product.fromWire({'id': 'p1', 'name': 42, 'price': 'free'});
+
+switch (result) {
+  case BoundaryOk(:final value):
+    print('ok: ${value.name}');
+  case BoundaryErr(:final violations):
+    for (final v in violations) {
+      // path: '/name', expected: 'String', actual: 'int (42)'
+      print('${v.path}: expected ${v.expected}, got ${v.actual}');
+    }
+}
+```
+
+`getOrThrow()` is for the loud path — it throws a `StateError` naming every
+violation. `fold` and `valueOrNull` are for callers that handle the failure
+themselves. In the other direction, `fromTrusted(...)` is a const constructor
+for values the program builds itself, so a trusted path skips the check.
+
+## The reflection-free descriptor
+
+`<Name>.descriptor` is a `ZorphyEntityDescriptor<Name>`: the seam that lets a
+store, a query engine or a sync layer address any entity without a
+`runtimeType` switch. It exposes the principal key field, every field, `diff`,
+`applyPatch`, `toWire`, `fromWire`, `conflictingPaths` and `composePatches`.
+
+This is what makes Zorphy usable under AOT: nothing in the generated surface
+reads a runtime type name, so `dart:mirrors` is never needed and tree-shaking
+cannot break the codec.
+
+## Filters and sorts
+
+Generated `<Name>Fields` classes hold one `const` `Field<E, T>` per payload
+field. A `Field` knows its name and its get/set accessors, and extensions on it
+build typed predicates:
+
+```dart
+final products = [
+  Product(id: 'p1', name: 'Lamp', price: 40),
+  Product(id: 'p2', name: 'Desk', price: 220),
+];
+
+final cheapAndNamed = And([
+  ProductFields.price.lt(100),
+  ProductFields.name.contains('amp'),
+]);
+
+print(products.where(cheapAndNamed.matches).map((p) => p.name)); // (Lamp)
+```
+
+Operators: `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `isIn`, `filter` (nested),
+`has` (list membership), `contains` (strings). Combine with `And([...])` /
+`Or([...])` and negate with `not()`. Sort with `ProductFields.price.asc()` /
+`desc()`. Every filter also serialises (`toJson`) and decodes back
+(`fromWire`), which is what lets a predicate cross a wire and stay typed.
+
+A richer descriptor API — `ZorphyField<T, V>` with `equals` / `lessThan` /
+`greaterThan` and a `lens` bridge — is also exported, and its predicates combine
+with `and` / `or`, for code that wants the field itself as a first-class value.
+
+## Unions and polymorphism
+
+`@ZorphyUnion()` declares a closed hierarchy. The root carries redirecting
+factories, each variant is a concrete archetype implementing the root, and the
+generated base is `sealed`, so a Dart 3 `switch` is exhaustive with no default
+arm.
 
 ```dart
 @ZorphyUnion()
@@ -127,133 +285,86 @@ class $Err implements $Result {
 
 String describe(Result r) => switch (r) {
   Ok(:final value) => 'ok: $value',
-  Err(:final message) => 'err: $message', // exhaustive — no default needed
+  Err(:final message) => 'err: $message', // exhaustive
 };
 ```
 
-**3. Nested partial update** — freezed requires manual deep-copy chains;
-zorphy's patch system composes:
+Variants must be concrete and must implement the union root: a redirecting
+factory cannot target an abstract class.
+
+Polymorphism is declarative. The wire discriminator defaults to `'kind'`; list
+any subtype the generator cannot infer from the same-package closure with
+`explicitSubTypes`. Intents carry their own `replaySafe` decision per leaf, so a
+sealed intent root can mix replay-safe and non-replay-safe members.
+
+## Generics
+
+Type parameters are carried through the generated surface, including the codecs.
+Codec-parameterized `toWire` / `fromWire` close the generic boundary, so a
+`Box<int>` and a `Box<String>` round-trip without erasure.
 
 ```dart
-final patch = ProfilePatch.diff(before, after); // carries a nested AddressPatch
-final updated = patch.apply(profile);
-```
-
-**Migrating from freezed?** Use the
-[`zorphy_migrator`](zorphy_migrator/) codemod:
-
-```bash
-dart pub global activate zorphy_migrator
-zorphy_migrator migrate lib/ --dry-run    # preview unified diff
-zorphy_migrator migrate lib/ --apply --report MIGRATION.md
-```
-
-It converts simple classes, sealed unions, `@Default`, `@JsonKey`, and JSON
-factory constructors automatically, and reports anything that needs human
-attention with `file:line` — nothing is silently dropped. See the
-[migration guide](https://arrrrny.github.io/zorphy/docs/migrating-from-freezed).
-
-## 📦 Installation
-
-Add the dependencies to your `pubspec.yaml`:
-
-```yaml
-dependencies:
-  zorphy_annotation: ^3.0.0
-
-dev_dependencies:
-  zorphy: ^3.0.0
-  build_runner: ^2.4.0
-```
-
-Install the CLI globally:
-
-```bash
-dart pub global activate zorphy
-```
-
-## 🚀 Quick Start
-
-Declare a class with one archetype, run the generator, then use the generated
-class (the `$`-prefix is dropped in the output).
-
-```dart
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-
-// zorphy 3.0 emits a shared part under lib/_br_/ and build_runner writes the
-// `part` directive for you — there is nothing to declare here.
-
 @ZorphyValue()
-abstract class $User {
-  String get name;
-  int get age;
-  String? get email;
+abstract class $Box<T> {
+  T get value;
 }
 ```
 
-Run the generator:
+Type parameter names must match between a parent and a child:
+`$B<T> implements $A<T>` resolves; `$B<T2> implements $A<T1>` does not.
+
+## CLI and MCP server
+
+`zorphy` scaffolds the same declarations the annotations express, for cases
+where writing them by hand is the slow path.
 
 ```bash
-dart run build_runner build
-```
-
-Use the generated class:
-
-```dart
-void main() {
-  final user = User(name: 'Alice', age: 30);
-
-  // Partial update via the patch system (diff two instances, then apply)
-  final patch = UserPatch.diff(user, User(name: 'Alice', age: 31));
-  final olderUser = patch.apply(user);
-
-  // Wire codec (replaces the legacy JSON codec)
-  final wire = user.toWire();
-  final fromWire = User.fromWire(wire); // ZorphyBoundaryResult<User>
-}
-```
-
-### Choosing an archetype
-
-| Archetype | Use it for |
-| --- | --- |
-| `@ZorphyEntity(principalKey: #id)` | an aggregate/event root with its own identity |
-| `@ZorphyValue()` | an immutable value object with no identity |
-| `@ZorphyUnion()` | a closed discriminated union of sibling variants |
-| `@ZorphyState()` | a mutable/composed state node in a sealed hierarchy |
-| `@ZorphyIntent(replaySafe: true)` | a replay-safe command/intent envelope |
-
-Polymorphism is declarative: name the wire `discriminator` (default `'kind'`)
-and list any subtypes the generator cannot infer with `explicitSubTypes`.
-See the [website docs](https://arrrrny.github.io/zorphy/) for the full guide to
-every archetype, the patch system, the descriptor, filters/queries, generics,
-and the CLI/MCP tooling.
-
-## 🤖 CLI & MCP
-
-The Zorphy CLI scaffolds and builds entities, and the same surface is exposed
-as a Model Context Protocol server for AI agents.
-
-```bash
-# Create an entity with fields
+# An entity with fields
 zorphy create -n Product --field name:String --field price:double
 
-# Build all entities (clean + watch supported)
-zorphy build
-zorphy build --watch
+# Other archetypes
+zorphy create -n Money --archetype value --field minorUnits:int
+zorphy create -n Result --archetype union \
+  --variant "Ok:value:String" --variant "Err:message:String"
 
-# List entities
+# Build, watch, list
+zorphy build
+zorphy watch
 zorphy list
 ```
 
-The MCP server (`zorphy_mcp_server`, registered by `dart pub global activate
-zorphy`) exposes `create_entity`, `create_enum`, and `add_field` tools. The full
-CLI and MCP reference lives on the
-[website](https://arrrrny.github.io/zorphy/).
+The full command set is `create`, `new`, `enum`, `add-field`, `list`, `build`,
+`watch`, `from-json`, `validate`, `doctor` and `self-update`.
 
-## 🏗️ Build Configuration
+The same surface is exposed over the Model Context Protocol by
+`zorphy_mcp_server` (installed with the package) as the tools `create_entity`,
+`create_enum`, `add_field` and `create_entity_from_json` — so an agent can
+scaffold declarations a human would otherwise write by hand.
 
-By default, Zorphy runs as part of the build process. The builder is configured in `build.yaml`:
+## Generated files and build output
+
+Each annotated library gets **one colocated part beside it**, named after the
+library and declared by you:
+
+```dart
+// lib/task.dart
+part 'task.zorphy.dart';
+```
+
+```text
+lib/
+  task.dart               // declarations + part 'task.zorphy.dart';
+  task.zorphy.dart        // Task, TaskPatch, TaskFields, Task.descriptor
+```
+
+Libraries scaffolded by the CLI declare `part '<library>.g.dart';` and receive
+that extension instead. Both are plain `build_to: source` outputs written next
+to the input: there is no mirror tree, no generated directory, and no
+`part of '../../../…'` chain to break when a file moves. The builder writes the
+`part of` line inside the generated file; the `part` directive in your library
+is yours to declare.
+
+`zorphy/build.yaml` configures the builder:
 
 ```yaml
 targets:
@@ -261,25 +372,22 @@ targets:
     builders:
       zorphy:zorphy:
         enabled: true
+      # Zorphy owns colocated .g.dart outputs for v3 scaffolds; source_gen's
+      # auto-applied combiner would claim the same files.
+      source_gen|combining_builder:
+        enabled: false
 ```
 
-Run the generator:
+Because `.g.dart` is claimed, a Zorphy-scaffolded library must not also run
+`json_serializable` or `built_value`. Keep the two builders in separate
+libraries.
 
-```bash
-# Build once
-dart run build_runner build
+Names generated per archetype:
 
-# Build and watch for changes
-dart run build_runner watch
-
-# Clean generated files
-dart run build_runner clean
-
-# Or use the CLI
-zorphy build
-zorphy build --watch
-zorphy build --clean
-```
+- **`<Name>`** — the concrete class (declared in source as `$<Name>`)
+- **`<Name>Fields`** — `const` `Field` selectors, one per payload field
+- **`<Name>Patch`** — the patch value type, extending `PatchBase`
+- **`<Name>.descriptor`** — the `ZorphyEntityDescriptor<Name>` seam
 
 ## Repository analysis
 
@@ -303,100 +411,143 @@ cd zorphy
 dart analyze --fatal-infos lib bin test
 ```
 
-## 📝 Naming Conventions
+## Migrating v2 → v3
 
-### Class Prefixes
+Zorphy 3.0.0 is a breaking major. It drops every legacy preset and `generate*`
+toggle and unifies the five zero-preset archetypes. The full mapping — every
+removed preset and argument, the partial-update and JSON-codec replacements, and
+the Morphy migration — lives in [`CHANGELOG.md`](CHANGELOG.md).
 
-- **`$ClassName`** - Concrete class definition (use `ClassName` in code)
-- **`ClassName$`** - Enum of field names for the patch system
-- **`ClassNamePatch`** - Patch class for partial updates
-
-### Generated Files
-
-- **`lib/_br_/**.part.dart`** - Generated code from the archetype annotations,
-  one shared part per library. As of 3.0 the builder declares
-  `adds_to_library: true`, so `build_runner` emits a single
-  `<library>.part.dart` per annotated library and inserts the `part`
-  directive itself. Delete any hand-written `part '*.zorphy.dart';` line and
-  the 2.x `<file>.zorphy.dart` files, then rebuild — or let
-  `dart run zorphy:migrate_v3 <path> --apply` do both. Each generated part
-  carries `// ignore_for_file:` headers; exclude `lib/_br_/**` from analysis if
-  you prefer to keep generated code out of it altogether.
-<a id="v3-migration"></a>
-## 🔄 Migrating v2 → v3
-
-Zorphy 3.0.0 is a breaking major that drops every legacy preset and
-`generate*` toggle and unifies all five zero-preset archetypes
-(`@ZorphyEntity`, `@ZorphyValue`, `@ZorphyUnion`, `@ZorphyState`,
-`@ZorphyIntent`). Migrate with the bundled codemod — never hand-edit v2
-annotations. Before running the codemod, bump `zorphy` and
-`zorphy_annotation` to `^3.0.0` (they move in lockstep), then run
-`dart pub get`. The `migrate_v3` executable ships with 3.0, not with 2.x.
-
-The full v2 → v3 mapping — every removed preset and `generate*` argument, the
-partial-update and JSON-codec replacements, and the Morphy migration — lives in
-[`CHANGELOG.md`](CHANGELOG.md).
-
-### Codemod
+Never hand-edit v2 annotations. Bump both packages to `^3.0.0` (they move in
+lockstep), run `dart pub get`, then use the bundled codemod — `migrate_v3` ships
+with 3.0, not with 2.x:
 
 ```bash
 dart run zorphy:migrate_v3 <path>          # dry-run preview
 dart run zorphy:migrate_v3 <path> --apply  # rewrite in place
 ```
 
-It strips every `preset:` / `generate*` argument and emits the zero-preset v3
-archetypes plus the `fromWire` / `toWire` codecs. After migrating:
+It strips every `preset:` / `generate*` argument and emits the v3 archetypes
+plus the `fromWire` / `toWire` codecs. Afterwards:
 
-1. Delete the 2.x `<file>.zorphy.dart` files and any hand-written
-   `part '*.zorphy.dart';` line — 3.0 emits one shared `<library>.part.dart`
-   under `lib/_br_/` and `build_runner` inserts the `part` directive itself.
-2. Run `dart run build_runner build` to regenerate the shared parts.
+1. Remove stale 2.x `<file>.zorphy.dart` files and the hand-written
+   `part '*.zorphy.dart';` directives that pointed at them — 3.0 writes one
+   colocated part per library, named after the library.
+2. Run `dart run build_runner build`.
 
-## 🐛 Troubleshooting
+### From freezed
 
-### Type Not Found Errors
+[`zorphy_migrator`](zorphy_migrator/) is a separate codemod built on **resolved
+AST analysis**, not regex, and targets freezed plus
+`@ExchangeableObject` / `@ExchangeableEnum` classes:
 
-If you get type not found errors, ensure:
-
-1. You've run `dart run build_runner build` (or `zorphy build`) so the shared
-   part under `lib/_br_/` is regenerated — no `--delete-conflicting-outputs`:
-   build_runner 2.17 removed that flag and only warns about it
-2. You removed any leftover `part 'filename.zorphy.dart';` line and any stale
-   `filename.zorphy.dart` from the 2.x layout — 3.0 no longer writes per-file
-   generated libraries, and `build_runner` adds the shared-part directive
-   itself; `dart run zorphy:migrate_v3 <path> --apply` strips the directives
-   and deletes the stale files for you
-3. The import includes `package:zorphy_annotation/zorphy_annotation.dart`
-
-### Generic Type Issues
-
-When using generics, ensure type parameter names match between parent and child:
-
-```dart
-// ✅ Correct - Same generic name
-abstract class $A<T> { }
-abstract class $B<T> implements $A<T> { }
-
-// ❌ Wrong - Different generic names
-abstract class $A<T1> { }
-abstract class $B<T2> implements $A<T1> { }
+```bash
+dart pub global activate zorphy_migrator
+zorphy_migrator migrate lib/ --dry-run                      # preview a unified diff
+zorphy_migrator migrate lib/ --apply --report MIGRATION.md  # rewrite + report
+zorphy_migrator migrate lib/ --apply --fail-on-manual       # CI: exit 1 if a human is needed
 ```
 
-### Circular Dependencies
+It converts value classes, sealed unions, `@Default`, `@JsonKey` and JSON
+factory constructors, and reports everything it cannot convert with `file:line`
+— nothing is silently dropped. Exit codes: `0` clean, `1` manual attention
+needed, `2` analysis error. The target project must resolve (`dart pub get`
+done), because the migrator reads the analyzer's resolved AST.
 
-The v3 generator resolves build order automatically from the archetype
-annotations — there is no build-order annotation to declare and no legacy
-annotation to migrate. Declare each class with its archetype and run
+## Troubleshooting
+
+### Type not found after upgrading
+
+1. Run `dart run build_runner build` (or `zorphy build`) so the colocated part
+   is regenerated. Note that build_runner 2.17 removed
+   `--delete-conflicting-outputs`; passing it only warns.
+2. Check the `part` directive names the right file: `part 'task.zorphy.dart';`
+   for a hand-written library, `part 'task.g.dart';` for a CLI scaffold.
+3. Confirm the import is
+   `package:zorphy_annotation/zorphy_annotation.dart`, not the generator
+   package.
+
+### A `_br_` directory or a `part of` chain appears
+
+That layout is the pre-release v3 draft, retired before 3.0. If you see it, an
+older generator is writing it — check the resolved `zorphy` version is `^3.0.0`.
+
+### Generic type mismatch
+
+Type parameter names must match between parent and child:
+`$B<T> implements $A<T>` is correct, `$B<T2> implements $A<T1>` is not.
+
+### Build order or "missing" subtypes
+
+Build order is derived from the `implements $Base` graph. If a subtype the
+generator cannot see is meant to belong to a union or hierarchy, declare it with
+`explicitSubTypes`; otherwise ensure it imports the same library so it is in the
+same-package closure.
+
+## Constraints and gates
+
+CI enforces these on every pull request. They are not conventions to remember:
+
+| Rule | Gate |
+| --- | --- |
+| The three packages share one version and one `zorphy_annotation` constraint | `scripts/check_version_sync.sh` |
+| Field-kind behavior is pinned once, for every path | `zorphy/test/release/wire_capability_matrix_test.dart` |
+| The zero-preset archetype surface carries no toggles | `zorphy/test/release/archetype_zero_toggle_gate_test.dart` |
+| A PR touching `lib/` carries a TDD RED record | `scripts/tdd_artifact_gate.sh` |
+| No internal module is deleted without naming its replacement | `scripts/check_lib_src_tree.sh` |
+| No `*Impl` class or file names | `scripts/check_class_names.sh` |
+| 100% of scoped mutants killed | `scripts/mutation_gate.sh` |
+| Format, analyze and test clean | `.github/workflows/ci.yaml` |
+
+A release is proven by CI's clean checkout, never by a maintainer's machine.
+`scripts/publish.sh` runs a pre-publish gate against a pristine clone, publishes
+all three packages, then verifies the freshly regenerated lockfiles under
+`--enforce-lockfile` before tagging. Local lockfiles and overrides do not count.
+
+## Development
+
+```bash
+# Per package (zorphy_annotation, zorphy, zorphy_migrator)
+cd zorphy
+dart pub get
+dart analyze --fatal-infos
+dart format --set-exit-if-changed .
+dart test
+
+# The release guard suite
+cd zorphy && dart test test/release/
+
+# Structural gates
+bash scripts/check_version_sync.sh
+bash scripts/check_class_names.sh
+bash scripts/check_lib_src_tree.sh
+bash scripts/mutation_gate.sh --help
+```
+
+Generated outputs are never edited by hand: regenerate them with
 `dart run build_runner build`.
+
+## Versioning and releases
+
+`zorphy_annotation`, `zorphy` and `zorphy_migrator` are **version-locked** and
+ship in lockstep — a prerelease of one is a prerelease of all three.
+`scripts/check_version_sync.sh` fails the build when they diverge.
+
+```bash
+# Dry run first: prints the plan and changes nothing
+bash scripts/publish.sh 3.0.0 --dry-run
+
+# Publish all three, verify the release tip, then tag
+bash scripts/publish.sh 3.0.0
+```
+
+See [`PUBLISH.md`](PUBLISH.md) for the release checklist and
+[`CHANGELOG.md`](CHANGELOG.md) for the history of every published line.
 
 ## License
 
-MIT License - see LICENSE file for details
+MIT — see [`LICENSE`](LICENSE).
 
 ## Acknowledgments
 
 Inspired by and designed to improve upon the Morphy code generation package.
-
----
-
-**Made with 🔥 by the ZikZak AI team for the community and AI agents**
