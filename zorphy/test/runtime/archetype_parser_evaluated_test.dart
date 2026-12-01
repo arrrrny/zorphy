@@ -2,6 +2,7 @@
 @Tags(['analyzer'])
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
@@ -642,6 +643,114 @@ class \$PartBodies {
         isEmpty,
       );
     });
+
+    test(
+      'logs the unnamed redirect it drops, naming root and target',
+      () async {
+        final target = _ClassStub(name: r'$Target');
+        final root = _ClassStub(
+          name: r'$Root',
+          constructors: [
+            _ConstructorStub(
+              isFactory: true,
+              name: 'new',
+              redirectedConstructor: _ConstructorStub(
+                isFactory: false,
+                name: null,
+                redirectedConstructor: null,
+                enclosingElement: target,
+              ),
+            ),
+          ],
+          methods: const [],
+        );
+
+        final printed = <String>[];
+        await runZoned(
+          () async {
+            expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
+          },
+          zoneSpecification: ZoneSpecification(
+            print: (self, parent, zone, line) => printed.add(line),
+          ),
+        );
+
+        expect(printed, hasLength(1));
+        final message = printed.single;
+        expect(message, contains('union \$Root'));
+        expect(message, contains('skipped unnamed redirecting factory'));
+        expect(message, contains('to \$Target'));
+        expect(message, endsWith(r'`factory $Root.new()`'));
+      },
+    );
+
+    test('names an unnamed root as the literal \$ in the diagnostic', () async {
+      final target = _ClassStub(name: r'$Target');
+      final root = _ClassStub(
+        name: null,
+        constructors: [
+          _ConstructorStub(
+            isFactory: true,
+            name: 'new',
+            redirectedConstructor: _ConstructorStub(
+              isFactory: false,
+              name: null,
+              redirectedConstructor: null,
+              enclosingElement: target,
+            ),
+          ),
+        ],
+        methods: const [],
+      );
+
+      final printed = <String>[];
+      await runZoned(
+        () async {
+          expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
+        },
+        zoneSpecification: ZoneSpecification(
+          print: (self, parent, zone, line) => printed.add(line),
+        ),
+      );
+
+      expect(printed.single, contains(r'union $ — skipped'));
+      expect(printed.single, endsWith(r'`factory $.new()`'));
+    });
+
+    test(
+      'does not log when the dropped redirect targets a nameless class',
+      () async {
+        final target = _ClassStub(name: null);
+        final root = _ClassStub(
+          name: r'$Root',
+          constructors: [
+            _ConstructorStub(
+              isFactory: true,
+              name: 'new',
+              redirectedConstructor: _ConstructorStub(
+                isFactory: false,
+                name: null,
+                redirectedConstructor: null,
+                enclosingElement: target,
+              ),
+            ),
+          ],
+          methods: const [],
+        );
+
+        final printed = <String>[];
+        await runZoned(
+          () async {
+            expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
+          },
+          zoneSpecification: ZoneSpecification(
+            print: (self, parent, zone, line) => printed.add(line),
+          ),
+        );
+
+        expect(printed, isEmpty);
+      },
+    );
   });
 }
 
