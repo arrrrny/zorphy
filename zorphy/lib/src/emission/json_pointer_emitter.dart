@@ -95,13 +95,12 @@ final class JsonPointerEmitter {
     // resolver is `ZorphyLens<Address, …>`, and `then` requires the outer
     // value type to equal the child's source type. It stays an addressable
     // leaf (`/shippingAddress`) instead — the descent into
-    // `/shippingAddress/street` answers `null` through the final arm.
+    // `/shippingAddress/street` answers `null` through the final arm. A
+    // `?`-suffixed type never equals a node's `cleanName`, so [_nestedTarget]
+    // refuses it on the lookup alone; no separate nullability check belongs
+    // here.
     final nested = visible.entries
-        .where(
-          (entry) =>
-              !entry.value.type.endsWith('?') &&
-              _nestedTarget(entry.value.type) != null,
-        )
+        .where((entry) => _nestedTarget(entry.value.type) != null)
         .toList();
 
     return Method((m) {
@@ -331,14 +330,13 @@ final class JsonPointerEmitter {
 
   /// The clean name of the composed class a field's type names, when that type
   /// is another node that will carry a `resolvePath` — the nested-delegation
-  /// target. `null` for a scalar, a collection, a generic or an unknown type.
+  /// target. `null` for a scalar, a collection, a nullable (a `?`-suffixed
+  /// spelling never equals a `cleanName`), a generic or an unknown type.
   String? _nestedTarget(String type) {
-    var base = type;
-    if (base.endsWith('?')) base = base.substring(0, base.length - 1);
     // Only a BARE class reference is a nested target: a `List<T>` / `Map<K, V>`
     // is a collection the pointer does not descend into.
-    if (base.contains('<') || base.contains(',')) return null;
-    base = concreteTypeName(base);
+    if (type.contains('<') || type.contains(',')) return null;
+    final base = concreteTypeName(type);
     return _resolverNames.contains(base) ? base : null;
   }
 
