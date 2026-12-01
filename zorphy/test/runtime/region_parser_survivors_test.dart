@@ -324,4 +324,136 @@ void main() {
       },
     );
   });
+
+  group('survivor pins: bounds, polarity and scanner resume (row 49)', () {
+    test('generated region content spans the whole block (L92)', () {
+      final regions = RegionParser.parse(
+        _src(['// GENERATED - DO NOT EDIT', 'int a = 1;', '// END GENERATED']),
+      );
+      expect(
+        regions.single.content,
+        _src(['// GENERATED - DO NOT EDIT', 'int a = 1;', '// END GENERATED']),
+      );
+    });
+
+    test('interior comment does not open a nested preserve (L126)', () {
+      // `&&`->`||` pushes the interior comment, so the end marker pops the
+      // comment and the (now non-empty) stack suppresses the real block.
+      final blocks = RegionParser.extractPreservedBlocks(
+        _src(['// @preserve', '// interior note', '// @end-preserve']),
+      );
+      expect(blocks, hasLength(1));
+    });
+
+    test('preserved block content spans the whole block (L137)', () {
+      final blocks = RegionParser.extractPreservedBlocks(
+        _src(['// @preserve', 'int a = 1;', '// @end-preserve']),
+      );
+      expect(
+        blocks.single.content,
+        _src(['// @preserve', 'int a = 1;', '// @end-preserve']),
+      );
+    });
+
+    test('interior comment in a generated block is not malformed (L171)', () {
+      // `&&`->`||` pushes the interior comment onto the generated stack, so
+      // the block looks unclosed at EOF.
+      expect(
+        RegionParser.hasMalformedMarkers(
+          _src([
+            '// GENERATED - DO NOT EDIT',
+            '// interior note',
+            '// END GENERATED',
+          ]),
+        ),
+        isFalse,
+      );
+    });
+
+    test('an unclosed generated block is malformed (L184)', () {
+      // `||`->`&&` ignores the open generated stack when the preserve stack
+      // is empty.
+      expect(
+        RegionParser.hasMalformedMarkers(
+          _src(['// GENERATED - DO NOT EDIT', 'int a = 1;']),
+        ),
+        isTrue,
+      );
+    });
+
+    test('escaped quote keeps a single-quoted string open (L224)', () {
+      // `==`->`!=` (and the negated guard) ends the string at the escaped
+      // quote, exposing the markers below.
+      final regions = RegionParser.parse(
+        _src([
+          "var s = 'a\\'b';",
+          '// @preserve',
+          'int a = 1;',
+          '// @end-preserve',
+        ]),
+      );
+      expect(regions, hasLength(1));
+    });
+
+    test('division slash does not open a block comment (L246)', () {
+      // `==`->`!=` (and the chain negations) open a block comment at the
+      // space after a division slash, swallowing the markers below.
+      final regions = RegionParser.parse(
+        _src([
+          'int x = a / b;',
+          '// @preserve',
+          'int a = 1;',
+          '// @end-preserve',
+        ]),
+      );
+      expect(
+        regions.where((r) => r.type == RegionType.preserved),
+        hasLength(1),
+      );
+    });
+
+    test('block comment resumes past its opening delimiter (L248)', () {
+      // `j += 2`->`j = 2` resumes at an absolute index: `/*/` then closes at
+      // the `*/` the real scan (past the opener) never sees, exposing the
+      // markers that the correct scan leaves inside the block comment.
+      final regions = RegionParser.parse(
+        _src(['x /*/', '// @preserve', 'int a = 1;', '// @end-preserve', '*/']),
+      );
+      expect(regions, isEmpty);
+    });
+
+    test('triple string after a prefix resumes past the delimiter (L256)', () {
+      // `j += 3`->`j = 3` resumes at an absolute index, reopening a phantom
+      // single-quote string that swallows the markers below.
+      final regions = RegionParser.parse(
+        _src(["a''''''", '// @preserve', '// @end-preserve']),
+      );
+      expect(regions, hasLength(1));
+    });
+
+    test('double quote inside single-quoted string is literal (L258)', () {
+      // `==`->`!=` flips the delimiter for a single quote to `"`, closing
+      // the string early and reopening it to swallow the markers below.
+      final regions = RegionParser.parse(
+        _src([
+          "var s = 'a\"b';",
+          '// @preserve',
+          'int a = 1;',
+          '// @end-preserve',
+        ]),
+      );
+      expect(regions, hasLength(1));
+    });
+
+    test('block starting on the line after a declaration is not enclosed', () {
+      // `_enclosingDeclaration` upper bound: a preserve block whose first
+      // line is a declaration's exclusive end line is outside it. Guards the
+      // `end - 1` clamp against an `end + 1` drift.
+      final blocks = RegionParser.extractPreservedBlocks(
+        _src(['class A {', '}', '// @preserve', '// @end-preserve']),
+      );
+      expect(blocks, hasLength(1));
+      expect(blocks.single.enclosingDeclaration, isNull);
+    });
+  });
 }
