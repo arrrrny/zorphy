@@ -43,7 +43,7 @@ List<String> get _specDirs => _specsRoot
 const _libOnlyFeatures = <String, String>{
   '#176': 'test/release/archetype_zero_toggle_gate_test.dart',
   '#181': 'test/runtime/patch_algebra_property_test.dart',
-  '#187': 'test/emission/generic_boundary_codec_test.dart',
+  '#187': 'test/runtime/generic_boundary_codec_test.dart',
   '#215': 'test/generation/enum_wire_boundary_test.dart',
   '#301': 'test/runtime/archetype_composer_golden_test.dart',
   '#303': 'test/runtime/nested_and_collection_patch_test.dart',

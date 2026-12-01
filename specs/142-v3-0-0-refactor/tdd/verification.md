@@ -164,7 +164,7 @@ the named mutant (observed RED, non-zero exit, then restored).
 
 | Behavior | Deliberate mutant (file) | Killing test |
 |---|---|---|
-| PL-1 boundary-codec-scalars | scalar decode emits `<raw> as <T>` instead of `_boundaryAs<T>(...)` (`boundary_codec_emitter.dart`) — a reified cast replaces the total helper | `test/golden/boundary_codec_golden_test.dart` |
+| PL-1 boundary-codec-scalars | scalar decode emits `<raw> as <T>` instead of `_boundaryAs<T>(...)` (`boundary_codec_emitter.dart`) — a reified cast replaces the total helper | `test/runtime/boundary_codec_golden_test.dart` |
 | PL-2 boundary-codec-enums | `ZorphyPatchWire.enumByName`: `candidate.name == value` → `candidate.index == value` (`patch_wire.dart`) — enum wire decode matches by index | `test/generation/enum_wire_boundary_test.dart` |
 | PL-3 patch-standalone-emission | `PolymorphicPatchEmitter._diffMethod` drops the `if (identical(previous, next)) return <Name>Patch();` fast path (`polymorphic_patch_emitter.dart`) — the standalone diff loses its O(1) empty-patch short-circuit | `test/golden/patch_golden_test.dart` |
 | PL-4 patch-polymorphic-emission | `PolymorphicPatchEmitter._covariantTarget` drops `covariant` on the root `apply` parameter (`polymorphic_patch_emitter.dart`) — a subtype patch can no longer legally narrow `apply` | `test/golden/polymorphic_patch_golden_test.dart` |

@@ -29,7 +29,7 @@ final String _repoRoot = Directory(
 /// "covered" only when verification.md §4 carries one deliberate-mutant row
 /// naming BOTH the behavior id and this test file.
 const _proofLayerBehaviors = <String, String>{
-  'PL-1 boundary-codec-scalars': 'test/golden/boundary_codec_golden_test.dart',
+  'PL-1 boundary-codec-scalars': 'test/runtime/boundary_codec_golden_test.dart',
   'PL-2 boundary-codec-enums': 'test/generation/enum_wire_boundary_test.dart',
   'PL-3 patch-standalone-emission': 'test/golden/patch_golden_test.dart',
   'PL-4 patch-polymorphic-emission':

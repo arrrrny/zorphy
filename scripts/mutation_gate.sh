@@ -89,7 +89,6 @@ LIB_PATHS=(
 # are excluded by name.
 SCOPE_EXCLUDES=(
     "zorphy/lib/src/generation/"
-    "zorphy/lib/src/emission/boundary_codec_emitter\.dart"
     "zorphy/lib/src/emission/polymorphic_class_emitter\.dart"
 )
 
