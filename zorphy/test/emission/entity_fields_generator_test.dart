@@ -290,6 +290,33 @@ void main() {
       );
     });
 
+    test(r'escapes $ in emitted field literals (compile-safe)', () {
+      // `$$all` is a legal Dart identifier, but splicing it raw into a
+      // single-quoted literal emits `name: '$$all'` — a compile error
+      // (`Undefined name 'all'`). The emitter must escape the spliced name so
+      // the fixture proves the escape, not just the registry rename (issue
+      // #534, review finding on PR #484).
+      final dollar = _node(
+        r'$Packed',
+        archetype: ArchetypeKind.entity,
+        fields: [_field(r'$$all', 'String')],
+      );
+      final ir = PolymorphicIr(
+        nodes: {dollar.qualifiedName: dollar},
+        roots: [dollar],
+        diagnostics: const [],
+      );
+      final code = ZorphyEmitter().emitSpecs(
+        const EntityFieldsGenerator().fieldsClasses(ir),
+      );
+      // The spliced literals carry the escaped form; the raw (unescaped)
+      // literal must be gone.
+      expect(code, contains(r"name: '\$\$all'"));
+      expect(code, contains(r"jsonKey: '\$\$all'"));
+      expect(code, contains(r"pointer: '/\$\$all'"));
+      expect(code, isNot(contains(r"name: '$$all'")));
+    });
+
     test('helper names stay unique across same-cased fields', () {
       // `title` and `Title` would both lower to `_getTitle`; the second
       // helper gets an extra underscore instead of emitting a duplicate.
