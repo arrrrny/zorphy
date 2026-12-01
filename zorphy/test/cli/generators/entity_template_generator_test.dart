@@ -331,4 +331,55 @@ void main() {
       expect(syntaxErrors(first), isEmpty);
     });
   });
+
+  group('import directives (#373 review)', () {
+    /// Parses [source] so a mangled directive fails here, not in a later
+    /// `dart analyze` of the scaffold.
+    List<String> syntaxErrors(String source) {
+      final result = parseString(content: source, throwIfDiagnostics: false);
+      return result.errors.map((d) => d.toString()).toList();
+    }
+
+    String generateWithImports(List<String> imports) =>
+        EntityTemplateGenerator.generate(
+          const EntityConfig(name: 'Todo', outputDir: 'lib/src/entities'),
+          imports,
+        );
+
+    test('a plain single-quoted import is emitted as a directive', () {
+      final source = generateWithImports([
+        "import '../cart_item/cart_item.dart';",
+      ]);
+
+      expect(source, contains("import '../cart_item/cart_item.dart';"));
+      expect(syntaxErrors(source), isEmpty);
+    });
+
+    test('a plain double-quoted import is re-emitted as a literal', () {
+      final source = generateWithImports([
+        'import "../cart_item/cart_item.dart";',
+      ]);
+
+      expect(source, contains("import '../cart_item/cart_item.dart';"));
+      expect(syntaxErrors(source), isEmpty);
+    });
+
+    test('a conditional import keeps its selection verbatim', () {
+      // The emitter writes a plain single-quoted literal, which cannot hold
+      // the `if (dart.library.io)` clause — so the whole directive has to
+      // survive as the caller wrote it.
+      const conditional = 'import "stub.dart" if (dart.library.io) "io.dart";';
+      final source = generateWithImports([conditional]);
+
+      expect(source, contains(conditional));
+      expect(syntaxErrors(source), isEmpty);
+    });
+
+    test('a URI holding an apostrophe is not re-quoted into invalid Dart', () {
+      final source = generateWithImports(['import "owner\'s.dart";']);
+
+      expect(source, contains('import "owner\'s.dart";'));
+      expect(syntaxErrors(source), isEmpty);
+    });
+  });
 }
