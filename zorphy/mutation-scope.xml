@@ -5,11 +5,14 @@
 
   The mutation scope is the pure-unit lib sources `test/runtime/` covers:
   zero process spawns, < 30 s wall. The proof layer (`lib/src/emission/`,
-  `lib/src/generation/`, `lib/src/parser/`, AOT golden) is excluded by
-  declared scope during the gradual all-file rollout — it spawns
-  `dart compile exe` / `build_runner` and is mutation-intractable; its
-  deliberate-mutant procedure is recorded as sampled in
-  specs/142-v3-0-0-refactor/tdd/verification.md, never hidden.
+  `lib/src/generation/`, AOT golden) is excluded by declared scope during the
+  gradual all-file rollout — it spawns `dart compile exe` / `build_runner` and
+  is mutation-intractable; its deliberate-mutant procedure is recorded as
+  sampled in specs/142-v3-0-0-refactor/tdd/verification.md, never hidden.
+  `lib/src/parser/archetype_parser.dart` is now IN scope (issue #468): it is
+  runtime-covered by `test/runtime/archetype_parser_evaluated_test.dart`, so it
+  is mutated like any other pure-unit source and `scripts/mutation_gate.sh`
+  no longer excludes the `parser/` directory.
 
   Cross-package targets are relative to this package. The CI job pins
   `zorphy_annotation` to the local checkout so those mutants are exercised.
@@ -18,9 +21,9 @@
 
     dart run mutation_test -f all -o <out-dir> mutation-scope.xml
 
-  Each mutant is verified against the runtime suite; every mutant must be
-  killed (scripts/mutation_gate.sh reads the xunit report and fails closed
-  below 100%).
+  Each mutant is verified against the runtime suite and a non-writing format
+  check of every scoped source; every mutant must be killed
+  (scripts/mutation_gate.sh reads the xunit report and fails closed below 100%).
 -->
 <mutations version="1.2">
   <files>
@@ -28,6 +31,24 @@
     <file>../zorphy_annotation/lib/src/equality.dart</file>
     <file>../zorphy_annotation/lib/src/intent.dart</file>
     <file>../zorphy_annotation/lib/src/lens.dart</file>
+    <file>../zorphy_annotation/lib/src/opt.dart</file>
+    <file>../zorphy_annotation/lib/src/List_E.dart</file>
+    <file>../zorphy_annotation/lib/src/patch_base.dart</file>
+    <file>../zorphy_annotation/lib/src/query/query_iterables.dart</file>
+    <file>../zorphy_annotation/lib/src/query/sort.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_wire_mode.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_field.dart</file>
+    <file>../zorphy_annotation/lib/src/query/filter.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_query_predicates.dart</file>
+    <file>lib/src/archetype.dart</file>
+    <file>lib/src/parser/declared_type_text.dart</file>
+    <file>lib/src/common/classes.dart</file>
+    <file>lib/src/emission/wire_kind.dart</file>
+    <file>lib/src/plugin/plugin_context.dart</file>
+    <file>lib/src/plugin/zorphy_plugin.dart</file>
+    <file>lib/src/analysis/cross_entity_import_detector.dart</file>
+    <file>lib/src/parser/archetype_parser.dart</file>
     <file>lib/src/ast/type_ref.dart</file>
     <file>lib/src/common/name_type.dart</file>
     <file>lib/src/emission/emitter.dart</file>
@@ -35,6 +56,6 @@
     <file>lib/src/helpers.dart</file>
   </files>
   <commands>
-    <command group="test" expected-return="0" working-directory=".">dart test -j 2 test/runtime</command>
+    <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>
   </commands>
 </mutations>
