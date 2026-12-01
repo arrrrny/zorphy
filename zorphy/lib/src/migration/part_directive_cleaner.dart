@@ -230,15 +230,20 @@ class PartDirectiveCleaner {
     return false;
   }
 
+  /// Strips a trailing `.dart` from [name], returning null when [name] is null
+  /// or does not end in `.dart`. The shared guard behind both the zorphy and
+  /// json part-name derivations, so the two stay in sync.
+  static String? _stripDartSuffix(String? name) =>
+      name != null && name.endsWith('.dart')
+          ? name.substring(0, name.length - '.dart'.length)
+          : null;
+
   /// The URI of the kept/re-inserted zorphy part: named after the library
   /// file (`user.dart` -> `user.zorphy.dart`), or null when the library name
   /// is unknown (the directive is then left untouched).
   static String? _zorphyUri(String? libraryFileName) {
-    final name = libraryFileName;
-    if (name != null && name.endsWith('.dart')) {
-      return '${name.substring(0, name.length - '.dart'.length)}.zorphy.dart';
-    }
-    return null;
+    final base = _stripDartSuffix(libraryFileName);
+    return base == null ? null : '$base.zorphy.dart';
   }
 
   /// The URI of the restored json part: named after the library file when
@@ -248,10 +253,8 @@ class PartDirectiveCleaner {
     String? libraryFileName,
     List<String> removedJsonParts,
   ) {
-    final name = libraryFileName;
-    if (name != null && name.endsWith('.dart')) {
-      return '${name.substring(0, name.length - '.dart'.length)}.g.dart';
-    }
+    final base = _stripDartSuffix(libraryFileName);
+    if (base != null) return '$base.g.dart';
     return removedJsonParts.isEmpty ? null : removedJsonParts.first;
   }
 
