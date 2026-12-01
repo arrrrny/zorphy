@@ -701,4 +701,153 @@ void main() {
       expect(helpers, contains(r"""expected:'DateTime(ISO-8601String)',"""));
     });
   });
+
+  group('sweep-2 survivor pins (adjacency over weak pins)', () {
+    // R42B left 10/242 undetected: the `!= null` decode guards are emitted
+    // verbatim in two switch arms, `_known`'s `walk(node)` is invisible for
+    // non-root nodes, `_splitArguments` never saw a comma at a depth ONLY a
+    // `(`/`[`/nested-`>` keeps alive, and every helper kept its `violations
+    // .add(...)` deletable behind a prefix-only pin.
+    test('node-element guard adjacency pins the :1057 arm (:1057)', () {
+      final source = _emit([
+        const BoundaryCodecEmitter().fromWire(
+          _node(className: 'Bag'),
+          const {
+            'Bag': [BoundaryField(name: 'kids', type: 'List<Child>')],
+          },
+          additionalNodes: {'Child'},
+        ),
+      ]);
+      expect(
+        _compact(source),
+        contains('if(element_kids!=null){Child.fromWire(element_kids,'),
+      );
+    });
+
+    test('a root node names itself only through walk(node) (:1348)', () {
+      final critter = _node(className: 'Critter');
+      final source = _emit([
+        const BoundaryCodecEmitter().fromWire(critter, const {
+          'Critter': [BoundaryField(name: 'friends', type: 'List<Critter>')],
+        }),
+      ]);
+      expect(
+        _compact(source),
+        contains('if(element_friends!=null){Critter.fromWire(element_friends,'),
+      );
+    });
+
+    test('nested-angle map keys split on the TOP-LEVEL comma (:1489)', () {
+      final vault = _node(className: 'Vault');
+      final source = _emit([
+        const BoundaryCodecEmitter().fromWire(vault, const {
+          'Vault': [
+            BoundaryField(name: 'deep', type: 'Map<Map<String, int>, double>'),
+          ],
+        }),
+      ]);
+      expect(
+        _compact(source),
+        contains('element_deep=_boundaryDouble(map_deep[entry.key],'),
+      );
+    });
+
+    test(
+      'parenthesized type args keep depth alive across their comma (:1489)',
+      () {
+        final vault = _node(className: 'Vault');
+        final source = _emit([
+          const BoundaryCodecEmitter().fromWire(vault, const {
+            'Vault': [
+              BoundaryField(
+                name: 'fns',
+                type: 'Map<void Function(int, String), double>',
+              ),
+            ],
+          }),
+        ]);
+        expect(
+          _compact(source),
+          contains('element_fns=_boundaryDouble(map_fns[entry.key],'),
+        );
+      },
+    );
+
+    test('bracket suffixes keep depth alive across their comma (:1489)', () {
+      final vault = _node(className: 'Vault');
+      final source = _emit([
+        const BoundaryCodecEmitter().fromWire(vault, const {
+          'Vault': [
+            BoundaryField(name: 'mats', type: 'Map<List<int>[], double>'),
+          ],
+        }),
+      ]);
+      expect(
+        _compact(source),
+        contains('element_mats=_boundaryDouble(map_mats[entry.key],'),
+      );
+    });
+
+    test('double-closed angle runs decrement via > (:1490)', () {
+      final vault = _node(className: 'Vault');
+      final source = _emit([
+        const BoundaryCodecEmitter().fromWire(vault, const {
+          'Vault': [
+            BoundaryField(name: 'tiers2', type: 'Map<List<List<int>>, double>'),
+          ],
+        }),
+      ]);
+      expect(
+        _compact(source),
+        contains('element_tiers2=_boundaryDouble(map_tiers2[entry.key],'),
+      );
+    });
+
+    test('_boundaryAs reports the violation, not just the early return', () {
+      expect(
+        _compact(_emit(BoundaryCodecEmitter.helperSpecs())),
+        contains(
+          r"if(valueisT)returnvalue;violations.add("
+          r"FieldViolation(path:path,expected:'$T',"
+          r"actual:_boundaryDescribe(value),),);",
+        ),
+      );
+    });
+
+    test(
+      '_boundaryObject reports the violation, not just the early return',
+      () {
+        expect(
+          _compact(_emit(BoundaryCodecEmitter.helperSpecs())),
+          contains(
+            'if(valueisMap<String,Object?>)returnvalue;violations.add('
+            "FieldViolation(path:path,expected:'Map<String,Object?>',"
+            'actual:_boundaryDescribe(value),),);',
+          ),
+        );
+      },
+    );
+
+    test('_boundaryList reports the violation, not just the fallbacks', () {
+      expect(
+        _compact(_emit(BoundaryCodecEmitter.helperSpecs())),
+        contains(
+          'if(valueisList)returnList<Object?>.of(value);violations.add('
+          "FieldViolation(path:path,expected:'List<Object?>',"
+          'actual:_boundaryDescribe(value),),);',
+        ),
+      );
+    });
+
+    test('_boundaryDouble reports the violation, not just the widening', () {
+      expect(
+        _compact(_emit(BoundaryCodecEmitter.helperSpecs())),
+        contains(
+          'if(valueisnum)returnvalue.toDouble();violations.add('
+          "FieldViolation(path:path,expected:'double',"
+          'actual:_boundaryDescribe(value),),);',
+        ),
+      );
+    });
+  });
 }
