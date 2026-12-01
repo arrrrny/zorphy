@@ -6,6 +6,22 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [Unreleased]
+
+### Documentation
+
+- `README.md` rewritten to the lean repo template: a runnable first snippet,
+  a contents index, one section per capability (archetypes, patches, wire
+  codecs, descriptor, filters, unions, generics, CLI/MCP), a constraints table,
+  development and release sections. Removes the expired launch-promo banner,
+  the sponsor/advertising block and the emoji headings.
+- Corrects the documented build output: Zorphy 3 writes one colocated part per
+  library (`<library>.zorphy.dart`, or `<library>.g.dart` for CLI scaffolds) as
+  a plain `build_to: source` output. The `lib/_br_/` mirror tree described
+  previously was the retired pre-release draft and never shipped.
+- Corrects the analyzer support claim to the published constraint
+  (`analyzer: ^14.0.0`); the 13.x leg is retired.
+
 ## [3.0.0] - 2026-11-30
 
 Zorphy 3.0.0 is a breaking major. It drops every legacy preset and `generate*`
