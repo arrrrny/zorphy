@@ -314,6 +314,34 @@ void main() {
       expect(code, contains('_ => entity'));
     });
 
+    test('a generic-free sealed root omits the wildcard arm', () {
+      // Negative side of finding 1/2: when every runtime subtype below the root
+      // is a non-generic concrete leaf, the switch arms already cover them all,
+      // so an `_ => entity` wildcard would be unreachable (`unreachable_switch_case`
+      // fails `--fatal-infos` CI). The merged `_leavesBelow` walk must report no
+      // pruned generic leaf and the rebuild must stay wildcard-free.
+      final click = _node(r'$Click', fields: [_fld('id', 'String')]);
+      final hover = _node(r'$Hover', fields: [_fld('id', 'String')]);
+      final root = _node(
+        r'$UiEvent',
+        concreteLeaf: false,
+        directSubTypes: [click, hover],
+        allConcreteLeaves: [click, hover],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(code, contains('switch (entity) {'));
+      expect(
+        code,
+        contains('Click _node => _node.copyWith(id: value as String)'),
+      );
+      expect(
+        code,
+        contains('Hover _node => _node.copyWith(id: value as String)'),
+      );
+      expect(code, isNot(contains('_ => entity')));
+    });
+
     test(
       'a root with no emittable leaf writes through the entity unchanged',
       () {
