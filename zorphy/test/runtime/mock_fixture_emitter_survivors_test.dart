@@ -89,10 +89,10 @@ void main() {
       expect(out, contains('beta: seed % 97 + ${_stable('beta')}'));
     });
 
-    test('double seeds with the .toDouble() + 0.5 tail', () {
+    test('double seeds with the .toDouble() - 0.5 tail', () {
       expect(
         out,
-        contains('gamma: (seed % 97 + ${_stable('gamma')}).toDouble() + 0.5'),
+        contains('gamma: (seed % 97 + ${_stable('gamma')}).toDouble() - 0.5'),
       );
     });
 
