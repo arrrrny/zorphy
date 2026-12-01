@@ -64,14 +64,15 @@ void main() {
       );
       expect(
         section,
-        isNot(contains('generate_json')),
-        reason: 'arg is `generateJson` (zorphy) / `json` (zuraffa)',
+        isNot(contains('generateJson')),
+        reason: 'v3 create_entity selects an archetype, not a JSON toggle',
       );
       expect(
         section,
-        contains('generateJson'),
-        reason: 'zorphy `create_entity` takes a `generateJson` argument',
+        contains('"archetype": "entity"'),
+        reason: 'zorphy `create_entity` takes an `archetype` argument',
       );
+      expect(section, contains('migrate_v3'));
     });
   });
 }

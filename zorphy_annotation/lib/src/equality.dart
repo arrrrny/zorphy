@@ -20,8 +20,7 @@ class ListEquality<T> {
   const ListEquality();
 
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other.runtimeType == runtimeType;
+  bool operator ==(Object other) => other.runtimeType == runtimeType;
 
   @override
   int get hashCode => runtimeType.hashCode;
@@ -49,8 +48,7 @@ class MapEquality<K, V> {
   const MapEquality();
 
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other.runtimeType == runtimeType;
+  bool operator ==(Object other) => other.runtimeType == runtimeType;
 
   @override
   int get hashCode => runtimeType.hashCode;

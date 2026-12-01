@@ -46,8 +46,9 @@ String? _typeAt(CompilationUnit unit, int offset) {
     for (final member in members) {
       if (member is ConstructorDeclaration) {
         for (final parameter in member.parameters.parameters) {
-          if (parameter.name?.offset == offset)
+          if (parameter.name?.offset == offset) {
             return parameter.type?.toSource();
+          }
         }
       } else if (member is FieldDeclaration) {
         if (member.fields.variables.any(

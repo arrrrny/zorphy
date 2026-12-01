@@ -67,18 +67,24 @@ String replaceDollarTypesWithConcrete(String type) {
         } else if (char == '>') {
           bracketDepth--;
           currentArgument.add(char);
-        } else if (char == ',' && bracketDepth == 0) {
-          arguments.add(currentArgument.join().trim());
-          currentArgument = <String>[];
+        } else if (char == ',') {
+          switch (bracketDepth) {
+            case 0:
+              arguments.add(currentArgument.join());
+              currentArgument = <String>[];
+              break;
+            default:
+              currentArgument.add(char);
+          }
         } else {
           currentArgument.add(char);
         }
       }
-      arguments.add(currentArgument.join().trim());
+      arguments.add(currentArgument.join());
 
       final processedArgs = arguments
           .map((arg) => _processNestedType(arg))
-          .join(', ');
+          .join(',');
 
       // Remove $ only from the base type name if it has a prefix
       final cleanedBase = baseType.contains('.')
@@ -283,8 +289,9 @@ String getPatchClass(
     // Check if this is a Zorphy type (starts with $ and not a generic)
     bool isKnownClassType(String type, bool isEnum) {
       if (isEnum) return false;
-      if (type.contains('Function'))
+      if (type.contains('Function')) {
         return false; // Function types are not Zorphy types
+      }
       if (type.startsWith("\$")) return true;
       if (knownClasses.any((k) => type == k)) return true;
 
@@ -297,18 +304,14 @@ String getPatchClass(
 
     final isZorphyType =
         isKnownClassType(innerType, field.isEnum) ||
-        (innerType.startsWith("List<") &&
-            (() {
-              final match = RegExp(r'^List<(.+)>$').firstMatch(innerType);
-              return match != null &&
-                  isKnownClassType(match.group(1) ?? "", false);
-            })()) ||
-        (innerType.startsWith("Map<") &&
-            (() {
-              final match = RegExp(r'^Map<(.+), (.+)>$').firstMatch(innerType);
-              return match != null &&
-                  isKnownClassType(match.group(2) ?? "", false);
-            })());
+        (() {
+          final match = RegExp(r'^List<(.+)>$').firstMatch(innerType);
+          return match != null && isKnownClassType(match.group(1) ?? "", false);
+        }()) ||
+        (() {
+          final match = RegExp(r'^Map<(.+), (.+)>$').firstMatch(innerType);
+          return match != null && isKnownClassType(match.group(2) ?? "", false);
+        }());
 
     if (isZorphyType && !isGenericType) {
       // Handle List types

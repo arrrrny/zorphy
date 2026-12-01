@@ -1,0 +1,100 @@
+# TDD Cycle Log — all-file mutation rollout, file 1
+
+Scope: `zorphy_annotation/lib/src/boundary.dart` only. Production behavior is
+unchanged; this cycle adds evaluated tests and expands the enforced mutation
+manifest by one file.
+
+## Cycle 1 — RED: baseline mutation sweep
+
+Command run from `zorphy/` with the local annotation override:
+
+```bash
+dart run mutation_test -f xunit -o .dart_tool/boundary-baseline \
+  .dart_tool/boundary-mutation.xml
+```
+
+The baseline scope targeted `../zorphy_annotation/lib/src/boundary.dart` and ran
+the annotation package suite.
+
+```text
+Found 38 mutations in 1 source files!
+Total tests: 38
+Undetected Mutations: 5 (13.16%)
+Timeouts: 0
+Not covered by tests: 0
+```
+
+Survivors:
+
+- line 69: `violations.length == 1` changed to `!= 1`;
+- line 110: `Object.hash(BoundaryOk, value)` arguments reordered;
+- line 192: three `Object.hash(path, expected, actual, code)` arguments reordered.
+
+## Cycle 2 — GREEN: evaluated runtime assertions
+
+Added `zorphy/test/runtime/boundary_result_evaluated_test.dart` before any
+production edit. The tests assert exact zero/one/many-violation messages and the
+public ordered hash values, and cover both fold arms plus equality symmetry.
+
+```bash
+dart format test/runtime/boundary_result_evaluated_test.dart
+dart test -j 2 test/runtime/boundary_result_evaluated_test.dart
+```
+
+```text
+00:00 +9: All tests passed!
+```
+
+The same mutation scope was then run against the new evaluated test file:
+
+```bash
+dart run mutation_test -f xunit -o .dart_tool/boundary-after \
+  .dart_tool/boundary-mutation.xml
+```
+
+```text
+Found 38 mutations in 1 source files!
+Total tests: 38
+Undetected Mutations: 0 (0.00%)
+Timeouts: 0
+Not covered by tests: 0
+Success: true, Quality rating: A
+```
+
+## Cycle 3 — fail-closed report completeness
+
+The gate previously accepted any nonzero 100% report, even when a configured
+source file was absent. Added a manifest-to-xunit `classname` completeness check
+and a regression test that omits `lib/src/other.dart` from an otherwise green
+report.
+
+```bash
+dart test -j 2 test/release/mutation_gate_test.dart
+```
+
+```text
+00:00 +8: All tests passed!
+```
+
+## No-regression checks
+
+```bash
+cd zorphy && dart test -j 2 test/runtime
+cd zorphy_annotation && dart test -j 2
+cd zorphy && dart analyze --fatal-infos
+cd zorphy_annotation && dart analyze --fatal-infos lib/src/boundary.dart
+```
+
+Results:
+
+- runtime suite: **385 tests passed**;
+- annotation suite: **147 tests passed**;
+- both analyzer runs: **No issues found**;
+- touched Dart files: formatter clean;
+- `bash -n scripts/mutation_gate.sh`: clean.
+
+## Aggregate status
+
+The new file is 38/38 killed. The aggregate five-file scope still has the three
+pre-existing survivors owned by issue #439; the aggregate gate remains pending
+until that separately claimed work lands. No exclusion or allowlist was added.

@@ -200,15 +200,30 @@ void main() {
 
       // The clear-to-null sentinel must survive: copyWith(id: null) has to
       // clear a field instantiated as `String?` (arrrrny/zorphy#277 finding).
+      // #432: the sentinel parameter lives on the private carrier's `call`;
+      // the public interface types it strictly as `I?`.
       expect(
         emitted,
         contains('Object? id = _sentinel'),
-        reason: 'the sentinel parameter is what makes explicit null clear',
+        reason:
+            'the carrier keeps the sentinel parameter so explicit null clears',
       );
       expect(
         emitted,
-        contains('identical(id, _sentinel) ? this.id : id as I?'),
+        contains(
+          '_zorphyCopyWithIdentical(id, _sentinel) ? _value.id : id as I?',
+        ),
         reason: 'copyWith must take the clear-to-null sentinel path',
+      );
+      expect(
+        emitted,
+        contains('ToggleParamsCopyWith<I> get copyWith'),
+        reason: 'the leaf exposes the typed CopyWith getter (#432)',
+      );
+      expect(
+        emitted,
+        contains('I? id'),
+        reason: 'the public interface types the nullable generic param as I?',
       );
     });
   });

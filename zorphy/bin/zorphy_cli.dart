@@ -4,15 +4,18 @@
 ///
 /// This CLI is designed to make it easy for AI agents and developers to create
 /// Zorphy entity classes with proper structure and organization.
+library;
 
 import 'dart:io';
 import 'dart:convert';
 
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:zorphy/zorphy_cli.dart';
 
-const String _version = '2.0.0';
+const String _version = '3.0.0';
 
 Future<void> main(List<String> args) async {
   var showVersion = false;
@@ -66,17 +69,30 @@ class _CreateCommand extends Command<void> {
     );
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
     argParser.addOption('package', abbr: 'p', help: 'Package name');
-    argParser.addFlag(
-      'json',
-      defaultsTo: true,
-      help: 'Enable JSON serialization',
+    argParser.addOption(
+      'archetype',
+      defaultsTo: 'entity',
+      allowed: ZorphyArchetype.values.map((value) => value.name).toList(),
+      help: 'V3 archetype: entity, value, union, state, or intent',
     );
-    argParser.addFlag('copywith-fn', help: 'Function-based copyWith');
-    argParser.addFlag('compare', defaultsTo: true, help: 'Enable compareTo');
-    argParser.addFlag('sealed', help: 'Create sealed class');
-    argParser.addFlag('non-sealed', help: 'Create non-sealed class');
+    argParser.addOption(
+      'principal-key',
+      defaultsTo: 'id',
+      help: 'Principal-key field for an entity',
+    );
+    argParser.addFlag(
+      'replay-safe',
+      defaultsTo: false,
+      help:
+          'Replay-safety decision for an intent (use --no-replay-safe for false)',
+    );
     argParser.addFlag('filter', help: 'Enable type-safe filters');
     argParser.addMultiOption('field', help: 'Add field: "name:type"');
+    argParser.addMultiOption(
+      'variant',
+      splitCommas: false,
+      help: 'Add union variant: "Variant:field:type"',
+    );
     argParser.addOption('extends', help: 'Interface to extend');
     argParser.addMultiOption('subtypes', help: 'Explicit subtypes');
     argParser.addFlag('generate-subs', help: 'Generate subtype files');
@@ -97,11 +113,14 @@ class _CreateCommand extends Command<void> {
       outputDir: output,
       packageName: argResults!['package'] as String?,
       fields: fields,
-      generateJson: argResults!['json'] as bool,
-      generateCopyWithFn: argResults!['copywith-fn'] as bool,
-      generateCompareTo: argResults!['compare'] as bool,
-      isSealed: argResults!['sealed'] as bool,
-      isNonSealed: argResults!['non-sealed'] as bool,
+      archetype: ZorphyArchetype.values.byName(
+        argResults!['archetype'] as String,
+      ),
+      principalKey: argResults!['principal-key'] as String,
+      replaySafe: argResults!.wasParsed('replay-safe')
+          ? argResults!['replay-safe'] as bool
+          : null,
+      variants: _parseVariants(argResults!['variant'] as List<String>),
       generateFilter: argResults!['filter'] as bool,
       extendsInterface: argResults!['extends'] as String?,
       explicitSubtypes: argResults!['subtypes'] as List<String>,
@@ -127,24 +146,43 @@ class _CreateCommand extends Command<void> {
   List<String> _parseFields(String input) {
     var depth = 0;
     final fields = <String>[];
-    var current = StringBuffer();
+    var current = '';
 
     for (final char in input.split('')) {
       if (char == '<') depth++;
       if (char == '>') depth--;
       if (char == ',' && depth == 0) {
-        if (current.toString().trim().isNotEmpty) {
-          fields.add(current.toString().trim());
+        if (current.trim().isNotEmpty) {
+          fields.add(current.trim());
         }
-        current = StringBuffer();
+        current = '';
       } else {
-        current.write(char);
+        current += char;
       }
     }
-    if (current.toString().trim().isNotEmpty) {
-      fields.add(current.toString().trim());
+    if (current.trim().isNotEmpty) {
+      fields.add(current.trim());
     }
     return fields;
+  }
+
+  List<UnionVariantDefinition> _parseVariants(List<String> inputs) {
+    return inputs.map((input) {
+      final separator = input.indexOf(':');
+      if (separator <= 0) {
+        throw ArgumentError(
+          'Invalid variant format: "$input". Expected "Variant:field:type".',
+        );
+      }
+      final name = input.substring(0, separator).trim();
+      final fieldSource = input.substring(separator + 1).trim();
+      return UnionVariantDefinition(
+        name: name,
+        fields: fieldSource.isEmpty
+            ? const []
+            : _parseFields(fieldSource).map(FieldDefinition.parse).toList(),
+      );
+    }).toList();
   }
 }
 
@@ -163,7 +201,6 @@ class _NewCommand extends Command<void> {
       help: 'Entity name',
     );
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
-    argParser.addFlag('json', defaultsTo: true, help: 'Enable JSON');
     argParser.addFlag('filter', help: 'Enable filters');
     argParser.addFlag('dry-run', help: 'Preview without writing');
   }
@@ -173,7 +210,6 @@ class _NewCommand extends Command<void> {
     final config = EntityConfig(
       name: argResults!['name'] as String,
       outputDir: argResults!['output'] as String?,
-      generateJson: argResults!['json'] as bool,
       generateFilter: argResults!['filter'] as bool,
       dryRun: argResults!['dry-run'] as bool,
     );
@@ -294,22 +330,48 @@ class _ListCommand extends Command<void> {
       return;
     }
 
-    print('Zorphy Entities in $dir:');
-    print('');
-
-    await for (final entity in entityDir.list()) {
-      if (entity is Directory) {
-        final entityName = p.basename(entity.path);
-        final dartFile = File(p.join(entity.path, '$entityName.dart'));
-        if (await dartFile.exists()) {
-          final content = await dartFile.readAsString();
-          print('  $entityName');
-          if (content.contains('generateJson: true'))
-            print('     - JSON support');
-          if (content.contains('abstract class \$\$'))
-            print('     - Sealed class');
+    const archetypes = {
+      'ZorphyEntity',
+      'ZorphyValue',
+      'ZorphyUnion',
+      'ZorphyState',
+      'ZorphyIntent',
+    };
+    final declarations = <(String, String)>[];
+    await for (final entity in entityDir.list(
+      recursive: true,
+      followLinks: false,
+    )) {
+      if (entity is! File ||
+          !entity.path.endsWith('.dart') ||
+          entity.path.endsWith('.g.dart') ||
+          entity.path.endsWith('.zorphy.dart') ||
+          entity.path.endsWith('.freezed.dart')) {
+        continue;
+      }
+      final parsed = parseString(
+        content: await entity.readAsString(),
+        throwIfDiagnostics: false,
+      );
+      for (final declaration in parsed.unit.declarations) {
+        if (declaration is! ClassDeclaration) continue;
+        for (final annotation in declaration.metadata) {
+          final name = annotation.name.name;
+          if (archetypes.contains(name)) {
+            declarations.add((
+              declaration.namePart.typeName.lexeme.replaceAll(r'$', ''),
+              annotation.toSource(),
+            ));
+          }
         }
       }
+    }
+    declarations.sort((a, b) => a.$1.compareTo(b.$1));
+
+    print('Zorphy v3 declarations in $dir:');
+    print('');
+    for (final (name, annotation) in declarations) {
+      print('  $name — $annotation');
     }
   }
 }
@@ -378,7 +440,6 @@ class _FromJsonCommand extends Command<void> {
   _FromJsonCommand() {
     argParser.addOption('name', abbr: 'n', help: 'Entity name');
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
-    argParser.addFlag('json', defaultsTo: true, help: 'Enable JSON');
     argParser.addFlag(
       'prefix-nested',
       defaultsTo: true,
@@ -414,7 +475,6 @@ class _FromJsonCommand extends Command<void> {
       name: name,
       outputDir: argResults!['output'] as String?,
       fields: fields,
-      generateJson: argResults!['json'] as bool,
       generateFilter: argResults!['filter'] as bool,
       prefixNested: argResults!['prefix-nested'] as bool,
       dryRun: argResults!['dry-run'] as bool,
@@ -484,8 +544,9 @@ class _FromJsonCommand extends Command<void> {
 
   String _inferType(dynamic value) {
     if (value == null) return 'dynamic';
-    if (value is String)
+    if (value is String) {
       return DateTime.tryParse(value) != null ? 'DateTime' : 'String';
+    }
     if (value is int) return 'int';
     if (value is double) return 'double';
     if (value is bool) return 'bool';

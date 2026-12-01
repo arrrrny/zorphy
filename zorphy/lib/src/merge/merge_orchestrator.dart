@@ -5,6 +5,7 @@
 /// 2. Run AST diff to detect changes.
 /// 3. Apply merge strategy to produce final content.
 /// 4. Return [MergeResult] with content, diff, and conflicts.
+library;
 
 import 'package:dart_style/dart_style.dart';
 

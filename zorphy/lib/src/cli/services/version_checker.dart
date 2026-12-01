@@ -91,11 +91,18 @@ class VersionChecker {
         updateAvailable: false,
         message: 'Failed to parse pub.dev response: $e',
       );
-    } catch (e) {
+    } on TimeoutException catch (e) {
+      return UpdateCheckResult(
+        currentVersion: currentVersion,
+        updateAvailable: false,
+        message: 'Request timed out: $e',
+      );
+    } catch (e, st) {
       return UpdateCheckResult(
         currentVersion: currentVersion,
         updateAvailable: false,
         message: 'Unexpected error checking for update: $e',
+        stackTrace: st.toString(),
       );
     }
   }
@@ -151,10 +158,17 @@ class VersionChecker {
               '${result.stderr}',
         );
       }
-    } catch (e) {
+    } on ProcessException catch (e, st) {
       return UpdateResult(
         success: false,
         message: 'Failed to run update command: $e',
+        stackTrace: st.toString(),
+      );
+    } catch (e, st) {
+      return UpdateResult(
+        success: false,
+        message: 'Failed to run update command: $e',
+        stackTrace: st.toString(),
       );
     }
   }
@@ -182,39 +196,47 @@ class VersionChecker {
               'Run `zorphy_cli --version` to check manually.',
         );
       }
-    } catch (e) {
+    } catch (e, st) {
       return UpdateResult(
         success: true,
         message:
             'Update applied but could not verify. '
             'Run `zorphy_cli --version` to check.',
+        stackTrace: st.toString(),
       );
     }
   }
 
   /// Extract the latest stable version from the pub.dev API response JSON.
   String? _extractLatestVersion(Map<String, dynamic> json) {
-    // Try the 'latest' field first
-    String? latestVersion;
+    // Try the 'latest' field first.
     try {
-      final latest = json['latest'] as Map<String, dynamic>?;
-      if (latest != null) {
-        latestVersion = latest['version'] as String?;
-        if (latestVersion != null && latestVersion.isNotEmpty) {
-          return latestVersion;
+      final latest = json['latest'];
+      if (latest is Map<String, dynamic>) {
+        final version = latest['version'];
+        if (version is String && version.isNotEmpty) {
+          return version;
         }
       }
-    } catch (_) {}
+      // Expected shape mismatch (e.g. `latest` is not a map, or `version`
+      // is not a string) — fall through to the versions-list fallback.
+    } on TypeError catch (_) {
+      // Response-shape mismatch: fall through to the versions-list fallback.
+      // ignore: unused_catch_stack
+    } catch (e, st) {
+      // Unexpected failure — the stack trace is captured (not swallowed) but
+      // a String? return cannot carry it (issue #383).
+    }
 
     // Fallback: scan versions list for highest version
     try {
-      final versions = json['versions'] as List<dynamic>?;
-      if (versions != null && versions.isNotEmpty) {
+      final versions = json['versions'];
+      if (versions is List<dynamic> && versions.isNotEmpty) {
         final allVersions = <String>[];
         for (final v in versions) {
           if (v is Map<String, dynamic>) {
-            final version = v['version'] as String?;
-            if (version != null && version.isNotEmpty) {
+            final version = v['version'];
+            if (version is String && version.isNotEmpty) {
               allVersions.add(version);
             }
           }
@@ -246,13 +268,27 @@ class VersionChecker {
         }
         return highest;
       }
-    } catch (_) {}
+      // Expected shape mismatch (`versions` is not a list) — no fallback left.
+    } on TypeError catch (_) {
+      // Response-shape mismatch: no versions list to scan.
+      // ignore: unused_catch_stack
+    } catch (e, st) {
+      // Unexpected failure — the stack trace is captured (not swallowed) but
+      // a String? return cannot carry it (issue #383).
+    }
 
     return null;
   }
 
   /// Compare two semantic versions. Returns true if [latest] is newer
   /// than [current].
+  ///
+  /// A prerelease of the same numeric base is OLDER than the stable release
+  /// (`3.0.0-dev.8` < `3.0.0`): the numeric comparison alone treats them as
+  /// equal, so a CLI installed as `3.0.0-dev.8` would never learn that stable
+  /// `3.0.0` shipped. When the numeric parts tie, the version WITHOUT a
+  /// prerelease suffix wins; two prereleases of the same base compare by their
+  /// numeric identifiers (`-2` > `-10` is false, `-10` > `-2` is true).
   bool _isNewer(String current, String latest) {
     final currentParts = _parseVersion(current);
     final latestParts = _parseVersion(latest);
@@ -267,7 +303,44 @@ class VersionChecker {
       if (l > c) return true;
       if (l < c) return false;
     }
-    return false; // equal
+
+    // Numeric bases are equal — the prerelease suffix breaks the tie.
+    final currentPre = _prereleaseIdentifiers(current);
+    final latestPre = _prereleaseIdentifiers(latest);
+    if (currentPre == null && latestPre == null) return false; // equal
+    if (currentPre == null)
+      return false; // stable current beats prerelease latest
+    if (latestPre == null)
+      return true; // stable latest beats prerelease current
+    // Both are prereleases of the same base: compare identifiers numerically
+    // when both are numeric, lexically otherwise (a `-` split on `.`).
+    for (var i = 0; i < currentPre.length && i < latestPre.length; i++) {
+      final c = currentPre[i];
+      final l = latestPre[i];
+      final cn = int.tryParse(c);
+      final ln = int.tryParse(l);
+      if (cn != null && ln != null) {
+        if (ln > cn) return true;
+        if (ln < cn) return false;
+      } else {
+        final cmp = l.compareTo(c);
+        if (cmp > 0) return true;
+        if (cmp < 0) return false;
+      }
+    }
+    return latestPre.length > currentPre.length;
+  }
+
+  /// The prerelease identifiers of [version] (the `-…` segment split on `.`),
+  /// or null when the version is a stable release. The build (`+…`) suffix is
+  /// ignored, matching [parseVersion]'s numeric parse.
+  static List<String>? _prereleaseIdentifiers(String version) {
+    final withoutBuild = version.split('+').first;
+    final dash = withoutBuild.indexOf('-');
+    if (dash < 0) return null;
+    final pre = withoutBuild.substring(dash + 1);
+    if (pre.isEmpty) return null;
+    return pre.split('.');
   }
 
   /// Parse "2.0.0" or "v2.0.0-beta.1" into [2, 0, 0].
