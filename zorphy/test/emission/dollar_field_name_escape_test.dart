@@ -97,11 +97,15 @@ void _expectAnalyzes(String out) {
 }
 
 /// The fixture: one entity carrying a `$`-bearing scalar and a `$`-bearing
-/// nested value, so the nested path (a pointer with a second `/`) is covered
-/// as well as the top-level one.
+/// nested value (so the nested path, a pointer with a second `/`, is covered as
+/// well as the top-level one) AND a `$`-bearing principal key (so the
+/// descriptor's `principalKeyField` getter is pinned), plus a standalone
+/// `@ZorphyIntent` with a `$`-bearing payload field (so the `toWire` payload
+/// and digest map are pinned). Findings 1 & 2 of the review were exactly the
+/// two paths a fixture without these would let slip through a green run.
 const _source = r'''
 part 'nodes.zorphy.dart';
-@ZorphyEntity()
+@ZorphyEntity(principalKey: #$price)
 class $Packed {
   final String $$all;
   final double $price;
@@ -112,6 +116,10 @@ class $Packed {
 class $Money {
   final double amount;
   const $Money({required this.amount});
+}
+@ZorphyIntent(replaySafe: true)
+abstract class $PingIntent {
+  String get $price;
 }
 ''';
 
@@ -133,6 +141,11 @@ final _uncompilable = <String>[
   r"wire['$price']",
   r"ops.containsKey('$price')",
   r"'\$price: ",
+  // Finding 1: the descriptor's principalKeyField name.
+  r"'$price',",
+  // Finding 2: the intent toWire payload / digest map key.
+  r", '$price': ",
+  r"{'$price': ",
 ];
 
 void main() {
@@ -161,6 +174,11 @@ void main() {
       expect(out, contains(r"ops.containsKey('\$price')"));
       expect(out, contains(r'\$\$all: '));
       expect(out, contains(r'\$price: '));
+      // Finding 1: the descriptor's principalKeyField name is escaped.
+      expect(out, contains(r"'\$price',"));
+      // Finding 2: the intent toWire payload / digest map key is escaped.
+      expect(out, contains(r", '\$price': "));
+      expect(out, contains(r"{'\$price': "));
     });
 
     test('no raw splice of a \$-bearing field name survives', () {

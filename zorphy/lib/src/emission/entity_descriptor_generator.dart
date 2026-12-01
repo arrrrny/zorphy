@@ -266,7 +266,7 @@ final class EntityDescriptorGenerator {
             ..type = MethodType.getter
             ..returns = referType('Field<$name, Object?>')
             ..body = Code(
-              "return Field<$name, Object?>('$principalKey', "
+              "return Field<$name, Object?>(${dartStringLiteral(principalKey)}, "
               '(entity) => entity.$principalKey, '
               '(entity, value) => '
               '${_rebuild(node, principalKey, principalKeyType)});',
