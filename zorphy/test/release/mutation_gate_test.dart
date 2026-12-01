@@ -463,5 +463,78 @@ void main() {
         reason: 'a PR that does not touch lib/ must pass the gate:\n$out',
       );
     });
+
+    test('per-tree --lib-path/--scope invocations gate sibling packages', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      // P5 prep (specs/440): zorphy_migrator is not in the default trees, so
+      // the default invocation must stay blind to it, while an invocation
+      // pinned to the migrator tree gates it with its own scope + report.
+      final head = commit({
+        'zorphy_migrator/lib/src/mapping.dart': '// changed, fully killed\n',
+        'zorphy_migrator/mutation-scope.xml':
+            '<mutations version="1.2"><files>'
+            '<file>lib/src/placeholder.dart</file>'
+            '</files></mutations>',
+      }, 'feat: migrator lib change');
+      expect(
+        runGate(base, head).exitCode,
+        0,
+        reason: 'the default zorphy trees must not react to a sibling package',
+      );
+
+      ProcessResult runMigratorGate(String reportPath) =>
+          Process.runSync('bash', [
+            gateScript,
+            '--base',
+            base,
+            '--head',
+            head,
+            '--scope',
+            'zorphy_migrator/mutation-scope.xml',
+            '--lib-path',
+            'zorphy_migrator/lib',
+            '--report',
+            reportPath,
+          ], workingDirectory: root.path);
+
+      final missing = runMigratorGate(
+        'zorphy_migrator/mutation-out/mutation-test.xunit.xml',
+      );
+      expect(
+        missing.exitCode,
+        1,
+        reason:
+            'a migrator lib change with no report fails closed:\n'
+            '${missing.stdout}\n${missing.stderr}',
+      );
+
+      _write(
+        root,
+        'zorphy_migrator/mutation-out/mutation-test.xunit.xml',
+        _xunitReport(),
+      );
+      _write(
+        root,
+        'zorphy_migrator/mutation-out/mutation-test-report.html',
+        _htmlReport(),
+      );
+      _write(root, 'zorphy_migrator/mutation-out/mutation-run.head', head);
+      final gated = runMigratorGate(
+        'zorphy_migrator/mutation-out/mutation-test.xunit.xml',
+      );
+      final gatedOut = '${gated.stdout}\n${gated.stderr}';
+      expect(
+        gated.exitCode,
+        0,
+        reason:
+            'the per-tree invocation must pass on a 100% report:\n'
+            '$gatedOut',
+      );
+      expect(
+        gatedOut,
+        contains('100% of 10 mutants'),
+        reason: 'the per-tree report must be the one parsed:\n$gatedOut',
+      );
+    });
   });
 }

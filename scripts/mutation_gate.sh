@@ -19,11 +19,14 @@
 #
 # Usage:
 #   bash scripts/mutation_gate.sh --base <ref> --head <ref> [--report <path>]
-#       [--require-report]
+#       [--require-report] [--scope <manifest>] [--lib-path <dir>]...
 #
 # `--base`/`--head` default to the current branch's merge base with the default
 # branch and HEAD, so CI can call it with no arguments on a PR checkout.
 # `--report` defaults to `mutation-test-report.xml` at the repo root.
+# `--scope` overrides the scope manifest (default `zorphy/mutation-scope.xml`).
+# `--lib-path` (repeatable) replaces the default protected lib trees, so the
+# same gate can be invoked per package (e.g. `--lib-path zorphy_migrator/lib`).
 #
 # Exit 0 = pass (no runtime-scope change, or a 100% report for the scope).
 # Exit 1 = fail (runtime-scope change below 100%, or a missing/stale report).
@@ -38,11 +41,14 @@ HEAD="HEAD"
 REPORT="mutation-test-report.xml"
 SCOPE_FILE="zorphy/mutation-scope.xml"
 REQUIRE_REPORT=0
+LIB_PATHS_OVERRIDE=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --base) BASE="$2"; shift 2 ;;
         --head) HEAD="$2"; shift 2 ;;
         --report) REPORT="$2"; shift 2 ;;
+        --scope) SCOPE_FILE="$2"; shift 2 ;;
+        --lib-path) LIB_PATHS_OVERRIDE+=("$2"); shift 2 ;;
         --require-report) REQUIRE_REPORT=1; shift ;;
         *) echo "mutation_gate: unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -68,11 +74,16 @@ if [ -z "$BASE" ]; then
 fi
 
 # The lib trees whose behavior the gate protects. A change under any of these
-# without a 100% report for the mutation scope fails the gate.
+# without a 100% report for the mutation scope fails the gate. `--lib-path`
+# replaces the defaults for a per-package invocation (the report/scope pair
+# given to the same invocation must have been produced from that tree).
 LIB_PATHS=(
     "zorphy/lib"
     "zorphy_annotation/lib"
 )
+if [ -n "${LIB_PATHS_OVERRIDE[*]:-}" ]; then
+    LIB_PATHS=("${LIB_PATHS_OVERRIDE[@]}")
+fi
 
 # The mutation scope inside the lib trees (issue #395, scope C): the pure-unit
 # sources `test/runtime/` covers. Proof-layer subtrees are excluded by declared
