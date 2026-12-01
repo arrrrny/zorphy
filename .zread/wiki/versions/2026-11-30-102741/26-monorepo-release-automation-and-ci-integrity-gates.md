@@ -103,7 +103,7 @@ flowchart LR
     G2 -->|merge commit not on master| I[File/reopen 'orphaned merge: #N']
 ```
 
-The **pre-push gate** reads git's pre-push protocol from stdin (one line per ref) and, for every non-fast-forward update, lists merged PRs whose merge commit is an ancestor of the OLD remote tip but not the NEW local tip. It refuses the push unless `STACK_REBASE_OK=1` is exported after the orphaned PRs are re-targeted or reopened. Both the hook and the sweep **fail closed** on a `gh` lookup error — a network/auth failure must never be misread as an empty inventory that lets orphaned content pass.
+The **pre-push gate** reads git's pre-push protocol from stdin (one line per ref) and, for every non-fast-forward update, lists merged PRs whose merge commit is an ancestor of the OLD remote tip but not the NEW local tip. It refuses the push unless `STACK_REBASE_OK=1` is exported after the orphaned PRs are re-targeted or reopened. **The hook fetches at most 200 merged PRs (`gh pr list --limit 200`), so an affected PR outside that result is not detected and the push is not refused for it** — this is a separate, smaller bound than the sweep's 300-PR limit below. Both the hook and the sweep **fail closed** on a `gh` lookup error — a network/auth failure must never be misread as an empty inventory that lets orphaned content pass.
 
 Sources: [scripts/check_stacked_pr_integrity.sh](scripts/check_stacked_pr_integrity.sh#L1-L139), [scripts/git-hooks/pre-push](scripts/git-hooks/pre-push#L1-L7)
 

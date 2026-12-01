@@ -150,9 +150,10 @@ git rev-parse HEAD > zorphy/mutation-out/mutation-run.head
 bash scripts/mutation_gate.sh --base <base> --head HEAD \
   --report zorphy/mutation-out/mutation-test.xunit.xml
 
-# The whole gate, exactly as CI runs it. Run these from the repository root.
+# Run these from the repository root. Omit --job to run every job in the selected workflow.
 ./scripts/local_ci.sh --plan
-./scripts/local_ci.sh --job test
+./scripts/local_ci.sh
+./scripts/local_ci.sh --job test   # runs only the test job
 ```
 
 `local_ci.sh` deliberately does not duplicate the workflow: it parses `.github/workflows/*` at run time, selects the workflow matching the simulated event, and executes its jobs and steps in order, skipping steps that need GitHub context and printing the reason rather than guessing a value.

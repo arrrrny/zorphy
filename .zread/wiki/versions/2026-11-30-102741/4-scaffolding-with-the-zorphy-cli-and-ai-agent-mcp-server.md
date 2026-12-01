@@ -71,7 +71,7 @@ The CLI is the right tool when a human is in the loop and wants fast, composable
 | `enum` | Generate a Dart enum | `-n NAME [--value …] [--dry-run]` |
 | `add-field` | Extend an existing entity | `-n NAME [--field …] [--dry-run]` |
 | `list` | Scan archetype annotations | `[-o DIR]` |
-| `build` | Run `build_runner` | `[--clean]` |
+| `build` | Run `build_runner` | `[--clean]` (see note) |
 | `watch` | Rebuild on change (CLI only) | — |
 | `from-json` | Infer a scaffold from JSON | `FILE [-n NAME] [--prefix-nested] [--dry-run]` |
 | `validate` | Project diagnostics | `[-d DIR] [--source …] [--json]` |
@@ -80,7 +80,9 @@ The CLI is the right tool when a human is in the loop and wants fast, composable
 
 Sources: [zorphy_cli.dart](zorphy/bin/zorphy_cli.dart#L32-L42), [zorphy_cli.dart](zorphy/bin/zorphy_cli.dart#L379-L431), [zorphy_cli.dart](zorphy/bin/zorphy_cli.dart#L565-L655)
 
-The `create` command's `--field` value is a small type language. A bare `String` is a scalar; a `$`-prefixed type is a nested Zorphy object; a `$$`-prefixed type is a polymorphic (sealed) reference. The parser splits on depth-0 commas only, so a generic like `Map<String, int>` survives intact as a single field. **Always create dependency entities before the parent that references them**, or the import resolver will point at a type that does not yet exist. Sources: [zorphy_cli.dart](zorphy/bin/zorphy_cli.dart#L146-L167), [CLI_QUICK_REFERENCE.md](CLI_QUICK_REFERENCE.md#L74-L114)
+**`build --clean` caveat:** `_BuildCommand` constructs `dart run clean build_runner build --delete-conflicting-outputs` when `--clean` is set — the `clean` token is inserted as the first `dart run` argument, not as a separate `build_runner clean` invocation. This does **not** perform the requested clean-then-build sequence; run `dart run build_runner clean` and `dart run build_runner build` as two separate commands if you need a true clean build. The `--watch` flag is registered on `build` but never read, so `build --watch` does not watch; use the separate `watch` command for watch behavior.
+
+The `create` command's `--field` value is a small type language. A bare `String` is a scalar; a `$`-prefixed type is a nested Zorphy object; a `$$`-prefixed type is a polymorphic (sealed) reference. `_parseFields` itself tracks `<`/`>` depth so a generic like `Map<String, int>` would survive as one token, **but** the top-level `args` list splits `--field` values at commas before `_parseFields` runs, so a comma-containing generic type such as `Map<String,int>` is still broken into fragments that fail field parsing. Use non-comma field types here, or pass such fields via a JSON sample with `from-json` (see [CLI Commands, Template Generation, and Project Diagnostics](19-cli-commands-template-generation-and-project-diagnostics)). **Always create dependency entities before the parent that references them**, or the import resolver will point at a type that does not yet exist. Sources: [zorphy_cli.dart](zorphy/bin/zorphy_cli.dart#L146-L167), [CLI_QUICK_REFERENCE.md](CLI_QUICK_REFERENCE.md#L74-L114)
 
 ## The AI Agent Path: The MCP Server
 

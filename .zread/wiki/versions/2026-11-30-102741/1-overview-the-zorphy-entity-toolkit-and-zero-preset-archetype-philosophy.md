@@ -81,7 +81,8 @@ The following table summarizes the generated members a beginner will actually to
 | `Entity.descriptor` (`ZorphyEntityDescriptor<T>`) | Reflection-free field selectors and codecs | Entity | [Reflection-Free Entity Descriptors and Type-Safe Field Selectors](16-reflection-free-entity-descriptors-and-type-safe-field-selectors) |
 | `<Name>Lenses` + `resolvePath` | Typed, composable accessors | All non-intent | [Typed Lenses and JSON Pointer Path Resolution](17-typed-lenses-and-json-pointer-path-resolution) |
 | `intentDigest()` | Canonical, replay-safe command identity | Intent | [Replay-Safe Intents and Canonical Intent Digests](15-replay-safe-intents-and-canonical-intent-digests) |
-| `<Name>MockData` / `<Name>WireFixtures` | Deterministic seed and test data | All five | [Mock Data Seeding and Compile-Time Diagnostic Gates](18-mock-data-seeding-and-compile-time-diagnostic-gates) |
+| `<Name>MockData` | Deterministic seed data | All five | [Mock Data Seeding and Compile-Time Diagnostic Gates](18-mock-data-seeding-and-compile-time-diagnostic-gates) |
+| `<Name>WireFixtures` | Corrupt-map and round-trip test fixtures | Entity, Intent | [Mock Data Seeding and Compile-Time Diagnostic Gates](18-mock-data-seeding-and-compile-time-diagnostic-gates) |
 
 Sources: [archetype_composer.dart](zorphy/lib/src/emission/archetype_composer.dart#L12-L57), [mock_fixture_emitter.dart](zorphy/lib/src/emitters/mock_fixture_emitter.dart#L1-L52)
 
