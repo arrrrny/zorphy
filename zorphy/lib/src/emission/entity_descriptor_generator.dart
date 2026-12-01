@@ -193,7 +193,24 @@ final class EntityDescriptorGenerator {
         '${leaf.cleanName} _node => '
             '_node.copyWith($field: $valueExpr),',
     ];
-    return 'switch (entity) { ${arms.join(' ')} }';
+    // A non-generic root also admits generic (type-parameterized) leaves that
+    // [_concreteLeavesBelow] omits, so the switch is not exhaustive without a
+    // fallback; add the no-op arm ONLY when such a subtree was skipped, else it
+    // would be an unreachable case on an already-exhaustive switch.
+    final fallback = _omitsGenericLeaf(node) ? ' _ => entity' : '';
+    return 'switch (entity) { ${arms.join(' ')}$fallback }';
+  }
+
+  /// Whether [node]'s subtree contains a generic (type-parameterized) child that
+  /// [_concreteLeavesBelow] skips — such a leaf is still a possible runtime
+  /// value of a non-generic root, so the rebuild switch needs a fallback arm to
+  /// stay exhaustive.
+  bool _omitsGenericLeaf(ZorphyNodeIr node) {
+    for (final child in node.directSubTypes) {
+      if (child.typeParameters.isNotEmpty) return true;
+      if (_omitsGenericLeaf(child)) return true;
+    }
+    return false;
   }
 
   /// The concrete leaves strictly below [node], depth-first.

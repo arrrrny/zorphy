@@ -223,7 +223,26 @@ final class JsonPointerEmitter {
         '${leaf.cleanName} _node => '
             '_node.copyWith($field: $valueExpr),',
     ];
-    return 'switch (root) { ${arms.join(' ')} }';
+    // A non-generic root also admits generic (type-parameterized) leaves that
+    // [_concreteLeavesBelow] omits, so the switch is not exhaustive without a
+    // fallback; add the no-op arm ONLY when such a subtree was skipped, else it
+    // would be an unreachable case on an already-exhaustive switch.
+    final fallback = (node != null && _omitsGenericLeaf(node))
+        ? ' _ => root'
+        : '';
+    return 'switch (root) { ${arms.join(' ')}$fallback }';
+  }
+
+  /// Whether [node]'s subtree contains a generic (type-parameterized) child that
+  /// [_concreteLeavesBelow] skips — such a leaf is still a possible runtime
+  /// value of a non-generic root, so the rebuild switch needs a fallback arm to
+  /// stay exhaustive.
+  bool _omitsGenericLeaf(ZorphyNodeIr node) {
+    for (final child in node.directSubTypes) {
+      if (child.typeParameters.isNotEmpty) return true;
+      if (_omitsGenericLeaf(child)) return true;
+    }
+    return false;
   }
 
   /// The read closure for a subtype-only field: dispatch on the runtime subtype,
