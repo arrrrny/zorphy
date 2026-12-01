@@ -81,6 +81,13 @@ new total before adding another file.
 The current gate is diff-triggered and excludes most parser/emission sources. That
 is a temporary rollout state, not the all-file definition of done.
 
+**Convention — every per-file increment records the unmodified baseline first.**
+Each file's cycle-log Cycle 1 is the baseline sweep with the new focused test file
+absent (scope = that file only), keeping its real numbers even when the baseline
+already kills 100%; the survivors are named by source line. Cycle 2 then records
+the green focused suite and the final sweep. A cycle-log whose Cycle 1 shows only
+the passing suite leaves the 100% claim without RED evidence.
+
 ### File 1 baseline and result
 
 `zorphy_annotation/lib/src/boundary.dart` generated **38 mutants**. The baseline

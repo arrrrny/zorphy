@@ -390,6 +390,15 @@ void main() {
       expect(copy.replaySafe, isNull);
     });
 
+    test('copyWith keeps root on null, unlike the clear-to-null sentinel', () {
+      final child = _node(cleanName: 'Child');
+      final rooted = child.copyWith(root: _node(cleanName: 'Root'));
+
+      // `root` uses `root ?? this.root`, so null keeps — the deliberate
+      // asymmetry with principalKey/replaySafe, which clear to null.
+      expect(rooted.copyWith(root: null).root, same(rooted.root));
+    });
+
     test('copyWith preserves false boolean replacements', () {
       final node = ZorphyNodeIr(
         className: r'$Node',
