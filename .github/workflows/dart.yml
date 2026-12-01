@@ -130,7 +130,8 @@ jobs:
       - name: Scoped mutation sweep (test/runtime scope, #395)
         working-directory: zorphy
         run: |
-          dart run mutation_test -f xunit -o mutation-out mutation-scope.xml
+          dart run mutation_test -f all -o mutation-out mutation-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
 
       - name: 100% mutation gate
         run: |
@@ -159,7 +160,8 @@ jobs:
             exit 0
           fi
           rm -rf mutation-out
-          dart run mutation_test -f xunit -o mutation-out mutation-scope.xml
+          dart run mutation_test -f all -o mutation-out mutation-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
 
       - name: 100% mutation gate (zorphy_migrator)
         run: |
