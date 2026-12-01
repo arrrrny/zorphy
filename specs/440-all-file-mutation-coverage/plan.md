@@ -420,6 +420,36 @@ land first (draft PR `ci/mutation-gate-migrator-prep`).
 | 78 | `zorphy_migrator/lib/src/mapping.dart` | 52 |
 | 79 | `zorphy_migrator/lib/src/exchangeable_detector.dart` | 99 |
 
+### P6 — inventory tail and closure rows (80–91)
+
+Rows 80–86 are staged locally (draft PRs release after the stage-1 merge chain);
+rows 87–91 are the five original pre-rollout baseline files — already present in
+`zorphy/mutation-scope.xml` and already swept to zero survivors (issue #439
+recorded 505/505 killed, 0 survivors; current re-count 512 total, kept green by
+the aggregate gate on every campaign PR). They need no dedicated kill-set PR:
+their rows exist so every one of the 91 handwritten lib files has a ledger row,
+and the capstone guard makes each file's per-file xunit numbers explicit.
+Barrels keep their rows even at zero mutants for the same reason.
+
+| Order | File | LOC | Why here |
+|---:|---|---:|---|
+| 80 | `zorphy_migrator/lib/zorphy_migrator.dart` | 10 | P6 barrel; dry sweep confirmed 0 mutants |
+| 81 | `zorphy/lib/zorphy_cli.dart` | 13 | P6 barrel; dry sweep confirmed 0 mutants |
+| 82 | `zorphy/lib/builder.dart` | 23 | P6 public builder entry (sweep 2/2 killed, `dcba466`) |
+| 83 | `zorphy_annotation/lib/zorphy.dart` | 34 | P6 barrel; dry sweep confirmed 0 mutants |
+| 84 | `zorphy/lib/zorphy.dart` | 35 | P6 barrel; dry sweep confirmed 0 mutants |
+| 85 | `zorphy_annotation/lib/zorphy_annotation.dart` | 47 | P6 barrel; dry sweep confirmed 0 mutants |
+| 86 | `zorphy/lib/json_to_entity.dart` | 113 | P6 from-scratch kill set (sweep 41/41 killed, `8a0076c`) |
+| 87 | `zorphy/lib/src/ast/type_ref.dart` | 103 | baseline scope file (#439: 0 survivors; re-count 30 mutants) |
+| 88 | `zorphy/lib/src/common/name_type.dart` | 180 | baseline scope file (#439: 0 survivors; re-count 66 mutants) |
+| 89 | `zorphy/lib/src/emission/emitter.dart` | 97 | baseline scope file (#439: 0 survivors; re-count 12 mutants) |
+| 90 | `zorphy/lib/src/helpers.dart` | 426 | baseline scope file (#439: 0 survivors; re-count 166 mutants) |
+| 91 | `zorphy/lib/src/emission/polymorphic_patch_emitter.dart` | 1536 | baseline scope file, largest emitter (#439: 0 survivors; re-count 238 mutants) |
+
+Capstone (after row 91): the inventory-completeness guard test flips the
+aggregate `mutation_gate` to require all 91 inventory files present in fresh
+reports — one file per row, one commit, one draft PR, same protocol.
+
 ## Per-file PR protocol
 
 1. Claim the next unclaimed row; check open PRs and issues before starting.
@@ -524,3 +554,24 @@ Each row's PR should record:
   pinned by that cycle's RED/GREEN run. The aggregate CI Gate run remains the
   authority for the row's survivors.
 - Scope: `lib/src/merge/region_parser.dart` added to `zorphy/mutation-scope.xml`.
+- Supplement (heads `da8f3d7`/`bb1a171`, after CI reported 13/110 survivors on
+  `af3e238`): +132 lines of pins in the same file — region content bounds
+  (L92/L137), preserve/generated branch polarity (L126/L171/L184), and the
+  scanner resume paths (escaped quote L224, division-slash L246, block-comment
+  resume L248, triple-string resume L256, single-quote delimiter L258). The
+  L277 containment test was rewritten to the behaviour-preserving equivalent
+  `line.clamp(d.startLine, d.endLine - 1) == line`, removing the unreachable
+  `>=`-floor comparison instead of excluding it (row-37 precedent; in-file
+  mutant count 110 → 105, zero exclusions). The new end bound is pinned by a
+  dedicated drift test with its RED/GREEN cycle logged in
+  `specs/440-all-file-mutation-coverage/tdd/cycle-log.md`.
+- Final CI verdict (aggregate `mutation_gate` on this PR): aggregate mutation_gate green: 0 survivors
+- Harvest correction (2026-12-01): the "heaviest remaining files by CI survivor
+  count" bullet misread `survivors.tsv`, whose columns are branch, file,
+  survivors, total. The only nonzero survivor rows across the 29 harvested
+  `CI Gate` runs were `archetype_parser.dart 2/69` (since fixed by the #468/#469
+  landings). Every other scoped file — including the five original baseline
+  files (`type_ref.dart`, `name_type.dart`, `emitter.dart`, `helpers.dart`,
+  `polymorphic_patch_emitter.dart`) — showed zero survivors. Re-counted totals
+  against current master add 7 mutants in `polymorphic_patch_emitter.dart`
+  (231 → 238); this PR's full-scope gate run covers that drift.
