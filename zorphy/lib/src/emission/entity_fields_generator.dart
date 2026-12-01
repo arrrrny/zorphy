@@ -136,9 +136,9 @@ final class EntityFieldsGenerator {
             f.type = referType('ZorphyField<$className, $fieldType>');
             f.assignment = Code(
               'ZorphyField<$className, $fieldType>('
-              "name: '${field.name}', "
-              "jsonKey: '${field.name}', "
-              "pointer: '/${field.name}', "
+              "name: '${_literal(field.name)}', "
+              "jsonKey: '${_literal(field.name)}', "
+              "pointer: '/${_literal(field.name)}', "
               'get: $getter, set: $setter)',
             );
           }),
@@ -216,6 +216,13 @@ final class EntityFieldsGenerator {
   /// The field's declared type, `$`-stripped, nullability spelled out.
   String _emittedType(ZorphyFieldIr field) =>
       concreteTypeName(field.emitsQuestionMark ? '${field.type}?' : field.type);
+
+  /// Escapes a field name for splicing into a single-quoted Dart string
+  /// literal. `$` is a legal identifier character (`$$all`, `$price`), but
+  /// raw inside a single-quoted literal it starts an interpolation the class
+  /// cannot compile (`name: '$$all'` → `Undefined name 'all'`), so every
+  /// spliced name goes through here (issue #534).
+  String _literal(String value) => value.replaceAll(r'$', r'\$');
 
   /// Allocates a helper name (`_get<X>` / `_set<X>`) no member already uses,
   /// registered in [used] as it is claimed.
