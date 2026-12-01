@@ -24,36 +24,40 @@ import '../migration/migrate_v3_runner.dart';
 
 const String _version = '3.0.0';
 
+/// Seam for tests: how the `build` tool spawns its subprocess.
+typedef McpProcessRunner =
+    Future<ProcessResult> Function(String executable, List<String> arguments);
+
 /// Singleton retained for compatibility with the original server lifecycle.
 class SharedResources {
   static SharedResources? _instance;
-  static bool _initializing = false;
 
   SharedResources._();
 
-  static Future<SharedResources> get instance async {
-    if (_instance != null) return _instance!;
-    while (_initializing) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-    if (_instance != null) return _instance!;
-    _initializing = true;
-    try {
-      return _instance = SharedResources._();
-    } finally {
-      _initializing = false;
-    }
-  }
+  static Future<SharedResources> get instance async =>
+      _instance ??= SharedResources._();
 }
 
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> args) =>
+    serveMcp(args, input: stdin, out: stdout, errOut: stderr);
+
+/// The server loop with an injectable transport, so a test can speak the
+/// line-delimited protocol without spawning a process. Resolves only once
+/// [input] closes and every queued request has been answered; for real stdin
+/// that never happens, matching the original long-running `main`.
+Future<void> serveMcp(
+  List<String> args, {
+  required Stream<List<int>> input,
+  required StringSink out,
+  required StringSink errOut,
+}) async {
   if (args.contains('--version')) {
-    stdout.writeln('Zorphy MCP Server v$_version');
+    out.writeln('Zorphy MCP Server v$_version');
     return;
   }
 
   await SharedResources.instance;
-  stderr.writeln('Zorphy MCP Server v$_version starting...');
+  errOut.writeln('Zorphy MCP Server v$_version starting...');
 
   // Serialize request handling. The stdio listener fires an async callback per
   // input line; without serialization a second `tools/call` can run while the
@@ -62,24 +66,45 @@ Future<void> main(List<String> args) async {
   // request onto one future makes each tool call atomic with respect to the
   // library files it reads and writes.
   var queue = Future<void>.value();
-  stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
-    if (line.trim().isEmpty) return;
-    queue = queue.then((_) => _processLine(line));
-  });
+  final done = Completer<void>();
+  input
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())
+      .listen(
+        (line) {
+          if (line.trim().isEmpty) return;
+          queue = queue.then(
+            (_) => processLine(line, out: out, errOut: errOut),
+          );
+        },
+        onDone: () async {
+          await queue;
+          done.complete();
+        },
+      );
+  await done.future;
 }
 
-Future<void> _processLine(String line) async {
+/// Handle one line-delimited JSON-RPC request, writing the response (when the
+/// request carries an id) to [out] and diagnostics to [errOut].
+Future<void> processLine(
+  String line, {
+  StringSink? out,
+  StringSink? errOut,
+}) async {
+  final sink = out ?? stdout;
+  final errs = errOut ?? stderr;
   dynamic id;
   try {
     final request = jsonDecode(line);
     if (request is! Map<String, dynamic>) return;
     id = request['id'];
-    final response = await _handleRequest(request);
-    if (id != null) stdout.writeln(jsonEncode(response));
+    final response = await handleMcpRequest(request);
+    if (id != null) sink.writeln(jsonEncode(response));
   } catch (error, stack) {
-    stderr.writeln('Error: $error\n$stack');
+    errs.writeln('Error: $error\n$stack');
     if (id != null) {
-      stdout.writeln(
+      sink.writeln(
         jsonEncode({
           'jsonrpc': '2.0',
           'id': id,
@@ -90,9 +115,12 @@ Future<void> _processLine(String line) async {
   }
 }
 
-Future<Map<String, dynamic>> _handleRequest(
-  Map<String, dynamic> request,
-) async {
+/// Dispatch one parsed JSON-RPC request. [processRunner] overrides the
+/// subprocess used by the `build` tool.
+Future<Map<String, dynamic>> handleMcpRequest(
+  Map<String, dynamic> request, {
+  McpProcessRunner? processRunner,
+}) async {
   final method = request['method'] as String?;
   final id = request['id'];
   final params = request['params'] as Map<String, dynamic>?;
@@ -111,7 +139,7 @@ Future<Map<String, dynamic>> _handleRequest(
     case 'tools/call':
       final toolName = params?['name'] as String?;
       final arguments = params?['arguments'] as Map<String, dynamic>?;
-      return _success(id, await _callTool(toolName, arguments));
+      return _success(id, await _callTool(toolName, arguments, processRunner));
     default:
       return _error(id, -32601, 'Method not found: $method');
   }
@@ -285,6 +313,7 @@ List<Map<String, dynamic>> _getTools() {
 Future<Map<String, dynamic>> _callTool(
   String? name,
   Map<String, dynamic>? arguments,
+  McpProcessRunner? processRunner,
 ) async {
   try {
     switch (name) {
@@ -305,7 +334,7 @@ Future<Map<String, dynamic>> _callTool(
       case 'create_entity_from_json':
         return _text(await _createEntityFromJson(arguments!));
       case 'build':
-        return _text(await _build(arguments ?? const {}));
+        return _text(await _build(processRunner));
       case 'validate':
         return _text(await _validate(arguments ?? const {}));
       case 'doctor':
@@ -590,24 +619,23 @@ Future<String> _createEntityFromJson(Map<String, dynamic> arguments) async {
   return _createEntity(entityArguments);
 }
 
-Future<String> _build(Map<String, dynamic> arguments) async {
-  final process = await Process.start('dart', ['run', 'build_runner', 'build']);
-  final output = <String>[];
-  process.stdout.transform(utf8.decoder).forEach(output.add);
-  process.stderr.transform(utf8.decoder).forEach(output.add);
-  final exitCode = await process.exitCode;
+Future<String> _build(McpProcessRunner? processRunner) async {
+  final result = await (processRunner ?? Process.run)('dart', [
+    'run',
+    'build_runner',
+    'build',
+  ]);
   // On a failed build the actionable diagnostic (the failing builder, the
   // error) is at the END of build_runner's output, so keep the LAST lines.
-  final lines = output
-      .join('')
+  final lines = '${result.stdout}\n${result.stderr}'
       .trim()
       .split('\n')
       .where((line) => line.isNotEmpty)
       .toList();
   final tail = (lines.length > 5 ? lines.sublist(lines.length - 5) : lines)
       .join('\n');
-  if (exitCode != 0) {
-    throw StateError('build_runner exited $exitCode:\n$tail');
+  if (result.exitCode != 0) {
+    throw StateError('build_runner exited ${result.exitCode}:\n$tail');
   }
   return 'Build succeeded.\n$tail';
 }
