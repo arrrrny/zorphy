@@ -35,13 +35,13 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
   /// each ancestor's), each widened to [Object] on read.
   List<Field<T, Object?>> get fields;
 
-  /// The patch that turns [previous] into [next] — the generic name for the
+  /// The patch that turns `previous` into `next` — the generic name for the
   /// generated `<Entity>Patch.diff`.
-  ZorphyPatch<T> diff(T previous, T next);
+  ZorphyPatch<T> diff(T _, T _);
 
-  /// Returns [entity] with [patch] applied — the generic seam over the
+  /// Returns `entity` with `patch` applied — the generic seam over the
   /// generated patch's `apply`.
-  T applyPatch(T entity, ZorphyPatch<T> patch);
+  T applyPatch(T _, ZorphyPatch<T> _);
 
   /// The wire form of [entity] — the generic seam over the generated
   /// `toWire`.
@@ -58,16 +58,16 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
   /// `null` when no visible field carries that name.
   Field<T, Object?>? fieldByPath(String jsonPointer);
 
-  /// The exact set of JSON pointers BOTH [a] and [b] change — the conflict set
+  /// The exact set of JSON pointers BOTH `a` and `b` change — the conflict set
   /// a three-way sync surfaces.
   ///
   /// The changed top-level fields are the patches' wire keys, so the conflict
   /// set is the intersection rendered as JSON pointers — reflection-free and
   /// identical for every entity.
-  Set<String> conflictingPaths(ZorphyPatch<T> a, ZorphyPatch<T> b);
+  Set<String> conflictingPaths(ZorphyPatch<T> _, ZorphyPatch<T> _);
 
-  /// Applies [next] over [base] — the three-way-merge name for composition,
+  /// Applies `next` over `base` — the three-way-merge name for composition,
   /// delegating to [ZorphyPatch.compose] whose left-to-right law
   /// `apply(x) == next.apply(apply(x))` every generated patch satisfies.
-  ZorphyPatch<T> composePatches(ZorphyPatch<T> base, ZorphyPatch<T> next);
+  ZorphyPatch<T> composePatches(ZorphyPatch<T> _, ZorphyPatch<T> _);
 }

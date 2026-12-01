@@ -20,7 +20,7 @@ class List_E<E> {
     if (length == 0) {
       return List_E(<E>[]);
     }
-    return List_E(List.filled(length, null as E));
+    return List_E(List<E>.filled(length, null as E, growable: true));
   }
 
   /// Creates a list from an iterable
@@ -90,16 +90,17 @@ class List_E<E> {
 
   @override
   /// Compares two List_E instances by value.
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is List_E &&
-          runtimeType == other.runtimeType &&
-          _list.length == other._list.length &&
-          _list.every(
-            (element) => other._list[_list.indexOf(element)] == element,
-          );
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! List_E<E> || runtimeType != other.runtimeType) return false;
+    if (_list.length != other._list.length) return false;
+    for (var i = 0; i < _list.length; i++) {
+      if (_list[i] != other._list[i]) return false;
+    }
+    return true;
+  }
 
   @override
   /// Returns a hash code based on list contents.
-  int get hashCode => _list.hashCode;
+  int get hashCode => Object.hashAll(_list);
 }
