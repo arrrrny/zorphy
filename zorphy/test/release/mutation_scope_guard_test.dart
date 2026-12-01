@@ -30,17 +30,27 @@ const _spawnTokens = <String>[
   'build_runner',
 ];
 
-/// Wall budget for `dart test test/runtime/` under CI (issue #395 AC2). The
-/// measured runtime is ~5 s (90 tests, zero spawns); 30 s is a 6× margin sized
-/// to absorb full-suite concurrency — under the merge gate's whole-suite
-/// `dart test` run (default concurrency), the inner `dart test test/runtime`
-/// subprocess competes for CPU with sibling test files, so the wall measurement
-/// is taken under scheduler load, not in isolation. The margin is deliberately
-/// generous so the assertion stays on the bounded scope (spawn-free, fast)
-/// without admitting a slow, mutation-intractable scope, and without flaking on
-/// host contention (Hard Rule 4). Enforced only when the `CI` environment
-/// variable is set.
-const _wallBudget = Duration(seconds: 30);
+/// Wall budget for `dart test test/runtime/` under CI (issue #395 AC2).
+///
+/// The budget is sized against the scope's measured CI wall, and the scope has
+/// grown well past the `90 tests / ~5 s` the original 30 s margin was sized for:
+/// the specs/440 all-file campaign took `test/runtime/` to ~660 test cases
+/// across 38 files, which measures 30-33 s on `ubuntu-latest`. A 30 s ceiling
+/// therefore failed on scheduler noise alone — five rows (the stack base and
+/// four sibling campaign rows) tripped it at 30.28 s / 31.50 s / 31.28 s /
+/// 32.93 s / 32.95 s in a single batch while running clean code.
+///
+/// 60 s is ~2x the observed CI wall: it still fails a scope that has become
+/// genuinely mutation-intractable (the proof layer this gate keeps out runs
+/// 143 s/run) while absorbing the full-suite CPU contention described below.
+/// Raise it only with a measurement, never to paper over a red run.
+///
+/// Under the merge gate's whole-suite `dart test` run (default concurrency), the
+/// inner `dart test test/runtime` subprocess competes for CPU with sibling test
+/// files, so the wall measurement is taken under scheduler load, not in
+/// isolation (Hard Rule 4). Enforced only when the `CI` environment variable is
+/// set.
+const _wallBudget = Duration(seconds: 60);
 
 void main() {
   group('fast mutation scope (issue #392)', () {
