@@ -71,10 +71,17 @@ final class EntityDescriptorGenerator {
 
   /// The top-level `_<Entity>Descriptor` class for every emittable entity, as
   /// specs the composer appends to the library fragment.
+  ///
+  /// A node that occupies every candidate field name (`descriptor`,
+  /// `entityDescriptor`, `$$descriptor`) has no registry field to reach its
+  /// descriptor, so the class would be unreachable dead code (`unused_element`
+  /// under `dart analyze`). It is skipped along with its field rather than
+  /// emitted as an orphan (issue #535, finding 3).
   List<Spec> descriptorClasses() {
     final specs = <Spec>[];
     for (final node in ir.nodes.values) {
       if (!_emittable(node)) continue;
+      if (_descriptorFieldName(node) == null) continue;
       specs.add(_buildDescriptorClass(node));
     }
     return specs;
@@ -181,29 +188,49 @@ final class EntityDescriptorGenerator {
   /// `copyWith` of its own, so the write dispatches on the runtime subtype the
   /// same way [JsonPointerEmitter] does — every concrete leaf below the root
   /// carries the root's visible fields.
+  ///
+  /// A GENERIC leaf below the root is pruned from the arms (a static
+  /// `copyWith` cannot name its type parameter), so the `switch (entity)` would
+  /// be non-exhaustive — `Gen<dynamic>` is a live runtime subtype with no arm.
+  /// When any such leaf exists the switch gets a `_ => entity` wildcard, the
+  /// same guard [JsonPointerEmitter] bakes in, so the generated code analyzes
+  /// clean instead of raising `non_exhaustive_switch_expression`.
   String _rebuild(ZorphyNodeIr node, String field, String type) {
     final valueExpr = 'value as $type';
     if (node.isConcreteLeaf) {
       return 'entity.copyWith($field: $valueExpr)';
     }
-    final leaves = _concreteLeavesBelow(node);
+    final (leaves, hasPrunedGenericLeaf) = _leavesBelow(node);
     if (leaves.isEmpty) return 'entity';
     final arms = [
       for (final leaf in leaves)
         '${leaf.cleanName} _node => '
             '_node.copyWith($field: $valueExpr),',
     ];
-    return 'switch (entity) { ${arms.join(' ')} }';
+    final fallback = hasPrunedGenericLeaf ? ' _ => entity' : '';
+    return 'switch (entity) { ${arms.join(' ')}$fallback }';
   }
 
-  /// The concrete leaves strictly below [node], depth-first.
-  List<ZorphyNodeIr> _concreteLeavesBelow(ZorphyNodeIr node) {
-    final out = <ZorphyNodeIr>[];
+  /// The concrete leaves strictly below [node] and whether a GENERIC leaf (one
+  /// with type parameters) sits anywhere below it, answered in ONE walk so the
+  /// two facts cannot drift apart under a future edit.
+  ///
+  /// A generic leaf is pruned from the arms (a static `copyWith` cannot name its
+  /// type parameter), so a switch over only the non-generic leaves is missing a
+  /// live runtime subtype and needs a `_ => entity` wildcard arm to stay
+  /// exhaustive — the same guard [JsonPointerEmitter._rebuild] bakes into its
+  /// write lens.
+  (List<ZorphyNodeIr>, bool) _leavesBelow(ZorphyNodeIr node) {
+    final leaves = <ZorphyNodeIr>[];
+    var prunedGeneric = false;
     void walk(ZorphyNodeIr current) {
       for (final child in current.directSubTypes) {
-        if (child.typeParameters.isNotEmpty) continue;
+        if (child.typeParameters.isNotEmpty) {
+          prunedGeneric = true;
+          continue;
+        }
         if (child.isConcreteLeaf) {
-          out.add(child);
+          leaves.add(child);
         } else {
           walk(child);
         }
@@ -211,7 +238,7 @@ final class EntityDescriptorGenerator {
     }
 
     walk(node);
-    return out;
+    return (leaves, prunedGeneric);
   }
 
   Class _buildDescriptorClass(ZorphyNodeIr node) {

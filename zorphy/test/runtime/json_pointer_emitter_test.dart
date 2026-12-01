@@ -1,0 +1,126 @@
+// Unit tests for the IR-native JSON-Pointer emitter's write-lens rebuild
+// (issue #230 / arrrrny/zorphy#541, review finding 1).
+//
+// A sealed root's `resolvePath` write lens dispatches the rebuild over the
+// concrete leaves below the root. A GENERIC leaf is pruned from those arms (a
+// static `copyWith` cannot name its type parameter) and the root emits `sealed`,
+// so a switch over only the non-generic leaves is non-exhaustive and the
+// generated code fails to compile (`non_exhaustive_switch_expression`). The
+// rebuild must add a `_ => root` wildcard whenever such a leaf exists — and must
+// NOT add one when every runtime subtype is already covered, or the wildcard is
+// unreachable (`unreachable_switch_case` fails `--fatal-infos` CI).
+
+import 'package:code_builder/code_builder.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/emission/emission_name_helpers.dart';
+import 'package:zorphy/src/emission/emitter.dart';
+import 'package:zorphy/src/emission/json_pointer_emitter.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+ZorphyFieldIr _fld(String name, String type, {bool nullable = false}) =>
+    ZorphyFieldIr(name: name, type: type, isNullable: nullable);
+
+ZorphyNodeIr _node(
+  String className, {
+  ArchetypeKind archetype = ArchetypeKind.entity,
+  bool concreteLeaf = true,
+  List<String> typeParameters = const [],
+  List<ZorphyNodeIr> superTypes = const [],
+  List<ZorphyNodeIr> directSubTypes = const [],
+  List<ZorphyNodeIr> allConcreteLeaves = const [],
+  List<ZorphyFieldIr> fields = const [],
+  String? principalKey = 'id',
+}) => ZorphyNodeIr(
+  className: className,
+  qualifiedName: 'test.dart#$className',
+  cleanName: concreteTypeName(className),
+  archetype: archetype,
+  isSealedRoot: !concreteLeaf,
+  isAbstractIntermediate: !concreteLeaf,
+  isConcreteLeaf: concreteLeaf,
+  superTypes: superTypes,
+  directSubTypes: directSubTypes,
+  allConcreteLeaves: allConcreteLeaves,
+  discriminatorKey: 'discriminator',
+  discriminatorValue: concreteTypeName(className).toLowerCase(),
+  principalKey: principalKey,
+  fields: fields,
+  typeParameters: typeParameters,
+);
+
+PolymorphicIr _ir(List<ZorphyNodeIr> nodes) => PolymorphicIr(
+  nodes: {for (final n in nodes) n.qualifiedName: n},
+  roots: nodes,
+  diagnostics: const [],
+);
+
+/// Renders every `resolvePath` the emitter produces, spliced into a probe class
+/// so the static methods render as real class-body members.
+String _render(PolymorphicIr ir) => ZorphyEmitter().emitSpecs([
+  Class((c) {
+    c.name = '_Probe';
+    c.methods.addAll(JsonPointerEmitter(ir).resolvePathMethods().values);
+  }),
+]);
+
+void main() {
+  group('JsonPointerEmitter rebuild wildcard', () {
+    test('a pruned generic leaf below the root adds a _ => root wildcard', () {
+      // `Gen` is a generic leaf pruned from the switch arms, so the write lens
+      // over the sealed root `Hub` is non-exhaustive without a wildcard.
+      final inner = _node(r'$Inner', fields: [_fld('id', 'String')]);
+      final generic = _node(
+        r'$Gen',
+        typeParameters: ['T'],
+        fields: [_fld('id', 'String')],
+      );
+      final stage = _node(
+        r'$Stage',
+        concreteLeaf: false,
+        directSubTypes: [inner, generic],
+      );
+      final root = _node(
+        r'$Hub',
+        concreteLeaf: false,
+        directSubTypes: [stage],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(code, contains('switch (root) {'));
+      expect(
+        code,
+        contains('Inner _node => _node.copyWith(id: value as String)'),
+      );
+      // The generic leaf takes no arm of its own ...
+      expect(code, isNot(contains('Gen _node')));
+      // ... but the pruned generic leaf is covered by the wildcard fallback.
+      expect(code, contains('_ => root'));
+    });
+
+    test('a generic-free sealed root omits the wildcard arm', () {
+      // Negative side: every runtime subtype below the root is a non-generic
+      // concrete leaf, so the arms already cover them all and a `_ => root`
+      // wildcard would be unreachable.
+      final click = _node(r'$Click', fields: [_fld('id', 'String')]);
+      final hover = _node(r'$Hover', fields: [_fld('id', 'String')]);
+      final root = _node(
+        r'$UiEvent',
+        concreteLeaf: false,
+        directSubTypes: [click, hover],
+        allConcreteLeaves: [click, hover],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(code, contains('switch (root) {'));
+      expect(
+        code,
+        contains('Click _node => _node.copyWith(id: value as String)'),
+      );
+      expect(
+        code,
+        contains('Hover _node => _node.copyWith(id: value as String)'),
+      );
+      expect(code, isNot(contains('_ => root')));
+    });
+  });
+}
