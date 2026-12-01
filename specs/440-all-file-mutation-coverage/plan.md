@@ -475,3 +475,41 @@ Each row's PR should record:
 - CI run URL and final mutation-job verdict;
 - `skill sync: n/a` for test-only changes, or the skill PR link when behavior
   changes.
+
+## CI-verified survivor harvest and queue discipline (2026-12-01)
+
+- Authoritative survivor inventory harvested from 29 campaign branches' CI `CI Gate`
+  runs into a TSV (branch, file, line, count; 438 survivor rows). Heaviest remaining
+  files by CI survivor count: zorphy_annotation boundary.dart (29), equality.dart (28),
+  intent.dart (27), then helpers.dart / emitter.dart / name_type.dart / type_ref.dart /
+  polymorphic_patch_emitter.dart (26 each). Merge-package files (rows 49-52) are not in
+  CI scope; their survivors come exclusively from local batch sweeps.
+- Queue lesson: N stacked drafts each re-run the full aggregate gate per push; duplicate
+  queued sweeps starve the merge-candidate PRs. Policy going forward — reopen bottom-up
+  1-3 PRs at a time and only after the previous green PR merges; never fan out the full
+  stack at once. Drain of the 2026-12-01 flood: 49 closed / 56 runs cancelled /
+  #468 + #469 + reopened #500->#532 preserved.
+- Tooling lesson: the gate check surfaces under workflow name `CI Gate`, not
+  `mutation_gate`; status filters keyed on "mutation" miss it. `gh run list
+  --branch X` head_branch filtering has also misattributed runs during bulk cancels —
+  verify each run's real head branch before cancelling a protected PR's in-flight gate.
+- Cascade status 2026-12-01: #478 (gate tooling prep) and #468 (row 26b
+  archetype_parser, gate SUCCESS) merged to master via base-retarget + merge
+  commit — stacked branch ancestry keeps follow-on PRs (#469, #479, …) directly
+  re-targetable to master without re-running gates on intermediate branches.
+
+## Row 49 — merge/region_parser.dart (2026-12-01)
+
+- Baseline: merge-tier batch sweep (4 files, 421 mutants) left 176 undetected +
+  2 timeouts; row 49 owns the 38 survivors in `lib/src/merge/region_parser.dart`.
+- Kill set: `zorphy/test/runtime/region_parser_survivors_test.dart` — 24 pins over
+  marker-branch polarity (L58-L96), `extractPreservedBlocks` end-guard (L129),
+  string/comment-aware first-token scan (L217-L287: triple/apostrophe/escape
+  persistence, block-comment `6*7` star, lone trailing slash/quote RangeErrors),
+  and `_enclosingDeclaration` range checks (L277).
+- Focused-command lesson (row 71): local narrow test selection under-counts kills
+  vs CI's full `test/runtime` per-mutant command; this row's pins were authored
+  against the batch survivor list and the aggregate CI Gate run is the authority.
+  Two `j += 2` block-open-reset mutants (L248) look equivalent under the
+  first-token rule and are left to the CI verdict.
+- Scope: `lib/src/merge/region_parser.dart` added to `zorphy/mutation-scope.xml`.
