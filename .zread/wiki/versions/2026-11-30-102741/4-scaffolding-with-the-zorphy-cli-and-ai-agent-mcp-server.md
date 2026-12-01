@@ -67,11 +67,11 @@ The CLI is the right tool when a human is in the loop and wants fast, composable
 | Command | Purpose | Signature (abridged) |
 |---------|---------|----------------------|
 | `create` | Full archetype scaffold | `-n NAME [--archetype …] [--principal-key …] [--field …] [--variant …] [--dry-run]` |
-| `new` | Quick minimal entity | `-n NAME [--field …] [--filter] [--dry-run]` |
+| `new` | Quick minimal entity | `-n NAME [--filter] [--dry-run]` |
 | `enum` | Generate a Dart enum | `-n NAME [--value …] [--dry-run]` |
 | `add-field` | Extend an existing entity | `-n NAME [--field …] [--dry-run]` |
 | `list` | Scan archetype annotations | `[-o DIR]` |
-| `build` | Run `build_runner` | `[--watch] [--clean]` |
+| `build` | Run `build_runner` | `[--clean]` |
 | `watch` | Rebuild on change (CLI only) | — |
 | `from-json` | Infer a scaffold from JSON | `FILE [-n NAME] [--prefix-nested] [--dry-run]` |
 | `validate` | Project diagnostics | `[-d DIR] [--source …] [--json]` |
@@ -115,7 +115,7 @@ The MCP tool set mirrors the CLI almost one-to-one. The table below makes the ma
 | `create_enum` | `enum` | `name`, `values` | — |
 | `add_field` | `add-field` | `name`, `fields` | Extends an existing scaffold |
 | `list_entities` | `list` | — | Defaults to `lib/src/domain/entities` |
-| `create_entity_from_json` | `from-json` | `path` | Defaults `archetype` to `entity` |
+| `create_entity_from_json` | `from-json` | `path` | MCP format: decoded object must include `name` and explicit field definitions; differs from CLI `from-json` which infers fields from a sample |
 | `build` | `build` | — | Returns last 5 lines of build_runner output |
 | `validate` | `validate` | — | Runs `ProjectValidator` over `lib` |
 | `doctor` | `doctor` | — | Always a dry run; reports health |

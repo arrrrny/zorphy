@@ -71,7 +71,7 @@ flowchart LR
 
 Sources: [shared_part_builder.dart](zorphy/lib/src/shared_part_builder.dart#L20-L56), [archetype_composer.dart](zorphy/lib/src/emission/archetype_composer.dart#L103-L120)
 
-The following table summarizes the generated members a beginner will actually touch, and which Deep Dive page documents each in full. Every archetype receives the class shape, the wire codecs, and the lens/descriptor surface; only `@ZorphyEntity` additionally receives a patch class, and only `@ZorphyIntent` receives a canonical digest — the composer documents these precise per-archetype differences.
+The following table summarizes the generated members a beginner will actually touch, and which Deep Dive page documents each in full. Every archetype receives the class shape and the wire codecs. Every archetype **except** `@ZorphyIntent` receives the lens surface, and the descriptor surface applies to emitted entities. Only `@ZorphyEntity` additionally receives a patch class, and only `@ZorphyIntent` receives a canonical digest. `WireFixtures` is generated only for `@ZorphyEntity` and `@ZorphyIntent` — value, state, and union roots get no fixtures. The composer documents these precise per-archetype differences.
 
 | Generated member | What it gives you | Archetypes | Deep Dive |
 | --- | --- | --- | --- |

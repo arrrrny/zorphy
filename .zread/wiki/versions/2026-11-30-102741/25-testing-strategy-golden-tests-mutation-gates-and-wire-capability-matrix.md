@@ -87,7 +87,7 @@ Sources: [wire_capability_matrix_test.dart](zorphy/test/release/wire_capability_
 
 ## Mutation Gates: 100% Kill, Fail Closed
 
-The TDD gate is only real if the mutation score is enforced rather than baselined. The sweep configuration is `zorphy/mutation-scope.xml`, which lists eight targets — three annotation runtime sources (`boundary.dart`, `equality.dart`, `intent.dart`) and five generator sources (`type_ref.dart`, `name_type.dart`, `emitter.dart`, `polymorphic_patch_emitter.dart`, `helpers.dart`) — and runs exactly one command: `dart test -j 2 test/runtime` from the `zorphy/` package directory. `mutation_test ^1.8.1` is a pinned dev dependency.
+The TDD gate is only real if the mutation score is enforced rather than baselined. The sweep configuration is `zorphy/mutation-scope.xml`, which lists **nine** targets — three annotation runtime sources (`boundary.dart`, `equality.dart`, `intent.dart`, `lens.dart`) and five generator sources (`type_ref.dart`, `name_type.dart`, `emitter.dart`, `polymorphic_patch_emitter.dart`, `helpers.dart`) — and runs exactly one command: `dart test -j 2 test/runtime` from the `zorphy/` package directory. `mutation_test ^1.8.1` is a pinned dev dependency.
 
 The gate itself is a standalone bash script, `scripts/mutation_gate.sh`, so CI and the Dart test exercise the *same* code path. Its logic is a sequence of fail-closed decisions:
 
@@ -109,7 +109,7 @@ flowchart TD
     I -- yes --> P1["pass: 100% killed"]
 ```
 
-Three details in that flow are load-bearing. First, the xunit arithmetic: `mutation_test` groups mutants by rule (`builtin.and`, `builtin.op.eq`, …) into one `<testsuite>` each, so the gate **sums across all suites** — reading only the first suite would understate the total. Within a suite, `failures` is `undetectedCount` (survivors) and `errors` is `blockedCount` (timeout + notCovered), so `failures + errors` is the not-killed count and a killed mutant contributes to neither. Second, the scope manifest is cross-checked: every `<file>` in `mutation-scope.xml` must appear as `classname="…"` in the report, so a report that quietly omits a scoped source fails. Third, exclusion is by *declared scope*, not convenience — `generation/` and `parser/` are wholly excluded as intractable, while `emission/` is excluded only by naming the specific intractable codegen emitters, because `emitter.dart` and `polymorphic_patch_emitter.dart` are runtime-covered and must stay gated.
+Three details in that flow are load-bearing. First, the xunit arithmetic: `mutation_test` groups mutants by rule (`builtin.and`, `builtin.op.eq`, …) into one `<testsuite>` each, so the gate **sums across all suites** — reading only the first suite would understate the total. Within a suite, `failures` is `undetectedCount` (survivors) and `errors` is `blockedCount` (timeout + notCovered), so `failures + errors` is the not-killed count and a killed mutant contributes to neither. Second, the scope manifest is cross-checked: every `<file>` in `mutation-scope.xml` must appear as `classname="…"` in the report **or** the HTML report must record `0 / 0` mutants for that file (the zero-mutant completeness fallback), so a report that quietly omits a scoped source fails. Third, exclusion is by *declared scope*, not convenience — `generation/` and `parser/` are wholly excluded as intractable, while `emission/` is excluded only by naming the specific intractable codegen emitters, because `emitter.dart` and `polymorphic_patch_emitter.dart` are runtime-covered and must stay gated.
 
 Sources: [mutation-scope.xml](zorphy/mutation-scope.xml#L1-L39), [mutation_gate.sh](scripts/mutation_gate.sh#L1-L28), [mutation_gate.sh](scripts/mutation_gate.sh#L67-L97), [mutation_gate.sh](scripts/mutation_gate.sh#L122-L211), [pubspec.yaml](zorphy/pubspec.yaml#L31-L38)
 
@@ -142,12 +142,15 @@ CI wires the mutation gate twice: `ci.yaml`'s `mutation_gate` job regenerates th
 Locally, the equivalent commands are:
 
 ```bash
-# from zorphy/ — the scoped sweep (spawn-free, ~5 s)
-dart run mutation_test -f xunit -o mutation-out mutation-scope.xml
-bash ../scripts/mutation_gate.sh --base <base> --head HEAD \
+# Run the sweep from zorphy/, then write the commit marker beside the report.
+(cd zorphy && dart run mutation_test -f all -o mutation-out mutation-scope.xml)
+git rev-parse HEAD > zorphy/mutation-out/mutation-run.head
+
+# Run the gate from the repository root.
+bash scripts/mutation_gate.sh --base <base> --head HEAD \
   --report zorphy/mutation-out/mutation-test.xunit.xml
 
-# the whole gate, exactly as CI runs it (parses .github/workflows/* at run time)
+# The whole gate, exactly as CI runs it. Run these from the repository root.
 ./scripts/local_ci.sh --plan
 ./scripts/local_ci.sh --job test
 ```

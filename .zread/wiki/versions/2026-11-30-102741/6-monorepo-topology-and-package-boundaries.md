@@ -8,7 +8,7 @@ At the highest level of abstraction, the Zorphy monorepo enforces a strict **dir
 
 ```mermaid
 graph TD
-    subgraph Monorepo["Zorphy Monorepo (Version-Locked 3.0.0-dev.8)"]
+    subgraph Monorepo["Zorphy Monorepo (Version-Locked 3.0.0-dev.10)"]
         ZA["zorphy_annotation<br/>Runtime Annotations & Support Types"]
         Z["zorphy<br/>Generator, CLI & MCP Server"]
         ZM["zorphy_migrator<br/>Freezed-to-Zorphy Codemod"]
@@ -17,8 +17,8 @@ graph TD
         WEB["website/<br/>Docusaurus Documentation"]
     end
 
-    Z -->|"hosted: ^3.0.0-dev.8<br/>dev override: path ../zorphy_annotation"| ZA
-    ZM -->|"hosted: ^3.0.0-dev.8"| ZA
+    Z -->|"hosted: ^3.0.0-dev.10<br/>dev override: path ../zorphy_annotation"| ZA
+    ZM -->|"hosted: ^3.0.0-dev.10"| ZA
     EX -->|"dev_dependency: path ../"| Z
     EX -->|"dependency: path ../../zorphy_annotation"| ZA
 
@@ -29,7 +29,7 @@ graph TD
     SCRIPTS -->|"validates & publishes"| ZM
 ```
 
-All three packages share an identical semantic version string (`3.0.0-dev.8`) and target the exact same Dart SDK constraint (`>=3.12.0 <4.0.0`), ensuring that prerelease milestones and final releases advance in strict lockstep across the entire ecosystem. Both `zorphy` and `zorphy_migrator` declare `zorphy_annotation: ^3.0.0-dev.8` as a hosted dependency in their `pubspec.yaml` manifests, while local development and the bundled example resolve `zorphy_annotation` via `pubspec_overrides.yaml` path directives. In addition to the three core packages, the repository hosts `zorphy/example` (an unpublished integration fixture with `publish_to: "none"`), `website` (a Docusaurus documentation site), and `scripts` (bash-based integrity and two-phase release automation).
+All three packages share an identical semantic version string (`3.0.0-dev.10`) and target the exact same Dart SDK constraint (`>=3.12.0 <4.0.0`), ensuring that prerelease milestones and final releases advance in strict lockstep across the entire ecosystem. Both `zorphy` and `zorphy_migrator` declare `zorphy_annotation: ^3.0.0-dev.10` as a hosted dependency in their `pubspec.yaml` manifests, while local development and the bundled example resolve `zorphy_annotation` via `pubspec_overrides.yaml` path directives. In addition to the three core packages, the repository hosts `zorphy/example` (an unpublished integration fixture with `publish_to: "none"`), `website` (a Docusaurus documentation site), and `scripts` (bash-based integrity and two-phase release automation).
 
 Sources: [zorphy/pubspec.yaml](zorphy/pubspec.yaml#L1-L18), [zorphy_annotation/pubspec.yaml](zorphy_annotation/pubspec.yaml#L1-L22), [zorphy_migrator/pubspec.yaml](zorphy_migrator/pubspec.yaml#L1-L26), [AGENTS.md](AGENTS.md#L64-L75)
 
