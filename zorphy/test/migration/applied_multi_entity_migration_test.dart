@@ -33,6 +33,14 @@ late Directory appliedFixture;
 /// Result of the applied `migrate_v3 --apply` run.
 late ProcessResult applyResult;
 
+/// The `.zorphy.dart` files present right after `--apply` (before build_runner
+/// regenerates them) — the stale v2 files the codemod deletes (#249).
+late List<File> filesAfterApply;
+
+/// Result of `dart run build_runner build` on the migrated fixture (#538: the
+/// kept `part '*.zorphy.dart';` directives need their generated parts back).
+late ProcessResult buildRunnerResult;
+
 /// Result of `dart analyze --fatal-infos` on the migrated fixture.
 late ProcessResult analyzeResult;
 
@@ -54,6 +62,16 @@ void main() {
       '--apply',
     ], workingDirectory: zorphyPkg);
     assertExit(applyResult, 'dart run zorphy:migrate_v3 --apply');
+    // Snapshot the stale-file deletion BEFORE build_runner regenerates the
+    // mandatory v3 parts (#538).
+    filesAfterApply = await _zorphyPartFiles(appliedFixture);
+    buildRunnerResult = await _dart([
+      'run',
+      'build_runner',
+      'build',
+      '--delete-conflicting-outputs',
+    ], workingDirectory: appliedFixture.path);
+    assertExit(buildRunnerResult, 'fixture build_runner build');
     analyzeResult = await _dart([
       'analyze',
       '--fatal-infos',
@@ -73,27 +91,35 @@ void main() {
       contains('Deleted 15 stale .zorphy.dart file(s).'),
       reason: 'the CLI must report the deletions it performed',
     );
-    final remaining = await _zorphyPartFiles(appliedFixture);
+    // build_runner regenerates the mandatory v3 parts after --apply (#538), so
+    // the deletion is asserted on the pre-build_runner snapshot.
     expect(
-      remaining,
+      filesAfterApply,
       isEmpty,
       reason:
           '#249: zero .zorphy.dart files may '
-          'survive --apply; found ${remaining.take(5).join(', ')}',
+          'survive --apply; found ${filesAfterApply.take(5).join(', ')}',
+    );
+    final regenerated = await _zorphyPartFiles(appliedFixture);
+    expect(
+      regenerated,
+      hasLength(15),
+      reason: '#538: build_runner must regenerate every kept part directive',
     );
   });
 
-  test('migrate_v3 --apply strips part *.zorphy.dart directives and rewrites '
+  test('migrate_v3 --apply keeps part *.zorphy.dart directives and rewrites '
       'annotations', () async {
     final sources = await _dartSources(appliedFixture);
     for (final file in sources) {
       final source = await file.readAsString();
+      final base = p.basenameWithoutExtension(file.path);
       expect(
         source,
-        isNot(contains('.zorphy.dart')),
+        contains("part '$base.zorphy.dart';"),
         reason:
-            '${p.relative(file.path, from: appliedFixture.path)} still '
-            'carries a stale v2 part directive',
+            '#538: ${p.relative(file.path, from: appliedFixture.path)} must '
+            'keep its mandatory v3 part directive',
       );
     }
     final createParams = await File(
@@ -108,7 +134,7 @@ void main() {
     ).readAsString();
     expect(createParams, contains('@ZorphyValue()'));
     expect(createParams, isNot(contains('generateJson')));
-    expect(createParams, isNot(contains("part '")));
+    expect(createParams, contains("part 'create_params.zorphy.dart';"));
     final todo = await File(
       p.join(
         appliedFixture.path,
@@ -221,7 +247,12 @@ Future<List<File>> _zorphyPartFiles(Directory dir) async => (await _dartFiles(
 )).where((f) => f.path.endsWith('.zorphy.dart')).toList();
 
 Future<List<File>> _dartSources(Directory dir) async => (await _dartFiles(dir))
-    .where((f) => f.path.endsWith('.dart') && !f.path.endsWith('.zorphy.dart'))
+    .where(
+      (f) =>
+          f.path.endsWith('.dart') &&
+          !f.path.endsWith('.zorphy.dart') &&
+          !f.path.endsWith('.g.dart'),
+    )
     .toList();
 
 Future<List<File>> _dartFiles(Directory dir) async =>
@@ -314,25 +345,29 @@ final Map<String, String> _paramsEntityBodies = {
   'create_params': _paramsEntity(
     name: 'create_params',
     typeParams: '<T>',
+    implementsBase: false,
     doc: '\n/// Parameters for creating a new entity of type [T].\n',
     members: '''
   /// The entity data to create.
   T get data;''',
   ),
-  'credentials': _paramsEntity(name: 'credentials'),
+  'credentials': _paramsEntity(name: 'credentials', implementsBase: false),
   'delete_params': _paramsEntity(
     name: 'delete_params',
+    implementsBase: false,
     members: '''
   String get id;''',
   ),
   'initialization_params': _paramsEntity(
     name: 'initialization_params',
+    implementsBase: false,
     members: '''
   bool get force;''',
   ),
   'list_query_params': _paramsEntity(
     name: 'list_query_params',
     typeParams: '<T>',
+    implementsBase: false,
     members: '''
   int? get limit;
 
@@ -341,6 +376,7 @@ final Map<String, String> _paramsEntityBodies = {
   'query_params': _paramsEntity(
     name: 'query_params',
     typeParams: '<T>',
+    implementsBase: false,
     members: '''
   String? get search;''',
   ),
@@ -354,6 +390,7 @@ final Map<String, String> _paramsEntityBodies = {
   ),
   'toggle_params': _paramsEntity(
     name: 'toggle_params',
+    implementsBase: false,
     members: '''
   String get id;
 
@@ -362,6 +399,7 @@ final Map<String, String> _paramsEntityBodies = {
   'update_params': _paramsEntity(
     name: 'update_params',
     typeParams: '<T>',
+    implementsBase: false,
     members: '''
   String get id;
 
@@ -533,6 +571,8 @@ environment:
 dependencies:
   zorphy: any
   zorphy_annotation: any
+dev_dependencies:
+  build_runner: ^2.17.1
 dependency_overrides:
   zorphy:
     path: $zorphyPath
