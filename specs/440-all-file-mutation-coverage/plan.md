@@ -684,6 +684,21 @@ partial-failure seam test (two stale parts, one throw — pins "Failed to
 delete 1"), `.zorphy2.dart` disjunct fixture, and a hidden/`build/`
 ordinary-`.dart` fixture reaching the segment check — 21/21 green ~2s,
 format/analyze clean. CI `mutation_gate` on draft PR #494 authoritative.
+### File 72 baseline and result
+
+`zorphy/lib/src/mcp/zorphy_mcp_server.dart` dry-counted 106 mutants pre-refactor,
+**101** after removing the unreachable `SharedResources._initializing` while-loop
+(sync-completing async getter). New `test/runtime/zorphy_mcp_server_test.dart`
+(51 tests, ~16 s) drives the extracted in-process seams (`serveMcp`,
+`processLine`, `handleMcpRequest`, injectable `McpProcessRunner`). Sweep-1:
+5/101 undetected — the `Exception`/`ArgumentError` alternatives in the error-
+prefix strip (:351) and three char→`*` mutants of the `list_entities` default
+directory (:426). Supplement `d906614` (3 tests: throws-`Exception` +
+`implements ArgumentError` fixtures through the build seam; no-args
+`list_entities` from a chdir-ed root with the canonical default path) →
+sweep-2 **0/101 undetected, Success true, Quality A, PRISTINE**
+(`/tmp/r72b-sweep.log`, 2026-12-01T07:13Z). CI `mutation_gate` on the row-72
+draft PR remains authoritative.
 
 ## Priority model
 
