@@ -200,37 +200,37 @@ final class EntityDescriptorGenerator {
     if (node.isConcreteLeaf) {
       return 'entity.copyWith($field: $valueExpr)';
     }
-    final leaves = _concreteLeavesBelow(node);
+    final (leaves, hasPrunedGenericLeaf) = _leavesBelow(node);
     if (leaves.isEmpty) return 'entity';
     final arms = [
       for (final leaf in leaves)
         '${leaf.cleanName} _node => '
             '_node.copyWith($field: $valueExpr),',
     ];
-    final fallback = _hasPrunedGenericLeaf(node) ? ' _ => entity' : '';
+    final fallback = hasPrunedGenericLeaf ? ' _ => entity' : '';
     return 'switch (entity) { ${arms.join(' ')}$fallback }';
   }
 
-  /// Whether a GENERIC leaf (one with type parameters) sits anywhere below
-  /// [node]. Such a leaf is pruned from [_concreteLeavesBelow], so a switch
-  /// over only the non-generic leaves is missing a live runtime subtype and
-  /// needs a wildcard arm to stay exhaustive.
-  bool _hasPrunedGenericLeaf(ZorphyNodeIr node) {
-    for (final child in node.directSubTypes) {
-      if (child.typeParameters.isNotEmpty) return true;
-      if (_hasPrunedGenericLeaf(child)) return true;
-    }
-    return false;
-  }
-
-  /// The concrete leaves strictly below [node], depth-first.
-  List<ZorphyNodeIr> _concreteLeavesBelow(ZorphyNodeIr node) {
-    final out = <ZorphyNodeIr>[];
+  /// The concrete leaves strictly below [node] and whether a GENERIC leaf (one
+  /// with type parameters) sits anywhere below it, answered in ONE walk so the
+  /// two facts cannot drift apart under a future edit.
+  ///
+  /// A generic leaf is pruned from the arms (a static `copyWith` cannot name its
+  /// type parameter), so a switch over only the non-generic leaves is missing a
+  /// live runtime subtype and needs a `_ => entity` wildcard arm to stay
+  /// exhaustive — the same guard [JsonPointerEmitter._rebuild] bakes into its
+  /// write lens.
+  (List<ZorphyNodeIr>, bool) _leavesBelow(ZorphyNodeIr node) {
+    final leaves = <ZorphyNodeIr>[];
+    var prunedGeneric = false;
     void walk(ZorphyNodeIr current) {
       for (final child in current.directSubTypes) {
-        if (child.typeParameters.isNotEmpty) continue;
+        if (child.typeParameters.isNotEmpty) {
+          prunedGeneric = true;
+          continue;
+        }
         if (child.isConcreteLeaf) {
-          out.add(child);
+          leaves.add(child);
         } else {
           walk(child);
         }
@@ -238,7 +238,7 @@ final class EntityDescriptorGenerator {
     }
 
     walk(node);
-    return out;
+    return (leaves, prunedGeneric);
   }
 
   Class _buildDescriptorClass(ZorphyNodeIr node) {
