@@ -2,6 +2,7 @@
 @Tags(['analyzer'])
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
@@ -641,6 +642,63 @@ class \$PartBodies {
         }),
         isEmpty,
       );
+    });
+
+    test('drops an unnamed redirect and names the skipped target', () {
+      final logged = <String>[];
+      final target = _ClassStub(name: r'$Target');
+      final root = _ClassStub(
+        constructors: [
+          _ConstructorStub(
+            isFactory: true,
+            name: 'new',
+            redirectedConstructor: _ConstructorStub(
+              isFactory: false,
+              name: null,
+              redirectedConstructor: null,
+              enclosingElement: target,
+            ),
+          ),
+        ],
+      );
+
+      runZoned(
+        () => expect(ArchetypeParser.unionVariantFactories(root), isEmpty),
+        zoneSpecification: ZoneSpecification(
+          print: (self, parent, zone, line) => logged.add(line),
+        ),
+      );
+
+      expect(logged, hasLength(1));
+      expect(logged.single, contains('skipped unnamed redirecting factory'));
+      expect(logged.single, contains(r'$Target'));
+    });
+
+    test('stays silent when the skipped redirect target is unnamed', () {
+      final logged = <String>[];
+      final root = _ClassStub(
+        constructors: [
+          _ConstructorStub(
+            isFactory: true,
+            name: 'new',
+            redirectedConstructor: _ConstructorStub(
+              isFactory: false,
+              name: null,
+              redirectedConstructor: null,
+              enclosingElement: _ClassStub(),
+            ),
+          ),
+        ],
+      );
+
+      runZoned(
+        () => expect(ArchetypeParser.unionVariantFactories(root), isEmpty),
+        zoneSpecification: ZoneSpecification(
+          print: (self, parent, zone, line) => logged.add(line),
+        ),
+      );
+
+      expect(logged, isEmpty);
     });
   });
 }
