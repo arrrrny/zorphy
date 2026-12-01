@@ -6,7 +6,7 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
-## [3.0.0-dev] — unreleased
+## [3.0.0] - 2026-11-30
 
 Zorphy 3.0.0 is a breaking major. It drops every legacy preset and `generate*`
 toggle and unifies all five **zero-preset archetypes** — `@ZorphyEntity`,
@@ -59,6 +59,14 @@ one shared `<library>.part.dart` and `build_runner` inserts the `part` directive
 
 A major release with a small, deliberate breaking surface — most projects upgrade
 with zero code changes.
+
+To upgrade from 1.x:
+
+1. Set `zorphy_annotation: ^2.0.0` under `dependencies` and `zorphy: ^2.0.0`
+   under `dev_dependencies`, then run `dart pub get`.
+2. Run `dart run build_runner build` to regenerate.
+
+What changed:
 
 - `analyzer` constraint widened to `>=13.0.0 <15.0.0` (14.x resolves without
   overrides).
