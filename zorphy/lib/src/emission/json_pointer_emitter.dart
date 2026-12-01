@@ -146,12 +146,14 @@ final class JsonPointerEmitter {
       for (final entry in nested) {
         final field = entry.value;
         final target = _nestedTarget(field.type)!;
-        lines.add("if (pointer.startsWith('/${field.name}/')) {");
+        lines.add(
+          "if (pointer.startsWith('/${dartStringLiteral(field.name)}/')) {",
+        );
         lines.add('final nested = $target.resolvePath(remainder);');
         lines.add('if (nested == null) return null;');
         lines.add(
           'return ZorphyLens<$className, $target>('
-          "path: '/${field.name}', "
+          "path: '/${dartStringLiteral(field.name)}', "
           'get: (root) => root.${field.name}, '
           // Cast for parity with the visible arm below: the lens generic
           // carries `$target` today, but an explicit cast keeps this arm safe
@@ -169,7 +171,7 @@ final class JsonPointerEmitter {
     for (final entry in visible.entries) {
       final field = entry.value;
       lines.add(
-        "'/${field.name}' => ZorphyLens<$className, Object?>("
+        "'/${dartStringLiteral(field.name)}' => ZorphyLens<$className, Object?>("
         "path: '/${field.name}', "
         'get: (root) => root.${field.name}, '
         'set: (root, value) => '
@@ -179,7 +181,7 @@ final class JsonPointerEmitter {
     for (final entry in subtypeOnly.entries) {
       final field = entry.value;
       lines.add(
-        "'/${field.name}' => ZorphyLens<$className, Object?>("
+        "'/${dartStringLiteral(field.name)}' => ZorphyLens<$className, Object?>("
         "path: '/${field.name}', "
         'get: ${_subtypeRead(className, field)}, '
         'set: ${_subtypeWrite(className, field)}),',
@@ -197,6 +199,14 @@ final class JsonPointerEmitter {
   /// writes through its own `copyWith`; a sealed node dispatches the write to
   /// the concrete leaf the receiver actually is (every leaf of a visible field
   /// carries it, so the switch is exhaustive and needs no default).
+  ///
+  /// A GENERIC leaf below [className] is pruned from the arms (a static
+  /// `copyWith` cannot name its type parameter), so the switch would be
+  /// non-exhaustive — `Gen<dynamic>` is a live runtime subtype with no arm and
+  /// the root emits `sealed`. When any such leaf exists the switch gets a
+  /// `_ => root` wildcard so the generated code analyzes clean instead of
+  /// raising `non_exhaustive_switch_expression` — the same guard
+  /// [EntityDescriptorGenerator] bakes into its descriptor write bridge.
   String _rebuild(
     String className,
     String field,
@@ -218,7 +228,26 @@ final class JsonPointerEmitter {
         '${leaf.cleanName} _node => '
             '_node.copyWith($field: $valueExpr),',
     ];
-    return 'switch (root) { ${arms.join(' ')} }';
+    final fallback = _hasPrunedGenericLeaf(className) ? ' _ => root' : '';
+    return 'switch (root) { ${arms.join(' ')}$fallback }';
+  }
+
+  /// Whether a GENERIC leaf (one with type parameters) sits anywhere below
+  /// [className]. Such a leaf is pruned from [_concreteLeavesBelow], so a switch
+  /// over only the non-generic leaves is missing a live runtime subtype and needs
+  /// a wildcard arm to stay exhaustive.
+  bool _hasPrunedGenericLeaf(String className) {
+    final node = ir.rootFor(className) ?? _nodeByName(className);
+    if (node == null) return false;
+    bool walk(ZorphyNodeIr current) {
+      for (final child in current.directSubTypes) {
+        if (child.typeParameters.isNotEmpty) return true;
+        if (walk(child)) return true;
+      }
+      return false;
+    }
+
+    return walk(node);
   }
 
   /// The read closure for a subtype-only field: dispatch on the runtime subtype,
