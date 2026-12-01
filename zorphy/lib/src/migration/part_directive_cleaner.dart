@@ -235,8 +235,8 @@ class PartDirectiveCleaner {
   /// json part-name derivations, so the two stay in sync.
   static String? _stripDartSuffix(String? name) =>
       name != null && name.endsWith('.dart')
-          ? name.substring(0, name.length - '.dart'.length)
-          : null;
+      ? name.substring(0, name.length - '.dart'.length)
+      : null;
 
   /// The URI of the kept/re-inserted zorphy part: named after the library
   /// file (`user.dart` -> `user.zorphy.dart`), or null when the library name
