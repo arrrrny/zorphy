@@ -15,6 +15,25 @@ as a production quirk. The file was restored from HEAD
 mutant-based assertions were removed before the recorded baseline below.
 Lesson: always `git diff` scoped sources after killing a sweep.
 
+## Cycle 0 — **RED evidence** (the suite kills the E001 `&&` mutant)
+
+Test-first baseline: with the new suite in place and the E001 guard mutated
+`&&`→`||` (the exact survivor a killed sweep had left in the tree, see the
+hazard above), the suite fails — proving it pins the
+`archetype == entity && superTypes.isEmpty` gate rather than the mutant:
+
+```bash
+dart test test/runtime/hierarchy_resolver_evaluated_test.dart -j 1
+# → 00:12 +35 -1: Some tests failed.
+#   Failing tests:
+#     test/runtime/hierarchy_resolver_evaluated_test.dart: inherited resolution
+#       a clean graph resolves without diagnostics
+```
+
+The production file was restored from HEAD after the run
+(`git diff --quiet lib/src/parser/hierarchy_resolver.dart` → clean); the
+unmutated suite is the 36/36 green baseline of Cycle 1.
+
 ## Cycle 1 — focused suite
 
 `test/runtime/hierarchy_resolver_evaluated_test.dart` passes **36/36 tests**
