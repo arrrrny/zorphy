@@ -83,6 +83,15 @@ jobs:
           else
             echo "required=false" >> "$GITHUB_OUTPUT"
           fi
+          # P5 (specs/440): the migrator package gates on its own tree only —
+          # its scope lives in zorphy_migrator/mutation-scope.xml and its sweep
+          # runs from that package directory.
+          if printf '%s\n' "$changed" | grep -Eq \
+              '^(zorphy_migrator/lib/|zorphy_migrator/mutation-scope\.xml$)'; then
+            echo "migrator_required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "migrator_required=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Scoped mutation sweep (test/runtime scope, #395)
         if: steps.mutation_scope.outputs.required == 'true'
         working-directory: zorphy
@@ -97,6 +106,43 @@ jobs:
             --base "origin/${{ github.base_ref }}" --head HEAD \
             --report zorphy/mutation-out/mutation-test.xunit.xml \
             --require-report
+      - name: Install dependencies (zorphy_migrator)
+        if: steps.mutation_scope.outputs.migrator_required == 'true'
+        run: dart pub get
+        working-directory: zorphy_migrator
+      - name: Migrator mutation sweep (P5 scope, specs/440)
+        if: steps.mutation_scope.outputs.migrator_required == 'true'
+        working-directory: zorphy_migrator
+        run: |
+          # While no migrator row is adopted yet <files> is empty and there is
+          # nothing to sweep; a zorphy_migrator/lib change WITHOUT any scoped
+          # file is caught fail-closed by the gate step below (missing report).
+          if ! grep -q '<file>' mutation-scope.xml; then
+            echo "migrator scope lists no files — sweep skipped"
+            exit 0
+          fi
+          rm -rf mutation-out
+          dart run mutation_test -f all -o mutation-out mutation-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
+      - name: 100% mutation gate (zorphy_migrator)
+        if: steps.mutation_scope.outputs.migrator_required == 'true'
+        run: |
+          # --require-report is only meaningful once a scope row is adopted
+          # (the sweep then produces a report to verify). While <files> is
+          # empty the sweep is inert and there is no report, so requiring one
+          # would fail a scope-manifest-only change; the gate still fails
+          # closed on a migrator lib change with no scoped file (missing
+          # report) without --require-report.
+          require=""
+          if grep -q '<file>' zorphy_migrator/mutation-scope.xml; then
+            require="--require-report"
+          fi
+          bash scripts/mutation_gate.sh \
+            --base "origin/${{ github.base_ref }}" --head HEAD \
+            --scope zorphy_migrator/mutation-scope.xml \
+            --lib-path zorphy_migrator/lib \
+            --report zorphy_migrator/mutation-out/mutation-test.xunit.xml \
+            $require
 
   format:
     runs-on: ubuntu-latest

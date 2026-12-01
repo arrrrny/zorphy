@@ -130,7 +130,8 @@ jobs:
       - name: Scoped mutation sweep (test/runtime scope, #395)
         working-directory: zorphy
         run: |
-          dart run mutation_test -f xunit -o mutation-out mutation-scope.xml
+          dart run mutation_test -f all -o mutation-out mutation-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
 
       - name: 100% mutation gate
         run: |
@@ -143,6 +144,40 @@ jobs:
             bash scripts/mutation_gate.sh --base "HEAD~1" --head "$after" --report "$report"
           else
             bash scripts/mutation_gate.sh --base "$before" --head "$after" --report "$report"
+          fi
+
+      - name: Install dependencies (zorphy_migrator)
+        run: dart pub get
+        working-directory: zorphy_migrator
+
+      - name: Migrator mutation sweep (P5 scope, specs/440)
+        working-directory: zorphy_migrator
+        run: |
+          # Same twin semantics as ci.yaml: while no migrator row is adopted
+          # <files> is empty and there is nothing to sweep.
+          if ! grep -q '<file>' mutation-scope.xml; then
+            echo "migrator scope lists no files — sweep skipped"
+            exit 0
+          fi
+          rm -rf mutation-out
+          dart run mutation_test -f all -o mutation-out mutation-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
+
+      - name: 100% mutation gate (zorphy_migrator)
+        run: |
+          before="${{ github.event.before }}"
+          after="${{ github.sha }}"
+          report="zorphy_migrator/mutation-out/mutation-test.xunit.xml"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
+            || ! git rev-parse --verify -q "$before" >/dev/null; then
+            echo "mutation_gate: no usable before SHA ('$before'); diffing HEAD~1..HEAD"
+            bash scripts/mutation_gate.sh --base "HEAD~1" --head "$after" \
+              --scope zorphy_migrator/mutation-scope.xml \
+              --lib-path zorphy_migrator/lib --report "$report"
+          else
+            bash scripts/mutation_gate.sh --base "$before" --head "$after" \
+              --scope zorphy_migrator/mutation-scope.xml \
+              --lib-path zorphy_migrator/lib --report "$report"
           fi
 
   analyzer_compat:
