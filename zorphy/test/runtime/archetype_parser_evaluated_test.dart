@@ -17,20 +17,41 @@ const _annotationImport =
 
 final _fixtureCache = <String, _LibraryFixture>{};
 
+/// One analyzer collection for the WHOLE suite, created lazily.
+///
+/// `AnalysisContextCollection` is the expensive thing here: standing one up
+/// costs ~50 s on a cold run, while resolving each additional library inside
+/// an existing collection costs ~70 ms (measured: 8 per-fixture collections =
+/// 112 s vs one shared collection = 6.6 s for the same 8 libraries, issue
+/// #468). A per-fixture collection therefore made this suite cost minutes per
+/// run, which is why it could not sit in the mutation sweep. One collection
+/// over the fixture root resolves every fixture for the price of the first.
+AnalysisContextCollection? _collection;
+
+/// The per-process root every fixture directory lives under. Created lazily
+/// so a suite that resolves nothing never touches the disk.
+Directory? _fixtureRoot;
+
+Directory get _root =>
+    _fixtureRoot ??= Directory('test').createTempSync('.archetype_parser_');
+
 class _LibraryFixture {
-  _LibraryFixture(this.directory, this.collection, this.library);
+  _LibraryFixture(this.directory, this.library);
 
   final Directory directory;
-  final AnalysisContextCollection collection;
   final LibraryElement library;
+}
 
-  Future<void> dispose() async {
-    await collection.dispose();
-    // Remove the per-process root (the fixture's parent), not just the
-    // fixture child, so a run leaves nothing behind (issue #468).
-    final root = directory.parent;
-    if (root.existsSync()) root.deleteSync(recursive: true);
-  }
+/// Disposes the shared collection and removes the whole fixture root.
+///
+/// Idempotent: `tearDownAll` runs once per process, but a failed creation can
+/// leave the root on disk with no collection.
+Future<void> _disposeFixtures() async {
+  await _collection?.dispose();
+  _collection = null;
+  final root = _fixtureRoot;
+  _fixtureRoot = null;
+  if (root != null && root.existsSync()) root.deleteSync(recursive: true);
 }
 
 Future<_LibraryFixture> _createLibraryFixture(
@@ -46,20 +67,24 @@ Future<_LibraryFixture> _createLibraryFixture(
   // system-temp root has no package config and the annotation fails to
   // resolve). The whole root is removed in `tearDownAll`, which runs even when
   // a test throws.
-  final root = Directory('test').createTempSync('.archetype_parser_').absolute;
+  final root = _root.absolute;
   final fixture = Directory(root.path).createTempSync('fixture_');
   for (final entry in sources.entries) {
     File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
   }
   final libraryPath = '${fixture.path}/$libraryName';
-  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  // One collection for the whole suite, rooted at the fixture PARENT so every
+  // fixture directory is already inside it; see `_collection` (issue #468).
+  final collection = _collection ??= AnalysisContextCollection(
+    includedPaths: [root.path],
+  );
   final resolved =
       await collection
               .contextFor(libraryPath)
               .currentSession
               .getResolvedLibrary(libraryPath)
           as ResolvedLibraryResult;
-  return _LibraryFixture(fixture, collection, resolved.element);
+  return _LibraryFixture(fixture, resolved.element);
 }
 
 Future<T> _withLibrary<T>(
@@ -89,10 +114,8 @@ void _expectBody(ZorphyMemberBody? actual, String source, bool isLambda) {
 
 void main() {
   tearDownAll(() async {
-    for (final fixture in _fixtureCache.values) {
-      await fixture.dispose();
-    }
     _fixtureCache.clear();
+    await _disposeFixtures();
   });
 
   group('ArchetypeParser annotations', () {
