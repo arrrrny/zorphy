@@ -1431,8 +1431,13 @@ class BoundaryCodecEmitter {
   // ── Formatting helpers ───────────────────────────────────────────
 
   /// A single-quoted Dart string literal for [value].
+  ///
+  /// A field name may contain `$` (a legal identifier character, zorphy#534);
+  /// escaped here so every wire key and pointer this emitter writes — field
+  /// read (`raw['<name>']`), map write, set membership — stays one literal
+  /// rather than an interpolation.
   static String _literal(String value) =>
-      "'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'";
+      "'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll(r'$', r'\$')}'";
 
   /// A Dart set literal `<String>{...}` of [values] as quoted strings, for the
   /// strict-mode declared-field membership test (issue #384).

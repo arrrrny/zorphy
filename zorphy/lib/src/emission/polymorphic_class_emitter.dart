@@ -52,6 +52,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../ast/type_ref.dart';
 import '../parser/polymorphic_ir.dart';
+import 'emission_name_helpers.dart';
 import 'emitter.dart';
 
 /// One declared field of a node: the name, its source type, nullability.
@@ -1760,7 +1761,12 @@ final class PolymorphicClassEmitter {
       m.name = 'toString';
       m.returns = referType('String');
       m.annotations.add(refer('override'));
-      final rendered = fields.map((f) => '${f.name}: \$${f.name}').join(', ');
+      // The label is emitted source (so a `$`-bearing name is escaped); the
+      // value slot is a braced interpolation, which a `$`-bearing field needs
+      // (`$$all` alone would parse as an escaped `$` plus `all`).
+      final rendered = fields
+          .map((f) => '${dartStringContents(f.name)}: \${${f.name}}')
+          .join(', ');
       m.lambda = true;
       m.body = Code(
         fields.isEmpty

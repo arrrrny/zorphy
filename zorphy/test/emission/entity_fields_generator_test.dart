@@ -313,5 +313,35 @@ void main() {
       expect(code, contains('__getTitle'));
       expect(code, contains('__setTitle'));
     });
+
+    test('a \$-bearing field name is escaped in the emitted literals', () {
+      // `$` is legal in a Dart identifier, so `$$all` / `$price` reach this
+      // emitter as ordinary field names. Spliced raw into `'…'` they open an
+      // interpolation and the constants do not compile (`Expected an
+      // identifier` / `Undefined name 'all'`) — so `name`, `jsonKey` and
+      // `pointer` must carry the escaped form (zorphy#534).
+      final packed = _node(
+        r'$Packed',
+        archetype: ArchetypeKind.entity,
+        fields: [_field(r'$$all', 'String'), _field(r'$price', 'double')],
+      );
+      final ir = PolymorphicIr(
+        nodes: {packed.qualifiedName: packed},
+        roots: [packed],
+        diagnostics: const [],
+      );
+      final code = ZorphyEmitter().emitSpecs(
+        const EntityFieldsGenerator().fieldsClasses(ir),
+      );
+      expect(code, contains(r"name: '\$\$all'"));
+      expect(code, contains(r"jsonKey: '\$\$all'"));
+      expect(code, contains(r"pointer: '/\$\$all'"));
+      expect(code, contains(r"name: '\$price'"));
+      expect(code, contains(r"jsonKey: '\$price'"));
+      expect(code, contains(r"pointer: '/\$price'"));
+      // The raw splice — the uncompilable shape — must be gone.
+      expect(code, isNot(contains(r"name: '$$all'")));
+      expect(code, isNot(contains(r"pointer: '/$price'")));
+    });
   });
 }
