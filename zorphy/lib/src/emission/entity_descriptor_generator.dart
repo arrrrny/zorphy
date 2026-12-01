@@ -228,7 +228,7 @@ final class EntityDescriptorGenerator {
     // (a sealed root dispatches to its concrete leaf). A correctly typed value
     // writes through; a mistyped one raises TypeError.
     String fieldDescriptor(_DescriptorField field) =>
-        "Field<$name, Object?>('${field.name}', "
+        "Field<$name, Object?>('${dartStringLiteral(field.name)}', "
         '(entity) => entity.${field.name}, '
         '(entity, value) => '
         '${_rebuild(node, field.name, field.type)})';
@@ -266,7 +266,7 @@ final class EntityDescriptorGenerator {
             ..type = MethodType.getter
             ..returns = referType('Field<$name, Object?>')
             ..body = Code(
-              "return Field<$name, Object?>('$principalKey', "
+              "return Field<$name, Object?>('${dartStringLiteral(principalKey)}', "
               '(entity) => entity.$principalKey, '
               '(entity, value) => '
               '${_rebuild(node, principalKey, principalKeyType)});',
