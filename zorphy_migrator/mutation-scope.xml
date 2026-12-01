@@ -13,7 +13,7 @@
   The kill set is `test/runtime/` (zero process spawns), mirroring the
   zorphy package's convention enforced by scripts/mutation_test_command.sh.
   Files are adopted ONE PER PR (campaign protocol): each row adds its
-  <file> line plus the runtime suite that kills 100% of its mutants;
+  file entry line plus the runtime suite that kills 100% of its mutants;
   scripts/mutation_gate.sh is invoked per tree with
   `--scope zorphy_migrator/mutation-scope.xml --lib-path zorphy_migrator/lib`
   and fails closed below 100%.

@@ -131,7 +131,8 @@ jobs:
             --base "origin/${{ github.base_ref }}" --head HEAD \
             --scope zorphy_migrator/mutation-scope.xml \
             --lib-path zorphy_migrator/lib \
-            --report zorphy_migrator/mutation-out/mutation-test.xunit.xml
+            --report zorphy_migrator/mutation-out/mutation-test.xunit.xml \
+            --require-report
 
   format:
     runs-on: ubuntu-latest
