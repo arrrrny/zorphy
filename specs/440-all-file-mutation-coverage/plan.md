@@ -55,6 +55,9 @@ The original five-file scope is retained in every aggregate sweep:
 | 16 | `query/filter.dart` | [#457](https://github.com/arrrrny/zorphy/pull/457) | 61/61 |
 | 17 | `zorphy_query_predicates.dart` | [#458](https://github.com/arrrrny/zorphy/pull/458) | 63/63 |
 | 18 | `archetype.dart` | [#459](https://github.com/arrrrny/zorphy/pull/459) | 0/0 |
+| 19 | `declared_type_text.dart` | [#461](https://github.com/arrrrny/zorphy/pull/461) | 16/16 |
+| 20 | `common/classes.dart` | [#462](https://github.com/arrrrny/zorphy/pull/462) | 2/2 |
+| 21 | `wire_kind.dart` | [#463](https://github.com/arrrrny/zorphy/pull/463) | 5/5 |
 
 ## Original baseline (pre-rollout)
 
@@ -216,6 +219,34 @@ and not-covered results. No production source was changed.
 report contains the file's `0 / 0` row while xunit is empty. An evaluated runtime
 test pins the five public archetype values, declaration order, names, and indices.
 No production source was changed.
+
+### File 19 baseline and result
+
+`zorphy/lib/src/parser/declared_type_text.dart` generated **11 baseline mutants**.
+The baseline killed two and left nine survivors across null-library fallback,
+constructor/field/getter matching, and declaration-kind checks. Real analyzer
+fixtures exposed a production defect: concrete getters parse as
+`MethodDeclaration` with `isGetter == true`, but recovery only handled
+`GetterDeclaration`. The same source file now recovers concrete getter return
+types, removes the unreachable experimental branch, and has a direct null-library
+fallback test. The final sweep generates **16 mutants** and kills **16/16**, with
+zero undetected, timeout, and not-covered results.
+
+### File 20 baseline and result
+
+`zorphy/lib/src/common/classes.dart` generated **2 mutants**. The unmodified
+expanded runtime suite already killed **2/2**, with zero undetected, timeout, and
+not-covered results. Direct evaluated tests now pin both `Interface` constructors,
+null normalization, flags, metadata, descriptor values, and string forms. No
+production source was changed.
+
+### File 21 baseline and result
+
+`zorphy/lib/src/emission/wire_kind.dart` generated **5 baseline mutants**. The
+baseline killed three and left two string-literal survivors in matrix keys.
+Evaluated runtime tests now pin every matrix key, enum order, all three classifier
+sets, and their derived union. The final sweep and no-regression results are
+recorded after completion.
 
 ## Priority model
 
