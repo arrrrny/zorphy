@@ -5,6 +5,7 @@ import '../ast/type_ref.dart';
 import '../common/name_type.dart';
 import '../emission/emitter.dart';
 import '../helpers.dart' as helpers;
+import 'emission_name_helpers.dart';
 
 /// Emits the polymorphic patch surface for a sealed hierarchy (ISSUE-009).
 ///
@@ -1084,7 +1085,7 @@ class PolymorphicPatchEmitter {
       final encoded = _wireEncodeExpression(field, 'this.$name.valueOrNull');
       lines.add(
         'if (this.$name.isSet) '
-        "wire['${field.name}'] = $encoded;",
+        'wire[${dartStringLiteral(field.name)}] = $encoded;',
       );
     }
     lines.add('return wire;');
@@ -1283,10 +1284,17 @@ class PolymorphicPatchEmitter {
       final declaredType = _concreteType(field.type);
       lines
         ..add('PatchValue<$declaredType>? ${name}Value;')
-        ..add("if (ops != null && ops.containsKey('$name')) {")
+        ..add(
+          'if (ops != null && ops.containsKey('
+          '${dartStringLiteral(field.name)})) {',
+        )
         ..add(
           '  final Object? rawValue = ZorphyPatchWire.fieldValue('
-          "ops['$name'], '\$prefix/$name', violations);",
+          'ops[${dartStringLiteral(field.name)}], '
+          // The path is emitted source with a REAL `\$prefix` interpolation
+          // and the escaped name beside it — the prefix is a generated local,
+          // not a literal segment.
+          "'\$prefix/${dartStringContents(field.name)}', violations);",
         )
         ..add(
           '  ${name}Value = '
@@ -1374,7 +1382,11 @@ class PolymorphicPatchEmitter {
         : declared;
     // The read path carries the envelope prefix (`$prefix/<field>`), so an
     // envelope decode reports `/ops/<field>` and a bare patch `/<field>` (#284).
-    final path = _literal('\$prefix/$nome');
+    // The literal is composed here rather than through [_literal]: `$prefix`
+    // must stay a REAL interpolation (the generated local), while the name
+    // segment is escaped so a `$`-bearing field does not open a second one
+    // (zorphy#534). `_literal` would re-escape the backslash.
+    final path = "'\$prefix/${dartStringContents(field.name)}'";
     final read = _readValue(field, bare, value, path);
     // A local is what promotes: `switch` over a nullable result does not
     // narrow the binder itself, and `PatchValue.set` needs the non-null value.
@@ -1481,9 +1493,6 @@ class PolymorphicPatchEmitter {
       '};',
     );
   });
-
-  static String _literal(String value) =>
-      "'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'";
 
   /// The envelope key naming the entity (or hierarchy root) type.
   static const String _entityTypeKey = 'entityType';

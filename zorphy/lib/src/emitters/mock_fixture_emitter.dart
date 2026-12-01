@@ -114,6 +114,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../ast/type_ref.dart';
+import '../emission/emission_name_helpers.dart';
 import '../emission/emitter.dart';
 import '../emission/wire_kind.dart';
 import '../parser/polymorphic_ir.dart';
@@ -893,7 +894,8 @@ final class MockFixtureEmitter {
         if (!field.isNullable) {
           statements.add(
             Code(
-              "maps.add(Map<String, Object?>.of($baseName)..remove('${field.name}'));",
+              'maps.add(Map<String, Object?>.of($baseName)'
+              '..remove(${dartStringLiteral(field.name)}));',
             ),
           );
         }
@@ -905,7 +907,8 @@ final class MockFixtureEmitter {
         if (corruptVal != null) {
           statements.add(
             Code(
-              "maps.add(Map<String, Object?>.of($baseName)..[ '${field.name}' ] = $corruptVal);",
+              'maps.add(Map<String, Object?>.of($baseName)'
+              '..[ ${dartStringLiteral(field.name)} ] = $corruptVal);',
             ),
           );
         }
