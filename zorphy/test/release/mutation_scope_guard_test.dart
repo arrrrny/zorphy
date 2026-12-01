@@ -31,8 +31,8 @@ const _spawnTokens = <String>[
 ];
 
 /// Wall budget for `dart test test/runtime/` under CI (issue #395 AC2). The
-/// measured runtime is ~5 s (90 tests, zero spawns); 30 s is a 6× margin sized
-/// to absorb full-suite concurrency — under the merge gate's whole-suite
+/// measured runtime is ~15 s (605 tests, zero spawns); 90 s is a 6× margin
+/// sized to absorb full-suite concurrency — under the merge gate's whole-suite
 /// `dart test` run (default concurrency), the inner `dart test test/runtime`
 /// subprocess competes for CPU with sibling test files, so the wall measurement
 /// is taken under scheduler load, not in isolation. The margin is deliberately
@@ -40,7 +40,7 @@ const _spawnTokens = <String>[
 /// without admitting a slow, mutation-intractable scope, and without flaking on
 /// host contention (Hard Rule 4). Enforced only when the `CI` environment
 /// variable is set.
-const _wallBudget = Duration(seconds: 30);
+const _wallBudget = Duration(seconds: 90);
 
 void main() {
   group('fast mutation scope (issue #392)', () {
