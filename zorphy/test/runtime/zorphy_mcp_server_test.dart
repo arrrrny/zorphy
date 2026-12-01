@@ -973,4 +973,54 @@ class $Zed {
       expect(_text(r), startsWith('Project: ${Directory.current.path}\n'));
     });
   });
+
+  group('survivor kills', () {
+    test('an Exception-prefixed tool failure loses its class prefix', () async {
+      final r = await call(
+        'build',
+        const {},
+        (exe, a) async => throw Exception('boom-prefix'),
+      );
+      expect(_isError(r), isTrue);
+      expect(_text(r), 'Error: boom-prefix');
+    });
+
+    test('an ArgumentError-prefixed failure loses its class prefix', () async {
+      final r = await call(
+        'build',
+        const {},
+        (exe, a) async => throw _ArgErrorLike(),
+      );
+      expect(_isError(r), isTrue);
+      expect(_text(r), 'Error: bad-shape');
+    });
+
+    test(
+      'list_entities without a directory defaults to the v3 layout',
+      () async {
+        put('lib/src/domain/entities/order.dart', _annotated);
+        final prev = Directory.current;
+        Directory.current = root.path;
+        final String text;
+        try {
+          final r = await call('list_entities', const {});
+          expect(_isError(r), isFalse);
+          text = _text(r);
+        } finally {
+          Directory.current = prev;
+        }
+        expect(text, 'Zorphy v3 declarations:\nOrder — @ZorphyEntity()');
+      },
+    );
+  });
+}
+
+// Stringifies with the literal `ArgumentError:` prefix the MCP error strip
+// recognizes; `noSuchMethod` covers the rest of the interface.
+class _ArgErrorLike implements ArgumentError {
+  @override
+  String toString() => 'ArgumentError: bad-shape';
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => null;
 }
