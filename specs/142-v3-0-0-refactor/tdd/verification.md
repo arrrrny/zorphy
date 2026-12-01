@@ -61,12 +61,14 @@ slice; the merge task is the fleet's only whole-suite owner).
 **Scope**: `test/runtime/` + pure-unit emitters (measured **5.1 s** wall,
 **0 process spawns**, 90 tests after the 10 spawning files moved to
 `test/generation/` — enforced by `mutation_scope_guard_test.dart` as hard
-`spawn == 0` and a `wall < 30 s` budget that is asserted only under CI, with a
-6× margin over the ~5 s measured runtime sized to absorb full-suite concurrency
-(under the merge gate's whole-suite `dart test`, the timed subprocess competes
-for CPU with sibling files, so the measurement is taken under scheduler load),
-so the gate is on the bounded scope and never on local host load, issue #395
-AC2; issue #416). The proof layer
+`spawn == 0` and a `wall < 60 s` budget that is asserted only under CI. The
+specs/440 all-file campaign took the scope to ~660 test cases across 38 files,
+which measures 30-33 s on `ubuntu-latest`; the original 30 s ceiling (6× over
+the 90-test ~5 s runtime) tripped on scheduler noise alone, so it was re-sized
+to 60 s — ~2× the observed CI wall, still far below the 143 s proof-layer run
+it must keep out (the measurement is taken under the merge gate's whole-suite
+`dart test` scheduler load, so the gate is on the bounded scope and never on
+local host load, issue #395 AC2; issue #416). The proof layer
 (`test/emission/`, `test/release/`, AOT golden) is excluded by declared scope —
 it spawns `dart compile exe` / `build_runner` and is mutation-intractable
 (143 s/run × hundreds of mutants).
