@@ -35,7 +35,7 @@ const _proofLayerBehaviors = <String, String>{
   'PL-4 patch-polymorphic-emission':
       'test/golden/polymorphic_patch_golden_test.dart',
   'PL-5 mock-seeder-kinds': 'test/golden/mock_data_golden_test.dart',
-  'PL-6 archetype-composer': 'test/golden/archetype_composer_golden_test.dart',
+  'PL-6 archetype-composer': 'test/runtime/archetype_composer_golden_test.dart',
   'PL-7 enum-wire-golden': 'test/golden/enum_wire_golden_test.dart',
   'PL-8 json-alias-emission': 'test/emission/json_alias_golden_test.dart',
 };

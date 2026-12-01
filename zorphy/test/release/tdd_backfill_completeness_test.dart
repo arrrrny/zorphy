@@ -45,7 +45,7 @@ const _libOnlyFeatures = <String, String>{
   '#181': 'test/runtime/patch_algebra_property_test.dart',
   '#187': 'test/emission/generic_boundary_codec_test.dart',
   '#215': 'test/generation/enum_wire_boundary_test.dart',
-  '#301': 'test/golden/archetype_composer_golden_test.dart',
+  '#301': 'test/runtime/archetype_composer_golden_test.dart',
   '#303': 'test/runtime/nested_and_collection_patch_test.dart',
   '#309': 'test/parser/shared_part_builder_cache_test.dart',
   '#310': 'test/emission/json_alias_golden_test.dart',

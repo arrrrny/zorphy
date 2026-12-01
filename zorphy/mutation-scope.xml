@@ -65,6 +65,7 @@
     <file>lib/src/emission/polymorphic_morphing_emitter.dart</file>
     <file>lib/src/shared_part_builder.dart</file>
     <file>lib/src/emission/json_pointer_emitter.dart</file>
+    <file>lib/src/emission/archetype_composer.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>

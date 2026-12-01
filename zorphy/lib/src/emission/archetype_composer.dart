@@ -409,21 +409,21 @@ final class ArchetypeComposer {
       // #247): top-level, one per concrete entity/value node, emitted once
       // per library — they name the node's `copyWith` and the
       // `ZorphyField`/`ZorphyLens` runtime types the owning library imports.
-      final fieldsClasses = const EntityFieldsGenerator().fieldsClasses(
-        topLevelIr,
+      // No emptiness guard: `emitSpecs([])` is `''` and the join below drops
+      // empty fragments, so the guard only ever skipped a no-op.
+      fragments.add(
+        ZorphyEmitter.shared.emitSpecs(
+          const EntityFieldsGenerator().fieldsClasses(topLevelIr),
+        ),
       );
-      if (fieldsClasses.isNotEmpty) {
-        fragments.add(ZorphyEmitter.shared.emitSpecs(fieldsClasses));
-      }
     }
 
     // The `_<Entity>Descriptor` classes (issue #251) are top-level, one per
     // emittable entity, emitted once per library after the entity classes that
     // own the `descriptor` registry field referencing them.
-    final descriptorClasses = descriptorGenerator.descriptorClasses();
-    if (descriptorClasses.isNotEmpty) {
-      fragments.add(ZorphyEmitter.shared.emitSpecs(descriptorClasses));
-    }
+    fragments.add(
+      ZorphyEmitter.shared.emitSpecs(descriptorGenerator.descriptorClasses()),
+    );
 
     // Intent hierarchies emit their own class surface (see the library doc) —
     // now WITH the validated `fromWire` (#232) — plus their mock-first
