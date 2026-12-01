@@ -453,9 +453,9 @@ packages:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: "7e98c0d546ca4c1663c86589ae5202f9355b3f31df87b24b24ce6f3792ac0211"
+      sha256: "88cf6cc36072f410476678c20b402f1269ecd509dcfd3b6c2c58c2a8c4bb5759"
       url: "https://pub.dev"
     source: hosted
-    version: "3.0.0-dev.10"
+    version: "3.0.0"
 sdks:
   dart: ">=3.13.0 <4.0.0"
