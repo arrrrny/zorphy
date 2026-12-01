@@ -75,6 +75,7 @@ final class EntityDescriptorGenerator {
     final specs = <Spec>[];
     for (final node in ir.nodes.values) {
       if (!_emittable(node)) continue;
+      if (_descriptorFieldName(node) == null) continue;
       specs.add(_buildDescriptorClass(node));
     }
     return specs;
