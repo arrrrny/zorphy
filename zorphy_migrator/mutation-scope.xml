@@ -27,6 +27,7 @@
   <files>
     <file>lib/src/model.dart</file>
     <file>lib/src/report.dart</file>
+    <file>lib/src/mapping.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test/runtime</command>
