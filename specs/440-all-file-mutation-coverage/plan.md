@@ -62,6 +62,7 @@ The original five-file scope is retained in every aggregate sweep:
 | 23 | `zorphy_plugin.dart` | [#465](https://github.com/arrrrny/zorphy/pull/465) | 5/5 |
 | 24 | `analysis/cross_entity_import_detector.dart` | [#467](https://github.com/arrrrny/zorphy/pull/467) | 101/101 |
 | 25 | `parser/archetype_parser.dart` | [#468](https://github.com/arrrrny/zorphy/pull/468) | 65/65 |
+| 26 | `parser/polymorphic_ir.dart` | [#469](https://github.com/arrrrny/zorphy/pull/469) | 7/7 |
 
 ## Original baseline (pre-rollout)
 
@@ -79,6 +80,13 @@ new total before adding another file.
 
 The current gate is diff-triggered and excludes most parser/emission sources. That
 is a temporary rollout state, not the all-file definition of done.
+
+**Convention — every per-file increment records the unmodified baseline first.**
+Each file's cycle-log Cycle 1 is the baseline sweep with the new focused test file
+absent (scope = that file only), keeping its real numbers even when the baseline
+already kills 100%; the survivors are named by source line. Cycle 2 then records
+the green focused suite and the final sweep. A cycle-log whose Cycle 1 shows only
+the passing suite leaves the 100% claim without RED evidence.
 
 ### File 1 baseline and result
 
@@ -286,6 +294,12 @@ zero undetected, timeout, and not-covered results. The fixtures also exposed and
 fixed analyzer 14's unnamed-constructor naming mismatch: `new` is normalized to
 the IR/body-map empty name so unnamed body factories are carried while unnamed
 redirects are not emitted as variant factories.
+
+### File 26 baseline and result
+
+`zorphy/lib/src/parser/polymorphic_ir.dart` generated **7 mutants**. Direct
+runtime tests killed **7/7** in both baseline and final sweeps, with zero
+undetected, timeout, and not-covered results. No production source was changed.
 
 ## Priority model
 

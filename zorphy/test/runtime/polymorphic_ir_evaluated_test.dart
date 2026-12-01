@@ -1,0 +1,493 @@
+import 'package:test/test.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+ZorphyNodeIr _node({
+  String className = r'$Node',
+  String cleanName = 'Node',
+  ArchetypeKind archetype = ArchetypeKind.value,
+  String discriminatorKey = 'kind',
+  String discriminatorValue = 'node',
+  String? principalKey,
+  bool? replaySafe,
+  List<ZorphyFieldIr> fields = const [],
+  List<String> typeParameters = const [],
+}) => ZorphyNodeIr(
+  className: className,
+  cleanName: cleanName,
+  archetype: archetype,
+  isSealedRoot: false,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: true,
+  superTypes: const [],
+  directSubTypes: const [],
+  allConcreteLeaves: const [],
+  discriminatorKey: discriminatorKey,
+  discriminatorValue: discriminatorValue,
+  principalKey: principalKey,
+  replaySafe: replaySafe,
+  fields: fields,
+  typeParameters: typeParameters,
+);
+
+void main() {
+  group('IR enums', () {
+    test('archetype kinds preserve their stable order and names', () {
+      expect(ArchetypeKind.values, [
+        ArchetypeKind.entity,
+        ArchetypeKind.state,
+        ArchetypeKind.intent,
+        ArchetypeKind.value,
+      ]);
+      expect(ArchetypeKind.values.map((kind) => kind.name), [
+        'entity',
+        'state',
+        'intent',
+        'value',
+      ]);
+    });
+
+    test('diagnostic codes preserve their stable order and names', () {
+      expect(ZorphyDiagnosticCode.values, [
+        ZorphyDiagnosticCode.e001MissingPrincipalKey,
+        ZorphyDiagnosticCode.e002MixedArchetypes,
+        ZorphyDiagnosticCode.e003DuplicateDiscriminator,
+        ZorphyDiagnosticCode.e004FieldNotEncodable,
+        ZorphyDiagnosticCode.e005DiscriminatorCollision,
+        ZorphyDiagnosticCode.lintNoBoolFlags,
+      ]);
+      expect(ZorphyDiagnosticCode.values.map((code) => code.name), [
+        'e001MissingPrincipalKey',
+        'e002MixedArchetypes',
+        'e003DuplicateDiscriminator',
+        'e004FieldNotEncodable',
+        'e005DiscriminatorCollision',
+        'lintNoBoolFlags',
+      ]);
+    });
+  });
+
+  group('ZorphyDiagnostic', () {
+    const codeNames = {
+      ZorphyDiagnosticCode.e001MissingPrincipalKey: 'ZORPHY_E001',
+      ZorphyDiagnosticCode.e002MixedArchetypes: 'ZORPHY_E002',
+      ZorphyDiagnosticCode.e003DuplicateDiscriminator: 'ZORPHY_E003',
+      ZorphyDiagnosticCode.e004FieldNotEncodable: 'ZORPHY_E004',
+      ZorphyDiagnosticCode.e005DiscriminatorCollision: 'ZORPHY_E005',
+      ZorphyDiagnosticCode.lintNoBoolFlags: 'ZORPHY_LINT_NO_BOOL_FLAGS',
+    };
+
+    test('maps every code and renders the stable diagnostic string', () {
+      for (final entry in codeNames.entries) {
+        final diagnostic = ZorphyDiagnostic(
+          code: entry.key,
+          nodeName: r'$Node',
+          message: 'detail',
+        );
+
+        expect(diagnostic.code, entry.key);
+        expect(diagnostic.nodeName, r'$Node');
+        expect(diagnostic.message, 'detail');
+        expect(diagnostic.codeName, entry.value);
+        expect(diagnostic.isError, isTrue);
+        expect(diagnostic.render(), '${entry.value}: \$Node — detail');
+        expect(diagnostic.toString(), diagnostic.render());
+      }
+    });
+  });
+
+  group('ZorphyFieldIr', () {
+    test('preserves defaults and renders a non-nullable field', () {
+      const field = ZorphyFieldIr(name: 'name', type: 'String');
+
+      expect(field.name, 'name');
+      expect(field.type, 'String');
+      expect(field.isNullable, isFalse);
+      expect(field.suppressQuestionMark, isFalse);
+      expect(field.isDomainBool, isFalse);
+      expect(field.constructorDefault, isNull);
+      expect(field.isEnum, isFalse);
+      expect(field.enumValues, isEmpty);
+      expect(field.enumElementTypes, isEmpty);
+      expect(field.emitsQuestionMark, isFalse);
+      expect(field.isBool, isFalse);
+      expect(field.toString(), 'String name');
+    });
+
+    test('renders nullable fields unless the question mark is suppressed', () {
+      const nullable = ZorphyFieldIr(
+        name: 'name',
+        type: 'String',
+        isNullable: true,
+      );
+      const suppressed = ZorphyFieldIr(
+        name: 'name',
+        type: 'String',
+        isNullable: true,
+        suppressQuestionMark: true,
+      );
+
+      expect(nullable.emitsQuestionMark, isTrue);
+      expect(nullable.toString(), 'String? name');
+      expect(suppressed.emitsQuestionMark, isFalse);
+      expect(suppressed.toString(), 'String name');
+    });
+
+    test('preserves domain bool, constructor default, and enum metadata', () {
+      const field = ZorphyFieldIr(
+        name: 'state',
+        type: 'bool',
+        isDomainBool: true,
+        constructorDefault: 'false',
+        isEnum: true,
+        enumValues: ['free', 'pro'],
+        enumElementTypes: {'Tier'},
+      );
+
+      expect(field.isDomainBool, isTrue);
+      expect(field.constructorDefault, 'false');
+      expect(field.isEnum, isTrue);
+      expect(field.enumValues, ['free', 'pro']);
+      expect(field.enumElementTypes, {'Tier'});
+      expect(field.isBool, isTrue);
+      expect(field.toString(), 'bool state');
+    });
+  });
+
+  group('value IR records', () {
+    test('variant factories preserve parameters and declaration metadata', () {
+      const parameter = ZorphyUserParamIr(
+        name: 'value',
+        type: 'String',
+        isNamed: true,
+        isRequired: true,
+        isOptionalPositional: false,
+        defaultValue: null,
+      );
+      const defaults = ZorphyVariantFactoryIr(
+        name: 'idle',
+        variantClassName: r'$Idle',
+      );
+      const factory = ZorphyVariantFactoryIr(
+        name: 'ready',
+        variantClassName: r'$Ready',
+        parameters: [parameter],
+        hasDeclaredParameters: true,
+      );
+
+      expect(defaults.name, 'idle');
+      expect(defaults.variantClassName, r'$Idle');
+      expect(defaults.parameters, isEmpty);
+      expect(defaults.hasDeclaredParameters, isFalse);
+      expect(defaults.toString(), 'idle = \$Idle');
+      expect(factory.parameters, [parameter]);
+      expect(factory.hasDeclaredParameters, isTrue);
+      expect(factory.toString(), r'ready = $Ready');
+    });
+
+    test('user members preserve signature and body metadata', () {
+      const member = ZorphyUserMemberIr(
+        name: 'describe',
+        isFactory: false,
+        returnType: 'String',
+        typeParameters: ['T extends Object'],
+        parameters: [],
+        bodySource: 'value.toString()',
+        bodyIsLambda: true,
+      );
+
+      expect(member.name, 'describe');
+      expect(member.isFactory, isFalse);
+      expect(member.returnType, 'String');
+      expect(member.typeParameters, ['T extends Object']);
+      expect(member.parameters, isEmpty);
+      expect(member.bodySource, 'value.toString()');
+      expect(member.bodyIsLambda, isTrue);
+      expect(member.toString(), 'describe');
+    });
+
+    test('user parameters preserve every formal-parameter flag', () {
+      const parameter = ZorphyUserParamIr(
+        name: 'trace',
+        type: 'StackTrace?',
+        isNamed: false,
+        isRequired: false,
+        isOptionalPositional: true,
+        defaultValue: 'null',
+      );
+
+      expect(parameter.name, 'trace');
+      expect(parameter.type, 'StackTrace?');
+      expect(parameter.isNamed, isFalse);
+      expect(parameter.isRequired, isFalse);
+      expect(parameter.isOptionalPositional, isTrue);
+      expect(parameter.defaultValue, 'null');
+    });
+  });
+
+  group('ZorphyNodeIr', () {
+    test('preserves constructor defaults and renders its identity', () {
+      final node = _node();
+
+      expect(node.className, r'$Node');
+      expect(node.cleanName, 'Node');
+      expect(node.archetype, ArchetypeKind.value);
+      expect(node.isSealedRoot, isFalse);
+      expect(node.isAbstractIntermediate, isFalse);
+      expect(node.isConcreteLeaf, isTrue);
+      expect(node.superTypes, isEmpty);
+      expect(node.directSubTypes, isEmpty);
+      expect(node.allConcreteLeaves, isEmpty);
+      expect(node.discriminatorKey, 'kind');
+      expect(node.discriminatorValue, 'node');
+      expect(node.qualifiedName, '');
+      expect(node.principalKey, isNull);
+      expect(node.replaySafe, isNull);
+      expect(node.isSyntheticLeaf, isFalse);
+      expect(node.isUnion, isFalse);
+      expect(node.root, isNull);
+      expect(node.fields, isEmpty);
+      expect(node.typeParameters, isEmpty);
+      expect(node.variantFactories, isEmpty);
+      expect(node.userMembers, isEmpty);
+      expect(node.variantsWithoutFromTrusted, isEmpty);
+      expect(node.toString(), 'value:Node(kind=node)');
+    });
+
+    test('copyWith preserves untouched fields and list identities', () {
+      final root = _node(
+        cleanName: 'Root',
+        principalKey: 'id',
+        replaySafe: true,
+      );
+      final node = ZorphyNodeIr(
+        className: r'$Child',
+        cleanName: 'Child',
+        archetype: ArchetypeKind.entity,
+        isSealedRoot: false,
+        isAbstractIntermediate: true,
+        isConcreteLeaf: false,
+        superTypes: [root],
+        directSubTypes: const [],
+        allConcreteLeaves: const [],
+        discriminatorKey: 'type',
+        discriminatorValue: 'child',
+        qualifiedName: 'lib.dart#\$Child',
+        principalKey: 'id',
+        replaySafe: true,
+        isSyntheticLeaf: true,
+        isUnion: true,
+        root: root,
+        fields: const [ZorphyFieldIr(name: 'id', type: 'String')],
+        typeParameters: const ['T'],
+        variantFactories: const [
+          ZorphyVariantFactoryIr(name: 'child', variantClassName: r'$Child'),
+        ],
+        userMembers: const [
+          ZorphyUserMemberIr(
+            name: '',
+            isFactory: true,
+            returnType: null,
+            typeParameters: [],
+            parameters: [],
+            bodySource: '',
+            bodyIsLambda: false,
+          ),
+        ],
+        variantsWithoutFromTrusted: const {'Child'},
+      );
+
+      final copy = node.copyWith();
+
+      expect(copy.className, node.className);
+      expect(copy.cleanName, node.cleanName);
+      expect(copy.archetype, node.archetype);
+      expect(copy.qualifiedName, node.qualifiedName);
+      expect(copy.discriminatorValue, node.discriminatorValue);
+      expect(copy.superTypes, same(node.superTypes));
+      expect(copy.directSubTypes, same(node.directSubTypes));
+      expect(copy.allConcreteLeaves, same(node.allConcreteLeaves));
+      expect(copy.fields, same(node.fields));
+      expect(copy.typeParameters, same(node.typeParameters));
+      expect(copy.variantFactories, same(node.variantFactories));
+      expect(copy.userMembers, same(node.userMembers));
+      expect(
+        copy.variantsWithoutFromTrusted,
+        same(node.variantsWithoutFromTrusted),
+      );
+      expect(copy.root, same(node.root));
+      expect(copy.principalKey, 'id');
+      expect(copy.replaySafe, isTrue);
+    });
+
+    test('copyWith replaces every mutable field and boolean flag', () {
+      final original = _node();
+      final root = _node(cleanName: 'Root');
+      final superTypes = [root];
+      final directSubTypes = [_node(cleanName: 'Child')];
+      final leaves = [_node(cleanName: 'Leaf')];
+      final fields = [const ZorphyFieldIr(name: 'id', type: 'String')];
+      final typeParameters = ['T'];
+      final factories = [
+        const ZorphyVariantFactoryIr(name: 'idle', variantClassName: r'$Idle'),
+      ];
+      final members = [
+        const ZorphyUserMemberIr(
+          name: 'make',
+          isFactory: true,
+          returnType: null,
+          typeParameters: [],
+          parameters: [],
+          bodySource: 'idle()',
+          bodyIsLambda: true,
+        ),
+      ];
+      final variants = {'Idle'};
+
+      final copy = original.copyWith(
+        superTypes: superTypes,
+        directSubTypes: directSubTypes,
+        allConcreteLeaves: leaves,
+        discriminatorKey: 'type',
+        principalKey: 'uuid',
+        replaySafe: false,
+        root: root,
+        isSealedRoot: true,
+        isAbstractIntermediate: true,
+        isConcreteLeaf: false,
+        isSyntheticLeaf: true,
+        isUnion: true,
+        fields: fields,
+        typeParameters: typeParameters,
+        variantFactories: factories,
+        userMembers: members,
+        variantsWithoutFromTrusted: variants,
+      );
+
+      expect(copy.superTypes, same(superTypes));
+      expect(copy.directSubTypes, same(directSubTypes));
+      expect(copy.allConcreteLeaves, same(leaves));
+      expect(copy.discriminatorKey, 'type');
+      expect(copy.principalKey, 'uuid');
+      expect(copy.replaySafe, isFalse);
+      expect(copy.root, same(root));
+      expect(copy.isSealedRoot, isTrue);
+      expect(copy.isAbstractIntermediate, isTrue);
+      expect(copy.isConcreteLeaf, isFalse);
+      expect(copy.isSyntheticLeaf, isTrue);
+      expect(copy.isUnion, isTrue);
+      expect(copy.fields, same(fields));
+      expect(copy.typeParameters, same(typeParameters));
+      expect(copy.variantFactories, same(factories));
+      expect(copy.userMembers, same(members));
+      expect(copy.variantsWithoutFromTrusted, same(variants));
+    });
+
+    test('copyWith can clear nullable inherited values', () {
+      final node = _node(principalKey: 'id', replaySafe: true);
+      final copy = node.copyWith(principalKey: null, replaySafe: null);
+
+      expect(copy.principalKey, isNull);
+      expect(copy.replaySafe, isNull);
+    });
+
+    test('copyWith keeps root on null, unlike the clear-to-null sentinel', () {
+      final child = _node(cleanName: 'Child');
+      final rooted = child.copyWith(root: _node(cleanName: 'Root'));
+
+      // `root` uses `root ?? this.root`, so null keeps — the deliberate
+      // asymmetry with principalKey/replaySafe, which clear to null.
+      expect(rooted.copyWith(root: null).root, same(rooted.root));
+    });
+
+    test('copyWith preserves false boolean replacements', () {
+      final node = ZorphyNodeIr(
+        className: r'$Node',
+        cleanName: 'Node',
+        archetype: ArchetypeKind.value,
+        isSealedRoot: true,
+        isAbstractIntermediate: true,
+        isConcreteLeaf: true,
+        superTypes: const [],
+        directSubTypes: const [],
+        allConcreteLeaves: const [],
+        discriminatorKey: 'kind',
+        discriminatorValue: 'node',
+        isSyntheticLeaf: true,
+        isUnion: true,
+      );
+
+      final copy = node.copyWith(
+        isSealedRoot: false,
+        isAbstractIntermediate: false,
+        isConcreteLeaf: false,
+        isSyntheticLeaf: false,
+        isUnion: false,
+      );
+
+      expect(copy.isSealedRoot, isFalse);
+      expect(copy.isAbstractIntermediate, isFalse);
+      expect(copy.isConcreteLeaf, isFalse);
+      expect(copy.isSyntheticLeaf, isFalse);
+      expect(copy.isUnion, isFalse);
+    });
+  });
+
+  group('PolymorphicIr', () {
+    test('empty graph has no nodes roots diagnostics or errors', () {
+      expect(PolymorphicIr.empty.nodes, isEmpty);
+      expect(PolymorphicIr.empty.roots, isEmpty);
+      expect(PolymorphicIr.empty.diagnostics, isEmpty);
+      expect(PolymorphicIr.empty.hasErrors, isFalse);
+      expect(PolymorphicIr.empty.rootFor('Node'), isNull);
+      expect(PolymorphicIr.empty.nodeFor(r'$Node'), isNull);
+    });
+
+    test('hasErrors reflects every blocking diagnostic', () {
+      final ir = PolymorphicIr(
+        nodes: const {},
+        roots: const [],
+        diagnostics: const [
+          ZorphyDiagnostic(
+            code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
+            nodeName: r'$Node',
+            message: 'missing key',
+          ),
+        ],
+      );
+
+      expect(ir.hasErrors, isTrue);
+    });
+
+    test('rootFor returns the matching root or null', () {
+      final first = _node(cleanName: 'First');
+      final second = _node(
+        className: r'$Second',
+        cleanName: 'Second',
+        archetype: ArchetypeKind.state,
+      );
+      final ir = PolymorphicIr(
+        nodes: const {},
+        roots: [first, second],
+        diagnostics: const [],
+      );
+
+      expect(ir.rootFor('First'), same(first));
+      expect(ir.rootFor('Second'), same(second));
+      expect(ir.rootFor('Missing'), isNull);
+    });
+
+    test('nodeFor checks direct keys then scans declared class names', () {
+      final direct = _node(className: 'direct-key');
+      final qualified = _node(className: r'$Qualified');
+      final ir = PolymorphicIr(
+        nodes: {'direct-key': direct, 'lib.dart#\$Qualified': qualified},
+        roots: const [],
+        diagnostics: const [],
+      );
+
+      expect(ir.nodeFor('direct-key'), same(direct));
+      expect(ir.nodeFor(r'$Qualified'), same(qualified));
+      expect(ir.nodeFor('missing'), isNull);
+    });
+  });
+}
