@@ -294,7 +294,8 @@ abstract class \$Legacy {
       final migratedSource = legacy.readAsStringSync();
       expect(migratedSource, contains('@ZorphyEntity(principalKey: #id)'));
       expect(migratedSource, isNot(contains('@Zorphy(')));
-      expect(migratedSource, isNot(contains('.zorphy.dart')));
+      // #538: the mandatory v3 part directive survives migration.
+      expect(migratedSource, contains("part 'legacy.zorphy.dart';"));
 
       expectSuccess(
         await runDart([
@@ -302,7 +303,6 @@ abstract class \$Legacy {
           'build_runner',
           'build',
           '--delete-conflicting-outputs',
-          '--build-filter=lib/src/domain/entities/**',
         ], workingDirectory: fixture.path),
         'fixture build_runner build',
       );
