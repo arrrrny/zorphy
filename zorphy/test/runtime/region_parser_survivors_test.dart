@@ -171,6 +171,9 @@ void main() {
     test(
       'marker inside a double-quoted string is not a marker (string-awareness)',
       () {
+        // Pins the double-quote delimiter branch (L258). The L228 `==`->`!=`
+        // close flip is killed by the unterminated-apostrophe pin below, not
+        // by this input — under that flip this source still parses to empty.
         expect(
           RegionParser.parse(
             _src(['var s = "// @preserve"', '// @end-preserve']),
