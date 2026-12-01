@@ -66,7 +66,7 @@ The v3 codemod removes legacy presets and `generate*` toggles, maps v2 root anno
 | `@Zorphy(...)` on a class with `id` | `@ZorphyEntity(principalKey: #id)` |
 | `@Zorphy(...)` on an id-less class | `@ZorphyValue()` |
 | `@ZorphySealed(...)` | `@ZorphyUnion()` |
-| `toJson()` / `fromJson()` | `toWire()` / `fromWire()` |
+| `toJson()` / `fromJson()` | `toWire()` / `fromWire()` (returns `ZorphyBoundaryResult<T>` — call `.getOrThrow()` or handle the boundary error explicitly for value-consuming calls) |
 | Hand-written `part '*.zorphy.dart';` | Shared part inserted by `build_runner` |
 | `copyWith` / `copyWithField` workflow | Patch workflow with `diff` and `apply` |
 
@@ -78,6 +78,8 @@ Sources: [MIGRATION_V3.md](MIGRATION_V3.md#L77-L86), [zorphy/lib/src/migration/m
 
 ## Post-Migration Cleanup and Validation
 Treat migration as a two-phase operation: automated rewrite first, repository cleanup second. In both migration paths, delete obsolete generated files from the previous system, remove old dependencies, and regenerate from the new source of truth. This prevents stale symbols and duplicate part inputs from masking real compile errors.
+
+**Freezed blocked classes:** If a class has a manual item, the migrator leaves that class unchanged. Removing `freezed_annotation` and all `*.freezed.dart` files at this point breaks that class. Migrate every blocked class first, or retain their dependencies and generated files until they are migrated.
 
 | Step | Freezed migration | v2 to v3 upgrade |
 | --- | --- | --- |

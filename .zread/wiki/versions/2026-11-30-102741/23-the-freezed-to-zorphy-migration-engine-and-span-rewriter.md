@@ -125,8 +125,8 @@ Sources: [rewriter.dart](zorphy_migrator/lib/src/rewriter.dart#L20-L132)
 
 `MigratorCli` coordinates the end-to-end execution and defines the process exit code contract used by CI automation:
 - **`0` (`exitClean`)**: Migration completed cleanly with no blocking manual items.
-- **`1` (`exitManualItems`)**: Either one or more constructs require manual attention (when `--fail-on-manual` is passed, or when no models were found under the target path to prevent false-positive clean exits on wrong-scope invocations) or CLI usage/analysis arguments were invalid.
-- **`2` (`exitAnalysisError`)**: An unhandled analyzer or file I/O exception occurred during resolved AST analysis.
+- **`1` (`exitManualItems`)**: One or more constructs require manual attention (when `--fail-on-manual` is passed, or when no models were found under the target path to prevent false-positive clean exits on wrong-scope invocations).
+- **`2` (`exitAnalysisError`)**: An unhandled analyzer or file I/O exception occurred during resolved AST analysis, **or** CLI usage/analysis arguments were invalid (including an omitted or invalid target).
 Sources: [cli.dart](zorphy_migrator/lib/src/cli.dart#L13-L80), [cli.dart](zorphy_migrator/lib/src/cli.dart#L82-L100), [cli.dart](zorphy_migrator/lib/src/cli.dart#L166-L174)
 
 During directory traversal (`_collectDartFiles`), `MigratorCli` filters out generated files matching `\.(freezed|g|zorphy|zorphy2)\.dart$`, hidden segments, `build` directories, `_br_` directories, and any file containing a `part of` directive (`_sharedPartPattern`). When a package root (`pubspec.yaml`) is targeted, `test/` and `integration_test/` directories are automatically included in the scan roots so test-only references are included in `siblingClassNames`.

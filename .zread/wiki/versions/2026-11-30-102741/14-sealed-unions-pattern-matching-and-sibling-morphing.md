@@ -61,7 +61,7 @@ Sibling morphing answers a different question from matching: given an instance o
 
 The field-classification rule is the heart of the contract, and it is what makes morphing safe. For each target field the emitter looks up the source's field of the same name and compares **bare types** (dollar-prefixes lowered, trailing `?` dropped):
 
-- **Shared and non-nullable on both sides** → copied off the receiver verbatim (`name: name`). This is the **reference-preservation path**: a `DateTime`, a collection, or an entity `principalKey` survives the morph with `identical` intact, because the argument resolves to `this.name` and is never cloned.
+- **Shared and non-nullable on both sides** → copied off the receiver verbatim (`name: name`). This is the **reference-preservation path**: a `DateTime` or an entity `principalKey` survives the morph with `identical` intact, because the argument resolves to `this.name` and is never cloned. **Collections are the exception**: a collection field is defensively snapshotted by the target's `fromTrusted` constructor, so the target collection has equal contents but a **different identity** — do not rely on collection identity across a morph.
 - **Shared but nullable on the target** → an optional override parameter falling back to `name ?? this.name`, so an unset override keeps the receiver's value.
 - **Target-owned, or shared by name but typed differently** (a covariant sibling pair) → a required (or optional-if-nullable) parameter the caller supplies as the target declares it. A field shared by name but *not* by type is explicitly **not** shared.
 
@@ -69,7 +69,7 @@ Generics ride along positionally: the extension declares the source's type param
 
 | Field relationship | Emitted parameter | Body argument | Reference |
 |--------------------|-------------------|---------------|-----------|
-| Shared, non-nullable both sides | none | `name: name` | preserved (`identical`) |
+| Shared, non-nullable both sides | none | `name: name` | preserved (`identical`) — except collections, which are snapshotted (equal contents, different identity) |
 | Shared, nullable on target | optional override | `name: name ?? this.name` | receiver's value if unset |
 | Target-owned | required (or optional if nullable) | `name: name` | caller-supplied |
 | Shared name, different type | required, target's type | `name: name` | caller-supplied |

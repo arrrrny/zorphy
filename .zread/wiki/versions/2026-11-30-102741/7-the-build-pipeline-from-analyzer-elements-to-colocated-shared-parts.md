@@ -154,7 +154,7 @@ for (final fragment in inputLibrary.fragments) {
 final extension = hasGPart && !hasZorphyPart ? '.g.dart' : '.zorphy.dart';
 ```
 
-The directive URI is compared against the library's own colocated basename, so a mismatched part name never selects an extension the library did not ask for. Existing libraries keep `.zorphy.dart`; a CLI/MCP v3 scaffold that declares `part '<library>.g.dart';` receives `.g.dart`. The final write prepends a `part of '<library>';` header and a `// ignore_for_file` lint header — a comment, not a directive, so it does not disturb the `part of` line — then writes the file beside the source as a plain `build_to: source` output, never an `_br_/` mirror.
+The directive URI is compared against the library's own colocated basename. When a declared part matches, that extension is used. When **no** declared part matches and neither `--zorphy-extension` nor `--g-extension` is set, the builder falls back to `foo.zorphy.dart` — even if the library did not declare that part. Existing libraries keep `.zorphy.dart`; a CLI/MCP v3 scaffold that declares `part '<library>.g.dart';` receives `.g.dart`. The final write prepends a `part of '<library>';` header and a `// ignore_for_file` lint header — a comment, not a directive, so it does not disturb the `part of` line — then writes the file beside the source as a plain `build_to: source` output, never an `_br_/` mirror.
 Sources: [shared_part_builder.dart](zorphy/lib/src/shared_part_builder.dart#L109-L144), [shared_part_builder.dart](zorphy/lib/src/shared_part_builder.dart#L282-L290)
 
 ## Fail-Closed Guards

@@ -13,10 +13,10 @@ Zorphy splits into two packages that move in lockstep: `zorphy_annotation` (the 
 ```yaml
 # pubspec.yaml
 dependencies:
-  zorphy_annotation: ^3.0.0-dev.8
+  zorphy_annotation: ^3.0.0-dev.10
 
 dev_dependencies:
-  zorphy: ^3.0.0-dev.8
+  zorphy: ^3.0.0-dev.10
   build_runner: ^2.4.0
 ```
 
@@ -70,6 +70,7 @@ part 'user.g.dart';
 
 @ZorphyEntity(principalKey: #id)
 abstract class $User {
+  String get id;
   String get name;
   int get age;
   String? get email;
@@ -118,10 +119,11 @@ The generated class drops the `$` prefix, so `$User` becomes `User` with a const
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 void main() {
-  final user = User(name: 'Alice', age: 30);
+  // Option A (CLI scaffold) generates User with name/age/email:
+  final user = User(id: 'u1', name: 'Alice', age: 30);
 
   // Partial update: diff two instances, then apply the patch.
-  final patch = UserPatch.diff(user, User(name: 'Alice', age: 31));
+  final patch = UserPatch.diff(user, User(id: 'u1', name: 'Alice', age: 31));
   final older = patch.apply(user);
 
   // Wire codec: returns a ZorphyBoundaryResult<User>.
@@ -129,6 +131,15 @@ void main() {
   final restored = User.fromWire(wire).getOrThrow();
 
   print('${restored.name} (${restored.age})');
+
+  // Option B (hand-written) generates Task with id/title/done:
+  final task = Task(id: 't1', title: 'Ship it', done: false);
+  final taskPatch = TaskPatch.diff(task, Task(id: 't1', title: 'Ship it', done: true));
+  final updatedTask = taskPatch.apply(task);
+  final taskWire = task.toWire();
+  final restoredTask = Task.fromWire(taskWire).getOrThrow();
+
+  print('${restoredTask.title} (${restoredTask.done})');
 }
 ```
 

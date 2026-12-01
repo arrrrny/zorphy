@@ -40,6 +40,8 @@ The class shape and its value methods are assembled in `_valueMethods`, which al
 
 Zorphy's immutability model is enforced structurally by Dart's class modifiers rather than by convention. A hierarchy resolves to a tree of `ZorphyNodeIr` nodes, and the emitter walks that tree to decide each node's modifier: any node that is **not** a concrete leaf becomes `sealed` (closing the hierarchy to out-of-library subtypes), while a **concrete leaf** becomes `final` and redeclares every field as `final`. The archetype marker interface (`ZorphyEntityBase<Id>`, `ZorphyValueBase`, etc.) is chosen from the node's `ArchetypeKind`, not a binary entity/value test, so a `@ZorphyState` hierarchy correctly implements `ZorphyStateBase`.
 
+A `final` collection field prevents **reassignment** but does not prevent **mutation**. The generated `List.of` snapshot is growable, so a caller who obtains the stored list through the generated field can modify it, which in turn changes the class's value equality and hash. Treat the immutability guarantee as structural (no field reassignment) rather than deep (no collection mutation).
+
 | Node role | Modifier | Fields | Constructor | Extends |
 |-----------|----------|--------|-------------|---------|
 | Sealed root | `sealed class` | abstract getters | `const` (no-arg) | nothing (or a cross-library base) |
