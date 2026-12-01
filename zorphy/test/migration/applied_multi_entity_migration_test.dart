@@ -247,7 +247,12 @@ Future<List<File>> _zorphyPartFiles(Directory dir) async => (await _dartFiles(
 )).where((f) => f.path.endsWith('.zorphy.dart')).toList();
 
 Future<List<File>> _dartSources(Directory dir) async => (await _dartFiles(dir))
-    .where((f) => f.path.endsWith('.dart') && !f.path.endsWith('.zorphy.dart'))
+    .where(
+      (f) =>
+          f.path.endsWith('.dart') &&
+          !f.path.endsWith('.zorphy.dart') &&
+          !f.path.endsWith('.g.dart'),
+    )
     .toList();
 
 Future<List<File>> _dartFiles(Directory dir) async =>
