@@ -20,6 +20,8 @@
 # Usage:
 #   bash scripts/mutation_gate.sh --base <ref> --head <ref> [--report <path>]
 #       [--require-report] [--scope <manifest>] [--lib-path <dir>]...
+#       [--shard <i>/<n>]
+#   bash scripts/mutation_gate.sh --emit-shard-config <i>/<n> <out.xml>
 #
 # `--base`/`--head` default to the current branch's merge base with the default
 # branch and HEAD, so CI can call it with no arguments on a PR checkout.
@@ -27,6 +29,13 @@
 # `--scope` overrides the scope manifest (default `zorphy/mutation-scope.xml`).
 # `--lib-path` (repeatable) replaces the default protected lib trees, so the
 # same gate can be invoked per package (e.g. `--lib-path zorphy_migrator/lib`).
+# `--shard i/n` restricts the gate to shard i of n: the scope manifest's files
+# are sorted by path (LC_ALL=C) and entry k (0-based) belongs to shard k % n.
+# The completeness pass then checks only the shard's files, and a shard whose
+# files are ALL zero-mutant passes with an empty report (the full scope never
+# is, so the fail-closed empty-report rule stands outside shard mode). CI shard
+# jobs derive their sweep manifests with `--emit-shard-config` so the partition
+# used by the sweep and the gate is identical by construction.
 #
 # Exit 0 = pass (no runtime-scope change, or a 100% report for the scope).
 # Exit 1 = fail (runtime-scope change below 100%, or a missing/stale report).
@@ -42,6 +51,28 @@ REPORT="mutation-test-report.xml"
 SCOPE_FILE="zorphy/mutation-scope.xml"
 REQUIRE_REPORT=0
 LIB_PATHS_OVERRIDE=()
+SHARD_I=-1
+SHARD_N=0
+EMIT_SHARD=""
+EMIT_OUT=""
+# Parses "<i>/<n>" into the global pair; anything else is a hard error.
+parse_shard() {
+    local spec="$1"
+    if ! [[ "$spec" =~ ^([0-9]+)/([0-9]+)$ ]]; then
+        echo "mutation_gate: malformed shard spec '$spec' (expected <i>/<n>)" >&2
+        exit 2
+    fi
+    SHARD_I="${BASH_REMATCH[1]}"
+    SHARD_N="${BASH_REMATCH[2]}"
+    if [ "$SHARD_N" -lt 1 ]; then
+        echo "mutation_gate: shard count must be >= 1 (got $SHARD_N)" >&2
+        exit 2
+    fi
+    if [ "$SHARD_I" -ge "$SHARD_N" ]; then
+        echo "mutation_gate: shard index $SHARD_I out of range for $SHARD_N shards" >&2
+        exit 2
+    fi
+}
 while [ $# -gt 0 ]; do
     case "$1" in
         --base) BASE="$2"; shift 2 ;;
@@ -50,9 +81,73 @@ while [ $# -gt 0 ]; do
         --scope) SCOPE_FILE="$2"; shift 2 ;;
         --lib-path) LIB_PATHS_OVERRIDE+=("$2"); shift 2 ;;
         --require-report) REQUIRE_REPORT=1; shift ;;
+        --shard) parse_shard "$2"; shift 2 ;;
+        --emit-shard-config)
+            parse_shard "$2"
+            EMIT_SHARD=1
+            EMIT_OUT="$3"
+            shift 3
+            ;;
         *) echo "mutation_gate: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+
+# Lists the scope manifest's files (extracted per match, so entries packed on
+# one line still parse; an entry the extraction pattern cannot match at all —
+# e.g. one with nested child elements — is a hard error, never a silent skip).
+scope_file_targets() {
+    local total matched
+    total="$(grep -o '<file>' "$SCOPE_FILE" | wc -l | tr -d ' ' || true)"
+    matched="$(grep -o '<file>[^<]*</file>' "$SCOPE_FILE" | wc -l | tr -d ' ' || true)"
+    if [ "$total" != "$matched" ]; then
+        echo "mutation_gate: FAIL — $SCOPE_FILE has <file> entries this gate cannot parse (nested elements inside <file> are unsupported)." >&2
+        exit 1
+    fi
+    grep -o '<file>[^<]*</file>' "$SCOPE_FILE" \
+        | sed 's:^<file>\(.*\)</file>$:\1:' || true
+}
+
+# Shard i of n owns sorted scope entry k iff k % n == i (k 0-based, LC_ALL=C
+# sort — stable for any append-only manifest).
+shard_targets() {
+    scope_file_targets \
+        | LC_ALL=C sort \
+        | awk -v i="$SHARD_I" -v n="$SHARD_N" '{ if ((NR - 1) % n == i) print }'
+}
+
+# Pure filter mode: write the shard's sweep manifest and exit before any git or
+# report handling, so CI shard jobs and the gate partition agree by construction.
+if [ -n "$EMIT_SHARD" ]; then
+    if [ ! -f "$SCOPE_FILE" ]; then
+        echo "mutation_gate: FAIL — mutation scope manifest is missing at $SCOPE_FILE." >&2
+        exit 1
+    fi
+    owned="$(shard_targets)"
+    if [ -z "$owned" ]; then
+        echo "mutation_gate: FAIL — shard $SHARD_I/$SHARD_N owns zero scope files." >&2
+        exit 1
+    fi
+    if grep -Eq '</file>.*<file>' "$SCOPE_FILE"; then
+        echo "mutation_gate: FAIL — $SCOPE_FILE packs multiple <file> entries on one line; emit needs one entry per line." >&2
+        exit 1
+    fi
+    GATE_OWNED="$owned" awk '
+        BEGIN {
+            n = split(ENVIRON["GATE_OWNED"], arr, "\n")
+            for (k = 1; k <= n; k++) if (arr[k] != "") keep[arr[k]] = 1
+        }
+        /<file>/ {
+            path = $0
+            sub(/^.*<file>/, "", path)
+            sub(/<\/file>.*$/, "", path)
+            if (path in keep) print
+            next
+        }
+        { print }
+    ' "$SCOPE_FILE" > "$EMIT_OUT"
+    echo "mutation_gate: shard $SHARD_I/$SHARD_N config written to $EMIT_OUT ($(printf '%s\n' "$owned" | grep -c . || true) files)"
+    exit 0
+fi
 
 # Resolve the base ref when the caller did not name one: the merge base with the
 # default branch (origin/master, else master). A missing base is a hard error —
@@ -175,13 +270,17 @@ if [ "$REPORT_HEAD" != "$EXPECTED_HEAD" ]; then
     exit 1
 fi
 
-SCOPE_TARGETS="$(
-    { grep -o '<file>[^<]*</file>' "$SCOPE_FILE" || true; } \
-        | sed 's:^<file>\(.*\)</file>$:\1:'
-)"
+SCOPE_TARGETS="$(scope_file_targets)"
 if [ -z "$SCOPE_TARGETS" ]; then
     echo "mutation_gate: FAIL — mutation scope manifest $SCOPE_FILE lists no files." >&2
     exit 1
+fi
+if [ "$SHARD_N" -gt 0 ]; then
+    SCOPE_TARGETS="$(shard_targets)"
+    if [ -z "$SCOPE_TARGETS" ]; then
+        echo "mutation_gate: FAIL — shard $SHARD_I/$SHARD_N owns zero scope files." >&2
+        exit 1
+    fi
 fi
 
 ZERO_MUTANT_FILES="$(
@@ -257,6 +356,22 @@ if [ -z "$TESTS" ] || [ -z "$FAILURES" ] || [ -z "$ERRORS" ]; then
 fi
 
 if [ "$TESTS" -eq 0 ]; then
+    # Shard mode: a shard can legitimately own ONLY zero-mutant files (pure
+    # barrels), in which case its sweep has no mutants to record. The waiver
+    # requires HTML 0/0 evidence for every file the shard owns — the same
+    # evidence the completeness pass accepts — so an empty or truncated shard
+    # report still fails closed.
+    if [ "$SHARD_N" -gt 0 ]; then
+        ALL_ZERO=1
+        while IFS= read -r target; do
+            [ -z "$target" ] && continue
+            grep -Fxq "$target" <<< "$ZERO_MUTANT_FILES" || { ALL_ZERO=0; break; }
+        done <<< "$SCOPE_TARGETS"
+        if [ "$ALL_ZERO" -eq 1 ]; then
+            echo "mutation_gate: pass — shard $SHARD_I/$SHARD_N owns only zero-mutant files"
+            exit 0
+        fi
+    fi
     echo "mutation_gate: FAIL — the mutation report records 0 mutants for the scope." >&2
     echo "  A runtime-scope change needs a real sweep, not an empty report." >&2
     exit 1

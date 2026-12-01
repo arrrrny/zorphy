@@ -615,5 +615,174 @@ void main() {
         );
       },
     );
+
+    // Shard mode (specs/440 CI split): the aggregate scope is too slow for one
+    // job, so CI sweeps disjoint sorted-modulo shards and gates each with
+    // `--shard i/n`; `--emit-shard-config` gives the sweep job the exact shard
+    // manifest so sweep and gate partition identically.
+
+    test('a shard report passes --shard and fails full mode', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      // Sorted: aaa(idx0), mmm(idx1), zzz(idx2) — n=2 puts mmm alone in shard 1.
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed\n',
+        'zorphy/mutation-test-report.xml': _xunitReport(
+          tests: 6,
+        ).replaceAll('lib/src/placeholder.dart', 'lib/src/mmm.dart'),
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2"><files>'
+            '<file>lib/src/aaa.dart</file>'
+            '<file>lib/src/mmm.dart</file>'
+            '<file>lib/src/zzz.dart</file>'
+            '</files></mutations>',
+      }, 'feat: runtime lib change gated per shard');
+
+      ProcessResult runShard(String shard) => Process.runSync('bash', [
+        gateScript,
+        '--base',
+        base,
+        '--head',
+        head,
+        '--report',
+        'zorphy/mutation-test-report.xml',
+        '--require-report',
+        '--shard',
+        shard,
+      ], workingDirectory: root.path);
+
+      final mine = runShard('1/2');
+      final mineOut = '${mine.stdout}\n${mine.stderr}';
+      expect(mine.exitCode, 0, reason: 'the owning shard must pass:\n$mineOut');
+      final other = runShard('0/2');
+      final otherOut = '${other.stdout}\n${other.stderr}';
+      expect(
+        other.exitCode,
+        isNot(0),
+        reason: 'a shard must not accept another shard\'s report:\n$otherOut',
+      );
+      expect(otherOut, contains('lib/src/aaa.dart'));
+      final full = runGate(base, head, requireReport: true);
+      expect(
+        full.exitCode,
+        isNot(0),
+        reason: 'the same partial report must still fail full-scope mode',
+      );
+    });
+
+    test('a shard owning only zero-mutant files passes with 0/0 evidence', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      // Sorted: aaa(idx0)->shard 0, zzz(idx1)->shard 1. zzz is a pure barrel.
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed\n',
+        'zorphy/mutation-test-report.xml': _xunitReport(tests: 0),
+        'zorphy/mutation-test-report.html': _htmlReport(
+          zeroFiles: ['lib/src/zzz.dart'],
+        ),
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2"><files>'
+            '<file>lib/src/aaa.dart</file>'
+            '<file>lib/src/zzz.dart</file>'
+            '</files></mutations>',
+      }, 'test: barrel-only shard with empty sweep');
+
+      final result = Process.runSync('bash', [
+        gateScript,
+        '--base',
+        base,
+        '--head',
+        head,
+        '--report',
+        'zorphy/mutation-test-report.xml',
+        '--require-report',
+        '--shard',
+        '1/2',
+      ], workingDirectory: root.path);
+      final out = '${result.stdout}\n${result.stderr}';
+      expect(
+        result.exitCode,
+        0,
+        reason: 'an all-zero shard must pass on its HTML 0/0 rows:\n$out',
+      );
+      expect(out, contains('zero-mutant files'));
+
+      // The same empty report cannot waive shard 0 (aaa has no 0/0 evidence).
+      final notMine = Process.runSync('bash', [
+        gateScript,
+        '--base',
+        base,
+        '--head',
+        head,
+        '--report',
+        'zorphy/mutation-test-report.xml',
+        '--require-report',
+        '--shard',
+        '0/2',
+      ], workingDirectory: root.path);
+      expect(
+        notMine.exitCode,
+        isNot(0),
+        reason: 'missing 0/0 evidence must fail closed for the owning shard',
+      );
+    });
+
+    test('--emit-shard-config writes exactly the shard\'s manifest', () {
+      final out0 = 'zorphy/shard-0.xml';
+      final out1 = 'zorphy/shard-1.xml';
+      _write(
+        root,
+        'zorphy/mutation-scope.xml',
+        '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '<file>lib/src/mmm.dart</file>\n'
+            '<file>lib/src/zzz.dart</file>\n'
+            '</files>\n'
+            '<commands>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh'
+            '</command>\n'
+            '</commands>\n'
+            '</mutations>\n',
+      );
+      ProcessResult emit(String shard, String path) => Process.runSync('bash', [
+        gateScript,
+        '--emit-shard-config',
+        shard,
+        path,
+      ], workingDirectory: root.path);
+      final e0 = emit('0/2', out0);
+      final e1 = emit('1/2', out1);
+      expect(e0.exitCode, 0, reason: e0.stderr.toString());
+      expect(e1.exitCode, 0, reason: e1.stderr.toString());
+      final text0 = File('${root.path}/$out0').readAsStringSync();
+      final text1 = File('${root.path}/$out1').readAsStringSync();
+      expect(text0, contains('lib/src/aaa.dart'));
+      expect(text0, contains('lib/src/zzz.dart'));
+      expect(text0, isNot(contains('lib/src/mmm.dart')));
+      expect(text1, contains('lib/src/mmm.dart'));
+      expect(text1, isNot(contains('lib/src/aaa.dart')));
+      expect(text1, contains('mutation_test_command.sh'));
+    });
+
+    test('malformed shard specs fail with exit 2', () {
+      for (final spec in ['2/2', 'x/6', '1/0', '1-2']) {
+        final result = Process.runSync('bash', [
+          gateScript,
+          '--base',
+          'HEAD',
+          '--head',
+          'HEAD',
+          '--require-report',
+          '--shard',
+          spec,
+        ], workingDirectory: root.path);
+        expect(
+          result.exitCode,
+          2,
+          reason:
+              'shard spec "$spec" must be rejected as a usage error:\n'
+              '${result.stdout}\n${result.stderr}',
+        );
+      }
+    });
   });
 }
