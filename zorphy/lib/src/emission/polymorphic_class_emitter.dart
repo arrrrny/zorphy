@@ -1770,8 +1770,8 @@ final class PolymorphicClassEmitter {
       m.lambda = true;
       m.body = Code(
         fields.isEmpty
-            ? "'${node.cleanName}'"
-            : "'${node.cleanName}($rendered)'",
+            ? dartStringLiteral(node.cleanName)
+            : "'${dartStringContents(node.cleanName)}($rendered)'",
       );
     });
   }
