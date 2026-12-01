@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  zorphy_migrator mutation-scope.xml — package-level sweep config for the
+  P5 rows (73-79) of specs/440-all-file-mutation-coverage.
+
+  Why a second config: `mutation_test` rejects "../.." in <files> paths, so
+  migrator sources cannot join `zorphy/mutation-scope.xml` (a scope file must
+  live at package level to reach a sibling package). This config is run from
+  the `zorphy_migrator/` directory:
+
+    dart run mutation_test -f all -o mutation-out mutation-scope.xml
+
+  The kill set is `test/runtime/` (zero process spawns), mirroring the
+  zorphy package's convention enforced by scripts/mutation_test_command.sh.
+  Files are adopted ONE PER PR (campaign protocol): each row adds its
+  <file> line plus the runtime suite that kills 100% of its mutants;
+  scripts/mutation_gate.sh is invoked per tree with
+  `--scope zorphy_migrator/mutation-scope.xml --lib-path zorphy_migrator/lib`
+  and fails closed below 100%.
+
+  While <files> is empty the CI migrator step is inert (it triggers on
+  zorphy_migrator/lib changes; a lib change with no scoped file is a gate
+  failure by design — adopt a row first).
+-->
+<mutations version="1.2">
+  <files>
+  </files>
+  <commands>
+    <command group="test" expected-return="0" working-directory=".">dart test -j 2 test/runtime</command>
+  </commands>
+</mutations>

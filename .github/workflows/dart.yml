@@ -145,6 +145,39 @@ jobs:
             bash scripts/mutation_gate.sh --base "$before" --head "$after" --report "$report"
           fi
 
+      - name: Install dependencies (zorphy_migrator)
+        run: dart pub get
+        working-directory: zorphy_migrator
+
+      - name: Migrator mutation sweep (P5 scope, specs/440)
+        working-directory: zorphy_migrator
+        run: |
+          # Same twin semantics as ci.yaml: while no migrator row is adopted
+          # <files> is empty and there is nothing to sweep.
+          if ! grep -q '<file>' mutation-scope.xml; then
+            echo "migrator scope lists no files — sweep skipped"
+            exit 0
+          fi
+          rm -rf mutation-out
+          dart run mutation_test -f xunit -o mutation-out mutation-scope.xml
+
+      - name: 100% mutation gate (zorphy_migrator)
+        run: |
+          before="${{ github.event.before }}"
+          after="${{ github.sha }}"
+          report="zorphy_migrator/mutation-out/mutation-test.xunit.xml"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
+            || ! git rev-parse --verify -q "$before" >/dev/null; then
+            echo "mutation_gate: no usable before SHA ('$before'); diffing HEAD~1..HEAD"
+            bash scripts/mutation_gate.sh --base "HEAD~1" --head "$after" \
+              --scope zorphy_migrator/mutation-scope.xml \
+              --lib-path zorphy_migrator/lib --report "$report"
+          else
+            bash scripts/mutation_gate.sh --base "$before" --head "$after" \
+              --scope zorphy_migrator/mutation-scope.xml \
+              --lib-path zorphy_migrator/lib --report "$report"
+          fi
+
   analyzer_compat:
     # Verifies zorphy resolves, analyzes, and tests green against analyzer
     # 14.x (published constraint: >=13.0.0 <15.0.0). The analyzer 13.x leg was
