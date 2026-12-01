@@ -27,6 +27,13 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
   /// The generated entity's clean type name, e.g. `'Product'`.
   String get typeName;
 
+  /// The current schema version of the entity's wire envelope.
+  int get schemaVersion;
+
+  /// Optional upcaster chain that upgrades a persisted wire map from
+  /// `fromVersion` to [schemaVersion] prior to decoding.
+  Map<String, Object?> Function(Map<String, Object?> _, int _)? get migrateWire;
+
   /// The field the entity's identity is read from — the `principalKey` the
   /// `@ZorphyEntity` annotation named (e.g. `#id`).
   Field<T, Object?> get principalKeyField;

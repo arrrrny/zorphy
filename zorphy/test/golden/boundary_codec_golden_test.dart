@@ -558,6 +558,32 @@ void main() {
     });
   });
 
+  group('golden: schemaVersion envelope and migrateWire upcaster', () {
+    test('toWire stamps schemaVersion > 1 and fromWire runs migrateWire', () {
+      final node = _node(className: r'$Product', principalKey: 'id');
+      final v2Node = node.copyWith(
+        schemaVersion: 2,
+        migrateWire: (Map<String, Object?> raw, int fromVersion) => {
+          ...raw,
+          'name': raw['title'],
+        },
+      );
+      const fields = {
+        r'$Product': [
+          BoundaryField(name: 'id', type: 'String'),
+          BoundaryField(name: 'name', type: 'String'),
+        ],
+      };
+      const emitter = BoundaryCodecEmitter();
+      final toWire = _compact(_emit([emitter.toWire(v2Node, fields)]));
+      expect(toWire, contains("map['schemaVersion']=2;"));
+
+      final fromWire = _compact(_emit([emitter.fromWire(v2Node, fields)]));
+      expect(fromWire, contains("rawMap['schemaVersion']"));
+      expect(fromWire, contains('migrateWire?.call(rawMap,persistedVersion)'));
+    });
+  });
+
   group('acceptance: zero toggles, code_builder only', () {
     late String code;
 
