@@ -56,9 +56,8 @@ String? _typeAt(CompilationUnit unit, int offset) {
         )) {
           return member.fields.type?.toSource();
         }
-      } else if (member is GetterDeclaration) {
-        final getter = member as GetterDeclaration;
-        if (getter.name.offset == offset) return getter.returnType?.toSource();
+      } else if (member is MethodDeclaration && member.isGetter) {
+        if (member.name.offset == offset) return member.returnType?.toSource();
       }
     }
   }
