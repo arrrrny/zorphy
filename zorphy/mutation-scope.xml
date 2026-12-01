@@ -74,6 +74,7 @@
     <file>lib/src/emission/boundary_codec_emitter.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter.dart</file>
     <file>lib/src/merge/merge.dart</file>
+    <file>lib/src/merge/merge_types.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>
