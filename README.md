@@ -28,7 +28,7 @@ ZikZak AI is an AI-Powered Price Comparison app that you scan barcodes, and disc
 
 ## 📖 Documentation
 
-Visit the official documentation at **[arrrrny.github.io/zorphy](https://arrrrny.github.io/zorphy/)** for detailed guides, examples, and API references.
+Visit the official documentation at **[zuraffa.com/zorphy](https://zuraffa.com/zorphy/)** for detailed guides, examples, and API references.
 
 You can also find the package on **[pub.dev](https://pub.dev/packages/zorphy)**.
 
@@ -151,7 +151,7 @@ zorphy_migrator migrate lib/ --apply --report MIGRATION.md
 It converts simple classes, sealed unions, `@Default`, `@JsonKey`, and JSON
 factory constructors automatically, and reports anything that needs human
 attention with `file:line` — nothing is silently dropped. See the
-[migration guide](https://arrrrny.github.io/zorphy/docs/migrating-from-freezed).
+[migration guide](https://zuraffa.com/zorphy/guides/migrating-from-freezed/).
 
 ## 📦 Installation
 
@@ -225,7 +225,7 @@ void main() {
 
 Polymorphism is declarative: name the wire `discriminator` (default `'kind'`)
 and list any subtypes the generator cannot infer with `explicitSubTypes`.
-See the [website docs](https://arrrrny.github.io/zorphy/) for the full guide to
+See the [website docs](https://zuraffa.com/zorphy/) for the full guide to
 every archetype, the patch system, the descriptor, filters/queries, generics,
 and the CLI/MCP tooling.
 
@@ -249,7 +249,7 @@ zorphy list
 The MCP server (`zorphy_mcp_server`, registered by `dart pub global activate
 zorphy`) exposes `create_entity`, `create_enum`, and `add_field` tools. The full
 CLI and MCP reference lives on the
-[website](https://arrrrny.github.io/zorphy/).
+[website](https://zuraffa.com/zorphy/).
 
 ## 🏗️ Build Configuration
 
