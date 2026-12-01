@@ -1042,6 +1042,80 @@ class $NetworkFailure implements $AppFailure {
             '${analyze.stdout}\n${analyze.stderr}',
       );
     }, timeout: const Timeout(Duration(minutes: 6)));
+
+    // Issue #468: an unnamed body factory on a union root normalizes to the
+    // empty name and now flows into `_emitUserMembers`. The sealed root
+    // already carries the generated `const Root();`, so the emitter must SKIP
+    // the unnamed body factory rather than emit a second unnamed constructor
+    // (which does not compile). This pins the consequence, not just the IR.
+    test(
+      'an unnamed body factory does not collide with the const root',
+      () async {
+        const unnamed =
+            '$_annotationImport'
+            r"""
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $Other {
+  factory $Other() {
+    return $OtherVariant();
+  }
+}
+
+@ZorphyValue()
+class $OtherVariant implements $Other {}
+""";
+        final (_, out) = await _compose({'nodes.dart': unnamed});
+        // Exactly one unnamed constructor survives — the generated const root.
+        final unnamedCtorCount = RegExp(
+          r'const\s+Other\s*\(\s*\)',
+        ).allMatches(out).length;
+        expect(
+          unnamedCtorCount,
+          1,
+          reason:
+              'the unnamed body factory must be skipped, leaving only the '
+              'generated const root constructor:\n$out',
+        );
+        final probe = Directory('test/.union468_tmp').absolute.path;
+        Directory(probe).createSync(recursive: true);
+        final fixture = Directory(probe).createTempSync('fixture_');
+        addTearDown(() => fixture.deleteSync(recursive: true));
+        File('${fixture.path}/pubspec.yaml').writeAsStringSync(
+          'name: probe_468\n'
+          'environment:\n'
+          '  sdk: ">=3.11.0 <4.0.0"\n'
+          'dependencies:\n'
+          '  zorphy_annotation:\n'
+          '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
+        );
+        writeProbeAnalysisOptions(fixture.path);
+        Directory('${fixture.path}/lib').createSync();
+        File('${fixture.path}/lib/emitted.dart').writeAsStringSync(
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n"
+          '$out',
+        );
+        final pubGet = Process.runSync('dart', [
+          'pub',
+          'get',
+        ], workingDirectory: fixture.path);
+        expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}${pubGet.stderr}');
+        final analyze = Process.runSync('dart', [
+          'analyze',
+          '--fatal-infos',
+          'lib/emitted.dart',
+        ], workingDirectory: fixture.path);
+        expect(
+          analyze.exitCode,
+          0,
+          reason:
+              'union root with an unnamed body factory does not compile:\n'
+              '${analyze.stdout}\n${analyze.stderr}',
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 6)),
+    );
   });
 }
 

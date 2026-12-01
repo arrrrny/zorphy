@@ -27,9 +27,45 @@ The rollout is complete only when all of the following are true:
 5. Each coverage increment contains exactly one newly covered production source
    file, its tests, and the minimum gate/manifest changes needed to enforce it.
 
-## Current baseline
+## Increment progress
 
-`zorphy/mutation-scope.xml` currently lists only five files:
+The original five-file scope is retained in every aggregate sweep:
+`type_ref.dart` and `emitter.dart` ([#428](https://github.com/arrrrny/zorphy/pull/428)),
+`polymorphic_patch_emitter.dart` ([#429](https://github.com/arrrrny/zorphy/pull/429)),
+`name_type.dart` ([#426](https://github.com/arrrrny/zorphy/pull/426)), and
+`helpers.dart` ([#438](https://github.com/arrrrny/zorphy/pull/438)).
+
+| Order | Target | PR | Local mutation result |
+|---:|---|---|---|
+| 1 | `boundary.dart` | [#440](https://github.com/arrrrny/zorphy/pull/440) | 38/38 |
+| 2 | `equality.dart` | [#441](https://github.com/arrrrny/zorphy/pull/441) | 76/76 |
+| 3 | `intent.dart` | [#442](https://github.com/arrrrny/zorphy/pull/442) | 16/16 |
+| 4 | `lens.dart` | [#444](https://github.com/arrrrny/zorphy/pull/444) | 0/0 |
+| 5 | `opt.dart` | [#445](https://github.com/arrrrny/zorphy/pull/445) | 7/7 |
+| 6 | `List_E.dart` | [#446](https://github.com/arrrrny/zorphy/pull/446) | 12/12 |
+| 7 | `patch_base.dart` | [#447](https://github.com/arrrrny/zorphy/pull/447) | 28/28 |
+| 8 | `patch_wire.dart` | [#448](https://github.com/arrrrny/zorphy/pull/448) | 260/260 |
+| 9 | `patch.dart` | [#449](https://github.com/arrrrny/zorphy/pull/449) | 135/135 |
+| 10 | `query/field.dart` | [#450](https://github.com/arrrrny/zorphy/pull/450) | 2/2 |
+| 11 | `query/query_iterables.dart` | [#451](https://github.com/arrrrny/zorphy/pull/451) | 5/5 |
+| 12 | `query/sort.dart` | [#452](https://github.com/arrrrny/zorphy/pull/452) | 12/12 |
+| 13 | `zorphy_wire_mode.dart` | [#454](https://github.com/arrrrny/zorphy/pull/454) | 0/0 |
+| 14 | `zorphy_entity_descriptor.dart` | [#455](https://github.com/arrrrny/zorphy/pull/455) | 5/5 |
+| 15 | `zorphy_field.dart` | [#456](https://github.com/arrrrny/zorphy/pull/456) | 11/11 |
+| 16 | `query/filter.dart` | [#457](https://github.com/arrrrny/zorphy/pull/457) | 61/61 |
+| 17 | `zorphy_query_predicates.dart` | [#458](https://github.com/arrrrny/zorphy/pull/458) | 63/63 |
+| 18 | `archetype.dart` | [#459](https://github.com/arrrrny/zorphy/pull/459) | 0/0 |
+| 19 | `declared_type_text.dart` | [#461](https://github.com/arrrrny/zorphy/pull/461) | 16/16 |
+| 20 | `common/classes.dart` | [#462](https://github.com/arrrrny/zorphy/pull/462) | 2/2 |
+| 21 | `wire_kind.dart` | [#463](https://github.com/arrrrny/zorphy/pull/463) | 5/5 |
+| 22 | `plugin_context.dart` | [#464](https://github.com/arrrrny/zorphy/pull/464) | 6/6 |
+| 23 | `zorphy_plugin.dart` | [#465](https://github.com/arrrrny/zorphy/pull/465) | 5/5 |
+| 24 | `analysis/cross_entity_import_detector.dart` | [#467](https://github.com/arrrrny/zorphy/pull/467) | 101/101 |
+| 25 | `parser/archetype_parser.dart` | [#468](https://github.com/arrrrny/zorphy/pull/468) | 65/65 |
+
+## Original baseline (pre-rollout)
+
+`zorphy/mutation-scope.xml` originally listed only five files:
 
 - `zorphy/lib/src/ast/type_ref.dart`
 - `zorphy/lib/src/common/name_type.dart`
@@ -88,6 +124,168 @@ reported `0/0` and an empty xunit suite, so the gate now uses the fresh HTML
 report's per-file `0 / 0` row as completeness evidence. CI emits all report
 formats and uses `--require-report` so test-only expansion PRs cannot skip the
 full-scope check. Evaluated lens law tests were added for future mutation rules.
+
+### File 5 baseline and result
+
+`zorphy_annotation/lib/src/opt.dart` generated **7 mutants**. The baseline killed
+four and left three survivors: inverted `isPresent`/`isEmpty` getters and a
+removed `ifPresent` consumer call. The evaluated runtime suite kills **7/7
+mutants**, with zero undetected, timeout, and not-covered results. No production
+source was changed.
+
+### File 6 baseline and result
+
+`zorphy_annotation/lib/src/List_E.dart` generated **14 baseline mutants**. Tests
+exposed three real defects: nonzero `growable` returned a fixed-length list,
+duplicate elements were compared by first index, and equal wrappers had
+identity-based list hashes. The same source file was corrected to use a growable
+filled list, positional equality, and `Object.hashAll`. The final sweep generates
+12 mutants and kills **12/12**, with zero undetected, timeout, and not-covered
+results.
+
+### File 7 baseline and result
+
+`zorphy_annotation/lib/src/patch_base.dart` generated **27 baseline mutants**.
+Tests exposed a real wire-name bug: `toJson` used `key.name`, so an escaped
+`name_` key serialized as `name_` instead of the configured wire name. The same
+source file now uses `wireNameFor(key)` for scalar and function values. The final
+sweep generates 28 mutants and kills **28/28**, with zero undetected, timeout, and
+not-covered results.
+
+### File 11 baseline and result
+
+`zorphy_annotation/lib/src/query/query_iterables.dart` generated **5 baseline
+mutants**. The baseline killed four and left one survivor: removing `list.sort`
+from `orderBy` did not fail the configured suite. Evaluated tests now cover null and
+non-null filters, null sorting, ascending/descending order, copy semantics, and
+source immutability. The final sweep kills **5/5 mutants**, with zero undetected,
+timeout, and not-covered results. No production source was changed.
+
+### File 12 baseline and result
+
+`zorphy_annotation/lib/src/query/sort.dart` generated **12 mutants**. The
+unmodified expanded runtime suite already killed **12/12**, with zero undetected,
+timeout, and not-covered results. Direct evaluated tests were added for constructor
+and extension direction, JSON serialization, equal values, comparable ordering,
+null placement, and non-comparable fallback behavior. No production source was
+changed.
+
+### File 13 baseline and result
+
+`zorphy_annotation/lib/src/zorphy_wire_mode.dart` generated **0 mutants**. The
+same-run HTML report contains the file's `0 / 0` row while xunit is empty. An
+evaluated runtime test pins the public `tolerant`/`strict` vocabulary, declaration
+order, indices, and names. No production source was changed.
+
+### File 14 baseline and result
+
+`zorphy_annotation/lib/src/zorphy_entity_descriptor.dart` generated **5 baseline
+mutants**. Four survivors only swapped positional parameter names in abstract
+declarations. A concrete descriptor contract test was added, and the declarations
+now use wildcard parameters without changing positional types or order. Three
+resulting whitespace-only mutants are killed by a new scope-aware mutation command
+that runs the runtime suite and a non-writing format check over every scoped
+source. The final sweep kills **5/5 mutants**, with zero undetected, timeout, and
+not-covered results.
+
+### File 15 baseline and result
+
+`zorphy_annotation/lib/src/zorphy_field.dart` generated **11 baseline mutants**.
+The baseline killed ten and left one survivor: `byPointer` accepted nonmatching
+pointers. Evaluated runtime tests now cover metadata/accessors, type erasure,
+lenses, every predicate factory, comparable and string options, sort direction,
+nested values, and exact first-match pointer lookup. The final sweep kills
+**11/11 mutants**, with zero undetected, timeout, and not-covered results. No
+production source was changed.
+
+### File 16 baseline and result
+
+`zorphy_annotation/lib/src/query/filter.dart` generated **61 baseline mutants**.
+The baseline killed 56 and left five survivors: the nested-null inversion and
+four inclusive-boundary replacements in `Gte`/`Lte`. Evaluated runtime tests now
+cover every filter class, logical combinator, nested branch, and field extension.
+The final sweep kills **61/61 mutants**, with zero undetected, timeout, and
+not-covered results. No production source was changed.
+
+### File 17 baseline and result
+
+`zorphy_annotation/lib/src/zorphy_query_predicates.dart` generated **63 baseline
+mutants**. The baseline killed 55 and left eight survivors across sort pointer
+validation, null comparison, case-sensitivity defaults, descending wire parsing,
+and inclusive comparison boundaries. Evaluated runtime tests now cover every
+predicate, logical combinator, nested resolver, malformed wire path, and sort
+contract. The final sweep kills **63/63 mutants**, with zero undetected, timeout,
+and not-covered results. No production source was changed.
+
+### File 18 baseline and result
+
+`zorphy/lib/src/archetype.dart` generated **0 mutants**. The same-run HTML
+report contains the file's `0 / 0` row while xunit is empty. An evaluated runtime
+test pins the five public archetype values, declaration order, names, and indices.
+No production source was changed.
+
+### File 19 baseline and result
+
+`zorphy/lib/src/parser/declared_type_text.dart` generated **11 baseline mutants**.
+The baseline killed two and left nine survivors across null-library fallback,
+constructor/field/getter matching, and declaration-kind checks. Real analyzer
+fixtures exposed a production defect: concrete getters parse as
+`MethodDeclaration` with `isGetter == true`, but recovery only handled
+`GetterDeclaration`. The same source file now recovers concrete getter return
+types, removes the unreachable experimental branch, and has a direct null-library
+fallback test. The final sweep generates **16 mutants** and kills **16/16**, with
+zero undetected, timeout, and not-covered results.
+
+### File 20 baseline and result
+
+`zorphy/lib/src/common/classes.dart` generated **2 mutants**. The unmodified
+expanded runtime suite already killed **2/2**, with zero undetected, timeout, and
+not-covered results. Direct evaluated tests now pin both `Interface` constructors,
+null normalization, flags, metadata, descriptor values, and string forms. No
+production source was changed.
+
+### File 21 baseline and result
+
+`zorphy/lib/src/emission/wire_kind.dart` generated **5 baseline mutants**. The
+baseline killed three and left two string-literal survivors in matrix keys.
+Evaluated runtime tests now pin every matrix key, enum order, all three classifier
+sets, and their derived union. The final sweep and no-regression results are
+recorded after completion.
+
+### File 22 baseline and result
+
+`zorphy/lib/src/plugin/plugin_context.dart` generated **6 baseline mutants**.
+The baseline killed four and left two union-flag survivors. Evaluated runtime
+tests now cover every archetype mapping, union root/variant discrimination,
+non-union sealed nodes, immutable field snapshots, nullability, and string forms.
+The final sweep and no-regression results are recorded after completion.
+
+### File 23 baseline and result
+
+`zorphy/lib/src/plugin/zorphy_plugin.dart` generated **5 mutants**. The
+unmodified expanded runtime suite already killed **5/5**, with zero undetected,
+timeout, and not-covered results. Direct evaluated tests now pin identity defaults,
+empty-registry behavior, ordered transform folds, and directive concatenation. No
+production source was changed.
+
+### File 24 baseline and result
+
+`zorphy/lib/src/analysis/cross_entity_import_detector.dart` generated **148 mutants**.
+The focused baseline killed 126 and left 22 survivors across redundant regex and
+import guards, block-comment boundaries, import-keyword arithmetic, and
+unobservable word-character ranges. Behavior-preserving simplification removed
+the equivalent guards; exact boundary fixtures killed the remaining survivors.
+The final sweep kills **101/101 remaining mutants**, with zero undetected,
+timeout, and not-covered results.
+
+### File 25 baseline and result
+
+`zorphy/lib/src/parser/archetype_parser.dart` generated **65 mutants**. The
+analyzer-backed suite killed **65/65** in both baseline and final sweeps, with
+zero undetected, timeout, and not-covered results. The fixtures also exposed and
+fixed analyzer 14's unnamed-constructor naming mismatch: `new` is normalized to
+the IR/body-map empty name so unnamed body factories are carried while unnamed
+redirects are not emitted as variant factories.
 
 ## Priority model
 
@@ -225,7 +423,11 @@ land first (draft PR `ci/mutation-gate-migrator-prep`).
 ## Per-file PR protocol
 
 1. Claim the next unclaimed row; check open PRs and issues before starting.
-2. Create a branch from current `master` in an isolated worktree.
+2. Create a branch from the current stack tip in an isolated worktree. Open a
+   draft against the immediate predecessor branch so the three-dot diff contains
+   exactly one production file; the CI trigger includes
+   `test/all-file-mutation-*` base branches. Retarget to `master` after the base
+   lands, preserving merge history.
 3. Add exactly that one production file to the appropriate mutation scope.
 4. Run an unmodified baseline sweep for the file and save the mutant count and
    survivor locations.
@@ -236,7 +438,10 @@ land first (draft PR `ci/mutation-gate-migrator-prep`).
    exempt future changes to it.
 8. Run the package test suite, analyzer, formatter, scope guard, and aggregate
    mutation gate. Record exact commands and results in the PR.
-9. Commit once, push, and open one PR. Link the previous and next backlog rows.
+9. Commit once, push, and open one draft PR against the immediate predecessor.
+   Link the previous and next backlog rows. Never run regression tests in the
+   same worktree while `mutation_test` is active; the runner temporarily mutates
+   source files.
 10. Mark the row complete only after the PR's real CI mutation job is green and
     the report includes that file.
 
@@ -254,6 +459,10 @@ inventory file, or nonzero survivors/timeouts/not-covered mutants.
 The completeness gate must compare the committed inventory and scope manifests
 to the files present in fresh xunit reports. A nonzero aggregate mutant total is
 not sufficient evidence that every file ran.
+
+Analyzer-backed focused suites can take 10–20 seconds per mutant. Measure the
+clean suite once and size local sweep timeouts as mutant count × measured duration
+plus overhead; do not abandon a healthy run by reusing a short aggregate timeout.
 
 ## Evidence record
 
