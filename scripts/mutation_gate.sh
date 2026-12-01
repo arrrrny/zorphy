@@ -85,11 +85,8 @@ LIB_PATHS=(
 # #469, hierarchy_resolver row 27), so the blanket exemption was dropped to
 # restore enforcement. `emission/` is NOT wholly excluded: `mutation-scope.xml`
 # mutates `emitter.dart` and `polymorphic_patch_emitter.dart` (both
-# runtime-covered), so only the intractable codegen emitters in that directory
-# are excluded by name.
 SCOPE_EXCLUDES=(
     "zorphy/lib/src/generation/"
-    "zorphy/lib/src/emission/polymorphic_class_emitter\.dart"
 )
 
 # Changed paths in the PR (base..head), scoped to the lib trees. A failed
