@@ -65,6 +65,7 @@
     <file>lib/src/migration/migrate_v3_runner.dart</file>
     <file>lib/src/cli/models/validation_result.dart</file>
     <file>lib/src/cli/models/entity_config.dart</file>
+    <file>lib/src/migration/v3_codemod.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>

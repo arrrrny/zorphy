@@ -559,22 +559,13 @@ class _TypedVariableVisitor extends RecursiveAstVisitor<void> {
     if (name != null) _record(node.type, name.lexeme);
   }
 
-  // analyzer 14.7 dispatches concrete parameters through these three hooks,
-  // not the abstract `visitFormalParameter`.
+  // analyzer 14.7 dispatches concrete parameters through the visitXParameter
+  // hooks, not the abstract `visitFormalParameter`. Only regular parameters
+  // carry a recordable type annotation — field and super formals
+  // (`Foo(this.user)` / `super.user`) have none, and nothing beneath a
+  // formal can declare a zorphy-typed variable, so they need no overrides.
   @override
   void visitRegularFormalParameter(RegularFormalParameter node) {
-    _recordParameter(node);
-    node.visitChildren(this);
-  }
-
-  @override
-  void visitFieldFormalParameter(FieldFormalParameter node) {
-    _recordParameter(node);
-    node.visitChildren(this);
-  }
-
-  @override
-  void visitSuperFormalParameter(SuperFormalParameter node) {
     _recordParameter(node);
     node.visitChildren(this);
   }
