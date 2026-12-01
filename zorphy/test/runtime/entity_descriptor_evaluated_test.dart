@@ -1,0 +1,139 @@
+import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+void main() {
+  test('entity descriptor preserves its generic runtime contract', () {
+    const previous = _Entity(id: 'a', value: 1);
+    const next = _Entity(id: 'a', value: 2);
+    final id = Field<_Entity, Object?>('id', (entity) => entity.id);
+    final value = Field<_Entity, Object?>('value', (entity) => entity.value);
+    final descriptor = _Descriptor(id, value);
+
+    final patch = descriptor.diff(previous, next);
+    expect((patch as _Patch).next, same(next));
+
+    final applied = descriptor.applyPatch(previous, patch);
+    expect(applied, same(next));
+    expect(descriptor.principalKeyOf(applied), 'a');
+    expect(descriptor.typeName, '_Entity');
+    expect(descriptor.principalKeyField, same(id));
+    expect(descriptor.fields, [id, value]);
+    expect(descriptor.fieldByPath('/id'), same(id));
+    expect(descriptor.fieldByPath('value'), same(value));
+    expect(descriptor.fieldByPath('/missing'), isNull);
+    expect(descriptor.toWire(applied), {'id': 'a', 'value': 2});
+
+    final decoded = descriptor.fromWire({'id': 'b', 'value': 3}).getOrThrow();
+    expect(decoded, const _Entity(id: 'b', value: 3));
+
+    final base = _Patch(next, key: 'shared');
+    final overlapping = _Patch(next, key: 'shared');
+    final disjoint = _Patch(next, key: 'other');
+    expect(descriptor.conflictingPaths(base, overlapping), {'/shared'});
+    expect(descriptor.conflictingPaths(base, disjoint), isEmpty);
+
+    final composed = descriptor.composePatches(base, overlapping);
+    expect(composed, same(overlapping));
+  });
+}
+
+final class _Entity implements ZorphyEntityBase<String> {
+  final String id;
+  final int value;
+
+  const _Entity({required this.id, required this.value});
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Entity && other.id == id && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(id, value);
+}
+
+final class _Descriptor implements ZorphyEntityDescriptor<_Entity> {
+  final Field<_Entity, Object?> _id;
+  final Field<_Entity, Object?> _value;
+
+  _Descriptor(this._id, this._value);
+
+  @override
+  String get typeName => '_Entity';
+
+  @override
+  Field<_Entity, Object?> get principalKeyField => _id;
+
+  @override
+  List<Field<_Entity, Object?>> get fields => [_id, _value];
+
+  @override
+  ZorphyPatch<_Entity> diff(_Entity previous, _Entity next) => _Patch(next);
+
+  @override
+  _Entity applyPatch(_Entity entity, ZorphyPatch<_Entity> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(_Entity entity) => {
+    'id': entity.id,
+    'value': entity.value,
+  };
+
+  @override
+  ZorphyBoundaryResult<_Entity> fromWire(Map<String, Object?> raw) =>
+      BoundaryOk(
+        _Entity(id: raw['id']! as String, value: raw['value']! as int),
+      );
+
+  @override
+  Object principalKeyOf(_Entity entity) => entity.id;
+
+  @override
+  Field<_Entity, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    return switch (name) {
+      'id' => _id,
+      'value' => _value,
+      _ => null,
+    };
+  }
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<_Entity> a,
+    ZorphyPatch<_Entity> b,
+  ) => a.changedPaths.intersection(b.changedPaths);
+
+  @override
+  ZorphyPatch<_Entity> composePatches(
+    ZorphyPatch<_Entity> base,
+    ZorphyPatch<_Entity> next,
+  ) => base.compose(next);
+}
+
+final class _Patch implements ZorphyPatch<_Entity> {
+  final _Entity? next;
+  final String key;
+
+  const _Patch(this.next, {this.key = 'value'});
+
+  @override
+  bool get isEmpty => next == null;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  _Entity apply(_Entity target) => next ?? target;
+
+  @override
+  ZorphyPatch<_Entity> compose(covariant ZorphyPatch<_Entity> next) => next;
+
+  @override
+  ZorphyPatch<_Entity> invert(_Entity before) => _Patch(before);
+
+  @override
+  Map<String, Object?> toWire() => next == null ? {} : {key: next!.value};
+}
