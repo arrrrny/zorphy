@@ -1,0 +1,213 @@
+{
+  "id": "2026-11-30-102741",
+  "generated_at": "2026-11-30T07:27:41.969772Z",
+  "language": "en",
+  "pages": [
+    {
+      "slug": "1-overview-the-zorphy-entity-toolkit-and-zero-preset-archetype-philosophy",
+      "title": "Overview: The Zorphy Entity Toolkit and Zero-Preset Archetype Philosophy",
+      "file": "1-overview-the-zorphy-entity-toolkit-and-zero-preset-archetype-philosophy.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "2-quick-start-installing-zorphy-and-generating-your-first-archetype-class",
+      "title": "Quick Start: Installing Zorphy and Generating Your First Archetype Class",
+      "file": "2-quick-start-installing-zorphy-and-generating-your-first-archetype-class.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "3-choosing-archetypes-entity-value-union-state-and-intent",
+      "title": "Choosing Archetypes: Entity, Value, Union, State, and Intent",
+      "file": "3-choosing-archetypes-entity-value-union-state-and-intent.md",
+      "section": "Get Started",
+      "group": "Everyday Usage \u0026 Tooling",
+      "level": "Beginner"
+    },
+    {
+      "slug": "4-scaffolding-with-the-zorphy-cli-and-ai-agent-mcp-server",
+      "title": "Scaffolding with the Zorphy CLI and AI Agent MCP Server",
+      "file": "4-scaffolding-with-the-zorphy-cli-and-ai-agent-mcp-server.md",
+      "section": "Get Started",
+      "group": "Everyday Usage \u0026 Tooling",
+      "level": "Beginner"
+    },
+    {
+      "slug": "5-migrating-from-freezed-and-upgrading-from-zorphy-v2-to-v3",
+      "title": "Migrating from Freezed and Upgrading from Zorphy v2 to v3",
+      "file": "5-migrating-from-freezed-and-upgrading-from-zorphy-v2-to-v3.md",
+      "section": "Get Started",
+      "group": "Everyday Usage \u0026 Tooling",
+      "level": "Beginner"
+    },
+    {
+      "slug": "6-monorepo-topology-and-package-boundaries",
+      "title": "Monorepo Topology and Package Boundaries",
+      "file": "6-monorepo-topology-and-package-boundaries.md",
+      "section": "Deep Dive",
+      "group": "Core Architecture \u0026 Compilation Pipeline",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "7-the-build-pipeline-from-analyzer-elements-to-colocated-shared-parts",
+      "title": "The Build Pipeline: From Analyzer Elements to Colocated Shared Parts",
+      "file": "7-the-build-pipeline-from-analyzer-elements-to-colocated-shared-parts.md",
+      "section": "Deep Dive",
+      "group": "Core Architecture \u0026 Compilation Pipeline",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "8-the-polymorphic-intermediate-representation-and-hierarchy-resolution",
+      "title": "The Polymorphic Intermediate Representation and Hierarchy Resolution",
+      "file": "8-the-polymorphic-intermediate-representation-and-hierarchy-resolution.md",
+      "section": "Deep Dive",
+      "group": "Core Architecture \u0026 Compilation Pipeline",
+      "level": "Advanced"
+    },
+    {
+      "slug": "9-cross-library-hierarchies-and-same-package-import-closure-resolution",
+      "title": "Cross-Library Hierarchies and Same-Package Import Closure Resolution",
+      "file": "9-cross-library-hierarchies-and-same-package-import-closure-resolution.md",
+      "section": "Deep Dive",
+      "group": "Core Architecture \u0026 Compilation Pipeline",
+      "level": "Advanced"
+    },
+    {
+      "slug": "10-code-builder-emission-and-archetype-composition",
+      "title": "Code Builder Emission and Archetype Composition",
+      "file": "10-code-builder-emission-and-archetype-composition.md",
+      "section": "Deep Dive",
+      "group": "Core Architecture \u0026 Compilation Pipeline",
+      "level": "Advanced"
+    },
+    {
+      "slug": "11-immutable-class-shapes-copywith-and-sentinel-defaults",
+      "title": "Immutable Class Shapes, CopyWith, and Sentinel Defaults",
+      "file": "11-immutable-class-shapes-copywith-and-sentinel-defaults.md",
+      "section": "Deep Dive",
+      "group": "Generated Surfaces \u0026 Runtime Contracts",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "12-the-nested-patch-algebra-diff-apply-compose-invert-and-three-way-sync",
+      "title": "The Nested Patch Algebra: Diff, Apply, Compose, Invert, and Three-Way Sync",
+      "file": "12-the-nested-patch-algebra-diff-apply-compose-invert-and-three-way-sync.md",
+      "section": "Deep Dive",
+      "group": "Generated Surfaces \u0026 Runtime Contracts",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "13-trust-boundary-wire-codecs-and-zorphyboundaryresult",
+      "title": "Trust-Boundary Wire Codecs and ZorphyBoundaryResult",
+      "file": "13-trust-boundary-wire-codecs-and-zorphyboundaryresult.md",
+      "section": "Deep Dive",
+      "group": "Generated Surfaces \u0026 Runtime Contracts",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "14-sealed-unions-pattern-matching-and-sibling-morphing",
+      "title": "Sealed Unions, Pattern Matching, and Sibling Morphing",
+      "file": "14-sealed-unions-pattern-matching-and-sibling-morphing.md",
+      "section": "Deep Dive",
+      "group": "Generated Surfaces \u0026 Runtime Contracts",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "15-replay-safe-intents-and-canonical-intent-digests",
+      "title": "Replay-Safe Intents and Canonical Intent Digests",
+      "file": "15-replay-safe-intents-and-canonical-intent-digests.md",
+      "section": "Deep Dive",
+      "group": "Generated Surfaces \u0026 Runtime Contracts",
+      "level": "Advanced"
+    },
+    {
+      "slug": "16-reflection-free-entity-descriptors-and-type-safe-field-selectors",
+      "title": "Reflection-Free Entity Descriptors and Type-Safe Field Selectors",
+      "file": "16-reflection-free-entity-descriptors-and-type-safe-field-selectors.md",
+      "section": "Deep Dive",
+      "group": "Generated Surfaces \u0026 Runtime Contracts",
+      "level": "Advanced"
+    },
+    {
+      "slug": "17-typed-lenses-and-json-pointer-path-resolution",
+      "title": "Typed Lenses and JSON Pointer Path Resolution",
+      "file": "17-typed-lenses-and-json-pointer-path-resolution.md",
+      "section": "Deep Dive",
+      "group": "Generated Surfaces \u0026 Runtime Contracts",
+      "level": "Advanced"
+    },
+    {
+      "slug": "18-mock-data-seeding-and-compile-time-diagnostic-gates",
+      "title": "Mock Data Seeding and Compile-Time Diagnostic Gates",
+      "file": "18-mock-data-seeding-and-compile-time-diagnostic-gates.md",
+      "section": "Deep Dive",
+      "group": "Generated Surfaces \u0026 Runtime Contracts",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "19-cli-commands-template-generation-and-project-diagnostics",
+      "title": "CLI Commands, Template Generation, and Project Diagnostics",
+      "file": "19-cli-commands-template-generation-and-project-diagnostics.md",
+      "section": "Deep Dive",
+      "group": "Tooling Internals \u0026 Migration Codemods",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "20-model-context-protocol-server-architecture-and-request-serialization",
+      "title": "Model Context Protocol Server Architecture and Request Serialization",
+      "file": "20-model-context-protocol-server-architecture-and-request-serialization.md",
+      "section": "Deep Dive",
+      "group": "Tooling Internals \u0026 Migration Codemods",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "21-extensible-emission-via-the-typed-plugin-system",
+      "title": "Extensible Emission via the Typed Plugin System",
+      "file": "21-extensible-emission-via-the-typed-plugin-system.md",
+      "section": "Deep Dive",
+      "group": "Tooling Internals \u0026 Migration Codemods",
+      "level": "Advanced"
+    },
+    {
+      "slug": "22-ast-based-smart-regeneration-and-merge-orchestration",
+      "title": "AST-Based Smart Regeneration and Merge Orchestration",
+      "file": "22-ast-based-smart-regeneration-and-merge-orchestration.md",
+      "section": "Deep Dive",
+      "group": "Tooling Internals \u0026 Migration Codemods",
+      "level": "Advanced"
+    },
+    {
+      "slug": "23-the-freezed-to-zorphy-migration-engine-and-span-rewriter",
+      "title": "The Freezed-to-Zorphy Migration Engine and Span Rewriter",
+      "file": "23-the-freezed-to-zorphy-migration-engine-and-span-rewriter.md",
+      "section": "Deep Dive",
+      "group": "Tooling Internals \u0026 Migration Codemods",
+      "level": "Advanced"
+    },
+    {
+      "slug": "24-the-v2-to-v3-ast-codemod-and-part-directive-cleanup",
+      "title": "The V2-to-V3 AST Codemod and Part Directive Cleanup",
+      "file": "24-the-v2-to-v3-ast-codemod-and-part-directive-cleanup.md",
+      "section": "Deep Dive",
+      "group": "Tooling Internals \u0026 Migration Codemods",
+      "level": "Advanced"
+    },
+    {
+      "slug": "25-testing-strategy-golden-tests-mutation-gates-and-wire-capability-matrix",
+      "title": "Testing Strategy: Golden Tests, Mutation Gates, and Wire Capability Matrix",
+      "file": "25-testing-strategy-golden-tests-mutation-gates-and-wire-capability-matrix.md",
+      "section": "Deep Dive",
+      "group": "Quality, Testing \u0026 Release Engineering",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "26-monorepo-release-automation-and-ci-integrity-gates",
+      "title": "Monorepo Release Automation and CI Integrity Gates",
+      "file": "26-monorepo-release-automation-and-ci-integrity-gates.md",
+      "section": "Deep Dive",
+      "group": "Quality, Testing \u0026 Release Engineering",
+      "level": "Intermediate"
+    }
+  ]
+}
