@@ -37,7 +37,7 @@ final wire = result.toWire((value, {depth = 0, maxDepth = 64}) => <String, Objec
 // fromWire is static, re-declares <T>, and takes a decoder that reads the same key.
 final decoded = Result.fromWire<String>(
   wire,
-  (raw, {depth = 0, maxDepth = 64}) => BoundaryOk<String>(raw['data'] as String),
+  (raw, {mode = ZorphyWireMode.tolerant, depth = 0, maxDepth = 64}) => BoundaryOk<String>(raw['data'] as String),
 );
 
 // decoded is a ZorphyBoundaryResult<Result<String>>.
@@ -64,8 +64,8 @@ final wire = params.toWire(
 
 final decoded = CreateParams.fromWire<int, String>(
   wire,
-  (raw, {depth = 0, maxDepth = 64}) => BoundaryOk<int>(raw['data'] as int),
-  (raw, {depth = 0, maxDepth = 64}) => BoundaryOk<String>(raw['params'] as String),
+  (raw, {mode = ZorphyWireMode.tolerant, depth = 0, maxDepth = 64}) => BoundaryOk<int>(raw['data'] as int),
+  (raw, {mode = ZorphyWireMode.tolerant, depth = 0, maxDepth = 64}) => BoundaryOk<String>(raw['params'] as String),
 );
 ```
 
