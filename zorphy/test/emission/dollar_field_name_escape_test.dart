@@ -150,7 +150,7 @@ final _uncompilable = <String>[
   r"path: '/$cost'",
   r"'/$$all/'",
   r"'/$cost/'",
-  r"raw['$price']",
+  r"rawMap['$price']",
   r"wire['$price']",
   r"ops.containsKey('$price')",
   r"'\$price: ",
@@ -182,7 +182,7 @@ void main() {
       expect(out, contains(r"'/\$cost' =>"));
       expect(out, contains(r"pointer.startsWith('/\$cost/')"));
       // Boundary codec keys, patch envelope keys, and the toString label.
-      expect(out, contains(r"raw['\$price']"));
+      expect(out, contains(r"rawMap['\$price']"));
       expect(out, contains(r"wire['\$price']"));
       expect(out, contains(r"ops.containsKey('\$price')"));
       expect(out, contains(r'\$\$all: '));
