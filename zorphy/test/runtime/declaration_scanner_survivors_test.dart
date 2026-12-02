@@ -46,7 +46,7 @@ void main() {
 
     test('identical declarations are equal and deduplicate in a set', () {
       expect(a, equals(aSame));
-      final dedup = <Declaration>{}..addAll([a, aSame]);
+      final dedup = <Declaration>{}..addAll(<Declaration>[a, aSame]);
       expect(dedup, hasLength(1));
     });
 
