@@ -160,7 +160,7 @@ final class LensEmitter {
             m.lambda = true;
             m.body = Code(
               'const $lensType('
-              "path: '/${dartStringLiteral(field.name)}', "
+              'path: ${dartStringLiteral('/${field.name}')}, '
               'get: $getter, set: $setter)',
             );
           }),
