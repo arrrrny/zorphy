@@ -40,7 +40,14 @@ void main() {
     });
 
     test('primitive container with generics normalises the inner', () {
+<<<<<<< HEAD
       expect(normalizer.normalize('List<User>'), r'List<$User>');
+=======
+      expect(
+        normalizer.normalize('List<User>'),
+        r'List<$User>',
+      );
+>>>>>>> 49f3baa (test(mutation): row 65 — gate cli/services/field_normalizer.dart at 0 survivors (specs/440))
     });
 
     test('primitive container without generics is unchanged', () {
@@ -78,26 +85,52 @@ void main() {
     });
 
     test('comment mentioning abstract class does not false-match', () {
+<<<<<<< HEAD
       writeEntity(
         'plain',
         '/// NO abstract class \$Plain here.\nclass Plain {}',
       );
+=======
+      writeEntity('plain', '/// NO abstract class \$Plain here.\nclass Plain {}');
+>>>>>>> 49f3baa (test(mutation): row 65 — gate cli/services/field_normalizer.dart at 0 survivors (specs/440))
       expect(normalizer.normalize('Plain'), 'Plain');
     });
 
     test('block comment mentioning abstract class does not false-match', () {
+<<<<<<< HEAD
       writeEntity('plain', '/* abstract class \$\$Plain */\nclass Plain {}');
+=======
+      writeEntity(
+        'plain',
+        '/* abstract class \$\$Plain */\nclass Plain {}',
+      );
+>>>>>>> 49f3baa (test(mutation): row 65 — gate cli/services/field_normalizer.dart at 0 survivors (specs/440))
       expect(normalizer.normalize('Plain'), 'Plain');
     });
 
     test('generic with multiple parts normalises each', () {
+<<<<<<< HEAD
       expect(normalizer.normalize('Map<String, User>'), r'Map<String, $User>');
+=======
+      expect(
+        normalizer.normalize('Map<String, User>'),
+        r'Map<String, $User>',
+      );
+>>>>>>> 49f3baa (test(mutation): row 65 — gate cli/services/field_normalizer.dart at 0 survivors (specs/440))
     });
   });
 
   group('normalizeField', () {
     test('external field is returned unchanged', () {
+<<<<<<< HEAD
       final f = FieldDefinition(name: 'uri', type: 'WebUri', isExternal: true);
+=======
+      final f = FieldDefinition(
+        name: 'uri',
+        type: 'WebUri',
+        isExternal: true,
+      );
+>>>>>>> 49f3baa (test(mutation): row 65 — gate cli/services/field_normalizer.dart at 0 survivors (specs/440))
       expect(normalizer.normalizeField(f), same(f));
     });
 
@@ -107,4 +140,8 @@ void main() {
       expect(r.type, r'$User');
     });
   });
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> 49f3baa (test(mutation): row 65 — gate cli/services/field_normalizer.dart at 0 survivors (specs/440))
