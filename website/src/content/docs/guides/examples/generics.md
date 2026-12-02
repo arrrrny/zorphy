@@ -31,13 +31,13 @@ the decoder's field violations with the wrapper's own into one
 ```dart
 final result = Result<String>(success: true, data: 'ok');
 
-// toWire takes an encoder for T.
-final wire = result.toWire((value) => value); // encode T -> Object?
+// toWire takes an encoder for T that returns a field map.
+final wire = result.toWire((value, {depth = 0, maxDepth = 64}) => <String, Object?>{'data': value});
 
-// fromWire is static, re-declares <T>, and takes a decoder for T.
+// fromWire is static, re-declares <T>, and takes a decoder that reads the same key.
 final decoded = Result.fromWire<String>(
   wire,
-  (raw) => BoundaryOk<String>(raw['data'] as String), // decode Object? -> T
+  (raw, {depth = 0, maxDepth = 64}) => BoundaryOk<String>(raw['data'] as String),
 );
 
 // decoded is a ZorphyBoundaryResult<Result<String>>.
@@ -58,14 +58,14 @@ abstract class $CreateParams<T, P> {
 final params = CreateParams<int, String>(data: 1, params: 'k');
 
 final wire = params.toWire(
-  (data) => data,       // encoder for T (int)
-  (p) => p,             // encoder for P (String)
+  (data, {depth = 0, maxDepth = 64}) => <String, Object?>{'data': data}, // encoder for T (int)
+  (p, {depth = 0, maxDepth = 64}) => <String, Object?>{'params': p}, // encoder for P (String)
 );
 
 final decoded = CreateParams.fromWire<int, String>(
   wire,
-  (raw) => BoundaryOk<int>(raw['data'] as int),
-  (raw) => BoundaryOk<String>(raw['params'] as String),
+  (raw, {depth = 0, maxDepth = 64}) => BoundaryOk<int>(raw['data'] as int),
+  (raw, {depth = 0, maxDepth = 64}) => BoundaryOk<String>(raw['params'] as String),
 );
 ```
 

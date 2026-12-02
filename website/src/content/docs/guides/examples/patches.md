@@ -50,6 +50,11 @@ final theirs = ProfilePatch.diff(base, remoteEdit);
 // Which JSON pointers did both sides change?
 final conflicts = mine.conflictingPaths(theirs); // e.g. {'/name'}
 
-// Merge the non-conflicting edits; composePatches == compose.
-final merged = mine.composePatches(theirs).apply(base);
+// Only compose automatically when the edits are disjoint. If conflicts is
+// non-empty, left-to-right composition would apply the remote value after the
+// local one and silently lose the local edit — route the conflict to
+// resolution instead.
+final merged = conflicts.isEmpty
+    ? mine.composePatches(theirs).apply(base)
+    : resolveConflict(base, mine, theirs); // your three-way resolution
 ```

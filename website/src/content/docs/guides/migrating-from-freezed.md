@@ -48,12 +48,21 @@ reason. The tool never deletes your files.
 The report tail walks you through it:
 
 1. Remove `freezed` / `freezed_annotation` from pubspec; add `zorphy`
-   (dev) + `zorphy_annotation`.
+   (dev) + `zorphy_annotation`. The migrator rewrites class spans but leaves
+   `import` directives untouched, so add `import 'package:zorphy_annotation/zorphy_annotation.dart';`
+   to every converted library — a file that imported only
+   `freezed_annotation` cannot resolve `@ZorphyEntity` / `@ZorphyValue` until
+   you do.
 2. Delete `*.freezed.dart` files and any hand-written `part` directive for
    them — v3 emits one colocated `<library>.zorphy.dart` shared part beside
    each input library (plain `build_to: source` output; there is no mirror
    tree under `lib/_br_/`).
 3. Replace `when`/`map` calls with Dart 3 `switch` expressions on the
    sealed base.
-4. Run `dart run build_runner build` (no `--delete-conflicting-outputs` —
+4. Resolve any `@unfreezed` models the migrator reported and skipped **before**
+   removing the Freezed dependencies — a skipped model still needs
+   `freezed_annotation` and its generated part to analyze. During a partial
+   migration, retain those dependencies and generated files until every
+   affected model is migrated.
+5. Run `dart run build_runner build` (no `--delete-conflicting-outputs` —
    build_runner 2.17 removed it), then `dart analyze`.

@@ -1,5 +1,4 @@
 ---
-sidebar_position: 1
 title: Getting Started
 ---
 
@@ -7,7 +6,27 @@ Zorphy turns small, readable Dart definitions into fully featured, immutable dat
 
 ## Install
 
-Add the annotation package and generator to your pubspec, then run build_runner. The examples in this repo use the same setup.
+Add the annotation package as a regular dependency and the generator plus
+build_runner as dev dependencies, then run the build:
+
+```yaml
+# pubspec.yaml
+dependencies:
+  zorphy_annotation: ^3.0.0
+
+dev_dependencies:
+  zorphy: ^3.0.0
+  build_runner: ^2.17.1
+```
+
+```bash
+dart pub get
+dart run build_runner build   # generates one colocated <library>.zorphy.dart per library
+```
+
+The generator reads your `@ZorphyEntity` / `@ZorphyValue` annotations and emits
+the concrete class beside each input library — no `--delete-conflicting-outputs`
+(build_runner 2.17 removed it). The examples in this repo use the same setup.
 
 ## A minimal entity
 
