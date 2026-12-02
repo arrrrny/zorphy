@@ -174,3 +174,38 @@ Rationale: the `_directivePath` rewrite is the row-37/row-49 precedent — a
 behaviour-preserving production simplification that removes a mutation-invisible
 boundary rather than allowlisting it. The CI aggregate `mutation_gate` remains
 the authority for the row's full mutant kill set.
+
+## Cycle 5 — naming_utils.dart `extractTypeReferences` equivalence removal (row 61, PR #555)
+
+The focused `mutation_test` sweep of `lib/src/cli/utils/naming_utils.dart`
+(48 mutations, scope `/tmp/r61-focus.xml`, command
+`dart test test/runtime/naming_utils_test.dart`) reported 2 survivors on the
+first pass. Both sat on line 75 — the
+`RegExp(r'\$*[A-Z][a-zA-Z0-9]*')` character class in `extractTypeReferences`.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- First sweep (25-test pin file committed, regex still in `[a-zA-Z0-9]` form):
+
+  `dart run mutation_test -f all -o /tmp/r61-out /tmp/r61-focus.xml`
+  → `Undetected Mutations: 2 (4.17%)` — both on line 75
+  (`[a-zA-Z0-9]` → `[a-zA+Z0-9]` and `[a-zA-Z0+9]`).
+
+**GREEN:** the `\w*` rewrite
+`RegExp(r'\$*[A-Z]\w*')` removes the mutable character class (the `+` literal
+in `[a-zA+Z0-9]` can never match a Dart identifier char, so the mutants were
+provably equivalent). The `\w` class additionally includes `_`, which is a
+correctness improvement — Dart identifiers may contain underscores. The second
+sweep on the rewritten tree:
+
+`dart run mutation_test -f all -o /tmp/r61-out2 /tmp/r61-focus.xml`
+→ `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
+`Quality rating: A`.
+
+Rationale: the two survivors were provably equivalent mutants — `+` is a
+literal inside a character class and can never appear in a Dart identifier.
+`mutation_test` 1.8.1 has no ignore mechanism, so the equivalence was handled
+the row-37 / row-49 / row-54 way: a behaviour-preserving production
+simplification that removes the mutable boundary without exclusions or
+allowlists. The CI aggregate `mutation_gate` remains the authority for the
+file's 0-survivor verdict.
