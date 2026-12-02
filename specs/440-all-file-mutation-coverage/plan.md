@@ -597,13 +597,21 @@ step after 3 h 10 m on CI runners). `.github/workflows/ci.yaml` sets no
 raised on hosted runners:
 
 - unsharded end-state sweep = 3.5 h (fast rate) to 11.3 h (slow rate) — the last
-  ~30 rows would be **unverifiable**, not merely slow;
+  ~30 rows would be **unverifiable**, not merely slow. (Hours are computed on the
+  4305 runtime-scope base; the 390 migrator mutants sweep as a separate job, so
+  4695 × rate would overstate the unsharded figure at ~3.8 h / ~12.4 h.)
 - therefore the shard split is a **prerequisite** of the cascade, not a
   follow-up chore, and must merge before any backlog row reopens;
-- shard sizing validated by replaying `scripts/mutation_gate.sh`'s partition rule
-  (sorted scope files, entry *k* -> shard *k* mod *N*) against the end-state
-  weights: worst shard 1165 mutants at N=4, **952 at N=6 (~2.5 h, 3.5 h slack)**,
-  769 at N=8. The heaviest single file is `polymorphic_class_emitter.dart`
+- shard sizing validated against a **proposed** round-robin partition (sorted
+  scope files, entry *k* -> shard *k* mod *N*) — a rule to be implemented in the
+  shard split, not one `scripts/mutation_gate.sh` already has (that script only
+  diffs changed paths against the scope and reads the xunit report). This
+  round-robin scheme is the load-sizing model only; the **categorical** shards in
+  **Gate scaling** (annotation runtime, zorphy runtime, parser/IR, emitters,
+  merge/migration, CLI/MCP, migrator) remain the single source of truth for the
+  split's actual shard boundaries. Replaying the round-robin rule against the
+  end-state weights gives: worst shard 1165 mutants at N=4, **952 at N=6 (~2.5 h,
+  3.5 h slack)**, 769 at N=8. The heaviest single file is `polymorphic_class_emitter.dart`
   (402), so no shard is dominated by one file. Six shards is the chosen value.
 
 Ordering consequence: the first seven rows add ~645 mutants (1155 -> 1800), so the
