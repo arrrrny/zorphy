@@ -146,6 +146,11 @@ jobs:
   mutation_gate:
     needs: mutation_gate_shards
     runs-on: ubuntu-latest
+    env:
+      # Single source of the shard count — mirrors mutation_gate_shards'
+      # SHARD_COUNT so the aggregate's completeness check cannot drift from
+      # the matrix that produced the artifacts.
+      SHARD_COUNT: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -189,13 +194,13 @@ jobs:
               || { echo "stale shard report in $d"; exit 1; }
             count=$((count + 1))
           done
-          [ "$count" -eq 6 ] || { echo "expected 6 shard artifacts, found $count"; exit 1; }
+          [ "$count" -eq "$SHARD_COUNT" ] || { echo "expected $SHARD_COUNT shard artifacts, found $count"; exit 1; }
           cat shard-reports/mutation-shard-*/mutation-shard-files | sort > shard-union.txt
           grep -o '<file>[^<]*</file>' zorphy/mutation-scope.xml \
             | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort > scope-files.txt
           diff scope-files.txt shard-union.txt \
             || { echo "shard union does not cover the scope manifest exactly"; exit 1; }
-          echo "mutation_gate: shards consistent — 6 reports cover all $(wc -l < scope-files.txt) scoped files"
+          echo "mutation_gate: shards consistent — $SHARD_COUNT reports cover all $(wc -l < scope-files.txt) scoped files"
       - name: Install dependencies (zorphy_migrator)
         if: steps.mutation_scope.outputs.migrator_required == 'true'
         run: dart pub get
