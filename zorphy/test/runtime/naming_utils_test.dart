@@ -69,9 +69,22 @@ void main() {
   group('NamingUtils.isPrimitiveType', () {
     test('recognises every primitive', () {
       for (final t in const [
-        'String', 'int', 'double', 'bool', 'num', 'DateTime', 'List',
-        'Set', 'Map', 'dynamic', 'Object', 'Iterable', 'Future', 'Stream',
-        'void', 'Null',
+        'String',
+        'int',
+        'double',
+        'bool',
+        'num',
+        'DateTime',
+        'List',
+        'Set',
+        'Map',
+        'dynamic',
+        'Object',
+        'Iterable',
+        'Future',
+        'Stream',
+        'void',
+        'Null',
       ]) {
         expect(NamingUtils.isPrimitiveType(t), isTrue, reason: t);
       }
@@ -96,10 +109,7 @@ void main() {
 
   group('NamingUtils.extractTypeReferences', () {
     test('extracts capitalised identifiers including generics', () {
-      expect(
-        NamingUtils.extractTypeReferences('List<User>'),
-        {'List', 'User'},
-      );
+      expect(NamingUtils.extractTypeReferences('List<User>'), {'List', 'User'});
     });
 
     test('strips nullable markers', () {

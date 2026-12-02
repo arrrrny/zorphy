@@ -209,3 +209,10 @@ the row-37 / row-49 / row-54 way: a behaviour-preserving production
 simplification that removes the mutable boundary without exclusions or
 allowlists. The CI aggregate `mutation_gate` remains the authority for the
 file's 0-survivor verdict.
+
+## Cycle 5 — naming_utils.dart format-fix RED (row 61, PR #565)
+
+**RED evidence (commands run from `zorphy/`):**
+
+- `dart format --set-exit-if-changed test/runtime/naming_utils_test.dart`
+  → `Changed test/runtime/naming_utils_test.dart` (exit 1) before the format fix.
