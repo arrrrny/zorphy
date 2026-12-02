@@ -322,4 +322,49 @@ void main() {
       expect(emitted, contains('static PingIntent single('));
     });
   });
+
+  group('ISSUE-561 MockFixtureEmitter — even parity offset', () {
+    // `isRetryable` hashes to offset 248 (even); `inStock` hashes to 961 (odd).
+    ZorphyNodeIr _parity() => _node(
+      className: r'$Parity',
+      isSealedRoot: true,
+      discriminatorValue: 'parity',
+      fields: const [
+        ZorphyFieldIr(name: 'isRetryable', type: 'bool'),
+        ZorphyFieldIr(name: 'inStock', type: 'bool'),
+      ],
+    );
+
+    test('an even parity offset emits seed.isEven, not (seed + even) % 2', () {
+      final emitted = MockFixtureEmitter().emitForNode(_parity());
+      expect(
+        emitted,
+        isNot(contains('(seed + 248) % 2 == 0')),
+        reason: 'an even additive offset is a provably unkillable mutant',
+      );
+      expect(
+        emitted,
+        contains('seed.isEven'),
+        reason:
+            'parity with an even offset is emitted without an additive '
+            'constant, so the equivalent mutants disappear',
+      );
+    });
+
+    test('an odd parity offset stays additive', () {
+      final emitted = MockFixtureEmitter().emitForNode(_parity());
+      expect(
+        emitted,
+        contains('(seed + 961) % 2 == 0'),
+        reason:
+            'an odd offset carries real parity information and must not be '
+            'rewritten to seed.isEven (that would flip the value)',
+      );
+      expect(
+        emitted,
+        isNot(contains('seed.isEven\n')),
+        reason: 'only the even-offset field uses seed.isEven',
+      );
+    });
+  });
 }
