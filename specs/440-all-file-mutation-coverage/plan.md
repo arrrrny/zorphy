@@ -701,20 +701,35 @@ re-derive the pending set and the 0-unowned / 0-ghost claim from a clone:
 ```bash
 SHA=2a8b4a7   # the derivation baseline pinned above
 # scoped set (scope paths are package-relative: zorphy/ + zorphy_migrator/)
-{ git show "$SHA":zorphy/mutation-scope.xml \
-    | grep -oE '<file>[^<]+</file>' | sed -E 's:</?file>::g' \
-    | sed -E 's:^lib/:zorphy/lib/:; s:^\.\./::'
-  git show "$SHA":zorphy_migrator/mutation-scope.xml \
-    | grep -oE '<file>[^<]+</file>' | sed -E 's:</?file>::g' \
-    | sed -E 's:^lib/:zorphy_migrator/lib/:' ; } | sort -u
+scoped() {
+  { git show "$SHA":zorphy/mutation-scope.xml \
+      | grep -oE '<file>[^<]+</file>' | sed -E 's:</?file>::g' \
+      | sed -E 's:^lib/:zorphy/lib/:; s:^\.\./::'
+    git show "$SHA":zorphy_migrator/mutation-scope.xml \
+      | grep -oE '<file>[^<]+</file>' | sed -E 's:</?file>::g' \
+      | sed -E 's:^lib/:zorphy_migrator/lib/:' ; } | sort -u
+}
 # all handwritten lib dart (exclude generated .zorphy.dart / .g.dart)
-git ls-tree -r --name-only "$SHA" \
-  | grep -E '^(zorphy|zorphy_annotation|zorphy_migrator)/lib/.*\.dart$' \
-  | grep -vE '\.zorphy\.dart$|\.g\.dart$' | sort -u
+all() {
+  git ls-tree -r --name-only "$SHA" \
+    | grep -E '^(zorphy|zorphy_annotation|zorphy_migrator)/lib/.*\.dart$' \
+    | grep -vE '\.zorphy\.dart$|\.g\.dart$' | sort -u
+}
 # pending = all - scoped  →  61 rows, exactly the table below (no dupes, no gaps)
-comm -23 <(all handwritten above) <(scoped above)
+comm -23 <(all) <(scoped)
 # ghosts = scoped - all  →  empty (every scoped path resolves at $SHA)
-comm -13 <(all handwritten above) <(scoped above)
+comm -13 <(all) <(scoped)
+# ledger table set (Slot / Phase / File / Owner ref(s) / PR columns)
+table() {
+  awk -F'|' '/^\| [0-9]+ \| [0-9]+ \|/ {
+    f=$4; o=$5; gsub(/^[ \t]+|[ \t]+$/,"",f); gsub(/^[ \t]+|[ \t]+$/,"",o);
+    gsub(/`/,"",f); print f"\t"o
+  }' specs/440-all-file-mutation-coverage/plan.md | sort -u
+}
+# pending set must equal the table's File column → empty (no missing / extra row)
+diff <(comm -23 <(all) <(scoped)) <(table | cut -f1)
+# every table row must carry a non-empty owner cell → empty (0 unowned)
+table | awk -F'\t' '$2 ~ /^[ \t]*$/ {print "unowned: " $1}'
 ```
 
 Protocol per slot stays as defined above: one file = one commit = one stacked DRAFT
@@ -801,10 +816,13 @@ phase 2 and contributes no rows, so the column jumps from phase 1 straight to 3 
 
 ### Corrections found while deriving this ledger
 
-- **P6 rows 88–90 are dropped from the release set.** They add only 3 scope lines and
-  zero tests for files whose kill sets live on the gap-trio pins (40 / 423 / 845-line
-  runtime suites). Releasing them as-is would scope a file with no kill set and RED its
-  own gate; the capstone only asserts the union is scoped, so it still passes.
+- **P6 rows 88–90 are dropped from the release set.** They add zero scope lines and
+  zero tests — all three files (`zorphy/lib/src/common/name_type.dart`,
+  `zorphy/lib/src/emission/emitter.dart`, `zorphy/lib/src/helpers.dart`) are already
+  `<file>` entries in `zorphy/mutation-scope.xml` at the baseline sha (rows 87–91 are
+  the pre-rollout baseline files, all already scoped), so releasing them would scope a
+  file with no kill set and RED its own gate; the capstone only asserts the union is
+  scoped, so it still passes.
 - **`p6:zorphy-r87` / `p6:zorphy-r88` own no pending file and were removed from the
   `Owner ref(s)` cells.** Rows 87/88 are pre-rollout baseline files
   (`zorphy/lib/src/ast/type_ref.dart`, `zorphy/lib/src/common/name_type.dart`) that are
