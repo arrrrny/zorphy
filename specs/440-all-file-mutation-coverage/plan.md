@@ -575,3 +575,53 @@ Each row's PR should record:
   `polymorphic_patch_emitter.dart`) — showed zero survivors. Re-counted totals
   against current master add 7 mutants in `polymorphic_patch_emitter.dart`
   (231 → 238); this PR's full-scope gate run covers that drift.
+
+## Gate load model and release ordering (2026-12-02)
+
+Measured, not estimated, so the remaining rows can be sequenced against a real
+runner budget. Counts come from `dart run mutation_test -d <config>` dry-counts
+(no test execution, sources untouched) over reconstructed end-state scope
+manifests; the campaign releases 1 file at a time, so aggregate growth is
+monotonic and predictable per rank.
+
+| scope | files | mutants |
+| --- | --- | --- |
+| master `9a63548` today | 28 + 1 | 1155 |
+| open row PR #548 head | 29 + 1 | 1240 |
+| campaign end state | 83 + 8 | **4305 + 390 = 4695** |
+
+Two independent per-mutant rates: 2.9 s (1453 mutants in ~70 min, recorded when
+the shard split was designed) and >= 9.5 s (1240 mutants still inside the sweep
+step after 3 h 10 m on CI runners). `.github/workflows/ci.yaml` sets no
+`timeout-minutes`, so GitHub's 360-minute per-job ceiling applies and cannot be
+raised on hosted runners:
+
+- unsharded end-state sweep = 3.5 h (fast rate) to 11.3 h (slow rate) — the last
+  ~30 rows would be **unverifiable**, not merely slow;
+- therefore the shard split is a **prerequisite** of the cascade, not a
+  follow-up chore, and must merge before any backlog row reopens;
+- shard sizing validated by replaying `scripts/mutation_gate.sh`'s partition rule
+  (sorted scope files, entry *k* -> shard *k* mod *N*) against the end-state
+  weights: worst shard 1165 mutants at N=4, **952 at N=6 (~2.5 h, 3.5 h slack)**,
+  769 at N=8. The heaviest single file is `polymorphic_class_emitter.dart`
+  (402), so no shard is dominated by one file. Six shards is the chosen value.
+
+Ordering consequence: the first seven rows add ~645 mutants (1155 -> 1800), so the
+unsharded danger line is only reached after the split has already merged. Merge
+sequence is stage-1 -> shard split -> annotation gap rows -> backlog cascade.
+
+**Drift pre-flight.** Master absorbed 42 foreign commits during the campaign, so
+before any row consumes a multi-hour gate slot its own suite is re-run locally on
+top of current master (scratch worktree, `git checkout <pinned SHA>`,
+`dart test test/runtime/<suite>`). All seven rows whose target file master also
+edited are green (#479 36, #486 13, #491 21, #492 17, #493 38, #496 47, #518 54
+tests), so no row needs a pre-emptive kill-set. Rows front-loaded in the release
+order are exactly these drift-exposed files, so the earliest CI slots spend
+themselves on the rows most likely to need a supplement. A local pass is not
+sweep proof: CI remains the only merge authority.
+
+**Verdict hygiene.** A gate job that ends `cancelled` or times out is an
+infrastructure verdict, never survivor evidence — the correct response is
+`gh run rerun <run> --failed` on the same head (no push, so the in-flight sweep
+is not restarted by a force-push). And a local `00:00 +0 -1 Some tests failed` at
+zero elapsed time is a wrong-test-path loading error, not a RED record.
