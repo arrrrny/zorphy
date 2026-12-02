@@ -763,6 +763,56 @@ void main() {
       expect(text1, contains('mutation_test_command.sh'));
     });
 
+    test('shard manifests union to exactly the scope manifest', () {
+      // Regression for the aggregate-evidence bug: the per-shard
+      // `mutation-shard-files` manifest and the scope manifest must be
+      // stripped of <file> tags and LC_ALL=C sorted so the union is directly
+      // comparable. A tag/format mismatch makes the union look empty and the
+      // aggregate check fail closed on a fully-green shard set.
+      _write(
+        root,
+        'zorphy/mutation-scope.xml',
+        '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '<file>lib/src/mmm.dart</file>\n'
+            '<file>lib/src/zzz.dart</file>\n'
+            '</files>\n'
+            '<commands>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh'
+            '</command>\n'
+            '</commands>\n'
+            '</mutations>\n',
+      );
+      final union = <String>[];
+      for (final shard in ['0/2', '1/2']) {
+        final out = 'zorphy/shard-$shard.xml'.replaceAll('/', '-');
+        final emit = Process.runSync('bash', [
+          gateScript,
+          '--emit-shard-config',
+          shard,
+          out,
+        ], workingDirectory: root.path);
+        expect(emit.exitCode, 0, reason: emit.stderr.toString());
+        final text = File('${root.path}/$out').readAsStringSync();
+        // Mirror the workflow's strip + sort exactly.
+        final files = RegExp(
+          r'<file>([^<]*)</file>',
+        ).allMatches(text).map((m) => m.group(1)!).toList();
+        union.addAll(files);
+      }
+      union.sort((a, b) => a.compareTo(b));
+      final scope = RegExp(r'<file>([^<]*)</file>')
+          .allMatches(
+            File('${root.path}/zorphy/mutation-scope.xml').readAsStringSync(),
+          )
+          .map((m) => m.group(1)!)
+          .toList();
+      scope.sort((a, b) => a.compareTo(b));
+      expect(union, scope, reason: 'shard union must equal the scope manifest');
+      expect(union, isNot(isEmpty));
+    });
+
     test('malformed shard specs fail with exit 2', () {
       for (final spec in ['2/2', 'x/6', '1/0', '1-2']) {
         final result = Process.runSync('bash', [
