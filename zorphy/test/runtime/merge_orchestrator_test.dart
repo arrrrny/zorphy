@@ -530,4 +530,185 @@ class \$Todo {
       expect(result.content, contains('class B'));
     });
   });
+  group('simpleDiff arms (row 52 survivor pins)', () {
+    test('pure addition emits only + lines (L336/L337/L339)', () {
+      const old = 'a';
+      const nu = 'a\nb\nc';
+      final d = orchestrator.MergeOrchestrator.simpleDiff(old, nu);
+      expect(d, contains('+ b'));
+      expect(d, contains('+ c'));
+      expect(d, isNot(contains('- ')));
+    });
+
+    test('pure deletion emits only - lines (L336/L338/L339)', () {
+      const old = 'a\nb\nc';
+      const nu = 'a';
+      final d = orchestrator.MergeOrchestrator.simpleDiff(old, nu);
+      expect(d, contains('- b'));
+      expect(d, contains('- c'));
+      expect(d, isNot(contains('+ ')));
+    });
+
+    test('changed line emits - old then + new in order (L335/L341/L342)', () {
+      const old = 'a\n';
+      const nu = 'b\n';
+      final d = orchestrator.MergeOrchestrator.simpleDiff(old, nu);
+      final minus = d.indexOf('- a');
+      final plus = d.indexOf('+ b');
+      expect(minus, greaterThanOrEqualTo(0));
+      expect(plus, greaterThan(minus));
+    });
+
+    test('identical lines are skipped (L335)', () {
+      const s = 'same\n';
+      expect(orchestrator.MergeOrchestrator.simpleDiff(s, s), isEmpty);
+    });
+
+    test('walks every index across a multi-line change (L335)', () {
+      const old = 'a\nb\nc\n';
+      const nu = 'a\nB\nC\n';
+      final d = orchestrator.MergeOrchestrator.simpleDiff(old, nu);
+      expect(d, contains('- b'));
+      expect(d, contains('+ B'));
+      expect(d, contains('- c'));
+      expect(d, contains('+ C'));
+      expect(d, isNot(contains('- a')));
+    });
+  });
+
+  group('conflict message text (row 52 survivor pins)', () {
+    test(
+      'malformed-marker conflict names the preserve/generated seam (L68)',
+      () {
+        const existing = '''
+// GENERATED - DO NOT EDIT
+// @preserve
+// END GENERATED
+// @end-preserve
+class Helper {}
+''';
+        final r = orchestrator.MergeOrchestrator.merge(
+          existingContent: existing,
+          generatedContent: '// GENERATED - DO NOT EDIT\nclass A {}\n',
+        );
+        expect(r.conflicts, hasLength(1));
+        expect(
+          r.conflicts.first.message,
+          contains('interleaved or unclosed preserve/generated markers'),
+        );
+      },
+    );
+
+    test('malformed-marker suggestion spells @end-preserve (L74)', () {
+      const existing = '''
+// GENERATED - DO NOT EDIT
+// @preserve
+// END GENERATED
+// @end-preserve
+class Helper {}
+''';
+      final r = orchestrator.MergeOrchestrator.merge(
+        existingContent: existing,
+        generatedContent: '// GENERATED - DO NOT EDIT\nclass A {}\n',
+      );
+      expect(r.conflicts.first.suggestion, contains('@end-preserve'));
+    });
+
+    test('shared-line conflict suggestion says top-level (L177)', () {
+      const existing = 'class A {} class User {}\n';
+      const generated = 'class A {\n  int x = 0;\n}\n';
+      final r = orchestrator.MergeOrchestrator.merge(
+        existingContent: existing,
+        generatedContent: generated,
+      );
+      expect(r.conflicts, isNotEmpty);
+      expect(
+        r.conflicts.first.suggestion,
+        contains('Put each top-level declaration on its own line'),
+      );
+    });
+
+    test('directive conflict suggestion says import/export (L260)', () {
+      const existing = '''
+import 'support.dart' show Support;
+
+class \$Todo {
+  final Support? helper;
+}
+''';
+      const generated = '''
+import 'support.dart';
+
+class \$Todo {
+  final Support? helper;
+}
+''';
+      final r = orchestrator.MergeOrchestrator.merge(
+        existingContent: existing,
+        generatedContent: generated,
+      );
+      expect(r.conflicts, hasLength(1));
+      expect(
+        r.conflicts.first.suggestion,
+        contains('Reconcile the import/export form manually'),
+      );
+    });
+  });
+
+  group('trailing lines and directive injection (row 52 survivor pins)', () {
+    test('trailing user lines after the last declaration survive (L196)', () {
+      const existing = '''
+class \$Todo {
+  final String title;
+}
+
+// trailing user note.
+final keepMe = 1;
+''';
+      const generated = '''
+class \$Todo {
+  final String title;
+  final bool done;
+}
+''';
+      final r = orchestrator.MergeOrchestrator.merge(
+        existingContent: existing,
+        generatedContent: generated,
+      );
+      expect(r.content, contains('trailing user note.'));
+      expect(r.content, contains('keepMe'));
+      expect(r.content, contains('done'));
+    });
+
+    test('missing directive injected after a line-0 directive (L309 >)', () {
+      const existing =
+          "import 'dart:async';\n\nclass \$Todo {\n  final String title;\n}\n";
+      const generated =
+          "import 'support.dart';\n\nclass \$Todo {\n  final Support? helper;\n}\n";
+      final r = orchestrator.MergeOrchestrator.merge(
+        existingContent: existing,
+        generatedContent: generated,
+      );
+      final asyncIdx = r.content.indexOf("import 'dart:async';");
+      final supportIdx = r.content.indexOf("import 'support.dart';");
+      expect(asyncIdx, greaterThanOrEqualTo(0));
+      expect(supportIdx, greaterThan(asyncIdx));
+    });
+
+    test('missing directive injected after a later directive (L309 ==, +1)', () {
+      const existing =
+          '// header.\nimport \'dart:async\';\n\nclass \$Todo {\n  final String title;\n}\n';
+      const generated =
+          "import 'support.dart';\n\nclass \$Todo {\n  final Support? helper;\n}\n";
+      final r = orchestrator.MergeOrchestrator.merge(
+        existingContent: existing,
+        generatedContent: generated,
+      );
+      final asyncIdx = r.content.indexOf("import 'dart:async';");
+      final supportIdx = r.content.indexOf("import 'support.dart';");
+      expect(asyncIdx, greaterThan(0));
+      expect(supportIdx, greaterThan(asyncIdx));
+      expect(r.content, contains('// header.'));
+    });
+  });
 }

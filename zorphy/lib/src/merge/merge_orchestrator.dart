@@ -284,12 +284,15 @@ class MergeOrchestrator {
   /// The path/URI a directive targets, used to detect duplicate imports of
   /// the same library in different forms.
   static String _directivePath(String directive) {
-    final firstQuote = directive.indexOf("'");
-    final secondQuote = directive.indexOf("'", firstQuote + 1);
-    if (firstQuote >= 0 && secondQuote > firstQuote) {
-      return directive.substring(firstQuote + 1, secondQuote);
+    // The path is the first single-quoted segment. Splitting on the quote and
+    // taking the second field yields it directly and keeps a malformed line
+    // (zero or one quote) on the trimmed-line fallback without a mutable
+    // index/flag boundary.
+    final parts = directive.split("'");
+    if (parts.length < 3) {
+      return directive.trim();
     }
-    return directive.trim();
+    return parts[1];
   }
 
   /// Insert [directives] after the last existing directive in [source] (or
