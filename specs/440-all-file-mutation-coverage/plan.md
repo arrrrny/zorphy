@@ -576,6 +576,94 @@ Each row's PR should record:
   against current master add 7 mutants in `polymorphic_patch_emitter.dart`
   (231 → 238); this PR's full-scope gate run covers that drift.
 
+## Gate load model and release ordering (2026-12-02)
+
+Measured, not estimated, so the remaining rows can be sequenced against a real
+runner budget. Counts come from `dart run mutation_test -d <config>` dry-counts
+(no test execution, sources untouched) over reconstructed end-state scope
+manifests; the campaign releases 1 file at a time, so aggregate growth is
+monotonic and predictable per rank.
+
+| scope | files | mutants |
+| --- | --- | --- |
+| master `9a63548` today | 28 + 1 | 1155 |
+| open row PR #548 head | 29 + 1 | 1240 |
+| campaign end state | 83 + 8 | **4305 + 390 = 4695** |
+
+Two independent per-mutant rates: 2.9 s (1453 mutants in ~70 min, recorded when
+the shard split was designed) and >= 9.5 s (1240 mutants still inside the sweep
+step after 3 h 10 m on CI runners). `.github/workflows/ci.yaml` sets no
+`timeout-minutes`, so GitHub's 360-minute per-job ceiling applies and cannot be
+raised on hosted runners:
+
+- unsharded end-state sweep = 3.5 h (fast rate) to 11.3 h (slow rate) — the last
+  ~30 rows would be **unverifiable**, not merely slow. (Hours are computed on the
+  4305 runtime-scope base; the 390 migrator mutants sweep as a separate job, so
+  4695 × rate would overstate the unsharded figure at ~3.8 h / ~12.4 h.)
+- therefore the shard split is a **prerequisite** of the cascade, not a
+  follow-up chore, and must merge before any backlog row reopens;
+- shard sizing validated against a **proposed** round-robin partition (sorted
+  scope files, entry *k* -> shard *k* mod *N*) — a rule to be implemented in the
+  shard split, not one `scripts/mutation_gate.sh` already has (that script only
+  diffs changed paths against the scope and reads the xunit report). This
+  round-robin scheme is the load-sizing model only; the **categorical** shards in
+  **Gate scaling** (annotation runtime, zorphy runtime, parser/IR, emitters,
+  merge/migration, CLI/MCP, migrator) remain the single source of truth for the
+  split's actual shard boundaries. Replaying the round-robin rule against the
+  end-state weights gives: worst shard 1165 mutants at N=4, **952 at N=6 (~2.5 h,
+  3.5 h slack)**, 769 at N=8. The heaviest single file is `polymorphic_class_emitter.dart`
+  (402), so no shard is dominated by one file. Six shards is the chosen value.
+
+Ordering consequence: the first seven rows add ~645 mutants (1155 -> 1800), so the
+unsharded danger line is only reached after the split has already merged. Merge
+sequence is stage-1 -> shard split -> annotation gap rows -> backlog cascade.
+
+**Drift pre-flight.** Master absorbed 42 foreign commits during the campaign, so
+before any row consumes a multi-hour gate slot its own suite is re-run locally on
+top of current master (scratch worktree, `git checkout <pinned SHA>`,
+`dart test test/runtime/<suite>`). All seven rows whose target file master also
+edited are green (#479 36, #486 13, #491 21, #492 17, #493 38, #496 47, #518 54
+tests), so no row needs a pre-emptive kill-set. Rows front-loaded in the release
+order are exactly these drift-exposed files, so the earliest CI slots spend
+themselves on the rows most likely to need a supplement. A local pass is not
+sweep proof: CI remains the only merge authority.
+
+**Verdict hygiene.** A gate job that ends `cancelled` or times out is an
+infrastructure verdict, never survivor evidence — the correct response is
+`gh run rerun <run> --failed` on the same head (no push, so the in-flight sweep
+is not restarted by a force-push). And a local `00:00 +0 -1 Some tests failed` at
+zero elapsed time is a wrong-test-path loading error, not a RED record.
+
+## Pin re-anchoring onto master after PR #550 (2026-12-02)
+
+`origin/master` moved `9a63548` → `7b542fc`. The entire delta is one file —
+`zorphy/test/emission/dollar_field_name_escape_test.dart`, whose `#534` assertion
+PR #550 corrected. That single assertion was the reason 48 of the 49 replay pins
+failed the plain `test` job for a cause unrelated to their own row: every pin
+forked at a master that still carried the stale expectation.
+
+All 49 pins (46 `cascadeNNN/replay` + `gap8/9/10/replay`) are therefore
+re-anchored onto the current master with
+
+```bash
+git rebase --onto origin/master 9a63548 --empty=drop   # per replay ref
+```
+
+which replays only that row's own commits. Outcome, measured rather than
+assumed: 49/49 rebased, zero conflicts, `merge-base --is-ancestor origin/master
+<tip>` true for every tip, and no row diff touching the dollar-escape suite —
+the assertion is now correct by inheritance. Payload size per row stays
+row-local (1–10 files; the 9–10-file rows are #492/#493/#499, whose payloads
+legitimately move golden and completeness suites).
+
+Two consequences for the release protocol:
+
+1. `prepared-release.sh`'s stale-base guard now passes for every row without
+   `FORCE=1`, so a row can never be released from an outdated lib snapshot by
+   accident.
+2. Pins must be referenced **by ref name**, never by a recorded tip SHA — the
+   re-anchor invalidated every previously journalled SHA.
+
 ## Row 50 — merge/merge_strategy.dart (2026-12-01)
 
 - Owns the 44 survivors from the merge-tier batch sweep.
