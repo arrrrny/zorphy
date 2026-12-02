@@ -406,3 +406,36 @@ the file from 23 to 41 tests. The third sweep:
 Rationale: pinning the file's own test to 0 survivors under the STRICTER
 single-file scope makes the CI aggregate a strict superset of proven
 coverage. The CI `mutation_gate` remains the authority.
+## Cycle 5 — v3_codemod.dart `_lineStart` equivalence removal (row 54, PR #554)
+
+The focused `mutation_test` sweep of `lib/src/migration/v3_codemod.dart` (116
+mutations, scope `/tmp/r54-focus.xml`, command
+`dart test -j 2 test/migration/migrate_v3_test.dart test/runtime/v3_codemod_survivors_test.dart`)
+reported 4 survivors on the first pass and 3 on the second (after the six
+behavioural pins in `test/runtime/v3_codemod_survivors_test.dart` were added).
+All three remaining survivors sat on line 272 — the
+`source.lastIndexOf('\n', offset - 1)` index-boundary form of `_lineStart`.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- Second sweep (pins committed, `_lineStart` still in `offset - 1` form):
+
+  `dart run mutation_test -f all -o /tmp/r54-out2 /tmp/r54-focus.xml`
+  → `Undetected Mutations: 3 (2.63%)` — all three on line 272.
+
+**GREEN:** the prefix-substring rewrite
+`source.substring(0, offset).lastIndexOf('\n')` removes the `offset - 1`
+index boundary (the offset is always an identifier start, never a newline, so
+the two forms are equivalent). The third sweep on the rewritten tree:
+
+`dart run mutation_test -f all -o /tmp/r54-out3 /tmp/r54-focus.xml`
+→ `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
+`Quality rating: A`.
+
+Rationale: the `offset - 1` form carried three provably equivalent mutants —
+no test can distinguish `lastIndexOf('\n', offset - 1)` from a prefix walk
+because the offset is never a newline. `mutation_test` 1.8.1 has no ignore
+mechanism, so the equivalence was handled the row-37 / row-49 way: a
+behaviour-preserving production simplification that removes the mutable
+boundary without exclusions or allowlists. The CI aggregate `mutation_gate`
+remains the authority for the file's 0-survivor verdict.

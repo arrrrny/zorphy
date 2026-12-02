@@ -493,7 +493,10 @@ class V3Codemod {
   }
 
   static int _lineStart(String source, int offset) {
-    final idx = source.lastIndexOf('\n', offset - 1);
+    // Walk the text before the offset for the last newline. Using the prefix
+    // avoids an `offset - 1` index boundary (the offset is always an
+    // identifier start, never a newline, so the two forms are equivalent).
+    final idx = source.substring(0, offset).lastIndexOf('\n');
     return idx < 0 ? 0 : idx + 1;
   }
 
