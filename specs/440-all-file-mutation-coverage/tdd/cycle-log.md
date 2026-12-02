@@ -205,32 +205,25 @@ Rationale: the seam is the row-37/row-49 precedent — a behaviour-preserving
 production simplification that makes previously unreachable failure branches
 mutation-visible, with no exclusions or allowlists. The CI aggregate
 `mutation_gate` remains the authority for the row's full mutant kill set.
+## Cycle 5 — field_normalizer.dart full-coverage pin set (row 65, PR #560)
 
-## Cycle 5 — update_result.dart toString branch pins (row 60, PR #556)
-
-The focused `mutation_test` sweep of `lib/src/cli/models/update_result.dart`
-(28 mutations, scope `/tmp/r60-focus.xml`, command
-`dart test test/runtime/update_result_test.dart`) reported 3 survivors on the
-first pass. Two sat on the `buf.writeln('')` blank-separator lines (42, 45)
-in `UpdateCheckResult.toString`; the third was the `&&` → `||` boundary on
-line 50 (`message.isNotEmpty && latestVersion == null`).
+The focused `mutation_test` sweep of
+`lib/src/cli/services/field_normalizer.dart` (36 mutations, scope
+`/tmp/r65-focus.xml`, command
+`dart test test/runtime/field_normalizer_test.dart`) reported 0 survivors on
+the first pass — the 16-test pin file covers every branch of `normalize`,
+`normalizeField`, `_normalizeGenerics`, `_isEnum`, `_determinePrefix`, and
+`_stripComments`.
 
 **RED evidence (commands run from `zorphy/`):**
 
-- First sweep (8-test pin file committed):
+- First sweep (16-test pin file committed):
 
-  `dart run mutation_test -f all -o /tmp/r60-out /tmp/r60-focus.xml`
-  → `Undetected Mutations: 3 (10.71%)` — lines 42, 45, 50.
+  `dart run mutation_test -f all -o /tmp/r65-out /tmp/r65-focus.xml`
+  → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
+  `Not covered by tests: 0`, `Quality rating: A`.
 
-**GREEN:** three behavioural pins close the gaps — a `contains` check that
-spans the blank line (`'Latest version:   1.1.0\n\nA newer version'`), the
-same for the up-to-date branch, and a non-empty-message-with-known-latest
-case that the `||` mutant would wrongly append. The second sweep:
-
-`dart run mutation_test -f all -o /tmp/r60-out2 /tmp/r60-focus.xml`
-→ `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
-`Quality rating: A`.
-
-Rationale: these were genuine behavioural survivors (the blank separator and
-the `&&`/`||` message-append guard), closed by pins not by production
-changes. The CI aggregate `mutation_gate` remains the authority.
+Rationale: the existing `test/cli/services/field_normalizer_test.dart`
+covered only the #310 comment-safety path end-to-end; the direct unit pins
+close every remaining branch. The CI aggregate `mutation_gate` remains the
+authority.
