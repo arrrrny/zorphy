@@ -38,7 +38,10 @@ void main() {
       );
       expect(r.toString(), contains('CLI is up to date.'));
       // The blank separator line precedes the up-to-date line.
-      expect(r.toString(), contains('Latest version:   1.0.0\n\nCLI is up to date.'));
+      expect(
+        r.toString(),
+        contains('Latest version:   1.0.0\n\nCLI is up to date.'),
+      );
       expect(r.toString(), isNot(contains('A newer version is available!')));
     });
 
@@ -82,11 +85,7 @@ void main() {
     });
 
     test('failure with exitCode', () {
-      final r = UpdateResult(
-        success: false,
-        message: 'boom',
-        exitCode: 3,
-      );
+      final r = UpdateResult(success: false, message: 'boom', exitCode: 3);
       final s = r.toString();
       expect(s, contains('Update failed.'));
       expect(s, contains('Exit code: 3'));
