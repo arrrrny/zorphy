@@ -1,0 +1,154 @@
+---
+// Landing page for the docs subpath. Both the hand-written guides and the
+// zread wiki live under it, but neither provides an index route, so without
+// this page a bare visit to /zorphy/ had nothing to render.
+//
+// Wrapped in <StarlightPage> so the landing page keeps the docs chrome
+// (sidebar, search, theme, header) and renders as a normal Starlight route.
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { LinkCard, CardGrid, Aside } from "@astrojs/starlight/components";
+import { readFileSync } from "node:fs";
+
+const base = import.meta.env.BASE_URL;
+
+// The wiki card points at the first generated wiki page. Its slug is derived
+// from zread's page order/title, so read it from the generated sidebar instead
+// of hardcoding it — a regenerated wiki with a different first page must not
+// silently break this link.
+function firstWikiLink(): string | undefined {
+  try {
+    const sidebar = JSON.parse(
+      readFileSync(new URL("../content/sidebar-wiki.json", import.meta.url), "utf8"),
+    );
+    for (const section of sidebar) {
+      for (const item of section.items ?? []) {
+        if (item.link?.startsWith("/wiki/")) return item.link;
+        for (const child of item.items ?? []) {
+          if (child.link?.startsWith("/wiki/")) return child.link;
+        }
+      }
+    }
+  } catch {
+    // sidebar-wiki.json is generated at build time; fall through to undefined.
+  }
+  return undefined;
+}
+
+const firstWikiLinkHref = firstWikiLink();
+---
+
+<StarlightPage
+  frontmatter={{
+    title: "Zorphy",
+    description:
+      "Small, readable Dart declarations turned into fully featured immutable classes — documentation.",
+    // The landing page is the section root: it should not be listed as a
+    // sidebar entry, and it must not pollute search results.
+    sidebar: { hidden: true },
+    pagefind: false,
+    tableOfContents: false,
+  }}
+>
+  <p class="lead">
+    Zorphy turns small, readable Dart definitions into fully featured,
+    immutable data classes. You describe the fields and the archetype; Zorphy
+    generates constructors, equality, copyWith, JSON, patch helpers, sealed
+    unions, a reflection-free descriptor — and the wire codecs that make the
+    generated types safe across process and trust boundaries.
+  </p>
+
+  <CardGrid>
+    <LinkCard
+      title="Getting started"
+      description="Install, annotate a class, and generate your first archetype."
+      href={`${base}guides/intro/`}
+    />
+    <LinkCard
+      title="Features"
+      description="Everything the five archetypes generate, in one tour."
+      href={`${base}guides/features/`}
+    />
+    <LinkCard
+      title="Zorphy vs Freezed"
+      description="A feature-by-feature comparison, including what Freezed cannot do."
+      href={`${base}guides/vs-freezed/`}
+    />
+    <LinkCard
+      title="Migrating from Freezed"
+      description="The codemod-driven migration path, step by step."
+      href={`${base}guides/migrating-from-freezed/`}
+    />
+    <LinkCard
+      title="Wiki — architecture deep dive"
+      description="26 generated pages: the build pipeline, patch algebra, wire codecs, MCP server and more — each citing the source it describes."
+      href={firstWikiLinkHref ? `${base}${firstWikiLinkHref.replace(/^\//, "")}` : `${base}wiki/`}
+    />
+    <LinkCard
+      title="pub.dev"
+      description="zorphy, zorphy_annotation and zorphy_migrator ship in version lockstep."
+      href="https://pub.dev/packages/zorphy"
+    />
+  </CardGrid>
+
+  <h2>One class, one archetype</h2>
+
+  <p>
+    There are no presets and no <code>generate*</code> toggles to keep in
+    sync. A class carries exactly one v3 archetype that names what it
+    <em>is</em>; polymorphism is declarative.
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Archetype</th>
+        <th>What it is</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>@ZorphyEntity</code></td>
+        <td>The default data class — full generation surface, principal key, patches.</td>
+      </tr>
+      <tr>
+        <td><code>@ZorphyValue</code></td>
+        <td>Immutable value object with value semantics.</td>
+      </tr>
+      <tr>
+        <td><code>@ZorphyUnion</code></td>
+        <td>Sealed polymorphic hierarchy — pattern matching and sibling morphing.</td>
+      </tr>
+      <tr>
+        <td><code>@ZorphyState</code></td>
+        <td>State shape for controllers — sealed variants with shared fields.</td>
+      </tr>
+      <tr>
+        <td><code>@ZorphyIntent</code></td>
+        <td>Replay-safe command object with a canonical digest.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <Aside type="note">
+    The <strong>Wiki</strong> section is generated with <code>zread</code> from
+    the repository itself and rebuilt on every push that touches
+    <code>.zread/wiki/</code>. Each page cites the source files it describes,
+    linked to the exact commit. The <strong>Guides</strong> are hand-written.
+  </Aside>
+
+  <p class="foot">
+    <a href={`${base}guides/intro/`}>Start with the guide →</a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/arrrrny/zorphy">GitHub</a>
+  </p>
+</StarlightPage>
+
+<style>
+  .lead {
+    font-size: 1.15rem;
+    line-height: 1.6;
+  }
+  .foot {
+    margin-top: 2rem;
+  }
+</style>

@@ -1,6 +1,6 @@
 Welcome to **Zorphy**, a code-generation toolkit for Dart and Flutter that turns small, readable class declarations into fully featured, immutable data types. This page is your map of the whole system: what Zorphy *is*, the single design idea that shapes everything else — the **zero-preset archetype philosophy** — and where to go next depending on what you want to build. You do not need prior exposure to code generation to follow along; every term is introduced before it is used. By the end you will understand the five archetypes, the surface the generator produces for each, and how the pieces of the monorepo fit together.
 
-Sources: [intro.mdx](website/docs/intro.mdx#L1-L6), [README.md](README.md#L14-L16)
+Sources: [intro.mdx](website/src/content/docs/guides/intro.md#L1-L6), [README.md](README.md#L14-L16)
 
 ## What Zorphy Is — An Entity Toolkit, Not Just a JSON Generator
 
