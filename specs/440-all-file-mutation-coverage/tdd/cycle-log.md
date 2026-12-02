@@ -310,6 +310,7 @@ case that the `||` mutant would wrongly append. The second sweep:
 Rationale: these were genuine behavioural survivors (the blank separator and
 the `&&`/`||` message-append guard), closed by pins not by production
 changes. The CI aggregate `mutation_gate` remains the authority.
+
 ## Cycle 6 — patch.dart kill set re-landed (row 52, PR #572)
 
 Scoping `zorphy_annotation/lib/src/patch.dart` turned the shard gate red:
@@ -344,3 +345,32 @@ narrower suite can only over-report survivors, never under-report):
 
 The CI aggregate `mutation_gate` remains the authority for the row's full
 0-survivor verdict.
+
+## Cycle 5 — entity_config.dart className/isSuccess pins (row 67, PR #562)
+
+The focused `mutation_test` sweep of `lib/src/cli/models/entity_config.dart`
+(50 mutations, scope `/tmp/r67-focus2.xml`, command
+`dart test test/field_definition_test.dart test/runtime/entity_config_test.dart`)
+reported 22 survivors on the first pass and 6 on the second. The remaining six
+were three `[_\s\-]+` → `[_\s\+]+` regex mutations (lines 18, 124, 357 — the
+`className` split in `UnionVariantDefinition`, `EntityConfig`, `EnumConfig`),
+the `fieldType.isEmpty` negation (line 250), and two `isSuccess` boolean
+mutations on `EnumResult` (line 403).
+
+**RED evidence (commands run from `zorphy/`):**
+
+- Second sweep (16-test pin file committed):
+
+  `dart run mutation_test -f all -o /tmp/r67-out2 /tmp/r67-focus2.xml`
+  → `Undetected Mutations: 6 (12.00%)` — lines 18, 124, 250, 357, 403 (×2).
+
+**GREEN:** hyphen-name tests (`admin-user` → `AdminUser`) for all three
+`className` getters kill the `\-` → `\+` mutants; a bare-`!` parse test and
+an `EnumResult.isSuccess` group close the rest. The third sweep:
+
+`dart run mutation_test -f all -o /tmp/r67-out3 /tmp/r67-focus2.xml`
+→ `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
+`Quality rating: A`.
+
+Rationale: all six were genuine behavioural survivors, closed by pins not by
+production changes. The CI aggregate `mutation_gate` remains the authority.
