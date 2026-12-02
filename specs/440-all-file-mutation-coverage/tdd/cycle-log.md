@@ -205,32 +205,35 @@ Rationale: the seam is the row-37/row-49 precedent — a behaviour-preserving
 production simplification that makes previously unreachable failure branches
 mutation-visible, with no exclusions or allowlists. The CI aggregate
 `mutation_gate` remains the authority for the row's full mutant kill set.
+## Cycle 5 — import_resolver.dart regex and boolean pins (row 64, PR #559)
 
-## Cycle 5 — update_result.dart toString branch pins (row 60, PR #556)
-
-The focused `mutation_test` sweep of `lib/src/cli/models/update_result.dart`
-(28 mutations, scope `/tmp/r60-focus.xml`, command
-`dart test test/runtime/update_result_test.dart`) reported 3 survivors on the
-first pass. Two sat on the `buf.writeln('')` blank-separator lines (42, 45)
-in `UpdateCheckResult.toString`; the third was the `&&` → `||` boundary on
-line 50 (`message.isNotEmpty && latestVersion == null`).
+The focused `mutation_test` sweep of
+`lib/src/cli/services/import_resolver.dart` (49 mutations, scope
+`/tmp/r64-focus.xml`, command
+`dart test test/runtime/import_resolver_test.dart`) reported 6 survivors on
+the first pass and 4 on the second. The remaining four were all
+`^\$+` → `^\$-` regex mutations (lines 38, 63, 73, 107) — the
+`cleanTypeRef` dollar-strip in `resolveImports`, `extendsInterface`,
+`explicitSubtypes`, and `resolveSubtypeImports`.
 
 **RED evidence (commands run from `zorphy/`):**
 
-- First sweep (8-test pin file committed):
+- Second sweep (24-test pin file committed, `$$Country` tests):
 
-  `dart run mutation_test -f all -o /tmp/r60-out /tmp/r60-focus.xml`
-  → `Undetected Mutations: 3 (10.71%)` — lines 42, 45, 50.
+  `dart run mutation_test -f all -o /tmp/r64-out2 /tmp/r64-focus.xml`
+  → `Undetected Mutations: 4 (8.16%)` — lines 38, 63, 73, 107.
 
-**GREEN:** three behavioural pins close the gaps — a `contains` check that
-spans the blank line (`'Latest version:   1.1.0\n\nA newer version'`), the
-same for the up-to-date branch, and a non-empty-message-with-known-latest
-case that the `||` mutant would wrongly append. The second sweep:
+**GREEN:** the `$$Country` tests were ineffective because `toSnakeCase`
+strips all `$` itself, making `cleanTypeRef` redundant for the import path.
+Replacing them with `$$User` self-reference tests (where `cleanTypeRef ==
+className` is the only discriminator) closes the gap: `^\$+` strips both
+dollars → `User` == className → skipped; `^\$-` strips none → `$$User` !=
+`User` → not skipped → enums import added. The third sweep:
 
-`dart run mutation_test -f all -o /tmp/r60-out2 /tmp/r60-focus.xml`
+`dart run mutation_test -f all -o /tmp/r64-out3 /tmp/r64-focus.xml`
 → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
 `Quality rating: A`.
 
-Rationale: these were genuine behavioural survivors (the blank separator and
-the `&&`/`||` message-append guard), closed by pins not by production
-changes. The CI aggregate `mutation_gate` remains the authority.
+Rationale: the four survivors were genuine behavioural gaps in the
+`cleanTypeRef` comparison, closed by pins not by production changes. The CI
+aggregate `mutation_gate` remains the authority.
