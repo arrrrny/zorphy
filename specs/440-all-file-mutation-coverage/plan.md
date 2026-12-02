@@ -664,3 +664,15 @@ Two consequences for the release protocol:
 2. Pins must be referenced **by ref name**, never by a recorded tip SHA — the
    re-anchor invalidated every previously journalled SHA.
 
+## Row 50 — merge/merge_strategy.dart (2026-12-01)
+
+- Owns the 44 survivors from the merge-tier batch sweep.
+- Kill set: `zorphy/test/runtime/merge_strategy_survivors_test.dart` — 17 pins:
+  quick-path gating (L35/L37 incl. the `_safeFormat('') == '\n'` quirk),
+  user-code emission around regions (L75/L78), replacement diff bookkeeping
+  and conflict line numbers (L112/L115/L123), unmatched-block append index
+  (L150/L151), correspondence escapes (L203), markerless fallback (L221/L231),
+  top-level vs enclosing preserved-block placement (L272/L273/L286/L288/
+  L304/L316/L319), and the full `_simpleDiff` line walk (L351-L359).
+- L346 `max(a,b)` arg-swap is an equivalent mutant (max is commutative);
+  deferred to the CI verdict otherwise.
