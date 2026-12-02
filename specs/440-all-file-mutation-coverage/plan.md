@@ -679,10 +679,43 @@ Two consequences for the release protocol:
 
 ## Release ledger — the 61 remaining files (auto-derived 2026-12-02)
 
+**Derivation baseline:** `master` at `1369a14` (2026-12-02). The counts below are
+only meaningful pinned to this sha — re-derive with the recipe further down before
+trusting them; a date alone cannot be re-derived because master moves.
+
 Generated from the on-disk release refs rather than hand-maintained prose: every
 file still missing from `zorphy/mutation-scope.xml` / `zorphy_migrator/mutation-scope.xml`
-is mapped to the ref that carries its scope line and its kill set. Master is at
-30/91 scoped lib files; **0 pending files are unowned and 0 scope entries are ghosts**.
+is mapped to the ref that carries its scope line and its kill set. At `1369a14`,
+master is at 30/91 scoped lib files; **0 pending files are unowned and 0 scope
+entries are ghosts**.
+
+**Owner refs are author-local derivation labels, not branches on `origin`.** A
+label such as `cascade513/replay`, `gap8/replay`, `stage1:row51` or `p6:zorphy-r86`
+names the local release ref a slot was derived from; it is not a push target and
+does not resolve from a fresh clone (a `matching-refs` probe on `origin` returns
+nothing for any of them). The authoritative definition of each label is the
+per-phase row section above (`### P0` … `### P6 — inventory tail and closure rows
+(80–91)`); the `Owner ref(s)` column only points back at that row list. To
+re-derive the pending set and the 0-unowned / 0-ghost claim from a clone:
+
+```bash
+SHA=1369a14   # the derivation baseline pinned above
+# scoped set (scope paths are package-relative: zorphy/ + zorphy_migrator/)
+{ git show "$SHA":zorphy/mutation-scope.xml \
+    | grep -oE '<file>[^<]+</file>' | sed -E 's:</?file>::g' \
+    | sed -E 's:^lib/:zorphy/lib/:; s:^\.\./::'
+  git show "$SHA":zorphy_migrator/mutation-scope.xml \
+    | grep -oE '<file>[^<]+</file>' | sed -E 's:</?file>::g' \
+    | sed -E 's:^lib/:zorphy_migrator/lib/:' ; } | sort -u
+# all handwritten lib dart (exclude generated .zorphy.dart / .g.dart)
+git ls-tree -r --name-only "$SHA" \
+  | grep -E '^(zorphy|zorphy_annotation|zorphy_migrator)/lib/.*\.dart$' \
+  | grep -vE '\.zorphy\.dart$|\.g\.dart$' | sort -u
+# pending = all - scoped  →  61 rows, exactly the table below (no dupes, no gaps)
+comm -23 <(all handwritten above) <(scoped above)
+# ghosts = scoped - all  →  empty (every scoped path resolves at $SHA)
+comm -13 <(all handwritten above) <(scoped above)
+```
 
 Protocol per slot stays as defined above: one file = one commit = one stacked DRAFT
 PR, and CI's aggregate `mutation_gate` on that PR head is the sole merge authority.
@@ -698,69 +731,73 @@ Phase order:
 4. **Gap trio (3 files)** — `zorphy_annotation` patch_wire / patch / query-field.
 5. **P6 barrels (7 files)** — rows 80–86 plus the inventory-completeness capstone.
 
+The table's `Phase` column uses this same five-phase numbering. Gate sharding is
+phase 2 and contributes no rows, so the column jumps from phase 1 straight to 3 —
+`Phase N` in the table is always phase N in the list above.
+
 | Slot | Phase | File | Owner ref(s) | PR |
 |---:|---|---|---|---|
-| 1 | 1 | `zorphy/lib/src/merge/declaration_scanner.dart` | stage1:row51, stage1:row52 |  |
-| 2 | 1 | `zorphy/lib/src/merge/merge_orchestrator.dart` | stage1:row52 |  |
+| 1 | 1 | `zorphy/lib/src/merge/declaration_scanner.dart` | stage1:row51 (in flight: #552), stage1:row52 |  |
+| 2 | 1 | `zorphy/lib/src/merge/merge_orchestrator.dart` | stage1:row52 (blocked on slot 1) |  |
 | 3 | 1 | `zorphy/lib/src/migration/migrate_v3_runner.dart` | stage1:row53(RED), stage1:row53(a) |  |
 | 4 | 1 | `zorphy/lib/src/migration/v3_codemod.dart` | stage1:row54(RED), stage1:row54(a) |  |
 | 5 | 1 | `zorphy/lib/src/parser/polymorphic_ir.dart` | stage1:row26c |  |
-| 6 | 2 | `zorphy/lib/src/cli/entity_creator.dart` | cascade513/replay | #513 |
-| 7 | 2 | `zorphy/lib/src/cli/generators/entity_template_generator.dart` | cascade512/replay | #512 |
-| 8 | 2 | `zorphy/lib/src/cli/generators/index.dart` | cascade506/replay | #506 |
-| 9 | 2 | `zorphy/lib/src/cli/index.dart` | cascade508/replay | #508 |
-| 10 | 2 | `zorphy/lib/src/cli/models/doctor_result.dart` | cascade529/replay | #529 |
-| 11 | 2 | `zorphy/lib/src/cli/models/entity_config.dart` | cascade516/replay | #516 |
-| 12 | 2 | `zorphy/lib/src/cli/models/index.dart` | cascade509/replay | #509 |
-| 13 | 2 | `zorphy/lib/src/cli/models/update_result.dart` | cascade526/replay | #526 |
-| 14 | 2 | `zorphy/lib/src/cli/models/validation_result.dart` | cascade528/replay | #528 |
-| 15 | 2 | `zorphy/lib/src/cli/services/doctor_service.dart` | cascade514/replay | #514 |
-| 16 | 2 | `zorphy/lib/src/cli/services/field_normalizer.dart` | cascade511/replay | #511 |
-| 17 | 2 | `zorphy/lib/src/cli/services/import_resolver.dart` | cascade530/replay | #530 |
-| 18 | 2 | `zorphy/lib/src/cli/services/index.dart` | cascade510/replay | #510 |
-| 19 | 2 | `zorphy/lib/src/cli/services/project_validator.dart` | cascade515/replay | #515 |
-| 20 | 2 | `zorphy/lib/src/cli/services/version_checker.dart` | cascade517/replay | #517 |
-| 21 | 2 | `zorphy/lib/src/cli/utils/index.dart` | cascade507/replay | #507 |
-| 22 | 2 | `zorphy/lib/src/cli/utils/naming_utils.dart` | cascade527/replay | #527 |
-| 23 | 2 | `zorphy/lib/src/emission/archetype_composer.dart` | cascade492/replay | #492 |
-| 24 | 2 | `zorphy/lib/src/emission/boundary_codec_emitter.dart` | cascade499/replay | #499 |
-| 25 | 2 | `zorphy/lib/src/emission/emission_name_helpers.dart` | cascade483/replay | #483 |
-| 26 | 2 | `zorphy/lib/src/emission/entity_descriptor_generator.dart` | cascade488/replay | #488 |
-| 27 | 2 | `zorphy/lib/src/emission/entity_fields_generator.dart` | cascade484/replay | #484 |
-| 28 | 2 | `zorphy/lib/src/emission/json_pointer_emitter.dart` | cascade491/replay | #491 |
-| 29 | 2 | `zorphy/lib/src/emission/lens_emitter.dart` | cascade485/replay | #485 |
-| 30 | 2 | `zorphy/lib/src/emission/polymorphic_class_emitter.dart` | cascade502/replay | #502 |
-| 31 | 2 | `zorphy/lib/src/emission/polymorphic_matcher_emitter.dart` | cascade487/replay | #487 |
-| 32 | 2 | `zorphy/lib/src/emission/polymorphic_morphing_emitter.dart` | cascade489/replay | #489 |
-| 33 | 2 | `zorphy/lib/src/emitters/intent_emitter.dart` | cascade486/replay | #486 |
-| 34 | 2 | `zorphy/lib/src/emitters/mock_fixture_emitter.dart` | cascade493/replay | #493 |
-| 35 | 2 | `zorphy/lib/src/lints/no_bool_flags_lint.dart` | cascade495/replay | #495 |
-| 36 | 2 | `zorphy/lib/src/mcp/zorphy_mcp_server.dart` | cascade518/replay | #518 |
-| 37 | 2 | `zorphy/lib/src/merge/ast_diff.dart` | cascade505/replay | #505 |
-| 38 | 2 | `zorphy/lib/src/merge/merge.dart` | cascade503/replay | #503 |
-| 39 | 2 | `zorphy/lib/src/merge/merge_types.dart` | cascade504/replay | #504 |
-| 40 | 2 | `zorphy/lib/src/migration/part_directive_cleaner.dart` | cascade496/replay | #496 |
-| 41 | 2 | `zorphy/lib/src/parser/hierarchy_resolver.dart` | cascade479/replay | #479 |
-| 42 | 2 | `zorphy/lib/src/shared_part_builder.dart` | cascade490/replay | #490 |
-| 43 | 2 | `zorphy_annotation/lib/src/archetype_bases.dart` | cascade480/replay | #480 |
-| 44 | 2 | `zorphy_annotation/lib/src/archetypes.dart` | cascade481/replay | #481 |
-| 45 | 2 | `zorphy_annotation/lib/src/merge_mode.dart` | cascade482/replay | #482 |
-| 46 | 2 | `zorphy_migrator/lib/src/cli.dart` | cascade524/replay | #524 |
-| 47 | 2 | `zorphy_migrator/lib/src/exchangeable_detector.dart` | cascade525/replay | #525 |
-| 48 | 2 | `zorphy_migrator/lib/src/freezed_detector.dart` | cascade523/replay | #523 |
-| 49 | 2 | `zorphy_migrator/lib/src/mapping.dart` | cascade521/replay | #521 |
-| 50 | 2 | `zorphy_migrator/lib/src/report.dart` | cascade520/replay | #520 |
-| 51 | 2 | `zorphy_migrator/lib/src/rewriter.dart` | cascade522/replay | #522 |
-| 52 | 3 | `zorphy_annotation/lib/src/patch.dart` | gap9/replay, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 53 | 3 | `zorphy_annotation/lib/src/patch_wire.dart` | gap8/replay, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 54 | 3 | `zorphy_annotation/lib/src/query/field.dart` | gap10/replay, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 55 | 4 | `zorphy/lib/builder.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 56 | 4 | `zorphy/lib/json_to_entity.dart` | p6:zorphy-r80, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 57 | 4 | `zorphy/lib/zorphy.dart` | p6:zorphy-r80, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 58 | 4 | `zorphy/lib/zorphy_cli.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 59 | 4 | `zorphy_annotation/lib/zorphy.dart` | p6:zorphy-r80, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 60 | 4 | `zorphy_annotation/lib/zorphy_annotation.dart` | p6:zorphy-r80, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 61 | 4 | `zorphy_migrator/lib/zorphy_migrator.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
+| 6 | 3 | `zorphy/lib/src/cli/entity_creator.dart` | cascade513/replay | #513 |
+| 7 | 3 | `zorphy/lib/src/cli/generators/entity_template_generator.dart` | cascade512/replay | #512 |
+| 8 | 3 | `zorphy/lib/src/cli/generators/index.dart` | cascade506/replay | #506 |
+| 9 | 3 | `zorphy/lib/src/cli/index.dart` | cascade508/replay | #508 |
+| 10 | 3 | `zorphy/lib/src/cli/models/doctor_result.dart` | cascade529/replay | #529 |
+| 11 | 3 | `zorphy/lib/src/cli/models/entity_config.dart` | cascade516/replay | #516 |
+| 12 | 3 | `zorphy/lib/src/cli/models/index.dart` | cascade509/replay | #509 |
+| 13 | 3 | `zorphy/lib/src/cli/models/update_result.dart` | cascade526/replay | #526 |
+| 14 | 3 | `zorphy/lib/src/cli/models/validation_result.dart` | cascade528/replay | #528 |
+| 15 | 3 | `zorphy/lib/src/cli/services/doctor_service.dart` | cascade514/replay | #514 |
+| 16 | 3 | `zorphy/lib/src/cli/services/field_normalizer.dart` | cascade511/replay | #511 |
+| 17 | 3 | `zorphy/lib/src/cli/services/import_resolver.dart` | cascade530/replay | #530 |
+| 18 | 3 | `zorphy/lib/src/cli/services/index.dart` | cascade510/replay | #510 |
+| 19 | 3 | `zorphy/lib/src/cli/services/project_validator.dart` | cascade515/replay | #515 |
+| 20 | 3 | `zorphy/lib/src/cli/services/version_checker.dart` | cascade517/replay | #517 |
+| 21 | 3 | `zorphy/lib/src/cli/utils/index.dart` | cascade507/replay | #507 |
+| 22 | 3 | `zorphy/lib/src/cli/utils/naming_utils.dart` | cascade527/replay | #527 |
+| 23 | 3 | `zorphy/lib/src/emission/archetype_composer.dart` | cascade492/replay | #492 |
+| 24 | 3 | `zorphy/lib/src/emission/boundary_codec_emitter.dart` | cascade499/replay | #499 |
+| 25 | 3 | `zorphy/lib/src/emission/emission_name_helpers.dart` | cascade483/replay | #483 |
+| 26 | 3 | `zorphy/lib/src/emission/entity_descriptor_generator.dart` | cascade488/replay | #488 |
+| 27 | 3 | `zorphy/lib/src/emission/entity_fields_generator.dart` | cascade484/replay | #484 |
+| 28 | 3 | `zorphy/lib/src/emission/json_pointer_emitter.dart` | cascade491/replay | #491 |
+| 29 | 3 | `zorphy/lib/src/emission/lens_emitter.dart` | cascade485/replay | #485 |
+| 30 | 3 | `zorphy/lib/src/emission/polymorphic_class_emitter.dart` | cascade502/replay | #502 |
+| 31 | 3 | `zorphy/lib/src/emission/polymorphic_matcher_emitter.dart` | cascade487/replay | #487 |
+| 32 | 3 | `zorphy/lib/src/emission/polymorphic_morphing_emitter.dart` | cascade489/replay | #489 |
+| 33 | 3 | `zorphy/lib/src/emitters/intent_emitter.dart` | cascade486/replay | #486 |
+| 34 | 3 | `zorphy/lib/src/emitters/mock_fixture_emitter.dart` | cascade493/replay | #493 |
+| 35 | 3 | `zorphy/lib/src/lints/no_bool_flags_lint.dart` | cascade495/replay | #495 |
+| 36 | 3 | `zorphy/lib/src/mcp/zorphy_mcp_server.dart` | cascade518/replay | #518 |
+| 37 | 3 | `zorphy/lib/src/merge/ast_diff.dart` | cascade505/replay | #505 |
+| 38 | 3 | `zorphy/lib/src/merge/merge.dart` | cascade503/replay | #503 |
+| 39 | 3 | `zorphy/lib/src/merge/merge_types.dart` | cascade504/replay | #504 |
+| 40 | 3 | `zorphy/lib/src/migration/part_directive_cleaner.dart` | cascade496/replay | #496 |
+| 41 | 3 | `zorphy/lib/src/parser/hierarchy_resolver.dart` | cascade479/replay | #479 |
+| 42 | 3 | `zorphy/lib/src/shared_part_builder.dart` | cascade490/replay | #490 |
+| 43 | 3 | `zorphy_annotation/lib/src/archetype_bases.dart` | cascade480/replay | #480 |
+| 44 | 3 | `zorphy_annotation/lib/src/archetypes.dart` | cascade481/replay | #481 |
+| 45 | 3 | `zorphy_annotation/lib/src/merge_mode.dart` | cascade482/replay | #482 |
+| 46 | 3 | `zorphy_migrator/lib/src/cli.dart` | cascade524/replay | #524 |
+| 47 | 3 | `zorphy_migrator/lib/src/exchangeable_detector.dart` | cascade525/replay | #525 |
+| 48 | 3 | `zorphy_migrator/lib/src/freezed_detector.dart` | cascade523/replay | #523 |
+| 49 | 3 | `zorphy_migrator/lib/src/mapping.dart` | cascade521/replay | #521 |
+| 50 | 3 | `zorphy_migrator/lib/src/report.dart` | cascade520/replay | #520 |
+| 51 | 3 | `zorphy_migrator/lib/src/rewriter.dart` | cascade522/replay | #522 |
+| 52 | 4 | `zorphy_annotation/lib/src/patch.dart` | gap9/replay |  |
+| 53 | 4 | `zorphy_annotation/lib/src/patch_wire.dart` | gap8/replay |  |
+| 54 | 4 | `zorphy_annotation/lib/src/query/field.dart` | gap10/replay |  |
+| 55 | 5 | `zorphy/lib/builder.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86 |  |
+| 56 | 5 | `zorphy/lib/json_to_entity.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 57 | 5 | `zorphy/lib/zorphy.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 58 | 5 | `zorphy/lib/zorphy_cli.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86 |  |
+| 59 | 5 | `zorphy_annotation/lib/zorphy.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 60 | 5 | `zorphy_annotation/lib/zorphy_annotation.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 61 | 5 | `zorphy_migrator/lib/zorphy_migrator.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86 |  |
 
 ### Corrections found while deriving this ledger
 
@@ -768,6 +805,15 @@ Phase order:
   zero tests for files whose kill sets live on the gap-trio pins (40 / 423 / 845-line
   runtime suites). Releasing them as-is would scope a file with no kill set and RED its
   own gate; the capstone only asserts the union is scoped, so it still passes.
+- **`p6:zorphy-r87` / `p6:zorphy-r88` own no pending file and were removed from the
+  `Owner ref(s)` cells.** Rows 87/88 are pre-rollout baseline files
+  (`zorphy/lib/src/ast/type_ref.dart`, `zorphy/lib/src/common/name_type.dart`) that are
+  already `<file>` entries in `zorphy/mutation-scope.xml` at the baseline sha, so their
+  refs carry no pending file's scope line — citing them beside `gap*/replay` and
+  `p6:zorphy-r80/r82/r86` read as strays. The surviving refs (`gap9/8/10/replay` for the
+  gap trio, `p6:zorphy-r80/r82/r86` for the barrels) each track their rows; this is now
+  consistent with the "rows 88–90 dropped" correction above and with the P6-barrels
+  definition (rows 80–86 plus the capstone).
 - **Nine pins scope a file without adding a test file, and all nine are legitimate:**
   the five `cli/**/index.dart` barrels, `merge/merge.dart`, `archetype_bases.dart` and
   `merge_mode.dart` are zero-mutant accounting rows, while rows 488/503 are scope-line-only
