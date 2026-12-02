@@ -205,3 +205,29 @@ Rationale: the seam is the row-37/row-49 precedent — a behaviour-preserving
 production simplification that makes previously unreachable failure branches
 mutation-visible, with no exclusions or allowlists. The CI aggregate
 `mutation_gate` remains the authority for the row's full mutant kill set.
+## Cycle 5 — validation_result.dart toString blank-line pin (row 62, PR #557)
+
+The focused `mutation_test` sweep of
+`lib/src/cli/models/validation_result.dart` (19 mutations, scope
+`/tmp/r62-focus.xml`, command
+`dart test test/runtime/validation_result_test.dart`) reported 1 survivor on
+the first pass — the `buf.writeln('')` blank separator (line 113) before the
+summary block in `ValidationResult.toString`.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- First sweep (11-test pin file committed):
+
+  `dart run mutation_test -f all -o /tmp/r62-out /tmp/r62-focus.xml`
+  → `Undetected Mutations: 1 (5.26%)` — line 113.
+
+**GREEN:** a `contains` check spanning the blank line
+(`'\n\nSummary: 1 error(s)'`) closes the gap. The second sweep:
+
+`dart run mutation_test -f all -o /tmp/r62-out2 /tmp/r62-focus.xml`
+→ `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
+`Quality rating: A`.
+
+Rationale: a genuine behavioural survivor (the blank separator), closed by a
+pin not by a production change. The CI aggregate `mutation_gate` remains the
+authority.
