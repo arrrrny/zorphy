@@ -625,3 +625,34 @@ infrastructure verdict, never survivor evidence — the correct response is
 `gh run rerun <run> --failed` on the same head (no push, so the in-flight sweep
 is not restarted by a force-push). And a local `00:00 +0 -1 Some tests failed` at
 zero elapsed time is a wrong-test-path loading error, not a RED record.
+
+## Pin re-anchoring onto master after PR #550 (2026-12-02)
+
+`origin/master` moved `9a63548` → `7b542fc`. The entire delta is one file —
+`zorphy/test/emission/dollar_field_name_escape_test.dart`, whose `#534` assertion
+PR #550 corrected. That single assertion was the reason 48 of the 49 replay pins
+failed the plain `test` job for a cause unrelated to their own row: every pin
+forked at a master that still carried the stale expectation.
+
+All 49 pins (46 `cascadeNNN/replay` + `gap8/9/10/replay`) are therefore
+re-anchored onto the current master with
+
+```bash
+git rebase --onto origin/master 9a63548 --empty=drop   # per replay ref
+```
+
+which replays only that row's own commits. Outcome, measured rather than
+assumed: 49/49 rebased, zero conflicts, `merge-base --is-ancestor origin/master
+<tip>` true for every tip, and no row diff touching the dollar-escape suite —
+the assertion is now correct by inheritance. Payload size per row stays
+row-local (1–10 files; the 9–10-file rows are #492/#493/#499, whose payloads
+legitimately move golden and completeness suites).
+
+Two consequences for the release protocol:
+
+1. `prepared-release.sh`'s stale-base guard now passes for every row without
+   `FORCE=1`, so a row can never be released from an outdated lib snapshot by
+   accident.
+2. Pins must be referenced **by ref name**, never by a recorded tip SHA — the
+   re-anchor invalidated every previously journalled SHA.
+
