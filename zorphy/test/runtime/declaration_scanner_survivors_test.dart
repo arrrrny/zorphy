@@ -46,7 +46,8 @@ void main() {
 
     test('identical declarations are equal and deduplicate in a set', () {
       expect(a, equals(aSame));
-      expect({a, aSame}, hasLength(1));
+      final dedup = <Declaration>{}..addAll([a, aSame]);
+      expect(dedup, hasLength(1));
     });
 
     test('each differing field breaks equality', () {
@@ -58,7 +59,8 @@ void main() {
     });
 
     test('equality with a non-Declaration is false, not an error', () {
-      expect(a == 'class A', isFalse);
+      const Object notADeclaration = 'class A';
+      expect(a == notADeclaration, isFalse);
     });
 
     test('toString carries kind, name and line range', () {
