@@ -133,3 +133,44 @@ that removes the mutable boundary without exclusions or allowlists. The end
 bound it introduces is mutation-visible and pinned by the RED/GREEN cycle
 above. The CI aggregate `mutation_gate` remains the authority for the 13
 survivors themselves.
+
+## Cycle 5 — merge_orchestrator.dart survivor kill set (row 52, PR #557)
+
+The aggregate `mutation_gate` on #557 reported 19 surviving mutants of 1325 in
+`lib/src/merge/merge_orchestrator.dart` (83 mutations in the file). A focused
+per-file sweep (`dart run mutation_test -f all -o <out> <file-scope>` with the
+command `dart test -j 2 test/runtime/merge_orchestrator_test.dart` + a
+non-writing `dart format` check over the source) reproduced exactly 19/83
+undetected.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- Baseline focused sweep before the kill set:
+  `dart run mutation_test -f all -o /tmp/r52-fix-out /tmp/r52-focus.xml`
+  → `FAILED: 19/83 (22.89%) mutations were not detected!`
+  - survivors: simpleDiff arms (L335 `o==n`, L336 `o==null`, L337/L339
+    `+`/`-` literal, L338 `n==null` + negated if, L341/L342 change arms),
+    conflict-message string literals (L68 `/`, L74 `-`, L177 `-`, L260 `/`),
+    trailing-lines guard (L196 negated if), `_injectDirectives` insert position
+    (L309 `>=`→`==`, `>=`→`>`, `+1`→`-1`), and `_directivePath` (L289 `&&`→`||`,
+    L289 `>=`→`>`, L290 `+1`→`-1`).
+
+**GREEN:** after adding behavior-level pins to
+`test/runtime/merge_orchestrator_test.dart` (simpleDiff add/delete/change/skip
+arms with no trailing-newline noise, exact conflict/suggestion substrings,
+trailing-user-line preservation, and directive-injection ordering for both a
+line-0 and a later directive) and rewriting `_directivePath` to a split-based
+form that removes the unreachable `firstQuote == 0` boundary (the `>=`→`>`
+mutant was equivalent-in-practice because `_directives` only yields lines that
+start with `import `/`export `/`part `, so `firstQuote` is always ≥ 5):
+
+- `dart run mutation_test -f all -o /tmp/r52-fix-out2 /tmp/r52-focus.xml`
+  → `OK: 0/72 (0.00%) mutations were not detected!` (mutation count 83 → 72
+  from the simplification; zero exclusions or allowlists).
+- Full runtime suite separately: `dart test -j 2 --exclude-tags analyzer
+  test/runtime` → `00:13 +702: All tests passed!`.
+
+Rationale: the `_directivePath` rewrite is the row-37/row-49 precedent — a
+behaviour-preserving production simplification that removes a mutation-invisible
+boundary rather than allowlisting it. The CI aggregate `mutation_gate` remains
+the authority for the row's full mutant kill set.
