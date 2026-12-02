@@ -136,9 +136,9 @@ final class EntityFieldsGenerator {
             f.type = referType('ZorphyField<$className, $fieldType>');
             f.assignment = Code(
               'ZorphyField<$className, $fieldType>('
-              "name: '${dartStringLiteral(field.name)}', "
-              "jsonKey: '${dartStringLiteral(field.name)}', "
-              "pointer: '/${dartStringLiteral(field.name)}', "
+              'name: ${dartStringLiteral(field.name)}, '
+              'jsonKey: ${dartStringLiteral(field.name)}, '
+              'pointer: ${dartStringLiteral('/${field.name}')}, '
               'get: $getter, set: $setter)',
             );
           }),
