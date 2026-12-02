@@ -39,10 +39,18 @@ final class EntityDescriptorGenerator {
   /// Creates a descriptor generator over [ir], the whole library graph — a
   /// node's visible payload walks its ancestors, so the emitter needs every
   /// node, not just the one it is emitting.
-  const EntityDescriptorGenerator(this.ir);
+  const EntityDescriptorGenerator(this.ir, {this.migrateWire});
 
   /// The whole resolved library graph.
   final PolymorphicIr ir;
+
+  /// Optional fallback upcaster when a node does not carry its own
+  /// `node.migrateWire`.
+  final Map<String, Object?> Function(
+    Map<String, Object?> raw,
+    int fromVersion,
+  )?
+  migrateWire;
 
   /// The `static const <Entity>descriptor` field for every emittable entity,
   /// keyed by `className` (`$Product`) — the shape
@@ -274,6 +282,35 @@ final class EntityDescriptorGenerator {
             ..type = MethodType.getter
             ..returns = referType('String')
             ..body = Code("return '$name';");
+        }),
+      );
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'schemaVersion'
+            ..type = MethodType.getter
+            ..returns = referType('int')
+            ..body = Code('return ${node.schemaVersion};');
+        }),
+      );
+
+      final upcasterName = node.migrateWireName;
+      final migrateWireBody = upcasterName != null
+          ? 'return $upcasterName;'
+          : (node.migrateWire ?? migrateWire) != null
+          ? 'return migrateWire;'
+          : 'return null;';
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'migrateWire'
+            ..type = MethodType.getter
+            ..returns = referType(
+              'Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?',
+            )
+            ..body = Code(migrateWireBody);
         }),
       );
 
