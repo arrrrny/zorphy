@@ -677,40 +677,60 @@ Two consequences for the release protocol:
 - L346 `max(a,b)` arg-swap is an equivalent mutant (max is commutative);
   deferred to the CI verdict otherwise.
 
-## Release ledger — the 61 remaining files (auto-derived, master at `2a8b4a7`, 2026-12-02)
+## Release ledger — the 61 remaining files (auto-derived 2026-12-02)
+
+**Derivation baseline:** `master` at `2a8b4a7` (2026-12-02). The counts below are
+only meaningful pinned to this sha — re-derive with the recipe further down before
+trusting them; a date alone cannot be re-derived because master moves.
 
 Generated from the on-disk release refs rather than hand-maintained prose: every
 file still missing from `zorphy/mutation-scope.xml` / `zorphy_migrator/mutation-scope.xml`
-is mapped to the ref that carries its scope line and its kill set. **Baseline for this
-ledger: master at `2a8b4a7` (2026-12-02)** — at that sha master is at 30/91 scoped lib
-files; **0 pending files are unowned and 0 scope entries are ghosts**. Both counts are
-re-derivable from any checkout (scoped = 30, inventory = 91, pending = 61 at `2a8b4a7`):
+is mapped to the ref that carries its scope line and its kill set. At `2a8b4a7`,
+master is at 30/91 scoped lib files; **0 pending files are unowned and 0 scope
+entries are ghosts**.
+
+**Owner refs are author-local derivation labels, not branches on `origin`.** A
+label such as `cascade513/replay`, `gap8/replay`, `stage1:row51` or `p6:zorphy-r86`
+names the local release ref a slot was derived from; it is not a push target and
+does not resolve from a fresh clone (a `matching-refs` probe on `origin` returns
+nothing for any of them). The authoritative definition of each label is the
+per-phase row section above (`### P0` … `### P6 — inventory tail and closure rows
+(80–91)`); the `Owner ref(s)` column only points back at that row list. To
+re-derive the pending set and the 0-unowned / 0-ghost claim from a clone:
 
 ```bash
-sha=2a8b4a7
-# scoped set — scope paths are package-relative (zorphy/ + zorphy_migrator/)
+SHA=2a8b4a7   # the derivation baseline pinned above
+# scoped set (scope paths are package-relative: zorphy/ + zorphy_migrator/)
 scoped() {
-  { git show "$sha":zorphy/mutation-scope.xml \
+  { git show "$SHA":zorphy/mutation-scope.xml \
       | grep -oE '<file>[^<]+</file>' | sed -E 's:</?file>::g' \
       | sed -E 's:^lib/:zorphy/lib/:; s:^\.\./::'
-    git show "$sha":zorphy_migrator/mutation-scope.xml \
+    git show "$SHA":zorphy_migrator/mutation-scope.xml \
       | grep -oE '<file>[^<]+</file>' | sed -E 's:</?file>::g' \
-      | sed -E 's:^lib/:zorphy_migrator/lib/:'; } | sort -u
+      | sed -E 's:^lib/:zorphy_migrator/lib/:' ; } | sort -u
 }
-# pending = inventory - scoped   (61 at 2a8b4a7)
-comm -23 \
-  <(git ls-tree -r --name-only "$sha" \
-      | grep -E '^(zorphy|zorphy_annotation|zorphy_migrator)/lib/.*\.dart$' \
-      | grep -vE '\.zorphy\.dart$|\.g\.dart$' | sort -u) \
-  <(scoped)
+# all handwritten lib dart (exclude generated .zorphy.dart / .g.dart)
+all() {
+  git ls-tree -r --name-only "$SHA" \
+    | grep -E '^(zorphy|zorphy_annotation|zorphy_migrator)/lib/.*\.dart$' \
+    | grep -vE '\.zorphy\.dart$|\.g\.dart$' | sort -u
+}
+# pending = all - scoped  →  61 rows, exactly the table below (no dupes, no gaps)
+comm -23 <(all) <(scoped)
+# ghosts = scoped - all  →  empty (every scoped path resolves at $SHA)
+comm -13 <(all) <(scoped)
+# ledger table set (Slot / Phase / File / Owner ref(s) / PR columns)
+table() {
+  awk -F'|' '/^\| [0-9]+ \| [0-9]+ \|/ {
+    f=$4; o=$5; gsub(/^[ \t]+|[ \t]+$/,"",f); gsub(/^[ \t]+|[ \t]+$/,"",o);
+    gsub(/`/,"",f); print f"\t"o
+  }' specs/440-all-file-mutation-coverage/plan.md | sort -u
+}
+# pending set must equal the table's File column → empty (no missing / extra row)
+diff <(comm -23 <(all) <(scoped)) <(table | cut -f1)
+# every table row must carry a non-empty owner cell → empty (0 unowned)
+table | awk -F'\t' '$2 ~ /^[ \t]*$/ {print "unowned: " $1}'
 ```
-
-**Owner refs are author-local, not authoritative.** The `stage1:*`, `cascadeNNN/replay`,
-`gapN/replay` and `p6:zorphy-rNN` labels name stack branches on the machine that derived
-this ledger; they are **not pushed to `origin`** and will not resolve in a fresh clone.
-The authoritative per-file list is the per-section row tables in this document (stage-1,
-cascade, gap-trio and P6 tables above) — use those to find a slot's file, scope line and
-kill set; the Owner column only records which local stack tip the row was derived from.
 
 Protocol per slot stays as defined above: one file = one commit = one stacked DRAFT
 PR, and CI's aggregate `mutation_gate` on that PR head is the sole merge authority.
@@ -724,9 +744,11 @@ Phase order:
    verifies as 6 parallel shards instead of one ~3.5 h sequential sweep.
 3. **Cascade replays (46 files)** — bottom-up row order from the reopen ledger.
 4. **Gap trio (3 files)** — `zorphy_annotation` patch_wire / patch / query-field.
-5. **P6 barrels (7 files)** — rows 80–86 (the only P6 rows that need a release PR;
-   rows 87–91 are already-scoped baseline files, and rows 88–90 are dropped from the
-   release set — see the corrections below) plus the inventory-completeness capstone.
+5. **P6 barrels (7 files)** — rows 80–86 plus the inventory-completeness capstone.
+
+The table's `Phase` column uses this same five-phase numbering. Gate sharding is
+phase 2 and contributes no rows, so the column jumps from phase 1 straight to 3 —
+`Phase N` in the table is always phase N in the list above.
 
 | Slot | Phase | File | Owner ref(s) | PR |
 |---:|---|---|---|---|
@@ -781,30 +803,35 @@ Phase order:
 | 49 | 3 | `zorphy_migrator/lib/src/mapping.dart` | cascade521/replay | #521 |
 | 50 | 3 | `zorphy_migrator/lib/src/report.dart` | cascade520/replay | #520 |
 | 51 | 3 | `zorphy_migrator/lib/src/rewriter.dart` | cascade522/replay | #522 |
-| 52 | 4 | `zorphy_annotation/lib/src/patch.dart` | gap9/replay, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 53 | 4 | `zorphy_annotation/lib/src/patch_wire.dart` | gap8/replay, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 54 | 4 | `zorphy_annotation/lib/src/query/field.dart` | gap10/replay, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 55 | 5 | `zorphy/lib/builder.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 56 | 5 | `zorphy/lib/json_to_entity.dart` | p6:zorphy-r80, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 57 | 5 | `zorphy/lib/zorphy.dart` | p6:zorphy-r80, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 58 | 5 | `zorphy/lib/zorphy_cli.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 59 | 5 | `zorphy_annotation/lib/zorphy.dart` | p6:zorphy-r80, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 60 | 5 | `zorphy_annotation/lib/zorphy_annotation.dart` | p6:zorphy-r80, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
-| 61 | 5 | `zorphy_migrator/lib/zorphy_migrator.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86, p6:zorphy-r87, p6:zorphy-r88 |  |
+| 52 | 4 | `zorphy_annotation/lib/src/patch.dart` | gap9/replay |  |
+| 53 | 4 | `zorphy_annotation/lib/src/patch_wire.dart` | gap8/replay |  |
+| 54 | 4 | `zorphy_annotation/lib/src/query/field.dart` | gap10/replay |  |
+| 55 | 5 | `zorphy/lib/builder.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86 |  |
+| 56 | 5 | `zorphy/lib/json_to_entity.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 57 | 5 | `zorphy/lib/zorphy.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 58 | 5 | `zorphy/lib/zorphy_cli.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86 |  |
+| 59 | 5 | `zorphy_annotation/lib/zorphy.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 60 | 5 | `zorphy_annotation/lib/zorphy_annotation.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 61 | 5 | `zorphy_migrator/lib/zorphy_migrator.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86 |  |
 
 ### Corrections found while deriving this ledger
 
-- **P6 rows 88–90 are dropped from the release set.** They add only 3 scope lines and
-  zero tests for files whose kill sets live on the gap-trio pins (40 / 423 / 845-line
-  runtime suites). Releasing them as-is would scope a file with no kill set and RED its
-  own gate; the capstone only asserts the union is scoped, so it still passes. **This is
-  not contradicted by the `p6:zorphy-r87` / `p6:zorphy-r88` labels in the Owner column of
-  slots 52–61:** those labels are author-local **P6 stack-position tips** (see the
-  owner-ref note at the top of this section), not "the PR that scopes row 87/88." Rows
-  87–91 are the already-scoped pre-rollout baseline files and need no PR of their own; the
-  `r87`/`r88` tips only record where in the P6 stack the pending gap-trio and barrel scope
-  lines were derived. The authoritative per-file list is the P6 table above, not the Owner
-  column.
+- **P6 rows 88–90 are dropped from the release set.** They add zero scope lines and
+  zero tests — all three files (`zorphy/lib/src/common/name_type.dart`,
+  `zorphy/lib/src/emission/emitter.dart`, `zorphy/lib/src/helpers.dart`) are already
+  `<file>` entries in `zorphy/mutation-scope.xml` at the baseline sha (rows 87–91 are
+  the pre-rollout baseline files, all already scoped), so releasing them would scope a
+  file with no kill set and RED its own gate; the capstone only asserts the union is
+  scoped, so it still passes.
+- **`p6:zorphy-r87` / `p6:zorphy-r88` own no pending file and were removed from the
+  `Owner ref(s)` cells.** Rows 87/88 are pre-rollout baseline files
+  (`zorphy/lib/src/ast/type_ref.dart`, `zorphy/lib/src/common/name_type.dart`) that are
+  already `<file>` entries in `zorphy/mutation-scope.xml` at the baseline sha, so their
+  refs carry no pending file's scope line — citing them beside `gap*/replay` and
+  `p6:zorphy-r80/r82/r86` read as strays. The surviving refs (`gap9/8/10/replay` for the
+  gap trio, `p6:zorphy-r80/r82/r86` for the barrels) each track their rows; this is now
+  consistent with the "rows 88–90 dropped" correction above and with the P6-barrels
+  definition (rows 80–86 plus the capstone).
 - **Nine pins scope a file without adding a test file, and all nine are legitimate:**
   the five `cli/**/index.dart` barrels, `merge/merge.dart`, `archetype_bases.dart` and
   `merge_mode.dart` are zero-mutant accounting rows, while rows 488/503 are scope-line-only
