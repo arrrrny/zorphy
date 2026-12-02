@@ -1,0 +1,20 @@
+{
+  "name": "zorphy-docs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Astro + Starlight docs site for zorphy, built from the committed zread wiki.",
+  "scripts": {
+    "sync": "python3 scripts/sync_zread_docs.py",
+    "build": "npm run sync && astro build",
+    "dev": "npm run sync && astro dev",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "astro": "7.4.13",
+    "@astrojs/starlight": "0.43.2"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  }
+}
