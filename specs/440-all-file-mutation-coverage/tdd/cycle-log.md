@@ -254,7 +254,9 @@ Rationale: the seam is the row-37/row-49 precedent — a behaviour-preserving
 production simplification that makes previously unreachable failure branches
 mutation-visible, with no exclusions or allowlists. The CI aggregate
 `mutation_gate` remains the authority for the row's full mutant kill set.
+## Cycle 5 — doctor_result.dart toString blank-line and flag pins (row 63, PR #558)
 
+<<<<<<< HEAD
 ## Cycle 5 — validation_result.dart toString blank-line pin (row 62, PR #557)
 
 The focused `mutation_test` sweep of
@@ -290,23 +292,32 @@ The focused `mutation_test` sweep of `lib/src/cli/models/update_result.dart`
 first pass. Two sat on the `buf.writeln('')` blank-separator lines (42, 45)
 in `UpdateCheckResult.toString`; the third was the `&&` → `||` boundary on
 line 50 (`message.isNotEmpty && latestVersion == null`).
+=======
+The focused `mutation_test` sweep of `lib/src/cli/models/doctor_result.dart`
+(29 mutations, scope `/tmp/r63-focus.xml`, command
+`dart test test/runtime/doctor_result_test.dart`) reported 7 survivors on the
+first pass: four `buf.writeln('')` blank-separator removals (73, 81, 93,
+102), one header removal (68), and two `-` → `+` mutations on the
+`--delete-conflicting-outputs` flag string (86).
+>>>>>>> 54426c3 (test(mutation): row 63 — gate cli/models/doctor_result.dart at 0 survivors (specs/440))
 
 **RED evidence (commands run from `zorphy/`):**
 
-- First sweep (8-test pin file committed):
+- First sweep (16-test pin file committed):
 
-  `dart run mutation_test -f all -o /tmp/r60-out /tmp/r60-focus.xml`
-  → `Undetected Mutations: 3 (10.71%)` — lines 42, 45, 50.
+  `dart run mutation_test -f all -o /tmp/r63-out /tmp/r63-focus.xml`
+  → `Undetected Mutations: 7 (24.14%)` — lines 68, 73, 81, 86 (×2), 93, 102.
 
-**GREEN:** three behavioural pins close the gaps — a `contains` check that
-spans the blank line (`'Latest version:   1.1.0\n\nA newer version'`), the
-same for the up-to-date branch, and a non-empty-message-with-known-latest
-case that the `||` mutant would wrongly append. The second sweep:
+**GREEN:** `contains` checks spanning each blank line (e.g.
+`'(no changes made)\n\nDeleted 0'`, `'file(s)\n\nBuild runner exited'`,
+`'  - /p/a.dart\n\nProject health:'`), a header pin, and the exact flag
+string close every gap. The second sweep:
 
-`dart run mutation_test -f all -o /tmp/r60-out2 /tmp/r60-focus.xml`
+`dart run mutation_test -f all -o /tmp/r63-out2 /tmp/r63-focus.xml`
 → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
 `Quality rating: A`.
 
+<<<<<<< HEAD
 Rationale: these were genuine behavioural survivors (the blank separator and
 the `&&`/`||` message-append guard), closed by pins not by production
 changes. The CI aggregate `mutation_gate` remains the authority.
@@ -501,3 +512,8 @@ Rationale: one real defect (dropped violation `code`) plus equivalent/unreachabl
 forms; all closed by a behaviour pin or a behaviour-preserving simplification,
 none by an allowlist. The CI aggregate `mutation_gate` remains the authority for
 the file's 0-survivor verdict.
+=======
+Rationale: all seven were genuine behavioural survivors (blank separators,
+header, flag string), closed by pins not by production changes. The CI
+aggregate `mutation_gate` remains the authority.
+>>>>>>> 54426c3 (test(mutation): row 63 — gate cli/models/doctor_result.dart at 0 survivors (specs/440))

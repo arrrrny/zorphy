@@ -67,10 +67,17 @@
     <file>lib/src/cli/utils/naming_utils.dart</file>
     <file>lib/src/cli/models/update_result.dart</file>
     <file>lib/src/migration/migrate_v3_runner.dart</file>
+<<<<<<< HEAD
     <file>lib/src/cli/models/validation_result.dart</file>
     <file>lib/src/cli/models/entity_config.dart</file>
     <file>lib/src/migration/v3_codemod.dart</file>
+<<<<<<< HEAD
     <file>../zorphy_annotation/lib/src/archetypes.dart</file>
+=======
+=======
+    <file>lib/src/cli/models/doctor_result.dart</file>
+>>>>>>> 54426c3 (test(mutation): row 63 — gate cli/models/doctor_result.dart at 0 survivors (specs/440))
+>>>>>>> 33949d9 (test(mutation): row 63 — gate cli/models/doctor_result.dart at 0 survivors (specs/440))
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>
