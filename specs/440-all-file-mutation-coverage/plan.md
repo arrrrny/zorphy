@@ -679,13 +679,13 @@ Two consequences for the release protocol:
 
 ## Release ledger — the 61 remaining files (auto-derived 2026-12-02)
 
-**Derivation baseline:** `master` at `1369a14` (2026-12-02). The counts below are
+**Derivation baseline:** `master` at `2a8b4a7` (2026-12-02). The counts below are
 only meaningful pinned to this sha — re-derive with the recipe further down before
 trusting them; a date alone cannot be re-derived because master moves.
 
 Generated from the on-disk release refs rather than hand-maintained prose: every
 file still missing from `zorphy/mutation-scope.xml` / `zorphy_migrator/mutation-scope.xml`
-is mapped to the ref that carries its scope line and its kill set. At `1369a14`,
+is mapped to the ref that carries its scope line and its kill set. At `2a8b4a7`,
 master is at 30/91 scoped lib files; **0 pending files are unowned and 0 scope
 entries are ghosts**.
 
@@ -699,7 +699,7 @@ per-phase row section above (`### P0` … `### P6 — inventory tail and closure
 re-derive the pending set and the 0-unowned / 0-ghost claim from a clone:
 
 ```bash
-SHA=1369a14   # the derivation baseline pinned above
+SHA=2a8b4a7   # the derivation baseline pinned above
 # scoped set (scope paths are package-relative: zorphy/ + zorphy_migrator/)
 { git show "$SHA":zorphy/mutation-scope.xml \
     | grep -oE '<file>[^<]+</file>' | sed -E 's:</?file>::g' \
