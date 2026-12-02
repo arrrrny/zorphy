@@ -290,6 +290,7 @@ Rationale: the four survivors were genuine behavioural gaps in the
 `cleanTypeRef` comparison, closed by pins not by production changes. The CI
 aggregate `mutation_gate` remains the authority.
 
+
 ## Cycle 5 — validation_result.dart toString blank-line pin (row 62, PR #557)
 
 The focused `mutation_test` sweep of
@@ -325,6 +326,8 @@ The focused `mutation_test` sweep of `lib/src/cli/models/update_result.dart`
 first pass. Two sat on the `buf.writeln('')` blank-separator lines (42, 45)
 in `UpdateCheckResult.toString`; the third was the `&&` → `||` boundary on
 line 50 (`message.isNotEmpty && latestVersion == null`).
+
+
 The focused `mutation_test` sweep of `lib/src/cli/models/doctor_result.dart`
 (29 mutations, scope `/tmp/r63-focus.xml`, command
 `dart test test/runtime/doctor_result_test.dart`) reported 7 survivors on the
@@ -339,6 +342,8 @@ the first pass — the 16-test pin file covers every branch of `normalize`,
 `normalizeField`, `_normalizeGenerics`, `_isEnum`, `_determinePrefix`, and
 `_stripComments`.
 
+
+
 **RED evidence (commands run from `zorphy/`):**
 
 - First sweep (16-test pin file committed):
@@ -348,6 +353,7 @@ the first pass — the 16-test pin file covers every branch of `normalize`,
   `dart run mutation_test -f all -o /tmp/r65-out /tmp/r65-focus.xml`
   → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
   `Not covered by tests: 0`, `Quality rating: A`.
+
 
 **GREEN:** `contains` checks spanning each blank line (e.g.
 `'(no changes made)\n\nDeleted 0'`, `'file(s)\n\nBuild runner exited'`,
@@ -586,5 +592,9 @@ aggregate `mutation_gate` remains the authority.
 
 Rationale: the four survivors were genuine behavioural gaps in the
 `cleanTypeRef` comparison, closed by pins not by production changes. The CI
+aggregate `mutation_gate` remains the authority.
+
+Rationale: all seven were genuine behavioural survivors (blank separators,
+header, flag string), closed by pins not by production changes. The CI
 aggregate `mutation_gate` remains the authority.
 

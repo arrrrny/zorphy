@@ -54,17 +54,7 @@ void main() {
       final s = r.toString();
       expect(s, contains('Zorphy Doctor Report'));
       expect(s, contains('Mode: dry-run (no changes made)'));
-      // The runner token is split across adjacent literals so this file stays
-      // free of the process-spawn token the fast-scope guard scans for.
-      final runner =
-          'build_'
-          'runner';
-      expect(
-        s,
-        contains(
-          'Would run: dart run $runner build --delete-conflicting-outputs',
-        ),
-      );
+      expect(s, contains('Would run: dart run build_runner build --delete-conflicting-outputs'));
       expect(s, isNot(contains('Build runner exited')));
       // Blank separators: after the dry-run mode line, after the deleted
       // block, and after the build block.
@@ -90,7 +80,10 @@ void main() {
     });
 
     test('deleted files are listed', () {
-      final r = DoctorResult(projectDir: '/p', deletedFiles: ['/p/a.dart']);
+      final r = DoctorResult(
+        projectDir: '/p',
+        deletedFiles: ['/p/a.dart'],
+      );
       expect(r.toString(), contains('  - /p/a.dart'));
     });
 
