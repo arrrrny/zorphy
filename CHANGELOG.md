@@ -21,6 +21,12 @@ ship in lockstep. Per-package detail lives in each package's own
   previously was the retired pre-release draft and never shipped.
 - Corrects the analyzer support claim to the published constraint
   (`analyzer: ^14.0.0`); the 13.x leg is retired.
+- Retires the Docusaurus documentation site (`website/`). Its deploy workflow
+  was removed in #531 and the README link in #536, leaving the published site
+  frozen at its last deploy with no update path. The repo README, `AGENTS.md`
+  and `CHANGELOG.md` are the supported documentation surfaces; the stale
+  `website/docs/migrating-from-freezed.mdx` claim of a `lib/_br_/` output is
+  gone with the tree (#539).
 
 ## [3.0.0] - 2026-11-30
 

@@ -71,7 +71,6 @@ zorphy/ (monorepo)
 ├── scripts/
 │   ├── check_version_sync.sh # Enforces identical versions AND matching zorphy_annotation constraints across ALL 3 packages
 │   └── publish.sh            # Publishes zorphy_annotation -> zorphy -> zorphy_migrator (supports -dev.N prereleases; --dry-run prints the plan and changes nothing)
-└── website/                  # Documentation site (all v2 guides updated to v3)
 ```
 
 ---
