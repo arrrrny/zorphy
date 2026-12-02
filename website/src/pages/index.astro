@@ -7,8 +7,34 @@
 // (sidebar, search, theme, header) and renders as a normal Starlight route.
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
 import { LinkCard, CardGrid, Aside } from "@astrojs/starlight/components";
+import { readFileSync } from "node:fs";
 
 const base = import.meta.env.BASE_URL;
+
+// The wiki card points at the first generated wiki page. Its slug is derived
+// from zread's page order/title, so read it from the generated sidebar instead
+// of hardcoding it — a regenerated wiki with a different first page must not
+// silently break this link.
+function firstWikiLink(): string | undefined {
+  try {
+    const sidebar = JSON.parse(
+      readFileSync(new URL("../content/sidebar-wiki.json", import.meta.url), "utf8"),
+    );
+    for (const section of sidebar) {
+      for (const item of section.items ?? []) {
+        if (item.link?.startsWith("/wiki/")) return item.link;
+        for (const child of item.items ?? []) {
+          if (child.link?.startsWith("/wiki/")) return child.link;
+        }
+      }
+    }
+  } catch {
+    // sidebar-wiki.json is generated at build time; fall through to undefined.
+  }
+  return undefined;
+}
+
+const firstWikiLinkHref = firstWikiLink();
 ---
 
 <StarlightPage
@@ -55,7 +81,7 @@ const base = import.meta.env.BASE_URL;
     <LinkCard
       title="Wiki — architecture deep dive"
       description="26 generated pages: the build pipeline, patch algebra, wire codecs, MCP server and more — each citing the source it describes."
-      href={`${base}wiki/1-overview-the-zorphy-entity-toolkit-and-zero-preset-archetype-philosophy/`}
+      href={firstWikiLinkHref ? `${base}${firstWikiLinkHref.replace(/^\//, "")}` : `${base}wiki/`}
     />
     <LinkCard
       title="pub.dev"

@@ -30,7 +30,7 @@ Begin with a dry run so you can inspect the unified diff before changing source 
 | `zorphy_migrator migrate lib/ --apply --report MIGRATION.md` | Rewrites source and writes a migration report | Applying after review |
 | `zorphy_migrator migrate lib/ --apply --fail-on-manual` | Applies safe rewrites and exits `1` if manual work remains | CI enforcement |
 
-Sources: [website/docs/migrating-from-freezed.mdx](website/docs/migrating-from-freezed.mdx#L12-L24), [zorphy_migrator/lib/src/cli.dart](zorphy_migrator/lib/src/cli.dart#L13-L44), [zorphy_migrator/lib/src/cli.dart](zorphy_migrator/lib/src/cli.dart#L152-L173)
+Sources: [website/src/content/docs/guides/migrating-from-freezed.md](website/src/content/docs/guides/migrating-from-freezed.md#L12-L24), [zorphy_migrator/lib/src/cli.dart](zorphy_migrator/lib/src/cli.dart#L13-L44), [zorphy_migrator/lib/src/cli.dart](zorphy_migrator/lib/src/cli.dart#L152-L173)
 
 The converter emits v3 archetypes directly. A migrated class with a `String id` becomes `@ZorphyEntity(principalKey: #id)`, while an id-less class becomes `@ZorphyValue()`. Freezed union variants become a `@ZorphyUnion()` root plus concrete `@ZorphyValue()` variants, and field references to other migrated classes are rewritten into the `$`-prefixed form expected by Zorphy code generation.
 
@@ -46,7 +46,7 @@ Sources: [zorphy_migrator/lib/src/mapping.dart](zorphy_migrator/lib/src/mapping.
 
 Some constructs are intentionally not auto-converted because they require human design decisions. These include mutable `@unfreezed` classes, custom getters or methods, non-factory constructors and asserts, and self-referential `@Default` expressions. The tool reports these with file and line information instead of silently dropping them.
 
-Sources: [website/docs/migrating-from-freezed.mdx](website/docs/migrating-from-freezed.mdx#L36-L44), [zorphy_migrator/lib/src/freezed_detector.dart](zorphy_migrator/lib/src/freezed_detector.dart#L75-L101), [zorphy_migrator/lib/src/freezed_detector.dart](zorphy_migrator/lib/src/freezed_detector.dart#L142-L153), [zorphy_migrator/lib/src/freezed_detector.dart](zorphy_migrator/lib/src/freezed_detector.dart#L213-L224)
+Sources: [website/src/content/docs/guides/migrating-from-freezed.md](website/src/content/docs/guides/migrating-from-freezed.md#L36-L44), [zorphy_migrator/lib/src/freezed_detector.dart](zorphy_migrator/lib/src/freezed_detector.dart#L75-L101), [zorphy_migrator/lib/src/freezed_detector.dart](zorphy_migrator/lib/src/freezed_detector.dart#L142-L153), [zorphy_migrator/lib/src/freezed_detector.dart](zorphy_migrator/lib/src/freezed_detector.dart#L213-L224)
 
 ## Upgrade from Zorphy v2 to v3
 Upgrade both packages together, resolve dependencies, and then run the bundled v3 codemod. The `migrate_v3` executable ships with Zorphy 3.x, not with 2.x. It is dry-run by default; add `--apply` only after you have reviewed the planned changes.
@@ -89,7 +89,7 @@ Treat migration as a two-phase operation: automated rewrite first, repository cl
 | Regenerate | `dart run build_runner build` | `dart run build_runner build` |
 | Validate | `dart analyze` | `dart analyze` |
 
-Sources: [website/docs/migrating-from-freezed.mdx](website/docs/migrating-from-freezed.mdx#L46-L58), [zorphy_migrator/lib/src/report.dart](zorphy_migrator/lib/src/report.dart#L49-L71), [MIGRATION_V3.md](MIGRATION_V3.md#L77-L86)
+Sources: [website/src/content/docs/guides/migrating-from-freezed.md](website/src/content/docs/guides/migrating-from-freezed.md#L46-L58), [zorphy_migrator/lib/src/report.dart](zorphy_migrator/lib/src/report.dart#L49-L71), [MIGRATION_V3.md](MIGRATION_V3.md#L77-L86)
 
 Use this troubleshooting table when migration output is not what you expected.
 

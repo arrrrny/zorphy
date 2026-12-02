@@ -5,10 +5,10 @@ title: Filters and Queries
 This combines `query_example.dart`, `filter_non_generic_example.dart`, and
 `filter_generic_example.dart`.
 
-In v3 the filter/query surface is built on the reflection-free descriptor:
-`Entity.descriptor.fields` exposes `Field<E, T>` selectors, and the
-`zorphy_annotation` query helpers (`eq`, `gt`, `lt`, `contains`, `and`, `or`,
-`sort`) operate on them.
+`ProductFields` carries a `ZorphyField` per field. Each field builds a
+`ZorphyFilter` through its own methods (`equals`, `lessThan`, `contains`, …),
+and you combine filters with `ZorphyAnd` / `ZorphyOr` or the chained `and` /
+`or` calls — there is no separate `And` constructor on this surface.
 
 ## The descriptor and its fields
 
@@ -31,23 +31,32 @@ final price = Product.descriptor.fields.firstWhere((f) => f.name == 'price');
 ## Build filters
 
 ```dart
-final filter = And([
-  ProductFields.isAvailable.eq(true),
-  ProductFields.price.lt(1000.0),
+final filter = ZorphyAnd<Product>([
+  ProductFields.isAvailable.equals(true),
+  ProductFields.price.lessThan(1000.0),
   ProductFields.name.contains('Pro'),
 ]);
+// or chain the field methods:
+final chained = ProductFields.isAvailable
+    .equals(true)
+    .and(ProductFields.price.lessThan(1000.0));
 ```
 
 ## Sort helpers
 
 ```dart
-final sortByPrice = ProductFields.price.desc();
+final sortByPrice = ProductFields.price.desc(); // a ZorphySort<Product>
 ```
 
 ## In-memory evaluation
 
+The generated fields produce `ZorphyFilter` / `ZorphySort` values. The
+in-memory query extension on `Iterable` consumes the separate `Filter` / `Sort`
+types from `zorphy_annotation/lib/src/query`, so evaluate a generated filter
+with `where(filter.matches)` and order with `sortByPrice.sort(...)`:
+
 ```dart
-final results = products.filter(filter).orderBy(sortByPrice);
+final results = sortByPrice.sort(products.where(filter.matches));
 ```
 
 ## Generic filter fields

@@ -97,7 +97,7 @@ abstract class $Task {
 }
 ```
 
-Sources: [main.dart](zorphy/example/lib/main.dart#L1-L17), [v3_archetypes.dart](zorphy/example/lib/v3_archetypes/v3_archetypes.dart#L1-L15), [intro.mdx](website/docs/intro.mdx#L12-L22)
+Sources: [main.dart](zorphy/example/lib/main.dart#L1-L17), [v3_archetypes.dart](zorphy/example/lib/v3_archetypes/v3_archetypes.dart#L1-L15), [intro.mdx](website/src/content/docs/guides/intro.md#L12-L22)
 
 ## Step 4 — Run the generator
 
@@ -143,7 +143,7 @@ void main() {
 }
 ```
 
-Sources: [README.md](README.md#L200-L213), [main.dart](zorphy/example/lib/main.dart#L19-L28), [intro.mdx](website/docs/intro.mdx#L24-L29)
+Sources: [README.md](README.md#L200-L213), [main.dart](zorphy/example/lib/main.dart#L19-L28), [intro.mdx](website/src/content/docs/guides/intro.md#L24-L29)
 
 ## What the project looks like afterward
 
