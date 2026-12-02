@@ -35,10 +35,28 @@ final class ZorphyEntity {
   /// Subtypes the generator cannot infer from same-library declarations.
   final List<Type> explicitSubTypes;
 
+  /// The current schema version of the entity's wire envelope (default `1`).
+  final int schemaVersion;
+
+  /// Optional upcaster chain that upgrades a persisted wire map from
+  /// [fromVersion] to [schemaVersion] prior to decoding.
+  final Map<String, Object?> Function(
+    Map<String, Object?> raw,
+    int fromVersion,
+  )?
+  migrateWire;
+
+  /// Optional `Symbol` (`#migrateEntity`) naming the top-level/static upcaster
+  /// function in the declaring library.
+  final Symbol? migrateWireName;
+
   const ZorphyEntity({
     this.principalKey,
     this.discriminator = 'kind',
     this.explicitSubTypes = const [],
+    this.schemaVersion = 1,
+    this.migrateWire,
+    this.migrateWireName,
   });
 }
 

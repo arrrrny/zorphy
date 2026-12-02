@@ -1,65 +1,125 @@
-# TDD Cycle Log — 534: escape `$` in emitted field literals
+# TDD Cycle Log — 534 (PR #540): escape `$`-bearing field names in every emitted literal
 
-Scope: `zorphy/lib/src/emission/entity_fields_generator.dart` (the
-`name` / `jsonKey` / `pointer` splices, via the new `_literal` helper).
+Scope: every emitter path that splices a field name into generated source —
+`entity_fields_generator.dart` (`name`/`jsonKey`/`pointer`), `lens_emitter.dart`
+(`path`), `json_pointer_emitter.dart` (switch arms, `startsWith`, nested paths),
+`entity_descriptor_generator.dart` (`Field<T, Object?>('<field>', …)`),
+`polymorphic_patch_emitter.dart` (`wire['<field>']`, `ops.containsKey`, decode
+paths), `boundary_codec_emitter.dart` (`_literal` `$` arm),
+`mock_fixture_emitter.dart` (`..remove('<field>')`, `..['<field>'] = …`), and
+`polymorphic_class_emitter.dart` (`toString` label + braced `${<field>}` value
+slot). The escape itself lives in one place — `dartStringLiteral` /
+`dartStringContents` in `emission_name_helpers.dart`.
 
-`EntityFieldsGenerator` spliced each payload field name straight into a
-single-quoted Dart string literal. A field name containing `$` is a legal Dart
-identifier (`$$all`, `$price`), but raw inside a single-quoted literal it starts
-an interpolation the generated class cannot compile:
+`$` is legal in a Dart identifier, so `$price` / `$$all` reach the emitters as
+ordinary field names — and splicing one into a `'…'` literal opens an
+interpolation the generated class cannot compile (`name: '$$all'` →
+`Undefined name 'all'`). Dart has no `$$` escape for `$`, so the emitted form
+must be `'\$\$all'`. Finding 1 of the #484 follow-up pointed at
+`entity_fields_generator.dart`, but the identical raw splice lived on every other
+path; per the behavior-contract rule they are fixed together so they cannot
+drift again.
 
-```dart
-name: '$$all', jsonKey: '$$all', pointer: '/$$all',   // Undefined name 'all'
-```
+## Cycle 1 — RED: new cross-emitter test against the unfixed emitters
 
-This is the major finding from the PR #484 review (issue #534), pre-existing but
-first exercised by a `$`-named fixture.
-
-## Cycle 1 — RED: new test against the unfixed emitter
-
-The new test `escapes $ in emitted field literals (compile-safe)` in
-`test/emission/entity_fields_generator_test.dart` was run against the base
-(unfixed) emitter — `_literal` not yet applied to the splices. The `$Packed`
-fixture with a field literally named `$$all` fails on the escaped-literal
-assertion while the raw, non-compiling literal is still emitted.
+The new `test/emission/dollar_field_name_escape_test.dart` composes a real
+`$Packed` / `$Money` library through `ArchetypeComposer` and asserts the escaped
+form on every path above, the absence of every uncompilable shape, and a clean
+`dart analyze --fatal-infos` on the composed source. Run against the base
+(unfixed) emitters (the `zorphy/lib` tree reverted to `origin/master`), all
+three behavior tests fail and the composed library does not compile.
 
 **RED evidence (command run, output excerpted):**
 
 ```bash
-dart test -j 2 test/emission/entity_fields_generator_test.dart --plain-name "escapes \$ in emitted field literals (compile-safe)"
+dart test test/emission/dollar_field_name_escape_test.dart
 ```
 
-  → `00:00 +0 -1: Some tests failed.` against the base (unfixed) emitter; excerpt:
+  → `00:09 +0 -3: Some tests failed.` against the base (unfixed) emitters; the
+  composed library reports `94 issues found.`, excerpt:
 
 ```text
-  Expected: contains 'name: \'\\$\\$all\''
-    Actual: '... static const ZorphyField<Packed,String> $$all = ZorphyField<Packed, String>(name: \'$$all\', jsonKey: \'$$all\', pointer: \'/$$all\', get: _get$$all, set: _set$$all);\n'
-     Which: does not contain 'name: \'\\$\\$all\''
+    error - emitted.dart:418:86 - Undefined name 'price'. Try correcting the name to one that is defined, or defining the name. - undefined_identifier
+    error - emitted.dart:420:83 - Undefined name 'cost'. Try correcting the name to one that is defined, or defining the name. - undefined_identifier
+  warning - emitted.dart:62:120 - Unnecessary cast. Try removing the cast. - unnecessary_cast
 
-  test/emission/entity_fields_generator_test.dart 314:7  main.<fn>.<fn>
-
-00:00 +0 -1: Some tests failed.
+  94 issues found.
 
 Failing tests:
-  test/emission/entity_fields_generator_test.dart: EntityFieldsGenerator escapes $ in emitted field literals (compile-safe)
+  test/emission/dollar_field_name_escape_test.dart: zorphy#534 — a $-bearing field name is escaped everywhere no raw splice of a $-bearing field name survives
+  test/emission/dollar_field_name_escape_test.dart: zorphy#534 — a $-bearing field name is escaped everywhere the composed library compiles clean under --fatal-infos
+  test/emission/dollar_field_name_escape_test.dart: zorphy#534 — a $-bearing field name is escaped everywhere the emitted literals carry the escaped form
 ```
 
-## Cycle 2 — GREEN: route every spliced name through `_literal`
+## Cycle 2 — GREEN: one escape helper, every path routed through it
 
-`String _literal(String value) => value.replaceAll(r'$', r'\$');` escapes the
-field name for a single-quoted literal, and the `name` / `jsonKey` / `pointer`
-splices now go through it. The `$$all` registry-rename candidate is a member
-identifier, not a string literal, so it needs no escaping. The test now proves
-the escaped form (`name: '\$\$all'`, `jsonKey`, `pointer`) is emitted and the raw
-form is gone.
+`dartStringLiteral` / `dartStringContents` in `emission_name_helpers.dart` own
+the `$` escape, and every emitter path routes its spliced field name through
+them. The patch emitter's `$prefix` is a generated local, not a literal segment,
+so that interpolation stays real; only the name beside it is escaped. With the
+fix restored the composed library analyzes clean and all three behavior tests
+pass.
 
 **GREEN evidence (command run, output excerpted):**
 
 ```bash
-dart test -j 2 test/emission/entity_fields_generator_test.dart --plain-name "escapes \$ in emitted field literals (compile-safe)"
+dart test test/emission/dollar_field_name_escape_test.dart
 ```
 
 ```text
-00:00 +0: EntityFieldsGenerator escapes $ in emitted field literals (compile-safe)
-00:00 +1: All tests passed!
+00:04 +1: zorphy#534 — a $-bearing field name is escaped everywhere the emitted literals carry the escaped form
+00:04 +2: zorphy#534 — a $-bearing field name is escaped everywhere no raw splice of a $-bearing field name survives
+00:04 +3: zorphy#534 — a $-bearing field name is escaped everywhere the composed library compiles clean under --fatal-infos
+00:08 +3: All tests passed!
+```
+
+## Cycle 3 — RED: the rebuild-switch fallback must be conditional (CodeRabbit follow-up)
+
+The CodeRabbit review on #540 flagged that `_rebuild` in
+`entity_descriptor_generator.dart` / `json_pointer_emitter.dart` drops the
+generic (type-parameterized) leaves `_concreteLeavesBelow` skips, so a
+non-generic root that also admits a `Box<T>` leaf yields a non-exhaustive
+switch. The first attempt restored an UNCONDITIONAL `_ => entity` / `_ => root`
+arm — which is itself wrong: on an already-exhaustive switch that arm is an
+`unreachable_switch_case`, and the emitted library fails `dart analyze
+--fatal-infos`. The existing typed-copyWith suite pins exactly that, so it goes
+RED before the conditional design lands.
+
+**RED evidence (command run, output excerpted):**
+
+```bash
+dart test test/emission/issue_432_copywith_typed_params_test.dart
+```
+
+  → `00:22 +9 -1: Some tests failed.` with the unconditional fallback arm; the
+  composed library reports `5 issues found.`, excerpt:
+
+```text
+    warning - emitted.dart:77:13 - This case is covered by the previous cases. Try removing the case clause, or restructuring the preceding patterns. - unreachable_switch_case
+    warning - emitted.dart:847:11 - This case is covered by the previous cases. Try removing the case clause, or restructuring the preceding patterns. - unreachable_switch_case
+
+  5 issues found.
+
+Failing tests:
+  test/emission/issue_432_copywith_typed_params_test.dart: issue #435 — sentinel declaration follows effective leaf fields an overridden nullable field does not force the sentinel declaration
+```
+
+## Cycle 4 — GREEN: conditional fallback + escaped shared-key allowlist
+
+`_omitsGenericLeaf` gates the fallback arm so it is emitted ONLY when a generic
+subtree was actually skipped (a genuinely non-exhaustive switch), and the patch
+emitter's shared-field allowlist routes through `dartStringLiteral` so a
+`$`-bearing name is a literal string, not an interpolation. The analyzer
+acceptance in `dollar_field_name_escape_test.dart` now also rejects a nonzero
+`dart analyze` exit that produced no diagnostic (a crashed analysis) while still
+accepting warning-only results.
+
+**GREEN evidence (command run, output excerpted):**
+
+```bash
+dart test test/emission/
+```
+
+```text
+01:18 +100: All tests passed!
 ```

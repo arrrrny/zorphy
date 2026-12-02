@@ -36,6 +36,9 @@ ZorphyNodeIr _node(
   List<ZorphyNodeIr> allConcreteLeaves = const [],
   List<ZorphyFieldIr> fields = const [],
   String? principalKey = 'id',
+  int schemaVersion = 1,
+  Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
+  migrateWire,
 }) => ZorphyNodeIr(
   className: className,
   qualifiedName: 'test.dart#$className',
@@ -50,6 +53,8 @@ ZorphyNodeIr _node(
   discriminatorKey: 'discriminator',
   discriminatorValue: concreteTypeName(className).toLowerCase(),
   principalKey: principalKey,
+  schemaVersion: schemaVersion,
+  migrateWire: migrateWire,
   fields: fields,
   typeParameters: typeParameters,
 );
@@ -360,6 +365,30 @@ void main() {
         expect(code, contains('(entity, value) => entity,'));
       },
     );
+
+    test('the descriptor exposes schemaVersion and migrateWire', () {
+      final product = _node(
+        r'$Product',
+        fields: [_fld('id', 'String')],
+        schemaVersion: 2,
+        migrateWire: (raw, fromVersion) => raw,
+      );
+      final code = _render(_ir([product]));
+      expect(code, contains('int get schemaVersion'));
+      expect(code, contains('return 2;'));
+      expect(code, contains('get migrateWire'));
+      expect(code, contains('return migrateWire;'));
+
+      final defaultProduct = _node(
+        r'$DefaultProduct',
+        fields: [_fld('id', 'String')],
+      );
+      final defaultCode = _render(_ir([defaultProduct]));
+      expect(defaultCode, contains('int get schemaVersion'));
+      expect(defaultCode, contains('return 1;'));
+      expect(defaultCode, contains('get migrateWire'));
+      expect(defaultCode, contains('return null;'));
+    });
 
     test('the wire seams delegate to the generated static surface', () {
       final product = _node(r'$Product', fields: [_fld('id', 'String')]);

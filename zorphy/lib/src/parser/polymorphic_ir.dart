@@ -397,6 +397,20 @@ final class ZorphyNodeIr {
   /// hierarchy.
   final String? principalKey;
 
+  /// The current schema version of the entity's wire envelope (default `1`).
+  final int schemaVersion;
+
+  /// Optional upcaster chain that upgrades a persisted wire map from
+  /// [fromVersion] to [schemaVersion] prior to decoding.
+  final Map<String, Object?> Function(
+    Map<String, Object?> raw,
+    int fromVersion,
+  )?
+  migrateWire;
+
+  /// Optional name of the top-level/static upcaster function in the library.
+  final String? migrateWireName;
+
   /// The replay-safety decision for this node, `null` outside an intent
   /// hierarchy.
   final bool? replaySafe;
@@ -475,6 +489,9 @@ final class ZorphyNodeIr {
     required this.discriminatorValue,
     this.qualifiedName = '',
     this.principalKey,
+    this.schemaVersion = 1,
+    this.migrateWire,
+    this.migrateWireName,
     this.replaySafe,
     this.isSyntheticLeaf = false,
     this.isUnion = false,
@@ -500,6 +517,9 @@ final class ZorphyNodeIr {
     List<ZorphyNodeIr>? allConcreteLeaves,
     String? discriminatorKey,
     Object? principalKey = _unset,
+    int? schemaVersion,
+    Object? migrateWire = _unset,
+    Object? migrateWireName = _unset,
     Object? replaySafe = _unset,
     ZorphyNodeIr? root,
     bool? isSealedRoot,
@@ -530,6 +550,17 @@ final class ZorphyNodeIr {
       principalKey: identical(principalKey, _unset)
           ? this.principalKey
           : principalKey as String?,
+      schemaVersion: schemaVersion ?? this.schemaVersion,
+      migrateWire: identical(migrateWire, _unset)
+          ? this.migrateWire
+          : migrateWire
+                as Map<String, Object?> Function(
+                  Map<String, Object?> raw,
+                  int fromVersion,
+                )?,
+      migrateWireName: identical(migrateWireName, _unset)
+          ? this.migrateWireName
+          : migrateWireName as String?,
       replaySafe: identical(replaySafe, _unset)
           ? this.replaySafe
           : replaySafe as bool?,

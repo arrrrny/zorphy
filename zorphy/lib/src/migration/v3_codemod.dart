@@ -27,14 +27,15 @@
 /// The transform is span-based over the analyzer's parse tree (the same
 /// approach `zorphy_migrator` uses): only the matched annotation / method-name
 /// spans are replaced, so file order, comments and unrelated code survive
-/// untouched. The stale v2 part directives go with it (#249):
-/// `PartDirectiveCleaner` strips every `part '*.zorphy.dart';` (v3's shared
-/// part is attached by build_runner itself), drops the migrated file's
-/// `part '*.g.dart';` unless it declares its own `@JsonSerializable` classes
-/// (which get exactly one clean directive back), and reports the removed
-/// URIs so the CLI can delete the stale `.zorphy.dart` files under `--apply`.
-/// A file with no v2 construct and no stale part is returned byte-for-byte
-/// unchanged.
+/// untouched. The stale v2 part directives go with it (#249, #538):
+/// `PartDirectiveCleaner` KEEPS the library's own `part '*.zorphy.dart';`
+/// directive (v3 requires it — the builder writes a `part of`-headed file but
+/// does not add the directive itself), drops only a directive pointing at a
+/// stale differently-named file, drops the migrated file's `part '*.g.dart';`
+/// unless it declares its own `@JsonSerializable` classes (which get exactly
+/// one clean directive back), and reports the removed (stale) URIs so the CLI
+/// can delete the stale `.zorphy.dart` files under `--apply`. A file with no
+/// v2 construct and no stale part is returned byte-for-byte unchanged.
 library;
 
 import 'package:analyzer/dart/analysis/utilities.dart';

@@ -327,6 +327,8 @@ final class HierarchyResolver {
       discriminatorKey: declaration.discriminator,
       discriminatorValue: snakeCaseName(cleanName),
       principalKey: declaration.principalKey,
+      schemaVersion: declaration.schemaVersion,
+      migrateWireName: declaration.migrateWireName,
       replaySafe: declaration.replaySafe,
       isSyntheticLeaf: isSyntheticLeaf,
       isUnion: isUnion || declaration.isUnion,
