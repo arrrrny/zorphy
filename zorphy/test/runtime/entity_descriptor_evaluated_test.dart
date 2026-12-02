@@ -16,6 +16,8 @@ void main() {
     expect(applied, same(next));
     expect(descriptor.principalKeyOf(applied), 'a');
     expect(descriptor.typeName, '_Entity');
+    expect(descriptor.schemaVersion, 2);
+    expect(descriptor.migrateWire, isNotNull);
     expect(descriptor.principalKeyField, same(id));
     expect(descriptor.fields, [id, value]);
     expect(descriptor.fieldByPath('/id'), same(id));
@@ -25,6 +27,12 @@ void main() {
 
     final decoded = descriptor.fromWire({'id': 'b', 'value': 3}).getOrThrow();
     expect(decoded, const _Entity(id: 'b', value: 3));
+
+    final v1Payload = <String, Object?>{'id': 'c', 'oldValue': 7};
+    final upgraded = descriptor.migrateWire!(v1Payload, 1);
+    expect(upgraded, {'id': 'c', 'value': 7});
+    final upgradedDecoded = descriptor.fromWire(v1Payload).getOrThrow();
+    expect(upgradedDecoded, const _Entity(id: 'c', value: 7));
 
     final base = _Patch(next, key: 'shared');
     final overlapping = _Patch(next, key: 'shared');
@@ -61,6 +69,30 @@ final class _Descriptor implements ZorphyEntityDescriptor<_Entity> {
   String get typeName => '_Entity';
 
   @override
+  int get schemaVersion => 2;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
+  get migrateWire =>
+      (raw, fromVersion) =>
+          {...raw, 'value': raw['oldValue'] ?? raw['value']}
+            ..remove('oldValue');
+
+  @override
+  ZorphyBoundaryResult<_Entity> fromWire(Map<String, Object?> raw) {
+    final fromVersion = raw['schemaVersion'] is int
+        ? raw['schemaVersion'] as int
+        : 1;
+    var migrated = raw;
+    if (fromVersion < schemaVersion) {
+      migrated = migrateWire!(Map<String, Object?>.of(raw), fromVersion);
+    }
+    return BoundaryOk(
+      _Entity(id: migrated['id']! as String, value: migrated['value']! as int),
+    );
+  }
+
+  @override
   Field<_Entity, Object?> get principalKeyField => _id;
 
   @override
@@ -78,12 +110,6 @@ final class _Descriptor implements ZorphyEntityDescriptor<_Entity> {
     'id': entity.id,
     'value': entity.value,
   };
-
-  @override
-  ZorphyBoundaryResult<_Entity> fromWire(Map<String, Object?> raw) =>
-      BoundaryOk(
-        _Entity(id: raw['id']! as String, value: raw['value']! as int),
-      );
 
   @override
   Object principalKeyOf(_Entity entity) => entity.id;

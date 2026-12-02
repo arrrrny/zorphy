@@ -39,10 +39,18 @@ final class EntityDescriptorGenerator {
   /// Creates a descriptor generator over [ir], the whole library graph — a
   /// node's visible payload walks its ancestors, so the emitter needs every
   /// node, not just the one it is emitting.
-  const EntityDescriptorGenerator(this.ir);
+  const EntityDescriptorGenerator(this.ir, {this.migrateWire});
 
   /// The whole resolved library graph.
   final PolymorphicIr ir;
+
+  /// Optional fallback upcaster when a node does not carry its own
+  /// `node.migrateWire`.
+  final Map<String, Object?> Function(
+    Map<String, Object?> raw,
+    int fromVersion,
+  )?
+  migrateWire;
 
   /// The `static const <Entity>descriptor` field for every emittable entity,
   /// keyed by `className` (`$Product`) — the shape
@@ -71,12 +79,6 @@ final class EntityDescriptorGenerator {
 
   /// The top-level `_<Entity>Descriptor` class for every emittable entity, as
   /// specs the composer appends to the library fragment.
-  ///
-  /// A node that occupies every candidate field name (`descriptor`,
-  /// `entityDescriptor`, `$$descriptor`) has no registry field to reach its
-  /// descriptor, so the class would be unreachable dead code (`unused_element`
-  /// under `dart analyze`). It is skipped along with its field rather than
-  /// emitted as an orphan (issue #535, finding 3).
   List<Spec> descriptorClasses() {
     final specs = <Spec>[];
     for (final node in ir.nodes.values) {
@@ -188,49 +190,46 @@ final class EntityDescriptorGenerator {
   /// `copyWith` of its own, so the write dispatches on the runtime subtype the
   /// same way [JsonPointerEmitter] does — every concrete leaf below the root
   /// carries the root's visible fields.
-  ///
-  /// A GENERIC leaf below the root is pruned from the arms (a static
-  /// `copyWith` cannot name its type parameter), so the `switch (entity)` would
-  /// be non-exhaustive — `Gen<dynamic>` is a live runtime subtype with no arm.
-  /// When any such leaf exists the switch gets a `_ => entity` wildcard, the
-  /// same guard [JsonPointerEmitter] bakes in, so the generated code analyzes
-  /// clean instead of raising `non_exhaustive_switch_expression`.
   String _rebuild(ZorphyNodeIr node, String field, String type) {
     final valueExpr = 'value as $type';
     if (node.isConcreteLeaf) {
       return 'entity.copyWith($field: $valueExpr)';
     }
-    final (leaves, hasPrunedGenericLeaf) = _leavesBelow(node);
+    final leaves = _concreteLeavesBelow(node);
     if (leaves.isEmpty) return 'entity';
     final arms = [
       for (final leaf in leaves)
         '${leaf.cleanName} _node => '
             '_node.copyWith($field: $valueExpr),',
     ];
-    final fallback = hasPrunedGenericLeaf ? ' _ => entity' : '';
+    // A non-generic root also admits generic (type-parameterized) leaves that
+    // [_concreteLeavesBelow] omits, so the switch is not exhaustive without a
+    // fallback; add the no-op arm ONLY when such a subtree was skipped, else it
+    // would be an unreachable case on an already-exhaustive switch.
+    final fallback = _omitsGenericLeaf(node) ? ' _ => entity' : '';
     return 'switch (entity) { ${arms.join(' ')}$fallback }';
   }
 
-  /// The concrete leaves strictly below [node] and whether a GENERIC leaf (one
-  /// with type parameters) sits anywhere below it, answered in ONE walk so the
-  /// two facts cannot drift apart under a future edit.
-  ///
-  /// A generic leaf is pruned from the arms (a static `copyWith` cannot name its
-  /// type parameter), so a switch over only the non-generic leaves is missing a
-  /// live runtime subtype and needs a `_ => entity` wildcard arm to stay
-  /// exhaustive — the same guard [JsonPointerEmitter._rebuild] bakes into its
-  /// write lens.
-  (List<ZorphyNodeIr>, bool) _leavesBelow(ZorphyNodeIr node) {
-    final leaves = <ZorphyNodeIr>[];
-    var prunedGeneric = false;
+  /// Whether [node]'s subtree contains a generic (type-parameterized) child that
+  /// [_concreteLeavesBelow] skips — such a leaf is still a possible runtime
+  /// value of a non-generic root, so the rebuild switch needs a fallback arm to
+  /// stay exhaustive.
+  bool _omitsGenericLeaf(ZorphyNodeIr node) {
+    for (final child in node.directSubTypes) {
+      if (child.typeParameters.isNotEmpty) return true;
+      if (_omitsGenericLeaf(child)) return true;
+    }
+    return false;
+  }
+
+  /// The concrete leaves strictly below [node], depth-first.
+  List<ZorphyNodeIr> _concreteLeavesBelow(ZorphyNodeIr node) {
+    final out = <ZorphyNodeIr>[];
     void walk(ZorphyNodeIr current) {
       for (final child in current.directSubTypes) {
-        if (child.typeParameters.isNotEmpty) {
-          prunedGeneric = true;
-          continue;
-        }
+        if (child.typeParameters.isNotEmpty) continue;
         if (child.isConcreteLeaf) {
-          leaves.add(child);
+          out.add(child);
         } else {
           walk(child);
         }
@@ -238,7 +237,7 @@ final class EntityDescriptorGenerator {
     }
 
     walk(node);
-    return (leaves, prunedGeneric);
+    return out;
   }
 
   Class _buildDescriptorClass(ZorphyNodeIr node) {
@@ -255,7 +254,7 @@ final class EntityDescriptorGenerator {
     // (a sealed root dispatches to its concrete leaf). A correctly typed value
     // writes through; a mistyped one raises TypeError.
     String fieldDescriptor(_DescriptorField field) =>
-        "Field<$name, Object?>('${dartStringLiteral(field.name)}', "
+        "Field<$name, Object?>(${dartStringLiteral(field.name)}, "
         '(entity) => entity.${field.name}, '
         '(entity, value) => '
         '${_rebuild(node, field.name, field.type)})';
@@ -289,11 +288,40 @@ final class EntityDescriptorGenerator {
       c.methods.add(
         Method((m) {
           m
+            ..name = 'schemaVersion'
+            ..type = MethodType.getter
+            ..returns = referType('int')
+            ..body = Code('return ${node.schemaVersion};');
+        }),
+      );
+
+      final upcasterName = node.migrateWireName;
+      final migrateWireBody = upcasterName != null
+          ? 'return $upcasterName;'
+          : (node.migrateWire ?? migrateWire) != null
+          ? 'return migrateWire;'
+          : 'return null;';
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'migrateWire'
+            ..type = MethodType.getter
+            ..returns = referType(
+              'Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?',
+            )
+            ..body = Code(migrateWireBody);
+        }),
+      );
+
+      c.methods.add(
+        Method((m) {
+          m
             ..name = 'principalKeyField'
             ..type = MethodType.getter
             ..returns = referType('Field<$name, Object?>')
             ..body = Code(
-              "return Field<$name, Object?>('${dartStringLiteral(principalKey)}', "
+              "return Field<$name, Object?>(${dartStringLiteral(principalKey)}, "
               '(entity) => entity.$principalKey, '
               '(entity, value) => '
               '${_rebuild(node, principalKey, principalKeyType)});',

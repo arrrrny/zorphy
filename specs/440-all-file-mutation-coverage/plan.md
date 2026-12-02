@@ -420,6 +420,36 @@ land first (draft PR `ci/mutation-gate-migrator-prep`).
 | 78 | `zorphy_migrator/lib/src/mapping.dart` | 52 |
 | 79 | `zorphy_migrator/lib/src/exchangeable_detector.dart` | 99 |
 
+### P6 — inventory tail and closure rows (80–91)
+
+Rows 80–86 are staged locally (draft PRs release after the stage-1 merge chain);
+rows 87–91 are the five original pre-rollout baseline files — already present in
+`zorphy/mutation-scope.xml` and already swept to zero survivors (issue #439
+recorded 505/505 killed, 0 survivors; current re-count 512 total, kept green by
+the aggregate gate on every campaign PR). They need no dedicated kill-set PR:
+their rows exist so every one of the 91 handwritten lib files has a ledger row,
+and the capstone guard makes each file's per-file xunit numbers explicit.
+Barrels keep their rows even at zero mutants for the same reason.
+
+| Order | File | LOC | Why here |
+|---:|---|---:|---|
+| 80 | `zorphy_migrator/lib/zorphy_migrator.dart` | 10 | P6 barrel; dry sweep confirmed 0 mutants |
+| 81 | `zorphy/lib/zorphy_cli.dart` | 13 | P6 barrel; dry sweep confirmed 0 mutants |
+| 82 | `zorphy/lib/builder.dart` | 23 | P6 public builder entry (sweep 2/2 killed, `dcba466`) |
+| 83 | `zorphy_annotation/lib/zorphy.dart` | 34 | P6 barrel; dry sweep confirmed 0 mutants |
+| 84 | `zorphy/lib/zorphy.dart` | 35 | P6 barrel; dry sweep confirmed 0 mutants |
+| 85 | `zorphy_annotation/lib/zorphy_annotation.dart` | 47 | P6 barrel; dry sweep confirmed 0 mutants |
+| 86 | `zorphy/lib/json_to_entity.dart` | 113 | P6 from-scratch kill set (sweep 41/41 killed, `8a0076c`) |
+| 87 | `zorphy/lib/src/ast/type_ref.dart` | 103 | baseline scope file (#439: 0 survivors; re-count 30 mutants) |
+| 88 | `zorphy/lib/src/common/name_type.dart` | 180 | baseline scope file (#439: 0 survivors; re-count 66 mutants) |
+| 89 | `zorphy/lib/src/emission/emitter.dart` | 97 | baseline scope file (#439: 0 survivors; re-count 12 mutants) |
+| 90 | `zorphy/lib/src/helpers.dart` | 426 | baseline scope file (#439: 0 survivors; re-count 166 mutants) |
+| 91 | `zorphy/lib/src/emission/polymorphic_patch_emitter.dart` | 1536 | baseline scope file, largest emitter (#439: 0 survivors; re-count 238 mutants) |
+
+Capstone (after row 91): the inventory-completeness guard test flips the
+aggregate `mutation_gate` to require all 91 inventory files present in fresh
+reports — one file per row, one commit, one draft PR, same protocol.
+
 ## Per-file PR protocol
 
 1. Claim the next unclaimed row; check open PRs and issues before starting.
@@ -475,3 +505,336 @@ Each row's PR should record:
 - CI run URL and final mutation-job verdict;
 - `skill sync: n/a` for test-only changes, or the skill PR link when behavior
   changes.
+
+## CI-verified survivor harvest and queue discipline (2026-12-01)
+
+- Authoritative survivor inventory harvested from 29 campaign branches' CI `CI Gate`
+  runs into a TSV (branch, file, line, count; 438 survivor rows). Heaviest remaining
+  files by CI survivor count: zorphy_annotation boundary.dart (29), equality.dart (28),
+  intent.dart (27), then helpers.dart / emitter.dart / name_type.dart / type_ref.dart /
+  polymorphic_patch_emitter.dart (26 each). Merge-package files (rows 49-52) are not in
+  CI scope; their survivors come exclusively from local batch sweeps.
+- Queue lesson: N stacked drafts each re-run the full aggregate gate per push; duplicate
+  queued sweeps starve the merge-candidate PRs. Policy going forward — reopen bottom-up
+  1-3 PRs at a time and only after the previous green PR merges; never fan out the full
+  stack at once. Drain of the 2026-12-01 flood: 49 closed / 56 runs cancelled /
+  #468 + #469 + reopened #500->#532 preserved.
+- Tooling lesson: the gate check surfaces under workflow name `CI Gate`, not
+  `mutation_gate`; status filters keyed on "mutation" miss it. `gh run list
+  --branch X` head_branch filtering has also misattributed runs during bulk cancels —
+  verify each run's real head branch before cancelling a protected PR's in-flight gate.
+- Cascade status 2026-12-01: #478 (gate tooling prep) and #468 (row 26b
+  archetype_parser, gate SUCCESS) merged to master via base-retarget + merge
+  commit — stacked branch ancestry keeps follow-on PRs (#469, #479, …) directly
+  re-targetable to master without re-running gates on intermediate branches.
+
+## Row 49 — merge/region_parser.dart (2026-12-01)
+
+- Baseline: merge-tier batch sweep (4 files, 421 mutants) left 176 undetected +
+  2 timeouts; row 49 owns the 38 survivors in `lib/src/merge/region_parser.dart`.
+- Kill set: `zorphy/test/runtime/region_parser_survivors_test.dart` — 24 pins over
+  marker-branch polarity (L58-L96), `extractPreservedBlocks` end-guard (L129),
+  string/comment-aware first-token scan (L217-L289: triple/apostrophe/escape
+  persistence, block-comment `6*7` star, lone trailing slash/quote RangeErrors),
+  and `_enclosingDeclaration` range checks (L281).
+- Focused-command lesson (row 71): local narrow test selection under-counts kills
+  vs CI's full `test/runtime` per-mutant command; this row's pins were authored
+  against the batch survivor list and the aggregate CI Gate run is the authority.
+  Two `j += 2` block-open-reset mutants (L248) look equivalent under the
+  first-token rule and are left to the CI verdict. The `>=`->`>` range-floor
+  mutant at the old L277 was equivalent-in-practice for the same reason —
+  `extractPreservedBlocks` only ever passes a marker line (first token `//`) as
+  `line`, while `_declPattern`/`_functionPattern` are `^`-anchored over
+  non-comment lines, so `line == d.startLine` is unreachable and both operators
+  admit every reachable input (verified: full `test/runtime` suite green under
+  the flip). Instead of leaving it to the gate, `_enclosingDeclaration` was
+  rewritten to `line.clamp(start, end - 1) == line` (commit da8f3d7, cycle 4 in
+  `tdd/cycle-log.md`), which removes the mutable boundary with no exclusion or
+  allowlist; the `end - 1` bound that rewrite introduces is mutation-visible and
+  pinned by that cycle's RED/GREEN run. The aggregate CI Gate run remains the
+  authority for the row's survivors.
+- Scope: `lib/src/merge/region_parser.dart` added to `zorphy/mutation-scope.xml`.
+- Supplement (heads `da8f3d7`/`bb1a171`, after CI reported 13/110 survivors on
+  `af3e238`): +132 lines of pins in the same file — region content bounds
+  (L92/L137), preserve/generated branch polarity (L126/L171/L184), and the
+  scanner resume paths (escaped quote L224, division-slash L246, block-comment
+  resume L248, triple-string resume L256, single-quote delimiter L258). The
+  L277 containment test was rewritten to the behaviour-preserving equivalent
+  `line.clamp(d.startLine, d.endLine - 1) == line`, removing the unreachable
+  `>=`-floor comparison instead of excluding it (row-37 precedent; in-file
+  mutant count 110 → 105, zero exclusions). The new end bound is pinned by a
+  dedicated drift test with its RED/GREEN cycle logged in
+  `specs/440-all-file-mutation-coverage/tdd/cycle-log.md`.
+- Final CI verdict (aggregate `mutation_gate` on this PR): aggregate mutation_gate green: 0 survivors
+- Harvest correction (2026-12-01): the "heaviest remaining files by CI survivor
+  count" bullet misread `survivors.tsv`, whose columns are branch, file,
+  survivors, total. The only nonzero survivor rows across the 29 harvested
+  `CI Gate` runs were `archetype_parser.dart 2/69` (since fixed by the #468/#469
+  landings). Every other scoped file — including the five original baseline
+  files (`type_ref.dart`, `name_type.dart`, `emitter.dart`, `helpers.dart`,
+  `polymorphic_patch_emitter.dart`) — showed zero survivors. Re-counted totals
+  against current master add 7 mutants in `polymorphic_patch_emitter.dart`
+  (231 → 238); this PR's full-scope gate run covers that drift.
+
+## Gate load model and release ordering (2026-12-02)
+
+Measured, not estimated, so the remaining rows can be sequenced against a real
+runner budget. Counts come from `dart run mutation_test -d <config>` dry-counts
+(no test execution, sources untouched) over reconstructed end-state scope
+manifests; the campaign releases 1 file at a time, so aggregate growth is
+monotonic and predictable per rank.
+
+| scope | files | mutants |
+| --- | --- | --- |
+| master `9a63548` today | 28 + 1 | 1155 |
+| open row PR #548 head | 29 + 1 | 1240 |
+| campaign end state | 83 + 8 | **4305 + 390 = 4695** |
+
+Two independent per-mutant rates: 2.9 s (1453 mutants in ~70 min, recorded when
+the shard split was designed) and >= 9.5 s (1240 mutants still inside the sweep
+step after 3 h 10 m on CI runners). `.github/workflows/ci.yaml` sets no
+`timeout-minutes`, so GitHub's 360-minute per-job ceiling applies and cannot be
+raised on hosted runners:
+
+- unsharded end-state sweep = 3.5 h (fast rate) to 11.3 h (slow rate) — the last
+  ~30 rows would be **unverifiable**, not merely slow. (Hours are computed on the
+  4305 runtime-scope base; the 390 migrator mutants sweep as a separate job, so
+  4695 × rate would overstate the unsharded figure at ~3.8 h / ~12.4 h.)
+- therefore the shard split is a **prerequisite** of the cascade, not a
+  follow-up chore, and must merge before any backlog row reopens;
+- shard sizing validated against a **proposed** round-robin partition (sorted
+  scope files, entry *k* -> shard *k* mod *N*) — a rule to be implemented in the
+  shard split, not one `scripts/mutation_gate.sh` already has (that script only
+  diffs changed paths against the scope and reads the xunit report). This
+  round-robin scheme is the load-sizing model only; the **categorical** shards in
+  **Gate scaling** (annotation runtime, zorphy runtime, parser/IR, emitters,
+  merge/migration, CLI/MCP, migrator) remain the single source of truth for the
+  split's actual shard boundaries. Replaying the round-robin rule against the
+  end-state weights gives: worst shard 1165 mutants at N=4, **952 at N=6 (~2.5 h,
+  3.5 h slack)**, 769 at N=8. The heaviest single file is `polymorphic_class_emitter.dart`
+  (402), so no shard is dominated by one file. Six shards is the chosen value.
+
+Ordering consequence: the first seven rows add ~645 mutants (1155 -> 1800), so the
+unsharded danger line is only reached after the split has already merged. Merge
+sequence is stage-1 -> shard split -> annotation gap rows -> backlog cascade.
+
+**Drift pre-flight.** Master absorbed 42 foreign commits during the campaign, so
+before any row consumes a multi-hour gate slot its own suite is re-run locally on
+top of current master (scratch worktree, `git checkout <pinned SHA>`,
+`dart test test/runtime/<suite>`). All seven rows whose target file master also
+edited are green (#479 36, #486 13, #491 21, #492 17, #493 38, #496 47, #518 54
+tests), so no row needs a pre-emptive kill-set. Rows front-loaded in the release
+order are exactly these drift-exposed files, so the earliest CI slots spend
+themselves on the rows most likely to need a supplement. A local pass is not
+sweep proof: CI remains the only merge authority.
+
+**Verdict hygiene.** A gate job that ends `cancelled` or times out is an
+infrastructure verdict, never survivor evidence — the correct response is
+`gh run rerun <run> --failed` on the same head (no push, so the in-flight sweep
+is not restarted by a force-push). And a local `00:00 +0 -1 Some tests failed` at
+zero elapsed time is a wrong-test-path loading error, not a RED record.
+
+## Pin re-anchoring onto master after PR #550 (2026-12-02)
+
+`origin/master` moved `9a63548` → `7b542fc`. The entire delta is one file —
+`zorphy/test/emission/dollar_field_name_escape_test.dart`, whose `#534` assertion
+PR #550 corrected. That single assertion was the reason 48 of the 49 replay pins
+failed the plain `test` job for a cause unrelated to their own row: every pin
+forked at a master that still carried the stale expectation.
+
+All 49 pins (46 `cascadeNNN/replay` + `gap8/9/10/replay`) are therefore
+re-anchored onto the current master with
+
+```bash
+git rebase --onto origin/master 9a63548 --empty=drop   # per replay ref
+```
+
+which replays only that row's own commits. Outcome, measured rather than
+assumed: 49/49 rebased, zero conflicts, `merge-base --is-ancestor origin/master
+<tip>` true for every tip, and no row diff touching the dollar-escape suite —
+the assertion is now correct by inheritance. Payload size per row stays
+row-local (1–10 files; the 9–10-file rows are #492/#493/#499, whose payloads
+legitimately move golden and completeness suites).
+
+Two consequences for the release protocol:
+
+1. `prepared-release.sh`'s stale-base guard now passes for every row without
+   `FORCE=1`, so a row can never be released from an outdated lib snapshot by
+   accident.
+2. Pins must be referenced **by ref name**, never by a recorded tip SHA — the
+   re-anchor invalidated every previously journalled SHA.
+
+## Row 50 — merge/merge_strategy.dart (2026-12-01)
+
+- Owns the 44 survivors from the merge-tier batch sweep.
+- Kill set: `zorphy/test/runtime/merge_strategy_survivors_test.dart` — 17 pins:
+  quick-path gating (L35/L37 incl. the `_safeFormat('') == '\n'` quirk),
+  user-code emission around regions (L75/L78), replacement diff bookkeeping
+  and conflict line numbers (L112/L115/L123), unmatched-block append index
+  (L150/L151), correspondence escapes (L203), markerless fallback (L221/L231),
+  top-level vs enclosing preserved-block placement (L272/L273/L286/L288/
+  L304/L316/L319), and the full `_simpleDiff` line walk (L351-L359).
+- L346 `max(a,b)` arg-swap is an equivalent mutant (max is commutative);
+  deferred to the CI verdict otherwise.
+
+## Release ledger — the 61 remaining files (auto-derived 2026-12-02)
+
+**Derivation baseline:** `master` at `2a8b4a7` (2026-12-02). The counts below are
+only meaningful pinned to this sha — re-derive with the recipe further down before
+trusting them; a date alone cannot be re-derived because master moves.
+
+Generated from the on-disk release refs rather than hand-maintained prose: every
+file still missing from `zorphy/mutation-scope.xml` / `zorphy_migrator/mutation-scope.xml`
+is mapped to the ref that carries its scope line and its kill set. At `2a8b4a7`,
+master is at 30/91 scoped lib files; **0 pending files are unowned and 0 scope
+entries are ghosts**.
+
+**Owner refs are author-local derivation labels, not branches on `origin`.** A
+label such as `cascade513/replay`, `gap8/replay`, `stage1:row51` or `p6:zorphy-r86`
+names the local release ref a slot was derived from; it is not a push target and
+does not resolve from a fresh clone (a `matching-refs` probe on `origin` returns
+nothing for any of them). The authoritative definition of each label is the
+per-phase row section above (`### P0` … `### P6 — inventory tail and closure rows
+(80–91)`); the `Owner ref(s)` column only points back at that row list. To
+re-derive the pending set and the 0-unowned / 0-ghost claim from a clone:
+
+```bash
+SHA=2a8b4a7   # the derivation baseline pinned above
+# scoped set (scope paths are package-relative: zorphy/ + zorphy_migrator/)
+scoped() {
+  { git show "$SHA":zorphy/mutation-scope.xml \
+      | grep -oE '<file>[^<]+</file>' | sed -E 's:</?file>::g' \
+      | sed -E 's:^lib/:zorphy/lib/:; s:^\.\./::'
+    git show "$SHA":zorphy_migrator/mutation-scope.xml \
+      | grep -oE '<file>[^<]+</file>' | sed -E 's:</?file>::g' \
+      | sed -E 's:^lib/:zorphy_migrator/lib/:' ; } | sort -u
+}
+# all handwritten lib dart (exclude generated .zorphy.dart / .g.dart)
+all() {
+  git ls-tree -r --name-only "$SHA" \
+    | grep -E '^(zorphy|zorphy_annotation|zorphy_migrator)/lib/.*\.dart$' \
+    | grep -vE '\.zorphy\.dart$|\.g\.dart$' | sort -u
+}
+# pending = all - scoped  →  61 rows, exactly the table below (no dupes, no gaps)
+comm -23 <(all) <(scoped)
+# ghosts = scoped - all  →  empty (every scoped path resolves at $SHA)
+comm -13 <(all) <(scoped)
+# ledger table set (Slot / Phase / File / Owner ref(s) / PR columns)
+table() {
+  awk -F'|' '/^\| [0-9]+ \| [0-9]+ \|/ {
+    f=$4; o=$5; gsub(/^[ \t]+|[ \t]+$/,"",f); gsub(/^[ \t]+|[ \t]+$/,"",o);
+    gsub(/`/,"",f); print f"\t"o
+  }' specs/440-all-file-mutation-coverage/plan.md | sort -u
+}
+# pending set must equal the table's File column → empty (no missing / extra row)
+diff <(comm -23 <(all) <(scoped)) <(table | cut -f1)
+# every table row must carry a non-empty owner cell → empty (0 unowned)
+table | awk -F'\t' '$2 ~ /^[ \t]*$/ {print "unowned: " $1}'
+```
+
+Protocol per slot stays as defined above: one file = one commit = one stacked DRAFT
+PR, and CI's aggregate `mutation_gate` on that PR head is the sole merge authority.
+One lane runs at a time — never push a second gate-triggering branch while a sweep is
+in flight.
+
+Phase order:
+
+1. **Stage-1 (5 files)** — rows 51, 52, 26c, 53, 54 (row 50 landed as #548, row 51 in flight as #552).
+2. **Gate sharding** — `chore/ci-mutation-gate-shards` merges here so every later slot
+   verifies as 6 parallel shards instead of one ~3.5 h sequential sweep.
+3. **Cascade replays (46 files)** — bottom-up row order from the reopen ledger.
+4. **Gap trio (3 files)** — `zorphy_annotation` patch_wire / patch / query-field.
+5. **P6 barrels (7 files)** — rows 80–86 plus the inventory-completeness capstone.
+
+The table's `Phase` column uses this same five-phase numbering. Gate sharding is
+phase 2 and contributes no rows, so the column jumps from phase 1 straight to 3 —
+`Phase N` in the table is always phase N in the list above.
+
+| Slot | Phase | File | Owner ref(s) | PR |
+|---:|---|---|---|---|
+| 1 | 1 | `zorphy/lib/src/merge/declaration_scanner.dart` | stage1:row51 (in flight: #552), stage1:row52 |  |
+| 2 | 1 | `zorphy/lib/src/merge/merge_orchestrator.dart` | stage1:row52 (blocked on slot 1) |  |
+| 3 | 1 | `zorphy/lib/src/migration/migrate_v3_runner.dart` | stage1:row53(RED), stage1:row53(a) |  |
+| 4 | 1 | `zorphy/lib/src/migration/v3_codemod.dart` | stage1:row54(RED), stage1:row54(a) |  |
+| 5 | 1 | `zorphy/lib/src/parser/polymorphic_ir.dart` | stage1:row26c |  |
+| 6 | 3 | `zorphy/lib/src/cli/entity_creator.dart` | cascade513/replay | #513 |
+| 7 | 3 | `zorphy/lib/src/cli/generators/entity_template_generator.dart` | cascade512/replay | #512 |
+| 8 | 3 | `zorphy/lib/src/cli/generators/index.dart` | cascade506/replay | #506 |
+| 9 | 3 | `zorphy/lib/src/cli/index.dart` | cascade508/replay | #508 |
+| 10 | 3 | `zorphy/lib/src/cli/models/doctor_result.dart` | cascade529/replay | #529 |
+| 11 | 3 | `zorphy/lib/src/cli/models/entity_config.dart` | cascade516/replay | #516 |
+| 12 | 3 | `zorphy/lib/src/cli/models/index.dart` | cascade509/replay | #509 |
+| 13 | 3 | `zorphy/lib/src/cli/models/update_result.dart` | cascade526/replay | #526 |
+| 14 | 3 | `zorphy/lib/src/cli/models/validation_result.dart` | cascade528/replay | #528 |
+| 15 | 3 | `zorphy/lib/src/cli/services/doctor_service.dart` | cascade514/replay | #514 |
+| 16 | 3 | `zorphy/lib/src/cli/services/field_normalizer.dart` | cascade511/replay | #511 |
+| 17 | 3 | `zorphy/lib/src/cli/services/import_resolver.dart` | cascade530/replay | #530 |
+| 18 | 3 | `zorphy/lib/src/cli/services/index.dart` | cascade510/replay | #510 |
+| 19 | 3 | `zorphy/lib/src/cli/services/project_validator.dart` | cascade515/replay | #515 |
+| 20 | 3 | `zorphy/lib/src/cli/services/version_checker.dart` | cascade517/replay | #517 |
+| 21 | 3 | `zorphy/lib/src/cli/utils/index.dart` | cascade507/replay | #507 |
+| 22 | 3 | `zorphy/lib/src/cli/utils/naming_utils.dart` | cascade527/replay | #527 |
+| 23 | 3 | `zorphy/lib/src/emission/archetype_composer.dart` | cascade492/replay | #492 |
+| 24 | 3 | `zorphy/lib/src/emission/boundary_codec_emitter.dart` | cascade499/replay | #499 |
+| 25 | 3 | `zorphy/lib/src/emission/emission_name_helpers.dart` | cascade483/replay | #483 |
+| 26 | 3 | `zorphy/lib/src/emission/entity_descriptor_generator.dart` | cascade488/replay | #488 |
+| 27 | 3 | `zorphy/lib/src/emission/entity_fields_generator.dart` | cascade484/replay | #484 |
+| 28 | 3 | `zorphy/lib/src/emission/json_pointer_emitter.dart` | cascade491/replay | #491 |
+| 29 | 3 | `zorphy/lib/src/emission/lens_emitter.dart` | cascade485/replay | #485 |
+| 30 | 3 | `zorphy/lib/src/emission/polymorphic_class_emitter.dart` | cascade502/replay | #502 |
+| 31 | 3 | `zorphy/lib/src/emission/polymorphic_matcher_emitter.dart` | cascade487/replay | #487 |
+| 32 | 3 | `zorphy/lib/src/emission/polymorphic_morphing_emitter.dart` | cascade489/replay | #489 |
+| 33 | 3 | `zorphy/lib/src/emitters/intent_emitter.dart` | cascade486/replay | #486 |
+| 34 | 3 | `zorphy/lib/src/emitters/mock_fixture_emitter.dart` | cascade493/replay | #493 |
+| 35 | 3 | `zorphy/lib/src/lints/no_bool_flags_lint.dart` | cascade495/replay | #495 |
+| 36 | 3 | `zorphy/lib/src/mcp/zorphy_mcp_server.dart` | cascade518/replay | #518 |
+| 37 | 3 | `zorphy/lib/src/merge/ast_diff.dart` | cascade505/replay | #505 |
+| 38 | 3 | `zorphy/lib/src/merge/merge.dart` | cascade503/replay | #503 |
+| 39 | 3 | `zorphy/lib/src/merge/merge_types.dart` | cascade504/replay | #504 |
+| 40 | 3 | `zorphy/lib/src/migration/part_directive_cleaner.dart` | cascade496/replay | #496 |
+| 41 | 3 | `zorphy/lib/src/parser/hierarchy_resolver.dart` | cascade479/replay | #479 |
+| 42 | 3 | `zorphy/lib/src/shared_part_builder.dart` | cascade490/replay | #490 |
+| 43 | 3 | `zorphy_annotation/lib/src/archetype_bases.dart` | cascade480/replay | #480 |
+| 44 | 3 | `zorphy_annotation/lib/src/archetypes.dart` | cascade481/replay | #481 |
+| 45 | 3 | `zorphy_annotation/lib/src/merge_mode.dart` | cascade482/replay | #482 |
+| 46 | 3 | `zorphy_migrator/lib/src/cli.dart` | cascade524/replay | #524 |
+| 47 | 3 | `zorphy_migrator/lib/src/exchangeable_detector.dart` | cascade525/replay | #525 |
+| 48 | 3 | `zorphy_migrator/lib/src/freezed_detector.dart` | cascade523/replay | #523 |
+| 49 | 3 | `zorphy_migrator/lib/src/mapping.dart` | cascade521/replay | #521 |
+| 50 | 3 | `zorphy_migrator/lib/src/report.dart` | cascade520/replay | #520 |
+| 51 | 3 | `zorphy_migrator/lib/src/rewriter.dart` | cascade522/replay | #522 |
+| 52 | 4 | `zorphy_annotation/lib/src/patch.dart` | gap9/replay |  |
+| 53 | 4 | `zorphy_annotation/lib/src/patch_wire.dart` | gap8/replay |  |
+| 54 | 4 | `zorphy_annotation/lib/src/query/field.dart` | gap10/replay |  |
+| 55 | 5 | `zorphy/lib/builder.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86 |  |
+| 56 | 5 | `zorphy/lib/json_to_entity.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 57 | 5 | `zorphy/lib/zorphy.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 58 | 5 | `zorphy/lib/zorphy_cli.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86 |  |
+| 59 | 5 | `zorphy_annotation/lib/zorphy.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 60 | 5 | `zorphy_annotation/lib/zorphy_annotation.dart` | p6:zorphy-r80, p6:zorphy-r86 |  |
+| 61 | 5 | `zorphy_migrator/lib/zorphy_migrator.dart` | p6:zorphy-r80, p6:zorphy-r82, p6:zorphy-r86 |  |
+
+### Corrections found while deriving this ledger
+
+- **P6 rows 88–90 are dropped from the release set.** They add zero scope lines and
+  zero tests — all three files (`zorphy/lib/src/common/name_type.dart`,
+  `zorphy/lib/src/emission/emitter.dart`, `zorphy/lib/src/helpers.dart`) are already
+  `<file>` entries in `zorphy/mutation-scope.xml` at the baseline sha (rows 87–91 are
+  the pre-rollout baseline files, all already scoped), so releasing them would scope a
+  file with no kill set and RED its own gate; the capstone only asserts the union is
+  scoped, so it still passes.
+- **`p6:zorphy-r87` / `p6:zorphy-r88` own no pending file and were removed from the
+  `Owner ref(s)` cells.** Rows 87/88 are pre-rollout baseline files
+  (`zorphy/lib/src/ast/type_ref.dart`, `zorphy/lib/src/common/name_type.dart`) that are
+  already `<file>` entries in `zorphy/mutation-scope.xml` at the baseline sha, so their
+  refs carry no pending file's scope line — citing them beside `gap*/replay` and
+  `p6:zorphy-r80/r82/r86` read as strays. The surviving refs (`gap9/8/10/replay` for the
+  gap trio, `p6:zorphy-r80/r82/r86` for the barrels) each track their rows; this is now
+  consistent with the "rows 88–90 dropped" correction above and with the P6-barrels
+  definition (rows 80–86 plus the capstone).
+- **Nine pins scope a file without adding a test file, and all nine are legitimate:**
+  the five `cli/**/index.dart` barrels, `merge/merge.dart`, `archetype_bases.dart` and
+  `merge_mode.dart` are zero-mutant accounting rows, while rows 488/503 are scope-line-only
+  because their suites already landed on master. For those two the residual risk is lib
+  drift producing survivors, handled by reading the slot's CI `survivors.tsv` artifact
+  instead of pre-sweeping locally.

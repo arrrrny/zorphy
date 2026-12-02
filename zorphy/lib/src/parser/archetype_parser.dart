@@ -104,6 +104,13 @@ final class ArchetypeDeclaration {
   /// `ZorphyEntity.principalKey` as a field name, or `null` when unset.
   final String? principalKey;
 
+  /// `ZorphyEntity.schemaVersion` (default `1`).
+  final int schemaVersion;
+
+  /// Optional `Symbol` (`#migrateEntity`) naming the top-level/static upcaster
+  /// function in the declaring library.
+  final String? migrateWireName;
+
   /// When `true`, the class was declared with `@ZorphyUnion`.
   final bool isUnion;
 
@@ -125,6 +132,8 @@ final class ArchetypeDeclaration {
     required this.discriminator,
     required this.replaySafe,
     required this.explicitSubTypes,
+    this.schemaVersion = 1,
+    this.migrateWireName,
   });
 
   /// The lowered archetype kind.
@@ -184,6 +193,11 @@ final class ArchetypeParser {
         ? null
         : symbol.objectValue.toSymbolValue();
 
+    final migrateSymbol = reader.peek('migrateWireName');
+    final migrateWireName = migrateSymbol == null || migrateSymbol.isNull
+        ? null
+        : migrateSymbol.objectValue.toSymbolValue();
+
     return ArchetypeDeclaration(
       archetype: archetype,
       principalKey: principalKey,
@@ -191,6 +205,8 @@ final class ArchetypeParser {
       discriminator: reader.peek('discriminator')?.stringValue ?? 'kind',
       replaySafe: reader.peek('replaySafe')?.boolValue,
       explicitSubTypes: _readExplicitSubTypes(reader),
+      schemaVersion: reader.peek('schemaVersion')?.intValue ?? 1,
+      migrateWireName: migrateWireName,
     );
   }
 
