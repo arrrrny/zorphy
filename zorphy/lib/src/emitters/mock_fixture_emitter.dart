@@ -616,9 +616,7 @@ final class MockFixtureEmitter {
         '(${_render(seed)} % 97 + ${_stableOffset(field.name)}).toDouble()'
         ' + 0.5',
       ),
-      'bool' => _code(
-        '(${_render(seed)} + ${_stableOffset(field.name)}) % 2 == 0',
-      ),
+      'bool' => _boolSeed(field.name, seed),
       'DateTime' => _code(
         'DateTime.utc(2026, 1, 1).add'
         '(Duration(hours: ${_render(seed)} + ${_stableOffset(field.name)}))',
@@ -636,6 +634,23 @@ final class MockFixtureEmitter {
   /// type-check.
   Expression _stringSeed(String fieldName, Expression seed) =>
       _code("'${slug(fieldName)}-\${${_render(seed)}}'");
+
+  /// The parity seed for a `bool` field (issue #561).
+  ///
+  /// An **even** per-field offset carries no parity information —
+  /// `(seed + even) % 2 == seed % 2` for every int — so the additive form
+  /// leaves `builtin.arith.add` and `builtin.number.negative` as provably
+  /// unkillable equivalent mutants. Emit `seed.isEven` there: no additive
+  /// constant, no surviving mutant. An **odd** offset does flip parity, so it
+  /// stays `(seed + odd) % 2 == 0` — rewriting it to `seed.isEven` would
+  /// invert the value.
+  Expression _boolSeed(String fieldName, Expression seed) {
+    final offset = _stableOffset(fieldName);
+    if (offset.isEven) {
+      return _code('${_render(seed)}.isEven');
+    }
+    return _code('(${_render(seed)} + $offset) % 2 == 0');
+  }
 
   /// A seed for a collection, or `null` for any other unrecognized type.
   ///
