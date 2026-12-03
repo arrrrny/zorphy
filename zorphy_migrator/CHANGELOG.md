@@ -1,3 +1,19 @@
+## [3.0.2] - 2026-12-03
+
+Version-locked with `zorphy` 3.0.2. No functional change in this package — the
+migrator inherits the refreshed `zorphy_annotation: ^3.0.2` constraint and the
+regenerated lockfile.
+
+## [3.0.1] - 2026-12-02
+
+Restored here: 3.0.1 was published to pub.dev without a changelog entry, tag or
+GitHub release on `master`. The entry below is the published package's own
+record.
+
+Version-locked with `zorphy` 3.0.1. No functional change in this package — the
+migrator inherits the `zorphy_annotation: ^3.0.0` constraint and the refreshed
+lockfile.
+
 ## [3.0.0] - 2026-11-30
 
 ### Change

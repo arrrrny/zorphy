@@ -12,10 +12,25 @@
 
 ## Scripts
 
-- **Publish**: `./scripts/publish.sh <version> [description]` — updates versions, dependencies, changelogs, publishes all 3 packages to pub.dev directly, commits, tags, and pushes
+- **Publish**: `./scripts/publish.sh <version> [description]` — updates versions, dependencies, changelogs, README install snippets, publishes all 3 packages to pub.dev directly, commits, tags, pushes, and creates the GitHub release
 - **Preview a release**: `./scripts/publish.sh <version> [description] --dry-run` — prints every step the release would take and changes nothing (no files rewritten, no commit, no tag, no push, no publish)
 - **Build binaries**: `./scripts/build-binaries.sh [output-dir]` — compiles CLI and MCP server binaries
 - **Dev setup**: `./scripts/to_path.sh` — switches dependencies back to local path references for development
+
+## What the publish script owns (do not do these by hand)
+
+- **Package versions** — all 3 `pubspec.yaml` files, bumped together.
+- **Changelogs** — `## [<version>]` is inserted into each package CHANGELOG when
+  it is missing. Write the real entry first; the script only writes
+  `### Change / - <description>` as a fallback.
+- **README install snippets** — `README.md`, `zorphy/README.md`,
+  `zorphy_annotation/README.md`, `zorphy_migrator/README.md` and
+  `website/src/content/docs/guides/intro.md` are rewritten to `^<version>` in
+  the release commit. Pinned by
+  `zorphy/test/release/release_artifacts_test.dart`.
+- **GitHub release** — `v<version>` with the `zorphy/CHANGELOG.md` section for
+  the version as its body (`--prerelease` for `-dev.N` / `-rc.N`), created after
+  the tags are pushed and idempotent on re-run.
 
 ## Workflow
 

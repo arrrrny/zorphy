@@ -1,3 +1,20 @@
+## [3.0.2] - 2026-12-03
+
+Version-locked with `zorphy` 3.0.2. No annotation change: no argument is
+renamed, added or removed, and the generated surface is unchanged.
+
+## [3.0.1] - 2026-12-02
+
+Restored here: 3.0.1 was published to pub.dev without a changelog entry, tag or
+GitHub release on `master`. The entry below is the published package's own
+record.
+
+### Changed
+
+- Carries the annotation side of the `schemaVersion` wire envelope (issue
+  #542). The annotations themselves are unchanged: no argument is renamed and
+  no annotation is removed.
+
 ## [3.0.0] - 2026-11-30
 
 ### Change
