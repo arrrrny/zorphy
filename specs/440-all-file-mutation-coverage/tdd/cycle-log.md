@@ -407,6 +407,7 @@ Rationale: pinning the file's own test to 0 survivors under the STRICTER
 single-file scope makes the CI aggregate a strict superset of proven
 coverage. The CI `mutation_gate` remains the authority.
 ## Cycle 5 — v3_codemod.dart `_lineStart` equivalence removal (row 54, PR #554)
+## Cycle 5 — v3_codemod.dart `_lineStart` equivalence removal (row 54, PR #563)
 
 The focused `mutation_test` sweep of `lib/src/migration/v3_codemod.dart` (116
 mutations, scope `/tmp/r54-focus.xml`, command
