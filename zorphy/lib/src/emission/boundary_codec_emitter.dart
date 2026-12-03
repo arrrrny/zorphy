@@ -391,16 +391,26 @@ class BoundaryCodecEmitter {
           }),
         );
       }
-      m.body = Block.of(
-        node.isConcreteLeaf
-            ? _leafToWireBody(
-                node,
-                fields,
-                _known(node, additionalNodes),
-                typeParams,
-              )
-            : _dispatchToWireBody(node),
-      );
+      // A sealed union root's dispatch body is unreachable dead code (#560):
+      // the union is `sealed` and every concrete leaf overrides `toWire`, so
+      // dynamic dispatch always selects a leaf implementation. A concrete body
+      // here leaves an unkillable `maxDepth = 64` mutant at the root (the
+      // default can never be read). Emit an abstract declaration (no body)
+      // instead; the leaves keep their concrete, fully-mutable bodies.
+      final abstractRoot =
+          node.isUnion && node.isSealedRoot && !node.isConcreteLeaf;
+      if (!abstractRoot) {
+        m.body = Block.of(
+          node.isConcreteLeaf
+              ? _leafToWireBody(
+                  node,
+                  fields,
+                  _known(node, additionalNodes),
+                  typeParams,
+                )
+              : _dispatchToWireBody(node),
+        );
+      }
     });
   }
 
