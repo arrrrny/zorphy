@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:analyzer/dart/element/element.dart';
-import 'package:build/build.dart';
+import 'package:build/build.dart' hide UnexpectedOutputException;
+import 'package:dart_style/dart_style.dart';
 import 'package:meta/meta.dart';
+import 'package:package_config/package_config.dart';
+import 'package:pub_semver/pub_semver.dart';
 import 'package:source_gen/source_gen.dart';
 
 import 'emission/archetype_composer.dart';
@@ -136,11 +139,37 @@ class _ZorphySharedPartBuilder extends Builder {
     }
     final extension = hasGPart && !hasZorphyPart ? '.g.dart' : '.zorphy.dart';
     final outputId = buildStep.inputId.changeExtension(extension);
-    final partOf = "part of '$libraryFileName';\n\n";
-    await buildStep.writeAsString(
-      outputId,
+    // Pin the format width in the emitted file itself (#585). The builder
+    // formats at the default width (80); a consumer whose formatter config
+    // sets `page_width: 120` would otherwise re-wrap generated signatures on
+    // its own `dart format`, re-opening the #584 diff. The `// dart format
+    // width=80` marker is honored by BOTH this pass and the consumer's
+    // `dart format`, so the two passes agree regardless of consumer config.
+    final partOf = '// dart format width=80\npart of \'$libraryFileName\';\n\n';
+    // Format the fully-assembled source before writing (#584). The composer
+    // joins its individually-formatted fragments with a blank line and the
+    // header above adds its own, so the raw assembly carries two blank lines
+    // between top-level declarations and over-long literals the formatter
+    // would wrap — a pure regeneration then shows a non-empty diff until the
+    // consumer remembers `dart format`. One formatter pass here makes the
+    // emitted part a fixed point of DartFormatter, so regeneration is a
+    // byte-clean no-op and no consumer needs a post-generate format step.
+    //
+    // The language version is resolved from the consumer's package config
+    // (#585): `dart format` does NOT default to latest — it reads the
+    // `environment: sdk:` lower bound of the consumer's pubspec — so a
+    // hardcoded latest would emit bytes the consumer's own `dart format`
+    // re-formats. Falling back to latest only when the lookup fails mirrors
+    // dart_style's own CLI resolution.
+    final packageConfig = await buildStep.packageConfig;
+    final languageVersion = packageConfig
+        .packageOf(buildStep.inputId.uri)
+        ?.languageVersion;
+    final source = _format(
       '$partOf${_withLintHeader(output)}',
+      languageVersion: languageVersion,
     );
+    await buildStep.writeAsString(outputId, source);
   }
 
   List<LibraryElement> _samePackageClosure(LibraryElement root) {
@@ -288,6 +317,37 @@ String _withLintHeader(String output) =>
     '// ignore_for_file: UNNECESSARY_CAST\n'
     '// ignore_for_file: type=lint\n'
     '$output';
+
+/// Formats assembled generated source so the written part is a fixed point of
+/// [DartFormatter] (issue #584).
+///
+/// The composer emits each fragment already formatted, but joins them with a
+/// blank line and the `part of` header adds another, leaving two blank lines
+/// between top-level declarations. Formatting the whole library once at the
+/// write boundary collapses that to the canonical layout, so a regeneration is
+/// a byte-clean no-op against the committed part.
+///
+/// [languageVersion] is the consumer's resolved language version (from its
+/// package config); it falls back to [DartFormatter.latestLanguageVersion] only
+/// when the lookup fails, matching dart_style's CLI resolution so the
+/// consumer's own `dart format` produces the same bytes (#585).
+///
+/// Both [FormatterException] (the source is not a parseable library — never
+/// expected for a composed part) and [UnexpectedOutputException] (the
+/// formatter's internal "only whitespace changed" sanity check failed) fall
+/// back to the raw source rather than failing the build.
+String _format(String source, {LanguageVersion? languageVersion}) {
+  final version = languageVersion == null
+      ? DartFormatter.latestLanguageVersion
+      : Version(languageVersion.major, languageVersion.minor, 0);
+  try {
+    return DartFormatter(languageVersion: version).format(source);
+  } on FormatterException {
+    return source;
+  } on UnexpectedOutputException {
+    return source;
+  }
+}
 
 @visibleForTesting
 Future<PolymorphicIr> resolveSharedPartIrWithCacheForTest(
