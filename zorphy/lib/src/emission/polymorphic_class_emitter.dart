@@ -455,7 +455,7 @@ final class PolymorphicClassEmitter {
         c.implements.add(_archetypeBase(node, fields));
       }
 
-      if (node.isConcreteLeaf) {
+      if (!(node.isConcreteLeaf)) {
         // A field redeclared from an ancestor overrides that ancestor's
         // abstract getter; a field the leaf introduces does not, and marking
         // it `@override` is an analyzer error.
