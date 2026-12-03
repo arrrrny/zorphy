@@ -16,26 +16,38 @@ REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 cd "$REPO_ROOT"
 
 usage() {
-    echo "Usage: $0 <version> [description] [--dry-run]"
+    echo "Usage: $0 <version> [description] [--dry-run] [--tag-prefix <prefix>]"
 }
 
 # The first non-flag argument is the version and the second is the description.
 # --dry-run is accepted in any position so it can never be read as the description.
+# --tag-prefix is a FLAG, not an environment variable, on purpose: this script
+# runs `dart test test/release/` inside its own gate, and that suite invokes
+# `publish.sh` again. An exported TAG_PREFIX would leak into those nested runs
+# and change the tag they print/assert.
 DRY_RUN=false
 VERSION=""
 DESCRIPTION=""
-for arg in "$@"; do
-    case "$arg" in
-        --dry-run) DRY_RUN=true ;;
-        -*) echo "❌ Unknown option: $arg"; usage; exit 1 ;;
+TAG_PREFIX="v"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run) DRY_RUN=true; shift ;;
+        --tag-prefix)
+            if [ $# -lt 2 ]; then
+                echo "❌ --tag-prefix needs a value (use '' for none)"; usage; exit 1
+            fi
+            TAG_PREFIX="$2"; shift 2 ;;
+        --tag-prefix=*) TAG_PREFIX="${1#*=}"; shift ;;
+        -*) echo "❌ Unknown option: $1"; usage; exit 1 ;;
         *)
             if [ -z "$VERSION" ]; then
-                VERSION="$arg"
+                VERSION="$1"
             elif [ -z "$DESCRIPTION" ]; then
-                DESCRIPTION="$arg"
+                DESCRIPTION="$1"
             else
-                echo "❌ Unexpected argument: $arg"; usage; exit 1
+                echo "❌ Unexpected argument: $1"; usage; exit 1
             fi
+            shift
             ;;
     esac
 done
@@ -54,6 +66,13 @@ fi
 
 DESCRIPTION="${DESCRIPTION:-Release $VERSION}"
 DATE=$(date +%Y-%m-%d)
+
+# Prefix of the release tag (and of the GitHub release that hangs off it).
+# `v` by default, matching every historical tag in this repo; --tag-prefix ""
+# cuts a bare `<version>` tag instead. The two per-package tags keep their
+# `annotation-v` / `migrator-v` prefixes regardless — only the release tag
+# follows this.
+RELEASE_TAG="${TAG_PREFIX}$VERSION"
 
 # Runs a command, or under --dry-run only reports it.
 run() {
@@ -132,7 +151,7 @@ changelog_notes() {
 # be reconstructed from pub.dev. Idempotent — a re-run reports the existing
 # release instead of failing after the tag is already pushed.
 create_github_release() {
-    local tag="v$VERSION"
+    local tag="$RELEASE_TAG"
     local extra_flags=()
 
     # A prerelease must not be marked as the repository's "latest" release.
@@ -573,7 +592,7 @@ post_publish_verify
 echo "🏷️ Creating and pushing git tags..."
 cd "$REPO_ROOT"
 run git tag -a "annotation-v$VERSION" -m "Release zorphy_annotation $VERSION" || echo "  ⚠️ Tag annotation-v$VERSION already exists"
-run git tag -a "v$VERSION" -m "Release zorphy $VERSION" || echo "  ⚠️ Tag v$VERSION already exists"
+run git tag -a "$RELEASE_TAG" -m "Release zorphy $VERSION" || echo "  ⚠️ Tag $RELEASE_TAG already exists"
 run git tag -a "migrator-v$VERSION" -m "Release zorphy_migrator $VERSION" || echo "  ⚠️ Tag migrator-v$VERSION already exists"
 
 echo "📤 Pushing changes and tags to origin..."
