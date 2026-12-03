@@ -72,7 +72,7 @@ class NamingUtils {
     final refs = <String>{};
     final cleanType = type.replaceAll('?', '');
 
-    final pattern = RegExp(r'\$*[A-Z][a-zA-Z0-9]*');
+    final pattern = RegExp(r'\$*[A-Z]\w*');
     final matches = pattern.allMatches(cleanType);
 
     for (final match in matches) {
