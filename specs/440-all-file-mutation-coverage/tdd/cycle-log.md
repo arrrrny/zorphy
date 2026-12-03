@@ -482,8 +482,8 @@ exposed one genuine behaviour defect and three provably-equivalent forms.
   running the new pin file fails on the metadata assertion:
 
   `dart test test/runtime/patch_wire_primitives_evaluated_test.dart`
-  → `patch_wire_primitives_evaluated_test.dart: paths and envelope helpers
-  prefix re-paths every field and preserves metadata [E]` — the base
+  → `00:00 +0 -1: paths and envelope helpers prefix re-paths every field and
+  preserves metadata [E]` … `Some tests failed.` — the base
   `_prefixViolations` dropped `violation.code` when re-pathing a nested
   violation, so a field violation lost its machine-readable `code`.
 
