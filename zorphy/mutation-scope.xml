@@ -65,6 +65,11 @@
     <file>lib/src/merge/merge_orchestrator.dart</file>
     <file>lib/src/cli/utils/naming_utils.dart</file>
     <file>lib/src/cli/models/doctor_result.dart</file>
+    <file>lib/src/cli/generators/index.dart</file>
+    <file>lib/src/cli/index.dart</file>
+    <file>lib/src/cli/models/index.dart</file>
+    <file>lib/src/cli/services/index.dart</file>
+    <file>lib/src/cli/utils/index.dart</file>
     <file>lib/src/cli/entity_creator.dart</file>
     <file>lib/src/cli/generators/entity_template_generator.dart</file>
     <file>lib/src/cli/services/import_resolver.dart</file>
