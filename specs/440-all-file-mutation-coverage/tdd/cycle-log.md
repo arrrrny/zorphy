@@ -261,3 +261,37 @@ case that the `||` mutant would wrongly append. The second sweep:
 Rationale: these were genuine behavioural survivors (the blank separator and
 the `&&`/`||` message-append guard), closed by pins not by production
 changes. The CI aggregate `mutation_gate` remains the authority.
+## Cycle 6 — patch.dart kill set re-landed (row 52, PR #572)
+
+Scoping `zorphy_annotation/lib/src/patch.dart` turned the shard gate red:
+35 of 139 mutants survived, because the file's kill set is not on master. The
+`test/runtime/patch_algebra_evaluated_test.dart` that #449 wrote for this file
+never landed — #449's merge commit is not an ancestor of master — so the row
+came up uncovered. The kill set is re-landed here, plus four identity-guard
+pins; no production change, because the guards are killable from the test side
+(every pre-existing equality test used `const` instances, which canonicalise
+and let `identical(this, other)` short-circuit the `||` -> `&&` mutant).
+
+**RED evidence (commands run from `zorphy/`):**
+
+- Shard 0 of CI Gate run 47034637507, scoped sweep over the file as committed
+  before this cycle (139 mutations, `bash ../scripts/mutation_test_command.sh`):
+
+  → `FAILED: 35/139 (25.18%) mutations were not detected!`
+  → `mutation_gate: FAIL — 35 mutant(s) of 243 NOT killed in the mutation scope`
+
+**GREEN:** the kill set re-landed (22 tests) plus the four identity-guard pins,
+swept with the same file scope and a narrowed-but-monotone command
+(`dart test -j 4 --reporter=failures-only` over the five patch suites — a
+narrower suite can only over-report survivors, never under-report):
+
+- first pass, kill set only → `Undetected Mutations: 4 (2.88%)`, all four on
+  the `identical(this, other) ||` guards of `PatchUnchanged` (L157),
+  `PatchSet` (L176), `PatchNested` (L261) and `MapReplaceAll` (L440)
+  mutated to `&&`.
+- second pass, with the four `distinct-but-equal` pins →
+  `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
+  `Quality rating: A`.
+
+The CI aggregate `mutation_gate` remains the authority for the row's full
+0-survivor verdict.
