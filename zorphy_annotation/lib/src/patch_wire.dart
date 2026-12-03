@@ -229,6 +229,7 @@ abstract final class ZorphyPatchWire {
           path: '$path${violation.path}',
           expected: violation.expected,
           actual: violation.actual,
+          code: violation.code,
         ),
       )
       .toList();
@@ -293,8 +294,7 @@ abstract final class ZorphyPatchWire {
     if (!raw.containsKey(patchKindKey) && !raw.containsKey(opsKey)) {
       return raw;
     }
-    final ops = raw[opsKey];
-    if (ops == null && !raw.containsKey(opsKey)) {
+    if (!raw.containsKey(opsKey)) {
       violations.add(
         FieldViolation(
           path: '$path/$opsKey',
@@ -304,7 +304,7 @@ abstract final class ZorphyPatchWire {
       );
       return null;
     }
-    return asObject(ops, '$path/$opsKey', violations);
+    return asObject(raw[opsKey], '$path/$opsKey', violations);
   }
 
   /// The path prefix a field read sits under: `/ops` for an envelope, empty
@@ -719,7 +719,7 @@ final class PatchWireReplacement {
 bool _hasValidIsoCalendar(String value) {
   final match = RegExp(
     r'^(\d{4})-(\d{2})-(\d{2})'
-    r'(?:[T ](\d{2})(?::(\d{2})(?::(\d{2})(?:\.\d+)?)?)?)?',
+    r'(?:[T ](\d{2})(?::(\d{2})(?::(\d{2}))?)?)?',
   ).firstMatch(value);
   if (match == null) return true;
   final year = int.parse(match.group(1)!);
