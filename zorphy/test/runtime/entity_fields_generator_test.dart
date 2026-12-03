@@ -293,6 +293,93 @@ void main() {
       );
     });
 
+    test('registry doc names the registry when one is emitted', () {
+      final code = _emit();
+      expect(code, contains('resolve wire pointers through'));
+      expect(code, contains('ProductFields.all'));
+    });
+
+    test('registry doc drops the pointer sentence when the registry is '
+        'withheld', () {
+      // A field occupying every registry candidate (`all`, `allFields`,
+      // `$$all`) loses the registry — the docs must then carry no pointer
+      // sentence and never name a `.null` registry.
+      final packed = _node(
+        r'$Packed',
+        archetype: ArchetypeKind.entity,
+        fields: [
+          _field('all', 'String'),
+          _field('allFields', 'String'),
+          _field(r'$$all', 'String'),
+        ],
+      );
+      final ir = PolymorphicIr(
+        nodes: {packed.qualifiedName: packed},
+        roots: [packed],
+        diagnostics: const [],
+      );
+      final code = ZorphyEmitter().emitSpecs(
+        const EntityFieldsGenerator().fieldsClasses(ir),
+      );
+      expect(code, contains('abstract final class PackedFields'));
+      expect(code, isNot(contains('resolve wire pointers through')));
+      expect(code, isNot(contains('PackedFields.null')));
+      expect(code, isNot(contains('static final List')));
+    });
+
+    test('helper names stay unique across same-cased fields', () {
+      // `title` and `Title` would both lower to `_getTitle`; the second
+      // helper gets an extra underscore instead of emitting a duplicate.
+      final tricky = _node(
+        r'$Tricky',
+        archetype: ArchetypeKind.entity,
+        fields: [_field('title', 'String'), _field('Title', 'String')],
+      );
+      final ir = PolymorphicIr(
+        nodes: {tricky.qualifiedName: tricky},
+        roots: [tricky],
+        diagnostics: const [],
+      );
+      final code = ZorphyEmitter().emitSpecs(
+        const EntityFieldsGenerator().fieldsClasses(ir),
+      );
+      // One constant reference + one declaration each — and the `Title`
+      // helpers must have been uniqued, or these counts double.
+      expect(RegExp(r'\b_getTitle\b').allMatches(code).length, 2);
+      expect(RegExp(r'\b_setTitle\b').allMatches(code).length, 2);
+      expect(code, contains('__getTitle'));
+      expect(code, contains('__setTitle'));
+    });
+
+    test('a \$-bearing field name is escaped in the emitted literals', () {
+      // `$` is legal in a Dart identifier, so `$$all` / `$price` reach this
+      // emitter as ordinary field names. Spliced raw into `'…'` they open an
+      // interpolation and the constants do not compile (`Expected an
+      // identifier` / `Undefined name 'all'`) — so `name`, `jsonKey` and
+      // `pointer` must carry the escaped form (zorphy#534).
+      final packed = _node(
+        r'$Packed',
+        archetype: ArchetypeKind.entity,
+        fields: [_field(r'$$all', 'String'), _field(r'$price', 'double')],
+      );
+      final ir = PolymorphicIr(
+        nodes: {packed.qualifiedName: packed},
+        roots: [packed],
+        diagnostics: const [],
+      );
+      final code = ZorphyEmitter().emitSpecs(
+        const EntityFieldsGenerator().fieldsClasses(ir),
+      );
+      expect(code, contains(r"name: '\$\$all'"));
+      expect(code, contains(r"jsonKey: '\$\$all'"));
+      expect(code, contains(r"pointer: '/\$\$all'"));
+      expect(code, contains(r"name: '\$price'"));
+      expect(code, contains(r"jsonKey: '\$price'"));
+      expect(code, contains(r"pointer: '/\$price'"));
+      // The raw splice — the uncompilable shape — must be gone.
+      expect(code, isNot(contains(r"name: '$$all'")));
+      expect(code, isNot(contains(r"pointer: '/$price'")));
+    });
     test(r'escapes $ in emitted field literals (compile-safe)', () async {
       // `$$all` is a legal Dart identifier, but splicing it raw into a
       // single-quoted literal emits `name: '$$all'` — a compile error
@@ -387,60 +474,6 @@ void main() {
       expect(code, contains(r"name: '\$\$all'"));
       expect(code, contains(r"jsonKey: '\$\$all'"));
       expect(code, isNot(contains(r"name: '$$all'")));
-    });
-
-    test('helper names stay unique across same-cased fields', () {
-      // `title` and `Title` would both lower to `_getTitle`; the second
-      // helper gets an extra underscore instead of emitting a duplicate.
-      final tricky = _node(
-        r'$Tricky',
-        archetype: ArchetypeKind.entity,
-        fields: [_field('title', 'String'), _field('Title', 'String')],
-      );
-      final ir = PolymorphicIr(
-        nodes: {tricky.qualifiedName: tricky},
-        roots: [tricky],
-        diagnostics: const [],
-      );
-      final code = ZorphyEmitter().emitSpecs(
-        const EntityFieldsGenerator().fieldsClasses(ir),
-      );
-      // One constant reference + one declaration each — and the `Title`
-      // helpers must have been uniqued, or these counts double.
-      expect(RegExp(r'\b_getTitle\b').allMatches(code).length, 2);
-      expect(RegExp(r'\b_setTitle\b').allMatches(code).length, 2);
-      expect(code, contains('__getTitle'));
-      expect(code, contains('__setTitle'));
-    });
-
-    test('a \$-bearing field name is escaped in the emitted literals', () {
-      // `$` is legal in a Dart identifier, so `$$all` / `$price` reach this
-      // emitter as ordinary field names. Spliced raw into `'…'` they open an
-      // interpolation and the constants do not compile (`Expected an
-      // identifier` / `Undefined name 'all'`) — so `name`, `jsonKey` and
-      // `pointer` must carry the escaped form (zorphy#534).
-      final packed = _node(
-        r'$Packed',
-        archetype: ArchetypeKind.entity,
-        fields: [_field(r'$$all', 'String'), _field(r'$price', 'double')],
-      );
-      final ir = PolymorphicIr(
-        nodes: {packed.qualifiedName: packed},
-        roots: [packed],
-        diagnostics: const [],
-      );
-      final code = ZorphyEmitter().emitSpecs(
-        const EntityFieldsGenerator().fieldsClasses(ir),
-      );
-      expect(code, contains(r"name: '\$\$all'"));
-      expect(code, contains(r"jsonKey: '\$\$all'"));
-      expect(code, contains(r"pointer: '/\$\$all'"));
-      expect(code, contains(r"name: '\$price'"));
-      expect(code, contains(r"jsonKey: '\$price'"));
-      expect(code, contains(r"pointer: '/\$price'"));
-      // The raw splice — the uncompilable shape — must be gone.
-      expect(code, isNot(contains(r"name: '$$all'")));
-      expect(code, isNot(contains(r"pointer: '/$price'")));
     });
   });
 }
