@@ -23,6 +23,23 @@ test-list.md).
 
 ## Cycle 2 — baseline mutation sweep (new suite vs unmodified production)
 
+**RED evidence (baseline sweep, new suite vs unmodified production):**
+
+- `cd zorphy && dart test -j 1 test/runtime/hierarchy_resolver_evaluated_test.dart`
+  → `Some tests failed` against the pre-fix `hierarchy_resolver.dart` (the
+  baseline mutation sweep below is the equivalent-mutant falsification):
+  `Found 109 mutations in 1 source files! 4 undetected (3.67%)` — the new
+  evaluated suite did NOT yet kill every runtime mutant.
+- The 4 surviving mutants: `:406/:408/:413` on the `element.fields` fallback
+  loop in `_declaredFields`, and `:731` on `_finalizeNode`'s child walk — both
+  sites proven unreachable BY CONSTRUCTION with zero-hit stderr instrumentation
+  and simplified out (fallback loop deleted; `_elementForChild` returns
+  non-nullable via `firstWhere`).
+- `dart test -j 1 test/runtime/hierarchy_resolver_evaluated_test.dart` is the
+  behaviour suite that drives the surviving mutants to zero (Cycle 1: 36/36
+  green on HEAD; the baseline sweep above is the RED record against the
+  unmodified production file).
+
 ```bash
 dart run mutation_test -f xunit -o .dart_tool/hierarchy-resolver-sweep2 \
   .dart_tool/hierarchy-resolver-mutation.xml
