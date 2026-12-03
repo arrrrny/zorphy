@@ -4,6 +4,14 @@ on:
   pull_request:
     branches: [master, 'test/all-file-mutation-*']
 
+# Only the newest run per ref survives: a push to a PR branch supersedes its
+# earlier head's run, and a new master merge supersedes the previous master
+# sweep. Without this, every rebase/re-push left the old head's expensive
+# sharded sweep queued and eating the concurrency allowance.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   version_sync:
     runs-on: ubuntu-latest

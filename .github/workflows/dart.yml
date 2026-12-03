@@ -4,6 +4,13 @@ on:
   push:
     branches: [master]
 
+# Keep only the latest master sweep: a rapid sequence of merges cancels the
+# previous (now-redundant) post-merge run instead of queueing a pile of
+# duplicate full sweeps that starve the PR shard runs of the allowance.
+concurrency:
+  group: dart-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   version_sync:
     runs-on: ubuntu-latest
