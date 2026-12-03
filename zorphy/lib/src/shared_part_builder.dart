@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:analyzer/dart/element/element.dart';
 import 'package:build/build.dart';
+import 'package:dart_style/dart_style.dart';
 import 'package:meta/meta.dart';
 import 'package:source_gen/source_gen.dart';
 
@@ -137,10 +138,16 @@ class _ZorphySharedPartBuilder extends Builder {
     final extension = hasGPart && !hasZorphyPart ? '.g.dart' : '.zorphy.dart';
     final outputId = buildStep.inputId.changeExtension(extension);
     final partOf = "part of '$libraryFileName';\n\n";
-    await buildStep.writeAsString(
-      outputId,
-      '$partOf${_withLintHeader(output)}',
-    );
+    // Format the fully-assembled source before writing (#584). The composer
+    // joins its individually-formatted fragments with a blank line and the
+    // header above adds its own, so the raw assembly carries two blank lines
+    // between top-level declarations and over-long literals the formatter
+    // would wrap — a pure regeneration then shows a non-empty diff until the
+    // consumer remembers `dart format`. One formatter pass here makes the
+    // emitted part a fixed point of DartFormatter, so regeneration is a
+    // byte-clean no-op and no consumer needs a post-generate format step.
+    final source = _format('$partOf${_withLintHeader(output)}');
+    await buildStep.writeAsString(outputId, source);
   }
 
   List<LibraryElement> _samePackageClosure(LibraryElement root) {
@@ -288,6 +295,26 @@ String _withLintHeader(String output) =>
     '// ignore_for_file: UNNECESSARY_CAST\n'
     '// ignore_for_file: type=lint\n'
     '$output';
+
+/// Formats assembled generated source so the written part is a fixed point of
+/// [DartFormatter] (issue #584).
+///
+/// The composer emits each fragment already formatted, but joins them with a
+/// blank line and the `part of` header adds another, leaving two blank lines
+/// between top-level declarations. Formatting the whole library once at the
+/// write boundary collapses that to the canonical layout, so a regeneration is
+/// a byte-clean no-op against the committed part. A [FormatterException] (the
+/// source is not a parseable library — never expected for a composed part)
+/// falls back to the raw source rather than failing the build.
+String _format(String source) {
+  try {
+    return DartFormatter(
+      languageVersion: DartFormatter.latestLanguageVersion,
+    ).format(source);
+  } on FormatterException {
+    return source;
+  }
+}
 
 @visibleForTesting
 Future<PolymorphicIr> resolveSharedPartIrWithCacheForTest(
