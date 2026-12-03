@@ -140,8 +140,39 @@ jobs:
             --report zorphy/shard-out/mutation-test.xunit.xml \
             --require-report \
             --shard "${{ matrix.shard }}/$SHARD_COUNT"
+      # SMART offload: a failing shard is the survivor list the next kill-test
+      # needs. Echo it to the job log and ALWAYS upload the report, so a red
+      # shard is self-serve — no 2h local repro to learn what survived. Runs on
+      # both pass and fail; never masks the gate's own exit status (the job
+      # conclusion is still red if the gate above failed).
+      - name: Summarize shard survivors (always)
+        if: always() && steps.mutation_scope.outputs.required == 'true'
+        working-directory: zorphy
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          shard = os.environ.get('SHARD', '?')
+          rows = []
+          for f in glob.glob('shard-out/*.xunit.xml'):
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception as e:
+                  print(f'(unparseable report {f}: {e})')
+                  continue
+              for tc in root.iter('testcase'):
+                  if tc.find('failure') is not None or tc.find('error') is not None:
+                      rows.append(f"{tc.get('classname', '?')} :: {tc.get('name', '?')}")
+          if rows:
+              print(f'SHARD {shard} SURVIVORS ({len(rows)}):')
+              for r in rows:
+                  print('  ' + r)
+          else:
+              print(f'SHARD {shard}: 0 survivors')
+          PY
       - uses: actions/upload-artifact@v4
-        if: steps.mutation_scope.outputs.required == 'true'
+        if: always() && steps.mutation_scope.outputs.required == 'true'
         with:
           name: mutation-shard-${{ matrix.shard }}
           path: zorphy/shard-out
