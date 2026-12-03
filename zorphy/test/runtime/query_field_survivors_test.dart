@@ -24,25 +24,35 @@ void main() {
     });
 
     test('a write accessor is carried and rebuilds the entity', () {
-      final field = Field<int, String>('label', null, (row, value) => value as int);
+      final field = Field<int, String>(
+        'label',
+        null,
+        (row, value) => value as int,
+      );
       expect(field.getValue, isNull);
       expect(field.setValue, isNotNull);
       expect(field.setValue!(5, 9), 9);
     });
 
     test('both accessors are carried together', () {
-      final field = Field<int, int>('n', (row) => row + 1, (row, v) => v as int);
+      final field = Field<int, int>(
+        'n',
+        (row) => row + 1,
+        (row, v) => v as int,
+      );
       expect(field.getValue!(1), 2);
       expect(field.setValue!(0, 9), 9);
     });
 
-    test('two fields with the same name but different accessors are distinct',
-        () {
-      const a = Field<int, int>('x');
-      final b = Field<int, int>('x', (row) => row);
-      expect(a.name, b.name);
-      expect(a.getValue, isNull);
-      expect(b.getValue, isNotNull);
-    });
+    test(
+      'two fields with the same name but different accessors are distinct',
+      () {
+        const a = Field<int, int>('x');
+        final b = Field<int, int>('x', (row) => row);
+        expect(a.name, b.name);
+        expect(a.getValue, isNull);
+        expect(b.getValue, isNotNull);
+      },
+    );
   });
 }
