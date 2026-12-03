@@ -155,6 +155,9 @@ void main() {
   });
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> d17d095 (test(mutation): pin entity_config.dart own-scope survivors to 0 (row 67))
 
   group('UnionVariantDefinition.factoryName', () {
     test('lower-camel-cases the class name', () {
