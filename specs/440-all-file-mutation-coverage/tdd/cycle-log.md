@@ -406,3 +406,66 @@ the file from 23 to 41 tests. The third sweep:
 Rationale: pinning the file's own test to 0 survivors under the STRICTER
 single-file scope makes the CI aggregate a strict superset of proven
 coverage. The CI `mutation_gate` remains the authority.
+## Cycle 5 — v3_codemod.dart `_lineStart` equivalence removal (row 54, PR #554)
+## Cycle 5 — v3_codemod.dart `_lineStart` equivalence removal (row 54, PR #563)
+
+The focused `mutation_test` sweep of `lib/src/migration/v3_codemod.dart` (116
+mutations, scope `/tmp/r54-focus.xml`, command
+`dart test -j 2 test/migration/migrate_v3_test.dart test/runtime/v3_codemod_survivors_test.dart`)
+reported 4 survivors on the first pass and 3 on the second (after the six
+behavioural pins in `test/runtime/v3_codemod_survivors_test.dart` were added).
+All three remaining survivors sat on line 272 — the
+`source.lastIndexOf('\n', offset - 1)` index-boundary form of `_lineStart`.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- Second sweep (pins committed, `_lineStart` still in `offset - 1` form):
+
+  `dart run mutation_test -f all -o /tmp/r54-out2 /tmp/r54-focus.xml`
+  → `Undetected Mutations: 3 (2.63%)` — all three on line 272.
+
+**GREEN:** the prefix-substring rewrite
+`source.substring(0, offset).lastIndexOf('\n')` removes the `offset - 1`
+index boundary (the offset is always an identifier start, never a newline, so
+the two forms are equivalent). The third sweep on the rewritten tree:
+
+`dart run mutation_test -f all -o /tmp/r54-out3 /tmp/r54-focus.xml`
+→ `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
+`Quality rating: A`.
+
+Rationale: the `offset - 1` form carried three provably equivalent mutants —
+no test can distinguish `lastIndexOf('\n', offset - 1)` from a prefix walk
+because the offset is never a newline. `mutation_test` 1.8.1 has no ignore
+mechanism, so the equivalence was handled the row-37 / row-49 way: a
+behaviour-preserving production simplification that removes the mutable
+boundary without exclusions or allowlists. The CI aggregate `mutation_gate`
+remains the authority for the file's 0-survivor verdict.
+
+## Cycle 7 — v3_codemod.dart formal hooks are load-bearing (row 54, PR #563)
+
+Cycle 6's entry records the sweep that motivated the change but not a RED
+test: the removed `identical`/index-boundary equivalence was invisible to the
+suite. The two formal hooks are not invisible — deleting them changes migrated
+output for `Holder(U this.u)` and `Child(U super.u)`, where the formal is the
+only place the inherited or initialising name's type is declared. The pins
+added with the hooks make that observable, and they fail on the pre-fix tree.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- The branch's pre-fix `lib/src/migration/v3_codemod.dart` (both formal hooks
+  deleted) with the committed pin file:
+
+  `dart test -j 1 test/runtime/v3_codemod_survivors_test.dart`
+  → `00:01 +41 -2: Some tests failed.`
+  - failing: `_TypedVariableVisitor (L546, L560, L573, L579, L584) an explicitly typed field formal is recorded (L579 visitFieldFormalParameter)`
+  - failing: `_TypedVariableVisitor (L546, L560, L573, L579, L584) an explicitly typed super formal is recorded (L584 visitSuperFormalParameter)`
+
+**GREEN:** the same command on the committed tree (hooks restored, neither
+recursing into children)
+→ `00:01 +43: All tests passed!`.
+
+Rationale: the equivalence lives in the `visitChildren` recursion — a formal's
+subtree holds no `VariableDeclarationList` — not in the hooks themselves, which
+are the only coverage for a typed field or super formal's receiver. The CI
+aggregate `mutation_gate` remains the authority for the file's 0-survivor
+verdict.

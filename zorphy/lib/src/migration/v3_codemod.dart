@@ -493,7 +493,10 @@ class V3Codemod {
   }
 
   static int _lineStart(String source, int offset) {
-    final idx = source.lastIndexOf('\n', offset - 1);
+    // Walk the text before the offset for the last newline. Using the prefix
+    // avoids an `offset - 1` index boundary (the offset is always an
+    // identifier start, never a newline, so the two forms are equivalent).
+    final idx = source.substring(0, offset).lastIndexOf('\n');
     return idx < 0 ? 0 : idx + 1;
   }
 
@@ -559,23 +562,27 @@ class _TypedVariableVisitor extends RecursiveAstVisitor<void> {
     if (name != null) _record(node.type, name.lexeme);
   }
 
-  // analyzer 14.7 dispatches concrete parameters through these three hooks,
-  // not the abstract `visitFormalParameter`.
+  // analyzer 14.7 dispatches concrete parameters through the visitXParameter
+  // hooks, not the abstract `visitFormalParameter`. All three hooks record the
+  // formal's own type annotation: the explicitly typed spellings
+  // (`decode(U u)`, `Holder(U this.u)`, `Child(U super.u)`) declare a
+  // zorphy-typed name exactly like a typed variable does, while the untyped
+  // spellings (`Foo(this.user)` / `super.user`) have a null type and record
+  // nothing.
+  // None of these hooks recurse into children: a formal's subtree (metadata,
+  // type annotation, name) holds no VariableDeclarationList.
   @override
   void visitRegularFormalParameter(RegularFormalParameter node) {
     _recordParameter(node);
-    node.visitChildren(this);
   }
 
   @override
   void visitFieldFormalParameter(FieldFormalParameter node) {
     _recordParameter(node);
-    node.visitChildren(this);
   }
 
   @override
   void visitSuperFormalParameter(SuperFormalParameter node) {
     _recordParameter(node);
-    node.visitChildren(this);
   }
 }
