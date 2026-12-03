@@ -374,3 +374,35 @@ an `EnumResult.isSuccess` group close the rest. The third sweep:
 
 Rationale: all six were genuine behavioural survivors, closed by pins not by
 production changes. The CI aggregate `mutation_gate` remains the authority.
+
+## Cycle 5 — entity_config.dart per-file-scope survivor kill (row 67, re-verified)
+
+Re-verification with a STRICT single-file scope (`/tmp/r67-scope.xml`,
+command `dart test test/runtime/entity_config_test.dart`) — narrower than the
+CI aggregate, which runs the whole `test/runtime` directory — reported 15
+survivors of 50 (30.00%, rating C). The earlier entry's 0-survivor result
+depended on the broader directory scope killing mutants that the file's own
+test never touched.
+
+**RED evidence (commands run from `zorphy/`):**
+
+`dart run mutation_test -f all -o /tmp/r67-out /tmp/r67-scope.xml`
+→ `Undetected Mutations: 15 (30.00%)`, `Timeouts: 0`,
+`Not covered by tests: 0`, `Quality rating: C`.
+
+The survivors were the members `entity_config_test.dart` never exercised:
+`FieldDefinition.fullType`, `UnionVariantDefinition.factoryName`, both
+`copyWith` methods, the `FieldDefinition.parse` forms (`name:type`,
+nullable `?`, external `!`, `json=`, and all four error paths), and the
+`EntityResult.failure` / `EnumResult.failure` constructors.
+
+**GREEN:** 18 behavioural pins added (no exclusions, no allowlists), taking
+the file from 23 to 41 tests. The third sweep:
+
+`dart run mutation_test -f all -o /tmp/r67-out /tmp/r67-scope.xml`
+→ `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
+`Not covered by tests: 0`, `Quality rating: A`.
+
+Rationale: pinning the file's own test to 0 survivors under the STRICTER
+single-file scope makes the CI aggregate a strict superset of proven
+coverage. The CI `mutation_gate` remains the authority.
