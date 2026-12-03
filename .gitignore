@@ -104,3 +104,6 @@ app.*.map.json
 README_ISSUES.md
 ZORPHY_V3_REMAINING_ROADMAP.xlsx
 issues/
+
+# mutation_test output (specs/440)
+mutation-test-report/
