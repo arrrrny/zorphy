@@ -40,10 +40,7 @@ void main() {
     });
 
     test('primitive container with generics normalises the inner', () {
-      expect(
-        normalizer.normalize('List<User>'),
-        r'List<$User>',
-      );
+      expect(normalizer.normalize('List<User>'), r'List<$User>');
     });
 
     test('primitive container without generics is unchanged', () {
@@ -81,33 +78,26 @@ void main() {
     });
 
     test('comment mentioning abstract class does not false-match', () {
-      writeEntity('plain', '/// NO abstract class \$Plain here.\nclass Plain {}');
+      writeEntity(
+        'plain',
+        '/// NO abstract class \$Plain here.\nclass Plain {}',
+      );
       expect(normalizer.normalize('Plain'), 'Plain');
     });
 
     test('block comment mentioning abstract class does not false-match', () {
-      writeEntity(
-        'plain',
-        '/* abstract class \$\$Plain */\nclass Plain {}',
-      );
+      writeEntity('plain', '/* abstract class \$\$Plain */\nclass Plain {}');
       expect(normalizer.normalize('Plain'), 'Plain');
     });
 
     test('generic with multiple parts normalises each', () {
-      expect(
-        normalizer.normalize('Map<String, User>'),
-        r'Map<String, $User>',
-      );
+      expect(normalizer.normalize('Map<String, User>'), r'Map<String, $User>');
     });
   });
 
   group('normalizeField', () {
     test('external field is returned unchanged', () {
-      final f = FieldDefinition(
-        name: 'uri',
-        type: 'WebUri',
-        isExternal: true,
-      );
+      final f = FieldDefinition(name: 'uri', type: 'WebUri', isExternal: true);
       expect(normalizer.normalizeField(f), same(f));
     });
 
