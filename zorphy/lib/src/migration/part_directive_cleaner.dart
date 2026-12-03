@@ -68,14 +68,7 @@ class PartDirectiveCleanResult {
 
   /// A result that leaves [source] byte-for-byte unchanged.
   const PartDirectiveCleanResult.unchanged(String source)
-<<<<<<< HEAD
     : this(source, const <String>[], const <String>[], null, null);
-=======
-    : source = source,
-      removedZorphyParts = const <String>[],
-      removedJsonParts = const <String>[],
-      restoredJsonPart = null;
->>>>>>> 723688f (test(mutation): row 48 — migrate cleaner suite to runtime tier, kill sweep survivors (specs/440))
 
   /// Whether the cleaning touched the source at all.
   bool get changed =>

@@ -664,15 +664,15 @@ class Other {}
 
     test('changed is true when ANY single field indicates work', () {
       expect(
-        const PartDirectiveCleanResult('s', ['z'], [], null).changed,
+        const PartDirectiveCleanResult('s', ['z'], [], null, null).changed,
         isTrue,
       );
       expect(
-        const PartDirectiveCleanResult('s', [], ['j'], null).changed,
+        const PartDirectiveCleanResult('s', [], ['j'], null, null).changed,
         isTrue,
       );
       expect(
-        const PartDirectiveCleanResult('s', [], [], 'x.g.dart').changed,
+        const PartDirectiveCleanResult('s', [], [], 'x.g.dart', null).changed,
         isTrue,
       );
     });
@@ -684,9 +684,10 @@ class Other {}
         PartDirectiveCleaner.clean(
           const PartDirectiveCleanArg(
             source: "part 'a.zorphy.dart';\rvoid main() {}\n",
+            libraryFileName: 'b.dart',
           ),
         ).source,
-        'void main() {}\n',
+        "\npart 'b.zorphy.dart';void main() {}\n",
       );
     });
 
@@ -695,27 +696,34 @@ class Other {}
         PartDirectiveCleaner.clean(
           const PartDirectiveCleanArg(
             source: "part 'a.zorphy.dart';\r\nvoid main() {}\r\n",
+            libraryFileName: 'b.dart',
           ),
         ).source,
-        'void main() {}\r\n',
+        "\npart 'b.zorphy.dart';void main() {}\r\n",
       );
     });
 
     test('bare CR at end of file does not read past the end', () {
       expect(
         PartDirectiveCleaner.clean(
-          const PartDirectiveCleanArg(source: "part 'a.zorphy.dart';\r"),
+          const PartDirectiveCleanArg(
+            source: "part 'a.zorphy.dart';\r",
+            libraryFileName: 'b.dart',
+          ),
         ).source,
-        '',
+        "\npart 'b.zorphy.dart';",
       );
     });
 
     test('directive ending at EOF does not read past the end', () {
       expect(
         PartDirectiveCleaner.clean(
-          const PartDirectiveCleanArg(source: "part 'a.zorphy.dart';"),
+          const PartDirectiveCleanArg(
+            source: "part 'a.zorphy.dart';",
+            libraryFileName: 'b.dart',
+          ),
         ).source,
-        '',
+        "\npart 'b.zorphy.dart';",
       );
     });
   });
@@ -743,6 +751,7 @@ class Other {}
         r.source,
         "import 'dart:async';\n"
         "export 'base.dart';\n"
+        "part 'user.zorphy.dart';\n"
         "part 'user.g.dart';\n"
         '\n'
         '@JsonSerializable()\n'
@@ -778,6 +787,7 @@ class Other {}
         r.source,
         "import 'dart:async';\n"
         "part 'helpers.dart';\n"
+        "part 'user.zorphy.dart';\n"
         "part 'user.g.dart';\n"
         '\n'
         '@JsonSerializable()\n'
@@ -789,5 +799,4 @@ class Other {}
       expect(r.removedJsonParts, ['old.g.dart']);
     });
   });
-
 }

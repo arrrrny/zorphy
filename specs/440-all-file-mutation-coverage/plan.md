@@ -667,6 +667,23 @@ lib `git status`-pristine after (sha256 `4e1acd50…b37b5f`). Row COMPLETE
 awaiting commit. Same move seeds rows 49/51/52 (direct imports). PR body `/tmp/r46-pr-body.md` with sweep
 TODO.
 
+### File 53 baseline and result
+
+`zorphy/lib/src/migration/migrate_v3_runner.dart` — new
+`test/runtime/migrate_v3_runner_test.dart` (pure-`dart:io` systemTemp
+fixtures, spawn-free; the delete-failure path is reachable via a
+`@visibleForTesting deleteStalePart` seam since portable Dart has no chmod).
+Focused sweep (`/tmp/r53-chain.sh`, log `/tmp/r53-sweep.log`, out
+`.dart_tool/runner-sweep`): **Found 72, Undetected 3 (4.00%), Quality B**,
+26:20, tree PRISTINE after. Survivors all killable, not equivalent:
+`:92` `length - deleted`→`+ deleted` (single-stale fixture: 1−0==1+0),
+`:144`/`:149` `||`→`&&` in the skip chain (hidden/build fixtures were all
+`.zorphy.dart`, short-circuiting before the segment predicate). Response:
+partial-failure seam test (two stale parts, one throw — pins "Failed to
+delete 1"), `.zorphy2.dart` disjunct fixture, and a hidden/`build/`
+ordinary-`.dart` fixture reaching the segment check — 21/21 green ~2s,
+format/analyze clean. CI `mutation_gate` on draft PR #494 authoritative.
+
 ## Priority model
 
 Execute each ordered list from top to bottom. Within a tier, smaller files come
