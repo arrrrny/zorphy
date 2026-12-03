@@ -207,7 +207,6 @@ SCOPE_EXCLUDES=(
     "zorphy/lib/src/emission/polymorphic_class_emitter\.dart"
     "zorphy/lib/src/emission/polymorphic_matcher_emitter\.dart"
     "zorphy/lib/src/emission/polymorphic_morphing_emitter\.dart"
-    "zorphy/lib/src/emission/wire_kind\.dart"
 )
 
 # Changed paths in the PR (base..head), scoped to the lib trees. A failed
