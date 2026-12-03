@@ -428,18 +428,24 @@ void main() {
       () async {
         final json = File('${root.path}/desc.json')
           ..writeAsStringSync(jsonEncode({'name': 'FromJson'}));
-        final r = await handleMcpRequest(
-          call(
-            'tools/call',
-            params: {
-              'name': 'create_entity_from_json',
-              'arguments': {'path': json.path, 'outputDir': root.path},
-            },
-            id: 18,
-          ),
-        );
+        final saved = Directory.current;
+        try {
+          Directory.current = root.path;
+          final r = await handleMcpRequest(
+            call(
+              'tools/call',
+              params: {
+                'name': 'create_entity_from_json',
+                'arguments': {'path': json.path},
+              },
+              id: 18,
+            ),
+          );
 
-        expect(textOf(r), startsWith('Created entity:'));
+          expect(textOf(r), startsWith('Created entity:'));
+        } finally {
+          Directory.current = saved;
+        }
       },
     );
 
