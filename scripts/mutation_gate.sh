@@ -203,7 +203,6 @@ SCOPE_EXCLUDES=(
     "zorphy/lib/src/emission/json_pointer_emitter\.dart"
     "zorphy/lib/src/emission/polymorphic_class_emitter\.dart"
     "zorphy/lib/src/emission/polymorphic_matcher_emitter\.dart"
-    "zorphy/lib/src/emission/polymorphic_morphing_emitter\.dart"
     "zorphy/lib/src/emission/wire_kind\.dart"
 )
 
