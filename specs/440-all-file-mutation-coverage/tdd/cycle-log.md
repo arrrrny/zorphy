@@ -469,3 +469,35 @@ subtree holds no `VariableDeclarationList` — not in the hooks themselves, whic
 are the only coverage for a typed field or super formal's receiver. The CI
 aggregate `mutation_gate` remains the authority for the file's 0-survivor
 verdict.
+## Cycle — patch_wire.dart survivor kill set + metadata fix (row 53, PR #573)
+
+The aggregate `mutation_gate` on #573 left 65 survivors in
+`zorphy_annotation/lib/src/patch_wire.dart` (265 mutations). The kill set is
+`zorphy/test/runtime/patch_wire_primitives_evaluated_test.dart`; closing it also
+exposed one genuine behaviour defect and three provably-equivalent forms.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- Swapping the committed `patch_wire.dart` back to the merge-base source and
+  running the new pin file fails on the metadata assertion:
+
+  `dart test test/runtime/patch_wire_primitives_evaluated_test.dart`
+  → `00:00 +0 -1: paths and envelope helpers prefix re-paths every field and
+  preserves metadata [E]` … `Some tests failed.` — the base
+  `_prefixViolations` dropped `violation.code` when re-pathing a nested
+  violation, so a field violation lost its machine-readable `code`.
+
+**GREEN:** the committed source adds `code: violation.code` to the re-path and
+the same command passes (52/52). The remaining survivors were equivalent or
+unreachable and were removed, not allowlisted (row-37/49/52 precedent):
+
+- `_extractOps`: `ops == null && !raw.containsKey(opsKey)` → `!raw.containsKey(opsKey)`
+  (the `ops == null` arm is unreachable once the key-presence guard has passed),
+  and `asObject(ops, …)` → `asObject(raw[opsKey], …)`.
+- `_hasValidIsoCalendar` regex: the optional `(?:\.\d+)?` fractional-seconds
+  group is redundant for the validity check and was dropped.
+
+Rationale: one real defect (dropped violation `code`) plus equivalent/unreachable
+forms; all closed by a behaviour pin or a behaviour-preserving simplification,
+none by an allowlist. The CI aggregate `mutation_gate` remains the authority for
+the file's 0-survivor verdict.
