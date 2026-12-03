@@ -82,6 +82,7 @@
     <file>lib/src/cli/generators/entity_template_generator.dart</file>
     <file>lib/src/cli/services/import_resolver.dart</file>
     <file>lib/src/cli/services/field_normalizer.dart</file>
+    <file>lib/src/cli/services/doctor_service.dart</file>
     <file>lib/src/cli/services/project_validator.dart</file>
     <file>lib/src/cli/services/version_checker.dart</file>
     <file>lib/src/cli/models/update_result.dart</file>
