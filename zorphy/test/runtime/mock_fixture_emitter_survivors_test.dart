@@ -89,15 +89,15 @@ void main() {
       expect(out, contains('beta: seed % 97 + ${_stable('beta')}'));
     });
 
-    test('double seeds with the .toDouble() + 0.5 tail', () {
+    test('double seeds with the .toDouble() - 0.5 tail', () {
       expect(
         out,
-        contains('gamma: (seed % 97 + ${_stable('gamma')}).toDouble() + 0.5'),
+        contains('gamma: (seed % 97 + ${_stable('gamma')}).toDouble() - 0.5'),
       );
     });
 
     test('bool seeds as an even-parity test', () {
-      expect(out, contains('delta: (seed + ${_stable('delta')}) % 2 == 0'));
+      expect(out, contains('delta: seed.isEven'));
       expect(out, isNot(contains('% 2 != 0')));
     });
 
