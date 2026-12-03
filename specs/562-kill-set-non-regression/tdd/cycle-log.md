@@ -8,3 +8,13 @@ RED: `dart test test/release/kill_set_non_regression_guard_test.dart` → script
 GREEN: implemented scripts/check_kill_set_non_regression.sh (per-file killed/total compare;
   total drop=SIMPLIFICATION, killed drop=REGRESSION, missing report=exit 2). Fixed count_total arg
   order and one-testcase-per-line report format. → 7/7 pass.
+
+## Cycle 2 — review fixes (#578): real xunit shape + FR-003 + A3/A5 (A3,A5)
+RED: A3/A5 absent; the `_killed` fixture emitted `<failure type="killed">`, a shape
+  mutation_test never produces, so the guard's `killed = fail - undet` was always 0
+  against real reports (regression branch never fired).
+GREEN: `count_killed` now counts testcases with NEITHER a `<failure>` NOR an `<error>`
+  child (real killed = bare `<testcase/>`); fixture uses the real shape; added
+  `count_assertions` (FR-003: `test(`+`expect(` in the kill-set test files via
+  `git grep`) and tests A3 (add/strengthen → exit 0) and A5 (assertions shrink →
+  exit 1). → 9/9 pass.

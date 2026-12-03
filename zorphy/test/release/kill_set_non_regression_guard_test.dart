@@ -9,16 +9,35 @@ final String _repoRoot = Directory(
 String _read(String relative) =>
     File('$_repoRoot/$relative').readAsStringSync();
 
-/// A killed mutant is a <testcase> with a <failure>; an undetected one has
-/// <failure type="undetected">. `total` = testcases for the file (mutants
-/// generated), which depends on the PRODUCTION file, not the test count.
+/// Real mutation_test 1.8.1 xunit shape (xunit_report.dart): a KILLED mutant is
+/// a bare `<testcase>` with NO child; an undetected survivor carries
+/// `<failure type="undetected">`; a blocked (timeout/notCovered) mutant carries
+/// `<error>`. `total` = testcases for the file (mutants generated), which
+/// depends on the PRODUCTION file, not the test count.
 String _report(List<String> fileLines) =>
     '<testsuites><testsuite>\n${fileLines.join('\n')}\n</testsuite></testsuites>';
 
+/// Killed mutant — bare testcase, no child element (the real shape).
 String _killed(String name, String cls) =>
-    '<testcase name="$name" classname="$cls"><failure type="killed">x</failure></testcase>';
+    '<testcase name="$name" classname="$cls"/>';
+/// Undetected survivor — carries `<failure type="undetected">`.
 String _survived(String name, String cls) =>
     '<testcase name="$name" classname="$cls"><failure type="undetected">x</failure></testcase>';
+
+/// A kill-set test file that REFERENCES the scoped production file, so the
+/// guard's FR-003 assertion count (`git grep -lF <file>` under zorphy/test)
+/// finds it. [tests] is the number of `test(` cases; each carries one
+/// `expect(`.
+String _killSetTest(String productionFile, int tests) {
+  final b = StringBuffer("import 'package:test/test.dart';\n")
+    ..writeln('// covers $productionFile')
+    ..writeln('void main() {');
+  for (var i = 0; i < tests; i++) {
+    b.writeln("  test('t$i', () { expect($i, $i); });");
+  }
+  b.writeln('}');
+  return b.toString();
+}
 
 void main() {
   group('kill-set non-regression guard', () {
@@ -68,6 +87,11 @@ void main() {
       File('${root.path}/lib/src/x.dart')
         ..createSync(recursive: true)
         ..writeAsStringSync('int x() => 1;\n');
+      // Kill-set test file referencing the scoped production file; its
+      // `test(`/`expect(` count is what FR-003 compares base->head (A5).
+      File('${root.path}/zorphy/test/x_test.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(_killSetTest('lib/src/x.dart', 2));
       commitAll('base');
       git(['branch', 'base']);
       git(['checkout', '-q', '-b', 'head']);
@@ -123,6 +147,27 @@ void main() {
     });
 
     test(
+      'A3: only adding/strengthening tests (killed grows) passes',
+      () async {
+        File('${root.path}/base.xml').writeAsStringSync(
+          _report([_killed('a', 'lib/src/x.dart')]),
+        );
+        File('${root.path}/head.xml').writeAsStringSync(
+          _report([
+            _killed('a', 'lib/src/x.dart'),
+            _killed('b', 'lib/src/x.dart'),
+          ]),
+        );
+        commitAll('strengthen');
+
+        final result = await runGuard();
+        final out = '${result.stdout}\n${result.stderr}';
+        expect(result.exitCode, 0, reason: out);
+        expect(out, isNot(contains('REGRESSION')), reason: out);
+      },
+    );
+
+    test(
       'A4: production simplified (total drops) is a simplification, passes',
       () async {
         File('${root.path}/base.xml').writeAsStringSync(
@@ -140,6 +185,27 @@ void main() {
         final out = '${result.stdout}\n${result.stderr}';
         expect(result.exitCode, 0, reason: out);
         expect(out.toUpperCase(), contains('SIMPLIF'), reason: out);
+      },
+    );
+
+    test(
+      'A5: total unchanged but kill-set assertions shrink blocks (FR-003)',
+      () async {
+        // Mutant coverage is identical base->head (one killed mutant each), but
+        // the kill-set test file loses an assertion — the silent reduction R2
+        // exists to catch.
+        final r = _report([_killed('a', 'lib/src/x.dart')]);
+        File('${root.path}/base.xml').writeAsStringSync(r);
+        File('${root.path}/head.xml').writeAsStringSync(r);
+        File('${root.path}/zorphy/test/x_test.dart')
+            .writeAsStringSync(_killSetTest('lib/src/x.dart', 1));
+        commitAll('drop assertion');
+
+        final result = await runGuard();
+        final out = '${result.stdout}\n${result.stderr}';
+        expect(result.exitCode, 1, reason: out);
+        expect(out, contains('lib/src/x.dart'), reason: out);
+        expect(out, contains('assertion'), reason: out);
       },
     );
 
