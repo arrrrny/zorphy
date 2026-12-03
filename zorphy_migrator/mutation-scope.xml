@@ -26,6 +26,7 @@
   <files>
     <file>lib/src/exchangeable_detector.dart</file>
     <file>lib/src/cli.dart</file>
+    <file>lib/zorphy_migrator.dart</file>
     <file>lib/src/mapping.dart</file>
     <file>lib/src/freezed_detector.dart</file>
     <file>lib/src/model.dart</file>
