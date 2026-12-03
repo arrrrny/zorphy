@@ -175,6 +175,37 @@ behaviour-preserving production simplification that removes a mutation-invisible
 boundary rather than allowlisting it. The CI aggregate `mutation_gate` remains
 the authority for the row's full mutant kill set.
 
+## Cycle 5 — migrate_v3_runner.dart delete-failure seam (row 53, PR #552-successor)
+
+The aggregate sweep of `lib/src/migration/migrate_v3_runner.dart` left the
+stale-part deletion failure branch (`try { await File(part).delete(); } on
+Object catch (error)`) unkillable: no portable way exists to make a real
+delete fail in a test (chmod is not portable to CI containers), so the catch
+arm and the `deleted`-counter arithmetic around it were mutation-invisible.
+The fix is a behaviour-preserving production seam: a top-level
+`@visibleForTesting Future<void> Function(String path) deleteStalePart`
+defaulting to `File(path).delete()`, with the runner's call site rewritten to
+`await deleteStalePart(part)`. Tests inject throwing overrides to pin the
+warn/count/join/exit-code behaviour of the failure arm.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- Seam-reach probe — rewrite the call site back to
+  `await File(part).delete();` (leaving the seam declared so the suite still
+  compiles; the injected overrides then never run) and run the pin file:
+  `dart test -j 1 test/runtime/migrate_v3_runner_test.dart`
+  → `00:01 +19 -2: Some tests failed.`
+  - failing: `delete failure seam failed delete warns, counts, joins, and exits 2`
+  - failing: `delete failure seam partial failure counts the failed remainder exactly`
+
+**GREEN:** the same command on the committed (pristine) tree
+→ `00:01 +21: All tests passed!`.
+
+Rationale: the seam is the row-37/row-49 precedent — a behaviour-preserving
+production simplification that makes previously unreachable failure branches
+mutation-visible, with no exclusions or allowlists. The CI aggregate
+`mutation_gate` remains the authority for the row's full mutant kill set.
+
 ## Cycle 5 — update_result.dart toString branch pins (row 60, PR #556)
 
 The focused `mutation_test` sweep of `lib/src/cli/models/update_result.dart`

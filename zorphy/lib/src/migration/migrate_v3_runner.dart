@@ -1,8 +1,15 @@
 import 'dart:io';
 
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import 'v3_codemod.dart';
+
+/// Seam so the stale-part deletion failure path is reachable from pure Dart
+/// tests (no portable chmod API exists to make a real delete fail).
+@visibleForTesting
+Future<void> Function(String path) deleteStalePart = (path) =>
+    File(path).delete();
 
 /// Result of one `migrate_v3` run.
 class MigrateV3RunResult {
@@ -71,7 +78,7 @@ class MigrateV3Runner {
         var deleted = 0;
         for (final part in staleParts) {
           try {
-            await File(part).delete();
+            await deleteStalePart(part);
             deleted++;
           } on Object catch (error) {
             errors.add(
