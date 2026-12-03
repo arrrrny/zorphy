@@ -166,12 +166,14 @@ void main() {
 
   group('_hasId / _classHasId (L355, L358-374)', () {
     test('a cycle in the hierarchy terminates (L355 seen.add)', () {
-      // `class A extends B` / `class B extends A` — malformed but must not hang.
+      // `class $A extends B` / `class B extends $A` — malformed but must not
+      // hang. Both edges resolve to a DECLARED class, so `_hasId` really
+      // revisits `$A` and only the `seen` guard stops it.
       const src = '''
 @Zorphy
 class \$A extends B {}
 @Zorphy
-class B extends A {}
+class B extends \$A {}
 ''';
       final out = V3Codemod(
         knownTypes: V3Codemod.zorphyTypesIn(src),
@@ -182,16 +184,24 @@ class B extends A {}
     test(
       'a local parent with id classifies the child as entity (L358-359)',
       () {
+        // `Base` is deliberately UNANNOTATED: the only `@ZorphyEntity` in the
+        // output is the child's, and the assertion pins the line directly
+        // above `class $Child` — so a broken local-parent walk (which would
+        // leave `@ZorphyValue()` there) fails the test.
         const src = '''
 @Zorphy
-class \$Base { final String id; }
-@Zorphy
 class \$Child extends Base {}
+class Base { final String id; }
 ''';
         final out = V3Codemod(
           knownTypes: V3Codemod.zorphyTypesIn(src),
         ).transform(src);
-        expect(out, contains('@ZorphyEntity(principalKey: #id)'));
+        final lines = out.split('\n');
+        final childIdx = lines.indexWhere(
+          (l) => l.startsWith('class \$Child '),
+        );
+        expect(childIdx, greaterThan(0));
+        expect(lines[childIdx - 1], '@ZorphyEntity(principalKey: #id)');
       },
     );
 
@@ -303,14 +313,16 @@ void f(Map a) { (U.fromJson(a)); }
     test(
       'a fromJson on line 0 anchors the TODO at line 0 (L429/L439 lineStart)',
       () {
-        // A call on the very first line exercises the `idx < 0 ? 0` branch.
-        const src =
-            '@Zorphy\nclass \$U { final String id; }\n'
-            'U r = U.fromJson(a);\n';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
-        expect(out, contains('// TODO(trust-boundary)'));
+        // The codec call IS the first line, so `_lineStart` has no preceding
+        // newline to find: the TODO must land at offset 0, above the rewritten
+        // declaration rather than somewhere later in the output.
+        const src = 'U r = U.fromJson(a);\n';
+        final out = V3Codemod(knownTypes: {'U'}).transform(src);
+        expect(
+          out.split('\n').first,
+          '// TODO(trust-boundary): handle BoundaryErr',
+        );
+        expect(out, contains('U r = U.fromWire(a).getOrThrow();'));
       },
     );
 
@@ -384,24 +396,22 @@ decode(U u, Map a) => u.fromJson(a);
     });
   });
 
-  group('_lineStart (L499-500)', () {
+  group('_lineStart (L495, L500)', () {
     test('an offset on the first line returns 0 (L500 idx < 0)', () {
-      // The first codec call sits on line 0; lineStart must be 0.
-      const src =
-          '@Zorphy\nclass \$U { final String id; }\n'
-          'U r = U.fromJson(a);\n';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
-      final lines = out.split('\n');
-      final todoIdx = lines.indexWhere(
-        (l) => l.contains('TODO(trust-boundary)'),
+      // The codec call sits on the very first line, so `lastIndexOf('\n')`
+      // finds nothing before it (`idx < 0`): lineStart is 0 and the whole
+      // output is exactly the TODO followed by the rewritten declaration.
+      const src = 'U r = U.fromJson(a);\n';
+      final out = V3Codemod(knownTypes: {'U'}).transform(src);
+      expect(
+        out,
+        '// TODO(trust-boundary): handle BoundaryErr\n'
+        'U r = U.fromWire(a).getOrThrow();\n',
       );
-      expect(todoIdx, greaterThanOrEqualTo(0));
     });
 
     test(
-      'a call on a later line anchors the TODO at that line start (L501 idx+1)',
+      'a call on a later line anchors the TODO at that line start (L500 idx+1)',
       () {
         // The call is on the third physical line, so `lastIndexOf('\n')` is
         // >= 0: lineStart must be the char AFTER that newline (idx + 1). The
@@ -425,7 +435,7 @@ decode(U u, Map a) => u.fromJson(a);
     );
   });
 
-  group('_TypedVariableVisitor (L547, L562, L571)', () {
+  group('_TypedVariableVisitor (L546, L560, L573, L579, L584)', () {
     test('a typed variable is recorded (L547 NamedType && contains)', () {
       const src = '''
 @Zorphy
@@ -451,7 +461,7 @@ decode(dynamic u, Map a) => u.fromJson(a);
     });
 
     test(
-      'a regular parameter is recorded (L571 visitRegularFormalParameter)',
+      'a regular parameter is recorded (L573 visitRegularFormalParameter)',
       () {
         const src = '''
 @Zorphy
@@ -465,7 +475,7 @@ decode(U u, Map a) => u.fromJson(a);
       },
     );
 
-    test('a field formal with no type is skipped (L562 name != null)', () {
+    test('a field formal with no type records nothing (L579 name != null)', () {
       // `Foo(this.u)` — a field formal has no type annotation; must not throw.
       const src = '''
 @Zorphy
@@ -482,8 +492,50 @@ class Foo {
       expect(out, contains('fromWire'));
     });
 
+    test('an explicitly typed field formal is recorded (L579 '
+        'visitFieldFormalParameter)', () {
+      // `Holder(U this.u)` writes the type on the FORMAL while the field
+      // itself is `dynamic`: only the field-formal hook can record `u`, so
+      // without it `u.fromJson(a)` stays unmigrated.
+      const src = '''
+@Zorphy
+class \$U { final String id; }
+class Holder {
+  final dynamic u;
+  Holder(U this.u);
+  decode(Map a) => u.fromJson(a);
+}
+''';
+      final out = V3Codemod(
+        knownTypes: V3Codemod.zorphyTypesIn(src),
+      ).transform(src);
+      expect(out, contains('U.fromWire(a).getOrThrow()'));
+    });
+
+    test('an explicitly typed super formal is recorded (L584 '
+        'visitSuperFormalParameter)', () {
+      // `Child(U super.u)` types the super formal the same way: the field in
+      // `Base` is `dynamic`, so only the super-formal hook records `u`.
+      const src = '''
+@Zorphy
+class \$U { final String id; }
+class Base {
+  final dynamic u;
+  Base(this.u);
+}
+class Child extends Base {
+  Child(U super.u);
+  decode(Map a) => u.fromJson(a);
+}
+''';
+      final out = V3Codemod(
+        knownTypes: V3Codemod.zorphyTypesIn(src),
+      ).transform(src);
+      expect(out, contains('U.fromWire(a).getOrThrow()'));
+    });
+
     test(
-      'a typed variable inside a closure initializer is recorded (L557 super)',
+      'a typed variable inside a closure initializer is recorded (L556 super)',
       () {
         // The inner `U u` lives in a nested VariableDeclarationList reached
         // only by recursing into the outer declaration's initializer children.
