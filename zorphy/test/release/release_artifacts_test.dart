@@ -26,6 +26,22 @@ final String _repoRoot = Directory(
 String _read(String relative) =>
     File('$_repoRoot/$relative').readAsStringSync();
 
+/// Extracts a bash function body: from the `<name>() {` line to the next line
+/// that is a lone `}` at column 0. Returns null when it is not defined.
+String? _functionBody(String script, String name) {
+  final lines = script.split('\n');
+  final start = lines.indexWhere(
+    (l) => RegExp('^\\s*${RegExp.escape(name)}\\s*\\(\\)\\s*\\{').hasMatch(l),
+  );
+  if (start < 0) return null;
+  final body = <String>[];
+  for (var i = start; i < lines.length; i++) {
+    if (i > start && lines[i] == '}') break;
+    body.add(lines[i]);
+  }
+  return body.join('\n');
+}
+
 /// The version being released, from the package the docs install.
 String _releaseVersion() {
   final pubspec = loadYaml(_read('zorphy/pubspec.yaml')) as YamlMap;
@@ -126,10 +142,11 @@ void main() {
     });
 
     test('the pre-publish gate advances the constraint snapshot with it', () {
-      final script = _read('scripts/publish.sh');
-      final start = script.indexOf('pre_publish_gate() {');
-      expect(start, isNonNegative);
-      final body = script.substring(start, script.indexOf('\n}\n', start));
+      final body = _functionBody(
+        _read('scripts/publish.sh'),
+        'pre_publish_gate',
+      );
+      expect(body, isNotNull);
 
       // The gate rewrites the internal constraint to ^<version> in its
       // throwaway clone to check the post-publish shape and then runs
@@ -137,7 +154,7 @@ void main() {
       // snapshot is not advanced too, the gate fails on a tree the release
       // never commits (`^<prev>` pinned, `^<version>` read) and aborts the
       // whole release before publishing.
-      final rewrite = body.indexOf(r'zorphy_annotation: ^$VERSION');
+      final rewrite = body!.indexOf(r'zorphy_annotation: ^$VERSION');
       final snapshot = body.indexOf(r'$CONSTRAINT_SNAPSHOT');
 
       expect(rewrite, isNonNegative, reason: 'the constraint rewrite is there');
@@ -152,6 +169,30 @@ void main() {
         reason:
             'the snapshot advance follows the constraint rewrite, so the '
             'clone the gate tests is self-consistent',
+      );
+    });
+
+    test('the pre-publish gate tells the sweep which GitHub repo to read', () {
+      final body = _functionBody(
+        _read('scripts/publish.sh'),
+        'pre_publish_gate',
+      );
+      expect(body, isNotNull);
+
+      // The sweep reads its merged-PR inventory from the GitHub API, and the
+      // gate runs it inside a `file://` clone that has no GitHub remote for
+      // `gh` to resolve. Without an explicit slug the sweep fails closed and
+      // aborts every release, however healthy master is.
+      expect(body, contains('sweep_merged_content.sh'));
+      expect(
+        body,
+        contains('GH_REPO='),
+        reason: 'the gate passes the repo slug to the sweep',
+      );
+      expect(
+        _read('scripts/publish.sh'),
+        contains('github_repo_slug()'),
+        reason: 'the slug is derived from origin, never hardcoded',
       );
     });
 
