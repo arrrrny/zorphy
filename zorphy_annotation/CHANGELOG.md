@@ -1,3 +1,10 @@
+## [3.0.3] - 2026-12-03
+
+Version-locked with `zorphy` 3.0.3. No annotation or lib change: no argument is
+renamed, added or removed, and the generated surface is unchanged. The release
+carries the re-landed `lib/src/patch.dart` kill set (mutation row 52), which is
+test-only.
+
 ## [3.0.2] - 2026-12-03
 
 Version-locked with `zorphy` 3.0.2. No annotation change: no argument is

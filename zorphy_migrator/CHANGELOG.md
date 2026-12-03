@@ -1,3 +1,9 @@
+## [3.0.3] - 2026-12-03
+
+Version-locked with `zorphy` 3.0.3. No functional change in this package — the
+migrator inherits the refreshed `zorphy_annotation: ^3.0.3` constraint and the
+regenerated lockfile.
+
 ## [3.0.2] - 2026-12-03
 
 Version-locked with `zorphy` 3.0.2. No functional change in this package — the

@@ -1,3 +1,45 @@
+## [3.0.3] - 2026-12-03
+
+Patch release driven by the mutation gate: two lib refactors that remove
+provably equivalent mutants, plus the gate hardening that found them. No
+behaviour change.
+
+### Changed
+
+- `V3Codemod._lineStart` finds the line start by scanning the source prefix
+  (`source.substring(0, offset).lastIndexOf('\n')`) instead of
+  `lastIndexOf('\n', offset - 1)`. The offset is always an identifier start and
+  never a newline, so the two forms are equivalent; the prefix form drops the
+  `offset - 1` index boundary that no test could ever distinguish.
+- The three formal-parameter hooks in `V3Codemod`'s typed-variable collector
+  (`visitRegularFormalParameter`, `visitFieldFormalParameter`,
+  `visitSuperFormalParameter`) no longer recurse with `visitChildren`. A
+  formal's subtree — metadata, type annotation, name — holds no
+  `VariableDeclarationList`, so the recursion recorded nothing and left
+  unkillable mutants. Each hook still records the formal's own explicit type
+  annotation, so `decode(U u)`, `Holder(U this.u)` and `Child(U super.u)` are
+  collected exactly as before, and the untyped spellings
+  (`Foo(this.user)` / `super.user`) still carry a null type and record nothing.
+- `NamingUtils.extractTypeReferences` matches type names with `\w*` instead of
+  `[a-zA-Z0-9]*`: one character class, the same match for conventional Dart
+  type names.
+
+### Internal
+
+- Mutation rows gated at zero survivors: row 52
+  (`zorphy_annotation/lib/src/patch.dart`), row 54 (`v3_codemod` sweep), row 61
+  (`lib/src/cli/utils/naming_utils.dart`), row 62
+  (`lib/src/cli/models/validation_result.dart`) and row 67
+  (`lib/src/cli/models/entity_config.dart`).
+- New kill-set non-regression guard (#562): a row's kill set can no longer
+  shrink silently between runs.
+- Equivalent-mutant removal now requires a behaviour-preserving RED path
+  (specs/392): the equivalence is demonstrated by a failing test against the
+  preserved behaviour before the mutant is dropped, instead of being deleted by
+  hand.
+- CI cancels superseded runs (`concurrency` / `cancel-in-progress`), and a
+  sharded mutation run reports its survivors.
+
 ## [3.0.2] - 2026-12-03
 
 Patch release: two generated-code fixes plus the release-flow repairs that let
