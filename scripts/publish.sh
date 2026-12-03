@@ -83,6 +83,21 @@ README_VERSION_FILES=(
     "website/src/content/docs/guides/intro.md"
 )
 
+# The `owner/name` slug of the GitHub repository this checkout came from, or an
+# empty string when origin is not on github.com. `gh` is told this explicitly
+# wherever it runs inside the gate's `file://` clone, which has no GitHub remote
+# of its own.
+github_repo_slug() {
+    local url=""
+    url="$(git -C "$REPO_ROOT" config --get remote.origin.url 2>/dev/null || true)"
+    case "$url" in
+        git@github.com:*) printf '%s' "${url#git@github.com:}" | sed 's/\.git$//' ;;
+        ssh://git@github.com/*) printf '%s' "${url#ssh://git@github.com/}" | sed 's/\.git$//' ;;
+        https://github.com/*) printf '%s' "${url#https://github.com/}" | sed 's/\.git$//' ;;
+        *) printf '%s' "" ;;
+    esac
+}
+
 # Points every install snippet at ^$VERSION. Only a line that IS a
 # `<package>: ^<version>` dependency line is rewritten, so prose and unrelated
 # keys are untouched. Files that do not exist in the tree are skipped — the
@@ -257,9 +272,20 @@ pre_publish_gate() {
 
     # 6. Stacked-PR orphan sweep (issue #315): no merged PR's content may have
     #    evaporated before a release ships. A failing sweep aborts the release,
-    #    exactly like any other gate step (set -e).
+    #    exactly like any other gate step (set -e). The sweep's inventory comes
+    #    from the GitHub API, and it runs inside a `file://` clone that has no
+    #    GitHub remote for `gh` to resolve — so the slug is passed explicitly
+    #    (gh honours GH_REPO). Without it the sweep fails closed here even
+    #    though every merged PR is on master.
     echo "  == sweep_merged_content.sh"
-    run bash -c "cd '$check_dir' && bash scripts/sweep_merged_content.sh"
+    local sweep_repo
+    sweep_repo="$(github_repo_slug)"
+    if [ -n "$sweep_repo" ]; then
+        run bash -c "cd '$check_dir' && GH_REPO='$sweep_repo' bash scripts/sweep_merged_content.sh"
+    else
+        echo "  ⚠️ origin is not a github.com remote — the sweep resolves its own repo"
+        run bash -c "cd '$check_dir' && bash scripts/sweep_merged_content.sh"
+    fi
 
     if ! $DRY_RUN; then
         rm -rf "$check_dir"
