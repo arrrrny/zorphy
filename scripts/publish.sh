@@ -203,6 +203,14 @@ pre_publish_gate() {
     #    check_version_sync.sh contract (#314) sees the post-publish shape; the
     #    committed line was validated by step 1 and this clone is discarded.
     run bash -c "cd '$check_dir' && for p in zorphy zorphy_migrator; do perl -0777 -i -pe 's/zorphy_annotation: .*/zorphy_annotation: ^$VERSION/' \"\$p/pubspec.yaml\"; done"
+    # The rewritten constraint makes this clone the POST-publish shape, so the
+    # per-release constraint snapshot must advance with it — the same move
+    # `post_publish_verify` applies to the real tree. Without it, step 5's
+    # `dart test test/release/` fails here, in the gate, on a tree the release
+    # never commits: the snapshot pins `^<prev>` while the clone already reads
+    # `^<version>`. Nothing here is committed; the clone is discarded.
+    safe_sed "s/'zorphy_annotation': '[^']*'/'zorphy_annotation': '^$VERSION'/" \
+        "$check_dir/$CONSTRAINT_SNAPSHOT"
     echo "  == check_version_sync.sh"
     run bash -c "cd '$check_dir' && bash scripts/check_version_sync.sh"
 
@@ -302,7 +310,7 @@ post_publish_verify() {
         safe_sed "s/zorphy_annotation: .*/zorphy_annotation: ^$VERSION/" "$PERL_PUBSPEC"
         run perl -0777 -i -pe 's/\n\ndependency_overrides:\n(?:[ \t#].*\n)*//s' "$PERL_PUBSPEC"
     done
-    safe_sed "s/\('zorphy_annotation': \)\^[^']*/\1^$VERSION/" \
+    safe_sed "s/'zorphy_annotation': '[^']*'/'zorphy_annotation': '^$VERSION'/" \
         "$check_dir/$CONSTRAINT_SNAPSHOT"
 
     # 2. Regenerate each lock against the now-published version, then prove it

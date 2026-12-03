@@ -125,6 +125,36 @@ void main() {
       );
     });
 
+    test('the pre-publish gate advances the constraint snapshot with it', () {
+      final script = _read('scripts/publish.sh');
+      final start = script.indexOf('pre_publish_gate() {');
+      expect(start, isNonNegative);
+      final body = script.substring(start, script.indexOf('\n}\n', start));
+
+      // The gate rewrites the internal constraint to ^<version> in its
+      // throwaway clone to check the post-publish shape and then runs
+      // `dart test test/release/` in that same clone. If the per-release
+      // snapshot is not advanced too, the gate fails on a tree the release
+      // never commits (`^<prev>` pinned, `^<version>` read) and aborts the
+      // whole release before publishing.
+      final rewrite = body.indexOf(r'zorphy_annotation: ^$VERSION');
+      final snapshot = body.indexOf(r'$CONSTRAINT_SNAPSHOT');
+
+      expect(rewrite, isNonNegative, reason: 'the constraint rewrite is there');
+      expect(
+        snapshot,
+        isNonNegative,
+        reason: 'the gate advances the constraint snapshot',
+      );
+      expect(
+        snapshot > rewrite,
+        isTrue,
+        reason:
+            'the snapshot advance follows the constraint rewrite, so the '
+            'clone the gate tests is self-consistent',
+      );
+    });
+
     test('publish.sh creates the GitHub release after pushing the tags', () {
       final script = _read('scripts/publish.sh');
 
