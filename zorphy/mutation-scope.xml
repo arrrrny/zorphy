@@ -33,6 +33,7 @@
     <file>../zorphy_annotation/lib/src/lens.dart</file>
     <file>../zorphy_annotation/lib/src/opt.dart</file>
     <file>../zorphy_annotation/lib/src/List_E.dart</file>
+    <file>../zorphy_annotation/lib/src/patch.dart</file>
     <file>../zorphy_annotation/lib/src/patch_base.dart</file>
     <file>../zorphy_annotation/lib/src/query/query_iterables.dart</file>
     <file>../zorphy_annotation/lib/src/query/sort.dart</file>
