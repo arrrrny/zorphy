@@ -567,9 +567,10 @@ class _TypedVariableVisitor extends RecursiveAstVisitor<void> {
   // carry a recordable type annotation — field and super formals
   // (`Foo(this.user)` / `super.user`) have none, and nothing beneath a
   // formal can declare a zorphy-typed variable, so they need no overrides.
+  // For the same reason this hook does not recurse into children: a formal's
+  // subtree (metadata, type annotation, name) holds no VariableDeclarationList.
   @override
   void visitRegularFormalParameter(RegularFormalParameter node) {
     _recordParameter(node);
-    node.visitChildren(this);
   }
 }
