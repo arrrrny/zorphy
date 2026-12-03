@@ -79,6 +79,7 @@
     <file>lib/src/emission/json_pointer_emitter.dart</file>
     <file>lib/src/emission/entity_descriptor_generator.dart</file>
     <file>lib/src/emission/archetype_composer.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter.dart</file>
     <file>lib/src/emitters/mock_fixture_emitter.dart</file>
   </files>
   <commands>
