@@ -20,6 +20,7 @@ String _report(List<String> fileLines) =>
 /// Killed mutant — bare testcase, no child element (the real shape).
 String _killed(String name, String cls) =>
     '<testcase name="$name" classname="$cls"/>';
+
 /// Undetected survivor — carries `<failure type="undetected">`.
 String _survived(String name, String cls) =>
     '<testcase name="$name" classname="$cls"><failure type="undetected">x</failure></testcase>';
@@ -146,26 +147,23 @@ void main() {
       expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
     });
 
-    test(
-      'A3: only adding/strengthening tests (killed grows) passes',
-      () async {
-        File('${root.path}/base.xml').writeAsStringSync(
-          _report([_killed('a', 'lib/src/x.dart')]),
-        );
-        File('${root.path}/head.xml').writeAsStringSync(
-          _report([
-            _killed('a', 'lib/src/x.dart'),
-            _killed('b', 'lib/src/x.dart'),
-          ]),
-        );
-        commitAll('strengthen');
+    test('A3: only adding/strengthening tests (killed grows) passes', () async {
+      File(
+        '${root.path}/base.xml',
+      ).writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
+      File('${root.path}/head.xml').writeAsStringSync(
+        _report([
+          _killed('a', 'lib/src/x.dart'),
+          _killed('b', 'lib/src/x.dart'),
+        ]),
+      );
+      commitAll('strengthen');
 
-        final result = await runGuard();
-        final out = '${result.stdout}\n${result.stderr}';
-        expect(result.exitCode, 0, reason: out);
-        expect(out, isNot(contains('REGRESSION')), reason: out);
-      },
-    );
+      final result = await runGuard();
+      final out = '${result.stdout}\n${result.stderr}';
+      expect(result.exitCode, 0, reason: out);
+      expect(out, isNot(contains('REGRESSION')), reason: out);
+    });
 
     test(
       'A4: production simplified (total drops) is a simplification, passes',
@@ -197,8 +195,9 @@ void main() {
         final r = _report([_killed('a', 'lib/src/x.dart')]);
         File('${root.path}/base.xml').writeAsStringSync(r);
         File('${root.path}/head.xml').writeAsStringSync(r);
-        File('${root.path}/zorphy/test/x_test.dart')
-            .writeAsStringSync(_killSetTest('lib/src/x.dart', 1));
+        File(
+          '${root.path}/zorphy/test/x_test.dart',
+        ).writeAsStringSync(_killSetTest('lib/src/x.dart', 1));
         commitAll('drop assertion');
 
         final result = await runGuard();
