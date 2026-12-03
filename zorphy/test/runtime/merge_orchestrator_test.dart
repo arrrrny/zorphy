@@ -422,6 +422,62 @@ class \$Todo {
       );
       expect(entries, isNotEmpty);
     });
+
+    // specs/440 row 46 survivor pins: the exact descriptions and the
+    // added/removed arms the first sweep left alive.
+    test('a dropped declaration is reported as an exact Removed line', () {
+      final entries = ast_diff.AstDiff.diff(
+        existingSource: 'class A {}\nclass B {}\n',
+        generatedSource: 'class A {}\n',
+      );
+      expect(entries.map((e) => e.description), contains('Removed: class B'));
+      expect(entries.map((e) => e.description), isNot(contains('Added: ')));
+    });
+
+    test('a new declaration is reported as an exact Added line', () {
+      final entries = ast_diff.AstDiff.diff(
+        existingSource: 'class A {}\n',
+        generatedSource: 'class A {}\nclass C {}\n',
+      );
+      expect(entries.map((e) => e.description), contains('Added: class C'));
+    });
+
+    test('a shared unchanged declaration is neither added nor removed', () {
+      final entries = ast_diff.AstDiff.diff(
+        existingSource: 'class A {}\n',
+        generatedSource: 'class A {}\n// trailing comment\n',
+      );
+      expect(
+        entries.map((e) => e.description),
+        isNot(contains('Added: class A')),
+      );
+      expect(
+        entries.map((e) => e.description),
+        isNot(contains('Removed: class A')),
+      );
+    });
+
+    test('the header entry keeps its exact description text', () {
+      final entries = ast_diff.AstDiff.diff(
+        existingSource: '// header one\nclass A {}\n',
+        generatedSource: '// header two\nclass A {}\n',
+      );
+      expect(
+        entries.map((e) => e.description),
+        contains('Modified: file header (imports/comments)'),
+      );
+    });
+
+    test('the out-of-declaration entry keeps its exact description text', () {
+      final entries = ast_diff.AstDiff.diff(
+        existingSource: 'class A {}\nconst schemaVersion = 1;\n',
+        generatedSource: 'class A {}\nconst schemaVersion = 2;\n',
+      );
+      expect(
+        entries.map((e) => e.description),
+        contains('Modified: top-level source outside declarations'),
+      );
+    });
   });
 
   group('region strategy hardening (ported strategy regressions)', () {
