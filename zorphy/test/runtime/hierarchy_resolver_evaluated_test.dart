@@ -1,0 +1,1055 @@
+@Timeout(Duration(minutes: 4))
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/element/element.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/parser/archetype_parser.dart';
+import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+// Fewer, richer fixture LIBRARIES keep the analyzer-backed suite cheap: every
+// mutant re-runs this file, so each resolved library costs sweep minutes.
+const _annotationImport =
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
+
+/// Trees, inheritance flow, unannotated intermediates, and the clean graph.
+const _treeSource =
+    '''
+$_annotationImport
+@ZorphyEntity(principalKey: #id, discriminator: 'entityKind')
+abstract class \$Account {
+  String get id;
+  String get label;
+}
+
+@ZorphyEntity(principalKey: #id, discriminator: 'entityKind')
+abstract class \$NamedAccount implements \$Account {}
+
+@ZorphyEntity(principalKey: #id, discriminator: 'entityKind')
+class \$UserAccount implements \$NamedAccount {
+  @override
+  final String id;
+  @override
+  final String label;
+  const \$UserAccount(this.id, this.label);
+}
+
+@ZorphyState(discriminator: 'kind')
+abstract class \$Shape {}
+
+@ZorphyState(discriminator: 'kind')
+class \$Circle implements \$Shape {}
+
+@ZorphyEntity(principalKey: #id, discriminator: 'entityKind')
+abstract class \$E {
+  String get id;
+}
+
+@ZorphyEntity(discriminator: 'otherKind')
+class \$ESub implements \$E {
+  @override
+  final String id = 'x';
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'intentKind')
+abstract class \$I {}
+
+@ZorphyIntent(discriminator: 'ignored')
+class \$ISub implements \$I {}
+
+@ZorphyEntity(principalKey: #id, discriminator: 'entityKind')
+abstract class \$Ok {
+  int get id;
+}
+
+@ZorphyEntity()
+class \$OkChild implements \$Ok {
+  @override
+  final int id = 1;
+}
+
+@ZorphyState(discriminator: 'kind')
+abstract class \$A {}
+
+abstract class \$M implements \$A {}
+
+@ZorphyState(discriminator: 'kind')
+class \$B implements \$M {}
+''';
+
+/// The field zoo: getters, fields, enums, defaults, and generics.
+const _fieldsSource =
+    '''
+$_annotationImport
+enum AccountTier { basic, pro, enterprise }
+
+@ZorphyEntity(principalKey: #id, discriminator: 'entityKind')
+class \$Order {
+  final String id;
+  int count;
+  static String kind = 'order';
+  String? note;
+  @ZorphyDomainBool()
+  final bool archived;
+  bool get paid => true;
+  @ZorphyDomainBool()
+  bool get synced => true;
+  AccountTier get tier => AccountTier.basic;
+  List<AccountTier> get tierHistory => const [];
+  List<List<AccountTier>> get tierMatrix => const [];
+  Map<String, AccountTier> get tierByOwner => const {};
+  List<String> get tags => const [];
+  const \$Order(
+    this.id, {
+    this.count = 0,
+    this.note = 'none',
+    this.archived = false,
+  });
+}
+
+@ZorphyValue(discriminator: 'kind')
+class \$Two {
+  final String code;
+  const \$Two(this.code);
+  const \$Two.alt([this.code = 'first']);
+}
+
+@ZorphyValue(discriminator: 'kind')
+class \$Box<T extends Object> {
+  final T value;
+  const \$Box(this.value);
+}
+''';
+
+/// E001/E002/E003 variants and the snake-case naming roots.
+const _mixSource =
+    '''
+$_annotationImport
+@ZorphyEntity(principalKey: #id, discriminator: 'entityKind')
+abstract class \$R {
+  String get id;
+}
+
+@ZorphyState(discriminator: 'kind')
+class \$S implements \$R {}
+
+@ZorphyIntent(discriminator: 'kind')
+class \$I2 implements \$R {}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind2')
+abstract class \$Y implements \$R {}
+
+@ZorphyState(discriminator: 'kind')
+class \$X implements \$Y {}
+
+@ZorphyEntity(discriminator: 'entityKind')
+abstract class \$NoKey {}
+
+@ZorphyEntity(principalKey: #missing, discriminator: 'entityKind')
+abstract class \$BadKey {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id, discriminator: 'entityKind')
+abstract class \$NullKey {
+  String? get id;
+}
+
+@ZorphyEntity(principalKey: #id, discriminator: 'entityKind')
+abstract class \$BoolKey {
+  bool get id;
+}
+
+@ZorphyState(discriminator: 'kind')
+abstract class \$RootD {}
+
+@ZorphyState()
+class \$UiNode implements \$RootD {}
+
+@ZorphyState()
+class \$Ui_Node implements \$RootD {}
+
+@ZorphyValue(discriminator: 'kind')
+class \$ZfaButtonNode {}
+''';
+
+/// Intent payload E004/E005 and the canonical allowlist.
+const _intentSource =
+    '''
+$_annotationImport
+class WeirdRef {}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+abstract class \$Base {
+  DateTime get stamp;
+  WeirdRef get payload;
+}
+
+@ZorphyIntent()
+class \$Leaf implements \$Base {
+  @override
+  final DateTime stamp = DateTime(2020);
+  @override
+  final WeirdRef payload = WeirdRef();
+  @override
+  final Map<String, Object?> ok = const {};
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$Tagged {
+  String get kind => 'kind';
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$Safe {
+  bool get flag => true;
+  int get n => 1;
+  double get d => 1.0;
+  num get nn => 1;
+  String get s => 's';
+  Object get o => 1;
+  Object? get onull => null;
+  dynamic get dyn => 1;
+  Map get raw => const {};
+  Map<String, Object?> get m => const {};
+  List get l => const [];
+  Iterable<String> get it => const [];
+}
+''';
+
+/// Unions: redirecting variants, stray edges, own-root, and non-union shapes.
+const _unionSource =
+    '''
+$_annotationImport
+@ZorphyUnion(discriminator: 'failureKind')
+abstract class \$AppFailure {
+  factory \$AppFailure.network(String host) = \$NetworkFailure;
+  factory \$AppFailure.timeout(int seconds) = \$TimeoutFailure;
+  factory \$AppFailure.stray() = \$Stray;
+  factory \$AppFailure.custom(String label) {
+    return \$NetworkFailure(label);
+  }
+  static int tally(\$AppFailure f) => 1;
+}
+
+class \$NetworkFailure implements \$AppFailure {
+  final String host;
+  const \$NetworkFailure(this.host);
+  \$NetworkFailure.fromTrusted(this.host);
+}
+
+class \$TimeoutFailure {
+  final int seconds;
+  const \$TimeoutFailure(this.seconds);
+}
+
+@ZorphyState(discriminator: 'stateKind')
+abstract class \$OtherRoot {}
+
+class \$Stray implements \$OtherRoot, \$AppFailure {
+  const \$Stray();
+}
+
+@ZorphyUnion(discriminator: 'ownKind')
+abstract class \$OU {
+  factory \$OU.ov() = \$OV;
+}
+
+class \$OV implements \$OU {
+  const \$OV();
+}
+
+abstract class \$PlainU {
+  factory \$PlainU.one() = \$OneImpl;
+}
+
+class \$OneImpl implements \$PlainU {
+  const \$OneImpl();
+}
+''';
+
+final _fixtureCache = <String, _LibraryFixture>{};
+
+class _LibraryFixture {
+  _LibraryFixture(this.directory, this.collection, this.libraries);
+
+  final Directory directory;
+  final AnalysisContextCollection collection;
+  final Map<String, LibraryElement> libraries;
+
+  Future<void> dispose() async {
+    await collection.dispose();
+    if (directory.existsSync()) directory.deleteSync(recursive: true);
+  }
+}
+
+Future<_LibraryFixture> _createLibraryFixture(
+  Map<String, String> sources,
+) async {
+  final root = Directory('test/.hierarchy_resolver_tmp').absolute.path;
+  Directory(root).createSync(recursive: true);
+  final fixture = Directory(root).createTempSync('fixture_');
+  for (final entry in sources.entries) {
+    File('${fixture.path}/${entry.key}')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(entry.value);
+  }
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  final libraries = <String, LibraryElement>{};
+  for (final entry in sources.entries) {
+    final path = '${fixture.path}/${entry.key}';
+    final resolved =
+        await collection
+                .contextFor(path)
+                .currentSession
+                .getResolvedLibrary(path)
+            as ResolvedLibraryResult;
+    libraries[entry.key] = resolved.element;
+  }
+  return _LibraryFixture(fixture, collection, libraries);
+}
+
+Future<T> _withLibrary<T>(
+  Map<String, String> sources,
+  Future<T> Function(LibraryElement library) body,
+) => _withLibraries(sources, (libs) => body(libs.values.first));
+
+Future<T> _withLibraries<T>(
+  Map<String, String> sources,
+  Future<T> Function(Map<String, LibraryElement> libraries) body,
+) async {
+  final entries = sources.entries.toList()
+    ..sort((a, b) => a.key.compareTo(b.key));
+  final key = entries
+      .map((entry) => '${entry.key}\n${entry.value}')
+      .join('\n---\n');
+  if (!_fixtureCache.containsKey(key)) {
+    _fixtureCache[key] = await _createLibraryFixture(sources);
+  }
+  return body(_fixtureCache[key]!.libraries);
+}
+
+ClassElement _classNamed(LibraryElement library, String name) =>
+    library.classes.singleWhere((element) => element.name == name);
+
+ZorphyNodeIr _root(PolymorphicIr ir, String clean) =>
+    ir.roots.firstWhere((node) => node.cleanName == clean);
+
+ZorphyNodeIr _descendant(PolymorphicIr ir, String clean) {
+  for (final node in ir.nodes.values) {
+    if (node.cleanName == clean) return node;
+  }
+  throw StateError('no node $clean among ${ir.nodes.keys.toList()}');
+}
+
+List<ZorphyDiagnostic> _diags(PolymorphicIr ir, ZorphyDiagnosticCode code) =>
+    ir.diagnostics.where((d) => d.code == code).toList();
+
+void main() {
+  tearDownAll(() async {
+    for (final fixture in _fixtureCache.values) {
+      await fixture.dispose();
+    }
+    _fixtureCache.clear();
+  });
+
+  group('entry points', () {
+    test(
+      'a library without archetype classes resolves to the empty IR',
+      () async {
+        const source = '${_annotationImport}class Plain {}\n';
+        await _withLibrary({'plain_lib.dart': source}, (library) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          expect(identical(ir, PolymorphicIr.empty), isTrue);
+          expect(ir.roots, isEmpty);
+          expect(ir.nodes, isEmpty);
+          expect(ir.diagnostics, isEmpty);
+        });
+      },
+    );
+
+    test("resolveClass resolves the class's own library graph", () async {
+      await _withLibrary({'tree.dart': _treeSource}, (library) async {
+        final ir = HierarchyResolver.resolveClass(
+          _classNamed(library, r'$Circle'),
+        );
+        expect(_root(ir, 'Shape').directSubTypes.map((n) => n.cleanName), [
+          'Circle',
+        ]);
+      });
+    });
+
+    test('resolveLibraries merges two libraries into one graph', () async {
+      const base =
+          '''
+$_annotationImport
+@ZorphyState(discriminator: 'kind')
+abstract class \$Base2 {}
+''';
+      const child = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'base.dart';
+@ZorphyState(discriminator: 'kind')
+class \$Derived implements \$Base2 {}
+''';
+      await _withLibraries({'base.dart': base, 'child.dart': child}, (
+        libraries,
+      ) async {
+        final ir = HierarchyResolver.resolveLibraries([
+          libraries['base.dart']!,
+          libraries['child.dart']!,
+        ]);
+        final root = ir.roots.single;
+        expect(root.cleanName, 'Base2');
+        expect(root.allConcreteLeaves.map((n) => n.cleanName), ['Derived']);
+        expect(ir.nodes.keys.any((key) => key.endsWith('#\$Derived')), isTrue);
+      });
+    });
+
+    test('pre-parsed libraries are honored instead of re-parsing', () async {
+      await _withLibrary({'tree.dart': _treeSource}, (library) async {
+        final parsed = ArchetypeParser.parseLibrary(library);
+        expect(parsed.declarations, hasLength(13));
+        final wired = HierarchyResolver.resolveLibraries(
+          [library],
+          parsedLibraries: {library: parsed},
+        );
+        expect(_root(wired, 'Account').className, r'$Account');
+
+        // The SAME library pre-parsed as empty resolves to the empty IR —
+        // proof the supplied map is consulted rather than the reparse branch.
+        final skipped = HierarchyResolver.resolveLibraries(
+          [library],
+          parsedLibraries: {
+            library: ArchetypeLibraryIr(
+              library: library,
+              declarations: const [],
+            ),
+          },
+        );
+        expect(identical(skipped, PolymorphicIr.empty), isTrue);
+      });
+    });
+  });
+
+  group('graph wiring', () {
+    test(
+      'a three-level tree links each node to its NEAREST ancestor',
+      () async {
+        await _withLibrary({'tree.dart': _treeSource}, (library) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final root = _root(ir, 'Account');
+          expect(root.className, r'$Account');
+          expect(root.cleanName, 'Account');
+          expect(root.isSealedRoot, isTrue);
+          expect(root.isAbstractIntermediate, isFalse);
+          expect(root.isConcreteLeaf, isFalse);
+          expect(root.root, isNull);
+          expect(root.superTypes, isEmpty);
+          expect(root.directSubTypes.map((n) => n.className), [
+            r'$NamedAccount',
+          ]);
+
+          final mid = root.directSubTypes.single;
+          expect(mid.isSealedRoot, isFalse);
+          expect(mid.isAbstractIntermediate, isTrue);
+          expect(mid.isConcreteLeaf, isFalse);
+          expect(mid.root, isNotNull);
+          expect(mid.root!.className, r'$Account');
+          expect(mid.superTypes.map((n) => n.className), [r'$Account']);
+
+          final leaf = mid.directSubTypes.single;
+          expect(leaf.isConcreteLeaf, isTrue);
+          expect(leaf.isAbstractIntermediate, isFalse);
+          expect(leaf.allConcreteLeaves, isEmpty);
+          expect(leaf.superTypes.map((n) => n.className), [
+            r'$NamedAccount',
+            r'$Account',
+          ]);
+          // Phase 3b passes each finalized node down as its children's `root`,
+          // so a depth-2 node carries its wired parent.
+          expect(leaf.root!.className, r'$NamedAccount');
+        });
+      },
+    );
+
+    test(
+      'roots collect leaves transitively and resolve superTypes past stubs',
+      () async {
+        await _withLibrary({'tree.dart': _treeSource}, (library) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final root = _root(ir, 'Account');
+          expect(root.allConcreteLeaves.map((n) => n.className), [
+            r'$UserAccount',
+          ]);
+          expect(
+            root.directSubTypes.single.allConcreteLeaves.map(
+              (n) => n.className,
+            ),
+            [r'$UserAccount'],
+          );
+          final ancestor = root.directSubTypes.single.superTypes.last;
+          expect(ancestor.allConcreteLeaves.map((n) => n.className), [
+            r'$UserAccount',
+          ]);
+        });
+      },
+    );
+
+    test(
+      'nodes are keyed by qualified name so same-named classes coexist',
+      () async {
+        const dup =
+            '''
+$_annotationImport
+@ZorphyValue(discriminator: 'kind')
+class \$Dup {}
+''';
+        await _withLibraries({'one.dart': dup, 'two.dart': dup}, (
+          libraries,
+        ) async {
+          final ir = HierarchyResolver.resolveLibraries([
+            libraries['one.dart']!,
+            libraries['two.dart']!,
+          ]);
+          expect(ir.roots, hasLength(2));
+          expect(ir.nodes, hasLength(2));
+          final keys = ir.nodes.keys.toList();
+          expect(keys.first, isNot(equals(keys.last)));
+          for (final key in keys) {
+            expect(key, contains('#\$Dup'));
+          }
+        });
+      },
+    );
+
+    test(
+      'an unannotated intermediate class is skipped in the parent walk',
+      () async {
+        await _withLibrary({'tree.dart': _treeSource}, (library) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final root = _root(ir, 'A');
+          expect(root.directSubTypes.map((n) => n.cleanName), ['B']);
+          expect(root.allConcreteLeaves.map((n) => n.cleanName), ['B']);
+          expect(ir.nodes.keys.where((key) => key.endsWith('#\$M')), isEmpty);
+          expect(_descendant(ir, 'B').className, r'$B');
+        });
+      },
+    );
+  });
+
+  group('inherited resolution', () {
+    test('discriminator, principal key, and replay safety flow down', () async {
+      await _withLibrary({'tree.dart': _treeSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final entity = _root(ir, 'E');
+        expect(entity.discriminatorKey, 'entityKind');
+        expect(entity.principalKey, 'id');
+        expect(entity.replaySafe, isNull);
+        final entitySub = entity.directSubTypes.single;
+        // The wire key belongs to the dispatch: the subtype's own
+        // `otherKind` is ignored and the root's key wins.
+        expect(entitySub.discriminatorKey, 'entityKind');
+        // Entity subtypes inherit the root principal key.
+        expect(entitySub.principalKey, 'id');
+        expect(entitySub.replaySafe, isNull);
+        expect(entitySub.isConcreteLeaf, isTrue);
+        expect(entitySub.isSealedRoot, isFalse);
+        expect(entitySub.isAbstractIntermediate, isFalse);
+
+        final intent = _root(ir, 'I');
+        expect(intent.replaySafe, isTrue);
+        expect(intent.principalKey, isNull);
+        final intentSub = intent.directSubTypes.single;
+        expect(intentSub.replaySafe, isTrue);
+        expect(intentSub.discriminatorKey, 'intentKind');
+      });
+    });
+
+    test('a clean graph resolves without diagnostics', () async {
+      await _withLibrary({'tree.dart': _treeSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        expect(ir.diagnostics, isEmpty);
+        final ok = _root(ir, 'Ok');
+        expect(ok.principalKey, 'id');
+        expect(ok.discriminatorValue, 'ok');
+      });
+    });
+  });
+
+  group('declared fields', () {
+    test(
+      'getters and fields are collected in declaration order, statics skipped',
+      () async {
+        await _withLibrary({'fields.dart': _fieldsSource}, (library) async {
+          final node = _root(
+            HierarchyResolver.resolveLibrary(library),
+            'Order',
+          );
+          final names = node.fields.map((f) => f.name).toList();
+          expect(names, [
+            'id',
+            'count',
+            'note',
+            'archived',
+            'paid',
+            'synced',
+            'tier',
+            'tierHistory',
+            'tierMatrix',
+            'tierByOwner',
+            'tags',
+          ]);
+          expect(names, isNot(contains('kind')));
+        });
+      },
+    );
+
+    test('nullability is split from the type text', () async {
+      await _withLibrary({'fields.dart': _fieldsSource}, (library) async {
+        final node = _root(HierarchyResolver.resolveLibrary(library), 'Order');
+        final note = node.fields.firstWhere((f) => f.name == 'note');
+        expect(note.type, 'String');
+        expect(note.isNullable, isTrue);
+        final id = node.fields.firstWhere((f) => f.name == 'id');
+        expect(id.type, 'String');
+        expect(id.isNullable, isFalse);
+      });
+    });
+
+    test('domain-bool is read from field and getter annotations', () async {
+      await _withLibrary({'fields.dart': _fieldsSource}, (library) async {
+        final node = _root(HierarchyResolver.resolveLibrary(library), 'Order');
+        expect(
+          node.fields.firstWhere((f) => f.name == 'archived').isDomainBool,
+          isTrue,
+        );
+        expect(
+          node.fields.firstWhere((f) => f.name == 'synced').isDomainBool,
+          isTrue,
+        );
+        expect(
+          node.fields.firstWhere((f) => f.name == 'paid').isDomainBool,
+          isFalse,
+        );
+      });
+    });
+
+    test(
+      'enum fields carry values; collection element enums are named',
+      () async {
+        await _withLibrary({'fields.dart': _fieldsSource}, (library) async {
+          final node = _root(
+            HierarchyResolver.resolveLibrary(library),
+            'Order',
+          );
+          final tier = node.fields.firstWhere((f) => f.name == 'tier');
+          expect(tier.isEnum, isTrue);
+          expect(tier.enumValues, ['basic', 'pro', 'enterprise']);
+          expect(tier.type, 'AccountTier');
+          expect(tier.enumElementTypes, isEmpty);
+
+          final history = node.fields.firstWhere(
+            (f) => f.name == 'tierHistory',
+          );
+          expect(history.isEnum, isFalse);
+          expect(history.enumElementTypes, contains('AccountTier'));
+
+          final matrix = node.fields.firstWhere((f) => f.name == 'tierMatrix');
+          expect(matrix.enumElementTypes, contains('AccountTier'));
+
+          final byOwner = node.fields.firstWhere(
+            (f) => f.name == 'tierByOwner',
+          );
+          expect(byOwner.enumElementTypes, contains('AccountTier'));
+
+          final tags = node.fields.firstWhere((f) => f.name == 'tags');
+          expect(tags.isEnum, isFalse);
+          expect(tags.enumElementTypes, isEmpty);
+        });
+      },
+    );
+
+    test('constructor defaults are read per field name', () async {
+      await _withLibrary({'fields.dart': _fieldsSource}, (library) async {
+        final node = _root(HierarchyResolver.resolveLibrary(library), 'Order');
+        expect(
+          node.fields.firstWhere((f) => f.name == 'count').constructorDefault,
+          '0',
+        );
+        expect(
+          node.fields.firstWhere((f) => f.name == 'note').constructorDefault,
+          "'none'",
+        );
+        expect(
+          node.fields.firstWhere((f) => f.name == 'id').constructorDefault,
+          isNull,
+        );
+        expect(
+          node.fields.firstWhere((f) => f.name == 'paid').constructorDefault,
+          isNull,
+        );
+      });
+    });
+
+    test('the first constructor declaring a default wins', () async {
+      await _withLibrary({'fields.dart': _fieldsSource}, (library) async {
+        final node = _root(HierarchyResolver.resolveLibrary(library), 'Two');
+        final code = node.fields.firstWhere((f) => f.name == 'code');
+        expect(code.constructorDefault, "'first'");
+      });
+    });
+
+    test('type parameters are captured as text', () async {
+      await _withLibrary({'fields.dart': _fieldsSource}, (library) async {
+        final node = _root(HierarchyResolver.resolveLibrary(library), 'Box');
+        expect(node.typeParameters, ['T extends Object']);
+      });
+    });
+  });
+
+  group('diagnostics', () {
+    test('E002 reports a mixed-archetype subtype once per node', () async {
+      await _withLibrary({'mix.dart': _mixSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final stateDiag = _diags(
+          ir,
+          ZorphyDiagnosticCode.e002MixedArchetypes,
+        ).singleWhere((d) => d.nodeName == r'$S');
+        expect(
+          stateDiag.message,
+          r'S is a @ZorphyState but implements R, a @ZorphyEntity',
+        );
+        final intentDiag = _diags(
+          ir,
+          ZorphyDiagnosticCode.e002MixedArchetypes,
+        ).singleWhere((d) => d.nodeName == r'$I2');
+        expect(
+          intentDiag.message,
+          r'I2 is a @ZorphyIntent but implements R, a @ZorphyEntity',
+        );
+      });
+    });
+
+    test('E002 stops at the nearest mismatching ancestor', () async {
+      await _withLibrary({'mix.dart': _mixSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final forX = _diags(
+          ir,
+          ZorphyDiagnosticCode.e002MixedArchetypes,
+        ).where((d) => d.nodeName == r'$X');
+        expect(forX, hasLength(1));
+        expect(
+          forX.first.message,
+          r'X is a @ZorphyState but implements Y, a @ZorphyIntent',
+        );
+      });
+    });
+
+    test('E002 labels every archetype family', () async {
+      await _withLibrary({'mix.dart': _mixSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final yDiag = _diags(
+          ir,
+          ZorphyDiagnosticCode.e002MixedArchetypes,
+        ).singleWhere((d) => d.nodeName == r'$Y');
+        expect(
+          yDiag.message,
+          r'Y is a @ZorphyIntent but implements R, a @ZorphyEntity',
+        );
+      });
+    });
+
+    test('E001 fires when an entity root has no principal key', () async {
+      await _withLibrary({'mix.dart': _mixSource}, (library) async {
+        final diag = _diags(
+          HierarchyResolver.resolveLibrary(library),
+          ZorphyDiagnosticCode.e001MissingPrincipalKey,
+        ).singleWhere((d) => d.nodeName == r'$NoKey');
+        expect(
+          diag.message,
+          r'NoKey is an @ZorphyEntity root with no principalKey; '
+          'declare one (e.g. principalKey: #id)',
+        );
+      });
+    });
+
+    test('E001 fires when the principal key names no field', () async {
+      await _withLibrary({'mix.dart': _mixSource}, (library) async {
+        final diag = _diags(
+          HierarchyResolver.resolveLibrary(library),
+          ZorphyDiagnosticCode.e001MissingPrincipalKey,
+        ).singleWhere((d) => d.nodeName == r'$BadKey');
+        expect(
+          diag.message,
+          r'BadKey principalKey "missing" names no field on the class',
+        );
+      });
+    });
+
+    test('E001 fires when the principal key is nullable', () async {
+      await _withLibrary({'mix.dart': _mixSource}, (library) async {
+        final diag = _diags(
+          HierarchyResolver.resolveLibrary(library),
+          ZorphyDiagnosticCode.e001MissingPrincipalKey,
+        ).singleWhere((d) => d.nodeName == r'$NullKey');
+        expect(
+          diag.message,
+          'NullKey principalKey "id" is nullable; '
+          'a principal key must be non-nullable',
+        );
+      });
+    });
+
+    test(
+      'E001 fires when the principal key is neither String nor int',
+      () async {
+        await _withLibrary({'mix.dart': _mixSource}, (library) async {
+          final diag = _diags(
+            HierarchyResolver.resolveLibrary(library),
+            ZorphyDiagnosticCode.e001MissingPrincipalKey,
+          ).singleWhere((d) => d.nodeName == r'$BoolKey');
+          expect(
+            diag.message,
+            'BoolKey principalKey "id" must be a String or an int, not bool',
+          );
+        });
+      },
+    );
+
+    test(
+      'E003 fires on discriminator-value collisions inside one hierarchy',
+      () async {
+        await _withLibrary({'mix.dart': _mixSource}, (library) async {
+          final dup = _diags(
+            HierarchyResolver.resolveLibrary(library),
+            ZorphyDiagnosticCode.e003DuplicateDiscriminator,
+          );
+          expect(dup, hasLength(1));
+          expect(dup.first.nodeName, r'$Ui_Node');
+          expect(
+            dup.first.message,
+            'discriminatorValue "ui_node" is already used by \$UiNode '
+            'in the RootD hierarchy',
+          );
+        });
+      },
+    );
+
+    test('E004 rejects non-canonical intent field types', () async {
+      await _withLibrary({'intent.dart': _intentSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final e004 = _diags(ir, ZorphyDiagnosticCode.e004FieldNotEncodable);
+        expect(e004.map((d) => d.nodeName).toSet(), {r'$Base', r'$Leaf'});
+        final leafDiags = e004.where((d) => d.nodeName == r'$Leaf');
+        expect(
+          leafDiags.map((d) => d.message).toList(),
+          containsAll([
+            'intent field "stamp" has type "DateTime" with no canonical JSON '
+                'form; an intent field must be null, bool, num, String, '
+                'Map<String, Object?> or a List of those (DateTime and custom '
+                'classes are not)',
+            'intent field "payload" has type "WeirdRef" with no canonical JSON '
+                'form; an intent field must be null, bool, num, String, '
+                'Map<String, Object?> or a List of those (DateTime and custom '
+                'classes are not)',
+          ]),
+        );
+      });
+    });
+
+    test(
+      'E005 fires when an intent field collides with the discriminator key',
+      () async {
+        await _withLibrary({'intent.dart': _intentSource}, (library) async {
+          final diag = _diags(
+            HierarchyResolver.resolveLibrary(library),
+            ZorphyDiagnosticCode.e005DiscriminatorCollision,
+          ).singleWhere((d) => d.nodeName == r'$Tagged');
+          expect(
+            diag.message,
+            'intent field "kind" collides with the discriminator key "kind"; '
+            'the wire tag would be lost — rename the field or set a different '
+            'discriminator on @ZorphyIntent',
+          );
+        });
+      },
+    );
+
+    test('canonical intent types produce no payload diagnostics', () async {
+      await _withLibrary({'intent.dart': _intentSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        expect(
+          _diags(
+            ir,
+            ZorphyDiagnosticCode.e004FieldNotEncodable,
+          ).where((d) => d.nodeName == r'$Safe'),
+          isEmpty,
+        );
+        expect(
+          _diags(
+            ir,
+            ZorphyDiagnosticCode.e005DiscriminatorCollision,
+          ).where((d) => d.nodeName == r'$Safe'),
+          isEmpty,
+        );
+      });
+    });
+  });
+
+  group('unions', () {
+    test(
+      'redirecting factories lower to synthetic leaves of the union root',
+      () async {
+        await _withLibrary({'union.dart': _unionSource}, (library) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final root = _root(ir, 'AppFailure');
+          expect(root.isUnion, isTrue);
+          expect(root.isSealedRoot, isTrue);
+          expect(root.discriminatorKey, 'failureKind');
+          final variantNames = root.directSubTypes.map((n) => n.cleanName);
+          expect(
+            variantNames,
+            containsAll(['NetworkFailure', 'TimeoutFailure']),
+          );
+          expect(variantNames, isNot(contains('Stray')));
+
+          final network = root.directSubTypes.firstWhere(
+            (n) => n.cleanName == 'NetworkFailure',
+          );
+          expect(network.isSyntheticLeaf, isTrue);
+          expect(network.archetype, ArchetypeKind.value);
+          expect(
+            network.isUnion,
+            isTrue,
+            reason: 'a variant belongs to the union hierarchy',
+          );
+          expect(
+            network.discriminatorKey,
+            'failureKind',
+            reason: 'the variant inherits the union root discriminator',
+          );
+        });
+      },
+    );
+
+    test('variant factories and user members land on the root only', () async {
+      await _withLibrary({'union.dart': _unionSource}, (library) async {
+        final root = _root(
+          HierarchyResolver.resolveLibrary(library),
+          'AppFailure',
+        );
+        expect(root.variantFactories.map((f) => f.name), [
+          'network',
+          'timeout',
+          'stray',
+        ]);
+        expect(
+          root.variantFactories.first.variantClassName,
+          r'$NetworkFailure',
+        );
+        expect(
+          root.userMembers.map((m) => m.name),
+          containsAll(['custom', 'tally']),
+        );
+        final network = root.directSubTypes.firstWhere(
+          (n) => n.cleanName == 'NetworkFailure',
+        );
+        expect(network.variantFactories, isEmpty);
+        expect(network.userMembers, isEmpty);
+      });
+    });
+
+    test(
+      'variants without a fromTrusted constructor are reported on the root',
+      () async {
+        await _withLibrary({'union.dart': _unionSource}, (library) async {
+          final root = _root(
+            HierarchyResolver.resolveLibrary(library),
+            'AppFailure',
+          );
+          expect(root.variantsWithoutFromTrusted, contains('TimeoutFailure'));
+          expect(
+            root.variantsWithoutFromTrusted,
+            isNot(contains('NetworkFailure')),
+          );
+          expect(root.variantsWithoutFromTrusted, isNot(contains('Stray')));
+        });
+      },
+    );
+
+    test(
+      'a variant implementing its own union root is not a conflict',
+      () async {
+        await _withLibrary({'union.dart': _unionSource}, (library) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final root = _root(ir, 'OU');
+          expect(root.directSubTypes.map((n) => n.cleanName), ['OV']);
+          expect(
+            _diags(
+              ir,
+              ZorphyDiagnosticCode.e002MixedArchetypes,
+            ).where((d) => d.message.contains('OV')),
+            isEmpty,
+          );
+        });
+      },
+    );
+
+    test('a variant implementing a DIFFERENT root keeps that parent and is '
+        'reported as a dropped union edge', () async {
+      await _withLibrary({'union.dart': _unionSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final dropped = _diags(
+          ir,
+          ZorphyDiagnosticCode.e002MixedArchetypes,
+        ).where((d) => d.message.contains('union edge is dropped'));
+        expect(dropped, hasLength(1));
+        expect(
+          dropped.first.message,
+          r'Stray is a variant of AppFailure but also implements OtherRoot; '
+          'the union edge is dropped',
+        );
+        expect(dropped.first.nodeName, 'AppFailure');
+        final other = _root(ir, 'OtherRoot');
+        expect(other.directSubTypes.map((n) => n.cleanName), ['Stray']);
+        expect(_descendant(ir, 'Stray').isSyntheticLeaf, isTrue);
+      });
+    });
+
+    test('a non-union class ignores factory targets', () async {
+      await _withLibrary({'union.dart': _unionSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        expect(ir.roots.map((n) => n.cleanName), isNot(contains('PlainU')));
+        expect(
+          ir.nodes.keys.where((key) => key.endsWith('#\$OneImpl')),
+          isEmpty,
+        );
+      });
+    });
+  });
+
+  group('wire naming', () {
+    test('discriminator values use the shared snake-case naming', () async {
+      await _withLibrary({'mix.dart': _mixSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final values = ir.nodes.values
+            .map((n) => '${n.cleanName}:${n.discriminatorValue}')
+            .toSet();
+        expect(values, contains('ZfaButtonNode:zfa_button_node'));
+        expect(values, contains('Ui_Node:ui_node'));
+        expect(values, contains('UiNode:ui_node'));
+      });
+    });
+
+    test('snakeCaseName delegates to the shared naming util', () {
+      expect(snakeCaseName(r'$ZfaButtonNode'), 'zfa_button_node');
+      expect(snakeCaseName('Ui_Node'), 'ui_node');
+      expect(snakeCaseName(''), '');
+    });
+  });
+}
