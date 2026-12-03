@@ -670,6 +670,392 @@ void main() {
       expect(textOf(r), startsWith('Created union:'));
     });
   });
+  // --- Supplement: exact schema + remaining branches (row 72) ---
+
+  const fieldSchema = {
+    'type': 'object',
+    'properties': {
+      'name': {'type': 'string'},
+      'type': {'type': 'string'},
+    },
+    'required': ['name', 'type'],
+  };
+  const fieldsSchema = {'type': 'array', 'items': fieldSchema};
+
+  test(
+    'tools/list pins every description, enum, default and required list',
+    () async {
+      final r = await handleMcpRequest(call('tools/list', id: 40));
+
+      expect(
+        jsonEncode(resultOf(r)['tools']),
+        jsonEncode(<Map<String, dynamic>>[
+          {
+            'name': 'create_entity',
+            'description':
+                'Create a v3 Zorphy archetype scaffold using code_builder.',
+            'inputSchema': {
+              'type': 'object',
+              'properties': {
+                'name': {
+                  'type': 'string',
+                  'description': 'Class name (PascalCase)',
+                },
+                'archetype': {
+                  'type': 'string',
+                  'enum': ['entity', 'value', 'union', 'state', 'intent'],
+                  'default': 'entity',
+                },
+                'principalKey': {
+                  'type': 'string',
+                  'description': 'Entity principal-key field name.',
+                  'default': 'id',
+                },
+                'replaySafe': {
+                  'type': 'boolean',
+                  'description': 'Required replay-safety decision for intent.',
+                },
+                'fields': fieldsSchema,
+                'variants': {
+                  'type': 'array',
+                  'description':
+                      'Union variants as "Variant:field:type" or objects.',
+                  'items': {
+                    'oneOf': [
+                      {'type': 'string'},
+                      {
+                        'type': 'object',
+                        'properties': {
+                          'name': {'type': 'string'},
+                          'fields': fieldsSchema,
+                        },
+                        'required': ['name'],
+                      },
+                    ],
+                  },
+                },
+                'extends': {'type': 'string'},
+                'outputDir': {'type': 'string'},
+                'dryRun': {'type': 'boolean', 'default': false},
+              },
+              'required': ['name', 'archetype'],
+            },
+          },
+          {
+            'name': 'create_enum',
+            'description': 'Create a Dart enum.',
+            'inputSchema': {
+              'type': 'object',
+              'properties': {
+                'name': {'type': 'string'},
+                'values': {
+                  'type': 'array',
+                  'items': {'type': 'string'},
+                },
+                'outputDir': {'type': 'string'},
+              },
+              'required': ['name', 'values'],
+            },
+          },
+          {
+            'name': 'add_field',
+            'description': 'Add fields to an existing v3 archetype scaffold.',
+            'inputSchema': {
+              'type': 'object',
+              'properties': {
+                'name': {'type': 'string'},
+                'fields': fieldsSchema,
+                'outputDir': {'type': 'string'},
+              },
+              'required': ['name', 'fields'],
+            },
+          },
+          {
+            'name': 'list_entities',
+            'description':
+                'List declarations by inspecting v3 archetype annotations.',
+            'inputSchema': {
+              'type': 'object',
+              'properties': {
+                'directory': {
+                  'type': 'string',
+                  'default': 'lib/src/domain/entities',
+                },
+              },
+            },
+          },
+          {
+            'name': 'migrate_v3',
+            'description': 'Run the sanctioned v2-to-v3 migrate_v3 codemod.',
+            'inputSchema': {
+              'type': 'object',
+              'properties': {
+                'path': {'type': 'string'},
+                'apply': {'type': 'boolean', 'default': false},
+              },
+              'required': ['path'],
+            },
+          },
+          {
+            'name': 'new_entity',
+            'description':
+                'Quick-create a minimal v3 entity (CLI: zorphy new).',
+            'inputSchema': {
+              'type': 'object',
+              'properties': {
+                'name': {'type': 'string'},
+                'fields': fieldsSchema,
+                'outputDir': {'type': 'string'},
+              },
+              'required': ['name'],
+            },
+          },
+          {
+            'name': 'create_entity_from_json',
+            'description':
+                'Scaffold an archetype from a JSON description (CLI: from-json).',
+            'inputSchema': {
+              'type': 'object',
+              'properties': {
+                'path': {'type': 'string', 'description': 'JSON file to read.'},
+              },
+              'required': ['path'],
+            },
+          },
+          {
+            'name': 'build',
+            'description':
+                'Run build_runner over the project (CLI: zorphy build).',
+            'inputSchema': {
+              'type': 'object',
+              'properties': <String, dynamic>{},
+            },
+          },
+          {
+            'name': 'validate',
+            'description':
+                "Validate the project's v3 declarations (CLI: zorphy validate).",
+            'inputSchema': {
+              'type': 'object',
+              'properties': {
+                'directory': {'type': 'string', 'default': '.'},
+              },
+            },
+          },
+          {
+            'name': 'doctor',
+            'description':
+                'Diagnose stale generated files (CLI: zorphy doctor).',
+            'inputSchema': {
+              'type': 'object',
+              'properties': {
+                'directory': {'type': 'string', 'default': '.'},
+              },
+            },
+          },
+        ]),
+      );
+    },
+  );
+
+  test('the startup banner goes to stderr, not stdout', () async {
+    final out = StringBuffer();
+    final err = StringBuffer();
+    serveMcp([], input: const Stream.empty(), out: out, errOut: err);
+
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(out.toString(), '');
+    expect(err.toString(), contains('Zorphy MCP Server v3.0.0 starting...'));
+  });
+
+  test(
+    'a request whose method is not a string yields an internal error',
+    () async {
+      final out = StringBuffer();
+      final err = StringBuffer();
+      await processLine('{"id":5,"method":123}', out: out, errOut: err);
+
+      final decoded = (jsonDecode(out.toString().trim()) as Map)
+          .cast<String, dynamic>();
+      expect(decoded['id'], 5);
+      expect((decoded['error'] as Map)['code'], -32603);
+      expect((decoded['error'] as Map)['message'], contains('Internal error'));
+      expect(err.toString(), contains('Error:'));
+    },
+  );
+
+  test('a tool error message never keeps a runtime prefix', () async {
+    final r = await handleMcpRequest(
+      call(
+        'tools/call',
+        params: {
+          'name': 'migrate_v3',
+          'arguments': {'path': '/absent'},
+        },
+        id: 41,
+      ),
+    );
+    final text = textOf(r);
+
+    expect(text.startsWith('Error: '), isTrue);
+    for (final p in const [
+      'Bad state: ',
+      'Exception: ',
+      'StateError: ',
+      'ArgumentError: ',
+      'Invalid argument(s): ',
+    ]) {
+      expect(text, isNot(contains(p)), reason: p);
+    }
+  });
+
+  test('list_entities defaults to lib/src/domain/entities', () async {
+    final dir = Directory('${root.path}/lib/src/domain/entities')
+      ..createSync(recursive: true);
+    File(
+      '${dir.path}/d.dart',
+    ).writeAsStringSync('@ZorphyValue()\nabstract class D { const D(); }\n');
+
+    final saved = Directory.current;
+    try {
+      Directory.current = root.path;
+      final r = await handleMcpRequest(
+        call('tools/call', params: {'name': 'list_entities'}, id: 42),
+      );
+      expect(textOf(r), contains('Zorphy v3 declarations'));
+    } finally {
+      Directory.current = saved;
+    }
+  });
+
+  test(
+    'list_entities skips generated, non-dart and non-file entries',
+    () async {
+      final dir = Directory('${root.path}/scan')..createSync(recursive: true);
+      Directory('${dir.path}/folder.dart').createSync();
+      File('${dir.path}/a.g.dart').writeAsStringSync('class A {}');
+      File('${dir.path}/b.zorphy.dart').writeAsStringSync('class B {}');
+      File('${dir.path}/c.freezed.dart').writeAsStringSync('class C {}');
+      File('${dir.path}/notes.txt').writeAsStringSync('text');
+      File('${dir.path}/keep.dart').writeAsStringSync(
+        '@ZorphyEntity()\nabstract class Keep { const Keep(); }\n',
+      );
+      File('${dir.path}/other.dart').writeAsStringSync(
+        '@ZorphyValue()\nabstract class Other { const Other(); }\n',
+      );
+      File('${dir.path}/plain.dart').writeAsStringSync('class Plain {}');
+
+      final r = await handleMcpRequest(
+        call(
+          'tools/call',
+          params: {
+            'name': 'list_entities',
+            'arguments': {'directory': dir.path},
+          },
+          id: 43,
+        ),
+      );
+
+      final text = textOf(r);
+      expect(text, contains('Keep — @ZorphyEntity()'));
+      expect(text, contains('Other — @ZorphyValue()'));
+      expect(text, isNot(contains('Plain')));
+      expect(text, isNot(contains('A —')));
+      expect(text, isNot(contains('B —')));
+      expect(text, isNot(contains('C —')));
+    },
+  );
+
+  test('list_entities labels an enum declaration', () async {
+    final dir = Directory('${root.path}/enums')..createSync(recursive: true);
+    File('${dir.path}/e.dart').writeAsStringSync(
+      '@ZorphyValue()\nabstract class V { const V(); }\nenum E { a, b }\n',
+    );
+
+    final r = await handleMcpRequest(
+      call(
+        'tools/call',
+        params: {
+          'name': 'list_entities',
+          'arguments': {'directory': dir.path},
+        },
+        id: 44,
+      ),
+    );
+
+    expect(textOf(r), contains('E — enum'));
+    expect(textOf(r), contains('V — @ZorphyValue()'));
+  });
+
+  test(r'list_entities strips $ from a declaration name', () async {
+    final dir = Directory('${root.path}/dollars')..createSync(recursive: true);
+    File('${dir.path}/m.dart').writeAsStringSync(
+      '@ZorphyValue()\nabstract class \$Money { const \$Money(); }\n',
+    );
+
+    final r = await handleMcpRequest(
+      call(
+        'tools/call',
+        params: {
+          'name': 'list_entities',
+          'arguments': {'directory': dir.path},
+        },
+        id: 45,
+      ),
+    );
+
+    final text = textOf(r);
+    expect(text, contains('Money — @ZorphyValue()'));
+    expect(text, isNot(contains(r'$Money —')));
+  });
+
+  test('a variant with a leading colon is rejected', () async {
+    final r = await handleMcpRequest(
+      call(
+        'tools/call',
+        params: {
+          'name': 'create_entity',
+          'arguments': {
+            'name': 'LeadingColon',
+            'archetype': 'union',
+            'outputDir': root.path,
+            'variants': [':a:String'],
+          },
+        },
+        id: 46,
+      ),
+    );
+
+    expect(isErrorOf(r), isTrue);
+    expect(textOf(r), contains('Invalid variant'));
+  });
+
+  test('a short build output keeps every line', () async {
+    final r = await handleMcpRequest(
+      call(
+        'tools/call',
+        params: {'name': 'build', 'arguments': const <String, dynamic>{}},
+        id: 47,
+      ),
+      processRunner: (_, __) async => _FakeProcess(0, 'only-line'),
+    );
+
+    expect(textOf(r), 'Build succeeded.\nonly-line');
+  });
+
+  test('an empty build output still succeeds', () async {
+    final r = await handleMcpRequest(
+      call(
+        'tools/call',
+        params: {'name': 'build', 'arguments': const <String, dynamic>{}},
+        id: 48,
+      ),
+      processRunner: (_, __) async => _FakeProcess(0, '\n\n'),
+    );
+
+    expect(textOf(r), startsWith('Build succeeded.'));
+    expect(isErrorOf(r), isFalse);
+  });
 }
 
 /// Fake [Process] for the injected build runner.
