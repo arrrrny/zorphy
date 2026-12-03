@@ -155,13 +155,16 @@ final class IntentEmitter {
   /// - `widenNumbers: false` — `ZorphyIntentDigest` keeps the int `2` and the
   ///   double `2.0` distinct, so a `num` field must decode value-exact or the
   ///   digest would change across `fromWire(intent.toWire())`.
-  // `maxDepth: 64` matches the entity/value codec (issue #384): an intent can
-  // sit in an entity's field, so the entity encodes it through THIS `toWire`
-  // and both signatures must carry the same bound.
+  // `maxDepth: _maxWireDepth` matches the entity/value codec (issue #384): an
+  // intent can sit in an entity's field, so the entity encodes it through THIS
+  // `toWire` and both signatures must carry the same bound — one literal,
+  // referenced by the codec and the emitted default alike.
+  static const int _maxWireDepth = 64;
+
   static final BoundaryCodecEmitter _codec = const BoundaryCodecEmitter(
     trustedConstructor: null,
     widenNumbers: false,
-    maxDepth: 64,
+    maxDepth: _maxWireDepth,
   );
 
   /// `static ZorphyBoundaryResult<InspectProductIntent> fromWire(Map<String, Object?> raw);`
@@ -267,7 +270,7 @@ final class IntentEmitter {
               ..name = 'maxDepth'
               ..named = true
               ..type = refer('int')
-              ..defaultTo = const Code('64');
+              ..defaultTo = const Code('$_maxWireDepth');
           }),
         ])
         ..body = Block.of([
