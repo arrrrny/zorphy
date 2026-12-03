@@ -360,10 +360,16 @@ void main() {
             'an odd offset carries real parity information and must not be '
             'rewritten to seed.isEven (that would flip the value)',
       );
+      // Scope the guard to the odd field's own assignment line: the emitted
+      // form is `inStock: (seed + 961) % 2 == 0`, so asserting that exact line
+      // is present proves the odd field stays additive without coupling the
+      // check to a trailing newline or the emitter's broader formatting.
       expect(
         emitted,
-        isNot(contains('seed.isEven\n')),
-        reason: 'only the even-offset field uses seed.isEven',
+        contains('inStock: (seed + 961) % 2 == 0'),
+        reason:
+            'the odd field keeps its additive parity form, so no field is '
+            'rewritten to seed.isEven (that would flip the value)',
       );
     });
   });
