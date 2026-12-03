@@ -62,6 +62,15 @@ LIB_PATHS=(
     "zorphy_annotation/lib"
 )
 
+# The test trees. The behaviour-preserving RED path (below) is only allowed when
+# no EXISTING test file is Modified in this PR — a pure refactor may add tests
+# but must not weaken one, so an unchanged/added-only test diff is the lock that
+# keeps "no new unverified behaviour" honest.
+TEST_PATHS=(
+    "zorphy/test"
+    "zorphy_annotation/test"
+)
+
 # Changelog / release / dependency bumps are carved out by the caller (title
 # prefix or label); the script itself only enforces the lib-vs-RED rule.
 
@@ -106,6 +115,14 @@ fi
 # requiring the failure output alongside the command rejects a log that records
 # only a successful command. Fail closed if none do.
 RED_FOUND=0
+# The unchanged-test lock: a behaviour-preserving simplification is only a valid
+# RED when no EXISTING test file is Modified in this PR (added tests are fine).
+MODIFIED_TESTS="$(
+    git -C "$ROOT_DIR" diff --name-only --diff-filter=M "$BASE..$HEAD" \
+        -- "${TEST_PATHS[@]}" 2>/dev/null || true
+)"
+TESTS_LOCKED=0
+[ -z "$MODIFIED_TESTS" ] && TESTS_LOCKED=1
 while IFS= read -r log; do
     [ -z "$log" ] && continue
     # The added lines of this log in the base..head patch, with the leading `+`
@@ -123,6 +140,19 @@ while IFS= read -r log; do
         && printf '%s\n' "$ADDED" | grep -Eq 'dart test|flutter test' \
         && printf '%s\n' "$ADDED" \
             | grep -Eq '→.*(\+[0-9]+ -[1-9]|Some tests failed|FAIL|Error:)'; then
+        RED_FOUND=1
+        break
+    fi
+    # Behaviour-preserving RED (equivalent-mutant removal, ZFC-017): the
+    # executable falsification is `dart run mutation_test` itself —
+    # survivedCount > 0 on the base, == 0 on HEAD. Allowed ONLY under the
+    # unchanged-test lock, so a real behaviour change cannot smuggle itself in
+    # (an added production branch spawns mutants an unchanged suite can't kill).
+    if [ "$TESTS_LOCKED" -eq 1 ] \
+        && printf '%s\n' "$ADDED" | grep -q '\*\*RED evidence (behaviour-preserving)' \
+        && printf '%s\n' "$ADDED" | grep -Eq 'dart run mutation_test' \
+        && printf '%s\n' "$ADDED" \
+            | grep -Eq 'Undetected Mutations: [1-9][0-9]*|survivor'; then
         RED_FOUND=1
         break
     fi
