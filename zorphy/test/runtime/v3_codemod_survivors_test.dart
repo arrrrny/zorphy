@@ -74,9 +74,8 @@ void main() {
     test('a non-id field is skipped (L235 != id continue)', () {
       // A class whose only field is `name` is a value, not an entity.
       const src = '@Zorphy\nclass \$V { final String name; }\n';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('@ZorphyValue()'));
     });
 
@@ -84,9 +83,8 @@ void main() {
       'a type-parameter id field is not a usable id (L238 _isTypeParameter)',
       () {
         const src = '@Zorphy\nclass \$P<I> { final I id; }\n';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
+        final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+            .transform(src);
         expect(out, contains('@ZorphyValue()'));
       },
     );
@@ -95,45 +93,35 @@ void main() {
       'a getter id is an entity (L243-245 MethodDeclaration || isGetter)',
       () {
         const src = '@Zorphy\nclass \$G { String get id => "x"; }\n';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
+        final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+            .transform(src);
         expect(out, contains('@ZorphyEntity(principalKey: #id)'));
       },
     );
 
     test('a type-parameter getter id is not usable (L246 returnType)', () {
       const src = '@Zorphy\nclass \$GI<I> { I get id => throw 0; }\n';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('@ZorphyValue()'));
     });
   });
 
   group('_isTypeParameter (L260-262)', () {
-    test(
-      'a bare type parameter is detected (L260 NamedType && == null && contains)',
-      () {
-        // `I id` in `class P<I>` — the field type is a bare type parameter.
-        const src = '@Zorphy\nclass \$P<I> { final I id; }\n';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
-        expect(out, contains('@ZorphyValue()'));
-      },
-    );
+    test('a bare type parameter is detected (L260 NamedType && == null && contains)', () {
+      // `I id` in `class P<I>` — the field type is a bare type parameter.
+      const src = '@Zorphy\nclass \$P<I> { final I id; }\n';
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
+      expect(out, contains('@ZorphyValue()'));
+    });
 
-    test(
-      'a concrete String id is not a type parameter (L261 typeArguments == null)',
-      () {
-        const src = '@Zorphy\nclass \$S { final String id; }\n';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
-        expect(out, contains('@ZorphyEntity(principalKey: #id)'));
-      },
-    );
+    test('a concrete String id is not a type parameter (L261 typeArguments == null)', () {
+      const src = '@Zorphy\nclass \$S { final String id; }\n';
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
+      expect(out, contains('@ZorphyEntity(principalKey: #id)'));
+    });
   });
 
   group('_collectAnnotations (L301, L305, L315)', () {
@@ -141,25 +129,22 @@ void main() {
       // An enum + a class: only the class is rewritten.
       const src =
           '@Zorphy\nenum E { a }\n@Zorphy\nclass \$C { final String id; }\n';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('@ZorphyEntity(principalKey: #id)'));
     });
 
     test('@Zorphy2 on an id-less class becomes a value (L305 Zorphy2 arm)', () {
       const src = '@Zorphy2\nclass \$V { final String name; }\n';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('@ZorphyValue()'));
     });
 
     test('@ZorphySealed becomes a union (L315 ZorphySealed arm)', () {
       const src = '@ZorphySealed\nclass \$U {}\n';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('@ZorphyUnion()'));
     });
   });
@@ -175,9 +160,8 @@ class \$A extends B {}
 @Zorphy
 class B extends \$A {}
 ''';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('@ZorphyValue()'));
     });
 
@@ -193,9 +177,8 @@ class B extends \$A {}
 class \$Child extends Base {}
 class Base { final String id; }
 ''';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
+        final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+            .transform(src);
         final lines = out.split('\n');
         final childIdx = lines.indexWhere(
           (l) => l.startsWith('class \$Child '),
@@ -234,9 +217,8 @@ class Base { final String id; }
 class \$U { final String id; }
 U decode(Map a) => U.fromJson(a);
 ''';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('U.fromWire(a)'));
     });
 
@@ -248,9 +230,8 @@ U decode(Map a) => U.fromJson(a);
 class \$U { final String id; }
 Map encode(U u) => u.toJson();
 ''';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
+        final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+            .transform(src);
         expect(out, contains('u.toWire()'));
       },
     );
@@ -261,9 +242,8 @@ Map encode(U u) => u.toJson();
 class \$U { final String id; }
 U decode(U u, Map a) => u.fromJson(a);
 ''';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       // The typed-instance receiver `u` is rewritten to the static type `U`.
       expect(out, contains('U.fromWire(a)'));
     });
@@ -274,26 +254,21 @@ U decode(U u, Map a) => u.fromJson(a);
 class \$U { final String id; }
 U decode(Map a) => U.fromJson(a);
 ''';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('U.fromWire(a).getOrThrow()'));
     });
 
-    test(
-      'a discarded fromJson keeps the BoundaryResult (L471 ExpressionStatement)',
-      () {
-        const src = '''
+    test('a discarded fromJson keeps the BoundaryResult (L471 ExpressionStatement)', () {
+      const src = '''
 @Zorphy
 class \$U { final String id; }
 void f(Map a) { U.fromJson(a); }
 ''';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
-        expect(out, isNot(contains('.getOrThrow()')));
-      },
-    );
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
+      expect(out, isNot(contains('.getOrThrow()')));
+    });
 
     test(
       'a parenthesized discarded call keeps the result (L475 Parenthesized)',
@@ -303,9 +278,8 @@ void f(Map a) { U.fromJson(a); }
 class \$U { final String id; }
 void f(Map a) { (U.fromJson(a)); }
 ''';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
+        final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+            .transform(src);
         expect(out, isNot(contains('.getOrThrow()')));
       },
     );
@@ -326,22 +300,18 @@ void f(Map a) { (U.fromJson(a)); }
       },
     );
 
-    test(
-      'a codec call nested in another call is still rewritten (L532 visitChildren)',
-      () {
-        // `wrap(...)` is itself a MethodInvocation; the inner `U.fromJson`
-        // is only collected because the visitor recurses into children.
-        const src = '''
+    test('a codec call nested in another call is still rewritten (L532 visitChildren)', () {
+      // `wrap(...)` is itself a MethodInvocation; the inner `U.fromJson`
+      // is only collected because the visitor recurses into children.
+      const src = '''
 @Zorphy
 class \$U { final String id; }
 void f(Map a) { wrap(U.fromJson(a)); }
 ''';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
-        expect(out, contains('U.fromWire(a).getOrThrow()'));
-      },
-    );
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
+      expect(out, contains('U.fromWire(a).getOrThrow()'));
+    });
   });
 
   group('_isZorphyCall (L490, L492)', () {
@@ -355,9 +325,8 @@ void f(Map a) { wrap(U.fromJson(a)); }
 class \$U { final String id; }
 decode(Map a) => getCodec().fromJson(a);
 ''';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
+        final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+            .transform(src);
         expect(out, isNot(contains('fromWire')));
       },
     );
@@ -368,9 +337,8 @@ decode(Map a) => getCodec().fromJson(a);
 class \$U { final String id; }
 decode(Map a) => U.fromJson(a);
 ''';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('fromWire'));
     });
 
@@ -382,9 +350,8 @@ decode(Map a) => U.fromJson(a);
 class \$U { final String id; }
 decode(U u, Map a) => u.fromJson(a);
 ''';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
+        final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+            .transform(src);
         expect(out, contains('fromWire'));
       },
     );
@@ -422,9 +389,8 @@ decode(U u, Map a) => u.fromJson(a);
             'U decode(Map a) {\n'
             '  return U.fromJson(a);\n'
             '}\n';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
+        final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+            .transform(src);
         final lines = out.split('\n');
         final todoIdx = lines.indexWhere(
           (l) => l.contains('TODO(trust-boundary)'),
@@ -442,9 +408,8 @@ decode(U u, Map a) => u.fromJson(a);
 class \$U { final String id; }
 decode(U u, Map a) => u.fromJson(a);
 ''';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('fromWire'));
     });
 
@@ -454,9 +419,8 @@ decode(U u, Map a) => u.fromJson(a);
 class \$U { final String id; }
 decode(dynamic u, Map a) => u.fromJson(a);
 ''';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, isNot(contains('fromWire')));
     });
 
@@ -468,9 +432,8 @@ decode(dynamic u, Map a) => u.fromJson(a);
 class \$U { final String id; }
 decode(U u, Map a) => u.fromJson(a);
 ''';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
+        final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+            .transform(src);
         expect(out, contains('fromWire'));
       },
     );
@@ -486,9 +449,8 @@ class Foo {
   decode(Map a) => u.fromJson(a);
 }
 ''';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('fromWire'));
     });
 
@@ -506,9 +468,8 @@ class Holder {
   decode(Map a) => u.fromJson(a);
 }
 ''';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('U.fromWire(a).getOrThrow()'));
     });
 
@@ -528,9 +489,8 @@ class Child extends Base {
   decode(Map a) => u.fromJson(a);
 }
 ''';
-      final out = V3Codemod(
-        knownTypes: V3Codemod.zorphyTypesIn(src),
-      ).transform(src);
+      final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+          .transform(src);
       expect(out, contains('U.fromWire(a).getOrThrow()'));
     });
 
@@ -546,9 +506,8 @@ void f() {
   var cb = () { U u = get(); u.fromJson(a); };
 }
 ''';
-        final out = V3Codemod(
-          knownTypes: V3Codemod.zorphyTypesIn(src),
-        ).transform(src);
+        final out = V3Codemod(knownTypes: V3Codemod.zorphyTypesIn(src))
+            .transform(src);
         expect(out, contains('fromWire'));
       },
     );
