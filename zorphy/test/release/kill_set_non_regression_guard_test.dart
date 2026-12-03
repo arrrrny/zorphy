@@ -1,0 +1,244 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+final String _repoRoot = Directory(
+  '${Directory.current.path}/..',
+).resolveSymbolicLinksSync();
+
+String _read(String relative) =>
+    File('$_repoRoot/$relative').readAsStringSync();
+
+/// Real mutation_test 1.8.1 xunit shape (xunit_report.dart): a KILLED mutant is
+/// a bare `<testcase>` with NO child; an undetected survivor carries
+/// `<failure type="undetected">`; a blocked (timeout/notCovered) mutant carries
+/// `<error>`. `total` = testcases for the file (mutants generated), which
+/// depends on the PRODUCTION file, not the test count.
+String _report(List<String> fileLines) =>
+    '<testsuites><testsuite>\n${fileLines.join('\n')}\n</testsuite></testsuites>';
+
+/// Killed mutant — bare testcase, no child element (the real shape).
+String _killed(String name, String cls) =>
+    '<testcase name="$name" classname="$cls"/>';
+
+/// Undetected survivor — carries `<failure type="undetected">`.
+String _survived(String name, String cls) =>
+    '<testcase name="$name" classname="$cls"><failure type="undetected">x</failure></testcase>';
+
+/// A kill-set test file that REFERENCES the scoped production file, so the
+/// guard's FR-003 assertion count (`git grep -lF <file>` under zorphy/test)
+/// finds it. [tests] is the number of `test(` cases; each carries one
+/// `expect(`.
+String _killSetTest(String productionFile, int tests) {
+  final b = StringBuffer("import 'package:test/test.dart';\n")
+    ..writeln('// covers $productionFile')
+    ..writeln('void main() {');
+  for (var i = 0; i < tests; i++) {
+    b.writeln("  test('t$i', () { expect($i, $i); });");
+  }
+  b.writeln('}');
+  return b.toString();
+}
+
+void main() {
+  group('kill-set non-regression guard', () {
+    late Directory root;
+
+    void git(List<String> args) {
+      final r = Process.runSync('git', args, workingDirectory: root.path);
+      if (r.exitCode != 0) {
+        fail('git ${args.join(' ')} failed: ${r.stdout}${r.stderr}');
+      }
+    }
+
+    void commitAll(String message) {
+      final r = Process.runSync('git', [
+        'add',
+        '-A',
+      ], workingDirectory: root.path);
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      final c = Process.runSync('git', [
+        'commit',
+        '-q',
+        '-m',
+        message,
+      ], workingDirectory: root.path);
+      expect(c.exitCode, 0, reason: '${c.stdout}${c.stderr}');
+    }
+
+    Future<ProcessResult> runGuard({String headReport = 'head.xml'}) {
+      return Process.run('bash', [
+        '-c',
+        'bash scripts/check_kill_set_non_regression.sh --base base --head head --base-report base.xml --head-report $headReport --scope mutation-scope.xml',
+      ], workingDirectory: root.path);
+    }
+
+    setUp(() async {
+      root = Directory.systemTemp.createTempSync('zorphy_kill_set_guard_');
+      git(['init', '-q']);
+      git(['config', 'user.email', 'test@example.com']);
+      git(['config', 'user.name', 'Test']);
+      git(['config', 'commit.gpgsign', 'false']);
+      File('${root.path}/scripts/check_kill_set_non_regression.sh')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(_read('scripts/check_kill_set_non_regression.sh'));
+      File('${root.path}/mutation-scope.xml')..writeAsStringSync(
+        '<?xml version="1.0"?><mutations><files><file>lib/src/x.dart</file></files></mutations>',
+      );
+      File('${root.path}/lib/src/x.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('int x() => 1;\n');
+      // Kill-set test file referencing the scoped production file; its
+      // `test(`/`expect(` count is what FR-003 compares base->head (A5).
+      File('${root.path}/zorphy/test/x_test.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(_killSetTest('lib/src/x.dart', 2));
+      commitAll('base');
+      git(['branch', 'base']);
+      git(['checkout', '-q', '-b', 'head']);
+    });
+
+    tearDown(() => root.deleteSync(recursive: true));
+
+    test('ships in scripts/', () {
+      expect(
+        File(
+          '$_repoRoot/scripts/check_kill_set_non_regression.sh',
+        ).existsSync(),
+        isTrue,
+      );
+    });
+
+    test(
+      'A1: tests deleted (killed drops, total same) blocks and names the file',
+      () async {
+        File('${root.path}/base.xml').writeAsStringSync(
+          _report([
+            _killed('a', 'lib/src/x.dart'),
+            _killed('b', 'lib/src/x.dart'),
+          ]),
+        );
+        File('${root.path}/head.xml').writeAsStringSync(
+          _report([
+            _survived('a', 'lib/src/x.dart'),
+            _survived('b', 'lib/src/x.dart'),
+          ]),
+        );
+        commitAll('reports');
+
+        final result = await runGuard();
+        final out = '${result.stdout}\n${result.stderr}';
+        expect(result.exitCode, 1, reason: out);
+        expect(out, contains('lib/src/x.dart'), reason: out);
+        expect(out, contains('2'), reason: out);
+      },
+    );
+
+    test('A2: reverting (coverage restored) passes', () async {
+      final r = _report([
+        _killed('a', 'lib/src/x.dart'),
+        _killed('b', 'lib/src/x.dart'),
+      ]);
+      File('${root.path}/base.xml').writeAsStringSync(r);
+      File('${root.path}/head.xml').writeAsStringSync(r);
+      commitAll('same');
+
+      final result = await runGuard();
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    });
+
+    test('A3: only adding/strengthening tests (killed grows) passes', () async {
+      File(
+        '${root.path}/base.xml',
+      ).writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
+      File('${root.path}/head.xml').writeAsStringSync(
+        _report([
+          _killed('a', 'lib/src/x.dart'),
+          _killed('b', 'lib/src/x.dart'),
+        ]),
+      );
+      commitAll('strengthen');
+
+      final result = await runGuard();
+      final out = '${result.stdout}\n${result.stderr}';
+      expect(result.exitCode, 0, reason: out);
+      expect(out, isNot(contains('REGRESSION')), reason: out);
+    });
+
+    test(
+      'A4: production simplified (total drops) is a simplification, passes',
+      () async {
+        File('${root.path}/base.xml').writeAsStringSync(
+          _report([
+            _killed('a', 'lib/src/x.dart'),
+            _killed('b', 'lib/src/x.dart'),
+          ]),
+        );
+        File(
+          '${root.path}/head.xml',
+        ).writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
+        commitAll('simplify');
+
+        final result = await runGuard();
+        final out = '${result.stdout}\n${result.stderr}';
+        expect(result.exitCode, 0, reason: out);
+        expect(out.toUpperCase(), contains('SIMPLIF'), reason: out);
+      },
+    );
+
+    test(
+      'A5: total unchanged but kill-set assertions shrink blocks (FR-003)',
+      () async {
+        // Mutant coverage is identical base->head (one killed mutant each), but
+        // the kill-set test file loses an assertion — the silent reduction R2
+        // exists to catch.
+        final r = _report([_killed('a', 'lib/src/x.dart')]);
+        File('${root.path}/base.xml').writeAsStringSync(r);
+        File('${root.path}/head.xml').writeAsStringSync(r);
+        File(
+          '${root.path}/zorphy/test/x_test.dart',
+        ).writeAsStringSync(_killSetTest('lib/src/x.dart', 1));
+        commitAll('drop assertion');
+
+        final result = await runGuard();
+        final out = '${result.stdout}\n${result.stderr}';
+        expect(result.exitCode, 1, reason: out);
+        expect(out, contains('lib/src/x.dart'), reason: out);
+        expect(out, contains('assertion'), reason: out);
+      },
+    );
+
+    test('A6: zero-mutant file both refs passes', () async {
+      File('${root.path}/base.xml').writeAsStringSync(_report([]));
+      File('${root.path}/head.xml').writeAsStringSync(_report([]));
+      commitAll('zero');
+
+      final result = await runGuard();
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    });
+
+    test('A7: killed>0 drops to 0 killed (total same) blocks', () async {
+      File(
+        '${root.path}/base.xml',
+      ).writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
+      File(
+        '${root.path}/head.xml',
+      ).writeAsStringSync(_report([_survived('a', 'lib/src/x.dart')]));
+      commitAll('drop to zero');
+
+      final result = await runGuard();
+      expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
+      expect('${result.stdout}\n${result.stderr}', contains('lib/src/x.dart'));
+    });
+
+    test('A8: missing head report fails closed (exit 2)', () async {
+      File(
+        '${root.path}/base.xml',
+      ).writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
+      commitAll('base only');
+
+      final result = await runGuard(headReport: 'missing.xml');
+      expect(result.exitCode, 2, reason: '${result.stdout}\n${result.stderr}');
+    });
+  });
+}
