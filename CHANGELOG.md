@@ -6,6 +6,36 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.0.3] - 2026-12-03
+
+Patch release driven by the mutation gate. The two lib changes are equivalence
+refactors that remove mutants no test could distinguish; the rest is gate
+hardening. No behaviour change. Package-level detail is in each package's
+`CHANGELOG.md`.
+
+### Changed
+
+- `V3Codemod` (`zorphy`) derives the line start from the source prefix, and its
+  formal-parameter hooks no longer recurse into a subtree that holds no
+  declaration — the same collected types, without the unkillable boundaries.
+- `NamingUtils.extractTypeReferences` (`zorphy`) matches type names with a
+  single `\w*` class, the same result for conventional Dart type names.
+
+### Internal
+
+- Mutation rows gated at zero survivors: row 52
+  (`zorphy_annotation/lib/src/patch.dart`), row 54
+  (`zorphy/lib/src/migration/v3_codemod.dart`), row 61
+  (`zorphy/lib/src/cli/utils/naming_utils.dart`), row 62
+  (`zorphy/lib/src/cli/models/validation_result.dart`) and row 67
+  (`zorphy/lib/src/cli/models/entity_config.dart`).
+- New kill-set non-regression guard: a row's kill set can no longer shrink
+  silently between runs (#562).
+- Equivalent-mutant removal now requires a behaviour-preserving RED path
+  (specs/392): the equivalence is demonstrated by a failing test before the
+  mutant is dropped, instead of being deleted by hand.
+- CI cancels superseded runs and a sharded mutation run reports its survivors.
+
 ## [3.0.2] - 2026-12-03
 
 Monorepo view of the 3.0.2 patch release. Package-level detail is in each
