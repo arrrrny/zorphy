@@ -38,10 +38,7 @@ void main() {
       final imports = resolver.resolveImports('User', [
         const FieldDefinition(name: 'country', type: 'Country'),
       ]);
-      expect(
-        imports,
-        contains("import '../country/country.dart';"),
-      );
+      expect(imports, contains("import '../country/country.dart';"));
     });
 
     test('non-external unknown type triggers the enums import', () {
