@@ -47,6 +47,7 @@
     <file>lib/src/archetype.dart</file>
     <file>lib/src/parser/declared_type_text.dart</file>
     <file>lib/src/common/classes.dart</file>
+    <file>lib/src/emission/emission_name_helpers.dart</file>
     <file>lib/src/emission/wire_kind.dart</file>
     <file>lib/src/plugin/plugin_context.dart</file>
     <file>lib/src/plugin/zorphy_plugin.dart</file>
