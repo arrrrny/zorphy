@@ -585,9 +585,18 @@ node to expose the :512 arg-swap), toWire bound guard + recursion args
 (:1148/:1295), `wireExpression` IIFE (:1210/:1227), `_known` root walk
 (:1335/:1348), Map-parsing (:1372/:1489/:1490), and every emitted helper body
 (:1508-:1633). Sweep 2 chained (detached launcher `/tmp/r42-chain2.sh`, log
-`/tmp/r42-sweep2.log`, out `.dart_tool/boundary-sweep2`): **TODO_N undetected**
-→ fill here. Scope line + `boundary_codec_emitter\.dart` `SCOPE_EXCLUDES`
-deletion ride the commit.
+`/tmp/r42-sweep2.log`, out `.dart_tool/boundary-sweep2`): **10/242 undetected**
+(:1057 ×2, :1348, :1489, :1490 ×2, :1542, :1565, :1585, :1606) → supplement
+guard-adjacency pins, root-self `walk(node)` fixture, Map-key split fixtures,
+full `violations.add` adjacency pins (59/59 green, all 11 mutant texts
+manually kill-tested RED then restored PRISTINE). Sweep 3 verification
+(detached `/tmp/r42-chain3.sh`, log `/tmp/r42c-sweep.log`, out
+`.dart_tool/boundary-sweep3`): **`Found 242`, `Undetected Mutations:
+0 (0.00%)`, `Success: true, Quality rating: A`**, EXIT-0 + PRISTINE
+2026-12-01T07:29:16Z. Restacked onto the row-54 tip (`git rebase --onto
+2e9de4b 4f2e714`): commits `d78fef0` (scope + moves + `SCOPE_EXCLUDES`
+deletion of `boundary_codec_emitter\.dart`) → `f2d0d92` (supplement).
+**DRAFT PR #499** open, base `test/all-file-mutation-v3-codemod`.
 
 ### File 43 baseline and result
 

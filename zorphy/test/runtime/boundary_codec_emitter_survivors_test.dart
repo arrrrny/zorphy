@@ -185,7 +185,7 @@ void main() {
 
     test('the strict unknown-key loop is emitted whole (:713/:714)', () {
       expect(compactFrom, contains('if(mode==ZorphyWireMode.strict){'));
-      expect(compactFrom, contains('for(finalkeyinraw.keys){'));
+      expect(compactFrom, contains('for(finalkeyinrawMap.keys){'));
       expect(compactFrom, contains(r"""if(!<String>{'id','note','lead'"""));
     });
 
