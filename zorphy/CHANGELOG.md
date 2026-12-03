@@ -1,3 +1,69 @@
+## [3.0.2] - 2026-12-03
+
+Patch release: two generated-code fixes plus the release-flow repairs that let
+`3.0.1` ship to pub.dev untagged and un-announced.
+
+### Fixed
+
+- **A sealed union root no longer emits a `toWire` body (#560).** The dispatch
+  body on a sealed root was unreachable: the union is `sealed` and every
+  concrete leaf overrides `toWire`, so dynamic dispatch always selected a leaf
+  implementation. The dead body also left an unkillable `maxDepth = 64` mutant
+  at the root, because the default could never be read. The root now emits an
+  abstract `toWire` declaration; the leaves keep their concrete, fully mutable
+  bodies.
+- **Mock seeders emit `seed.isEven` for a `bool` field with an even per-field
+  offset (#561).** An even offset carries no parity information —
+  `(seed + even) % 2 == seed % 2` for every int — so the additive form left
+  `builtin.arith.add` and `builtin.number.negative` as provably unkillable
+  equivalent mutants. An **odd** offset does flip parity and keeps the additive
+  form, because rewriting it to `seed.isEven` would invert the generated value.
+
+### Changed
+
+- `migrate_v3` routes stale-part deletion through a `@visibleForTesting`
+  `deleteStalePart` seam, so the deletion-failure path is reachable from pure
+  Dart tests (no portable `chmod` API exists to make a real delete fail).
+  Behaviour is unchanged.
+- `MergeOrchestrator._directivePath` reads the directive path by splitting on
+  the quote instead of tracking two indices — same result, no mutable
+  index/flag boundary for a mutant to survive (specs/440).
+- Release tooling: `scripts/publish.sh` now advances the
+  `dependency_constraints_unchanged_test.dart` snapshot together with the
+  `zorphy_annotation` constraint bump and refreshes the locks **after** the
+  bump (a `^<version>` constraint excludes the previously published version, so
+  a lock generated before it is unsatisfiable), syncs every README/docs install
+  snippet to the released version in the release commit, and creates the GitHub
+  release automatically once the tags are pushed.
+
+## [3.0.1] - 2026-12-02
+
+Restored here: 3.0.1 was published to pub.dev from a worktree whose changelog
+entry, version bump, git tag and GitHub release never landed on `master`. The
+entry below is the published package's own record.
+
+### Added
+
+- **`schemaVersion` envelope + `migrateWire` upcaster** (issue #542): emitted
+  wire codecs write a `schemaVersion` with the payload and decode older
+  envelopes through `migrateWire`. Leaf descriptors emit `_boundaryDescribe`.
+
+### Fixed
+
+- `$`-bearing field names are escaped in every emitted literal — field
+  initialisers, `principalKeyField`, the intent digest and the shared-key
+  allowlist (issue #534).
+- The generated descriptor rebuild switch is exhaustive, falls back
+  conditionally for shared keys, and skips the descriptor class when no
+  registry field is free (issue #535).
+- Nullary generic union leaves have a `hashCode` consistent with `==`
+  (issue #474).
+- `changeTo*` morphing parameters lower abstract root and variant types
+  instead of emitting the abstract type (issue #460).
+- Migrating an applied project keeps the mandatory `*.zorphy.dart` part
+  directive through `build_runner` (issue #538).
+- `pubspec.lock` no longer carries the `analyzer_compat` git override.
+
 ## [3.0.0] - 2026-11-30
 
 ### Change
