@@ -24,6 +24,11 @@ import '../migration/migrate_v3_runner.dart';
 
 const String _version = '3.0.0';
 
+/// Runtime error prefixes stripped from a tool failure message, so a client
+/// sees the problem rather than the class that carried it.
+const String errorPrefixPattern =
+    r'^(Bad state|Exception|StateError|ArgumentError|Invalid argument\(s\)): ';
+
 /// Injectable process starter for the `build` tool, so the stdio contract can
 /// be exercised in-process without spawning build_runner.
 typedef McpProcessRunner =
@@ -357,9 +362,7 @@ Future<Map<String, dynamic>> _callTool(
     // runtime's own prefix so the message names the problem rather than the
     // class that carried it.
     final message = '$error'.replaceFirst(
-      RegExp(
-        r'^(Bad state|Exception|StateError|ArgumentError|Invalid argument\(s\)): ',
-      ),
+      RegExp(errorPrefixPattern),
       '',
     );
     return {

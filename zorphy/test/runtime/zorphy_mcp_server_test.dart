@@ -405,6 +405,7 @@ void main() {
       );
 
       expect(textOf(r), contains('Zorphy v3 declarations'));
+      expect(textOf(r), contains('Listed — @ZorphyEntity('));
     });
 
     test('list_entities on a missing directory reports none found', () async {
@@ -473,6 +474,29 @@ void main() {
       );
 
       expect(textOf(r), contains('Expected a JSON object'));
+    });
+
+    test('validate formats findings with and without a file path', () async {
+      final r = await handleMcpRequest(
+        call(
+          'tools/call',
+          params: {
+            'name': 'validate',
+            'arguments': {'directory': root.path},
+          },
+          id: 49,
+        ),
+      );
+
+      final text = textOf(r);
+      expect(text, contains('problem(s) in'));
+      for (final line in text.split('\n')) {
+        if (line.contains('[')) {
+          expect(line.startsWith('- ['), isTrue, reason: line);
+        }
+      }
+      expect(text, isNot(contains('()')));
+      expect(text, contains(' ('));
     });
 
     test('validate reports a clean project', () async {
@@ -884,6 +908,13 @@ void main() {
     },
   );
 
+  test('the error prefix pattern names every runtime prefix', () {
+    expect(
+      errorPrefixPattern,
+      r'^(Bad state|Exception|StateError|ArgumentError|Invalid argument\(s\)): ',
+    );
+  });
+
   test('a tool error message never keeps a runtime prefix', () async {
     final r = await handleMcpRequest(
       call(
@@ -933,10 +964,18 @@ void main() {
     () async {
       final dir = Directory('${root.path}/scan')..createSync(recursive: true);
       Directory('${dir.path}/folder.dart').createSync();
-      File('${dir.path}/a.g.dart').writeAsStringSync('class A {}');
-      File('${dir.path}/b.zorphy.dart').writeAsStringSync('class B {}');
-      File('${dir.path}/c.freezed.dart').writeAsStringSync('class C {}');
-      File('${dir.path}/notes.txt').writeAsStringSync('text');
+      File(
+        '${dir.path}/a.g.dart',
+      ).writeAsStringSync('@ZorphyValue()\nabstract class A { const A(); }\n');
+      File(
+        '${dir.path}/b.zorphy.dart',
+      ).writeAsStringSync('@ZorphyValue()\nabstract class B { const B(); }\n');
+      File(
+        '${dir.path}/c.freezed.dart',
+      ).writeAsStringSync('@ZorphyValue()\nabstract class C { const C(); }\n');
+      File('${dir.path}/notes.txt').writeAsStringSync(
+        '@ZorphyValue()\nabstract class Notes { const Notes(); }\n',
+      );
       File('${dir.path}/keep.dart').writeAsStringSync(
         '@ZorphyEntity()\nabstract class Keep { const Keep(); }\n',
       );
@@ -963,6 +1002,7 @@ void main() {
       expect(text, isNot(contains('A —')));
       expect(text, isNot(contains('B —')));
       expect(text, isNot(contains('C —')));
+      expect(text, isNot(contains('Notes')));
     },
   );
 
