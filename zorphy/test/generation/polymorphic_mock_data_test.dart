@@ -1,6 +1,6 @@
 // Runtime tests for ISSUE-015 (arrrrny/zorphy#190): `<Name>MockData` seeds.
 //
-// The golden layer (`test/golden/mock_data_golden_test.dart`) pins the SHAPE of
+// The golden layer (`test/runtime/mock_data_golden_test.dart`) pins the SHAPE of
 // the emitted classes. This layer proves the BEHAVIOUR the issue's acceptance
 // gate actually asks for:
 //
