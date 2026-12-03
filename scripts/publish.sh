@@ -341,10 +341,30 @@ post_publish_verify() {
 
     # 2. Regenerate each lock against the now-published version, then prove it
     #    stable under --enforce-lockfile — the exact gate CI runs, now green
-    #    because the version exists on pub.dev.
+    #    because the version exists on pub.dev. "Published" is not "indexed":
+    #    pub.dev answers `Successfully uploaded … it may take up-to 10 minutes
+    #    before the new version is available`, so the resolve is retried before
+    #    it is allowed to abort a release that already shipped its packages.
+    local resolve_attempt
     for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
         echo "  == $pkg (regenerate lock)"
-        run bash -c "cd '$check_dir/$pkg' && dart pub get"
+        for resolve_attempt in {1..10}; do
+            if $DRY_RUN; then
+                run bash -c "cd '$check_dir/$pkg' && dart pub get"
+                break
+            fi
+            if (cd "$check_dir/$pkg" && dart pub get > /dev/null 2>&1); then
+                echo "  ✓ $pkg resolved"
+                break
+            fi
+            if [ "$resolve_attempt" -lt 10 ]; then
+                echo "  ⏳ Waiting for pub.dev to index v$VERSION (attempt $resolve_attempt/10)..."
+                sleep 15
+            else
+                echo "❌ pub.dev never indexed v$VERSION — the locks cannot be verified"
+                exit 1
+            fi
+        done
     done
     for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
         echo "  == $pkg (enforce-lockfile)"
@@ -477,12 +497,19 @@ run git commit -m "chore: release v$VERSION" || echo "  ⚠️ No changes to com
 # commit's constraints are satisfiable against published versions (issue #325).
 pre_publish_gate
 
-# 6. Create PR (if gh CLI available)
+# 6. Create PR — only from a release BRANCH. From the base branch `gh pr
+#    create` has no head to compare and prompts interactively ("Where should we
+#    push the 'master' branch?"), which blocks the release until somebody
+#    answers. A direct-to-master release takes the tag path instead.
+CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
 if $DRY_RUN; then
     echo "🔄 Would create a pull request: chore: release v$VERSION"
+elif [ -z "$CURRENT_BRANCH" ]; then
+    echo "  ℹ️ Not a git checkout — no release PR to open"
+elif [ "$CURRENT_BRANCH" = "master" ]; then
+    echo "  ℹ️ Releasing from master — no release PR to open"
 elif command -v gh &> /dev/null; then
     echo "🔄 Creating/Updating pull request..."
-    CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
     PR_TITLE="chore: release v$VERSION"
     PR_BODY="Release version v$VERSION\\n\\n$DESCRIPTION"
 
@@ -509,12 +536,23 @@ publish_after_indexing() {
         run dart pub publish --force
         return
     fi
-    for i in {1..10}; do
-        if dart pub get 2>/dev/null; then
-            dart pub publish --force && break
+    local attempt output
+    for attempt in {1..10}; do
+        if dart pub get > /dev/null 2>&1; then
+            if output="$(dart pub publish --force 2>&1)"; then
+                printf '%s\n' "$output" | tail -3
+                return
+            fi
+            # Re-running a release that already reached pub.dev: the version
+            # exists, so this is success — not something to retry for minutes.
+            if printf '%s\n' "$output" | grep -qi "already"; then
+                echo "  ✓ $pkg_name v$VERSION is already published"
+                return
+            fi
+            printf '%s\n' "$output" | tail -5
         fi
-        if [ $i -lt 10 ]; then
-            echo "  ⏳ Waiting for pub.dev indexing (attempt $i/10)..."
+        if [ "$attempt" -lt 10 ]; then
+            echo "  ⏳ Waiting for pub.dev indexing (attempt $attempt/10)..."
             sleep 15
         else
             echo "  ⚠️ $pkg_name publish failed after 10 attempts"
