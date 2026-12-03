@@ -26,6 +26,9 @@ const String _version = '3.0.0';
 
 /// Runtime error prefixes stripped from a tool failure message, so a client
 /// sees the problem rather than the class that carried it.
+/// Default directory scanned by the `list_entities` tool.
+const String defaultEntitiesDirectory = 'lib/src/domain/entities';
+
 const String errorPrefixPattern =
     r'^(Bad state|Exception|StateError|ArgumentError|Invalid argument\(s\)): ';
 
@@ -253,7 +256,7 @@ List<Map<String, dynamic>> _getTools() {
       'inputSchema': {
         'type': 'object',
         'properties': {
-          'directory': {'type': 'string', 'default': 'lib/src/domain/entities'},
+          'directory': {'type': 'string', 'default': defaultEntitiesDirectory},
         },
       },
     },
@@ -361,10 +364,7 @@ Future<Map<String, dynamic>> _callTool(
     // A tool failure is a text result, never a dropped connection. Strip the
     // runtime's own prefix so the message names the problem rather than the
     // class that carried it.
-    final message = '$error'.replaceFirst(
-      RegExp(errorPrefixPattern),
-      '',
-    );
+    final message = '$error'.replaceFirst(RegExp(errorPrefixPattern), '');
     return {
       'content': [
         {'type': 'text', 'text': 'Error: $message'},
@@ -436,7 +436,7 @@ Future<String> _addField(Map<String, dynamic> arguments) async {
 
 Future<String> _listEntities(Map<String, dynamic> arguments) async {
   final directory = Directory(
-    arguments['directory'] as String? ?? 'lib/src/domain/entities',
+    arguments['directory'] as String? ?? defaultEntitiesDirectory,
   );
   if (!await directory.exists()) return 'No Zorphy v3 declarations found.';
 

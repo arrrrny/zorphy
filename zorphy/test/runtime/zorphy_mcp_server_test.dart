@@ -914,6 +914,10 @@ void main() {
     },
   );
 
+  test('the default entities directory is the documented path', () {
+    expect(defaultEntitiesDirectory, 'lib/src/domain/entities');
+  });
+
   test('the error prefix pattern names every runtime prefix', () {
     expect(
       errorPrefixPattern,

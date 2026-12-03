@@ -203,6 +203,24 @@ void main() {
     });
   });
 
+  group('default discovery with an absolute source dir', () {
+    test('an absolute source dir is scanned as given', () async {
+      final external = Directory.systemTemp.createTempSync('doctor66ext');
+      File('${external.path}/x.zorphy.dart').writeAsStringSync('');
+      addTearDown(() {
+        if (external.existsSync()) external.deleteSync(recursive: true);
+      });
+
+      final r = await build(
+        sourceDirs: [external.path],
+        processRunner: stubBuild(),
+        readFile: (_) => '',
+      ).run(dryRun: true);
+
+      expect(r.deletedFiles, ['${external.path}/x.zorphy.dart']);
+    });
+  });
+
   group('default delete', () {
     test('an existing part is deleted and reported', () async {
       final lib = Directory('${root.path}/lib')..createSync(recursive: true);
