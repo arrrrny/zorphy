@@ -66,6 +66,7 @@
     <file>lib/src/cli/utils/naming_utils.dart</file>
     <file>lib/src/cli/models/doctor_result.dart</file>
     <file>lib/src/cli/services/import_resolver.dart</file>
+    <file>lib/src/cli/services/field_normalizer.dart</file>
     <file>lib/src/cli/models/update_result.dart</file>
     <file>lib/src/migration/migrate_v3_runner.dart</file>
     <file>lib/src/migration/v3_codemod.dart</file>
