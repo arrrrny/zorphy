@@ -66,6 +66,48 @@ const _redCycleLog = '''
 - `dart test test/runtime/example_test.dart` → `00:00 +0 -1: Some tests failed`
 ''';
 
+/// A behaviour-preserving RED record: equivalent-mutant removal proven by
+/// `dart run mutation_test` (survivors on base, 0 on HEAD), under the
+/// unchanged-test lock.
+const _behaviourPreservingRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — equivalent-mutant removal
+
+**RED evidence (behaviour-preserving):**
+
+- `dart run mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → `Undetected Mutations: 3 (2.63%)` on the base; `0 (0.00%)` on HEAD.
+''';
+
+/// A behaviour-preserving record whose only survivor evidence is a prose
+/// mention — no base count and no HEAD `0`. The gate must reject it: a loose
+/// `survivor` keyword match would have passed it.
+const _proseSurvivorRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — equivalent-mutant removal
+
+**RED evidence (behaviour-preserving):**
+
+- `dart run mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → no survivor remains after the refactor.
+''';
+
+/// A behaviour-preserving record with a base survivor count but NO HEAD `0`
+/// line. The gate must reject it: base>0 alone is not proof the refactor killed
+/// the equivalent mutant.
+const _baseOnlyRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — equivalent-mutant removal
+
+**RED evidence (behaviour-preserving):**
+
+- `dart run mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → `Undetected Mutations: 3 (2.63%)` on the base.
+''';
+
 void main() {
   group('TDD artifact gate (issue #392)', () {
     late Directory root;
@@ -178,6 +220,92 @@ void main() {
         reason:
             'a RED entry not added in the same PR must not satisfy the '
             'gate:\n$out',
+      );
+    });
+
+    test('a behaviour-preserving RED passes under the unchanged-test lock', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// simplified, no test touched\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _behaviourPreservingRed,
+      }, 'refactor: remove equivalent mutant, no test change');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a behaviour-preserving RED with no modified test must pass:\n$out',
+      );
+    });
+
+    test('a behaviour-preserving RED FAILS when an existing test is modified', () {
+      // Seed an existing test at base, then modify it in the PR: the lock must
+      // reject the behaviour-preserving RED (a real behaviour change could hide
+      // behind it).
+      final baseCommit = commit({
+        'zorphy/test/runtime/example_test.dart': '// original test\n',
+      }, 'chore: seed an existing test');
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// simplified\n',
+        'zorphy/test/runtime/example_test.dart': '// weakened test\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _behaviourPreservingRed,
+      }, 'refactor: change lib AND modify an existing test');
+
+      final result = runGate(baseCommit, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a modified existing test must break the unchanged-test lock and '
+            'fail the behaviour-preserving RED:\n$out',
+      );
+    });
+
+    test('a behaviour-preserving RED with prose-only survivor evidence FAILS', () {
+      // The survivor evidence is a prose mention ("no survivor remains") with no
+      // base count and no HEAD `0`: the tightened regex must reject it, where a
+      // loose `survivor` keyword alternative would have passed.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// simplified\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _proseSurvivorRed,
+      }, 'refactor: prose-only survivor claim');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a prose-only survivor claim (no base count, no HEAD 0) must fail '
+            'the behaviour-preserving RED:\n$out',
+      );
+    });
+
+    test('a behaviour-preserving RED with a base count but no HEAD 0 FAILS', () {
+      // A base survivor count with no HEAD `0` line: base>0 alone does not
+      // prove the refactor killed the equivalent mutant, so the gate must fail.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// simplified\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _baseOnlyRed,
+      }, 'refactor: base-only survivor count');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a base-only survivor count (no HEAD 0) must fail the '
+            'behaviour-preserving RED:\n$out',
       );
     });
   });
