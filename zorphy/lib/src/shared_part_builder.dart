@@ -175,11 +175,30 @@ class _ZorphySharedPartBuilder extends Builder {
   /// Parsed declarations reused across libraries that import the same base.
   static final Map<String, ArchetypeLibraryIr> _libraryIrCache = {};
   static Object? _irCacheSession;
-  static LibraryElement? _irCacheRoot;
 
   /// Bound retained graphs; clearing only sacrifices a cache hit.
   static const int _irCacheLimit = 128;
   static const int _libraryIrCacheLimit = 512;
+
+  // Cache-interaction counters for the row-35 mutation suite: the reuse
+  // paths these caches enable have no observable effect on the RESOLVED
+  // graph (re-parsing an unchanged library yields an equal IR), so without
+  // a seam the cache-policy mutants are equivalent by construction. The
+  // counters make "did this call consult/reuse/populate the caches"
+  // directly assertable.
+  static int _parsedCallsForTest = 0;
+  static int _libraryParsesForTest = 0;
+
+  /// Reset all cache state and counters — the caches are static, so tests
+  /// driving them must start from a known-empty state.
+  @visibleForTesting
+  static void resetCachesForTest() {
+    _irCache.clear();
+    _libraryIrCache.clear();
+    _irCacheSession = null;
+    _parsedCallsForTest = 0;
+    _libraryParsesForTest = 0;
+  }
 
   @visibleForTesting
   Future<PolymorphicIr> resolveWithCache(
@@ -187,14 +206,13 @@ class _ZorphySharedPartBuilder extends Builder {
     List<LibraryElement> libraries,
     LibraryElement root,
   ) async {
-    final Object? session = root.session;
-    if (session == null) {
-      if (!identical(root, _irCacheRoot)) {
-        _irCacheRoot = root;
-        _irCache.clear();
-        _libraryIrCache.clear();
-      }
-    } else if (!identical(session, _irCacheSession)) {
+    // `LibraryElement.session` is non-nullable in the analyzer in use
+    // (analyzer 14.x); a defensive null branch here would be unreachable dead
+    // code whose mutants no test can ever kill. Session IDENTITY is the only
+    // eviction key: the root element itself never changes independently of its
+    // session.
+    final session = root.session;
+    if (!identical(session, _irCacheSession)) {
       _irCacheSession = session;
       _irCache.clear();
       _libraryIrCache.clear();
@@ -216,10 +234,23 @@ class _ZorphySharedPartBuilder extends Builder {
       parsedLibraries: parsed,
     );
     if (key != null) {
-      if (_irCache.length >= _irCacheLimit) _irCache.clear();
       _irCache[key] = _CachedIr(ir, List.unmodifiable(libraries));
+      _boundCache(_irCache, _irCacheLimit);
     }
     return ir;
+  }
+
+  /// Trim-to-clear once a cache exceeds its bound.
+  ///
+  /// Insert-then-trim (rather than check-before-insert) keeps the eviction
+  /// boundary itself observable from exactly one call site: with a
+  /// pre-insert check the `>=` can be weakened to `==` without any reachable
+  /// program state distinguishing them, an equivalent mutant a test can
+  /// never kill. Here the length at the check is `limit + 1` for the last
+  /// insert, so `>`, `>=`, `==` and the negations all behave differently at
+  /// the boundary the fill test drives to.
+  static void _boundCache<K, V>(Map<K, V> cache, int limit) {
+    if (cache.length > limit) cache.clear();
   }
 
   bool _sameLibraryIdentities(
@@ -234,6 +265,7 @@ class _ZorphySharedPartBuilder extends Builder {
   Map<LibraryElement, ArchetypeLibraryIr> _parsedLibraries(
     Map<String, LibraryElement> libraryKeys,
   ) {
+    _parsedCallsForTest++;
     final parsed = <LibraryElement, ArchetypeLibraryIr>{};
     for (final entry in libraryKeys.entries) {
       final cached = _libraryIrCache[entry.key];
@@ -242,10 +274,9 @@ class _ZorphySharedPartBuilder extends Builder {
         continue;
       }
       final value = ArchetypeParser.parseLibrary(entry.value);
-      if (_libraryIrCache.length >= _libraryIrCacheLimit) {
-        _libraryIrCache.clear();
-      }
+      _libraryParsesForTest++;
       _libraryIrCache[entry.key] = value;
+      _boundCache(_libraryIrCache, _libraryIrCacheLimit);
       parsed[entry.value] = value;
     }
     return parsed;
@@ -295,3 +326,25 @@ Future<PolymorphicIr> resolveSharedPartIrWithCacheForTest(
   List<LibraryElement> libraries,
   LibraryElement root,
 ) => _ZorphySharedPartBuilder().resolveWithCache(buildStep, libraries, root);
+
+@visibleForTesting
+void resetSharedPartCachesForTest() =>
+    _ZorphySharedPartBuilder.resetCachesForTest();
+
+/// How many times the library-parse cache was consulted (one per
+/// keyed `resolveWithCache` miss) since the last reset.
+@visibleForTesting
+int sharedPartParsedCallsForTest() =>
+    _ZorphySharedPartBuilder._parsedCallsForTest;
+
+/// How many actual `ArchetypeParser.parseLibrary` calls the library-parse
+/// cache drove since the last reset — reuses show up as a flat count.
+@visibleForTesting
+int sharedPartLibraryParsesForTest() =>
+    _ZorphySharedPartBuilder._libraryParsesForTest;
+
+/// Current entry count of the library IR parse cache, so a bound test can
+/// observe the fill boundary it drives.
+@visibleForTesting
+int sharedPartLibraryCacheSizeForTest() =>
+    _ZorphySharedPartBuilder._libraryIrCache.length;
