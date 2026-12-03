@@ -440,3 +440,32 @@ mechanism, so the equivalence was handled the row-37 / row-49 way: a
 behaviour-preserving production simplification that removes the mutable
 boundary without exclusions or allowlists. The CI aggregate `mutation_gate`
 remains the authority for the file's 0-survivor verdict.
+
+## Cycle 7 — v3_codemod.dart formal hooks are load-bearing (row 54, PR #563)
+
+Cycle 6's entry records the sweep that motivated the change but not a RED
+test: the removed `identical`/index-boundary equivalence was invisible to the
+suite. The two formal hooks are not invisible — deleting them changes migrated
+output for `Holder(U this.u)` and `Child(U super.u)`, where the formal is the
+only place the inherited or initialising name's type is declared. The pins
+added with the hooks make that observable, and they fail on the pre-fix tree.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- The branch's pre-fix `lib/src/migration/v3_codemod.dart` (both formal hooks
+  deleted) with the committed pin file:
+
+  `dart test -j 1 test/runtime/v3_codemod_survivors_test.dart`
+  → `00:01 +41 -2: Some tests failed.`
+  - failing: `_TypedVariableVisitor (L546, L560, L573, L579, L584) an explicitly typed field formal is recorded (L579 visitFieldFormalParameter)`
+  - failing: `_TypedVariableVisitor (L546, L560, L573, L579, L584) an explicitly typed super formal is recorded (L584 visitSuperFormalParameter)`
+
+**GREEN:** the same command on the committed tree (hooks restored, neither
+recursing into children)
+→ `00:01 +43: All tests passed!`.
+
+Rationale: the equivalence lives in the `visitChildren` recursion — a formal's
+subtree holds no `VariableDeclarationList` — not in the hooks themselves, which
+are the only coverage for a typed field or super formal's receiver. The CI
+aggregate `mutation_gate` remains the authority for the file's 0-survivor
+verdict.
