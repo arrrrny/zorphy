@@ -41,9 +41,6 @@ void main() {
 
     setUp(() async {
       tempDir = _makeFixtureDir();
-      File(
-        '${tempDir.path}/nodes.zorphy.dart',
-      ).writeAsStringSync('part of \'nodes.dart\';\n');
       // A value with a long string field: the formatter wraps a long
       // `expected:`-style literal at 80 cols, the exact symptom #584 measured.
       File('${tempDir.path}/nodes.dart').writeAsStringSync(
