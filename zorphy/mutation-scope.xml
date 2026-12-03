@@ -86,6 +86,7 @@
     <file>lib/src/merge/merge_types.dart</file>
     <file>lib/src/merge/ast_diff.dart</file>
     <file>lib/src/lints/no_bool_flags_lint.dart</file>
+    <file>lib/src/migration/part_directive_cleaner.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>

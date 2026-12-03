@@ -650,4 +650,144 @@ class Other {}
       expect(codemod.transform(clean), clean);
     });
   });
+
+  // Row-48 sweep-1 survivor kills (8 mutants, /tmp/r48-sweep.log).
+  group('PartDirectiveCleanResult constructors', () {
+    test('unchanged constructor yields a fully inert result', () {
+      const r = PartDirectiveCleanResult.unchanged('src');
+      expect(r.source, 'src');
+      expect(r.removedZorphyParts, isEmpty);
+      expect(r.removedJsonParts, isEmpty);
+      expect(r.restoredJsonPart, isNull);
+      expect(r.changed, isFalse);
+    });
+
+    test('changed is true when ANY single field indicates work', () {
+      expect(
+        const PartDirectiveCleanResult('s', ['z'], [], null).changed,
+        isTrue,
+      );
+      expect(
+        const PartDirectiveCleanResult('s', [], ['j'], null).changed,
+        isTrue,
+      );
+      expect(
+        const PartDirectiveCleanResult('s', [], [], 'x.g.dart').changed,
+        isTrue,
+      );
+    });
+  });
+
+  group('trailing newline consumption edges', () {
+    test('CR followed by code consumes only the CR', () {
+      expect(
+        PartDirectiveCleaner.clean(
+          const PartDirectiveCleanArg(
+            source: "part 'a.zorphy.dart';\rvoid main() {}\n",
+          ),
+        ).source,
+        'void main() {}\n',
+      );
+    });
+
+    test('CRLF consumes both units', () {
+      expect(
+        PartDirectiveCleaner.clean(
+          const PartDirectiveCleanArg(
+            source: "part 'a.zorphy.dart';\r\nvoid main() {}\r\n",
+          ),
+        ).source,
+        'void main() {}\r\n',
+      );
+    });
+
+    test('bare CR at end of file does not read past the end', () {
+      expect(
+        PartDirectiveCleaner.clean(
+          const PartDirectiveCleanArg(source: "part 'a.zorphy.dart';\r"),
+        ).source,
+        '',
+      );
+    });
+
+    test('directive ending at EOF does not read past the end', () {
+      expect(
+        PartDirectiveCleaner.clean(
+          const PartDirectiveCleanArg(source: "part 'a.zorphy.dart';"),
+        ).source,
+        '',
+      );
+    });
+  });
+
+  group('restored-part insertion offset shifting', () {
+    test('removals before the last kept directive shift the insertion', () {
+      const src =
+          "import 'dart:async';\n"
+          "export 'base.dart';\n"
+          "part 'aaaaaaaaaaaaaaaaaaaa.zorphy.dart';\n"
+          "part 'old.g.dart';\n"
+          '\n'
+          '@JsonSerializable()\n'
+          'class Dto {\n'
+          '  const Dto();\n'
+          '}\n';
+      final r = PartDirectiveCleaner.clean(
+        const PartDirectiveCleanArg(
+          source: src,
+          libraryFileName: 'user.dart',
+          stripJsonParts: true,
+        ),
+      );
+      expect(
+        r.source,
+        "import 'dart:async';\n"
+        "export 'base.dart';\n"
+        "part 'user.g.dart';\n"
+        '\n'
+        '@JsonSerializable()\n'
+        'class Dto {\n'
+        '  const Dto();\n'
+        '}\n',
+      );
+      expect(r.restoredJsonPart, 'user.g.dart');
+    });
+
+    test('removals before a kept hand-written part shift the insertion', () {
+      // Dart requires imports/exports before parts, so the only directive
+      // that can sit AFTER a removal is another part — the shape that makes
+      // the removal-length accumulation in `_insertionOffset` observable.
+      const src =
+          "import 'dart:async';\n"
+          "part 'aaaaaaaaaaaaaaaaaaaa.zorphy.dart';\n"
+          "part 'old.g.dart';\n"
+          "part 'helpers.dart';\n"
+          '\n'
+          '@JsonSerializable()\n'
+          'class Dto {\n'
+          '  const Dto();\n'
+          '}\n';
+      final r = PartDirectiveCleaner.clean(
+        const PartDirectiveCleanArg(
+          source: src,
+          libraryFileName: 'user.dart',
+          stripJsonParts: true,
+        ),
+      );
+      expect(
+        r.source,
+        "import 'dart:async';\n"
+        "part 'helpers.dart';\n"
+        "part 'user.g.dart';\n"
+        '\n'
+        '@JsonSerializable()\n'
+        'class Dto {\n'
+        '  const Dto();\n'
+        '}\n',
+      );
+      expect(r.removedZorphyParts, ['aaaaaaaaaaaaaaaaaaaa.zorphy.dart']);
+      expect(r.removedJsonParts, ['old.g.dart']);
+    });
+  });
+
 }
