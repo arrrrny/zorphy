@@ -148,11 +148,16 @@ while IFS= read -r log; do
     # survivedCount > 0 on the base, == 0 on HEAD. Allowed ONLY under the
     # unchanged-test lock, so a real behaviour change cannot smuggle itself in
     # (an added production branch spawns mutants an unchanged suite can't kill).
+    # Require BOTH sides explicitly — a base `Undetected Mutations: [1-9][0-9]*`
+    # count AND a HEAD `0 (0.00%)` line — never a loose `survivor` keyword, so a
+    # prose mention ("no survivor remains") or a base-only count cannot pass
+    # without the HEAD `0` the PR promises.
     if [ "$TESTS_LOCKED" -eq 1 ] \
         && printf '%s\n' "$ADDED" | grep -q '\*\*RED evidence (behaviour-preserving)' \
         && printf '%s\n' "$ADDED" | grep -Eq 'dart run mutation_test' \
         && printf '%s\n' "$ADDED" \
-            | grep -Eq 'Undetected Mutations: [1-9][0-9]*|survivor'; then
+            | grep -Eq 'Undetected Mutations: [1-9][0-9]*' \
+        && printf '%s\n' "$ADDED" | grep -Eq '0 \(0\.00%\)'; then
         RED_FOUND=1
         break
     fi
