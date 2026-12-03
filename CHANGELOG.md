@@ -6,7 +6,19 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
-## [Unreleased]
+## [3.0.2] - 2026-12-03
+
+Monorepo view of the 3.0.2 patch release. Package-level detail is in each
+package's `CHANGELOG.md`.
+
+### Fixed
+
+- **Sealed union roots emit an abstract `toWire` declaration (#560).** The
+  dispatch body on a sealed root was unreachable — every concrete leaf
+  overrides `toWire` — and left an unkillable `maxDepth` mutant at the root.
+- **Mock seeders emit `seed.isEven` for a `bool` field with an even per-field
+  offset (#561).** An even offset carries no parity information, so the
+  additive form was a provably equivalent mutant; odd offsets keep it.
 
 ### Documentation
 
@@ -21,12 +33,40 @@ ship in lockstep. Per-package detail lives in each package's own
   previously was the retired pre-release draft and never shipped.
 - Corrects the analyzer support claim to the published constraint
   (`analyzer: ^14.0.0`); the 13.x leg is retired.
-- Retires the Docusaurus documentation site (`website/`). Its deploy workflow
-  was removed in #531 and the README link in #536, leaving the published site
-  frozen at its last deploy with no update path. The repo README, `AGENTS.md`
-  and `CHANGELOG.md` are the supported documentation surfaces; the stale
-  `website/docs/migrating-from-freezed.mdx` claim of a `lib/_br_/` output is
-  gone with the tree (#539).
+- Replaces the frozen Docusaurus site with an Astro + Starlight site in
+  `website/`, served at <https://zuraffa.com/zorphy/> (#539, #543). The
+  Docusaurus deploy workflow was removed in #531 and the README link in #536,
+  leaving the published site frozen at its last deploy with no update path; the
+  new site is built by the `docs-build` gate and published from
+  `arrrrny/zuraffa`.
+
+### Release tooling
+
+- **Every release now updates the READMEs.** `scripts/publish.sh` rewrites each
+  install snippet (`README.md`, the three package READMEs and the docs-site
+  getting-started guide) to `^<version>` in the release commit. 3.0.1 shipped
+  to pub.dev while every README still advertised `^3.0.0`, so the package's own
+  landing page pointed consumers at a three-releases-old line.
+- **Every release now creates its GitHub release.** After the tags are pushed,
+  `publish.sh` creates `v<version>` with the changelog section as its body
+  (marked `--prerelease` for `-dev.N` / `-rc.N`) and tolerates an existing
+  release. 3.0.1 had no tag and no release at all.
+- **`publish.sh` bumps the constraint snapshot and resolves the locks in the
+  right order.** The `dependency_constraints_unchanged_test.dart` snapshot now
+  advances with the `^<version>` bump, and the locks are regenerated *after*
+  the bump — a `^<version>` constraint excludes the previously published
+  version, so a lock generated before it is unsatisfiable.
+- **The 3.0.1 record is restored** in all four changelogs, verbatim from the
+  published packages.
+
+## [3.0.1] - 2026-12-02
+
+Published to pub.dev from a worktree: the `schemaVersion` wire envelope plus the
+`migrateWire` upcaster (#542), and the `$`-escaping (#534), descriptor-rebuild
+(#535), generic-union `hashCode` (#474), `changeTo*` lowering (#460),
+`migrate_v3` part-directive (#538) and `analyzer_compat` lock fixes. It shipped
+with no git tag, no GitHub release and no committed changelog entry — the gap
+3.0.2's release tooling closes.
 
 ## [3.0.0] - 2026-11-30
 
