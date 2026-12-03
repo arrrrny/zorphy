@@ -191,6 +191,13 @@ first pass. Both sat on line 75 — the
   → `Undetected Mutations: 2 (4.17%)` — both on line 75
   (`[a-zA-Z0-9]` → `[a-zA+Z0-9]` and `[a-zA-Z0+9]`).
 
+- The same pre-fix tree fails the pin file directly (regex reverted to the
+  `[a-zA-Z0-9]` form, `dart test test/runtime/naming_utils_test.dart`):
+
+  → `00:00 +24 -1: Some tests failed.`
+  (`NamingUtils.extractTypeReferences includes underscores within a type name`
+  — `Expected: Set:['Foo_Bar']`, `Actual: Set:['Foo', 'Bar']`).
+
 **GREEN:** the `\w*` rewrite
 `RegExp(r'\$*[A-Z]\w*')` removes the mutable character class (the `+` literal
 in `[a-zA+Z0-9]` can never match a Dart identifier char, so the mutants were
