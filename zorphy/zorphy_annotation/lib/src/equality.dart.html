@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">../zorphy_annotation/lib/src/equality.dart - <a href="../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-04 00:02:31.459845</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">76</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">76</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>/// Minimal structural-equality helpers used by the patch and boundary types.</a>
+<a name="2"><span class="lineNumber">       2 </span>///</a>
+<a name="3"><span class="lineNumber">       3 </span>/// These replace `package:collection`'s `ListEquality` / `MapEquality` so</a>
+<a name="4"><span class="lineNumber">       4 </span>/// `zorphy_annotation` carries no `collection` dependency (issue #233, the</a>
+<a name="5"><span class="lineNumber">       5 </span>/// #176 zero-dependency gate). Only the deep list/map equality the v3 surface</a>
+<a name="6"><span class="lineNumber">       6 </span>/// needs is implemented; the semantics match `package:collection` for the</a>
+<a name="7"><span class="lineNumber">       7 </span>/// `Object?` element types used here.</a>
+<a name="8"><span class="lineNumber">       8 </span>library;</a>
+<a name="9"><span class="lineNumber">       9 </span></a>
+<a name="10"><span class="lineNumber">      10 </span>/// Deep structural equality for [List]s.</a>
+<a name="11"><span class="lineNumber">      11 </span>const ListEquality&lt;Object?&gt; _listEquality = ListEquality&lt;Object?&gt;();</a>
+<a name="12"><span class="lineNumber">      12 </span></a>
+<a name="13"><span class="lineNumber">      13 </span>/// Deep structural equality for [Map]s.</a>
+<a name="14"><span class="lineNumber">      14 </span>const MapEquality&lt;Object?, Object?&gt; _mapEquality =</a>
+<a name="15"><span class="lineNumber">      15 </span>    MapEquality&lt;Object?, Object?&gt;();</a>
+<a name="16"><span class="lineNumber">      16 </span></a>
+<a name="17"><span class="lineNumber">      17 </span>/// Compares two lists element-by-element (recursively for nested lists/maps).</a>
+<a name="18"><span class="lineNumber">      18 </span>class ListEquality&lt;T&gt; {</a>
+<a name="19"><span class="lineNumber">      19 </span>  /// Creates a list-equality comparator.</a>
+<a name="20"><span class="lineNumber">      20 </span>  const ListEquality();</a>
+<a name="21"><span class="lineNumber">      21 </span></a>
+<a name="22"><span class="lineNumber">      22 </span>  @override</a>
+<a name="23"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      23 </span>  bool operator ==(Object other) =&gt; other.runtimeType == runtimeType;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   bool operator <span class="changedTokens">!=</span>(Object other) =&gt; other.runtimeType == runtimeType;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   bool operator ==(Object other) =&gt; other.runtimeType <span class="changedTokens">!=</span> runtimeType;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="24"><span class="lineNumber">      24 </span></a>
+<a name="25"><span class="lineNumber">      25 </span>  @override</a>
+<a name="26"><span class="lineNumber">      26 </span>  int get hashCode =&gt; runtimeType.hashCode;</a>
+<a name="27"><span class="lineNumber">      27 </span></a>
+<a name="28"><span class="lineNumber">      28 </span>  /// Whether [a] and [b] are deeply equal.</a>
+<a name="29"><span class="lineNumber">      29 </span>  bool equals(List&lt;Object?&gt;? a, List&lt;Object?&gt;? b) {</a>
+<a name="30"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      30 </span>    if (identical(a, b)) return true;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(identical(a, b)) return true;
+    if (a == null || b == null) return false;
+    if (a.length != b.length) return false;
+    for (var i = 0; i &lt; a.length; i++)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="31"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      31 </span>    if (a == null || b == null) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(a == null )||</span> b == null) return false;</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a == null <span class="changedTokens">&amp;&amp;</span> b == null) return false;</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a <span class="changedTokens">!=</span> null || b == null) return false;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a == null || b <span class="changedTokens">!=</span> null) return false;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a == null <span class="changedTokens">||!( b == null))</span> return false;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(!(a == null )|| b == null)</span> return false;</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(a == null ||!( b == null))</span> return false;</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr></table>
+
+</div></a><a name="32"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      32 </span>    if (a.length != b.length) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a.length <span class="changedTokens">==</span> b.length) return false;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="33"><span class="lineNumber">      33 </span>    for (var i = 0; i &lt; a.length; i++) {</a>
+<a name="34"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      34 </span>      if (!_deepEquals(a[i], b[i])) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(!_deepEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+
+  /// Hash of [list] consistent with [equals].
+  int hash(Object? list) =&gt; list is List
+      ? Object.hashAll(list.map(_deepHash))
+      : (list == null ? 0 : list.hashCode);
+}
+
+/// Compares two maps entry-by-entry (recursively for nested lists/maps).
+class MapEquality&lt;K, V&gt; {
+  /// Creates a map-equality comparator.
+  const MapEquality();
+
+  @override
+  bool operator ==(Object other) =&gt; other.runtimeType == runtimeType;
+
+  @override
+  int get hashCode =&gt; runtimeType.hashCode;
+
+  /// Whether [a] and [b] are deeply equal.
+  bool equals(Map&lt;Object?, Object?&gt;? a, Map&lt;Object?, Object?&gt;? b)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="35"><span class="lineNumber">      35 </span>    }</a>
+<a name="36"><span class="lineNumber">      36 </span>    return true;</a>
+<a name="37"><span class="lineNumber">      37 </span>  }</a>
+<a name="38"><span class="lineNumber">      38 </span></a>
+<a name="39"><span class="lineNumber">      39 </span>  /// Hash of [list] consistent with [equals].</a>
+<a name="40"><span class="lineNumber">      40 </span>  int hash(Object? list) =&gt; list is List</a>
+<a name="41"><span class="lineNumber">      41 </span>      ? Object.hashAll(list.map(_deepHash))</a>
+<a name="42"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      42 </span>      : (list == null ? 0 : list.hashCode);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       : (list <span class="changedTokens">!=</span> null ? 0 : list.hashCode);</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="43"><span class="lineNumber">      43 </span>}</a>
+<a name="44"><span class="lineNumber">      44 </span></a>
+<a name="45"><span class="lineNumber">      45 </span>/// Compares two maps entry-by-entry (recursively for nested lists/maps).</a>
+<a name="46"><span class="lineNumber">      46 </span>class MapEquality&lt;K, V&gt; {</a>
+<a name="47"><span class="lineNumber">      47 </span>  /// Creates a map-equality comparator.</a>
+<a name="48"><span class="lineNumber">      48 </span>  const MapEquality();</a>
+<a name="49"><span class="lineNumber">      49 </span></a>
+<a name="50"><span class="lineNumber">      50 </span>  @override</a>
+<a name="51"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      51 </span>  bool operator ==(Object other) =&gt; other.runtimeType == runtimeType;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   bool operator ==(Object other) =&gt; other.runtimeType <span class="changedTokens">!=</span> runtimeType;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   bool operator <span class="changedTokens">!=</span>(Object other) =&gt; other.runtimeType == runtimeType;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="52"><span class="lineNumber">      52 </span></a>
+<a name="53"><span class="lineNumber">      53 </span>  @override</a>
+<a name="54"><span class="lineNumber">      54 </span>  int get hashCode =&gt; runtimeType.hashCode;</a>
+<a name="55"><span class="lineNumber">      55 </span></a>
+<a name="56"><span class="lineNumber">      56 </span>  /// Whether [a] and [b] are deeply equal.</a>
+<a name="57"><span class="lineNumber">      57 </span>  bool equals(Map&lt;Object?, Object?&gt;? a, Map&lt;Object?, Object?&gt;? b) {</a>
+<a name="58"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      58 </span>    if (identical(a, b)) return true;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(identical(a, b)) return true;
+    if (a == null || b == null) return false;
+    if (a.length != b.length) return false;
+    for (final entry in a.entries)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="59"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      59 </span>    if (a == null || b == null) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a == null <span class="changedTokens">&amp;&amp;</span> b == null) return false;</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a <span class="changedTokens">!=</span> null || b == null) return false;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a == null || b <span class="changedTokens">!=</span> null) return false;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(a == null ||!( b == null))</span> return false;</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(a == null )||</span> b == null) return false;</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(!(a == null )|| b == null)</span> return false;</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a == null <span class="changedTokens">||!( b == null))</span> return false;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="60"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      60 </span>    if (a.length != b.length) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a.length <span class="changedTokens">==</span> b.length) return false;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="61"><span class="lineNumber">      61 </span>    for (final entry in a.entries) {</a>
+<a name="62"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      62 </span>      if (!b.containsKey(entry.key)) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(!b.containsKey(entry.key)) return false;
+      if (!_deepEquals(entry.value, b[entry.key])) return false;
+    }
+    return true;
+  }
+
+  /// Hash of [map] consistent with [equals].
+  int hash(Object? map) =&gt; map is Map
+      ? Object.hashAllUnordered(
+          map.entries.map(
+            (e) =&gt; Object.hash(_deepHash(e.key), _deepHash(e.value)),
+          ),
+        )
+      : (map == null ? 0 : map.hashCode);
+}
+
+/// Shallow content equality for snapshotted outer collections.
+bool zorphyCollectionEquals(Object? a, Object? b)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="63"><span class="lineNumber">      63 </span>      if (!_deepEquals(entry.value, b[entry.key])) return false;</a>
+<a name="64"><span class="lineNumber">      64 </span>    }</a>
+<a name="65"><span class="lineNumber">      65 </span>    return true;</a>
+<a name="66"><span class="lineNumber">      66 </span>  }</a>
+<a name="67"><span class="lineNumber">      67 </span></a>
+<a name="68"><span class="lineNumber">      68 </span>  /// Hash of [map] consistent with [equals].</a>
+<a name="69"><span class="lineNumber">      69 </span>  int hash(Object? map) =&gt; map is Map</a>
+<a name="70"><span class="lineNumber">      70 </span>      ? Object.hashAllUnordered(</a>
+<a name="71"><span class="lineNumber">      71 </span>          map.entries.map(</a>
+<a name="72"><span class="lineNumber">      72 </span>            (e) =&gt; Object.hash(_deepHash(e.key), _deepHash(e.value)),</a>
+<a name="73"><span class="lineNumber">      73 </span>          ),</a>
+<a name="74"><span class="lineNumber">      74 </span>        )</a>
+<a name="75"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      75 </span>      : (map == null ? 0 : map.hashCode);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       : (map <span class="changedTokens">!=</span> null ? 0 : map.hashCode);</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="76"><span class="lineNumber">      76 </span>}</a>
+<a name="77"><span class="lineNumber">      77 </span></a>
+<a name="78"><span class="lineNumber">      78 </span>/// Shallow content equality for snapshotted outer collections.</a>
+<a name="79"><span class="lineNumber">      79 </span>bool zorphyCollectionEquals(Object? a, Object? b) {</a>
+<a name="80"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      80 </span>  if (identical(a, b)) return true;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(identical(a, b)) return true;
+  if (a is List&lt;Object?&gt; &amp;&amp; b is List&lt;Object?&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="81"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      81 </span>  if (a is List&lt;Object?&gt; &amp;&amp; b is List&lt;Object?&gt;) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(a is List&lt;Object?&gt; &amp;&amp;!( b is List&lt;Object?&gt;))</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is List&lt;Object?&gt; <span class="changedTokens">||</span> b is List&lt;Object?&gt;) {</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(a is List&lt;Object?&gt; )&amp;&amp;</span> b is List&lt;Object?&gt;) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is List&lt;Object?&gt; <span class="changedTokens">&amp;&amp;!( b is List&lt;Object?&gt;))</span> {</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(a is List&lt;Object?&gt; )&amp;&amp; b is List&lt;Object?&gt;)</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr></table>
+
+</div></a><a name="82"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      82 </span>    if (a.length != b.length) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(a.length != b.length) return false;
+    for (var i = 0; i &lt; a.length; i++)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a.length <span class="changedTokens">==</span> b.length) return false;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="83"><span class="lineNumber">      83 </span>    for (var i = 0; i &lt; a.length; i++) {</a>
+<a name="84"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      84 </span>      if (a[i] != b[i]) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (a[i] <span class="changedTokens">==</span> b[i]) return false;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(a[i] != b[i]) return false;
+    }
+    return true;
+  }
+  if (a is Set&lt;Object?&gt; &amp;&amp; b is Set&lt;Object?&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="85"><span class="lineNumber">      85 </span>    }</a>
+<a name="86"><span class="lineNumber">      86 </span>    return true;</a>
+<a name="87"><span class="lineNumber">      87 </span>  }</a>
+<a name="88"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      88 </span>  if (a is Set&lt;Object?&gt; &amp;&amp; b is Set&lt;Object?&gt;) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is Set&lt;Object?&gt; <span class="changedTokens">||</span> b is Set&lt;Object?&gt;) {</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(a is Set&lt;Object?&gt; )&amp;&amp;</span> b is Set&lt;Object?&gt;) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is Set&lt;Object?&gt; <span class="changedTokens">&amp;&amp;!( b is Set&lt;Object?&gt;))</span> {</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(a is Set&lt;Object?&gt; )&amp;&amp; b is Set&lt;Object?&gt;)</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(a is Set&lt;Object?&gt; &amp;&amp;!( b is Set&lt;Object?&gt;))</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr></table>
+
+</div></a><a name="89"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      89 </span>    if (a.length != b.length) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a.length <span class="changedTokens">==</span> b.length) return false;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(a.length != b.length) return false;
+    return a.every(b.contains);
+  }
+  if (a is Map&lt;Object?, Object?&gt; &amp;&amp; b is Map&lt;Object?, Object?&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="90"><span class="lineNumber">      90 </span>    return a.every(b.contains);</a>
+<a name="91"><span class="lineNumber">      91 </span>  }</a>
+<a name="92"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      92 </span>  if (a is Map&lt;Object?, Object?&gt; &amp;&amp; b is Map&lt;Object?, Object?&gt;) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is Map&lt;Object?, Object?&gt; <span class="changedTokens">&amp;&amp;!( b is Map&lt;Object?, Object?&gt;))</span> {</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(a is Map&lt;Object?, Object?&gt; )&amp;&amp; b is Map&lt;Object?, Object?&gt;)</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(a is Map&lt;Object?, Object?&gt; &amp;&amp;!( b is Map&lt;Object?, Object?&gt;))</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(a is Map&lt;Object?, Object?&gt; )&amp;&amp;</span> b is Map&lt;Object?, Object?&gt;) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is Map&lt;Object?, Object?&gt; <span class="changedTokens">||</span> b is Map&lt;Object?, Object?&gt;) {</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr></table>
+
+</div></a><a name="93"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      93 </span>    if (a.length != b.length) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(a.length != b.length) return false;
+    for (final entry in a.entries)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a.length <span class="changedTokens">==</span> b.length) return false;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="94"><span class="lineNumber">      94 </span>    for (final entry in a.entries) {</a>
+<a name="95"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      95 </span>      if (!b.containsKey(entry.key) || b[entry.key] != entry.value) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(!b.containsKey(entry.key) || b[entry.key] != entry.value)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (!b.containsKey(entry.key) <span class="changedTokens">&amp;&amp;</span> b[entry.key] != entry.value) {</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (!b.containsKey(entry.key) <span class="changedTokens">||!( b[entry.key] != entry.value))</span> {</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (!b.containsKey(entry.key) || b[entry.key] <span class="changedTokens">==</span> entry.value) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (!b.containsKey<span class="changedTokens">(!(entry.key) )|| b[entry.key] != entry.value)</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (!b.containsKey<span class="changedTokens">(entry.key) ||!( b[entry.key] != entry.value))</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr></table>
+
+</div></a><a name="96"><span class="lineNumber">      96 </span>        return false;</a>
+<a name="97"><span class="lineNumber">      97 </span>      }</a>
+<a name="98"><span class="lineNumber">      98 </span>    }</a>
+<a name="99"><span class="lineNumber">      99 </span>    return true;</a>
+<a name="100"><span class="lineNumber">     100 </span>  }</a>
+<a name="101"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     101 </span>  return a == b;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   return a <span class="changedTokens">!=</span> b;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="102"><span class="lineNumber">     102 </span>}</a>
+<a name="103"><span class="lineNumber">     103 </span></a>
+<a name="104"><span class="lineNumber">     104 </span>/// Hash compatible with [zorphyCollectionEquals].</a>
+<a name="105"><span class="lineNumber">     105 </span>int zorphyCollectionHash(Object? value) {</a>
+<a name="106"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     106 </span>  if (value is List&lt;Object?&gt;) return Object.hashAll(value);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(value is List&lt;Object?&gt;) return Object.hashAll(value);
+  if (value is Set&lt;Object?&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="107"><span class="lineNumber">     107 </span>  if (value is Set&lt;Object?&gt;) {</a>
+<a name="108"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     108 </span>    return value.fold&lt;int&gt;(0, (hash, element) =&gt; hash + element.hashCode);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return value.fold&lt;int&gt;(0, (hash, element) =&gt; hash <span class="changedTokens">- </span>element.hashCode);</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="109"><span class="lineNumber">     109 </span>  }</a>
+<a name="110"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     110 </span>  if (value is Map&lt;Object?, Object?&gt;) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(value is Map&lt;Object?, Object?&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="111"><span class="lineNumber">     111 </span>    return value.entries.fold&lt;int&gt;(</a>
+<a name="112"><span class="lineNumber">     112 </span>      0,</a>
+<a name="113"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     113 </span>      (hash, entry) =&gt; hash + Object.hash(entry.key, entry.value),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       (hash, entry) =&gt; hash +<span class="changedTokens"> Object.hash( entry.value),entry.key,
+    );</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       (hash, entry) =&gt; hash +<span class="changedTokens"> Object.hash(entry.key,
+    , entry.value));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+       (hash, entry) =&gt; hash <span class="changedTokens">- </span>Object.hash(entry.key, entry.value),</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="114"><span class="lineNumber">     114 </span>    );</a>
+<a name="115"><span class="lineNumber">     115 </span>  }</a>
+<a name="116"><span class="lineNumber">     116 </span>  return value.hashCode;</a>
+<a name="117"><span class="lineNumber">     117 </span>}</a>
+<a name="118"><span class="lineNumber">     118 </span></a>
+<a name="119"><span class="lineNumber">     119 </span>/// Shadow-proof static access to the collection equality/hash helpers.</a>
+<a name="120"><span class="lineNumber">     120 </span>///</a>
+<a name="121"><span class="lineNumber">     121 </span>/// Generated `operator ==` / `hashCode` reference these through the class</a>
+<a name="122"><span class="lineNumber">     122 </span>/// name so an entity field literally named `zorphyCollectionEquals` or</a>
+<a name="123"><span class="lineNumber">     123 </span>/// `zorphyCollectionHash` cannot shadow the top-level helper and break the</a>
+<a name="124"><span class="lineNumber">     124 </span>/// build (the bare identifier would resolve to the instance field).</a>
+<a name="125"><span class="lineNumber">     125 </span>abstract final class ZorphyCollections {</a>
+<a name="126"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     126 </span>  static bool equals(Object? a, Object? b) =&gt; zorphyCollectionEquals(a, b);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   static bool equals(Object? a, Object? b) =&gt;<span class="changedTokens"> zorphyCollectionEquals( b,a);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="127"><span class="lineNumber">     127 </span></a>
+<a name="128"><span class="lineNumber">     128 </span>  static int hash(Object? value) =&gt; zorphyCollectionHash(value);</a>
+<a name="129"><span class="lineNumber">     129 </span>}</a>
+<a name="130"><span class="lineNumber">     130 </span></a>
+<a name="131"><span class="lineNumber">     131 </span>bool _deepEquals(Object? a, Object? b) {</a>
+<a name="132"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     132 </span>  if (identical(a, b)) return true;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(identical(a, b)) return true;
+  if (a is List &amp;&amp; b is List) return _listEquality.equals(a, b);
+  if (a is Map &amp;&amp; b is Map) return _mapEquality.equals(a, b);
+  return a == b;
+}
+
+int _deepHash(Object? value)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="133"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     133 </span>  if (a is List &amp;&amp; b is List) return _listEquality.equals(a, b);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(a is List &amp;&amp;!( b is List))</span> return _listEquality.equals(a, b);</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(a is List )&amp;&amp; b is List)</span> return _listEquality.equals(a, b);</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(a is List )&amp;&amp;</span> b is List) return _listEquality.equals(a, b);</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is List <span class="changedTokens">||</span> b is List) return _listEquality.equals(a, b);</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is List <span class="changedTokens">&amp;&amp;!( b is List))</span> return _listEquality.equals(a, b);</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="134"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     134 </span>  if (a is Map &amp;&amp; b is Map) return _mapEquality.equals(a, b);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(a is Map )&amp;&amp; b is Map)</span> return _mapEquality.equals(a, b);</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(a is Map )&amp;&amp;</span> b is Map) return _mapEquality.equals(a, b);</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(a is Map &amp;&amp;!( b is Map))</span> return _mapEquality.equals(a, b);</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is Map <span class="changedTokens">||</span> b is Map) return _mapEquality.equals(a, b);</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is Map <span class="changedTokens">&amp;&amp;!( b is Map))</span> return _mapEquality.equals(a, b);</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="135"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     135 </span>  return a == b;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   return a <span class="changedTokens">!=</span> b;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="136"><span class="lineNumber">     136 </span>}</a>
+<a name="137"><span class="lineNumber">     137 </span></a>
+<a name="138"><span class="lineNumber">     138 </span>int _deepHash(Object? value) {</a>
+<a name="139"><span class="lineNumber">     139 </span>  if (value is List) return _listEquality.hash(value);</a>
+<a name="140"><span class="lineNumber">     140 </span>  if (value is Map) return _mapEquality.hash(value);</a>
+<a name="141"><span class="lineNumber">     141 </span>  return value?.hashCode ?? 0;</a>
+<a name="142"><span class="lineNumber">     142 </span>}</a>
+<a name="143"><span class="lineNumber">     143 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>

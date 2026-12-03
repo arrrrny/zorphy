@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/json_to_entity.dart - <a href="../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-04 00:02:31.783148</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">41</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">41</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>/// JSON to Zorphy entity converter</a>
+<a name="2"><span class="lineNumber">       2 </span>/// Infers types from JSON and generates Zorphy entities</a>
+<a name="3"><span class="lineNumber">       3 </span>library;</a>
+<a name="4"><span class="lineNumber">       4 </span></a>
+<a name="5"><span class="lineNumber">       5 </span>class JsonToEntity {</a>
+<a name="6"><span class="lineNumber">       6 </span>  final bool prefixNested;</a>
+<a name="7"><span class="lineNumber">       7 </span></a>
+<a name="8"><span class="lineNumber">       8 </span>  /// Creates a converter that can prefix nested entity names.</a>
+<a name="9"><span class="lineNumber">       9 </span>  JsonToEntity({this.prefixNested = true});</a>
+<a name="10"><span class="lineNumber">      10 </span></a>
+<a name="11"><span class="lineNumber">      11 </span>  /// Parses JSON into an entity definition tree.</a>
+<a name="12"><span class="lineNumber">      12 </span>  EntityResult parse(</a>
+<a name="13"><span class="lineNumber">      13 </span>    Map&lt;String, dynamic&gt; json,</a>
+<a name="14"><span class="lineNumber">      14 </span>    String name, {</a>
+<a name="15"><span class="lineNumber">      15 </span>    String? parentPrefix,</a>
+<a name="16"><span class="lineNumber">      16 </span>  }) {</a>
+<a name="17"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      17 </span>    final fullName = prefixNested &amp;&amp; parentPrefix != null</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final fullName = prefixNested <span class="changedTokens">||</span> parentPrefix != null</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final fullName = prefixNested &amp;&amp; parentPrefix <span class="changedTokens">==</span> null</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="18"><span class="lineNumber">      18 </span>        ? '$parentPrefix$name'</a>
+<a name="19"><span class="lineNumber">      19 </span>        : name;</a>
+<a name="20"><span class="lineNumber">      20 </span>    final fields = &lt;Field&gt;[];</a>
+<a name="21"><span class="lineNumber">      21 </span>    final nested = &lt;EntityResult&gt;[];</a>
+<a name="22"><span class="lineNumber">      22 </span></a>
+<a name="23"><span class="lineNumber">      23 </span>    for (final entry in json.entries) {</a>
+<a name="24"><span class="lineNumber">      24 </span>      final key = entry.key;</a>
+<a name="25"><span class="lineNumber">      25 </span>      final value = entry.value;</a>
+<a name="26"><span class="lineNumber">      26 </span></a>
+<a name="27"><span class="lineNumber">      27 </span>      final isNullable = key.endsWith('?');</a>
+<a name="28"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      28 </span>      final fieldName = isNullable ? key.substring(0, key.length - 1) : key;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       final fieldName = isNullable ? key.substring(0, key.length <span class="changedTokens">+ </span>1) : key;</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="29"><span class="lineNumber">      29 </span></a>
+<a name="30"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      30 </span>      if (value is Map&lt;String, dynamic&gt;) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(value is Map&lt;String, dynamic&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="31"><span class="lineNumber">      31 </span>        // Nested object</a>
+<a name="32"><span class="lineNumber">      32 </span>        final nestedName = _toPascal(fieldName);</a>
+<a name="33"><span class="lineNumber">      33 </span>        final nestedResult = parse(</a>
+<a name="34"><span class="lineNumber">      34 </span>          value,</a>
+<a name="35"><span class="lineNumber">      35 </span>          nestedName,</a>
+<a name="36"><span class="lineNumber">      36 </span>          parentPrefix: prefixNested ? fullName : null,</a>
+<a name="37"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      37 </span>        );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         )<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="38"><span class="lineNumber">      38 </span>        nested.add(nestedResult);</a>
+<a name="39"><span class="lineNumber">      39 </span>        fields.add(Field(fieldName, '\$${nestedResult.name}', isNullable));</a>
+<a name="40"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      40 </span>      } else if (value is List &amp;&amp; value.isNotEmpty &amp;&amp; value.first is Map) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else if (value is List &amp;&amp; value.isNotEmpty <span class="changedTokens">&amp;&amp;!( value.first is Map))</span> {</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else if (value is List &amp;<span class="changedTokens">&amp;!( value.isNotEmpty )&amp;</span>&amp; value.first is Map) {</span></td><td class="match">RegExp: pattern=&([^&()]+?)& flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else if (value is List <span class="changedTokens">||</span> value.isNotEmpty &amp;&amp; value.first is Map) {</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else if (value is List &amp;&amp; value.isNotEmpty <span class="changedTokens">||</span> value.first is Map) {</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else<span class="changedTokens"> if (!(value is List &amp;&amp; value.isNotEmpty &amp;&amp; value.first is Map)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else if <span class="changedTokens">(!(value is List )&amp;&amp; value.isNotEmpty &amp;&amp; value.first is Map)</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else if <span class="changedTokens">(value is List &amp;&amp;!( value.isNotEmpty &amp;&amp; value.first is Map))</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else <span class="changedTokens">if (!(value is List )&amp;&amp;</span> value.isNotEmpty &amp;&amp; value.first is Map) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr></table>
+
+</div></a><a name="41"><span class="lineNumber">      41 </span>        // List of objects</a>
+<a name="42"><span class="lineNumber">      42 </span>        final nestedName = _toPascal(_singularize(fieldName));</a>
+<a name="43"><span class="lineNumber">      43 </span>        final nestedResult = parse(</a>
+<a name="44"><span class="lineNumber">      44 </span>          value.first as Map&lt;String, dynamic&gt;,</a>
+<a name="45"><span class="lineNumber">      45 </span>          nestedName,</a>
+<a name="46"><span class="lineNumber">      46 </span>          parentPrefix: prefixNested ? fullName : null,</a>
+<a name="47"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      47 </span>        );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         )<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="48"><span class="lineNumber">      48 </span>        nested.add(nestedResult);</a>
+<a name="49"><span class="lineNumber">      49 </span>        fields.add(</a>
+<a name="50"><span class="lineNumber">      50 </span>          Field(fieldName, 'List&lt;\$${nestedResult.name}&gt;', isNullable),</a>
+<a name="51"><span class="lineNumber">      51 </span>        );</a>
+<a name="52"><span class="lineNumber">      52 </span>      } else {</a>
+<a name="53"><span class="lineNumber">      53 </span>        // Primitive</a>
+<a name="54"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      54 </span>        final type = _inferType(value);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final type = _inferType(value)<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="55"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      55 </span>        fields.add(Field(fieldName, type, isNullable || value == null));</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         fields.add(Field(fieldName, type, isNullable <span class="changedTokens">&amp;&amp;</span> value == null));</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+         fields.add(Field(fieldName, type, isNullable || value <span class="changedTokens">!=</span> null));</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+         fields.add(Field<span class="changedTokens">(!(fieldName, type, isNullable )|| value == null)</span>);</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+         fields.add(Field<span class="changedTokens">(fieldName, type, isNullable ||!( value == null))</span>);</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+         fields.add(Field(fieldName, type, isNullable <span class="changedTokens">||!( value == null))</span>);</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="56"><span class="lineNumber">      56 </span>      }</a>
+<a name="57"><span class="lineNumber">      57 </span>    }</a>
+<a name="58"><span class="lineNumber">      58 </span></a>
+<a name="59"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      59 </span>    return EntityResult(fullName, fields, nested);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return<span class="changedTokens"> EntityResult(fullName, nested, fields);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return<span class="changedTokens"> EntityResult( fields,fullName, nested);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr></table>
+
+</div></a><a name="60"><span class="lineNumber">      60 </span>  }</a>
+<a name="61"><span class="lineNumber">      61 </span></a>
+<a name="62"><span class="lineNumber">      62 </span>  String _inferType(dynamic value) {</a>
+<a name="63"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      63 </span>    if (value == null) return 'dynamic';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(value == null) return 'dynamic';
+    if (value is String)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (value <span class="changedTokens">!=</span> null) return 'dynamic';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="64"><span class="lineNumber">      64 </span>    if (value is String) {</a>
+<a name="65"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      65 </span>      if (DateTime.tryParse(value) != null) return 'DateTime';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(DateTime.tryParse(value) != null) return 'DateTime';
+      return 'String';
+    }
+    if (value is int) return 'int';
+    if (value is double) return 'double';
+    if (value is bool) return 'bool';
+    if (value is List)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (DateTime.tryParse(value) <span class="changedTokens">==</span> null) return 'DateTime';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="66"><span class="lineNumber">      66 </span>      return 'String';</a>
+<a name="67"><span class="lineNumber">      67 </span>    }</a>
+<a name="68"><span class="lineNumber">      68 </span>    if (value is int) return 'int';</a>
+<a name="69"><span class="lineNumber">      69 </span>    if (value is double) return 'double';</a>
+<a name="70"><span class="lineNumber">      70 </span>    if (value is bool) return 'bool';</a>
+<a name="71"><span class="lineNumber">      71 </span>    if (value is List) {</a>
+<a name="72"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      72 </span>      if (value.isEmpty) return 'List&lt;dynamic&gt;';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(value.isEmpty) return 'List&lt;dynamic&gt;';
+      final first = value.first;
+      return 'List&lt;${_inferType(first)}&gt;';
+    }
+    return 'dynamic';
+  }
+
+  String _toPascal(String s)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="73"><span class="lineNumber">      73 </span>      final first = value.first;</a>
+<a name="74"><span class="lineNumber">      74 </span>      return 'List&lt;${_inferType(first)}&gt;';</a>
+<a name="75"><span class="lineNumber">      75 </span>    }</a>
+<a name="76"><span class="lineNumber">      76 </span>    return 'dynamic';</a>
+<a name="77"><span class="lineNumber">      77 </span>  }</a>
+<a name="78"><span class="lineNumber">      78 </span></a>
+<a name="79"><span class="lineNumber">      79 </span>  String _toPascal(String s) {</a>
+<a name="80"><span class="lineNumber">      80 </span>    return s</a>
+<a name="81"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      81 </span>        .split(RegExp(r'[_\s-]'))</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         .split(RegExp(r'[_\s<span class="changedTokens">+]</span>'))</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="82"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      82 </span>        .map((p) =&gt; p.isEmpty ? '' : p[0].toUpperCase() + p.substring(1))</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         .map((p) =&gt; p.isEmpty ? '' : p[0].toUpperCase() <span class="changedTokens">- </span>p.substring(1))</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="83"><span class="lineNumber">      83 </span>        .join('');</a>
+<a name="84"><span class="lineNumber">      84 </span>  }</a>
+<a name="85"><span class="lineNumber">      85 </span></a>
+<a name="86"><span class="lineNumber">      86 </span>  String _singularize(String s) {</a>
+<a name="87"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      87 </span>    if (s.endsWith('ies')) return s.substring(0, s.length - 3) + 'y';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (s.endsWith('ies')) return s.substring(0, s.length - 3) <span class="changedTokens">- </span>'y';</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (s.endsWith('ies')) return s.substring(0, s.length <span class="changedTokens">+ </span>3) + 'y';</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="88"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      88 </span>    if (s.endsWith('es')) return s.substring(0, s.length - 2);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (s.endsWith('es')) return s.substring(0, s.length <span class="changedTokens">+ </span>2);</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (s.endsWith('es')) return<span class="changedTokens"> s.substring( s.length - 2,0);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="89"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      89 </span>    if (s.endsWith('s')) return s.substring(0, s.length - 1);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (s.endsWith('s')) return<span class="changedTokens"> s.substring( s.length - 1,0);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (s.endsWith('s')) return s.substring(0, s.length <span class="changedTokens">+ </span>1);</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="90"><span class="lineNumber">      90 </span>    return s;</a>
+<a name="91"><span class="lineNumber">      91 </span>  }</a>
+<a name="92"><span class="lineNumber">      92 </span>}</a>
+<a name="93"><span class="lineNumber">      93 </span></a>
+<a name="94"><span class="lineNumber">      94 </span>class EntityResult {</a>
+<a name="95"><span class="lineNumber">      95 </span>  final String name;</a>
+<a name="96"><span class="lineNumber">      96 </span>  final List&lt;Field&gt; fields;</a>
+<a name="97"><span class="lineNumber">      97 </span>  final List&lt;EntityResult&gt; nested;</a>
+<a name="98"><span class="lineNumber">      98 </span></a>
+<a name="99"><span class="lineNumber">      99 </span>  /// Creates a parsed entity result with fields and nested entities.</a>
+<a name="100"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     100 </span>  EntityResult(this.name, this.fields, this.nested);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> EntityResult( this.fields,this.name, this.nested);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> EntityResult(this.name, this.nested, this.fields);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr></table>
+
+</div></a><a name="101"><span class="lineNumber">     101 </span>}</a>
+<a name="102"><span class="lineNumber">     102 </span></a>
+<a name="103"><span class="lineNumber">     103 </span>class Field {</a>
+<a name="104"><span class="lineNumber">     104 </span>  final String name;</a>
+<a name="105"><span class="lineNumber">     105 </span>  final String type;</a>
+<a name="106"><span class="lineNumber">     106 </span>  final bool nullable;</a>
+<a name="107"><span class="lineNumber">     107 </span></a>
+<a name="108"><span class="lineNumber">     108 </span>  /// Creates a field descriptor with type and nullability.</a>
+<a name="109"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     109 </span>  Field(this.name, this.type, this.nullable);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> Field( this.type,this.name, this.nullable);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> Field(this.name, this.nullable, this.type);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr></table>
+
+</div></a><a name="110"><span class="lineNumber">     110 </span></a>
+<a name="111"><span class="lineNumber">     111 </span>  /// Returns the type string with nullability applied.</a>
+<a name="112"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     112 </span>  String get fullType =&gt; nullable &amp;&amp; !type.endsWith('?') ? '$type?' : type;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   String get fullType =&gt; nullable <span class="changedTokens">&amp;&amp;!( !type.endsWith('?'))</span> ? '$type?' : type;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   String get fullType =&gt; nullable <span class="changedTokens">||</span> !type.endsWith('?') ? '$type?' : type;</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr></table>
+
+</div></a><a name="113"><span class="lineNumber">     113 </span>}</a>
+<a name="114"><span class="lineNumber">     114 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>

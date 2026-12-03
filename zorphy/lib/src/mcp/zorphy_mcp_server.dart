@@ -24,6 +24,11 @@ import '../migration/migrate_v3_runner.dart';
 
 const String _version = '3.0.0';
 
+/// Injectable process starter for the `build` tool, so the stdio contract can
+/// be exercised in-process without spawning build_runner.
+typedef McpProcessRunner =
+    Future<Process> Function(String executable, List<String> args);
+
 /// Singleton retained for compatibility with the original server lifecycle.
 class SharedResources {
   static SharedResources? _instance;
@@ -46,14 +51,28 @@ class SharedResources {
   }
 }
 
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> args) async =>
+    serveMcp(args, input: stdin, out: stdout, errOut: stderr);
+
+/// Serve the JSON-RPC stdio protocol over [input], writing responses to [out]
+/// and diagnostics to [errOut]. The real process passes its own stdio; tests
+/// pass in-memory streams.
+void serveMcp(
+  List<String> args, {
+  Stream<List<int>>? input,
+  StringSink? out,
+  StringSink? errOut,
+}) {
+  final sink = out ?? stdout;
+  final errSink = errOut ?? stderr;
   if (args.contains('--version')) {
-    stdout.writeln('Zorphy MCP Server v$_version');
+    sink.writeln('Zorphy MCP Server v$_version');
     return;
   }
 
-  await SharedResources.instance;
-  stderr.writeln('Zorphy MCP Server v$_version starting...');
+  SharedResources.instance.then((_) {
+    errSink.writeln('Zorphy MCP Server v$_version starting...');
+  });
 
   // Serialize request handling. The stdio listener fires an async callback per
   // input line; without serialization a second `tools/call` can run while the
@@ -62,24 +81,36 @@ Future<void> main(List<String> args) async {
   // request onto one future makes each tool call atomic with respect to the
   // library files it reads and writes.
   var queue = Future<void>.value();
-  stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
-    if (line.trim().isEmpty) return;
-    queue = queue.then((_) => _processLine(line));
-  });
+  (input ?? stdin)
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())
+      .listen((line) {
+        if (line.trim().isEmpty) return;
+        queue = queue.then(
+          (_) => processLine(line, out: sink, errOut: errSink),
+        );
+      });
 }
 
-Future<void> _processLine(String line) async {
+/// Handle one JSON-RPC line, writing the encoded response to [out].
+Future<void> processLine(
+  String line, {
+  StringSink? out,
+  StringSink? errOut,
+}) async {
+  final sink = out ?? stdout;
+  final errSink = errOut ?? stderr;
   dynamic id;
   try {
     final request = jsonDecode(line);
     if (request is! Map<String, dynamic>) return;
     id = request['id'];
-    final response = await _handleRequest(request);
-    if (id != null) stdout.writeln(jsonEncode(response));
+    final response = await handleMcpRequest(request);
+    if (id != null) sink.writeln(jsonEncode(response));
   } catch (error, stack) {
-    stderr.writeln('Error: $error\n$stack');
+    errSink.writeln('Error: $error\n$stack');
     if (id != null) {
-      stdout.writeln(
+      sink.writeln(
         jsonEncode({
           'jsonrpc': '2.0',
           'id': id,
@@ -90,9 +121,11 @@ Future<void> _processLine(String line) async {
   }
 }
 
-Future<Map<String, dynamic>> _handleRequest(
-  Map<String, dynamic> request,
-) async {
+/// Dispatch one decoded JSON-RPC request to its handler.
+Future<Map<String, dynamic>> handleMcpRequest(
+  Map<String, dynamic> request, {
+  McpProcessRunner? processRunner,
+}) async {
   final method = request['method'] as String?;
   final id = request['id'];
   final params = request['params'] as Map<String, dynamic>?;
@@ -111,7 +144,10 @@ Future<Map<String, dynamic>> _handleRequest(
     case 'tools/call':
       final toolName = params?['name'] as String?;
       final arguments = params?['arguments'] as Map<String, dynamic>?;
-      return _success(id, await _callTool(toolName, arguments));
+      return _success(
+        id,
+        await _callTool(toolName, arguments, processRunner: processRunner),
+      );
     default:
       return _error(id, -32601, 'Method not found: $method');
   }
@@ -284,8 +320,9 @@ List<Map<String, dynamic>> _getTools() {
 
 Future<Map<String, dynamic>> _callTool(
   String? name,
-  Map<String, dynamic>? arguments,
-) async {
+  Map<String, dynamic>? arguments, {
+  McpProcessRunner? processRunner,
+}) async {
   try {
     switch (name) {
       case 'create_entity':
@@ -305,7 +342,9 @@ Future<Map<String, dynamic>> _callTool(
       case 'create_entity_from_json':
         return _text(await _createEntityFromJson(arguments!));
       case 'build':
-        return _text(await _build(arguments ?? const {}));
+        return _text(
+          await _build(arguments ?? const {}, processRunner: processRunner),
+        );
       case 'validate':
         return _text(await _validate(arguments ?? const {}));
       case 'doctor':
@@ -590,8 +629,13 @@ Future<String> _createEntityFromJson(Map<String, dynamic> arguments) async {
   return _createEntity(entityArguments);
 }
 
-Future<String> _build(Map<String, dynamic> arguments) async {
-  final process = await Process.start('dart', ['run', 'build_runner', 'build']);
+Future<String> _build(
+  Map<String, dynamic> arguments, {
+  McpProcessRunner? processRunner,
+}) async {
+  final process = await (processRunner == null
+      ? Process.start('dart', ['run', 'build_runner', 'build'])
+      : processRunner('dart', ['run', 'build_runner', 'build']));
   final output = <String>[];
   process.stdout.transform(utf8.decoder).forEach(output.add);
   process.stderr.transform(utf8.decoder).forEach(output.add);

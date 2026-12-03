@@ -86,6 +86,7 @@
     <file>lib/src/cli/services/project_validator.dart</file>
     <file>lib/src/cli/services/version_checker.dart</file>
     <file>lib/src/cli/models/update_result.dart</file>
+    <file>lib/src/mcp/zorphy_mcp_server.dart</file>
     <file>lib/src/migration/migrate_v3_runner.dart</file>
     <file>lib/src/migration/v3_codemod.dart</file>
     <file>lib/src/cli/models/validation_result.dart</file>
