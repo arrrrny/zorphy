@@ -64,6 +64,94 @@ run() {
     fi
 }
 
+# The per-release snapshot that pins the internal `zorphy_annotation`
+# constraint as an exact string. It advances with the constraint bump.
+CONSTRAINT_SNAPSHOT="zorphy/test/release/dependency_constraints_unchanged_test.dart"
+
+# Every file whose install snippet advertises the version being released.
+# 3.0.1 reached pub.dev while every README still advertised ^3.0.0, so the
+# package's own landing page pointed consumers at a three-releases-old line.
+# Unlike the internal `zorphy_annotation` constraint — which must stay on the
+# previously published line until the new version exists on pub.dev (issue
+# #325) — README text has no resolvability constraint, so it moves with the
+# release commit.
+README_VERSION_FILES=(
+    "README.md"
+    "zorphy/README.md"
+    "zorphy_annotation/README.md"
+    "zorphy_migrator/README.md"
+    "website/src/content/docs/guides/intro.md"
+)
+
+# Points every install snippet at ^$VERSION. Only a line that IS a
+# `<package>: ^<version>` dependency line is rewritten, so prose and unrelated
+# keys are untouched. Files that do not exist in the tree are skipped — the
+# release tests build minimal layouts that carry only some of them.
+sync_readme_versions() {
+    local root="$1"
+    local file
+    for file in "${README_VERSION_FILES[@]}"; do
+        if [ ! -f "$root/$file" ]; then
+            continue
+        fi
+        safe_sed "s/^\([[:space:]]*zorphy_annotation: \)\^[^[:space:]]*/\1^$VERSION/" "$root/$file"
+        safe_sed "s/^\([[:space:]]*zorphy_migrator: \)\^[^[:space:]]*/\1^$VERSION/" "$root/$file"
+        safe_sed "s/^\([[:space:]]*zorphy: \)\^[^[:space:]]*/\1^$VERSION/" "$root/$file"
+    done
+}
+
+# The changelog section for one version, used as the GitHub release body.
+# Prints nothing when the version has no section.
+changelog_notes() {
+    local version="$1"
+    awk -v ver="$version" '
+        $0 ~ "^## \\[" ver "\\]" { capture = 1; next }
+        capture && /^## \[/ { exit }
+        capture { print }
+    ' "$REPO_ROOT/zorphy/CHANGELOG.md"
+}
+
+# Creates the GitHub release for the version just tagged. A release is part of
+# the release: v3.0.0 was tagged by hand and 3.0.1 shipped to pub.dev with no
+# tag and no GitHub release at all, so "did the release actually happen" had to
+# be reconstructed from pub.dev. Idempotent — a re-run reports the existing
+# release instead of failing after the tag is already pushed.
+create_github_release() {
+    local tag="v$VERSION"
+    local extra_flags=()
+
+    # A prerelease must not be marked as the repository's "latest" release.
+    if [[ "$VERSION" == *-* ]]; then
+        extra_flags+=(--prerelease)
+    fi
+
+    echo "📣 Creating GitHub release $tag..."
+    if $DRY_RUN; then
+        echo "  [dry-run] gh release create $tag --title $tag --notes <changelog section for $VERSION>"
+        return
+    fi
+    if ! command -v gh &> /dev/null; then
+        echo "  ⚠️ gh CLI not found — skipping the GitHub release for $tag (the tag is pushed)"
+        return
+    fi
+    if gh release view "$tag" > /dev/null 2>&1; then
+        echo "  ✓ GitHub release $tag already exists"
+        return
+    fi
+
+    local notes
+    notes="$(changelog_notes "$VERSION")"
+    if [ -z "$notes" ]; then
+        notes="$DESCRIPTION"
+    fi
+
+    printf '%s\n' "$notes" | gh release create "$tag" \
+        --title "$tag" \
+        --notes-file - \
+        "${extra_flags[@]}" \
+        || echo "  ⚠️ Could not create GitHub release $tag"
+}
+
 # Pre-publish gate (issue #325, split from the old monolithic release gate):
 # run the satisfiability checks against a pristine clone of the release commit
 # BEFORE anything is published or pushed. A maintainer machine never proves the
@@ -197,56 +285,53 @@ post_publish_verify() {
     run git clone "file://$REPO_ROOT" "$check_dir"
 
     local pkg
-    # 1. Regenerate each lock against the now-published version (resolve-allowed;
-    #    the internal constraint still admits the previous line at this point).
-    for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
-        echo "  == $pkg (regenerate lock)"
-        run bash -c "cd '$check_dir/$pkg' && dart pub get"
-    done
-
-    # 2. Prove each regenerated lock is stable under --enforce-lockfile — the
-    #    exact gate CI runs, now green because the version is published.
-    for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
-        echo "  == $pkg (enforce-lockfile)"
-        run bash -c "cd '$check_dir/$pkg' && dart pub get --enforce-lockfile"
-    done
-
-    # 3. Bump the internal `zorphy_annotation` constraints to ^<version> and
-    #    refresh the README examples IN THE CLONE, BEFORE the release tests run
-    #    (issue #330). The per-release snapshot
-    #    (dependency_constraints_unchanged_test.dart) is advanced to ^<version>
-    #    as part of the release, so the committed constraint still holds the
-    #    previous line until this bump lands. Running `dart test test/release/`
-    #    before the bump fails that snapshot (`Actual ^<prev> != Expected
-    #    ^<version>`) and `set -e` aborts the release AFTER publishing but
-    #    BEFORE the tag. Bumping here — before the tests — is what makes the
-    #    tested tree self-consistent; the bumped files are carried back with the
-    #    locks below, so the commit is exactly what passed the gate.
+    # 1. Bump the internal `zorphy_annotation` constraints to ^<version> IN THE
+    #    CLONE, BEFORE the locks are regenerated and BEFORE the release tests
+    #    run (issue #330). Two snapshots move with that bump:
+    #    `dependency_constraints_unchanged_test.dart` pins the constraint
+    #    string exactly, so a stale pin fails `dart test test/release/` AFTER
+    #    publishing and BEFORE the tag — and `set -e` aborts the release there.
+    #    The bump also has to precede the resolution: `^<version>` EXCLUDES the
+    #    previously published version the old lock pins, so a lock generated
+    #    before the bump is unsatisfiable the moment the bump lands. The bumped
+    #    files are carried back with the locks below, so the committed tree is
+    #    exactly what passed the gate.
     for pkg in zorphy zorphy_migrator; do
         PERL_PUBSPEC="$check_dir/$pkg/pubspec.yaml"
         run perl -0777 -i -pe 's/zorphy_annotation:\s*\n\s*path:\s*\.\.\/zorphy_annotation/zorphy_annotation: ^/g' "$PERL_PUBSPEC"
         safe_sed "s/zorphy_annotation: .*/zorphy_annotation: ^$VERSION/" "$PERL_PUBSPEC"
         run perl -0777 -i -pe 's/\n\ndependency_overrides:\n(?:[ \t#].*\n)*//s' "$PERL_PUBSPEC"
     done
-    echo "📝 Updating README.md..."
-    safe_sed "s/zorphy_annotation: .*/zorphy_annotation: ^$VERSION/" "$check_dir/README.md"
-    safe_sed "s/zorphy: .*/zorphy: ^$VERSION/" "$check_dir/README.md"
+    safe_sed "s/\('zorphy_annotation': \)\^[^']*/\1^$VERSION/" \
+        "$check_dir/$CONSTRAINT_SNAPSHOT"
 
-    # 4. Release guard tests against the bumped, regenerated tree.
+    # 2. Regenerate each lock against the now-published version, then prove it
+    #    stable under --enforce-lockfile — the exact gate CI runs, now green
+    #    because the version exists on pub.dev.
+    for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
+        echo "  == $pkg (regenerate lock)"
+        run bash -c "cd '$check_dir/$pkg' && dart pub get"
+    done
+    for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
+        echo "  == $pkg (enforce-lockfile)"
+        run bash -c "cd '$check_dir/$pkg' && dart pub get --enforce-lockfile"
+    done
+
+    # 3. Release guard tests against the bumped, regenerated tree.
     echo "  == dart test test/release/"
     run bash -c "cd '$check_dir/zorphy' && dart test test/release/"
 
-    # 5. Preserve the locks that JUST PASSED the enforced gate AND the bumped
-    #    constraints/README. Copying them (instead of re-resolving / re-editing
-    #    in the maintainer worktree) guarantees the committed files are exactly
-    #    the ones CI will enforce on the release tip.
+    # 4. Preserve the locks that JUST PASSED the enforced gate AND the bumped
+    #    constraints/snapshot. Copying them (instead of re-resolving /
+    #    re-editing in the maintainer worktree) guarantees the committed files
+    #    are exactly the ones CI will enforce on the release tip.
     if ! $DRY_RUN; then
         for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
             run cp "$check_dir/$pkg/pubspec.lock" "$REPO_ROOT/$pkg/pubspec.lock"
         done
         run cp "$check_dir/zorphy/pubspec.yaml" "$REPO_ROOT/zorphy/pubspec.yaml"
         run cp "$check_dir/zorphy_migrator/pubspec.yaml" "$REPO_ROOT/zorphy_migrator/pubspec.yaml"
-        run cp "$check_dir/README.md" "$REPO_ROOT/README.md"
+        run cp "$check_dir/$CONSTRAINT_SNAPSHOT" "$REPO_ROOT/$CONSTRAINT_SNAPSHOT"
         rm -rf "$check_dir"
     fi
 
@@ -340,11 +425,14 @@ update_package "zorphy" "zorphy"
 # 3. Update zorphy_migrator
 update_package "zorphy_migrator" "zorphy_migrator"
 
-# 4. NOTE: the internal `zorphy_annotation` constraint bump (to ^$VERSION) and
-#    the README examples are intentionally NOT rewritten here. Per issue #325
-#    they are committed with the lock refresh in `post_publish_verify`, after
-#    all 3 packages are published. The release commit therefore keeps the
-#    previously published constraint line, which the pre-publish gate checks.
+# 4. README (and docs-site) install snippets advertise the version being
+#    released and move with this commit. The internal `zorphy_annotation`
+#    constraint bump to ^$VERSION is intentionally NOT rewritten here: per
+#    issue #325 it lands with the lock refresh in `post_publish_verify`, after
+#    all 3 packages are published, so the release commit keeps the previously
+#    published constraint line the pre-publish gate checks.
+echo "📝 Updating README install snippets..."
+sync_readme_versions "$REPO_ROOT"
 
 # 5. Commit changes
 echo "🔨 Committing changes..."
@@ -425,12 +513,17 @@ else
     git push origin --tags || true
 fi
 
+# 8. GitHub release. Every version release publishes one automatically, with
+#    the changelog section for the version as its body. The tag must already be
+#    on the remote, which the push above guarantees.
+create_github_release
+
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 if $DRY_RUN; then
     echo "dry run complete: v$VERSION was NOT modified, committed, tagged, pushed or published."
 else
-    echo "✅ Release v$VERSION published and tags pushed!"
+    echo "✅ Release v$VERSION published, tags pushed and GitHub release created!"
 fi
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
