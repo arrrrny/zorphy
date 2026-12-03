@@ -58,6 +58,7 @@
     <file>lib/src/merge/region_parser.dart</file>
     <file>lib/src/merge/merge_strategy.dart</file>
     <file>lib/src/merge/merge_orchestrator.dart</file>
+    <file>lib/src/cli/models/update_result.dart</file>
     <file>lib/src/migration/migrate_v3_runner.dart</file>
   </files>
   <commands>
