@@ -68,6 +68,8 @@ app.*.map.json
 **/build
 # Ignore all hidden files/folders
 .**
+# .mailmap is a tracked, reviewed attribution file, not a dotfile artifact.
+!.mailmap
 # But allow .github directory for workflows
 !.github/
 # Allow the GYM training artifacts (spec 022 / issue #397) — the miki
