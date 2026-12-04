@@ -255,6 +255,7 @@ production simplification that makes previously unreachable failure branches
 mutation-visible, with no exclusions or allowlists. The CI aggregate
 `mutation_gate` remains the authority for the row's full mutant kill set.
 ## Cycle 5 — doctor_result.dart toString blank-line and flag pins (row 63, PR #558)
+## Cycle 5 — field_normalizer.dart full-coverage pin set (row 65, PR #560)
 
 ## Cycle 5 — validation_result.dart toString blank-line pin (row 62, PR #557)
 
@@ -297,6 +298,13 @@ The focused `mutation_test` sweep of `lib/src/cli/models/doctor_result.dart`
 first pass: four `buf.writeln('')` blank-separator removals (73, 81, 93,
 102), one header removal (68), and two `-` → `+` mutations on the
 `--delete-conflicting-outputs` flag string (86).
+The focused `mutation_test` sweep of
+`lib/src/cli/services/field_normalizer.dart` (36 mutations, scope
+`/tmp/r65-focus.xml`, command
+`dart test test/runtime/field_normalizer_test.dart`) reported 0 survivors on
+the first pass — the 16-test pin file covers every branch of `normalize`,
+`normalizeField`, `_normalizeGenerics`, `_isEnum`, `_determinePrefix`, and
+`_stripComments`.
 
 **RED evidence (commands run from `zorphy/`):**
 
@@ -304,6 +312,9 @@ first pass: four `buf.writeln('')` blank-separator removals (73, 81, 93,
 
   `dart run mutation_test -f all -o /tmp/r63-out /tmp/r63-focus.xml`
   → `Undetected Mutations: 7 (24.14%)` — lines 68, 73, 81, 86 (×2), 93, 102.
+  `dart run mutation_test -f all -o /tmp/r65-out /tmp/r65-focus.xml`
+  → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
+  `Not covered by tests: 0`, `Quality rating: A`.
 
 **GREEN:** `contains` checks spanning each blank line (e.g.
 `'(no changes made)\n\nDeleted 0'`, `'file(s)\n\nBuild runner exited'`,
@@ -511,3 +522,7 @@ the file's 0-survivor verdict.
 Rationale: all seven were genuine behavioural survivors (blank separators,
 header, flag string), closed by pins not by production changes. The CI
 aggregate `mutation_gate` remains the authority.
+Rationale: the existing `test/cli/services/field_normalizer_test.dart`
+covered only the #310 comment-safety path end-to-end; the direct unit pins
+close every remaining branch. The CI aggregate `mutation_gate` remains the
+authority.
