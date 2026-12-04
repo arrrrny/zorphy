@@ -224,6 +224,43 @@ class \$Safe {
 }
 ''';
 
+/// #600 — the `@ZorphyIntent` command-payload allowlist: scalars, `DateTime`,
+/// `Duration`, `Uri`, enums, `@ZorphyValue` DTOs, `ZorphyPatch<Entity>`, and
+/// collections of those are accepted; a raw `@ZorphyEntity` is fail-closed.
+const _commandIntentSource =
+    '''
+$_annotationImport
+enum Tier { free, pro }
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Product {
+  String get id;
+  String get name;
+}
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$CommandData {
+  String get note;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$AddProduct {
+  ZorphyPatch<\$Product>? get patch => null;
+  \$CommandData? get data => null;
+  DateTime? get at => null;
+  Duration? get ttl => null;
+  Uri? get link => null;
+  Tier? get tier => null;
+  Set<String>? get tags => null;
+  List<\$CommandData>? get history => null;
+}
+
+@ZorphyIntent(replaySafe: false, discriminator: 'kind')
+class \$BadProduct {
+  \$Product? get product => null;
+}
+''';
+
 /// Unions: redirecting variants, stray edges, own-root, and non-union shapes.
 const _unionSource =
     '''
@@ -870,18 +907,15 @@ class \$Dup {}
         final e004 = _diags(ir, ZorphyDiagnosticCode.e004FieldNotEncodable);
         expect(e004.map((d) => d.nodeName).toSet(), {r'$Base', r'$Leaf'});
         final leafDiags = e004.where((d) => d.nodeName == r'$Leaf');
+        // `stamp` is a `DateTime` — on the #600 allowlist, so no longer flagged;
+        // only the unknown `WeirdRef` payload is rejected, with the new fix line.
         expect(
           leafDiags.map((d) => d.message).toList(),
-          containsAll([
-            'intent field "stamp" has type "DateTime" with no canonical JSON '
-                'form; an intent field must be null, bool, num, String, '
-                'Map<String, Object?> or a List of those (DateTime and custom '
-                'classes are not)',
-            'intent field "payload" has type "WeirdRef" with no canonical JSON '
-                'form; an intent field must be null, bool, num, String, '
-                'Map<String, Object?> or a List of those (DateTime and custom '
-                'classes are not)',
-          ]),
+          <String>[
+            'intent field "payload" has type "WeirdRef" with no canonical '
+                'command wire envelope.\n  --> fix: replace `WeirdRef` with a '
+                '`@ZorphyValue` command payload.',
+          ],
         );
       });
     });
@@ -920,6 +954,37 @@ class \$Dup {}
             ZorphyDiagnosticCode.e005DiscriminatorCollision,
           ).where((d) => d.nodeName == r'$Safe'),
           isEmpty,
+        );
+      });
+    });
+
+    test('#600 accepts ZorphyPatch/@ZorphyValue/scalar command payloads', () async {
+      await _withLibrary({'command.dart': _commandIntentSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        expect(
+          _diags(
+            ir,
+            ZorphyDiagnosticCode.e004FieldNotEncodable,
+          ).where((d) => d.nodeName == r'$AddProduct'),
+          isEmpty,
+          reason: 'patch/value/DateTime/Duration/Uri/enum/Set are allowed',
+        );
+      });
+    });
+
+    test('#600 raw @ZorphyEntity intent field fails closed with the fix line', () async {
+      await _withLibrary({'command.dart': _commandIntentSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final e004 = _diags(
+          ir,
+          ZorphyDiagnosticCode.e004FieldNotEncodable,
+        ).singleWhere((d) => d.nodeName == r'$BadProduct');
+        expect(
+          e004.message,
+          'intent field "product" has entity type "Product" with no canonical '
+              'command wire envelope.\n  --> fix: replace `Product` with '
+              '`ZorphyPatch<Product>` for partial aggregate mutations, or a '
+              '`@ZorphyValue` command payload.',
         );
       });
     });

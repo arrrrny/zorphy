@@ -396,6 +396,7 @@ final class HierarchyResolver {
       if (!seen.add(name)) continue;
       final type = getter.returnType;
       final enumValues = _enumValues(type);
+      final encodability = _intentEncodability(type);
       fields.add(
         ZorphyFieldIr(
           name: name,
@@ -409,6 +410,8 @@ final class HierarchyResolver {
           isEnum: enumValues.isNotEmpty,
           enumValues: enumValues,
           enumElementTypes: _enumElementTypes(type),
+          hasCanonicalCommandForm: encodability.encodable,
+          isEntityTyped: encodability.entity,
         ),
       );
     }
@@ -885,16 +888,23 @@ final class HierarchyResolver {
               ),
             );
           }
-          if (!_hasCanonicalJsonForm(field.type)) {
+          if (!field.hasCanonicalCommandForm) {
+            final cleanType = field.type.replaceAll(r'$', '');
+            final fixLine = field.isEntityTyped
+                ? 'replace `$cleanType` with `ZorphyPatch<$cleanType>` '
+                    'for partial aggregate mutations, or a `@ZorphyValue` '
+                    'command payload.'
+                : 'replace `$cleanType` with a `@ZorphyValue` command '
+                    'payload.';
             diagnostics.add(
               ZorphyDiagnostic(
                 code: ZorphyDiagnosticCode.e004FieldNotEncodable,
                 nodeName: node.className,
                 message:
-                    'intent field "${field.name}" has type "${field.type}" '
-                    'with no canonical JSON form; an intent field must be '
-                    'null, bool, num, String, Map<String, Object?> or a List '
-                    'of those (DateTime and custom classes are not)',
+                    'intent field "${field.name}" has '
+                    '${field.isEntityTyped ? 'entity type' : 'type'} '
+                    '"$cleanType" with no canonical command wire envelope.'
+                    '\n  --> fix: $fixLine',
               ),
             );
           }
@@ -908,28 +918,85 @@ final class HierarchyResolver {
     walk(root);
   }
 
-  /// Whether [type] (source text, no trailing `?`) names one of the canonical
-  /// JSON forms `ZorphyIntentDigest` can hash: a core scalar, `Object`/
-  /// `dynamic`, or a `Map`/`List`/`Iterable` (whose *contents* are checked
-  /// recursively at runtime). A deliberately conservative allowlist: anything
-  /// not provably canonical is rejected at generation rather than trusted.
-  static bool _hasCanonicalJsonForm(String type) {
-    final base = type.split('<').first.trim();
-    const canonical = <String>{
-      'bool',
-      'int',
-      'double',
-      'num',
-      'String',
-      'Object',
-      'Object?',
-      'dynamic',
-      'Map',
-      'Map<String, Object?>',
-      'List',
-      'Iterable',
-    };
-    return canonical.contains(base) || canonical.contains(type);
+  /// The `@ZorphyIntent` command-payload verdict for a field's declared [type]
+  /// (issue #600): whether it is on the allowlist, and whether it is a raw
+  /// `@ZorphyEntity` (which drives the diagnostic's fix line).
+  ///
+  /// The allowlist is deliberately fail-closed on raw entities: a raw
+  /// `@ZorphyEntity` instance has no canonical JSON form and breaks
+  /// `IsolateZfaLink`/`SocketZfaLink` and the `ZfaSyncOutbox` WAL journal, so
+  /// it is rejected at generation with the `ZorphyPatch<T>`/`@ZorphyValue`
+  /// remediation rather than trusted. The entity/value/patch distinction is
+  /// only available from the analyzer element, which is why this runs at
+  /// field-build time and the verdict rides on [ZorphyFieldIr].
+  static ({bool encodable, bool entity}) _intentEncodability(DartType type) {
+    // The top type — `dynamic`, `Object`, `Object?`, `Null` — is a canonical
+    // JSON form wherever it appears (a bare value, a collection element, a map
+    // key). Checked by display string so `dynamic` (whose element is null) and
+    // an inferred `Map<dynamic, dynamic>` from `const {}` both resolve.
+    final selfName = type.getDisplayString().replaceAll(r'$', '');
+    if (const {'dynamic', 'Object', 'Object?', 'Null'}.contains(selfName)) {
+      return (encodable: true, entity: false);
+    }
+    final element = type.element;
+    if (element == null) return (encodable: false, entity: false);
+    if (element is EnumElement) return (encodable: true, entity: false);
+    final display = element.name ?? '';
+    if (const {'String', 'int', 'double', 'num', 'bool'}.contains(display)) {
+      return (encodable: true, entity: false);
+    }
+    if (const {'DateTime', 'Duration', 'Uri'}.contains(display)) {
+      return (encodable: true, entity: false);
+    }
+    // `ZorphyPatch<T>` over a `@ZorphyEntity`: a partial aggregate mutation.
+    if (display == 'ZorphyPatch' && type is InterfaceType) {
+      final args = type.typeArguments;
+      if (args.length == 1 && _isEntity(args.first)) {
+        return (encodable: true, entity: false);
+      }
+      return (encodable: false, entity: false);
+    }
+    // Collections: every element/value must itself be on the allowlist. A RAW
+    // `List`/`Set`/`Map`/`Iterable` (no type arguments) is accepted and its
+    // contents are checked at runtime, exactly as the pre-#600 allowlist did.
+    if (type is InterfaceType && const {'List', 'Set', 'Map', 'Iterable'}
+        .contains(display)) {
+      final args = type.typeArguments;
+      if (args.isEmpty) return (encodable: true, entity: false);
+      // `Map<K, V>`: the key must be a String (or the top type, which
+      // `jsonEncode` coerces to a string key); the value recurses.
+      // `List`/`Set`/`Iterable`: the single element recurses.
+      if (display == 'Map') {
+        if (args.length != 2) return (encodable: false, entity: false);
+        final key = args[0].getDisplayString().replaceAll(r'$', '');
+        if (const {'String', 'dynamic', 'Object', 'Object?'}.contains(key)) {
+          return _intentEncodability(args[1]);
+        }
+        return (encodable: false, entity: false);
+      }
+      if (args.length != 1) return (encodable: false, entity: false);
+      return _intentEncodability(args[0]);
+    }
+    // A `@ZorphyValue` DTO is a canonical command payload.
+    if (element is ClassElement) {
+      final declaration = ArchetypeParser.parse(element);
+      if (declaration != null && declaration.kind == ArchetypeKind.value) {
+        return (encodable: true, entity: false);
+      }
+      if (declaration != null && declaration.kind == ArchetypeKind.entity) {
+        return (encodable: false, entity: true);
+      }
+    }
+    // Anything else is an unknown class with no canonical command form.
+    return (encodable: false, entity: false);
+  }
+
+  /// Whether [type] is a `@ZorphyEntity`.
+  static bool _isEntity(DartType type) {
+    final element = type.element;
+    if (element is! ClassElement) return false;
+    final declaration = ArchetypeParser.parse(element);
+    return declaration != null && declaration.kind == ArchetypeKind.entity;
   }
 
   static String _qualifiedName(ClassElement element) {
