@@ -355,6 +355,28 @@ const _matrix = <WireRow>[
     ),
   ),
   WireRow(
+    kind: 'ZorphyPatch<T>',
+    responsible: 'BoundaryCodecEmitter (intent payload surface, #600)',
+    // A `ZorphyPatch<T>` field is reachable only from an `@ZorphyIntent`
+    // payload (an entity carries values, never a patch), so the entity/value
+    // boundary program below does not — and must not — exercise it. The
+    // round-trip is pinned by the #600 acceptance test
+    // (`test/generation/intent_wire_boundary_test.dart`), which compiles and
+    // runs the real composer output through `toWire`→`fromWire` and a
+    // `jsonEncode`→`jsonDecode` outbox cycle.
+    boundary: Omitted(
+      reason:
+          'intent-surface-only shape; exercised by the #600 intent '
+          'round-trip/outbox acceptance test, not the entity/value program',
+    ),
+    patch: Omitted(
+      reason: 'a patch-typed field is not a patch-envelope field kind',
+    ),
+    seed: Omitted(
+      reason: 'MockData does not construct a patch; no seed branch',
+    ),
+  ),
+  WireRow(
     kind: 'generic type param (T)',
     responsible: 'BoundaryCodecEmitter / MockFixtureEmitter',
     boundary: Enforced(

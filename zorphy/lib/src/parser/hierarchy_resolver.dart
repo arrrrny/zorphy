@@ -892,10 +892,10 @@ final class HierarchyResolver {
             final cleanType = field.type.replaceAll(r'$', '');
             final fixLine = field.isEntityTyped
                 ? 'replace `$cleanType` with `ZorphyPatch<$cleanType>` '
-                    'for partial aggregate mutations, or a `@ZorphyValue` '
-                    'command payload.'
+                      'for partial aggregate mutations, or a `@ZorphyValue` '
+                      'command payload.'
                 : 'replace `$cleanType` with a `@ZorphyValue` command '
-                    'payload.';
+                      'payload.';
             diagnostics.add(
               ZorphyDiagnostic(
                 code: ZorphyDiagnosticCode.e004FieldNotEncodable,
@@ -959,8 +959,8 @@ final class HierarchyResolver {
     // Collections: every element/value must itself be on the allowlist. A RAW
     // `List`/`Set`/`Map`/`Iterable` (no type arguments) is accepted and its
     // contents are checked at runtime, exactly as the pre-#600 allowlist did.
-    if (type is InterfaceType && const {'List', 'Set', 'Map', 'Iterable'}
-        .contains(display)) {
+    if (type is InterfaceType &&
+        const {'List', 'Set', 'Map', 'Iterable'}.contains(display)) {
       final args = type.typeArguments;
       if (args.isEmpty) return (encodable: true, entity: false);
       // `Map<K, V>`: the key must be a String (or the top type, which

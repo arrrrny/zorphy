@@ -165,6 +165,33 @@ Map<String, String> _lines(String out) => {
       ),
 };
 
+/// #600 — an intent carrying a `ZorphyPatch<Product>` aggregate mutation and a
+/// `@ZorphyValue` command payload, round-tripped through the wire and a JSON
+/// outbox hop.
+const _commandFixtures =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Product {
+  String get id;
+  String get name;
+}
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$CommandData {
+  String get note;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$AddProduct {
+  ZorphyPatch<\$Product> get patch;
+  \$CommandData get data;
+  DateTime get at;
+}
+''';
+
 void main() {
   late PolymorphicIr ir;
 
@@ -678,5 +705,82 @@ abstract class \$TierIntent {
       expect(lines['nullBack'], 'NULL');
       expect(lines['nullDigestSame'], 'true');
     });
+  });
+
+  group('#600 — ZorphyPatch/@ZorphyValue command payloads', () {
+    test(
+      'an intent carrying ZorphyPatch<Product> round-trips and replays',
+      () async {
+        final commandIr = await _resolve({'intents.dart': _commandFixtures});
+        expect(
+          commandIr.diagnostics.map((d) => d.codeName),
+          isEmpty,
+          reason: 'the #600 command fixture must resolve clean',
+        );
+        final out = await _runComposed(
+          commandIr,
+          {'intents.dart': _commandFixtures},
+          '''
+  final base = Product.fromTrusted(id: 'p-1', name: 'Widget');
+  final patch = ProductPatch.diff(base, base.copyWith(name: 'Gadget'));
+  final add = AddProduct(
+    patch: patch,
+    data: CommandData.fromTrusted(note: 'restock'),
+    at: DateTime.utc(2026, 1, 2),
+  );
+
+  // Acceptance 1: toWire -> fromWire round-trips the patch envelope.
+  final back = AddProduct.fromWire(add.toWire());
+  stdout.writeln('roundTripOk=' + (back is BoundaryOk).toString());
+  if (back is BoundaryOk<AddProduct>) {
+    final applied = back.value.patch.apply(base);
+    stdout.writeln('patchApplied=' + applied.name);
+    stdout.writeln('dataNote=' + back.value.data.note);
+    stdout.writeln('digestSame=' +
+        (back.value.intentDigest() == add.intentDigest()).toString());
+  }
+
+  // Acceptance 2: a ZfaSyncOutbox enqueue/replay cycle is a JSON hop of the
+  // wire map (the WAL journal) — jsonEncode then jsonDecode then fromWire.
+  final journal = jsonEncode(add.toWire());
+  final replayed = AddProduct.fromWire(
+      jsonDecode(journal) as Map<String, Object?>);
+  stdout.writeln('outboxOk=' + (replayed is BoundaryOk).toString());
+  if (replayed is BoundaryOk<AddProduct>) {
+    stdout.writeln('outboxApplied=' +
+        replayed.value.patch.apply(base).name);
+  }
+''',
+        );
+
+        final lines = _lines(out);
+        expect(
+          lines['roundTripOk'],
+          'true',
+          reason: 'toWire/fromWire round-trip',
+        );
+        expect(
+          lines['patchApplied'],
+          'Gadget',
+          reason: 'patch survives the wire',
+        );
+        expect(
+          lines['dataNote'],
+          'restock',
+          reason: '@ZorphyValue DTO survives',
+        );
+        expect(
+          lines['digestSame'],
+          'true',
+          reason: 'digest stable across round trip',
+        );
+        expect(lines['outboxOk'], 'true', reason: 'outbox replay decodes');
+        expect(
+          lines['outboxApplied'],
+          'Gadget',
+          reason: 'patch survives outbox replay',
+        );
+      },
+    );
   });
 }

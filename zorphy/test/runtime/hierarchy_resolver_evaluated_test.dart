@@ -909,14 +909,11 @@ class \$Dup {}
         final leafDiags = e004.where((d) => d.nodeName == r'$Leaf');
         // `stamp` is a `DateTime` — on the #600 allowlist, so no longer flagged;
         // only the unknown `WeirdRef` payload is rejected, with the new fix line.
-        expect(
-          leafDiags.map((d) => d.message).toList(),
-          <String>[
-            'intent field "payload" has type "WeirdRef" with no canonical '
-                'command wire envelope.\n  --> fix: replace `WeirdRef` with a '
-                '`@ZorphyValue` command payload.',
-          ],
-        );
+        expect(leafDiags.map((d) => d.message).toList(), <String>[
+          'intent field "payload" has type "WeirdRef" with no canonical '
+              'command wire envelope.\n  --> fix: replace `WeirdRef` with a '
+              '`@ZorphyValue` command payload.',
+        ]);
       });
     });
 
@@ -958,36 +955,46 @@ class \$Dup {}
       });
     });
 
-    test('#600 accepts ZorphyPatch/@ZorphyValue/scalar command payloads', () async {
-      await _withLibrary({'command.dart': _commandIntentSource}, (library) async {
-        final ir = HierarchyResolver.resolveLibrary(library);
-        expect(
-          _diags(
+    test(
+      '#600 accepts ZorphyPatch/@ZorphyValue/scalar command payloads',
+      () async {
+        await _withLibrary({'command.dart': _commandIntentSource}, (
+          library,
+        ) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          expect(
+            _diags(
+              ir,
+              ZorphyDiagnosticCode.e004FieldNotEncodable,
+            ).where((d) => d.nodeName == r'$AddProduct'),
+            isEmpty,
+            reason: 'patch/value/DateTime/Duration/Uri/enum/Set are allowed',
+          );
+        });
+      },
+    );
+
+    test(
+      '#600 raw @ZorphyEntity intent field fails closed with the fix line',
+      () async {
+        await _withLibrary({'command.dart': _commandIntentSource}, (
+          library,
+        ) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final e004 = _diags(
             ir,
             ZorphyDiagnosticCode.e004FieldNotEncodable,
-          ).where((d) => d.nodeName == r'$AddProduct'),
-          isEmpty,
-          reason: 'patch/value/DateTime/Duration/Uri/enum/Set are allowed',
-        );
-      });
-    });
-
-    test('#600 raw @ZorphyEntity intent field fails closed with the fix line', () async {
-      await _withLibrary({'command.dart': _commandIntentSource}, (library) async {
-        final ir = HierarchyResolver.resolveLibrary(library);
-        final e004 = _diags(
-          ir,
-          ZorphyDiagnosticCode.e004FieldNotEncodable,
-        ).singleWhere((d) => d.nodeName == r'$BadProduct');
-        expect(
-          e004.message,
-          'intent field "product" has entity type "Product" with no canonical '
-              'command wire envelope.\n  --> fix: replace `Product` with '
-              '`ZorphyPatch<Product>` for partial aggregate mutations, or a '
-              '`@ZorphyValue` command payload.',
-        );
-      });
-    });
+          ).singleWhere((d) => d.nodeName == r'$BadProduct');
+          expect(
+            e004.message,
+            'intent field "product" has entity type "Product" with no canonical '
+            'command wire envelope.\n  --> fix: replace `Product` with '
+            '`ZorphyPatch<Product>` for partial aggregate mutations, or a '
+            '`@ZorphyValue` command payload.',
+          );
+        });
+      },
+    );
   });
 
   group('unions', () {

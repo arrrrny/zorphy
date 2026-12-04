@@ -141,6 +141,13 @@ enum _Shape {
   /// wire string resolves to the enum constant (a `FieldViolation` at the
   /// field pointer when no name matches) instead of a TYPE violation.
   enumValue,
+
+  /// A `ZorphyPatch<T>` field (issue #600): a partial aggregate mutation.
+  /// Encoded through the patch's own `toWire()` and decoded through the
+  /// concrete `<T>Patch.fromWire`, re-pathing its violations — the patch's
+  /// `toWire()`/`fromWire(raw)` signatures carry no recursion arguments, so
+  /// this is a distinct shape from [node] rather than a node reuse.
+  patch,
 }
 
 /// Emits `fromWire` / `toWire` members for the nodes of a polymorphic
@@ -572,14 +579,18 @@ class BoundaryCodecEmitter {
       // dispatch node's unknown-tag error does too, and every concrete leaf's
       // schemaVersion envelope check calls it — so any node with a codec uses it.
       if (shapes.isNotEmpty || hasDispatch || hasLeaf) _describeHelper(),
-      if (uses(_Shape.node) || usesTypeParam) _prefixHelper(),
+      if (uses(_Shape.node) || uses(_Shape.patch) || usesTypeParam)
+        _prefixHelper(),
       // A nested collection element decodes through the reified `is` test,
       // exactly like a scalar field.
       if (uses(_Shape.scalar) ||
           elementShapes.contains(_Shape.list) ||
           elementShapes.contains(_Shape.map))
         _asHelper(),
-      if (shapes.contains(_Shape.map) || uses(_Shape.node) || usesTypeParam)
+      if (shapes.contains(_Shape.map) ||
+          uses(_Shape.node) ||
+          uses(_Shape.patch) ||
+          usesTypeParam)
         _objectHelper(),
       if (shapes.contains(_Shape.list)) _listHelper(),
       if (uses(_Shape.number)) _doubleHelper(),
@@ -881,7 +892,11 @@ class BoundaryCodecEmitter {
     _Shape.number ||
     _Shape.scalar ||
     _Shape.enumValue => true,
-    _Shape.typeParam || _Shape.node || _Shape.list || _Shape.map => false,
+    _Shape.typeParam ||
+    _Shape.node ||
+    _Shape.patch ||
+    _Shape.list ||
+    _Shape.map => false,
   };
 
   /// The decode expression (no trailing `;`) for a simple-shape field.
@@ -906,6 +921,7 @@ class BoundaryCodecEmitter {
             '$base.values, $rawVar, $path, violations)';
       case _Shape.typeParam:
       case _Shape.node:
+      case _Shape.patch:
       case _Shape.list:
       case _Shape.map:
         throw StateError('not a simple shape: ${type.shape}');
@@ -968,6 +984,25 @@ class BoundaryCodecEmitter {
           Code(
             '  $base.fromWire(map_${field.name}, '
             'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold('
+            '(value) { $local = value; }, '
+            '(error) => violations.addAll('
+            '_boundaryPrefix(error.violations, $path)));',
+          ),
+          const Code('}'),
+        ];
+
+      case _Shape.patch:
+        // A patch's `fromWire(raw)` decodes its OWN ops map and takes no
+        // recursion arguments (issue #600); the concrete `<T>Patch` is named
+        // statically so no hierarchy lookup is needed.
+        return [
+          Code(
+            'final map_${field.name} = '
+            '_boundaryObject($rawVar, $path, violations);',
+          ),
+          Code('if (map_${field.name} != null) {'),
+          Code(
+            '  ${type.inner}.fromWire(map_${field.name}).fold('
             '(value) { $local = value; }, '
             '(error) => violations.addAll('
             '_boundaryPrefix(error.violations, $path)));',
@@ -1129,6 +1164,26 @@ class BoundaryCodecEmitter {
           ),
           const Code('    }'),
         ];
+      case _Shape.patch:
+        // A patch element decodes through the concrete `<T>Patch.fromWire`,
+        // which takes no recursion arguments (issue #600).
+        final patchAssign = assign
+            .replaceAll(variable, 'value')
+            .replaceFirst(RegExp(r';\s*$'), '');
+        body = [
+          Code(
+            '    final $variable = '
+            '_boundaryObject($element, $pathVar, violations);',
+          ),
+          Code('    if ($variable != null) {'),
+          Code(
+            '      $elementType.fromWire($variable).fold'
+            '((value) => $patchAssign, '
+            '(error) => violations.addAll('
+            '_boundaryPrefix(error.violations, $pathVar)));',
+          ),
+          const Code('    }'),
+        ];
       case _Shape.dateTime:
         body = [
           Code(
@@ -1274,8 +1329,12 @@ class BoundaryCodecEmitter {
   /// [recursion] overrides the recursion arguments a nested encode forwards —
   /// the intent digest folds the same field map into a canonical JSON value, so
   /// it passes `''` (there is no `depth` local in `intentDigest`).
-  String wireExpression(BoundaryField field, {String? recursion}) {
-    final type = _classify(field, const {}, const {});
+  String wireExpression(
+    BoundaryField field, {
+    String? recursion,
+    Set<String> known = const {},
+  }) {
+    final type = _classify(field, known, const {});
     if (!field.isNullable) {
       return _wireExpression(field, type, recursion: recursion);
     }
@@ -1317,6 +1376,9 @@ class BoundaryCodecEmitter {
             : '${_encoderName(type.inner)}($name, $args)';
       case _Shape.node:
         return '$name.toWire($args)';
+      case _Shape.patch:
+        // A patch's `toWire()` takes no recursion arguments (issue #600).
+        return '$name.toWire()';
       case _Shape.list:
         // `elementShape` is resolved by `_classify` with the hierarchy's
         // known node names; re-classifying `type.inner` here would lose that
@@ -1374,6 +1436,8 @@ class BoundaryCodecEmitter {
             : '${_encoderName(inner)}(e, $args)';
       case _Shape.node:
         return 'e.toWire($args)';
+      case _Shape.patch:
+        return 'e.toWire()';
       case _Shape.dateTime:
         return 'e.toIso8601String()';
       case _Shape.enumValue:
@@ -1458,6 +1522,15 @@ class BoundaryCodecEmitter {
     // analyzer `EnumElement` detection, so a non-enum class is never matched.
     if (field.isEnum) {
       return _FieldType(_Shape.enumValue, inner: base);
+    }
+    // A `ZorphyPatch<T>` field (issue #600): encode through the patch's own
+    // `toWire()`, decode through the concrete `<T>Patch.fromWire`. The inner
+    // is the concrete patch class name the decoder names statically.
+    if (base.startsWith('ZorphyPatch<') && base.endsWith('>')) {
+      final arg = _strip(
+        base.substring('ZorphyPatch<'.length, base.length - 1),
+      );
+      return _FieldType(_Shape.patch, inner: '${arg}Patch');
     }
     return _FieldType(
       _shapeOfType(base, known: known, typeParams: typeParams),
