@@ -189,7 +189,9 @@ fi
 # excluded: `mutation-scope.xml` now mutates `parser/archetype_parser.dart`
 # (runtime-covered by `archetype_parser_evaluated_test.dart`), so a change to
 # that file must fire the gate — excluding the whole directory would reopen the
-# hole this scope entry exists to close (issue #468). `emission/` is NOT wholly
+# hole this scope entry exists to close (issue #468). specs/440 row 27 extends
+# that to `parser/hierarchy_resolver.dart`, covered by
+# `hierarchy_resolver_evaluated_test.dart`. `emission/` is NOT wholly
 # excluded: `mutation-scope.xml` mutates `emitter.dart` and
 # `polymorphic_patch_emitter.dart` (both runtime-covered), so only the
 # intractable codegen emitters in that directory are excluded by name.
@@ -205,7 +207,6 @@ SCOPE_EXCLUDES=(
     "zorphy/lib/src/emission/polymorphic_class_emitter\.dart"
     "zorphy/lib/src/emission/polymorphic_matcher_emitter\.dart"
     "zorphy/lib/src/emission/polymorphic_morphing_emitter\.dart"
-    "zorphy/lib/src/emission/wire_kind\.dart"
 )
 
 # Changed paths in the PR (base..head), scoped to the lib trees. A failed
