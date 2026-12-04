@@ -14,6 +14,8 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/source/line_info.dart';
 
+import 'src/canonical_json.dart';
+
 /// How serious a [ZorphyDiagnostic] is.
 enum ZorphyDiagnosticSeverity { error, warning }
 
@@ -85,29 +87,15 @@ final class ZorphyArchetypeValidator {
     'ZorphyValue',
   };
 
-  /// The canonical JSON scalar/container types an `@ZorphyIntent` field may
-  /// carry (the L0-002 allowlist, mirroring `HierarchyResolver`).
-  static const _canonicalJsonTypes = <String>{
-    'bool',
-    'int',
-    'double',
-    'num',
-    'String',
-    'Object',
-    'Object?',
-    'dynamic',
-    'Map',
-    'Map<String, Object?>',
-    'List',
-    'Iterable',
-  };
-
   /// Validates [source] and returns every diagnostic found, in source order.
   ///
   /// [filePath] is attached to each diagnostic for reporting only — it is
   /// never read from disk. When [requirePartDirective] is `true` (the default)
   /// a file that declares an archetype must also declare the matching
-  /// `part '<basename>.zorphy.dart';` directive.
+  /// `part '<basename>.zorphy.dart';` directive; because that check needs the
+  /// file's basename, [filePath] is required in that case and an archetype
+  /// source validated without one throws an [ArgumentError] rather than
+  /// silently skipping the rule.
   List<ZorphyDiagnostic> validateSource(
     String source, {
     String? filePath,
@@ -119,6 +107,14 @@ final class ZorphyArchetypeValidator {
 
     final hasArchetype = _validateClasses(unit, filePath, diagnostics);
     if (requirePartDirective && hasArchetype) {
+      if (filePath == null) {
+        throw ArgumentError(
+          'requirePartDirective is true but filePath is null; the part-directive '
+          'check needs a file path to derive the expected part name. Pass '
+          'filePath, or set requirePartDirective: false to validate in memory '
+          'without the part check.',
+        );
+      }
       _validatePartDirective(unit, filePath, diagnostics);
     }
 
@@ -200,44 +196,63 @@ final class ZorphyArchetypeValidator {
     );
 
     for (final member in declaration.body.members) {
-      final String? memberName;
-      final TypeAnnotation? memberType;
-      final int nameOffset;
       if (member is FieldDeclaration) {
-        memberType = member.fields.type;
-        if (memberType == null) continue;
-        final variable = member.fields.variables.first;
-        memberName = variable.name.lexeme;
-        nameOffset = variable.name.offset;
+        final type = member.fields.type;
+        if (type == null) continue;
+        // A field declaration may bind several variables (`DateTime x, y;`);
+        // they share one type, so every declared name must be checked.
+        for (final variable in member.fields.variables) {
+          _validateFieldType(
+            type,
+            variable.name.lexeme,
+            variable.name.offset,
+            lineInfo,
+            filePath,
+            diagnostics,
+          );
+        }
       } else if (member is MethodDeclaration && member.isGetter) {
-        memberType = member.returnType;
-        memberName = member.name.lexeme;
-        nameOffset = member.name.offset;
-      } else {
-        continue;
+        final type = member.returnType;
+        if (type == null) continue;
+        _validateFieldType(
+          type,
+          member.name.lexeme,
+          member.name.offset,
+          lineInfo,
+          filePath,
+          diagnostics,
+        );
       }
-      if (memberType == null || _hasCanonicalJsonForm(memberType.toSource())) {
-        continue;
-      }
-      final typeText = memberType.toSource();
-      final offset = nameOffset;
-      diagnostics.add(
-        ZorphyDiagnostic(
-          code: 'ZORPHY_E004',
-          severity: ZorphyDiagnosticSeverity.error,
-          message:
-              'intent field "$memberName" has type "$typeText" with no '
-              'canonical JSON form; an intent field must be null, bool, num, '
-              'String, Map<String, Object?> or a List of those',
-          fixHint:
-              'change the field type to a canonical JSON type, or move the '
-              'field off the @ZorphyIntent',
-          filePath: filePath,
-          line: lineInfo.getLocation(offset).lineNumber,
-          column: lineInfo.getLocation(offset).columnNumber,
-        ),
-      );
     }
+  }
+
+  /// Emits a `ZORPHY_E004` diagnostic when [type] has no canonical JSON form.
+  void _validateFieldType(
+    TypeAnnotation type,
+    String memberName,
+    int nameOffset,
+    LineInfo lineInfo,
+    String? filePath,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    final typeText = type.toSource();
+    if (hasCanonicalJsonForm(typeText)) return;
+    diagnostics.add(
+      ZorphyDiagnostic(
+        code: 'ZORPHY_E004',
+        severity: ZorphyDiagnosticSeverity.error,
+        message:
+            'intent field "$memberName" has type "$typeText" with no '
+            'canonical JSON form; an intent field must be null, bool, num, '
+            'String, Map<String, Object?> or a List of those',
+        fixHint:
+            'change the field type to a canonical JSON type, or move the '
+            'field off the @ZorphyIntent',
+        filePath: filePath,
+        line: lineInfo.getLocation(nameOffset).lineNumber,
+        column: lineInfo.getLocation(nameOffset).columnNumber,
+      ),
+    );
   }
 
   /// The required `replaySafe` argument on an `@ZorphyIntent`.
@@ -309,14 +324,6 @@ final class ZorphyArchetypeValidator {
       }
     }
     return null;
-  }
-
-  /// Whether [type] (source text) names a canonical JSON form.
-  static bool _hasCanonicalJsonForm(String type) {
-    final trimmed = type.trim();
-    final base = trimmed.split('<').first.trim();
-    return _canonicalJsonTypes.contains(base) ||
-        _canonicalJsonTypes.contains(trimmed);
   }
 
   /// The file's basename without its extension, or `null` when [filePath] is

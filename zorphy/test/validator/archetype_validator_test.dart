@@ -117,6 +117,44 @@ class $Invoice {
         isFalse,
       );
     });
+
+    test('throws when an archetype is validated without a filePath', () {
+      const validator = ZorphyArchetypeValidator();
+      expect(
+        () => validator.validateSource(
+          _annotationImport +
+              r'''
+@ZorphyEntity(principalKey: #id)
+class $Invoice {
+  String get id;
+}
+''',
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test(
+      'requirePartDirective: false allows an archetype without a filePath',
+      () {
+        const validator = ZorphyArchetypeValidator();
+        final diagnostics = validator.validateSource(
+          _annotationImport +
+              r'''
+@ZorphyEntity(principalKey: #id)
+class $Invoice {
+  String get id;
+}
+''',
+          requirePartDirective: false,
+        );
+
+        expect(
+          diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+          isFalse,
+        );
+      },
+    );
   });
 
   group(
@@ -160,6 +198,25 @@ class $Charge {
         );
 
         expect(diagnostics.any((d) => d.code == 'ZORPHY_E004'), isFalse);
+      });
+
+      test('flags every variable of a multi-variable field declaration', () {
+        const validator = ZorphyArchetypeValidator();
+        final diagnostics = validator.validateSource(
+          _annotationImport +
+              r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+class $Charge {
+  DateTime first, second;
+}
+''',
+          filePath: 'nodes.dart',
+        );
+
+        final e004 = diagnostics.where((d) => d.code == 'ZORPHY_E004').toList();
+        expect(e004, hasLength(2));
       });
     },
   );
