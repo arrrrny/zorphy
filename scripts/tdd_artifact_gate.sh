@@ -126,10 +126,15 @@ TESTS_LOCKED=0
 while IFS= read -r log; do
     [ -z "$log" ] && continue
     # The added lines of this log in the base..head patch, with the leading `+`
-    # stripped. A new RED record must live entirely in these added lines.
+    # stripped. A new RED record must live entirely in these added lines. A log
+    # whose diff is deletions-only (a PR tidying an unrelated spec's log) leaves
+    # this pipeline with no `+` line for `grep` to match, so `grep` exits 1 and
+    # `pipefail` would propagate that into an `set -e` abort — a silent gate
+    # failure with no verdict. The `|| true` (as on the two diffs above) keeps an
+    # empty result an empty result, which the `continue` below then skips.
     ADDED="$(
         git -C "$ROOT_DIR" diff "$BASE..$HEAD" -- "$log" 2>/dev/null \
-            | grep '^+' | grep -v '^+++' | sed 's/^+//'
+            | grep '^+' | grep -v '^+++' | sed 's/^+//' || true
     )"
     [ -z "$ADDED" ] && continue
     # The RED marker is `**RED evidence` (the closing `**` may be followed by a
