@@ -440,6 +440,71 @@ abstract class \$Product {
         );
       },
     );
+
+    test(
+      'ZORPHY_E001: an archetype declared without the \$ prefix names \$Name',
+      () async {
+        final ir = await _resolve({
+          'nodes.dart':
+              '$_annotationImport'
+              '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class Product {
+  String get id;
+}
+''',
+        });
+
+        final diag = ir.diagnostics
+            .singleWhere(
+              (d) =>
+                  d.code == ZorphyDiagnosticCode.e001MissingPrincipalKey &&
+                  d.nodeName == 'Product',
+            )
+            .render();
+        expect(diag, contains('ZORPHY_E001'));
+        expect(diag, contains('Product'));
+        expect(
+          diag,
+          contains(
+            '--> fix: declare the archetype as `abstract class '
+            '\$Product`',
+          ),
+        );
+      },
+    );
+
+    test('ZORPHY_E001: every archetype decorator without the \$ prefix is '
+        'reported', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class PlainValue {}
+
+@ZorphyState()
+abstract class PlainState {}
+
+@ZorphyIntent()
+abstract class PlainIntent {}
+''',
+      });
+
+      final reported = ir.diagnostics
+          .where(
+            (d) =>
+                d.code == ZorphyDiagnosticCode.e001MissingPrincipalKey &&
+                d.message.contains('Invalid archetype declaration'),
+          )
+          .map((d) => d.nodeName)
+          .toSet();
+      expect(reported, {'PlainValue', 'PlainState', 'PlainIntent'});
+    });
   });
 
   group('replaySafe resolution', () {

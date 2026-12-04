@@ -43,8 +43,9 @@ enum ArchetypeKind {
 /// `InvalidGenerationSourceError` and its message is built by
 /// [ZorphyDiagnostic.render].
 enum ZorphyDiagnosticCode {
-  /// `ZORPHY_E001` — root `@ZorphyEntity` missing `principalKey`, or the named
-  /// field is missing / nullable / not a `String` or `int`.
+  /// `ZORPHY_E001` — root `@ZorphyEntity` missing `principalKey`, the named
+  /// field is missing / nullable / not a `String` or `int`, or an archetype
+  /// class is declared without the `$` prefix (issue #599).
   e001MissingPrincipalKey,
 
   /// `ZORPHY_E002` — a subtype mixes incompatible archetypes (e.g. a
@@ -83,10 +84,18 @@ final class ZorphyDiagnostic {
   /// Human-readable detail, with no trailing period.
   final String message;
 
+  /// The 1-based line of [nodeName] in its declaring file, when known.
+  final int? line;
+
+  /// The 1-based column of [nodeName] in its declaring file, when known.
+  final int? column;
+
   const ZorphyDiagnostic({
     required this.code,
     required this.nodeName,
     required this.message,
+    this.line,
+    this.column,
   });
 
   /// The wire code (`ZORPHY_E001`, ...), stable across releases.
@@ -106,7 +115,13 @@ final class ZorphyDiagnostic {
   bool get isError => true;
 
   /// `ZORPHY_E001: $Product — message`
-  String render() => '$codeName: $nodeName — $message';
+  String render() {
+    final buf = StringBuffer('$codeName: $nodeName — $message');
+    if (line != null && column != null) {
+      buf.write(' ($line:$column)');
+    }
+    return buf.toString();
+  }
 
   @override
   String toString() => render();

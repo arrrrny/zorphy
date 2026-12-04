@@ -12,6 +12,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/source/line_info.dart';
 
 import '../models/validation_result.dart';
 
@@ -58,6 +59,74 @@ class ProjectValidator {
     }
   }
 
+  /// The four archetype decorators whose class name must carry the `$` prefix
+  /// (issue #599). `@ZorphyUnion` lowers to a value and is covered by the
+  /// `Zorphy` prefix test in [_hasZorphyAnnotation].
+  static const _archetypeDecorators = {
+    'ZorphyEntity',
+    'ZorphyValue',
+    'ZorphyState',
+    'ZorphyIntent',
+  };
+
+  /// Check that every archetype-annotated class is declared with the `$`
+  /// prefix (issue #599).
+  ///
+  /// A class declared without the prefix collides with the class zorphy emits
+  /// from it, which the analyzer reports as a `duplicate_definition` cascade
+  /// that never names the real cause. Reported here, before generation, with
+  /// the file, line and column and the `--> fix:` line.
+  List<ValidationFinding> _checkArchetypePrefix(
+    String filePath,
+    String content,
+  ) {
+    final findings = <ValidationFinding>[];
+    final CompilationUnit unit;
+    final LineInfo info;
+    try {
+      final parsed = parseString(content: content);
+      unit = parsed.unit;
+      info = parsed.lineInfo;
+    } on ArgumentError catch (_) {
+      // Unparseable source: the string-search fallback in
+      // _hasZorphyAnnotation already keeps the file in scope; a prefix check
+      // needs a real AST, so it is skipped rather than crashing (issue #383).
+      return findings;
+    } catch (e, st) {
+      // Unexpected parse failure — same fail-open shape as the other checks;
+      // the stack trace is captured (not swallowed) but a findings list
+      // cannot carry it (issue #383).
+      // ignore: avoid_print
+      print('zorphy: prefix check skipped for $filePath: $e\n$st');
+      return findings;
+    }
+    for (final declaration in unit.declarations) {
+      if (declaration is! ClassDeclaration) continue;
+      final isArchetype = declaration.metadata.any(
+        (metadata) => _archetypeDecorators.contains(metadata.name.name),
+      );
+      if (!isArchetype) continue;
+      final name = declaration.namePart.typeName.lexeme;
+      if (name.startsWith(r'$')) continue;
+      final location = info.getLocation(declaration.namePart.offset);
+      findings.add(
+        ValidationFinding(
+          message:
+              '[ZORPHY_E001] Invalid archetype declaration "$name" at '
+              '$filePath:${location.lineNumber}:${location.columnNumber}.\n'
+              '  --> fix: declare the archetype as '
+              '`abstract class \$$name` so zorphy can emit '
+              '`final class $name`.',
+          severity: ValidationSeverity.error,
+          filePath: filePath,
+          lineNumber: location.lineNumber,
+          fixSuggestion: 'declare the archetype as `abstract class \$$name`',
+        ),
+      );
+    }
+    return findings;
+  }
+
   /// Run all validation checks and return the result.
   ValidationResult validate() {
     final findings = <ValidationFinding>[];
@@ -88,6 +157,8 @@ class ProjectValidator {
           annotatedFiles.add(file.path);
           // Check part directives
           findings.addAll(_checkPartDirectives(file.path, content));
+          // Check archetype declarations carry the `$` prefix (issue #599)
+          findings.addAll(_checkArchetypePrefix(file.path, content));
         }
       }
     }
