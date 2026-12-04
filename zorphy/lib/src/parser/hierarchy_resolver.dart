@@ -600,7 +600,7 @@ final class HierarchyResolver {
           nodeName: declaredName,
           message:
               'Invalid archetype declaration "$declaredName"'
-              '${location == null ? '' : ' at ${location.path}:${location.line}:${location.column}'}. '
+              '${location == null ? '' : ' at ${location.path}'}. '
               '--> fix: declare the archetype as '
               '`abstract class \$$declaredName` so zorphy can emit '
               '`final class $declaredName`',

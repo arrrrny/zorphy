@@ -105,9 +105,13 @@ class ProjectValidator {
     final info = AST.lineInfo;
     for (final declaration in unit.declarations) {
       if (declaration is! ClassDeclaration) continue;
-      final isArchetype = declaration.metadata.any(
-        (metadata) => _archetypeDecorators.contains(metadata.name.name),
-      );
+      final isArchetype = declaration.metadata.any((metadata) {
+        final decorator = metadata.name;
+        final typeName = decorator is PrefixedIdentifier
+            ? decorator.identifier.name
+            : decorator.name;
+        return _archetypeDecorators.contains(typeName);
+      });
       if (!isArchetype) continue;
       final name = declaration.namePart.typeName.lexeme;
       if (name.startsWith(r'$')) continue;

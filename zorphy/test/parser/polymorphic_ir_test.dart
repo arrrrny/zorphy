@@ -457,15 +457,16 @@ abstract class Product {
 ''',
         });
 
-        final diag = ir.diagnostics
-            .singleWhere(
-              (d) =>
-                  d.code == ZorphyDiagnosticCode.e001MissingPrincipalKey &&
-                  d.nodeName == 'Product',
-            )
-            .render();
+        final diagnostic = ir.diagnostics.singleWhere(
+          (d) =>
+              d.code == ZorphyDiagnosticCode.e001MissingPrincipalKey &&
+              d.nodeName == 'Product',
+        );
+        final diag = diagnostic.render();
         expect(diag, contains('ZORPHY_E001'));
         expect(diag, contains('Product'));
+        expect(diagnostic.message, isNot(matches(RegExp(r':\d+:\d+'))));
+        expect(diag, contains(' (${diagnostic.line}:${diagnostic.column})'));
         expect(
           diag,
           contains(
