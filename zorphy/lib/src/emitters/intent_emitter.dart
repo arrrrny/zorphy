@@ -360,7 +360,22 @@ final class IntentEmitter {
   /// source declaration is `$`-prefixed, and the emitted field must reference
   /// the clean generated name.
   String _dartType(ZorphyFieldIr field) {
-    final type = field.type.replaceAll(r'$', '');
+    final type = _stripGeneratorPrefix(field.type);
     return field.emitsQuestionMark ? '$type?' : type;
+  }
+
+  /// Strips the `$`/`$$` generator prefix from a type's source [text]
+  /// (issue #600) wherever it introduces a generated class reference — at the
+  /// start of the type or of any type argument — while leaving a `$` that is a
+  /// genuine identifier character inside a name untouched (issue #606 review).
+  static String _stripGeneratorPrefix(String text) {
+    var result = text.replaceAllMapped(
+      RegExp(r'([<,]\s*)\$+'),
+      (m) => '${m.group(1)}',
+    );
+    while (result.startsWith(r'$')) {
+      result = result.substring(1);
+    }
+    return result;
   }
 }

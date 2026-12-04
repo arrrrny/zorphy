@@ -220,13 +220,17 @@ class \$Safe {
   Map get raw => const {};
   Map<String, Object?> get m => const {};
   List get l => const [];
-  Iterable<String> get it => const [];
+  List<String> get ls => const [];
 }
 ''';
 
 /// #600 — the `@ZorphyIntent` command-payload allowlist: scalars, `DateTime`,
-/// `Duration`, `Uri`, enums, `@ZorphyValue` DTOs, `ZorphyPatch<Entity>`, and
-/// collections of those are accepted; a raw `@ZorphyEntity` is fail-closed.
+/// enums, a locally declared `@ZorphyValue` DTO, `ZorphyPatch<StandaloneEntity>`,
+/// and `List`/`Map<String, V>` of those are accepted; a raw `@ZorphyEntity` is
+/// fail-closed, and so are the shapes with no boundary wire codec (`Duration`,
+/// `Uri`, `Set`/`Iterable`, nested collections, generic/hierarchy-leaf patches,
+/// imported values) — issue #606 review narrowed the allowlist to exactly what
+/// the boundary codec round-trips.
 const _commandIntentSource =
     '''
 $_annotationImport
@@ -248,16 +252,85 @@ class \$AddProduct {
   ZorphyPatch<\$Product>? get patch => null;
   \$CommandData? get data => null;
   DateTime? get at => null;
-  Duration? get ttl => null;
-  Uri? get link => null;
   Tier? get tier => null;
-  Set<String>? get tags => null;
   List<\$CommandData>? get history => null;
 }
 
 @ZorphyIntent(replaySafe: false, discriminator: 'kind')
 class \$BadProduct {
   \$Product? get product => null;
+}
+''';
+
+/// #606 review — the shapes the allowlist now fail-closes on: each has no
+/// boundary wire codec, so accepting it would pass generation then break a
+/// JSON replay or `intentDigest()`.
+const _rejectedCommandSource =
+    '''
+$_annotationImport
+enum Tier { free, pro }
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Product {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Child extends \$Product {
+  String get extra;
+}
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$CommandData {
+  String get note;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectDuration {
+  Duration? get ttl => null;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectUri {
+  Uri? get link => null;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectSet {
+  Set<String>? get tags => null;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectNestedList {
+  List<List<DateTime>>? get matrix => null;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectLeafPatch {
+  ZorphyPatch<\$Child>? get patch => null;
+}
+''';
+
+/// A second library that declares a `@ZorphyValue` the intent library imports:
+/// the resolver must reject the imported value (no codec metadata in the
+/// composer's `knownNodes`) — issue #606 review.
+const _importedValueSource =
+    '''
+$_annotationImport
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  String get note;
+}
+''';
+
+const _importingIntentSource =
+    '''
+$_annotationImport
+import 'values.dart';
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$UsesImported {
+  \$ImportedData? get data => null;
 }
 ''';
 
@@ -968,9 +1041,63 @@ class \$Dup {}
               ZorphyDiagnosticCode.e004FieldNotEncodable,
             ).where((d) => d.nodeName == r'$AddProduct'),
             isEmpty,
-            reason: 'patch/value/DateTime/Duration/Uri/enum/Set are allowed',
+            reason: 'patch/value/DateTime/enum/List<value> are allowed',
           );
         });
+      },
+    );
+
+    test(
+      '#606 review fail-closes the shapes with no boundary wire codec',
+      () async {
+        await _withLibrary({'rejected.dart': _rejectedCommandSource}, (
+          library,
+        ) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final rejected = _diags(
+            ir,
+            ZorphyDiagnosticCode.e004FieldNotEncodable,
+          ).map((d) => d.nodeName).toSet();
+          expect(
+            rejected,
+            containsAll(<String>[
+              r'$RejectDuration',
+              r'$RejectUri',
+              r'$RejectSet',
+              r'$RejectNestedList',
+              r'$RejectLeafPatch',
+            ]),
+            reason:
+                'Duration/Uri/Set/nested collection/hierarchy-leaf patch have '
+                'no boundary wire codec and must fail closed',
+          );
+        });
+      },
+    );
+
+    test(
+      '#606 review rejects an imported @ZorphyValue without codec metadata',
+      () async {
+        await _withLibraries(
+          {
+            'values.dart': _importedValueSource,
+            'intents.dart': _importingIntentSource,
+          },
+          (libraries) async {
+            final ir = HierarchyResolver.resolveLibrary(
+              libraries['intents.dart']!,
+            );
+            final e004 = _diags(
+              ir,
+              ZorphyDiagnosticCode.e004FieldNotEncodable,
+            ).singleWhere((d) => d.nodeName == r'$UsesImported');
+            expect(
+              e004.message,
+              contains('ImportedData'),
+              reason: 'an imported value has no codec metadata in knownNodes',
+            );
+          },
+        );
       },
     );
 
