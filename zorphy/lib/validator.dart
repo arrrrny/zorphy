@@ -1,0 +1,332 @@
+/// Programmatic, in-memory validator for Zorphy v3 archetypes (issue #601).
+///
+/// Layer 0 is the only layer allowed to know archetype rules. This library is
+/// the pure-Dart AST validator Layer 2's Gate 2 consumes to reject an invalid
+/// archetype **before** any file is written to disk — without `build_runner`,
+/// without `pub`, and without touching the filesystem.
+///
+/// It depends on nothing beyond `package:analyzer`: the source is parsed with
+/// [parseString] and inspected as a syntax tree, so no package resolution or
+/// element model is required.
+library;
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/source/line_info.dart';
+
+/// How serious a [ZorphyDiagnostic] is.
+enum ZorphyDiagnosticSeverity { error, warning }
+
+/// One problem the validator found in a source file.
+final class ZorphyDiagnostic {
+  /// The stable wire code (`ZORPHY_E004`, `ZORPHY_L0_MISSING_DOLLAR_PREFIX`, ...).
+  final String code;
+
+  /// The severity of this diagnostic.
+  final ZorphyDiagnosticSeverity severity;
+
+  /// Human-readable detail, with no trailing period.
+  final String message;
+
+  /// A short hint at how to fix the problem.
+  final String fixHint;
+
+  /// The file the source came from, when the caller supplied one.
+  final String? filePath;
+
+  /// The 1-based line of the offending token.
+  final int line;
+
+  /// The 1-based column of the offending token.
+  final int column;
+
+  const ZorphyDiagnostic({
+    required this.code,
+    required this.severity,
+    required this.message,
+    required this.fixHint,
+    this.filePath,
+    required this.line,
+    required this.column,
+  });
+
+  /// `ZORPHY_E004 [error] nodes.dart:5:3 — message (fix: hint)`
+  String render() {
+    final where = filePath == null ? '' : '$filePath:';
+    return '$code [${severity.name}] $where$line:$column — $message '
+        '(fix: $fixHint)';
+  }
+
+  @override
+  String toString() => render();
+}
+
+/// Pure-Dart AST validator, runnable in memory before any write.
+///
+/// A [ZorphyDiagnostic.code] is a stable contract:
+///
+/// - `ZORPHY_L0_MISSING_DOLLAR_PREFIX` — an archetype class name lacks the v3
+///   `$` prefix (L0-001).
+/// - `ZORPHY_L0_MISSING_PART_DIRECTIVE` — a file declaring an archetype has no
+///   matching `part '<file>.zorphy.dart';` directive.
+/// - `ZORPHY_E004` — an `@ZorphyIntent` field's type has no canonical JSON form
+///   (L0-002 allowlist).
+/// - `ZORPHY_L0_MISSING_REPLAY_SAFE` — an `@ZorphyIntent` omits the required
+///   `replaySafe` argument.
+final class ZorphyArchetypeValidator {
+  const ZorphyArchetypeValidator();
+
+  /// The five v3 archetype annotation names.
+  static const _archetypeAnnotations = <String>{
+    'ZorphyEntity',
+    'ZorphyState',
+    'ZorphyUnion',
+    'ZorphyIntent',
+    'ZorphyValue',
+  };
+
+  /// The canonical JSON scalar/container types an `@ZorphyIntent` field may
+  /// carry (the L0-002 allowlist, mirroring `HierarchyResolver`).
+  static const _canonicalJsonTypes = <String>{
+    'bool',
+    'int',
+    'double',
+    'num',
+    'String',
+    'Object',
+    'Object?',
+    'dynamic',
+    'Map',
+    'Map<String, Object?>',
+    'List',
+    'Iterable',
+  };
+
+  /// Validates [source] and returns every diagnostic found, in source order.
+  ///
+  /// [filePath] is attached to each diagnostic for reporting only — it is
+  /// never read from disk. When [requirePartDirective] is `true` (the default)
+  /// a file that declares an archetype must also declare the matching
+  /// `part '<basename>.zorphy.dart';` directive.
+  List<ZorphyDiagnostic> validateSource(
+    String source, {
+    String? filePath,
+    bool requirePartDirective = true,
+  }) {
+    final parsed = parseString(content: source, throwIfDiagnostics: false);
+    final unit = parsed.unit;
+    final diagnostics = <ZorphyDiagnostic>[];
+
+    final hasArchetype = _validateClasses(unit, filePath, diagnostics);
+    if (requirePartDirective && hasArchetype) {
+      _validatePartDirective(unit, filePath, diagnostics);
+    }
+
+    return diagnostics;
+  }
+
+  /// Walks every class, validating archetype-annotated ones.
+  ///
+  /// Returns whether any class carried an archetype annotation.
+  bool _validateClasses(
+    CompilationUnit unit,
+    String? filePath,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    final lineInfo = unit.lineInfo;
+    var hasArchetype = false;
+    for (final declaration in unit.declarations) {
+      if (declaration is! ClassDeclaration) continue;
+      final annotation = _archetypeAnnotationOf(declaration);
+      if (annotation == null) continue;
+      hasArchetype = true;
+
+      _validateDollarPrefix(
+        declaration,
+        annotation,
+        lineInfo,
+        filePath,
+        diagnostics,
+      );
+      _validateIntent(declaration, annotation, lineInfo, filePath, diagnostics);
+    }
+    return hasArchetype;
+  }
+
+  /// L0-001 — the class name must carry the `$` prefix.
+  void _validateDollarPrefix(
+    ClassDeclaration declaration,
+    Annotation annotation,
+    LineInfo lineInfo,
+    String? filePath,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    final name = declaration.namePart.typeName.lexeme;
+    if (name.startsWith(r'$')) return;
+    final offset = declaration.namePart.typeName.offset;
+    diagnostics.add(
+      ZorphyDiagnostic(
+        code: 'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
+        severity: ZorphyDiagnosticSeverity.error,
+        message:
+            'archetype class "$name" must carry the v3 "\$" prefix '
+            '(declared as \$$name)',
+        fixHint: 'rename the class to \$$name',
+        filePath: filePath,
+        line: lineInfo.getLocation(offset).lineNumber,
+        column: lineInfo.getLocation(offset).columnNumber,
+      ),
+    );
+    // `annotation` is accepted for signature symmetry with `_validateIntent`.
+    assert(annotation.offset >= 0);
+  }
+
+  /// ZORPHY_E004 + missing `replaySafe` for an `@ZorphyIntent`.
+  void _validateIntent(
+    ClassDeclaration declaration,
+    Annotation annotation,
+    LineInfo lineInfo,
+    String? filePath,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    if (annotation.name.name != 'ZorphyIntent') return;
+
+    _validateReplaySafe(
+      declaration,
+      annotation,
+      lineInfo,
+      filePath,
+      diagnostics,
+    );
+
+    for (final member in declaration.body.members) {
+      final String? memberName;
+      final TypeAnnotation? memberType;
+      final int nameOffset;
+      if (member is FieldDeclaration) {
+        memberType = member.fields.type;
+        if (memberType == null) continue;
+        final variable = member.fields.variables.first;
+        memberName = variable.name.lexeme;
+        nameOffset = variable.name.offset;
+      } else if (member is MethodDeclaration && member.isGetter) {
+        memberType = member.returnType;
+        memberName = member.name.lexeme;
+        nameOffset = member.name.offset;
+      } else {
+        continue;
+      }
+      if (memberType == null || _hasCanonicalJsonForm(memberType.toSource())) {
+        continue;
+      }
+      final typeText = memberType.toSource();
+      final offset = nameOffset;
+      diagnostics.add(
+        ZorphyDiagnostic(
+          code: 'ZORPHY_E004',
+          severity: ZorphyDiagnosticSeverity.error,
+          message:
+              'intent field "$memberName" has type "$typeText" with no '
+              'canonical JSON form; an intent field must be null, bool, num, '
+              'String, Map<String, Object?> or a List of those',
+          fixHint:
+              'change the field type to a canonical JSON type, or move the '
+              'field off the @ZorphyIntent',
+          filePath: filePath,
+          line: lineInfo.getLocation(offset).lineNumber,
+          column: lineInfo.getLocation(offset).columnNumber,
+        ),
+      );
+    }
+  }
+
+  /// The required `replaySafe` argument on an `@ZorphyIntent`.
+  void _validateReplaySafe(
+    ClassDeclaration declaration,
+    Annotation annotation,
+    LineInfo lineInfo,
+    String? filePath,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    final arguments = annotation.arguments;
+    final hasReplaySafe =
+        arguments != null &&
+        arguments.arguments.any(
+          (a) => a is NamedArgument && a.name.lexeme == 'replaySafe',
+        );
+    if (hasReplaySafe) return;
+    final offset = annotation.offset;
+    diagnostics.add(
+      ZorphyDiagnostic(
+        code: 'ZORPHY_L0_MISSING_REPLAY_SAFE',
+        severity: ZorphyDiagnosticSeverity.error,
+        message:
+            '@ZorphyIntent on "${declaration.namePart.typeName.lexeme}" is '
+            'missing the required "replaySafe" argument',
+        fixHint: 'add replaySafe: true or replaySafe: false to @ZorphyIntent',
+        filePath: filePath,
+        line: lineInfo.getLocation(offset).lineNumber,
+        column: lineInfo.getLocation(offset).columnNumber,
+      ),
+    );
+  }
+
+  /// A file declaring an archetype must declare the matching part directive.
+  void _validatePartDirective(
+    CompilationUnit unit,
+    String? filePath,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    final base = _basename(filePath);
+    if (base == null) return;
+    final expected = '$base.zorphy.dart';
+    for (final directive in unit.directives) {
+      if (directive is PartDirective && directive.uri.stringValue == expected) {
+        return;
+      }
+    }
+    final offset = unit.directives.isEmpty ? 0 : unit.directives.first.offset;
+    diagnostics.add(
+      ZorphyDiagnostic(
+        code: 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        severity: ZorphyDiagnosticSeverity.error,
+        message:
+            "file declares a Zorphy archetype but has no part directive for "
+            "'$expected'",
+        fixHint: "add `part '$expected';` beside the library's imports",
+        filePath: filePath,
+        line: unit.lineInfo.getLocation(offset).lineNumber,
+        column: unit.lineInfo.getLocation(offset).columnNumber,
+      ),
+    );
+  }
+
+  /// The archetype annotation on [declaration], or `null` when it carries none.
+  Annotation? _archetypeAnnotationOf(ClassDeclaration declaration) {
+    for (final metadata in declaration.metadata) {
+      if (_archetypeAnnotations.contains(metadata.name.name)) {
+        return metadata;
+      }
+    }
+    return null;
+  }
+
+  /// Whether [type] (source text) names a canonical JSON form.
+  static bool _hasCanonicalJsonForm(String type) {
+    final trimmed = type.trim();
+    final base = trimmed.split('<').first.trim();
+    return _canonicalJsonTypes.contains(base) ||
+        _canonicalJsonTypes.contains(trimmed);
+  }
+
+  /// The file's basename without its extension, or `null` when [filePath] is
+  /// absent or has no basename.
+  static String? _basename(String? filePath) {
+    if (filePath == null || filePath.isEmpty) return null;
+    final slash = filePath.lastIndexOf('/');
+    final name = slash < 0 ? filePath : filePath.substring(slash + 1);
+    if (name.isEmpty) return null;
+    final dot = name.lastIndexOf('.');
+    return dot <= 0 ? name : name.substring(0, dot);
+  }
+}
