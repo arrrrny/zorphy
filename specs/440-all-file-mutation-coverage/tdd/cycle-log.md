@@ -256,6 +256,7 @@ mutation-visible, with no exclusions or allowlists. The CI aggregate
 `mutation_gate` remains the authority for the row's full mutant kill set.
 ## Cycle 5 — doctor_result.dart toString blank-line and flag pins (row 63, PR #558)
 ## Cycle 5 — field_normalizer.dart full-coverage pin set (row 65, PR #560)
+## Cycle 5 — import_resolver.dart regex and boolean pins (row 64, PR #559)
 
 ## Cycle 5 — validation_result.dart toString blank-line pin (row 62, PR #557)
 
@@ -322,6 +323,32 @@ the first pass — the 16-test pin file covers every branch of `normalize`,
 string close every gap. The second sweep:
 
 `dart run mutation_test -f all -o /tmp/r63-out2 /tmp/r63-focus.xml`
+
+The focused `mutation_test` sweep of
+`lib/src/cli/services/import_resolver.dart` (49 mutations, scope
+`/tmp/r64-focus.xml`, command
+`dart test test/runtime/import_resolver_test.dart`) reported 6 survivors on
+the first pass and 4 on the second. The remaining four were all
+`^\$+` → `^\$-` regex mutations (lines 38, 63, 73, 107) — the
+`cleanTypeRef` dollar-strip in `resolveImports`, `extendsInterface`,
+`explicitSubtypes`, and `resolveSubtypeImports`.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- Second sweep (24-test pin file committed, `$$Country` tests):
+
+  `dart run mutation_test -f all -o /tmp/r64-out2 /tmp/r64-focus.xml`
+  → `Undetected Mutations: 4 (8.16%)` — lines 38, 63, 73, 107.
+
+**GREEN:** the `$$Country` tests were ineffective because `toSnakeCase`
+strips all `$` itself, making `cleanTypeRef` redundant for the import path.
+Replacing them with `$$User` self-reference tests (where `cleanTypeRef ==
+className` is the only discriminator) closes the gap: `^\$+` strips both
+dollars → `User` == className → skipped; `^\$-` strips none → `$$User` !=
+`User` → not skipped → enums import added. The third sweep:
+
+`dart run mutation_test -f all -o /tmp/r64-out3 /tmp/r64-focus.xml`
+
 → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
 `Quality rating: A`.
 
@@ -547,3 +574,10 @@ suite (which exercises the injectable `findFiles`/`deleteFile`/
 Rationale: the injectable-dependency design made the file fully testable
 without heavyweight mocking; the existing suite is the authority. The CI
 aggregate `mutation_gate` remains the final verdict.
+Rationale: the four survivors were genuine behavioural gaps in the
+`cleanTypeRef` comparison, closed by pins not by production changes. The CI
+aggregate `mutation_gate` remains the authority.
+
+Rationale: the four survivors were genuine behavioural gaps in the
+`cleanTypeRef` comparison, closed by pins not by production changes. The CI
+aggregate `mutation_gate` remains the authority.
