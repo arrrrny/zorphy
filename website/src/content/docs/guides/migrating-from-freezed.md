@@ -20,8 +20,11 @@ zorphy_migrator migrate lib/ --apply --report MIGRATION.md
 zorphy_migrator migrate lib/ --apply --fail-on-manual     # CI: exit 1 if anything needs a human
 ```
 
-Exit codes: `0` = clean migration, `1` = items need manual attention,
-`2` = analysis error.
+Exit codes: `0` = the run completed (this is **not** proof of a clean
+migration — a run with manual items still exits `0` unless `--fail-on-manual`
+is set), `1` = manual items need attention **or** Dart files were found but no
+`@freezed` / `@ExchangeableObject` models were detected (a wrong-scope
+invocation), `2` = analysis error.
 
 ## What gets converted
 
@@ -30,7 +33,7 @@ Exit codes: `0` = clean migration, `1` = items need manual attention,
 | `@freezed class Foo with _$Foo { const factory Foo({...}) = _Foo; }` | `@ZorphyEntity(principalKey: #id) abstract class $Foo { ... }` (or `@ZorphyValue()` when `id`-less) |
 | Union `factory Foo.ok(T v) = Ok;` | `@ZorphyUnion()` base + `$Ok implements $Foo` variants |
 | freezed JSON factory constructor | the v3 wire codecs (`toWire` / `fromWire`) — no toggle |
-| `@Default(expr)` | a field initializer on the getter |
+| `@Default(expr)` | `@JsonKey(defaultValue: expr)` on the getter |
 | Field types referencing other migrated classes | rewritten to `$`-prefixed form (`List<CartItem>` → `List<$CartItem>`) |
 
 ## What is NOT converted (always reported, never dropped)

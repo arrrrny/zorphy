@@ -2,7 +2,8 @@
 title: Nested Objects
 ---
 
-From `nested_example.dart`, Zorphy handles nested entities, self-references, and nested patching.
+Zorphy handles nested entities, self-references, and nested patching. See
+`zorphy/example/lib/v3_archetypes/v3_archetypes.dart` for runnable archetypes.
 
 ```dart
 @ZorphyValue()

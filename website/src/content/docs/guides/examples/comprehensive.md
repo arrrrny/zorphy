@@ -2,7 +2,8 @@
 title: Comprehensive Example
 ---
 
-This page provides a single, comprehensive example demonstrating all major features of Zorphy. It mirrors the `comprehensive_example.dart` file.
+This page is a single, comprehensive example demonstrating all major features
+of Zorphy.
 
 ## Basic Definition & Patching
 
@@ -120,6 +121,12 @@ abstract class $CategoryNode {
 
 ## Multiple Inheritance
 
+A subtype shares its archetype with its supertype. A `@ZorphyValue` cannot
+implement another `@ZorphyValue` as a mixin and stay a value — an entity that
+implements a value archetype raises `ZORPHY_E002`. Share fields by declaring a
+common `@ZorphyValue` base and an `@ZorphyEntity` that composes it, or model
+the shared shape as a `@ZorphyUnion` with value variants:
+
 ```dart
 @ZorphyValue()
 abstract class $Timestamped {
@@ -132,10 +139,13 @@ abstract class $Identified {
   String get id;
 }
 
+// Compose the shared value objects into an entity instead of implementing them.
 @ZorphyEntity(principalKey: #id)
-abstract class $Post implements $Timestamped, $Identified {
+abstract class $Post {
+  String get id;
   String get title;
   String get content;
+  $Timestamped get timestamps;
 }
 ```
 
@@ -167,13 +177,29 @@ abstract class $Result<T> {
 
 ## Explicit Subtypes & `changeTo`
 
+Two concrete subtypes of one root are siblings, and the generator emits a
+`changeTo<Sibling>` morph between them (shared fields are copied by reference;
+only target-owned fields are asked for):
+
 ```dart
-@ZorphyUnion()
+@ZorphyValue()
 abstract class $Shape {
-  String get name;
+  String get color;
 }
 
-// Convert between subtypes
+@ZorphyValue()
+abstract class $Circle implements $Shape {
+  double get radius;
+}
+
+@ZorphyValue()
+abstract class $Rectangle implements $Shape {
+  double get width;
+  double get height;
+}
+
+// Circle and Rectangle are concrete siblings under $Shape.
+final circle = Circle.fromTrusted(color: 'red', radius: 1.0);
 final rect = circle.changeToRectangle(width: 10.0, height: 15.0);
 ```
 
@@ -190,7 +216,10 @@ abstract class $Color {
 
 @ZorphyValue()
 abstract class $StartupOptions {
-  const $StartupOptions();
-  Duration? get timeout => Duration(seconds: 5);
+  const $StartupOptions({this.timeout = const Duration(seconds: 5)});
+  Duration get timeout;
 }
 ```
+
+A constructor parameter default (`this.timeout = …`) supplies the generated
+constructor's default; a getter initializer does not.

@@ -2,7 +2,8 @@
 title: JSON Serialization
 ---
 
-Based on `json_example.dart`, v3 replaces the JSON codecs with the wire codecs:
+In v3 the JSON codecs are replaced with the wire codecs. See
+`zorphy/example/lib/` for runnable archetypes.
 `toWire()` / `fromWire()`. No JSON codec is generated; the wire form is the
 serialization surface.
 

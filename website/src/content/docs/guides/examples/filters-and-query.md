@@ -2,8 +2,8 @@
 title: Filters and Queries
 ---
 
-This combines `query_example.dart`, `filter_non_generic_example.dart`, and
-`filter_generic_example.dart`.
+This page shows the generated `<Entity>Fields` selectors, the filters and
+sorts they build, and how to evaluate them in memory against an `Iterable`.
 
 `ProductFields` carries a `ZorphyField` per field. Each field builds a
 `ZorphyFilter` through its own methods (`equals`, `lessThan`, `contains`, …),
@@ -59,15 +59,19 @@ with `where(filter.matches)` and order with `sortByPrice.sort(...)`:
 final results = sortByPrice.sort(products.where(filter.matches));
 ```
 
-## Generic filter fields
+## Reading fields off a concrete value
+
+A non-generic archetype emits a `descriptor` you can read fields from. A
+generic archetype (one with type parameters) does **not** emit a `descriptor`,
+so read its fields through the generated `<Entity>Fields` selectors instead.
 
 ```dart
 @ZorphyValue()
-abstract class $CreateParams<T, P> {
-  T get data;
-  P? get params;
+abstract class $CreateParams {
+  String get data;
+  String? get params;
 }
 
 final dataField = CreateParams.descriptor.fields.firstWhere((f) => f.name == 'data');
-// or the typed selector: CreateParams.descriptor.data
+// or the typed selector: CreateParamsFields.data
 ```

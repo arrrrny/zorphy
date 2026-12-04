@@ -2,7 +2,8 @@
 title: Enums
 ---
 
-From `enum_example.dart`, Zorphy keeps enums as first-class fields.
+Zorphy keeps enums as first-class fields. See `zorphy/example/lib/` for
+runnable archetypes.
 
 ```dart
 enum Status { active, inactive, pending, suspended }
