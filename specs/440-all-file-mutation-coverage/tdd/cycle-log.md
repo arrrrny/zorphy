@@ -526,3 +526,5 @@ Rationale: the existing `test/cli/services/field_normalizer_test.dart`
 covered only the #310 comment-safety path end-to-end; the direct unit pins
 close every remaining branch. The CI aggregate `mutation_gate` remains the
 authority.
+
+
