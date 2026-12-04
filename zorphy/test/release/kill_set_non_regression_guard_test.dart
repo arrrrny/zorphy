@@ -295,6 +295,7 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsStringSync(_killSetTest('lib/src/x.dart', 2));
       commitAll('base');
+      git(['branch', 'base']);
       git(['checkout', '-q', '-b', 'head']);
     });
 
@@ -302,21 +303,28 @@ void main() {
 
     // U1: the report parser counts killed as testcases with NEITHER a <failure>
     // NOR an <error> child. A blocked (timeout/notCovered) mutant carries
-    // <error> and must NOT be counted as killed — a file of only blocked mutants
-    // has killed=0 on both sides and is not a regression.
+    // <error> and must NOT be counted as killed. Base has 2 KILLED mutants, head
+    // has 2 BLOCKED mutants (equal totals): correct counting is 2 -> 0 killed, a
+    // REGRESSION. An implementation that wrongly counts <error> as killed reads
+    // 2 -> 2 and would pass — so this case fails for that counting error.
     test('U1: <error> (blocked) mutants are not counted as killed', () async {
-      final blocked = _report([
+      final base = _report([
+        _killed('a', 'lib/src/x.dart'),
+        _killed('b', 'lib/src/x.dart'),
+      ]);
+      final head = _report([
         '<testcase name="a" classname="lib/src/x.dart"><error>timeout</error></testcase>',
         '<testcase name="b" classname="lib/src/x.dart"><error>notCovered</error></testcase>',
       ]);
-      File('${root.path}/base.xml').writeAsStringSync(blocked);
-      File('${root.path}/head.xml').writeAsStringSync(blocked);
-      commitAll('blocked only');
+      File('${root.path}/base.xml').writeAsStringSync(base);
+      File('${root.path}/head.xml').writeAsStringSync(head);
+      commitAll('killed -> blocked');
 
       final result = await runGuardRaw(['--scope mutation-scope.xml']);
       final out = '${result.stdout}\n${result.stderr}';
-      expect(result.exitCode, 0, reason: out);
-      expect(out, isNot(contains('REGRESSION')), reason: out);
+      expect(result.exitCode, 1, reason: out);
+      expect(out, contains('REGRESSION'), reason: out);
+      expect(out, contains('lib/src/x.dart'), reason: out);
     });
 
     // U2: a scoped file present in NEITHER report is skipped entirely — no
@@ -372,6 +380,32 @@ void main() {
       expect(result.exitCode, 1, reason: out);
       expect(out, contains('lib/src/x.dart'), reason: out);
       expect(out, isNot(contains('REGRESSION lib/src/y.dart')), reason: out);
+
+      // Reverse case: x stays unchanged (killed both sides), only y regresses.
+      // A guard that reads only the first manifest would miss y — require the
+      // verdict to name it. Together the two cases catch omission of either
+      // manifest.
+      File('${root.path}/base.xml').writeAsStringSync(
+        _report([
+          _killed('a', 'lib/src/x.dart'),
+          _killed('c', 'lib/src/y.dart'),
+        ]),
+      );
+      File('${root.path}/head.xml').writeAsStringSync(
+        _report([
+          _killed('a', 'lib/src/x.dart'),
+          _survived('c', 'lib/src/y.dart'),
+        ]),
+      );
+      commitAll('two files, y regresses');
+
+      final reverse = await runGuardRaw([
+        '--scope mutation-scope.xml',
+        '--scope mutation-scope2.xml',
+      ]);
+      final revOut = '${reverse.stdout}\n${reverse.stderr}';
+      expect(reverse.exitCode, 1, reason: revOut);
+      expect(revOut, contains('REGRESSION lib/src/y.dart'), reason: revOut);
     });
 
     // U4: SIMPLIFICATION requires head.total STRICTLY below base.total. An

@@ -14,7 +14,7 @@ Behaviors derived from spec.md / plan.md. Each is a failing test before its impl
 
 ## Unit (inner)
 - U1: report parser reads killed/total/undetected per classname
-- U2: changed-file detection via git diff name-only base...head
+- U2: relevance gate — scoped file absent from both reports is skipped
 - U3: scope intersection (union of manifest <file> entries)
 - U4: simplification rule head.total < base.total
 - U5: determinism (same inputs → same verdict)
