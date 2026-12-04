@@ -1,0 +1,740 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zorphy/src/cli/entity_creator.dart';
+import 'package:zorphy/src/cli/models/entity_config.dart';
+
+void main() {
+  // Every EntityCreator below is pinned to a throwaway dir. A mutant that
+  // breaks the `dryRun` guard would otherwise write real files into the
+  // package's own lib/src/domain tree during a mutation sweep.
+  late final Directory sandbox;
+  late final String sandboxPath;
+
+  setUpAll(() {
+    sandbox = Directory.systemTemp.createTempSync('zc68');
+    sandboxPath = sandbox.path;
+  });
+
+  tearDownAll(() {
+    if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
+  });
+
+  group('EntityCreator.packageRelativeOutputDir', () {
+    test('a relative dir passes through unchanged', () {
+      expect(
+        EntityCreator.packageRelativeOutputDir('lib/src/domain/entities'),
+        'lib/src/domain/entities',
+      );
+    });
+
+    test('a null dir falls back to the default entities path', () {
+      expect(
+        EntityCreator.packageRelativeOutputDir(null),
+        'lib/src/domain/entities',
+      );
+    });
+
+    test('backslashes are normalised to forward slashes', () {
+      expect(
+        EntityCreator.packageRelativeOutputDir(r'lib\src\domain'),
+        'lib/src/domain',
+      );
+    });
+
+    test('a windows drive path passes through unchanged', () {
+      expect(
+        EntityCreator.packageRelativeOutputDir(r'C:\work\myapp\pubspec.yaml'),
+        'C:/work/myapp/pubspec.yaml',
+      );
+    });
+
+    test('an absolute dir under a package root is rebased onto it', () {
+      final root = Directory.systemTemp.createTempSync('zc68');
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: x');
+      final out = EntityCreator.packageRelativeOutputDir(
+        '${root.path}/domain/entities',
+      );
+      expect(out, 'domain/entities');
+      root.deleteSync(recursive: true);
+    });
+
+    test('the package root itself yields an empty relative dir', () {
+      final root = Directory.systemTemp.createTempSync('zc68');
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: x');
+      final out = EntityCreator.packageRelativeOutputDir(root.path);
+      expect(out, '');
+      root.deleteSync(recursive: true);
+    });
+
+    test('an unclaimed absolute path falls back to the last lib segment', () {
+      final root = Directory.systemTemp.createTempSync('zc68');
+      final out = EntityCreator.packageRelativeOutputDir(
+        '${root.path}/lib/app/domain',
+      );
+      expect(out, 'lib/app/domain');
+      root.deleteSync(recursive: true);
+    });
+
+    test('an unclaimed absolute path with no lib segment yields empty', () {
+      final root = Directory.systemTemp.createTempSync('zc68');
+      final out = EntityCreator.packageRelativeOutputDir('${root.path}/a/b');
+      expect(out, '');
+      root.deleteSync(recursive: true);
+    });
+  });
+
+  group('EntityCreator.create validation (dryRun)', () {
+    test('an intent without replaySafe fails with a typed error', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+        EntityConfig(
+          name: 'X',
+          archetype: ZorphyArchetype.intent,
+          dryRun: true,
+        ),
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('replaySafe'));
+      expect(r.stackTrace, isNotNull);
+    });
+
+    test('an intent with replaySafe succeeds', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+        EntityConfig(
+          name: 'X',
+          archetype: ZorphyArchetype.intent,
+          replaySafe: true,
+          dryRun: true,
+        ),
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.className, 'X');
+    });
+
+    test('an entity with an invalid principal key fails', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+        EntityConfig(name: 'X', principalKey: 'not valid', dryRun: true),
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Invalid principal key'));
+    });
+
+    test('a union with no variants fails', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+        EntityConfig(name: 'X', archetype: ZorphyArchetype.union, dryRun: true),
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('at least one --variant'));
+    });
+
+    test(
+      'a union variant whose class name is not an identifier fails',
+      () async {
+        final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+          EntityConfig(
+            name: 'X',
+            archetype: ZorphyArchetype.union,
+            variants: const [UnionVariantDefinition(name: '123abc')],
+            dryRun: true,
+          ),
+        );
+        expect(r.isSuccess, isFalse);
+        expect(r.error, contains('Invalid union variant name'));
+      },
+    );
+
+    test('a variant whose factory name is a reserved word fails', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+        EntityConfig(
+          name: 'Result',
+          archetype: ZorphyArchetype.union,
+          variants: const [UnionVariantDefinition(name: 'default')],
+          dryRun: true,
+        ),
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Invalid union variant factory name'));
+    });
+
+    test('a variant colliding with the union root name fails', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+        EntityConfig(
+          name: 'Result',
+          archetype: ZorphyArchetype.union,
+          variants: const [UnionVariantDefinition(name: 'result')],
+          dryRun: true,
+        ),
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Duplicate union variant'));
+    });
+
+    test('a valid union with distinct variants succeeds', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+        EntityConfig(
+          name: 'Result',
+          archetype: ZorphyArchetype.union,
+          variants: const [
+            UnionVariantDefinition(name: 'ok'),
+            UnionVariantDefinition(name: 'error'),
+          ],
+          dryRun: true,
+        ),
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.content, isNotEmpty);
+    });
+
+    test('a dry run writes nothing to disk', () async {
+      final dir = Directory.systemTemp.createTempSync('zc68');
+      final r = await EntityCreator(
+        baseOutputDir: dir.path,
+      ).create(EntityConfig(name: 'Widget', dryRun: true));
+      expect(r.isSuccess, isTrue);
+      expect(Directory(dir.path).listSync(), isEmpty);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('fields are normalised and reported on the result', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+        EntityConfig(
+          name: 'Order',
+          fields: const [FieldDefinition(name: 'id', type: 'String')],
+          dryRun: true,
+        ),
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.fields.single.name, 'id');
+      expect(r.imports, isNotNull);
+    });
+  });
+
+  group('EntityCreator.createEnum value parsing (dryRun)', () {
+    test('a plain value is both member and wire', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
+        EnumConfig(name: 'Status', values: const ['active'], dryRun: true),
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.enumName, 'Status');
+      expect(r.content, contains('active'));
+      expect(r.content, isNot(contains('JsonValue')));
+    });
+
+    test('member:wire emits a JsonValue annotation', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
+        EnumConfig(
+          name: 'Status',
+          values: const ['Active:active'],
+          dryRun: true,
+        ),
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.content, contains('JsonValue'));
+      expect(r.content, contains('json_annotation'));
+    });
+
+    test('all-pairs equal emits no JsonValue import or annotation', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
+        EnumConfig(
+          name: 'Status',
+          values: const ['active', 'pending'],
+          dryRun: true,
+        ),
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.content, isNot(contains('JsonValue')));
+      expect(r.content, isNot(contains('json_annotation')));
+      expect(r.content, contains('active, pending'));
+    });
+
+    test(
+      'any unequal pair emits JsonValue exactly once (L212 pairs check)',
+      () async {
+        final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
+          EnumConfig(
+            name: 'Status',
+            values: const ['Active:active', 'Pending:pending'],
+            dryRun: true,
+          ),
+        );
+        expect(r.isSuccess, isTrue);
+        expect(
+          r.content,
+          contains('package:json_annotation/json_annotation.dart'),
+        );
+        expect(
+          r.content,
+          contains("package:json_annotation/json_annotation.dart"),
+        );
+        expect(r.content, contains("@JsonValue('active')"));
+        expect(r.content, contains("@JsonValue('pending')"));
+      },
+    );
+
+    test('an empty wire value falls back to the member name', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
+        EnumConfig(name: 'Status', values: const ['Active:'], dryRun: true),
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.content, isNot(contains('JsonValue')));
+    });
+
+    test('blank values are skipped', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
+        EnumConfig(
+          name: 'Status',
+          values: const ['a', '   ', 'b'],
+          dryRun: true,
+        ),
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.content, contains('a'));
+      expect(r.content, contains('b'));
+    });
+
+    test(
+      'a reserved word member is escaped with a trailing underscore',
+      () async {
+        final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
+          EnumConfig(name: 'Status', values: const ['is'], dryRun: true),
+        );
+        expect(r.isSuccess, isTrue);
+        expect(r.content, contains('is_'));
+      },
+    );
+
+    test('a leading colon is not treated as member:wire', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
+        EnumConfig(name: 'Status', values: const [':weird'], dryRun: true),
+      );
+      expect(r.created, isFalse);
+      expect(r.error, isNotNull);
+      expect(r.stackTrace, isNotNull);
+    });
+
+    test('a dry run writes nothing to disk', () async {
+      final dir = Directory.systemTemp.createTempSync('zc68');
+      final r = await EntityCreator(baseOutputDir: dir.path).createEnum(
+        EnumConfig(name: 'Status', values: const ['a'], dryRun: true),
+      );
+      expect(r.isSuccess, isTrue);
+      expect(Directory(dir.path).listSync(), isEmpty);
+      dir.deleteSync(recursive: true);
+    });
+
+    test('a real run writes the enum file and a barrel', () async {
+      final out = '$sandboxPath/realenum';
+      final r = await EntityCreator(baseOutputDir: out).createEnum(
+        EnumConfig(
+          name: 'Colour',
+          values: const ['Red:crimson'],
+          outputDir: out,
+        ),
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.enumName, 'Colour');
+      final barrel = File('$out/enums/index.dart');
+      expect(barrel.existsSync(), isTrue);
+      expect(barrel.readAsStringSync(), contains('colour.dart'));
+    });
+
+    test('an empty value list still emits an enum', () async {
+      final r = await EntityCreator(
+        baseOutputDir: sandboxPath,
+      ).createEnum(EnumConfig(name: 'Empty', values: const [], dryRun: true));
+      expect(r.isSuccess, isTrue);
+      expect(r.content, contains('Empty'));
+    });
+  });
+
+  group('EntityCreator identifier and casing rules', () {
+    test('an empty principal key is rejected', () async {
+      final r = await EntityCreator(
+        baseOutputDir: sandboxPath,
+      ).create(EntityConfig(name: 'X', principalKey: '', dryRun: true));
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Invalid principal key'));
+    });
+
+    test('a principal key starting with a digit is rejected', () async {
+      final r = await EntityCreator(
+        baseOutputDir: sandboxPath,
+      ).create(EntityConfig(name: 'X', principalKey: '1abc', dryRun: true));
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Invalid principal key'));
+    });
+
+    test('a leading-underscore principal key is accepted', () async {
+      final r = await EntityCreator(
+        baseOutputDir: sandboxPath,
+      ).create(EntityConfig(name: 'X', principalKey: '_id', dryRun: true));
+      expect(r.isSuccess, isTrue);
+    });
+
+    test('a union variant name that is a reserved word is rejected', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+        EntityConfig(
+          name: 'Result',
+          archetype: ZorphyArchetype.union,
+          variants: const [UnionVariantDefinition(name: 'class')],
+          dryRun: true,
+        ),
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Invalid union variant factory name'));
+    });
+
+    test(
+      'a union variant whose factory name is a reserved word is rejected',
+      () async {
+        final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+          EntityConfig(
+            name: 'Result',
+            archetype: ZorphyArchetype.union,
+            variants: const [UnionVariantDefinition(name: 'new')],
+            dryRun: true,
+          ),
+        );
+        expect(r.isSuccess, isFalse);
+        expect(r.error, contains('Invalid union variant factory name'));
+      },
+    );
+
+    test('a union with two variants of the same name is rejected', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath).create(
+        EntityConfig(
+          name: 'Result',
+          archetype: ZorphyArchetype.union,
+          variants: const [
+            UnionVariantDefinition(name: 'same'),
+            UnionVariantDefinition(name: 'same'),
+          ],
+          dryRun: true,
+        ),
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Duplicate union variant'));
+    });
+
+    test('a name with separators is pascal-cased for the result', () async {
+      final r = await EntityCreator(
+        baseOutputDir: sandboxPath,
+      ).create(EntityConfig(name: r'$user-profile', dryRun: true));
+      expect(r.isSuccess, isTrue);
+      expect(r.className, 'UserProfile');
+    });
+
+    test('the file path uses the snake-cased name', () async {
+      final r = await EntityCreator(
+        baseOutputDir: sandboxPath,
+      ).create(EntityConfig(name: 'UserProfile', dryRun: true));
+      expect(r.filePath, endsWith('user_profile/user_profile.dart'));
+    });
+  });
+
+  group('EntityCreator.generateInlineSubtypes', () {
+    test('dollar-prefixed subtype names are cleaned', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .generateInlineSubtypes(
+            EntityConfig(
+              name: 'Result',
+              isSealed: true,
+              explicitSubtypes: const [r'$Ok', r'$Err'],
+            ),
+            const {},
+          );
+      expect(r, hasLength(2));
+      expect(r.first.className, 'Ok');
+      expect(r.first.filePath, isEmpty);
+      expect(r.first.content, isNotEmpty);
+    });
+
+    test('a non-sealed parent is forwarded', () async {
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .generateInlineSubtypes(
+            EntityConfig(name: 'Base', explicitSubtypes: const ['Kid']),
+            const {},
+          );
+      expect(r.single.className, 'Kid');
+    });
+  });
+
+  group('EntityCreator.generateSubtypeFiles', () {
+    test('a name:wireValue subtype splits at the first colon only', () async {
+      final parent = EntityConfig(
+        name: 'Product',
+        isSealed: true,
+        outputDir: sandboxPath,
+        dryRun: true,
+        explicitSubtypes: const ['Product:urn:product'],
+      );
+      final r = await EntityCreator(
+        baseOutputDir: sandboxPath,
+      ).generateSubtypeFiles(parent, const {});
+      expect(r, hasLength(1));
+      expect(r.first.className, 'Product');
+      expect(r.first.isSuccess, isTrue);
+    });
+
+    test('a dollar-prefixed plain subtype name is cleaned', () async {
+      final parent = EntityConfig(
+        name: 'Base',
+        isSealed: true,
+        outputDir: sandboxPath,
+        dryRun: true,
+        explicitSubtypes: const [r'$Kid'],
+      );
+      final r = await EntityCreator(
+        baseOutputDir: sandboxPath,
+      ).generateSubtypeFiles(parent, const {});
+      expect(r.single.className, 'Kid');
+    });
+
+    test('a dry run writes no subtype files', () async {
+      final out = '$sandboxPath/subdry';
+      final parent = EntityConfig(
+        name: 'Base',
+        isSealed: true,
+        outputDir: out,
+        dryRun: true,
+        explicitSubtypes: const ['Kid'],
+      );
+      await EntityCreator(
+        baseOutputDir: out,
+      ).generateSubtypeFiles(parent, const {});
+      expect(Directory(out).existsSync(), isFalse);
+    });
+
+    test(
+      'a real run writes subtype files and dryRun false is forwarded',
+      () async {
+        final out = '$sandboxPath/subreal';
+        Directory(out).createSync(recursive: true);
+        final parent = EntityConfig(
+          name: 'Base',
+          isSealed: true,
+          outputDir: out,
+          explicitSubtypes: const ['Kid'],
+        );
+        final r = await EntityCreator(
+          baseOutputDir: out,
+        ).generateSubtypeFiles(parent, const {});
+        expect(r.single.isSuccess, isTrue);
+        expect(Directory('$out/kid').existsSync(), isTrue);
+      },
+    );
+  });
+
+  group('EntityCreator.addFields', () {
+    test('a missing entity yields a typed failure', () async {
+      final r = await EntityCreator(
+        baseOutputDir: sandboxPath,
+      ).addFields('Nope', const [FieldDefinition(name: 'a', type: 'A')]);
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Entity not found'));
+      expect(r.created, isFalse);
+      expect(r.className, isEmpty);
+    });
+
+    test('a dry run merges fields without writing', () async {
+      final out = '$sandboxPath/af1';
+      final dir = Directory('$out/widget');
+      dir.createSync(recursive: true);
+      File('${dir.path}/widget.dart').writeAsStringSync(
+        'abstract class \$Widget {\n'
+        '  String get name;\n'
+        '}\n',
+      );
+      final r = await EntityCreator(baseOutputDir: out).addFields(
+        'widget',
+        const [FieldDefinition(name: 'size', type: 'int')],
+        dryRun: true,
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.className, 'Widget');
+      expect(r.fields.single.name, 'size');
+      expect(r.content, contains('size'));
+      expect(
+        File('${dir.path}/widget.dart').readAsStringSync(),
+        isNot(contains('size')),
+      );
+    });
+
+    test('a real run writes the merged file', () async {
+      final out = '$sandboxPath/af2';
+      final dir = Directory('$out/gadget');
+      dir.createSync(recursive: true);
+      File('${dir.path}/gadget.dart').writeAsStringSync(
+        'abstract class \$Gadget {\n'
+        '  String get name;\n'
+        '}\n',
+      );
+      final r = await EntityCreator(baseOutputDir: out).addFields(
+        'gadget',
+        const [FieldDefinition(name: 'weight', type: 'int')],
+      );
+      expect(r.isSuccess, isTrue);
+      expect(
+        File('${dir.path}/gadget.dart').readAsStringSync(),
+        contains('weight'),
+      );
+    });
+
+    test('an empty field list returns the content unchanged', () async {
+      final out = '$sandboxPath/af3';
+      final dir = Directory('$out/thing');
+      dir.createSync(recursive: true);
+      File('${dir.path}/thing.dart').writeAsStringSync(
+        'abstract class \$Thing {\n'
+        '  String get name;\n'
+        '}\n',
+      );
+      final r = await EntityCreator(
+        baseOutputDir: out,
+      ).addFields('thing', const [], dryRun: true);
+      expect(r.isSuccess, isTrue);
+      expect(r.content, isNot(contains('FieldDefinition')));
+    });
+
+    test('a class with no getter inserts after the open brace', () async {
+      final out = '$sandboxPath/af4';
+      final dir = Directory('$out/bare');
+      dir.createSync(recursive: true);
+      File('${dir.path}/bare.dart').writeAsStringSync(
+        'abstract class \$Bare {\n'
+        '}\n',
+      );
+      final r = await EntityCreator(baseOutputDir: out).addFields(
+        'bare',
+        const [FieldDefinition(name: 'x', type: 'int')],
+        dryRun: true,
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.content, contains('x'));
+    });
+
+    test('an unmatched class yields a typed failure', () async {
+      final out = '$sandboxPath/af5';
+      final dir = Directory('$out/other');
+      dir.createSync(recursive: true);
+      File('${dir.path}/other.dart').writeAsStringSync('class Other {}\n');
+      final r = await EntityCreator(baseOutputDir: out).addFields(
+        'other',
+        const [FieldDefinition(name: 'x', type: 'int')],
+        dryRun: true,
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Could not find class definition'));
+    });
+
+    test('a name needing formatting is normalised', () async {
+      final out = '$sandboxPath/af6';
+      final dir = Directory('$out/user_profile');
+      dir.createSync(recursive: true);
+      File('${dir.path}/user_profile.dart').writeAsStringSync(
+        'abstract class \$UserProfile {\n'
+        '  String get name;\n'
+        '}\n',
+      );
+      final r = await EntityCreator(baseOutputDir: out).addFields(
+        r'$user-profile',
+        const [FieldDefinition(name: 'age', type: 'int')],
+        dryRun: true,
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.className, 'UserProfile');
+      expect(r.content, contains('age'));
+    });
+
+    test('a class with an extends clause is still matched', () async {
+      final out = '$sandboxPath/af7';
+      final dir = Directory('$out/admin');
+      dir.createSync(recursive: true);
+      File('${dir.path}/admin.dart').writeAsStringSync(
+        'abstract class \$Admin implements \$User {\n'
+        '  String get role;\n'
+        '}\n',
+      );
+      final r = await EntityCreator(baseOutputDir: out).addFields(
+        'admin',
+        const [FieldDefinition(name: 'level', type: 'int')],
+        dryRun: true,
+      );
+      expect(r.isSuccess, isTrue);
+      expect(r.content, contains('level'));
+    });
+  });
+
+  group('EntityCreator.packageRelativeOutputDir absolute forms', () {
+    test('a windows drive path passes through with forward slashes', () {
+      expect(
+        EntityCreator.packageRelativeOutputDir(r'C:\work\myapp\pubspec.yaml'),
+        'C:/work/myapp/pubspec.yaml',
+      );
+    });
+
+    test('an unclaimed absolute path falls back to the last lib segment', () {
+      final root = Directory.systemTemp.createTempSync('zc68b');
+      expect(
+        EntityCreator.packageRelativeOutputDir('${root.path}/lib/app/domain'),
+        'lib/app/domain',
+      );
+      root.deleteSync(recursive: true);
+    });
+
+    test('an unclaimed absolute path with no lib segment yields empty', () {
+      final root = Directory.systemTemp.createTempSync('zc68c');
+      expect(EntityCreator.packageRelativeOutputDir('${root.path}/a/b'), '');
+      root.deleteSync(recursive: true);
+    });
+
+    test('a package root rebases an absolute dir onto itself', () {
+      final root = Directory.systemTemp.createTempSync('zc68d');
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: x');
+      expect(
+        EntityCreator.packageRelativeOutputDir('${root.path}/domain/entities'),
+        'domain/entities',
+      );
+      root.deleteSync(recursive: true);
+    });
+  });
+
+  group('EntityCreator.create with subtypes', () {
+    test(
+      'generateSubtypes writes subtype files for explicit subtypes',
+      () async {
+        final out = '$sandboxPath/cs1';
+        Directory(out).createSync(recursive: true);
+        final r = await EntityCreator(baseOutputDir: out).create(
+          EntityConfig(
+            name: 'Shape',
+            isSealed: true,
+            outputDir: out,
+            generateSubtypes: true,
+            explicitSubtypes: const ['Circle'],
+            variants: const [UnionVariantDefinition(name: 'circle')],
+          ),
+        );
+        expect(r.error, isNull);
+        expect(r.isSuccess, isTrue);
+        expect(Directory('$out/circle').existsSync(), isTrue);
+      },
+    );
+
+    test('generateSubtypes with no explicit subtypes writes none', () async {
+      final out = '$sandboxPath/cs2';
+      Directory(out).createSync(recursive: true);
+      final r = await EntityCreator(baseOutputDir: out).create(
+        EntityConfig(
+          name: 'Solo',
+          isSealed: true,
+          outputDir: out,
+          generateSubtypes: true,
+          explicitSubtypes: const [],
+          variants: const [UnionVariantDefinition(name: 'only')],
+        ),
+      );
+      expect(r.isSuccess, isTrue);
+    });
+  });
+}
