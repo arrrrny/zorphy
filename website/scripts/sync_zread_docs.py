@@ -74,7 +74,7 @@ def rewrite(match: re.Match, slugs: set[str]) -> str:
     if dest in slugs:
         # Sibling wiki page: a base-aware absolute path resolves correctly both
         # on a trailing-slash URL (/<base>/wiki/overview/) and without one.
-        return f"](/{base_path().lstrip('/')}wiki/{dest}/)"
+        return f"]({base_path()}wiki/{dest}/{sep}{frag})"
     # Repo-source citation. Map sources this site no longer ships (the retired
     # Docusaurus `website/docs/*.mdx` tree) onto the file that replaced them, so
     # the blob URL points at a path that exists at SITE_REF instead of 404ing.
