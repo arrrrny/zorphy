@@ -526,3 +526,24 @@ Rationale: the existing `test/cli/services/field_normalizer_test.dart`
 covered only the #310 comment-safety path end-to-end; the direct unit pins
 close every remaining branch. The CI aggregate `mutation_gate` remains the
 authority.
+
+## Cycle 5 — doctor_service.dart existing-coverage confirmation (row 66, PR #561)
+
+The focused `mutation_test` sweep of
+`lib/src/cli/services/doctor_service.dart` (26 mutations, scope
+`/tmp/r66-focus.xml`, command `dart test test/doctor_test.dart`) reported 0
+survivors on the first pass — the existing 16-test `doctor_test.dart`
+suite (which exercises the injectable `findFiles`/`deleteFile`/
+`processRunner`/`readFile` seams) already covers every branch.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- First sweep (existing test suite, no new pins needed):
+
+  `dart run mutation_test -f all -o /tmp/r66-out /tmp/r66-focus.xml`
+  → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
+  `Not covered by tests: 0`, `Quality rating: A`.
+
+Rationale: the injectable-dependency design made the file fully testable
+without heavyweight mocking; the existing suite is the authority. The CI
+aggregate `mutation_gate` remains the final verdict.
