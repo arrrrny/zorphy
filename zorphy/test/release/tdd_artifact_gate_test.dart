@@ -223,6 +223,37 @@ void main() {
       );
     });
 
+    test('a deletions-only edited cycle-log does not abort the gate', () {
+      // A PR that tidies an unrelated spec's cycle-log (deletions only) has no
+      // `+` line for the gate to grep in that log's diff. `grep` then exits 1,
+      // and under `set -euo pipefail` that aborted the whole script before it
+      // ever read the log carrying the RED record — a silent exit 1 with no
+      // verdict at all (the failure seen on PRs #604 and #609). An empty added
+      // record is a log to skip, never an abort.
+      final baseCommit = commit({
+        'specs/440-all-file-mutation-coverage/tdd/cycle-log.md':
+            '${_redCycleLog}stale line\n',
+      }, 'chore: seed an unrelated cycle log');
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed\n',
+        'specs/607-union-leaf-constructor-defaults/tdd/cycle-log.md':
+            _redCycleLog,
+        // Sorts before spec 607, so the deletions-only log is read first.
+        'specs/440-all-file-mutation-coverage/tdd/cycle-log.md': _redCycleLog,
+      }, 'feat: lib change with a RED record plus a deletions-only log edit');
+
+      final result = runGate(baseCommit, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a deletions-only edit to an unrelated cycle-log must not abort '
+            'the gate before it reads the RED record:\n$out',
+      );
+    });
+
     test('a behaviour-preserving RED passes under the unchanged-test lock', () {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
