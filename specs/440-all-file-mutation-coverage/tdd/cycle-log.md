@@ -328,6 +328,7 @@ in `UpdateCheckResult.toString`; the third was the `&&` → `||` boundary on
 line 50 (`message.isNotEmpty && latestVersion == null`).
 
 
+
 The focused `mutation_test` sweep of `lib/src/cli/models/doctor_result.dart`
 (29 mutations, scope `/tmp/r63-focus.xml`, command
 `dart test test/runtime/doctor_result_test.dart`) reported 7 survivors on the
@@ -341,6 +342,7 @@ The focused `mutation_test` sweep of
 the first pass — the 16-test pin file covers every branch of `normalize`,
 `normalizeField`, `_normalizeGenerics`, `_isEnum`, `_determinePrefix`, and
 `_stripComments`.
+
 
 
 
@@ -597,4 +599,5 @@ aggregate `mutation_gate` remains the authority.
 Rationale: all seven were genuine behavioural survivors (blank separators,
 header, flag string), closed by pins not by production changes. The CI
 aggregate `mutation_gate` remains the authority.
+
 
