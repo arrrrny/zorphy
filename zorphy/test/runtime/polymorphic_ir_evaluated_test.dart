@@ -93,6 +93,33 @@ void main() {
         expect(diagnostic.toString(), diagnostic.render());
       }
     });
+
+    test('appends (line:column) only when both are present', () {
+      const both = ZorphyDiagnostic(
+        code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
+        nodeName: r'$Product',
+        message: 'detail',
+        line: 12,
+        column: 7,
+      );
+      expect(both.render(), r'ZORPHY_E001: $Product — detail (12:7)');
+
+      const lineOnly = ZorphyDiagnostic(
+        code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
+        nodeName: r'$Product',
+        message: 'detail',
+        line: 12,
+      );
+      expect(lineOnly.render(), r'ZORPHY_E001: $Product — detail');
+
+      const columnOnly = ZorphyDiagnostic(
+        code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
+        nodeName: r'$Product',
+        message: 'detail',
+        column: 7,
+      );
+      expect(columnOnly.render(), r'ZORPHY_E001: $Product — detail');
+    });
   });
 
   group('ZorphyFieldIr', () {
