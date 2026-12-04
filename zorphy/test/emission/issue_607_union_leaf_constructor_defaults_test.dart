@@ -280,4 +280,120 @@ class \$E implements \$D {
       expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
     }, timeout: const Timeout(Duration(minutes: 6)));
   });
+
+  // Review findings on #609 (coderabbitai[bot]) — each pins a shape the
+  // original #607 fix got wrong.
+  group('#609 review findings — body-path defaults and redirect safety', () {
+    test('a nullable optional parameter keeps the leaf default on the body '
+        'path (finding: preserve nullable defaults)', () async {
+      // `b({String p, String? q})` over a leaf defaulting both: `fromTrusted`
+      // requires `p`, so the factory is a body factory. `q` is nullable and
+      // the declaration leaves it default-less — it must still carry the
+      // leaf's `q = 'bq'` as a SIGNATURE default (an explicit `q: null` stays
+      // valid), not forward `null` and drop the default.
+      const src =
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$U {
+  const factory \$U.b({String p, String? q}) = \$B;
+}
+
+@ZorphyValue()
+class \$B implements \$U {
+  const \$B({this.p = 'bp', this.q = 'bq'});
+  final String p;
+  final String? q;
+}
+''';
+      final (_, out) = await _compose({'nodes.dart': src});
+      expect(
+        _tight(out),
+        contains(
+          "factoryU.b({Stringp='bp',String?q='bq'})"
+          '=>B.fromTrusted(p:p,q:q)',
+        ),
+        reason:
+            'the nullable `q` carries the leaf default as a signature default '
+            'so `U.b()` does not silently drop `bq`',
+      );
+    });
+
+    test('a redirect that would carry an inferred default takes the body path '
+        '(finding: reject redirects with inferred defaults)', () async {
+      // `b({String p}) = $B` against a NULLABLE leaf field `String? p`
+      // defaulted to `'bp'`: inference adds `p = 'bp'`, but `p` is not a
+      // required target name, so a names-only check still permits a redirect —
+      // emitting `const factory U.b({String p = 'bp'}) = B.fromTrusted;`,
+      // which Dart rejects (`default_value_in_redirecting_factory`).
+      const src =
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$U {
+  const factory \$U.b({String p}) = \$B;
+}
+
+@ZorphyValue()
+class \$B implements \$U {
+  const \$B({this.p = 'bp'});
+  final String? p;
+}
+''';
+      final (_, out) = await _compose({'nodes.dart': src});
+      final tight = _tight(out);
+      expect(
+        tight,
+        isNot(contains('constfactoryU.b({Stringp')),
+        reason: 'a redirecting factory cannot carry an explicit default',
+      );
+      expect(
+        tight,
+        contains("factoryU.b({Stringp='bp'})=>B.fromTrusted(p:p)"),
+        reason: 'the inferred default routes to a body factory instead',
+      );
+      _expectAnalyzes(out);
+    });
+
+    test(
+      'a forwarded default that names the leaf\'s static member is refused '
+      '(finding: forwarded defaults must resolve in the union scope)',
+      () async {
+        // The leaf's `static const defaultP` is NOT re-declared in the generated
+        // leaf, so emitting `factory U.b({String p = defaultP})` would not
+        // compile. Generation refuses with a diagnostic instead.
+        const src =
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$U {
+  const factory \$U.b({String p}) = \$B;
+}
+
+@ZorphyValue()
+class \$B implements \$U {
+  static const defaultP = 'bp';
+  const \$B({this.p = defaultP});
+  final String p;
+}
+''';
+        await expectLater(
+          _compose({'nodes.dart': src}),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('defaultP'), contains('static member')),
+            ),
+          ),
+        );
+      },
+    );
+  });
 }

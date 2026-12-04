@@ -890,22 +890,31 @@ final class PolymorphicClassEmitter {
           // has no target to infer from, so the re-emitted declaration would
           // be `missing_default_value_for_parameter`. Carry the leaf's own
           // default onto the parameter — the exact value the redirect inferred
-          // (#607). Harmless on the redirect path: a compatible declaration
-          // declares every target-required parameter `required`, so none of
-          // these parameters is ever reachable there.
+          // (#607). This applies to a NULLABLE optional parameter too: a
+          // `String? q` the declaration leaves default-less would otherwise
+          // forward `null` and silently drop the leaf's `q = 'bq'` default, so
+          // it carries the same signature default (an explicit `q: null` stays
+          // valid — a signature default applies only when the argument is
+          // omitted). A non-empty inferredDefaults set always routes to the
+          // body factory below, so none of these defaults is ever emitted on a
+          // redirect (Dart rejects an explicit default on a redirecting
+          // factory).
           final inferredDefaults = {
             for (final p in factory.parameters)
               if (p.isNamed &&
                   !p.isRequired &&
                   p.defaultValue == null &&
                   p.type != null &&
-                  !p.type!.endsWith('?') &&
                   variantFields.any(
                     (f) => f.name == p.name && f.constructorDefault != null,
                   ))
-                p.name: variantFields
-                    .firstWhere((f) => f.name == p.name)
-                    .constructorDefault!,
+                p.name: _defaultOrReject(
+                  variantFields
+                      .firstWhere((f) => f.name == p.name)
+                      .constructorDefault!,
+                  _lowerType(factory.variantClassName),
+                  p.name,
+                ),
           };
           final (required, optional) = _splitParams(
             factory.parameters,
@@ -939,7 +948,13 @@ final class PolymorphicClassEmitter {
             for (final p in factory.parameters)
               if (p.isRequired || p.defaultValue != null) p.name,
           };
+          // A redirecting factory cannot carry an explicit default (Dart's
+          // `default_value_in_redirecting_factory`), so an inferred default —
+          // on a non-nullable OR a nullable optional parameter — must take the
+          // body path. Only a declaration with NO inferred default and only
+          // required target-compatible parameters stays a `const` redirect.
           final redirectCompatible =
+              inferredDefaults.isEmpty &&
               targetIsConst &&
               !factory.parameters.any(
                 (p) => p.defaultValue != null || !p.isNamed,
@@ -982,7 +997,10 @@ final class PolymorphicClassEmitter {
                 supplied.contains(field.name)) {
               continue;
             }
-            forwarded.add('${field.name}: ${field.constructorDefault}');
+            forwarded.add(
+              '${field.name}: '
+              '${_defaultOrReject(field.constructorDefault!, _lowerType(factory.variantClassName), field.name)}',
+            );
           }
           ctor.lambda = true;
           ctor.body = Code('$targetSymbol(${forwarded.join(', ')})');
@@ -1332,7 +1350,10 @@ final class PolymorphicClassEmitter {
           supplied.contains(field.name)) {
         continue;
       }
-      forwarded.add('${field.name}: ${field.constructorDefault}');
+      forwarded.add(
+        '${field.name}: '
+        '${_defaultOrReject(field.constructorDefault!, name, field.name)}',
+      );
     }
     return '$name$typeArgs.fromTrusted(${forwarded.join(', ')})';
   }
@@ -1448,6 +1469,60 @@ final class PolymorphicClassEmitter {
       (code >= 0x30 && code <= 0x39) || // 0-9
       code == 0x5f || // _
       code == 0x24; // $
+
+  /// Whether [code] is a single bare identifier (`defaultP`, not `'bp'`, `1`,
+  /// `B.x`, or `const []`).
+  static bool _isBareIdentifier(String code) {
+    final text = code.trim();
+    if (text.isEmpty || !_isIdentifierStart(text.codeUnitAt(0))) return false;
+    for (var i = 1; i < text.length; i++) {
+      if (!_isIdentifierPart(text.codeUnitAt(i))) return false;
+    }
+    return true;
+  }
+
+  static bool _isIdentifierStart(int code) =>
+      (code >= 0x41 && code <= 0x5a) || // A-Z
+      (code >= 0x61 && code <= 0x7a) || // a-z
+      code == 0x5f || // _
+      code == 0x24; // $
+
+  /// Whether a forwarded leaf default [code] names something the union
+  /// factory cannot resolve in its own scope — a bare identifier (the leaf's
+  /// own `static const`, which the generated leaf does NOT re-declare) or a
+  /// reference qualified with the leaf's own lowered name (`B.defaultP`).
+  /// Literals (`'bp'`, `1`, `true`, `null`) and references to OTHER
+  /// library-scope types (`SomeEnum.value`) resolve unchanged and are allowed.
+  static bool _referencesOwnStatic(String code, String selfLowered) {
+    final text = code.trim();
+    if (text == 'true' || text == 'false' || text == 'null') return false;
+    if (_isBareIdentifier(text)) return true;
+    return text.startsWith('$selfLowered.');
+  }
+
+  /// Returns [code] unchanged when the union factory can resolve it, or
+  /// refuses generation with a diagnostic naming the field (#609). A leaf's
+  /// static-member default is stored verbatim by the resolver
+  /// (`hierarchy_resolver.dart` `defaultValueCode`) and would be emitted into
+  /// the union factory, which does not declare that member — the generated
+  /// library would not compile.
+  static String _defaultOrReject(
+    String code,
+    String selfLowered,
+    String fieldName,
+  ) {
+    if (_referencesOwnStatic(code, selfLowered)) {
+      throw ArgumentError.value(
+        code,
+        'constructor default for $fieldName',
+        'the default `$code` names a static member of the leaf, which the '
+            'generated union does not re-declare, so the forwarded default would '
+            'not resolve in the union factory\'s scope. Use a literal default or '
+            'a reference the union factory can see.',
+      );
+    }
+    return code;
+  }
 
   /// Names a skipped forwarded member in the build log (issue #271 §3.4).
   void _logSkipped(ZorphyNodeIr node, String name) {
