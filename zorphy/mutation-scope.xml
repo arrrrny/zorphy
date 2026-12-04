@@ -40,6 +40,7 @@
     <file>../zorphy_annotation/lib/src/query/query_iterables.dart</file>
     <file>../zorphy_annotation/lib/src/query/sort.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_wire_mode.dart</file>
+    <file>../zorphy_annotation/lib/src/merge_mode.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_field.dart</file>
     <file>../zorphy_annotation/lib/src/query/filter.dart</file>
