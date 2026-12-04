@@ -15,7 +15,9 @@ Outputs (under website/src/content/):
 Hand-written guides live in docs/guides/ and are committed, never generated.
 
 Link rewriting (so nothing breaks under a base path or off-host):
-  ](slug)               -> ](./<slug>)            cross-page navigation (relative)
+  ](slug)               -> ](/<base>/wiki/<slug>/)  cross-page navigation
+                          (base-aware absolute: resolves the same with or
+                          without a trailing slash on the current page)
   ](path/to/file#Lx-Ly) -> GitHub blob URL         repo-source citations
   http(s)/mailto/#...   -> left untouched
 
@@ -39,9 +41,22 @@ DOCS_DIR = CONTENT_DIR / "docs" / "wiki"
 
 REPO = os.environ.get("SITE_REPO", "arrrrny/zorphy")
 REF = os.environ.get("SITE_REF", "master")
+# Starlight `base` (astro.config.mjs SITE_BASE_URL, default /zorphy/). Sibling
+# wiki links are emitted base-aware so they resolve under the deployed subpath.
+BASE = os.environ.get("SITE_BASE_URL", "/zorphy/")
 
 LINK_RE = re.compile(r"\]\(([^)]+)\)")
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+
+
+def base_path() -> str:
+    """The Starlight base as a normalized `/segment/` path (leading + trailing slash)."""
+    base = BASE.strip()
+    if not base.startswith("/"):
+        base = "/" + base
+    if not base.endswith("/"):
+        base += "/"
+    return base
 
 
 def active_version() -> str:
@@ -57,10 +72,32 @@ def rewrite(match: re.Match, slugs: set[str]) -> str:
     if SCHEME_RE.match(dest) or dest.startswith("//"):
         return match.group(0)
     if dest in slugs:
-        # Relative link to a sibling doc; Starlight resolves it under the base.
-        return f"](./{dest}{sep}{frag})"
+        # Sibling wiki page: a base-aware absolute path resolves correctly both
+        # on a trailing-slash URL (/<base>/wiki/overview/) and without one.
+        return f"]({base_path()}wiki/{dest}/{sep}{frag})"
+    # Repo-source citation. Map sources this site no longer ships (the retired
+    # Docusaurus `website/docs/*.mdx` tree) onto the file that replaced them, so
+    # the blob URL points at a path that exists at SITE_REF instead of 404ing.
+    dest = _remap_citation(dest)
     blob = f"https://github.com/{REPO}/blob/{REF}/{dest}"
     return f"]({blob}{sep}{frag})"
+
+
+# Retired Docusaurus sources -> the guide that replaced them (zorphy #543).
+# Keys are matched by suffix so a leading path on the citation still resolves.
+_REMOVED_DOC_SOURCES = {
+    "website/docs/intro.mdx": "website/src/content/docs/guides/intro.md",
+    "website/docs/migrating-from-freezed.mdx": (
+        "website/src/content/docs/guides/migrating-from-freezed.md"
+    ),
+}
+
+
+def _remap_citation(dest: str) -> str:
+    for removed, replacement in _REMOVED_DOC_SOURCES.items():
+        if dest == removed or dest.endswith("/" + removed):
+            return replacement
+    return dest
 
 
 def frontmatter(title: str, order: int) -> str:

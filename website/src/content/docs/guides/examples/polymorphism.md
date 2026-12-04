@@ -5,9 +5,9 @@ title: Polymorphism
 Zorphy supports closed unions and open hierarchies. In v3 polymorphism is
 declarative: a closed set of sibling variants is a `@ZorphyUnion()`, and an open
 hierarchy is a `@ZorphyState()` root whose subtypes the generator infers from the
-same-library declarations (or that you list with `explicitSubTypes`). This page
-combines `sealed_class_example.dart` and the domain entities like `$Attachment`
-and `$ChatMessage`.
+same-library declarations (or that you list with `explicitSubTypes`). See
+`zorphy/example/lib/v3_archetypes/v3_archetypes.dart` for runnable unions and
+hierarchies.
 
 ## Closed union
 

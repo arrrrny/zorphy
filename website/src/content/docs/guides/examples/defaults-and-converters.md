@@ -2,14 +2,19 @@
 title: Defaults and Converters
 ---
 
-This page reflects `complex_example.dart`, `initialization_params_example.dart`,
-and `test_json_key.dart`.
+This page shows how v3 expresses default values and how custom wire shapes are
+handled at the trust boundary.
 
-In v3 there is no `@JsonKey` — default values are expressed with a field
-initializer on the abstract declaration, and custom conversions happen at the
-wire boundary.
+In v3 `@JsonKey` (re-exported from `zorphy_annotation`) is supported for
+per-field wire names and defaults, and default values are also read from
+constructor parameter defaults. Custom conversions happen at the wire boundary
+through the codec parameters of a generic archetype (see
+[Generics](./generics.md)).
 
 ## Default values
+
+A constructor parameter default supplies the value the generated constructor
+uses when the argument is omitted:
 
 ```dart
 @ZorphyValue()
@@ -19,17 +24,29 @@ abstract class $TreeNode {
   const $TreeNode();
 
   List<$TreeNode>? get children;
-  Duration get timeout => Duration(seconds: 5);
+  Duration get timeout => const Duration(seconds: 5);
 }
 ```
 
-A field with an initializer (`Duration get timeout => Duration(seconds: 5);`)
-supplies the default the generated constructor uses when the argument is
-omitted.
+```dart
+// The generated constructor reads defaults from constructor parameters:
+@ZorphyValue()
+abstract class $Options {
+  const $Options({this.timeout = const Duration(seconds: 5)});
+  Duration get timeout;
+}
+```
+
+A getter initializer (`Duration get timeout => …;`) is ordinary Dart and does
+**not** by itself supply a generated-constructor default — declare the default
+on a constructor parameter (`this.timeout = …`) for that.
 
 ## Custom converters
 
-A field whose wire shape differs from its Dart type is converted at the trust
-boundary: decode with `fromWire`, then map the raw value into the field type
-yourself (the same pattern plain `json_annotation` classes use for custom
-converters).
+The generated `fromWire` validates each field's wire shape first: a value whose
+shape does not match the field's Dart type becomes a `FieldViolation` and
+decoding returns a `BoundaryErr`, so the raw value is never handed back for you
+to map after `fromWire`. A field's wire shape must therefore match its Dart
+type. When a field needs a custom shape, model it as a generic archetype and
+own the conversion with the `toWire` encoder / `fromWire` decoder you pass at
+the boundary (see [Generics](./generics.md)).

@@ -2,7 +2,9 @@
 title: Domain Gallery
 ---
 
-This gallery showcases real-world domain entities from the `example/lib/src/domain/entities` directory, demonstrating how Zorphy handles complex relationships and domain logic.
+This gallery showcases illustrative domain models, demonstrating how Zorphy
+handles complex relationships and domain logic. See `zorphy/example/lib/` for
+runnable archetypes.
 
 ## Chat System
 

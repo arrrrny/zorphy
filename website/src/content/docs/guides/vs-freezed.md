@@ -12,8 +12,8 @@ three-way merge primitives, and an AI-agent CLI/MCP server.
 | --- | --- | --- |
 | Immutable data classes | ✅ | ✅ |
 | Wire codecs (`toWire` / `fromWire`) with boundary validation | ✅ | ✅ (JSON) |
-| Sealed unions | ✅ `@ZorphyUnion()` + Dart 3 pattern matching | ✅ via `when`/`map` helpers |
-| **Nested patch system** (partial updates of deep graphs) | ✅ `EntityPatch.diff(a, b).apply(target)` | ❌ manual deep-copy chains |
+| Sealed unions | ✅ `@ZorphyUnion()` + Dart 3 pattern matching | ✅ sealed classes + exhaustive `switch` (3.x) and `when`/`map` helpers |
+| **Nested patch system** (partial updates of deep graphs) | ✅ `EntityPatch.diff(a, b).apply(target)` | ⚠️ deep-copy accessors (`copyWith`) since 3.2.5; no diff/patch algebra |
 | **Filter/query descriptors** (`Field<E, T>` + `Entity.descriptor`) | ✅ | ❌ |
 | **Three-way merge** (`changedPaths` / `conflictingPaths` / `compose`) | ✅ | ❌ |
 | **changeTo conversions** between subtypes | ✅ | ❌ |
@@ -24,10 +24,13 @@ three-way merge primitives, and an AI-agent CLI/MCP server.
 
 ## Where freezed differs (honest notes)
 
-- freezed's mixin pattern (`with _$Foo`) keeps the annotated class itself
-  concrete; zorphy uses `abstract class $Foo` + a generated concrete `Foo`.
-- freezed's `when`/`map` helpers are answered in zorphy by Dart 3's native
-  exhaustive `switch` on the sealed base class.
+- freezed's mixin pattern (`with _$Foo`) is applied to the annotated class; it
+  can be a concrete class or an `abstract class` with the generated mixin.
+  zorphy instead declares `abstract class $Foo` and generates a separate
+  concrete `Foo`.
+- freezed's `when`/`map` helpers, and (since 3.x) sealed classes with
+  exhaustive Dart `switch`, are answered in zorphy by `@ZorphyUnion()` plus
+  native exhaustive `switch` on the sealed base class.
 - freezed's ecosystem is older and larger.
 
 ## Side by side
@@ -71,8 +74,9 @@ String describe(Result r) => switch (r) {
 
 ### 3. Nested partial update
 
-**freezed** requires manual deep-copy chains to update a nested field;
-**zorphy**'s patch system composes a nested sub-patch and applies it:
+**freezed** can update a nested field with a deep-copy accessor (`copyWith`
+chains, generated since 3.2.5); **zorphy**'s patch system composes a nested
+sub-patch and applies it:
 
 ```dart
 final patch = ProfilePatch.diff(before, after); // carries a nested AddressPatch
@@ -80,7 +84,7 @@ final updated = patch.apply(profile);
 ```
 
 All zorphy examples are real, compilable code — see
-`zorphy/example/lib/comparison/` in the repo.
+`zorphy/example/lib/` in the repo.
 
 ## Migrating from freezed
 

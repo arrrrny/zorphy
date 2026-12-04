@@ -2,7 +2,7 @@
 title: Generics
 ---
 
-From `generic_example.dart`, Zorphy supports generic archetypes. A generic class
+Zorphy supports generic archetypes. A generic class
 carries its type arguments through the wire codecs: because the generator cannot
 know how to serialize an open type parameter `T`, the codec is
 **codec-parameterized** — `toWire` takes one encoder per type parameter and

@@ -2,8 +2,8 @@
 title: Nullability and Hashing
 ---
 
-`nullable_test.dart` and `hash_code_test.dart` demonstrate how Zorphy treats
-nullable fields and large field counts.
+This page shows how Zorphy treats nullable fields and large field counts. See
+`zorphy/example/lib/v3_archetypes/v3_archetypes.dart` for runnable archetypes.
 
 ## Nullable fields
 

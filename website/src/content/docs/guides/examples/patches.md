@@ -2,10 +2,9 @@
 title: Patch Updates
 ---
 
-Patch helpers generate small, composable updates. This references `basic_example.dart`, `nested_example.dart`, and `no_patch_example.dart`.
-
-In v3 every entity/value archetype gets a `<Name>Patch` — there is no toggle to
-turn it off. A patch is produced by `diff` and applied with `apply`.
+Patch helpers generate small, composable updates. In v3 every entity/value
+archetype gets a `<Name>Patch` — there is no toggle to turn it off. A patch is
+produced by `diff` and applied with `apply`.
 
 ## Patch a single entity
 
@@ -38,8 +37,12 @@ A generated `<Name>Patch` carries the three-way-merge surface (dev.3, #248):
 - `changedPaths` — the set of JSON pointers this patch touches, e.g.
   `{'/price', '/address/city'}`. Nested patches expand to their leaf paths, so
   two edits under one object conflict only on the leaf they share.
-- `conflictingPaths(other)` — the exact set of paths BOTH patches change — the
-  conflict set a three-way sync surfaces. Disjoint edits return an empty set.
+- `conflictingPaths(other)` — the set of paths at which the two patches
+  conflict, including **ancestor overlaps**: a whole-value replacement conflicts
+  with any edit beneath it at a JSON-pointer token boundary, so replacing
+  `/address` while the other patch changes `/address/city` reports `/address`.
+  The reported path need not appear in both patches' `changedPaths`. Disjoint
+  edits (sibling leaves under one object) return an empty set.
 - `composePatches(next)` — the three-way-merge name for `compose`, with
   identical left-to-right semantics.
 
