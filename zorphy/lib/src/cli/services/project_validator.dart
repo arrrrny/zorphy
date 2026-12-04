@@ -41,7 +41,10 @@ class ProjectValidator {
     for (final declaration in unit.declarations) {
       if (declaration is ClassDeclaration) {
         for (final metadata in declaration.metadata) {
-          final name = metadata.name.name;
+          // Compare the final name component so a prefixed annotation
+          // (`@z.ZorphyEntity`) is detected too — otherwise a file that uses
+          // only an aliased import is skipped and gets no ZORPHY_E001.
+          final name = metadata.name.name.split('.').last;
           if (name.startsWith('Zorphy')) {
             return true;
           }
