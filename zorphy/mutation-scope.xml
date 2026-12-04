@@ -74,7 +74,6 @@
     <file>lib/src/cli/models/doctor_result.dart</file>
 
     <file>lib/src/cli/services/field_normalizer.dart</file>
-
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>
