@@ -65,6 +65,13 @@
     <file>lib/src/merge/merge_strategy.dart</file>
     <file>lib/src/merge/merge_orchestrator.dart</file>
     <file>lib/src/cli/utils/naming_utils.dart</file>
+
+    <file>lib/src/cli/models/doctor_result.dart</file>
+    <file>lib/src/cli/entity_creator.dart</file>
+    <file>lib/src/cli/services/import_resolver.dart</file>
+    <file>lib/src/cli/services/field_normalizer.dart</file>
+    <file>lib/src/cli/services/project_validator.dart</file>
+    <file>lib/src/cli/services/version_checker.dart</file>
     <file>lib/src/cli/models/update_result.dart</file>
     <file>lib/src/migration/migrate_v3_runner.dart</file>
     <file>lib/src/cli/models/validation_result.dart</file>
