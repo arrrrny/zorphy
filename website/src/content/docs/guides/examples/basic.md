@@ -2,7 +2,8 @@
 title: Basic Entity
 ---
 
-This mirrors `basic_example.dart` and focuses on the essentials: fields, constructors, equality, and patching.
+This page focuses on the essentials: fields, constructors, equality, and
+patching. See `zorphy/example/lib/` for runnable archetypes.
 
 ```dart
 @ZorphyEntity(principalKey: #id)

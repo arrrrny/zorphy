@@ -2,7 +2,7 @@
 title: Compare Helpers
 ---
 
-`compare_test.dart` shows field-by-field diffing. In v3 the comparison surface
+Field-by-field diffing is shown here. In v3 the comparison surface
 is the reflection-free descriptor plus the patch algebra: `Entity.descriptor`
 exposes `Field<E, T>` selectors, and `<Entity>Patch.changedPaths` /
 `conflictingPaths` report exactly which JSON pointers two instances differ on.

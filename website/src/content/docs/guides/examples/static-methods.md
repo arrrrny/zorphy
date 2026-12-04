@@ -2,7 +2,9 @@
 title: Static Helpers
 ---
 
-`static_method_test.dart` shows that static methods remain intact on generated classes.
+Static helpers you declare on an archetype stay on the declaring `$`-class —
+they are **not** copied onto the generated concrete class (Dart does not
+inherit static members). Call them on the declaring class:
 
 ```dart
 @ZorphyEntity(principalKey: #id)
@@ -25,4 +27,10 @@ abstract class $Category {
 }
 ```
 
-Static constructors are useful for canned instances, defaults, and convenience APIs.
+```dart
+// Call the helpers on the declaring $Category class, not on Category:
+final blank = $Category.undefined();
+final made = $Category.create(id: 'c1', name: 'Books');
+```
+
+Static helpers are useful for canned instances, defaults, and convenience APIs.

@@ -2,7 +2,8 @@
 title: Factories and Constructors
 ---
 
-This page uses `factory_test.dart` and the domain entity factory in `assistant_message.dart`.
+This page shows factory constructors and the domain entity factory pattern. See
+`zorphy/example/lib/` for runnable archetypes.
 
 In v3 there is no constructor-hiding toggle — a generated class always has
 a public constructor, and you add static factories for controlled creation.

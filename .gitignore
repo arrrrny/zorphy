@@ -106,3 +106,9 @@ app.*.map.json
 README_ISSUES.md
 ZORPHY_V3_REMAINING_ROADMAP.xlsx
 issues/
+
+# Generated Astro docs output (website/scripts/sync_zread_docs.py + astro build).
+# AGENTS.md: the zread wiki output is gitignored — never commit it.
+website/src/content/docs/wiki/
+website/src/content/sidebar-wiki.json
+website/dist/
