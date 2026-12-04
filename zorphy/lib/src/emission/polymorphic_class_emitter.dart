@@ -883,16 +883,50 @@ final class PolymorphicClassEmitter {
             ctor.redirect = refer(targetSymbol);
             return;
           }
-          final (required, optional) = _splitParams(factory.parameters);
+          // A redirect INFERS its parameter defaults from the target, which is
+          // the only reason a declaration like `b({String p}) = $B` against
+          // `const $B({this.p = 'bp'})` is legal Dart (a non-nullable optional
+          // named parameter must be `required` or defaulted). A body factory
+          // has no target to infer from, so the re-emitted declaration would
+          // be `missing_default_value_for_parameter`. Carry the leaf's own
+          // default onto the parameter — the exact value the redirect inferred
+          // (#607). Harmless on the redirect path: a compatible declaration
+          // declares every target-required parameter `required`, so none of
+          // these parameters is ever reachable there.
+          final inferredDefaults = {
+            for (final p in factory.parameters)
+              if (p.isNamed &&
+                  !p.isRequired &&
+                  p.defaultValue == null &&
+                  p.type != null &&
+                  !p.type!.endsWith('?') &&
+                  variantFields.any(
+                    (f) => f.name == p.name && f.constructorDefault != null,
+                  ))
+                p.name: variantFields
+                    .firstWhere((f) => f.name == p.name)
+                    .constructorDefault!,
+          };
+          final (required, optional) = _splitParams(
+            factory.parameters,
+            inferredDefaults: inferredDefaults,
+          );
           ctor.requiredParameters.addAll(required);
           ctor.optionalParameters.addAll(optional);
           // A redirecting factory must ACCEPT EVERY required parameter of its
-          // target. `fromTrusted` declares one named parameter per leaf field,
-          // so a declaration that omits a (defaulted) field — e.g.
+          // target. `fromTrusted` declares one named parameter per leaf field
+          // (required unless the field is nullable), so a declaration that
+          // omits a (defaulted) field — e.g.
           // `network({required String message}) = $NetworkFailure` where the
           // variant also has `this.code = 'unknown'` — would emit
           // `redirect_to_invalid_function_type`. Compare the declaration with
           // the COMPLETE target signature, not just its own shape (#291).
+          //
+          // The converse holds too (#607): a parameter the target declares
+          // `required` must be `required` on the redirect as well. A declared
+          // optional `b({String p})` against a `required this.p` target passes
+          // a names-only check and still produces the same compile error, so
+          // the mismatch routes to the body factory.
           final targetFieldNames = {
             for (final field in variantFields) field.name,
           };
@@ -901,13 +935,18 @@ final class PolymorphicClassEmitter {
               if (!field.isNullable) field.name,
           };
           final declaredNames = {for (final p in factory.parameters) p.name};
+          final declaredRequiredNames = {
+            for (final p in factory.parameters)
+              if (p.isRequired || p.defaultValue != null) p.name,
+          };
           final redirectCompatible =
               targetIsConst &&
               !factory.parameters.any(
                 (p) => p.defaultValue != null || !p.isNamed,
               ) &&
               targetRequiredNames.every(declaredNames.contains) &&
-              declaredNames.every(targetFieldNames.contains);
+              declaredNames.every(targetFieldNames.contains) &&
+              targetRequiredNames.every(declaredRequiredNames.contains);
           if (redirectCompatible) {
             ctor.constant = true;
             ctor.redirect = refer(targetSymbol);
@@ -1029,9 +1068,14 @@ final class PolymorphicClassEmitter {
   /// lists code_builder renders as `(a, b)` and `{...}` / `[...]`. Shared by
   /// the forwarded user members and the variant factories, so a declared
   /// default value (`bool isRetryable = false`) survives both paths.
+  ///
+  /// [inferredDefaults] supplies a default for a parameter the source left
+  /// default-less (#607): the redirect a `= $Variant` declaration relied on
+  /// inferred it from the target, and a body factory must carry it explicitly.
   (List<Parameter>, List<Parameter>) _splitParams(
-    List<ZorphyUserParamIr> parameters,
-  ) {
+    List<ZorphyUserParamIr> parameters, {
+    Map<String, String> inferredDefaults = const {},
+  }) {
     final required = <Parameter>[];
     final optional = <Parameter>[];
     for (final p in parameters) {
@@ -1042,7 +1086,12 @@ final class PolymorphicClassEmitter {
           spec.named = true;
           spec.required = p.isRequired;
         }
-        if (p.defaultValue != null) spec.defaultTo = Code(p.defaultValue!);
+        final inferred = inferredDefaults[p.name];
+        if (p.defaultValue != null) {
+          spec.defaultTo = Code(p.defaultValue!);
+        } else if (inferred != null) {
+          spec.defaultTo = Code(inferred);
+        }
       });
       (p.isOptionalPositional || p.isNamed ? optional : required).add(
         parameter,
