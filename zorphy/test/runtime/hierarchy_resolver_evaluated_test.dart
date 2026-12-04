@@ -175,6 +175,9 @@ class \$Ui_Node implements \$RootD {}
 
 @ZorphyValue(discriminator: 'kind')
 class \$ZfaButtonNode {}
+
+@ZorphyValue(discriminator: 'kind')
+abstract class Unprefixed {}
 ''';
 
 /// Intent payload E004/E005 and the canonical allowlist.
@@ -817,6 +820,27 @@ class \$Dup {}
             diag.message,
             'BoolKey principalKey "id" must be a String or an int, not bool',
           );
+        });
+      },
+    );
+
+    test(
+      r'E001 reports coordinates for an archetype without the $ prefix',
+      () async {
+        await _withLibrary({'mix.dart': _mixSource}, (library) async {
+          final diag =
+              _diags(
+                HierarchyResolver.resolveLibrary(library),
+                ZorphyDiagnosticCode.e001MissingPrincipalKey,
+              ).firstWhere(
+                (d) =>
+                    d.nodeName == 'Unprefixed' &&
+                    d.message.contains('Invalid archetype declaration'),
+              );
+          expect(diag.line, isNotNull);
+          expect(diag.column, isNotNull);
+          expect(diag.message, contains('mix.dart'));
+          expect(diag.render(), contains(' (${diag.line}:${diag.column})'));
         });
       },
     );
