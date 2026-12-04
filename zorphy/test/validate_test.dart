@@ -272,6 +272,40 @@ abstract class Product {
       },
     );
 
+    test('reports ZORPHY_E001 for a union without the \$ prefix', () async {
+      await File('$tempPath/pubspec.yaml').writeAsString('''
+name: test_project
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  zorphy: ^2.0.0
+  zorphy_annotation: ^2.0.0
+dev_dependencies:
+  build_runner: ^2.0.0
+''');
+
+      final libDir = Directory('$tempPath/lib')..createSync(recursive: true);
+      final sourceFile = File('${libDir.path}/status.dart')
+        ..writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'status.zorphy.dart';
+
+@ZorphyUnion()
+abstract class Status {}
+''');
+
+      final result = ProjectValidator(projectDir: tempPath).validate();
+
+      final finding = result.findings.singleWhere(
+        (f) => f.message.contains('ZORPHY_E001'),
+      );
+      expect(finding.message, contains('Invalid archetype declaration'));
+      expect(finding.message, contains('status.dart'));
+      expect(finding.fixSuggestion, contains('abstract class \$Status'));
+      expect(finding.filePath, sourceFile.path);
+    });
+
     test('ValidationResult.toString() formats correctly', () {
       final result = ValidationResult(
         findings: [

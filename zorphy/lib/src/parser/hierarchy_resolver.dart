@@ -600,12 +600,12 @@ final class HierarchyResolver {
           nodeName: declaredName,
           message:
               'Invalid archetype declaration "$declaredName"'
-              '${location == null ? '' : ' at $location'}. '
+              '${location == null ? '' : ' at ${location.path}:${location.line}:${location.column}'}. '
               '--> fix: declare the archetype as '
               '`abstract class \$$declaredName` so zorphy can emit '
               '`final class $declaredName`',
-          line: location == null ? null : _lineOf(location),
-          column: location == null ? null : _columnOf(location),
+          line: location?.line,
+          column: location?.column,
         ),
       );
     }
@@ -931,9 +931,12 @@ final class HierarchyResolver {
 
   static String _cleanName(String? name) => (name ?? '').replaceAll(r'$', '');
 
-  /// The `path:line:column` of [element]'s declared name, or `null` when the
-  /// analyzer cannot supply a parsed unit for its library (issue #599).
-  static String? _nameLocation(ClassElement element) {
+  /// The `path`, 1-based line and 1-based column of [element]'s declared
+  /// name, or `null` when the analyzer cannot supply a parsed unit for its
+  /// library (issue #599).
+  static ({String path, int line, int column})? _nameLocation(
+    ClassElement element,
+  ) {
     final offset = element.firstFragment.nameOffset;
     if (offset == null) return null;
     final session = element.session;
@@ -949,20 +952,15 @@ final class HierarchyResolver {
       if (unit.path != element.firstFragment.libraryFragment.source.fullName) {
         continue;
       }
-      final info = unit.lineInfo;
-      final line = info.getLocation(offset);
-      return '${unit.path}:${line.lineNumber}:${line.columnNumber}';
+      final location = unit.lineInfo.getLocation(offset);
+      return (
+        path: unit.path,
+        line: location.lineNumber,
+        column: location.columnNumber,
+      );
     }
     return null;
   }
-
-  /// The 1-based line of a `path:line:column` location string.
-  static int? _lineOf(String location) =>
-      int.tryParse(location.split(':')[location.split(':').length - 2]);
-
-  /// The 1-based column of a `path:line:column` location string.
-  static int? _columnOf(String location) =>
-      int.tryParse(location.split(':').last);
 
   static String _archetypeLabel(ArchetypeKind kind) => switch (kind) {
     ArchetypeKind.entity => 'Entity',
