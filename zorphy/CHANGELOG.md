@@ -36,6 +36,10 @@ compiles, the generated shared part is a byte-clean fixed point of
   library-level constant the factory can see is allowed (#609).
 - `ZORPHY_E001` fires for an archetype declared without the `$` prefix,
   including a prefixed annotation, and reports its coordinates once (#599).
+- `ZORPHY_E004` is type-aware about command payloads (#600): a
+  `@ZorphyPatch`/`@ZorphyValue` intent payload is accepted and round-trips
+  through the generated wire codec and outbox, while a raw entity payload still
+  fails closed.
 - The shared-part builder formats the fully assembled part at the write
   boundary and pins `// dart format width=80` in the file, so regeneration is a
   byte-clean no-op instead of a whitespace diff the consumer had to repair with
