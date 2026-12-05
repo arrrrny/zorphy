@@ -250,7 +250,7 @@ abstract class \$Command {
   });
 
   group('ZORPHY_E004 — intent payload encodability', () {
-    test('a DateTime intent field has no canonical JSON form', () async {
+    test('a DateTime intent field encodes as an ISO-8601 wire string', () async {
       final ir = await _resolve({
         'nodes.dart': _fixture('''
 @ZorphyIntent(replaySafe: true)
@@ -260,7 +260,15 @@ abstract class \$Command {
 '''),
       });
 
-      expect(_codes(ir), contains(ZorphyDiagnosticCode.e004FieldNotEncodable));
+      // `DateTime` is on the #600 command-payload allowlist (issue #606
+      // review): it is the one temporal type the boundary codec round-trips, as
+      // an ISO-8601 String (`_Shape.dateTime`, pinned by the `DateTime` row in
+      // test/release/wire_capability_matrix_test.dart). `Duration`/`Uri` stay
+      // fail-closed because they have no wire form.
+      expect(
+        _codes(ir),
+        isNot(contains(ZorphyDiagnosticCode.e004FieldNotEncodable)),
+      );
     });
 
     test('Map and List payloads stay encodable', () async {

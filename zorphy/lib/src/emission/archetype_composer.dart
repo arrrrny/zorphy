@@ -430,7 +430,7 @@ final class ArchetypeComposer {
     // fixtures: deterministic `<Intent>MockData` seeds across every concrete
     // leaf and `<Intent>WireFixtures.validMap/corruptMaps`, the same surface
     // every non-intent root already receives.
-    final intents = IntentEmitter().emitIntents(ir);
+    final intents = IntentEmitter(knownNodes: knownNodes).emitIntents(ir);
     if (intents.isNotEmpty) fragments.add(intents);
     for (final root in intentRoots) {
       fragments.add(MockFixtureEmitter().emit(root));

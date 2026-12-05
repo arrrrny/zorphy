@@ -108,16 +108,22 @@ abstract class \$NoteIntent {
 }
 ''';
 
-/// An intent with a field type that has no canonical JSON form (`DateTime`) —
-/// the resolver must reject it at generation (ZORPHY_E004).
+/// An intent with a raw `@ZorphyEntity` field — no canonical command wire form
+/// (issue #600 keeps this fail-closed) — the resolver must reject it at
+/// generation (ZORPHY_E004).
 const _unencodable =
     '''
 $_annotationImport
 part 'intents.zorphy.dart';
 
+@ZorphyEntity(principalKey: #id)
+abstract class \$Widget {
+  String get id;
+}
+
 @ZorphyIntent(replaySafe: true)
 abstract class \$StampIntent {
-  DateTime get at;
+  \$Widget get widget;
 }
 ''';
 
@@ -446,7 +452,8 @@ void main() {
         expect(
           ir.diagnostics.map((d) => d.codeName),
           contains('ZORPHY_E004'),
-          reason: 'a DateTime intent field must fail generation, not replay',
+          reason:
+              'a raw @ZorphyEntity intent field must fail generation, not replay',
         );
       },
     );

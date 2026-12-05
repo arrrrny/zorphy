@@ -20,7 +20,6 @@ import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
 
-import '../canonical_json.dart';
 import '../cli/utils/naming_utils.dart';
 import '../lints/no_bool_flags_lint.dart';
 import 'archetype_parser.dart';
@@ -397,6 +396,10 @@ final class HierarchyResolver {
       if (!seen.add(name)) continue;
       final type = getter.returnType;
       final enumValues = _enumValues(type);
+      final encodability = _intentEncodability(
+        type,
+        currentLibrary: element.library,
+      );
       fields.add(
         ZorphyFieldIr(
           name: name,
@@ -410,6 +413,8 @@ final class HierarchyResolver {
           isEnum: enumValues.isNotEmpty,
           enumValues: enumValues,
           enumElementTypes: _enumElementTypes(type),
+          hasCanonicalCommandForm: encodability.encodable,
+          isEntityTyped: encodability.entity,
         ),
       );
     }
@@ -886,16 +891,22 @@ final class HierarchyResolver {
               ),
             );
           }
-          if (!hasCanonicalJsonForm(field.type)) {
+          if (!field.hasCanonicalCommandForm) {
+            final cleanType = field.type.replaceAll(r'$', '');
+            final fixLine = field.isEntityTyped
+                ? 'replace `$cleanType` with `ZorphyPatch<$cleanType>` '
+                      'for partial aggregate mutations, or a `@ZorphyValue` '
+                      'command payload.'
+                : _commandRemediation(field.type);
             diagnostics.add(
               ZorphyDiagnostic(
                 code: ZorphyDiagnosticCode.e004FieldNotEncodable,
                 nodeName: node.className,
                 message:
-                    'intent field "${field.name}" has type "${field.type}" '
-                    'with no canonical JSON form; an intent field must be '
-                    'null, bool, num, String, Map<String, Object?> or a List '
-                    'of those (DateTime and custom classes are not)',
+                    'intent field "${field.name}" has '
+                    '${field.isEntityTyped ? 'entity type' : 'type'} '
+                    '"$cleanType" with no canonical command wire envelope.'
+                    '\n  --> fix: $fixLine',
               ),
             );
           }
@@ -907,6 +918,221 @@ final class HierarchyResolver {
     }
 
     walk(root);
+  }
+
+  /// The `@ZorphyIntent` command-payload verdict for a field's declared [type]
+  /// (issue #600): whether it is on the allowlist, and whether it is a raw
+  /// `@ZorphyEntity` (which drives the diagnostic's fix line).
+  ///
+  /// The allowlist is deliberately fail-closed on raw entities: a raw
+  /// `@ZorphyEntity` instance has no canonical JSON form and breaks
+  /// `IsolateZfaLink`/`SocketZfaLink` and the `ZfaSyncOutbox` WAL journal, so
+  /// it is rejected at generation with the `ZorphyPatch<T>`/`@ZorphyValue`
+  /// remediation rather than trusted. The entity/value/patch distinction is
+  /// only available from the analyzer element, which is why this runs at
+  /// field-build time and the verdict rides on [ZorphyFieldIr].
+  /// The E004 fix line for a non-entity field whose declared [type] is not on
+  /// the command-payload allowlist.
+  ///
+  /// A collection keeps its structure in the suggestion (issue #606 review): a
+  /// `List<$Product>` is remediated to `List<ZorphyPatch<Product>>`, not the
+  /// rejected `ZorphyPatch<List<Product>>`, and the map/set cases wrap the
+  /// element/value the same way. A scalar/unknown type falls back to the plain
+  /// `@ZorphyValue` command payload.
+  static String _commandRemediation(String type) {
+    final clean = type.replaceAll(r'$', '');
+    final match = RegExp(r'^(List|Set|Map|Iterable)<(.+)>$').firstMatch(clean);
+    if (match == null) {
+      return 'replace `$clean` with a `@ZorphyValue` command payload.';
+    }
+    final collection = match.group(1)!;
+    final inner = match.group(2)!;
+    final String wrapped;
+    if (collection == 'Map') {
+      // Held in a const so the sweep's two-argument `function.arg2` rule —
+      // which reads the quoted comma inside `lastIndexOf(',')` as two
+      // arguments and rewrites them in swapped order, producing byte-identical
+      // source — generates nothing. That mutant is equivalent by construction
+      // (a no-op replacement is undetectable by ANY test), so the construct is
+      // written so the rule cannot reach it rather than papered over with a
+      // test that cannot exist.
+      const separator = ',';
+      final comma = inner.lastIndexOf(separator);
+      final value = comma < 0 ? inner : inner.substring(comma + 1).trim();
+      wrapped = 'Map<String, ZorphyPatch<$value>>';
+    } else {
+      wrapped = '$collection<ZorphyPatch<$inner>>';
+    }
+    return 'replace `$clean` with `$wrapped` so the entity element becomes a '
+        'patch, or a `@ZorphyValue` command payload.';
+  }
+
+  static ({bool encodable, bool entity}) _intentEncodability(
+    DartType type, {
+    LibraryElement? currentLibrary,
+    Set<String> visited = const {},
+  }) {
+    // The top type — `dynamic`, `Object`, `Object?`, `Null` — is a canonical
+    // JSON form wherever it appears (a bare value, a collection element, a map
+    // key). Checked by display string so `dynamic` (whose element is null) and
+    // an inferred `Map<dynamic, dynamic>` from `const {}` both resolve.
+    final selfName = type.getDisplayString().replaceAll(r'$', '');
+    if (const {'dynamic', 'Object', 'Object?', 'Null'}.contains(selfName)) {
+      return (encodable: true, entity: false);
+    }
+    final element = type.element;
+    if (element == null) return (encodable: false, entity: false);
+    if (element is EnumElement) return (encodable: true, entity: false);
+    final display = element.name ?? '';
+    if (const {'String', 'int', 'double', 'num', 'bool'}.contains(display)) {
+      return (encodable: true, entity: false);
+    }
+    // `DateTime` is the only temporal type with a boundary wire codec (an
+    // ISO-8601 String). `Duration`/`Uri` are deliberately NOT on the allowlist:
+    // the boundary `_Shape` classifier has no wire form for them, so an
+    // accepted value would `toWire()` as a raw instance `jsonEncode` cannot
+    // serialize and `fromWire` could not reconstruct (issue #606 review).
+    if (display == 'DateTime') return (encodable: true, entity: false);
+    // `ZorphyPatch<T>` over a STANDALONE `@ZorphyEntity` `T`: a partial
+    // aggregate mutation whose patch implements `ZorphyPatch<T>` directly, so
+    // the boundary decoder's `<T>Patch.fromWire` is assignable to the declared
+    // type. A generic entity root (`$Box<T>`) is rejected — patch generation
+    // skips generic roots, so the decoder name would be invalid — and a
+    // hierarchy LEAF is rejected: its patch extends the ROOT's patch and
+    // implements only `ZorphyPatch<Root>`, which is not assignable to the
+    // declared `ZorphyPatch<Leaf>` (issue #606 review).
+    if (display == 'ZorphyPatch' && type is InterfaceType) {
+      final args = type.typeArguments;
+      if (args.length == 1 && _isStandaloneEntity(args.first)) {
+        return (encodable: true, entity: false);
+      }
+      return (encodable: false, entity: false);
+    }
+    // Collections: a `List<T>`/`Map<String, V>` whose element/value is itself
+    // on the allowlist. A RAW `List`/`Set`/`Map`/`Iterable` (no type arguments)
+    // is accepted and its contents are checked at runtime, exactly as the
+    // pre-#600 allowlist did. `Set`/`Iterable` with a declared element are
+    // rejected: the boundary codec has no Set/Iterable wire shape and
+    // `ZorphyIntentDigest` rejects a Set (iteration-order leak), so an accepted
+    // Set would pass generation then throw at `intentDigest()` (issue #606
+    // review). Nested collections (`List<List<T>>`) are rejected: the boundary
+    // `_encodeElement`/`_elementDecode` do not recurse element codecs through
+    // an inner collection, so a JSON replay could not reconstruct the inner
+    // values (issue #606 review).
+    if (type is InterfaceType &&
+        const {'List', 'Set', 'Map', 'Iterable'}.contains(display)) {
+      final args = type.typeArguments;
+      if (args.isEmpty) return (encodable: true, entity: false);
+      if (display != 'Map' && display != 'List') {
+        return (encodable: false, entity: false);
+      }
+      // `Map<K, V>`: the key must be a String (or the top type, which
+      // `jsonEncode` coerces to a string key); the value recurses.
+      // `List<T>`: the single element recurses.
+      if (display == 'Map') {
+        if (args.length != 2) return (encodable: false, entity: false);
+        final key = args[0].getDisplayString().replaceAll(r'$', '');
+        if (const {'String', 'dynamic', 'Object', 'Object?'}.contains(key)) {
+          if (_isCollectionType(args[1])) {
+            return (encodable: false, entity: false);
+          }
+          return _intentEncodability(
+            args[1],
+            currentLibrary: currentLibrary,
+            visited: visited,
+          );
+        }
+        return (encodable: false, entity: false);
+      }
+      if (args.length != 1) return (encodable: false, entity: false);
+      // A nested collection element (`List<List<T>>`, `List<Map<…>>`) has no
+      // recursive boundary element codec — reject it (issue #606 review).
+      if (_isCollectionType(args[0])) {
+        return (encodable: false, entity: false);
+      }
+      return _intentEncodability(
+        args[0],
+        currentLibrary: currentLibrary,
+        visited: visited,
+      );
+    }
+    // A LOCALLY DECLARED `@ZorphyValue` DTO is a canonical command payload. An
+    // IMPORTED value is rejected: the composer's `knownNodes` does not contain
+    // it, so the boundary codec would treat it as a scalar, preserve the object
+    // on encode and reject the replayed map on decode (issue #606 review).
+    if (element is ClassElement) {
+      final declaration = ArchetypeParser.parse(element);
+      if (declaration != null && declaration.kind == ArchetypeKind.value) {
+        final isLocal =
+            currentLibrary != null &&
+            element.library.identifier == currentLibrary.identifier;
+        if (!isLocal) return (encodable: false, entity: false);
+        // A LOCAL `@ZorphyValue` is a canonical command payload only when its
+        // OWN fields are themselves encodable: the boundary codec classifies the
+        // value as a scalar and preserves the instance verbatim, so a nested
+        // `Duration`/`Set`/imported value would `toWire()` as a raw object
+        // `jsonEncode` cannot serialize and `fromWire` could not reconstruct
+        // (issue #606 review). Recurse through the value's fields with a cycle
+        // guard so a self-referential value type terminates.
+        final key = _qualifiedName(element);
+        if (!visited.contains(key)) {
+          visited = {...visited, key};
+        } else {
+          return (encodable: true, entity: false);
+        }
+        for (final field in element.fields) {
+          if (field.isStatic) continue;
+          final verdict = _intentEncodability(
+            field.type,
+            currentLibrary: currentLibrary,
+            visited: visited,
+          );
+          if (!verdict.encodable) return (encodable: false, entity: false);
+        }
+        return (encodable: true, entity: false);
+      }
+      if (declaration != null && declaration.kind == ArchetypeKind.entity) {
+        return (encodable: false, entity: true);
+      }
+    }
+    // Anything else is an unknown class with no canonical command form.
+    return (encodable: false, entity: false);
+  }
+
+  /// Whether [type] is a `List`/`Set`/`Map`/`Iterable` (a nested collection
+  /// element the boundary codec cannot recurse element codecs through).
+  static bool _isCollectionType(DartType type) {
+    final element = type.element;
+    return element != null &&
+        const {'List', 'Set', 'Map', 'Iterable'}.contains(element.name);
+  }
+
+  /// Whether [type] is a `@ZorphyEntity` that is NOT a hierarchy leaf and NOT
+  /// generic — the only entity shape whose `<T>Patch` implements
+  /// `ZorphyPatch<T>` directly (issue #606 review).
+  static bool _isStandaloneEntity(DartType type) {
+    final element = type.element;
+    if (element is! ClassElement) return false;
+    final declaration = ArchetypeParser.parse(element);
+    if (declaration == null || declaration.kind != ArchetypeKind.entity) {
+      return false;
+    }
+    if (type is InterfaceType && type.typeArguments.isNotEmpty) return false;
+    return !_isHierarchyLeaf(element);
+  }
+
+  /// Whether [element] extends another `@ZorphyEntity` (a hierarchy leaf).
+  static bool _isHierarchyLeaf(ClassElement element) {
+    for (final supertype in element.allSupertypes) {
+      final superElement = supertype.element;
+      if (superElement is ClassElement && superElement != element) {
+        final declaration = ArchetypeParser.parse(superElement);
+        if (declaration != null && declaration.kind == ArchetypeKind.entity) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   static String _qualifiedName(ClassElement element) {

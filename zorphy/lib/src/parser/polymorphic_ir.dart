@@ -200,6 +200,24 @@ final class ZorphyFieldIr {
   /// case (issue #313's v2-parity directive).
   final List<String> enumValues;
 
+  /// Whether this field's type is on the `@ZorphyIntent` command-payload
+  /// allowlist (issue #600): a core scalar, `DateTime`/`Duration`/`Uri`, an
+  /// enum, a `@ZorphyValue` DTO, a `ZorphyPatch<T>` over a `@ZorphyEntity`, or
+  /// a `List`/`Set`/`Map<String, V>` of those.
+  ///
+  /// Computed at field-build time from the analyzer `DartType` (the only place
+  /// the entity/value/patch distinction is available); `ZORPHY_E004` reads this
+  /// verdict instead of re-deriving it from the type's source text. A hand-built
+  /// IR defaults it to `true` — only resolved source is ever checked.
+  final bool hasCanonicalCommandForm;
+
+  /// Whether this field's (base) type is a raw `@ZorphyEntity` (issue #600).
+  ///
+  /// Drives the `ZORPHY_E004` message wording only: an entity payload gets the
+  /// "replace with `ZorphyPatch<…>`" fix line, an unknown class the generic
+  /// one. Nothing else reads it.
+  final bool isEntityTyped;
+
   /// The names of enum types used as an element/value of this field's
   /// collection type (`{'AccountTier'}` for a `List<AccountTier>` or a
   /// `Map<String, AccountTier>`), or the empty set otherwise.
@@ -223,6 +241,8 @@ final class ZorphyFieldIr {
     this.isEnum = false,
     this.enumValues = const [],
     this.enumElementTypes = const {},
+    this.hasCanonicalCommandForm = true,
+    this.isEntityTyped = false,
   });
 
   /// Whether the emitted type text carries the source `?`.

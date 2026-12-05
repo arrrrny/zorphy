@@ -220,7 +220,132 @@ class \$Safe {
   Map get raw => const {};
   Map<String, Object?> get m => const {};
   List get l => const [];
-  Iterable<String> get it => const [];
+  List<String> get ls => const [];
+}
+''';
+
+/// #600 — the `@ZorphyIntent` command-payload allowlist: scalars, `DateTime`,
+/// enums, a locally declared `@ZorphyValue` DTO, `ZorphyPatch<StandaloneEntity>`,
+/// and `List`/`Map<String, V>` of those are accepted; a raw `@ZorphyEntity` is
+/// fail-closed, and so are the shapes with no boundary wire codec (`Duration`,
+/// `Uri`, `Set`/`Iterable`, nested collections, generic/hierarchy-leaf patches,
+/// imported values) — issue #606 review narrowed the allowlist to exactly what
+/// the boundary codec round-trips.
+const _commandIntentSource =
+    '''
+$_annotationImport
+enum Tier { free, pro }
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Product {
+  String get id;
+  String get name;
+}
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$CommandData {
+  String get note;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$AddProduct {
+  ZorphyPatch<\$Product>? get patch => null;
+  \$CommandData? get data => null;
+  DateTime? get at => null;
+  Tier? get tier => null;
+  List<\$CommandData>? get history => null;
+}
+
+@ZorphyIntent(replaySafe: false, discriminator: 'kind')
+class \$BadProduct {
+  \$Product? get product => null;
+}
+''';
+
+/// #606 review — the shapes the allowlist now fail-closes on: each has no
+/// boundary wire codec, so accepting it would pass generation then break a
+/// JSON replay or `intentDigest()`.
+const _rejectedCommandSource =
+    '''
+$_annotationImport
+enum Tier { free, pro }
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Product {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Child extends \$Product {
+  String get extra;
+}
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$CommandData {
+  String get note;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectDuration {
+  Duration? get ttl => null;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectUri {
+  Uri? get link => null;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectSet {
+  Set<String>? get tags => null;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectNestedList {
+  List<List<DateTime>>? get matrix => null;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectLeafPatch {
+  ZorphyPatch<\$Child>? get patch => null;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectMap {
+  Map<String, Duration>? get ttl => null;
+}
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$LocalValueWithDuration {
+  Duration? get ttl => null;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectLocalValueDuration {
+  \$LocalValueWithDuration? get payload => null;
+}
+''';
+
+/// A second library that declares a `@ZorphyValue` the intent library imports:
+/// the resolver must reject the imported value (no codec metadata in the
+/// composer's `knownNodes`) — issue #606 review.
+const _importedValueSource =
+    '''
+$_annotationImport
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  String get note;
+}
+''';
+
+const _importingIntentSource =
+    '''
+$_annotationImport
+import 'values.dart';
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$UsesImported {
+  \$ImportedData? get data => null;
 }
 ''';
 
@@ -870,19 +995,13 @@ class \$Dup {}
         final e004 = _diags(ir, ZorphyDiagnosticCode.e004FieldNotEncodable);
         expect(e004.map((d) => d.nodeName).toSet(), {r'$Base', r'$Leaf'});
         final leafDiags = e004.where((d) => d.nodeName == r'$Leaf');
-        expect(
-          leafDiags.map((d) => d.message).toList(),
-          containsAll([
-            'intent field "stamp" has type "DateTime" with no canonical JSON '
-                'form; an intent field must be null, bool, num, String, '
-                'Map<String, Object?> or a List of those (DateTime and custom '
-                'classes are not)',
-            'intent field "payload" has type "WeirdRef" with no canonical JSON '
-                'form; an intent field must be null, bool, num, String, '
-                'Map<String, Object?> or a List of those (DateTime and custom '
-                'classes are not)',
-          ]),
-        );
+        // `stamp` is a `DateTime` — on the #600 allowlist, so no longer flagged;
+        // only the unknown `WeirdRef` payload is rejected, with the new fix line.
+        expect(leafDiags.map((d) => d.message).toList(), <String>[
+          'intent field "payload" has type "WeirdRef" with no canonical '
+              'command wire envelope.\n  --> fix: replace `WeirdRef` with a '
+              '`@ZorphyValue` command payload.',
+        ]);
       });
     });
 
@@ -923,6 +1042,152 @@ class \$Dup {}
         );
       });
     });
+
+    test(
+      '#600 accepts ZorphyPatch/@ZorphyValue/scalar command payloads',
+      () async {
+        await _withLibrary({'command.dart': _commandIntentSource}, (
+          library,
+        ) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          expect(
+            _diags(
+              ir,
+              ZorphyDiagnosticCode.e004FieldNotEncodable,
+            ).where((d) => d.nodeName == r'$AddProduct'),
+            isEmpty,
+            reason: 'patch/value/DateTime/enum/List<value> are allowed',
+          );
+        });
+      },
+    );
+
+    test(
+      '#606 review fail-closes the shapes with no boundary wire codec',
+      () async {
+        await _withLibrary({'rejected.dart': _rejectedCommandSource}, (
+          library,
+        ) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final rejected = _diags(
+            ir,
+            ZorphyDiagnosticCode.e004FieldNotEncodable,
+          ).map((d) => d.nodeName).toSet();
+          expect(
+            rejected,
+            containsAll(<String>[
+              r'$RejectDuration',
+              r'$RejectUri',
+              r'$RejectSet',
+              r'$RejectNestedList',
+              r'$RejectLeafPatch',
+              r'$RejectLocalValueDuration',
+            ]),
+            reason:
+                'Duration/Uri/Set/nested collection/hierarchy-leaf patch/local '
+                'value with a non-canonical field have no boundary wire codec '
+                'and must fail closed',
+          );
+          final localValueDiag = _diags(
+            ir,
+            ZorphyDiagnosticCode.e004FieldNotEncodable,
+          ).singleWhere((d) => d.nodeName == r'$RejectLocalValueDuration');
+          expect(
+            localValueDiag.message,
+            contains('LocalValueWithDuration'),
+            reason:
+                'a local @ZorphyValue carrying a Duration field has no '
+                'canonical wire form (issue #606 review)',
+          );
+        });
+      },
+    );
+
+    test(
+      '#606 review rejects an imported @ZorphyValue without codec metadata',
+      () async {
+        await _withLibraries(
+          {
+            'values.dart': _importedValueSource,
+            'intents.dart': _importingIntentSource,
+          },
+          (libraries) async {
+            final ir = HierarchyResolver.resolveLibrary(
+              libraries['intents.dart']!,
+            );
+            final e004 = _diags(
+              ir,
+              ZorphyDiagnosticCode.e004FieldNotEncodable,
+            ).singleWhere((d) => d.nodeName == r'$UsesImported');
+            expect(
+              e004.message,
+              contains('ImportedData'),
+              reason: 'an imported value has no codec metadata in knownNodes',
+            );
+          },
+        );
+      },
+    );
+
+    test(
+      '#600 raw @ZorphyEntity intent field fails closed with the fix line',
+      () async {
+        await _withLibrary({'command.dart': _commandIntentSource}, (
+          library,
+        ) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final e004 = _diags(
+            ir,
+            ZorphyDiagnosticCode.e004FieldNotEncodable,
+          ).singleWhere((d) => d.nodeName == r'$BadProduct');
+          expect(
+            e004.message,
+            'intent field "product" has entity type "Product" with no canonical '
+            'command wire envelope.\n  --> fix: replace `Product` with '
+            '`ZorphyPatch<Product>` for partial aggregate mutations, or a '
+            '`@ZorphyValue` command payload.',
+          );
+        });
+      },
+    );
+
+    test(
+      '#606 review keeps the collection shape in the E004 fix line',
+      () async {
+        await _withLibrary({'rejected.dart': _rejectedCommandSource}, (
+          library,
+        ) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          String messageFor(String node) => _diags(
+            ir,
+            ZorphyDiagnosticCode.e004FieldNotEncodable,
+          ).singleWhere((d) => d.nodeName == node).message;
+
+          // A collection keeps its STRUCTURE in the suggestion: the element is
+          // wrapped in `ZorphyPatch<…>`, never the whole declared type. A `Set`
+          // is a non-`Map` collection, so it takes the element-wrapping branch.
+          expect(
+            messageFor(r'$RejectSet'),
+            'intent field "tags" has type "Set<String>" with no canonical '
+            'command wire envelope.\n'
+            '  --> fix: replace `Set<String>` with `Set<ZorphyPatch<String>>` '
+            'so the entity element becomes a patch, or a `@ZorphyValue` command '
+            'payload.',
+          );
+
+          // A `Map<K, V>` wraps the VALUE and leaves the String key alone —
+          // the key/value split is the `lastIndexOf(',')` +1 that this pins.
+          expect(
+            messageFor(r'$RejectMap'),
+            'intent field "ttl" has type "Map<String, Duration>" with no '
+            'canonical command wire envelope.\n'
+            '  --> fix: replace `Map<String, Duration>` with '
+            '`Map<String, ZorphyPatch<Duration>>` so the entity element '
+            'becomes a patch, or a `@ZorphyValue` command payload.',
+          );
+        });
+      },
+    );
   });
 
   group('unions', () {

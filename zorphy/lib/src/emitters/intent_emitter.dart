@@ -59,10 +59,19 @@ final class IntentEmitter {
   /// owned in ONE place (`ZorphyEmitter`) rather than re-created per call.
   final ZorphyEmitter _emitter;
 
+  /// The clean class names in the owning library that a payload field may
+  /// reference as a nested node (issue #600): a `@ZorphyValue` DTO field then
+  /// encodes/decodes through its own `toWire`/`fromWire` instead of travelling
+  /// as an opaque scalar. Empty for a hand-built composition.
+  final Set<String> _knownNodes;
+
   /// Creates an emitter that formats through [ZorphyEmitter] at [pageWidth]
   /// (the shared `defaultPageWidth` by default).
-  IntentEmitter({int pageWidth = ZorphyEmitter.defaultPageWidth})
-    : _emitter = ZorphyEmitter.withPageWidth(pageWidth);
+  IntentEmitter({
+    int pageWidth = ZorphyEmitter.defaultPageWidth,
+    Set<String> knownNodes = const {},
+  }) : _emitter = ZorphyEmitter.withPageWidth(pageWidth),
+       _knownNodes = knownNodes;
 
   /// Emits every `@ZorphyIntent` node in [ir] as one formatted source block.
   ///
@@ -177,7 +186,7 @@ final class IntentEmitter {
   Method _fromWireMethod(ZorphyNodeIr node, List<ZorphyFieldIr> payload) {
     return _codec.fromWire(node, {
       node.className: [for (final field in payload) _boundaryField(field)],
-    });
+    }, additionalNodes: _knownNodes);
   }
 
   /// The codec-facing shape of an intent payload field. The SAME conversion
@@ -289,7 +298,7 @@ final class IntentEmitter {
       .map(
         (field) =>
             ", ${dartStringLiteral(field.name)}: "
-            '${_codec.wireExpression(_boundaryField(field))}',
+            '${_codec.wireExpression(_boundaryField(field), known: _knownNodes)}',
       )
       .join();
 
@@ -298,7 +307,7 @@ final class IntentEmitter {
   /// [dartStringLiteral] so a `$`-bearing name stays one literal (zorphy#534).
   String _digestEntries(List<ZorphyFieldIr> payload) =>
       '{${payload.map((field) => '${dartStringLiteral(field.name)}: '
-          '${_codec.wireExpression(_boundaryField(field), recursion: '')}').join(', ')}}';
+          '${_codec.wireExpression(_boundaryField(field), recursion: '', known: _knownNodes)}').join(', ')}}';
 
   /// The encode-side recursion guard, as emitted source (issue #384).
   static const String _depthGuard =
@@ -345,6 +354,28 @@ final class IntentEmitter {
   }
 
   /// [field]'s type as source text, with nullability where it belongs.
-  String _dartType(ZorphyFieldIr field) =>
-      field.emitsQuestionMark ? '${field.type}?' : field.type;
+  ///
+  /// The `$`/`$$` generator prefixes are stripped (issue #600): a payload
+  /// field may name a generated `@ZorphyValue`/`@ZorphyEntity` class whose
+  /// source declaration is `$`-prefixed, and the emitted field must reference
+  /// the clean generated name.
+  String _dartType(ZorphyFieldIr field) {
+    final type = _stripGeneratorPrefix(field.type);
+    return field.emitsQuestionMark ? '$type?' : type;
+  }
+
+  /// Strips the `$`/`$$` generator prefix from a type's source [text]
+  /// (issue #600) wherever it introduces a generated class reference — at the
+  /// start of the type or of any type argument — while leaving a `$` that is a
+  /// genuine identifier character inside a name untouched (issue #606 review).
+  static String _stripGeneratorPrefix(String text) {
+    var result = text.replaceAllMapped(
+      RegExp(r'([<,]\s*)\$+'),
+      (m) => '${m.group(1)}',
+    );
+    while (result.startsWith(r'$')) {
+      result = result.substring(1);
+    }
+    return result;
+  }
 }

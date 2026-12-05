@@ -34,11 +34,15 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
+import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
 import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/emission/wire_kind.dart';
 import 'package:zorphy/src/emitters/mock_fixture_emitter.dart';
+import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -355,6 +359,29 @@ const _matrix = <WireRow>[
     ),
   ),
   WireRow(
+    kind: 'ZorphyPatch<T>',
+    responsible: 'BoundaryCodecEmitter (intent payload surface, #600)',
+    // A `ZorphyPatch<T>` field is reachable only from an `@ZorphyIntent`
+    // payload (an entity carries values, never a patch), so the entity/value
+    // program below does not exercise it. The boundary encode/decode IS
+    // enforced by `the ZorphyPatch<T> boundary kind round-trips through the
+    // composed intent surface`, which composes a real `@ZorphyIntent` carrying
+    // `ZorphyPatch<Product>` and runs its `toWire`→`fromWire` and a
+    // `jsonEncode`→`jsonDecode` outbox hop (issue #606 review made this row
+    // executable).
+    boundary: Enforced(
+      encode: 'nested toWire()',
+      jsonSurvives: true,
+      decode: 'recursive fromWire (re-pathed violations)',
+    ),
+    patch: Omitted(
+      reason: 'a patch-typed field is not a patch-envelope field kind',
+    ),
+    seed: Omitted(
+      reason: 'MockData does not construct a patch; no seed branch',
+    ),
+  ),
+  WireRow(
     kind: 'generic type param (T)',
     responsible: 'BoundaryCodecEmitter / MockFixtureEmitter',
     boundary: Enforced(
@@ -635,7 +662,7 @@ void main() {
   group('boundary codec honors the matrix', () {
     test(
       'every Enforced boundary kind round-trips through real emitted code',
-      () {
+      () async {
         final program = _buildBoundaryProgram();
         final output = _runProgram(program, 'zorphy_316_boundary');
         _preCheckProgramCompleted(
@@ -644,12 +671,27 @@ void main() {
           'boundary',
         );
 
+        // The entity/value program covers every Enforced boundary kind EXCEPT
+        // the intent-surface-only `ZorphyPatch<T>`; a dedicated composed-intent
+        // program (the REAL composer output, #600) covers that one.
         final covered = _coverage(output, 'boundary');
+        final patchIr = await _resolveIntentPatch();
+        final patchOutput = _runProgram(
+          _buildIntentPatchProgram(patchIr),
+          'zorphy_316_intent_patch',
+        );
+        _preCheckProgramCompleted(
+          patchOutput,
+          'ALL INTENT PATCH CHECKS PASSED',
+          'boundary/ZorphyPatch<T>',
+        );
+        covered.addAll(_coverage(patchOutput, 'boundary'));
+
         expect(
           covered,
           _enforcedKinds((r) => r.boundary),
           reason:
-              'the boundary program did not exercise exactly the Enforced '
+              'the boundary programs did not exercise exactly the Enforced '
               'boundary kinds in the matrix',
         );
       },
@@ -766,6 +808,9 @@ String _boundaryContractChecks() {
   for (final row in _matrix) {
     final cell = row.boundary;
     if (cell is! Enforced) continue;
+    // `ZorphyPatch<T>` is intent-surface-only: it is exercised by the
+    // dedicated composed-intent program, not this entity/value program.
+    if (row.kind == 'ZorphyPatch<T>') continue;
     final expr = exprs[row.kind];
     if (expr == null) {
       throw StateError('no boundary probe for enforced kind ${row.kind}');
@@ -1069,6 +1114,98 @@ ZorphyBoundaryResult<int> _decodeInt(Map<String, Object?> raw) {
     return BoundaryErr<int>(targetType: 'int', violations: violations);
   }
   return BoundaryOk<int>(value!);
+}
+''';
+}
+
+// ── Intent-surface ZorphyPatch<T> program (#606 review) ─────────────────
+
+/// The source for the composed-intent patch probe: a standalone `@ZorphyEntity`
+/// whose patch implements `ZorphyPatch<Product>` directly, carried by an
+/// `@ZorphyIntent`.
+const _intentPatchSource = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'intents.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class $Product {
+  String get id;
+  String get name;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class $AddProduct {
+  ZorphyPatch<$Product> get patch;
+}
+''';
+
+/// Resolves [_intentPatchSource] the way the generator sees a library.
+Future<PolymorphicIr> _resolveIntentPatch() async {
+  final root = Directory('test/.intent_patch_tmp').absolute;
+  root.createSync(recursive: true);
+  final fixture = root.createTempSync('fixture_');
+  File('${fixture.path}/intents.dart').writeAsStringSync(_intentPatchSource);
+  final libraryPath = '${fixture.path}/intents.dart';
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  final resolved =
+      await collection
+              .contextFor(libraryPath)
+              .currentSession
+              .getResolvedLibrary(libraryPath)
+          as ResolvedLibraryResult;
+  final ir = HierarchyResolver.resolveLibrary(resolved.element);
+  await collection.dispose();
+  return ir;
+}
+
+/// Builds the composed-intent program that proves the `ZorphyPatch<T>`
+/// boundary encode/decode contract by running the REAL composer output.
+String _buildIntentPatchProgram(PolymorphicIr ir) {
+  final emitted = const ArchetypeComposer().compose(ir);
+  return '''
+// GENERATED BY test/release/wire_capability_matrix_test.dart — do not edit.
+import 'dart:convert';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+$emitted
+
+void check(bool condition, String message) {
+  if (!condition) throw StateError('FAILED: ' + message);
+}
+
+void coverage(String kind) => print('COVERAGE:boundary:' + kind);
+
+void main() {
+  final base = Product.fromTrusted(id: 'p-1', name: 'Widget');
+  final patch = ProductPatch.diff(base, base.copyWith(name: 'Gadget'));
+  final add = AddProduct(patch: patch);
+
+  // encode: a patch field encodes through its own toWire() (a nested map).
+  final wire = add.toWire();
+  check(wire['patch'] is Map, 'ZorphyPatch<T>: encode=nested toWire()');
+  check(jsonEncode(wire) != null, 'ZorphyPatch<T>: jsonEncode survived');
+
+  // decode: fromWire decodes through <T>Patch.fromWire, re-pathing violations.
+  final back = AddProduct.fromWire(wire);
+  check(back.isOk, 'ZorphyPatch<T>: decode=recursive fromWire (resolved)');
+  check(
+    back.getOrThrow().patch.apply(base).name == 'Gadget',
+    'ZorphyPatch<T>: patch survives the round trip',
+  );
+
+  // outbox: a jsonEncode -> jsonDecode hop replays through fromWire.
+  final replayed = AddProduct.fromWire(
+    jsonDecode(jsonEncode(wire)) as Map<String, Object?>,
+  );
+  check(replayed.isOk, 'ZorphyPatch<T>: outbox replay decodes');
+  check(
+    replayed.getOrThrow().patch.apply(base).name == 'Gadget',
+    'ZorphyPatch<T>: patch survives outbox replay',
+  );
+
+  coverage('ZorphyPatch<T>');
+  print('ALL INTENT PATCH CHECKS PASSED');
 }
 ''';
 }

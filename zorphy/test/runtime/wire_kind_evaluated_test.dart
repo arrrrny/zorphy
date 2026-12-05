@@ -15,6 +15,7 @@ void main() {
       WireKind.uint8List: 'Uint8List',
       WireKind.uri: 'Uri',
       WireKind.nestedEntity: 'nested entity',
+      WireKind.patch: 'ZorphyPatch<T>',
       WireKind.typeParam: 'generic type param (T)',
       WireKind.list: 'List<T>',
       WireKind.stringKeyMap: 'Map<String, V>',
@@ -54,7 +55,11 @@ void main() {
       WireKind.stringKeyEnumMap,
     };
 
-    expect(boundaryClassifiedKinds, {...common, WireKind.typeParam});
+    expect(boundaryClassifiedKinds, {
+      ...common,
+      WireKind.typeParam,
+      WireKind.patch,
+    });
     expect(patchClassifiedKinds, common);
   });
 
