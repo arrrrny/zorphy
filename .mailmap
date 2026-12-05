@@ -21,6 +21,7 @@ ARRRRNY <ahmettok@gmail.com> <48218623+arrrrny@users.noreply.github.com>
 ARRRRNY <ahmettok@gmail.com> arrrrny <arrrrny@users.noreply.github.com>
 ARRRRNY <ahmettok@gmail.com> <arrrrny@users.noreply.github.com>
 ARRRRNY <ahmettok@gmail.com> Ahmet TOK <ahmettok@gmail.com>
+ARRRRNY <ahmettok@gmail.com> arrrrny <ahmettok@gmail.com>
 ARRRRNY <ahmettok@gmail.com> Z User <z@container>
 ARRRRNY <ahmettok@gmail.com> <z@container>
 
@@ -54,3 +55,28 @@ forklift-agent <agent@zuzu.dev> miki-cloud-agent <agent@zuzu.dev>
 forklift-agent <agent@zuzu.dev> zuraffa-agent <agent@zuzu.dev>
 forklift-agent <agent@zuzu.dev> zuraffa-fleet-agent <agent@zuzu.dev>
 forklift-agent <agent@zuzu.dev> mistral-vibe <noreply@zuzu.dev>
+
+# ── Fleet agents outside the zuzu.dev domain ────────────────────────────────
+# Runners that committed under their own local address before the zuzu.dev
+# convention settled. Internal addresses only: a public address (gmail,
+# `*@users.noreply.github.com`) is never folded here, because it may belong to a
+# real third-party account and only its owner can confirm the link.
+forklift-agent <agent@zuzu.dev> AI Agent <ai-agent@zorphy.dev>
+forklift-agent <agent@zuzu.dev> miki agent <agent@miki.dev>
+forklift-agent <agent@zuzu.dev> mistral-web <agent@arrrrny>
+forklift-agent <agent@zuzu.dev> x <x@x>
+
+# ── zuraffa-review bot: local and app addresses ─────────────────────────────
+# Same account as the zikzak-ai block above (it owns the review-bot app); these
+# are the bot's placeholder and app-installation addresses.
+zikzak-ai <ahmet@zingo.dev> zuraffa-review <review@zuraffa.local>
+zikzak-ai <ahmet@zingo.dev> zuraffa-review <review-bot@zuraffa.local>
+zikzak-ai <ahmet@zingo.dev> zuraffa-review <review@zuraffa.bot>
+zikzak-ai <ahmet@zingo.dev> zuraffa-review[bot] <bot@zuraffa.local>
+zikzak-ai <ahmet@zingo.dev> zuraffa-review[bot] <bot@zuraffa-review.local>
+zikzak-ai <ahmet@zingo.dev> zuraffa-review <zuraffa-review@users.noreply.github.com>
+zikzak-ai <ahmet@zingo.dev> zuraffa-review[bot] <zuraffa-review@users.noreply.github.com>
+zikzak-ai <ahmet@zingo.dev> zuraffa-review[bot] <zuraffa-review[bot]@users.noreply.github.com>
+zikzak-ai <ahmet@zingo.dev> zuraffa-review[bot] <326983185+zuraffa-review[bot]@users.noreply.github.com>
+zikzak-ai <ahmet@zingo.dev> zuraffa-review[bot] <297+runs@users.noreply.github.com>
+zikzak-ai <ahmet@zingo.dev> zuraffa-review[bot] <arcade7386@gmail.com>
