@@ -15,6 +15,7 @@
 /// the `code_builder` emitters (ISSUE-003 onward) consume.
 library;
 
+import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
@@ -382,6 +383,14 @@ final class HierarchyResolver {
         constructorDefaults.putIfAbsent(name, () => code);
       }
     }
+    // The leaf's own static-member names (#609). A forwarded field-formal
+    // default that names one of these would not resolve in the generated union
+    // factory's scope, so the emitter refuses it — while a library-level
+    // constant, which the union factory can see, is allowed through.
+    final staticMemberNames = {
+      for (final field in element.fields)
+        if (field.isStatic && (field.name ?? '').isNotEmpty) field.name!,
+    };
     for (final getter in element.getters) {
       if (getter.isStatic) continue;
       final name = getter.name ?? '';
@@ -397,6 +406,7 @@ final class HierarchyResolver {
               _isDomainBool(getter) ||
               _isDomainBool(_declaringField(declaredByName, name)),
           constructorDefault: constructorDefaults[name],
+          staticMemberNames: staticMemberNames,
           isEnum: enumValues.isNotEmpty,
           enumValues: enumValues,
           enumElementTypes: _enumElementTypes(type),
@@ -583,6 +593,32 @@ final class HierarchyResolver {
     final replaySafe = node.archetype == ArchetypeKind.intent
         ? (node.replaySafe ?? inheritedReplaySafe)
         : null;
+
+    // ZORPHY_E001 (issue #599) — an archetype class declared without the `$`
+    // prefix. The `$`-prefixed name is the DECLARATION vehicle: the generator
+    // emits `final class Product` from `abstract class $Product`, so a
+    // non-prefixed declaration collides with the emitted class and surfaces as
+    // a raw analyzer `duplicate_definition` cascade that never names the real
+    // cause. Reported here, before emission, for all four archetype decorators
+    // (`@ZorphyUnion` lowers to a value and shares this path).
+    final declaredName = node.className;
+    if (declaredName.isNotEmpty && !declaredName.startsWith(r'$')) {
+      final location = _nameLocation(declaration.element);
+      diagnostics.add(
+        ZorphyDiagnostic(
+          code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
+          nodeName: declaredName,
+          message:
+              'Invalid archetype declaration "$declaredName"'
+              '${location == null ? '' : ' at ${location.path}'}. '
+              '--> fix: declare the archetype as '
+              '`abstract class \$$declaredName` so zorphy can emit '
+              '`final class $declaredName`',
+          line: location?.line,
+          column: location?.column,
+        ),
+      );
+    }
 
     // ZORPHY_E002 — a subtype whose archetype differs from a declared parent.
     for (final superType in node.superTypes) {
@@ -880,6 +916,37 @@ final class HierarchyResolver {
   }
 
   static String _cleanName(String? name) => (name ?? '').replaceAll(r'$', '');
+
+  /// The `path`, 1-based line and 1-based column of [element]'s declared
+  /// name, or `null` when the analyzer cannot supply a parsed unit for its
+  /// library (issue #599).
+  static ({String path, int line, int column})? _nameLocation(
+    ClassElement element,
+  ) {
+    final offset = element.firstFragment.nameOffset;
+    if (offset == null) return null;
+    final session = element.session;
+    if (session == null) return null;
+    final SomeParsedLibraryResult parsed;
+    try {
+      parsed = session.getParsedLibraryByElement(element.library);
+    } on Object {
+      return null;
+    }
+    if (parsed is! ParsedLibraryResult) return null;
+    for (final unit in parsed.units) {
+      if (unit.path != element.firstFragment.libraryFragment.source.fullName) {
+        continue;
+      }
+      final location = unit.lineInfo.getLocation(offset);
+      return (
+        path: unit.path,
+        line: location.lineNumber,
+        column: location.columnNumber,
+      );
+    }
+    return null;
+  }
 
   static String _archetypeLabel(ArchetypeKind kind) => switch (kind) {
     ArchetypeKind.entity => 'Entity',

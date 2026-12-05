@@ -18,3 +18,13 @@ GREEN: `count_killed` now counts testcases with NEITHER a `<failure>` NOR an `<e
   `count_assertions` (FR-003: `test(`+`expect(` in the kill-set test files via
   `git grep`) and tests A3 (add/strengthen → exit 0) and A5 (assertions shrink →
   exit 1). → 9/9 pass.
+
+## Cycle 3 — follow-up #608: unit tests U1-U5 (U1,U2,U3,U4,U5)
+RED: test-list.md enumerates U1-U5; the file implemented only A1-A8 + ships, so the
+  inner behaviors were unpinned (review finding 3, major).
+GREEN: added the U1-U5 unit group, each pinning a distinct behavior through the
+  guard CLI: U1 `<error>` (blocked) mutants are not counted as killed; U2 a scoped
+  file absent from both reports is skipped; U3 the scoped set is the union of
+  manifest `<file>` entries, judged per-file; U4 SIMPLIFICATION needs head.total
+  STRICTLY below base.total (equal total + fewer killed = REGRESSION); U5 identical
+  inputs give byte-identical verdicts. → 14/14 pass.

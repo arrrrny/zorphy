@@ -12,6 +12,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/source/line_info.dart';
 
 import '../models/validation_result.dart';
 
@@ -30,32 +31,110 @@ class ProjectValidator {
   /// Check if the file content has a v3 archetype annotation
   /// (`@ZorphyEntity` / `@ZorphyValue` / `@ZorphyUnion` / `@ZorphyState` /
   /// `@ZorphyIntent`), not in comments or string literals.
-  bool _hasZorphyAnnotation(String content) {
-    try {
-      final parsed = parseString(content: content);
-      final unit = parsed.unit;
+  bool _hasZorphyAnnotation(String content, [CompilationUnit? unit]) {
+    unit ??= _parseUnit(content);
+    if (unit == null) {
+      // If parsing fails, fall back to string search to avoid missing files
+      return content.contains('@Zorphy');
+    }
 
-      for (final declaration in unit.declarations) {
-        if (declaration is ClassDeclaration) {
-          for (final metadata in declaration.metadata) {
-            final name = metadata.name.name;
-            if (name.startsWith('Zorphy')) {
-              return true;
-            }
+    for (final declaration in unit.declarations) {
+      if (declaration is ClassDeclaration) {
+        for (final metadata in declaration.metadata) {
+          // Compare the final name component so a prefixed annotation
+          // (`@z.ZorphyEntity`) is detected too — otherwise a file that uses
+          // only an aliased import is skipped and gets no ZORPHY_E001.
+          final name = metadata.name.name.split('.').last;
+          if (name.startsWith('Zorphy')) {
+            return true;
           }
         }
       }
-      return false;
-    } on ArgumentError catch (_) {
-      // If parsing fails, fall back to string search to avoid missing files
-      return content.contains('@Zorphy');
-      // ignore: unused_catch_stack
-    } catch (e, st) {
-      // Unexpected parse failure — fall back to string search. The stack
-      // trace is captured (not swallowed) but a bool return cannot carry it
-      // (issue #383).
-      return content.contains('@Zorphy');
     }
+    return false;
+  }
+
+  /// Parse [content] once, returning the unit and its [LineInfo], or `null`
+  /// when the analyzer rejects it. Callers fall back to string search on
+  /// `null` (issue #383).
+  static ({CompilationUnit unit, LineInfo lineInfo})? _parse(String content) {
+    try {
+      final parsed = parseString(content: content);
+      return (unit: parsed.unit, lineInfo: parsed.lineInfo);
+    } on ArgumentError catch (_) {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static CompilationUnit? _parseUnit(String content) => _parse(content)?.unit;
+
+  /// The archetype decorators whose class name must carry the `$` prefix
+  /// (issue #599). `@ZorphyUnion` lowers to a value and is diagnosed by the
+  /// resolver (`hierarchy_resolver.dart` `_resolveSubtree`), so it belongs
+  /// here too — otherwise `zorphy validate` and the generator disagree.
+  static const _archetypeDecorators = {
+    'ZorphyEntity',
+    'ZorphyValue',
+    'ZorphyUnion',
+    'ZorphyState',
+    'ZorphyIntent',
+  };
+
+  /// Check that every archetype-annotated class is declared with the `$`
+  /// prefix (issue #599).
+  ///
+  /// A class declared without the prefix collides with the class zorphy emits
+  /// from it, which the analyzer reports as a `duplicate_definition` cascade
+  /// that never names the real cause. Reported here, before generation, with
+  /// the file, line and column and the `--> fix:` line.
+  ///
+  /// Pass [parsed] (from the caller's single [_parse]) to avoid re-parsing.
+  List<ValidationFinding> _checkArchetypePrefix(
+    String filePath,
+    String content, {
+    ({CompilationUnit unit, LineInfo lineInfo})? parsed,
+  }) {
+    final findings = <ValidationFinding>[];
+    final AST = parsed ?? _parse(content);
+    if (AST == null) {
+      // Unparseable source: the string-search fallback in
+      // _hasZorphyAnnotation already keeps the file in scope; a prefix check
+      // needs a real AST, so it is skipped rather than crashing (issue #383).
+      return findings;
+    }
+    final unit = AST.unit;
+    final info = AST.lineInfo;
+    for (final declaration in unit.declarations) {
+      if (declaration is! ClassDeclaration) continue;
+      final isArchetype = declaration.metadata.any((metadata) {
+        final decorator = metadata.name;
+        final typeName = decorator is PrefixedIdentifier
+            ? decorator.identifier.name
+            : decorator.name;
+        return _archetypeDecorators.contains(typeName);
+      });
+      if (!isArchetype) continue;
+      final name = declaration.namePart.typeName.lexeme;
+      if (name.startsWith(r'$')) continue;
+      final location = info.getLocation(declaration.namePart.offset);
+      findings.add(
+        ValidationFinding(
+          message:
+              '[ZORPHY_E001] Invalid archetype declaration "$name" at '
+              '$filePath:${location.lineNumber}:${location.columnNumber}.\n'
+              '  --> fix: declare the archetype as '
+              '`abstract class \$$name` so zorphy can emit '
+              '`final class $name`.',
+          severity: ValidationSeverity.error,
+          filePath: filePath,
+          lineNumber: location.lineNumber,
+          fixSuggestion: 'declare the archetype as `abstract class \$$name`',
+        ),
+      );
+    }
+    return findings;
   }
 
   /// Run all validation checks and return the result.
@@ -84,10 +163,15 @@ class ProjectValidator {
 
         filesScanned++;
         final content = file.readAsStringSync();
-        if (_hasZorphyAnnotation(content)) {
+        final parsed = _parse(content);
+        if (_hasZorphyAnnotation(content, parsed?.unit)) {
           annotatedFiles.add(file.path);
           // Check part directives
           findings.addAll(_checkPartDirectives(file.path, content));
+          // Check archetype declarations carry the `$` prefix (issue #599)
+          findings.addAll(
+            _checkArchetypePrefix(file.path, content, parsed: parsed),
+          );
         }
       }
     }

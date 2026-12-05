@@ -241,4 +241,224 @@ void main() {
       expect(result.exitCode, 2, reason: '${result.stdout}\n${result.stderr}');
     });
   });
+
+  group('kill-set non-regression guard (unit U1-U5)', () {
+    late Directory root;
+
+    void git(List<String> args) {
+      final r = Process.runSync('git', args, workingDirectory: root.path);
+      if (r.exitCode != 0) {
+        fail('git ${args.join(' ')} failed: ${r.stdout}${r.stderr}');
+      }
+    }
+
+    void commitAll(String message) {
+      final r = Process.runSync('git', [
+        'add',
+        '-A',
+      ], workingDirectory: root.path);
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      final c = Process.runSync('git', [
+        'commit',
+        '-q',
+        '-m',
+        message,
+      ], workingDirectory: root.path);
+      expect(c.exitCode, 0, reason: '${c.stdout}${c.stderr}');
+    }
+
+    Future<ProcessResult> runGuardRaw(List<String> scopeArgs) {
+      return Process.run('bash', [
+        '-c',
+        'bash scripts/check_kill_set_non_regression.sh --base base --head head '
+            '--base-report base.xml --head-report head.xml '
+            '${scopeArgs.join(' ')}',
+      ], workingDirectory: root.path);
+    }
+
+    setUp(() async {
+      root = Directory.systemTemp.createTempSync('zorphy_kill_set_unit_');
+      git(['init', '-q']);
+      git(['config', 'user.email', 'test@example.com']);
+      git(['config', 'user.name', 'Test']);
+      git(['config', 'commit.gpgsign', 'false']);
+      File('${root.path}/scripts/check_kill_set_non_regression.sh')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(_read('scripts/check_kill_set_non_regression.sh'));
+      File('${root.path}/mutation-scope.xml')..writeAsStringSync(
+        '<?xml version="1.0"?><mutations><files><file>lib/src/x.dart</file></files></mutations>',
+      );
+      File('${root.path}/lib/src/x.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('int x() => 1;\n');
+      File('${root.path}/zorphy/test/x_test.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(_killSetTest('lib/src/x.dart', 2));
+      commitAll('base');
+      git(['branch', 'base']);
+      git(['checkout', '-q', '-b', 'head']);
+    });
+
+    tearDown(() => root.deleteSync(recursive: true));
+
+    // U1: the report parser counts killed as testcases with NEITHER a <failure>
+    // NOR an <error> child. A blocked (timeout/notCovered) mutant carries
+    // <error> and must NOT be counted as killed. Base has 2 KILLED mutants, head
+    // has 2 BLOCKED mutants (equal totals): correct counting is 2 -> 0 killed, a
+    // REGRESSION. An implementation that wrongly counts <error> as killed reads
+    // 2 -> 2 and would pass — so this case fails for that counting error.
+    test('U1: <error> (blocked) mutants are not counted as killed', () async {
+      final base = _report([
+        _killed('a', 'lib/src/x.dart'),
+        _killed('b', 'lib/src/x.dart'),
+      ]);
+      final head = _report([
+        '<testcase name="a" classname="lib/src/x.dart"><error>timeout</error></testcase>',
+        '<testcase name="b" classname="lib/src/x.dart"><error>notCovered</error></testcase>',
+      ]);
+      File('${root.path}/base.xml').writeAsStringSync(base);
+      File('${root.path}/head.xml').writeAsStringSync(head);
+      commitAll('killed -> blocked');
+
+      final result = await runGuardRaw(['--scope mutation-scope.xml']);
+      final out = '${result.stdout}\n${result.stderr}';
+      expect(result.exitCode, 1, reason: out);
+      expect(out, contains('REGRESSION'), reason: out);
+      expect(out, contains('lib/src/x.dart'), reason: out);
+    });
+
+    // U2: a scoped file present in NEITHER report is skipped entirely — no
+    // crash, no phantom regression (the relevance gate, not a git-diff of the
+    // working tree).
+    test('U2: scoped file absent from both reports is skipped', () async {
+      final other = _report([
+        _killed('a', 'lib/src/other.dart'),
+        _survived('b', 'lib/src/other.dart'),
+      ]);
+      File('${root.path}/base.xml').writeAsStringSync(other);
+      File('${root.path}/head.xml').writeAsStringSync(other);
+      commitAll('unrelated file only');
+
+      final result = await runGuardRaw(['--scope mutation-scope.xml']);
+      final out = '${result.stdout}\n${result.stderr}';
+      expect(result.exitCode, 0, reason: out);
+      expect(out, isNot(contains('lib/src/x.dart')), reason: out);
+    });
+
+    // U3: the scoped set is the UNION of <file> entries across all manifests;
+    // each file is judged independently and only the regressing one is named.
+    test('U3: scope is the union of manifest <file> entries', () async {
+      File('${root.path}/mutation-scope2.xml')..writeAsStringSync(
+        '<?xml version="1.0"?><mutations><files><file>lib/src/y.dart</file></files></mutations>',
+      );
+      File('${root.path}/lib/src/y.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('int y() => 2;\n');
+      File('${root.path}/zorphy/test/y_test.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(_killSetTest('lib/src/y.dart', 2));
+      // x regresses (killed -> survivor); y is untouched (killed both sides).
+      File('${root.path}/base.xml').writeAsStringSync(
+        _report([
+          _killed('a', 'lib/src/x.dart'),
+          _killed('c', 'lib/src/y.dart'),
+        ]),
+      );
+      File('${root.path}/head.xml').writeAsStringSync(
+        _report([
+          _survived('a', 'lib/src/x.dart'),
+          _killed('c', 'lib/src/y.dart'),
+        ]),
+      );
+      commitAll('two files, x regresses');
+
+      final result = await runGuardRaw([
+        '--scope mutation-scope.xml',
+        '--scope mutation-scope2.xml',
+      ]);
+      final out = '${result.stdout}\n${result.stderr}';
+      expect(result.exitCode, 1, reason: out);
+      expect(out, contains('lib/src/x.dart'), reason: out);
+      expect(out, isNot(contains('REGRESSION lib/src/y.dart')), reason: out);
+
+      // Reverse case: x stays unchanged (killed both sides), only y regresses.
+      // A guard that reads only the first manifest would miss y — require the
+      // verdict to name it. Together the two cases catch omission of either
+      // manifest.
+      File('${root.path}/base.xml').writeAsStringSync(
+        _report([
+          _killed('a', 'lib/src/x.dart'),
+          _killed('c', 'lib/src/y.dart'),
+        ]),
+      );
+      File('${root.path}/head.xml').writeAsStringSync(
+        _report([
+          _killed('a', 'lib/src/x.dart'),
+          _survived('c', 'lib/src/y.dart'),
+        ]),
+      );
+      commitAll('two files, y regresses');
+
+      final reverse = await runGuardRaw([
+        '--scope mutation-scope.xml',
+        '--scope mutation-scope2.xml',
+      ]);
+      final revOut = '${reverse.stdout}\n${reverse.stderr}';
+      expect(reverse.exitCode, 1, reason: revOut);
+      expect(revOut, contains('REGRESSION lib/src/y.dart'), reason: revOut);
+    });
+
+    // U4: SIMPLIFICATION requires head.total STRICTLY below base.total. An
+    // unchanged total with fewer killed is a REGRESSION, never a simplification
+    // (the strict-`<` boundary A4's drop case does not pin).
+    test(
+      'U4: equal total with fewer killed is regression, not simplification',
+      () async {
+        File('${root.path}/base.xml').writeAsStringSync(
+          _report([
+            _killed('a', 'lib/src/x.dart'),
+            _killed('b', 'lib/src/x.dart'),
+          ]),
+        );
+        File('${root.path}/head.xml').writeAsStringSync(
+          _report([
+            _killed('a', 'lib/src/x.dart'),
+            _survived('b', 'lib/src/x.dart'),
+          ]),
+        );
+        commitAll('equal total, one survivor');
+
+        final result = await runGuardRaw(['--scope mutation-scope.xml']);
+        final out = '${result.stdout}\n${result.stderr}';
+        expect(result.exitCode, 1, reason: out);
+        expect(out.toUpperCase(), isNot(contains('SIMPLIF')), reason: out);
+      },
+    );
+
+    // U5: determinism — identical inputs yield byte-identical output and the
+    // same exit code across runs.
+    test('U5: identical inputs produce identical verdicts', () async {
+      File('${root.path}/base.xml').writeAsStringSync(
+        _report([
+          _killed('a', 'lib/src/x.dart'),
+          _killed('b', 'lib/src/x.dart'),
+        ]),
+      );
+      File('${root.path}/head.xml').writeAsStringSync(
+        _report([
+          _survived('a', 'lib/src/x.dart'),
+          _survived('b', 'lib/src/x.dart'),
+        ]),
+      );
+      commitAll('regression input');
+
+      final first = await runGuardRaw(['--scope mutation-scope.xml']);
+      final second = await runGuardRaw(['--scope mutation-scope.xml']);
+      expect(second.exitCode, first.exitCode);
+      expect(
+        '${second.stdout}\n${second.stderr}',
+        '${first.stdout}\n${first.stderr}',
+      );
+    });
+  });
 }
