@@ -395,5 +395,34 @@ class \$B implements \$U {
         );
       },
     );
+
+    test(
+      'a forwarded default naming a library-level constant is allowed '
+      '(finding: do not reject library-level constants as leaf statics)',
+      () async {
+        // `kDefault` is a library-level constant, visible in the generated shared
+        // part, so the union factory can resolve it. The previous check rejected
+        // every bare identifier; generation must now allow this through.
+        const src =
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+const kDefault = 'bp';
+
+@ZorphyUnion()
+abstract class \$U {
+  const factory \$U.b({String p}) = \$B;
+}
+
+@ZorphyValue()
+class \$B implements \$U {
+  const \$B({this.p = kDefault});
+  final String p;
+}
+''';
+        await expectLater(_compose({'nodes.dart': src}), completes);
+      },
+    );
   });
 }

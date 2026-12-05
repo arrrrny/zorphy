@@ -90,12 +90,21 @@ final class PolymorphicField {
   /// omits this field can supply the author's own default (#291).
   final String? constructorDefault;
 
+  /// The leaf's own static-member names, when the resolver could read them.
+  ///
+  /// A forwarded default that names one of these (`static const defaultP`)
+  /// would not resolve in the union factory's scope, so generation refuses it
+  /// (#609). A bare identifier that is NOT among these — a library-level
+  /// `const kDefault`, visible in the generated shared part — is allowed.
+  final Set<String> staticMemberNames;
+
   const PolymorphicField({
     required this.name,
     required this.type,
     this.isNullable = false,
     this.suppressQuestionMark = false,
     this.constructorDefault,
+    this.staticMemberNames = const {},
   });
 
   /// The type as emitted: the source `?` suffix applied exactly once.
@@ -250,6 +259,7 @@ final class PolymorphicClassEmitter {
       isNullable: field.isNullable,
       suppressQuestionMark: field.suppressQuestionMark,
       constructorDefault: field.constructorDefault,
+      staticMemberNames: field.staticMemberNames,
     );
   }
 
@@ -914,6 +924,9 @@ final class PolymorphicClassEmitter {
                       .constructorDefault!,
                   _lowerType(factory.variantClassName),
                   p.name,
+                  variantFields
+                      .firstWhere((f) => f.name == p.name)
+                      .staticMemberNames,
                 ),
           };
           final (required, optional) = _splitParams(
@@ -999,7 +1012,7 @@ final class PolymorphicClassEmitter {
             }
             forwarded.add(
               '${field.name}: '
-              '${_defaultOrReject(field.constructorDefault!, _lowerType(factory.variantClassName), field.name)}',
+              '${_defaultOrReject(field.constructorDefault!, _lowerType(factory.variantClassName), field.name, field.staticMemberNames)}',
             );
           }
           ctor.lambda = true;
@@ -1352,7 +1365,7 @@ final class PolymorphicClassEmitter {
       }
       forwarded.add(
         '${field.name}: '
-        '${_defaultOrReject(field.constructorDefault!, name, field.name)}',
+        '${_defaultOrReject(field.constructorDefault!, name, field.name, field.staticMemberNames)}',
       );
     }
     return '$name$typeArgs.fromTrusted(${forwarded.join(', ')})';
@@ -1488,15 +1501,21 @@ final class PolymorphicClassEmitter {
       code == 0x24; // $
 
   /// Whether a forwarded leaf default [code] names something the union
-  /// factory cannot resolve in its own scope — a bare identifier (the leaf's
-  /// own `static const`, which the generated leaf does NOT re-declare) or a
-  /// reference qualified with the leaf's own lowered name (`B.defaultP`).
-  /// Literals (`'bp'`, `1`, `true`, `null`) and references to OTHER
-  /// library-scope types (`SomeEnum.value`) resolve unchanged and are allowed.
-  static bool _referencesOwnStatic(String code, String selfLowered) {
+  /// factory cannot resolve in its own scope — a reference to one of the
+  /// leaf's own static members ([staticNames], e.g. `static const defaultP`,
+  /// which the generated leaf does NOT re-declare) or a reference qualified
+  /// with the leaf's own lowered name (`B.defaultP`). Literals (`'bp'`, `1`,
+  /// `true`, `null`), library-level constants (`kDefault`, visible in the
+  /// generated shared part), and references to OTHER library-scope types
+  /// (`SomeEnum.value`) resolve unchanged and are allowed.
+  static bool _referencesOwnStatic(
+    String code,
+    String selfLowered,
+    Set<String> staticNames,
+  ) {
     final text = code.trim();
     if (text == 'true' || text == 'false' || text == 'null') return false;
-    if (_isBareIdentifier(text)) return true;
+    if (_isBareIdentifier(text)) return staticNames.contains(text);
     return text.startsWith('$selfLowered.');
   }
 
@@ -1505,13 +1524,15 @@ final class PolymorphicClassEmitter {
   /// static-member default is stored verbatim by the resolver
   /// (`hierarchy_resolver.dart` `defaultValueCode`) and would be emitted into
   /// the union factory, which does not declare that member — the generated
-  /// library would not compile.
+  /// library would not compile. A library-level constant the union factory
+  /// can see is allowed through unchanged.
   static String _defaultOrReject(
     String code,
     String selfLowered,
     String fieldName,
+    Set<String> staticNames,
   ) {
-    if (_referencesOwnStatic(code, selfLowered)) {
+    if (_referencesOwnStatic(code, selfLowered, staticNames)) {
       throw ArgumentError.value(
         code,
         'constructor default for $fieldName',

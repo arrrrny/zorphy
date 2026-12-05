@@ -381,6 +381,14 @@ final class HierarchyResolver {
         constructorDefaults.putIfAbsent(name, () => code);
       }
     }
+    // The leaf's own static-member names (#609). A forwarded field-formal
+    // default that names one of these would not resolve in the generated union
+    // factory's scope, so the emitter refuses it — while a library-level
+    // constant, which the union factory can see, is allowed through.
+    final staticMemberNames = {
+      for (final field in element.fields)
+        if (field.isStatic && (field.name ?? '').isNotEmpty) field.name!,
+    };
     for (final getter in element.getters) {
       if (getter.isStatic) continue;
       final name = getter.name ?? '';
@@ -396,6 +404,7 @@ final class HierarchyResolver {
               _isDomainBool(getter) ||
               _isDomainBool(_declaringField(declaredByName, name)),
           constructorDefault: constructorDefaults[name],
+          staticMemberNames: staticMemberNames,
           isEnum: enumValues.isNotEmpty,
           enumValues: enumValues,
           enumElementTypes: _enumElementTypes(type),
