@@ -52,10 +52,10 @@ jobs:
   # 100% mutation merge gate (issue #423, AC3 of epic #415; shard split per
   # specs/440 runbook §7): a PR that touches the runtime-scope lib sources MUST
   # carry a mutation report that kills 100% of the runtime mutants. The sweep
-  # is split into 12 parallel shards — `scripts/mutation_gate.sh
-  # --emit-shard-config i/12` partitions `zorphy/mutation-scope.xml` deterministically
-  # (sorted files, entry k -> shard k % 12) and the same script gates each shard
-  # with `--shard i/6`, so sweep and gate agree by construction. The
+  # is split into 16 parallel shards — `scripts/mutation_gate.sh
+  # --emit-shard-config i/16` partitions `zorphy/mutation-scope.xml` deterministically
+  # (sorted files, entry k -> shard k % 16) and the same script gates each shard
+  # with `--shard i/16`, so sweep and gate agree by construction. The
   # `mutation_gate` job below aggregates the shard evidence (union == scope,
   # per-shard report freshness) and keeps the historic check name. The gate's
   # own behaviour is covered by zorphy/test/release/mutation_gate_test.dart
@@ -66,9 +66,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     env:
-      SHARD_COUNT: 12
+      SHARD_COUNT: 16
     steps:
       - uses: actions/checkout@v4
         with:
@@ -192,7 +192,7 @@ jobs:
       # Single source of the shard count — mirrors mutation_gate_shards'
       # SHARD_COUNT so the aggregate's completeness check cannot drift from
       # the matrix that produced the artifacts.
-      SHARD_COUNT: 12
+      SHARD_COUNT: 16
     steps:
       - uses: actions/checkout@v4
         with:
