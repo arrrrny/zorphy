@@ -62,7 +62,12 @@ class EntityCreator {
     }
     final segments = p.posix.split(normalized);
     final libIndex = segments.lastIndexOf('lib');
-    if (libIndex >= 0) return p.posix.joinAll(segments.sublist(libIndex));
+    // `lastIndexOf` returns -1 or a valid index, so `!= -1` is exactly
+    // `>= 0` for every reachable value; the `!= -1` form has no equivalent
+    // mutant (both its `==` mutants are killable), unlike `>= 0` whose
+    // `> 0` mutant is unreachable-equivalent (a relative `lib/...` path
+    // early-returns above, so libIndex is never 0 here).
+    if (libIndex != -1) return p.posix.joinAll(segments.sublist(libIndex));
     return '';
   }
 

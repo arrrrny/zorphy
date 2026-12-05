@@ -725,6 +725,28 @@ void main() {
       );
     });
 
+    test(
+      'an unnormalized drive path is normalized, not returned raw (L48 A-Z)',
+      () {
+        // The `A-Z` -> `A+Z` mutant fails to see `C:` as a drive, so it takes the
+        // early `return path` and yields the RAW `C://work//myapp`; the original
+        // proceeds and normalizes to `C:/work/myapp`.
+        expect(
+          EntityCreator.packageRelativeOutputDir('C://work//myapp'),
+          'C:/work/myapp',
+        );
+      },
+    );
+
+    test('a lowercase drive path is normalized too (L48 a-z)', () {
+      // The `a-z` -> `a+z` mutant misses a lowercase drive; same raw-vs-
+      // normalized distinction as the uppercase pin.
+      expect(
+        EntityCreator.packageRelativeOutputDir('c://work//myapp'),
+        'c:/work/myapp',
+      );
+    });
+
     test('a lib segment at index 0 is kept (L65)', () {
       // `>= 0` vs `> 0`: a path whose FIRST segment is `lib` must rebase to
       // `lib/...`, not fall through to empty.
