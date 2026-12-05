@@ -588,3 +588,12 @@ Rationale: the four survivors were genuine behavioural gaps in the
 `cleanTypeRef` comparison, closed by pins not by production changes. The CI
 aggregate `mutation_gate` remains the authority.
 
+## Cycle 5 — entity_config.dart already-gated confirmation (row 67, PR #798)
+
+Re-verification for row 67 confirmed `lib/src/cli/models/entity_config.dart`
+is already gated in `zorphy/mutation-scope.xml` (line 71) and already recorded
+in this cycle-log by PR #562 (className/isSuccess pins) and the per-file-scope
+re-verification entry above. No new scope entry or pins were required; this
+entry records the confirmation in place of the trailing blank lines the
+mutation lane originally appended. The CI aggregate `mutation_gate` remains the
+authority.
