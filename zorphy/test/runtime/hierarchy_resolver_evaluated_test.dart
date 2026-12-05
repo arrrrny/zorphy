@@ -314,6 +314,16 @@ class \$RejectLeafPatch {
 class \$RejectMap {
   Map<String, Duration>? get ttl => null;
 }
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$LocalValueWithDuration {
+  Duration? get ttl => null;
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectLocalValueDuration {
+  \$LocalValueWithDuration? get payload => null;
+}
 ''';
 
 /// A second library that declares a `@ZorphyValue` the intent library imports:
@@ -1071,10 +1081,23 @@ class \$Dup {}
               r'$RejectSet',
               r'$RejectNestedList',
               r'$RejectLeafPatch',
+              r'$RejectLocalValueDuration',
             ]),
             reason:
-                'Duration/Uri/Set/nested collection/hierarchy-leaf patch have '
-                'no boundary wire codec and must fail closed',
+                'Duration/Uri/Set/nested collection/hierarchy-leaf patch/local '
+                'value with a non-canonical field have no boundary wire codec '
+                'and must fail closed',
+          );
+          final localValueDiag = _diags(
+            ir,
+            ZorphyDiagnosticCode.e004FieldNotEncodable,
+          ).singleWhere((d) => d.nodeName == r'$RejectLocalValueDuration');
+          expect(
+            localValueDiag.message,
+            contains('LocalValueWithDuration'),
+            reason:
+                'a local @ZorphyValue carrying a Duration field has no '
+                'canonical wire form (issue #606 review)',
           );
         });
       },

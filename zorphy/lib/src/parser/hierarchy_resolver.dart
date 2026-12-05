@@ -970,6 +970,7 @@ final class HierarchyResolver {
   static ({bool encodable, bool entity}) _intentEncodability(
     DartType type, {
     LibraryElement? currentLibrary,
+    Set<String> visited = const {},
   }) {
     // The top type — `dynamic`, `Object`, `Object?`, `Null` — is a canonical
     // JSON form wherever it appears (a bare value, a collection element, a map
@@ -1035,7 +1036,11 @@ final class HierarchyResolver {
           if (_isCollectionType(args[1])) {
             return (encodable: false, entity: false);
           }
-          return _intentEncodability(args[1], currentLibrary: currentLibrary);
+          return _intentEncodability(
+            args[1],
+            currentLibrary: currentLibrary,
+            visited: visited,
+          );
         }
         return (encodable: false, entity: false);
       }
@@ -1045,7 +1050,11 @@ final class HierarchyResolver {
       if (_isCollectionType(args[0])) {
         return (encodable: false, entity: false);
       }
-      return _intentEncodability(args[0], currentLibrary: currentLibrary);
+      return _intentEncodability(
+        args[0],
+        currentLibrary: currentLibrary,
+        visited: visited,
+      );
     }
     // A LOCALLY DECLARED `@ZorphyValue` DTO is a canonical command payload. An
     // IMPORTED value is rejected: the composer's `knownNodes` does not contain
@@ -1057,7 +1066,30 @@ final class HierarchyResolver {
         final isLocal =
             currentLibrary != null &&
             element.library.identifier == currentLibrary.identifier;
-        return (encodable: isLocal, entity: false);
+        if (!isLocal) return (encodable: false, entity: false);
+        // A LOCAL `@ZorphyValue` is a canonical command payload only when its
+        // OWN fields are themselves encodable: the boundary codec classifies the
+        // value as a scalar and preserves the instance verbatim, so a nested
+        // `Duration`/`Set`/imported value would `toWire()` as a raw object
+        // `jsonEncode` cannot serialize and `fromWire` could not reconstruct
+        // (issue #606 review). Recurse through the value's fields with a cycle
+        // guard so a self-referential value type terminates.
+        final key = _qualifiedName(element);
+        if (!visited.contains(key)) {
+          visited = {...visited, key};
+        } else {
+          return (encodable: true, entity: false);
+        }
+        for (final field in element.fields) {
+          if (field.isStatic) continue;
+          final verdict = _intentEncodability(
+            field.type,
+            currentLibrary: currentLibrary,
+            visited: visited,
+          );
+          if (!verdict.encodable) return (encodable: false, entity: false);
+        }
+        return (encodable: true, entity: false);
       }
       if (declaration != null && declaration.kind == ArchetypeKind.entity) {
         return (encodable: false, entity: true);
