@@ -309,6 +309,11 @@ class \$RejectNestedList {
 class \$RejectLeafPatch {
   ZorphyPatch<\$Child>? get patch => null;
 }
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$RejectMap {
+  Map<String, Duration>? get ttl => null;
+}
 ''';
 
 /// A second library that declares a `@ZorphyValue` the intent library imports:
@@ -1118,6 +1123,44 @@ class \$Dup {}
             'command wire envelope.\n  --> fix: replace `Product` with '
             '`ZorphyPatch<Product>` for partial aggregate mutations, or a '
             '`@ZorphyValue` command payload.',
+          );
+        });
+      },
+    );
+
+    test(
+      '#606 review keeps the collection shape in the E004 fix line',
+      () async {
+        await _withLibrary({'rejected.dart': _rejectedCommandSource}, (
+          library,
+        ) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          String messageFor(String node) => _diags(
+            ir,
+            ZorphyDiagnosticCode.e004FieldNotEncodable,
+          ).singleWhere((d) => d.nodeName == node).message;
+
+          // A collection keeps its STRUCTURE in the suggestion: the element is
+          // wrapped in `ZorphyPatch<…>`, never the whole declared type. A `Set`
+          // is a non-`Map` collection, so it takes the element-wrapping branch.
+          expect(
+            messageFor(r'$RejectSet'),
+            'intent field "tags" has type "Set<String>" with no canonical '
+            'command wire envelope.\n'
+            '  --> fix: replace `Set<String>` with `Set<ZorphyPatch<String>>` '
+            'so the entity element becomes a patch, or a `@ZorphyValue` command '
+            'payload.',
+          );
+
+          // A `Map<K, V>` wraps the VALUE and leaves the String key alone —
+          // the key/value split is the `lastIndexOf(',')` +1 that this pins.
+          expect(
+            messageFor(r'$RejectMap'),
+            'intent field "ttl" has type "Map<String, Duration>" with no '
+            'canonical command wire envelope.\n'
+            '  --> fix: replace `Map<String, Duration>` with '
+            '`Map<String, ZorphyPatch<Duration>>` so the entity element '
+            'becomes a patch, or a `@ZorphyValue` command payload.',
           );
         });
       },
