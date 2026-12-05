@@ -25,9 +25,8 @@ import 'package:test/test.dart';
 
 /// The repository root: this test runs with the `zorphy` package as cwd (the
 /// documented `dart test` invocation) and the package sits directly under it.
-final String _repoRoot = Directory(
-  '${Directory.current.path}/..',
-).resolveSymbolicLinksSync();
+final String _repoRoot = Directory('${Directory.current.path}/..')
+    .resolveSymbolicLinksSync();
 
 /// Runs [command] in [root], returning the trimmed stdout.
 String _run(Directory root, List<String> command) {
@@ -228,8 +227,8 @@ void main() {
       // `+` line for the gate to grep in that log's diff. `grep` then exits 1,
       // and under `set -euo pipefail` that aborted the whole script before it
       // ever read the log carrying the RED record — a silent exit 1 with no
-      // verdict at all (the failure seen on PR #609). An empty added record is
-      // a log to skip, never an abort.
+      // verdict at all (the failure seen on PRs #606, #604 and #609). An empty
+      // added record is a log to skip, never an abort.
       final baseCommit = commit({
         'specs/440-all-file-mutation-coverage/tdd/cycle-log.md':
             '${_redCycleLog}stale line\n',
