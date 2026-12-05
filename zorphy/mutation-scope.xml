@@ -76,6 +76,8 @@
     <file>lib/src/cli/services/field_normalizer.dart</file>
 
     <file>lib/src/cli/services/doctor_service.dart</file>
+    <file>lib/src/cli/services/import_resolver.dart</file>
+
 
   </files>
   <commands>
