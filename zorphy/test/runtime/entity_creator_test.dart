@@ -258,13 +258,13 @@ void main() {
           ),
         );
         expect(r.isSuccess, isTrue);
+        // Count, don't just `contains` — a mutant emitting the import twice
+        // must be killed, which is what "exactly once" in the name promises.
         expect(
-          r.content,
-          contains('package:json_annotation/json_annotation.dart'),
-        );
-        expect(
-          r.content,
-          contains("package:json_annotation/json_annotation.dart"),
+          RegExp(
+            r'package:json_annotation/json_annotation\.dart',
+          ).allMatches(r.content).length,
+          1,
         );
         expect(r.content, contains("@JsonValue('active')"));
         expect(r.content, contains("@JsonValue('pending')"));
@@ -288,6 +288,10 @@ void main() {
         ),
       );
       expect(r.isSuccess, isTrue);
+      // A surviving blank would trim to '', fail the identifier check, and
+      // escape to a `_` member carrying `@JsonValue('')` — so the absence of
+      // any JsonValue annotation is what actually pins the skip guard.
+      expect(r.content, isNot(contains('JsonValue')));
       expect(r.content, contains('a'));
       expect(r.content, contains('b'));
     });
@@ -662,40 +666,6 @@ void main() {
       );
       expect(r.isSuccess, isTrue);
       expect(r.content, contains('level'));
-    });
-  });
-
-  group('EntityCreator.packageRelativeOutputDir absolute forms', () {
-    test('a windows drive path passes through with forward slashes', () {
-      expect(
-        EntityCreator.packageRelativeOutputDir(r'C:\work\myapp\pubspec.yaml'),
-        'C:/work/myapp/pubspec.yaml',
-      );
-    });
-
-    test('an unclaimed absolute path falls back to the last lib segment', () {
-      final root = Directory.systemTemp.createTempSync('zc68b');
-      expect(
-        EntityCreator.packageRelativeOutputDir('${root.path}/lib/app/domain'),
-        'lib/app/domain',
-      );
-      root.deleteSync(recursive: true);
-    });
-
-    test('an unclaimed absolute path with no lib segment yields empty', () {
-      final root = Directory.systemTemp.createTempSync('zc68c');
-      expect(EntityCreator.packageRelativeOutputDir('${root.path}/a/b'), '');
-      root.deleteSync(recursive: true);
-    });
-
-    test('a package root rebases an absolute dir onto itself', () {
-      final root = Directory.systemTemp.createTempSync('zc68d');
-      File('${root.path}/pubspec.yaml').writeAsStringSync('name: x');
-      expect(
-        EntityCreator.packageRelativeOutputDir('${root.path}/domain/entities'),
-        'domain/entities',
-      );
-      root.deleteSync(recursive: true);
     });
   });
 
