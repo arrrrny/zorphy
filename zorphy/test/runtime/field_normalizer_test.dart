@@ -82,7 +82,14 @@ void main() {
         'plain',
         '/// NO abstract class \$Plain here.\nclass Plain {}',
       );
+
+      writeEntity(
+        'widget',
+        '/// A hand-written widget, NOT an abstract class \$Widget.\nclass Widget {}',
+      );
+
       expect(normalizer.normalize('Plain'), 'Plain');
+      expect(normalizer.normalize('Widget'), 'Widget');
     });
 
     test('block comment mentioning abstract class does not false-match', () {
