@@ -1,3 +1,22 @@
+## [3.0.4] - 2026-12-05
+
+Version-locked with `zorphy` 3.0.4. One behaviour fix in `patch_wire.dart`, no
+annotation change: no argument is renamed, added or removed, and the generated
+surface is unchanged.
+
+### Fixed
+
+- A violation re-pathed by `ZorphyPatchWire` keeps its `code`: the re-pathed
+  `FieldViolation` copies `violation.code` instead of dropping it, so a coded
+  diagnostic survives the `/ops` → field-path rewrite.
+
+### Changed
+
+- The patch envelope's ops read drops a branch that could not be reached — a
+  `containsKey` guard already returned before it — with no behaviour change.
+- `_hasValidIsoCalendar`'s matcher no longer consumes a fractional-second group
+  it never read; the regex is not end-anchored, so the match set is unchanged.
+
 ## [3.0.3] - 2026-12-03
 
 Version-locked with `zorphy` 3.0.3. No annotation or lib change: no argument is

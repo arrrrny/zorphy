@@ -1,3 +1,61 @@
+## [3.0.4] - 2026-12-05
+
+Feature release: a union factory over a defaulted leaf now generates Dart that
+compiles, the generated shared part is a byte-clean fixed point of
+`dart format`, and the archetype rules are exposed as a programmatic validator.
+
+### Added
+
+- `package:zorphy/validator.dart` — `ZorphyArchetypeValidator`, the Layer 0
+  archetype validator (issue #601). It parses source with `parseString` and
+  inspects the AST, so it needs no `build_runner`, no package resolution and no
+  filesystem: a host can reject an invalid archetype in memory before writing a
+  file. Each `ZorphyDiagnostic` carries the stable wire code (`ZORPHY_E001`,
+  `ZORPHY_E004`, …), a severity, and `render()` with the source `line:column`.
+- `lib/src/canonical_json.dart` keeps the canonical JSON type allowlist in one
+  place, shared by the validator and `HierarchyResolver`, so the two copies of
+  the rule cannot drift.
+
+### Fixed
+
+- A `@ZorphyUnion` factory over a `@ZorphyValue` leaf that defaults its own
+  fields (`const $B({this.p = 'bp'})`) generates compiling Dart again (#607).
+  The redirect check compared parameter *names* only, so a declared optional
+  parameter mapping to a `fromTrusted`-required parameter emitted a `const`
+  redirect to an incompatible signature; and the body path re-emitted the
+  declaration verbatim, losing the leaf default the redirect had inferred. Such
+  a factory now routes to a body factory that carries the leaf's
+  `constructorDefault` on the matching optional named parameter.
+- A nullable optional parameter keeps the leaf default on the body path, so
+  `U.b()` no longer silently drops the leaf's `q = 'bq'` (#609).
+- Any inferred default routes the factory to the body path even when every
+  target-required name is satisfied: a redirecting factory cannot carry an
+  explicit default (`default_value_in_redirecting_factory`).
+- A default naming the leaf's own static member is refused at generation — the
+  union does not re-declare that member and could not resolve it — while a
+  library-level constant the factory can see is allowed (#609).
+- `ZORPHY_E001` fires for an archetype declared without the `$` prefix,
+  including a prefixed annotation, and reports its coordinates once (#599).
+- The shared-part builder formats the fully assembled part at the write
+  boundary and pins `// dart format width=80` in the file, so regeneration is a
+  byte-clean no-op instead of a whitespace diff the consumer had to repair with
+  `dart format` (#584, #585). The formatter's language version is read from the
+  consumer's package config, matching `dart format`'s own resolution.
+
+### Internal
+
+- Mutation rows gated at zero survivors: row 27 (`hierarchy_resolver.dart`),
+  row 28 (`archetype_bases.dart`), row 29 (`archetypes.dart`), row 30
+  (`merge_mode.dart`), row 53 (`patch_wire.dart`), row 63
+  (`cli/models/doctor_result.dart`), row 64
+  (`cli/services/import_resolver.dart`), row 65
+  (`cli/services/field_normalizer.dart`), row 66
+  (`cli/services/doctor_service.dart`) and row 67
+  (`cli/models/entity_config.dart`).
+- The kill-set non-regression guard gained unit tests U1–U5 (#608), and a
+  deletions-only cycle-log no longer kills the TDD artifact gate.
+- The mutation shard count rose 6 → 12 so no shard can hit the 6-hour timeout.
+
 ## [3.0.3] - 2026-12-03
 
 Patch release driven by the mutation gate: two lib refactors that remove
