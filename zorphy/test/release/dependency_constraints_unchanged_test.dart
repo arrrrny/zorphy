@@ -59,6 +59,12 @@ void main() {
           'glob': '^2.1.2',
           'watcher': '^1.1.1',
           'meta': '>=1.17.0 <2.0.0',
+          // #585 imports both directly from `lib/` (shared_part_builder reads
+          // the consumer's formatter language version): a transitive
+          // `package_config` and a dev-only `pub_semver` make `dart pub
+          // publish` refuse the package, so both are real dependencies now.
+          'package_config': '^2.2.0',
+          'pub_semver': '^2.2.0',
         };
 
         final expectedAnnotationDeps = <String, String>{
@@ -82,7 +88,6 @@ void main() {
           'build_runner': '^2.17.1',
           'json_serializable': '^6.14.0',
           'json_annotation': '^4.12.0',
-          'pub_semver': '^2.2.0',
           'test': '^1.31.1',
           'yaml': '^3.1.3',
           // issue #392 scope C: the scoped mutation sweep tool (dev-only).
