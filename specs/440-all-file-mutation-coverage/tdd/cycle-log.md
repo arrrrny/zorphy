@@ -290,7 +290,6 @@ Rationale: the four survivors were genuine behavioural gaps in the
 `cleanTypeRef` comparison, closed by pins not by production changes. The CI
 aggregate `mutation_gate` remains the authority.
 
-
 ## Cycle 5 — validation_result.dart toString blank-line pin (row 62, PR #557)
 
 The focused `mutation_test` sweep of
@@ -588,5 +587,4 @@ aggregate `mutation_gate` remains the authority.
 Rationale: the four survivors were genuine behavioural gaps in the
 `cleanTypeRef` comparison, closed by pins not by production changes. The CI
 aggregate `mutation_gate` remains the authority.
-
 
