@@ -20,6 +20,7 @@ import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
 
+import '../canonical_json.dart';
 import '../cli/utils/naming_utils.dart';
 import '../lints/no_bool_flags_lint.dart';
 import 'archetype_parser.dart';
@@ -885,7 +886,7 @@ final class HierarchyResolver {
               ),
             );
           }
-          if (!_hasCanonicalJsonForm(field.type)) {
+          if (!hasCanonicalJsonForm(field.type)) {
             diagnostics.add(
               ZorphyDiagnostic(
                 code: ZorphyDiagnosticCode.e004FieldNotEncodable,
@@ -906,30 +907,6 @@ final class HierarchyResolver {
     }
 
     walk(root);
-  }
-
-  /// Whether [type] (source text, no trailing `?`) names one of the canonical
-  /// JSON forms `ZorphyIntentDigest` can hash: a core scalar, `Object`/
-  /// `dynamic`, or a `Map`/`List`/`Iterable` (whose *contents* are checked
-  /// recursively at runtime). A deliberately conservative allowlist: anything
-  /// not provably canonical is rejected at generation rather than trusted.
-  static bool _hasCanonicalJsonForm(String type) {
-    final base = type.split('<').first.trim();
-    const canonical = <String>{
-      'bool',
-      'int',
-      'double',
-      'num',
-      'String',
-      'Object',
-      'Object?',
-      'dynamic',
-      'Map',
-      'Map<String, Object?>',
-      'List',
-      'Iterable',
-    };
-    return canonical.contains(base) || canonical.contains(type);
   }
 
   static String _qualifiedName(ClassElement element) {
