@@ -1,0 +1,23 @@
+# Stacked-PR sweep epoch (issue #315).
+#
+# `master`'s history was rebuilt on 2026-12-04 to canonicalize every commit's
+# author/committer identity (some commits had landed under addresses GitHub did
+# not credit to the canonical `ARRRRNY <ahmettok@gmail.com>`). That re-authoring
+# kept every tree but changed every SHA, so a PR merged before it keeps its
+# CONTENT on master while the merge commit GitHub recorded belongs to the
+# retired lineage and can never be an ancestor of the rebuilt master.
+#
+# scripts/sweep_merged_content.sh therefore treats a merge whose `mergedAt` is
+# before `epoch` as retired lineage: counted, reported once, never filed as an
+# orphan. Every merge at or after `epoch` is still checked strictly against
+# `git merge-base --is-ancestor`, so the backstop keeps its teeth for all work
+# merged from here on.
+#
+# The boundary is data, not a flag: between the last retired merge (#588 at
+# 2026-12-04T02:11:21Z) and the first merge on the rebuilt lineage (#598 at
+# 2026-12-04T08:01:24Z).
+#
+# Bump this ONLY by performing a new identity rewrite, and record its reason
+# here in the same PR. Never bump it to silence a genuine orphan — that is the
+# exact failure #315 exists to catch.
+epoch 2026-12-04T08:00:00Z

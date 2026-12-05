@@ -134,6 +134,13 @@ Enforced mechanically by two gates (issue #315):
   `Stacked-PR Integrity Sweep` workflow (weekly cron + on release) and by
   `publish.sh`. It asserts every merged PR's merge commit is an ancestor of
   `master` and files/reopens an `orphaned merge: #N` issue for each orphan.
+  A merge whose `mergedAt` predates the history-rewrite epoch recorded in
+  `.github/stacked-pr-sweep-epoch` is retired lineage — an identity rewrite
+  re-authors every commit, so its SHA cannot be an ancestor while its content is
+  on master. Those are counted and reported once, never filed; everything at or
+  after the epoch is still checked strictly, and a malformed epoch file fails
+  closed. Bump the epoch only with the rewrite that justifies it, never to
+  silence a genuine orphan.
 
 ---
 

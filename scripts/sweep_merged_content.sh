@@ -15,14 +15,50 @@
 # The merged-PR inventory comes from `gh pr list` by default; tests inject
 # GH_PR_LIST_JSON (JSON Lines: {number, mergeCommit:{oid}, baseRefName}).
 #
-# Exit: 0 = every merged PR's content is on the base branch, 1 = orphan(s)
-# found (an issue is filed/reopened for each).
+# A merge whose mergedAt is before the recorded rewrite epoch
+# (`.github/stacked-pr-sweep-epoch`) is retired lineage: the base's history was
+# re-authored there, so its SHA cannot be an ancestor even though its content is
+# on the base. Those are counted and reported once, never filed. Everything at or
+# after the epoch is checked strictly.
+#
+# Exit: 0 = every merged PR's content is on the base branch (or predates the
+# rewrite epoch), 1 = orphan(s) found (an issue is filed/reopened for each).
 
 set -euo pipefail
 
 BASE="${SWEEP_BASE:-master}"
 BASE_REF="$BASE"
 DAYS="${SWEEP_DAYS:-90}"
+
+# The history-rewrite epoch (issue #315, #618). An identity rewrite re-authors
+# every commit, so a PR merged before it keeps its CONTENT but not its SHA: the
+# merge commit GitHub recorded belongs to the retired lineage and can never be an
+# ancestor of the rebuilt base. Checking those by ancestry reports content loss
+# that did not happen, and files one issue per pre-rewrite PR — the 2026-12-04
+# canonicalization rewrite alone produced 176 of them.
+#
+# So the epoch is recorded ONCE, in the tree, with its reason. A merge whose
+# mergedAt is before the epoch is retired lineage: counted, reported, never an
+# orphan. Every merge at or after the epoch is still checked strictly, which is
+# what keeps this backstop's teeth. The file is deliberately data, not an env
+# var: a one-off `SWEEP_DAYS`/`SWEEP_EPOCH` on the command line would silence a
+# genuine orphan for that run and leave no reviewable trace.
+EPOCH_FILE="${SWEEP_EPOCH_FILE:-.github/stacked-pr-sweep-epoch}"
+if [ ! -f "$EPOCH_FILE" ]; then
+  EPOCH_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/$EPOCH_FILE"
+fi
+SWEEP_EPOCH=""
+EPOCH_DISPLAY=".github/stacked-pr-sweep-epoch"
+if [ -f "$EPOCH_FILE" ]; then
+  SWEEP_EPOCH="$(awk '$1 == "epoch" { print $2; exit }' "$EPOCH_FILE")"
+  # Fail closed on a malformed epoch: a typo must never quietly turn the guard
+  # off (an unreadable epoch would otherwise read as "no epoch — check all",
+  # which is fine, or as garbage, which is not).
+  if ! python3 -c 'import datetime,sys; datetime.datetime.fromisoformat(sys.argv[1].replace("Z","+00:00"))' "$SWEEP_EPOCH" 2>/dev/null; then
+    echo "sweep_merged_content: $EPOCH_DISPLAY has no parseable 'epoch <ISO-8601>' line — failing closed" >&2
+    exit 1
+  fi
+fi
 
 # Resolve the base ref: a tag / release checkout may have no local `master`,
 # only `origin/master`. Prefer a local base, fall back to the remote-tracking
@@ -69,6 +105,15 @@ pr_pairs="$(printf '%s\n' "$pr_json" | python3 -c '
 import sys, json, datetime
 cutoff = datetime.date.fromisoformat(sys.argv[1])
 base = sys.argv[2]
+def parse_ts(value):
+    value = (value or "").strip()
+    if not value:
+        return None
+    try:
+        return datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+epoch = parse_ts(sys.argv[3])
 for line in sys.stdin:
     line = line.strip()
     if not line:
@@ -88,9 +133,15 @@ for line in sys.stdin:
         except ValueError:
             pass
     oid = (d.get("mergeCommit") or {}).get("oid") or ""
-    if oid:
-        print("%s\t%s\t%s" % (d.get("number", "?"), oid, d.get("title", "")))
-' "$cutoff" "$BASE")"
+    if not oid:
+        continue
+    # A merge before the recorded rewrite epoch predates the current lineage.
+    # A record with no parseable mergedAt stays in scope (fail-safe toward
+    # checking, never a silent skip).
+    merged_ts = parse_ts(d.get("mergedAt"))
+    scope = "retired" if (epoch and merged_ts and merged_ts < epoch) else "checked"
+    print("%s\t%s\t%s\t%s" % (d.get("number", "?"), oid, d.get("title", ""), scope))
+' "$cutoff" "$BASE" "$SWEEP_EPOCH")"
 
 if [ -z "$pr_pairs" ]; then
   echo "sweep_merged_content: no merged PRs carry a merge commit — OK"
@@ -121,14 +172,25 @@ file_orphan_issue() {
 }
 
 orphans=()
-while IFS=$'\t' read -r number oid title; do
+retired=0
+while IFS=$'\t' read -r number oid title scope; do
   [ -z "${oid:-}" ] && continue
+  if [ "${scope:-checked}" = "retired" ]; then
+    retired=$((retired + 1))
+    continue
+  fi
   if ! is_ancestor "$oid"; then
     orphans+=("#$number")
     echo "orphaned merge: #$number ($title) — $oid not on $BASE" >&2
     file_orphan_issue "$number" "$title"
   fi
 done <<< "$pr_pairs"
+
+# One line for the whole retired lineage: pre-rewrite merges are neither checked
+# nor filed, and the count makes the skipped surface visible instead of silent.
+if [ "$retired" -gt 0 ]; then
+  echo "sweep_merged_content: $retired merged PR(s) predate the $SWEEP_EPOCH history rewrite — retired lineage, not checked ($EPOCH_DISPLAY)"
+fi
 
 if [ "${#orphans[@]}" -eq 0 ]; then
   echo "sweep_merged_content: OK — every merged PR's content is on $BASE"

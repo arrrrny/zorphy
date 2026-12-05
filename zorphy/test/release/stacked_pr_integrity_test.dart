@@ -461,5 +461,94 @@ fi
       expect(wide.exitCode, 1, reason: wideOut);
       expect(wideOut, contains('orphaned merge: #2'));
     });
+
+    group('history-rewrite epoch (issue #315)', () {
+      /// Runs the sweep with [prs] as the offline inventory, an optional
+      /// `.github/stacked-pr-sweep-epoch` written from [epochFile], and a window
+      /// wide enough that SWEEP_DAYS never masks the epoch logic.
+      Future<ProcessResult> sweep(
+        String prs, {
+        String? epochFile,
+        bool writeEpochFile = false,
+      }) {
+        if (writeEpochFile) {
+          File('${root.path}/.github/stacked-pr-sweep-epoch')
+            ..createSync(recursive: true)
+            ..writeAsStringSync(epochFile ?? '');
+        }
+        return Process.run(
+          'bash',
+          ['scripts/sweep_merged_content.sh'],
+          workingDirectory: root.path,
+          environment: {
+            ...Platform.environment,
+            'GH_PR_LIST_JSON': prs,
+            'SWEEP_DAYS': '3650',
+          },
+        );
+      }
+
+      test('a merge before the epoch is retired lineage, not an orphan', () async {
+        // The rewrite re-authored history, so this PR's merge commit is not an
+        // ancestor of master even though its content landed. Reporting it would
+        // file an issue per pre-rewrite PR — 176 of them on 2026-12-04.
+        final result = await sweep(
+          '${_prAt(2, orphaned, 'master', '2026-05-01T10:00:00Z')}\n',
+          writeEpochFile: true,
+          epochFile: 'epoch 2026-06-01T00:00:00Z\n',
+        );
+
+        final out = '${result.stdout}${result.stderr}';
+        expect(result.exitCode, 0, reason: out);
+        expect(out, isNot(contains('orphaned merge: #2')), reason: out);
+        expect(out, contains('retired lineage'), reason: out);
+        expect(
+          out,
+          contains('2026-06-01T00:00:00Z'),
+          reason: 'the skip must name the epoch it used',
+        );
+      });
+
+      test('a merge at or after the epoch is still checked strictly', () async {
+        // The teeth stay in: an orphan merged after the rewrite is a genuine
+        // content loss and must fail the sweep (and file its issue).
+        final result = await sweep(
+          '${_prAt(4, orphaned, 'master', '2026-07-01T10:00:00Z')}\n',
+          writeEpochFile: true,
+          epochFile: 'epoch 2026-06-01T00:00:00Z\n',
+        );
+
+        final out = '${result.stdout}${result.stderr}';
+        expect(result.exitCode, 1, reason: out);
+        expect(out, contains('orphaned merge: #4'), reason: out);
+      });
+
+      test('a merge with no mergedAt stays in scope', () async {
+        // No mergedAt cannot be compared with the epoch, so it must fail safe
+        // toward checking rather than being silently retired.
+        final result = await sweep(
+          '${_pr(5, orphaned, 'master')}\n',
+          writeEpochFile: true,
+          epochFile: 'epoch 2026-06-01T00:00:00Z\n',
+        );
+
+        final out = '${result.stdout}${result.stderr}';
+        expect(result.exitCode, 1, reason: out);
+        expect(out, contains('orphaned merge: #5'), reason: out);
+      });
+
+      test('fails closed when the epoch file carries no epoch line', () async {
+        // A typo (or a stray file) must never quietly disable the backstop.
+        final result = await sweep(
+          '${_prAt(2, orphaned, 'master', '2026-07-01T10:00:00Z')}\n',
+          writeEpochFile: true,
+          epochFile: '# epoch removed by accident\n',
+        );
+
+        final out = '${result.stdout}${result.stderr}';
+        expect(result.exitCode, 1, reason: out);
+        expect(out, contains('failing closed'), reason: out);
+      });
+    });
   });
 }
