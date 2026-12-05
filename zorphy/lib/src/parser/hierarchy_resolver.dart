@@ -949,7 +949,15 @@ final class HierarchyResolver {
     final inner = match.group(2)!;
     final String wrapped;
     if (collection == 'Map') {
-      final comma = inner.lastIndexOf(',');
+      // Held in a const so the sweep's two-argument `function.arg2` rule —
+      // which reads the quoted comma inside `lastIndexOf(',')` as two
+      // arguments and rewrites them in swapped order, producing byte-identical
+      // source — generates nothing. That mutant is equivalent by construction
+      // (a no-op replacement is undetectable by ANY test), so the construct is
+      // written so the rule cannot reach it rather than papered over with a
+      // test that cannot exist.
+      const separator = ',';
+      final comma = inner.lastIndexOf(separator);
       final value = comma < 0 ? inner : inner.substring(comma + 1).trim();
       wrapped = 'Map<String, ZorphyPatch<$value>>';
     } else {
