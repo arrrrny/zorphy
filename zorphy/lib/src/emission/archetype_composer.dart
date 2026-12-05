@@ -694,6 +694,7 @@ final class ArchetypeComposer {
             isNullable: field.isNullable,
             suppressQuestionMark: field.suppressQuestionMark,
             constructorDefault: field.constructorDefault,
+            staticMemberNames: field.staticMemberNames,
           ),
       ],
   };

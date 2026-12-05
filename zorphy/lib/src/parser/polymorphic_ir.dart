@@ -172,6 +172,16 @@ final class ZorphyFieldIr {
   /// the body-factory fallback instead of emitting a call that cannot compile.
   final String? constructorDefault;
 
+  /// The leaf's own static-member names, when the resolver could read them
+  /// (`{'defaultP'}` for a leaf declaring `static const defaultP`), or the
+  /// empty set otherwise (#609).
+  ///
+  /// A forwarded field-formal default that names one of these would not resolve
+  /// in the generated union factory's scope, so the emitter refuses it. A bare
+  /// identifier that is NOT among these — a library-level constant, visible in
+  /// the generated shared part — is allowed through unchanged.
+  final Set<String> staticMemberNames;
+
   /// Whether the declared type is an `enum` (issue #313).
   ///
   /// An enum is a leaf the wire carries by NAME and the mock seeder can
@@ -209,6 +219,7 @@ final class ZorphyFieldIr {
     this.suppressQuestionMark = false,
     this.isDomainBool = false,
     this.constructorDefault,
+    this.staticMemberNames = const {},
     this.isEnum = false,
     this.enumValues = const [],
     this.enumElementTypes = const {},
