@@ -1,0 +1,7 @@
+dependency_overrides:
+  # Dev-only: resolve `zorphy_annotation` from the sibling working copy so the
+  # migrator's tests and codemod see the in-repo annotation source instead of
+  # the last published version on pub.dev. `pub` ignores this file for
+  # consumers; `publish.sh` proves the published constraints separately.
+  zorphy_annotation:
+    path: ../zorphy_annotation

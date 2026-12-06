@@ -1,3 +1,10 @@
+## [3.1.0] - 2026-12-06
+
+Version-locked with `zorphy` 3.1.0 and `zorphy_annotation` 3.1.0. Breaking
+change: the SDK floor is raised to `>=3.13.0 <4.0.0` (was `>=3.12.0`) (#810).
+No functional change in this package — it inherits the refreshed
+`zorphy_annotation: ^3.1.0` constraint and the regenerated lockfile.
+
 ## [3.0.5] - 2026-12-06
 
 Version-locked with `zorphy` 3.0.5 and `zorphy_annotation` 3.0.5. No functional

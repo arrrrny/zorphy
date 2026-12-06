@@ -501,17 +501,17 @@ jobs:
   # emission suite (the generated-source analyzer gates) and regenerates +
   # analyzes the example with `--fatal-infos`. Stable is retained here as its
   # own leg with `fail-fast: false`; the full stable suite and release gates
-  # above are unchanged. 3.11.0 is intentionally absent: it cannot resolve the
-  # generation toolchain (see the Unreleased CHANGELOG entry), so the floor is
-  # 3.12.0. Each leg logs the SDK version, the resolved analyzer version, the
-  # emission test count and the generated-code analysis result.
+  # above are unchanged. 3.12.0 is intentionally absent: the family SDK floor
+  # is now `>=3.13.0` (#810), so 3.12.0 cannot resolve. Each leg logs the SDK
+  # version, the resolved analyzer version, the emission test count and the
+  # generated-code analysis result.
   generated_code_sdk_compat:
     runs-on: ubuntu-latest
     needs: [version_sync]
     strategy:
       fail-fast: false
       matrix:
-        sdk: ["3.12.0", "3.13.3", "stable"]
+        sdk: ["3.13.0", "3.13.3", "stable"]
     steps:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
