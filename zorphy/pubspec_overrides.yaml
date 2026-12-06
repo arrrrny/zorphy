@@ -1,8 +1,0 @@
-dependency_overrides:
-  # Dev-only: resolve `zorphy_annotation` from the sibling working copy so the
-  # runtime tests (which `dart run` a composed program importing
-  # `package:zorphy_annotation/...`) see the in-repo annotation source instead
-  # of the last published `3.0.0-dev.N` on pub.dev. `pub` ignores this file for
-  # consumers; `publish.sh` proves the published constraints separately.
-  zorphy_annotation:
-    path: ../zorphy_annotation

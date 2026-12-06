@@ -60,3 +60,6 @@ app.*.map.json
 **/build
 /example/build_output
 .contracts
+
+# Dev-only dependency overrides (local-only; never commit — see zorphy/pubspec_overrides.yaml policy)
+pubspec_overrides.yaml

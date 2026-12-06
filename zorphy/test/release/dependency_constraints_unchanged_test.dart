@@ -63,7 +63,7 @@ void main() {
           // the consumer's formatter language version): a transitive
           // `package_config` and a dev-only `pub_semver` make `dart pub
           // publish` refuse the package, so both are real dependencies now.
-          'package_config': '^2.2.0',
+          'package_config': '>=2.2.0 <4.0.0',
           'pub_semver': '^2.2.0',
         };
 
