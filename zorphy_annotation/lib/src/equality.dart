@@ -162,11 +162,17 @@ bool _deepEquals(Object? a, Object? b) {
 /// for the small sets value fields typically hold.
 bool _setEquals(Set<Object?> a, Set<Object?> b) {
   if (a.length != b.length) return false;
+  // Materialize the right-hand side ONCE: the scan needs an indexable view, and
+  // rebuilding it inside the element loop turned an O(n) up-front cost into n
+  // allocations for an already O(n²) total.
+  final candidates = b.toList(growable: false);
   final consumed = <int>{};
   for (final element in a) {
+    // An `==` match identifies a unique member of `b` (a set dedups by
+    // `==`/`hashCode`, so two distinct elements of `a` cannot both claim it),
+    // which is why this fast path needs no entry in `consumed`.
     if (b.contains(element)) continue;
     var found = false;
-    final candidates = b.toList();
     for (var i = 0; i < candidates.length; i++) {
       if (consumed.contains(i)) continue;
       if (_deepEquals(element, candidates[i])) {
