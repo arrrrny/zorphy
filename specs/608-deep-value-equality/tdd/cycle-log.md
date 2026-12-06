@@ -36,16 +36,29 @@ list branches compare a nested value with `!=` (identity).
 `zorphy/test/generation/nested_collection_equality_test.dart` (new; executes the
 production `ArchetypeComposer` output for an entity with
 `Map<String, Object?>` and `List<Map<String, Object?>>` fields) were written
-first, then the fix was reverted to the shallow delegation to prove both fail:
+first, then the fix was reverted to the shallow delegation to prove both fail.
+
+**RED evidence (commands run, outputs excerpted):**
 
 ```bash
 cd zorphy_annotation && dart test test/equality_test.dart
+```
+
+  → `00:41 +0 -1: Some tests failed` — `ZorphyCollections.hash agrees with
+    equals equal nested values hash equal`:
+
+```text
+  Expected: 'true'
+    Actual: 'false'
+```
+
+```bash
 cd zorphy && dart test test/generation/nested_collection_equality_test.dart
 ```
 
+  → `00:41 +0 -1: Some tests failed` — the composed program's own output:
+
 ```text
-00:41 +0 -1: Some tests failed.
-  test/equality_test.dart: ZorphyCollections.hash agrees with equals equal nested values hash equal
   Expected: 'true'
     Actual: 'false'
             Expected: true
