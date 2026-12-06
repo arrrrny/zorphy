@@ -75,6 +75,48 @@ final class JsonPointerEmitter {
     return result;
   }
 
+  /// The per-field JSON-Pointer constants for every node that carries a
+  /// `resolvePath`, keyed by `className` — the shape
+  /// [PolymorphicClassEmitter]'s `extraFields` map takes (arrrrny/zorphy#802).
+  ///
+  /// One `static const String <field>Pointer = '/<field>';` per visible field,
+  /// emitted ONCE on the owning class and referenced from the `resolvePath`
+  /// switch arm, the `<Name>Lenses` lens and the `<Name>Fields` descriptor. A
+  /// single literal per field collapses the `builtin.arith.div` pointer mutants
+  /// from three-or-four per field to one.
+  Map<String, List<Field>> pointerConstFields() {
+    final result = <String, List<Field>>{};
+    for (final node in ir.nodes.values) {
+      if (node.typeParameters.isNotEmpty) continue;
+      if (node.archetype == ArchetypeKind.intent) continue;
+      // A node that declares its own `resolvePath` field KEEPS its pointer
+      // constants: the lens and descriptor emitters still reference
+      // `<Entity>.<field>Pointer` for every field, so skipping the constants
+      // here would emit an undeclared name (review finding on #803). Only the
+      // static `resolvePath` METHOD is skipped for such a node (see
+      // [resolvePathMethods]), because it would conflict with the instance
+      // field — the constants do not.
+      final visible = _visibleFields(node);
+      final subtypeOnly = _subtypeOnlyFields(node);
+      final all = <String, _Field>{...visible, ...subtypeOnly};
+      if (all.isEmpty) continue;
+      final constNames = allocatePointerConstNames(visible.keys, all.keys);
+      final fields = <Field>[
+        for (final name in all.keys)
+          Field((f) {
+            f
+              ..name = constNames[name]!
+              ..static = true
+              ..modifier = FieldModifier.constant
+              ..type = refer('String')
+              ..assignment = Code(dartStringLiteral('/$name'));
+          }),
+      ];
+      result[node.className] = fields;
+    }
+    return result;
+  }
+
   bool _declaresOwnResolver(ZorphyNodeIr node) =>
       node.fields.any((field) => field.name == 'resolvePath');
 
@@ -103,6 +145,7 @@ final class JsonPointerEmitter {
               _nestedTarget(entry.value.type) != null,
         )
         .toList();
+    final constNames = _constNames(visible.keys.toSet(), visible, subtypeOnly);
 
     return Method((m) {
       m.name = 'resolvePath';
@@ -124,8 +167,22 @@ final class JsonPointerEmitter {
       m.docs.add('/// — no regex, no mirrors, no reflective lookup.');
       m.docs.add('///');
       m.docs.add('/// A pointer this node does not carry answers `null`.');
-      m.body = Code(_body(className, visible, subtypeOnly, nested));
+      m.body = Code(_body(className, visible, subtypeOnly, nested, constNames));
     });
+  }
+
+  /// The field-name -> pointer-constant-name map for the node's visible and
+  /// subtype-only fields — the SAME allocation [pointerConstFields] declares
+  /// (member names = the visible payload, field names = visible + subtype-only),
+  /// so the resolver references the declared name even when a payload member
+  /// forces a `_`-prefixed spelling (review finding on #803).
+  Map<String, String> _constNames(
+    Set<String> memberNames,
+    Map<String, _Field> visible,
+    Map<String, _Field> subtypeOnly,
+  ) {
+    final all = <String, _Field>{...visible, ...subtypeOnly};
+    return allocatePointerConstNames(memberNames, all.keys);
   }
 
   /// The method body: nested delegation first (a nested pointer carries a second
@@ -136,6 +193,7 @@ final class JsonPointerEmitter {
     Map<String, _Field> visible,
     Map<String, _Field> subtypeOnly,
     List<MapEntry<String, _Field>> nested,
+    Map<String, String> constNames,
   ) {
     final lines = <String>[];
 
@@ -154,7 +212,7 @@ final class JsonPointerEmitter {
         lines.add('if (nested == null) return null;');
         lines.add(
           'return ZorphyLens<$className, $target>('
-          'path: ${dartStringLiteral('/${field.name}')}, '
+          'path: ${constNames[field.name]}, '
           'get: (root) => root.${field.name}, '
           // Cast for parity with the visible arm below: the lens generic
           // carries `$target` today, but an explicit cast keeps this arm safe
@@ -172,9 +230,9 @@ final class JsonPointerEmitter {
     for (final entry in visible.entries) {
       final field = entry.value;
       lines.add(
-        '${dartStringLiteral('/${field.name}')} => '
+        '${constNames[field.name]} => '
         'ZorphyLens<$className, Object?>('
-        'path: ${dartStringLiteral('/${field.name}')}, '
+        'path: ${constNames[field.name]}, '
         'get: (root) => root.${field.name}, '
         'set: (root, value) => '
         '${_rebuild(className, field.name, field.type, 'value as ${field.type}')}),',
@@ -183,9 +241,9 @@ final class JsonPointerEmitter {
     for (final entry in subtypeOnly.entries) {
       final field = entry.value;
       lines.add(
-        '${dartStringLiteral('/${field.name}')} => '
+        '${constNames[field.name]} => '
         'ZorphyLens<$className, Object?>('
-        'path: ${dartStringLiteral('/${field.name}')}, '
+        'path: ${constNames[field.name]}, '
         'get: ${_subtypeRead(className, field)}, '
         'set: ${_subtypeWrite(className, field)}),',
       );

@@ -64,6 +64,83 @@ String _render(PolymorphicIr ir) => ZorphyEmitter().emitSpecs([
 ]);
 
 void main() {
+  group('JsonPointerEmitter pointer constants (arrrrny/zorphy#802)', () {
+    test(
+      'emits one <field>Pointer const per field and the resolver uses it',
+      () {
+        final leaf = _node(
+          r'$Product',
+          fields: [_fld('id', 'String'), _fld('price', 'double')],
+        );
+        final ir = _ir([leaf]);
+        final emitter = JsonPointerEmitter(ir);
+
+        // One `static const String <field>Pointer = '/<field>';` per field.
+        final consts = emitter.pointerConstFields()[r'$Product']!;
+        expect(consts.map((f) => f.name), contains('idPointer'));
+        expect(consts.map((f) => f.name), contains('pricePointer'));
+
+        // The resolver references the constant, never a fresh '/id' literal.
+        final code = _render(ir);
+        expect(code, contains('idPointer => ZorphyLens<Product, Object?>('));
+        expect(code, contains('path: idPointer,'));
+        expect(code, contains('pricePointer => ZorphyLens<Product, Object?>('));
+        // The pointer literal appears ONLY in the const declaration, not in the
+        // switch arms (the dedup the issue asks for).
+        expect(code, isNot(contains("'/id' =>")));
+        expect(code, isNot(contains("path: '/id'")));
+      },
+    );
+
+    test(
+      'a node with a resolvePath field keeps its pointer constants (#803)',
+      () {
+        // The node declares an instance field named `resolvePath`, so the
+        // static resolver method is skipped (it would clash) — but the lens
+        // and descriptor still reference `<Entity>.<field>Pointer`, so the
+        // constants MUST still be emitted or the generated code is undeclared.
+        final leaf = _node(
+          r'$Weird',
+          fields: [_fld('id', 'String'), _fld('resolvePath', 'String')],
+        );
+        final ir = _ir([leaf]);
+        final emitter = JsonPointerEmitter(ir);
+
+        // The static resolver is still skipped for this node.
+        expect(emitter.resolvePathMethods(), isNot(contains(r'$Weird')));
+        // But the pointer constants are kept, one per field.
+        final consts = emitter.pointerConstFields()[r'$Weird']!;
+        expect(consts.map((f) => f.name), contains('idPointer'));
+        expect(consts.map((f) => f.name), contains('resolvePathPointer'));
+      },
+    );
+
+    test(
+      'a payload member named <x>Pointer forces a _-prefixed const (#803)',
+      () {
+        // Fields `id` and `idPointer`: the plain spelling for `id` would be
+        // `idPointer`, which collides with the existing payload member, so it
+        // moves to `_idPointer` — and the resolver references that same name.
+        final leaf = _node(
+          r'$Collide',
+          fields: [_fld('id', 'String'), _fld('idPointer', 'String')],
+        );
+        final ir = _ir([leaf]);
+        final emitter = JsonPointerEmitter(ir);
+
+        final consts = emitter.pointerConstFields()[r'$Collide']!;
+        expect(consts.map((f) => f.name), contains('_idPointer'));
+        expect(consts.map((f) => f.name), contains('idPointerPointer'));
+        // The resolver's `id` arm uses the allocated `_idPointer`, and the
+        // `idPointer` field's arm uses `idPointerPointer` — never a bare
+        // `idPointer` arm that would collide with the payload member.
+        final code = _render(ir);
+        expect(code, contains('_idPointer => ZorphyLens<Collide, Object?>('));
+        expect(code, contains('idPointerPointer => ZorphyLens<Collide'));
+      },
+    );
+  });
+
   group('JsonPointerEmitter rebuild wildcard', () {
     test('a pruned generic leaf below the root adds a _ => root wildcard', () {
       // `Gen` is a generic leaf pruned from the switch arms, so the write lens

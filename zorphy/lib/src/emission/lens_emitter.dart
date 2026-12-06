@@ -129,6 +129,12 @@ final class LensEmitter {
     // `_setTitle` statics that do not compile.
     final usedNames = <String>{for (final field in fields) field.name};
 
+    // The JSON-Pointer constant name per field, allocated against the class's
+    // own members so a payload field named `<x>Pointer` cannot collide with
+    // `<x>`'s constant — the SAME allocation the resolver and descriptor use
+    // (review finding on #803).
+    final constNames = allocatePointerConstNames(usedNames, usedNames);
+
     return Class((c) {
       c.name = '${className}Lenses';
       c.modifier = ClassModifier.final$;
@@ -160,7 +166,7 @@ final class LensEmitter {
             m.lambda = true;
             m.body = Code(
               'const $lensType('
-              'path: ${dartStringLiteral('/${field.name}')}, '
+              'path: $className.${constNames[field.name]!}, '
               'get: $getter, set: $setter)',
             );
           }),
