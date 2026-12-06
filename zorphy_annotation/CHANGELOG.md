@@ -1,4 +1,4 @@
-## [Unreleased]
+## [3.0.5] - 2026-12-06
 
 Version-locked with `zorphy` 3.0.5. One behaviour fix: generated value equality
 for a collection field is now deep at every level.

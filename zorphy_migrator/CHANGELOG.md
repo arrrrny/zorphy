@@ -1,4 +1,4 @@
-## [Unreleased]
+## [3.0.5] - 2026-12-06
 
 Version-locked with `zorphy` 3.0.5 and `zorphy_annotation` 3.0.5. No functional
 change in this package — the migrator inherits the refreshed
