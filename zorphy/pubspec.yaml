@@ -32,7 +32,7 @@ dependencies:
   # transitively (`package_config` via analyze/build, `pub_semver` declared
   # dev-only), which pub.dev rejects when the package is published: everything
   # imported from `lib/` must be a real dependency.
-  package_config: ^2.2.0
+  package_config: ">=2.2.0 <4.0.0"
   pub_semver: ^2.2.0
 
 dev_dependencies:
