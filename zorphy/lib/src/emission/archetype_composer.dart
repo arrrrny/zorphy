@@ -240,6 +240,10 @@ final class ArchetypeComposer {
     // the whole graph, not one hierarchy, because a node's resolver dispatches
     // into its subtypes and nested types. Compute them once per library.
     final resolvePaths = JsonPointerEmitter(ir).resolvePathMethods();
+    // The per-field JSON-Pointer constants (arrrrny/zorphy#802): one
+    // `static const <field>Pointer` per visible field, spliced into the same
+    // class the resolver/lens/descriptor reference it from.
+    final pointerConsts = JsonPointerEmitter(ir).pointerConstFields();
     final lensRegistries = const LensEmitter().registryFields(ir);
     // The `ZorphyEntityDescriptor` surface (issue #251): one static registry
     // field spliced into each emittable entity, plus the top-level
@@ -339,6 +343,16 @@ final class ArchetypeComposer {
           extraFields[node.className] = [
             ...extraFields[node.className] ?? const [],
             descriptor,
+          ];
+        }
+        // The per-field pointer constants (arrrrny/zorphy#802) append LAST so
+        // neither the lens registry nor the descriptor assignment above drops
+        // them.
+        final pointerConst = pointerConsts[node.className];
+        if (pointerConst != null) {
+          extraFields[node.className] = [
+            ...extraFields[node.className] ?? const [],
+            ...pointerConst,
           ];
         }
       }
