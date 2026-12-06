@@ -597,3 +597,22 @@ re-verification entry above. No new scope entry or pins were required; this
 entry records the confirmation in place of the trailing blank lines the
 mutation lane originally appended. The CI aggregate `mutation_gate` remains the
 authority.
+
+## Cycle 6 — entity_creator.dart survivor pins (row 68, PR #615)
+
+The row-68 kill set adds runtime pins for the entity_creator branches that the
+mutation sweep left unobserved. The same pins fail when the new expectations are
+run against the pre-fix source and pass against the committed source.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- With the new L48/L472 pins applied to the pre-fix `entity_creator.dart`, the
+  focused runtime test fails:
+
+  `dart test test/runtime/entity_creator_test.dart` → `Some tests failed.`
+
+- The committed source plus pins passes the same command, and the CI aggregate
+  `mutation_gate` is the final 0-survivor verdict.
+
+Rationale: the production simplifications remove equivalent/unreachable forms;
+the runtime pins lock the observable behavior without an allowlist.

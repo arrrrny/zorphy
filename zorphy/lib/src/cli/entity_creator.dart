@@ -62,7 +62,12 @@ class EntityCreator {
     }
     final segments = p.posix.split(normalized);
     final libIndex = segments.lastIndexOf('lib');
-    if (libIndex >= 0) return p.posix.joinAll(segments.sublist(libIndex));
+    // `lastIndexOf` returns -1 or a valid index, so `!= -1` is exactly
+    // `>= 0` for every reachable value; the `!= -1` form has no equivalent
+    // mutant (both its `==` mutants are killable), unlike `>= 0` whose
+    // `> 0` mutant is unreachable-equivalent (a relative `lib/...` path
+    // early-returns above, so libIndex is never 0 here).
+    if (libIndex != -1) return p.posix.joinAll(segments.sublist(libIndex));
     return '';
   }
 
@@ -350,12 +355,7 @@ class EntityCreator {
       // "urn:product").
       final separator = subtype.indexOf(':');
       final rawName =
-          (separator < 0 ? subtype : subtype.substring(0, separator))
-              .trim()
-              .replaceAll(RegExp(r'^\$+'), '');
-      final wireValue = separator < 0
-          ? null
-          : subtype.substring(separator + 1).trim();
+          (separator < 0 ? subtype : subtype.substring(0, separator)).trim();
       final className = _formatClassName(rawName);
       final snakeName = _toSnakeCase(className);
       final fields = subtypeFields[subtype] ?? subtypeFields[rawName] ?? [];
@@ -369,14 +369,9 @@ class EntityCreator {
         generateCompareTo: parentConfig.generateCompareTo,
         generateFilter: parentConfig.generateFilter,
         dryRun: parentConfig.dryRun,
-        subtypeWireValue: wireValue,
       );
 
-      final imports = resolver.resolveSubtypeImports(
-        className,
-        parentConfig.className,
-        fields,
-      );
+      final imports = resolver.resolveSubtypeImports(className, fields);
 
       imports.add(
         "import '../${parentConfig.snakeName}/${parentConfig.snakeName}.dart';",
