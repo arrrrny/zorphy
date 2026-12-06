@@ -1276,7 +1276,7 @@ class BoundaryCodecEmitter {
     // every pre-#384 call site.
     if (maxDepth != null) {
       final reason =
-          'max_depth_exceeded: depth \$depth > maxDepth $maxDepth '
+          'max_depth_exceeded: depth \$depth > maxDepth \$maxDepth '
           'while encoding $clean';
       body.add(Code("if (depth > maxDepth) { throw StateError('$reason'); }"));
     }
