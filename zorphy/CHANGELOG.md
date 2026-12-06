@@ -1,4 +1,4 @@
-## [Unreleased]
+## [3.0.5] - 2026-12-06
 
 Version-locked with `zorphy_annotation` 3.0.5 and `zorphy_migrator` 3.0.5. The
 emitters are unchanged; the fix they depend on lands in `zorphy_annotation`.
