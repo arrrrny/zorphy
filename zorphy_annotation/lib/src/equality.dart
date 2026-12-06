@@ -122,21 +122,71 @@ int zorphyCollectionHash(Object? value) {
 /// name so an entity field literally named `zorphyCollectionEquals` or
 /// `zorphyCollectionHash` cannot shadow the top-level helper and break the
 /// build (the bare identifier would resolve to the instance field).
+///
+/// This is the DEEP pair: a generated `==` must compare a collection field by
+/// CONTENT at every level (#285, #294), because a snapshotted collection — and
+/// every collection a wire codec rebuilds — is a different instance on every
+/// value. [`zorphyCollectionEquals`] is the SHALLOW pair and stays that way: it
+/// backs the patch-diff emitters, where a nested-instance difference is a
+/// conservative extra op rather than a wrong answer, and a cheap comparison of
+/// the outer layer is what a diff wants. Routing this entry point through the
+/// shallow pair made a `Map<String, Object?>` payload holding a nested map
+/// compare by identity, so a record that survived a JSON round trip printed
+/// identically and compared unequal (surfaced by zuraffa_codegen#145).
 abstract final class ZorphyCollections {
-  static bool equals(Object? a, Object? b) => zorphyCollectionEquals(a, b);
+  static bool equals(Object? a, Object? b) => _deepEquals(a, b);
 
-  static int hash(Object? value) => zorphyCollectionHash(value);
+  static int hash(Object? value) => _deepHash(value);
 }
 
 bool _deepEquals(Object? a, Object? b) {
   if (identical(a, b)) return true;
   if (a is List && b is List) return _listEquality.equals(a, b);
   if (a is Map && b is Map) return _mapEquality.equals(a, b);
+  if (a is Set && b is Set) return _setEquals(a, b);
   return a == b;
 }
+
+/// Whether two sets hold deeply equal elements, ignoring iteration order.
+///
+/// Each element of [a] must consume a DISTINCT element of [b]: a candidate
+/// already matched by an earlier element is never reused. A Dart `Set` dedups
+/// by `==`/`hashCode`, so two identity-distinct nested collections with equal
+/// contents (e.g. a `Set<List<...>>` rebuilt by a wire codec) can coexist; a
+/// bare first-match scan would let two `a` elements both match the same `b`
+/// candidate and report a false positive that then disagrees with [_setHash].
+/// The consumed-index set keeps `equals` symmetric in its arguments and
+/// consistent with the hash.
+///
+/// Worst case O(n²) — the nested scan runs for every non-scalar element. Fine
+/// for the small sets value fields typically hold.
+bool _setEquals(Set<Object?> a, Set<Object?> b) {
+  if (a.length != b.length) return false;
+  final consumed = <int>{};
+  for (final element in a) {
+    if (b.contains(element)) continue;
+    var found = false;
+    final candidates = b.toList();
+    for (var i = 0; i < candidates.length; i++) {
+      if (consumed.contains(i)) continue;
+      if (_deepEquals(element, candidates[i])) {
+        consumed.add(i);
+        found = true;
+        break;
+      }
+    }
+    if (!found) return false;
+  }
+  return true;
+}
+
+/// Hash consistent with [_setEquals]: order-independent, deep per element.
+int _setHash(Set<Object?> value) =>
+    Object.hashAllUnordered(value.map(_deepHash));
 
 int _deepHash(Object? value) {
   if (value is List) return _listEquality.hash(value);
   if (value is Map) return _mapEquality.hash(value);
+  if (value is Set) return _setHash(value);
   return value?.hashCode ?? 0;
 }
