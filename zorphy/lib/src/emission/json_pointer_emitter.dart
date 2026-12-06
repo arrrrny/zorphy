@@ -89,16 +89,23 @@ final class JsonPointerEmitter {
     for (final node in ir.nodes.values) {
       if (node.typeParameters.isNotEmpty) continue;
       if (node.archetype == ArchetypeKind.intent) continue;
-      if (_declaresOwnResolver(node)) continue;
+      // A node that declares its own `resolvePath` field KEEPS its pointer
+      // constants: the lens and descriptor emitters still reference
+      // `<Entity>.<field>Pointer` for every field, so skipping the constants
+      // here would emit an undeclared name (review finding on #803). Only the
+      // static `resolvePath` METHOD is skipped for such a node (see
+      // [resolvePathMethods]), because it would conflict with the instance
+      // field — the constants do not.
       final visible = _visibleFields(node);
       final subtypeOnly = _subtypeOnlyFields(node);
       final all = <String, _Field>{...visible, ...subtypeOnly};
       if (all.isEmpty) continue;
+      final constNames = allocatePointerConstNames(visible.keys, all.keys);
       final fields = <Field>[
         for (final name in all.keys)
           Field((f) {
             f
-              ..name = '${name}Pointer'
+              ..name = constNames[name]!
               ..static = true
               ..modifier = FieldModifier.constant
               ..type = refer('String')
@@ -138,7 +145,7 @@ final class JsonPointerEmitter {
               _nestedTarget(entry.value.type) != null,
         )
         .toList();
-    final constNames = _constNames(visible, subtypeOnly);
+    final constNames = _constNames(visible.keys.toSet(), visible, subtypeOnly);
 
     return Method((m) {
       m.name = 'resolvePath';
@@ -165,15 +172,18 @@ final class JsonPointerEmitter {
   }
 
   /// The field-name -> pointer-constant-name map for the node's visible and
-  /// subtype-only fields — the plain `<field>Pointer` spelling
-  /// [pointerConstFields] declares, so the resolver references the SAME name.
+  /// subtype-only fields — the SAME allocation [pointerConstFields] declares
+  /// (member names = the visible payload, field names = visible + subtype-only),
+  /// so the resolver references the declared name even when a payload member
+  /// forces a `_`-prefixed spelling (review finding on #803).
   Map<String, String> _constNames(
+    Set<String> memberNames,
     Map<String, _Field> visible,
     Map<String, _Field> subtypeOnly,
-  ) => {
-    for (final name in <String, _Field>{...visible, ...subtypeOnly}.keys)
-      name: '${name}Pointer',
-  };
+  ) {
+    final all = <String, _Field>{...visible, ...subtypeOnly};
+    return allocatePointerConstNames(memberNames, all.keys);
+  }
 
   /// The method body: nested delegation first (a nested pointer carries a second
   /// `/`, so it can never equal a single-segment arm), then one `switch`
