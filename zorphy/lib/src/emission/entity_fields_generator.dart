@@ -85,6 +85,13 @@ final class EntityFieldsGenerator {
     // name (`title` / `Title` included).
     final usedNames = <String>{for (final field in fields) field.name};
 
+    // The JSON-Pointer constant name per field, allocated against the class's
+    // own members (the payload field names) so a field named `<x>Pointer`
+    // cannot collide with `<x>`'s constant — the SAME allocation the resolver
+    // and lens emitters use (review finding on #803). Computed before the
+    // helper names below mutate [usedNames].
+    final constNames = allocatePointerConstNames(usedNames, usedNames);
+
     // The tear-off helper names, allocated once so the constants and the
     // method declarations reference the SAME (uniqued) spellings.
     final helpers = <String, (String, String)>{
@@ -138,7 +145,7 @@ final class EntityFieldsGenerator {
               'ZorphyField<$className, $fieldType>('
               'name: ${dartStringLiteral(field.name)}, '
               'jsonKey: ${dartStringLiteral(field.name)}, '
-              'pointer: $className.${field.name}Pointer, '
+              'pointer: $className.${constNames[field.name]!}, '
               'get: $getter, set: $setter)',
             );
           }),
