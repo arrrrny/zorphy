@@ -889,5 +889,79 @@ void main() {
       ).create(EntityConfig(name: 'Y', principalKey: 'aB', dryRun: true));
       expect(r2.isSuccess, isTrue);
     });
+
+    test(
+      'addFields no-getter class with a nested brace inserts after it (L472)',
+      () async {
+        final out = '$sandboxPath/afnest';
+        final dir = Directory('$out/nest');
+        dir.createSync(recursive: true);
+        File('${dir.path}/nest.dart').writeAsStringSync(
+          'abstract class \$Nest {\n'
+          '  static const m = <String, int>{};\n'
+          '}\n',
+        );
+        final r = await EntityCreator(baseOutputDir: out).addFields(
+          'nest',
+          const [FieldDefinition(name: 'zz', type: 'int')],
+          dryRun: true,
+        );
+        expect(r.isSuccess, isTrue);
+        // The map literal's `{` is the openBrace; `openBrace + 1` inserts the
+        // field AFTER it. The `openBrace - 1` mutant inserts it before.
+        final mapBrace = r.content.indexOf(
+          '{',
+          r.content.indexOf('<String, int>'),
+        );
+        final zz = r.content.indexOf('zz');
+        expect(mapBrace, isNonNegative);
+        expect(zz, greaterThan(mapBrace));
+      },
+    );
+
+    test(
+      'subtype imports are driven by the subtype fields (L380 fields)',
+      () async {
+        final parent = EntityConfig(
+          name: 'Base',
+          isSealed: true,
+          outputDir: sandboxPath,
+          dryRun: true,
+          explicitSubtypes: const ['Kid'],
+        );
+        final r = await EntityCreator(baseOutputDir: sandboxPath)
+            .generateSubtypeFiles(parent, {
+              'Kid': const [FieldDefinition(name: 'role', type: 'Role')],
+            });
+        expect(r.single.isSuccess, isTrue);
+        // An unknown non-external field type triggers the enums barrel import;
+        // dropping the `fields` argument yields no imports at all.
+        expect(r.single.content, contains("import '../enums/index.dart';"));
+      },
+    );
+
+    test(
+      'a self-typed subtype field is skipped, not imported (L380 className)',
+      () async {
+        final parent = EntityConfig(
+          name: 'Base',
+          isSealed: true,
+          outputDir: sandboxPath,
+          dryRun: true,
+          explicitSubtypes: const ['Kid'],
+        );
+        final r = await EntityCreator(baseOutputDir: sandboxPath)
+            .generateSubtypeFiles(parent, {
+              'Kid': const [FieldDefinition(name: 'self', type: 'Kid')],
+            });
+        expect(r.single.isSuccess, isTrue);
+        // `cleanTypeRef == className` skips the self-reference; dropping the
+        // `className` argument (empty) would instead flag it for the enums import.
+        expect(
+          r.single.content,
+          isNot(contains("import '../enums/index.dart';")),
+        );
+      },
+    );
   });
 }

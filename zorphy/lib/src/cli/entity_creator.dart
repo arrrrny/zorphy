@@ -355,12 +355,7 @@ class EntityCreator {
       // "urn:product").
       final separator = subtype.indexOf(':');
       final rawName =
-          (separator < 0 ? subtype : subtype.substring(0, separator))
-              .trim()
-              .replaceAll(RegExp(r'^\$+'), '');
-      final wireValue = separator < 0
-          ? null
-          : subtype.substring(separator + 1).trim();
+          (separator < 0 ? subtype : subtype.substring(0, separator)).trim();
       final className = _formatClassName(rawName);
       final snakeName = _toSnakeCase(className);
       final fields = subtypeFields[subtype] ?? subtypeFields[rawName] ?? [];
@@ -374,14 +369,9 @@ class EntityCreator {
         generateCompareTo: parentConfig.generateCompareTo,
         generateFilter: parentConfig.generateFilter,
         dryRun: parentConfig.dryRun,
-        subtypeWireValue: wireValue,
       );
 
-      final imports = resolver.resolveSubtypeImports(
-        className,
-        parentConfig.className,
-        fields,
-      );
+      final imports = resolver.resolveSubtypeImports(className, fields);
 
       imports.add(
         "import '../${parentConfig.snakeName}/${parentConfig.snakeName}.dart';",
