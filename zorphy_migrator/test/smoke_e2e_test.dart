@@ -32,10 +32,10 @@ void main() {
       );
       File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync('''
 name: smoke_project
-# Matches the floor `zorphy` / `zorphy_annotation` declare (>=3.12.0): the
+# Matches the floor `zorphy` / `zorphy_annotation` declare (>=3.13.0): the
 # depth-first stack this fixture generates for only resolves there.
 environment:
-  sdk: ">=3.12.0 <4.0.0"
+  sdk: ">=3.13.0 <4.0.0"
 dependencies:
   freezed_annotation: ^3.1.0
   zorphy_annotation: ^3.0.0
