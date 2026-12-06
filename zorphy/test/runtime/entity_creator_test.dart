@@ -188,9 +188,8 @@ void main() {
 
     test('a dry run writes nothing to disk', () async {
       final dir = Directory.systemTemp.createTempSync('zc68');
-      final r = await EntityCreator(
-        baseOutputDir: dir.path,
-      ).create(EntityConfig(name: 'Widget', dryRun: true));
+      final r = await EntityCreator(baseOutputDir: dir.path)
+          .create(EntityConfig(name: 'Widget', dryRun: true));
       expect(r.isSuccess, isTrue);
       expect(Directory(dir.path).listSync(), isEmpty);
       dir.deleteSync(recursive: true);
@@ -262,9 +261,9 @@ void main() {
         // Count, don't just `contains` — a mutant emitting the import twice
         // must be killed, which is what "exactly once" in the name promises.
         expect(
-          RegExp(
-            r'package:json_annotation/json_annotation\.dart',
-          ).allMatches(r.content).length,
+          RegExp(r'package:json_annotation/json_annotation\.dart')
+              .allMatches(r.content)
+              .length,
           1,
         );
         expect(r.content, contains("@JsonValue('active')"));
@@ -354,25 +353,22 @@ void main() {
 
   group('EntityCreator identifier and casing rules', () {
     test('an empty principal key is rejected', () async {
-      final r = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).create(EntityConfig(name: 'X', principalKey: '', dryRun: true));
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .create(EntityConfig(name: 'X', principalKey: '', dryRun: true));
       expect(r.isSuccess, isFalse);
       expect(r.error, contains('Invalid principal key'));
     });
 
     test('a principal key starting with a digit is rejected', () async {
-      final r = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).create(EntityConfig(name: 'X', principalKey: '1abc', dryRun: true));
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .create(EntityConfig(name: 'X', principalKey: '1abc', dryRun: true));
       expect(r.isSuccess, isFalse);
       expect(r.error, contains('Invalid principal key'));
     });
 
     test('a leading-underscore principal key is accepted', () async {
-      final r = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).create(EntityConfig(name: 'X', principalKey: '_id', dryRun: true));
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .create(EntityConfig(name: 'X', principalKey: '_id', dryRun: true));
       expect(r.isSuccess, isTrue);
     });
 
@@ -422,17 +418,15 @@ void main() {
     });
 
     test('a name with separators is pascal-cased for the result', () async {
-      final r = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).create(EntityConfig(name: r'$user-profile', dryRun: true));
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .create(EntityConfig(name: r'$user-profile', dryRun: true));
       expect(r.isSuccess, isTrue);
       expect(r.className, 'UserProfile');
     });
 
     test('the file path uses the snake-cased name', () async {
-      final r = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).create(EntityConfig(name: 'UserProfile', dryRun: true));
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .create(EntityConfig(name: 'UserProfile', dryRun: true));
       expect(r.filePath, endsWith('user_profile/user_profile.dart'));
     });
   });
@@ -473,9 +467,8 @@ void main() {
         dryRun: true,
         explicitSubtypes: const ['Product:urn:product'],
       );
-      final r = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).generateSubtypeFiles(parent, const {});
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .generateSubtypeFiles(parent, const {});
       expect(r, hasLength(1));
       expect(r.first.className, 'Product');
       expect(r.first.isSuccess, isTrue);
@@ -489,9 +482,8 @@ void main() {
         dryRun: true,
         explicitSubtypes: const [r'$Kid'],
       );
-      final r = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).generateSubtypeFiles(parent, const {});
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .generateSubtypeFiles(parent, const {});
       expect(r.single.className, 'Kid');
     });
 
@@ -504,9 +496,8 @@ void main() {
         dryRun: true,
         explicitSubtypes: const ['Kid'],
       );
-      await EntityCreator(
-        baseOutputDir: out,
-      ).generateSubtypeFiles(parent, const {});
+      await EntityCreator(baseOutputDir: out)
+          .generateSubtypeFiles(parent, const {});
       expect(Directory(out).existsSync(), isFalse);
     });
 
@@ -521,9 +512,8 @@ void main() {
           outputDir: out,
           explicitSubtypes: const ['Kid'],
         );
-        final r = await EntityCreator(
-          baseOutputDir: out,
-        ).generateSubtypeFiles(parent, const {});
+        final r = await EntityCreator(baseOutputDir: out)
+            .generateSubtypeFiles(parent, const {});
         expect(r.single.isSuccess, isTrue);
         expect(Directory('$out/kid').existsSync(), isTrue);
       },
@@ -532,9 +522,8 @@ void main() {
 
   group('EntityCreator.addFields', () {
     test('a missing entity yields a typed failure', () async {
-      final r = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).addFields('Nope', const [FieldDefinition(name: 'a', type: 'A')]);
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .addFields('Nope', const [FieldDefinition(name: 'a', type: 'A')]);
       expect(r.isSuccess, isFalse);
       expect(r.error, contains('Entity not found'));
       expect(r.created, isFalse);
@@ -594,9 +583,8 @@ void main() {
         '  String get name;\n'
         '}\n',
       );
-      final r = await EntityCreator(
-        baseOutputDir: out,
-      ).addFields('thing', const [], dryRun: true);
+      final r = await EntityCreator(baseOutputDir: out)
+          .addFields('thing', const [], dryRun: true);
       expect(r.isSuccess, isTrue);
       expect(r.content, isNot(contains('FieldDefinition')));
     });
@@ -725,18 +713,15 @@ void main() {
       );
     });
 
-    test(
-      'an unnormalized drive path is normalized, not returned raw (L48 A-Z)',
-      () {
-        // The `A-Z` -> `A+Z` mutant fails to see `C:` as a drive, so it takes the
-        // early `return path` and yields the RAW `C://work//myapp`; the original
-        // proceeds and normalizes to `C:/work/myapp`.
-        expect(
-          EntityCreator.packageRelativeOutputDir('C://work//myapp'),
-          'C:/work/myapp',
-        );
-      },
-    );
+    test('an unnormalized drive path is normalized, not returned raw (L48 A-Z)', () {
+      // The `A-Z` -> `A+Z` mutant fails to see `C:` as a drive, so it takes the
+      // early `return path` and yields the RAW `C://work//myapp`; the original
+      // proceeds and normalizes to `C:/work/myapp`.
+      expect(
+        EntityCreator.packageRelativeOutputDir('C://work//myapp'),
+        'C:/work/myapp',
+      );
+    });
 
     test('a lowercase drive path is normalized too (L48 a-z)', () {
       // The `a-z` -> `a+z` mutant misses a lowercase drive; same raw-vs-
@@ -792,9 +777,8 @@ void main() {
         dryRun: true,
         explicitSubtypes: const [r'$$Kid'],
       );
-      final r = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).generateSubtypeFiles(parent, const {});
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .generateSubtypeFiles(parent, const {});
       expect(r.single.className, 'Kid');
     });
 
@@ -806,9 +790,8 @@ void main() {
         dryRun: true,
         explicitSubtypes: const ['Fast:TURBO'],
       );
-      final r = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).generateSubtypeFiles(parent, const {});
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .generateSubtypeFiles(parent, const {});
       expect(r.single.isSuccess, isTrue);
       // The className is the text BEFORE the colon; a `separator - 1` mutant
       // would fold the colon into the name.
@@ -823,9 +806,8 @@ void main() {
         dryRun: true,
         explicitSubtypes: const ['Kid'],
       );
-      final r = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).generateSubtypeFiles(parent, const {});
+      final r = await EntityCreator(baseOutputDir: sandboxPath)
+          .generateSubtypeFiles(parent, const {});
       // The generated subtype imports the PARENT library; an arg-swap mutant
       // would name the subtype instead.
       expect(r.single.content, contains("import '../base/base.dart';"));
@@ -880,13 +862,11 @@ void main() {
     test('an interior digit and uppercase are valid (L569)', () async {
       // `a1` has an interior digit; `aB` has an interior uppercase — the
       // `0+9`/`A+Z` regex mutants reject both.
-      final r1 = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).create(EntityConfig(name: 'X', principalKey: 'a1', dryRun: true));
+      final r1 = await EntityCreator(baseOutputDir: sandboxPath)
+          .create(EntityConfig(name: 'X', principalKey: 'a1', dryRun: true));
       expect(r1.isSuccess, isTrue);
-      final r2 = await EntityCreator(
-        baseOutputDir: sandboxPath,
-      ).create(EntityConfig(name: 'Y', principalKey: 'aB', dryRun: true));
+      final r2 = await EntityCreator(baseOutputDir: sandboxPath)
+          .create(EntityConfig(name: 'Y', principalKey: 'aB', dryRun: true));
       expect(r2.isSuccess, isTrue);
     });
 
