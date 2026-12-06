@@ -92,6 +92,9 @@ void main() {
           'yaml': '^3.1.3',
           // issue #392 scope C: the scoped mutation sweep tool (dev-only).
           'mutation_test': '^1.8.1',
+          // issue #808: validates the fenced `dart` samples in README.md
+          // against the example/ sources they cite (dev-only).
+          'snippets': '^0.9.0',
         };
 
         // issue #176 added the first dev dependency this package has: the v3
