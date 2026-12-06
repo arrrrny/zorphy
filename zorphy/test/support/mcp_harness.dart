@@ -125,6 +125,6 @@ Future<List<String>> advertisedTools(Directory workdir) async {
 }
 
 /// The source of a scaffolded entity at `lib/src/domain/entities/<snake>/<snake>.dart`.
-String scaffoldedSource(Directory root, String snakeName) => File(
-  '${root.path}/lib/src/domain/entities/$snakeName/$snakeName.dart',
-).readAsStringSync();
+String scaffoldedSource(Directory root, String snakeName) =>
+    File('${root.path}/lib/src/domain/entities/$snakeName/$snakeName.dart')
+        .readAsStringSync();

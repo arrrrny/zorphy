@@ -21,9 +21,8 @@ import 'package:test/test.dart';
 /// kills the named mutant.
 ///
 /// The repository root: this test runs with the `zorphy` package as cwd.
-final String _repoRoot = Directory(
-  '${Directory.current.path}/..',
-).resolveSymbolicLinksSync();
+final String _repoRoot = Directory('${Directory.current.path}/..')
+    .resolveSymbolicLinksSync();
 
 /// Every proof-layer behavior and the killing test that owns it. A behavior is
 /// "covered" only when verification.md §4 carries one deliberate-mutant row

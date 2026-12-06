@@ -19,9 +19,8 @@ import 'package:yaml/yaml.dart';
 /// `two_phase_release_gate_test.dart`: the script contract is pinned by reading
 /// `scripts/publish.sh` as text.
 
-final String _repoRoot = Directory(
-  '${Directory.current.path}/..',
-).resolveSymbolicLinksSync();
+final String _repoRoot = Directory('${Directory.current.path}/..')
+    .resolveSymbolicLinksSync();
 
 String _read(String relative) =>
     File('$_repoRoot/$relative').readAsStringSync();

@@ -13,9 +13,8 @@ import 'package:test/test.dart';
 /// a missing artifact fails CI instead of silently drifting.
 ///
 /// The repository root: this test runs with the `zorphy` package as cwd.
-final String _repoRoot = Directory(
-  '${Directory.current.path}/..',
-).resolveSymbolicLinksSync();
+final String _repoRoot = Directory('${Directory.current.path}/..')
+    .resolveSymbolicLinksSync();
 
 Directory get _specsRoot => Directory('$_repoRoot/specs');
 

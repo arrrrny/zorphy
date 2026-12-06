@@ -854,49 +854,37 @@ void main() {
   });
 
   group('helpers operator mutants distinguished (#433 mutation gate)', () {
-    test(
-      'replaceDollarTypesWithConcrete keeps a nested generic arg with a comma (kills the char-loop ==/!= and depth mutants on lines 64/67/70)',
-      () {
-        // A '<' that opens a NESTED generic before the outer comma: flipping
-        // `char == '<'`/`char == '>'` or the `bracketDepth == 0` comma guard
-        // mis-splits the arguments and drops the `, C>` tail.
-        expect(replaceDollarTypesWithConcrete('Map<A<B>, C>'), 'Map<A<B>, C>');
-        expect(
-          replaceDollarTypesWithConcrete(r'Map<$A<B>, $C>'),
-          'Map<A<B>, C>',
-        );
-      },
-    );
-    test(
-      'parseListMapFieldType proceeds only when BOTH List< and > hold (kills the || -> && mutant on line 129)',
-      () {
-        // 'List<Mapx' has the List< prefix but no closing >: the original OR
-        // returns null; the AND mutant proceeds and yields element 'Map'.
-        expect(parseListMapFieldType('List<Mapx'), isNull);
-        expect(parseListMapFieldType('List<Map>'), isNotNull);
-      },
-    );
-    test(
-      'getDistinctFields adds a class field via the interface loop in interface order (kills the removeVoidCall on line 21)',
-      () {
-        // Interface field order [x, a] with x matching a class field: the
-        // interface loop must add the CLASS x before the synthesized a. Dropping
-        // that add re-orders the result to [a, x, y].
-        final result = getDistinctFields(
-          [
-            NameTypeClassComment('x', 'String', 'C'),
-            NameTypeClassComment('y', 'bool', 'C'),
-          ],
-          [
-            Interface('I', const [], const [], [
-              NameType('x', 'int'),
-              NameType('a', 'String'),
-            ]),
-          ],
-        );
-        expect(result.map((f) => f.name), ['x', 'a', 'y']);
-        expect(result.first.className, 'C');
-      },
-    );
+    test('replaceDollarTypesWithConcrete keeps a nested generic arg with a comma (kills the char-loop ==/!= and depth mutants on lines 64/67/70)', () {
+      // A '<' that opens a NESTED generic before the outer comma: flipping
+      // `char == '<'`/`char == '>'` or the `bracketDepth == 0` comma guard
+      // mis-splits the arguments and drops the `, C>` tail.
+      expect(replaceDollarTypesWithConcrete('Map<A<B>, C>'), 'Map<A<B>, C>');
+      expect(replaceDollarTypesWithConcrete(r'Map<$A<B>, $C>'), 'Map<A<B>, C>');
+    });
+    test('parseListMapFieldType proceeds only when BOTH List< and > hold (kills the || -> && mutant on line 129)', () {
+      // 'List<Mapx' has the List< prefix but no closing >: the original OR
+      // returns null; the AND mutant proceeds and yields element 'Map'.
+      expect(parseListMapFieldType('List<Mapx'), isNull);
+      expect(parseListMapFieldType('List<Map>'), isNotNull);
+    });
+    test('getDistinctFields adds a class field via the interface loop in interface order (kills the removeVoidCall on line 21)', () {
+      // Interface field order [x, a] with x matching a class field: the
+      // interface loop must add the CLASS x before the synthesized a. Dropping
+      // that add re-orders the result to [a, x, y].
+      final result = getDistinctFields(
+        [
+          NameTypeClassComment('x', 'String', 'C'),
+          NameTypeClassComment('y', 'bool', 'C'),
+        ],
+        [
+          Interface('I', const [], const [], [
+            NameType('x', 'int'),
+            NameType('a', 'String'),
+          ]),
+        ],
+      );
+      expect(result.map((f) => f.name), ['x', 'a', 'y']);
+      expect(result.first.className, 'C');
+    });
   });
 }

@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+
 import '../support/mcp_harness.dart';
 
 String? _reportedPath(String text) {
@@ -58,9 +59,8 @@ void main() {
       expect(response['error'], isNull, reason: resultText(response));
       final path = _reportedPath(resultText(response));
       expect(path, isNotNull);
-      final source = File(
-        path!.startsWith('/') ? path : '${root.path}/$path',
-      ).readAsStringSync();
+      final source = File(path!.startsWith('/') ? path : '${root.path}/$path')
+          .readAsStringSync();
       expect(source, contains(r'class $Task'));
       expect(source, isNot(contains('@Zorphy(')));
     });
@@ -91,9 +91,8 @@ void main() {
       final text = resultText(response);
       final path = _reportedPath(text);
       expect(path, isNotNull);
-      final source = File(
-        path!.startsWith('/') ? path : '${root.path}/$path',
-      ).readAsStringSync();
+      final source = File(path!.startsWith('/') ? path : '${root.path}/$path')
+          .readAsStringSync();
       expect(source, contains('String get title;'));
       expect(text, contains('2'));
     });

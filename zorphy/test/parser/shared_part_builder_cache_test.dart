@@ -22,9 +22,8 @@ void main() {
 
     setUp(() async {
       tempDir = _makeFixtureDir();
-      File(
-        '${tempDir.path}/nodes.zorphy.dart',
-      ).writeAsStringSync('part of \'nodes.dart\';\n');
+      File('${tempDir.path}/nodes.zorphy.dart')
+          .writeAsStringSync('part of \'nodes.dart\';\n');
       File('${tempDir.path}/nodes.dart').writeAsStringSync(
         "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
         "part 'nodes.zorphy.dart';\n\n"
@@ -43,23 +42,20 @@ void main() {
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
 
-    test(
-      'returns identical cached instance across sequential calls with new DelegatingResolver wrappers',
-      () async {
-        final first = await resolveSharedPartIrWithCacheForTest(buildStep, [
-          root,
-        ], root);
-        expect(first.roots, hasLength(1));
+    test('returns identical cached instance across sequential calls with new DelegatingResolver wrappers', () async {
+      final first = await resolveSharedPartIrWithCacheForTest(buildStep, [
+        root,
+      ], root);
+      expect(first.roots, hasLength(1));
 
-        // Simulate build_runner 2.17.1 BuildStepImpl.resolver wrapping the same
-        // delegate in a fresh DelegatingResolver instance on every property read.
-        final second = await resolveSharedPartIrWithCacheForTest(buildStep, [
-          root,
-        ], root);
+      // Simulate build_runner 2.17.1 BuildStepImpl.resolver wrapping the same
+      // delegate in a fresh DelegatingResolver instance on every property read.
+      final second = await resolveSharedPartIrWithCacheForTest(buildStep, [
+        root,
+      ], root);
 
-        expect(identical(first, second), isTrue);
-      },
-    );
+      expect(identical(first, second), isTrue);
+    });
 
     test('misses and re-resolves when a dependency digest changes', () async {
       final first = await resolveSharedPartIrWithCacheForTest(buildStep, [
@@ -82,9 +78,8 @@ void main() {
       expect(first.roots, hasLength(1));
 
       final nextDir = _makeFixtureDir();
-      File(
-        '${nextDir.path}/nodes.zorphy.dart',
-      ).writeAsStringSync('part of \'nodes.dart\';\n');
+      File('${nextDir.path}/nodes.zorphy.dart')
+          .writeAsStringSync('part of \'nodes.dart\';\n');
       File('${nextDir.path}/nodes.dart').writeAsStringSync(
         "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
         "part 'nodes.zorphy.dart';\n\n"

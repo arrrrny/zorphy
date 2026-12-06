@@ -160,9 +160,8 @@ dependencies:
 ''');
         final libDir = Directory('$tempPath/lib')..createSync(recursive: true);
         // A file with content that the analyzer cannot parse as Dart.
-        await File(
-          '${libDir.path}/broken.dart',
-        ).writeAsString('@ZorphyValue() abstract class \$Broken { void {');
+        await File('${libDir.path}/broken.dart')
+            .writeAsString('@ZorphyValue() abstract class \$Broken { void {');
 
         final validator = ProjectValidator(projectDir: tempPath);
         final result = validator.validate();
@@ -254,9 +253,8 @@ environment:
         // definition, so _insertFields throws and the catch block is reached.
         final entityDir = Directory('${tempDir.path}/person')
           ..createSync(recursive: true);
-        await File(
-          '${entityDir.path}/person.dart',
-        ).writeAsString('// no class definition here\n');
+        await File('${entityDir.path}/person.dart')
+            .writeAsString('// no class definition here\n');
         final creator = EntityCreator(baseOutputDir: tempDir.path);
 
         final result = await creator.addFields(
