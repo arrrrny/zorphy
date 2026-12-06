@@ -72,9 +72,8 @@ void main() {
     test('the root toWire is abstract (no dispatch body)', () {
       final compact = _compact(
         _emit([
-          const BoundaryCodecEmitter(
-            maxDepth: 64,
-          ).toWire(root, fields, maxDepth: 64),
+          const BoundaryCodecEmitter(maxDepth: 64)
+              .toWire(root, fields, maxDepth: 64),
         ]),
       );
       // No dead dispatch body survives on the root.
@@ -95,9 +94,8 @@ void main() {
       final leaf = root.directSubTypes.first;
       final compact = _compact(
         _emit([
-          const BoundaryCodecEmitter(
-            maxDepth: 64,
-          ).toWire(leaf, fields, maxDepth: 64),
+          const BoundaryCodecEmitter(maxDepth: 64)
+              .toWire(leaf, fields, maxDepth: 64),
         ]),
       );
       expect(

@@ -1,3 +1,9 @@
+## [3.1.0] - 2026-12-06
+
+Version-locked with `zorphy` 3.1.0 and `zorphy_migrator` 3.1.0. Breaking
+change: the SDK floor is raised to `>=3.13.0 <4.0.0` (was `>=3.12.0`) (#810).
+No API change in this package.
+
 ## [3.0.5] - 2026-12-06
 
 Version-locked with `zorphy` 3.0.5. One behaviour fix: generated value equality

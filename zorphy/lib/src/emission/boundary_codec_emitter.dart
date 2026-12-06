@@ -312,9 +312,7 @@ class BoundaryCodecEmitter {
               ..name = 'migrateWire'
               ..named = true
               ..type = TypeReference(
-                (t) => t
-                  ..symbol =
-                      'Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?',
+                (t) => t..symbol = 'Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?',
               )
               ..defaultTo = const Code('null');
           }),

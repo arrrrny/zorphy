@@ -22,9 +22,8 @@ import 'package:test/test.dart';
 
 /// The repository root: this test runs with the `zorphy` package as cwd (the
 /// documented `dart test` invocation) and the package sits directly under it.
-final String _repoRoot = Directory(
-  '${Directory.current.path}/..',
-).resolveSymbolicLinksSync();
+final String _repoRoot = Directory('${Directory.current.path}/..')
+    .resolveSymbolicLinksSync();
 
 /// Runs [command] in [root], returning the trimmed stdout.
 String _run(Directory root, List<String> command) {
@@ -626,9 +625,8 @@ void main() {
       // Sorted: aaa(idx0), mmm(idx1), zzz(idx2) — n=2 puts mmm alone in shard 1.
       final head = commit({
         'zorphy/lib/src/placeholder.dart': '// changed\n',
-        'zorphy/mutation-test-report.xml': _xunitReport(
-          tests: 6,
-        ).replaceAll('lib/src/placeholder.dart', 'lib/src/mmm.dart'),
+        'zorphy/mutation-test-report.xml': _xunitReport(tests: 6)
+            .replaceAll('lib/src/placeholder.dart', 'lib/src/mmm.dart'),
         'zorphy/mutation-scope.xml':
             '<mutations version="1.2"><files>'
             '<file>lib/src/aaa.dart</file>'
@@ -796,9 +794,10 @@ void main() {
         expect(emit.exitCode, 0, reason: emit.stderr.toString());
         final text = File('${root.path}/$out').readAsStringSync();
         // Mirror the workflow's strip + sort exactly.
-        final files = RegExp(
-          r'<file>([^<]*)</file>',
-        ).allMatches(text).map((m) => m.group(1)!).toList();
+        final files = RegExp(r'<file>([^<]*)</file>')
+            .allMatches(text)
+            .map((m) => m.group(1)!)
+            .toList();
         union.addAll(files);
       }
       union.sort((a, b) => a.compareTo(b));

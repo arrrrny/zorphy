@@ -212,20 +212,17 @@ void main() {
       },
     );
 
-    test(
-      'apostrophe inside a triple string does not close it (L217, L219, L253, L289)',
-      () {
-        final src = _src([
-          "'''don't'''",
-          '// @preserve',
-          'int a = 1;',
-          '// @end-preserve',
-        ]);
-        final regions = RegionParser.parse(src);
-        expect(regions, hasLength(1));
-        expect(regions.single.startLine, 1);
-      },
-    );
+    test('apostrophe inside a triple string does not close it (L217, L219, L253, L289)', () {
+      final src = _src([
+        "'''don't'''",
+        '// @preserve',
+        'int a = 1;',
+        '// @end-preserve',
+      ]);
+      final regions = RegionParser.parse(src);
+      expect(regions, hasLength(1));
+      expect(regions.single.startLine, 1);
+    });
 
     test('triple close must advance past the delimiter (L219)', () {
       // Jumping back to a constant index reopens the just-closed triple,

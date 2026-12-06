@@ -17,7 +17,9 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
+
 import '../support/probe_analysis_options.dart';
+
 import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
@@ -236,15 +238,13 @@ void main() {
       },
     );
 
-    test(
-      'compile-time negative: copyWith(staleData: "wrong") is an error',
-      () async {
-        final ir = await _resolve({'nodes.dart': _asyncSlice});
-        final emitted = const ArchetypeComposer().compose(ir);
-        final probe = _probePackage(
-          emitted,
-          extra: {
-            'main.dart': '''
+    test('compile-time negative: copyWith(staleData: "wrong") is an error', () async {
+      final ir = await _resolve({'nodes.dart': _asyncSlice});
+      final emitted = const ArchetypeComposer().compose(ir);
+      final probe = _probePackage(
+        emitted,
+        extra: {
+          'main.dart': '''
 import 'emitted.dart';
 
 void main() {
@@ -256,27 +256,26 @@ void main() {
   print(bad);
 }
 ''',
-          },
-        );
-        final analyze = _run([
-          'analyze',
-          '--fatal-infos',
-          'lib/main.dart',
-        ], workingDirectory: probe.path);
-        expect(
-          analyze.exitCode,
-          isNonZero,
-          reason:
-              'the invalid call must be a compile-time error, but analyze passed:\n${analyze.stdout}',
-        );
-        expect(
-          '${analyze.stdout}\n${analyze.stderr}',
-          contains('argument_type_not_assignable'),
-          reason:
-              'expected argument_type_not_assignable, got:\n${analyze.stdout}',
-        );
-      },
-    );
+        },
+      );
+      final analyze = _run([
+        'analyze',
+        '--fatal-infos',
+        'lib/main.dart',
+      ], workingDirectory: probe.path);
+      expect(
+        analyze.exitCode,
+        isNonZero,
+        reason:
+            'the invalid call must be a compile-time error, but analyze passed:\n${analyze.stdout}',
+      );
+      expect(
+        '${analyze.stdout}\n${analyze.stderr}',
+        contains('argument_type_not_assignable'),
+        reason:
+            'expected argument_type_not_assignable, got:\n${analyze.stdout}',
+      );
+    });
 
     test(
       'a model named <Other>CopyWith is refused at generation (#436)',

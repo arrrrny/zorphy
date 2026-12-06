@@ -1,3 +1,11 @@
+## [3.1.0] - 2026-12-06
+
+Breaking change: the family SDK floor is raised to `>=3.13.0 <4.0.0` (was
+`>=3.12.0`) (#810). Narrowing the SDK constraint is a breaking change for a
+consumer still on 3.12, so the version advances on the minor line (3.0.5 ->
+3.1.0) rather than as a patch. `zorphy_annotation` and `zorphy_migrator` move
+in lockstep at the same version.
+
 ## [3.0.5] - 2026-12-06
 
 Version-locked with `zorphy_annotation` 3.0.5 and `zorphy_migrator` 3.0.5. The

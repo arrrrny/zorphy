@@ -54,9 +54,9 @@ class MergeStrategy {
     // generated block is never emitted into two existing regions and no
     // generated region is silently dropped (CodeRabbit findings on
     // merge_strategy.dart:169 and :175).
-    final generatedRegions = RegionParser.parse(
-      generatedContent,
-    ).where((r) => r.type == RegionType.generated).toList();
+    final generatedRegions = RegionParser.parse(generatedContent)
+        .where((r) => r.type == RegionType.generated)
+        .toList();
     final usedGenerated = <int>{};
 
     final existingLines = existingContent.split('\n');

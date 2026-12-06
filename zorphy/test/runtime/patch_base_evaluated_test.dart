@@ -92,9 +92,8 @@ void main() {
       });
       expect(first.conflictingPaths(second), isEmpty);
       expect(
-        _TestPatch({
-          _Field.name_: 'a',
-        }).conflictingPaths(_TestPatch({_Field.age: 1})),
+        _TestPatch({_Field.name_: 'a'})
+            .conflictingPaths(_TestPatch({_Field.age: 1})),
         isEmpty,
       );
     });

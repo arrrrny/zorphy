@@ -228,20 +228,23 @@ void main() {
   });
 
   group('invert', () {
-    test('invert reads prior values from before, unchanged stays unchanged', () {
-      final src = _emitter.emitStandalone(
-        name: 'Doc',
-        fields: [field('a', 'String')],
-      );
-      expect(has(src, 'DocPatch invert(Doc before)'), isTrue);
-      expect(
-        has(
-          src,
-          'a: this.a.isUnchanged ? const PatchValue.unchanged() : PatchValue.set(before.a),',
-        ),
-        isTrue,
-      );
-    });
+    test(
+      'invert reads prior values from before, unchanged stays unchanged',
+      () {
+        final src = _emitter.emitStandalone(
+          name: 'Doc',
+          fields: [field('a', 'String')],
+        );
+        expect(has(src, 'DocPatch invert(Doc before)'), isTrue);
+        expect(
+          has(
+            src,
+            'a: this.a.isUnchanged ? const PatchValue.unchanged() : PatchValue.set(before.a),',
+          ),
+          isTrue,
+        );
+      },
+    );
 
     test('a field-less invert returns this', () {
       final src = _emitter.emitStandalone(name: 'Empty', fields: []);
@@ -412,19 +415,22 @@ void main() {
       expect(has(src, 'PatchValue<String>? aValue;'), isTrue);
     });
 
-    test('per-field decode wraps the wire reader in an IIFE with null check', () {
-      final src = _emitter.emitStandalone(
-        name: 'Doc',
-        fields: [field('a', 'String')],
-      );
-      expect(
-        has(
-          src,
-          r"""aValue = (() { final aDecoded = ZorphyPatchWire.as<String>( rawValue, '$prefix/a', violations, ); return aDecoded == null ? null : PatchValue<String>.set(aDecoded); })();""",
-        ),
-        isTrue,
-      );
-    });
+    test(
+      'per-field decode wraps the wire reader in an IIFE with null check',
+      () {
+        final src = _emitter.emitStandalone(
+          name: 'Doc',
+          fields: [field('a', 'String')],
+        );
+        expect(
+          has(
+            src,
+            r"""aValue = (() { final aDecoded = ZorphyPatchWire.as<String>( rawValue, '$prefix/a', violations, ); return aDecoded == null ? null : PatchValue<String>.set(aDecoded); })();""",
+          ),
+          isTrue,
+        );
+      },
+    );
 
     test('violations produce BoundaryErr, clean reads BoundaryOk', () {
       final src = _emitter.emitStandalone(
@@ -1390,22 +1396,19 @@ void main() {
       );
     });
 
-    test(
-      'scalar wire decode arms: DateTime / double / num (lines 1425 / 1428 / 1431)',
-      () {
-        final src = _emitter.emitStandalone(
-          name: 'Doc',
-          fields: [
-            field('d', 'DateTime'),
-            field('r', 'double'),
-            field('n', 'num'),
-          ],
-        );
-        expect(has(src, 'ZorphyPatchWire.asDateTime('), isTrue);
-        expect(has(src, 'ZorphyPatchWire.asDouble('), isTrue);
-        expect(has(src, 'ZorphyPatchWire.asNum('), isTrue);
-      },
-    );
+    test('scalar wire decode arms: DateTime / double / num (lines 1425 / 1428 / 1431)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [
+          field('d', 'DateTime'),
+          field('r', 'double'),
+          field('n', 'num'),
+        ],
+      );
+      expect(has(src, 'ZorphyPatchWire.asDateTime('), isTrue);
+      expect(has(src, 'ZorphyPatchWire.asDouble('), isTrue);
+      expect(has(src, 'ZorphyPatchWire.asNum('), isTrue);
+    });
 
     test('root fromWire guard branches (lines 1163 / 1173 / 1182 / 1189) and '
         'concrete ops guard (line 1286)', () {
@@ -1573,23 +1576,20 @@ void main() {
       expect(has(sub, 'Leaf apply(covariant Leaf target)'), isTrue);
     });
 
-    test(
-      r'fieldValue decode args in order: (ops[name], "$prefix/name", violations) '
-      '(lines 1288-1289 arg3 swap)',
-      () {
-        final src = _emitter.emitStandalone(
-          name: 'Doc',
-          fields: [field('a', 'String')],
-        );
-        expect(
-          has(
-            src,
-            r"final Object? rawValue = ZorphyPatchWire.fieldValue( ops['a'], '$prefix/a', violations, );",
-          ),
-          isTrue,
-        );
-      },
-    );
+    test(r'fieldValue decode args in order: (ops[name], "$prefix/name", violations) '
+        '(lines 1288-1289 arg3 swap)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('a', 'String')],
+      );
+      expect(
+        has(
+          src,
+          r"final Object? rawValue = ZorphyPatchWire.fieldValue( ops['a'], '$prefix/a', violations, );",
+        ),
+        isTrue,
+      );
+    });
 
     test('ArgumentError.value args in order: (value, paramName, message) '
         '(line 1511 arg4 swap)', () {

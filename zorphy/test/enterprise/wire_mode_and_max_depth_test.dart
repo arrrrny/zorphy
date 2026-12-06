@@ -110,9 +110,8 @@ const _fields = <String, List<BoundaryField>>{
 /// Emits one node's codec members as source text.
 String _codecFor(ZorphyNodeIr node, Set<String> known, {int? maxDepth}) =>
     ZorphyEmitter().emitSpecs(
-      BoundaryCodecEmitter(
-        maxDepth: maxDepth,
-      ).emitCodec(node, _fields, additionalNodes: known),
+      BoundaryCodecEmitter(maxDepth: maxDepth)
+          .emitCodec(node, _fields, additionalNodes: known),
     );
 
 /// Indents every non-blank line of [text] by two spaces so it lands inside a

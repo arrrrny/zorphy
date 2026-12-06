@@ -17,9 +17,8 @@ import 'package:test/test.dart';
 /// never hidden.
 
 /// The repository root: this test runs with the `zorphy` package as cwd.
-final String _repoRoot = Directory(
-  '${Directory.current.path}/..',
-).resolveSymbolicLinksSync();
+final String _repoRoot = Directory('${Directory.current.path}/..')
+    .resolveSymbolicLinksSync();
 
 /// Tokens that indicate a process spawn in a Dart test.
 const _spawnTokens = <String>[

@@ -83,8 +83,7 @@ class _CreateCommand extends Command<void> {
     argParser.addFlag(
       'replay-safe',
       defaultsTo: false,
-      help:
-          'Replay-safety decision for an intent (use --no-replay-safe for false)',
+      help: 'Replay-safety decision for an intent (use --no-replay-safe for false)',
     );
     argParser.addFlag('filter', help: 'Enable type-safe filters');
     argParser.addMultiOption('field', help: 'Add field: "name:type"');

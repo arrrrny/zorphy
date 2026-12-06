@@ -176,12 +176,10 @@ dependency_overrides:
         );
       }
 
-      final product = File(
-        p.join(entitiesDir, 'product', 'product.dart'),
-      ).readAsStringSync();
-      final address = File(
-        p.join(entitiesDir, 'address', 'address.dart'),
-      ).readAsStringSync();
+      final product = File(p.join(entitiesDir, 'product', 'product.dart'))
+          .readAsStringSync();
+      final address = File(p.join(entitiesDir, 'address', 'address.dart'))
+          .readAsStringSync();
       final paymentMethod = File(
         p.join(entitiesDir, 'payment_method', 'payment_method.dart'),
       ).readAsStringSync();

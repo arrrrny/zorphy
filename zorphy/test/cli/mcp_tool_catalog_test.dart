@@ -7,6 +7,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+
 import '../support/mcp_harness.dart';
 
 /// The CLI commands that are deliberately NOT exposed over MCP, with the reason.
@@ -52,9 +53,8 @@ void main() {
   });
 
   test('the catalog documents why they are excluded', () {
-    final source = File(
-      'lib/src/mcp/zorphy_mcp_server.dart',
-    ).readAsStringSync();
+    final source = File('lib/src/mcp/zorphy_mcp_server.dart')
+        .readAsStringSync();
     for (final reason in excluded.values) {
       expect(
         source.toLowerCase(),

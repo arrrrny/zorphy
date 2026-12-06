@@ -27,9 +27,8 @@ void main() {
         expect(result.isSuccess, isTrue, reason: result.error);
       }
 
-      final source = await File(
-        p.join(tmp.path, 'enums', 'index.dart'),
-      ).readAsString();
+      final source = await File(p.join(tmp.path, 'enums', 'index.dart'))
+          .readAsString();
       expect(source, contains('library enums;'));
       expect(source, contains("export 'alpha.dart';"));
       expect(source, contains("export 'zebra.dart';"));
