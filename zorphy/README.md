@@ -16,6 +16,72 @@
 > The sections below that still show `@Zorphy(...)` / `preset:` are historical
 > v2 examples; the archetype surface above is the API of record.
 
+## v3 quick reference (validated by `package:snippets`)
+
+These fences are extracted from the `example/` sources they cite and checked
+in CI by `dart run snippets@ validate`, so they cannot drift from the real
+archetype API. The historical v2 fences further down are deliberately
+illustrative and are not compiled.
+
+Declaring an entity — the generated class drops the `$` prefix:
+
+```dart @example example/lib/main.dart#entity
+@ZorphyEntity(principalKey: #id)
+abstract class $Task {
+  String get id;
+  String get title;
+  bool get done;
+}
+```
+
+A value object has no identity:
+
+```dart @example example/lib/v3_archetypes/v3_archetypes.dart#value
+@ZorphyValue()
+abstract class $Greeting {
+  String get message;
+}
+```
+
+A union is a closed hierarchy with redirecting factories:
+
+```dart @example example/lib/v3_archetypes/v3_archetypes.dart#union
+@ZorphyUnion()
+abstract class $AsyncStatus {
+  factory $AsyncStatus.loading() = $Loading;
+  factory $AsyncStatus.ready(String value) = $Ready;
+}
+
+@ZorphyValue()
+class $Loading implements $AsyncStatus {
+  const $Loading();
+}
+
+@ZorphyValue()
+class $Ready implements $AsyncStatus {
+  final String value;
+
+  const $Ready(this.value);
+}
+```
+
+Type parameters are carried through the generated surface:
+
+```dart @example example/lib/v3_archetypes/v3_archetypes.dart#generic
+@ZorphyUnion()
+abstract class $AsyncSlice<T> {
+  String get source;
+}
+
+@ZorphyValue()
+abstract class $SliceData<T> implements $AsyncSlice<T> {
+  T get value;
+}
+
+@ZorphyValue()
+abstract class $SliceLoading<T> implements $AsyncSlice<T> {}
+```
+
 **Zorphy** is a powerful code generation package for Dart/Flutter that provides clean, immutable class definitions with advanced features including copyWith methods, JSON serialization, equality, toString, inheritance support, and sophisticated patch mechanisms.
 
 ## ✨ Features

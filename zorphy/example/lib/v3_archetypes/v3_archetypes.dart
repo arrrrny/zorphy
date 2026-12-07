@@ -57,6 +57,7 @@ abstract class $ReadyState implements $UiState {
 // Union variants must be CONCRETE and implement the union root: a redirecting
 // factory cannot target an abstract class, and its target must be a subtype
 // of the union.
+// #region union
 @ZorphyUnion()
 abstract class $AsyncStatus {
   factory $AsyncStatus.loading() = $Loading;
@@ -74,6 +75,7 @@ class $Ready implements $AsyncStatus {
 
   const $Ready(this.value);
 }
+// #endregion union
 
 // ── @ZorphyIntent — a replay-safe command envelope ──────────────────────────
 @ZorphyIntent(replaySafe: true)
@@ -111,14 +113,17 @@ abstract class $CheckoutSession {
 
 // ── @ZorphyValue — an immutable value object, no identity ───────────────────
 // The issue's own reproduction shape.
+// #region value
 @ZorphyValue()
 abstract class $Greeting {
   String get message;
 }
+// #endregion value
 
 // ── Issue #231 — generic union hierarchy (the #179 acceptance shape) ────────
 // The v3 composer must carry the type argument through the union classes,
 // their leaves and the matcher/morphing extensions.
+// #region generic
 @ZorphyUnion()
 abstract class $AsyncSlice<T> {
   String get source;
@@ -131,6 +136,7 @@ abstract class $SliceData<T> implements $AsyncSlice<T> {
 
 @ZorphyValue()
 abstract class $SliceLoading<T> implements $AsyncSlice<T> {}
+// #endregion generic
 
 // ── Issue #231 — bounded-generic variant ────────────────────────────────────
 @ZorphyUnion()
