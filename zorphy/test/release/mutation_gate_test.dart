@@ -798,27 +798,27 @@ void main() {
       }
 
       union.sort((a, b) => a.compareTo(b));
-      final scope = RegExp(r'<file>([^<]*)</file>')
-          .allMatches(
-            File('${root.path}/zorphy/mutation-scope.xml').readAsStringSync(),
-          )
-          .map((m) => m.group(1)!)
-          .toList()
-        ..sort((a, b) => a.compareTo(b));
+      final scope =
+          RegExp(r'<file>([^<]*)</file>')
+              .allMatches(
+                File('${root.path}/zorphy/mutation-scope.xml')
+                    .readAsStringSync(),
+              )
+              .map((m) => m.group(1)!)
+              .toList()
+            ..sort((a, b) => a.compareTo(b));
       expect(union, scope, reason: 'dedicated shard union must equal scope');
 
-      final dedicated = File(
-        '${root.path}/zorphy/dedicated-shard-32.xml',
-      ).readAsStringSync();
+      final dedicated = File('${root.path}/zorphy/dedicated-shard-32.xml')
+          .readAsStringSync();
       expect(dedicated, contains('lib/src/merge/declaration_scanner.dart'));
       expect(dedicated, isNot(contains('lib/src/aaa.dart')));
       expect(dedicated, isNot(contains('lib/src/mmm.dart')));
       expect(dedicated, isNot(contains('lib/src/zzz.dart')));
 
       for (var shard = 0; shard < 32; shard++) {
-        final text = File(
-          '${root.path}/zorphy/dedicated-shard-$shard.xml',
-        ).readAsStringSync();
+        final text = File('${root.path}/zorphy/dedicated-shard-$shard.xml')
+            .readAsStringSync();
         expect(
           text.contains('lib/src/merge/declaration_scanner.dart'),
           isFalse,
