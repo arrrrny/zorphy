@@ -22,89 +22,83 @@ Map<String, String> _parseDependencies(
 
 void main() {
   group('3.0.0 dependency constraint pins', () {
-    test(
-      'zorphy and zorphy_annotation pin the 3.0.0 dependency constraints',
-      () {
-        final zorphyYaml =
-            loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
-        final annotationYaml = loadYaml(
-          File('../zorphy_annotation/pubspec.yaml').readAsStringSync(),
-        ) as YamlMap;
+    test('zorphy and zorphy_annotation pin the 3.0.0 dependency constraints', () {
+      final zorphyYaml =
+          loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
+      final annotationYaml = loadYaml(
+        File('../zorphy_annotation/pubspec.yaml').readAsStringSync(),
+      ) as YamlMap;
 
-        final zorphyDeps = _parseDependencies(zorphyYaml);
-        final zorphyDevDeps = _parseDependencies(
-          zorphyYaml,
-          'dev_dependencies',
-        );
-        final annotationDeps = _parseDependencies(annotationYaml);
-        final annotationDevDeps = _parseDependencies(
-          annotationYaml,
-          'dev_dependencies',
-        );
+      final zorphyDeps = _parseDependencies(zorphyYaml);
+      final zorphyDevDeps = _parseDependencies(zorphyYaml, 'dev_dependencies');
+      final annotationDeps = _parseDependencies(annotationYaml);
+      final annotationDevDeps = _parseDependencies(
+        annotationYaml,
+        'dev_dependencies',
+      );
 
-        final expectedZorphyDeps = <String, String>{
-          'zorphy_annotation': '^3.1.0',
-          'analyzer': '^14.0.0',
-          'build': '>=4.0.4 <6.0.0',
-          'source_gen': '^4.3.1',
-          'dartx': '^1.2.0',
-          'quiver': '^3.2.2',
-          'path': '^1.9.1',
-          'collection': '^1.19.1',
-          'code_builder': '^4.10.0',
-          'dart_style': '^3.1.1',
-          'args': '^2.6.0',
-          'glob': '^2.1.2',
-          'watcher': '^1.1.1',
-          'meta': '>=1.17.0 <2.0.0',
-          // #585 imports both directly from `lib/` (shared_part_builder reads
-          // the consumer's formatter language version): a transitive
-          // `package_config` and a dev-only `pub_semver` make `dart pub
-          // publish` refuse the package, so both are real dependencies now.
-          'package_config': '^2.2.0',
-          'pub_semver': '^2.2.0',
-        };
+      final expectedZorphyDeps = <String, String>{
+        'zorphy_annotation': '^3.1.0',
+        'analyzer': '^14.0.0',
+        'build': '>=4.0.4 <6.0.0',
+        'source_gen': '^4.3.1',
+        'dartx': '^1.2.0',
+        'quiver': '^3.2.2',
+        'path': '^1.9.1',
+        'collection': '^1.19.1',
+        'code_builder': '^4.10.0',
+        'dart_style': '^3.1.1',
+        'args': '^2.6.0',
+        'glob': '^2.1.2',
+        'watcher': '^1.1.1',
+        'meta': '>=1.17.0 <2.0.0',
+        // #585 imports both directly from `lib/` (shared_part_builder reads
+        // the consumer's formatter language version): a transitive
+        // `package_config` and a dev-only `pub_semver` make `dart pub
+        // publish` refuse the package, so both are real dependencies now.
+        'package_config': '^2.2.0',
+        'pub_semver': '^2.2.0',
+      };
 
-        final expectedAnnotationDeps = <String, String>{
-          // issue #233 reconciled the #176 zero-dependency gate against the
-          // runtime requirements (#175): the v3 annotation surface keeps
-          // `crypto` (ZorphyIntentDigest needs SHA-256 over the canonical
-          // intent payload) and `json_annotation` (`@JsonKey` is the v3
-          // field-level wire annotation the generator reads by name and the
-          // migrator emits — re-exported for the documented single import).
-          // `meta` is re-exported again (#274): the v2 package re-exported
-          // `@protected` / `@immutable`, and a migrated consumer must keep
-          // compiling. The former `collection` / `quiver` deps stay removed —
-          // collection's List/Map equality is now a local shim, and the
-          // quiver re-export is gone.
-          'crypto': '^3.0.7',
-          'json_annotation': '^4.12.0',
-          'meta': '^1.17.0',
-        };
+      final expectedAnnotationDeps = <String, String>{
+        // issue #233 reconciled the #176 zero-dependency gate against the
+        // runtime requirements (#175): the v3 annotation surface keeps
+        // `crypto` (ZorphyIntentDigest needs SHA-256 over the canonical
+        // intent payload) and `json_annotation` (`@JsonKey` is the v3
+        // field-level wire annotation the generator reads by name and the
+        // migrator emits — re-exported for the documented single import).
+        // `meta` is re-exported again (#274): the v2 package re-exported
+        // `@protected` / `@immutable`, and a migrated consumer must keep
+        // compiling. The former `collection` / `quiver` deps stay removed —
+        // collection's List/Map equality is now a local shim, and the
+        // quiver re-export is gone.
+        'crypto': '^3.0.7',
+        'json_annotation': '^4.12.0',
+        'meta': '^1.17.0',
+      };
 
-        final expectedZorphyDevDeps = <String, String>{
-          'build_runner': '^2.17.1',
-          'json_serializable': '^6.14.0',
-          'json_annotation': '^4.12.0',
-          'test': '^1.31.1',
-          'yaml': '^3.1.3',
-          // issue #392 scope C: the scoped mutation sweep tool (dev-only).
-          'mutation_test': '^1.8.1',
-          // `build_test` resolves annotations in memory for the
-          // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
-          // archetype-extraction tests never need a real pub resolution.
-          'build_test': '^3.5.23',
-        };
+      final expectedZorphyDevDeps = <String, String>{
+        'build_runner': '^2.17.1',
+        'json_serializable': '^6.14.0',
+        'json_annotation': '^4.12.0',
+        'test': '^1.31.1',
+        'yaml': '^3.1.3',
+        // issue #392 scope C: the scoped mutation sweep tool (dev-only).
+        'mutation_test': '^1.8.1',
+        // `build_test` resolves annotations in memory for the
+        // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
+        // archetype-extraction tests never need a real pub resolution.
+        'build_test': '^3.5.23',
+      };
 
-        // issue #176 added the first dev dependency this package has: the v3
-        // archetype test suite needs `package:test` to run.
-        final expectedAnnotationDevDeps = <String, String>{'test': '^1.33.0'};
+      // issue #176 added the first dev dependency this package has: the v3
+      // archetype test suite needs `package:test` to run.
+      final expectedAnnotationDevDeps = <String, String>{'test': '^1.33.0'};
 
-        expect(zorphyDeps, expectedZorphyDeps);
-        expect(zorphyDevDeps, expectedZorphyDevDeps);
-        expect(annotationDeps, expectedAnnotationDeps);
-        expect(annotationDevDeps, expectedAnnotationDevDeps);
-      },
-    );
+      expect(zorphyDeps, expectedZorphyDeps);
+      expect(zorphyDevDeps, expectedZorphyDevDeps);
+      expect(annotationDeps, expectedAnnotationDeps);
+      expect(annotationDevDeps, expectedAnnotationDevDeps);
+    });
   });
 }
