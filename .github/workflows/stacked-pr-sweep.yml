@@ -15,6 +15,12 @@ on:
     types: [published]
   workflow_dispatch:
 
+# One sweep at a time: a new trigger supersedes a queued one, because two
+# sweeps filing the same orphan issues is noise on top of noise.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   issues: write
