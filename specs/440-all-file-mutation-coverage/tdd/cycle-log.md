@@ -563,7 +563,7 @@ authority.
 ## Cycle 5 — doctor_service.dart gate (row 66, PR #603, corrected by #814)
 
 Row 66 gates `lib/src/cli/services/doctor_service.dart` with the pin file
-`test/runtime/doctor_service_test.dart` (18 tests, added by `f910fb11`, PR #603):
+`test/runtime/doctor_service_test.dart` (17 tests at #603, 18 after #814):
 dry-run short-circuit, the exact `dart run build_runner build
 --delete-conflicting-outputs` argv, the post-build rescan count, the
 `InvalidType` scan with the swallow-on-read-failure path, recursive
@@ -576,11 +576,14 @@ lib/src/cli/services/doctor_service.dart</file>`).
 
 Corrected provenance (`#814`): this entry originally read that the pre-existing
 16-test `test/doctor_test.dart` "already covers every branch" and that "no new
-pins" were needed, while the same PR shipped the 306-line new suite above
+pins" were needed, while the same PR shipped the 308-line new suite above
 without naming it, so the 0-survivor claim pointed at a file it never
 referenced. The duplicated `DoctorService` group in `test/doctor_test.dart` is
-removed by `#814` — that file keeps only its `DoctorResult` pins — making
-`test/runtime/doctor_service_test.dart` the single authority for `run()`.
+removed by `#814`, and the file itself is deleted: its remaining 8
+`DoctorResult` pins were a strict subset of
+`test/runtime/doctor_result_test.dart` (the two non-zero count assertions they
+alone carried now live there), so `test/runtime/` is the single authority for
+`run()` and `DoctorResult` alike.
 
 **RED evidence (commands run from `zorphy/`):**
 
@@ -608,16 +611,13 @@ removed by `#814` — that file keeps only its `DoctorResult` pins — making
 **GREEN:** the same suite on the committed tree
 
 `dart test -j 2 test/runtime/doctor_service_test.dart
-test/runtime/doctor_result_test.dart test/doctor_test.dart`
-→ `00:08 +42: All tests passed!`
+test/runtime/doctor_result_test.dart`
+→ `00:00 +35: All tests passed!`
 
 Rationale: the injectable-dependency design made the file fully testable
 without heavyweight mocking; `test/runtime/doctor_service_test.dart` is the one
 authority and it is inside the gate's own test target. The CI aggregate
 `mutation_gate` remains the final verdict.
-Rationale: the four survivors were genuine behavioural gaps in the
-`cleanTypeRef` comparison, closed by pins not by production changes. The CI
-aggregate `mutation_gate` remains the authority.
 
 Rationale: the four survivors were genuine behavioural gaps in the
 `cleanTypeRef` comparison, closed by pins not by production changes. The CI
