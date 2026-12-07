@@ -1,0 +1,451 @@
+import 'package:code_builder/code_builder.dart';
+import 'package:dart_style/dart_style.dart';
+
+import 'sample_value_ast_builder.dart';
+import 'zorphy_contract_spec.dart';
+
+/// Emits a `*_zorphy_contract_test.dart` as pure `code_builder` AST.
+///
+/// The emitted test is what makes a generated part's mutants observable without
+/// hand-writing an assertion per record in every consumer:
+///
+///  * `BoundaryOk` round-trip, `==`, `hashCode`, `toString`, `fromTrusted`;
+///  * per-field `BoundaryErr` with the exact `FieldViolation.path`, because the
+///    generated boundary is a result — it never throws;
+///  * per-field `==` / `hashCode` sensitivity through `copyWith`, and
+///    `copyWith(field: null)` clearing only where the part proves it;
+///  * every declared `resolvePath` pointer, because `builtin.arith.div`
+///    rewrites the `/` in a pointer key to `\*` and the field silently stops
+///    resolving.
+final class ContractTestAstEmitter {
+  final SampleValueAstBuilder _samples;
+  final DartFormatter _formatter;
+
+  ContractTestAstEmitter({
+    SampleValueAstBuilder samples = const SampleValueAstBuilder(),
+    DartFormatter? formatter,
+  }) : _samples = samples,
+       _formatter =
+           formatter ??
+           DartFormatter(languageVersion: DartFormatter.latestLanguageVersion);
+
+  String emit(ZorphyContractSpec spec) {
+    final raw = buildLibrary(spec)
+        .accept(
+          DartEmitter.scoped(orderDirectives: true, useNullSafetySyntax: true),
+        )
+        .toString();
+    return _formatter.format(raw);
+  }
+
+  Library buildLibrary(ZorphyContractSpec spec) {
+    final imports = <String>{
+      'package:test/test.dart',
+      'package:zorphy_annotation/zorphy_annotation.dart',
+      spec.sourceLibraryUri,
+      ...spec.extraImports,
+    }.toList(growable: false)..sort();
+
+    final statements = <Code>[
+      if (spec.kind == ZorphyArchetypeKind.union) _unionGroup(spec),
+      for (final variant in spec.variants) _variantGroup(variant),
+    ];
+
+    return Library(
+      (b) => b
+        ..comments.addAll(const <String>[
+          'GENERATED CONTRACT TEST - DO NOT MODIFY BY HAND.',
+          'Kills ==, hashCode, copyWith, toWire/fromWire BoundaryErr and '
+              'resolvePath mutants in the generated part.',
+        ])
+        ..directives.addAll(imports.map(Directive.import))
+        ..body.add(
+          Method(
+            (m) => m
+              ..name = 'main'
+              ..returns = refer('void')
+              ..body = Block((blk) => blk..statements.addAll(statements)),
+          ),
+        ),
+    );
+  }
+
+  Code _unionGroup(ZorphyContractSpec spec) {
+    final first = spec.variants.first;
+    final statements = <Code>[
+      declareFinal('validWire')
+          .assign(
+            _samples
+                .buildFromTrusted(first, useMutated: false)
+                .property('toWire')
+                .call(const <Expression>[]),
+          )
+          .statement,
+      ..._boundaryErrRows(
+        targetClass: spec.archetypeName,
+        resultVar: 'missingDisc',
+        wireVar: 'validWire',
+        removeKey: spec.discriminatorKey,
+        expectedPath: '/${spec.discriminatorKey}',
+      ),
+      ..._boundaryErrRows(
+        targetClass: spec.archetypeName,
+        resultVar: 'unknownDisc',
+        wireVar: 'validWire',
+        setKey: spec.discriminatorKey,
+        setValue: literalString('__unknown_variant__'),
+        expectedPath: '/${spec.discriminatorKey}',
+      ),
+    ];
+
+    for (var i = 0; i < spec.variants.length; i++) {
+      statements.add(
+        declareFinal('variant$i')
+            .assign(
+              _samples.buildFromTrusted(
+                spec.variants[i],
+                useMutated: false,
+                salt: i * 10,
+              ),
+            )
+            .statement,
+      );
+    }
+    for (var i = 0; i < spec.variants.length; i++) {
+      for (var j = i + 1; j < spec.variants.length; j++) {
+        statements.add(
+          refer('expect').call(<Expression>[
+            refer('variant$i'),
+            refer('isNot').call(<Expression>[
+              refer('equals').call(<Expression>[refer('variant$j')]),
+            ]),
+          ]).statement,
+        );
+      }
+    }
+
+    return _group('${spec.archetypeName} union contract', [
+      _test(
+        'rejects a missing or unknown `${spec.discriminatorKey}` discriminator',
+        statements,
+      ),
+    ]);
+  }
+
+  Code _variantGroup(ZorphyContractVariantSpec variant) {
+    final cls = variant.concreteClassName;
+    final classRef = refer(cls);
+    final baseline = _samples.buildFromTrusted(variant, useMutated: false);
+    final clone = _samples.buildFromTrusted(variant, useMutated: false);
+
+    final contract = <Code>[
+      declareFinal('baseline').assign(baseline).statement,
+      declareFinal('clone').assign(clone).statement,
+      _expect(
+        refer('baseline'),
+        refer('equals').call(<Expression>[refer('clone')]),
+      ),
+      _expect(
+        refer('clone'),
+        refer('equals').call(<Expression>[refer('baseline')]),
+      ),
+      _expect(
+        refer('baseline').property('hashCode'),
+        refer('equals').call(<Expression>[refer('clone').property('hashCode')]),
+      ),
+      _expect(
+        refer('baseline'),
+        refer('isNot').call(<Expression>[
+          refer('equals').call(<Expression>[
+            refer('Object').newInstance(const <Expression>[]),
+          ]),
+        ]),
+      ),
+      _expect(
+        refer('baseline').property('copyWith').call(const <Expression>[]),
+        refer('equals').call(<Expression>[refer('baseline')]),
+      ),
+      declareFinal('wire')
+          .assign(
+            refer('baseline').property('toWire').call(const <Expression>[]),
+          )
+          .statement,
+      declareFinal('decoded')
+          .assign(
+            classRef.property('fromWire').call(<Expression>[_wireCopy('wire')]),
+          )
+          .statement,
+      _expect(refer('decoded').property('isOk'), refer('isTrue')),
+      _expect(
+        refer('decoded').property('valueOrNull'),
+        refer('equals').call(<Expression>[refer('baseline')]),
+      ),
+      _expect(
+        refer('decoded')
+            .property('getOrThrow')
+            .call(const <Expression>[])
+            .property('hashCode'),
+        refer('equals')
+            .call(<Expression>[refer('baseline').property('hashCode')]),
+      ),
+      if (variant.hasFromTrusted)
+        declareFinal('trusted')
+            .assign(
+              classRef.newInstanceNamed('fromTrusted', const <Expression>[], {
+                for (final f in variant.fields)
+                  if (!f.isNullable) f.name: _samples.buildPair(f).baseline,
+              }),
+            )
+            .statement,
+      declareFinal('rendered')
+          .assign(
+            refer('baseline').property('toString').call(const <Expression>[]),
+          )
+          .statement,
+      _expect(
+        refer('rendered'),
+        refer('contains').call(<Expression>[literalString(cls)]),
+      ),
+      for (final f in variant.fields)
+        _expect(
+          refer('rendered'),
+          refer('contains').call(<Expression>[literalString(f.name)]),
+        ),
+    ];
+
+    final groups = <Code>[
+      _test(
+        'round-trips, compares structurally, and renders every field',
+        contract,
+      ),
+    ];
+
+    if (variant.pointerPaths.isNotEmpty) {
+      groups.add(
+        _test('resolves every declared JSON pointer', <Code>[
+          for (final pointer in variant.pointerPaths) ...<Code>[
+            declareFinal('lens_${_slug(pointer)}')
+                .assign(
+                  classRef.property('resolvePath').call(<Expression>[
+                    literalString(pointer),
+                  ]),
+                )
+                .statement,
+            _expect(refer('lens_${_slug(pointer)}'), refer('isNotNull')),
+            _expect(
+              refer('lens_${_slug(pointer)}').nullChecked.property('path'),
+              refer('equals').call(<Expression>[literalString(pointer)]),
+            ),
+          ],
+        ]),
+      );
+    }
+
+    if (variant.fields.isNotEmpty) {
+      final rows = <Code>[
+        declareFinal('baseline')
+            .assign(_samples.buildFromTrusted(variant, useMutated: false))
+            .statement,
+      ];
+      for (var i = 0; i < variant.fields.length; i++) {
+        final field = variant.fields[i];
+        final mutated = _samples.buildPair(field, salt: i).mutated;
+        rows.addAll(<Code>[
+          declareFinal('updated$i')
+              .assign(
+                refer('baseline').property('copyWith').call(
+                  const <Expression>[],
+                  <String, Expression>{field.name: mutated},
+                ),
+              )
+              .statement,
+          _expect(
+            refer('updated$i').property(field.name),
+            refer('equals').call(<Expression>[mutated]),
+          ),
+          _expect(
+            refer('updated$i'),
+            refer('isNot').call(<Expression>[
+              refer('equals').call(<Expression>[refer('baseline')]),
+            ]),
+          ),
+          _expect(
+            refer('updated$i').property('hashCode'),
+            refer('isNot').call(<Expression>[
+              refer('equals')
+                  .call(<Expression>[refer('baseline').property('hashCode')]),
+            ]),
+          ),
+        ]);
+        if (field.isNullable && variant.supportsNullableClear) {
+          rows.addAll(<Code>[
+            declareFinal('cleared$i')
+                .assign(
+                  refer('updated$i').property('copyWith').call(
+                    const <Expression>[],
+                    <String, Expression>{field.name: literalNull},
+                  ),
+                )
+                .statement,
+            _expect(refer('cleared$i').property(field.name), refer('isNull')),
+          ]);
+        }
+      }
+      groups.add(
+        _test('isolates every field in ==, hashCode and copyWith', rows),
+      );
+    }
+
+    if (variant.fields.isNotEmpty) {
+      final rows = <Code>[
+        declareFinal('baseline')
+            .assign(_samples.buildFromTrusted(variant, useMutated: false))
+            .statement,
+        declareFinal('validWire')
+            .assign(
+              refer('baseline').property('toWire').call(const <Expression>[]),
+            )
+            .statement,
+      ];
+      for (var i = 0; i < variant.fields.length; i++) {
+        final field = variant.fields[i];
+        rows.addAll(
+          _boundaryErrRows(
+            targetClass: cls,
+            resultVar: 'bad$i',
+            wireVar: 'validWire',
+            setKey: field.wireKey,
+            setValue: refer('Object').newInstance(const <Expression>[]),
+            expectedPath: field.pointerPath,
+          ),
+        );
+        if (field.isNullable) {
+          rows.addAll(
+            _boundaryErrRows(
+              targetClass: cls,
+              resultVar: 'omitted$i',
+              wireVar: 'validWire',
+              removeKey: field.wireKey,
+              expectedPath: field.pointerPath,
+            ),
+          );
+        }
+      }
+      groups.add(
+        _test('names the offending pointer on a bad wire field', rows),
+      );
+    }
+
+    return _group('$cls generated contract', groups);
+  }
+
+  /// Prepares a mutated wire copy, decodes it, and pins the `BoundaryErr`.
+  ///
+  /// The copy is declared and index-assigned as statements: code_builder has no
+  /// rendered form for a cascade index set (`..[]=(k, v)` is not valid Dart), so
+  /// `map[key] = value` is emitted as its own statement.
+  List<Code> _boundaryErrRows({
+    required String targetClass,
+    required String resultVar,
+    required String wireVar,
+    required String expectedPath,
+    String? removeKey,
+    String? setKey,
+    Expression? setValue,
+  }) {
+    final copyVar = '${resultVar}Wire';
+    final prepare = <Code>[
+      declareFinal(copyVar).assign(_wireCopy(wireVar)).statement,
+      if (removeKey != null)
+        refer(copyVar)
+            .property('remove')
+            .call(<Expression>[literalString(removeKey)])
+            .statement,
+      if (setKey != null && setValue != null)
+        refer(copyVar).index(literalString(setKey)).assign(setValue).statement,
+    ];
+
+    final errType = TypeReference(
+      (t) => t
+        ..symbol = 'BoundaryErr'
+        ..types.add(refer(targetClass)),
+    );
+    final violationParam = Parameter(
+      (p) => p
+        ..name = 'v'
+        ..type = refer('FieldViolation'),
+    );
+
+    return <Code>[
+      ...prepare,
+      declareFinal(resultVar)
+          .assign(
+            refer(targetClass)
+                .property('fromWire')
+                .call(<Expression>[refer(copyVar)]),
+          )
+          .statement,
+      _expect(refer(resultVar).property('isOk'), refer('isFalse')),
+      _expect(
+        refer(resultVar),
+        refer('isA').call(
+          const <Expression>[],
+          const <String, Expression>{},
+          <Reference>[errType],
+        ),
+      ),
+      _expect(
+        refer(resultVar)
+            .asA(errType)
+            .property('violations')
+            .property('any')
+            .call(<Expression>[
+              Method(
+                (m) => m
+                  ..requiredParameters.add(violationParam)
+                  ..body = refer('v')
+                      .property('path')
+                      .equalTo(literalString(expectedPath))
+                      .code,
+              ).closure,
+            ]),
+        refer('isTrue'),
+      ),
+    ];
+  }
+
+  /// `Map<String, Object?>.of(<source>)`.
+  Expression _wireCopy(String sourceVar) => TypeReference(
+    (t) => t
+      ..symbol = 'Map'
+      ..types.addAll(<Reference>[
+        refer('String'),
+        TypeReference(
+          (o) => o
+            ..symbol = 'Object'
+            ..isNullable = true,
+        ),
+      ]),
+  ).newInstanceNamed('of', <Expression>[refer(sourceVar)]);
+
+  Code _expect(Expression actual, Expression matcher) =>
+      refer('expect').call(<Expression>[actual, matcher]).statement;
+
+  Code _test(String description, List<Code> body) =>
+      refer('test').call(<Expression>[
+        literalString(description),
+        Method((m) => m..body = Block((b) => b..statements.addAll(body)))
+            .closure,
+      ]).statement;
+
+  Code _group(String description, List<Code> body) =>
+      refer('group').call(<Expression>[
+        literalString(description),
+        Method((m) => m..body = Block((b) => b..statements.addAll(body)))
+            .closure,
+      ]).statement;
+
+  static String _slug(String pointer) => pointer
+      .replaceAll(RegExp('[^A-Za-z0-9]'), '_')
+      .replaceAll(RegExp('^_+'), '');
+}
