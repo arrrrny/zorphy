@@ -1,6 +1,6 @@
 name: zorphy
 description: A powerful code generation package for Dart/Flutter that provides clean class definitions with copyWith, JSON serialization, toString, equality, and inheritance support
-version: 3.3.0
+version: 3.3.1
 homepage: https://github.com/arrrrny/zorphy
 
 environment:
@@ -44,7 +44,7 @@ dev_dependencies:
   mutation_test: ^1.8.1
   # The shared gate: scope parsing, shard emission and report grading. This repo
   # supplies only the manifest, the report paths and the gated lib trees.
-  zuraffa_mutation_gate: ^0.3.0
+  zuraffa_mutation_gate: ^0.5.0
   build_test: ^3.5.23
 
 executables:

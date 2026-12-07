@@ -1,3 +1,7 @@
+## [3.3.1] - 2026-12-07
+
+### Change
+- gate adapter gains the census and shard-plan passthrough (--measure-weights, --weights, --emit-shard-plan, --list-scope), matching the zuraffa_core adapter; zuraffa_mutation_gate ^0.5.0
 ## [3.3.0] - 2026-12-07
 
 The mutation gate is no longer a 395-line bash script that three repos copy:

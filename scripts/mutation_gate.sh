@@ -21,6 +21,13 @@
 #                            [--scope <xml>] [--lib-path <path>]...
 #                            [--require-report] [--shard <i>/<n>]
 #                            [--emit-shard-config <i>/<n> <out>]
+#   scripts/mutation_gate.sh --list-scope
+#   scripts/mutation_gate.sh --measure-weights <table> --out <dir>
+#     Census: sweep with a no-op test command and record each file's mutant
+#     count. The table is the CI artifact the shards partition by.
+#   scripts/mutation_gate.sh --weights <table> --emit-shard-plan <i>/<n>
+#     Print shard `i` of `n` by measured mass (files + total), so a shard's
+#     assignment is visible in the log instead of implied by arithmetic.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -55,7 +62,7 @@ report=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --base|--head)
+        --base|--head|--weights|--measure-weights|--emit-shard-plan)
             args+=("$1" "$2"); shift 2 ;;
         --report)
             report="$2"; args+=(--report "$2"); shift 2 ;;
@@ -63,8 +70,10 @@ while [ $# -gt 0 ]; do
             args+=(--config "$2"); have_scope=1; shift 2 ;;
         --lib-path)
             args+=(--lib-path "$2"); have_lib=1; shift 2 ;;
-        --require-report)
-            args+=(--require-report); shift ;;
+        --require-report|--list-scope)
+            args+=("$1"); shift ;;
+        --out)
+            args+=(--out "$2"); shift 2 ;;
         --shard)
             args+=(--shard "$2"); shift 2 ;;
         --emit-shard-config)
@@ -82,7 +91,11 @@ for glob in "${EXCLUDES[@]}"; do args+=(--exclude "$glob"); done
 # ask for them when a sweep was actually recorded: `--emit-shard-config` and a
 # pristine no-op diff never read a report.
 emit=0
-for a in "${args[@]}"; do [ "$a" = "--emit-shard-config" ] && emit=1; done
+for a in "${args[@]}"; do
+    case "$a" in
+        --emit-shard-config|--emit-shard-plan|--measure-weights|--list-scope) emit=1 ;;
+    esac
+done
 if [ "$emit" -eq 0 ] && [ -n "$report" ]; then
     # A shard can own only pure barrels, whose sweep records zero mutants. The
     # waiver is evidence-backed: every scoped file needs a `0 / 0` row in the
