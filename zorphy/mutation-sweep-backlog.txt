@@ -27,13 +27,8 @@ zorphy/lib/json_to_entity.dart	all-file rollout backlog: 41 measured mutants, un
 zorphy/lib/src/canonical_json.dart	all-file rollout backlog: 2 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/cli/entity_creator.dart	all-file rollout backlog: 123 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/cli/generators/entity_template_generator.dart	all-file rollout backlog: 77 measured mutants, unswept until they are killed (#822)
-zorphy/lib/src/cli/generators/index.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
-zorphy/lib/src/cli/index.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
-zorphy/lib/src/cli/models/index.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
-zorphy/lib/src/cli/services/index.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
 zorphy/lib/src/cli/services/project_validator.dart	all-file rollout backlog: 70 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/cli/services/version_checker.dart	all-file rollout backlog: 107 measured mutants, unswept until they are killed (#822)
-zorphy/lib/src/cli/utils/index.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
 zorphy/lib/src/contract_test/contract_test_ast_emitter.dart	all-file rollout backlog: 98 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/contract_test/sample_value_ast_builder.dart	all-file rollout backlog: 85 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/contract_test/zorphy_contract_extractor.dart	all-file rollout backlog: 197 measured mutants, unswept until they are killed (#822)
@@ -44,12 +39,9 @@ zorphy/lib/src/emitters/mock_fixture_emitter.dart	all-file rollout backlog: 220 
 zorphy/lib/src/lints/no_bool_flags_lint.dart	all-file rollout backlog: 17 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/mcp/zorphy_mcp_server.dart	all-file rollout backlog: 106 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/merge/ast_diff.dart	all-file rollout backlog: 24 measured mutants, unswept until they are killed (#822)
-zorphy/lib/src/merge/merge.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
 zorphy/lib/src/merge/merge_types.dart	all-file rollout backlog: 1 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/migration/part_directive_cleaner.dart	all-file rollout backlog: 81 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/shared_part_builder.dart	all-file rollout backlog: 53 measured mutants, unswept until they are killed (#822)
 zorphy/lib/validator.dart	all-file rollout backlog: 73 measured mutants, unswept until they are killed (#822)
-zorphy/lib/zorphy.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
-zorphy/lib/zorphy_cli.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
 zorphy_annotation/lib/zorphy.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
 zorphy_annotation/lib/zorphy_annotation.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured

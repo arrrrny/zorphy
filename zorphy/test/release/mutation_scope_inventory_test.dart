@@ -26,6 +26,15 @@ const List<String> packages = <String>[
   'zorphy_migrator',
 ];
 
+/// The most registry entries this repo may declare (AGENTS.md rule 7: the
+/// backlog only shrinks).
+///
+/// The number is a *ceiling*, not a target: promoting a file into the manifest
+/// lowers the real count, and this constant must be lowered in the same PR —
+/// `dart run tool/mutation_ratchet.dart --apply` does both when the sweep comes
+/// back clean. Raising it is a reviewed decision, never a way to land a file.
+const int mutationBacklogBudget = 23;
+
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
 
@@ -208,6 +217,20 @@ void main() {
         );
       },
     );
+
+    test('the backlog only shrinks', () {
+      expect(
+        registry.length,
+        lessThanOrEqualTo(mutationBacklogBudget),
+        reason:
+            'AGENTS.md rule 7: $registryPath is a to-do list, so an entry that '
+            'was not there yesterday means a file got further from coverage. '
+            'Promote a file into the manifest instead, or lower the budget in '
+            'this test and say why in the PR. '
+            '${registry.length} entries declared, budget '
+            '$mutationBacklogBudget.',
+      );
+    });
 
     test('no manifest or registry entry is a ghost', () {
       final missing = <String>[
