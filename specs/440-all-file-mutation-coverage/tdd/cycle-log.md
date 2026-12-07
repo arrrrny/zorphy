@@ -560,14 +560,21 @@ covered only the #310 comment-safety path end-to-end; the direct unit pins
 close every remaining branch. The CI aggregate `mutation_gate` remains the
 authority.
 
-## Cycle 5 — doctor_service.dart existing-coverage confirmation (row 66, PR #561)
+## Cycle 5 — doctor_service.dart gated at 0 survivors (row 66, PR #603)
 
 The focused `mutation_test` sweep of
 `lib/src/cli/services/doctor_service.dart` (26 mutations, scope
 `/tmp/r66-focus.xml`, command `dart test test/doctor_test.dart`) reported 0
-survivors on the first pass — the existing 16-test `doctor_test.dart`
-suite (which exercises the injectable `findFiles`/`deleteFile`/
-`processRunner`/`readFile` seams) already covers every branch.
+survivors on the first pass: the then-existing `doctor_test.dart` suite, which
+exercises the injectable `findFiles`/`deleteFile`/`processRunner`/`readFile`
+seams, already covered every branch.
+
+The same change also added `zorphy/test/runtime/doctor_service_test.dart`
+(17 tests, the granular per-seam pins), which this entry originally left
+unmentioned. It exists because the committed scope manifest runs the sweep
+through `scripts/mutation_test_command.sh`, whose test target is `test/runtime`
+— a suite outside that directory is not in this file's kill set at all, so the
+pins that hold `doctor_service.dart` at 0 survivors have to live there.
 
 **RED evidence (commands run from `zorphy/`):**
 
@@ -577,8 +584,19 @@ suite (which exercises the injectable `findFiles`/`deleteFile`/
   → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
   `Not covered by tests: 0`, `Quality rating: A`.
 
+- Follow-up review (issue #814) removed the now-duplicate authority: the
+  overlapping `DoctorService` group in `test/doctor_test.dart` was deleted and
+  that file, which keeps only the model-level `DoctorResult` pins, was renamed
+  `test/doctor_result_test.dart`. `test/runtime/doctor_service_test.dart` is
+  the only suite that calls `run()`.
+
+  `dart test -j 2 test/doctor_result_test.dart test/runtime/doctor_service_test.dart`
+  → `+25: All tests passed!` (8 model + 17 service), with the multi-source-dir
+  case now asserting `deletedCount` so the retired group's pin survives.
+
 Rationale: the injectable-dependency design made the file fully testable
-without heavyweight mocking; the existing suite is the authority. The CI
+without heavyweight mocking; `test/runtime/doctor_service_test.dart` is the one
+authority for `run()` and it sits in the sweep's target directory. The CI
 aggregate `mutation_gate` remains the final verdict.
 Rationale: the four survivors were genuine behavioural gaps in the
 `cleanTypeRef` comparison, closed by pins not by production changes. The CI

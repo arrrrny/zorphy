@@ -4,9 +4,16 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zorphy/src/cli/services/doctor_service.dart';
 
-/// Row 66 (specs/440): pin DoctorService's injectable seams and its default
-/// filesystem behaviour. Every path is exercised in-process — the build step
-/// always goes through the injected runner seam, never a real subprocess.
+/// Row 66 (specs/440): the single authority for `DoctorService.run()` — its
+/// injectable seams and its default filesystem behaviour. Every path is
+/// exercised in-process; the build step always goes through the injected
+/// runner seam, never a real subprocess.
+///
+/// It sits under `test/runtime` because that is the directory the mutation
+/// sweep runs (`scripts/mutation_test_command.sh`), so these pins are the
+/// kill set for `lib/src/cli/services/doctor_service.dart`. The model-level
+/// `DoctorResult` pins live in `test/doctor_result_test.dart`; no other suite
+/// exercises `run()`.
 void main() {
   late Directory root;
 
@@ -190,6 +197,7 @@ void main() {
           'b.zorphy.dart',
           'c.zorphy.dart',
         });
+        expect(r.deletedCount, 3);
       },
     );
 
@@ -245,16 +253,18 @@ void main() {
   });
 
   group('default read', () {
-    test('returns regenerated content verbatim', () async {
-      File('${root.path}/lib')..createSync();
-      final r = await build(
-        findFiles: (_, {sourceDirs = const ['lib']}) => const [],
-        deleteFile: (_) => true,
-        processRunner: stubBuild(),
-      ).run();
+    test(
+      'a run that discovers no files reads nothing, reports no InvalidType',
+      () async {
+        final r = await build(
+          findFiles: (_, {sourceDirs = const ['lib']}) => const [],
+          deleteFile: (_) => true,
+          processRunner: stubBuild(),
+        ).run();
 
-      expect(r.remainingInvalidTypeFiles, isEmpty);
-    });
+        expect(r.remainingInvalidTypeFiles, isEmpty);
+      },
+    );
 
     test(
       'multibyte regenerated content round-trips through the default read',
