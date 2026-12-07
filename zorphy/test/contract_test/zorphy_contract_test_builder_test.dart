@@ -157,8 +157,8 @@ abstract class $ZfaWalRecord {
       // Nullable clearing is unconditional, and an absent nullable key decodes
       // to null rather than to a violation.
       expect(generated, contains('copyWith(checksum: null)'));
-      expect(generated, contains('expect(cleared_3.checksum, isNull);'));
-      expect(generated, contains('expect(cleared_3 != updated_3, isTrue);'));
+      expect(generated, contains('expect(cleared3.checksum, isNull);'));
+      expect(generated, contains('expect(cleared3 != updated3, isTrue);'));
       expect(
         generated,
         contains('expect(omittedNullable_3.valueOrNull?.checksum, isNull);'),
@@ -199,20 +199,20 @@ abstract class \$SingleModeRecord {
       expect(generated, contains('copyWith(mode: SingleMode.only)'));
       expect(
         generated,
-        contains('expect(updated_0.mode, equals(SingleMode.only));'),
+        contains('expect(updated0.mode, equals(SingleMode.only));'),
       );
       // A single-case enum cannot mutate, so no inequality is asserted for it…
       expect(
         generated,
-        isNot(contains('expect(updated_0 != baseline, isTrue);')),
+        isNot(contains('expect(updated0 != baseline, isTrue);')),
       );
       expect(
         generated,
-        isNot(contains('expect(updated_0 == baseline, isFalse);')),
+        isNot(contains('expect(updated0 == baseline, isFalse);')),
       );
       // …while the multi-valued sibling still is, in both directions.
-      expect(generated, contains('expect(updated_1 != baseline, isTrue);'));
-      expect(generated, contains('expect(baseline != updated_1, isTrue);'));
+      expect(generated, contains('expect(updated1 != baseline, isTrue);'));
+      expect(generated, contains('expect(baseline != updated1, isTrue);'));
     });
 
     test('falls back to an empty collection for a cyclic element', () async {
