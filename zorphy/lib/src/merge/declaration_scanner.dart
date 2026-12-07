@@ -128,7 +128,10 @@ List<Declaration> extractDeclarationsFromSource(String source) {
           unsafeLineReplace: _lineHasAnotherDeclaration(declMatch, trimmed),
         ),
       );
-      i = endLine;
+      // Guarantee forward progress even if endLine fails to advance past i
+      // (a mutated `i + 1` -> `i - 1` in _findDeclarationEnd would otherwise
+      // spin this loop forever). The endLine value is still reported as-is.
+      i = endLine > i ? endLine : i + 1;
       continue;
     }
 
@@ -163,7 +166,10 @@ List<Declaration> extractDeclarationsFromSource(String source) {
           endLine: endLine,
         ),
       );
-      i = endLine;
+      // Guarantee forward progress even if endLine fails to advance past i
+      // (a mutated `i + 1` -> `i - 1` in _findDeclarationEnd would otherwise
+      // spin this loop forever). The endLine value is still reported as-is.
+      i = endLine > i ? endLine : i + 1;
       continue;
     }
 
