@@ -36,9 +36,18 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-# Resolve the base ref when the caller did not name one: the merge base with the
-# default branch (origin/master, else master). A missing base is a hard error —
-# the gate cannot fail closed against an unknown diff.
+# Resolve the base ref to the MERGE BASE, whether the caller named one or not,
+# and diff `merge-base..HEAD` — never `<base branch tip>..HEAD`.
+#
+# Two-dot against the branch tip makes the PR look like it reverted every commit
+# master landed since the branch point: a lib file master changed appears in
+# `CHANGED_LIB` even though this PR never touched it, and the gate demands a RED
+# record for someone else's behaviour. That is what failed `feat/issue-808`: a
+# docs PR whose real diff is 7 files, reported as changing
+# `contract_test_ast_emitter.dart` because master had moved under it.
+#
+# A missing base is a hard error — the gate cannot fail closed against an unknown
+# diff.
 if [ -z "$BASE" ]; then
     if git -C "$ROOT_DIR" rev-parse --verify -q origin/master >/dev/null; then
         DEFAULT_REF="origin/master"
@@ -48,11 +57,13 @@ if [ -z "$BASE" ]; then
         echo "tdd_artifact_gate: no base ref and no origin/master|master to diff against" >&2
         exit 2
     fi
-    BASE="$(git -C "$ROOT_DIR" merge-base "$DEFAULT_REF" "$HEAD" 2>/dev/null || true)"
-    if [ -z "$BASE" ]; then
-        echo "tdd_artifact_gate: could not compute merge base with $DEFAULT_REF" >&2
-        exit 2
-    fi
+else
+    DEFAULT_REF="$BASE"
+fi
+BASE="$(git -C "$ROOT_DIR" merge-base "$DEFAULT_REF" "$HEAD" 2>/dev/null || true)"
+if [ -z "$BASE" ]; then
+    echo "tdd_artifact_gate: could not compute merge base with $DEFAULT_REF" >&2
+    exit 2
 fi
 
 # The lib trees whose behavior the gate protects. A change under any of these

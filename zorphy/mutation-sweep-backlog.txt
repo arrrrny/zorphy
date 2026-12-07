@@ -14,10 +14,10 @@
 #
 # The counts below are measured, not estimated: `--measure-weights` over a
 # manifest listing every hand-written source of the three packages (no-op sweep,
-# 5,118 mutants across 98 files). In scope: 59 files in `mutation-scope.xml`
+# 5,118 mutants across 98 files). In scope: 60 files in `mutation-scope.xml`
 # (37 `zorphy` sources + all 22 `zorphy_annotation` files, including the two
 # export barrels) plus the 8 `zorphy_migrator` sources in its own manifest.
-# Declared excluded in the adapter: 10 files. Declared here: what is left, every
+# Declared excluded in the adapter: 9 files, each a process-spawning emitter. Declared here: what is left, every
 # `zorphy` source still awaiting its first sweep. Removing a line means adding
 # that file to the manifest that owns its tree — and then killing every survivor
 # it brings in.

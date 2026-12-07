@@ -9,6 +9,13 @@ on:
 # The release upload (softprops/action-gh-release) creates/updates a GitHub
 # Release and uploads binary assets — requires a write token. The repo
 # default is read-only, so the release job fails with 403 without this.
+# One binary build per tag. A cancelled upload would leave a half-populated
+# release, so this never cancels in progress — the group only stops a duplicate
+# tag build from queueing behind the first.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 

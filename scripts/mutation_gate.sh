@@ -20,6 +20,9 @@
 #   scripts/mutation_gate.sh [--base <ref>] [--head <ref>] [--report <xml>]
 #                            [--scope <xml>] [--lib-path <path>]...
 #                            [--require-report] [--shard <i>/<n>]
+#                            (`--shard` sweeps a slice for `--run` and
+#                            planning; it cannot grade a report — grade the
+#                            config the sweep wrote, via `--scope`. Gate 0.6.0.)
 #                            [--emit-shard-config <i>/<n> <out>]
 #   scripts/mutation_gate.sh --list-scope
 #   ZORPHY_GATE_PACKAGE=zorphy_annotation scripts/mutation_gate.sh --list-scope
@@ -37,19 +40,26 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$HERE/.." && pwd)"
 
-# The proof layer is mutation-intractable: `lib/src/generation/` and the codegen
-# emitters below spawn `dart compile exe` / `build_runner` and never finish
-# inside the sweep. They are excluded BY DECLARATION — reported, never hidden —
-# and their deliberate-mutant procedure is recorded in
-# specs/142-v3-0-0-refactor/tdd/verification.md. The two runtime-covered
-# emitters `mutation-scope.xml` mutates (`emitter.dart`,
-# `polymorphic_patch_emitter.dart`) are NOT here: a change to them must fire the
-# gate.
+# Excluded BY DECLARATION — reported, never hidden. Exclusion is only for a file
+# that cannot run inside a sweep at all; a file that sweeps slowly is backlog,
+# not an exclusion, and a file that sweeps fine is swept.
+#
+# The nine below are the emission layer's process-spawning emitters: they drive
+# `dart compile exe` / `build_runner` while emitting, so a sweep runs one mutant
+# then never returns. Their deliberate-mutant procedure is recorded in
+# specs/142-v3-0-0-refactor/tdd/verification.md.
+#
+# Precedent for removing one: `emission_name_helpers.dart` sat here until it was
+# measured — 2 mutants, 0 survived, 2m37s — and promoted into
+# `zorphy/mutation-scope.xml`. Probe a candidate with a one-file manifest before
+# arguing about it: the exclusion is a measurement, not an opinion.
+#
+# The emission files `mutation-scope.xml` mutates (`wire_kind.dart`,
+# `emitter.dart`, `emission_name_helpers.dart`, `polymorphic_patch_emitter.dart`)
+# are NOT here: a change to them must fire the gate.
 EXCLUDES=(
-    'zorphy/lib/src/generation/**'
     'zorphy/lib/src/emission/archetype_composer.dart'
     'zorphy/lib/src/emission/boundary_codec_emitter.dart'
-    'zorphy/lib/src/emission/emission_name_helpers.dart'
     'zorphy/lib/src/emission/entity_descriptor_generator.dart'
     'zorphy/lib/src/emission/entity_fields_generator.dart'
     'zorphy/lib/src/emission/json_pointer_emitter.dart'
