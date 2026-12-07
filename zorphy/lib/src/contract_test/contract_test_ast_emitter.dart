@@ -56,7 +56,6 @@ final class ContractTestAstEmitter {
                       'require type arguments.',
                 ])
                 ..directives.add(Directive.import('package:test/test.dart'))
-                ..directives.add(Directive.import(libraryUri))
                 ..body.add(
                   Method(
                     (m) => m
@@ -327,7 +326,10 @@ final class ContractTestAstEmitter {
         refer('equals')
             .call(<Expression>[refer('baseline').property('hashCode')]),
       ),
-      if (variant.hasFromTrusted)
+      if (variant.hasFromTrusted) ...<Code>[
+        // `fromTrusted` must hand back the concrete archetype, never a union
+        // base or a nullable wrapper. A bare declaration with no assertion is
+        // dead weight — and an `unused_local_variable` error at the gate.
         declareFinal('trusted')
             .assign(
               classRef.newInstanceNamed('fromTrusted', const <Expression>[], {
@@ -336,6 +338,15 @@ final class ContractTestAstEmitter {
               }),
             )
             .statement,
+        _expect(
+          refer('trusted'),
+          refer('isA').call(
+            const <Expression>[],
+            const <String, Expression>{},
+            <Reference>[refer(cls)],
+          ),
+        ),
+      ],
       declareFinal('rendered')
           .assign(
             refer('baseline').property('toString').call(const <Expression>[]),
@@ -381,7 +392,7 @@ final class ContractTestAstEmitter {
         if (!_samples.canSynthesize(field)) continue;
         final mutated = _samples.buildPair(field, salt: i).mutated;
         rows.addAll(<Code>[
-          declareFinal('updated_$i')
+          declareFinal('updated$i')
               .assign(
                 refer('baseline').property('copyWith').call(
                   const <Expression>[],
@@ -390,7 +401,7 @@ final class ContractTestAstEmitter {
               )
               .statement,
           _expect(
-            refer('updated_$i').property(field.name),
+            refer('updated$i').property(field.name),
             refer('equals').call(<Expression>[mutated]),
           ),
           // A single-case enum (or a record of nothing but those) samples the
@@ -398,7 +409,7 @@ final class ContractTestAstEmitter {
           // copyWith row above still pins that the field round-trips.
           if (_samples.hasDistinctMutatedValue(field)) ...<Code>[
             _expect(
-              refer('updated_$i'),
+              refer('updated$i'),
               refer('isNot').call(<Expression>[
                 refer('equals').call(<Expression>[refer('baseline')]),
               ]),
@@ -406,19 +417,19 @@ final class ContractTestAstEmitter {
             _expect(
               refer('baseline'),
               refer('isNot').call(<Expression>[
-                refer('equals').call(<Expression>[refer('updated_$i')]),
+                refer('equals').call(<Expression>[refer('updated$i')]),
               ]),
             ),
             _expect(
-              refer('updated_$i').notEqualTo(refer('baseline')),
+              refer('updated$i').notEqualTo(refer('baseline')),
               refer('isTrue'),
             ),
             _expect(
-              refer('baseline').notEqualTo(refer('updated_$i')),
+              refer('baseline').notEqualTo(refer('updated$i')),
               refer('isTrue'),
             ),
             _expect(
-              refer('updated_$i').property('hashCode'),
+              refer('updated$i').property('hashCode'),
               refer('isNot').call(<Expression>[
                 refer('equals')
                     .call(<Expression>[refer('baseline').property('hashCode')]),
@@ -428,23 +439,23 @@ final class ContractTestAstEmitter {
         ]);
         if (field.isNullable && variant.supportsNullableClear) {
           rows.addAll(<Code>[
-            declareFinal('cleared_$i')
+            declareFinal('cleared$i')
                 .assign(
-                  refer('updated_$i').property('copyWith').call(
+                  refer('updated$i').property('copyWith').call(
                     const <Expression>[],
                     <String, Expression>{field.name: literalNull},
                   ),
                 )
                 .statement,
-            _expect(refer('cleared_$i').property(field.name), refer('isNull')),
+            _expect(refer('cleared$i').property(field.name), refer('isNull')),
             _expect(
-              refer('cleared_$i').notEqualTo(refer('updated_$i')),
+              refer('cleared$i').notEqualTo(refer('updated$i')),
               refer('isTrue'),
             ),
             _expect(
-              refer('cleared_$i'),
+              refer('cleared$i'),
               refer('isNot').call(<Expression>[
-                refer('equals').call(<Expression>[refer('updated_$i')]),
+                refer('equals').call(<Expression>[refer('updated$i')]),
               ]),
             ),
           ]);
@@ -514,34 +525,34 @@ final class ContractTestAstEmitter {
   /// pointer splitter breaks.
   List<Code> _pointerRows(String cls, List<String> pointers) => <Code>[
     for (final pointer in pointers) ...<Code>[
-      declareFinal('lens_${_slug(pointer)}')
+      declareFinal(_lensVar(pointer))
           .assign(
             refer(cls)
                 .property('resolvePath')
                 .call(<Expression>[literalString(pointer)]),
           )
           .statement,
-      _expect(refer('lens_${_slug(pointer)}'), refer('isNotNull')),
+      _expect(refer(_lensVar(pointer)), refer('isNotNull')),
       _expect(
-        refer('lens_${_slug(pointer)}').nullChecked.property('path'),
+        refer(_lensVar(pointer)).nullChecked.property('path'),
         refer('equals').call(<Expression>[literalString(pointer)]),
       ),
     ],
   ];
 
-  /// `Map<String, Object?>()` — a wire no required field can satisfy.
-  Expression _emptyWireMap() => TypeReference(
-    (t) => t
-      ..symbol = 'Map'
-      ..types.addAll(<Reference>[
-        refer('String'),
-        TypeReference(
-          (o) => o
-            ..symbol = 'Object'
-            ..isNullable = true,
-        ),
-      ]),
-  ).newInstance(const <Expression>[]);
+  /// `<String, Object?>{}` — a wire no required field can satisfy.
+  ///
+  /// A literal, not `Map<String, Object?>()`: the constructor form trips
+  /// `prefer_collection_literals` in the consumer's gate.
+  Expression _emptyWireMap() => literalMap(
+    const <Object, Object>{},
+    refer('String'),
+    TypeReference(
+      (o) => o
+        ..symbol = 'Object'
+        ..isNullable = true,
+    ),
+  );
 
   /// Prepares a mutated wire copy, decodes it, and pins the `BoundaryErr`.
   ///
@@ -720,7 +731,20 @@ final class ContractTestAstEmitter {
             .closure,
       ]).statement;
 
-  static String _slug(String pointer) => pointer
-      .replaceAll(RegExp('[^A-Za-z0-9]'), '_')
-      .replaceAll(RegExp('^_+'), '');
+  /// `lens` + PascalCase(pointer), so the emitted local is a lowerCamelCase
+  /// identifier (`/violations` -> `lensViolations`). A snake_case local would
+  /// trip `non_constant_identifier_names` in any consumer that includes
+  /// `package:lints/recommended.yaml` under `--fatal-infos`.
+  static String _lensVar(String pointer) {
+    final buffer = StringBuffer('lens');
+    for (final part in pointer.split(RegExp('[^A-Za-z0-9]+'))) {
+      if (part.isEmpty) {
+        continue;
+      }
+      buffer
+        ..write(part[0].toUpperCase())
+        ..write(part.substring(1));
+    }
+    return buffer.toString();
+  }
 }

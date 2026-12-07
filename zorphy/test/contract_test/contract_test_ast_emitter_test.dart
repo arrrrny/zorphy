@@ -82,7 +82,7 @@ void main() {
       for (final pointer in variant.pointerPaths) {
         expect(emitted, contains("resolvePath('$pointer')"));
       }
-      expect(emitted, contains("lens_sequence!.path"));
+      expect(emitted, contains("lensSequence!.path"));
     });
 
     test('clears nullable fields unconditionally', () {
@@ -92,6 +92,59 @@ void main() {
 
     test('keeps the emitted file free of dynamic', () {
       expect(emitted, isNot(contains('dynamic')));
+    });
+
+    test('names every local lowerCamelCase for a strict consumer gate', () {
+      expect(emitted, contains('lensSequence'));
+      expect(emitted, isNot(contains('lens_')));
+      expect(emitted, contains('updated0'));
+      expect(emitted, isNot(contains('updated_')));
+      expect(emitted, contains('cleared3'));
+      expect(emitted, isNot(contains('cleared_')));
+    });
+
+    test('never emits a constructor form a lint rules out', () {
+      // The un-instantiable shape is what reaches the empty-wire rows: a
+      // non-nullable nested archetype this emitter cannot expand.
+      const unexpandable = ZorphyContractSpec(
+        archetypeName: r'$WrappedFailure',
+        kind: ZorphyArchetypeKind.value,
+        sourceLibraryUri: 'package:sample_pkg/failure.dart',
+        variants: <ZorphyContractVariantSpec>[
+          ZorphyContractVariantSpec(
+            concreteClassName: 'WrappedFailure',
+            fields: <ZorphyContractFieldSpec>[
+              ZorphyContractFieldSpec(
+                name: 'cause',
+                dartTypeSource: 'AppFailure',
+                typeKind: ContractFieldTypeKind.nestedZorphy,
+              ),
+            ],
+            pointerPaths: <String>['/cause'],
+          ),
+        ],
+      );
+      final degraded = ContractTestAstEmitter().emit(unexpandable);
+
+      expect(degraded, contains('final emptyWire = <String, Object?>{};'));
+      expect(emitted, isNot(contains('Map<String, Object?>()')));
+      expect(degraded, isNot(contains('Map<String, Object?>()')));
+    });
+
+    test(
+      'asserts the type of the fromTrusted result instead of leaving it unused',
+      () {
+        expect(emitted, contains('expect(trusted, isA<ZfaWalRecord>());'));
+      },
+    );
+
+    test('the generic-archetype placeholder imports only what it uses', () {
+      final placeholder = ContractTestAstEmitter().emitUnsupported(
+        'package:sample_pkg/src/async/async_slice.dart',
+        const <String>['AsyncSlice'],
+      );
+      expect(placeholder, isNot(contains('package:sample_pkg')));
+      expect(placeholder, contains('package:test/test.dart'));
     });
 
     test('is deterministic', () {
