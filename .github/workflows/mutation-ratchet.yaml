@@ -29,6 +29,10 @@ on:
         description: 'Files allowed in this batch'
         required: false
         default: '3'
+      probe_exclusion:
+        description: 'Repo-relative path to measure as ONE declared exclusion (e.g. zorphy/lib/src/emission/lens_emitter.dart). Leave empty for a normal batch.'
+        required: false
+        default: ''
 
 concurrency:
   group: mutation-ratchet
@@ -47,7 +51,54 @@ env:
   ISSUE_TITLE: 'mutation ratchet: survivors in the promoted batch'
 
 jobs:
+  # One declared exclusion, measured. The batch walk never touches EXCLUDES, so
+  # without this job an exclusion is a comment with no number behind it. A file
+  # that sweeps clean is promoted into its manifest on the same branch the batch
+  # walk uses, so both arrive as one reviewable diff.
+  probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe_exclusion != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+
+      - name: Resolve dependencies
+        run: |
+          (cd zorphy_annotation && dart pub get)
+          (cd zorphy && dart pub get)
+          (cd zorphy_migrator && dart pub get)
+
+      - name: Measure the exclusion
+        run: scripts/probe_exclusion.sh "${{ inputs.probe_exclusion }}"
+
+      - name: Open the branch with the recorded measurement
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo 'probe: nothing recorded (the exclusion still stands unchanged)'
+            exit 0
+          fi
+          git config user.name 'zuraffa-review[bot]'
+          git config user.email '326983185+zuraffa-review[bot]@users.noreply.github.com'
+          branch="mutation-probe/${GITHUB_RUN_ID}"
+          git switch -c "$branch"
+          git add -A
+          git commit -m "chore(mutation): probe ${{ inputs.probe_exclusion }}"
+          git push origin "$branch"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base master --head "$branch" \
+            --title "chore(mutation): measure ${{ inputs.probe_exclusion }} as an exclusion" \
+            --body "Automated by .github/workflows/mutation-ratchet.yaml. The probe swept that one file with its package's own test command and recorded the outcome in zorphy/mutation-exclusion-probes.txt. Review the status line: promotable means it now belongs in the manifest, excluded/timeout means the exclusion has numbers behind it."
+
   ratchet:
+    if: github.event_name != 'workflow_dispatch' || inputs.probe_exclusion == ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

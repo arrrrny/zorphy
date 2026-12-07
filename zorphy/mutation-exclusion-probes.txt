@@ -1,0 +1,17 @@
+# Mutation exclusion probes — one measured line per file the adapter
+# declares in `EXCLUDES` (scripts/mutation_gate.sh). Written by
+# `scripts/probe_exclusion.sh`; never hand-edited.
+#
+# promotable  -> the file sweeps clean; it belongs in the manifest
+# excluded    -> survivors; the exclusion stands, with counts
+# timeout     -> it does not finish inside a sweep: the real reason
+# no-report   -> the probe was inconclusive; probe it again
+zorphy/lib/src/emission/archetype_composer.dart	unprobed	no probe has run — the exclusion is still a claim
+zorphy/lib/src/emission/boundary_codec_emitter.dart	unprobed	no probe has run — the exclusion is still a claim
+zorphy/lib/src/emission/entity_descriptor_generator.dart	unprobed	no probe has run — the exclusion is still a claim
+zorphy/lib/src/emission/entity_fields_generator.dart	unprobed	no probe has run — the exclusion is still a claim
+zorphy/lib/src/emission/json_pointer_emitter.dart	unprobed	no probe has run — the exclusion is still a claim
+zorphy/lib/src/emission/lens_emitter.dart	unprobed	no probe has run — the exclusion is still a claim
+zorphy/lib/src/emission/polymorphic_class_emitter.dart	unprobed	no probe has run — the exclusion is still a claim
+zorphy/lib/src/emission/polymorphic_matcher_emitter.dart	unprobed	no probe has run — the exclusion is still a claim
+zorphy/lib/src/emission/polymorphic_morphing_emitter.dart	unprobed	no probe has run — the exclusion is still a claim

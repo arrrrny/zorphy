@@ -51,6 +51,15 @@ const String migratorManifestPath = '../zorphy_migrator/mutation-scope.xml';
 /// The declared-unswept registry, beside the manifest.
 const String registryPath = 'mutation-sweep-backlog.txt';
 
+/// The measured record of every file the adapter excludes
+/// (`scripts/probe_exclusion.sh` writes it). An exclusion with no line here is a
+/// claim, not a measurement.
+const String exclusionProbesPath = 'mutation-exclusion-probes.txt';
+
+/// How many declared exclusions may still be unprobed. It only goes down: the
+/// script rewrites it after each probe.
+const int mutationUnprobedBudget = 9;
+
 /// The adapter that owns the `EXCLUDES` globs.
 const String adapterPath = '../scripts/mutation_gate.sh';
 
@@ -336,6 +345,85 @@ void main() {
             'sweeps gets swept, a file that spawns a compiler gets declared with '
             'that reason.\n${unaccounted.join('\n')}',
       );
+    });
+
+    test('every declared exclusion carries a measurement', () {
+      final probes = File(exclusionProbesPath);
+      expect(
+        probes.existsSync(),
+        isTrue,
+        reason:
+            'Expected $exclusionProbesPath — run `scripts/probe_exclusion.sh '
+            '<path>` to create it. An exclusion nobody measured is the state '
+            '`lib/src/generation/**` was in when it matched no file at all.',
+      );
+
+      final rows = <String, String>{};
+      for (final line in probes.readAsLinesSync()) {
+        if (line.trim().isEmpty || line.startsWith('#')) continue;
+        final parts = line.split('\t');
+        if (parts.length < 2) continue;
+        rows[parts[0]] = parts[1];
+      }
+
+      final unmeasured = excludes
+          .where((String path) => !rows.containsKey(path))
+          .toList(growable: false);
+      expect(
+        unmeasured,
+        isEmpty,
+        reason:
+            'EXCLUDES declares a file with no probe line, so the suite is '
+            'asserting coverage of something nobody measured:\n'
+            '${unmeasured.join('\n')}',
+      );
+
+      final unprobed = rows.entries
+          .where((MapEntry<String, String> row) => row.value == 'unprobed')
+          .map((MapEntry<String, String> row) => row.key)
+          .toList(growable: false);
+      expect(
+        unprobed.length,
+        lessThanOrEqualTo(mutationUnprobedBudget),
+        reason:
+            '${unprobed.length} exclusions are still unprobed, above the '
+            'budget of $mutationUnprobedBudget. Probe one with '
+            '`scripts/probe_exclusion.sh`, then lower the budget:\n'
+            '${unprobed.join('\n')}',
+      );
+    });
+
+    test('the probe record has no stale bookkeeping', () {
+      final probes = File(exclusionProbesPath);
+      if (!probes.existsSync()) return;
+      final known = {
+        'unprobed',
+        'promotable',
+        'excluded',
+        'timeout',
+        'no-report',
+      };
+      final problems = <String>[];
+      for (final line in probes.readAsLinesSync()) {
+        if (line.trim().isEmpty || line.startsWith('#')) continue;
+        final parts = line.split('\t');
+        if (parts.length < 2) {
+          problems.add('malformed line: $line');
+          continue;
+        }
+        final path = parts[0];
+        final status = parts[1];
+        if (!known.contains(status)) {
+          problems.add('$path -> unknown status "$status"');
+        }
+        // A promoted file leaves EXCLUDES, so its line must say so. Any other
+        // status for a path nobody excludes is bookkeeping for a decision that
+        // no longer exists.
+        if (!excludes.contains(path) && status != 'promotable') {
+          problems.add('$path -> "$status" but it is not in EXCLUDES');
+        }
+      }
+      expect(problems, isEmpty, reason: problems.join('\n'));
     });
 
     test('no exclusion outlives the file it excludes', () {

@@ -26,6 +26,12 @@
 #                 atomic unit of review, so keep the sweep under ~10 minutes.
 #   --max-files   files allowed in one batch (default 3).
 #   --dry-run     print the batch and exit; change nothing.
+#   --probe-exclusion <path>
+#                 delegate to `scripts/probe_exclusion.sh`: measure ONE file the
+#                 adapter declares in EXCLUDES. The batch walk below never
+#                 touches EXCLUDES, so this is the only path that turns an
+#                 exclusion into evidence (and promotes the file if it sweeps
+#                 clean).
 #
 # Exit codes: 0 = nothing to do or a batch landed, 1 = survivors reported,
 # 2 = configuration/usage error.
@@ -46,6 +52,11 @@ while [ $# -gt 0 ]; do
         --budget) BUDGET="$2"; shift 2 ;;
         --max-files) MAX_FILES="$2"; shift 2 ;;
         --dry-run) DRY_RUN=1; shift ;;
+        --probe-exclusion)
+            shift
+            [ $# -gt 0 ] || { echo "mutation_ratchet: --probe-exclusion needs a path" >&2; exit 2; }
+            exec "$HERE/probe_exclusion.sh" "$@"
+            ;;
         *) echo "mutation_ratchet: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
