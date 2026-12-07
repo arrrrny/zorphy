@@ -88,7 +88,7 @@ void main() {
         // The shared merge gate (dev-only): `scripts/mutation_gate.sh` is an
         // adapter over it, so zorphy, zuraffa_core and zuraffa_codegen run one
         // model instead of three forked scripts.
-        'zuraffa_mutation_gate': '^0.5.0',
+        'zuraffa_mutation_gate': '^0.5.1',
         // `build_test` resolves annotations in memory for the
         // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
         // archetype-extraction tests never need a real pub resolution.
@@ -96,7 +96,10 @@ void main() {
       };
 
       // issue #176 added the first dev dependency this package has: the v3
-      // archetype test suite needs `package:test` to run.
+      // archetype test suite needs `package:test` to run. It stays the only one:
+      // 20 of this package's 22 sources are swept by `zorphy`'s manifest, whose
+      // test command reads them, so no second manifest and no second engine are
+      // installed here.
       final expectedAnnotationDevDeps = <String, String>{'test': '^1.33.0'};
 
       expect(zorphyDeps, expectedZorphyDeps);

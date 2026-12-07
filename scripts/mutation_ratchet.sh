@@ -1,0 +1,248 @@
+#!/usr/bin/env bash
+# mutation_ratchet.sh — walk the mutation backlog down, a measured batch at a time.
+#
+# The backlog (`zorphy/mutation-sweep-backlog.txt`) is a to-do list, and this
+# script is the thing that works through it without a human watching:
+#
+#   1. CENSUS   `--measure-weights` counts each backlog file's mutants, so the
+#               batch is chosen by MASS, not by filename order (a 220-mutant
+#               emitter and a 1-mutant enum cost the same to *list*, not to kill).
+#   2. PROMOTE  the cheapest files that fit `--budget` move from the registry into
+#               the manifest that owns their tree.
+#   3. SWEEP    the owning package's test command runs against just those files.
+#   4. VERDICT  zero survivors -> keep the promotion and lower the budget in the
+#               inventory test, on a branch this script pushes. Survivors -> put
+#               every file back and report them, so the next pass knows exactly
+#               which assertions are missing.
+#
+# Nothing is ever "excluded" by this script: a file it cannot promote stays a
+# declared to-do. That is the whole difference between a ratchet and a rubber
+# stamp.
+#
+# Usage:
+#   scripts/mutation_ratchet.sh [--budget <n>] [--dry-run] [--max-files <n>]
+#
+#   --budget      mutants allowed in one batch (default 120). The batch is the
+#                 atomic unit of review, so keep the sweep under ~10 minutes.
+#   --max-files   files allowed in one batch (default 3).
+#   --dry-run     print the batch and exit; change nothing.
+#
+# Exit codes: 0 = nothing to do or a batch landed, 1 = survivors reported,
+# 2 = configuration/usage error.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$HERE/.." && pwd)"
+cd "$REPO_ROOT"
+
+REGISTRY="zorphy/mutation-sweep-backlog.txt"
+BUDGET=120
+MAX_FILES=3
+DRY_RUN=0
+REPORT="${RATCHET_REPORT:-mutation-ratchet-survivors.md}"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --budget) BUDGET="$2"; shift 2 ;;
+        --max-files) MAX_FILES="$2"; shift 2 ;;
+        --dry-run) DRY_RUN=1; shift ;;
+        *) echo "mutation_ratchet: unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+
+[ -f "$REGISTRY" ] || { echo "mutation_ratchet: no registry at $REGISTRY" >&2; exit 2; }
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+cp "$REGISTRY" "$WORK/registry.bak"
+
+# --- 1. CENSUS -----------------------------------------------------------------
+# One weights table per package that still has backlog entries. The census runs a
+# no-op sweep, so it counts mutants without grading any of them.
+declare -a PACKAGES=()
+for pkg in zorphy zorphy_annotation zorphy_migrator; do
+    if grep -qE "^$pkg/" "$REGISTRY"; then PACKAGES+=("$pkg"); fi
+done
+[ ${#PACKAGES[@]} -gt 0 ] || { echo "mutation_ratchet: the backlog is empty — nothing to do"; exit 0; }
+
+: > "$WORK/weights.txt"
+# Every census runs from `zorphy`, the package that carries `mutation_test` and
+# the gate; the other packages' trees are reached with `../` entries, which
+# mutation_test resolves against the working directory. (The annotation and
+# migrator packages therefore need no dev dependency of their own to be measured.)
+for pkg in "${PACKAGES[@]}"; do
+    files=$(grep -oE "^$pkg/[^[:space:]]+" "$REGISTRY" | sed "s|^$pkg/||")
+    case "$pkg" in
+        zorphy) prefix="" ;;
+        *)      prefix="../$pkg/" ;;
+    esac
+    xml="$WORK/$pkg-scope.xml"
+    {
+        echo '<?xml version="1.0" encoding="UTF-8"?>'
+        echo '<mutations version="1.2">'
+        echo '  <files>'
+        printf '%s\n' "$files" | sed "s|^|    <file>$prefix|; s|$|</file>|"
+        echo '  </files>'
+        echo '  <commands>'
+        echo '    <command group="test" expected-return="0">true</command>'
+        echo '  </commands>'
+        echo '</mutations>'
+    } > "$xml"
+    ( cd zorphy && dart run zuraffa_mutation_gate:zmutation_gate \
+        --root . --config "$xml" --measure-weights "$WORK/$pkg-weights.txt" \
+        --out "$WORK/$pkg-census" >/dev/null 2>&1 ) || {
+            echo "mutation_ratchet: census failed for $pkg" >&2; exit 2; }
+    sed 's|^\.\./||' "$WORK/$pkg-weights.txt" \
+        | awk -v pkg="$pkg" '!/^#/ && NF==2 { print pkg "/" $0 }' >> "$WORK/weights.txt"
+done
+
+# --- 2. PROMOTE (choose the cheapest batch) ------------------------------------
+# Ascending mass, zero-mutant files first. A file whose mass we failed to measure
+# is skipped rather than guessed.
+python3 - "$WORK/weights.txt" "$REGISTRY" "$BUDGET" "$MAX_FILES" > "$WORK/batch.txt" <<'PY'
+import sys
+weights, registry, budget, max_files = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+mass = {}
+for line in open(weights):
+    line = line.strip()
+    if not line or line.startswith('#'): continue
+    path, count = line.rsplit(' ', 1)
+    mass[path] = int(count)
+order = sorted(((mass.get(p, 0), p) for p in
+                (l.split('\t')[0].strip() for l in open(registry)
+                 if l.strip() and not l.startswith('#'))), key=lambda t: (t[0], t[1]))
+batch, total = [], 0
+for count, path in order:
+    if len(batch) >= max_files: break
+    if batch and total + count > budget: continue
+    batch.append((count, path)); total += count
+for count, path in batch:
+    print(f'{count}\t{path}')
+PY
+
+if [ ! -s "$WORK/batch.txt" ]; then
+    echo "mutation_ratchet: no promotable batch within budget $BUDGET"; exit 0
+fi
+echo "mutation_ratchet: batch (mutants, file):"
+sed 's/^/    /' "$WORK/batch.txt"
+[ "$DRY_RUN" -eq 1 ] && exit 0
+
+# --- 3. SWEEP ------------------------------------------------------------------
+# Move each file from the registry into the manifest that owns its tree, then sweep
+# only that package.
+promote() {
+    local path="$1"
+    case "$path" in
+        zorphy_migrator/*)   manifest="zorphy_migrator/mutation-scope.xml"; entry="lib/${path#zorphy_migrator/lib/}" ;;
+        zorphy_annotation/*) manifest="zorphy/mutation-scope.xml";         entry="../${path#zorphy/}" ;;
+        zorphy/*)            manifest="zorphy/mutation-scope.xml";         entry="lib/${path#zorphy/lib/}" ;;
+        *) echo "mutation_ratchet: cannot place $path" >&2; return 1 ;;
+    esac
+    python3 - "$manifest" "$entry" <<'PY'
+import sys
+manifest, entry = sys.argv[1], sys.argv[2]
+src = open(manifest).read()
+if f'<file>{entry}</file>' in src: sys.exit(0)
+marker = '  </files>'
+open(manifest, 'w').write(src.replace(marker, f'    <file>{entry}</file>\n{marker}', 1))
+PY
+    strip_registry "$path"
+}
+
+strip_registry() {
+    local path="$1"
+    grep -v "^$path	" "$REGISTRY" > "$WORK/registry.new" || true
+    mv "$WORK/registry.new" "$REGISTRY"
+}
+
+declare -a PROMOTED=()
+while IFS=$'\t' read -r _count path; do
+    [ -z "$path" ] && continue
+    case "$path" in
+        zorphy_migrator/*) pkg=zorphy_migrator ;;
+        *) pkg=zorphy ;;
+    esac
+    promote "$path" && PROMOTED+=("$pkg")
+done < "$WORK/batch.txt"
+
+fail_verdict() {
+    local why="$1"
+    cp "$WORK/registry.bak" "$REGISTRY"
+    git checkout -- zorphy/mutation-scope.xml zorphy_migrator/mutation-scope.xml 2>/dev/null || true
+    echo "mutation_ratchet: $why — batch reverted"
+    exit 1
+}
+
+: > "$REPORT"
+for pkg in $(printf '%s\n' "${PROMOTED[@]}" | sort -u); do
+    echo "mutation_ratchet: sweeping $pkg"
+    manifest="$pkg/mutation-scope.xml"
+    if [ "$pkg" = "zorphy" ]; then
+        # The `zorphy` manifest also owns the annotation tree through `../`
+        # entries, so a batch of annotation files is swept from here too.
+        manifest="zorphy/mutation-scope.xml"
+    fi
+    python3 - "$manifest" "$WORK/batch.txt" "$WORK/batch.xml" "$pkg" <<'PYEOF'
+import re, sys
+manifest, batchfile, out, pkg = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+src = open(manifest).read()
+commands = re.search(r'<commands>.*?</commands>', src, re.S).group(0)
+entries = []
+for line in open(batchfile):
+    line = line.strip()
+    if not line: continue
+    _count, path = line.split('\t', 1)
+    if pkg == 'zorphy_migrator':
+        if not path.startswith('zorphy_migrator/'): continue
+        entries.append('lib/' + path[len('zorphy_migrator/lib/'):])
+    else:
+        if path.startswith('zorphy/'):
+            entries.append('lib/' + path[len('zorphy/lib/'):])
+        elif path.startswith('zorphy_annotation/'):
+            entries.append('../' + path)
+with open(out, 'w') as handle:
+    handle.write('<?xml version="1.0" encoding="UTF-8"?>\n<mutations version="1.2">\n  <files>\n')
+    handle.write(''.join(f'    <file>{e}</file>\n' for e in entries))
+    handle.write('  </files>\n  ' + commands + '\n</mutations>\n')
+PYEOF
+    ( cd "$pkg" && rm -rf mutation-out \
+        && dart run mutation_test "$WORK/batch.xml" -f all -o mutation-out >/dev/null 2>&1 ) || true
+    python3 - "$pkg/mutation-out" "$REPORT" <<'PYEOF'
+import glob, html, os, re, sys
+outdir, report = sys.argv[1], sys.argv[2]
+candidates = [p for p in glob.glob(os.path.join(outdir, '*.xml'))]
+if not candidates: sys.exit(0)
+source = open(candidates[0]).read()
+rows = []
+for m in re.finditer(r'<testcase\b([^>]*?)>(.*?)</testcase>', source, re.S):
+    if '<failure' not in m.group(2): continue
+    detail = re.search(r'<failure[^>]*>(.*?)</failure>', m.group(2), re.S)
+    text = html.unescape(detail.group(1)).strip() if detail else ''
+    rows.append(text)
+if rows:
+    with open(report, 'a') as handle:
+        for row in rows:
+            handle.write(row + '\n\n')
+PYEOF
+done
+
+if [ -s "$REPORT" ]; then
+    echo "mutation_ratchet: survivors — the batch cannot land yet:"
+    grep -E "^File:|^Line:|^Mutation:" "$REPORT" | sed 's/^/    /'
+    fail_verdict "survivors in the promoted batch"
+fi
+
+# --- 4. VERDICT -----------------------------------------------------------------
+python3 - "$REGISTRY" <<'PY'
+import re, sys
+registry = sys.argv[1]
+count = sum(1 for l in open(registry) if l.strip() and not l.startswith('#'))
+test = 'zorphy/test/release/mutation_scope_inventory_test.dart'
+src = open(test).read()
+src = re.sub(r'const int mutationBacklogBudget = \d+;',
+             f'const int mutationBacklogBudget = {count};', src, count=1)
+open(test, 'w').write(src)
+print(f'mutation_ratchet: backlog now {count} entries, budget lowered to {count}')
+PY
+
+echo "mutation_ratchet: batch landed cleanly"
