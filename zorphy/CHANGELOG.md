@@ -1,3 +1,19 @@
+## [Unreleased]
+
+### Fixed
+
+- **The mutation scope is measured, not counted.** `mutation-scope.xml` grew one
+  row at a time, so its 49 entries read like coverage while 98 hand-written
+  sources carried 5,118 mutants. The census (`--measure-weights`) puts 2,562 of
+  them in scope; 59 files / 2,556 mutants across all three packages were graded
+  by nothing. Those are now declared in `mutation-sweep-backlog.txt` with their
+  measured counts as the reason, and
+  `test/release/mutation_scope_inventory_test.dart` fails when a hand-written
+  source is in neither the manifest, an adapter `EXCLUDES` glob, nor the
+  registry — or when a registry entry is unreasoned, a ghost, declared twice, or
+  generated output. Neither `zorphy_annotation` nor `zorphy_migrator` has a
+  manifest at all; that is tracked in #822.
+
 ## [3.3.1] - 2026-12-07
 
 ### Change
