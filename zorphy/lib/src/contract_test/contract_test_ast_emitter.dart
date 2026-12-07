@@ -43,6 +43,54 @@ final class ContractTestAstEmitter {
     return _formatter.format(raw);
   }
 
+  /// A suite for a library that declares archetypes this emitter cannot
+  /// describe (generic archetypes), so the emitted file still compiles and the
+  /// consumer's inventory check keeps its 1:1 pairing.
+  String emitUnsupported(String libraryUri, List<String> archetypeNames) {
+    final raw =
+        Library(
+              (b) => b
+                ..comments.addAll(const <String>[
+                  'GENERATED CONTRACT TEST - DO NOT MODIFY BY HAND.',
+                  'No suite is emitted for a generic archetype: its generated members '
+                      'require type arguments.',
+                ])
+                ..directives.add(Directive.import('package:test/test.dart'))
+                ..directives.add(Directive.import(libraryUri))
+                ..body.add(
+                  Method(
+                    (m) => m
+                      ..name = 'main'
+                      ..returns = refer('void')
+                      ..body = Block(
+                        (blk) => blk
+                          ..statements.add(
+                            _test(
+                              'declares only generic archetypes: '
+                              '${archetypeNames.join(', ')}',
+                              <Code>[
+                                _expect(
+                                  refer('1'),
+                                  refer('equals')
+                                      .call(<Expression>[refer('1')]),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ),
+                  ),
+                ),
+            )
+            .accept(
+              DartEmitter.scoped(
+                orderDirectives: true,
+                useNullSafetySyntax: true,
+              ),
+            )
+            .toString();
+    return _formatter.format(raw);
+  }
+
   Library buildMergedLibrary(List<ZorphyContractSpec> specs) {
     final imports = <String>{
       'package:test/test.dart',

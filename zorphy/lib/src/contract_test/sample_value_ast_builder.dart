@@ -58,13 +58,18 @@ final class SampleValueAstBuilder {
         literalNum(salt % 27 + 2),
       ]),
     ),
+    // `Duration` has no positional constructor: `Duration(45)` does not compile.
     ContractFieldTypeKind.duration => SampleExpressionPair(
-      baseline: refer('Duration').newInstanceNamed('', <Expression>[
-        literalNum(15 + salt),
-      ], <String, Expression>{}),
-      mutated: refer('Duration').newInstanceNamed('', <Expression>[
-        literalNum(90 + salt),
-      ], <String, Expression>{}),
+      baseline: refer('Duration').newInstanceNamed(
+        '',
+        const <Expression>[],
+        <String, Expression>{'seconds': literalNum(15 + salt)},
+      ),
+      mutated: refer('Duration').newInstanceNamed(
+        '',
+        const <Expression>[],
+        <String, Expression>{'seconds': literalNum(90 + salt)},
+      ),
     ),
     ContractFieldTypeKind.uri => SampleExpressionPair(
       baseline: refer('Uri')

@@ -82,7 +82,24 @@ final class ZorphyContractTestBuilder extends Builder {
 
     final library = await resolver.libraryFor(inputId, allowSyntaxErrors: true);
     final specs = _extractor.extractFromLibrary(library);
-    if (specs.isEmpty) return;
+    if (specs.isEmpty) {
+      // A library whose only archetypes are generic still gets a file: the
+      // emitted suite would not compile for them (their generated members need
+      // type arguments), so the file records that instead, and the consumer's
+      // part-to-suite pairing stays 1:1.
+      final skipped = <String>[
+        for (final element in library.classes)
+          if (element.typeParameters.isNotEmpty &&
+              (element.name ?? '').startsWith(r'$'))
+            (element.name ?? '').substring(1),
+      ]..sort();
+      if (skipped.isEmpty) return;
+      await buildStep.writeAsString(
+        buildStep.allowedOutputs.single,
+        _emitter.emitUnsupported(library.uri.toString(), skipped),
+      );
+      return;
+    }
 
     await buildStep.writeAsString(
       buildStep.allowedOutputs.single,

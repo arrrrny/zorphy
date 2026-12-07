@@ -58,6 +58,10 @@ final class ZorphyContractExtractor {
     if (annotation == null) return null;
     final rawName = element.name;
     if (rawName == null || rawName.isEmpty) return null;
+    // A generic archetype (`$AsyncSlice<T>`) generates generic members, so
+    // `AsyncSlice.fromWire` is not callable without type arguments and no suite
+    // can be written for it. Skipping keeps the output compilable.
+    if (element.typeParameters.isNotEmpty) return null;
 
     final library = element.library;
     final sourceLibraryUri = library.uri.toString();
@@ -119,13 +123,20 @@ final class ZorphyContractExtractor {
       ..._typeListField(annotation, 'subTypes'),
     ]) {
       final element = type.element;
-      if (element is ClassElement && seen.add(element.name ?? '')) {
+      if (element is ClassElement &&
+          element.typeParameters.isEmpty &&
+          seen.add(element.name ?? '')) {
         members.add(element);
       }
     }
     for (final candidate in union.library.classes) {
       final name = candidate.name ?? '';
-      if (name.isEmpty || name == unionName || !name.startsWith(r'$')) continue;
+      if (name.isEmpty ||
+          name == unionName ||
+          !name.startsWith(r'$') ||
+          candidate.typeParameters.isNotEmpty) {
+        continue;
+      }
       final implementsUnion = candidate.allSupertypes.any(
         (InterfaceType supertype) => supertype.element == union,
       );
