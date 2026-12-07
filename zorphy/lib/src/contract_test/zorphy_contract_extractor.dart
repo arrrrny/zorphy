@@ -338,8 +338,10 @@ final class ZorphyContractExtractor {
     }
 
     // A field typed with a class the generator writes into the part
-    // (`List<AppFailure>`) may not resolve while the part is still being built;
-    // the display name is enough to find the archetype that declares it.
+    // (`List<AppFailure>`) resolves to `InvalidType` while that part is still
+    // being built, and `InvalidType`'s display name is literally `InvalidType`:
+    // the referenced name is gone, so recovery would need source scraping, which
+    // the constitution forbids. Such a field stays `object`.
     final ClassElement? classElement = element is ClassElement
         ? element
         : element == null
