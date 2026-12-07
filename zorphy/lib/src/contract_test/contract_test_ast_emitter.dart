@@ -29,13 +29,55 @@ final class ContractTestAstEmitter {
            formatter ??
            DartFormatter(languageVersion: DartFormatter.latestLanguageVersion);
 
-  String emit(ZorphyContractSpec spec) {
-    final raw = buildLibrary(spec)
+  String emit(ZorphyContractSpec spec) => emitAll(<ZorphyContractSpec>[spec]);
+
+  /// One `*_zorphy_contract_test.dart` for every archetype declared in a single
+  /// library: a shared `void main()` with one `group` per archetype and one
+  /// deduplicated import per referenced library.
+  String emitAll(List<ZorphyContractSpec> specs) {
+    final raw = buildMergedLibrary(specs)
         .accept(
           DartEmitter.scoped(orderDirectives: true, useNullSafetySyntax: true),
         )
         .toString();
     return _formatter.format(raw);
+  }
+
+  Library buildMergedLibrary(List<ZorphyContractSpec> specs) {
+    final imports = <String>{
+      'package:test/test.dart',
+      'package:zorphy_annotation/zorphy_annotation.dart',
+      for (final spec in specs) ...<String>[
+        spec.sourceLibraryUri,
+        ...spec.extraImports,
+      ],
+    }.toList(growable: false)..sort();
+
+    final statements = <Code>[
+      for (final spec in specs) ...<Code>[
+        if (spec.kind == ZorphyArchetypeKind.union && spec.variants.length > 1)
+          _unionGroup(spec),
+        for (final variant in spec.variants) _variantGroup(variant),
+      ],
+    ];
+
+    return Library(
+      (b) => b
+        ..comments.addAll(const <String>[
+          'GENERATED CONTRACT TEST - DO NOT MODIFY BY HAND.',
+          'Kills ==, !=, hashCode, copyWith, toWire/fromWire BoundaryErr and '
+              'resolvePath mutants in the generated part.',
+        ])
+        ..directives.addAll(imports.map(Directive.import))
+        ..body.add(
+          Method(
+            (m) => m
+              ..name = 'main'
+              ..returns = refer('void')
+              ..body = Block((blk) => blk..statements.addAll(statements)),
+          ),
+        ),
+    );
   }
 
   Library buildLibrary(ZorphyContractSpec spec) {
@@ -251,7 +293,7 @@ final class ContractTestAstEmitter {
         final field = variant.fields[i];
         final mutated = _samples.buildPair(field, salt: i).mutated;
         rows.addAll(<Code>[
-          declareFinal('updated$i')
+          declareFinal('updated_$i')
               .assign(
                 refer('baseline').property('copyWith').call(
                   const <Expression>[],
@@ -260,17 +302,31 @@ final class ContractTestAstEmitter {
               )
               .statement,
           _expect(
-            refer('updated$i').property(field.name),
+            refer('updated_$i').property(field.name),
             refer('equals').call(<Expression>[mutated]),
           ),
           _expect(
-            refer('updated$i'),
+            refer('updated_$i'),
             refer('isNot').call(<Expression>[
               refer('equals').call(<Expression>[refer('baseline')]),
             ]),
           ),
           _expect(
-            refer('updated$i').property('hashCode'),
+            refer('baseline'),
+            refer('isNot').call(<Expression>[
+              refer('equals').call(<Expression>[refer('updated_$i')]),
+            ]),
+          ),
+          _expect(
+            refer('updated_$i').notEqualTo(refer('baseline')),
+            refer('isTrue'),
+          ),
+          _expect(
+            refer('baseline').notEqualTo(refer('updated_$i')),
+            refer('isTrue'),
+          ),
+          _expect(
+            refer('updated_$i').property('hashCode'),
             refer('isNot').call(<Expression>[
               refer('equals')
                   .call(<Expression>[refer('baseline').property('hashCode')]),
@@ -279,15 +335,25 @@ final class ContractTestAstEmitter {
         ]);
         if (field.isNullable && variant.supportsNullableClear) {
           rows.addAll(<Code>[
-            declareFinal('cleared$i')
+            declareFinal('cleared_$i')
                 .assign(
-                  refer('updated$i').property('copyWith').call(
+                  refer('updated_$i').property('copyWith').call(
                     const <Expression>[],
                     <String, Expression>{field.name: literalNull},
                   ),
                 )
                 .statement,
-            _expect(refer('cleared$i').property(field.name), refer('isNull')),
+            _expect(refer('cleared_$i').property(field.name), refer('isNull')),
+            _expect(
+              refer('cleared_$i').notEqualTo(refer('updated_$i')),
+              refer('isTrue'),
+            ),
+            _expect(
+              refer('cleared_$i'),
+              refer('isNot').call(<Expression>[
+                refer('equals').call(<Expression>[refer('updated_$i')]),
+              ]),
+            ),
           ]);
         }
       }
@@ -321,12 +387,23 @@ final class ContractTestAstEmitter {
         );
         if (field.isNullable) {
           rows.addAll(
-            _boundaryErrRows(
+            _nullableAbsenceRows(
               targetClass: cls,
-              resultVar: 'omitted$i',
+              resultVar: 'omittedNullable_$i',
               wireVar: 'validWire',
+              fieldName: field.name,
+              wireKey: field.wireKey,
               removeKey: field.wireKey,
-              expectedPath: field.pointerPath,
+            ),
+          );
+          rows.addAll(
+            _nullableAbsenceRows(
+              targetClass: cls,
+              resultVar: 'nullNullable_$i',
+              wireVar: 'validWire',
+              fieldName: field.name,
+              wireKey: field.wireKey,
+              setNull: true,
             ),
           );
         }
@@ -395,21 +472,75 @@ final class ContractTestAstEmitter {
         ),
       ),
       _expect(
-        refer(resultVar)
-            .asA(errType)
-            .property('violations')
-            .property('any')
-            .call(<Expression>[
-              Method(
-                (m) => m
-                  ..requiredParameters.add(violationParam)
-                  ..body = refer('v')
-                      .property('path')
-                      .equalTo(literalString(expectedPath))
-                      .code,
-              ).closure,
-            ]),
+        refer(
+          resultVar,
+        ).asA(errType).property('violations').property('any').call(<Expression>[
+          Method(
+            (m) => m
+              ..requiredParameters.add(violationParam)
+              ..body = refer('v')
+                  .property('path')
+                  .equalTo(literalString(expectedPath))
+                  .and(refer('v').property('message').property('isNotEmpty'))
+                  .code,
+          ).closure,
+        ]),
         refer('isTrue'),
+      ),
+      // A failing decode must never hand back a value.
+      _expect(
+        Method(
+          (m) =>
+              m
+                ..body = refer(resultVar)
+                    .property('getOrThrow')
+                    .call(const <Expression>[])
+                    .code,
+        ).closure,
+        refer('throwsStateError'),
+      ),
+    ];
+  }
+
+  /// Pins that [field] on a nullable property round-trips to `null` without a
+  /// violation, whether the key is omitted or explicitly `null`.
+  ///
+  /// The generated `fromWire` guards the cast with `if (raw_x != null)`, so both
+  /// shapes are legal and leave the field null — asserting either an error or
+  /// a non-null default here would be a false contract.
+  List<Code> _nullableAbsenceRows({
+    required String targetClass,
+    required String resultVar,
+    required String wireVar,
+    required String fieldName,
+    required String wireKey,
+    String? removeKey,
+    bool setNull = false,
+  }) {
+    final copyVar = '${resultVar}Wire';
+    return <Code>[
+      declareFinal(copyVar).assign(_wireCopy(wireVar)).statement,
+      if (removeKey != null)
+        refer(copyVar)
+            .property('remove')
+            .call(<Expression>[literalString(removeKey)])
+            .statement,
+      if (setNull)
+        refer(copyVar)
+            .index(literalString(wireKey))
+            .assign(literalNull)
+            .statement,
+      declareFinal(resultVar)
+          .assign(
+            refer(targetClass)
+                .property('fromWire')
+                .call(<Expression>[refer(copyVar)]),
+          )
+          .statement,
+      _expect(refer(resultVar).property('isOk'), refer('isTrue')),
+      _expect(
+        refer(resultVar).property('valueOrNull').nullSafeProperty(fieldName),
+        refer('isNull'),
       ),
     ];
   }

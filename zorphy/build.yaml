@@ -32,3 +32,18 @@ builders:
     auto_apply: dependents
     build_to: source
     runs_before: ["json_serializable:json_serializable"]
+
+  # Opt-in contract-test emitter. Writes a real test file beside the consumer's
+  # tree (`build_to: source`) and applies to nothing unless named in the
+  # consumer's target, so no downstream package acquires tests it did not ask
+  # for. Requires the `.zorphy.dart` part first: the suite asserts against the
+  # generated classes, not the archetype annotations.
+  zorphy_contract_test:
+    target: "zorphy"
+    import: "package:zorphy/builder.dart"
+    builder_factories: ["zorphyContractTestBuilder"]
+    build_extensions:
+      "^lib/{{}}.dart": ["test/contracts/{{}}_zorphy_contract_test.dart"]
+    auto_apply: none
+    build_to: source
+    applies_builders: ["zorphy:zorphy"]
