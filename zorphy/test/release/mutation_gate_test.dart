@@ -761,7 +761,12 @@ void main() {
       expect(text1, contains('mutation_test_command.sh'));
     });
 
-    test('declaration_scanner owns a dedicated shard and unions exactly', () {
+    test('a weighted partition isolates the whale instead of a pinned shard', () {
+      // A file's mass, not its name, decides where it lands: the census table
+      // (`--measure-weights`) feeds `--weights`, and the partition is LPT. A
+      // hard-coded "dedicated shard" for one path cannot survive a rename or a
+      // scope change, which is why the pin is gone — the whale still gets a
+      // shard to itself, because that is what its mass demands.
       _write(
         root,
         'zorphy/mutation-scope.xml',
@@ -778,14 +783,26 @@ void main() {
             '</commands>\n'
             '</mutations>\n',
       );
+      _write(
+        root,
+        'zorphy/weights.txt',
+        '# Mutant-mass weights for zmutation_gate\n'
+            'lib/src/aaa.dart 1\n'
+            'lib/src/merge/declaration_scanner.dart 900\n'
+            'lib/src/mmm.dart 1\n'
+            'lib/src/zzz.dart 1\n',
+      );
 
       final union = <String>[];
-      for (var shard = 0; shard < 33; shard++) {
-        final out = 'zorphy/dedicated-shard-$shard.xml';
+      String? whaleShard;
+      for (var shard = 0; shard < 4; shard++) {
+        final out = 'zorphy/weighted-shard-$shard.xml';
         final emit = Process.runSync('bash', [
           gateScript,
+          '--weights',
+          'zorphy/weights.txt',
           '--emit-shard-config',
-          '$shard/33',
+          '$shard/4',
           out,
         ], workingDirectory: root.path);
         expect(emit.exitCode, 0, reason: emit.stderr.toString());
@@ -795,6 +812,9 @@ void main() {
               .allMatches(text)
               .map((m) => m.group(1)!),
         );
+        if (text.contains('lib/src/merge/declaration_scanner.dart')) {
+          whaleShard = text;
+        }
       }
 
       union.sort((a, b) => a.compareTo(b));
@@ -807,24 +827,20 @@ void main() {
               .map((m) => m.group(1)!)
               .toList()
             ..sort((a, b) => a.compareTo(b));
-      expect(union, scope, reason: 'dedicated shard union must equal scope');
+      expect(union, scope, reason: 'weighted shard union must equal scope');
 
-      final dedicated = File('${root.path}/zorphy/dedicated-shard-32.xml')
-          .readAsStringSync();
-      expect(dedicated, contains('lib/src/merge/declaration_scanner.dart'));
-      expect(dedicated, isNot(contains('lib/src/aaa.dart')));
-      expect(dedicated, isNot(contains('lib/src/mmm.dart')));
-      expect(dedicated, isNot(contains('lib/src/zzz.dart')));
-
-      for (var shard = 0; shard < 32; shard++) {
-        final text = File('${root.path}/zorphy/dedicated-shard-$shard.xml')
-            .readAsStringSync();
-        expect(
-          text.contains('lib/src/merge/declaration_scanner.dart'),
-          isFalse,
-          reason: 'scanner must not leak into shard $shard',
-        );
-      }
+      expect(
+        whaleShard,
+        isNotNull,
+        reason: 'the whale must appear in exactly one weighted shard',
+      );
+      expect(
+        whaleShard,
+        isNot(contains('lib/src/aaa.dart')),
+        reason: 'a 900-mutant file must not share a shard with a 1-mutant file',
+      );
+      expect(whaleShard, isNot(contains('lib/src/mmm.dart')));
+      expect(whaleShard, isNot(contains('lib/src/zzz.dart')));
     });
 
     test('shard manifests union to exactly the scope manifest', () {
