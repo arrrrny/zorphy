@@ -1,3 +1,43 @@
+## [3.2.0] - 2026-12-07
+
+Adds an opt-in generator that emits a mutation-ready contract suite beside every
+`.zorphy.dart` part, and fixes a wire key that a declared field could not own.
+
+### Added
+
+- **`zorphy_contract_test` builder** (`zorphyContractTestBuilder`): emits
+  `test/contracts/<library>_zorphy_contract_test.dart` for a library's
+  archetypes as pure `code_builder` AST. Each suite pins structural equality,
+  `hashCode`, `copyWith` isolation (nullable clearing included), the
+  `toWire`/`fromWire` `ZorphyBoundaryResult` round trip, every `resolvePath`
+  JSON pointer, and the `BoundaryErr` `path`/`expected`/`actual` diagnostics —
+  the surface the mutation gate's survivors live on the wrong side of. It is
+  `auto_apply: none` and `build_to: source`, so a package opts in explicitly.
+- `type_overrides` builder option: a field whose type resolves to `InvalidType`
+  while its part is being built (a class the generator writes into that same
+  part) can be declared, e.g.
+  `CompositeAbortFailure.failures: AppFailure`. The override supplies the
+  emitted type name as well; a container keeps its own spelling.
+
+### Fixed
+
+- **A declared `schemaVersion` field now owns the wire key.** `schemaVersion`
+  is the reserved version-envelope key: `fromWire` read it as the persisted
+  version, rejected anything above the node's version, and then removed it
+  before decoding fields. A type declaring its own field of that name was
+  undecodable for any value but the version, and the field vanished. The
+  envelope block and its `toWire` stamp are now emitted only when the type does
+  not declare that name; types without it keep the envelope unchanged.
+- Generated `equals`/`hashCode` for a set field materialize the set once per
+  comparison instead of rebuilding it per element.
+
+### Notes
+
+- The contract suite skips a generic archetype (`$AsyncSlice<T>`): its generated
+  members are not callable without type arguments, so no suite can be written
+  for it. A library whose only archetypes are generic still receives a file that
+  records the limitation.
+
 ## [3.1.0] - 2026-12-06
 
 Breaking change: the family SDK floor is raised to `>=3.13.0 <4.0.0` (was

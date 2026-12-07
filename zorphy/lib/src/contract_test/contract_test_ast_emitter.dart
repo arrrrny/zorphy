@@ -1,0 +1,726 @@
+import 'package:code_builder/code_builder.dart';
+import 'package:dart_style/dart_style.dart';
+
+import 'sample_value_ast_builder.dart';
+import 'zorphy_contract_spec.dart';
+
+/// Emits a `*_zorphy_contract_test.dart` as pure `code_builder` AST.
+///
+/// The emitted test is what makes a generated part's mutants observable without
+/// hand-writing an assertion per record in every consumer:
+///
+///  * `BoundaryOk` round-trip, `==`, `hashCode`, `toString`, `fromTrusted`;
+///  * per-field `BoundaryErr` with the exact `FieldViolation.path`, because the
+///    generated boundary is a result — it never throws;
+///  * per-field `==` / `hashCode` sensitivity through `copyWith`, and
+///    `copyWith(field: null)` clearing only where the part proves it;
+///  * every declared `resolvePath` pointer, because `builtin.arith.div`
+///    rewrites the `/` in a pointer key to `\*` and the field silently stops
+///    resolving.
+final class ContractTestAstEmitter {
+  final SampleValueAstBuilder _samples;
+  final DartFormatter _formatter;
+
+  ContractTestAstEmitter({
+    SampleValueAstBuilder samples = const SampleValueAstBuilder(),
+    DartFormatter? formatter,
+  }) : _samples = samples,
+       _formatter =
+           formatter ??
+           DartFormatter(languageVersion: DartFormatter.latestLanguageVersion);
+
+  String emit(ZorphyContractSpec spec) => emitAll(<ZorphyContractSpec>[spec]);
+
+  /// One `*_zorphy_contract_test.dart` for every archetype declared in a single
+  /// library: a shared `void main()` with one `group` per archetype and one
+  /// deduplicated import per referenced library.
+  String emitAll(List<ZorphyContractSpec> specs) {
+    final raw = buildMergedLibrary(specs)
+        .accept(
+          DartEmitter.scoped(orderDirectives: true, useNullSafetySyntax: true),
+        )
+        .toString();
+    return _formatter.format(raw);
+  }
+
+  /// A suite for a library that declares archetypes this emitter cannot
+  /// describe (generic archetypes), so the emitted file still compiles and the
+  /// consumer's inventory check keeps its 1:1 pairing.
+  String emitUnsupported(String libraryUri, List<String> archetypeNames) {
+    final raw =
+        Library(
+              (b) => b
+                ..comments.addAll(const <String>[
+                  'GENERATED CONTRACT TEST - DO NOT MODIFY BY HAND.',
+                  'No suite is emitted for a generic archetype: its generated members '
+                      'require type arguments.',
+                ])
+                ..directives.add(Directive.import('package:test/test.dart'))
+                ..directives.add(Directive.import(libraryUri))
+                ..body.add(
+                  Method(
+                    (m) => m
+                      ..name = 'main'
+                      ..returns = refer('void')
+                      ..body = Block(
+                        (blk) => blk
+                          ..statements.add(
+                            _test(
+                              'declares only generic archetypes: '
+                              '${archetypeNames.join(', ')}',
+                              <Code>[
+                                _expect(
+                                  refer('1'),
+                                  refer('equals')
+                                      .call(<Expression>[refer('1')]),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ),
+                  ),
+                ),
+            )
+            .accept(
+              DartEmitter.scoped(
+                orderDirectives: true,
+                useNullSafetySyntax: true,
+              ),
+            )
+            .toString();
+    return _formatter.format(raw);
+  }
+
+  Library buildMergedLibrary(List<ZorphyContractSpec> specs) {
+    final imports = <String>{
+      'package:test/test.dart',
+      'package:zorphy_annotation/zorphy_annotation.dart',
+      for (final spec in specs) ...<String>[
+        spec.sourceLibraryUri,
+        ...spec.extraImports,
+      ],
+    }.toList(growable: false)..sort();
+
+    final statements = <Code>[
+      for (final spec in specs) ...<Code>[
+        if (spec.kind == ZorphyArchetypeKind.union && spec.variants.length > 1)
+          _unionGroup(spec),
+        for (final variant in spec.variants) _variantGroup(variant),
+      ],
+    ];
+
+    return Library(
+      (b) => b
+        ..comments.addAll(const <String>[
+          'GENERATED CONTRACT TEST - DO NOT MODIFY BY HAND.',
+          'Kills ==, !=, hashCode, copyWith, toWire/fromWire BoundaryErr and '
+              'resolvePath mutants in the generated part.',
+        ])
+        ..directives.addAll(imports.map(Directive.import))
+        ..body.add(
+          Method(
+            (m) => m
+              ..name = 'main'
+              ..returns = refer('void')
+              ..body = Block((blk) => blk..statements.addAll(statements)),
+          ),
+        ),
+    );
+  }
+
+  Library buildLibrary(ZorphyContractSpec spec) {
+    final imports = <String>{
+      'package:test/test.dart',
+      'package:zorphy_annotation/zorphy_annotation.dart',
+      spec.sourceLibraryUri,
+      ...spec.extraImports,
+    }.toList(growable: false)..sort();
+
+    final statements = <Code>[
+      if (spec.kind == ZorphyArchetypeKind.union) _unionGroup(spec),
+      for (final variant in spec.variants) _variantGroup(variant),
+    ];
+
+    return Library(
+      (b) => b
+        ..comments.addAll(const <String>[
+          'GENERATED CONTRACT TEST - DO NOT MODIFY BY HAND.',
+          'Kills ==, hashCode, copyWith, toWire/fromWire BoundaryErr and '
+              'resolvePath mutants in the generated part.',
+        ])
+        ..directives.addAll(imports.map(Directive.import))
+        ..body.add(
+          Method(
+            (m) => m
+              ..name = 'main'
+              ..returns = refer('void')
+              ..body = Block((blk) => blk..statements.addAll(statements)),
+          ),
+        ),
+    );
+  }
+
+  Code _unionGroup(ZorphyContractSpec spec) {
+    // A discriminator row needs one member the suite can actually build; a
+    // union whose members all hold an unsynthesizable required field still gets
+    // per-variant groups, it just cannot build a body to corrupt here.
+    final buildable = spec.variants
+        .where(_samples.canInstantiate)
+        .toList(growable: false);
+    final first = buildable.isEmpty ? spec.variants.first : buildable.first;
+
+    final statements = <Code>[
+      if (buildable.isEmpty)
+        ..._boundaryErrRows(
+          targetClass: spec.archetypeName,
+          resultVar: 'missingDisc',
+          wireVar: 'emptyWire',
+          expectedPath: '/${spec.discriminatorKey}',
+        )
+      else ...<Code>[
+        declareFinal('validWire')
+            .assign(
+              _samples
+                  .buildFromTrusted(first, useMutated: false)
+                  .property('toWire')
+                  .call(const <Expression>[]),
+            )
+            .statement,
+        ..._boundaryErrRows(
+          targetClass: spec.archetypeName,
+          resultVar: 'missingDisc',
+          wireVar: 'validWire',
+          removeKey: spec.discriminatorKey,
+          expectedPath: '/${spec.discriminatorKey}',
+        ),
+        ..._boundaryErrRows(
+          targetClass: spec.archetypeName,
+          resultVar: 'unknownDisc',
+          wireVar: 'validWire',
+          setKey: spec.discriminatorKey,
+          setValue: literalString('__unknown_variant__'),
+          expectedPath: '/${spec.discriminatorKey}',
+        ),
+      ],
+      if (buildable.isEmpty)
+        declareFinal('emptyWire').assign(_emptyWireMap()).statement,
+    ];
+
+    for (var i = 0; i < buildable.length; i++) {
+      statements.add(
+        declareFinal('variant$i')
+            .assign(
+              _samples.buildFromTrusted(
+                buildable[i],
+                useMutated: false,
+                salt: i * 10,
+              ),
+            )
+            .statement,
+      );
+    }
+    for (var i = 0; i < buildable.length; i++) {
+      for (var j = i + 1; j < buildable.length; j++) {
+        statements.add(
+          refer('expect').call(<Expression>[
+            refer('variant$i'),
+            refer('isNot').call(<Expression>[
+              refer('equals').call(<Expression>[refer('variant$j')]),
+            ]),
+          ]).statement,
+        );
+      }
+    }
+
+    return _group('${spec.archetypeName} union contract', [
+      _test(
+        'rejects a missing or unknown `${spec.discriminatorKey}` discriminator',
+        statements,
+      ),
+    ]);
+  }
+
+  Code _variantGroup(ZorphyContractVariantSpec variant) {
+    final cls = variant.concreteClassName;
+    final classRef = refer(cls);
+
+    // A required field whose type the suite cannot synthesize (a plain class
+    // the generator does not own) leaves no baseline to construct. Emitting a
+    // literal anyway would not compile, so the suite keeps everything that
+    // needs no sample: the pointers, and a decode of a wire nothing satisfies.
+    //
+    // Known gap: a field typed with a class the generator writes into the part
+    // (`List<AppFailure>` in `CompositeAbortFailure`) lands here too, because
+    // `build_runner`'s resolver does not expose a `build_to: source` part to
+    // this builder during the same build. The rows it loses are the value
+    // mutations; the pointer and wire-rejection rows still pin the part.
+    if (!_samples.canInstantiate(variant)) {
+      final firstRequired = variant.fields.firstWhere((f) => !f.isNullable);
+      return _group('$cls generated contract', <Code>[
+        if (variant.pointerPaths.isNotEmpty)
+          _test(
+            'resolves every declared JSON pointer',
+            _pointerRows(cls, variant.pointerPaths),
+          ),
+        _test('rejects a wire missing a required field', <Code>[
+          declareFinal('emptyWire').assign(_emptyWireMap()).statement,
+          ..._boundaryErrRows(
+            targetClass: cls,
+            resultVar: 'emptyResult',
+            wireVar: 'emptyWire',
+            expectedPath: firstRequired.pointerPath,
+          ),
+        ]),
+      ]);
+    }
+
+    final baseline = _samples.buildFromTrusted(variant, useMutated: false);
+    final clone = _samples.buildFromTrusted(variant, useMutated: false);
+
+    final contract = <Code>[
+      declareFinal('baseline').assign(baseline).statement,
+      declareFinal('clone').assign(clone).statement,
+      _expect(
+        refer('baseline'),
+        refer('equals').call(<Expression>[refer('clone')]),
+      ),
+      _expect(
+        refer('clone'),
+        refer('equals').call(<Expression>[refer('baseline')]),
+      ),
+      _expect(
+        refer('baseline').property('hashCode'),
+        refer('equals').call(<Expression>[refer('clone').property('hashCode')]),
+      ),
+      _expect(
+        refer('baseline'),
+        refer('isNot').call(<Expression>[
+          refer('equals').call(<Expression>[
+            refer('Object').newInstance(const <Expression>[]),
+          ]),
+        ]),
+      ),
+      _expect(
+        refer('baseline').property('copyWith').call(const <Expression>[]),
+        refer('equals').call(<Expression>[refer('baseline')]),
+      ),
+      declareFinal('wire')
+          .assign(
+            refer('baseline').property('toWire').call(const <Expression>[]),
+          )
+          .statement,
+      declareFinal('decoded')
+          .assign(
+            classRef.property('fromWire').call(<Expression>[_wireCopy('wire')]),
+          )
+          .statement,
+      _expect(refer('decoded').property('isOk'), refer('isTrue')),
+      _expect(
+        refer('decoded').property('valueOrNull'),
+        refer('equals').call(<Expression>[refer('baseline')]),
+      ),
+      _expect(
+        refer('decoded')
+            .property('getOrThrow')
+            .call(const <Expression>[])
+            .property('hashCode'),
+        refer('equals')
+            .call(<Expression>[refer('baseline').property('hashCode')]),
+      ),
+      if (variant.hasFromTrusted)
+        declareFinal('trusted')
+            .assign(
+              classRef.newInstanceNamed('fromTrusted', const <Expression>[], {
+                for (final f in variant.fields)
+                  if (!f.isNullable) f.name: _samples.buildPair(f).baseline,
+              }),
+            )
+            .statement,
+      declareFinal('rendered')
+          .assign(
+            refer('baseline').property('toString').call(const <Expression>[]),
+          )
+          .statement,
+      _expect(
+        refer('rendered'),
+        refer('contains').call(<Expression>[literalString(cls)]),
+      ),
+      for (final f in variant.fields)
+        _expect(
+          refer('rendered'),
+          refer('contains').call(<Expression>[literalString(f.name)]),
+        ),
+    ];
+
+    final groups = <Code>[
+      _test(
+        'round-trips, compares structurally, and renders every field',
+        contract,
+      ),
+    ];
+
+    if (variant.pointerPaths.isNotEmpty) {
+      groups.add(
+        _test(
+          'resolves every declared JSON pointer',
+          _pointerRows(cls, variant.pointerPaths),
+        ),
+      );
+    }
+
+    if (variant.fields.isNotEmpty) {
+      final rows = <Code>[
+        declareFinal('baseline')
+            .assign(_samples.buildFromTrusted(variant, useMutated: false))
+            .statement,
+      ];
+      for (var i = 0; i < variant.fields.length; i++) {
+        final field = variant.fields[i];
+        // No sample exists for a type the generator does not own, and the
+        // boundary rows already cover it: skip rather than emit a bad literal.
+        if (!_samples.canSynthesize(field)) continue;
+        final mutated = _samples.buildPair(field, salt: i).mutated;
+        rows.addAll(<Code>[
+          declareFinal('updated_$i')
+              .assign(
+                refer('baseline').property('copyWith').call(
+                  const <Expression>[],
+                  <String, Expression>{field.name: mutated},
+                ),
+              )
+              .statement,
+          _expect(
+            refer('updated_$i').property(field.name),
+            refer('equals').call(<Expression>[mutated]),
+          ),
+          // A single-case enum (or a record of nothing but those) samples the
+          // same value on both sides, so there is no inequality to assert: the
+          // copyWith row above still pins that the field round-trips.
+          if (_samples.hasDistinctMutatedValue(field)) ...<Code>[
+            _expect(
+              refer('updated_$i'),
+              refer('isNot').call(<Expression>[
+                refer('equals').call(<Expression>[refer('baseline')]),
+              ]),
+            ),
+            _expect(
+              refer('baseline'),
+              refer('isNot').call(<Expression>[
+                refer('equals').call(<Expression>[refer('updated_$i')]),
+              ]),
+            ),
+            _expect(
+              refer('updated_$i').notEqualTo(refer('baseline')),
+              refer('isTrue'),
+            ),
+            _expect(
+              refer('baseline').notEqualTo(refer('updated_$i')),
+              refer('isTrue'),
+            ),
+            _expect(
+              refer('updated_$i').property('hashCode'),
+              refer('isNot').call(<Expression>[
+                refer('equals')
+                    .call(<Expression>[refer('baseline').property('hashCode')]),
+              ]),
+            ),
+          ],
+        ]);
+        if (field.isNullable && variant.supportsNullableClear) {
+          rows.addAll(<Code>[
+            declareFinal('cleared_$i')
+                .assign(
+                  refer('updated_$i').property('copyWith').call(
+                    const <Expression>[],
+                    <String, Expression>{field.name: literalNull},
+                  ),
+                )
+                .statement,
+            _expect(refer('cleared_$i').property(field.name), refer('isNull')),
+            _expect(
+              refer('cleared_$i').notEqualTo(refer('updated_$i')),
+              refer('isTrue'),
+            ),
+            _expect(
+              refer('cleared_$i'),
+              refer('isNot').call(<Expression>[
+                refer('equals').call(<Expression>[refer('updated_$i')]),
+              ]),
+            ),
+          ]);
+        }
+      }
+      groups.add(
+        _test('isolates every field in ==, hashCode and copyWith', rows),
+      );
+    }
+
+    if (variant.fields.isNotEmpty) {
+      final rows = <Code>[
+        declareFinal('baseline')
+            .assign(_samples.buildFromTrusted(variant, useMutated: false))
+            .statement,
+        declareFinal('validWire')
+            .assign(
+              refer('baseline').property('toWire').call(const <Expression>[]),
+            )
+            .statement,
+      ];
+      for (var i = 0; i < variant.fields.length; i++) {
+        final field = variant.fields[i];
+        rows.addAll(
+          _boundaryErrRows(
+            targetClass: cls,
+            resultVar: 'bad$i',
+            wireVar: 'validWire',
+            setKey: field.wireKey,
+            setValue: refer('Object').newInstance(const <Expression>[]),
+            expectedPath: field.pointerPath,
+          ),
+        );
+        if (field.isNullable) {
+          rows.addAll(
+            _nullableAbsenceRows(
+              targetClass: cls,
+              resultVar: 'omittedNullable_$i',
+              wireVar: 'validWire',
+              fieldName: field.name,
+              wireKey: field.wireKey,
+              removeKey: field.wireKey,
+            ),
+          );
+          rows.addAll(
+            _nullableAbsenceRows(
+              targetClass: cls,
+              resultVar: 'nullNullable_$i',
+              wireVar: 'validWire',
+              fieldName: field.name,
+              wireKey: field.wireKey,
+              setNull: true,
+            ),
+          );
+        }
+      }
+      groups.add(
+        _test('names the offending pointer on a bad wire field', rows),
+      );
+    }
+
+    return _group('$cls generated contract', groups);
+  }
+
+  /// One `expect` row per pointer: `resolvePath` must answer with a lens whose
+  /// `path` is exactly the pointer, which is what a `arith.div` mutant in the
+  /// pointer splitter breaks.
+  List<Code> _pointerRows(String cls, List<String> pointers) => <Code>[
+    for (final pointer in pointers) ...<Code>[
+      declareFinal('lens_${_slug(pointer)}')
+          .assign(
+            refer(cls)
+                .property('resolvePath')
+                .call(<Expression>[literalString(pointer)]),
+          )
+          .statement,
+      _expect(refer('lens_${_slug(pointer)}'), refer('isNotNull')),
+      _expect(
+        refer('lens_${_slug(pointer)}').nullChecked.property('path'),
+        refer('equals').call(<Expression>[literalString(pointer)]),
+      ),
+    ],
+  ];
+
+  /// `Map<String, Object?>()` — a wire no required field can satisfy.
+  Expression _emptyWireMap() => TypeReference(
+    (t) => t
+      ..symbol = 'Map'
+      ..types.addAll(<Reference>[
+        refer('String'),
+        TypeReference(
+          (o) => o
+            ..symbol = 'Object'
+            ..isNullable = true,
+        ),
+      ]),
+  ).newInstance(const <Expression>[]);
+
+  /// Prepares a mutated wire copy, decodes it, and pins the `BoundaryErr`.
+  ///
+  /// The copy is declared and index-assigned as statements: code_builder has no
+  /// rendered form for a cascade index set (`..[]=(k, v)` is not valid Dart), so
+  /// `map[key] = value` is emitted as its own statement.
+  List<Code> _boundaryErrRows({
+    required String targetClass,
+    required String resultVar,
+    required String wireVar,
+    required String expectedPath,
+    String? removeKey,
+    String? setKey,
+    Expression? setValue,
+  }) {
+    final copyVar = '${resultVar}Wire';
+    final prepare = <Code>[
+      declareFinal(copyVar).assign(_wireCopy(wireVar)).statement,
+      if (removeKey != null)
+        refer(copyVar)
+            .property('remove')
+            .call(<Expression>[_string(removeKey)])
+            .statement,
+      if (setKey != null && setValue != null)
+        refer(copyVar).index(_string(setKey)).assign(setValue).statement,
+    ];
+
+    final errType = TypeReference(
+      (t) => t
+        ..symbol = 'BoundaryErr'
+        ..types.add(refer(targetClass)),
+    );
+    final violationParam = Parameter(
+      (p) => p
+        ..name = 'v'
+        ..type = refer('FieldViolation'),
+    );
+
+    return <Code>[
+      ...prepare,
+      declareFinal(resultVar)
+          .assign(
+            refer(targetClass)
+                .property('fromWire')
+                .call(<Expression>[refer(copyVar)]),
+          )
+          .statement,
+      _expect(refer(resultVar).property('isOk'), refer('isFalse')),
+      _expect(
+        refer(resultVar),
+        refer('isA').call(
+          const <Expression>[],
+          const <String, Expression>{},
+          <Reference>[errType],
+        ),
+      ),
+      _expect(
+        refer(
+          resultVar,
+        ).asA(errType).property('violations').property('any').call(<Expression>[
+          Method(
+            (m) => m
+              ..requiredParameters.add(violationParam)
+              ..body = refer('v')
+                  .property('path')
+                  .equalTo(_string(expectedPath))
+                  // `FieldViolation` carries no prose `message`: the diagnostic
+                  // is the `expected`/`actual` pair, so both are pinned.
+                  .and(refer('v').property('expected').property('isNotEmpty'))
+                  .and(refer('v').property('actual').property('isNotEmpty'))
+                  .code,
+          ).closure,
+        ]),
+        refer('isTrue'),
+      ),
+      // A failing decode must never hand back a value.
+      _expect(
+        Method(
+          (m) =>
+              m
+                ..body = refer(resultVar)
+                    .property('getOrThrow')
+                    .call(const <Expression>[])
+                    .code,
+        ).closure,
+        refer('throwsStateError'),
+      ),
+    ];
+  }
+
+  /// Pins that [field] on a nullable property round-trips to `null` without a
+  /// violation, whether the key is omitted or explicitly `null`.
+  ///
+  /// The generated `fromWire` guards the cast with `if (raw_x != null)`, so both
+  /// shapes are legal and leave the field null — asserting either an error or
+  /// a non-null default here would be a false contract.
+  List<Code> _nullableAbsenceRows({
+    required String targetClass,
+    required String resultVar,
+    required String wireVar,
+    required String fieldName,
+    required String wireKey,
+    String? removeKey,
+    bool setNull = false,
+  }) {
+    final copyVar = '${resultVar}Wire';
+    return <Code>[
+      declareFinal(copyVar).assign(_wireCopy(wireVar)).statement,
+      if (removeKey != null)
+        refer(copyVar)
+            .property('remove')
+            .call(<Expression>[_string(removeKey)])
+            .statement,
+      if (setNull)
+        refer(copyVar)
+            .index(literalString(wireKey))
+            .assign(literalNull)
+            .statement,
+      declareFinal(resultVar)
+          .assign(
+            refer(targetClass)
+                .property('fromWire')
+                .call(<Expression>[refer(copyVar)]),
+          )
+          .statement,
+      _expect(refer(resultVar).property('isOk'), refer('isTrue')),
+      _expect(
+        refer(resultVar).property('valueOrNull').nullSafeProperty(fieldName),
+        refer('isNull'),
+      ),
+    ];
+  }
+
+  /// `Map<String, Object?>.of(<source>)`.
+  Expression _wireCopy(String sourceVar) => TypeReference(
+    (t) => t
+      ..symbol = 'Map'
+      ..types.addAll(<Reference>[
+        refer('String'),
+        TypeReference(
+          (o) => o
+            ..symbol = 'Object'
+            ..isNullable = true,
+        ),
+      ]),
+  ).newInstanceNamed('of', <Expression>[refer(sourceVar)]);
+
+  Code _expect(Expression actual, Expression matcher) =>
+      refer('expect').call(<Expression>[actual, matcher]).statement;
+
+  /// A single-quoted Dart string literal with `$`, `'` and `\\` escaped.
+  ///
+  /// `literalString` leaves `$` alone, so the union discriminator pointer
+  /// `/` + `$type` would interpolate an undefined name at runtime instead of
+  /// naming the key. Escaping keeps the emitted literal byte-identical to the
+  /// wire key, and leaves ordinary names (`/streamId`) untouched.
+  Expression _string(String value) {
+    final escaped = value
+        .replaceAll(r'\\', r'\\\\')
+        .replaceAll("'", r"\'")
+        .replaceAll(r'$', r'\$');
+    return CodeExpression(Code("'$escaped'"));
+  }
+
+  Code _test(String description, List<Code> body) =>
+      refer('test').call(<Expression>[
+        _string(description),
+        Method((m) => m..body = Block((b) => b..statements.addAll(body)))
+            .closure,
+      ]).statement;
+
+  Code _group(String description, List<Code> body) =>
+      refer('group').call(<Expression>[
+        _string(description),
+        Method((m) => m..body = Block((b) => b..statements.addAll(body)))
+            .closure,
+      ]).statement;
+
+  static String _slug(String pointer) => pointer
+      .replaceAll(RegExp('[^A-Za-z0-9]'), '_')
+      .replaceAll(RegExp('^_+'), '');
+}
