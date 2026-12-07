@@ -31,6 +31,28 @@ jobs:
             (cd "$pkg" && dart pub get --enforce-lockfile)
           done
 
+  # Snippets drift gate (issue #808): the fenced `dart` samples in zorphy's
+  # markdown that carry an `@example <path>#<region>` info string are extracted
+  # from the example/ sources they cite. `validate` fails (exit 1) when any
+  # annotated fence no longer matches its source region, so a renamed parameter
+  # or a changed archetype shape blocks the merge instead of leaving the docs
+  # confidently wrong. Unannotated fences are deliberately illustrative and are
+  # not checked. Runs from the package root because that is the `dart run`
+  # context the snippets tool resolves example/ paths against.
+  snippets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies (zorphy)
+        run: dart pub get
+        working-directory: zorphy
+      - name: Validate README code samples against example/ sources
+        run: dart run snippets validate
+        working-directory: zorphy
+
   # TDD artifact merge gate (issue #392, scope A): a PR that touches
   # `zorphy/lib/**` or `zorphy_annotation/lib/**` MUST carry at least one
   # `specs/*/tdd/cycle-log.md` entry ADDED in the same PR, with a RED record

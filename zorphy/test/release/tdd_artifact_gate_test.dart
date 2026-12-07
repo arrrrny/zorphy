@@ -200,6 +200,41 @@ void main() {
       );
     });
 
+    test('a base branch that moved under the PR does not hand it lib/ changes', () {
+      // The failure that took out `feat/issue-808`: a docs-only PR was reported
+      // as changing `contract_test_ast_emitter.dart`, because the gate diffed
+      // `<base tip>..HEAD` — two-dot — so every lib commit master landed since
+      // the branch point read as a change this PR had to justify with a RED
+      // record. The gate now diffs the MERGE BASE, so mainline movement is not
+      // the PR's behaviour.
+      final masterBranch = _run(root, [
+        'git',
+        'rev-parse',
+        '--abbrev-ref',
+        'HEAD',
+      ]);
+
+      _git(root, ['checkout', '-q', '-b', 'pr-branch']);
+      final head = commit({'README.md': '# pr\n'}, 'docs: README only');
+
+      _git(root, ['checkout', '-q', masterBranch]);
+      commit({
+        'zorphy/lib/src/placeholder.dart': '// mainline change\n',
+      }, 'feat: mainline lib change');
+      final advancedBase = _run(root, ['git', 'rev-parse', 'HEAD']);
+
+      final result = runGate(advancedBase, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'the gate diffs merge-base..HEAD, so a lib change only mainline made '
+            'is not this PR\'s to justify:\n$out',
+      );
+    });
+
     test('a RED entry that is not added in the same PR does not count', () {
       // The cycle-log entry exists at base, but the PR only touches lib — the
       // entry must be ADDED in the same PR, not merely present in the tree.
