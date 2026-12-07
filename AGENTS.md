@@ -54,6 +54,7 @@ design" section of `specs/142-v3-0-0-refactor/spec.md`. Do not implement it.
    the previous `v*` tag fails the pre-publish gate (`scripts/check_lib_src_tree.sh`,
    #358) unless `ZORPHY_ALLOW_LIB_SRC_DELETIONS=1` names the removal and its
    replacement in the changelog. "internal" is not "safe to delete silently".
+5. **Every entity and value type is scaffolded through the `zorphy` CLI — never hand-written.** Use `zorphy create --archetype <entity|value|union|state|intent> --name <Name> --field <name:type> [--field ...]` to start a type, `zorphy add-field` to grow it, `zorphy enum` for variants, and `zorphy build` (or `zorphy watch`) to emit the part; `zorphy list`, `zorphy validate` and `zorphy doctor` are the inspection and health commands. **If the CLI is not installed, install it** — `dart pub global activate zorphy`, or `zorphy self-update` for a newer release — and then run the command you needed. Hand-writing a `$<Name>` archetype is never the fallback, and a `*.zorphy.dart` part is regenerated, never patched: the CLI is what keeps the generated surface consistent with the release that emits it, and a hand-typed archetype is exactly the drift this package exists to prevent. `zuraffa_core` and `zuraffa_codegen` carry the same rule over their own trees.
 
 The closure items and emitter gaps that were once tracked as `3.0.0-dev.2`/
 `dev.3` status now live in the issue tracker (epic #270 and its children), not in
