@@ -108,11 +108,39 @@ scope_file_targets() {
 }
 
 # Shard i of n owns sorted scope entry k iff k % n == i (k 0-based, LC_ALL=C
-# sort — stable for any append-only manifest).
+# sort — stable for any append-only manifest). EXCEPTION: the LAST shard index
+# (n-1) is reserved as a dedicated shard for the pathological heavy file
+# `lib/src/merge/declaration_scanner.dart` (specs/440: its 143-mutant sweep
+# exceeds the 6h GitHub job cap when interleaved with other files — it gets a
+# whole runner to itself). That file is pinned to the last shard and the
+# remaining files are partitioned k % (n-1) over shards 0..n-2. n=1 keeps the
+# old behaviour (everything in shard 0) because there is no spare index.
+DEDICATED_FILE="lib/src/merge/declaration_scanner.dart"
 shard_targets() {
-    scope_file_targets \
-        | LC_ALL=C sort \
-        | awk -v i="$SHARD_I" -v n="$SHARD_N" '{ if ((NR - 1) % n == i) print }'
+    local entries has_dedicated
+    entries="$(scope_file_targets | LC_ALL=C sort)"
+    # The dedicated last shard only exists when the heavy file IS in scope;
+    # a scope without it keeps the uniform k % n partition (legacy behaviour).
+    has_dedicated=0
+    if printf '%s\n' "$entries" | grep -Fxq "$DEDICATED_FILE"; then
+        has_dedicated=1
+    fi
+    if [ "$has_dedicated" -eq 1 ] && [ "$SHARD_I" -eq $((SHARD_N - 1)) ]; then
+        printf '%s\n' "$entries" | grep -Fx "$DEDICATED_FILE"
+        return
+    fi
+    printf '%s\n' "$entries" | grep -Fvx "$DEDICATED_FILE" \
+        | awk -v i="$SHARD_I" -v n="$((SHARD_N - has_dedicated))" \
+            '{ if ((NR - 1) % n == i) print }'
+}
+
+# Whether the sparse dedicated partition is active for this invocation (the
+# heavy file is in scope AND n > 1): sparse shards (owning zero files) are a
+# VALID shape there, not a misconfiguration — the real scope has fewer files
+# than shards when a dedicated index is carved out.
+sparse_partition() {
+    [ "$SHARD_N" -gt 1 ] || return 1
+    scope_file_targets | LC_ALL=C sort | grep -Fxq "$DEDICATED_FILE"
 }
 
 # Pure filter mode: write the shard's sweep manifest and exit before any git or
@@ -123,7 +151,7 @@ if [ -n "$EMIT_SHARD" ]; then
         exit 1
     fi
     owned="$(shard_targets)"
-    if [ -z "$owned" ]; then
+    if [ -z "$owned" ] && ! sparse_partition; then
         echo "mutation_gate: FAIL — shard $SHARD_I/$SHARD_N owns zero scope files." >&2
         exit 1
     fi
@@ -278,7 +306,7 @@ if [ -z "$SCOPE_TARGETS" ]; then
 fi
 if [ "$SHARD_N" -gt 0 ]; then
     SCOPE_TARGETS="$(shard_targets)"
-    if [ -z "$SCOPE_TARGETS" ]; then
+    if [ -z "$SCOPE_TARGETS" ] && ! sparse_partition; then
         echo "mutation_gate: FAIL — shard $SHARD_I/$SHARD_N owns zero scope files." >&2
         exit 1
     fi

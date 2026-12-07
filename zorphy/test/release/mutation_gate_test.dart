@@ -761,6 +761,72 @@ void main() {
       expect(text1, contains('mutation_test_command.sh'));
     });
 
+    test('declaration_scanner owns a dedicated shard and unions exactly', () {
+      _write(
+        root,
+        'zorphy/mutation-scope.xml',
+        '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '<file>lib/src/merge/declaration_scanner.dart</file>\n'
+            '<file>lib/src/mmm.dart</file>\n'
+            '<file>lib/src/zzz.dart</file>\n'
+            '</files>\n'
+            '<commands>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh'
+            '</command>\n'
+            '</commands>\n'
+            '</mutations>\n',
+      );
+
+      final union = <String>[];
+      for (var shard = 0; shard < 33; shard++) {
+        final out = 'zorphy/dedicated-shard-$shard.xml';
+        final emit = Process.runSync('bash', [
+          gateScript,
+          '--emit-shard-config',
+          '$shard/33',
+          out,
+        ], workingDirectory: root.path);
+        expect(emit.exitCode, 0, reason: emit.stderr.toString());
+        final text = File('${root.path}/$out').readAsStringSync();
+        union.addAll(
+          RegExp(r'<file>([^<]*)</file>')
+              .allMatches(text)
+              .map((m) => m.group(1)!),
+        );
+      }
+
+      union.sort((a, b) => a.compareTo(b));
+      final scope = RegExp(r'<file>([^<]*)</file>')
+          .allMatches(
+            File('${root.path}/zorphy/mutation-scope.xml').readAsStringSync(),
+          )
+          .map((m) => m.group(1)!)
+          .toList()
+        ..sort((a, b) => a.compareTo(b));
+      expect(union, scope, reason: 'dedicated shard union must equal scope');
+
+      final dedicated = File(
+        '${root.path}/zorphy/dedicated-shard-32.xml',
+      ).readAsStringSync();
+      expect(dedicated, contains('lib/src/merge/declaration_scanner.dart'));
+      expect(dedicated, isNot(contains('lib/src/aaa.dart')));
+      expect(dedicated, isNot(contains('lib/src/mmm.dart')));
+      expect(dedicated, isNot(contains('lib/src/zzz.dart')));
+
+      for (var shard = 0; shard < 32; shard++) {
+        final text = File(
+          '${root.path}/zorphy/dedicated-shard-$shard.xml',
+        ).readAsStringSync();
+        expect(
+          text.contains('lib/src/merge/declaration_scanner.dart'),
+          isFalse,
+          reason: 'scanner must not leak into shard $shard',
+        );
+      }
+    });
+
     test('shard manifests union to exactly the scope manifest', () {
       // Regression for the aggregate-evidence bug: the per-shard
       // `mutation-shard-files` manifest and the scope manifest must be
