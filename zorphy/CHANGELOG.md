@@ -1,3 +1,34 @@
+## [3.2.2] - 2026-12-07
+
+The emitted contract suite now pins two more surfaces of every generated part:
+the `<Name>Fields` descriptor registry and the `<Name>MockData` seeder.
+
+### Added
+
+- **Field-descriptor rows.** For a concrete, non-generic `@ZorphyEntity` /
+  `@ZorphyValue` leaf, the suite asserts that every `<Name>Fields.<field>`
+  answers with its own `name`, `jsonKey` and `pointer`, and that
+  `all` holds exactly the payload fields. A swapped pair, or a `pointer` whose
+  `/` an `arith.div` mutant rewrote, stops `copyWith` and `resolvePath` from
+  addressing the field and had nothing to kill it before. Declaration order is
+  pinned at the head only (`all.first`): the registry appends ancestors after
+  the leaf's own fields, which the suite cannot see, so a full-order assertion
+  would fail falsely on an inherited field. A union leaf emits no
+  `<Name>Fields`, so no rows are emitted for it.
+- **Mock-seeder rows.** `<Name>MockData.single({seed})` must be a pure function
+  of the seed and `list({count})` must be exactly `single(seed: index)` per
+  index, so an ignored `count`, an off-by-one index or a dropped seed is
+  visible. The seeded values are deliberately not asserted: their offsets are a
+  name-derived generator internal, and pinning them would duplicate that formula
+  instead of testing it. Where a scalar or multi-valued enum field is seeded
+  from the seed at all, two seeds must differ.
+
+### Notes
+
+- `zuraffa_core`'s eight parts regenerate from 160 to 222 contract tests, with
+  `dart analyze --fatal-infos` still clean and no change to any generated
+  `part` body — the rows are additive test-only output.
+
 ## [3.2.1] - 2026-12-07
 
 The emitted contract suite is now analyzer-clean in a consumer whose gate runs

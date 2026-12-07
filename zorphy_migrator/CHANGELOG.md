@@ -1,3 +1,9 @@
+## [3.2.2] - 2026-12-07
+
+Version-locked with `zorphy` 3.2.2 and `zorphy_annotation` 3.2.2. No functional
+change in this package — it inherits the refreshed `zorphy_annotation: ^3.2.2`
+constraint.
+
 ## [3.2.1] - 2026-12-07
 
 Version-locked with `zorphy` 3.2.1 and `zorphy_annotation` 3.2.1. No functional
