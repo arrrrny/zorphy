@@ -1,3 +1,30 @@
+## [3.2.1] - 2026-12-07
+
+The emitted contract suite is now analyzer-clean in a consumer whose gate runs
+`dart analyze --fatal-infos` with `package:lints/recommended.yaml`. On
+`zuraffa_core`'s eight real archetypes the emitted suites went from 198
+diagnostics to 0.
+
+### Fixed
+
+- **`non_constant_identifier_names` (154 hits):** the per-pointer and per-field
+  locals were snake_case (`lens_<pointer>`, `updated_<i>`, `cleared_<i>`). They
+  are now lowerCamelCase (`lensViolations`, `updated0`, `cleared3`).
+- **`unused_local_variable` (41 hits):** every `fromTrusted` result was declared
+  and never read. It is now asserted with `expect(trusted, isA<Concrete>())`,
+  which pins that `fromTrusted` answers the concrete archetype rather than a
+  union base.
+- **`prefer_collection_literals` (2 hits):** the empty wire used the
+  `Map<String, Object?>()` constructor. It is now the `<String, Object?>{}`
+  literal.
+- **`unused_import` (1 hit):** the generic-archetype placeholder imported the
+  source library it never references. It now imports only `package:test`.
+
+### Notes
+
+- No API or generated-`part` change; regenerate a consumer's `test/contracts/`
+  output to pick up the new spelling of the emitted locals.
+
 ## [3.2.0] - 2026-12-07
 
 Adds an opt-in generator that emits a mutation-ready contract suite beside every
