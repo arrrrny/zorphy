@@ -20,6 +20,9 @@
 #   scripts/mutation_gate.sh [--base <ref>] [--head <ref>] [--report <xml>]
 #                            [--scope <xml>] [--lib-path <path>]...
 #                            [--require-report] [--shard <i>/<n>]
+#                            (`--shard` sweeps a slice for `--run` and
+#                            planning; it cannot grade a report — grade the
+#                            config the sweep wrote, via `--scope`. Gate 0.6.0.)
 #                            [--emit-shard-config <i>/<n> <out>]
 #   scripts/mutation_gate.sh --list-scope
 #   ZORPHY_GATE_PACKAGE=zorphy_annotation scripts/mutation_gate.sh --list-scope
