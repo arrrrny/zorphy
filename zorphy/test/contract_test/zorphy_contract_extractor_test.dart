@@ -1,0 +1,442 @@
+import 'package:build/build.dart';
+import 'package:build_test/build_test.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/contract_test/zorphy_contract_extractor.dart';
+import 'package:zorphy/src/contract_test/zorphy_contract_spec.dart';
+
+/// The real `package:zorphy_annotation` surface, stubbed in memory so
+/// `build_test` resolves the annotation constants without a pub resolution.
+///
+/// Every archetype names the tag field `discriminator` (default `'kind'`) and
+/// lists cross-library subtypes in `explicitSubTypes`; there is no
+/// `discriminatorValue` and no `subTypes`.
+const String _annotationStub = r'''
+library zorphy_annotation;
+
+final class ZorphyValue {
+  final String discriminator;
+  final List<Type> explicitSubTypes;
+  const ZorphyValue({
+    this.discriminator = 'kind',
+    this.explicitSubTypes = const <Type>[],
+  });
+}
+
+final class ZorphyEntity {
+  final Symbol? principalKey;
+  final String discriminator;
+  final List<Type> explicitSubTypes;
+  const ZorphyEntity({
+    this.principalKey,
+    this.discriminator = 'kind',
+    this.explicitSubTypes = const <Type>[],
+  });
+}
+
+final class ZorphyUnion {
+  final String discriminator;
+  const ZorphyUnion({this.discriminator = 'kind'});
+}
+''';
+
+void main() {
+  const extractor = ZorphyContractExtractor();
+
+  group('ZorphyContractExtractor', () {
+    test('reads declared state fields and ignores computed getters', () async {
+      const source = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $ZfaWalRecord {
+  String get streamId;
+  int get sequence;
+  DateTime get recordedAt;
+  String? get checksum;
+
+  bool get hasChecksum => checksum != null;
+  String get debugLabel => '$streamId:$sequence';
+}
+''';
+
+      await resolveSources<void>(
+        <String, String>{
+          'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+          'sample_pkg|lib/src/durable/zfa_wal_record.dart': source,
+        },
+        (Resolver resolver) async {
+          final library = await resolver.libraryFor(
+            AssetId('sample_pkg', 'lib/src/durable/zfa_wal_record.dart'),
+            allowSyntaxErrors: true,
+          );
+          final spec = extractor.extractFromLibrary(library).single;
+          final variant = spec.variants.single;
+
+          expect(spec.archetypeName, equals('ZfaWalRecord'));
+          expect(spec.kind, equals(ZorphyArchetypeKind.value));
+          // No `discriminator:` argument, so the annotation default applies.
+          expect(spec.discriminatorKey, equals('kind'));
+
+          expect(
+            variant.fields.map((ZorphyContractFieldSpec f) => f.name),
+            equals(<String>['streamId', 'sequence', 'recordedAt', 'checksum']),
+          );
+          expect(
+            variant.fields.map((ZorphyContractFieldSpec f) => f.typeKind),
+            equals(<ContractFieldTypeKind>[
+              ContractFieldTypeKind.string,
+              ContractFieldTypeKind.int,
+              ContractFieldTypeKind.dateTime,
+              ContractFieldTypeKind.string,
+            ]),
+          );
+          expect(variant.fields[3].isNullable, isTrue);
+          expect(
+            variant.pointerPaths,
+            equals(<String>[
+              '/streamId',
+              '/sequence',
+              '/recordedAt',
+              '/checksum',
+            ]),
+          );
+        },
+        rootPackage: 'sample_pkg',
+      );
+    });
+
+    test(
+      'extracts entity fields, enums and nested records with imports',
+      () async {
+        const priority = '''
+enum TaskPriority { low, normal, high }
+''';
+        const checkpoint = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $ZfaTaskCheckpoint {
+  String get phaseName;
+}
+''';
+        const taskRecord = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import 'task_priority.dart';
+import 'zfa_task_checkpoint.dart';
+
+@ZorphyEntity()
+abstract class $ZfaTaskRecord {
+  String get taskId;
+  TaskPriority get priority;
+  List<$ZfaTaskCheckpoint> get checkpoints;
+}
+''';
+
+        await resolveSources<void>(
+          <String, String>{
+            'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+            'sample_pkg|lib/src/durable/task_priority.dart': priority,
+            'sample_pkg|lib/src/durable/zfa_task_checkpoint.dart': checkpoint,
+            'sample_pkg|lib/src/durable/zfa_task_record.dart': taskRecord,
+          },
+          (Resolver resolver) async {
+            final library = await resolver.libraryFor(
+              AssetId('sample_pkg', 'lib/src/durable/zfa_task_record.dart'),
+              allowSyntaxErrors: true,
+            );
+            final spec = extractor.extractFromLibrary(library).single;
+            expect(spec.kind, equals(ZorphyArchetypeKind.entity));
+            expect(
+              spec.extraImports,
+              containsAll(<String>[
+                'package:sample_pkg/src/durable/task_priority.dart',
+                'package:sample_pkg/src/durable/zfa_task_checkpoint.dart',
+              ]),
+            );
+
+            final fields = spec.variants.single.fields;
+            expect(
+              fields[1].enumValues,
+              equals(<String>['low', 'normal', 'high']),
+            );
+            // `$ZfaTaskCheckpoint` is rewritten to the generated concrete name.
+            expect(fields[2].dartTypeSource, equals('List<ZfaTaskCheckpoint>'));
+            expect(
+              fields[2].elementType?.nestedVariant?.concreteClassName,
+              equals('ZfaTaskCheckpoint'),
+            );
+          },
+          rootPackage: 'sample_pkg',
+        );
+      },
+    );
+
+    test('resolves union members from in-library implementers and inherited getters', () async {
+      const source = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyUnion()
+abstract class $SyncEvent {
+  String get eventId;
+
+  bool get isTerminal => false;
+}
+
+@ZorphyValue()
+abstract class $SyncStarted implements $SyncEvent {
+  DateTime get startedAt;
+}
+
+@ZorphyValue()
+abstract class $SyncCompleted implements $SyncEvent {
+  int get syncedCount;
+}
+''';
+
+      await resolveSources<void>(
+        <String, String>{
+          'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+          'sample_pkg|lib/src/sync/sync_event.dart': source,
+        },
+        (Resolver resolver) async {
+          final library = await resolver.libraryFor(
+            AssetId('sample_pkg', 'lib/src/sync/sync_event.dart'),
+            allowSyntaxErrors: true,
+          );
+          final spec = extractor
+              .extractFromLibrary(library)
+              .firstWhere(
+                (ZorphyContractSpec s) => s.archetypeName == 'SyncEvent',
+              );
+
+          expect(spec.kind, equals(ZorphyArchetypeKind.union));
+          expect(spec.discriminatorKey, equals('kind'));
+          expect(
+            spec.variants.map(
+              (ZorphyContractVariantSpec v) => v.concreteClassName,
+            ),
+            equals(<String>['SyncStarted', 'SyncCompleted']),
+          );
+          // The inherited `$SyncEvent` getter precedes the variant's own, and
+          // the computed `isTerminal` helper is not a field.
+          expect(
+            spec.variants.first.fields.map(
+              (ZorphyContractFieldSpec f) => f.name,
+            ),
+            equals(<String>['eventId', 'startedAt']),
+          );
+        },
+        rootPackage: 'sample_pkg',
+      );
+    });
+
+    test('samples the first concrete member for a field typed as a union', () async {
+      const source = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyUnion()
+abstract class $AppFailure {
+  String get message;
+}
+
+@ZorphyValue()
+abstract class $NetworkFailure implements $AppFailure {
+  bool get isRetryable;
+}
+
+@ZorphyValue()
+abstract class $CompositeAbortFailure implements $AppFailure {
+  List<$AppFailure> get failures;
+}
+''';
+
+      await resolveSources<void>(
+        <String, String>{
+          'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+          'sample_pkg|lib/src/failure/app_failure.dart': source,
+        },
+        (Resolver resolver) async {
+          final library = await resolver.libraryFor(
+            AssetId('sample_pkg', 'lib/src/failure/app_failure.dart'),
+            allowSyntaxErrors: true,
+          );
+          final spec = extractor
+              .extractFromLibrary(library)
+              .firstWhere(
+                (ZorphyContractSpec s) => s.archetypeName == 'AppFailure',
+              );
+          final composite = spec.variants.firstWhere(
+            (ZorphyContractVariantSpec v) =>
+                v.concreteClassName == 'CompositeAbortFailure',
+          );
+          final failures = composite.fields.firstWhere(
+            (ZorphyContractFieldSpec f) => f.name == 'failures',
+          );
+
+          // A sealed union base has no `fromTrusted`, so the element samples a
+          // concrete member that IS an `AppFailure`.
+          expect(
+            failures.elementType?.nestedVariant?.concreteClassName,
+            equals('NetworkFailure'),
+          );
+        },
+        rootPackage: 'sample_pkg',
+      );
+    });
+
+    test('recovers an unresolved field type from a declared override', () async {
+      const source = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyUnion()
+abstract class $AppFailure {
+  String get message;
+}
+
+@ZorphyValue()
+abstract class $NetworkFailure implements $AppFailure {
+  bool get isRetryable;
+}
+
+@ZorphyValue()
+abstract class $CompositeAbortFailure implements $AppFailure {
+  // `AppFailure` is generated into the part, so it is unresolved here.
+  List<AppFailure> get failures;
+}
+''';
+
+      await resolveSources<void>(
+        <String, String>{
+          'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+          'sample_pkg|lib/src/failure/app_failure.dart': source,
+        },
+        (Resolver resolver) async {
+          final library = await resolver.libraryFor(
+            AssetId('sample_pkg', 'lib/src/failure/app_failure.dart'),
+            allowSyntaxErrors: true,
+          );
+          // Without the override the element is an `InvalidType`, which samples
+          // as an unsynthesizable `object`.
+          final plain = extractor
+              .extractFromLibrary(library)
+              .firstWhere(
+                (ZorphyContractSpec s) => s.archetypeName == 'AppFailure',
+              );
+          final plainField = plain.variants
+              .firstWhere(
+                (ZorphyContractVariantSpec v) =>
+                    v.concreteClassName == 'CompositeAbortFailure',
+              )
+              .fields
+              .firstWhere((ZorphyContractFieldSpec f) => f.name == 'failures');
+          expect(
+            plainField.elementType?.typeKind,
+            equals(ContractFieldTypeKind.object),
+          );
+
+          // With it, the element resolves to the union's first concrete member.
+          const overriding = ZorphyContractExtractor(
+            typeOverrides: <String, String>{
+              'CompositeAbortFailure.failures': 'AppFailure',
+            },
+          );
+          final spec = overriding
+              .extractFromLibrary(library)
+              .firstWhere(
+                (ZorphyContractSpec s) => s.archetypeName == 'AppFailure',
+              );
+          final field = spec.variants
+              .firstWhere(
+                (ZorphyContractVariantSpec v) =>
+                    v.concreteClassName == 'CompositeAbortFailure',
+              )
+              .fields
+              .firstWhere((ZorphyContractFieldSpec f) => f.name == 'failures');
+
+          expect(field.typeKind, equals(ContractFieldTypeKind.list));
+          // The override also supplies the emitted type name.
+          expect(field.dartTypeSource, equals('List<AppFailure>'));
+          expect(field.elementType?.dartTypeSource, equals('AppFailure'));
+          expect(
+            field.elementType?.nestedVariant?.concreteClassName,
+            equals('NetworkFailure'),
+          );
+        },
+        rootPackage: 'sample_pkg',
+      );
+    });
+
+    test('terminates on a self-referential archetype', () async {
+      const source = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $TreeNode {
+  String get id;
+  $TreeNode? get parent;
+  List<$TreeNode> get children;
+}
+''';
+
+      await resolveSources<void>(
+        <String, String>{
+          'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+          'sample_pkg|lib/src/tree/tree_node.dart': source,
+        },
+        (Resolver resolver) async {
+          final library = await resolver.libraryFor(
+            AssetId('sample_pkg', 'lib/src/tree/tree_node.dart'),
+            allowSyntaxErrors: true,
+          );
+          final variant = extractor
+              .extractFromLibrary(library)
+              .single
+              .variants
+              .single;
+
+          expect(
+            variant.fields.map((ZorphyContractFieldSpec f) => f.name),
+            equals(<String>['id', 'parent', 'children']),
+          );
+          // Recursion stops, and the top-level pointers survive.
+          expect(variant.fields[1].nestedVariant, isNull);
+          expect(variant.fields[2].elementType?.nestedVariant, isNull);
+          expect(
+            variant.pointerPaths,
+            equals(<String>['/id', '/parent', '/children']),
+          );
+        },
+        rootPackage: 'sample_pkg',
+      );
+    });
+
+    test('produces no spec for a library without archetypes', () async {
+      const source = '''
+abstract class \$Unannotated {
+  String get id;
+}
+
+final class PlainService {
+  final String name;
+  const PlainService(this.name);
+}
+''';
+
+      await resolveSources<void>(
+        <String, String>{
+          'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+          'sample_pkg|lib/src/plain/plain_service.dart': source,
+        },
+        (Resolver resolver) async {
+          final library = await resolver.libraryFor(
+            AssetId('sample_pkg', 'lib/src/plain/plain_service.dart'),
+            allowSyntaxErrors: true,
+          );
+          expect(extractor.extractFromLibrary(library), isEmpty);
+        },
+        rootPackage: 'sample_pkg',
+      );
+    });
+  });
+}
