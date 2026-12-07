@@ -2,6 +2,9 @@ import 'package:build/build.dart';
 
 import 'src/shared_part_builder.dart';
 
+export 'src/contract_test/zorphy_contract_test_builder.dart'
+    show ZorphyContractTestBuilder, zorphyContractTestBuilder;
+
 /// Creates the build_runner builder for Zorphy code generation.
 ///
 /// Since zorphy 3.0.0 this returns a shared-part builder: one colocated
@@ -10,6 +13,10 @@ import 'src/shared_part_builder.dart';
 /// deliberately not build_runner's `adds_to_library` shared part, which
 /// build_runner forces under its reserved `_br_/` tree.
 ///
+/// [zorphyContractTestBuilder] is a separate, opt-in builder: it emits
+/// `test/contracts/<library>_zorphy_contract_test.dart` for the archetypes in a
+/// library, so the mutation gate's generated-code surface is pinned by tests
+/// rather than excluded.
 Builder zorphyBuilder(BuilderOptions options) {
   if (options.config.isNotEmpty) {
     final names = options.config.keys.join(', ');
