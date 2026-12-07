@@ -59,6 +59,13 @@ void _write(Directory root, String relative, String content) {
 /// failure/error child, so `killed = tests - failures - errors`. The defaults
 /// describe a 100%-kill report (0 failures, 0 errors). Mirroring the real
 /// schema here is what makes a future verdict inversion turn this suite red.
+/// The per-shard config `--emit-shard-config <spec> <path>` writes: one
+/// `<file>` per source the slice owns, nothing else.
+String _shardConfig(List<String> files) =>
+    '<mutations version="1.2"><files>'
+    '${files.map((String f) => '<file>$f</file>').join()}'
+    '</files></mutations>';
+
 String _xunitReport({int tests = 10, int failures = 0, int errors = 0}) {
   // Split the totals across two rule suites, keeping each suite's
   // failures + errors within its own test count (as the real tool does).
@@ -369,12 +376,15 @@ void main() {
     });
 
     test('a lib change OUTSIDE the runtime scope is exempt', () {
-      // Proof-layer files (generation/, parser/, and the intractable emission
-      // codegen emitters) are excluded from mutation by declared scope; a PR
-      // touching only those passes. `generation/` is wholly excluded.
+      // Proof-layer sources are excluded from mutation by declaration: the gate
+      // script passes `--exclude` for each one, and 0.6.0 decides membership
+      // from `--lib-path` minus `--exclude` rather than from the scope's file
+      // list. So the fixture is a path the declaration really names — a lib
+      // change inside an excluded proof-layer file, which owes no evidence.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
-        'zorphy/lib/src/generation/placeholder.dart': '// proof layer only\n',
+        'zorphy/lib/src/emission/entity_fields_generator.dart':
+            '// proof layer only\n',
       }, 'feat: proof-layer lib change only');
 
       final result = runGate(base, head);
@@ -620,7 +630,7 @@ void main() {
     // `--shard i/n`; `--emit-shard-config` gives the sweep job the exact shard
     // manifest so sweep and gate partition identically.
 
-    test('a shard report passes --shard and fails full mode', () {
+    test('a shard report passes its own scope and fails full mode', () {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       // Sorted: aaa(idx0), mmm(idx1), zzz(idx2) — n=2 puts mmm alone in shard 1.
       final head = commit({
@@ -633,9 +643,18 @@ void main() {
             '<file>lib/src/mmm.dart</file>'
             '<file>lib/src/zzz.dart</file>'
             '</files></mutations>',
+        // The config `--emit-shard-config <spec> <path>` writes, and the only
+        // thing 0.6.0 will grade against an existing report: `--shard` stays for
+        // sweeping, because re-deriving the partition at grading time disagrees
+        // with a weighted sweep and reds every shard.
+        'zorphy/shard-1.xml': _shardConfig(['lib/src/mmm.dart']),
+        'zorphy/shard-0.xml': _shardConfig([
+          'lib/src/aaa.dart',
+          'lib/src/zzz.dart',
+        ]),
       }, 'feat: runtime lib change gated per shard');
 
-      ProcessResult runShard(String shard) => Process.runSync('bash', [
+      ProcessResult runScope(String shardConfig) => Process.runSync('bash', [
         gateScript,
         '--base',
         base,
@@ -644,14 +663,14 @@ void main() {
         '--report',
         'zorphy/mutation-test-report.xml',
         '--require-report',
-        '--shard',
-        shard,
+        '--scope',
+        shardConfig,
       ], workingDirectory: root.path);
 
-      final mine = runShard('1/2');
+      final mine = runScope('zorphy/shard-1.xml');
       final mineOut = '${mine.stdout}\n${mine.stderr}';
       expect(mine.exitCode, 0, reason: 'the owning shard must pass:\n$mineOut');
-      final other = runShard('0/2');
+      final other = runScope('zorphy/shard-0.xml');
       final otherOut = '${other.stdout}\n${other.stderr}';
       expect(
         other.exitCode,
@@ -681,9 +700,11 @@ void main() {
             '<file>lib/src/aaa.dart</file>'
             '<file>lib/src/zzz.dart</file>'
             '</files></mutations>',
+        'zorphy/shard-1.xml': _shardConfig(['lib/src/zzz.dart']),
+        'zorphy/shard-0.xml': _shardConfig(['lib/src/aaa.dart']),
       }, 'test: barrel-only shard with empty sweep');
 
-      final result = Process.runSync('bash', [
+      ProcessResult runScope(String shardConfig) => Process.runSync('bash', [
         gateScript,
         '--base',
         base,
@@ -692,9 +713,11 @@ void main() {
         '--report',
         'zorphy/mutation-test-report.xml',
         '--require-report',
-        '--shard',
-        '1/2',
+        '--scope',
+        shardConfig,
       ], workingDirectory: root.path);
+
+      final result = runScope('zorphy/shard-1.xml');
       final out = '${result.stdout}\n${result.stderr}';
       expect(
         result.exitCode,
@@ -704,18 +727,7 @@ void main() {
       expect(out, contains('zero-mutant files'));
 
       // The same empty report cannot waive shard 0 (aaa has no 0/0 evidence).
-      final notMine = Process.runSync('bash', [
-        gateScript,
-        '--base',
-        base,
-        '--head',
-        head,
-        '--report',
-        'zorphy/mutation-test-report.xml',
-        '--require-report',
-        '--shard',
-        '0/2',
-      ], workingDirectory: root.path);
+      final notMine = runScope('zorphy/shard-0.xml');
       expect(
         notMine.exitCode,
         isNot(0),

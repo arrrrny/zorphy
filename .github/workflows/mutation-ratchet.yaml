@@ -1,4 +1,4 @@
-# The mutation ratchet: walk the backlog down twice a day, unattended.
+# The mutation ratchet: walk the backlog down every four hours, unattended.
 #
 # The backlog (`zorphy/mutation-sweep-backlog.txt`) is a to-do list of sources the
 # sweep does not grade yet. `scripts/mutation_ratchet.sh` promotes the cheapest
@@ -10,17 +10,24 @@
 # On survivors it opens or updates ONE issue naming the exact mutants, so the next
 # tiered pass knows which assertions are missing instead of re-deriving them.
 #
-# Twice a day because a batch is small by design (default budget 60 mutants,
-# three files): the ratchet is meant to move at the speed of review, not of a
-# heroic sweep. At the measured ~50 s per mutant, 60 mutants is ~50 minutes — the
-# old default of 120 would have outlasted this job's own timeout and left a
-# mutant in the tree (zorphy#820).
+# Every four hours, not twice a day. A promotion only counts once it is merged, so
+# the gap between runs is the window to fix the survivors the last run reported and
+# merge the PR it opened. Twelve hours left a batch waiting all day; this gives the
+# window without letting two unmerged batches stack. The cadence only works because
+# the job stands down while a promotion PR is open — otherwise a faster clock just
+# rewrites the diff under review.
+#
+# The batch stays small by design (default budget 60 mutants, three files): at the
+# measured ~50 s per mutant that is ~50 minutes, and the old default of 120 would
+# have outlasted this job's own timeout and left a mutant in the tree (zorphy#820).
 name: Mutation ratchet
 
 on:
   schedule:
-    # 04:17 and 16:17 UTC — off the hour so it does not pile onto the push queues.
-    - cron: '17 4,16 * * *'
+    # Every four hours at :17 — off the hour so it does not pile onto the push
+    # queues, and 30 minutes before codegen's :47 so the two censuses never run
+    # their weight measurements at the same time.
+    - cron: '17 */4 * * *'
   workflow_dispatch:
     inputs:
       budget:
@@ -118,8 +125,29 @@ jobs:
           (cd zorphy && dart pub get)
           (cd zorphy_migrator && dart pub get)
 
+      # A promotion is a PR to review, and a second run force-pushes a different
+      # batch over it (`git push -f origin "$RATCHET_BRANCH"` below). Four runs a
+      # day against an unmerged PR is four rewrites of the same diff, so stand down
+      # while one is open and let it be merged first.
+      - name: Stand down while a promotion PR is open
+        id: gate
+        # Automatic runs only. A `workflow_dispatch` is a person asking for a batch
+        # now, and they can see the open PR they are about to replace.
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          open="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$RATCHET_BRANCH" \
+            --state open --json number --jq '.[0].number // empty')"
+          echo "open=$open" >> "$GITHUB_OUTPUT"
+          if [ -n "$open" ]; then
+            echo "promotion PR #$open is open — nothing to do until it is merged"
+          fi
+
       - name: Pick and sweep one batch
         id: batch
+        if: steps.gate.outputs.open == ''
         continue-on-error: true
         run: scripts/mutation_ratchet.sh --budget "$BUDGET" --max-files "$MAX_FILES"
 
