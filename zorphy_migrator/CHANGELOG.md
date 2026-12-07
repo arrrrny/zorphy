@@ -1,3 +1,17 @@
+## [3.3.1] - 2026-12-07
+
+### Change
+- gate adapter gains the census and shard-plan passthrough (--measure-weights, --weights, --emit-shard-plan, --list-scope), matching the zuraffa_core adapter; zuraffa_mutation_gate ^0.5.0
+## [3.3.0] - 2026-12-07
+
+Released in lockstep with `zorphy` 3.3.0. No API change in this package.
+
+## [3.2.2] - 2026-12-07
+
+Version-locked with `zorphy` 3.2.2 and `zorphy_annotation` 3.2.2. No functional
+change in this package — it inherits the refreshed `zorphy_annotation: ^3.2.2`
+constraint.
+
 ## [3.2.1] - 2026-12-07
 
 Version-locked with `zorphy` 3.2.1 and `zorphy_annotation` 3.2.1. No functional
