@@ -58,7 +58,7 @@ const String exclusionProbesPath = 'mutation-exclusion-probes.txt';
 
 /// How many declared exclusions may still be unprobed. It only goes down: the
 /// script rewrites it after each probe.
-const int mutationUnprobedBudget = 9;
+const int mutationUnprobedBudget = 8;
 
 /// The adapter that owns the `EXCLUDES` globs.
 const String adapterPath = '../scripts/mutation_gate.sh';

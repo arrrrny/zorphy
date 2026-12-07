@@ -11,7 +11,7 @@ zorphy/lib/src/emission/boundary_codec_emitter.dart	unprobed	no probe has run �
 zorphy/lib/src/emission/entity_descriptor_generator.dart	unprobed	no probe has run — the exclusion is still a claim
 zorphy/lib/src/emission/entity_fields_generator.dart	unprobed	no probe has run — the exclusion is still a claim
 zorphy/lib/src/emission/json_pointer_emitter.dart	unprobed	no probe has run — the exclusion is still a claim
-zorphy/lib/src/emission/lens_emitter.dart	unprobed	no probe has run — the exclusion is still a claim
+zorphy/lib/src/emission/lens_emitter.dart	excluded	16 mutants, 16 survived, 829s
 zorphy/lib/src/emission/polymorphic_class_emitter.dart	unprobed	no probe has run — the exclusion is still a claim
 zorphy/lib/src/emission/polymorphic_matcher_emitter.dart	unprobed	no probe has run — the exclusion is still a claim
 zorphy/lib/src/emission/polymorphic_morphing_emitter.dart	unprobed	no probe has run — the exclusion is still a claim
