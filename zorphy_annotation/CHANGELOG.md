@@ -1,3 +1,9 @@
+## [3.2.1] - 2026-12-07
+
+Version-locked with `zorphy` 3.2.1 and `zorphy_migrator` 3.2.1. No API change in
+this package: the release only reshapes the contract suite `zorphy` emits, whose
+assertions still read `FieldViolation.path` / `expected` / `actual` / `code`.
+
 ## [3.2.0] - 2026-12-07
 
 Version-locked with `zorphy` 3.2.0 and `zorphy_migrator` 3.2.0. No API change in
