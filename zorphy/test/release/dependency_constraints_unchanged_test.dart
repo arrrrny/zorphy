@@ -90,6 +90,10 @@ void main() {
           'yaml': '^3.1.3',
           // issue #392 scope C: the scoped mutation sweep tool (dev-only).
           'mutation_test': '^1.8.1',
+          // `build_test` resolves annotations in memory for the
+          // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
+          // archetype-extraction tests never need a real pub resolution.
+          'build_test': '^3.5.23',
         };
 
         // issue #176 added the first dev dependency this package has: the v3
