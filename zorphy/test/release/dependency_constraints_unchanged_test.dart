@@ -96,7 +96,10 @@ void main() {
       };
 
       // issue #176 added the first dev dependency this package has: the v3
-      // archetype test suite needs `package:test` to run.
+      // archetype test suite needs `package:test` to run. It stays the only one:
+      // 20 of this package's 22 sources are swept by `zorphy`'s manifest, whose
+      // test command reads them, so no second manifest and no second engine are
+      // installed here.
       final expectedAnnotationDevDeps = <String, String>{'test': '^1.33.0'};
 
       expect(zorphyDeps, expectedZorphyDeps);

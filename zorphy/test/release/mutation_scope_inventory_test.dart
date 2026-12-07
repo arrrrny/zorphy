@@ -32,6 +32,13 @@ final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
 /// The scope manifest, relative to the package this test runs in.
 const String manifestPath = 'mutation-scope.xml';
 
+/// The migrator's own manifest, relative to the repo root.
+///
+/// `zorphy`'s manifest reaches into `zorphy_annotation` with `../` entries (its
+/// test command reads that runtime), but it never reaches the migrator, which
+/// has its own suite and therefore its own scope.
+const String migratorManifestPath = '../zorphy_migrator/mutation-scope.xml';
+
 /// The declared-unswept registry, beside the manifest.
 const String registryPath = 'mutation-sweep-backlog.txt';
 
@@ -56,6 +63,22 @@ List<String> adapterExcludes(String scriptSource) {
       .allMatches(match.group(1)!)
       .map((m) => m.group(1)!.trim())
       .toList();
+}
+
+/// A manifest entry resolved against the package that owns the manifest, as a
+/// repo-relative path: `zorphy` + `../zorphy_annotation/lib/a.dart` ->
+/// `zorphy_annotation/lib/a.dart`.
+String normalizeRepoPath(String package, String entry) {
+  final parts = <String>[];
+  for (final segment in '$package/$entry'.split('/')) {
+    if (segment == '.' || segment.isEmpty) continue;
+    if (segment == '..') {
+      if (parts.isNotEmpty) parts.removeLast();
+      continue;
+    }
+    parts.add(segment);
+  }
+  return parts.join('/');
 }
 
 /// `minimatch`-style glob match, supporting `**` across separators.
@@ -125,8 +148,18 @@ void main() {
 
   final manifest = File(manifestPath).readAsStringSync();
   final scoped = <String>{
-    for (final entry in scopedTargets(manifest)) 'zorphy/$entry',
+    // A `../` entry is relative to the package this manifest sits in, so it is
+    // resolved the way the sweep resolves it: against `zorphy/`.
+    for (final entry in scopedTargets(manifest))
+      normalizeRepoPath('zorphy', entry),
   };
+  if (File(migratorManifestPath).existsSync()) {
+    for (final entry in scopedTargets(
+      File(migratorManifestPath).readAsStringSync(),
+    )) {
+      scoped.add(normalizeRepoPath('zorphy_migrator', entry));
+    }
+  }
   final registry = registryDeclarations(File(registryPath).readAsStringSync());
   final excludes = adapterExcludes(File(adapterPath).readAsStringSync());
 

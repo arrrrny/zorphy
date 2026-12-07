@@ -14,8 +14,11 @@
 #
 # The counts below are measured, not estimated: `--measure-weights` over a
 # manifest listing every hand-written source of the three packages (no-op sweep,
-# 5,118 mutants across 98 files). In scope: 49 files / 2,562 mutants. Declared
-# excluded in the adapter: 10 files. Declared here: what is left. Removing a line
+# 5,118 mutants across 98 files). In scope: 49 files in `mutation-scope.xml`
+# (29 `zorphy` sources + the 20 `zorphy_annotation` runtime files its test
+# command reads) plus the 8 `zorphy_migrator` sources in its own manifest.
+# Declared excluded in the adapter: 10 files. Declared here: what is left — the
+# two `zorphy_annotation` export barrels, which carry no mutants. Removing a line
 # means adding that file to the manifest that owns its tree — and then killing
 # every survivor it brings in.
 #
@@ -48,33 +51,5 @@ zorphy/lib/src/shared_part_builder.dart	all-file rollout backlog: 53 measured mu
 zorphy/lib/validator.dart	all-file rollout backlog: 73 measured mutants, unswept until they are killed (#822)
 zorphy/lib/zorphy.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
 zorphy/lib/zorphy_cli.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
-zorphy_annotation/lib/src/List_E.dart	no mutation manifest declares this package yet: 12 measured mutants (#822)
-zorphy_annotation/lib/src/archetype_bases.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
-zorphy_annotation/lib/src/archetypes.dart	no mutation manifest declares this package yet: 1 measured mutants (#822)
-zorphy_annotation/lib/src/boundary.dart	no mutation manifest declares this package yet: 38 measured mutants (#822)
-zorphy_annotation/lib/src/equality.dart	no mutation manifest declares this package yet: 86 measured mutants (#822)
-zorphy_annotation/lib/src/intent.dart	no mutation manifest declares this package yet: 16 measured mutants (#822)
-zorphy_annotation/lib/src/lens.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
-zorphy_annotation/lib/src/merge_mode.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
-zorphy_annotation/lib/src/opt.dart	no mutation manifest declares this package yet: 7 measured mutants (#822)
-zorphy_annotation/lib/src/patch.dart	no mutation manifest declares this package yet: 139 measured mutants (#822)
-zorphy_annotation/lib/src/patch_base.dart	no mutation manifest declares this package yet: 28 measured mutants (#822)
-zorphy_annotation/lib/src/patch_wire.dart	no mutation manifest declares this package yet: 260 measured mutants (#822)
-zorphy_annotation/lib/src/query/field.dart	no mutation manifest declares this package yet: 2 measured mutants (#822)
-zorphy_annotation/lib/src/query/filter.dart	no mutation manifest declares this package yet: 61 measured mutants (#822)
-zorphy_annotation/lib/src/query/query_iterables.dart	no mutation manifest declares this package yet: 5 measured mutants (#822)
-zorphy_annotation/lib/src/query/sort.dart	no mutation manifest declares this package yet: 12 measured mutants (#822)
-zorphy_annotation/lib/src/zorphy_entity_descriptor.dart	no mutation manifest declares this package yet: 5 measured mutants (#822)
-zorphy_annotation/lib/src/zorphy_field.dart	no mutation manifest declares this package yet: 11 measured mutants (#822)
-zorphy_annotation/lib/src/zorphy_query_predicates.dart	no mutation manifest declares this package yet: 63 measured mutants (#822)
-zorphy_annotation/lib/src/zorphy_wire_mode.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
 zorphy_annotation/lib/zorphy.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
 zorphy_annotation/lib/zorphy_annotation.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
-zorphy_migrator/lib/src/cli.dart	no mutation manifest declares this package yet: 90 measured mutants (#822)
-zorphy_migrator/lib/src/exchangeable_detector.dart	no mutation manifest declares this package yet: 99 measured mutants (#822)
-zorphy_migrator/lib/src/freezed_detector.dart	no mutation manifest declares this package yet: 61 measured mutants (#822)
-zorphy_migrator/lib/src/mapping.dart	no mutation manifest declares this package yet: 52 measured mutants (#822)
-zorphy_migrator/lib/src/model.dart	no mutation manifest declares this package yet: 7 measured mutants (#822)
-zorphy_migrator/lib/src/report.dart	no mutation manifest declares this package yet: 26 measured mutants (#822)
-zorphy_migrator/lib/src/rewriter.dart	no mutation manifest declares this package yet: 55 measured mutants (#822)
-zorphy_migrator/lib/zorphy_migrator.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
