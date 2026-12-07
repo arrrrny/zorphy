@@ -594,6 +594,12 @@ pins that hold `doctor_service.dart` at 0 survivors have to live there.
   → `+25: All tests passed!` (8 model + 17 service), with the multi-source-dir
   case now asserting `deletedCount` so the retired group's pin survives.
 
+- A local sweep mutates the tracked tree in place, so let it finish: a run that
+  is killed mid-flight leaves the mutant it was evaluating in the source file
+  (`lib/src/cli/services/doctor_service.dart` came back with
+  `processRunner == null` here) and `git add -A` will commit it. Restore the
+  path from git before doing anything else — reported as #820.
+
 Rationale: the injectable-dependency design made the file fully testable
 without heavyweight mocking; `test/runtime/doctor_service_test.dart` is the one
 authority for `run()` and it sits in the sweep's target directory. The CI
