@@ -197,11 +197,18 @@ jobs:
           # Grade the config the sweep ran, never a re-derived slice: the sweep
           # partitions the scope, and a grading `--shard` partitions it again
           # (zuraffa_mutation_gate 0.6.0 refuses that pairing outright).
+          #
+          # The path is repo-relative, like --report above. The emitted config
+          # lives at zorphy/shard-config.xml and the adapter resolves --scope
+          # from the repo root, so a bare `shard-config.xml` here reads a file
+          # that does not exist and the gate exits 2 — turning a clean sweep
+          # (0 undetected, quality A) into a red shard. It only ever bit the
+          # shards whose diff matched, which is why some shards stayed green.
           bash scripts/mutation_gate.sh \
             --base "origin/${{ github.base_ref }}" --head HEAD \
             --report zorphy/shard-out/mutation-test.xunit.xml \
             --require-report \
-            --scope shard-config.xml
+            --scope zorphy/shard-config.xml
       # SMART offload: a failing shard is the survivor list the next kill-test
       # needs. Echo it to the job log and ALWAYS upload the report, so a red
       # shard is self-serve — no 2h local repro to learn what survived. Runs on
