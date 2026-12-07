@@ -93,6 +93,39 @@ final class SampleValueAstBuilder {
     ),
   };
 
+  /// Whether a value of [field]'s type can be synthesized at all.
+  ///
+  /// A plain class the generator does not own (`FieldViolation`, a domain
+  /// class) has no known constructor, so a synthesized literal would not
+  /// compile. Variants holding one in a required position cannot be
+  /// instantiated by the suite, and the emitter must degrade to the rows that
+  /// need no sample instead of emitting code that does not build.
+  bool canSynthesize(ZorphyContractFieldSpec field) => switch (field.typeKind) {
+    ContractFieldTypeKind.object => _isObjectLike(field.dartTypeSource),
+    ContractFieldTypeKind.list || ContractFieldTypeKind.set =>
+      field.elementType == null || canSynthesize(field.elementType!),
+    ContractFieldTypeKind.map =>
+      (field.keyType == null || canSynthesize(field.keyType!)) &&
+          (field.elementType == null || canSynthesize(field.elementType!)),
+    ContractFieldTypeKind.nestedZorphy =>
+      field.nestedVariant != null &&
+          field.nestedVariant!.fields
+              .where((f) => !f.isNullable)
+              .every(canSynthesize),
+    _ => true,
+  };
+
+  /// Whether every required field of [variant] can be synthesized.
+  bool canInstantiate(ZorphyContractVariantSpec variant) =>
+      variant.fields.where((f) => !f.isNullable).every(canSynthesize);
+
+  static bool _isObjectLike(String source) {
+    final type = source.endsWith('?')
+        ? source.substring(0, source.length - 1)
+        : source;
+    return type == 'Object' || type == 'dynamic';
+  }
+
   /// `ConcreteClass.fromTrusted(field: <expr>, ...)` — the emitted constructor.
   Expression buildFromTrusted(
     ZorphyContractVariantSpec variant, {

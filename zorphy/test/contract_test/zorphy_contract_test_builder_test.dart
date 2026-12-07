@@ -13,20 +13,28 @@ const String _annotationStub = r'''
 library zorphy_annotation;
 
 final class ZorphyValue {
-  const ZorphyValue();
+  final String discriminator;
+  final List<Type> explicitSubTypes;
+  const ZorphyValue({
+    this.discriminator = 'kind',
+    this.explicitSubTypes = const <Type>[],
+  });
 }
 
 final class ZorphyEntity {
-  const ZorphyEntity();
+  final Symbol? principalKey;
+  final String discriminator;
+  final List<Type> explicitSubTypes;
+  const ZorphyEntity({
+    this.principalKey,
+    this.discriminator = 'kind',
+    this.explicitSubTypes = const <Type>[],
+  });
 }
 
 final class ZorphyUnion {
-  final String discriminatorKey;
-  final List<Type> subTypes;
-  const ZorphyUnion({
-    this.discriminatorKey = r'$type',
-    this.subTypes = const <Type>[],
-  });
+  final String discriminator;
+  const ZorphyUnion({this.discriminator = 'kind'});
 }
 
 final class ZorphyField {
@@ -127,13 +135,14 @@ abstract class $ZfaWalRecord {
       expect(generated, contains("ZfaWalRecord.resolvePath('/sequence')"));
       expect(generated, contains("ZfaWalRecord.resolvePath('/checksum')"));
 
-      // Boundary rows name the pointer and a non-empty diagnostic.
+      // Boundary rows name the pointer, and the diagnostic pair is non-empty.
+      // Formatted output wraps the predicate, so each clause is asserted on
+      // its own rather than as one rendered line.
       for (final key in <String>['streamId', 'sequence', 'recordedAt']) {
-        expect(
-          generated,
-          contains("v.path == '/$key' && v.message.isNotEmpty"),
-        );
+        expect(generated, contains("v.path == '/$key'"));
       }
+      expect(generated, contains('v.expected.isNotEmpty'));
+      expect(generated, contains('v.actual.isNotEmpty'));
 
       // Nullable clearing is unconditional, and an absent nullable key decodes
       // to null rather than to a violation.

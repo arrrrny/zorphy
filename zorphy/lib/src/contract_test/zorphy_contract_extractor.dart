@@ -41,8 +41,12 @@ final class ZorphyContractExtractor {
     final library = element.library;
     final sourceLibraryUri = library.uri.toString();
     final extraImports = <String>{};
+    // Every v3 archetype names the tag field `discriminator`, defaulting to
+    // `kind` (`package:zorphy_annotation`'s `ZorphyUnion`/`ZorphyValue`/…).
     final discriminatorKey =
-        _stringField(annotation.constant, 'discriminatorKey') ?? r'$type';
+        _stringField(annotation.constant, 'discriminator') ??
+        _stringField(annotation.constant, 'discriminatorKey') ??
+        'kind';
 
     if (annotation.kind == ZorphyArchetypeKind.union) {
       return ZorphyContractSpec(
@@ -88,8 +92,12 @@ final class ZorphyContractExtractor {
     final members = <ClassElement>[];
     final seen = <String>{};
 
-    // Declared `subTypes:` first, then in-library implementers of the archetype.
-    for (final type in _typeListField(annotation, 'subTypes')) {
+    // Declared `explicitSubTypes:` first (subtypes in another library), then the
+    // in-library implementers the generator infers from the sealed graph.
+    for (final type in <DartType>[
+      ..._typeListField(annotation, 'explicitSubTypes'),
+      ..._typeListField(annotation, 'subTypes'),
+    ]) {
       final element = type.element;
       if (element is ClassElement && seen.add(element.name ?? '')) {
         members.add(element);

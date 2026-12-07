@@ -113,39 +113,57 @@ final class ContractTestAstEmitter {
   }
 
   Code _unionGroup(ZorphyContractSpec spec) {
-    final first = spec.variants.first;
+    // A discriminator row needs one member the suite can actually build; a
+    // union whose members all hold an unsynthesizable required field still gets
+    // per-variant groups, it just cannot build a body to corrupt here.
+    final buildable = spec.variants
+        .where(_samples.canInstantiate)
+        .toList(growable: false);
+    final first = buildable.isEmpty ? spec.variants.first : buildable.first;
+
     final statements = <Code>[
-      declareFinal('validWire')
-          .assign(
-            _samples
-                .buildFromTrusted(first, useMutated: false)
-                .property('toWire')
-                .call(const <Expression>[]),
-          )
-          .statement,
-      ..._boundaryErrRows(
-        targetClass: spec.archetypeName,
-        resultVar: 'missingDisc',
-        wireVar: 'validWire',
-        removeKey: spec.discriminatorKey,
-        expectedPath: '/${spec.discriminatorKey}',
-      ),
-      ..._boundaryErrRows(
-        targetClass: spec.archetypeName,
-        resultVar: 'unknownDisc',
-        wireVar: 'validWire',
-        setKey: spec.discriminatorKey,
-        setValue: literalString('__unknown_variant__'),
-        expectedPath: '/${spec.discriminatorKey}',
-      ),
+      if (buildable.isEmpty)
+        ..._boundaryErrRows(
+          targetClass: spec.archetypeName,
+          resultVar: 'missingDisc',
+          wireVar: 'emptyWire',
+          expectedPath: '/${spec.discriminatorKey}',
+        )
+      else ...<Code>[
+        declareFinal('validWire')
+            .assign(
+              _samples
+                  .buildFromTrusted(first, useMutated: false)
+                  .property('toWire')
+                  .call(const <Expression>[]),
+            )
+            .statement,
+        ..._boundaryErrRows(
+          targetClass: spec.archetypeName,
+          resultVar: 'missingDisc',
+          wireVar: 'validWire',
+          removeKey: spec.discriminatorKey,
+          expectedPath: '/${spec.discriminatorKey}',
+        ),
+        ..._boundaryErrRows(
+          targetClass: spec.archetypeName,
+          resultVar: 'unknownDisc',
+          wireVar: 'validWire',
+          setKey: spec.discriminatorKey,
+          setValue: literalString('__unknown_variant__'),
+          expectedPath: '/${spec.discriminatorKey}',
+        ),
+      ],
+      if (buildable.isEmpty)
+        declareFinal('emptyWire').assign(_emptyWireMap()).statement,
     ];
 
-    for (var i = 0; i < spec.variants.length; i++) {
+    for (var i = 0; i < buildable.length; i++) {
       statements.add(
         declareFinal('variant$i')
             .assign(
               _samples.buildFromTrusted(
-                spec.variants[i],
+                buildable[i],
                 useMutated: false,
                 salt: i * 10,
               ),
@@ -153,8 +171,8 @@ final class ContractTestAstEmitter {
             .statement,
       );
     }
-    for (var i = 0; i < spec.variants.length; i++) {
-      for (var j = i + 1; j < spec.variants.length; j++) {
+    for (var i = 0; i < buildable.length; i++) {
+      for (var j = i + 1; j < buildable.length; j++) {
         statements.add(
           refer('expect').call(<Expression>[
             refer('variant$i'),
@@ -177,6 +195,31 @@ final class ContractTestAstEmitter {
   Code _variantGroup(ZorphyContractVariantSpec variant) {
     final cls = variant.concreteClassName;
     final classRef = refer(cls);
+
+    // A required field whose type the suite cannot synthesize (a plain class
+    // the generator does not own) leaves no baseline to construct. Emitting a
+    // literal anyway would not compile, so the suite keeps everything that
+    // needs no sample: the pointers, and a decode of a wire nothing satisfies.
+    if (!_samples.canInstantiate(variant)) {
+      final firstRequired = variant.fields.firstWhere((f) => !f.isNullable);
+      return _group('$cls generated contract', <Code>[
+        if (variant.pointerPaths.isNotEmpty)
+          _test(
+            'resolves every declared JSON pointer',
+            _pointerRows(cls, variant.pointerPaths),
+          ),
+        _test('rejects a wire missing a required field', <Code>[
+          declareFinal('emptyWire').assign(_emptyWireMap()).statement,
+          ..._boundaryErrRows(
+            targetClass: cls,
+            resultVar: 'emptyResult',
+            wireVar: 'emptyWire',
+            expectedPath: firstRequired.pointerPath,
+          ),
+        ]),
+      ]);
+    }
+
     final baseline = _samples.buildFromTrusted(variant, useMutated: false);
     final clone = _samples.buildFromTrusted(variant, useMutated: false);
 
@@ -264,22 +307,10 @@ final class ContractTestAstEmitter {
 
     if (variant.pointerPaths.isNotEmpty) {
       groups.add(
-        _test('resolves every declared JSON pointer', <Code>[
-          for (final pointer in variant.pointerPaths) ...<Code>[
-            declareFinal('lens_${_slug(pointer)}')
-                .assign(
-                  classRef.property('resolvePath').call(<Expression>[
-                    literalString(pointer),
-                  ]),
-                )
-                .statement,
-            _expect(refer('lens_${_slug(pointer)}'), refer('isNotNull')),
-            _expect(
-              refer('lens_${_slug(pointer)}').nullChecked.property('path'),
-              refer('equals').call(<Expression>[literalString(pointer)]),
-            ),
-          ],
-        ]),
+        _test(
+          'resolves every declared JSON pointer',
+          _pointerRows(cls, variant.pointerPaths),
+        ),
       );
     }
 
@@ -291,6 +322,9 @@ final class ContractTestAstEmitter {
       ];
       for (var i = 0; i < variant.fields.length; i++) {
         final field = variant.fields[i];
+        // No sample exists for a type the generator does not own, and the
+        // boundary rows already cover it: skip rather than emit a bad literal.
+        if (!_samples.canSynthesize(field)) continue;
         final mutated = _samples.buildPair(field, salt: i).mutated;
         rows.addAll(<Code>[
           declareFinal('updated_$i')
@@ -416,6 +450,40 @@ final class ContractTestAstEmitter {
     return _group('$cls generated contract', groups);
   }
 
+  /// One `expect` row per pointer: `resolvePath` must answer with a lens whose
+  /// `path` is exactly the pointer, which is what a `arith.div` mutant in the
+  /// pointer splitter breaks.
+  List<Code> _pointerRows(String cls, List<String> pointers) => <Code>[
+    for (final pointer in pointers) ...<Code>[
+      declareFinal('lens_${_slug(pointer)}')
+          .assign(
+            refer(cls)
+                .property('resolvePath')
+                .call(<Expression>[literalString(pointer)]),
+          )
+          .statement,
+      _expect(refer('lens_${_slug(pointer)}'), refer('isNotNull')),
+      _expect(
+        refer('lens_${_slug(pointer)}').nullChecked.property('path'),
+        refer('equals').call(<Expression>[literalString(pointer)]),
+      ),
+    ],
+  ];
+
+  /// `Map<String, Object?>()` — a wire no required field can satisfy.
+  Expression _emptyWireMap() => TypeReference(
+    (t) => t
+      ..symbol = 'Map'
+      ..types.addAll(<Reference>[
+        refer('String'),
+        TypeReference(
+          (o) => o
+            ..symbol = 'Object'
+            ..isNullable = true,
+        ),
+      ]),
+  ).newInstance(const <Expression>[]);
+
   /// Prepares a mutated wire copy, decodes it, and pins the `BoundaryErr`.
   ///
   /// The copy is declared and index-assigned as statements: code_builder has no
@@ -436,10 +504,10 @@ final class ContractTestAstEmitter {
       if (removeKey != null)
         refer(copyVar)
             .property('remove')
-            .call(<Expression>[literalString(removeKey)])
+            .call(<Expression>[_string(removeKey)])
             .statement,
       if (setKey != null && setValue != null)
-        refer(copyVar).index(literalString(setKey)).assign(setValue).statement,
+        refer(copyVar).index(_string(setKey)).assign(setValue).statement,
     ];
 
     final errType = TypeReference(
@@ -480,8 +548,11 @@ final class ContractTestAstEmitter {
               ..requiredParameters.add(violationParam)
               ..body = refer('v')
                   .property('path')
-                  .equalTo(literalString(expectedPath))
-                  .and(refer('v').property('message').property('isNotEmpty'))
+                  .equalTo(_string(expectedPath))
+                  // `FieldViolation` carries no prose `message`: the diagnostic
+                  // is the `expected`/`actual` pair, so both are pinned.
+                  .and(refer('v').property('expected').property('isNotEmpty'))
+                  .and(refer('v').property('actual').property('isNotEmpty'))
                   .code,
           ).closure,
         ]),
@@ -523,7 +594,7 @@ final class ContractTestAstEmitter {
       if (removeKey != null)
         refer(copyVar)
             .property('remove')
-            .call(<Expression>[literalString(removeKey)])
+            .call(<Expression>[_string(removeKey)])
             .statement,
       if (setNull)
         refer(copyVar)
@@ -562,16 +633,30 @@ final class ContractTestAstEmitter {
   Code _expect(Expression actual, Expression matcher) =>
       refer('expect').call(<Expression>[actual, matcher]).statement;
 
+  /// A single-quoted Dart string literal with `$`, `'` and `\\` escaped.
+  ///
+  /// `literalString` leaves `$` alone, so the union discriminator pointer
+  /// `/` + `$type` would interpolate an undefined name at runtime instead of
+  /// naming the key. Escaping keeps the emitted literal byte-identical to the
+  /// wire key, and leaves ordinary names (`/streamId`) untouched.
+  Expression _string(String value) {
+    final escaped = value
+        .replaceAll(r'\\', r'\\\\')
+        .replaceAll("'", r"\'")
+        .replaceAll(r'$', r'\$');
+    return CodeExpression(Code("'$escaped'"));
+  }
+
   Code _test(String description, List<Code> body) =>
       refer('test').call(<Expression>[
-        literalString(description),
+        _string(description),
         Method((m) => m..body = Block((b) => b..statements.addAll(body)))
             .closure,
       ]).statement;
 
   Code _group(String description, List<Code> body) =>
       refer('group').call(<Expression>[
-        literalString(description),
+        _string(description),
         Method((m) => m..body = Block((b) => b..statements.addAll(body)))
             .closure,
       ]).statement;
