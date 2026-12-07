@@ -72,6 +72,8 @@
     <file>lib/src/cli/models/entity_config.dart</file>
     <file>lib/src/migration/v3_codemod.dart</file>
     <file>../zorphy_annotation/lib/src/archetypes.dart</file>
+    <file>../zorphy_annotation/lib/zorphy.dart</file>
+    <file>../zorphy_annotation/lib/zorphy_annotation.dart</file>
     <file>lib/src/cli/models/doctor_result.dart</file>
 
     <file>lib/src/cli/services/field_normalizer.dart</file>

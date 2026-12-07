@@ -14,13 +14,13 @@
 #
 # The counts below are measured, not estimated: `--measure-weights` over a
 # manifest listing every hand-written source of the three packages (no-op sweep,
-# 5,118 mutants across 98 files). In scope: 49 files in `mutation-scope.xml`
-# (29 `zorphy` sources + the 20 `zorphy_annotation` runtime files its test
-# command reads) plus the 8 `zorphy_migrator` sources in its own manifest.
-# Declared excluded in the adapter: 10 files. Declared here: what is left — the
-# two `zorphy_annotation` export barrels, which carry no mutants. Removing a line
-# means adding that file to the manifest that owns its tree — and then killing
-# every survivor it brings in.
+# 5,118 mutants across 98 files). In scope: 59 files in `mutation-scope.xml`
+# (37 `zorphy` sources + all 22 `zorphy_annotation` files, including the two
+# export barrels) plus the 8 `zorphy_migrator` sources in its own manifest.
+# Declared excluded in the adapter: 10 files. Declared here: what is left, every
+# `zorphy` source still awaiting its first sweep. Removing a line means adding
+# that file to the manifest that owns its tree — and then killing every survivor
+# it brings in.
 #
 zorphy/lib/builder.dart	all-file rollout backlog: 4 measured mutants, unswept until they are killed (#822)
 zorphy/lib/json_to_entity.dart	all-file rollout backlog: 41 measured mutants, unswept until they are killed (#822)
@@ -43,5 +43,3 @@ zorphy/lib/src/merge/merge_types.dart	all-file rollout backlog: 1 measured mutan
 zorphy/lib/src/migration/part_directive_cleaner.dart	all-file rollout backlog: 81 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/shared_part_builder.dart	all-file rollout backlog: 53 measured mutants, unswept until they are killed (#822)
 zorphy/lib/validator.dart	all-file rollout backlog: 73 measured mutants, unswept until they are killed (#822)
-zorphy_annotation/lib/zorphy.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
-zorphy_annotation/lib/zorphy_annotation.dart	export-only barrel / no mutant-bearing operator; 0 mutants measured
