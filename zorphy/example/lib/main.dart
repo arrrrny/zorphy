@@ -9,12 +9,14 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 part 'main.zorphy.dart';
 
 /// A single v3 `@ZorphyEntity` aggregate root.
+// #region entity
 @ZorphyEntity(principalKey: #id)
 abstract class $Task {
   String get id;
   String get title;
   bool get done;
 }
+// #endregion entity
 
 void main() {
   final task = Task.fromTrusted(

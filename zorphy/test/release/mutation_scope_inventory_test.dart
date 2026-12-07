@@ -51,6 +51,15 @@ const String migratorManifestPath = '../zorphy_migrator/mutation-scope.xml';
 /// The declared-unswept registry, beside the manifest.
 const String registryPath = 'mutation-sweep-backlog.txt';
 
+/// The measured record of every file the adapter excludes
+/// (`scripts/probe_exclusion.sh` writes it). An exclusion with no line here is a
+/// claim, not a measurement.
+const String exclusionProbesPath = 'mutation-exclusion-probes.txt';
+
+/// How many declared exclusions may still be unprobed. It only goes down: the
+/// script rewrites it after each probe.
+const int mutationUnprobedBudget = 8;
+
 /// The adapter that owns the `EXCLUDES` globs.
 const String adapterPath = '../scripts/mutation_gate.sh';
 
@@ -295,25 +304,151 @@ void main() {
       );
     });
 
-    test('the adapter declares at least the proof layer it excludes', () {
+    test('every emission source is either swept or declared, never neither', () {
+      // The emission layer is where a new emitter lands, and an unaccounted file
+      // is a file no gate grades: neither swept (it would be in the manifest) nor
+      // declared here. This is the accounting that a glob cannot give — a glob
+      // hides the files it covers, and `lib/src/generation/**` matched nothing at
+      // all while the suite still asserted it was declared.
+      // The test runs with the package root as its cwd, so the emission tree is
+      // `lib/src/emission` here and `zorphy/lib/src/emission` in the adapter.
+      final emissionDir = Directory('lib/src/emission');
+      final emissionSources = emissionDir.existsSync()
+          ? emissionDir
+                .listSync()
+                .whereType<File>()
+                .map((File f) => 'zorphy/${f.path.replaceAll(r'\', '/')}')
+                .where(
+                  (String path) =>
+                      path.endsWith('.dart') &&
+                      !path.endsWith('.g.dart') &&
+                      !path.endsWith('.zorphy.dart'),
+                )
+                .toList(growable: false)
+          : const <String>[];
+
+      expect(emissionSources, isNotEmpty);
+
+      final excluded = excludes.toSet();
+      final unaccounted = emissionSources
+          .where(
+            (String path) => !scoped.contains(path) && !excluded.contains(path),
+          )
+          .toList(growable: false);
+
       expect(
-        excludes,
-        isNotEmpty,
+        unaccounted,
+        isEmpty,
         reason:
-            'The proof layer is excluded BY DECLARATION; an empty EXCLUDES '
-            'means every emission and generation file would be swept (and '
-            'never finish) or silently uncovered.',
+            'An emission source is in neither `zorphy/mutation-scope.xml` nor the '
+            'adapter\'s EXCLUDES. Probe it with a one-file manifest: a file that '
+            'sweeps gets swept, a file that spawns a compiler gets declared with '
+            'that reason.\n${unaccounted.join('\n')}',
       );
+    });
+
+    test('every declared exclusion carries a measurement', () {
+      final probes = File(exclusionProbesPath);
       expect(
-        excludes.any((String glob) => glob.contains('generation')),
+        probes.existsSync(),
         isTrue,
         reason:
-            '`lib/src/generation/**` spawns `dart compile exe` / `build_runner` '
-            'and cannot finish inside a sweep; it must stay declared.',
+            'Expected $exclusionProbesPath — run `scripts/probe_exclusion.sh '
+            '<path>` to create it. An exclusion nobody measured is the state '
+            '`lib/src/generation/**` was in when it matched no file at all.',
+      );
+
+      final rows = <String, String>{};
+      for (final line in probes.readAsLinesSync()) {
+        if (line.trim().isEmpty || line.startsWith('#')) continue;
+        final parts = line.split('\t');
+        if (parts.length < 2) continue;
+        rows[parts[0]] = parts[1];
+      }
+
+      final unmeasured = excludes
+          .where((String path) => !rows.containsKey(path))
+          .toList(growable: false);
+      expect(
+        unmeasured,
+        isEmpty,
+        reason:
+            'EXCLUDES declares a file with no probe line, so the suite is '
+            'asserting coverage of something nobody measured:\n'
+            '${unmeasured.join('\n')}',
+      );
+
+      final unprobed = rows.entries
+          .where((MapEntry<String, String> row) => row.value == 'unprobed')
+          .map((MapEntry<String, String> row) => row.key)
+          .toList(growable: false);
+      expect(
+        unprobed.length,
+        lessThanOrEqualTo(mutationUnprobedBudget),
+        reason:
+            '${unprobed.length} exclusions are still unprobed, above the '
+            'budget of $mutationUnprobedBudget. Probe one with '
+            '`scripts/probe_exclusion.sh`, then lower the budget:\n'
+            '${unprobed.join('\n')}',
+      );
+    });
+
+    test('the probe record has no stale bookkeeping', () {
+      final probes = File(exclusionProbesPath);
+      if (!probes.existsSync()) return;
+      final known = {
+        'unprobed',
+        'promotable',
+        'excluded',
+        'timeout',
+        'no-report',
+      };
+      final problems = <String>[];
+      for (final line in probes.readAsLinesSync()) {
+        if (line.trim().isEmpty || line.startsWith('#')) continue;
+        final parts = line.split('\t');
+        if (parts.length < 2) {
+          problems.add('malformed line: $line');
+          continue;
+        }
+        final path = parts[0];
+        final status = parts[1];
+        if (!known.contains(status)) {
+          problems.add('$path -> unknown status "$status"');
+        }
+        // A promoted file leaves EXCLUDES, so its line must say so. Any other
+        // status for a path nobody excludes is bookkeeping for a decision that
+        // no longer exists.
+        if (!excludes.contains(path) && status != 'promotable') {
+          problems.add('$path -> "$status" but it is not in EXCLUDES');
+        }
+      }
+      expect(problems, isEmpty, reason: problems.join('\n'));
+    });
+
+    test('no exclusion outlives the file it excludes', () {
+      final missing = excludes
+          .where((String path) => !File(_packageRelative(path)).existsSync())
+          .toList(growable: false);
+
+      expect(
+        missing,
+        isEmpty,
+        reason:
+            'EXCLUDES names a file that is not on disk, so the declaration is '
+            'asserting coverage of nothing (this is how a dead '
+            '`lib/src/generation/**` glob survived):\n${missing.join('\n')}',
       );
     });
   });
 }
+
+/// An `EXCLUDES` entry (repo-relative, `zorphy/lib/...`) as a path this test
+/// can stat from the package root it runs in.
+String _packageRelative(String repoRelative) =>
+    repoRelative.startsWith('zorphy/')
+    ? repoRelative.substring('zorphy/'.length)
+    : repoRelative;
 
 /// The manifest's location, quoted in failure messages.
 const String _pkgScopeNote = 'zorphy/mutation-scope.xml';
