@@ -22,8 +22,12 @@
 # Usage:
 #   scripts/mutation_ratchet.sh [--budget <n>] [--dry-run] [--max-files <n>]
 #
-#   --budget      mutants allowed in one batch (default 120). The batch is the
-#                 atomic unit of review, so keep the sweep under ~10 minutes.
+#   --budget      mutants allowed in one batch (default 60). The measured cost is
+#                 ~50 s per mutant (the ladder runs `dart test` per mutant, and a
+#                 survivor pays the analyzer pass too — probe_exclusion.sh
+#                 measured 829 s for 16 mutants), so 60 mutants is ~50 minutes:
+#                 the batch is the atomic unit of review AND it has to fit the
+#                 CI job that runs it.
 #   --max-files   files allowed in one batch (default 3).
 #   --dry-run     print the batch and exit; change nothing.
 #   --probe-exclusion <path>
@@ -42,7 +46,7 @@ REPO_ROOT="$(cd "$HERE/.." && pwd)"
 cd "$REPO_ROOT"
 
 REGISTRY="zorphy/mutation-sweep-backlog.txt"
-BUDGET=120
+BUDGET=60
 MAX_FILES=3
 DRY_RUN=0
 REPORT="${RATCHET_REPORT:-mutation-ratchet-survivors.md}"
