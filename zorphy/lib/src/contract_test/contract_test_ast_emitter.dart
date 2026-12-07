@@ -104,7 +104,7 @@ final class ContractTestAstEmitter {
       for (final spec in specs) ...<Code>[
         if (spec.kind == ZorphyArchetypeKind.union && spec.variants.length > 1)
           _unionGroup(spec),
-        for (final variant in spec.variants) _variantGroup(variant),
+        for (final variant in spec.variants) _variantGroup(spec, variant),
       ],
     ];
 
@@ -137,7 +137,7 @@ final class ContractTestAstEmitter {
 
     final statements = <Code>[
       if (spec.kind == ZorphyArchetypeKind.union) _unionGroup(spec),
-      for (final variant in spec.variants) _variantGroup(variant),
+      for (final variant in spec.variants) _variantGroup(spec, variant),
     ];
 
     return Library(
@@ -239,7 +239,10 @@ final class ContractTestAstEmitter {
     ]);
   }
 
-  Code _variantGroup(ZorphyContractVariantSpec variant) {
+  Code _variantGroup(
+    ZorphyContractSpec spec,
+    ZorphyContractVariantSpec variant,
+  ) {
     final cls = variant.concreteClassName;
     final classRef = refer(cls);
 
@@ -517,6 +520,26 @@ final class ContractTestAstEmitter {
       );
     }
 
+    // `<Name>Fields` exists only for the archetypes that emit it: a concrete,
+    // non-generic `@ZorphyEntity` / `@ZorphyValue` leaf with payload fields.
+    if (variant.fields.isNotEmpty &&
+        (spec.kind == ZorphyArchetypeKind.entity ||
+            spec.kind == ZorphyArchetypeKind.value)) {
+      groups.add(
+        _test(
+          'describes every field with its own wire key and pointer',
+          _descriptorRows(cls, variant),
+        ),
+      );
+    }
+
+    groups.add(
+      _test(
+        'seeds deterministic, list-agreeing mock fixtures',
+        _mockRows(cls, variant),
+      ),
+    );
+
     return _group('$cls generated contract', groups);
   }
 
@@ -539,6 +562,123 @@ final class ContractTestAstEmitter {
       ),
     ],
   ];
+
+  /// Rows over the `<Name>Fields` registry.
+  ///
+  /// Each descriptor must answer with its own `name`, `jsonKey` and `pointer`:
+  /// a swapped pair, or a `pointer` whose `/` an `arith.div` mutant rewrote,
+  /// silently stops `copyWith` and `resolvePath` from addressing the field.
+  ///
+  /// Order is pinned only at the head (`all.first` — the leaf's own fields come
+  /// before its ancestors'). A full-order assertion would need the hierarchy,
+  /// which this suite cannot see, and would fail falsely on an inherited field;
+  /// membership, length and every per-field value are pinned instead.
+  List<Code> _descriptorRows(String cls, ZorphyContractVariantSpec variant) {
+    final fields = refer('${cls}Fields');
+    final names = variant.fields
+        .map((ZorphyContractFieldSpec f) => f.name)
+        .toList(growable: false);
+    final nameProjection = Method(
+      (m) => m
+        ..lambda = true
+        ..requiredParameters.add(Parameter((p) => p..name = 'f'))
+        ..body = refer('f').property('name').code,
+    ).closure;
+
+    return <Code>[
+      for (final field in variant.fields) ...<Code>[
+        _expect(
+          fields.property(field.name).property('name'),
+          refer('equals').call(<Expression>[_string(field.name)]),
+        ),
+        _expect(
+          fields.property(field.name).property('jsonKey'),
+          refer('equals').call(<Expression>[_string(field.wireKey)]),
+        ),
+        _expect(
+          fields.property(field.name).property('pointer'),
+          refer('equals').call(<Expression>[_string(field.pointerPath)]),
+        ),
+      ],
+      _expect(
+        fields.property('all').property('length'),
+        literalNum(names.length),
+      ),
+      _expect(
+        fields.property('all').property('first').property('name'),
+        refer('equals').call(<Expression>[_string(names.first)]),
+      ),
+      _expect(
+        fields
+            .property('all')
+            .property('map')
+            .call(<Expression>[nameProjection])
+            .property('toSet')
+            .call(const <Expression>[]),
+        refer('equals').call(<Expression>[
+          literalSet(names.map<Expression>(_string).toSet(), refer('String')),
+        ]),
+      ),
+    ];
+  }
+
+  /// Rows over the `<Name>MockData` seeder.
+  ///
+  /// `single({seed})` must be a pure function of the seed and `list({count})`
+  /// must be exactly `single(seed: index)` for each index — a `count` that is
+  /// ignored, an off-by-one index, or a seed that is dropped are all visible
+  /// here. The seeded *values* are not asserted: their offsets are a generator
+  /// internal (a name-derived constant), so pinning them would duplicate that
+  /// formula instead of testing it. Where a scalar field is seeded from the
+  /// seed at all, two seeds must differ.
+  List<Code> _mockRows(String cls, ZorphyContractVariantSpec variant) {
+    final mock = refer('${cls}MockData');
+    Expression single(int seed) => mock.property('single').call(
+      const <Expression>[],
+      <String, Expression>{'seed': literalNum(seed)},
+    );
+
+    final variesBySeed = variant.fields.any(
+      (ZorphyContractFieldSpec f) =>
+          f.typeKind == ContractFieldTypeKind.string ||
+          f.typeKind == ContractFieldTypeKind.int ||
+          f.typeKind == ContractFieldTypeKind.double ||
+          f.typeKind == ContractFieldTypeKind.num ||
+          (f.typeKind == ContractFieldTypeKind.enumType &&
+              f.enumValues.length > 1),
+    );
+
+    return <Code>[
+      declareFinal('seededOnce').assign(single(3)).statement,
+      _expect(
+        refer('seededOnce'),
+        refer('equals').call(<Expression>[single(3)]),
+      ),
+      declareFinal('seededList')
+          .assign(
+            mock.property('list').call(
+              const <Expression>[],
+              <String, Expression>{'count': literalNum(4)},
+            ),
+          )
+          .statement,
+      _expect(refer('seededList').property('length'), literalNum(4)),
+      for (var i = 0; i < 4; i++)
+        _expect(
+          refer('seededList')
+              .property('elementAt')
+              .call(<Expression>[literalNum(i)]),
+          refer('equals').call(<Expression>[single(i)]),
+        ),
+      if (variesBySeed)
+        _expect(
+          single(3),
+          refer('isNot').call(<Expression>[
+            refer('equals').call(<Expression>[single(9)]),
+          ]),
+        ),
+    ];
+  }
 
   /// `<String, Object?>{}` — a wire no required field can satisfy.
   ///
