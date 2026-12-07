@@ -60,3 +60,6 @@ app.*.map.json
 **/build
 /example/build_output
 .contracts
+
+# mutation sweep output (scripts/mutation_gate.sh + mutation_test -o)
+mutation-out/
