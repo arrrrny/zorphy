@@ -147,6 +147,68 @@ void main() {
       expect(placeholder, contains('package:test/test.dart'));
     });
 
+    test('emits field-descriptor rows for the archetypes that own them', () {
+      final valueSpec = ContractTestAstEmitter().emit(spec);
+      expect(
+        valueSpec,
+        contains(
+          "expect(ZfaWalRecordFields.sequence.name, equals('sequence'));",
+        ),
+      );
+      expect(valueSpec, contains('ZfaWalRecordFields.sequence.jsonKey'));
+      expect(
+        valueSpec,
+        contains(
+          "expect(ZfaWalRecordFields.sequence.pointer, equals('/sequence'));",
+        ),
+      );
+      expect(
+        valueSpec,
+        contains('ZfaWalRecordFields.all.map((f) => f.name).toSet()'),
+      );
+      expect(valueSpec, contains('ZfaWalRecordFields.all.length'));
+      expect(
+        valueSpec,
+        contains('describes every field with its own wire key and pointer'),
+      );
+    });
+
+    test('omits field-descriptor rows for an archetype without that class', () {
+      // A union leaf is not an entity/value node, so no `<Name>Fields` class is
+      // emitted for it — the rows would not compile.
+      const unionSpec = ZorphyContractSpec(
+        archetypeName: r'$CachePolicy',
+        kind: ZorphyArchetypeKind.union,
+        sourceLibraryUri: 'package:sample_pkg/cache.dart',
+        variants: <ZorphyContractVariantSpec>[
+          ZorphyContractVariantSpec(
+            concreteClassName: 'NoCachePolicy',
+            fields: <ZorphyContractFieldSpec>[
+              ZorphyContractFieldSpec(
+                name: 'ttl',
+                dartTypeSource: 'int',
+                typeKind: ContractFieldTypeKind.int,
+              ),
+            ],
+            pointerPaths: <String>['/ttl'],
+          ),
+        ],
+      );
+      final emittedUnion = ContractTestAstEmitter().emit(unionSpec);
+      expect(emittedUnion, isNot(contains('NoCachePolicyFields')));
+      expect(emittedUnion, contains('NoCachePolicyMockData'));
+    });
+
+    test('emits mock-seed determinism and list-agreement rows', () {
+      expect(emitted, contains('ZfaWalRecordMockData.single(seed: 3)'));
+      expect(emitted, contains('ZfaWalRecordMockData.list(count: 4)'));
+      expect(emitted, contains('seededList.length'));
+      expect(
+        emitted,
+        contains('seeds deterministic, list-agreeing mock fixtures'),
+      );
+    });
+
     test('is deterministic', () {
       expect(ContractTestAstEmitter().emit(spec), emitted);
     });

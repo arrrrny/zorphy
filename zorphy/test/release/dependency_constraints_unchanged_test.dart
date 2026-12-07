@@ -38,7 +38,7 @@ void main() {
       );
 
       final expectedZorphyDeps = <String, String>{
-        'zorphy_annotation': '^3.2.1',
+        'zorphy_annotation': '^3.3.1',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',
@@ -85,6 +85,10 @@ void main() {
         'yaml': '^3.1.3',
         // issue #392 scope C: the scoped mutation sweep tool (dev-only).
         'mutation_test': '^1.8.1',
+        // The shared merge gate (dev-only): `scripts/mutation_gate.sh` is an
+        // adapter over it, so zorphy, zuraffa_core and zuraffa_codegen run one
+        // model instead of three forked scripts.
+        'zuraffa_mutation_gate': '^0.5.0',
         // `build_test` resolves annotations in memory for the
         // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
         // archetype-extraction tests never need a real pub resolution.

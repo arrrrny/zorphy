@@ -1,3 +1,74 @@
+## [3.3.1] - 2026-12-07
+
+### Change
+- gate adapter gains the census and shard-plan passthrough (--measure-weights, --weights, --emit-shard-plan, --list-scope), matching the zuraffa_core adapter; zuraffa_mutation_gate ^0.5.0
+## [3.3.0] - 2026-12-07
+
+The mutation gate is no longer a 395-line bash script that three repos copy:
+`scripts/mutation_gate.sh` is now a thin adapter over the published
+`zuraffa_mutation_gate` package, which owns scope parsing, shard partition and
+manifest emission, report grading. What stays here is zorphy's own
+configuration — its manifest, its report pair, and the proof-layer trees it
+declares mutation-intractable.
+
+### Changed
+
+- **One gate, one model.** The script keeps its exact CLI (`--base`, `--head`,
+  `--report`, `--scope`, `--lib-path`, `--require-report`, `--shard`,
+  `--emit-shard-config`) so CI and the release tests invoke it unchanged, and
+  forwards to `dart run zuraffa_mutation_gate:zmutation_gate`. The shard count
+  stays per-repo configuration; the mechanism is shared.
+- **Two namespaces, never confused.** `zorphy/mutation-scope.xml` speaks the
+  report's namespace — `mutation_test` writes each `classname` exactly as the
+  manifest spells it — while `--lib-path` / `--exclude` speak the diff's. A
+  manifest entry is no longer re-rooted to match a git path.
+- **The proof layer is a declaration, not a second list.** `lib/src/generation/`
+  and the ten intractable codegen emitters are passed as `--exclude` globs, so a
+  change to them is exempt while a change to a runtime-covered emitter
+  (`emitter.dart`, `polymorphic_patch_emitter.dart`) still fires the gate.
+
+### Fixed
+
+- A shard whose scope is all pure barrels passes on its `0 / 0` completeness
+  rows instead of failing as an empty sweep — and only on `0 / 0` rows, so a
+  truncated report still fails closed.
+- `--emit-shard-config` emits the repo's own manifest with only the shard's
+  `<file>` entries, keeping `<commands>` and comments: a shard manifest that
+  dropped the sweep command would have run nothing.
+- A malformed `--shard` spec is a usage error (exit 2), not an unhandled
+  exception surfacing as exit 255.
+
+## [3.2.2] - 2026-12-07
+
+The emitted contract suite now pins two more surfaces of every generated part:
+the `<Name>Fields` descriptor registry and the `<Name>MockData` seeder.
+
+### Added
+
+- **Field-descriptor rows.** For a concrete, non-generic `@ZorphyEntity` /
+  `@ZorphyValue` leaf, the suite asserts that every `<Name>Fields.<field>`
+  answers with its own `name`, `jsonKey` and `pointer`, and that
+  `all` holds exactly the payload fields. A swapped pair, or a `pointer` whose
+  `/` an `arith.div` mutant rewrote, stops `copyWith` and `resolvePath` from
+  addressing the field and had nothing to kill it before. Declaration order is
+  pinned at the head only (`all.first`): the registry appends ancestors after
+  the leaf's own fields, which the suite cannot see, so a full-order assertion
+  would fail falsely on an inherited field. A union leaf emits no
+  `<Name>Fields`, so no rows are emitted for it.
+- **Mock-seeder rows.** `<Name>MockData.single({seed})` must be a pure function
+  of the seed and `list({count})` must be exactly `single(seed: index)` per
+  index, so an ignored `count`, an off-by-one index or a dropped seed is
+  visible. The seeded values are deliberately not asserted: their offsets are a
+  name-derived generator internal, and pinning them would duplicate that formula
+  instead of testing it. Where a scalar or multi-valued enum field is seeded
+  from the seed at all, two seeds must differ.
+
+### Notes
+
+- `zuraffa_core`'s eight parts regenerate from 160 to 222 contract tests, with
+  `dart analyze --fatal-infos` still clean and no change to any generated
+  `part` body — the rows are additive test-only output.
+
 ## [3.2.1] - 2026-12-07
 
 The emitted contract suite is now analyzer-clean in a consumer whose gate runs
