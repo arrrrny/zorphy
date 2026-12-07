@@ -100,20 +100,79 @@ final class SampleValueAstBuilder {
   /// compile. Variants holding one in a required position cannot be
   /// instantiated by the suite, and the emitter must degrade to the rows that
   /// need no sample instead of emitting code that does not build.
-  bool canSynthesize(ZorphyContractFieldSpec field) => switch (field.typeKind) {
+  bool canSynthesize(
+    ZorphyContractFieldSpec field, {
+    Set<String> activeTypes = const <String>{},
+  }) => switch (field.typeKind) {
     ContractFieldTypeKind.object => _isObjectLike(field.dartTypeSource),
-    ContractFieldTypeKind.list || ContractFieldTypeKind.set =>
-      field.elementType == null || canSynthesize(field.elementType!),
-    ContractFieldTypeKind.map =>
-      (field.keyType == null || canSynthesize(field.keyType!)) &&
-          (field.elementType == null || canSynthesize(field.elementType!)),
+    // An unexpanded cyclic element is still samplable as an EMPTY collection,
+    // so the variant stays instantiable; only a plain unsynthesizable element
+    // type (a class the generator does not own) blocks it.
+    ContractFieldTypeKind.list ||
+    ContractFieldTypeKind.set => switch (field.elementType) {
+      final element? =>
+        _isUnexpandedNested(element, activeTypes) || canSynthesize(element),
+      null => true,
+    },
+    ContractFieldTypeKind.map => switch ((field.keyType, field.elementType)) {
+      (final key?, final value?) =>
+        (_isUnexpandedNested(value, activeTypes) || canSynthesize(value)) &&
+            (_isUnexpandedNested(key, activeTypes) || canSynthesize(key)),
+      _ => true,
+    },
     ContractFieldTypeKind.nestedZorphy =>
       field.nestedVariant != null &&
           field.nestedVariant!.fields
               .where((f) => !f.isNullable)
-              .every(canSynthesize),
+              .every((f) => canSynthesize(f, activeTypes: activeTypes)),
     _ => true,
   };
+
+  /// Whether [buildPair] yields two *unequal* values for [field].
+  ///
+  /// A synthesized mutation is only a real mutation when the baseline and the
+  /// mutated sample differ: a single-case enum samples `SingleMode.only` on
+  /// both sides, and a record whose every field is such a value samples two
+  /// equal instances. Asserting `updated != baseline` there would be a lie, so
+  /// the emitter asks this first.
+  bool hasDistinctMutatedValue(
+    ZorphyContractFieldSpec field, {
+    Set<String> activeTypes = const <String>{},
+  }) => switch (field.typeKind) {
+    ContractFieldTypeKind.enumType => field.enumValues.length > 1,
+    ContractFieldTypeKind.list => switch (field.elementType) {
+      final element? => !_isUnexpandedNested(element, activeTypes),
+      null => true,
+    },
+    ContractFieldTypeKind.set ||
+    ContractFieldTypeKind.map => switch (field.elementType) {
+      final value? =>
+        !_isUnexpandedNested(value, activeTypes) &&
+            hasDistinctMutatedValue(value, activeTypes: activeTypes),
+      null => true,
+    },
+    ContractFieldTypeKind.nestedZorphy => switch (field.nestedVariant) {
+      final nested? when !activeTypes.contains(nested.concreteClassName) =>
+        nested.fields.any(
+          (f) => hasDistinctMutatedValue(
+            f,
+            activeTypes: <String>{...activeTypes, nested.concreteClassName},
+          ),
+        ),
+      _ => false,
+    },
+    _ => true,
+  };
+
+  /// Whether [spec] is a cyclic reference the extractor stopped expanding.
+  static bool _isUnexpandedNested(
+    ZorphyContractFieldSpec spec,
+    Set<String> activeTypes,
+  ) {
+    if (spec.typeKind != ContractFieldTypeKind.nestedZorphy) return false;
+    final nested = spec.nestedVariant;
+    return nested == null || activeTypes.contains(nested.concreteClassName);
+  }
 
   /// Whether every required field of [variant] can be synthesized.
   bool canInstantiate(ZorphyContractVariantSpec variant) =>
@@ -187,6 +246,16 @@ final class SampleValueAstBuilder {
           typeKind: ContractFieldTypeKind.string,
         );
     final elementRef = _referType(element.dartTypeSource);
+    if (_isUnexpandedNested(element, activeTypes)) {
+      // A cyclic element that the extractor stopped expanding has no sample,
+      // and `null` is not a valid element for a non-nullable element type, so
+      // both sides are the empty collection: the field cannot contribute a
+      // distinct mutation, which `hasDistinctMutatedValue` already reports.
+      final empty = field.typeKind == ContractFieldTypeKind.set
+          ? literalSet(const <Expression>{}, elementRef)
+          : literalList(const <Expression>[], elementRef);
+      return SampleExpressionPair(baseline: empty, mutated: empty);
+    }
     final pair = buildPair(element, salt: salt + 1, activeTypes: activeTypes);
     return switch (field.typeKind) {
       ContractFieldTypeKind.set => SampleExpressionPair(
@@ -223,6 +292,16 @@ final class SampleValueAstBuilder {
           typeKind: ContractFieldTypeKind.string,
         );
     final keyPair = buildPair(key, salt: salt + 1, activeTypes: activeTypes);
+    if (_isUnexpandedNested(value, activeTypes)) {
+      final keyRef = _referType(key.dartTypeSource);
+      final valueRef = _referType(value.dartTypeSource);
+      final empty = literalMap(
+        const <Expression, Expression>{},
+        keyRef,
+        valueRef,
+      );
+      return SampleExpressionPair(baseline: empty, mutated: empty);
+    }
     final valuePair = buildPair(
       value,
       salt: salt + 2,

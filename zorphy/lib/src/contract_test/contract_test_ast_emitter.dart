@@ -200,6 +200,12 @@ final class ContractTestAstEmitter {
     // the generator does not own) leaves no baseline to construct. Emitting a
     // literal anyway would not compile, so the suite keeps everything that
     // needs no sample: the pointers, and a decode of a wire nothing satisfies.
+    //
+    // Known gap: a field typed with a class the generator writes into the part
+    // (`List<AppFailure>` in `CompositeAbortFailure`) lands here too, because
+    // `build_runner`'s resolver does not expose a `build_to: source` part to
+    // this builder during the same build. The rows it loses are the value
+    // mutations; the pointer and wire-rejection rows still pin the part.
     if (!_samples.canInstantiate(variant)) {
       final firstRequired = variant.fields.firstWhere((f) => !f.isNullable);
       return _group('$cls generated contract', <Code>[
@@ -339,33 +345,38 @@ final class ContractTestAstEmitter {
             refer('updated_$i').property(field.name),
             refer('equals').call(<Expression>[mutated]),
           ),
-          _expect(
-            refer('updated_$i'),
-            refer('isNot').call(<Expression>[
-              refer('equals').call(<Expression>[refer('baseline')]),
-            ]),
-          ),
-          _expect(
-            refer('baseline'),
-            refer('isNot').call(<Expression>[
-              refer('equals').call(<Expression>[refer('updated_$i')]),
-            ]),
-          ),
-          _expect(
-            refer('updated_$i').notEqualTo(refer('baseline')),
-            refer('isTrue'),
-          ),
-          _expect(
-            refer('baseline').notEqualTo(refer('updated_$i')),
-            refer('isTrue'),
-          ),
-          _expect(
-            refer('updated_$i').property('hashCode'),
-            refer('isNot').call(<Expression>[
-              refer('equals')
-                  .call(<Expression>[refer('baseline').property('hashCode')]),
-            ]),
-          ),
+          // A single-case enum (or a record of nothing but those) samples the
+          // same value on both sides, so there is no inequality to assert: the
+          // copyWith row above still pins that the field round-trips.
+          if (_samples.hasDistinctMutatedValue(field)) ...<Code>[
+            _expect(
+              refer('updated_$i'),
+              refer('isNot').call(<Expression>[
+                refer('equals').call(<Expression>[refer('baseline')]),
+              ]),
+            ),
+            _expect(
+              refer('baseline'),
+              refer('isNot').call(<Expression>[
+                refer('equals').call(<Expression>[refer('updated_$i')]),
+              ]),
+            ),
+            _expect(
+              refer('updated_$i').notEqualTo(refer('baseline')),
+              refer('isTrue'),
+            ),
+            _expect(
+              refer('baseline').notEqualTo(refer('updated_$i')),
+              refer('isTrue'),
+            ),
+            _expect(
+              refer('updated_$i').property('hashCode'),
+              refer('isNot').call(<Expression>[
+                refer('equals')
+                    .call(<Expression>[refer('baseline').property('hashCode')]),
+              ]),
+            ),
+          ],
         ]);
         if (field.isNullable && variant.supportsNullableClear) {
           rows.addAll(<Code>[
