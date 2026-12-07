@@ -594,11 +594,24 @@ pins that hold `doctor_service.dart` at 0 survivors have to live there.
   → `+25: All tests passed!` (8 model + 17 service), with the multi-source-dir
   case now asserting `deletedCount` so the retired group's pin survives.
 
-- A local sweep mutates the tracked tree in place, so let it finish: a run that
-  is killed mid-flight leaves the mutant it was evaluating in the source file
-  (`lib/src/cli/services/doctor_service.dart` came back with
-  `processRunner == null` here) and `git add -A` will commit it. Restore the
-  path from git before doing anything else — reported as #820.
+- Re-swept the scoped file on the consolidated tree (clean checkout, same
+  focused scope, 22 m 27 s):
+
+  `dart run mutation_test -f all -o /tmp/r66-clean-out /tmp/r66-after.xml`
+  → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
+  `Not covered by tests: 0`, `Quality rating: A` — consolidating the suites
+  keeps the row's 0-survivor verdict: each of the xunit's 26 `Original line:`
+  entries was checked against the committed source, and none of them drifts.
+
+- A local sweep mutates the tracked tree in place, so let it finish and restore
+  the path from git before anything else — reported as #820. A run killed
+  mid-flight leaves the mutant it was evaluating in the source file
+  (`lib/src/cli/services/doctor_service.dart` came back carrying
+  `readFile == null` here), `git add -A` will commit it, and a sweep restarted
+  on that tree records the leftover mutant as the *original* line — it reported
+  the real source as an undetected mutation of itself, 2 survivors where the
+  clean tree has 0. Validate a report's `Original line:` entries against the
+  source before believing its verdict.
 
 Rationale: the injectable-dependency design made the file fully testable
 without heavyweight mocking; `test/runtime/doctor_service_test.dart` is the one
