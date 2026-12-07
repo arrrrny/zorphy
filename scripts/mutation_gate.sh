@@ -22,6 +22,10 @@
 #                            [--require-report] [--shard <i>/<n>]
 #                            [--emit-shard-config <i>/<n> <out>]
 #   scripts/mutation_gate.sh --list-scope
+#   ZORPHY_GATE_PACKAGE=zorphy_annotation scripts/mutation_gate.sh --list-scope
+#     Point the gate at another package of the workspace. Each package owns its
+#     own manifest and its own test command; what is shared is this adapter and
+#     the `zuraffa_mutation_gate` engine. Defaults to `zorphy`.
 #   scripts/mutation_gate.sh --measure-weights <table> --out <dir>
 #     Census: sweep with a no-op test command and record each file's mutant
 #     count. The table is the CI artifact the shards partition by.
@@ -55,6 +59,11 @@ EXCLUDES=(
     'zorphy/lib/src/emission/polymorphic_morphing_emitter.dart'
 )
 
+# The package this invocation grades. `zorphy`, `zorphy_annotation` and
+# `zorphy_migrator` each own a manifest and a test command; the engine, the shard
+# maths and the report grading are the shared package's.
+PKG="${ZORPHY_GATE_PACKAGE:-zorphy}"
+
 args=()
 have_scope=0
 have_lib=0
@@ -62,7 +71,7 @@ report=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --base|--head|--weights|--measure-weights|--emit-shard-plan)
+        --base|--head|--run|--weights|--measure-weights|--emit-shard-plan)
             args+=("$1" "$2"); shift 2 ;;
         --report)
             report="$2"; args+=(--report "$2"); shift 2 ;;
@@ -83,8 +92,16 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-[ "$have_scope" -eq 0 ] && args+=(--config zorphy/mutation-scope.xml)
-[ "$have_lib" -eq 0 ] && args+=(--lib-path zorphy/lib --lib-path zorphy_annotation/lib)
+[ "$have_scope" -eq 0 ] && args+=(--config "$PKG/mutation-scope.xml")
+if [ "$have_lib" -eq 0 ]; then
+    if [ "$PKG" = "zorphy" ]; then
+        # The `zorphy` sweep owns both trees: the test command reads the
+        # annotation runtime, so a change there must fire the gate.
+        args+=(--lib-path zorphy/lib --lib-path zorphy_annotation/lib)
+    else
+        args+=(--lib-path "$PKG/lib")
+    fi
+fi
 for glob in "${EXCLUDES[@]}"; do args+=(--exclude "$glob"); done
 
 # The report pair and its run marker are the evidence this repo commits. Only
@@ -93,7 +110,7 @@ for glob in "${EXCLUDES[@]}"; do args+=(--exclude "$glob"); done
 emit=0
 for a in "${args[@]}"; do
     case "$a" in
-        --emit-shard-config|--emit-shard-plan|--measure-weights|--list-scope) emit=1 ;;
+        --emit-shard-config|--emit-shard-plan|--measure-weights|--list-scope|--run) emit=1 ;;
     esac
 done
 if [ "$emit" -eq 0 ] && [ -n "$report" ]; then
@@ -107,7 +124,9 @@ if [ "$emit" -eq 0 ] && [ -n "$report" ]; then
 fi
 
 # The gate measures the tree the caller is standing in; the package that
-# supplies it lives in the `zorphy/` package directory beside this script.
+# supplies it lives beside this script. `mutation_test` resolves the manifest's
+# package-relative `lib/...` entries against the working directory, so the last
+# step is to stand in the package being graded, not in the repo root.
 TARGET="$(pwd)"
-cd "$REPO_ROOT/zorphy"
+cd "$REPO_ROOT/$PKG"
 exec dart run zuraffa_mutation_gate:zmutation_gate --root "$TARGET" "${args[@]}"

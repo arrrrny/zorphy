@@ -1,32 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  zorphy_migrator mutation-scope.xml — package-level sweep config for the
-  P5 rows (73-79) of specs/440-all-file-mutation-coverage.
+  mutation-scope.xml — the 100% mutation gate's sweep config for `zorphy_migrator`.
 
-  Why a second config: `mutation_test` rejects "../.." in <files> paths, so
-  migrator sources cannot join `zorphy/mutation-scope.xml` (a scope file must
-  live at package level to reach a sibling package). This config is run from
-  the `zorphy_migrator/` directory:
+  This package was outside mutation scope entirely before #822: its 8
+  hand-written sources carry 390 mutants, and its migration/e2e suites are the
+  only thing that can kill them.
 
-    dart run mutation_test -f all -o mutation-out mutation-scope.xml
-
-  The kill set is `test/runtime/` (zero process spawns), mirroring the
-  zorphy package's convention enforced by scripts/mutation_test_command.sh.
-  Files are adopted ONE PER PR (campaign protocol): each row adds its
-  file entry line plus the runtime suite that kills 100% of its mutants;
-  scripts/mutation_gate.sh is invoked per tree with
-  `--scope zorphy_migrator/mutation-scope.xml --lib-path zorphy_migrator/lib`
-  and fails closed below 100%.
-
-  While <files> is empty the CI migrator step is inert (it triggers on
-  zorphy_migrator/lib changes; a lib change with no scoped file is a gate
-  failure by design — adopt a row first).
+  The scope is an explicit `<file>` list, never a `<target>` directory or a
+  `*.dart` glob: a directory hides its own contents, so a new source (or a
+  generated `*.zorphy.dart` part) would enter the sweep without a line changing
+  in any diff. `ZORPHY_GATE_PACKAGE=zorphy_migrator scripts/mutation_gate.sh` drives it;
+  see `scripts/mutation_gate.sh` for the adapter and
+  `zorphy/test/release/mutation_scope_inventory_test.dart` for the rule that
+  keeps every hand-written source accounted for.
 -->
 <mutations version="1.2">
   <files>
+    <file>lib/src/cli.dart</file>
+    <file>lib/src/exchangeable_detector.dart</file>
+    <file>lib/src/freezed_detector.dart</file>
+    <file>lib/src/mapping.dart</file>
     <file>lib/src/model.dart</file>
+    <file>lib/src/report.dart</file>
+    <file>lib/src/rewriter.dart</file>
+    <file>lib/zorphy_migrator.dart</file>
   </files>
   <commands>
-    <command group="test" expected-return="0" working-directory=".">dart test -j 2 test/runtime</command>
+    <command group="test" expected-return="0" working-directory="." timeout="120">dart test test -j 2</command>
   </commands>
+  <!-- failure="100": the tool itself fails the run below a 100% kill rate. -->
+  <threshold failure="100">
+    <rating over="99" name="A"/>
+  </threshold>
 </mutations>
