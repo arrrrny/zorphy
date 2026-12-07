@@ -6,6 +6,18 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.2.0] - 2026-12-07
+
+All three packages move in lockstep at 3.2.0.
+
+- `zorphy` gains the opt-in `zorphy_contract_test` builder, which emits a
+  mutation-ready contract suite (`test/contracts/<library>_zorphy_contract_test.dart`)
+  beside every archetype library, plus the `type_overrides` option for a field
+  whose type is not resolvable during the build.
+- `zorphy` fixes a declared `schemaVersion` field losing the wire key to the
+  reserved version envelope.
+- `zorphy_annotation` and `zorphy_migrator` have no API or functional change.
+
 ## [3.0.3] - 2026-12-03
 
 Patch release driven by the mutation gate. The two lib changes are equivalence

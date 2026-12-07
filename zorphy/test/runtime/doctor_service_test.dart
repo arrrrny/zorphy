@@ -260,9 +260,8 @@ void main() {
       'multibyte regenerated content round-trips through the default read',
       () async {
         final lib = Directory('${root.path}/lib')..createSync(recursive: true);
-        File(
-          '${lib.path}/u.zorphy.dart',
-        ).writeAsStringSync('İstanbul — ✓', encoding: utf8);
+        File('${lib.path}/u.zorphy.dart')
+            .writeAsStringSync('İstanbul — ✓', encoding: utf8);
 
         final r = await build(
           sourceDirs: ['lib'],

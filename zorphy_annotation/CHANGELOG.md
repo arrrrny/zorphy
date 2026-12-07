@@ -1,3 +1,22 @@
+## [3.2.1] - 2026-12-07
+
+Version-locked with `zorphy` 3.2.1 and `zorphy_migrator` 3.2.1. No API change in
+this package: the release only reshapes the contract suite `zorphy` emits, whose
+assertions still read `FieldViolation.path` / `expected` / `actual` / `code`.
+
+## [3.2.0] - 2026-12-07
+
+Version-locked with `zorphy` 3.2.0 and `zorphy_migrator` 3.2.0. No API change in
+this package. The `FieldViolation` shape (`path`, `expected`, `actual`, `code`)
+is unchanged; the new contract suite in `zorphy` asserts against those fields
+directly.
+
+## [3.1.0] - 2026-12-06
+
+Version-locked with `zorphy` 3.1.0 and `zorphy_migrator` 3.1.0. Breaking
+change: the SDK floor is raised to `>=3.13.0 <4.0.0` (was `>=3.12.0`) (#810).
+No API change in this package.
+
 ## [3.0.5] - 2026-12-06
 
 Version-locked with `zorphy` 3.0.5. One behaviour fix: generated value equality

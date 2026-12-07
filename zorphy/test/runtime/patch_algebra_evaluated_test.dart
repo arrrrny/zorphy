@@ -267,37 +267,34 @@ void main() {
   });
 
   group('ListPatchDelta details', () {
-    test(
-      'diff handles empty, deep-equal, append, removal, update, and structural cases',
-      () {
-        expect(ListPatchDelta.diff<int>([], [1, 2]).ops, const [
-          ListPatchOp<int>.append(1),
-          ListPatchOp<int>.append(2),
-        ]);
-        expect(ListPatchDelta.diff<int>([1, 2], []).ops, const [
-          ListPatchOp<int>.removeAt(1),
-          ListPatchOp<int>.removeAt(0),
-        ]);
-        expect(
-          ListPatchDelta.diff<List<int>>(
-            [
-              [1],
-            ],
-            [
-              [1],
-            ],
-          ).isEmpty,
-          isTrue,
-        );
-        expect(ListPatchDelta.diff<int>([1, 2, 3], [1, 9, 8]).ops, const [
-          ListPatchOp<int>.updateAt(1, 9),
-          ListPatchOp<int>.updateAt(2, 8),
-        ]);
-        expect(ListPatchDelta.diff<int>([1, 3], [1, 2, 3]).ops, const [
-          ListPatchOp<int>.replaceAll([1, 2, 3]),
-        ]);
-      },
-    );
+    test('diff handles empty, deep-equal, append, removal, update, and structural cases', () {
+      expect(ListPatchDelta.diff<int>([], [1, 2]).ops, const [
+        ListPatchOp<int>.append(1),
+        ListPatchOp<int>.append(2),
+      ]);
+      expect(ListPatchDelta.diff<int>([1, 2], []).ops, const [
+        ListPatchOp<int>.removeAt(1),
+        ListPatchOp<int>.removeAt(0),
+      ]);
+      expect(
+        ListPatchDelta.diff<List<int>>(
+          [
+            [1],
+          ],
+          [
+            [1],
+          ],
+        ).isEmpty,
+        isTrue,
+      );
+      expect(ListPatchDelta.diff<int>([1, 2, 3], [1, 9, 8]).ops, const [
+        ListPatchOp<int>.updateAt(1, 9),
+        ListPatchOp<int>.updateAt(2, 8),
+      ]);
+      expect(ListPatchDelta.diff<int>([1, 3], [1, 2, 3]).ops, const [
+        ListPatchOp<int>.replaceAll([1, 2, 3]),
+      ]);
+    });
 
     test('empty apply and compose preserve identity and instances', () {
       final target = <int>[1, 2];

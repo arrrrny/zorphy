@@ -31,7 +31,9 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
+
 import '../support/probe_analysis_options.dart';
+
 import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
@@ -176,19 +178,16 @@ void main() {
       );
     });
 
-    test(
-      'fromTrusted keeps its all-supplied contract (defaults NOT moved)',
-      () async {
-        final (_, out) = await _compose({'nodes.dart': _sqliteShape});
-        expect(
-          _tight(out),
-          contains('constB.fromTrusted({requiredthis.p,requiredthis.q});'),
-          reason:
-              '`fromTrusted` is the trusted every-field-supplied seam pinned by '
-              'the release wire/mock suites; the fix must not reshape it',
-        );
-      },
-    );
+    test('fromTrusted keeps its all-supplied contract (defaults NOT moved)', () async {
+      final (_, out) = await _compose({'nodes.dart': _sqliteShape});
+      expect(
+        _tight(out),
+        contains('constB.fromTrusted({requiredthis.p,requiredthis.q});'),
+        reason:
+            '`fromTrusted` is the trusted every-field-supplied seam pinned by '
+            'the release wire/mock suites; the fix must not reshape it',
+      );
+    });
 
     test(
       'a required field is forwarded while a defaulted one falls back to the '
@@ -208,12 +207,10 @@ void main() {
       },
     );
 
-    test(
-      'a factory that omits the defaulted field supplies the leaf default',
-      () async {
-        const src =
-            '$_annotationImport'
-            '''
+    test('a factory that omits the defaulted field supplies the leaf default', () async {
+      const src =
+          '$_annotationImport'
+          '''
 part 'nodes.zorphy.dart';
 
 @ZorphyUnion()
@@ -228,58 +225,64 @@ class \$E implements \$D {
   final int v;
 }
 ''';
-        final (_, out) = await _compose({'nodes.dart': src});
+      final (_, out) = await _compose({'nodes.dart': src});
+      expect(
+        _tight(out),
+        contains(
+          'factoryD.onlyDir({requiredStringdir})=>E.fromTrusted(dir:dir,v:1);',
+        ),
+        reason:
+            'the #291 call-site default path: an omitted defaulted field is '
+            'supplied from ZorphyFieldIr.constructorDefault',
+      );
+    });
+  });
+
+  group(
+    '#607 union factory over a defaulted leaf — generated code compiles',
+    () {
+      test('Descriptor.b and Wal.c analyze clean', () async {
+        final (_, body) = await _compose({'nodes.dart': _sqliteShape});
+        _expectAnalyzes(body);
+      }, timeout: const Timeout(Duration(minutes: 6)));
+
+      test('a caller can rely on the leaf default at the call site', () async {
+        final (_, body) = await _compose({'nodes.dart': _sqliteShape});
+        final fixture = _probe({
+          'emitted.dart': "$_annotationImport\n$body",
+          'caller.dart':
+              "import 'emitted.dart';\n"
+              'final Descriptor partial = Descriptor.b(p: \'x\');\n'
+              'final Descriptor full = Descriptor.b(p: \'x\', q: \'y\');\n'
+              'final Descriptor none = Descriptor.b();\n'
+              'String qOf(Descriptor d) => switch (d) { B b => b.q };\n'
+              'String pOf(Descriptor d) => switch (d) { B b => b.p };\n'
+              'void main() {\n'
+              '  if (qOf(partial) != \'bq\') throw StateError(\'default dropped\');\n'
+              '  if (qOf(full) != \'y\') throw StateError(\'explicit lost\');\n'
+              '  if (pOf(none) != \'bp\' || qOf(none) != \'bq\') {\n'
+              '    throw StateError(\'no-arg defaults dropped\');\n'
+              '  }\n'
+              '}\n',
+        });
+        final analyze = Process.runSync('dart', [
+          'analyze',
+          '--fatal-infos',
+          'lib',
+        ], workingDirectory: fixture.path);
         expect(
-          _tight(out),
-          contains(
-            'factoryD.onlyDir({requiredStringdir})=>E.fromTrusted(dir:dir,v:1);',
-          ),
-          reason:
-              'the #291 call-site default path: an omitted defaulted field is '
-              'supplied from ZorphyFieldIr.constructorDefault',
+          analyze.exitCode,
+          0,
+          reason: '${analyze.stdout}${analyze.stderr}',
         );
-      },
-    );
-  });
-
-  group('#607 union factory over a defaulted leaf — generated code compiles', () {
-    test('Descriptor.b and Wal.c analyze clean', () async {
-      final (_, body) = await _compose({'nodes.dart': _sqliteShape});
-      _expectAnalyzes(body);
-    }, timeout: const Timeout(Duration(minutes: 6)));
-
-    test('a caller can rely on the leaf default at the call site', () async {
-      final (_, body) = await _compose({'nodes.dart': _sqliteShape});
-      final fixture = _probe({
-        'emitted.dart': "$_annotationImport\n$body",
-        'caller.dart':
-            "import 'emitted.dart';\n"
-            'final Descriptor partial = Descriptor.b(p: \'x\');\n'
-            'final Descriptor full = Descriptor.b(p: \'x\', q: \'y\');\n'
-            'final Descriptor none = Descriptor.b();\n'
-            'String qOf(Descriptor d) => switch (d) { B b => b.q };\n'
-            'String pOf(Descriptor d) => switch (d) { B b => b.p };\n'
-            'void main() {\n'
-            '  if (qOf(partial) != \'bq\') throw StateError(\'default dropped\');\n'
-            '  if (qOf(full) != \'y\') throw StateError(\'explicit lost\');\n'
-            '  if (pOf(none) != \'bp\' || qOf(none) != \'bq\') {\n'
-            '    throw StateError(\'no-arg defaults dropped\');\n'
-            '  }\n'
-            '}\n',
-      });
-      final analyze = Process.runSync('dart', [
-        'analyze',
-        '--fatal-infos',
-        'lib',
-      ], workingDirectory: fixture.path);
-      expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
-      final run = Process.runSync('dart', [
-        'run',
-        'lib/caller.dart',
-      ], workingDirectory: fixture.path);
-      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
-    }, timeout: const Timeout(Duration(minutes: 6)));
-  });
+        final run = Process.runSync('dart', [
+          'run',
+          'lib/caller.dart',
+        ], workingDirectory: fixture.path);
+        expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+      }, timeout: const Timeout(Duration(minutes: 6)));
+    },
+  );
 
   // Review findings on #609 (coderabbitai[bot]) — each pins a shape the
   // original #607 fix got wrong.
@@ -359,16 +362,14 @@ class \$B implements \$U {
       _expectAnalyzes(out);
     });
 
-    test(
-      'a forwarded default that names the leaf\'s static member is refused '
-      '(finding: forwarded defaults must resolve in the union scope)',
-      () async {
-        // The leaf's `static const defaultP` is NOT re-declared in the generated
-        // leaf, so emitting `factory U.b({String p = defaultP})` would not
-        // compile. Generation refuses with a diagnostic instead.
-        const src =
-            '$_annotationImport'
-            '''
+    test('a forwarded default that names the leaf\'s static member is refused '
+        '(finding: forwarded defaults must resolve in the union scope)', () async {
+      // The leaf's `static const defaultP` is NOT re-declared in the generated
+      // leaf, so emitting `factory U.b({String p = defaultP})` would not
+      // compile. Generation refuses with a diagnostic instead.
+      const src =
+          '$_annotationImport'
+          '''
 part 'nodes.zorphy.dart';
 
 @ZorphyUnion()
@@ -383,29 +384,26 @@ class \$B implements \$U {
   final String p;
 }
 ''';
-        await expectLater(
-          _compose({'nodes.dart': src}),
-          throwsA(
-            isA<ArgumentError>().having(
-              (e) => e.message,
-              'message',
-              allOf(contains('defaultP'), contains('static member')),
-            ),
+      await expectLater(
+        _compose({'nodes.dart': src}),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('defaultP'), contains('static member')),
           ),
-        );
-      },
-    );
+        ),
+      );
+    });
 
-    test(
-      'a forwarded default naming a library-level constant is allowed '
-      '(finding: do not reject library-level constants as leaf statics)',
-      () async {
-        // `kDefault` is a library-level constant, visible in the generated shared
-        // part, so the union factory can resolve it. The previous check rejected
-        // every bare identifier; generation must now allow this through.
-        const src =
-            '$_annotationImport'
-            '''
+    test('a forwarded default naming a library-level constant is allowed '
+        '(finding: do not reject library-level constants as leaf statics)', () async {
+      // `kDefault` is a library-level constant, visible in the generated shared
+      // part, so the union factory can resolve it. The previous check rejected
+      // every bare identifier; generation must now allow this through.
+      const src =
+          '$_annotationImport'
+          '''
 part 'nodes.zorphy.dart';
 
 const kDefault = 'bp';
@@ -421,8 +419,7 @@ class \$B implements \$U {
   final String p;
 }
 ''';
-        await expectLater(_compose({'nodes.dart': src}), completes);
-      },
-    );
+      await expectLater(_compose({'nodes.dart': src}), completes);
+    });
   });
 }

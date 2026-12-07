@@ -369,9 +369,8 @@ Future<String> _createEnum(Map<String, dynamic> arguments) async {
   final name = arguments['name'] as String;
   final values = (arguments['values'] as List).cast<String>();
   final outputDir = arguments['outputDir'] as String?;
-  final result = await EntityCreator(
-    baseOutputDir: outputDir,
-  ).createEnum(EnumConfig(name: name, outputDir: outputDir, values: values));
+  final result = await EntityCreator(baseOutputDir: outputDir)
+      .createEnum(EnumConfig(name: name, outputDir: outputDir, values: values));
   if (!result.isSuccess) {
     throw StateError(result.error ?? 'Unknown Zorphy creation error');
   }
@@ -382,9 +381,8 @@ Future<String> _addField(Map<String, dynamic> arguments) async {
   final name = arguments['name'] as String;
   final fields = _fieldDefinitions(arguments['fields']);
   final outputDir = arguments['outputDir'] as String?;
-  final result = await EntityCreator(
-    baseOutputDir: outputDir,
-  ).addFields(name, fields, outputDir: outputDir);
+  final result = await EntityCreator(baseOutputDir: outputDir)
+      .addFields(name, fields, outputDir: outputDir);
   if (!result.isSuccess) {
     final reason = result.error ?? 'Unknown Zorphy creation error';
     throw StateError('$reason (entity: $name)');

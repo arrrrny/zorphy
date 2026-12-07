@@ -116,9 +116,8 @@ class EntityTemplateGenerator {
     final raw = library
         .accept(DartEmitter(useNullSafetySyntax: true))
         .toString();
-    return DartFormatter(
-      languageVersion: DartFormatter.latestLanguageVersion,
-    ).format(raw);
+    return DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
+        .format(raw);
   }
 
   static String _emit(List<Spec> specs) => emitLibrary(specs);
@@ -143,9 +142,8 @@ class EntityTemplateGenerator {
   }
 
   static Spec _importSpec(String import) {
-    final match = RegExp(
-      r"""^\s*import\s+(?:'([^']*)'|"([^"']*)")\s*;?\s*$""",
-    ).firstMatch(import);
+    final match = RegExp(r"""^\s*import\s+(?:'([^']*)'|"([^"']*)")\s*;?\s*$""")
+        .firstMatch(import);
     final uri = match?.group(1) ?? match?.group(2);
     if (uri != null) return Directive.import(uri);
     return Code('$import\n');
@@ -240,9 +238,8 @@ class EntityTemplateGenerator {
         if (config.replaySafe == null) {
           throw ArgumentError('Intent scaffolds require replaySafe.');
         }
-        return refer(
-          'ZorphyIntent',
-        ).call([], {'replaySafe': literal(config.replaySafe!)});
+        return refer('ZorphyIntent')
+            .call([], {'replaySafe': literal(config.replaySafe!)});
     }
   }
 

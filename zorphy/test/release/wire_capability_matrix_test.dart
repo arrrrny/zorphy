@@ -762,9 +762,9 @@ Set<String> _coverage(String output, String path) => output
 String _runProgram(String program, String dirName) {
   // Unique child dir under example/.dart_tool so package: URIs still resolve,
   // but two concurrent `dart test` processes never share (or delete) it.
-  final directory = Directory(
-    'example/.dart_tool',
-  ).createTempSync(dirName).absolute;
+  final directory = Directory('example/.dart_tool')
+      .createTempSync(dirName)
+      .absolute;
   addTearDown(() {
     if (directory.existsSync()) directory.deleteSync(recursive: true);
   });
@@ -1389,9 +1389,10 @@ String _checkPatchMatrix() {
   final dateAfterTransport =
       jsonDecode(jsonEncode(dateWire)) as Map<String, Object?>;
   expect(
-    NotificationSharedPatch.fromWire(
-      dateAfterTransport,
-    ).getOrThrow().readAt.valueOrNull,
+    NotificationSharedPatch.fromWire(dateAfterTransport)
+        .getOrThrow()
+        .readAt
+        .valueOrNull,
     date,
   );
 
@@ -1406,9 +1407,10 @@ String _checkPatchMatrix() {
       jsonDecode(jsonEncode(statusWire)) as Map<String, Object?>;
   expect(statusAfterTransport['status'], 'paused');
   expect(
-    PatchProbePatch.fromWire(
-      statusAfterTransport,
-    ).getOrThrow().apply(_emptyProbe()).status,
+    PatchProbePatch.fromWire(statusAfterTransport)
+        .getOrThrow()
+        .apply(_emptyProbe())
+        .status,
     PatchProbeStatus.paused,
   );
 
@@ -1420,9 +1422,8 @@ String _checkPatchMatrix() {
   expect(() => jsonEncode(collectionWire), returnsNormally);
   final collectionAfterTransport =
       jsonDecode(jsonEncode(collectionWire)) as Map<String, Object?>;
-  final decodedCollection = PatchProbePatch.fromWire(
-    collectionAfterTransport,
-  ).getOrThrow();
+  final decodedCollection = PatchProbePatch.fromWire(collectionAfterTransport)
+      .getOrThrow();
   expect(decodedCollection.apply(_emptyProbe()).title, 'grace');
   _expectEnforcedCell(
     _cellFor('List<T>', (r) => r.patch),
@@ -1443,18 +1444,21 @@ String _checkPatchMatrix() {
   final nestedWire = nestedPatch.toWire();
   expect(nestedWire['address'], isA<ProbeAddress>());
   expect(
-    PatchProbePatch.fromWire(
-      nestedWire,
-    ).getOrThrow().apply(_emptyProbe()).address.city,
+    PatchProbePatch.fromWire(nestedWire)
+        .getOrThrow()
+        .apply(_emptyProbe())
+        .address
+        .city,
     'oslo',
   );
   final intMapPatch = PatchProbePatch().withCounts(<int, int>{1: 10, 2: 20});
   final intMapWire = intMapPatch.toWire();
   expect(intMapWire['counts'], isA<Map<int, int>>());
   expect(
-    PatchProbePatch.fromWire(
-      intMapWire,
-    ).getOrThrow().apply(_emptyProbe()).counts,
+    PatchProbePatch.fromWire(intMapWire)
+        .getOrThrow()
+        .apply(_emptyProbe())
+        .counts,
     {1: 10, 2: 20},
   );
   final rawEnumList = <Object?>[PatchProbeStatus.paused];

@@ -15,6 +15,7 @@ import 'package:zorphy/src/emission/emission_name_helpers.dart';
 import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/emission/entity_fields_generator.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
 import '../support/probe_analysis_options.dart';
 
 ZorphyFieldIr _field(String name, String type, {bool nullable = false}) =>

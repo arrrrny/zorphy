@@ -25,9 +25,8 @@ import 'package:test/test.dart';
 
 /// The repository root: this test runs with the `zorphy` package as cwd (the
 /// documented `dart test` invocation) and the package sits directly under it.
-final String _repoRoot = Directory(
-  '${Directory.current.path}/..',
-).resolveSymbolicLinksSync();
+final String _repoRoot = Directory('${Directory.current.path}/..')
+    .resolveSymbolicLinksSync();
 
 /// Runs [command] in [root], returning the trimmed stdout.
 String _run(Directory root, List<String> command) {

@@ -160,29 +160,26 @@ void main() {
       expect(renderedA, contains('entityDescriptor ='));
     });
 
-    test(
-      'a node occupying every candidate gets no field and no orphan class',
-      () {
-        // Finding 3(2): when `_descriptorFieldName` returns null the node has no
-        // owning registry field, so emitting `_CDescriptor` would be unreachable
-        // dead code (`unused_element`). The generator now skips the class too.
-        final third = _node(
-          r'$C',
-          fields: [
-            _fld('descriptor', 'int'),
-            _fld('entityDescriptor', 'int'),
-            _fld(r'$$descriptor', 'int'),
-            _fld('id', 'String'),
-          ],
-        );
-        final registry = _fields(_ir([third]));
-        expect(registry.containsKey(r'$C'), isFalse);
-        expect(
-          _render(_ir([third])),
-          isNot(contains('final class _CDescriptor')),
-        );
-      },
-    );
+    test('a node occupying every candidate gets no field and no orphan class', () {
+      // Finding 3(2): when `_descriptorFieldName` returns null the node has no
+      // owning registry field, so emitting `_CDescriptor` would be unreachable
+      // dead code (`unused_element`). The generator now skips the class too.
+      final third = _node(
+        r'$C',
+        fields: [
+          _fld('descriptor', 'int'),
+          _fld('entityDescriptor', 'int'),
+          _fld(r'$$descriptor', 'int'),
+          _fld('id', 'String'),
+        ],
+      );
+      final registry = _fields(_ir([third]));
+      expect(registry.containsKey(r'$C'), isFalse);
+      expect(
+        _render(_ir([third])),
+        isNot(contains('final class _CDescriptor')),
+      );
+    });
 
     test('the class skeleton is a final private-const holder', () {
       final product = _node(r'$Product', fields: [_fld('id', 'String')]);

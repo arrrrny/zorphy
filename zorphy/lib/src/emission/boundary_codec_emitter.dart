@@ -312,9 +312,7 @@ class BoundaryCodecEmitter {
               ..name = 'migrateWire'
               ..named = true
               ..type = TypeReference(
-                (t) => t
-                  ..symbol =
-                      'Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?',
+                (t) => t..symbol = 'Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?',
               )
               ..defaultTo = const Code('null');
           }),
@@ -744,25 +742,36 @@ class BoundaryCodecEmitter {
         : upcaster != null
         ? 'migrateWire?.call(rawMap, persistedVersion) ?? rawMap'
         : 'rawMap';
+    // The `schemaVersion` envelope is a RESERVED wire key, so a type that
+    // declares a field of that name must not also carry the envelope: the guard
+    // would reject the field's own value (`persistedVersion > ${node.schemaVersion}`)
+    // and then delete the key the field decodes from, making a round trip
+    // impossible for any value but the version. The declared field wins.
+    final declaresSchemaVersionField = own.any(
+      (BoundaryField field) => field.name == 'schemaVersion',
+    );
     final body = <Code>[
       const Code('final violations = <FieldViolation>[];'),
-      Code(
-        'var rawMap = raw;\n'
-        "final persistedVersion = rawMap['schemaVersion'] ?? 1;\n"
-        'if (persistedVersion is! int) {\n'
-        "  violations.add(FieldViolation(path: '/schemaVersion', "
-        "expected: 'int', actual: _boundaryDescribe(persistedVersion)));\n"
-        '} else if (persistedVersion > ${node.schemaVersion}) {\n'
-        "  violations.add(FieldViolation(path: '/schemaVersion', "
-        "expected: 'int <= ${node.schemaVersion}', "
-        'actual: _boundaryDescribe(persistedVersion)));\n'
-        '} else if (persistedVersion < ${node.schemaVersion}) {\n'
-        '  rawMap = $upcasterCall;\n'
-        '}\n'
-        "if (rawMap.containsKey('schemaVersion')) {\n"
-        '  rawMap = Map<String, Object?>.of(rawMap)..remove(\'schemaVersion\');\n'
-        '}',
-      ),
+      if (!declaresSchemaVersionField)
+        Code(
+          'var rawMap = raw;\n'
+          "final persistedVersion = rawMap['schemaVersion'] ?? 1;\n"
+          'if (persistedVersion is! int) {\n'
+          "  violations.add(FieldViolation(path: '/schemaVersion', "
+          "expected: 'int', actual: _boundaryDescribe(persistedVersion)));\n"
+          '} else if (persistedVersion > ${node.schemaVersion}) {\n'
+          "  violations.add(FieldViolation(path: '/schemaVersion', "
+          "expected: 'int <= ${node.schemaVersion}', "
+          'actual: _boundaryDescribe(persistedVersion)));\n'
+          '} else if (persistedVersion < ${node.schemaVersion}) {\n'
+          '  rawMap = $upcasterCall;\n'
+          '}\n'
+          "if (rawMap.containsKey('schemaVersion')) {\n"
+          '  rawMap = Map<String, Object?>.of(rawMap)..remove(\'schemaVersion\');\n'
+          '}',
+        )
+      else
+        const Code('var rawMap = raw;'),
       // Recursion guard (issue #384): a self-referencing tree decoded without a
       // depth bound would recurse until the isolate overflows. Bail with a
       // structured `max_depth_exceeded` violation BEFORE reading any field,
@@ -1286,7 +1295,12 @@ class BoundaryCodecEmitter {
       body.add(const Code('final map = <String, Object?>{};'));
     }
 
-    if (node.schemaVersion > 1) {
+    // Same reservation rule as the decode side: a declared `schemaVersion`
+    // field owns the key, so the envelope must not overwrite it.
+    final declaresSchemaVersionField = own.any(
+      (BoundaryField field) => field.name == 'schemaVersion',
+    );
+    if (node.schemaVersion > 1 && !declaresSchemaVersionField) {
       body.add(Code("map['schemaVersion'] = ${node.schemaVersion};"));
     }
 

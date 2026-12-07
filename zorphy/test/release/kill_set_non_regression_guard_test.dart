@@ -2,9 +2,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-final String _repoRoot = Directory(
-  '${Directory.current.path}/..',
-).resolveSymbolicLinksSync();
+final String _repoRoot = Directory('${Directory.current.path}/..')
+    .resolveSymbolicLinksSync();
 
 String _read(String relative) =>
     File('$_repoRoot/$relative').readAsStringSync();
@@ -102,9 +101,8 @@ void main() {
 
     test('ships in scripts/', () {
       expect(
-        File(
-          '$_repoRoot/scripts/check_kill_set_non_regression.sh',
-        ).existsSync(),
+        File('$_repoRoot/scripts/check_kill_set_non_regression.sh')
+            .existsSync(),
         isTrue,
       );
     });
@@ -148,9 +146,8 @@ void main() {
     });
 
     test('A3: only adding/strengthening tests (killed grows) passes', () async {
-      File(
-        '${root.path}/base.xml',
-      ).writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
+      File('${root.path}/base.xml')
+          .writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
       File('${root.path}/head.xml').writeAsStringSync(
         _report([
           _killed('a', 'lib/src/x.dart'),
@@ -174,9 +171,8 @@ void main() {
             _killed('b', 'lib/src/x.dart'),
           ]),
         );
-        File(
-          '${root.path}/head.xml',
-        ).writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
+        File('${root.path}/head.xml')
+            .writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
         commitAll('simplify');
 
         final result = await runGuard();
@@ -195,9 +191,8 @@ void main() {
         final r = _report([_killed('a', 'lib/src/x.dart')]);
         File('${root.path}/base.xml').writeAsStringSync(r);
         File('${root.path}/head.xml').writeAsStringSync(r);
-        File(
-          '${root.path}/zorphy/test/x_test.dart',
-        ).writeAsStringSync(_killSetTest('lib/src/x.dart', 1));
+        File('${root.path}/zorphy/test/x_test.dart')
+            .writeAsStringSync(_killSetTest('lib/src/x.dart', 1));
         commitAll('drop assertion');
 
         final result = await runGuard();
@@ -218,12 +213,10 @@ void main() {
     });
 
     test('A7: killed>0 drops to 0 killed (total same) blocks', () async {
-      File(
-        '${root.path}/base.xml',
-      ).writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
-      File(
-        '${root.path}/head.xml',
-      ).writeAsStringSync(_report([_survived('a', 'lib/src/x.dart')]));
+      File('${root.path}/base.xml')
+          .writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
+      File('${root.path}/head.xml')
+          .writeAsStringSync(_report([_survived('a', 'lib/src/x.dart')]));
       commitAll('drop to zero');
 
       final result = await runGuard();
@@ -232,9 +225,8 @@ void main() {
     });
 
     test('A8: missing head report fails closed (exit 2)', () async {
-      File(
-        '${root.path}/base.xml',
-      ).writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
+      File('${root.path}/base.xml')
+          .writeAsStringSync(_report([_killed('a', 'lib/src/x.dart')]));
       commitAll('base only');
 
       final result = await runGuard(headReport: 'missing.xml');
