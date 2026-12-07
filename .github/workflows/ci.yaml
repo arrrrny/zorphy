@@ -143,11 +143,14 @@ jobs:
       - name: 100% mutation gate (shard ${{ matrix.shard }}/$SHARD_COUNT)
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
+          # Grade the config the sweep ran, never a re-derived slice: the sweep
+          # partitions the scope, and a grading `--shard` partitions it again
+          # (zuraffa_mutation_gate 0.6.0 refuses that pairing outright).
           bash scripts/mutation_gate.sh \
             --base "origin/${{ github.base_ref }}" --head HEAD \
             --report zorphy/shard-out/mutation-test.xunit.xml \
             --require-report \
-            --shard "${{ matrix.shard }}/$SHARD_COUNT"
+            --scope shard-config.xml
       # SMART offload: a failing shard is the survivor list the next kill-test
       # needs. Echo it to the job log and ALWAYS upload the report, so a red
       # shard is self-serve — no 2h local repro to learn what survived. Runs on
