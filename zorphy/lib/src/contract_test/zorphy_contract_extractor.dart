@@ -13,7 +13,28 @@ import 'zorphy_contract_spec.dart';
 /// `GetterElement`, `DartType` or `DartObject` — no `dynamic`, which the
 /// consumers' `ZFA001` gate rejects.
 final class ZorphyContractExtractor {
-  const ZorphyContractExtractor();
+  const ZorphyContractExtractor({
+    this.typeOverrides = const <String, String>{},
+  });
+
+  /// Declared escape hatch for a field whose type the build cannot resolve.
+  ///
+  /// A field typed with a class the generator writes into the part
+  /// (`List<AppFailure>`) resolves to `InvalidType` while that part is being
+  /// built, and the referenced name is gone from the type itself. A consumer
+  /// that wants those rows declares the type here instead of the writer
+  /// scraping the declaration:
+  ///
+  /// ```yaml
+  /// zorphy:zorphy_contract_test:
+  ///   options:
+  ///     type_overrides:
+  ///       CompositeAbortFailure.failures: AppFailure
+  /// ```
+  ///
+  /// Keys are `<ConcreteClassName>.<field>` (a `fieldItem`/`fieldKey`/`fieldValue`
+  /// element inherits its field's entry) or a bare field name.
+  final Map<String, String> typeOverrides;
 
   static const Set<String> _archetypeAnnotations = <String>{
     'ZorphyValue',
@@ -144,6 +165,7 @@ final class ZorphyContractExtractor {
   }) {
     final fields = _fields(
       element: element,
+      ownerName: concreteClassName,
       sourceLibraryUri: sourceLibraryUri,
       extraImports: extraImports,
       visited: visited,
@@ -160,6 +182,7 @@ final class ZorphyContractExtractor {
 
   List<ZorphyContractFieldSpec> _fields({
     required ClassElement element,
+    required String ownerName,
     required String sourceLibraryUri,
     required Set<String> extraImports,
     required Set<String> visited,
@@ -202,6 +225,7 @@ final class ZorphyContractExtractor {
             // `GetterElement.type` is the getter's *function* type
             // (`String Function()`), not the property's type.
             dartType: getter.returnType,
+            ownerName: ownerName,
             library: owner.library,
             sourceLibraryUri: sourceLibraryUri,
             extraImports: extraImports,
@@ -217,13 +241,29 @@ final class ZorphyContractExtractor {
     required String name,
     required String wireKey,
     required DartType dartType,
+    required String ownerName,
     required LibraryElement library,
     required String sourceLibraryUri,
     required Set<String> extraImports,
     required Set<String> visited,
   }) {
     final isNullable = dartType.nullabilitySuffix == NullabilitySuffix.question;
-    final display = _rewriteArchetype(dartType.getDisplayString());
+    // An override replaces the *emitted* type name too: an unresolved field is
+    // typed `InvalidType`, which would otherwise render as an uncompilable
+    // `InvalidType` in the generated literal.
+    //
+    // A container keeps its own name: `List<AppFailure>` stays a list, and its
+    // element inherits the entry (`failuresItem` ->
+    // `CompositeAbortFailure.failures`).
+    final overrideName = _typeOverrideFor(ownerName, name);
+    final rawDisplay = _rewriteArchetype(dartType.getDisplayString());
+    final isContainer =
+        rawDisplay.startsWith('List<') ||
+        rawDisplay.startsWith('Set<') ||
+        rawDisplay.startsWith('Map<');
+    final display = overrideName != null && !isContainer
+        ? overrideName
+        : rawDisplay;
     final nonNullDisplay = display.endsWith('?')
         ? display.substring(0, display.length - 1)
         : display;
@@ -273,66 +313,80 @@ final class ZorphyContractExtractor {
     if (dartType is ParameterizedType) {
       final args = dartType.typeArguments;
       if (dartType.isDartCoreList && args.isNotEmpty) {
+        final elemSpec = _fieldSpec(
+          name: '${name}Item',
+          wireKey: '${wireKey}Item',
+          dartType: args.first,
+          ownerName: ownerName,
+          library: library,
+          sourceLibraryUri: sourceLibraryUri,
+          extraImports: extraImports,
+          visited: visited,
+        );
         return ZorphyContractFieldSpec(
           name: name,
           wireKey: wireKey,
-          dartTypeSource: display,
+          // Composed from the element's resolved name so an overridden or
+          // `$`-rewritten element is reflected in the container's spelling.
+          dartTypeSource:
+              'List<${elemSpec.dartTypeSource}>${isNullable ? '?' : ''}',
           typeKind: ContractFieldTypeKind.list,
           isNullable: isNullable,
-          elementType: _fieldSpec(
-            name: '${name}Item',
-            wireKey: '${wireKey}Item',
-            dartType: args.first,
-            library: library,
-            sourceLibraryUri: sourceLibraryUri,
-            extraImports: extraImports,
-            visited: visited,
-          ),
+          elementType: elemSpec,
         );
       }
       if (dartType.isDartCoreSet && args.isNotEmpty) {
+        final elemSpec = _fieldSpec(
+          name: '${name}Item',
+          wireKey: '${wireKey}Item',
+          dartType: args.first,
+          ownerName: ownerName,
+          library: library,
+          sourceLibraryUri: sourceLibraryUri,
+          extraImports: extraImports,
+          visited: visited,
+        );
         return ZorphyContractFieldSpec(
           name: name,
           wireKey: wireKey,
-          dartTypeSource: display,
+          dartTypeSource:
+              'Set<${elemSpec.dartTypeSource}>${isNullable ? '?' : ''}',
           typeKind: ContractFieldTypeKind.set,
           isNullable: isNullable,
-          elementType: _fieldSpec(
-            name: '${name}Item',
-            wireKey: '${wireKey}Item',
-            dartType: args.first,
-            library: library,
-            sourceLibraryUri: sourceLibraryUri,
-            extraImports: extraImports,
-            visited: visited,
-          ),
+          elementType: elemSpec,
         );
       }
       if (dartType.isDartCoreMap && args.length >= 2) {
+        final keySpec = _fieldSpec(
+          name: '${name}Key',
+          wireKey: '${wireKey}Key',
+          dartType: args[0],
+          ownerName: ownerName,
+          library: library,
+          sourceLibraryUri: sourceLibraryUri,
+          extraImports: extraImports,
+          visited: visited,
+        );
+        final valSpec = _fieldSpec(
+          name: '${name}Value',
+          wireKey: '${wireKey}Value',
+          dartType: args[1],
+          ownerName: ownerName,
+          library: library,
+          sourceLibraryUri: sourceLibraryUri,
+          extraImports: extraImports,
+          visited: visited,
+        );
         return ZorphyContractFieldSpec(
           name: name,
           wireKey: wireKey,
-          dartTypeSource: display,
+          dartTypeSource:
+              'Map<${keySpec.dartTypeSource}, ${valSpec.dartTypeSource}>'
+              '${isNullable ? '?' : ''}',
           typeKind: ContractFieldTypeKind.map,
           isNullable: isNullable,
-          keyType: _fieldSpec(
-            name: '${name}Key',
-            wireKey: '${wireKey}Key',
-            dartType: args[0],
-            library: library,
-            sourceLibraryUri: sourceLibraryUri,
-            extraImports: extraImports,
-            visited: visited,
-          ),
-          elementType: _fieldSpec(
-            name: '${name}Value',
-            wireKey: '${wireKey}Value',
-            dartType: args[1],
-            library: library,
-            sourceLibraryUri: sourceLibraryUri,
-            extraImports: extraImports,
-            visited: visited,
-          ),
+          keyType: keySpec,
+          elementType: valSpec,
         );
       }
     }
@@ -344,6 +398,8 @@ final class ZorphyContractExtractor {
     // the constitution forbids. Such a field stays `object`.
     final ClassElement? classElement = element is ClassElement
         ? element
+        : overrideName != null
+        ? _archetypeByName(library, overrideName)
         : element == null
         ? _archetypeByName(library, nonNullDisplay)
         : null;
@@ -385,6 +441,25 @@ final class ZorphyContractExtractor {
     }
 
     return spec(ContractFieldTypeKind.object);
+  }
+
+  /// The declared override for [ownerName].[fieldName], if any.
+  ///
+  /// An element spec (`failuresItem`) inherits its field's entry
+  /// (`CompositeAbortFailure.failures`), so a consumer names the field once.
+  String? _typeOverrideFor(String ownerName, String fieldName) {
+    if (typeOverrides.isEmpty) return null;
+    final base = fieldName.replaceFirst(RegExp(r'(Item|Key|Value)$'), '');
+    for (final key in <String>[
+      '$ownerName.$fieldName',
+      '$ownerName.$base',
+      fieldName,
+      base,
+    ]) {
+      final override = typeOverrides[key];
+      if (override != null && override.isNotEmpty) return override;
+    }
+    return null;
   }
 
   /// The archetype declaration for a bare generated-class [name], when the

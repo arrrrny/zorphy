@@ -285,6 +285,88 @@ abstract class $CompositeAbortFailure implements $AppFailure {
       );
     });
 
+    test('recovers an unresolved field type from a declared override', () async {
+      const source = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyUnion()
+abstract class $AppFailure {
+  String get message;
+}
+
+@ZorphyValue()
+abstract class $NetworkFailure implements $AppFailure {
+  bool get isRetryable;
+}
+
+@ZorphyValue()
+abstract class $CompositeAbortFailure implements $AppFailure {
+  // `AppFailure` is generated into the part, so it is unresolved here.
+  List<AppFailure> get failures;
+}
+''';
+
+      await resolveSources<void>(
+        <String, String>{
+          'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+          'sample_pkg|lib/src/failure/app_failure.dart': source,
+        },
+        (Resolver resolver) async {
+          final library = await resolver.libraryFor(
+            AssetId('sample_pkg', 'lib/src/failure/app_failure.dart'),
+            allowSyntaxErrors: true,
+          );
+          // Without the override the element is an `InvalidType`, which samples
+          // as an unsynthesizable `object`.
+          final plain = extractor
+              .extractFromLibrary(library)
+              .firstWhere(
+                (ZorphyContractSpec s) => s.archetypeName == 'AppFailure',
+              );
+          final plainField = plain.variants
+              .firstWhere(
+                (ZorphyContractVariantSpec v) =>
+                    v.concreteClassName == 'CompositeAbortFailure',
+              )
+              .fields
+              .firstWhere((ZorphyContractFieldSpec f) => f.name == 'failures');
+          expect(
+            plainField.elementType?.typeKind,
+            equals(ContractFieldTypeKind.object),
+          );
+
+          // With it, the element resolves to the union's first concrete member.
+          const overriding = ZorphyContractExtractor(
+            typeOverrides: <String, String>{
+              'CompositeAbortFailure.failures': 'AppFailure',
+            },
+          );
+          final spec = overriding
+              .extractFromLibrary(library)
+              .firstWhere(
+                (ZorphyContractSpec s) => s.archetypeName == 'AppFailure',
+              );
+          final field = spec.variants
+              .firstWhere(
+                (ZorphyContractVariantSpec v) =>
+                    v.concreteClassName == 'CompositeAbortFailure',
+              )
+              .fields
+              .firstWhere((ZorphyContractFieldSpec f) => f.name == 'failures');
+
+          expect(field.typeKind, equals(ContractFieldTypeKind.list));
+          // The override also supplies the emitted type name.
+          expect(field.dartTypeSource, equals('List<AppFailure>'));
+          expect(field.elementType?.dartTypeSource, equals('AppFailure'));
+          expect(
+            field.elementType?.nestedVariant?.concreteClassName,
+            equals('NetworkFailure'),
+          );
+        },
+        rootPackage: 'sample_pkg',
+      );
+    });
+
     test('terminates on a self-referential archetype', () async {
       const source = r'''
 import 'package:zorphy_annotation/zorphy_annotation.dart';

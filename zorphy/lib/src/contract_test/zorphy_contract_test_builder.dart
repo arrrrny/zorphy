@@ -14,23 +14,46 @@ import 'zorphy_contract_extractor.dart';
 /// `auto_apply: none` and `build_to: source`: a consumer opts in explicitly and
 /// receives the generated test beside its own `test/` tree.
 Builder zorphyContractTestBuilder(BuilderOptions options) {
-  if (options.config.isNotEmpty) {
-    final names = options.config.keys.join(', ');
+  const supported = <String>{'type_overrides'};
+  final unsupported = options.config.keys
+      .where((String key) => !supported.contains(key))
+      .toList(growable: false);
+  if (unsupported.isNotEmpty) {
     throw ArgumentError.value(
       options.config,
       'options',
-      'Unsupported zorphy_contract_test builder options: $names',
+      'Unsupported zorphy_contract_test builder options: '
+          '${unsupported.join(', ')}',
     );
   }
-  return ZorphyContractTestBuilder();
+  return ZorphyContractTestBuilder(
+    typeOverrides: _readTypeOverrides(options.config['type_overrides']),
+  );
+}
+
+/// Reads the `type_overrides:` map from a builder's options.
+Map<String, String> _readTypeOverrides(Object? raw) {
+  if (raw is! Map) return const <String, String>{};
+  final overrides = <String, String>{};
+  raw.forEach((Object? key, Object? value) {
+    if (key is String &&
+        value is String &&
+        key.isNotEmpty &&
+        value.isNotEmpty) {
+      overrides[key] = value;
+    }
+  });
+  return Map<String, String>.unmodifiable(overrides);
 }
 
 /// Emits one contract test per library that declares archetypes.
 final class ZorphyContractTestBuilder extends Builder {
   ZorphyContractTestBuilder({
-    ZorphyContractExtractor extractor = const ZorphyContractExtractor(),
+    Map<String, String> typeOverrides = const <String, String>{},
+    ZorphyContractExtractor? extractor,
     ContractTestAstEmitter? emitter,
-  }) : _extractor = extractor,
+  }) : _extractor =
+           extractor ?? ZorphyContractExtractor(typeOverrides: typeOverrides),
        _emitter = emitter ?? ContractTestAstEmitter();
 
   final ZorphyContractExtractor _extractor;
