@@ -1,3 +1,10 @@
+## [3.2.0] - 2026-12-07
+
+Version-locked with `zorphy` 3.2.0 and `zorphy_migrator` 3.2.0. No API change in
+this package. The `FieldViolation` shape (`path`, `expected`, `actual`, `code`)
+is unchanged; the new contract suite in `zorphy` asserts against those fields
+directly.
+
 ## [3.1.0] - 2026-12-06
 
 Version-locked with `zorphy` 3.1.0 and `zorphy_migrator` 3.1.0. Breaking
