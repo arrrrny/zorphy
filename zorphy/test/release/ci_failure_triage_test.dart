@@ -161,6 +161,21 @@ void main() {
         reason: 'the workflow has not been green since the issue was filed',
       );
     });
+
+    test(
+      'an unparseable green-run answer closes nothing and does not abort',
+      () {
+        final result = runTriage(greenRuns: 'not json');
+        expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+        expect(
+          ghLog.readAsLinesSync().where(
+            (line) => line.startsWith('issue close'),
+          ),
+          isEmpty,
+          reason: 'a query that cannot be read is not recovery evidence',
+        );
+      },
+    );
   });
 }
 

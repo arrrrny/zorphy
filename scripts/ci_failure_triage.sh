@@ -3,7 +3,10 @@
 #
 # Three byte-identical copies: zorphy, zuraffa_core, zuraffa_codegen. Edit all
 # three in one change — the same rule `ci_queue_janitor.sh` follows — and check
-# with `md5 -q scripts/ci_failure_triage.sh` across the three trees.
+# with `md5 -q scripts/ci_failure_triage.sh` across the three trees. The copies
+# diverge right now: this one carries the close-query fix (issue #839), while
+# the other two still hold the pre-fix blob, tracked by zuraffa_core#144 and
+# zuraffa_codegen#218. They are byte-identical again once those land.
 #
 # The mutation ratchet proved the shape: a scheduled job that finds what is
 # broken, writes it down where a human will see it, and needs no one watching.
@@ -395,18 +398,27 @@ print("\t".join(m.group(2, 3, 5)) if m else "")
             --status success --limit 5 --json createdAt,url 2>/dev/null \
             | python3 -c '
 import datetime, json, sys
-since = datetime.datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))
+try:
+    since = datetime.datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))
+except (IndexError, ValueError):
+    sys.exit(0)              # an unparseable filing date closes nothing
+if since.tzinfo is None:
+    since = since.replace(tzinfo=datetime.timezone.utc)
+try:
+    runs = json.load(sys.stdin)
+except json.JSONDecodeError:
+    runs = []
 newer = []
-for run in json.load(sys.stdin):
+for run in runs:
     try:
         when = datetime.datetime.fromisoformat(str(run["createdAt"]).replace("Z", "+00:00"))
-    except ValueError:
+    except (KeyError, ValueError):
         continue
     if when > since:
         newer.append((when, run["url"]))
 newer.sort()
 print(newer[0][1] if newer else "")
-' "$at" 2>/dev/null | head -1 || true)"
+' "$at" 2>/dev/null || true)"
         [ -z "$green" ] && continue
 
         if [ "$DRY_RUN" = "1" ]; then
