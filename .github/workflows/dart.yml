@@ -134,58 +134,103 @@ jobs:
         run: dart pub get
         working-directory: zorphy
 
-      - name: Scoped mutation sweep (test/runtime scope, #395)
-        working-directory: zorphy
+      # A post-merge push sweeps the range it pushed, not the whole scope. The
+      # whole-scope sweep is what this job was: 60 files at ~35 s per mutant,
+      # which took 6h00m14s on run 47929198142 — GitHub's per-job cap, so the
+      # job ended cancelled and the gate never returned a verdict at all. The
+      # pushed range is the coverage that matters here; the full scope is the
+      # PR matrix's job.
+      - name: Resolve the pushed slice (zorphy)
+        id: slice
         run: |
-          dart run mutation_test -f all -o mutation-out mutation-scope.xml
-          git rev-parse HEAD > mutation-out/mutation-run.head
-
-      - name: 100% mutation gate
-        run: |
+          set -euo pipefail
           before="${{ github.event.before }}"
           after="${{ github.sha }}"
-          report="zorphy/mutation-out/mutation-test.xunit.xml"
           if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
             || ! git rev-parse --verify -q "$before" >/dev/null; then
             echo "mutation_gate: no usable before SHA ('$before'); diffing HEAD~1..HEAD"
-            bash scripts/mutation_gate.sh --base "HEAD~1" --head "$after" --report "$report"
-          else
-            bash scripts/mutation_gate.sh --base "$before" --head "$after" --report "$report"
+            before="HEAD~1"
           fi
+          bash scripts/mutation_gate.sh \
+            --emit-changed-config zorphy/changed-scope.xml \
+            --base "$before" --head "$after"
+          if grep -q '<file>' zorphy/changed-scope.xml; then
+            count=$(grep -c '<file>' zorphy/changed-scope.xml)
+            echo "mutation_gate: the pushed range touches $count scoped file(s)"
+            echo "sweep=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "before=$before"
+              echo "after=$after"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "mutation_gate: the pushed range touches no scoped file — no sweep"
+            echo "sweep=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Scoped mutation sweep (pushed slice, #395)
+        if: steps.slice.outputs.sweep == 'true'
+        working-directory: zorphy
+        run: |
+          dart run mutation_test -f all -o mutation-out changed-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
+
+      - name: 100% mutation gate
+        if: steps.slice.outputs.sweep == 'true'
+        run: |
+          bash scripts/mutation_gate.sh \
+            --base "${{ steps.slice.outputs.before }}" \
+            --head "${{ steps.slice.outputs.after }}" \
+            --scope zorphy/changed-scope.xml \
+            --report zorphy/mutation-out/mutation-test.xunit.xml
 
       - name: Install dependencies (zorphy_migrator)
         run: dart pub get
         working-directory: zorphy_migrator
 
-      - name: Migrator mutation sweep (P5 scope, specs/440)
-        working-directory: zorphy_migrator
+      # Same twin semantics as ci.yaml — and the same pushed-slice scoping: the
+      # migrator scope adopts files in batches, so a whole-scope push sweep would
+      # only grow into the same 6-hour shape zorphy's had.
+      - name: Resolve the pushed slice (zorphy_migrator)
+        id: migrator_slice
         run: |
-          # Same twin semantics as ci.yaml: while no migrator row is adopted
-          # <files> is empty and there is nothing to sweep.
-          if ! grep -q '<file>' mutation-scope.xml; then
-            echo "migrator scope lists no files — sweep skipped"
-            exit 0
-          fi
-          rm -rf mutation-out
-          dart run mutation_test -f all -o mutation-out mutation-scope.xml
-          git rev-parse HEAD > mutation-out/mutation-run.head
-
-      - name: 100% mutation gate (zorphy_migrator)
-        run: |
+          set -euo pipefail
           before="${{ github.event.before }}"
           after="${{ github.sha }}"
-          report="zorphy_migrator/mutation-out/mutation-test.xunit.xml"
           if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
             || ! git rev-parse --verify -q "$before" >/dev/null; then
             echo "mutation_gate: no usable before SHA ('$before'); diffing HEAD~1..HEAD"
-            bash scripts/mutation_gate.sh --base "HEAD~1" --head "$after" \
-              --scope zorphy_migrator/mutation-scope.xml \
-              --lib-path zorphy_migrator/lib --report "$report"
-          else
-            bash scripts/mutation_gate.sh --base "$before" --head "$after" \
-              --scope zorphy_migrator/mutation-scope.xml \
-              --lib-path zorphy_migrator/lib --report "$report"
+            before="HEAD~1"
           fi
+          ZORPHY_GATE_PACKAGE=zorphy_migrator bash scripts/mutation_gate.sh \
+            --emit-changed-config zorphy_migrator/changed-scope.xml \
+            --base "$before" --head "$after"
+          if grep -q '<file>' zorphy_migrator/changed-scope.xml; then
+            echo "sweep=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "before=$before"
+              echo "after=$after"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "mutation_gate: the pushed range touches no scoped migrator file"
+            echo "sweep=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Migrator mutation sweep (pushed slice, specs/440)
+        if: steps.migrator_slice.outputs.sweep == 'true'
+        working-directory: zorphy_migrator
+        run: |
+          rm -rf mutation-out
+          dart run mutation_test -f all -o mutation-out changed-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
+
+      - name: 100% mutation gate (zorphy_migrator)
+        if: steps.migrator_slice.outputs.sweep == 'true'
+        run: |
+          ZORPHY_GATE_PACKAGE=zorphy_migrator bash scripts/mutation_gate.sh \
+            --base "${{ steps.migrator_slice.outputs.before }}" \
+            --head "${{ steps.migrator_slice.outputs.after }}" \
+            --scope zorphy_migrator/changed-scope.xml \
+            --report zorphy_migrator/mutation-out/mutation-test.xunit.xml
 
   analyzer_compat:
     # Verifies zorphy resolves, analyzes, and tests green against analyzer
