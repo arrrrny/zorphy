@@ -25,6 +25,7 @@
 lib/src/analysis/cross_entity_import_detector.dart 101
 lib/src/archetype.dart 0
 lib/src/ast/type_ref.dart 30
+lib/src/cli/entity_creator.dart 119
 lib/src/cli/generators/index.dart 0
 lib/src/cli/index.dart 0
 lib/src/cli/models/doctor_result.dart 29
