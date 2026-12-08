@@ -121,3 +121,78 @@ would silently disable the mirroring).
 The generated surface for a spec that declares no const constructor is
 byte-identical to the base — this is the opt-in guarantee the issue's
 "cost / risk" section turns on — so no existing golden needed an edit.
+
+## Cycle 2 — review round: the mirror is SIGNATURE ONLY
+
+The automated review of #826 found three ways the mirror could state less than
+the spec constructor it copies, all on the same seam: the decision is taken on
+the parameter list alone, so everything else a `const` constructor can carry is
+dropped.
+
+1. **Asserts and initializer-list transforms.** `const $Money(this.cents) :
+   assert(cents >= 0);` bijects onto the field list and generated
+   `const Money(this.cents);` — `const Money(-5)` then compiles on the
+   generated class while it is illegal on the spec's own. A transform
+   (`const $Clamped({required this.id, required int seats}) : seats = seats < 0
+   ? 0 : seats;`) is the same loss in the other direction: the mirror stores
+   the raw argument instead of the transformed value.
+2. **A default naming one of the class's OWN static members.**
+   `static const fallback = 'x'; const $Example({this.id = fallback});` emits
+   `this.id = fallback` into a class that does not re-declare the static, so the
+   generated library does not compile. `$Example.fallback` /
+   `Example.fallback` are the same reference in two spellings.
+3. **A default's `$Child` model reference.** The field is emitted as
+   `List<Child>`, but `const <$Child>[]` was spliced verbatim — a literal of an
+   incompatible type against the field it initializes.
+
+The contract chosen is one rule, applied in one place: the resolver carries the
+parameter list only when the declaration is a bare signature, so a shape whose
+contract cannot travel keeps today's `fromTrusted`-only surface instead of being
+mirrored without it. The two coderabbit findings that asked for "skip or
+document" get the skip, and the skip is documented on the field, on the
+resolver and on the EMITTED constructor — the last one also closes the review's
+"the no-mutable-list guarantee holds for `const` call sites only" note, because
+the constructor is reachable in a plain call where it aliases the caller's
+collection. The default-expression `$`-lowering reuses the token-aware
+`_rewriteVariants` pass every other spliced fragment already gets, so a `$` in a
+string literal or a comment is still copied verbatim.
+
+**RED evidence (command run, output excerpted):**
+
+- `dart test -j 2 test/emission/issue_823_const_constructor_test.dart test/parser/polymorphic_ir_test.dart` → `01:06 +35 -10: Some tests failed.`
+  Ten failures, each the review finding itself: the mirror is emitted for the
+  assert, the transform and the own-static default; the `$Child` default is
+  spliced unlowered; the emitted constructor carries no doc comment.
+
+```
+$ dart test -j 2 test/emission/issue_823_const_constructor_test.dart test/parser/polymorphic_ir_test.dart
+  Expected: contains 'constParent({this.children=const<Child>[]});'
+    Actual: '…constParent({this.children=const<$Child>[]});…'
+01:06 +35 -10: Some tests failed.
+
+Failing tests:
+  test/emission/issue_823_const_constructor_test.dart: #823 a spec that does not declare one keeps today's output a const constructor carrying an assert is not mirrored
+  test/emission/issue_823_const_constructor_test.dart: #823 a spec that does not declare one keeps today's output a const constructor with an initializer-list transform is not mirrored
+  test/emission/issue_823_const_constructor_test.dart: #823 a spec that does not declare one keeps today's output a default naming one of the class own static members is not mirrored
+  test/emission/issue_823_const_constructor_test.dart: #823 the spec const constructor is mirrored onto the concrete class a model type reference in a default lowers to the generated type
+  test/parser/polymorphic_ir_test.dart: constConstructorParams (issue #823) an assert on the declaration is not carried
+  … and 5 more
+```
+
+**GREEN evidence (all run in `zorphy/`):**
+
+```
+$ dart test -j 2 test/emission/issue_823_const_constructor_test.dart test/parser/polymorphic_ir_test.dart
+01:07 +45: All tests passed!
+
+$ dart analyze lib test/emission/issue_823_const_constructor_test.dart test/parser/polymorphic_ir_test.dart
+No issues found!
+
+$ dart test -j 2 test/parser/ test/emission/
+04:31 +134: All tests passed!
+```
+
+`test/emission/` is the mirror tree of the emitter this cycle changes and
+`test/parser/polymorphic_ir_test.dart` the pair of the IR file it touches. The
+mutation sweep and the full suite belong to the merge gate, not to this round
+(forklift#1184).

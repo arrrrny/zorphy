@@ -635,7 +635,12 @@ final class ZorphyNodeIr {
       userMembers: userMembers ?? this.userMembers,
       variantsWithoutFromTrusted:
           variantsWithoutFromTrusted ?? this.variantsWithoutFromTrusted,
-      constConstructorParams: constConstructorParams,
+      // `?? this.` like every neighbour, not a bare forward: this field is
+      // not a `copyWith` parameter today, and the moment one of that name is
+      // added, the bare form would start forwarding it and
+      // `copyWith(isUnion: true)` would silently clear the mirroring.
+      constConstructorParams:
+          constConstructorParams ?? this.constConstructorParams,
     );
   }
 

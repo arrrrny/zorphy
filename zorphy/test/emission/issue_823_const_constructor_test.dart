@@ -126,23 +126,21 @@ void main() {
   group(
     '#823 the spec const constructor is mirrored onto the concrete class',
     () {
-      test(
-        'named const constructor: names, requiredness and defaults',
-        () async {
-          final (_, out) = await _compose({'nodes.dart': _routeShape});
-          expect(
-            _tight(out),
-            contains(
-              'constZfaRoute({requiredthis.path,this.name,'
-              'this.middleware=const<Type>[]});',
-            ),
-            reason:
-                r'the spec `const $ZfaRoute({required this.path, this.name, '
-                'this.middleware = const <Type>[]})` is mirrored parameter for '
-                'parameter, field-formal and default included',
-          );
-        },
-      );
+      test('unnamed const constructor with named parameters: names, '
+          'requiredness and defaults', () async {
+        final (_, out) = await _compose({'nodes.dart': _routeShape});
+        expect(
+          _tight(out),
+          contains(
+            'constZfaRoute({requiredthis.path,this.name,'
+            'this.middleware=const<Type>[]});',
+          ),
+          reason:
+              r'the spec `const $ZfaRoute({required this.path, this.name, '
+              'this.middleware = const <Type>[]})` is mirrored parameter for '
+              'parameter, field-formal and default included',
+        );
+      });
 
       test(
         'fromTrusted keeps its defensive snapshot alongside the const ctor',
@@ -190,6 +188,155 @@ final class $Measure {
           reason: 'a positional spec constructor mirrors as positional',
         );
       });
+
+      test('a union leaf covering the inherited fields is mirrored', () async {
+        // The bijection runs against `resolvedAllFields` — the leaf's fields
+        // PLUS every ancestor's, keyed by name — not the leaf's own list, so
+        // this is the path where acceptance can go wrong. The leaf redeclares
+        // the root's `id`, and it must still count ONCE.
+        final (_, out) = await _compose({
+          'nodes.dart':
+              '$_annotationImport'
+              r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+sealed class $Node {
+  String get id;
+}
+
+@ZorphyValue()
+final class $Leaf implements $Node {
+  @override
+  final String id;
+  final String label;
+
+  const $Leaf({required this.id, required this.label});
+}
+''',
+        });
+        expect(
+          _tight(out),
+          contains('constLeaf({requiredthis.id,requiredthis.label});'),
+          reason:
+              'a leaf whose const constructor covers every union field is '
+              'mirrored, both formals included',
+        );
+      });
+
+      test('a generic leaf mirrors with its type parameter in scope', () async {
+        final (_, out) = await _compose({
+          'nodes.dart':
+              '$_annotationImport'
+              r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Slice<T> {
+  final List<T> items;
+
+  const $Slice(this.items);
+}
+''',
+        });
+        expect(
+          _tight(out),
+          contains('finalclassSlice<T>implementsZorphyValueBase{'),
+          reason: 'the generated class keeps the spec type parameter',
+        );
+        expect(
+          _tight(out),
+          contains('constSlice(this.items);'),
+          reason:
+              'the mirrored formals are emitted inside `Slice<T>`, so the '
+              'spec type parameter is in scope without being re-declared',
+        );
+      });
+
+      test('a model type reference in a default lowers to the generated '
+          'type', () async {
+        // The generated class is `Child`; it does not implement `$Child`, so
+        // a `const <$Child>[]` default left verbatim would not type-check
+        // against the `List<Child>` field it initializes.
+        final (_, out) = await _compose({
+          'nodes.dart':
+              '$_annotationImport'
+              r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+sealed class $Child {
+  const $Child();
+}
+
+@ZorphyValue()
+final class $Parent {
+  final List<$Child> children;
+
+  const $Parent({this.children = const <$Child>[]});
+}
+''',
+        });
+        expect(
+          _tight(out),
+          contains('constParent({this.children=const<Child>[]});'),
+          reason:
+              r'the spliced default gets the same `$`-lowering every other '
+              'source fragment does, so the literal names the generated type',
+        );
+      });
+
+      test('a default naming another type\'s static is mirrored', () async {
+        // The refusal below is narrow: only the spec class's OWN statics are
+        // missing from the generated class. Another type's static resolves.
+        final (_, out) = await _compose({
+          'nodes.dart':
+              '$_annotationImport'
+              r'''
+part 'nodes.zorphy.dart';
+
+class Tier {
+  static const pro = 'pro';
+}
+
+@ZorphyValue()
+final class $Plan {
+  final String id;
+  final String tier;
+
+  const $Plan({required this.id, this.tier = Tier.pro});
+}
+''',
+        });
+        expect(
+          _tight(out),
+          contains('constPlan({requiredthis.id,this.tier=Tier.pro});'),
+          reason: '`Tier` is another type, so its static still resolves',
+        );
+      });
+
+      test(
+        'the emitted constructor documents the no-snapshot trade-off',
+        () async {
+          final (_, out) = await _compose({'nodes.dart': _routeShape});
+          expect(
+            out,
+            contains(
+              '/// a mutable collection handed here becomes this value\'s '
+              'contents.',
+            ),
+            reason:
+                'the constructor is reachable in a plain, non-`const` call, '
+                'where it aliases the caller\'s collection — a caller must be '
+                'able to read that off the constructor it is calling',
+          );
+          expect(
+            out,
+            contains('/// Pass an immutable collection, or use [fromTrusted],'),
+            reason: 'the snapshotting entry point is named in the same comment',
+          );
+        },
+      );
     },
   );
 
@@ -345,6 +492,177 @@ final class $Empty {
         reason:
             'the fieldless class already emits `const Empty();` — '
             r'mirroring `const $Empty()` must not add a duplicate',
+      );
+    });
+
+    test('a const constructor carrying an assert is not mirrored', () async {
+      // The mirror copies the SIGNATURE only. Emitting it here would make
+      // `const Money(-5)` legal on the generated class while the spec's own
+      // constructor rejects it — an invariant a caller cannot see, dropped.
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Money {
+  final int cents;
+
+  const $Money(this.cents) : assert(cents >= 0);
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('constMoney(')),
+        reason:
+            'the parameter list bijects onto the fields, but the assert does '
+            'not travel, so nothing is emitted',
+      );
+    });
+
+    test('a const constructor with an initializer-list transform is not '
+        'mirrored', () async {
+      // `seats` names a field, so the count/name check alone accepts this —
+      // and the transform (`seats < 0 ? 0 : seats`) is exactly what a
+      // field-formal mirror cannot reproduce.
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Clamped {
+  final String id;
+  final int seats;
+
+  const $Clamped({required this.id, required int seats})
+      : seats = seats < 0 ? 0 : seats;
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('constClamped(')),
+        reason:
+            'the mirrored constructor would store the raw argument instead of '
+            'the clamped value the spec constructor stores',
+      );
+    });
+
+    test('a default naming one of the class own static members is not '
+        'mirrored', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Example {
+  static const fallback = 'x';
+
+  final String id;
+  final String label;
+
+  const $Example({required this.id, this.label = fallback});
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('constExample(')),
+        reason:
+            'the generated class does not re-declare `fallback`, so a spliced '
+            '`this.label = fallback` would not resolve',
+      );
+    });
+
+    test('a union leaf that leaves an inherited field uncovered is not '
+        'mirrored', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+sealed class $Node {
+  String get id;
+}
+
+@ZorphyValue()
+final class $Leaf implements $Node {
+  @override
+  String get id => 'n';
+  final String label;
+
+  const $Leaf({required this.label});
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('constLeaf(')),
+        reason:
+            'the union still holds the inherited `id`, which the parameter '
+            'list cannot initialize — a deliberate refusal',
+      );
+    });
+
+    test('a self-qualified own-static default is not mirrored', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Example {
+  static const fallback = 'x';
+
+  final String id;
+  final String label;
+
+  const $Example({required this.id, this.label = $Example.fallback});
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('constExample(')),
+        reason:
+            'the spec spelling lowers to `Example.fallback`, and the generated '
+            'class declares no statics either',
+      );
+    });
+
+    test('an already-lowered self-qualified default is not mirrored', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Example {
+  static const fallback = 'x';
+
+  final String id;
+  final String label;
+
+  const $Example({required this.id, this.label = Example.fallback});
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('constExample(')),
+        reason:
+            'a spec may spell the generated name directly; it does not resolve '
+            'there either',
       );
     });
   });

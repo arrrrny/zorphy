@@ -731,5 +731,96 @@ final class \$Kept {
         reason: 'a resolver re-wiring pass must not drop the flag',
       );
     });
+
+    // The carry is SIGNATURE ONLY: a declaration that also states an
+    // invariant or a transform states something a mirrored field formal
+    // cannot reproduce, so nothing is carried and the concrete class keeps
+    // today's `fromTrusted`-only surface (issue #823 review).
+    test('an assert on the declaration is not carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Money {
+  final int cents;
+
+  const \$Money(this.cents) : assert(cents >= 0);
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Money')!.constConstructorParams, isNull);
+    });
+
+    test('an initializer-list transform is not carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Clamped {
+  final String id;
+  final int seats;
+
+  const \$Clamped({required this.id, required int seats})
+      : seats = seats < 0 ? 0 : seats;
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Clamped')!.constConstructorParams, isNull);
+    });
+
+    test('a default naming an own static member is not carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Example {
+  static const fallback = 'x';
+
+  final String id;
+  final String label;
+
+  const \$Example({required this.id, this.label = fallback});
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Example')!.constConstructorParams, isNull);
+    });
+
+    test('a default naming another type\'s static is carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+class Tier {
+  static const pro = 'pro';
+}
+
+@ZorphyValue()
+final class \$Plan {
+  final String id;
+  final String tier;
+
+  const \$Plan({required this.id, this.tier = Tier.pro});
+}
+''',
+      });
+
+      final params = ir.nodeFor('\$Plan')!.constConstructorParams!;
+      expect(params.map((p) => p.defaultValue), [null, 'Tier.pro']);
+    });
   });
 }

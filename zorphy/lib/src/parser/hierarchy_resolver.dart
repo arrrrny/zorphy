@@ -16,6 +16,7 @@
 library;
 
 import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
@@ -358,6 +359,25 @@ final class HierarchyResolver {
   /// constructor gets a SYNTHETIC unnamed one that is never `const`, and a
   /// `const` NAMED constructor (`const $X.fromSpec(...)`) is not the
   /// constructor the generated unnamed one mirrors.
+  ///
+  /// SIGNATURE ONLY. A mirror copies the parameter list — names, order,
+  /// requiredness, defaults — and nothing else, so a declaration that states
+  /// the rest of a constructor's contract is refused (`null`, and the concrete
+  /// class keeps today's `fromTrusted`-only surface) rather than mirrored
+  /// without it:
+  ///
+  ///  * an initializer list or an `assert` (`: assert(cents >= 0)`,
+  ///    `: label = text`). Mirroring the parameters alone would hand callers a
+  ///    constructor that accepts what the spec rejects, or skips the transform
+  ///    the spec applies. Both live in the declaration's `initializers` — an
+  ///    `AssertInitializer` IS a `ConstructorInitializer` — so one read covers
+  ///    the two shapes;
+  ///  * a default that names one of the class's OWN static members
+  ///    (`static const fallback = 'x'; const $Example({this.id = fallback})`).
+  ///    The generated class does not re-declare them, so the spliced default
+  ///    would not resolve and the generated library would not compile. A
+  ///    literal, a library-level constant (visible in the shared part) and
+  ///    another type's static all travel unchanged.
   static List<ZorphyUserParamIr>? _constConstructorParams(
     ClassElement element,
   ) {
@@ -367,14 +387,78 @@ final class HierarchyResolver {
       // declares one (the same spelling `unionUserMembers` keys the body map
       // by), so this is the SDK's unnamed marker, not a user-chosen name.
       if (constructor.name != 'new') continue;
-      return List.unmodifiable(
-        constructor.firstFragment.formalParameters.map(
-          ArchetypeParser.userParam,
-        ),
-      );
+      if (!_isBareSignature(element)) return null;
+      final params = constructor.firstFragment.formalParameters
+          .map(ArchetypeParser.userParam)
+          .toList(growable: false);
+      for (final param in params) {
+        final code = param.defaultValue;
+        if (code == null) continue;
+        if (_defaultNamesOwnStatic(code, element)) return null;
+      }
+      return List.unmodifiable(params);
     }
     return null;
   }
+
+  /// Whether [element]'s `const` unnamed constructor is a bare signature — no
+  /// initializer list and no `assert`.
+  ///
+  /// The analyzer's element model exposes neither, so the declaration is read
+  /// from the parsed AST — the same session read
+  /// [ArchetypeParser.classMemberBodies] does. It fails CLOSED: a library that
+  /// cannot be parsed, or a class whose declaration cannot be found, is not
+  /// mirrored rather than mirrored without consulting its contract.
+  static bool _isBareSignature(ClassElement element) {
+    final session = element.session;
+    if (session == null) return false;
+    final SomeParsedLibraryResult parsed;
+    try {
+      parsed = session.getParsedLibraryByElement(element.library);
+    } on Object {
+      return false;
+    }
+    if (parsed is! ParsedLibraryResult) return false;
+    for (final unit in parsed.units) {
+      for (final declaration in unit.unit.declarations) {
+        if (declaration is! ClassDeclaration) continue;
+        if (declaration.namePart.typeName.lexeme != element.name) continue;
+        for (final member in declaration.body.members) {
+          if (member is! ConstructorDeclaration) continue;
+          // A named constructor (`$X.fromSpec`) is the spec's own business.
+          if (member.name != null) continue;
+          return member.initializers.isEmpty;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Whether a const-constructor default [code] names one of [element]'s own
+  /// static members, which the generated class does not re-declare.
+  ///
+  /// The same rule [PolymorphicClassEmitter] applies to a forwarded union
+  /// default (#609), on the syntax the default can actually be: a bare
+  /// identifier (`fallback`) or a self-qualified reference — `$Example.fallback`
+  /// in the spec's spelling, which the emitter lowers to `Example.fallback`.
+  /// Both break in the generated class, which declares no statics; `Tier.pro`
+  /// names another type's static and resolves.
+  static bool _defaultNamesOwnStatic(String code, ClassElement element) {
+    final text = code.trim();
+    final specName = element.name ?? '';
+    if (specName.isEmpty) return false;
+    // `$Example` and the generated `Example` are different spellings of the
+    // same class, so a qualifier of either shape is the same reference.
+    final generatedName = specName.replaceFirst(r'$', '');
+    if (text.startsWith('$specName.') || text.startsWith('$generatedName.')) {
+      return true;
+    }
+    if (!_bareIdentifier.hasMatch(text)) return false;
+    return element.fields.any((field) => field.isStatic && field.name == text);
+  }
+
+  /// A single bare identifier — no `.`, no literal, no call.
+  static final RegExp _bareIdentifier = RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$');
 
   /// The fields [element] declares itself, in declaration order.
   ///

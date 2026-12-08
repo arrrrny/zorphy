@@ -752,8 +752,11 @@ final class PolymorphicClassEmitter {
   ///
   /// The parameters are FIELD FORMALS (`this.middleware`), so nothing is
   /// snapshotted and `const` survives: a const list literal is immutable
-  /// already, which is exactly why a const context cannot hand this
-  /// constructor a mutable list by accident.
+  /// already, which is why a CONST call site cannot hand this constructor a
+  /// mutable list by accident. A plain, non-`const` call is a different
+  /// matter — it aliases the caller's collection rather than copying it — so
+  /// the emitted constructor carries a doc comment naming `fromTrusted` as
+  /// the snapshotting entry point.
   ///
   /// Emitted only when the list can initialize the whole class — every
   /// parameter names a field and every field has a parameter. A partial list
@@ -762,6 +765,15 @@ final class PolymorphicClassEmitter {
   /// today's output: the class falls back to `fromTrusted` alone. A fieldless
   /// class is skipped for the same reason in reverse — `const X();` already
   /// exists, and mirroring `const $X()` would declare it twice.
+  ///
+  /// The carry is SIGNATURE ONLY. `HierarchyResolver` already refuses a
+  /// declaration whose initializers (asserts included) state an invariant or
+  /// a transform this constructor cannot reproduce, and a default naming one
+  /// of the spec class's own static members, which the generated class does
+  /// not re-declare. A default's `$Child` type references lower to the
+  /// generated `Child` like every other spliced fragment: the generated class
+  /// does not implement `$Child`, so `const <$Child>[]` left verbatim would
+  /// not type-check against the field it initializes.
   Constructor? _specConstConstructor(
     ZorphyNodeIr node,
     List<PolymorphicField> fields,
@@ -775,6 +787,15 @@ final class PolymorphicClassEmitter {
     }
     return Constructor((ctor) {
       ctor.constant = true;
+      ctor.docs.addAll(const [
+        '/// Mirrors the spec constructor, so a caller can build this value',
+        '/// where a constant is required — an annotation, a `const` default.',
+        '///',
+        '/// The parameters are FIELD FORMALS: no collection field is copied, so',
+        "/// a mutable collection handed here becomes this value's contents.",
+        '/// Pass an immutable collection, or use [fromTrusted], which snapshots',
+        '/// every collection it is handed.',
+      ]);
       for (final param in params) {
         final parameter = Parameter((spec) {
           spec.name = param.name;
@@ -786,7 +807,11 @@ final class PolymorphicClassEmitter {
           // parameter is expressed by living in `requiredParameters`.
           spec.required = param.isNamed && param.isRequired;
           final defaultValue = param.defaultValue;
-          if (defaultValue != null) spec.defaultTo = Code(defaultValue);
+          if (defaultValue != null) {
+            // The token-aware `$`-lowering every spliced fragment gets: the
+            // generated class is `Child`, never `$Child` (see the doc above).
+            spec.defaultTo = Code(_rewriteVariants(defaultValue));
+          }
         });
         if (param.isNamed || !param.isRequired) {
           ctor.optionalParameters.add(parameter);
