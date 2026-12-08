@@ -60,8 +60,23 @@ class EntityConfig {
   /// inputs are lowered for source compatibility.
   final ZorphyArchetype? archetype;
 
-  /// Principal-key field for an entity archetype (defaults to `id`).
+  /// Principal-key field(s) for an entity archetype (defaults to `id`).
+  ///
+  /// The RAW `--principal-key` value: one field name, or a comma-separated
+  /// ORDERED list (`sellerId,sku`) naming a composite identity. Read
+  /// [principalKeyFields] rather than splitting it by hand.
   final String principalKey;
+
+  /// The ordered principal-key components of [principalKey].
+  ///
+  /// `--principal-key id` is `['id']`; `--principal-key sellerId,sku` is
+  /// `['sellerId', 'sku']` — the declaration order is the identity order, so it
+  /// is preserved verbatim. Blank components are dropped, so a trailing comma
+  /// is not an identity component (issue #843).
+  List<String> get principalKeyFields => List.unmodifiable([
+    for (final part in principalKey.split(','))
+      if (part.trim().isNotEmpty) part.trim(),
+  ]);
 
   /// Required replay-safety decision for an intent archetype.
   final bool? replaySafe;

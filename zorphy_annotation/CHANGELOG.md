@@ -1,3 +1,23 @@
+## [Unreleased]
+
+### Added
+
+- **Composite principal keys (#843).** `@ZorphyEntity(principalKey: [#sellerId,
+  #sku])` names an ORDERED multi-field identity; a single symbol keeps its exact
+  v2 meaning (`#id` is `[#id]`). The generated descriptor gains
+  `principalKeyFields` (declaration order), `encodeKey` (field name → value — the
+  map a link frame or outbox entry carries), `validateKey` (one
+  `FieldViolation('/sellerId')` per missing component, `BoundaryOk` otherwise),
+  `keyDigest` (length-prefixed, order-bound, **never** `String.hashCode`, so it
+  is stable across isolates and runs) and `keyComponent`. `principalKeyField` /
+  `principalKeyOf` move to `ZorphySingleKeyDescriptor<T>`, so a caller that
+  assumes one key on a composite entity is a COMPILE error instead of a runtime
+  surprise. `zorphy create --principal-key sellerId,sku` scaffolds the composite
+  form, the mock seeder seeds every component (a key is never null in mocks), and
+  `zorphy validate` reports `ZORPHY_E006` when a multi-field identity is modelled
+  as one concatenated `String`, with the composite form as its fix.
+
+
 ## [3.3.1] - 2026-12-07
 
 ### Change

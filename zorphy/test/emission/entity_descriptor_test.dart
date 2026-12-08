@@ -50,7 +50,7 @@ void main() {
     ]) {
       expect(
         body,
-        contains('static const ZorphyEntityDescriptor<$className> descriptor'),
+        contains('static const ZorphySingleKeyDescriptor<$className> descriptor'),
         reason: '$className must expose a descriptor registry field',
       );
     }
@@ -65,7 +65,7 @@ void main() {
         body,
         isNot(
           contains(
-            'static const ZorphyEntityDescriptor<$className> descriptor',
+            'static const ZorphySingleKeyDescriptor<$className> descriptor',
           ),
         ),
         reason: '$className is a leaf/intermediate, not a generic seam root',
@@ -200,7 +200,7 @@ void conflictsGeneric<T extends ZorphyEntityBase>(
 /// The issue's mandated generic helper — reflection-free, AOT-safe, names no
 /// concrete entity type. It exercises every descriptor member for any entity.
 void roundTripGeneric<T extends ZorphyEntityBase>(
-  ZorphyEntityDescriptor<T> desc,
+  ZorphySingleKeyDescriptor<T> desc,
   T a,
   T b,
 ) {
@@ -214,6 +214,27 @@ void roundTripGeneric<T extends ZorphyEntityBase>(
   _check(
     desc.principalKeyOf(a) == pkField.getValue!(a),
     '$label principalKeyOf matches principalKeyField',
+  );
+
+  // The ordered identity surface every descriptor carries (issue #843): a
+  // scalar identity is one component, so the list and the scalar agree.
+  _check(
+    desc.principalKeyFields.single.name == pkField.name,
+    '$label principalKeyFields is the scalar field',
+  );
+  _check(
+    desc.encodeKey(a).length == 1 &&
+        desc.encodeKey(a)[pkField.name] == pkField.getValue!(a),
+    '$label encodeKey carries the scalar component',
+  );
+  _check(desc.validateKey(a).isOk, '$label validateKey passes a complete key');
+  _check(
+    desc.keyDigest(a).startsWith('${pkField.name.length}:${pkField.name}^@'),
+    '$label keyDigest is length-prefixed and name-bound',
+  );
+  _check(
+    desc.keyComponent(a, pkField.name) == pkField.getValue!(a),
+    '$label keyComponent reads the scalar component',
   );
 
   // fields lists the principal key, and fieldByPath resolves it by pointer and

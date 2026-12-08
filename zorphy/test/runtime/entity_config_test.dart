@@ -24,6 +24,29 @@ void main() {
     });
   });
 
+  group('EntityConfig principalKeyFields (issue #843)', () {
+    test('the default is the scalar `id` identity', () {
+      const c = EntityConfig(name: 'Product');
+      expect(c.principalKeyFields, ['id']);
+    });
+
+    test('a comma-separated list is the ORDERED composite identity', () {
+      const c = EntityConfig(name: 'CatalogItem', principalKey: 'sellerId,sku');
+      // Declaration order IS identity order: a swap is a different identity.
+      expect(c.principalKeyFields, ['sellerId', 'sku']);
+    });
+
+    test('blank components are dropped, so a trailing comma is not a key', () {
+      const c = EntityConfig(name: 'X', principalKey: ' a , , b ,');
+      expect(c.principalKeyFields, ['a', 'b']);
+    });
+
+    test('an all-blank value has no components at all', () {
+      const c = EntityConfig(name: 'X', principalKey: ' , ');
+      expect(c.principalKeyFields, isEmpty);
+    });
+  });
+
   group('EntityConfig effectiveArchetype', () {
     test('explicit archetype wins', () {
       const c = EntityConfig(

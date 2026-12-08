@@ -165,7 +165,7 @@ class EntityTemplateGenerator {
         c,
         config.fields,
         prependAutoId: _ownsIdentity(config),
-        principalKey: config.principalKey,
+        principalKeys: config.principalKeyFields,
       );
       if (config.effectiveArchetype == ZorphyArchetype.union) {
         _addUnionVariantFactories(c, config);
@@ -226,7 +226,9 @@ class EntityTemplateGenerator {
     switch (config.effectiveArchetype) {
       case ZorphyArchetype.entity:
         return refer('ZorphyEntity').call([], {
-          'principalKey': CodeExpression(Code('#${config.principalKey}')),
+          'principalKey': CodeExpression(
+            Code(_principalKeyExpression(config)),
+          ),
         });
       case ZorphyArchetype.value:
         return refer('ZorphyValue').call([]);
@@ -241,6 +243,15 @@ class EntityTemplateGenerator {
         return refer('ZorphyIntent')
             .call([], {'replaySafe': literal(config.replaySafe!)});
     }
+  }
+
+  /// The `principalKey:` argument's source for [config] — `#id` for a scalar
+  /// identity, `[#sellerId, #sku]` for a composite one, in the declared order
+  /// (issue #843).
+  static String _principalKeyExpression(EntityConfig config) {
+    final keyFields = config.principalKeyFields;
+    if (keyFields.length == 1) return '#${keyFields.single}';
+    return '[${keyFields.map((key) => '#$key').join(', ')}]';
   }
 
   /// Whether this scaffold is a root `@ZorphyEntity`, whose annotation
@@ -368,19 +379,23 @@ class EntityTemplateGenerator {
     ClassBuilder c,
     List<FieldDefinition> fields, {
     bool prependAutoId = false,
-    String? principalKey,
+    List<String> principalKeys = const [],
   }) {
-    final hasPrincipalKey =
-        principalKey != null && fields.any((f) => f.name == principalKey);
-    if (prependAutoId && principalKey != null && !hasPrincipalKey) {
-      c.methods.add(
-        Method(
-          (m) => m
-            ..name = principalKey
-            ..type = MethodType.getter
-            ..returns = refer('String'),
-        ),
-      );
+    // EVERY missing component is declared, not just a scalar `id`: the resolver
+    // rejects a key component that names no field (ZORPHY_E001), so a composite
+    // scaffold must declare all of them (issue #843).
+    if (prependAutoId) {
+      for (final principalKey in principalKeys) {
+        if (fields.any((f) => f.name == principalKey)) continue;
+        c.methods.add(
+          Method(
+            (m) => m
+              ..name = principalKey
+              ..type = MethodType.getter
+              ..returns = refer('String'),
+          ),
+        );
+      }
     }
     for (final field in fields) {
       c.methods.add(

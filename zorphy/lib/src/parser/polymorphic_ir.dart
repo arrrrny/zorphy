@@ -439,9 +439,19 @@ final class ZorphyNodeIr {
   /// This node's wire value in [discriminatorKey], snake_case by default.
   final String discriminatorValue;
 
-  /// The inherited identity field name, or `null` outside an entity
-  /// hierarchy.
-  final String? principalKey;
+  /// The inherited identity field names, in DECLARATION order — one entry for
+  /// a scalar `principalKey: #id`, several for a composite
+  /// `principalKey: [#sellerId, #sku]`. Empty outside an entity hierarchy
+  /// (issue #843).
+  final List<String> principalKeyFields;
+
+  /// The SCALAR identity field name, or `null` when the node has no identity
+  /// or a COMPOSITE one.
+  ///
+  /// Emitters that can only express one identity field read this; anything
+  /// that must work for both forms reads [principalKeyFields].
+  String? get principalKey =>
+      principalKeyFields.length == 1 ? principalKeyFields.single : null;
 
   /// The current schema version of the entity's wire envelope (default `1`).
   final int schemaVersion;
@@ -534,7 +544,7 @@ final class ZorphyNodeIr {
     required this.discriminatorKey,
     required this.discriminatorValue,
     this.qualifiedName = '',
-    this.principalKey,
+    this.principalKeyFields = const [],
     this.schemaVersion = 1,
     this.migrateWire,
     this.migrateWireName,
@@ -553,16 +563,17 @@ final class ZorphyNodeIr {
   /// wires a tree up. Nodes are otherwise immutable, so a resolved IR is a
   /// value a caller can cache without a later mutation changing it.
   ///
-  /// [principalKey] and [replaySafe] use a sentinel so `null` can mean
-  /// "clear to null" rather than "keep": a node that moves out of an
-  /// entity/intent hierarchy must be able to drop its inherited key (finding:
-  /// `x ?? this.x` made clearing impossible).
+  /// [principalKeyFields] clears to `const []` rather than "keep" semantics
+  /// being lost: a node that moves out of an entity hierarchy must be able to
+  /// drop its inherited identity, and a composite key must round-trip whole
+  /// rather than being narrowed to one field. [replaySafe] uses a sentinel so
+  /// `null` can mean "clear to null" rather than "keep".
   ZorphyNodeIr copyWith({
     List<ZorphyNodeIr>? superTypes,
     List<ZorphyNodeIr>? directSubTypes,
     List<ZorphyNodeIr>? allConcreteLeaves,
     String? discriminatorKey,
-    Object? principalKey = _unset,
+    List<String>? principalKeyFields,
     int? schemaVersion,
     Object? migrateWire = _unset,
     Object? migrateWireName = _unset,
@@ -593,9 +604,7 @@ final class ZorphyNodeIr {
       allConcreteLeaves: allConcreteLeaves ?? this.allConcreteLeaves,
       discriminatorKey: discriminatorKey ?? this.discriminatorKey,
       discriminatorValue: discriminatorValue,
-      principalKey: identical(principalKey, _unset)
-          ? this.principalKey
-          : principalKey as String?,
+      principalKeyFields: principalKeyFields ?? this.principalKeyFields,
       schemaVersion: schemaVersion ?? this.schemaVersion,
       migrateWire: identical(migrateWire, _unset)
           ? this.migrateWire

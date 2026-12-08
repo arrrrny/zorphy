@@ -901,7 +901,8 @@ class \$Dup {}
         expect(
           diag.message,
           r'NoKey is an @ZorphyEntity root with no principalKey; '
-          'declare one (e.g. principalKey: #id)',
+          'declare one (e.g. principalKey: #id, or a composite '
+          'principalKey: [#sellerId, #sku])',
         );
       });
     });

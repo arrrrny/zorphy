@@ -837,7 +837,7 @@ ZorphyNodeIr _valueNode(
   allConcreteLeaves: const [],
   discriminatorKey: 'kind',
   discriminatorValue: className.replaceAll(r'$', ''),
-  principalKey: null,
+  principalKeyFields: const [],
   replaySafe: null,
   isSyntheticLeaf: false,
   typeParameters: typeParameters,

@@ -137,6 +137,182 @@ class ProjectValidator {
     return findings;
   }
 
+  /// ZORPHY_E006 — a MULTI-FIELD identity modelled as ONE concatenated
+  /// `String` field (issue #843).
+  ///
+  /// The anti-pattern composite keys exist to replace: an identity such as
+  /// `(sellerId, sku)` stored as `'$sellerId|$sku'`. It is untyped,
+  /// collision-prone (a `|` inside a component shifts the boundary) and opaque
+  /// on the wire — a receiver cannot address a component without splitting the
+  /// string again. Reported as a WARNING with the composite form as the fix,
+  /// because the source still runs; only the identity model is wrong.
+  ///
+  /// Detected structurally, never by name alone: a SCALAR `principalKey: #x`
+  /// (a composite `[#a, #b]` is already correct) whose value — a constructor
+  /// initializer, a field initializer or a getter body — concatenates two or
+  /// more declared fields through a string interpolation or `+`. The whole UNIT
+  /// is scanned, because the value normally lives on the generated-shaped
+  /// `_Impl` class beside the declaration it fulfils. AST-only, so the check
+  /// costs one parse and no resolution.
+  List<ValidationFinding> _checkConcatenatedPrincipalKey(
+    String filePath,
+    String content, {
+    ({CompilationUnit unit, LineInfo lineInfo})? parsed,
+  }) {
+    final findings = <ValidationFinding>[];
+    final AST = parsed ?? _parse(content);
+    if (AST == null) return findings;
+    final unit = AST.unit;
+    final info = AST.lineInfo;
+
+    final classes = [
+      for (final declaration in unit.declarations)
+        if (declaration is ClassDeclaration) declaration,
+    ];
+
+    for (final declaration in classes) {
+      final key = _scalarPrincipalKeyOf(declaration);
+      if (key == null) continue;
+
+      // Every field the unit declares is a candidate component: the value is
+      // built from the same getters wherever it is written.
+      final candidates = <String>{
+        for (final owner in classes)
+          for (final member in owner.body.members)
+            if (member is FieldDeclaration)
+              for (final variable in member.fields.variables)
+                variable.name.lexeme,
+        for (final owner in classes)
+          for (final member in owner.body.members)
+            if (member is MethodDeclaration && member.isGetter)
+              member.name.lexeme,
+      }..remove(key);
+
+      void report(AstNode source) {
+        final parts = _concatenationParts(
+          _initializerExpression(source),
+          candidates,
+        );
+        if (parts.length < 2) return;
+        final location = info.getLocation(source.offset);
+        final composite = parts.map((part) => '#$part').join(', ');
+        findings.add(
+          ValidationFinding(
+            message:
+                '[ZORPHY_E006] ${declaration.namePart.typeName.lexeme} '
+                'models a multi-field identity as one concatenated String '
+                '"$key" (${parts.join(' + ')}) at '
+                '$filePath:${location.lineNumber}:${location.columnNumber}.\n'
+                '  --> fix: declare the components instead — '
+                '`principalKey: [$composite]`.',
+            severity: ValidationSeverity.warning,
+            filePath: filePath,
+            lineNumber: location.lineNumber,
+            fixSuggestion: 'declare `principalKey: [$composite]`',
+          ),
+        );
+      }
+
+      for (final owner in classes) {
+        for (final member in owner.body.members) {
+          if (member is ConstructorDeclaration) {
+            for (final initializer in member.initializers) {
+              if (initializer is ConstructorFieldInitializer &&
+                  initializer.fieldName.name == key) {
+                report(initializer);
+              }
+            }
+          } else if (member is FieldDeclaration) {
+            for (final variable in member.fields.variables) {
+              if (variable.name.lexeme == key) report(variable);
+            }
+          } else if (member is MethodDeclaration &&
+              member.isGetter &&
+              member.name.lexeme == key) {
+            report(member);
+          }
+        }
+      }
+    }
+    return findings;
+  }
+
+  /// The SCALAR `principalKey` a class's `@ZorphyEntity` names, or `null`.
+  ///
+  /// The annotation argument is read as SOURCE, so both the bare (`#id`) and the
+  /// prefixed (`z.#id`) shapes resolve, and a composite list (`[#a, #b]`)
+  /// answers `null` — it is already the correct model.
+  static String? _scalarPrincipalKeyOf(ClassDeclaration declaration) {
+    for (final metadata in declaration.metadata) {
+      final decorator = metadata.name;
+      final typeName = decorator is PrefixedIdentifier
+          ? decorator.identifier.name
+          : decorator.name;
+      if (typeName != 'ZorphyEntity') continue;
+      for (final argument in metadata.arguments?.arguments ??
+          const <Expression>[]) {
+        if (argument is! NamedArgument) continue;
+        if (argument.name.lexeme != 'principalKey') continue;
+        final source = argument.argumentExpression.toSource().trim();
+        final match = RegExp(r'^#([A-Za-z_$][A-Za-z0-9_$]*)$').firstMatch(source);
+        return match?.group(1);
+      }
+    }
+    return null;
+  }
+
+  /// The expression a concatenation candidate carries, whatever node shape it
+  /// arrived in — a variable initializer, a constructor field initializer or a
+  /// getter body.
+  static Expression? _initializerExpression(AstNode node) => switch (node) {
+    VariableDeclaration(:final initializer) => initializer,
+    ConstructorFieldInitializer(:final expression) => expression,
+    MethodDeclaration(:final body) when body is ExpressionFunctionBody =>
+      body.expression,
+    _ => null,
+  };
+
+  /// The class fields an expression concatenates, in source order.
+  ///
+  /// Walks string interpolations and `+` chains only: a plain `field` reference
+  /// on its own is an alias, not a concatenation, and reporting it would flag
+  /// every entity whose key forwards to one field.
+  static List<String> _concatenationParts(
+    Expression? expression,
+    Set<String> candidates,
+  ) {
+    final parts = <String>[];
+    void walk(Expression? node) {
+      switch (node) {
+        case null:
+          return;
+        case StringInterpolation(:final elements):
+          for (final element in elements) {
+            if (element is InterpolationExpression) walk(element.expression);
+            if (element is InterpolationString) {
+              for (final candidate in candidates) {
+                if (element.contents.lexeme.contains(candidate) &&
+                    !parts.contains(candidate)) {
+                  parts.add(candidate);
+                }
+              }
+            }
+          }
+        case BinaryExpression(:final operator, :final leftOperand, :final rightOperand)
+            when operator.lexeme == '+':
+          walk(leftOperand);
+          walk(rightOperand);
+        case SimpleIdentifier(:final name) when candidates.contains(name):
+          if (!parts.contains(name)) parts.add(name);
+        default:
+          return;
+      }
+    }
+
+    walk(expression);
+    return parts;
+  }
+
   /// Run all validation checks and return the result.
   ValidationResult validate() {
     final findings = <ValidationFinding>[];
@@ -171,6 +347,11 @@ class ProjectValidator {
           // Check archetype declarations carry the `$` prefix (issue #599)
           findings.addAll(
             _checkArchetypePrefix(file.path, content, parsed: parsed),
+          );
+          // Check a multi-field identity is not modelled as one concatenated
+          // String (issue #843)
+          findings.addAll(
+            _checkConcatenatedPrincipalKey(file.path, content, parsed: parsed),
           );
         }
       }

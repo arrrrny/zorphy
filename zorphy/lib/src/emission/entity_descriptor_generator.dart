@@ -70,7 +70,11 @@ final class EntityDescriptorGenerator {
         f.name = fieldName;
         f.static = true;
         f.modifier = FieldModifier.constant;
-        f.type = referType('ZorphyEntityDescriptor<$name>');
+        // A SCALAR identity keeps `principalKeyField`/`principalKeyOf` in its
+        // static type; a composite one deliberately does NOT have them, so a
+        // caller that assumes a single key fails to compile instead of reading
+        // half an identity (issue #843).
+        f.type = referType('${_descriptorInterface(node)}<$name>');
         f.assignment = Code('_${name}Descriptor._()');
       });
     }
@@ -104,7 +108,59 @@ final class EntityDescriptorGenerator {
       node.archetype == ArchetypeKind.entity &&
       node.typeParameters.isEmpty &&
       node.superTypes.isEmpty &&
-      node.principalKey != null;
+      node.principalKeyFields.isNotEmpty;
+
+  /// The descriptor interface a node's generated class implements.
+  ///
+  /// [ZorphySingleKeyDescriptor] for the `principalKey: #id` form — it keeps
+  /// the scalar accessors — and [ZorphyEntityDescriptor] for a COMPOSITE one,
+  /// where those accessors do not exist at all (issue #843).
+  String _descriptorInterface(ZorphyNodeIr node) =>
+      node.principalKeyFields.length == 1
+      ? 'ZorphySingleKeyDescriptor'
+      : 'ZorphyEntityDescriptor';
+
+  /// The body of the generated `validateKey` (issue #843).
+  ///
+  /// A component whose declared type is NON-nullable cannot violate — the
+  /// constructor already guaranteed it — so no check is emitted for it. That is
+  /// not an optimization: an `entity.sellerId == null` test on a non-nullable
+  /// getter is an `unnecessary_null_comparison`, which rule 2 of the
+  /// constitution turns red under `dart analyze --fatal-infos`. The nullable
+  /// component of a composite identity is exactly what this guard exists for.
+  String _validateKeyBody(String name, List<_DescriptorField> keyDescriptors) {
+    final checks = <String>[];
+    for (final field in keyDescriptors) {
+      if (!field.type.endsWith('?')) continue;
+      final expected = field.type.substring(0, field.type.length - 1);
+      checks.add(
+        'if (entity.${field.name} == null) {\n'
+        '  violations.add(const FieldViolation('
+        'path: ${dartStringLiteral('/${field.name}')}, '
+        'expected: ${dartStringLiteral(expected)}, '
+        "actual: 'null', "
+        "code: 'missing_principal_key'));\n"
+        '}',
+      );
+    }
+    return 'final violations = <FieldViolation>[];\n'
+        '${checks.join('\n')}'
+        '${checks.isEmpty ? '' : '\n'}'
+        'if (violations.isEmpty) return const BoundaryOk<void>(null);\n'
+        'return BoundaryErr<void>(targetType: ${dartStringLiteral(name)}, '
+        'violations: List<FieldViolation>.unmodifiable(violations));';
+  }
+
+  /// The body of the generated canonical key segment — `name^@value|` with
+  /// BOTH the name and the value length-prefixed.
+  ///
+  /// The prefix is what makes the digest unambiguous: without it, components
+  /// `('a', 'bc')` and `('ab', 'c')` would encode identically. Nothing here
+  /// reads a clock, a random source or [Object.hashCode], so the digest is
+  /// reproducible across isolates, runs and machines.
+  static const String _keySegmentBody =
+      "final text = value == null ? '~null' : value.toString();\n"
+      r"return '${field.length}:$field^@${text.length}:$text|';";
 
   /// The node's whole visible payload — own fields first, then each ancestor's,
   /// the first declaration of a name winning (a covariant redeclaration keeps
@@ -242,11 +298,20 @@ final class EntityDescriptorGenerator {
 
   Class _buildDescriptorClass(ZorphyNodeIr node) {
     final name = node.cleanName;
-    final principalKey = node.principalKey!;
+    final keyFields = node.principalKeyFields;
+    final singleKey = keyFields.length == 1;
     final fields = _visibleFields(node);
-    final principalKeyType = fields
-        .firstWhere((field) => field.name == principalKey)
-        .type;
+    final byName = {for (final field in fields) field.name: field};
+    final keyDescriptors = [
+      for (final key in keyFields)
+        if (byName[key] case final field?)
+          field
+        else
+          throw StateError(
+            '$name principalKey "$key" names no visible field; the resolver '
+            'reports ZORPHY_E001 before emission',
+          ),
+    ];
 
     // Every descriptor field carries a write bridge (zorphy#301): the value is
     // widened to `Object?` by the `Field<T, Object?>` slot, so the generated
@@ -264,7 +329,7 @@ final class EntityDescriptorGenerator {
     return Class((c) {
       c.name = '_${name}Descriptor';
       c.modifier = ClassModifier.final$;
-      c.implements.add(referType('ZorphyEntityDescriptor<$name>'));
+      c.implements.add(referType('${_descriptorInterface(node)}<$name>'));
       c.docs.add(
         '/// The reflection-free descriptor for [$name] (issue #251).',
       );
@@ -317,14 +382,127 @@ final class EntityDescriptorGenerator {
       c.methods.add(
         Method((m) {
           m
-            ..name = 'principalKeyField'
+            ..name = 'principalKeyFields'
             ..type = MethodType.getter
-            ..returns = referType('Field<$name, Object?>')
+            ..returns = referType('List<Field<$name, Object?>>')
             ..body = Code(
-              "return Field<$name, Object?>(${dartStringLiteral(principalKey)}, "
-              '(entity) => entity.$principalKey, '
-              '(entity, value) => '
-              '${_rebuild(node, principalKey, principalKeyType)});',
+              'return ['
+              '${keyDescriptors.map((field) => fieldDescriptor(field)).join(', ')}'
+              '];',
+            );
+        }),
+      );
+
+      if (singleKey) {
+        c.methods.add(
+          Method((m) {
+            m
+              ..name = 'principalKeyField'
+              ..type = MethodType.getter
+              ..returns = referType('Field<$name, Object?>')
+              ..body = const Code('return principalKeyFields.single;');
+          }),
+        );
+      }
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'encodeKey'
+            ..returns = referType('Map<String, Object?>')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'entity'
+                  ..type = referType(name),
+              ),
+            )
+            ..body = Code(
+              'return <String, Object?>{'
+              '${keyFields.map((key) => '${dartStringLiteral(key)}: entity.$key').join(', ')}'
+              '};',
+            );
+        }),
+      );
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'validateKey'
+            ..returns = referType('ZorphyBoundaryResult<void>')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'entity'
+                  ..type = referType(name),
+              ),
+            )
+            ..body = Code(_validateKeyBody(name, keyDescriptors));
+        }),
+      );
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'keyDigest'
+            ..returns = referType('String')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'entity'
+                  ..type = referType(name),
+              ),
+            )
+            ..body = Code(
+              'return ${keyFields.map((key) => "_keySegment(${dartStringLiteral(key)}, entity.$key)").join(' + ')};',
+            );
+        }),
+      );
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = '_keySegment'
+            ..static = true
+            ..returns = referType('String')
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'field'
+                  ..type = referType('String'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'value'
+                  ..type = referType('Object?'),
+              ),
+            ])
+            ..body = const Code(_keySegmentBody);
+        }),
+      );
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'keyComponent'
+            ..returns = referType('Object?')
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'entity'
+                  ..type = referType(name),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'field'
+                  ..type = referType('String'),
+              ),
+            ])
+            ..body = Code(
+              'switch (field) {\n'
+              '${keyFields.map((key) => "  case ${dartStringLiteral(key)}: return entity.$key;").join('\n')}\n'
+              '}\n'
+              'return null;',
             );
         }),
       );
@@ -413,21 +591,23 @@ final class EntityDescriptorGenerator {
         }),
       );
 
-      c.methods.add(
-        Method((m) {
-          m
-            ..name = 'principalKeyOf'
-            ..returns = referType('Object')
-            ..requiredParameters.add(
-              Parameter(
-                (p) => p
-                  ..name = 'entity'
-                  ..type = referType(name),
-              ),
-            )
-            ..body = Code('return entity.$principalKey;');
-        }),
-      );
+      if (singleKey) {
+        c.methods.add(
+          Method((m) {
+            m
+              ..name = 'principalKeyOf'
+              ..returns = referType('Object')
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'entity'
+                    ..type = referType(name),
+                ),
+              )
+              ..body = Code('return entity.${keyFields.single};');
+          }),
+        );
+      }
 
       c.methods.add(
         Method((m) {

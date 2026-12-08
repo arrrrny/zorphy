@@ -86,7 +86,6 @@ final class HierarchyResolver {
                 variant,
                 ArchetypeDeclaration(
                   archetype: ZorphyArchetype.value,
-                  principalKey: null,
                   isUnion: false,
                   discriminator: declaration.discriminator,
                   replaySafe: null,
@@ -327,7 +326,7 @@ final class HierarchyResolver {
       allConcreteLeaves: const [],
       discriminatorKey: declaration.discriminator,
       discriminatorValue: snakeCaseName(cleanName),
-      principalKey: declaration.principalKey,
+      principalKeyFields: declaration.principalKeyFields,
       schemaVersion: declaration.schemaVersion,
       migrateWireName: declaration.migrateWireName,
       replaySafe: declaration.replaySafe,
@@ -570,14 +569,14 @@ final class HierarchyResolver {
   /// Phase 3a — resolves [declaration] and its subtree bottom-up into
   /// [resolved].
   ///
-  /// [inheritedPrincipalKey], [inheritedReplaySafe] and
+  /// [inheritedPrincipalKeyFields], [inheritedReplaySafe] and
   /// [inheritedDiscriminatorKey] are what the walk carries DOWN; the node's
   /// own value wins where it has one. `root` is stamped in a separate
   /// top-down pass (Phase 3b) because the root's final node is not built
   /// until its children resolve here.
   static void _resolveSubtree(
     _Declaration declaration,
-    String? inheritedPrincipalKey,
+    List<String>? inheritedPrincipalKeyFields,
     bool? inheritedReplaySafe,
     String? inheritedDiscriminatorKey,
     Map<ClassElement, ClassElement> parents,
@@ -592,9 +591,14 @@ final class HierarchyResolver {
     // `discriminator:` cannot change it — a hierarchy with two keys could
     // never round-trip.
     final discriminatorKey = inheritedDiscriminatorKey ?? node.discriminatorKey;
-    final principalKey = node.archetype == ArchetypeKind.entity
-        ? (node.principalKey ?? inheritedPrincipalKey)
-        : null;
+    // Identity is inherited whole: a composite root hands its ORDERED
+    // component list to every subtype, and a node outside an entity hierarchy
+    // has none at all (issue #843).
+    final principalKeyFields = node.archetype == ArchetypeKind.entity
+        ? (node.principalKeyFields.isNotEmpty
+              ? node.principalKeyFields
+              : (inheritedPrincipalKeyFields ?? const <String>[]))
+        : const <String>[];
     final replaySafe = node.archetype == ArchetypeKind.intent
         ? (node.replaySafe ?? inheritedReplaySafe)
         : null;
@@ -645,27 +649,39 @@ final class HierarchyResolver {
     // ZORPHY_E001 — the identity field must exist, be non-nullable, and be a
     // String or an int.
     if (node.archetype == ArchetypeKind.entity && node.superTypes.isEmpty) {
-      final key = principalKey;
-      if (key == null || key.isEmpty) {
+      final keyFields = principalKeyFields;
+      if (keyFields.isEmpty) {
         diagnostics.add(
           ZorphyDiagnostic(
             code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
             nodeName: node.className,
             message:
                 '${node.cleanName} is an @ZorphyEntity root with no '
-                'principalKey; declare one (e.g. principalKey: #id)',
+                'principalKey; declare one (e.g. principalKey: #id, or a '
+                'composite principalKey: [#sellerId, #sku])',
           ),
         );
       } else {
-        final problem = _principalKeyProblem(declaration.element, key);
-        if (problem != null) {
-          diagnostics.add(
-            ZorphyDiagnostic(
-              code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
-              nodeName: node.className,
-              message: '${node.cleanName} principalKey "$key" $problem',
-            ),
+        // A COMPOSITE component may be nullable: the generated
+        // `validateKey` is the explicit guard for a partially known identity
+        // (issue #843). A scalar identity keeps the v2 rule — one non-nullable
+        // field — because there is no second component to fall back on.
+        final composite = keyFields.length > 1;
+        for (final key in keyFields) {
+          final problem = _principalKeyProblem(
+            declaration.element,
+            key,
+            allowNullable: composite,
           );
+          if (problem != null) {
+            diagnostics.add(
+              ZorphyDiagnostic(
+                code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
+                nodeName: node.className,
+                message: '${node.cleanName} principalKey "$key" $problem',
+              ),
+            );
+          }
         }
       }
     }
@@ -678,7 +694,7 @@ final class HierarchyResolver {
         in wiredChildren[declaration.element] ?? const <_Declaration>[]) {
       _resolveSubtree(
         child,
-        principalKey,
+        principalKeyFields,
         replaySafe,
         discriminatorKey,
         parents,
@@ -710,7 +726,7 @@ final class HierarchyResolver {
       declaration.element,
       node.copyWith(
         discriminatorKey: discriminatorKey,
-        principalKey: principalKey,
+        principalKeyFields: principalKeyFields,
         replaySafe: replaySafe,
         superTypes: List.unmodifiable(resolvedSuperTypes),
         directSubTypes: List.unmodifiable(resolvedChildren),
@@ -809,10 +825,19 @@ final class HierarchyResolver {
       .element;
 
   /// The reason [key] does not name a usable identity field, or `null`.
-  static String? _principalKeyProblem(ClassElement element, String key) {
+  ///
+  /// [allowNullable] is set for a COMPOSITE key's components, where an absent
+  /// component is a legitimate partial identity the generated `validateKey`
+  /// reports as a `FieldViolation` — the issue's own acceptance criterion
+  /// (issue #843).
+  static String? _principalKeyProblem(
+    ClassElement element,
+    String key, {
+    bool allowNullable = false,
+  }) {
     final type = _fieldType(element, key);
     if (type == null) return 'names no field on the class';
-    if (type.nullabilitySuffix != NullabilitySuffix.none) {
+    if (!allowNullable && type.nullabilitySuffix != NullabilitySuffix.none) {
       return 'is nullable; a principal key must be non-nullable';
     }
     if (!type.isDartCoreString && !type.isDartCoreInt) {
