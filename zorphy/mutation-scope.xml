@@ -76,14 +76,10 @@
     <file>../zorphy_annotation/lib/zorphy.dart</file>
     <file>../zorphy_annotation/lib/zorphy_annotation.dart</file>
     <file>lib/src/cli/models/doctor_result.dart</file>
-
-    <file>lib/src/cli/services/field_normalizer.dart</file>
     <file>lib/src/cli/entity_creator.dart</file>
-
     <file>lib/src/cli/services/doctor_service.dart</file>
+    <file>lib/src/cli/services/field_normalizer.dart</file>
     <file>lib/src/cli/services/import_resolver.dart</file>
-
-
     <file>lib/src/cli/generators/index.dart</file>
     <file>lib/src/cli/index.dart</file>
     <file>lib/src/cli/models/index.dart</file>
@@ -94,6 +90,6 @@
     <file>lib/zorphy_cli.dart</file>
   </files>
   <commands>
-    <command group="test" expected-return="0" working-directory=".">bash ../scripts/mutation_test_command.sh</command>
+    <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>
   </commands>
 </mutations>

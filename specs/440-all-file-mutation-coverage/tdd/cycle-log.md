@@ -560,33 +560,64 @@ covered only the #310 comment-safety path end-to-end; the direct unit pins
 close every remaining branch. The CI aggregate `mutation_gate` remains the
 authority.
 
-## Cycle 5 — doctor_service.dart existing-coverage confirmation (row 66, PR #561)
+## Cycle 5 — doctor_service.dart gate (row 66, PR #603, corrected by #814)
 
-The focused `mutation_test` sweep of
-`lib/src/cli/services/doctor_service.dart` (26 mutations, scope
-`/tmp/r66-focus.xml`, command `dart test test/doctor_test.dart`) reported 0
-survivors on the first pass — the existing 16-test `doctor_test.dart`
-suite (which exercises the injectable `findFiles`/`deleteFile`/
-`processRunner`/`readFile` seams) already covers every branch.
+Row 66 gates `lib/src/cli/services/doctor_service.dart` with the pin file
+`test/runtime/doctor_service_test.dart` (17 tests at #603, 18 after #814):
+dry-run short-circuit, the exact `dart run build_runner build
+--delete-conflicting-outputs` argv, the post-build rescan count, the
+`InvalidType` scan with the swallow-on-read-failure path, recursive
+`.zorphy.dart` discovery, the default delete/read paths, and the injected
+`findFiles`/`deleteFile`/`processRunner`/`readFile` seams. It lives under
+`test/runtime/` because that directory IS the mutation gate's test target
+(`scripts/mutation_test_command.sh` defaults to `test/runtime`), which is the
+same file row 66 adds to `zorphy/mutation-scope.xml` (`<file>
+lib/src/cli/services/doctor_service.dart</file>`).
+
+Corrected provenance (`#814`): this entry originally read that the pre-existing
+16-test `test/doctor_test.dart` "already covers every branch" and that "no new
+pins" were needed, while the same PR shipped the 308-line new suite above
+without naming it, so the 0-survivor claim pointed at a file it never
+referenced. The duplicated `DoctorService` group in `test/doctor_test.dart` is
+removed by `#814`, and the file itself is deleted: its remaining 8
+`DoctorResult` pins were a strict subset of
+`test/runtime/doctor_result_test.dart` (the two non-zero count assertions they
+alone carried now live there), so `test/runtime/` is the single authority for
+`run()` and `DoctorResult` alike.
 
 **RED evidence (commands run from `zorphy/`):**
 
-- First sweep (existing test suite, no new pins needed):
+- The consolidated suite alone, focused scope `/tmp/r814-focus-<task>.xml`
+  (both doctor sources, command `dart test -j 2
+  test/runtime/doctor_service_test.dart test/runtime/doctor_result_test.dart`)
+  reported one survivor:
 
-  `dart run mutation_test -f all -o /tmp/r66-out /tmp/r66-focus.xml`
-  → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
-  `Not covered by tests: 0`, `Quality rating: A`.
+  `dart run mutation_test -f all -o /tmp/r814-out-<task> /tmp/r814-focus-<task>.xml`
+  → `doctor_result.dart`: 0/29 undetected; `doctor_service.dart`: 1/26
+  undetected — `Undetected Mutations: 1 (1.82%)`, `Timeouts: 0`,
+  `Not covered by tests: 0`. The survivor was line 154,
+  `p.join(dir, sourceDir)` → `p.join(sourceDir, dir)`; the only killer was
+  `test/doctor_test.dart`'s `scans multiple source directories`, which sat
+  outside the gate's test target and was removed with the duplicate group.
+- The survivor is now pinned in the authority suite
+  (`default discovery each source dir resolves under the project dir, not the
+  reverse`), and that pin fails on the mutated source:
+
+  `dart test -j 2 test/runtime/doctor_service_test.dart`
+  → `00:00 +17 -1: Some tests failed.` — failing:
+  `default discovery each source dir resolves under the project dir, not the
+  reverse`.
+
+**GREEN:** the same suite on the committed tree
+
+`dart test -j 2 test/runtime/doctor_service_test.dart
+test/runtime/doctor_result_test.dart`
+→ `00:00 +35: All tests passed!`
 
 Rationale: the injectable-dependency design made the file fully testable
-without heavyweight mocking; the existing suite is the authority. The CI
-aggregate `mutation_gate` remains the final verdict.
-Rationale: the four survivors were genuine behavioural gaps in the
-`cleanTypeRef` comparison, closed by pins not by production changes. The CI
-aggregate `mutation_gate` remains the authority.
-
-Rationale: the four survivors were genuine behavioural gaps in the
-`cleanTypeRef` comparison, closed by pins not by production changes. The CI
-aggregate `mutation_gate` remains the authority.
+without heavyweight mocking; `test/runtime/doctor_service_test.dart` is the one
+authority and it is inside the gate's own test target. The CI aggregate
+`mutation_gate` remains the final verdict.
 
 ## Cycle 5 — entity_config.dart already-gated confirmation (row 67, PR #798)
 

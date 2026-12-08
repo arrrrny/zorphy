@@ -270,21 +270,21 @@ jobs:
           # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
           # version solving fail in this job (issue #837).
           if [ "${{ matrix.analyzer }}" = "14" ]; then
-            python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
-            zorphy_annotation:
-              path: ../zorphy_annotation
-            analyzer: ^14.0.0
-            json_serializable:
-              git:
-                url: https://github.com/google/json_serializable.dart
-                path: json_serializable
-            EOF
+            printf '%s\n' \
+              'zorphy_annotation:' \
+              '  path: ../zorphy_annotation' \
+              'analyzer: ^14.0.0' \
+              'json_serializable:' \
+              '  git:' \
+              '    url: https://github.com/google/json_serializable.dart' \
+              '    path: json_serializable' \
+              | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           else
-            python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
-            zorphy_annotation:
-              path: ../zorphy_annotation
-            analyzer: ^13.0.0
-            EOF
+            printf '%s\n' \
+              'zorphy_annotation:' \
+              '  path: ../zorphy_annotation' \
+              'analyzer: ^13.0.0' \
+              | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           fi
           cat pubspec_overrides.yaml
 

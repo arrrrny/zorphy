@@ -208,7 +208,9 @@ void main() {
         'zorphy/lib/src/aaa.dart': '// aaa\n',
         'zorphy_migrator/lib/src/rw.dart': '// rw\n',
       }, 'two packages');
-      final head = commit({
+      // The commit exists to move HEAD past the change; the script reads the diff
+      // itself, so the sha is not used here.
+      commit({
         'zorphy_migrator/lib/src/rw.dart': '// rw, changed\n',
       }, 'migrator only');
 

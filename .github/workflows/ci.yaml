@@ -128,7 +128,13 @@ jobs:
     # carries 141. The old serial whole-scope job (2,564 mutants) hit the 360
     # cap at 6h00m14s and ended cancelled — a ceiling that cancels yields no
     # verdict at all, so it is sized to the work and stated here.
-    timeout-minutes: 200
+    # No `timeout-minutes`: a shard inherits GitHub's 360-minute ceiling.
+    # The old 200 (60 in zuraffa_codegen) killed shards that were still
+    # sweeping — and killed ones that had *hung* even later. A job-level cap
+    # cannot tell those apart, and the killed shard loses every mutant it had
+    # already proved. Hangs are bounded where they actually happen now: the
+    # scope's `<command timeout="900">` caps one mutant, and the gate grades a
+    # timeout as "not killed" instead of as a kill.
     strategy:
       fail-fast: false
       matrix:
@@ -462,10 +468,10 @@ jobs:
           # Merge, never rewrite (`>`): the tracked overrides file also carries
           # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
           # version solving fail in this job (issue #837).
-          python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
-          zorphy_annotation:
-            path: ../zorphy_annotation
-          EOF
+          printf '%s\n' \
+            'zorphy_annotation:' \
+            '  path: ../zorphy_annotation' \
+            | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           cat pubspec_overrides.yaml
       - name: Install dependencies (zorphy_annotation)
         run: dart pub get
@@ -502,10 +508,10 @@ jobs:
           # Merge, never rewrite (`>`): the tracked overrides file also carries
           # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
           # version solving fail in this job (issue #837).
-          python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
-          zorphy_annotation:
-            path: ../zorphy_annotation
-          EOF
+          printf '%s\n' \
+            'zorphy_annotation:' \
+            '  path: ../zorphy_annotation' \
+            | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           cat pubspec_overrides.yaml
       - name: Install dependencies (zorphy)
         run: dart pub get
@@ -561,21 +567,21 @@ jobs:
           # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
           # version solving fail in this job (issue #837).
           if [ "${{ matrix.analyzer }}" = "14" ]; then
-            python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
-            zorphy_annotation:
-              path: ../zorphy_annotation
-            analyzer: ^14.0.0
-            json_serializable:
-              git:
-                url: https://github.com/google/json_serializable.dart
-                path: json_serializable
-            EOF
+            printf '%s\n' \
+              'zorphy_annotation:' \
+              '  path: ../zorphy_annotation' \
+              'analyzer: ^14.0.0' \
+              'json_serializable:' \
+              '  git:' \
+              '    url: https://github.com/google/json_serializable.dart' \
+              '    path: json_serializable' \
+              | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           else
-            python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
-            zorphy_annotation:
-              path: ../zorphy_annotation
-            analyzer: ^13.0.0
-            EOF
+            printf '%s\n' \
+              'zorphy_annotation:' \
+              '  path: ../zorphy_annotation' \
+              'analyzer: ^13.0.0' \
+              | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           fi
           cat pubspec_overrides.yaml
       - name: Install dependencies
