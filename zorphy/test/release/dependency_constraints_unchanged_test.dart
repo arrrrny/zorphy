@@ -96,6 +96,9 @@ void main() {
         // issue #808: validates the fenced `dart` samples in README.md
         // against the example/ sources they cite (dev-only).
         'snippets': '^0.9.0',
+        // issue #807: generates the committed `api.txt` public-API golden
+        // that guards the exported surface (dev-only).
+        'api_summary': '^1.3.1',
       };
 
       // issue #176 added the first dev dependency this package has: the v3

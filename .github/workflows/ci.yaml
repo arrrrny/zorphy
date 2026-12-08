@@ -520,7 +520,7 @@ jobs:
         # in one suite summary. `--allow-non-public-types` is the documented
         # opt-out for the three `lib/src/` types the exported surface already
         # named before this gate existed; the golden diff stays the gate.
-        run: dart run api_summary --check --allow-non-public-types
+        run: tool/api_summary_regenerate.sh --check
         working-directory: zorphy
 
   build_runner_smoke:

@@ -21,10 +21,12 @@ cd "$package_root"
 # `test/api/api_summary_golden_test.dart`). Re-exporting or hiding them is an
 # API change of its own; this gate's job is to make such a change visible.
 case "${1:-}" in
+  # No --allow-non-public-types here: api_summary validates non-public types
+  # only under --check (passing the flag to --write exits 64).
   '' | --write) exec dart run api_summary --write ;;
   --check) exec dart run api_summary --check --allow-non-public-types ;;
   -h | --help)
-    sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^set /p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'
     ;;
   *)
     echo "usage: $(basename "$0") [--write|--check]" >&2
