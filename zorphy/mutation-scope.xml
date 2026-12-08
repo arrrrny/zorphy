@@ -76,13 +76,9 @@
     <file>../zorphy_annotation/lib/zorphy.dart</file>
     <file>../zorphy_annotation/lib/zorphy_annotation.dart</file>
     <file>lib/src/cli/models/doctor_result.dart</file>
-
-    <file>lib/src/cli/services/field_normalizer.dart</file>
-
     <file>lib/src/cli/services/doctor_service.dart</file>
+    <file>lib/src/cli/services/field_normalizer.dart</file>
     <file>lib/src/cli/services/import_resolver.dart</file>
-
-
     <file>lib/src/cli/generators/index.dart</file>
     <file>lib/src/cli/index.dart</file>
     <file>lib/src/cli/models/index.dart</file>
