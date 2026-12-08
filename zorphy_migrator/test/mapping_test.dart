@@ -89,6 +89,14 @@ void main() {
       expect(renderer.convertType(r'$Address'), r'$Address');
       expect(renderer.convertType(r'List<$Address>'), r'List<$Address>');
     });
+
+    test(r'a `$` in the class name is escaped, so it still matches', () {
+      // `$` is a regexp end-of-input anchor unless escaped: an unescaped name
+      // turns `Foo$` into `Foo$`, which matches nothing and drops the rewrite.
+      final renderer = ZorphyRenderer(siblingClassNames: const {'Foo\$'});
+      expect(renderer.convertType(r'Foo$'), r'$Foo$');
+      expect(renderer.convertType(r'List<Foo$>?'), r'List<$Foo$>?');
+    });
   });
 
   group('ZorphyRenderer.render — plain classes', () {
@@ -391,9 +399,16 @@ void main() {
         ),
       );
 
-      expect(source, contains('static Future<URLRequest> fetch('));
-      expect(source, contains('String url'));
-      expect(source, contains('bool decode'));
+      // The whole signature: the default clause and `async` are separate
+      // branches in `_parseStaticFactory`, so asserting the parameter *names*
+      // lets either one be dropped unobserved.
+      expect(
+        source,
+        contains(
+          'static Future<URLRequest> fetch(String url, {bool decode = false}) '
+          'async {',
+        ),
+      );
       expect(source, contains('return URLRequest(url);'));
       expect(source, isNot(contains('URLRequest_')));
     });

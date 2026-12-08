@@ -105,7 +105,11 @@ class ZorphyRenderer {
         // guard silently degrades to "not `w`" — which rewrote `AddressBook`
         // to `$AddressBook` and `ShippingAddress` to `Shipping$Address`
         // whenever `Address` was also being migrated (issue #825).
-        RegExp(r'(?<![\$\w])' + name + r'(?![\w])'),
+        // `name` is escaped too: a Dart identifier may contain `$`, and an
+        // unescaped `Foo$` would put an end-of-input anchor inside the
+        // alternation, so the name would match nothing and the rewrite would
+        // be silently dropped. Same guard `_parseStaticFactory` uses below.
+        RegExp(r'(?<![\$\w])' + RegExp.escape(name) + r'(?![\w])'),
         (m) => '\$$name',
       );
     }
