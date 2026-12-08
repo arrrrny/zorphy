@@ -773,6 +773,90 @@ void main() {
       expect(text1, contains('mutation_test_command.sh'));
     });
 
+    test('--emit-changed-config writes the slice a range touches, not the scope', () {
+      // The push half of the gate. `dart.yml` used to sweep the whole scope on
+      // every push to master — 60 files at ~35 s per mutant, which took 6h00m14s
+      // on run 47929198142 and hit GitHub's per-job cap, so the run ended
+      // cancelled with no verdict. A push now sweeps the range it pushed; this
+      // test pins the manifest that decision reads.
+      final scope =
+          '<mutations version="1.2">\n'
+          '<files>\n'
+          '<file>lib/src/aaa.dart</file>\n'
+          '<file>lib/src/mmm.dart</file>\n'
+          '<file>lib/src/zzz.dart</file>\n'
+          '</files>\n'
+          '<commands>\n'
+          '<command group="test">bash ../scripts/mutation_test_command.sh'
+          '</command>\n'
+          '</commands>\n'
+          '</mutations>\n';
+      final base = commit({
+        'zorphy/mutation-scope.xml': scope,
+        'zorphy/lib/src/aaa.dart': '// aaa\n',
+        'zorphy/lib/src/mmm.dart': '// mmm\n',
+        'zorphy/lib/src/zzz.dart': '// zzz\n',
+      }, 'scope with three files');
+      final head = commit({
+        'zorphy/lib/src/mmm.dart': '// mmm, changed\n',
+      }, 'touch one scoped file');
+
+      final out = 'zorphy/changed-scope.xml';
+      final result = Process.runSync('bash', [
+        gateScript,
+        '--emit-changed-config',
+        out,
+        '--base',
+        base,
+        '--head',
+        head,
+      ], workingDirectory: root.path);
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      final text = File('${root.path}/$out').readAsStringSync();
+      expect(text, contains('lib/src/mmm.dart'));
+      expect(text, isNot(contains('lib/src/aaa.dart')));
+      expect(text, isNot(contains('lib/src/zzz.dart')));
+      // The command travels with the subset: a slice is swept by the scope's
+      // own test command, never a re-derived one.
+      expect(text, contains('mutation_test_command.sh'));
+
+      // A range that reaches no scoped file emits nothing and passes: that is
+      // the case the workflow turns into "no sweep", not into a red gate.
+      final docs = commit({'docs/notes.md': '# notes\n'}, 'docs only');
+      final unrelated = Process.runSync('bash', [
+        gateScript,
+        '--emit-changed-config',
+        'zorphy/untouched.xml',
+        '--base',
+        head,
+        '--head',
+        docs,
+      ], workingDirectory: root.path);
+      expect(unrelated.exitCode, 0, reason: unrelated.stderr.toString());
+      expect(
+        File('${root.path}/zorphy/untouched.xml').existsSync(),
+        isFalse,
+        reason: 'an untouched range must not emit an empty manifest',
+      );
+      expect(
+        '${unrelated.stdout}${unrelated.stderr}',
+        contains('touches no scoped file'),
+      );
+
+      // An unresolvable base is a configuration error, never a silent pass.
+      final badBase = Process.runSync('bash', [
+        gateScript,
+        '--emit-changed-config',
+        'zorphy/bad.xml',
+        '--base',
+        'no-such-ref',
+        '--head',
+        head,
+      ], workingDirectory: root.path);
+      expect(badBase.exitCode, 2);
+    });
+
     test('shard manifests union to exactly the scope manifest', () {
       // Regression for the aggregate-evidence bug: the per-shard
       // `mutation-shard-files` manifest and the scope manifest must be
