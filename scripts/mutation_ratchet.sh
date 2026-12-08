@@ -260,4 +260,23 @@ open(test, 'w').write(src)
 print(f'mutation_ratchet: backlog now {count} entries, budget lowered to {count}')
 PY
 
+# A promotion is not finished until the partition knows about it: a scoped file
+# with no row in `zorphy/mutation-weights.txt` sweeps with mass 0 and lands in
+# whichever slice has room, and `zorphy/test/release/mutation_weights_inventory_test.dart`
+# fails on exactly that. Re-measure the table for the wider scope on the same
+# branch, and put the batch back if it cannot be measured.
+WEIGHTS_TABLE="zorphy/mutation-weights.txt"
+if [ -f "$WEIGHTS_TABLE" ]; then
+    if ( cd zorphy && dart run zuraffa_mutation_gate:zmutation_gate \
+            --root . --config mutation-scope.xml \
+            --measure-weights "$WORK/rewoven.txt" --out "$WORK/reweigh" >/dev/null 2>&1 ); then
+        cp "$WORK/rewoven.txt" "$WEIGHTS_TABLE"
+    else
+        cp "$WORK/registry.bak" "$REGISTRY"
+        git checkout -- zorphy/mutation-scope.xml zorphy_migrator/mutation-scope.xml 2>/dev/null || true
+        echo "mutation_ratchet: could not re-measure $WEIGHTS_TABLE — batch reverted" >&2
+        exit 1
+    fi
+fi
+
 echo "mutation_ratchet: batch landed cleanly"
