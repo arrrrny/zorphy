@@ -83,11 +83,11 @@
 ///
 /// `single()` constructs through the node's own `fromTrusted`, whose
 /// non-nullable parameters are `required`. So a field of a type outside the
-/// seeder's surface — a nested `$Entity` (bare or inside a `List`/`Set`/`Map`),
-/// an enum, `Uint8List`, `Uri`, a type variable — has no honest literal: the
-/// old catch-all handed every one of them a `String`, and the emitted source
-/// then did not compile. The rule now is that the per-field seeder answers
-/// `null` for such a type, and the callers decide:
+/// seeder's surface — `Uint8List`, `Uri`, a type variable, a generic contract
+/// (`$Box<int>`) — has no honest literal: the old catch-all handed every one of
+/// them a `String`, and the emitted source then did not compile. The rule is
+/// that the per-field seeder answers `null` for such a type, and the callers
+/// decide:
 ///
 /// - a NULLABLE field is simply omitted from the `fromTrusted` arguments (the
 ///   parameter is optional, and the value stays `null`);
@@ -96,6 +96,12 @@
 ///   compile;
 /// - `samplePatch()` skips the field either way, since its fluent builder
 ///   carries something other than a raw seeded value.
+///
+/// A field typed as another `$`-declared contract is INSIDE the surface: it
+/// seeds by recursion into that contract's own `<Clean>MockData.single(seed:)`
+/// (#821), bare or as a `List`/`Set`/`Map` element, so a versioned aggregate
+/// whose fields are value objects is seedable at all. The nested seed receives
+/// the CALLER's seed, which keeps `single(seed:)` a pure function of it.
 ///
 /// A node whose class name carries type parameters (`Box<T>`) is not emitted at
 /// all, matching the generator's own posture for generic hierarchies
@@ -587,15 +593,28 @@ final class MockFixtureEmitter {
   /// honest seed.
   ///
   /// Total over the seeder's surface — `String`, `int`/`num`, `double`, `bool`,
-  /// `DateTime`, `Duration`, and a `List`/`Set`/`Map` of those — and `null`
-  /// everywhere else. A nested Zorphy reference (bare, or as a collection
-  /// element), an enum, `Uint8List`, `Uri` and a type variable all land in that
-  /// `null`: this emitter cannot construct one, and the old catch-all
-  /// pretending it was a `String` is what made the emitted source fail to
-  /// compile. The callers decide what to do with a `null` (see the
-  /// seedability note on the library).
+  /// `DateTime`, `Duration`, a nested `$`-declared contract, and a
+  /// `List`/`Set`/`Map` of those — and `null` everywhere else. `Uint8List`,
+  /// `Uri` and a type variable land in that `null`: this emitter cannot
+  /// construct one, and the old catch-all pretending it was a `String` is what
+  /// made the emitted source fail to compile. The callers decide what to do
+  /// with a `null` (see the seedability note on the library).
   Expression? _defaultSeedValue(ZorphyFieldIr field, Expression seed) {
     final bare = _bareType(field.type);
+
+    // A field typed as another `$`-declared contract seeds by RECURSION into
+    // that contract's own `<Name>MockData.single(seed:)` (issue #821) — this
+    // emitter already emits one per non-generic node. `$X` is the declared
+    // contract and `X` the concrete class generated beside it, so the nested
+    // mock's `X` return type is assignable to the `$X`-typed field. A type
+    // ARGUMENT on the contract (`$Box<int>`) stays unseedable: a generic node
+    // is skipped by this emitter, so there is no `BoxMockData` to call.
+    if (bare.startsWith(r'$') && !bare.contains('<')) {
+      return _code(
+        '${concreteTypeName(bare)}MockData.single'
+        '(seed: ${_render(seed)})',
+      );
+    }
 
     // An enum field seeds by INDEX (issue #313's v2-parity directive):
     // `EnumType.values[seed % EnumType.values.length]` cycles through every

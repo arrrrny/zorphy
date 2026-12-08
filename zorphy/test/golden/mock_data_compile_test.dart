@@ -249,7 +249,11 @@ void main() {
           principalKey: 'id',
           fields: const [
             ZorphyFieldIr(name: 'id', type: 'String'),
-            ZorphyFieldIr(name: 'address', type: r'$Address', isNullable: true),
+            // `Uri` is outside the seeder's surface (`Uint8List`, `Uri` and a
+            // type variable have no honest literal) — unlike a nested
+            // `$Address`, which seeds by recursion into `AddressMockData`
+            // since #821.
+            ZorphyFieldIr(name: 'address', type: 'Uri', isNullable: true),
             ZorphyFieldIr(name: 'scores', type: 'Map<int, int>'),
           ],
         ),

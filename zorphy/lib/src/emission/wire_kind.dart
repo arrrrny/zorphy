@@ -94,6 +94,10 @@ const Set<WireKind> patchClassifiedKinds = <WireKind>{
 };
 
 /// Kinds handled by [MockFixtureEmitter]'s `_defaultSeedValue` classifier.
+///
+/// `nestedEntity` belongs here since #821: a field typed as another
+/// `$`-declared contract seeds by recursion into that contract's own
+/// `<Clean>MockData.single(seed:)`, bare or as a `List`/`Set`/`Map` element.
 const Set<WireKind> seedClassifiedKinds = <WireKind>{
   WireKind.string,
   WireKind.integer,
@@ -105,6 +109,7 @@ const Set<WireKind> seedClassifiedKinds = <WireKind>{
   WireKind.enumeration,
   WireKind.uint8List,
   WireKind.uri,
+  WireKind.nestedEntity,
   WireKind.list,
   WireKind.set,
   WireKind.stringKeyMap,
