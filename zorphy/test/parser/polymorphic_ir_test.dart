@@ -623,4 +623,117 @@ class \$Leaf implements \$Node {
       expect(root.allConcreteLeaves.single.discriminatorKey, 'variant');
     });
   });
+
+  group('declaredInterfaces', () {
+    test('a prefixed interface keeps its source spelling', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+import 'contracts.dart' as k;
+
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$LoadPriceIntent implements k.KernelContract {
+  String get sku;
+}
+''',
+        'contracts.dart': '''
+abstract class KernelContract {
+  bool get replaySafe;
+}
+''',
+      });
+
+      expect(ir.rootFor('LoadPriceIntent')!.declaredInterfaces, [
+        'k.KernelContract',
+      ]);
+    });
+
+    test('a generic marker interface is kept', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+abstract class Marker<T> {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$Box<T> implements Marker<T> {}
+''',
+      });
+
+      expect(ir.rootFor('Box')!.declaredInterfaces, ['Marker<T>']);
+      expect(
+        ir.diagnostics.map((d) => d.code),
+        isNot(contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter)),
+      );
+    });
+
+    test('ZORPHY_E006: an interface naming the declaration own type parameter '
+        'and declaring members is dropped', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+abstract class Holder<T> {
+  T get value;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$Box<T> implements Holder<T> {}
+''',
+      });
+
+      expect(ir.rootFor('Box')!.declaredInterfaces, isEmpty);
+      expect(
+        ir.diagnostics.map((d) => d.code),
+        contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter),
+      );
+    });
+  });
+
+  group('ZorphyNodeIr.copyWith', () {
+    ZorphyNodeIr node({List<String> declaredInterfaces = const []}) =>
+        ZorphyNodeIr(
+          className: r'$LoadPriceIntent',
+          cleanName: 'LoadPriceIntent',
+          archetype: ArchetypeKind.intent,
+          isSealedRoot: true,
+          isAbstractIntermediate: false,
+          isConcreteLeaf: true,
+          superTypes: const [],
+          directSubTypes: const [],
+          allConcreteLeaves: const [],
+          discriminatorKey: 'kind',
+          discriminatorValue: 'load_price_intent',
+          declaredInterfaces: declaredInterfaces,
+        );
+
+    test('declaredInterfaces defaults to empty', () {
+      expect(node().declaredInterfaces, isEmpty);
+    });
+
+    test('declaredInterfaces is preserved through copyWith', () {
+      final copied = node(
+        declaredInterfaces: const ['KernelContract', 'Container<String>'],
+      ).copyWith(discriminatorKey: 'type');
+
+      expect(copied.declaredInterfaces, [
+        'KernelContract',
+        'Container<String>',
+      ]);
+    });
+
+    test('declaredInterfaces can be replaced through copyWith', () {
+      final copied = node(declaredInterfaces: const ['KernelContract'])
+          .copyWith(declaredInterfaces: const ['Auditable']);
+
+      expect(copied.declaredInterfaces, ['Auditable']);
+    });
+  });
 }

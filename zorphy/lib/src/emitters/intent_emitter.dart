@@ -43,6 +43,7 @@ import 'package:code_builder/code_builder.dart';
 import '../emission/boundary_codec_emitter.dart';
 import '../emission/emitter.dart';
 import '../emission/emission_name_helpers.dart';
+import '../emission/polymorphic_class_emitter.dart';
 import '../parser/polymorphic_ir.dart';
 
 /// The annotation package's import URI.
@@ -137,6 +138,12 @@ final class IntentEmitter {
 
     return Class((c) {
       c.name = node.cleanName;
+      // The node's declared type parameters (bounds included) reach the
+      // generated class, so an interface that names one (`Holder<T>`) resolves
+      // and the boundary codec's `CleanName<T>` signatures stay valid (#864).
+      for (final parameter in node.typeParameters) {
+        c.types.add(PolymorphicClassEmitter.genericParameterSpec(parameter));
+      }
       c.implements.addAll(parents);
       if (node.isSealedRoot && hasSubtypes) {
         c.sealed = true;

@@ -65,6 +65,14 @@ enum ZorphyDiagnosticCode {
   /// collide and the intent name would be lost from `toWire()`.
   e005DiscriminatorCollision,
 
+  /// `ZORPHY_E006` — an `@ZorphyIntent` declaration implements an interface
+  /// that both names its own type parameters (`Holder<T>` on `$Box<T>`) and
+  /// declares members. The generated intent cannot prove it conforms to the
+  /// substituted member types, so the clause is dropped rather than producing
+  /// code that may not compile (#864 review). A marker generic interface is
+  /// kept, since binding the type parameters is all it needs.
+  e006InterfaceTypeParameter,
+
   /// `ZORPHY_LINT_NO_BOOL_FLAGS` — a behavioral or lifecycle `bool` on a
   /// `@ZorphyState` / `@ZorphyIntent` / polymorphic variant (ISSUE-005, #180).
   ///
@@ -105,6 +113,7 @@ final class ZorphyDiagnostic {
     ZorphyDiagnosticCode.e003DuplicateDiscriminator => 'ZORPHY_E003',
     ZorphyDiagnosticCode.e004FieldNotEncodable => 'ZORPHY_E004',
     ZorphyDiagnosticCode.e005DiscriminatorCollision => 'ZORPHY_E005',
+    ZorphyDiagnosticCode.e006InterfaceTypeParameter => 'ZORPHY_E006',
     ZorphyDiagnosticCode.lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
   };
 
@@ -591,6 +600,7 @@ final class ZorphyNodeIr {
     bool? isUnion,
     List<ZorphyFieldIr>? fields,
     List<String>? typeParameters,
+    List<String>? declaredInterfaces,
     List<ZorphyVariantFactoryIr>? variantFactories,
     List<ZorphyUserMemberIr>? userMembers,
     Set<String>? variantsWithoutFromTrusted,
@@ -631,7 +641,7 @@ final class ZorphyNodeIr {
       root: root ?? this.root,
       fields: fields ?? this.fields,
       typeParameters: typeParameters ?? this.typeParameters,
-      declaredInterfaces: declaredInterfaces,
+      declaredInterfaces: declaredInterfaces ?? this.declaredInterfaces,
       variantFactories: variantFactories ?? this.variantFactories,
       userMembers: userMembers ?? this.userMembers,
       variantsWithoutFromTrusted:

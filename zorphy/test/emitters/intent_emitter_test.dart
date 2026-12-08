@@ -93,6 +93,73 @@ abstract class \$InspectProductIntent implements \$ProductIntent, Auditable {
 }
 ''';
 
+/// A prefixed import: only `k.KernelContract` is in scope in the declaration
+/// library, so an emitted clause that dropped the prefix would not compile.
+const _prefixedInterface =
+    '''
+$_annotationImport
+import 'contracts.dart' as k;
+
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$LoadPriceIntent implements k.KernelContract {
+  String get sku;
+}
+''';
+
+/// The library the prefixed import points at.
+const _contracts = '''
+abstract class KernelContract {
+  bool get replaySafe;
+}
+
+abstract class Holder<T> {}
+''';
+
+/// A generic interface argument that is NOT the declaration's own type
+/// parameter: the clause is kept verbatim (`Container<String>`).
+const _genericArgumentInterface =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+abstract class Container<T> {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$PingIntent implements Container<String> {}
+''';
+
+/// A marker interface whose type argument names the declaration's OWN type
+/// parameter: binding the parameter on the generated intent is all it needs.
+const _ownTypeParameterMarker =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+abstract class Marker<T> {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$BoxIntent<T> implements Marker<T> {}
+''';
+
+/// An interface whose type argument names the declaration's OWN type
+/// parameter AND which declares members: the generated intent cannot prove it
+/// conforms to the substituted member types, so the clause is dropped with
+/// ZORPHY_E006.
+const _ownTypeParameterWithMembers =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+abstract class Holder<T> {
+  T get value;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$BoxIntent<T> implements Holder<T> {}
+''';
+
 /// Emits [ir]'s intent surface, writes it next to [sources] and runs [body] as
 /// a test program, returning the program's stdout.
 Future<String> _runEmitted(
@@ -231,6 +298,102 @@ void main() {
       );
       expect(out, contains('audit=a-1'));
       expect(out, contains('parent=p-1'));
+    });
+
+    test('a prefixed interface keeps its import prefix', () async {
+      final sources = {
+        'intents.dart': _prefixedInterface,
+        'contracts.dart': _contracts,
+      };
+      final ir = await _resolve(sources);
+      final emitted = IntentEmitter().emitIntents(ir);
+      expect(
+        emitted,
+        contains('implements ZorphyIntentBase, k.KernelContract'),
+        reason:
+            'the part resolves names against the declaration library, where '
+            'KernelContract is only in scope as k.KernelContract',
+      );
+      final out = await _runEmitted(ir, sources, '''
+  final load = LoadPriceIntent(sku: 's-1');
+  stdout.writeln('safe=' + load.replaySafe.toString());
+''');
+      expect(out, contains('safe=true'));
+    });
+
+    test('a generic interface argument is preserved and compiles', () async {
+      final ir = await _resolve({'intents.dart': _genericArgumentInterface});
+      final emitted = IntentEmitter().emitIntents(ir);
+      expect(
+        emitted,
+        contains('implements ZorphyIntentBase, Container<String>'),
+      );
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _genericArgumentInterface},
+        '''
+  final ping = PingIntent();
+  final Container<String> container = ping;
+  stdout.writeln('name=' + ping.intentName);
+  stdout.writeln('container=' + (container is Container<String>).toString());
+''',
+      );
+      expect(out, contains('name=ping_intent'));
+      expect(out, contains('container=true'));
+    });
+
+    test('a generic marker interface naming the declaration type parameter '
+        'compiles', () async {
+      final ir = await _resolve({'intents.dart': _ownTypeParameterMarker});
+      expect(
+        ir.diagnostics.map((d) => d.code),
+        isNot(contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter)),
+        reason: 'a marker interface only needs the type parameter bound',
+      );
+      final emitted = IntentEmitter().emitIntents(ir);
+      expect(
+        emitted,
+        contains('class BoxIntent<T> implements ZorphyIntentBase, Marker<T>'),
+      );
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _ownTypeParameterMarker},
+        '''
+  final BoxIntent<int> box = BoxIntent<int>();
+  final Marker<int> marker = box;
+  stdout.writeln('name=' + box.intentName);
+  stdout.writeln('marker=' + (marker is Marker<int>).toString());
+''',
+      );
+      expect(out, contains('name=box_intent'));
+      expect(out, contains('marker=true'));
+    });
+
+    test('an interface naming the declaration type parameter and declaring '
+        'members is dropped with ZORPHY_E006', () async {
+      final ir = await _resolve({'intents.dart': _ownTypeParameterWithMembers});
+      expect(
+        ir.diagnostics.map((d) => d.code),
+        contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter),
+        reason: 'a silently dropped interface is what #864 is about',
+      );
+      final emitted = IntentEmitter().emitIntents(ir);
+      expect(
+        emitted,
+        isNot(contains('Holder')),
+        reason:
+            'the generated intent cannot prove it satisfies Holder<T> '
+            'for every T',
+      );
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _ownTypeParameterWithMembers},
+        '''
+  final BoxIntent<int> box = BoxIntent<int>();
+  stdout.writeln('name=' + box.intentName);
+''',
+      );
+      expect(out, contains('name=box_intent'));
     });
   });
 }
