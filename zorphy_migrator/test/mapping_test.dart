@@ -97,6 +97,31 @@ void main() {
       expect(renderer.convertType(r'Foo$'), r'$Foo$');
       expect(renderer.convertType(r'List<Foo$>?'), r'List<$Foo$>?');
     });
+
+    test(r'a `$`-named sibling does not match inside a longer identifier', () {
+      // `Foo$$Bar` is a different identifier from `Foo$`: the right boundary
+      // has to reject a following `$` as well as a word character, otherwise
+      // the reference is rewritten in part (`$Foo$$Bar`).
+      final renderer = ZorphyRenderer(siblingClassNames: const {'Foo\$'});
+      expect(renderer.convertType(r'Foo$$Bar'), r'Foo$$Bar');
+      expect(renderer.convertType(r'List<Foo$$Bar>?'), r'List<Foo$$Bar>?');
+    });
+
+    test(r'a `$`-prefixed sibling rewrites once, never the replacement', () {
+      // Replacing sibling by sibling rescans the text the previous pass wrote:
+      // with both `Foo` and `$Foo` migrated, an original `Foo` became `$Foo`
+      // and was then re-matched as a `$Foo` reference, i.e. `$$Foo`.
+      for (final siblings in const [
+        {'Foo', r'$Foo'},
+        {r'$Foo', 'Foo'},
+      ]) {
+        final renderer = ZorphyRenderer(siblingClassNames: siblings);
+        expect(renderer.convertType('Foo'), r'$Foo');
+        expect(renderer.convertType(r'List<Foo>?'), r'List<$Foo>?');
+        // An original `$Foo` reference is still prefixed, once.
+        expect(renderer.convertType(r'$Foo'), r'$$Foo');
+      }
+    });
   });
 
   group('ZorphyRenderer.render — plain classes', () {
