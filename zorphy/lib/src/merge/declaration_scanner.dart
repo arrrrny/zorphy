@@ -118,7 +118,7 @@ List<Declaration> extractDeclarationsFromSource(String source) {
     if (declMatch != null) {
       final kind = declMatch.group(1)!;
       final name = declMatch.group(2)!;
-      final endLine = _findDeclarationEnd(lines, i);
+      final endLine = _clampEndLine(i, _findDeclarationEnd(lines, i));
       declarations.add(
         Declaration(
           kind: kind,
@@ -128,10 +128,7 @@ List<Declaration> extractDeclarationsFromSource(String source) {
           unsafeLineReplace: _lineHasAnotherDeclaration(declMatch, trimmed),
         ),
       );
-      // Guarantee forward progress even if endLine fails to advance past i
-      // (a mutated `i + 1` -> `i - 1` in _findDeclarationEnd would otherwise
-      // spin this loop forever). The endLine value is still reported as-is.
-      i = endLine > i ? endLine : i + 1;
+      i = endLine;
       continue;
     }
 
@@ -157,7 +154,7 @@ List<Declaration> extractDeclarationsFromSource(String source) {
         i++;
         continue;
       }
-      final endLine = _findDeclarationEnd(lines, i);
+      final endLine = _clampEndLine(i, _findDeclarationEnd(lines, i));
       declarations.add(
         Declaration(
           kind: 'function',
@@ -166,7 +163,7 @@ List<Declaration> extractDeclarationsFromSource(String source) {
           endLine: endLine,
         ),
       );
-      i = endLine > i ? endLine : i + 1;
+      i = endLine;
       continue;
     }
 
@@ -175,6 +172,18 @@ List<Declaration> extractDeclarationsFromSource(String source) {
 
   return declarations;
 }
+
+/// The end line to report for a declaration that starts at [startLine], and
+/// the scan position to resume from.
+///
+/// [_findDeclarationEnd] only ever returns `startLine + 1` or `lines.length`,
+/// so the clamp never fires in production; it exists so a mutant that stops the
+/// advance (`i + 1` -> `i - 1`) ends the loop instead of spinning it forever.
+/// Clamping the reported value too keeps the emitted [Declaration] sliceable:
+/// consumers index with `sublist(startLine, endLine)`, which throws when
+/// `endLine < startLine`.
+int _clampEndLine(int startLine, int endLine) =>
+    endLine > startLine ? endLine : startLine + 1;
 
 /// Walk forward from [startLine] tracking brace depth to find where
 /// the declaration ends. Returns the line index **after** the closing

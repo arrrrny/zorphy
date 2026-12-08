@@ -188,11 +188,13 @@ void main() {
 
     test('a dry run writes nothing to disk', () async {
       final dir = Directory.systemTemp.createTempSync('zc68');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
       final r = await EntityCreator(baseOutputDir: dir.path)
           .create(EntityConfig(name: 'Widget', dryRun: true));
       expect(r.isSuccess, isTrue);
       expect(Directory(dir.path).listSync(), isEmpty);
-      dir.deleteSync(recursive: true);
     });
 
     test('fields are normalised and reported on the result', () async {
@@ -316,14 +318,16 @@ void main() {
       expect(r.stackTrace, isNotNull);
     });
 
-    test('a dry run writes nothing to disk', () async {
+    test('an enum dry run writes nothing to disk', () async {
       final dir = Directory.systemTemp.createTempSync('zc68');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
       final r = await EntityCreator(baseOutputDir: dir.path).createEnum(
         EnumConfig(name: 'Status', values: const ['a'], dryRun: true),
       );
       expect(r.isSuccess, isTrue);
       expect(Directory(dir.path).listSync(), isEmpty);
-      dir.deleteSync(recursive: true);
     });
 
     test('a real run writes the enum file and a barrel', () async {
@@ -782,7 +786,7 @@ void main() {
       expect(r.single.className, 'Kid');
     });
 
-    test('the wire value is carried onto the subtype result (L358)', () async {
+    test('the subtype className is the text before the colon (L358)', () async {
       final parent = EntityConfig(
         name: 'Mode',
         isSealed: true,

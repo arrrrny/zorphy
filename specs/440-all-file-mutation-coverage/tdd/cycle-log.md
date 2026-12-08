@@ -601,18 +601,25 @@ authority.
 ## Cycle 6 — entity_creator.dart survivor pins (row 68, PR #615)
 
 The row-68 kill set adds runtime pins for the entity_creator branches that the
-mutation sweep left unobserved. The same pins fail when the new expectations are
-run against the pre-fix source and pass against the committed source.
+mutation sweep left unobserved. These are **survivor pins, not red-first
+behavior tests**: the file is green against both the pre-fix source
+(`2ffff865` — `dart test test/runtime/entity_creator_test.dart` → `+69: All
+tests passed!`) and the committed source, because the behavior they pin already
+worked. Their red phase is the mutant each one targets: the pin was checked by
+editing the source into the mutant and watching the focused file fail.
 
-**RED evidence (commands run from `zorphy/`):**
+**Mutant evidence (commands run from `zorphy/`, `dart test
+test/runtime/entity_creator_test.dart`, `+69` at the committed source):**
 
-- With the new L48/L472 pins applied to the pre-fix `entity_creator.dart`, the
-  focused runtime test fails:
+| Source edit (mutant) | Result |
+|---|---|
+| `if (libIndex != -1)` → `if (libIndex == -1)` | fails — pinned |
+| `if (libIndex != -1)` → `if (libIndex != 1)` | fails — pinned |
+| `if (libIndex != -1)` → `if (libIndex > 0)` | passes — equivalent, as the source comment argues |
+| `if (value.isEmpty) continue;` → `if (value.isEmpty && false) continue;` (enum blank-skip guard) | fails — `blank values are skipped` pins the guard |
 
-  `dart test test/runtime/entity_creator_test.dart` → `Some tests failed.`
-
-- The committed source plus pins passes the same command, and the CI aggregate
-  `mutation_gate` is the final 0-survivor verdict.
+The committed source plus pins passes the same command, and the CI aggregate
+`mutation_gate` is the final 0-survivor verdict.
 
 Rationale: the production simplifications remove equivalent/unreachable forms;
 the runtime pins lock the observable behavior without an allowlist.

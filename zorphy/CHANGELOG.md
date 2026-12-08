@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+### Changed
+
+- **`EntityConfig.subtypeWireValue` is gone.** Splitting an explicit subtype
+  spelled `name:wireValue` (e.g. `DefaultDisplayMode:DEFAULT_MODE`) still works,
+  but only the name half is used: nothing ever *read* the field — no generator
+  emitted it — so setting it changed no output. The field, its constructor
+  argument and its `copyWith` argument are removed rather than left as an input
+  that does nothing.
+
 ### Fixed
 
 - **The mutation scope is measured, not counted.** `mutation-scope.xml` grew one

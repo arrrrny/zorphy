@@ -349,10 +349,12 @@ class EntityCreator {
     final resolver = ImportResolver(baseOutputDir: effectiveOutputDir);
 
     for (final subtype in parentConfig.explicitSubtypes) {
-      // Support name:wireValue format (e.g. "DefaultDisplayMode:DEFAULT_MODE").
-      // Split at the FIRST colon only — the wire value itself may contain
-      // colons (e.g. "Product:urn:product" → name "Product", value
-      // "urn:product").
+      // An explicit subtype may still be spelled `name:wireValue` (e.g.
+      // "DefaultDisplayMode:DEFAULT_MODE"), but only the name half is used —
+      // `EntityConfig` carries no wire value any more. Split at the FIRST
+      // colon anyway, so a value that contains colons
+      // ("Product:urn:product" → name "Product") cannot leak into the class
+      // name.
       final separator = subtype.indexOf(':');
       final rawName =
           (separator < 0 ? subtype : subtype.substring(0, separator)).trim();
