@@ -5,3 +5,12 @@ dependency_overrides:
   # consumers; `publish.sh` proves the published constraints separately.
   zorphy_annotation:
     path: ../zorphy_annotation
+  # Temporary: `zuraffa_mutation_gate 0.7.0` is blocked by pub.dev's per-day
+  # publish limit, so the gate resolves from a pinned git ref until it clears —
+  # `--emit-changed-config` (0.7.0) is what the push workflow calls to sweep the
+  # diff instead of the whole scope. `pub` ignores this file for consumers;
+  # delete the entry once 0.7.0 is on pub.dev.
+  zuraffa_mutation_gate:
+    git:
+      url: https://github.com/arrrrny/zuraffa_mutation_gate.git
+      ref: 4c01de0cca4d02ab5b09281ff25c8fc4a8cce30e
