@@ -88,7 +88,7 @@ void main() {
         // The shared merge gate (dev-only): `scripts/mutation_gate.sh` is an
         // adapter over it, so zorphy, zuraffa_core and zuraffa_codegen run one
         // model instead of three forked scripts.
-        'zuraffa_mutation_gate': '^0.6.0',
+        'zuraffa_mutation_gate': '^0.7.0',
         // `build_test` resolves annotations in memory for the
         // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
         // archetype-extraction tests never need a real pub resolution.
