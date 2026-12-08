@@ -517,9 +517,10 @@ jobs:
         # Issue #807: `api.txt` is the public API as a reviewable diff. The
         # guard test inside `dart test` asserts the same thing, but a named step
         # makes a stale golden legible in the check list instead of burying it
-        # in one suite summary. `--allow-non-public-types` is the documented
-        # opt-out for the three `lib/src/` types the exported surface already
-        # named before this gate existed; the golden diff stays the gate.
+        # in one suite summary. The script owns the flags:
+        # `--allow-non-public-types` is the documented opt-out for the three
+        # `lib/src/` types the exported surface already named before this gate
+        # existed; the golden diff stays the gate.
         run: tool/api_summary_regenerate.sh --check
         working-directory: zorphy
 
