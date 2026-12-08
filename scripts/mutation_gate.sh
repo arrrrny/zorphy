@@ -24,6 +24,8 @@
 #                            planning; it cannot grade a report — grade the
 #                            config the sweep wrote, via `--scope`. Gate 0.6.0.)
 #                            [--emit-shard-config <i>/<n> <out>]
+#                            [--emit-changed-config <out>]  (with --base/--head:
+#                            the slice the pushed range touches, not the scope)
 #   scripts/mutation_gate.sh --list-scope
 #   ZORPHY_GATE_PACKAGE=zorphy_annotation scripts/mutation_gate.sh --list-scope
 #     Point the gate at another package of the workspace. Each package owns its
@@ -106,6 +108,12 @@ while [ $# -gt 0 ]; do
             args+=(--shard "$2"); shift 2 ;;
         --emit-shard-config)
             args+=(--emit-shard-config "$2" --emit-out "$3"); shift 3 ;;
+        # The push half of the gate: write a manifest of just the scoped files
+        # `--base`/`--head` touch, so a post-merge run costs the diff instead of
+        # the whole scope. The path is the caller's (CI writes it beside the
+        # manifest the sweep will then be handed).
+        --emit-changed-config)
+            args+=(--emit-changed-config "$2"); shift 2 ;;
         *)
             echo "mutation_gate: unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -131,7 +139,8 @@ emit=0
 sweeps=0
 for a in "${args[@]}"; do
     case "$a" in
-        --emit-shard-config|--emit-shard-plan|--measure-weights|--list-scope|--run) emit=1 ;;
+        --emit-shard-config|--emit-shard-plan|--emit-changed-config|--measure-weights|\
+            --list-scope|--run) emit=1 ;;
     esac
     case "$a" in
         --run) sweeps=1 ;;
