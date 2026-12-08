@@ -78,6 +78,37 @@ const _prNumberedToken = '''
 Re-verified in `/tmp/r814-out` → `Undetected Mutations: 0 (0.00%)`.
 ''';
 
+/// A `## Cycle` heading that itself carries another row's token. The heading is
+/// where a section's traceability lives, so a foreign token there misroutes it
+/// exactly as a body token does. The gate must report it at the heading's line
+/// without counting the heading as the section's body.
+const _foreignTokenInHeading = '''
+# Cycle Log — synthetic
+
+## Cycle 5 — update_result.dart pins, re-confirmed by `/tmp/r63-out` (row 60, PR #556)
+
+Sweep `/tmp/r60-out` → 3 survivors.
+
+## Cycle 5 — doctor_result.dart pins (row 63, PR #595)
+
+Sweep `/tmp/r63-out` → 7 survivors.
+''';
+
+/// An artifact name that merely EMBEDS a row token (`doctor63-out`) is not row
+/// 63's evidence: a token has to start on a boundary. Judging it foreign fails a
+/// clean log over a name that names no row at all.
+const _embeddedTokenInArtifactName = '''
+# Cycle Log — synthetic
+
+## Cycle 5 — update_result.dart pins (row 60, PR #556)
+
+Doctor sweep wrote `/tmp/doctor63-out` → 3 survivors.
+
+## Cycle 5 — doctor_result.dart pins (row 63, PR #595)
+
+Sweep `/tmp/r63-out` → 7 survivors.
+''';
+
 void main() {
   group('Cycle log structure gate (PR #855)', () {
     late Directory root;
@@ -180,6 +211,45 @@ void main() {
         0,
         reason: 'r814- names PR #814, which declares no row:\n$out',
       );
+    });
+
+    test('a foreign token in a cycle heading FAILS, naming that line', () {
+      writeLog(_foreignTokenInHeading);
+
+      final result = runGate();
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            "a heading carries the section's traceability, so row 60's must "
+            "not name row 63's sweep:\n$out",
+      );
+      expect(
+        out,
+        contains("carries row 63's evidence token"),
+        reason: 'the foreign row must be named:\n$out',
+      );
+      expect(
+        out,
+        contains('cycle-log.md:3'),
+        reason: 'the token sits on the heading, which is line 3:\n$out',
+      );
+    });
+
+    test('a row token embedded in an artifact name is not foreign', () {
+      writeLog(_embeddedTokenInArtifactName);
+
+      final result = runGate();
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason: "doctor63-out names an artifact, not row 63's evidence:\n$out",
+      );
+      expect(out, contains('pass'));
     });
 
     test('no cycle-log to check is a FAIL-CLOSED error, not a pass', () {

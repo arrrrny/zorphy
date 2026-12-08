@@ -156,9 +156,12 @@ whole file and fails (exit 1) on:
 - a `## Cycle` heading that owns no body before the next `##` heading — the
   signature of a spliced shipment;
 - a section carrying another row's evidence tokens (`r<N>-`, e.g. `r63-out`),
-  where `<N>` is a row some heading in the same log declares. A token naming a
-  PR rather than a row (`r814-` in row 66's "corrected by #814" section) is not
-  foreign.
+  where `<N>` is a row some heading in the same log declares. The section's own
+  heading is judged too — that is where its traceability lives — so a foreign
+  token there fails as well, without the heading counting as the section's body.
+  A token starts on a boundary: the `r63-` embedded in an artifact name such as
+  `doctor63-out` names no row. A token naming a PR rather than a row (`r814-` in
+  row 66's "corrected by #814" section) is not foreign.
 
 Exit 2 when there is no log to check — a gate that cannot see its input never
 reports a pass. Wired into the `version_sync` CI job, so `scripts/local_ci.sh`

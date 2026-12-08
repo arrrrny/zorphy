@@ -16,9 +16,12 @@
 #   1. Every `## Cycle` heading owns a non-empty body before the next `##`
 #      heading. A heading followed immediately by another heading records
 #      nothing and is the signature of a spliced shipment.
-#   2. A section may not carry another row's sweep tokens. A token is
-#      `r<N>-` (e.g. `r63-out`, `r63-focus.xml`); it is FOREIGN when `<N>` is a
-#      row declared by a `## Cycle` heading in the same log — another row's
+#   2. A section may not carry another row's sweep tokens — nor may its own
+#      heading, which is where those tokens carry the traceability. A token is
+#      `r<N>-` (e.g. `r63-out`, `r63-focus.xml`), and it starts on a boundary:
+#      the `r63-` embedded in an artifact name such as `doctor63-out` is part of
+#      that name, not row 63's evidence. A token is FOREIGN when `<N>` is a row
+#      declared by a `## Cycle` heading in the same log — another row's
 #      evidence — and is not this section's own row. Tokens naming a PR rather
 #      than a row (`r814-` in row 66's "corrected by #814" section) are not row
 #      tokens and are never foreign.
@@ -60,6 +63,28 @@ function fail(line, message) {
     printf "%s:%d: %s\n", FILENAME, line, message
     defects++
 }
+# Every `r<N>-` token in `text`, consumed left to right, keyed by row number;
+# `tok_line` remembers the line that row's first token appeared on. A token only
+# starts after a non-identifier character, so the `r63-` embedded in an artifact
+# name such as `doctor63-out` is part of that name and NOT row 63's evidence,
+# while the `/tmp/` prefix in `/tmp/r63-out` still makes it one. The sentinel
+# supplies that boundary for a token at the very start of the line.
+function scan(text, line,    rest, matched, t) {
+    rest = "\001" text
+    while (match(rest, /[^A-Za-z0-9_]r[0-9]+-/)) {
+        matched = substr(rest, RSTART, RLENGTH)
+        # `rest` always begins with a non-identifier character — the sentinel
+        # above, then the dash that ended the previous token — so the boundary
+        # character is always inside the match and the digits start at index 3.
+        t = substr(matched, 3, length(matched) - 3)
+        if (!(t in tok))
+            tok_line[t] = line
+        tok[t]++
+        # Consume the token but keep its trailing `-`: that dash is the boundary
+        # character the NEXT token needs when two tokens are adjacent.
+        rest = substr(rest, RSTART + RLENGTH - 1)
+    }
+}
 function flush() {
     if (have) {
         if (!body)
@@ -91,6 +116,11 @@ BEGIN {
         head_name = $0
         if (match($0, /\(row [0-9]+/))
             own = substr($0, RSTART + 5, RLENGTH - 5)
+        # The heading carries this row's traceability, so a foreign token in it
+        # misroutes the record exactly as a body token does — scan it too. It is
+        # NOT body content: a heading followed by another heading still records
+        # nothing.
+        scan($0, FNR)
     }
     next
 }
@@ -99,15 +129,7 @@ BEGIN {
         next
     if ($0 ~ /[^[:space:]]/)
         body = 1
-    # Every `r<N>-` token on this line, consumed left to right.
-    rest = $0
-    while (match(rest, /r[0-9]+-/)) {
-        t = substr(rest, RSTART + 1, RLENGTH - 2)
-        if (!(t in tok))
-            tok_line[t] = FNR
-        tok[t]++
-        rest = substr(rest, RSTART + RLENGTH)
-    }
+    scan($0, FNR)
 }
 END {
     flush()
