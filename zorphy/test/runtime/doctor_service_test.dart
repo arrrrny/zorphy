@@ -198,6 +198,24 @@ void main() {
       expect(r.deletedFiles, isEmpty);
     });
 
+    test(
+      'each source dir resolves under the project dir, not the reverse',
+      () async {
+        // Pins `p.join(projectDir, sourceDir)`: swapping the arguments puts the
+        // project dir second, so the walk either lands on the project root
+        // (reaching the top-level part) or on a dir that does not exist. Both
+        // are observable here — the declared dir's file must be the only one.
+        final lib = Directory('${root.path}/lib')..createSync(recursive: true);
+        final inside = File('${lib.path}/in.zorphy.dart')
+          ..writeAsStringSync('');
+        File('${root.path}/top.zorphy.dart').writeAsStringSync('');
+
+        final r = await build(sourceDirs: ['lib']).run(dryRun: true);
+
+        expect(r.deletedFiles, [inside.path]);
+      },
+    );
+
     test('an empty source dir list discovers nothing', () async {
       File('${root.path}/top.zorphy.dart').writeAsStringSync('');
       final r = await build(sourceDirs: const []).run(dryRun: true);
@@ -246,7 +264,6 @@ void main() {
 
   group('default read', () {
     test('returns regenerated content verbatim', () async {
-      File('${root.path}/lib')..createSync();
       final r = await build(
         findFiles: (_, {sourceDirs = const ['lib']}) => const [],
         deleteFile: (_) => true,
