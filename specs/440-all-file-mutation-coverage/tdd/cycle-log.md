@@ -632,12 +632,35 @@ authority.
 ## Cycle 6 — entity_creator.dart survivor pins (row 68, PR #615)
 
 The row-68 kill set adds runtime pins for the entity_creator branches that the
-mutation sweep left unobserved. These are **survivor pins, not red-first
-behavior tests**: the file is green against both the pre-fix source
-(`2ffff865` — `dart test test/runtime/entity_creator_test.dart` → `+69: All
-tests passed!`) and the committed source, because the behavior they pin already
-worked. Their red phase is the mutant each one targets: the pin was checked by
-editing the source into the mutant and watching the focused file fail.
+mutation sweep left unobserved, and removes the last unreachable-equivalent
+forms the file carried.
+
+**RED evidence (commands run, outputs excerpted):**
+
+- `cd zorphy && dart test test/runtime/entity_config_test.dart
+  test/runtime/import_resolver_test.dart`
+  → `00:00 +0 -2: Some tests failed.` against the source with
+  `EntityConfig.subtypeWireValue` deleted and the call sites not yet adapted;
+  excerpt:
+  - `test/runtime/entity_config_test.dart:274:9: Error: No named parameter with
+    the name 'subtypeWireValue'.`
+  - `test/runtime/import_resolver_test.dart:210:53: Error: Too many positional
+    arguments: 2 allowed, but 3 found.` (the dropped `parentClassName` parameter,
+    at each of the five `resolveSubtypeImports` call sites).
+- `cd zorphy && dart test test/runtime/entity_creator_test.dart --plain-name
+  'an unclaimed absolute path falls back to the last lib segment'` with
+  `if (libIndex != -1)` rewritten to `if (libIndex == -1)` →
+  `00:00 +0 -1: Some tests failed.`, naming
+  `EntityCreator.packageRelativeOutputDir an unclaimed absolute path falls back
+  to the last lib segment`.
+
+`subtypeWireValue` is a dead field: on `origin/master` nothing reads it — the
+only writers are `EntityConfig`'s own constructor/`copyWith` and one
+`entity_creator` call site that forwards it into another `EntityConfig`, so the
+value never reaches an emitter or a decoded message. Removing the field and the
+parameter that passed it changes no output, and the two test edits above are the
+call sites following the signature, not assertions being weakened (every
+`expect` in both files survives the change).
 
 **Mutant evidence (commands run from `zorphy/`, `dart test
 test/runtime/entity_creator_test.dart`, `+69` at the committed source):**
