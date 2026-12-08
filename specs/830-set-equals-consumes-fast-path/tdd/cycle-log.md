@@ -65,10 +65,48 @@ cd zorphy_annotation && dart test test/equality_test.dart
 
   → `00:00 +19: All tests passed!`
 
+## Cycle 3 — the fall-through when the exact index is spent
+
+Cycle 1's case iterates the identical member first, so it only ever reaches
+`consumed.add(exact) == true`. Line 185's THIRD outcome — `indexOf` names an
+index an earlier element already spent — stayed dark, and the guard's return
+value could be deleted with the suite still green.
+
+The two cases added here put the identity-distinct copy FIRST, so it deep-claims
+`shared`'s index and the identical `shared` then arrives with its own index
+spent: `a = {copy, shared}` against `b = {shared, other}` must be `false` (the
+fall-through's not-found path), and against `b = {shared, twin}` — all three
+deep-equal — must be `true` with equal hashes (its found path).
+
+**RED evidence — the guard-less mutant, killed by exactly the new case:**
+
+```bash
+# mutant: if (exact != null) { consumed.add(exact); continue; }
+cd zorphy_annotation && dart test test/equality_test.dart
+```
+
+  → `00:00 +20 -1: Some tests failed`:
+
+```text
+  Expected: false
+    Actual: <true>
+  test/equality_test.dart 226:9  main.<fn>.<fn>
+```
+
+Only `a spent exact index falls through instead of being re-claimed` fails; the
+positive twin still passes, which is what makes it a twin rather than a
+duplicate. Restored to `consumed.add(exact)`, the same file is green.
+
+```bash
+cd zorphy_annotation && dart test test/equality_test.dart
+```
+
+  → `00:00 +21: All tests passed!`
+
 ## No-regression checks
 
-- `zorphy_annotation/test/equality_test.dart`: **19 passing** — the deep-equality
-  contract from #608 plus the new fast-path case.
+- `zorphy_annotation/test/equality_test.dart`: **21 passing** — the deep-equality
+  contract from #608 plus the fast-path case and the two fall-through cases.
 - `zorphy_annotation/test/set_equality_materialization_test.dart`: **7 passing** —
   #811's single-materialization cost contract still holds (the new index map
   reads the already-materialized list and calls `toList()` zero extra times).

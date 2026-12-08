@@ -209,6 +209,37 @@ void main() {
       },
     );
 
+    test('a spent exact index falls through instead of being re-claimed', () {
+      // The fast path's OTHER outcome: the copy is iterated FIRST, so it
+      // deep-claims `shared`'s index, and the identical `shared` then arrives
+      // with its own index already spent. Falling through to the deep scan is
+      // what keeps `b`'s `other` from going unmatched — a guard that
+      // short-circuits on `exact != null` alone answers `true` here, which is
+      // the same false positive this comparison exists to rule out.
+      final shared = <String, Object?>{'receipt': 'r1'};
+      final copy = <String, Object?>{'receipt': 'r1'};
+      final other = <String, Object?>{'receipt': 'r2'};
+      final a = <Object?>{copy, shared}; // the copy spends `shared`'s index
+      final b = <Object?>{shared, other};
+      expect(ZorphyCollections.equals(a, b), isFalse);
+      // ... and the verdict stays symmetric in its arguments.
+      expect(ZorphyCollections.equals(b, a), isFalse);
+    });
+
+    test('a spent exact index still falls through to its deep partner', () {
+      // The fall-through's TRUE outcome: `shared`'s index is spent, but a
+      // different deep-equal member of `b` is still free, so the scan has to
+      // find `twin` rather than give up on the spent index.
+      final shared = <String, Object?>{'receipt': 'r1'};
+      final copy = <String, Object?>{'receipt': 'r1'};
+      final twin = <String, Object?>{'receipt': 'r1'};
+      final a = <Object?>{copy, shared};
+      final b = <Object?>{shared, twin};
+      expect(ZorphyCollections.equals(a, b), isTrue);
+      expect(ZorphyCollections.equals(b, a), isTrue);
+      expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+    });
+
     test('equal rebuilt sets compare equal in either argument order', () {
       final a = <Object?>{
         <String, Object?>{'receipt': 'r1'},
