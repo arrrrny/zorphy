@@ -19,6 +19,11 @@
 #
 # Usage:
 #   scripts/mutation_scope_delta.sh <base-ref> [manifest ...]
+#     [--gated-prefix <path>]...
+#   `--gated-prefix` restricts "a lib source changed" to the trees this gate owns.
+#   zorphy runs two gates over one diff (the package and the migrator), and a
+#   change under `zorphy_migrator/lib/` must not fire the zorphy sweep. With no
+#   prefix, any `lib/` tree counts — which is what a single-package repo wants.
 #     Exit 0 and print `required=true` when the diff `base...HEAD` changes what is
 #     judged; print `required=false` when it cannot. Exits 2 when the base ref is
 #     unresolvable — a gate that cannot read its own diff must not answer "no".
@@ -37,10 +42,28 @@ fi
 base="$1"
 shift
 
-if [ $# -gt 0 ]; then
-    manifests=("$@")
+prefixes=()
+manifests_args=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --gated-prefix) prefixes+=("$2"); shift 2 ;;
+        *) manifests_args+=("$1"); shift ;;
+    esac
+done
+
+if [ ${#manifests_args[@]} -gt 0 ]; then
+    manifests=("${manifests_args[@]}")
 else
-    manifests=(zorphy/mutation-scope.xml zorphy_migrator/mutation-scope.xml)
+    # No manifest named: judge every manifest this repository actually has. The
+    # three shapes are zorphy's two packages, zuraffa_core's single root manifest
+    # and zuraffa_codegen's catalog / di-bootstrap manifests, and only the ones
+    # present are compared — a missing file would otherwise answer "unchanged".
+    manifests=()
+    for candidate in mutation-scope.xml zorphy/mutation-scope.xml \
+        zorphy_migrator/mutation-scope.xml mutation-scope-catalog.xml \
+        mutation-scope-di-bootstrap.xml; do
+        [ -f "$candidate" ] && manifests+=("$candidate")
+    done
 fi
 
 if ! git rev-parse --verify -q "$base^{commit}" >/dev/null; then
@@ -52,7 +75,19 @@ changed="$(git diff --name-only "$base"...HEAD || true)"
 
 # Files whose content IS the verdict: a change here can introduce or remove a
 # mutant, or change the meaning of the sweep itself.
-gated='^(zorphy/lib/|zorphy_annotation/lib/|zorphy_migrator/lib/|zorphy/mutation-sweep-backlog\.txt|zorphy/mutation-exclusion-probes\.txt|scripts/mutation_gate\.sh|scripts/mutation_test_command\.sh|scripts/mutation_tree_guard\.sh)'
+#
+# Deliberately repository-neutral — any `lib/` tree at any depth, any scope
+# manifest (handled below, by content), both registries and every gate script —
+# so the same file serves
+# zorphy (three packages), zuraffa_core (one package at the root) and
+# zuraffa_codegen (one package plus generated trees) with no per-repo regex. A
+# manifest is NOT here: it is judged by what it lists, further down.
+if [ ${#prefixes[@]} -gt 0 ]; then
+    lib_alternation="^($(printf '%s|' "${prefixes[@]}" | sed 's/|$//'))lib/"
+else
+    lib_alternation='(^|/)lib/'
+fi
+gated="${lib_alternation}"'|mutation-sweep-backlog\.txt$|mutation-exclusion-probes\.txt$|scripts/mutation_(gate|test_command|tree_guard|scope_delta)\.sh$'
 
 if printf '%s\n' "$changed" | grep -Eq "$gated"; then
     echo "required=true"

@@ -197,6 +197,52 @@ void main() {
       expect((result.stdout as String).trim(), 'required=true');
     });
 
+    test('--gated-prefix keeps a sibling package\'s change out of this gate', () {
+      // zorphy runs two gates over one diff: the package and the migrator. A
+      // change under `zorphy_migrator/lib/` must not fire the zorphy sweep —
+      // seventeen shards re-proving 2,564 mutants for a file the zorphy scope
+      // does not even list.
+      _write(root, 'zorphy/lib/src/aaa.dart', '// aaa\n');
+      _write(root, 'zorphy_migrator/lib/src/rw.dart', '// rw\n');
+      final base = commit({
+        'zorphy/lib/src/aaa.dart': '// aaa\n',
+        'zorphy_migrator/lib/src/rw.dart': '// rw\n',
+      }, 'two packages');
+      // The commit exists to move HEAD past the change; the script reads the diff
+      // itself, so the sha is not used here.
+      commit({
+        'zorphy_migrator/lib/src/rw.dart': '// rw, changed\n',
+      }, 'migrator only');
+
+      ProcessResult runScoped(List<String> prefixes) =>
+          Process.runSync('bash', [
+            script,
+            base,
+            'zorphy/mutation-scope.xml',
+            for (final String prefix in prefixes) ...['--gated-prefix', prefix],
+          ], workingDirectory: root.path);
+
+      final zorphyLane = runScoped(['zorphy/', 'zorphy_annotation/']);
+      final migratorLane = runScoped(['zorphy_migrator/']);
+
+      expect(zorphyLane.exitCode, 0, reason: zorphyLane.stderr.toString());
+      expect(
+        (zorphyLane.stdout as String).trim(),
+        'required=false',
+        reason: 'a migrator change is not the zorphy package\'s verdict',
+      );
+      expect(migratorLane.exitCode, 0, reason: migratorLane.stderr.toString());
+      expect((migratorLane.stdout as String).trim(), 'required=true');
+
+      // Without a prefix the script answers for the whole repository, which is
+      // what a single-package repo (zuraffa_core) wants.
+      final repoWide = Process.runSync('bash', [
+        script,
+        base,
+      ], workingDirectory: root.path);
+      expect((repoWide.stdout as String).trim(), 'required=true');
+    });
+
     test('an unresolvable base fails closed with exit 2', () {
       final result = delta('no-such-ref');
 
