@@ -242,7 +242,7 @@ abstract final class ZorphyPatchWire {
       key.toString().replaceAll('~', '~0').replaceAll('/', '~1');
 
   /// Declares that [key] must be present in [map], reporting a violation at
-  /// `<path>/<key>` when it is absent.
+  /// `<path>/<key>`, with [key] escaped as one JSON Pointer token.
   ///
   /// A missing member and an explicit `null` are different things: a nullable
   /// field's clear is `{'value': null}` and must decode, while `{'op': 'set'}`
@@ -256,7 +256,7 @@ abstract final class ZorphyPatchWire {
     if (map.containsKey(key)) return true;
     violations.add(
       FieldViolation(
-        path: '$path/$key',
+        path: '$path/${pointerToken(key)}',
         expected: 'member $key',
         actual: 'missing',
       ),
