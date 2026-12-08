@@ -159,6 +159,10 @@ restore_batch() {
     if ! bash "$HERE/mutation_tree_guard.sh" --restore "${BATCH_PATHS[@]}"; then
         if [ "$status" -eq 0 ]; then status=1; fi
     fi
+    # A second `trap … EXIT` REPLACES the cleanup handler installed when $WORK
+    # was minted (bash keeps one handler per signal), so the census work dir is
+    # removed here or not at all.
+    rm -rf "$WORK"
     exit "$status"
 }
 trap restore_batch EXIT

@@ -113,6 +113,18 @@ if [ "$DRY_RUN" -eq 1 ]; then
     exit 0
 fi
 
+# Refuse BEFORE the sweep, never after it: the restore below is unconditional, so
+# it can only ever undo the probe's own mutant if the probed file was committed
+# when the probe started. This is the one driver that used to skip the check, and
+# the guard's own failure text says why it cannot substitute for it — nothing
+# there can tell an author's uncommitted edit from a survivor.
+CHECK_STATUS=0
+bash "$HERE/mutation_tree_guard.sh" --check "$PATH_ARG" || CHECK_STATUS=$?
+if [ "$CHECK_STATUS" -ne 0 ]; then
+    echo "probe_exclusion: $PATH_ARG is already modified — commit or stash it before probing" >&2
+    exit 2
+fi
+
 RC=0
 START=$SECONDS
 if command -v timeout >/dev/null 2>&1; then
@@ -127,8 +139,11 @@ WALL=$((SECONDS - START))
 # mutation_test restores the file it mutated, but an interrupted sweep leaves the
 # mutant in the tree — and a completed one leaves its LAST mutant behind
 # (zorphy#820). Restore unconditionally, through the one guard that owns the
-# invariant, before anything else touches the file.
-bash "$HERE/mutation_tree_guard.sh" --restore "$PATH_ARG"
+# invariant, before anything else touches the file. Under `set -e` a failing
+# restore would abort HERE, before the measurement was written down, so its
+# status is carried past the report and reported on the way out instead.
+RESTORE_STATUS=0
+bash "$HERE/mutation_tree_guard.sh" --restore "$PATH_ARG" || RESTORE_STATUS=$?
 
 VERDICT="$(python3 - "$PKG/mutation-out" "$RC" "$WALL" "$PROBES" "$PATH_ARG" <<'PY'
 import glob, os, re, sys
@@ -176,6 +191,11 @@ PY
 STATUS="${VERDICT%%$'\t'*}"
 DETAIL="${VERDICT#*$'\t'}"
 echo "probe_exclusion: $PATH_ARG -> $STATUS ($DETAIL)"
+
+if [ "$RESTORE_STATUS" -ne 0 ]; then
+    echo "probe_exclusion: the sweep ran but $PATH_ARG could not be restored — the verdict above is recorded, the tree is NOT clean" >&2
+    exit "$RESTORE_STATUS"
+fi
 
 if [ "$STATUS" = "promotable" ]; then
     python3 - "$PATH_ARG" "$ENTRY" "$MANIFEST" "$ADAPTER" <<'PY'

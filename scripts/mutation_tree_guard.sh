@@ -39,8 +39,15 @@
 # `-C <root>` makes them root-relative no matter which directory the caller
 # stands in.
 #
-# Exit codes: 0 = clean, 2 = usage error, 3 = already dirty (refused to start),
-# 4 = could not restore.
+# A guard that cannot read the tree must not call it clean. `--root` is
+# validated as a git work tree up front (exit 2 when it is not, or is not a
+# directory), and a `git status` that fails below is reported as "cannot tell" —
+# 3 from `--check`/`--exec`, 4 from `--restore` — never as the clean branch. A
+# sweep whose mutant cannot be undone is not started, and a sweep that ran is
+# never described as restored.
+#
+# Exit codes: 0 = clean, 2 = usage error (or an unusable `--root`),
+# 3 = already dirty (refused to start) or cannot tell, 4 = could not restore.
 set -uo pipefail
 
 PROG="mutation_tree_guard"
@@ -60,7 +67,9 @@ PATHS=()
 COMMAND=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        --root) ROOT="$2"; shift 2 ;;
+        --root)
+            [ $# -ge 2 ] || usage
+            ROOT="$2"; shift 2 ;;
         --check|--restore)
             [ -z "$MODE" ] || usage
             MODE="${1#--}"; shift ;;
@@ -92,7 +101,15 @@ if [ -z "$ROOT" ]; then
         exit 2
     }
 fi
-ROOT="$(cd "$ROOT" && pwd)"
+if ! RESOLVED="$(cd "$ROOT" 2>/dev/null && pwd)"; then
+    echo "$PROG: --root \"$ROOT\" is not a directory — a sweep there cannot be undone" >&2
+    exit 2
+fi
+ROOT="$RESOLVED"
+git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
+    echo "$PROG: $ROOT is not a git work tree — a sweep there cannot be undone" >&2
+    exit 2
+}
 
 git_() { git -C "$ROOT" "$@"; }
 
@@ -100,14 +117,22 @@ git_() { git -C "$ROOT" "$@"; }
 # `git status --porcelain` is the only authority: an index-only edit and a
 # worktree edit are both "the file a sweep is about to overwrite is not the
 # committed one", and both are what a leftover mutant looks like.
+#
+# git's stderr is NOT swallowed and its failure IS propagated (pipefail): an
+# empty listing from a broken `git status` is indistinguishable from a clean
+# tree, so every caller below reports the failure as "cannot tell" rather than
+# taking the clean branch.
 modified_files() {
-    git_ status --porcelain -- "$@" 2>/dev/null \
+    git_ status --porcelain -- "$@" \
         | sed -e 's/^...//' -e 's/^.* -> //' -e 's/^"\(.*\)"$/\1/'
 }
 
 refuse_dirty() {
     local files
-    files="$(modified_files "${PATHS[@]}")"
+    if ! files="$(modified_files "${PATHS[@]}")"; then
+        echo "$PROG: FAIL — git status failed in $ROOT; cannot tell whether the swept tree is clean" >&2
+        return 3
+    fi
     [ -n "$files" ] || return 0
     {
         echo "$PROG: FAIL — the swept tree is already modified, refusing to sweep"
@@ -123,12 +148,18 @@ refuse_dirty() {
 
 restore_paths() {
     local files
-    files="$(modified_files "${PATHS[@]}")"
+    if ! files="$(modified_files "${PATHS[@]}")"; then
+        echo "$PROG: FAIL — git status failed in $ROOT; cannot tell what a sweep left behind" >&2
+        return 4
+    fi
     [ -n "$files" ] || return 0
     printf '%s\n' "$files" | while IFS= read -r file; do
         git_ checkout -- "$file" 2>/dev/null || true
     done
-    files="$(modified_files "${PATHS[@]}")"
+    if ! files="$(modified_files "${PATHS[@]}")"; then
+        echo "$PROG: FAIL — git status failed in $ROOT after the restore; cannot tell what is left" >&2
+        return 4
+    fi
     [ -n "$files" ] || {
         echo "$PROG: restored the swept tree from git" >&2
         return 0

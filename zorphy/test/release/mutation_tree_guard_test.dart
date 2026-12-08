@@ -150,6 +150,102 @@ void main() {
       );
     });
 
+    test('--root alone is a usage error, not an unbound variable', () {
+      // The header documents `2 = usage error`, and that is the code the gate
+      // and the ratchet branch on; `set -u` must not answer 1 instead.
+      final result = Process.runSync('bash', [guard, '--root']);
+      expect(
+        result.exitCode,
+        2,
+        reason:
+            'a missing value must reach usage():\n'
+            '${result.stdout}${result.stderr}',
+      );
+      expect(result.stderr, contains('usage:'));
+    });
+
+    test('refuses a --root that is not a git work tree, on every mode', () {
+      // A guard that reports "clean" over a tree it cannot read is worse than
+      // no guard, and `mutation_gate.sh` hands the guard exactly this shape
+      // when `git rev-parse --show-toplevel` fails: a sweep there would run
+      // UNGUARDED and report success, leaving its mutant behind.
+      final plain = Directory.systemTemp.createTempSync('zorphy_guard_plain_');
+      addTearDown(() => plain.deleteSync(recursive: true));
+      _write(plain, 'zorphy/lib/src/swept.dart', _mutant);
+      final marker = '${plain.path}/ran';
+
+      final modes = <String, ProcessResult>{
+        '--check': Process.runSync('bash', [
+          guard,
+          '--root',
+          plain.path,
+          '--check',
+          'zorphy/lib',
+        ]),
+        '--restore': Process.runSync('bash', [
+          guard,
+          '--root',
+          plain.path,
+          '--restore',
+          'zorphy/lib',
+        ]),
+        '--exec': Process.runSync('bash', [
+          guard,
+          '--root',
+          plain.path,
+          '--exec',
+          'zorphy/lib',
+          '--',
+          'bash',
+          '-c',
+          'touch "$marker"',
+        ]),
+      };
+
+      for (final entry in modes.entries) {
+        expect(
+          entry.value.exitCode,
+          2,
+          reason:
+              '${entry.key} must refuse a root it cannot read:\n'
+              '${entry.value.stdout}${entry.value.stderr}',
+        );
+        expect(
+          entry.value.stderr,
+          contains('not a git work tree'),
+          reason: '${entry.key} must say why it refused',
+        );
+      }
+      expect(
+        File(marker).existsSync(),
+        isFalse,
+        reason: 'the sweep must not run against an unreadable root',
+      );
+      expect(
+        _read(plain, 'zorphy/lib/src/swept.dart'),
+        _mutant,
+        reason: 'and it must not "restore" a tree it cannot read',
+      );
+    });
+
+    test('refuses a --root that does not exist', () {
+      final missing = '${root.path}/does-not-exist';
+      final result = Process.runSync('bash', [
+        guard,
+        '--root',
+        missing,
+        '--check',
+        'zorphy/lib',
+      ]);
+      expect(
+        result.exitCode,
+        2,
+        reason:
+            'an unusable root must fail closed:\n'
+            '${result.stdout}${result.stderr}',
+      );
+    });
+
     test('--exec restores the tree and propagates the command status', () {
       final result = runGuard([
         '--exec',
