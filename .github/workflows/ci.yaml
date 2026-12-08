@@ -513,6 +513,15 @@ jobs:
       - name: Run tests (zorphy)
         run: dart test
         working-directory: zorphy
+      - name: Public API golden (the committed api.txt must match the exported surface)
+        # Issue #807: `api.txt` is the public API as a reviewable diff. The
+        # guard test inside `dart test` asserts the same thing, but a named step
+        # makes a stale golden legible in the check list instead of burying it
+        # in one suite summary. `--allow-non-public-types` is the documented
+        # opt-out for the three `lib/src/` types the exported surface already
+        # named before this gate existed; the golden diff stays the gate.
+        run: dart run api_summary --check --allow-non-public-types
+        working-directory: zorphy
 
   build_runner_smoke:
     runs-on: ubuntu-latest
