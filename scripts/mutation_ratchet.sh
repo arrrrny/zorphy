@@ -184,9 +184,32 @@ fail_verdict() {
     local why="$1"
     cp "$WORK/registry.bak" "$REGISTRY"
     git checkout -- zorphy/mutation-scope.xml zorphy_migrator/mutation-scope.xml 2>/dev/null || true
+    [ -f "$WORK/weights.bak" ] && cp "$WORK/weights.bak" "zorphy/mutation-weights.txt"
     echo "mutation_ratchet: $why — batch reverted"
     exit 1
 }
+
+# A promotion is not finished until the partition knows about it: a scoped file
+# with no row in `zorphy/mutation-weights.txt` sweeps with mass 0 and lands in
+# whichever slice has room, and `zorphy/test/release/mutation_weights_inventory_test.dart`
+# fails on exactly that. Re-measure BEFORE the sweep: that inventory test is part
+# of the `dart test` the sweep grades every mutant by, so a promoted file without a
+# row fails the suite on unmutated source and mutation_test aborts with "Running
+# the test commands failed with unmodified code!" before grading a single mutant.
+WEIGHTS_TABLE="zorphy/mutation-weights.txt"
+if [ -f "$WEIGHTS_TABLE" ]; then
+    cp "$WEIGHTS_TABLE" "$WORK/weights.bak"
+    if ( cd zorphy && dart run zuraffa_mutation_gate:zmutation_gate \
+            --root . --config mutation-scope.xml \
+            --measure-weights "$WORK/rewoven.txt" --out "$WORK/reweigh" >/dev/null 2>&1 ); then
+        cp "$WORK/rewoven.txt" "$WEIGHTS_TABLE"
+    else
+        cp "$WORK/registry.bak" "$REGISTRY"
+        git checkout -- zorphy/mutation-scope.xml zorphy_migrator/mutation-scope.xml 2>/dev/null || true
+        echo "mutation_ratchet: could not re-measure $WEIGHTS_TABLE — batch reverted" >&2
+        exit 1
+    fi
+fi
 
 : > "$REPORT"
 for pkg in $(printf '%s\n' "${PROMOTED[@]}" | sort -u); do
@@ -198,7 +221,7 @@ for pkg in $(printf '%s\n' "${PROMOTED[@]}" | sort -u); do
         manifest="zorphy/mutation-scope.xml"
     fi
     python3 - "$manifest" "$WORK/batch.txt" "$WORK/batch.xml" "$pkg" <<'PYEOF'
-import re, sys
+import os, re, sys
 manifest, batchfile, out, pkg = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 src = open(manifest).read()
 commands = re.search(r'<commands>.*?</commands>', src, re.S).group(0)
@@ -215,25 +238,47 @@ for line in open(batchfile):
             entries.append('lib/' + path[len('zorphy/lib/'):])
         elif path.startswith('zorphy_annotation/'):
             entries.append('../' + path)
+# `working-directory` is resolved against this manifest's own directory, and this
+# manifest lives in $WORK — so `.` would point at a temp dir with no pubspec and
+# the sweep would abort before grading anything. Pin it to the package instead.
+pkg_abs = os.path.abspath(pkg)
+if re.search(r'working-directory="', commands):
+    commands = re.sub(r'working-directory="[^"]*"',
+                      'working-directory="%s"' % pkg_abs, commands)
+else:
+    commands = commands.replace('<command ', '<command working-directory="%s" ' % pkg_abs)
 with open(out, 'w') as handle:
     handle.write('<?xml version="1.0" encoding="UTF-8"?>\n<mutations version="1.2">\n  <files>\n')
     handle.write(''.join(f'    <file>{e}</file>\n' for e in entries))
     handle.write('  </files>\n  ' + commands + '\n</mutations>\n')
 PYEOF
     ( cd "$pkg" && rm -rf mutation-out \
-        && dart run mutation_test "$WORK/batch.xml" -f all -o mutation-out >/dev/null 2>&1 ) || true
-    python3 - "$pkg/mutation-out" "$REPORT" <<'PYEOF'
+        && dart run mutation_test "$WORK/batch.xml" -f all -o mutation-out >/dev/null 2>&1 )
+    sweep_status=$?
+    # Every report in the output tree, not the first one: mutation_test may write
+    # one file per group, and reading `candidates[0]` hid the survivors of every
+    # other file in the batch.
+    python3 - "$pkg/mutation-out" "$REPORT" "$sweep_status" <<'PYEOF'
 import glob, html, os, re, sys
-outdir, report = sys.argv[1], sys.argv[2]
-candidates = [p for p in glob.glob(os.path.join(outdir, '*.xml'))]
-if not candidates: sys.exit(0)
-source = open(candidates[0]).read()
+outdir, report, status = sys.argv[1], sys.argv[2], sys.argv[3]
+candidates = sorted(glob.glob(os.path.join(outdir, '**', '*.xml'), recursive=True))
 rows = []
-for m in re.finditer(r'<testcase\b([^>]*?)>(.*?)</testcase>', source, re.S):
-    if '<failure' not in m.group(2): continue
-    detail = re.search(r'<failure[^>]*>(.*?)</failure>', m.group(2), re.S)
-    text = html.unescape(detail.group(1)).strip() if detail else ''
-    rows.append(text)
+for path in candidates:
+    source = open(path).read()
+    for m in re.finditer(r'<testcase\b([^>]*?)>(.*?)</testcase>', source, re.S):
+        if '<failure' not in m.group(2): continue
+        detail = re.search(r'<failure[^>]*>(.*?)</failure>', m.group(2), re.S)
+        text = html.unescape(detail.group(1)).strip() if detail else ''
+        rows.append(text)
+if not candidates:
+    # No report means nothing was graded. Treating it as zero survivors made a
+    # sweep that aborted on unmutated source look like a batch of perfect tests.
+    rows.append(
+        'MISSING REPORT\n'
+        'File: %s\n'
+        'Line: 0\n'
+        'Mutation: the sweep wrote no report, so no mutant was graded\n'
+        'Sweep exit: %s\n' % (outdir, status))
 if rows:
     with open(report, 'a') as handle:
         for row in rows:

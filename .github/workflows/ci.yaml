@@ -102,12 +102,20 @@ jobs:
           set -euo pipefail
           base="origin/${{ github.base_ref }}"
           if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
-          changed="$(git diff --name-only "$base"...HEAD || true)"
-          if printf '%s\n' "$changed" | grep -Eq '^(zorphy/lib/|zorphy_annotation/lib/|zorphy_migrator/lib/|zorphy/mutation-scope.xml|zorphy/mutation-sweep-backlog.txt|zorphy/mutation-exclusion-probes.txt|zorphy_migrator/mutation-scope.xml|scripts/mutation_gate\.sh|scripts/mutation_test_command\.sh)'; then
+          # One authority for this question (`scripts/mutation_scope_delta.sh`),
+          # shared with the shard job below. A scope manifest counts only when its
+          # file set or its test command actually differs — a reordered or
+          # re-commented manifest judges the same mutants, and matching the
+          # filename alone scheduled sixteen shard sweeps to prove it.
+          delta="$(bash scripts/mutation_scope_delta.sh "$base" \
+            zorphy/mutation-scope.xml zorphy_migrator/mutation-scope.xml \
+            --gated-prefix zorphy/ --gated-prefix zorphy_annotation/ \
+            --gated-prefix zorphy_migrator/)"
+          if printf '%s\n' "$delta" | grep -qx 'required=true'; then
             echo "sweep=true" >> "$GITHUB_OUTPUT"
           else
             echo "sweep=false" >> "$GITHUB_OUTPUT"
-            echo "mutation sweep not required: the diff reaches no scoped source"
+            echo "mutation sweep not required: the diff changes nothing the sweep judges"
           fi
 
   mutation_gate_shards:
@@ -144,17 +152,14 @@ jobs:
         working-directory: zorphy
       # Same scoping rule as the aggregate job: only PRs that can affect the
       # mutation verdict run the (slow) shard sweeps.
+      # The aggregate job already answered this, with the manifests and the
+      # backlog registry in view. Each shard re-deriving its own answer from a
+      # narrower regex was a second authority — it could not see a backlog or
+      # probe-record change at all — so it now reads the one answer instead.
       - name: Determine whether the mutation sweep is required
         id: mutation_scope
         run: |
-          base="origin/${{ github.base_ref }}"
-          changed="$(git diff --name-only "$base"...HEAD)"
-          if printf '%s\n' "$changed" | grep -Eq \
-              '^(zorphy/lib/|zorphy_annotation/lib/|zorphy/mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
-            echo "required=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "required=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "required=${{ needs.mutation_scope.outputs.sweep }}" >> "$GITHUB_OUTPUT"
       - name: Emit shard sweep config
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
@@ -273,10 +278,26 @@ jobs:
       - name: Determine whether the mutation sweep is required
         id: mutation_scope
         run: |
-          base="origin/${{ github.base_ref }}"
-          changed="$(git diff --name-only "$base"...HEAD)"
-          if printf '%s\n' "$changed" | grep -Eq \
-              '^(zorphy/lib/|zorphy_annotation/lib/|zorphy/mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+          set -euo pipefail
+          if [ -n "${{ github.base_ref }}" ]; then
+            base="origin/${{ github.base_ref }}"
+          else
+            # A push to a `test/all-file-mutation-*` branch has no base_ref;
+            # `origin/` is not a revision and every diff against it fails.
+            base="${{ github.event.before }}"
+            if [ -z "$base" ] || printf '%s' "$base" | grep -qE '^0+$'; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+            elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+            fi
+          fi
+          # One authority, the same script the shard job reads — with the trees
+          # each lane owns, because this repository runs two gates over one diff
+          # and a migrator change is not the zorphy package's verdict.
+          zorphy_delta="$(bash scripts/mutation_scope_delta.sh "$base" \
+            zorphy/mutation-scope.xml \
+            --gated-prefix zorphy/ --gated-prefix zorphy_annotation/)"
+          if printf '%s\n' "$zorphy_delta" | grep -qx 'required=true'; then
             echo "required=true" >> "$GITHUB_OUTPUT"
           else
             echo "required=false" >> "$GITHUB_OUTPUT"
@@ -284,8 +305,10 @@ jobs:
           # P5 (specs/440): the migrator package gates on its own tree only —
           # its scope lives in zorphy_migrator/mutation-scope.xml and its sweep
           # runs from that package directory.
-          if printf '%s\n' "$changed" | grep -Eq \
-              '^(zorphy_migrator/lib/|zorphy_migrator/mutation-scope\.xml$)'; then
+          migrator_delta="$(bash scripts/mutation_scope_delta.sh "$base" \
+            zorphy_migrator/mutation-scope.xml \
+            --gated-prefix zorphy_migrator/)"
+          if printf '%s\n' "$migrator_delta" | grep -qx 'required=true'; then
             echo "migrator_required=true" >> "$GITHUB_OUTPUT"
           else
             echo "migrator_required=false" >> "$GITHUB_OUTPUT"
@@ -436,7 +459,13 @@ jobs:
       - name: Pin local zorphy_annotation
         working-directory: zorphy
         run: |
-          printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n' > pubspec_overrides.yaml
+          # Merge, never rewrite (`>`): the tracked overrides file also carries
+          # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
+          # version solving fail in this job (issue #837).
+          printf '%s\n' \
+            'zorphy_annotation:' \
+            '  path: ../zorphy_annotation' \
+            | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           cat pubspec_overrides.yaml
       - name: Install dependencies (zorphy_annotation)
         run: dart pub get
@@ -470,7 +499,13 @@ jobs:
       - name: Pin local zorphy_annotation
         working-directory: zorphy
         run: |
-          printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n' > pubspec_overrides.yaml
+          # Merge, never rewrite (`>`): the tracked overrides file also carries
+          # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
+          # version solving fail in this job (issue #837).
+          printf '%s\n' \
+            'zorphy_annotation:' \
+            '  path: ../zorphy_annotation' \
+            | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           cat pubspec_overrides.yaml
       - name: Install dependencies (zorphy)
         run: dart pub get
@@ -522,10 +557,25 @@ jobs:
       - name: Pin analyzer ${{ matrix.analyzer }}.x
         working-directory: zorphy
         run: |
+          # Merge, never rewrite (`>`): the tracked overrides file also carries
+          # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
+          # version solving fail in this job (issue #837).
           if [ "${{ matrix.analyzer }}" = "14" ]; then
-            printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n  analyzer: ^14.0.0\n  json_serializable:\n    git:\n      url: https://github.com/google/json_serializable.dart\n      path: json_serializable\n' > pubspec_overrides.yaml
+            printf '%s\n' \
+              'zorphy_annotation:' \
+              '  path: ../zorphy_annotation' \
+              'analyzer: ^14.0.0' \
+              'json_serializable:' \
+              '  git:' \
+              '    url: https://github.com/google/json_serializable.dart' \
+              '    path: json_serializable' \
+              | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           else
-            printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n  analyzer: ^13.0.0\n' > pubspec_overrides.yaml
+            printf '%s\n' \
+              'zorphy_annotation:' \
+              '  path: ../zorphy_annotation' \
+              'analyzer: ^13.0.0' \
+              | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           fi
           cat pubspec_overrides.yaml
       - name: Install dependencies
