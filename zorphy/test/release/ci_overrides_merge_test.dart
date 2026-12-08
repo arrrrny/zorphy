@@ -128,25 +128,11 @@ void main() {
       // that needs a pin will reach for the same one-liner. Grep every workflow
       // for it, so adding one is a test failure instead of a red CI nobody can
       // attribute.
-      final workflows = Directory('$_repoRoot/.github/workflows')
-          .listSync()
-          .whereType<File>()
-          .where(
-            (File file) =>
-                file.path.endsWith('.yaml') || file.path.endsWith('.yml'),
-          )
-          .toList(growable: false);
-      expect(workflows, isNotEmpty, reason: 'no workflows found');
-
-      final offenders = <String>[];
-      for (final workflow in workflows) {
-        for (final line in workflow.readAsLinesSync()) {
-          final writes =
-              line.contains('pubspec_overrides.yaml') &&
-              RegExp(r'(^|\s|")>\s*\S*pubspec_overrides\.yaml').hasMatch(line);
-          if (writes) offenders.add('${workflow.uri.pathSegments.last}: $line');
-        }
-      }
+      final offenders = _workflowLines(
+        (String line) =>
+            line.contains('pubspec_overrides.yaml') &&
+            RegExp(r'(^|\s|")>\s*\S*pubspec_overrides\.yaml').hasMatch(line),
+      );
       expect(
         offenders,
         isEmpty,
@@ -156,5 +142,44 @@ void main() {
             'instead:\n${offenders.join('\n')}',
       );
     });
+
+    test('no workflow feeds the merge through a heredoc', () {
+      // A heredoc terminator does not survive `run: |`: GitHub de-indents the
+      // block by its common indentation, so an `EOF` under an `if` arrives as
+      // `  EOF`, and bash reads to end of file looking for it —
+      // `syntax error: unexpected end of file from `if' command`. The entries
+      // go in through a pipeline of quoted `printf` arguments, where the
+      // leading spaces live inside the quotes.
+      final offenders = _workflowLines(
+        (String line) =>
+            line.contains('ci_overrides.py') && line.contains('<<'),
+      );
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            'a heredoc terminator cannot survive `run: |` re-indentation; pipe '
+            'the entries in with `printf` instead:\n${offenders.join('\n')}',
+      );
+    });
   });
+}
+
+/// Every line of every workflow that [matches], prefixed with its file name.
+List<String> _workflowLines(bool Function(String line) matches) {
+  final workflows = Directory('$_repoRoot/.github/workflows')
+      .listSync()
+      .whereType<File>()
+      .where(
+        (File file) =>
+            file.path.endsWith('.yaml') || file.path.endsWith('.yml'),
+      )
+      .toList(growable: false);
+  expect(workflows, isNotEmpty, reason: 'no workflows found');
+
+  return <String>[
+    for (final workflow in workflows)
+      for (final line in workflow.readAsLinesSync())
+        if (matches(line)) '${workflow.uri.pathSegments.last}: $line',
+  ];
 }

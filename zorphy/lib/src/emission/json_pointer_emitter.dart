@@ -140,7 +140,8 @@ final class JsonPointerEmitter {
 
   /// The nodes [pointerConstFields] declares constants on.
   Iterable<ZorphyNodeIr> get _constBearingNodes => ir.nodes.values.where(
-    (node) => node.typeParameters.isEmpty && node.archetype != ArchetypeKind.intent,
+    (node) =>
+        node.typeParameters.isEmpty && node.archetype != ArchetypeKind.intent,
   );
 
   bool _declaresOwnResolver(ZorphyNodeIr node) =>

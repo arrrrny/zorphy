@@ -165,57 +165,48 @@ void main() {
       },
     );
 
-    test(
-      'a field named like the class minus Pointer is _-prefixed (#803)',
-      () {
-        // Class `FooPointer` with a field `Foo`: the plain spelling `FooPointer`
-        // is the ENCLOSING CLASS's own name, and Dart rejects a member named
-        // like its class — so the constant (and every reference) moves to
-        // `_FooPointer`. Reserving the class name belongs in the allocation, not
-        // in one emitter: a partial change would emit a reference to a name the
-        // entity never declares.
-        final leaf = _node(
-          r'$FooPointer',
-          fields: [_fld('id', 'String'), _fld('Foo', 'String')],
-        );
-        final composed = _compose(_ir([leaf]));
+    test('a field named like the class minus Pointer is _-prefixed (#803)', () {
+      // Class `FooPointer` with a field `Foo`: the plain spelling `FooPointer`
+      // is the ENCLOSING CLASS's own name, and Dart rejects a member named
+      // like its class — so the constant (and every reference) moves to
+      // `_FooPointer`. Reserving the class name belongs in the allocation, not
+      // in one emitter: a partial change would emit a reference to a name the
+      // entity never declares.
+      final leaf = _node(
+        r'$FooPointer',
+        fields: [_fld('id', 'String'), _fld('Foo', 'String')],
+      );
+      final composed = _compose(_ir([leaf]));
 
-        expect(composed, contains("static const String _FooPointer = '/Foo';"));
-        expect(
-          composed,
-          isNot(contains('static const String FooPointer')),
-          reason: 'a member named like its enclosing class does not compile',
-        );
-        expect(composed, contains('path: FooPointer._FooPointer,'));
-        expect(composed, contains('pointer: FooPointer._FooPointer,'));
-      },
-    );
+      expect(composed, contains("static const String _FooPointer = '/Foo';"));
+      expect(
+        composed,
+        isNot(contains('static const String FooPointer')),
+        reason: 'a member named like its enclosing class does not compile',
+      );
+      expect(composed, contains('path: FooPointer._FooPointer,'));
+      expect(composed, contains('pointer: FooPointer._FooPointer,'));
+    });
 
-    test(
-      'a composed field owns exactly ONE pointer literal (#802, #803)',
-      () {
-        // The finding this pins: `fromWire` used to re-emit `'/id'`, so one
-        // field carried two independent literals and two independent mutants.
-        // The decode side now references the same `static const` the resolver,
-        // lens and descriptor use, so the literal exists exactly once.
-        final leaf = _node(
-          r'$Product',
-          fields: [_fld('id', 'String'), _fld('price', 'double')],
-        );
-        final composed = _compose(_ir([leaf]));
+    test('a composed field owns exactly ONE pointer literal (#802, #803)', () {
+      // The finding this pins: `fromWire` used to re-emit `'/id'`, so one
+      // field carried two independent literals and two independent mutants.
+      // The decode side now references the same `static const` the resolver,
+      // lens and descriptor use, so the literal exists exactly once.
+      final leaf = _node(
+        r'$Product',
+        fields: [_fld('id', 'String'), _fld('price', 'double')],
+      );
+      final composed = _compose(_ir([leaf]));
 
-        expect(
-          composed,
-          contains('static const String idPointer = \'/id\';'),
-        );
-        expect(_occurrences(composed, "'/id'"), 1);
-        expect(_occurrences(composed, "'/price'"), 1);
-        // The decode path references the declared constant, unqualified: the
-        // codec members live on the same class as the const.
-        expect(composed, contains('_boundaryAs<String>(raw_id, idPointer'));
-        expect(composed, contains('_boundaryDouble(raw_price, pricePointer'));
-      },
-    );
+      expect(composed, contains('static const String idPointer = \'/id\';'));
+      expect(_occurrences(composed, "'/id'"), 1);
+      expect(_occurrences(composed, "'/price'"), 1);
+      // The decode path references the declared constant, unqualified: the
+      // codec members live on the same class as the const.
+      expect(composed, contains('_boundaryAs<String>(raw_id, idPointer'));
+      expect(composed, contains('_boundaryDouble(raw_price, pricePointer'));
+    });
   });
 
   group('JsonPointerEmitter rebuild wildcard', () {
