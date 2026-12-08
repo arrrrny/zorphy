@@ -38,11 +38,10 @@ the generated class has no unnamed const constructor.
 
 **RED evidence (command run, output excerpted):**
 
-`dart test -j 2 test/emission/issue_823_const_constructor_test.dart` →
-`00:14 +7 -3: Some tests failed.` (three failures, each the issue's own defect:
-no unnamed const constructor on the generated class; the seven opt-in
-assertions pass on the base, which is what makes this a behavior change and
-not a snapshot churn).
+- `dart test -j 2 test/emission/issue_823_const_constructor_test.dart` → `00:14 +7 -3: Some tests failed.`
+  Three failures, each the issue's own defect: the generated class has no
+  unnamed const constructor. The seven opt-in assertions pass on the base,
+  which is what makes this a behavior change and not snapshot churn.
 
 ```
 $ dart test -j 2 test/emission/issue_823_const_constructor_test.dart
