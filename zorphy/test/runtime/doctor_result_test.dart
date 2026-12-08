@@ -120,6 +120,18 @@ void main() {
       expect(s, isNot(contains('WARNING: InvalidType')));
     });
 
+    test('non-zero deleted and regenerated counts are reported', () {
+      final r = DoctorResult(
+        projectDir: '/p',
+        deletedFiles: ['/p/a.zorphy.dart'],
+        regeneratedCount: 1,
+        buildExitCode: 0,
+      );
+      final s = r.toString();
+      expect(s, contains('Deleted 1 stale .zorphy.dart file(s)'));
+      expect(s, contains('Regenerated 1 .zorphy.dart file(s)'));
+    });
+
     test('empty deletedFiles omits the file list', () {
       final r = DoctorResult(projectDir: '/p', buildExitCode: 0);
       final s = r.toString();
