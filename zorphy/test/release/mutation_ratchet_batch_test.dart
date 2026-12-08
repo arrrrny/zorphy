@@ -63,6 +63,74 @@ void main() {
     expect(script.existsSync(), isTrue);
   });
 
+  /// Runs the script with [args] and returns the raw result.
+  ProcessResult run(List<String> args) =>
+      Process.runSync('python3', [script.path, ...args]);
+
+  group('the error contract', () {
+    test('a --weights spec without = is a usage error', () {
+      final registryFile = File('${work.path}/backlog.txt')
+        ..writeAsStringSync('zorphy/lib/src/a.dart\tin flight\n');
+
+      final result = run([
+        '--registry',
+        registryFile.path,
+        '--budget',
+        '60',
+        '--max-files',
+        '3',
+        '--weights',
+        'zorphy',
+      ]);
+
+      expect(result.exitCode, 2);
+      expect(result.stderr, contains('--weights wants <pkg>=<file>'));
+    });
+
+    test('a census file that cannot be read is a configuration error', () {
+      // `mutation_ratchet.sh` reads exit 1 as "survivors reported" and exit 2
+      // as a configuration error; a vanished census is the latter, never the
+      // former (zorphy#836 was five runs misdiagnosed as weak tests).
+      final registryFile = File('${work.path}/backlog.txt')
+        ..writeAsStringSync('zorphy/lib/src/a.dart\tin flight\n');
+
+      final result = run([
+        '--registry',
+        registryFile.path,
+        '--budget',
+        '60',
+        '--max-files',
+        '3',
+        '--weights',
+        'zorphy=${work.path}/missing-weights.txt',
+      ]);
+
+      expect(result.exitCode, 2);
+      expect(result.stderr, contains('missing-weights.txt'));
+    });
+
+    test('a non-numeric mutant count is a configuration error', () {
+      final registryFile = File('${work.path}/backlog.txt')
+        ..writeAsStringSync('zorphy/lib/src/a.dart\tin flight\n');
+      final weights = File('${work.path}/zorphy-weights.txt')
+        ..writeAsStringSync('lib/src/a.dart 2x\n');
+
+      final result = run([
+        '--registry',
+        registryFile.path,
+        '--budget',
+        '60',
+        '--max-files',
+        '3',
+        '--weights',
+        'zorphy=${weights.path}',
+      ]);
+
+      expect(result.exitCode, 2);
+      expect(result.stderr, contains('not a mutant count'));
+    });
+  });
+
   group('keying a census row', () {
     test("a sibling package's row is keyed the way the registry spells it", () {
       // The census measures `../zorphy_migrator/lib/src/cli.dart` at 90
@@ -98,6 +166,15 @@ void main() {
       );
 
       expect(batch, ['260\tzorphy_annotation/lib/src/patch_wire.dart']);
+    });
+
+    test('a leading ./ is normalized like a leading ../', () {
+      final batch = select(
+        registry: 'zorphy/lib/src/canonical_json.dart\tmeasured 2 mutants\n',
+        census: {'zorphy': './lib/src/canonical_json.dart 2\n'},
+      );
+
+      expect(batch, ['2\tzorphy/lib/src/canonical_json.dart']);
     });
 
     test('every emitted path is a registry path, never a doubled one', () {
@@ -142,6 +219,40 @@ void main() {
       );
 
       expect(batch, ['1\tzorphy/lib/src/merge/merge_types.dart']);
+    });
+
+    test('a registry entry the census never measured is named on stderr', () {
+      // The skip is right, but it must not be silent: a reintroduced spelling
+      // mismatch would otherwise stop the backlog from shrinking with no
+      // diagnostic at all.
+      final registryFile = File('${work.path}/backlog.txt')
+        ..writeAsStringSync(
+          'zorphy_migrator/lib/src/rewriter.dart\tin flight\n'
+          'zorphy/lib/src/merge/merge_types.dart\tin flight\n',
+        );
+      final weights = File('${work.path}/zorphy-weights.txt')
+        ..writeAsStringSync('lib/src/merge/merge_types.dart 1\n');
+
+      final result = run([
+        '--registry',
+        registryFile.path,
+        '--budget',
+        '60',
+        '--max-files',
+        '3',
+        '--weights',
+        'zorphy=${weights.path}',
+      ]);
+
+      expect(result.exitCode, 0);
+      expect(
+        result.stderr,
+        contains(
+          '1 registry entry unmeasured, skipped: '
+          'zorphy_migrator/lib/src/rewriter.dart',
+        ),
+      );
+      expect(result.stdout, '1\tzorphy/lib/src/merge/merge_types.dart\n');
     });
 
     test('a measured zero is a real mass and sorts first', () {

@@ -40,6 +40,10 @@ import argparse
 import sys
 
 
+class CensusError(Exception):
+    """A census table that cannot be read as mutant counts."""
+
+
 def registry_key(package: str, measured: str) -> str:
     """Return the registry spelling of a path the census measured.
 
@@ -49,23 +53,36 @@ def registry_key(package: str, measured: str) -> str:
     `<pkg>/<pkg>/lib/…`, which is the bug that read every sibling package's mass
     as 0 (zorphy#836).
     """
-    path = measured[3:] if measured.startswith("../") else measured
+    path = measured
+    if path.startswith("../"):
+        path = path[3:]
+    elif path.startswith("./"):
+        path = path[2:]
     if not path.startswith(package + "/"):
         path = package + "/" + path
     return path
 
 
 def read_census(path: str, package: str, mass: dict[str, int]) -> None:
-    with open(path, encoding="utf-8") as handle:
+    try:
+        handle = open(path, encoding="utf-8")
+    except OSError as error:
+        raise CensusError("%s: %s" % (path, error)) from error
+    with handle:
         for line in handle:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            parts = line.rsplit(" ", 1)
+            parts = line.split()
             if len(parts) != 2:
                 continue
             measured, count = parts
-            mass[registry_key(package, measured)] = int(count)
+            try:
+                mass[registry_key(package, measured)] = int(count)
+            except ValueError:
+                raise CensusError(
+                    "%s: not a mutant count: %r" % (path, count)
+                ) from None
 
 
 def registry_paths(path: str) -> list[str]:
@@ -128,11 +145,25 @@ def main(argv: list[str]) -> int:
                 file=sys.stderr,
             )
             return 2
-        read_census(path, package, mass)
+        try:
+            read_census(path, package, mass)
+        except CensusError as error:
+            print("mutation_ratchet_batch: %s" % error, file=sys.stderr)
+            return 2
 
-    for count, path in select(
-        mass, registry_paths(args.registry), args.budget, args.max_files
-    ):
+    paths = registry_paths(args.registry)
+    unmeasured = [path for path in paths if path not in mass]
+    if unmeasured:
+        print(
+            "mutation_ratchet_batch: %d registry entr%s unmeasured, skipped: %s"
+            % (
+                len(unmeasured),
+                "y" if len(unmeasured) == 1 else "ies",
+                ", ".join(unmeasured),
+            ),
+            file=sys.stderr,
+        )
+    for count, path in select(mass, paths, args.budget, args.max_files):
         print("%d\t%s" % (count, path))
     return 0
 
