@@ -552,6 +552,68 @@ final class $Clamped {
       );
     });
 
+    test('a static member of another name does not make a bare default local', () async {
+      // The refusal keys on the DEFAULT's name matching a static's name. A class
+      // that merely HAS statics is not refusing anything: `marker` is a
+      // library-level constant the generated part can see, so it travels.
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+const marker = 'm';
+
+@ZorphyValue()
+final class $Sibling {
+  static const other = 'x';
+
+  final String id;
+  final String label;
+
+  const $Sibling({required this.id, this.label = marker});
+}
+''',
+      });
+      expect(
+        _tight(out),
+        contains('constSibling({requiredthis.id,this.label=marker});'),
+        reason:
+            '`other` is static but the default names `marker`, so nothing the '
+            'generated class cannot resolve is being spliced',
+      );
+    });
+
+    test('a named constructor declared first does not mask the unnamed one', () async {
+      // The scan has to walk past a named constructor without consulting its
+      // initializer list, and still find the bare unnamed one below it. A scan
+      // that stops at the first constructor it cannot use reads `fromSpec`'s
+      // initializer list and concludes the class is not a bare signature.
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Shifted {
+  final String id;
+  final String label;
+
+  const $Shifted.fromSpec({required this.id}) : label = 'x';
+  const $Shifted({required this.id, this.label = ''});
+}
+''',
+      });
+      expect(
+        _tight(out),
+        contains("constShifted({requiredthis.id,this.label=''});"),
+        reason:
+            'the mirrored constructor is the UNNAMED one, with its own '
+            'parameter list — not the named constructor above it',
+      );
+    });
+
     test('a default naming one of the class own static members is not '
         'mirrored', () async {
       final (_, out) = await _compose({

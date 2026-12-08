@@ -53,8 +53,9 @@ lib/src/merge/region_parser.dart 105
 lib/src/migration/migrate_v3_runner.dart 75
 lib/src/migration/v3_codemod.dart 115
 lib/src/parser/archetype_parser.dart 72
+lib/src/parser/bare_identifier.dart 35
 lib/src/parser/declared_type_text.dart 16
-lib/src/parser/hierarchy_resolver.dart 205
+lib/src/parser/hierarchy_resolver.dart 225
 lib/src/parser/polymorphic_ir.dart 16
 lib/src/plugin/plugin_context.dart 6
 lib/src/plugin/zorphy_plugin.dart 5

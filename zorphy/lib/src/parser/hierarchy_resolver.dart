@@ -22,6 +22,7 @@ import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
 
 import '../cli/utils/naming_utils.dart';
+import 'bare_identifier.dart';
 import '../lints/no_bool_flags_lint.dart';
 import 'archetype_parser.dart';
 import 'declared_type_text.dart';
@@ -453,12 +454,9 @@ final class HierarchyResolver {
     if (text.startsWith('$specName.') || text.startsWith('$generatedName.')) {
       return true;
     }
-    if (!_bareIdentifier.hasMatch(text)) return false;
+    if (!isBareIdentifier(text)) return false;
     return element.fields.any((field) => field.isStatic && field.name == text);
   }
-
-  /// A single bare identifier — no `.`, no literal, no call.
-  static final RegExp _bareIdentifier = RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$');
 
   /// The fields [element] declares itself, in declaration order.
   ///
