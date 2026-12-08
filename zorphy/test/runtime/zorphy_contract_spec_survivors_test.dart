@@ -1,7 +1,7 @@
 import 'package:test/test.dart';
 import 'package:zorphy/src/contract_test/zorphy_contract_spec.dart';
 
-// Row 824 (specs/440): pins the surviving mutant of
+// Feature 824 (specs/824-mutation-ratchet-survivors): pins the surviving mutant of
 // lib/src/contract_test/zorphy_contract_spec.dart.
 //
 // L54 `pointerPath = pointerPath ?? '/${wireKey ?? name}'` -> `'*...'`:

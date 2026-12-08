@@ -1,7 +1,7 @@
 import 'package:test/test.dart';
 import 'package:zorphy/src/canonical_json.dart';
 
-// Row 824 (specs/440): pins every surviving mutant of
+// Feature 824 (specs/824-mutation-ratchet-survivors): pins every surviving mutant of
 // lib/src/canonical_json.dart.
 //
 // The sweep found two survivors on L36, both in the same predicate:

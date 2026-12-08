@@ -1,7 +1,7 @@
 import 'package:test/test.dart';
 import 'package:zorphy/src/merge/merge_types.dart';
 
-// Row 824 (specs/440): pins the surviving mutant of
+// Feature 824 (specs/824-mutation-ratchet-survivors): pins the surviving mutant of
 // lib/src/merge/merge_types.dart.
 //
 // L57 `'Conflict at line ${line + 1}: $message\n'` -> `${line - 1}`:

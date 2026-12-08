@@ -19,7 +19,7 @@ ratchet grades.
 
 ```bash
 cd zorphy
-dart run mutation_test issue-824-red-scope.xml -f all -o issue-824-red-out
+dart run mutation_test /tmp/issue-824-red-scope.xml -f all -o /tmp/issue-824-red-out
 ```
 
 **RED evidence:**
@@ -80,7 +80,7 @@ The same one-file manifest, re-run against the kill set:
 
 ```bash
 cd zorphy
-dart run mutation_test issue-824-red-scope.xml -f all -o issue-824-green-out
+dart run mutation_test /tmp/issue-824-red-scope.xml -f all -o /tmp/issue-824-green-out
 ```
 
 ```text
