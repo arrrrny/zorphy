@@ -107,7 +107,10 @@ jobs:
           # file set or its test command actually differs — a reordered or
           # re-commented manifest judges the same mutants, and matching the
           # filename alone scheduled sixteen shard sweeps to prove it.
-          delta="$(bash scripts/mutation_scope_delta.sh "$base")"
+          delta="$(bash scripts/mutation_scope_delta.sh "$base" \
+            zorphy/mutation-scope.xml zorphy_migrator/mutation-scope.xml \
+            --gated-prefix zorphy/ --gated-prefix zorphy_annotation/ \
+            --gated-prefix zorphy_migrator/)"
           if printf '%s\n' "$delta" | grep -qx 'required=true'; then
             echo "sweep=true" >> "$GITHUB_OUTPUT"
           else
@@ -275,10 +278,26 @@ jobs:
       - name: Determine whether the mutation sweep is required
         id: mutation_scope
         run: |
-          base="origin/${{ github.base_ref }}"
-          changed="$(git diff --name-only "$base"...HEAD)"
-          if printf '%s\n' "$changed" | grep -Eq \
-              '^(zorphy/lib/|zorphy_annotation/lib/|zorphy/mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+          set -euo pipefail
+          if [ -n "${{ github.base_ref }}" ]; then
+            base="origin/${{ github.base_ref }}"
+          else
+            # A push to a `test/all-file-mutation-*` branch has no base_ref;
+            # `origin/` is not a revision and every diff against it fails.
+            base="${{ github.event.before }}"
+            if [ -z "$base" ] || printf '%s' "$base" | grep -qE '^0+$'; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+            elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+            fi
+          fi
+          # One authority, the same script the shard job reads — with the trees
+          # each lane owns, because this repository runs two gates over one diff
+          # and a migrator change is not the zorphy package's verdict.
+          zorphy_delta="$(bash scripts/mutation_scope_delta.sh "$base" \
+            zorphy/mutation-scope.xml \
+            --gated-prefix zorphy/ --gated-prefix zorphy_annotation/)"
+          if printf '%s\n' "$zorphy_delta" | grep -qx 'required=true'; then
             echo "required=true" >> "$GITHUB_OUTPUT"
           else
             echo "required=false" >> "$GITHUB_OUTPUT"
@@ -286,8 +305,10 @@ jobs:
           # P5 (specs/440): the migrator package gates on its own tree only —
           # its scope lives in zorphy_migrator/mutation-scope.xml and its sweep
           # runs from that package directory.
-          if printf '%s\n' "$changed" | grep -Eq \
-              '^(zorphy_migrator/lib/|zorphy_migrator/mutation-scope\.xml$)'; then
+          migrator_delta="$(bash scripts/mutation_scope_delta.sh "$base" \
+            zorphy_migrator/mutation-scope.xml \
+            --gated-prefix zorphy_migrator/)"
+          if printf '%s\n' "$migrator_delta" | grep -qx 'required=true'; then
             echo "migrator_required=true" >> "$GITHUB_OUTPUT"
           else
             echo "migrator_required=false" >> "$GITHUB_OUTPUT"
@@ -438,7 +459,13 @@ jobs:
       - name: Pin local zorphy_annotation
         working-directory: zorphy
         run: |
-          printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n' > pubspec_overrides.yaml
+          # Merge, never rewrite (`>`): the tracked overrides file also carries
+          # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
+          # version solving fail in this job (issue #837).
+          python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
+          zorphy_annotation:
+            path: ../zorphy_annotation
+          EOF
           cat pubspec_overrides.yaml
       - name: Install dependencies (zorphy_annotation)
         run: dart pub get
@@ -472,7 +499,13 @@ jobs:
       - name: Pin local zorphy_annotation
         working-directory: zorphy
         run: |
-          printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n' > pubspec_overrides.yaml
+          # Merge, never rewrite (`>`): the tracked overrides file also carries
+          # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
+          # version solving fail in this job (issue #837).
+          python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
+          zorphy_annotation:
+            path: ../zorphy_annotation
+          EOF
           cat pubspec_overrides.yaml
       - name: Install dependencies (zorphy)
         run: dart pub get
@@ -524,10 +557,25 @@ jobs:
       - name: Pin analyzer ${{ matrix.analyzer }}.x
         working-directory: zorphy
         run: |
+          # Merge, never rewrite (`>`): the tracked overrides file also carries
+          # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
+          # version solving fail in this job (issue #837).
           if [ "${{ matrix.analyzer }}" = "14" ]; then
-            printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n  analyzer: ^14.0.0\n  json_serializable:\n    git:\n      url: https://github.com/google/json_serializable.dart\n      path: json_serializable\n' > pubspec_overrides.yaml
+            python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
+            zorphy_annotation:
+              path: ../zorphy_annotation
+            analyzer: ^14.0.0
+            json_serializable:
+              git:
+                url: https://github.com/google/json_serializable.dart
+                path: json_serializable
+            EOF
           else
-            printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n  analyzer: ^13.0.0\n' > pubspec_overrides.yaml
+            python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
+            zorphy_annotation:
+              path: ../zorphy_annotation
+            analyzer: ^13.0.0
+            EOF
           fi
           cat pubspec_overrides.yaml
       - name: Install dependencies
