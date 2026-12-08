@@ -491,6 +491,8 @@ final class PolymorphicClassEmitter {
             }),
           );
         }
+        final specConst = _specConstConstructor(node, resolvedAllFields);
+        if (specConst != null) c.constructors.add(specConst);
         c.constructors.add(_fromTrustedConstructor(node, resolvedAllFields));
         // A no-arg constructor can only exist when every final field has an
         // initializer, i.e. when the leaf declares none.
@@ -733,6 +735,64 @@ final class PolymorphicClassEmitter {
                 : '$name = $snapshot($name)',
           ),
         );
+      }
+    });
+  }
+
+  /// `const ZfaRoute({required this.path, this.middleware = const <Type>[]});`
+  /// — the spec's OWN `const` unnamed constructor, mirrored (issue #823).
+  ///
+  /// `fromTrusted` is the boundary seam: it takes every field, requires every
+  /// non-nullable one, and snapshots each collection, which is what makes it
+  /// non-`const` for a class holding one. An archetype that must live in a
+  /// CONST context — a Dart annotation, a `const` default, a const-evaluated
+  /// field — needs the constructor the spec declared instead, so this mirrors
+  /// that parameter list verbatim: same names, same order, same requiredness,
+  /// same defaults.
+  ///
+  /// The parameters are FIELD FORMALS (`this.middleware`), so nothing is
+  /// snapshotted and `const` survives: a const list literal is immutable
+  /// already, which is exactly why a const context cannot hand this
+  /// constructor a mutable list by accident.
+  ///
+  /// Emitted only when the list can initialize the whole class — every
+  /// parameter names a field and every field has a parameter. A partial list
+  /// would leave an uninitialized `final` (a compile error) and a parameter
+  /// that names no field has no storage to initialize, so either shape keeps
+  /// today's output: the class falls back to `fromTrusted` alone. A fieldless
+  /// class is skipped for the same reason in reverse — `const X();` already
+  /// exists, and mirroring `const $X()` would declare it twice.
+  Constructor? _specConstConstructor(
+    ZorphyNodeIr node,
+    List<PolymorphicField> fields,
+  ) {
+    final params = node.constConstructorParams;
+    if (params == null || fields.isEmpty) return null;
+    final fieldNames = {for (final field in fields) field.name};
+    if (params.length != fieldNames.length) return null;
+    for (final param in params) {
+      if (!fieldNames.contains(param.name)) return null;
+    }
+    return Constructor((ctor) {
+      ctor.constant = true;
+      for (final param in params) {
+        final parameter = Parameter((spec) {
+          spec.name = param.name;
+          // A field formal MUST NOT carry its own type: `required String
+          // this.path` is not Dart, `required this.path` is.
+          spec.toThis = true;
+          spec.named = param.isNamed;
+          // `required` is a NAMED-parameter keyword; a required POSITIONAL
+          // parameter is expressed by living in `requiredParameters`.
+          spec.required = param.isNamed && param.isRequired;
+          final defaultValue = param.defaultValue;
+          if (defaultValue != null) spec.defaultTo = Code(defaultValue);
+        });
+        if (param.isNamed || !param.isRequired) {
+          ctor.optionalParameters.add(parameter);
+        } else {
+          ctor.requiredParameters.add(parameter);
+        }
       }
     });
   }

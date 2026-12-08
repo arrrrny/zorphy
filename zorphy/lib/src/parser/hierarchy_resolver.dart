@@ -339,7 +339,41 @@ final class HierarchyResolver {
       ),
       variantFactories: variantFactories,
       userMembers: userMembers,
+      constConstructorParams: _constConstructorParams(element),
     );
+  }
+
+  /// The parameter list of the `const` UNNAMED constructor [element] declares,
+  /// or `null` when it declares none (issue #823).
+  ///
+  /// The generated concrete class exposes only `fromTrusted`, and that one
+  /// cannot be `const` as soon as the class holds a collection field, because
+  /// it snapshots it (`items = List<T>.of(items)`). A spec that writes
+  /// `const $ZfaRoute({required this.path, this.middleware = const <Type>[]})`
+  /// asks for a const-constructible archetype — the shape a Dart annotation
+  /// requires — so its parameter list is carried here for the emitter to
+  /// mirror onto the concrete class.
+  ///
+  /// Only the source's own declaration counts. A class with no explicit
+  /// constructor gets a SYNTHETIC unnamed one that is never `const`, and a
+  /// `const` NAMED constructor (`const $X.fromSpec(...)`) is not the
+  /// constructor the generated unnamed one mirrors.
+  static List<ZorphyUserParamIr>? _constConstructorParams(
+    ClassElement element,
+  ) {
+    for (final constructor in element.constructors) {
+      if (!constructor.isConst) continue;
+      // The analyzer names an unnamed constructor `new` on every class that
+      // declares one (the same spelling `unionUserMembers` keys the body map
+      // by), so this is the SDK's unnamed marker, not a user-chosen name.
+      if (constructor.name != 'new') continue;
+      return List.unmodifiable(
+        constructor.firstFragment.formalParameters.map(
+          ArchetypeParser.userParam,
+        ),
+      );
+    }
+    return null;
   }
 
   /// The fields [element] declares itself, in declaration order.
