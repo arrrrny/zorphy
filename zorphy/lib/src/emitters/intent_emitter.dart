@@ -121,6 +121,19 @@ final class IntentEmitter {
       refer('ZorphyIntentBase'),
       for (final superType in node.superTypes) refer(superType.cleanName),
     ];
+    // #864: the hand-written declaration's own `implements` clause is part of
+    // the intent's contract, and `superTypes` is the archetype HIERARCHY, so a
+    // plain interface (`abstract class $X implements KernelContract`) was
+    // silently dropped. The resolver carries those clauses on
+    // [ZorphyNodeIr.declaredInterfaces]; a name the hierarchy already emits
+    // (the archetype base, or a parent lowered to its clean name) is skipped so
+    // the class never declares the same interface twice.
+    final taken = <String>{
+      for (final parent in parents) _typeKey(parent.symbol ?? ''),
+    };
+    for (final declared in node.declaredInterfaces) {
+      if (taken.add(_typeKey(declared))) parents.add(refer(declared));
+    }
 
     return Class((c) {
       c.name = node.cleanName;
@@ -378,4 +391,9 @@ final class IntentEmitter {
     }
     return result;
   }
+
+  /// [type] with every whitespace run removed, so two spellings of one type
+  /// (`Container<T>` and `Container< T >`) dedupe together when the
+  /// declaration's interfaces are folded into the parent set (#864).
+  static String _typeKey(String type) => type.replaceAll(RegExp(r'\s+'), '');
 }

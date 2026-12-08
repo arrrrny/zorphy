@@ -498,6 +498,21 @@ final class ZorphyNodeIr {
   /// emitting `class Box<T>MockData`.
   final List<String> typeParameters;
 
+  /// The non-archetype interfaces the DECLARATION itself implements, as
+  /// source type text (`KernelContract`, `Container<T>`), in declaration
+  /// order (#864).
+  ///
+  /// [superTypes] is the archetype HIERARCHY (other zorphy nodes), so a plain
+  /// interface written on the hand-written `$Name` declaration
+  /// (`abstract class $LoadPriceIntent implements ZfaReplayDeclaringIntent`)
+  /// has no home there and was silently dropped. This field carries exactly
+  /// those clauses so an emitter can re-declare them on the generated class:
+  /// interfaces whose element is itself an archetype declaration are excluded
+  /// (the hierarchy already lowers them to their generated names), and the
+  /// `$`-prefix convention is preserved verbatim — the text is the type as the
+  /// author wrote it, resolved against the owning library's imports.
+  final List<String> declaredInterfaces;
+
   /// The redirecting variant factories the `@ZorphyUnion` source declared
   /// (`factory $AppFailure.network(...) = $NetworkFailure;`), in declaration
   /// order. Empty on every node except a union ROOT (issue #271).
@@ -544,6 +559,7 @@ final class ZorphyNodeIr {
     this.root,
     this.fields = const [],
     this.typeParameters = const [],
+    this.declaredInterfaces = const [],
     this.variantFactories = const [],
     this.userMembers = const [],
     this.variantsWithoutFromTrusted = const {},
@@ -615,6 +631,7 @@ final class ZorphyNodeIr {
       root: root ?? this.root,
       fields: fields ?? this.fields,
       typeParameters: typeParameters ?? this.typeParameters,
+      declaredInterfaces: declaredInterfaces,
       variantFactories: variantFactories ?? this.variantFactories,
       userMembers: userMembers ?? this.userMembers,
       variantsWithoutFromTrusted:

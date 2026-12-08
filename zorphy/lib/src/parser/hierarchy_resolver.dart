@@ -337,6 +337,7 @@ final class HierarchyResolver {
       typeParameters: List.unmodifiable(
         element.typeParameters.map((parameter) => parameter.toString()),
       ),
+      declaredInterfaces: _declaredInterfaces(element),
       variantFactories: variantFactories,
       userMembers: userMembers,
     );
@@ -428,6 +429,29 @@ final class HierarchyResolver {
     // name, so no name-emptiness guard exists here either (the `||`/`&&`
     // mutant on a defensive one was unkillable).
     return List.unmodifiable(fields);
+  }
+
+  /// The plain interfaces [element]'s declaration implements, as source type
+  /// text, in declaration order (#864).
+  ///
+  /// `element.interfaces` is every DIRECT interface, including the archetype
+  /// `$Parent` edge the resolver already lowers into [ZorphyNodeIr.superTypes];
+  /// an interface whose element is itself an archetype declaration is skipped
+  /// so the generated class never re-declares a raw `$Parent` the hierarchy
+  /// owns. Everything else (`KernelContract`, `Container<T>`) is the author's
+  /// own promise and is kept verbatim, so a generic interface keeps its type
+  /// arguments.
+  static List<String> _declaredInterfaces(ClassElement element) {
+    final interfaces = <String>[];
+    for (final interface in element.interfaces) {
+      final interfaceElement = interface.element;
+      if (interfaceElement is ClassElement &&
+          ArchetypeParser.parse(interfaceElement) != null) {
+        continue;
+      }
+      interfaces.add(interface.getDisplayString());
+    }
+    return List.unmodifiable(interfaces);
   }
 
   /// The member names of [type] when it is an `enum`, in declaration order, or
