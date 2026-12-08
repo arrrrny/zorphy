@@ -194,6 +194,24 @@ final class Qty {
   Map<String, Object?> toWire() => <String, Object?>{'count': count};
 }
 
+/// The carrier of the generic-contract case. It has no `box` field on purpose:
+/// the emitter omits a `$Box<int>`-typed field entirely, so nothing may
+/// reference one — and `Box<T>` itself is never emitted for a generic node.
+final class Cfg3 {
+  const Cfg3.fromTrusted({required this.id});
+  final String id;
+
+  Map<String, Object?> toWire() => <String, Object?>{'id': id};
+}
+
+class Cfg3Patch {
+  final Map<String, Object?> changes = <String, Object?>{};
+  Cfg3Patch withId(String value) {
+    changes['id'] = value;
+    return this;
+  }
+}
+
 class QtyPatch {
   final Map<String, Object?> changes = <String, Object?>{};
   QtyPatch withCount(int value) {
@@ -282,6 +300,38 @@ void main() {
         isNot(contains("'scores'")),
         reason: 'a Map<int, int> must not be seeded with a String key',
       );
+
+      final result = _analyzeEmitted(emitted);
+      expect(result.exitCode, 0, reason: result.output);
+    });
+
+    test('a generic contract field is still unseedable', () {
+      // `$Box<int>` CARRIES a type argument, so `Box` is skipped by the emitter
+      // (`_classSpec`/`emitForNode` withhold a generic node) and there is no
+      // `BoxMockData` to recurse into. The nested-contract branch therefore
+      // keeps its `!bare.contains('<')` half — without it this would emit a
+      // reference to a class nobody generates, i.e. source that does not
+      // compile, which is the failure mode the `null` rule exists to prevent.
+      final emitted = MockFixtureEmitter().emitForNode(
+        _node(
+          className: r'$Cfg3',
+          isSealedRoot: true,
+          principalKey: 'id',
+          fields: const [
+            ZorphyFieldIr(name: 'id', type: 'String'),
+            ZorphyFieldIr(name: 'box', type: r'$Box<int>', isNullable: true),
+          ],
+        ),
+      );
+
+      // Scope to the MockData body: `corruptMaps()` names fields in its map
+      // keys, exactly as the `Uri` case above does.
+      final mockData = emitted.substring(
+        0,
+        emitted.indexOf('class Cfg3WireFixtures'),
+      );
+      expect(mockData, isNot(contains('box:')));
+      expect(mockData, isNot(contains('BoxMockData')));
 
       final result = _analyzeEmitted(emitted);
       expect(result.exitCode, 0, reason: result.output);

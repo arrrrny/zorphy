@@ -68,13 +68,65 @@ pure function of it). A contract carrying a type argument (`$Box<int>`) stays
 unseedable: a generic node is skipped by this emitter, so there is no
 `BoxMockData` to call.
 
-**RED evidence is the same command, run after the change:**
+**GREEN evidence is the same command, run after the change:**
 
 ```bash
 cd zorphy && dart test test/emission/issue_821_nested_contract_mock_seed_test.dart -j 1
 ```
 
   → `00:05 +1: All tests passed!`
+
+## Cycle 3 — the recursion is BOUNDED (review round, PR #828)
+
+Cycle 2's recursion had no base case, so it replaced a documented refusal with
+a `StackOverflowError` on any CYCLIC `$`-contract graph — a shape
+`hierarchy_resolver.dart:1075` explicitly supports — and it propagated a nested
+node's own refusal to a carrier that used to omit the field. Both are measured
+behaviour regressions against `origin/master`, not opinions.
+
+**RED evidence — the pre-fix emitter (Cycle 2's), the new case against it:**
+
+```bash
+cd zorphy && dart test -j 1 test/emission/issue_821_nested_contract_seed_fallback_test.dart
+```
+
+  → `00:08 +0 -2: Some tests failed.` (both cyclic shapes, `Expected: <0> Actual: <255>`):
+
+```text
+00:05 +0 -1: a self-referential `$` contract seeds a bounded chain [E]
+  Expected: <0>
+    Actual: <255>
+  Unhandled exception:
+  Stack Overflow
+00:08 +0 -2: a mutually recursive `$` contract pair seeds a bounded chain [E]
+  Expected: <0>
+    Actual: <255>
+  Unhandled exception:
+  Stack Overflow
+```
+
+**GREEN evidence — the same command, after the change:** `00:10 +3: All tests passed!`
+(the third case is the unseedable-child carrier, which used to throw
+`Parent2MockData … has no seedable value`).
+
+What changed:
+
+- every emitted `single()` takes an internal `{int depth = 0}` and opens with
+  `_depthGuard` — past `_maxNestedSeedDepth` (8) it throws the same documented
+  `UnsupportedError` an unseedable field does, instead of recursing;
+- a nested seed passes `depth + 1`, and a dispatch node forwards the caller's
+  `depth` into its rotation arm;
+- a NULLABLE nested field, and every `List`/`Set`/`Map` element or value of one,
+  seeds through the new `<Clean>MockData.maybeSingle(...)`, which answers `null`
+  where `single()` refuses; the collection literal is null-aware (`[?…]`,
+  `{?…}`, `{…: ?…}`), so that `null` becomes the EMPTY collection `origin/master`
+  produced. A REQUIRED carrier still calls `single()`, which is the one shape
+  that must propagate a refusal (it cannot omit the argument).
+- the `!bare.contains('<')` half of the nested-contract test is now asserted:
+  `test/golden/mock_data_compile_test.dart`'s "a generic contract field is still
+  unseedable" fails the moment the clause is dropped (measured: `Expected: not
+  contains 'box:'`), which is what keeps `$Box<int>` from naming a `BoxMockData`
+  that a generic node never emits.
 
 ## Contract updates the behaviour change forces (with their own RED runs)
 
@@ -127,5 +179,17 @@ The slice the diff touches, all green (`dart test -j 2`):
 Whole slice: `00:27 +100: All tests passed!`. `dart format` and
 `dart analyze` on the touched paths: `No issues found!`.
 
-The full `dart test` is deferred to the merge gate (forklift#1184 — the merge
-task is the fleet's only whole-suite owner).
+## No-regression checks — Cycle 3 (review round)
+
+The same slice, re-run on the bounded emitter, plus the new case and the two
+goldens the bounding touched. `issue_284_generated_defects_test.dart`'s `#284.2`
+case was ALREADY red on this branch and unrelated to the review: its "unseedable
+element" was a nested `$FieldViolation`, which #821 itself made seedable, so the
+empty-list fallback it asserts could no longer apply. It keeps its purpose with
+`List<Uri>`, and its "the builder does not refuse" assertion reads the refusal
+MESSAGE rather than the `UnsupportedError` symbol — every emitted class now
+carries `maybeSingle`, which names that error while catching it.
+
+Slice result and the exact command are in the PR's fixes summary
+(`sliced:` line); the full `dart test` is deferred to the merge gate
+(forklift#1184 — the merge task is the fleet's only whole-suite owner).

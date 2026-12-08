@@ -117,7 +117,13 @@ void main() {
         archetype: ArchetypeKind.value,
         isUnion: true,
         fields: const [
-          ZorphyFieldIr(name: 'violations', type: r'List<$FieldViolation>'),
+          // `Uri` is outside the seeder's surface, so the ELEMENT has no seed
+          // and the empty-list fallback is what this case is about. It used a
+          // nested `$FieldViolation` here, which #821 made seedable by
+          // recursion — the case keeps its purpose with a type that is still
+          // unseedable, exactly as the sibling `Uri` case in
+          // `mock_data_compile_test.dart` does.
+          ZorphyFieldIr(name: 'violations', type: r'List<Uri>'),
         ],
       );
       final root = _node(
@@ -131,9 +137,12 @@ void main() {
       final source = MockFixtureEmitter().emit(root);
 
       // The single() builder must construct the variant with an empty (valid)
-      // list rather than throw UnsupportedError, so every variant stays in the
-      // rotation that list() walks.
-      expect(source, isNot(contains('UnsupportedError')));
+      // list rather than refuse, so every variant stays in the rotation that
+      // list() walks. The assertion is on the REFUSAL message, not on the
+      // `UnsupportedError` symbol: every emitted class now carries
+      // `maybeSingle`, which catches that error by name for its nested callers
+      // (review of #828), so the symbol alone no longer says the builder threw.
+      expect(source, isNot(contains('has no seedable value')));
       expect(_compact(source), contains('violations:[]'));
     });
   });

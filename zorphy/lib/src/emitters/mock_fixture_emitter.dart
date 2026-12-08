@@ -16,11 +16,14 @@
 /// class ProductMockData {
 ///   ProductMockData._();
 ///
-///   static Product single({int seed = 0}) => Product.fromTrusted(
-///     id: 'id-${seed}',
-///     name: 'name@example.com',
-///     price: 19.99,
-///   );
+///   static Product single({int seed = 0, int depth = 0}) {
+///     if (depth > 8) throw UnsupportedError(…);
+///     return Product.fromTrusted(
+///       id: 'id-${seed}',
+///       name: 'name@example.com',
+///       price: 19.99,
+///     );
+///   }
 ///
 ///   static List<Product> list({int count = 10}) =>
 ///       List<Product>.generate(count, (index) => single(seed: index));
@@ -40,11 +43,12 @@
 /// class NotificationMockData {
 ///   NotificationMockData._();
 ///
-///   static Notification single({int seed = 0}) => switch (seed % 2) {
-///     0 => OrderNotificationMockData.single(seed: seed),
-///     1 => PriceDropNotificationMockData.single(seed: seed),
-///     _ => throw StateError('seed outside the rotation'),
-///   };
+///   static Notification single({int seed = 0, int depth = 0}) =>
+///       switch (seed % 2) {
+///         0 => OrderNotificationMockData.single(seed: seed, depth: depth),
+///         1 => PriceDropNotificationMockData.single(seed: seed, depth: depth),
+///         _ => throw StateError('seed outside the rotation'),
+///       };
 ///
 ///   static List<Notification> list({int count = 10}) =>
 ///       List<Notification>.generate(count, (index) => single(seed: index));
@@ -102,6 +106,24 @@
 /// (#821), bare or as a `List`/`Set`/`Map` element, so a versioned aggregate
 /// whose fields are value objects is seedable at all. The nested seed receives
 /// the CALLER's seed, which keeps `single(seed:)` a pure function of it.
+///
+/// That recursion is BOUNDED, because a `$`-contract graph may be cyclic — a
+/// `$Node { String id; $Node? parent; }` or a mutual `$A`/`$B` pair, a shape
+/// [HierarchyResolver] explicitly supports. Every emitted `single()` takes an
+/// internal `depth` and throws its documented `UnsupportedError` past
+/// [_maxNestedSeedDepth], a nullable nested field or collection element seeds
+/// through `maybeSingle` (which answers `null` at the cap instead of throwing),
+/// and a REQUIRED nested field seeds through `single()` — so a cycle bottoms out
+/// as the omission the pre-#821 emitter always produced instead of a
+/// `StackOverflowError`.
+///
+/// A nested contract is seeded through its own `<Clean>MockData.single`, so a
+/// nested node that cannot seed itself (a required `Uri`, a generic contract)
+/// makes THIS node throw too — the omission rule applies to the nested node's
+/// fields, not to the field that carries it. A nullable carrier and a collection
+/// carrier do keep their omission: they go through `maybeSingle`, which turns
+/// that refusal into a `null` (and, through the null-aware literal, into the
+/// empty collection), so only a REQUIRED carrier propagates the refusal.
 ///
 /// A node whose class name carries type parameters (`Box<T>`) is not emitted at
 /// all, matching the generator's own posture for generic hierarchies
@@ -225,6 +247,7 @@ final class MockFixtureEmitter {
           mockSeeds: mockSeeds,
         ),
       );
+      c.methods.add(_maybeSingle(node));
       c.methods.add(_list(node));
 
       if (node.archetype == ArchetypeKind.entity) {
@@ -241,7 +264,7 @@ final class MockFixtureEmitter {
     });
   }
 
-  /// `static Foo single({int seed = 0}) => …`
+  /// `static Foo single({int seed = 0, int depth = 0}) => …`
   ///
   /// A dispatch node rotates across its concrete leaves; anything else
   /// constructs itself through its own `fromTrusted`, seeded field by field.
@@ -252,6 +275,10 @@ final class MockFixtureEmitter {
   /// [UnsupportedError] when it is not — a required parameter has no value
   /// this emitter could honestly supply, and a fabricated `String` would not
   /// compile at the call site.
+  ///
+  /// `depth` is internal nesting bookkeeping, not a consumer knob: a caller
+  /// starts at 0 and every nested seed passes `depth + 1`, so
+  /// [_depthGuard]'s cap is what terminates a cyclic contract graph.
   Method _single({
     required ZorphyNodeIr node,
     required List<ZorphyFieldIr> payload,
@@ -264,16 +291,23 @@ final class MockFixtureEmitter {
         ..name = 'single'
         ..static = true
         ..returns = referType(node.cleanName)
-        ..optionalParameters.add(_seedParameter());
+        ..optionalParameters.addAll([_seedParameter(), _depthParameter()]);
+
+      final guard = _seedsNested(node) ? _depthGuard(node) : null;
+      void body(Code inner) =>
+          m.body = Block.of([if (guard != null) guard, inner]);
 
       if (isDispatch) {
         final arms = [
           for (var index = 0; index < leaves.length; index++)
-            '$index => ${mockDataName(leaves[index])}.single(seed: seed),',
+            '$index => ${mockDataName(leaves[index])}'
+                '.single(seed: seed, depth: depth),',
         ];
-        m.body = Code(
-          'return switch (seed % ${leaves.length}) { ${arms.join(' ')} '
-          "_ => throw StateError('seed outside the rotation'), };",
+        body(
+          Code(
+            'return switch (seed % ${leaves.length}) { ${arms.join(' ')} '
+            "_ => throw StateError('seed outside the rotation'), };",
+          ),
         );
         return;
       }
@@ -281,9 +315,11 @@ final class MockFixtureEmitter {
       if (!node.isConcreteLeaf && leaves.isEmpty) {
         // Every subtype below this node is one this emitter cannot emit, so
         // there is no arm to rotate into and the node cannot construct itself.
-        m.body = _unsupported(
-          node,
-          'no concrete subtype is emittable (a generic subtype is skipped)',
+        body(
+          _unsupported(
+            node,
+            'no concrete subtype is emittable (a generic subtype is skipped)',
+          ),
         );
         return;
       }
@@ -292,10 +328,12 @@ final class MockFixtureEmitter {
         // A fieldless LEAF's generated constructor takes no arguments. An
         // intent's constructor is not const (IntentEmitter emits no const
         // factory), so only the other archetypes may use the const form.
-        m.body = Code(
-          node.archetype == ArchetypeKind.intent
-              ? 'return ${node.cleanName}();'
-              : 'return const ${node.cleanName}();',
+        body(
+          Code(
+            node.archetype == ArchetypeKind.intent
+                ? 'return ${node.cleanName}();'
+                : 'return const ${node.cleanName}();',
+          ),
         );
         return;
       }
@@ -317,10 +355,12 @@ final class MockFixtureEmitter {
 
       final blocked = blockedBy;
       if (blocked != null) {
-        m.body = _unsupported(
-          node,
-          '${blocked.name} is ${blocked.type}, '
-          'which this emitter cannot seed',
+        body(
+          _unsupported(
+            node,
+            '${blocked.name} is ${blocked.type}, '
+            'which this emitter cannot seed',
+          ),
         );
         return;
       }
@@ -331,7 +371,30 @@ final class MockFixtureEmitter {
           ? referType(node.cleanName).newInstance(const [], arguments)
           : referType(node.cleanName)
                 .newInstanceNamed('fromTrusted', const [], arguments);
-      m.body = Block.of([construct.returned.statement]);
+      body(construct.returned.statement);
+    });
+  }
+
+  /// `static Foo? maybeSingle({int seed = 0, int depth = 0})` — the seed a
+  /// caller that can carry a `null` takes, instead of [single]'s refusal.
+  ///
+  /// A nullable nested field and every collection element seed through this,
+  /// because the pre-#821 emitter answered both with an OMISSION (a `null`
+  /// field, an empty collection). Delegating to `single()` and swallowing the
+  /// documented [UnsupportedError] keeps that: a nested node with no seed of
+  /// its own, and a nesting that hit [_depthGuard]'s cap, both come back as
+  /// `null` here rather than as a throw the caller cannot escape.
+  Method _maybeSingle(ZorphyNodeIr node) {
+    return Method((m) {
+      m
+        ..name = 'maybeSingle'
+        ..static = true
+        ..returns = referType('${node.cleanName}?')
+        ..optionalParameters.addAll([_seedParameter(), _depthParameter()])
+        ..body = const Code(
+          'try { return single(seed: seed, depth: depth); } '
+          'on UnsupportedError { return null; }',
+        );
     });
   }
 
@@ -599,20 +662,29 @@ final class MockFixtureEmitter {
   /// construct one, and the old catch-all pretending it was a `String` is what
   /// made the emitted source fail to compile. The callers decide what to do
   /// with a `null` (see the seedability note on the library).
+  ///
+  /// A nested `$`-contract is the ONE entry whose value can still be `null` at
+  /// RUNTIME, and only through `maybeSingle`: the nested node's own seeder
+  /// decides, so its refusal — a required `Uri`, a generic contract, a chain
+  /// that hit [_maxNestedSeedDepth] — becomes an omission here instead of a
+  /// throw. A REQUIRED carrier cannot omit the field, so it calls `single()`
+  /// and lets the refusal through; that is the one shape where a nested node's
+  /// unseedability is the caller's problem.
   Expression? _defaultSeedValue(ZorphyFieldIr field, Expression seed) {
     final bare = _bareType(field.type);
 
     // A field typed as another `$`-declared contract seeds by RECURSION into
-    // that contract's own `<Name>MockData.single(seed:)` (issue #821) — this
-    // emitter already emits one per non-generic node. `$X` is the declared
-    // contract and `X` the concrete class generated beside it, so the nested
-    // mock's `X` return type is assignable to the `$X`-typed field. A type
-    // ARGUMENT on the contract (`$Box<int>`) stays unseedable: a generic node
-    // is skipped by this emitter, so there is no `BoxMockData` to call.
-    if (bare.startsWith(r'$') && !bare.contains('<')) {
+    // that contract's own `<Name>MockData` (issue #821) — this emitter already
+    // emits one per non-generic node. `$X` is the declared contract and `X` the
+    // concrete class generated beside it, so the nested mock's `X` return type
+    // is assignable to the `$X`-typed field. A type ARGUMENT on the contract
+    // (`$Box<int>`) stays unseedable: a generic node is skipped by this
+    // emitter, so there is no `BoxMockData` to call.
+    if (_isNestedContract(bare)) {
       return _code(
-        '${concreteTypeName(bare)}MockData.single'
-        '(seed: ${_render(seed)})',
+        field.isNullable
+            ? _nestedMaybeCall(bare, seed)
+            : _nestedSingleCall(bare, seed),
       );
     }
 
@@ -676,6 +748,13 @@ final class MockFixtureEmitter {
   /// can render — and `Map<K, V>` one entry, each only when the element/value
   /// type itself has a seed. Anything else is not seedable (the caller decides
   /// whether the field is merely omitted or blocks the node).
+  ///
+  /// A nested `$`-contract element or value seeds through `maybeSingle`, and
+  /// the literal is NULL-AWARE (`[?…]`, `{?…}`, `{…: ?…}`) so that a `null`
+  /// back from it produces the empty collection instead of a `List<$Child?>`
+  /// the field would reject — the same empty collection the pre-#821 emitter
+  /// answered, which is what keeps a cyclic or unseedable nested node from
+  /// blocking its carrier (#284's rule, extended to the nested shape).
   Expression? _structuredSeed(
     String type,
     ZorphyFieldIr field,
@@ -683,6 +762,9 @@ final class MockFixtureEmitter {
   ) {
     if (type.startsWith('List<') && type.endsWith('>')) {
       final element = type.substring('List<'.length, type.length - 1);
+      if (_isNestedContract(element)) {
+        return _code('[?${_nestedMaybeCall(element, seed)}]');
+      }
       final seeded = _elementSeed(element, field, seed);
       // An unseedable element type seeds an EMPTY list rather than blocking
       // the node: an empty list is a valid value, so a variant whose only
@@ -692,6 +774,9 @@ final class MockFixtureEmitter {
     }
     if (type.startsWith('Set<') && type.endsWith('>')) {
       final element = type.substring('Set<'.length, type.length - 1);
+      if (_isNestedContract(element)) {
+        return _code('{?${_nestedMaybeCall(element, seed)}}');
+      }
       final seeded = _elementSeed(element, field, seed);
       return seeded == null ? literalSet(const []) : literalSet([seeded]);
     }
@@ -701,16 +786,22 @@ final class MockFixtureEmitter {
       if (comma > 0) {
         final keyType = args.substring(0, comma).trim();
         final valueType = args.substring(comma + 1).trim();
-        final seeded = _elementSeed(valueType, field, seed);
-        // A map with an unseedable value type seeds EMPTY (a valid map) so the
-        // variant stays in rotation (#284).
-        if (seeded == null) return literalMap(const {});
         // The key keeps its declared type too: a `Map<int, int>` must not be
-        // seeded with a `String` key.
+        // seeded with a `String` key. An unseedable key seeds EMPTY, for the
+        // same #284 reason as an unseedable value.
         final key = _defaultSeedValue(
           ZorphyFieldIr(name: field.name, type: keyType),
           seed,
         );
+        if (_isNestedContract(valueType) && key != null) {
+          return _code(
+            '{${_render(key)}: ?${_nestedMaybeCall(valueType, seed)}}',
+          );
+        }
+        final seeded = _elementSeed(valueType, field, seed);
+        // A map with an unseedable value type seeds EMPTY (a valid map) so the
+        // variant stays in rotation (#284).
+        if (seeded == null) return literalMap(const {});
         if (key == null) return literalMap(const {});
         return literalMap({key: seeded});
       }
@@ -721,6 +812,29 @@ final class MockFixtureEmitter {
   /// A seed for one collection element of [type], or `null` when it has none.
   Expression? _elementSeed(String type, ZorphyFieldIr field, Expression seed) =>
       _defaultSeedValue(ZorphyFieldIr(name: field.name, type: type), seed);
+
+  /// Whether [type] is a BARE `$`-declared contract reference — the one shape
+  /// that seeds by recursion into a sibling `MockData` class.
+  ///
+  /// `$Box<int>` is excluded on purpose: a node whose declaration carries type
+  /// parameters is skipped by [emit]/[emitForNode], so naming `BoxMockData`
+  /// would reference a class that does not exist — source that does not
+  /// compile, which is exactly what the `null` rule exists to prevent.
+  static bool _isNestedContract(String type) =>
+      type.startsWith(r'$') && !type.contains('<');
+
+  /// `'<Child>MockData.single(seed: …, depth: depth + 1)'` — the nested seed for
+  /// a REQUIRED carrier, which cannot express the refusal as a `null`.
+  String _nestedSingleCall(String bare, Expression seed) =>
+      '${concreteTypeName(bare)}MockData.single'
+      '(seed: ${_render(seed)}, depth: depth + 1)';
+
+  /// `'<Child>MockData.maybeSingle(seed: …, depth: depth + 1)'` — the nested seed
+  /// for a carrier that can express the refusal as a `null` (a nullable field,
+  /// a collection element or value).
+  String _nestedMaybeCall(String bare, Expression seed) =>
+      '${concreteTypeName(bare)}MockData.maybeSingle'
+      '(seed: ${_render(seed)}, depth: depth + 1)';
 
   /// The index of the first top-level comma in a type-argument list, or `-1`.
   static int _topLevelComma(String args) {
@@ -747,7 +861,7 @@ final class MockFixtureEmitter {
   static String _render(Expression expression) =>
       expression.accept(DartEmitter()).toString();
 
-  /// `{int seed = 0}` — the one parameter `single` takes.
+  /// `{int seed = 0}` — the one parameter `validMap` takes.
   static Parameter _seedParameter() => Parameter((p) {
     p
       ..name = 'seed'
@@ -755,6 +869,52 @@ final class MockFixtureEmitter {
       ..type = referType('int')
       ..defaultTo = const Code('0');
   });
+
+  /// `{int depth = 0}` — the internal nesting counter `single`/`maybeSingle`
+  /// carry so a cyclic contract graph terminates ([_depthGuard]).
+  static Parameter _depthParameter() => Parameter((p) {
+    p
+      ..name = 'depth'
+      ..named = true
+      ..type = referType('int')
+      ..defaultTo = const Code('0');
+  });
+
+  /// How many nested `<Clean>MockData.single` calls one seed may chain.
+  ///
+  /// A number, not a graph analysis: the per-field seeder sees a
+  /// [ZorphyFieldIr] and nothing else, and the node a field names may live in a
+  /// hierarchy [emit] never walked, so a cycle cannot be detected where the
+  /// seed is rendered. The cap is the local answer — deep enough that no honest
+  /// contract graph (a versioned aggregate of value objects) reaches it, and
+  /// reached by every cyclic one.
+  static const int _maxNestedSeedDepth = 8;
+
+  /// The first statement of every `single()` that can recurse: the nesting cap.
+  ///
+  /// Refusing here is what turns a cyclic graph's `StackOverflowError` — which
+  /// no assertion can record, and which `list()`, `validMap()` and
+  /// `corruptMaps()` all inherit — into a documented [UnsupportedError]. The
+  /// wording is deliberately NOT the unseedable-field one: this is a cycle, not
+  /// a type outside the surface, and a golden that reads the emitted source for
+  /// the latter must not see it here.
+  static Code _depthGuard(ZorphyNodeIr node) => Code(
+    'if (depth > $_maxNestedSeedDepth) { '
+    "throw UnsupportedError('${mockDataName(node)} cannot seed a cyclic "
+    'contract graph: the nested chain is deeper than '
+    "$_maxNestedSeedDepth levels'); }",
+  );
+
+  /// Whether [node]'s `single()` can recurse into a sibling `MockData`, and so
+  /// needs [_depthGuard] at all.
+  ///
+  /// A node with no `$`-contract in its payload constructs a finite value, so a
+  /// guard there would be dead code — and it would put the cap's message into
+  /// source that can never reach it. Every node ON a cycle has a nested carrier
+  /// by definition, so leaving the guard off the others still terminates every
+  /// cycle: the chain cannot advance without passing through one.
+  static bool _seedsNested(ZorphyNodeIr node) =>
+      payloadFields(node).any((field) => _namesZorphyType(field.type));
 
   /// The `<Name>MockData` class name for [node].
   static String mockDataName(ZorphyNodeIr node) => '${node.cleanName}MockData';

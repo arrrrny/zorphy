@@ -134,6 +134,12 @@ void main() {
     // recursion: `validMap()` carries the nested contract as a nested map.
     expect(output, contains('"sellerKey"'));
     expect(output, contains('channelid-1'));
-    expect(output, contains('corruptMaps='));
+    // Pinned, not a bare prefix match: the program PRINTS
+    // `corruptMaps=${…length}`, so `contains('corruptMaps=')` was satisfied the
+    // moment the program ran at all (review of #828). 3 = one missing-key map
+    // per required field (`documentId`, `sellerKey`) plus the wrong-type map for
+    // the scalar one, so a nested-carrying node that stopped corrupting now
+    // fails here instead of passing.
+    expect(output, contains('corruptMaps=3'));
   });
 }
