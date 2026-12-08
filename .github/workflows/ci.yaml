@@ -102,18 +102,30 @@ jobs:
           set -euo pipefail
           base="origin/${{ github.base_ref }}"
           if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
-          changed="$(git diff --name-only "$base"...HEAD || true)"
-          if printf '%s\n' "$changed" | grep -Eq '^(zorphy/lib/|zorphy_annotation/lib/|zorphy_migrator/lib/|zorphy/mutation-scope.xml|zorphy/mutation-sweep-backlog.txt|zorphy/mutation-exclusion-probes.txt|zorphy_migrator/mutation-scope.xml|scripts/mutation_gate\.sh|scripts/mutation_test_command\.sh)'; then
+          # One authority for this question (`scripts/mutation_scope_delta.sh`),
+          # shared with the shard job below. A scope manifest counts only when its
+          # file set or its test command actually differs — a reordered or
+          # re-commented manifest judges the same mutants, and matching the
+          # filename alone scheduled sixteen shard sweeps to prove it.
+          delta="$(bash scripts/mutation_scope_delta.sh "$base")"
+          if printf '%s\n' "$delta" | grep -qx 'required=true'; then
             echo "sweep=true" >> "$GITHUB_OUTPUT"
           else
             echo "sweep=false" >> "$GITHUB_OUTPUT"
-            echo "mutation sweep not required: the diff reaches no scoped source"
+            echo "mutation sweep not required: the diff changes nothing the sweep judges"
           fi
 
   mutation_gate_shards:
     needs: mutation_scope
     if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
+    # 200, not GitHub's implicit 360: the heaviest slice is one file that cannot
+    # be split (`zorphy_annotation/lib/src/patch_wire.dart`, 260 mutants, ~140
+    # minutes at the ~32 s/mutant this repo measures), and every other slice
+    # carries 141. The old serial whole-scope job (2,564 mutants) hit the 360
+    # cap at 6h00m14s and ended cancelled — a ceiling that cancels yields no
+    # verdict at all, so it is sized to the work and stated here.
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
@@ -137,21 +149,19 @@ jobs:
         working-directory: zorphy
       # Same scoping rule as the aggregate job: only PRs that can affect the
       # mutation verdict run the (slow) shard sweeps.
+      # The aggregate job already answered this, with the manifests and the
+      # backlog registry in view. Each shard re-deriving its own answer from a
+      # narrower regex was a second authority — it could not see a backlog or
+      # probe-record change at all — so it now reads the one answer instead.
       - name: Determine whether the mutation sweep is required
         id: mutation_scope
         run: |
-          base="origin/${{ github.base_ref }}"
-          changed="$(git diff --name-only "$base"...HEAD)"
-          if printf '%s\n' "$changed" | grep -Eq \
-              '^(zorphy/lib/|zorphy_annotation/lib/|zorphy/mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
-            echo "required=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "required=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "required=${{ needs.mutation_scope.outputs.sweep }}" >> "$GITHUB_OUTPUT"
       - name: Emit shard sweep config
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
           bash scripts/mutation_gate.sh \
+            --weights zorphy/mutation-weights.txt \
             --emit-shard-config "${{ matrix.shard }}/$SHARD_COUNT" \
             zorphy/shard-config.xml
       - name: Scoped mutation sweep (shard ${{ matrix.shard }}/$SHARD_COUNT)
