@@ -255,7 +255,57 @@ production simplification that makes previously unreachable failure branches
 mutation-visible, with no exclusions or allowlists. The CI aggregate
 `mutation_gate` remains the authority for the row's full mutant kill set.
 ## Cycle 5 — doctor_result.dart toString blank-line and flag pins (row 63, PR #558)
-## Cycle 5 — field_normalizer.dart full-coverage pin set (row 65, PR #560)
+
+The focused `mutation_test` sweep of `lib/src/cli/models/doctor_result.dart`
+(29 mutations, scope `/tmp/r63-focus.xml`, command
+`dart test test/runtime/doctor_result_test.dart`) reported 7 survivors on the
+first pass: four `buf.writeln('')` blank-separator removals (73, 81, 93,
+102), one header removal (68), and two `-` → `+` mutations on the
+`--delete-conflicting-outputs` flag string (86).
+
+**RED evidence (commands run from `zorphy/`):**
+
+- First sweep (16-test pin file committed):
+
+  `dart run mutation_test -f all -o /tmp/r63-out /tmp/r63-focus.xml`
+  → `Undetected Mutations: 7 (24.14%)` — lines 68, 73, 81, 86 (×2), 93, 102.
+
+**GREEN:** `contains` checks spanning each blank line (e.g.
+`'(no changes made)\n\nDeleted 0'`, `'file(s)\n\nBuild runner exited'`,
+`'  - /p/a.dart\n\nProject health:'`), a header pin, and the exact flag
+string close every gap. The second sweep:
+
+`dart run mutation_test -f all -o /tmp/r63-out2 /tmp/r63-focus.xml`
+→ `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
+`Quality rating: A`.
+
+Rationale: all seven were genuine behavioural survivors (blank separators,
+header, flag string), closed by pins not by production changes. The CI
+aggregate `mutation_gate` remains the authority.
+
+## Cycle 5 — field_normalizer.dart full-coverage pin set (row 65, PR #597)
+
+The focused `mutation_test` sweep of
+`lib/src/cli/services/field_normalizer.dart` (36 mutations, scope
+`/tmp/r65-focus.xml`, command
+`dart test test/runtime/field_normalizer_test.dart`) reported 0 survivors on
+the first pass — the 16-test pin file covers every branch of `normalize`,
+`normalizeField`, `_normalizeGenerics`, `_isEnum`, `_determinePrefix`, and
+`_stripComments`.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- First sweep (16-test pin file committed):
+
+  `dart run mutation_test -f all -o /tmp/r65-out /tmp/r65-focus.xml`
+  → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
+  `Not covered by tests: 0`, `Quality rating: A`.
+
+Rationale: the existing `test/cli/services/field_normalizer_test.dart`
+covered only the #310 comment-safety path end-to-end; the direct unit pins
+close every remaining branch. The CI aggregate `mutation_gate` remains the
+authority.
+
 ## Cycle 5 — import_resolver.dart regex and boolean pins (row 64, PR #596)
 
 The focused `mutation_test` sweep of
@@ -325,36 +375,20 @@ The focused `mutation_test` sweep of `lib/src/cli/models/update_result.dart`
 first pass. Two sat on the `buf.writeln('')` blank-separator lines (42, 45)
 in `UpdateCheckResult.toString`; the third was the `&&` → `||` boundary on
 line 50 (`message.isNotEmpty && latestVersion == null`).
-The focused `mutation_test` sweep of `lib/src/cli/models/doctor_result.dart`
-(29 mutations, scope `/tmp/r63-focus.xml`, command
-`dart test test/runtime/doctor_result_test.dart`) reported 7 survivors on the
-first pass: four `buf.writeln('')` blank-separator removals (73, 81, 93,
-102), one header removal (68), and two `-` → `+` mutations on the
-`--delete-conflicting-outputs` flag string (86).
-The focused `mutation_test` sweep of
-`lib/src/cli/services/field_normalizer.dart` (36 mutations, scope
-`/tmp/r65-focus.xml`, command
-`dart test test/runtime/field_normalizer_test.dart`) reported 0 survivors on
-the first pass — the 16-test pin file covers every branch of `normalize`,
-`normalizeField`, `_normalizeGenerics`, `_isEnum`, `_determinePrefix`, and
-`_stripComments`.
 
 **RED evidence (commands run from `zorphy/`):**
 
-- First sweep (16-test pin file committed):
+- First sweep (8-test pin file committed):
 
-  `dart run mutation_test -f all -o /tmp/r63-out /tmp/r63-focus.xml`
-  → `Undetected Mutations: 7 (24.14%)` — lines 68, 73, 81, 86 (×2), 93, 102.
-  `dart run mutation_test -f all -o /tmp/r65-out /tmp/r65-focus.xml`
-  → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
-  `Not covered by tests: 0`, `Quality rating: A`.
+  `dart run mutation_test -f all -o /tmp/r60-out /tmp/r60-focus.xml`
+  → `Undetected Mutations: 3 (10.71%)` — lines 42, 45, 50.
 
-**GREEN:** `contains` checks spanning each blank line (e.g.
-`'(no changes made)\n\nDeleted 0'`, `'file(s)\n\nBuild runner exited'`,
-`'  - /p/a.dart\n\nProject health:'`), a header pin, and the exact flag
-string close every gap. The second sweep:
+**GREEN:** three behavioural pins close the gaps — a `contains` check that
+spans the blank line (`'Latest version:   1.1.0\n\nA newer version'`), the
+same for the up-to-date branch, and a non-empty-message-with-known-latest
+case that the `||` mutant would wrongly append. The second sweep:
 
-`dart run mutation_test -f all -o /tmp/r63-out2 /tmp/r63-focus.xml`
+`dart run mutation_test -f all -o /tmp/r60-out2 /tmp/r60-focus.xml`
 → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
 `Quality rating: A`.
 
@@ -552,13 +586,6 @@ Rationale: one real defect (dropped violation `code`) plus equivalent/unreachabl
 forms; all closed by a behaviour pin or a behaviour-preserving simplification,
 none by an allowlist. The CI aggregate `mutation_gate` remains the authority for
 the file's 0-survivor verdict.
-Rationale: all seven were genuine behavioural survivors (blank separators,
-header, flag string), closed by pins not by production changes. The CI
-aggregate `mutation_gate` remains the authority.
-Rationale: the existing `test/cli/services/field_normalizer_test.dart`
-covered only the #310 comment-safety path end-to-end; the direct unit pins
-close every remaining branch. The CI aggregate `mutation_gate` remains the
-authority.
 
 ## Cycle 5 — doctor_service.dart gate (row 66, PR #603, corrected by #814)
 
