@@ -619,10 +619,6 @@ without heavyweight mocking; `test/runtime/doctor_service_test.dart` is the one
 authority and it is inside the gate's own test target. The CI aggregate
 `mutation_gate` remains the final verdict.
 
-Rationale: the four survivors were genuine behavioural gaps in the
-`cleanTypeRef` comparison, closed by pins not by production changes. The CI
-aggregate `mutation_gate` remains the authority.
-
 ## Cycle 5 — entity_config.dart already-gated confirmation (row 67, PR #798)
 
 Re-verification for row 67 confirmed `lib/src/cli/models/entity_config.dart`
