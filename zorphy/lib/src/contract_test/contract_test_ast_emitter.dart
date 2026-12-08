@@ -763,7 +763,9 @@ final class ContractTestAstEmitter {
   }
 
   /// `<String, Object?>{'entry': Object()}` — a map whose only entry holds a
-  /// value no reified `is` test in the generated boundary accepts.
+  /// value no generated entry decode accepts. (`_boundaryAs<T>`,
+  /// `_boundaryDateTime` and `enumByName` are all entry decodes, and only the
+  /// first is an `is` test, so "reified `is` test" would understate it.)
   Expression _badEntryMap() => literalMap(
     <Object?, Object?>{
       _mapEntryKey: refer('Object').newInstance(const <Expression>[]),
