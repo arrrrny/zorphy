@@ -189,6 +189,26 @@ void main() {
       },
     );
 
+    test(
+      'a == fast-path match is consumed too, so it cannot be claimed twice',
+      () {
+        // A `Set` compares by `==`/`hashCode`, and for a nested collection that
+        // is IDENTITY — so the very same nested instance can sit in both sets
+        // while an identity-distinct copy of its contents sits beside it in
+        // `a`. The `contains` fast path used to satisfy that instance without
+        // marking it used, and the copy then claimed it a second time: `a`
+        // looks equal to `b` while `b`'s other member has no partner at all.
+        final shared = <String, Object?>{'receipt': 'r1'};
+        final copy = <String, Object?>{'receipt': 'r1'};
+        final other = <String, Object?>{'receipt': 'r2'};
+        final a = <Object?>{shared, copy};
+        final b = <Object?>{shared, other};
+        expect(ZorphyCollections.equals(a, b), isFalse);
+        // ... and the verdict stays symmetric in its arguments.
+        expect(ZorphyCollections.equals(b, a), isFalse);
+      },
+    );
+
     test('equal rebuilt sets compare equal in either argument order', () {
       final a = <Object?>{
         <String, Object?>{'receipt': 'r1'},

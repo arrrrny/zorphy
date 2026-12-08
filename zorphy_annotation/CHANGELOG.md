@@ -1,3 +1,15 @@
+## [Unreleased]
+
+### Fixed
+
+- `_setEquals` reported a false positive when a `Set` held one nested collection
+  and an identity-distinct copy of its contents: the `==` fast path satisfied the
+  shared member without consuming it, the copy then deep-matched the same member,
+  and the set's other member was left unmatched. The verdict then depended on the
+  argument order and disagreed with the unordered deep hash. The fast path now
+  consumes the member it matched, exactly as the deep scan consumes its own.
+  Published release history below is unchanged.
+
 ## [3.3.1] - 2026-12-07
 
 ### Change
