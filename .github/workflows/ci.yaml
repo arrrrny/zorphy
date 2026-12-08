@@ -459,7 +459,13 @@ jobs:
       - name: Pin local zorphy_annotation
         working-directory: zorphy
         run: |
-          printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n' > pubspec_overrides.yaml
+          # Merge, never rewrite (`>`): the tracked overrides file also carries
+          # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
+          # version solving fail in this job (issue #837).
+          python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
+          zorphy_annotation:
+            path: ../zorphy_annotation
+          EOF
           cat pubspec_overrides.yaml
       - name: Install dependencies (zorphy_annotation)
         run: dart pub get
@@ -493,7 +499,13 @@ jobs:
       - name: Pin local zorphy_annotation
         working-directory: zorphy
         run: |
-          printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n' > pubspec_overrides.yaml
+          # Merge, never rewrite (`>`): the tracked overrides file also carries
+          # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
+          # version solving fail in this job (issue #837).
+          python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
+          zorphy_annotation:
+            path: ../zorphy_annotation
+          EOF
           cat pubspec_overrides.yaml
       - name: Install dependencies (zorphy)
         run: dart pub get
@@ -545,10 +557,25 @@ jobs:
       - name: Pin analyzer ${{ matrix.analyzer }}.x
         working-directory: zorphy
         run: |
+          # Merge, never rewrite (`>`): the tracked overrides file also carries
+          # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
+          # version solving fail in this job (issue #837).
           if [ "${{ matrix.analyzer }}" = "14" ]; then
-            printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n  analyzer: ^14.0.0\n  json_serializable:\n    git:\n      url: https://github.com/google/json_serializable.dart\n      path: json_serializable\n' > pubspec_overrides.yaml
+            python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
+            zorphy_annotation:
+              path: ../zorphy_annotation
+            analyzer: ^14.0.0
+            json_serializable:
+              git:
+                url: https://github.com/google/json_serializable.dart
+                path: json_serializable
+            EOF
           else
-            printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n  analyzer: ^13.0.0\n' > pubspec_overrides.yaml
+            python3 ../scripts/ci_overrides.py pubspec_overrides.yaml <<'EOF'
+            zorphy_annotation:
+              path: ../zorphy_annotation
+            analyzer: ^13.0.0
+            EOF
           fi
           cat pubspec_overrides.yaml
       - name: Install dependencies
