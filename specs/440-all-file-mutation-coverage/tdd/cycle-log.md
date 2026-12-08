@@ -254,7 +254,8 @@ Rationale: the seam is the row-37/row-49 precedent — a behaviour-preserving
 production simplification that makes previously unreachable failure branches
 mutation-visible, with no exclusions or allowlists. The CI aggregate
 `mutation_gate` remains the authority for the row's full mutant kill set.
-## Cycle 5 — doctor_result.dart toString blank-line and flag pins (row 63, PR #558)
+
+## Cycle 5 — doctor_result.dart toString blank-line and flag pins (row 63, PR #595)
 
 The focused `mutation_test` sweep of `lib/src/cli/models/doctor_result.dart`
 (29 mutations, scope `/tmp/r63-focus.xml`, command
@@ -293,7 +294,8 @@ the first pass — the 16-test pin file covers every branch of `normalize`,
 `normalizeField`, `_normalizeGenerics`, `_isEnum`, `_determinePrefix`, and
 `_stripComments`.
 
-**RED evidence (commands run from `zorphy/`):**
+**Sweep evidence (commands run from `zorphy/`; no red phase — the pin file
+landed with the row):**
 
 - First sweep (16-test pin file committed):
 
@@ -491,7 +493,7 @@ the file from 23 to 41 tests. The third sweep:
 Rationale: pinning the file's own test to 0 survivors under the STRICTER
 single-file scope makes the CI aggregate a strict superset of proven
 coverage. The CI `mutation_gate` remains the authority.
-## Cycle 5 — v3_codemod.dart `_lineStart` equivalence removal (row 54, PR #554)
+
 ## Cycle 5 — v3_codemod.dart `_lineStart` equivalence removal (row 54, PR #563)
 
 The focused `mutation_test` sweep of `lib/src/migration/v3_codemod.dart` (116
