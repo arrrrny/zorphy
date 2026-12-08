@@ -384,10 +384,29 @@ print("\t".join(m.group(2, 3, 5)) if m else "")
         [ -z "$parsed" ] && continue
         IFS=$'\t' read -r workflow branch at <<< "$parsed"
 
+        # `gh` binds no jq variable: `--jq` takes the program and nothing else,
+        # so `--jq --arg at "$at" '…'` hands gh one positional per extra token and
+        # it answers `unknown command "at" for "gh run list"` — a query that can
+        # never return a run. (That is why a recovered issue never closed itself.)
+        # Pick the run NEWER than the filing here instead; python3 already parses
+        # every other timestamp in this script, and it compares offsets properly.
         local green
         green="$(gh run list --repo "$REPO" --workflow "$workflow" --branch "$branch" \
-            --status success --limit 5 --json createdAt,url \
-            --jq --arg at "$at" '.[] | select(.createdAt > $at) | .url' 2>/dev/null | head -1 || true)"
+            --status success --limit 5 --json createdAt,url 2>/dev/null \
+            | python3 -c '
+import datetime, json, sys
+since = datetime.datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))
+newer = []
+for run in json.load(sys.stdin):
+    try:
+        when = datetime.datetime.fromisoformat(str(run["createdAt"]).replace("Z", "+00:00"))
+    except ValueError:
+        continue
+    if when > since:
+        newer.append((when, run["url"]))
+newer.sort()
+print(newer[0][1] if newer else "")
+' "$at" 2>/dev/null | head -1 || true)"
         [ -z "$green" ] && continue
 
         if [ "$DRY_RUN" = "1" ]; then
