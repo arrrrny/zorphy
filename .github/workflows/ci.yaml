@@ -114,6 +114,13 @@ jobs:
     needs: mutation_scope
     if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
+    # 200, not GitHub's implicit 360: the heaviest slice is one file that cannot
+    # be split (`zorphy_annotation/lib/src/patch_wire.dart`, 260 mutants, ~140
+    # minutes at the ~32 s/mutant this repo measures), and every other slice
+    # carries 141. The old serial whole-scope job (2,564 mutants) hit the 360
+    # cap at 6h00m14s and ended cancelled — a ceiling that cancels yields no
+    # verdict at all, so it is sized to the work and stated here.
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
@@ -152,6 +159,7 @@ jobs:
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
           bash scripts/mutation_gate.sh \
+            --weights zorphy/mutation-weights.txt \
             --emit-shard-config "${{ matrix.shard }}/$SHARD_COUNT" \
             zorphy/shard-config.xml
       - name: Scoped mutation sweep (shard ${{ matrix.shard }}/$SHARD_COUNT)
