@@ -74,9 +74,8 @@ class ZorphyRenderer {
     final raw = library
         .accept(DartEmitter(useNullSafetySyntax: true))
         .toString();
-    return DartFormatter(
-      languageVersion: DartFormatter.latestLanguageVersion,
-    ).format(raw);
+    return DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
+        .format(raw);
   }
 
   /// Rewrites a field type for the exchangeable dialect: references to
@@ -101,7 +100,12 @@ class ZorphyRenderer {
     var result = type;
     for (final name in siblingClassNames) {
       result = result.replaceAllMapped(
-        RegExp('(?<![\\\$\w])$name(?![\w])'),
+        // The boundary classes are spelled with a RAW string: `\w` is not a
+        // Dart escape, so in a plain literal it loses its backslash and the
+        // guard silently degrades to "not `w`" — which rewrote `AddressBook`
+        // to `$AddressBook` and `ShippingAddress` to `Shipping$Address`
+        // whenever `Address` was also being migrated (issue #825).
+        RegExp(r'(?<![\$\w])' + name + r'(?![\w])'),
         (m) => '\$$name',
       );
     }
@@ -112,9 +116,8 @@ class ZorphyRenderer {
   /// `@ZorphyEntity(principalKey: #id)` when the class carries a `String id`
   /// field, otherwise `@ZorphyValue()`.
   Expression _annotationFor(FreezedClassModel model) => model.hasStringId
-      ? refer(
-          'ZorphyEntity',
-        ).call([], {'principalKey': CodeExpression(Code('#id'))})
+      ? refer('ZorphyEntity')
+            .call([], {'principalKey': CodeExpression(Code('#id'))})
       : refer('ZorphyValue').call([]);
 
   Class _simpleClassSpec(FreezedClassModel model) {

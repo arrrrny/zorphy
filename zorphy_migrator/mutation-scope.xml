@@ -17,6 +17,7 @@
 <mutations version="1.2">
   <files>
     <file>lib/src/model.dart</file>
+    <file>lib/src/report.dart</file>
     <file>lib/zorphy_migrator.dart</file>
   </files>
   <commands>
