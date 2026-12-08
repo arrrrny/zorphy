@@ -6,6 +6,8 @@
 /// the structure is predictable.
 library;
 
+import 'package:meta/meta.dart';
+
 /// A top-level declaration extracted from Dart source.
 class Declaration {
   /// The kind of declaration (e.g. 'class', 'extension', 'enum', 'mixin',
@@ -131,7 +133,7 @@ List<Declaration> extractDeclarationsFromSource(String source) {
       // Guarantee forward progress even if endLine fails to advance past i
       // (a mutated `i + 1` -> `i - 1` in _findDeclarationEnd would otherwise
       // spin this loop forever). The endLine value is still reported as-is.
-      i = endLine > i ? endLine : i + 1;
+      i = nextScanLine(endLine, i);
       continue;
     }
 
@@ -169,7 +171,7 @@ List<Declaration> extractDeclarationsFromSource(String source) {
       // Guarantee forward progress even if endLine fails to advance past i
       // (a mutated `i + 1` -> `i - 1` in _findDeclarationEnd would otherwise
       // spin this loop forever). The endLine value is still reported as-is.
-      i = endLine > i ? endLine : i + 1;
+      i = nextScanLine(endLine, i);
       continue;
     }
 
@@ -178,6 +180,25 @@ List<Declaration> extractDeclarationsFromSource(String source) {
 
   return declarations;
 }
+
+/// The line index the declaration scan continues from after a declaration
+/// that starts at [startLine] and whose `_findDeclarationEnd` answer is
+/// [endLine].
+///
+/// A found declaration always consumes at least its own line: when the end
+/// finder reports an end at or before [startLine] — a regression, or the
+/// mutation sweep's `startLine + 1` -> `startLine - 1` — the scan steps one
+/// line past its start instead of re-reading the same line forever.
+///
+/// Exposed for the kill-set rather than inlined at the two call sites: an
+/// inlined `endLine > i ? endLine : i + 1` is unreachable from any real input
+/// (`_findDeclarationEnd` always advances), so both arms' mutants survived the
+/// runtime sweep, which counts survivors as failures (CodeRabbit Major on
+/// arrrrny/zorphy#803). Driving this function directly reaches the
+/// non-advancing arm and distinguishes `>` from `>=`.
+@visibleForTesting
+int nextScanLine(int endLine, int startLine) =>
+    endLine > startLine ? endLine : startLine + 1;
 
 /// Walk forward from [startLine] tracking brace depth to find where
 /// the declaration ends. Returns the line index **after** the closing

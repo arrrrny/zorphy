@@ -86,9 +86,8 @@ final class JsonPointerEmitter {
   /// from three-or-four per field to one.
   Map<String, List<Field>> pointerConstFields() {
     final result = <String, List<Field>>{};
-    for (final node in ir.nodes.values) {
-      if (node.typeParameters.isNotEmpty) continue;
-      if (node.archetype == ArchetypeKind.intent) continue;
+    final allocations = pointerConstNames();
+    for (final node in _constBearingNodes) {
       // A node that declares its own `resolvePath` field KEEPS its pointer
       // constants: the lens and descriptor emitters still reference
       // `<Entity>.<field>Pointer` for every field, so skipping the constants
@@ -96,26 +95,53 @@ final class JsonPointerEmitter {
       // static `resolvePath` METHOD is skipped for such a node (see
       // [resolvePathMethods]), because it would conflict with the instance
       // field — the constants do not.
+      final constNames = allocations[node.className];
+      if (constNames == null) continue;
+      result[node.className] = <Field>[
+        for (final entry in constNames.entries)
+          Field((f) {
+            f
+              ..name = entry.value
+              ..static = true
+              ..modifier = FieldModifier.constant
+              ..type = refer('String')
+              ..assignment = Code(dartStringLiteral('/${entry.key}'));
+          }),
+      ];
+    }
+    return result;
+  }
+
+  /// The pointer-constant name each field of every constant-bearing node was
+  /// allocated, keyed by `className` then field name — the allocation
+  /// [pointerConstFields] DECLARES, published so the boundary codec's decode
+  /// side references it instead of re-emitting the field's `'/field'` literal
+  /// (review finding on arrrrny/zorphy#803).
+  ///
+  /// A node absent from this map receives no constants — a generic node (a
+  /// static member cannot name a type parameter) and an intent (it carries no
+  /// `resolvePath`) — so a reference to `<field>Pointer` there would be
+  /// undeclared; those emitters keep the literal.
+  Map<String, Map<String, String>> pointerConstNames() {
+    final result = <String, Map<String, String>>{};
+    for (final node in _constBearingNodes) {
       final visible = _visibleFields(node);
       final subtypeOnly = _subtypeOnlyFields(node);
       final all = <String, _Field>{...visible, ...subtypeOnly};
       if (all.isEmpty) continue;
-      final constNames = allocatePointerConstNames(visible.keys, all.keys);
-      final fields = <Field>[
-        for (final name in all.keys)
-          Field((f) {
-            f
-              ..name = constNames[name]!
-              ..static = true
-              ..modifier = FieldModifier.constant
-              ..type = refer('String')
-              ..assignment = Code(dartStringLiteral('/$name'));
-          }),
-      ];
-      result[node.className] = fields;
+      result[node.className] = allocatePointerConstNames(
+        visible.keys,
+        all.keys,
+        node.cleanName,
+      );
     }
     return result;
   }
+
+  /// The nodes [pointerConstFields] declares constants on.
+  Iterable<ZorphyNodeIr> get _constBearingNodes => ir.nodes.values.where(
+    (node) => node.typeParameters.isEmpty && node.archetype != ArchetypeKind.intent,
+  );
 
   bool _declaresOwnResolver(ZorphyNodeIr node) =>
       node.fields.any((field) => field.name == 'resolvePath');
@@ -145,7 +171,12 @@ final class JsonPointerEmitter {
               _nestedTarget(entry.value.type) != null,
         )
         .toList();
-    final constNames = _constNames(visible.keys.toSet(), visible, subtypeOnly);
+    final constNames = _constNames(
+      className,
+      visible.keys.toSet(),
+      visible,
+      subtypeOnly,
+    );
 
     return Method((m) {
       m.name = 'resolvePath';
@@ -177,12 +208,13 @@ final class JsonPointerEmitter {
   /// so the resolver references the declared name even when a payload member
   /// forces a `_`-prefixed spelling (review finding on #803).
   Map<String, String> _constNames(
+    String className,
     Set<String> memberNames,
     Map<String, _Field> visible,
     Map<String, _Field> subtypeOnly,
   ) {
     final all = <String, _Field>{...visible, ...subtypeOnly};
-    return allocatePointerConstNames(memberNames, all.keys);
+    return allocatePointerConstNames(memberNames, all.keys, className);
   }
 
   /// The method body: nested delegation first (a nested pointer carries a second

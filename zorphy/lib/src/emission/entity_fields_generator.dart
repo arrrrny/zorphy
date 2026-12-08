@@ -90,7 +90,11 @@ final class EntityFieldsGenerator {
     // cannot collide with `<x>`'s constant — the SAME allocation the resolver
     // and lens emitters use (review finding on #803). Computed before the
     // helper names below mutate [usedNames].
-    final constNames = allocatePointerConstNames(usedNames, usedNames);
+    final constNames = allocatePointerConstNames(
+      usedNames,
+      usedNames,
+      className,
+    );
 
     // The tear-off helper names, allocated once so the constants and the
     // method declarations reference the SAME (uniqued) spellings.

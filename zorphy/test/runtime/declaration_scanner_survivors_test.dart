@@ -390,4 +390,25 @@ void main() {
       expect(decls.single.unsafeLineReplace, isFalse);
     });
   });
+
+  // The forward-progress guard both declaration sites use. It protects the scan
+  // from an end finder that stops advancing (a regression, or the sweep's
+  // `startLine + 1` -> `startLine - 1`), but a non-advancing end is unreachable
+  // from real input — so an INLINED guard left both of its mutants alive and
+  // the runtime sweep counts survivors as failures (CodeRabbit Major on #803).
+  // Driving the guard directly is what kills them: the `>` arm is distinguished
+  // by an end that equals the start, the fallback `+ 1` by one that precedes it.
+  group('forward progress past a declaration (L136, L174)', () {
+    test('an advancing end line is the next scan index', () {
+      expect(nextScanLine(7, 5), 7);
+    });
+
+    test('an end equal to the start still advances one line', () {
+      expect(nextScanLine(5, 5), 6);
+    });
+
+    test('an end BEFORE the start still advances one line', () {
+      expect(nextScanLine(4, 5), 6);
+    });
+  });
 }

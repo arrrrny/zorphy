@@ -12,6 +12,7 @@
 
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
+import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/emission/emission_name_helpers.dart';
 import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/emission/json_pointer_emitter.dart';
@@ -62,6 +63,15 @@ String _render(PolymorphicIr ir) => ZorphyEmitter().emitSpecs([
     c.methods.addAll(JsonPointerEmitter(ir).resolvePathMethods().values);
   }),
 ]);
+
+/// Composes the WHOLE generated library for [ir] through the real composer —
+/// the surface the lens, the descriptor and the boundary codec all share.
+String _compose(PolymorphicIr ir) => const ArchetypeComposer().compose(ir);
+
+/// How many times [literal] occurs in [source] — the measure of the #802 dedup:
+/// a field's pointer literal must exist exactly ONCE per field.
+int _occurrences(String source, String literal) =>
+    literal.allMatches(source).length;
 
 void main() {
   group('JsonPointerEmitter pointer constants (arrrrny/zorphy#802)', () {
@@ -137,6 +147,73 @@ void main() {
         final code = _render(ir);
         expect(code, contains('_idPointer => ZorphyLens<Collide, Object?>('));
         expect(code, contains('idPointerPointer => ZorphyLens<Collide'));
+
+        // The two CROSS-CLASS consumers — `<Name>Lenses.path` and
+        // `<Name>Fields.pointer` — are emitted in sibling classes and read the
+        // const by its `<Entity>.<name>` spelling, so they are the sites a
+        // drifted allocation breaks first (review finding on #803). Compose the
+        // entity and assert both reference the SAME `_`-prefixed name the
+        // entity declares.
+        final composed = _compose(ir);
+        expect(
+          composed,
+          contains('static const String _idPointer = \'/id\';'),
+          reason: 'the entity declares the collided const under the _ prefix',
+        );
+        expect(composed, contains('path: Collide._idPointer,'));
+        expect(composed, contains('pointer: Collide._idPointer,'));
+      },
+    );
+
+    test(
+      'a field named like the class minus Pointer is _-prefixed (#803)',
+      () {
+        // Class `FooPointer` with a field `Foo`: the plain spelling `FooPointer`
+        // is the ENCLOSING CLASS's own name, and Dart rejects a member named
+        // like its class — so the constant (and every reference) moves to
+        // `_FooPointer`. Reserving the class name belongs in the allocation, not
+        // in one emitter: a partial change would emit a reference to a name the
+        // entity never declares.
+        final leaf = _node(
+          r'$FooPointer',
+          fields: [_fld('id', 'String'), _fld('Foo', 'String')],
+        );
+        final composed = _compose(_ir([leaf]));
+
+        expect(composed, contains("static const String _FooPointer = '/Foo';"));
+        expect(
+          composed,
+          isNot(contains('static const String FooPointer')),
+          reason: 'a member named like its enclosing class does not compile',
+        );
+        expect(composed, contains('path: FooPointer._FooPointer,'));
+        expect(composed, contains('pointer: FooPointer._FooPointer,'));
+      },
+    );
+
+    test(
+      'a composed field owns exactly ONE pointer literal (#802, #803)',
+      () {
+        // The finding this pins: `fromWire` used to re-emit `'/id'`, so one
+        // field carried two independent literals and two independent mutants.
+        // The decode side now references the same `static const` the resolver,
+        // lens and descriptor use, so the literal exists exactly once.
+        final leaf = _node(
+          r'$Product',
+          fields: [_fld('id', 'String'), _fld('price', 'double')],
+        );
+        final composed = _compose(_ir([leaf]));
+
+        expect(
+          composed,
+          contains('static const String idPointer = \'/id\';'),
+        );
+        expect(_occurrences(composed, "'/id'"), 1);
+        expect(_occurrences(composed, "'/price'"), 1);
+        // The decode path references the declared constant, unqualified: the
+        // codec members live on the same class as the const.
+        expect(composed, contains('_boundaryAs<String>(raw_id, idPointer'));
+        expect(composed, contains('_boundaryDouble(raw_price, pricePointer'));
       },
     );
   });

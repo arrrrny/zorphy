@@ -133,7 +133,11 @@ final class LensEmitter {
     // own members so a payload field named `<x>Pointer` cannot collide with
     // `<x>`'s constant — the SAME allocation the resolver and descriptor use
     // (review finding on #803).
-    final constNames = allocatePointerConstNames(usedNames, usedNames);
+    final constNames = allocatePointerConstNames(
+      usedNames,
+      usedNames,
+      className,
+    );
 
     return Class((c) {
       c.name = '${className}Lenses';
