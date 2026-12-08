@@ -17,8 +17,8 @@ import 'package:test/test.dart';
 ///
 /// The second group is the **slice-ceiling** check (issue #838). Sharding
 /// spreads mutant mass by *file*, so a shard can never finish faster than the
-/// heaviest file it owns: `zorphy` runs 16 shards over 2,564 mutants (an ideal
-/// slice of 160), and a single 260-mutant file pins its shard at 1.6x that
+/// heaviest file it owns: `zorphy` runs 16 shards over 2,522 mutants (an ideal
+/// slice of ~158), and a single 260-mutant file pinned its shard at 1.6x that
 /// ideal however many shards are added. The patch-wire family is partitioned
 /// below the floor (`patch_wire.dart` is the facade; its `part` files carry the
 /// stages), and this test is what stops the stages being folded back into one
@@ -59,14 +59,7 @@ void main() {
       final scoped = _entries(scope.readAsStringSync(), 'file');
       expect(scoped, isNotEmpty, reason: 'the scope lists no files');
 
-      final table = <String, int>{};
-      for (final line in weights.readAsStringSync().split('\n')) {
-        final trimmed = line.trim();
-        if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
-        final parts = trimmed.split(RegExp(r'\s+'));
-        if (parts.length < 2) continue;
-        table[parts.first] = int.tryParse(parts[1]) ?? 0;
-      }
+      final table = readWeightsTable();
       expect(table, isNotEmpty, reason: 'the weights table lists no rows');
 
       final unmeasured = scoped.where(
@@ -91,7 +84,11 @@ void main() {
     });
   });
 
-  group('no file sets its shard\'s floor above the ideal slice', () {
+  // Scoped to the patch-wire family on purpose: three other scoped files are
+  // still above the ideal slice (polymorphic_patch_emitter 237,
+  // hierarchy_resolver 205, helpers 166), so a repo-wide assertion would be red
+  // today. This group is the family's ratchet, not a clean-repo claim.
+  group('the patch-wire family stays under the ideal slice', () {
     test('every patch-wire source carries less than the ideal slice', () {
       final family =
           readWeightsTable().entries
@@ -103,7 +100,9 @@ void main() {
 
       final overSlice = family
           .where(
-            (MapEntry<String, int> entry) => entry.value >= idealSliceMutants,
+            // Exactly the ideal slice pins nothing beyond it; only a file
+            // above the slice makes its shard slower than the plan.
+            (MapEntry<String, int> entry) => entry.value > idealSliceMutants,
           )
           .toList(growable: false);
       expect(

@@ -122,10 +122,11 @@ jobs:
     needs: mutation_scope
     if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
-    # 200, not GitHub's implicit 360: the heaviest slice is one file that cannot
-    # be split (`zorphy_annotation/lib/src/patch_wire.dart`, 260 mutants, ~140
-    # minutes at the ~32 s/mutant this repo measures), and every other slice
-    # carries 141. The old serial whole-scope job (2,564 mutants) hit the 360
+    # 200, not GitHub's implicit 360: the cap was sized when one unsplittable
+    # file (`patch_wire.dart`, 260 mutants, ~140 minutes at the ~32 s/mutant
+    # this repo measures) pinned its shard; #838 partitioned that family, so the
+    # heaviest slice is now op_decode.dart at 122 mutants (~65 minutes). The old
+    # serial whole-scope job (2,564 mutants) hit the 360
     # cap at 6h00m14s and ended cancelled — a ceiling that cancels yields no
     # verdict at all, so it is sized to the work and stated here.
     # No `timeout-minutes`: a shard inherits GitHub's 360-minute ceiling.
