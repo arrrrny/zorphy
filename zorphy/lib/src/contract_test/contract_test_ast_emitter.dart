@@ -520,6 +520,16 @@ final class ContractTestAstEmitter {
       );
     }
 
+    final mapEntryRows = _mapEntryRows(cls, variant);
+    if (mapEntryRows.isNotEmpty) {
+      groups.add(
+        _test(
+          'names the offending entry path inside a map-typed field',
+          mapEntryRows,
+        ),
+      );
+    }
+
     // `<Name>Fields` exists only for the archetypes that emit it: a concrete,
     // non-generic `@ZorphyEntity` / `@ZorphyValue` leaf with payload fields.
     if (variant.fields.isNotEmpty &&
@@ -686,6 +696,78 @@ final class ContractTestAstEmitter {
   /// `prefer_collection_literals` in the consumer's gate.
   Expression _emptyWireMap() => literalMap(
     const <Object, Object>{},
+    refer('String'),
+    TypeReference(
+      (o) => o
+        ..symbol = 'Object'
+        ..isNullable = true,
+    ),
+  );
+
+  /// The key every nested-entry row writes into a map-typed field.
+  ///
+  /// A plain token on purpose: `ZorphyPatchWire.pointerToken` escapes `~` and
+  /// `/`, so a key carrying either would pin the escape instead of the join.
+  static const String _mapEntryKey = 'entry';
+
+  /// One bad-entry row per `Map<String, V>` field whose entries the generated
+  /// boundary can actually reject.
+  ///
+  /// The flat boundary row writes the bad value AT the field, so it pins
+  /// `/field` and nothing deeper: the entry path a corrupt entry reports
+  /// (`path + '/' + pointerToken(entry.key)`) is a separate construction, and a
+  /// mutant that drops the key still reports `/field` — every flat assertion
+  /// passes. These rows are that missing assertion.
+  List<Code> _mapEntryRows(String cls, ZorphyContractVariantSpec variant) {
+    final fields = <ZorphyContractFieldSpec>[
+      for (final field in variant.fields)
+        if (_entryIsRejectable(field)) field,
+    ];
+    if (fields.isEmpty) return const <Code>[];
+
+    return <Code>[
+      declareFinal('baseline')
+          .assign(_samples.buildFromTrusted(variant, useMutated: false))
+          .statement,
+      declareFinal('validWire')
+          .assign(
+            refer('baseline').property('toWire').call(const <Expression>[]),
+          )
+          .statement,
+      for (var i = 0; i < fields.length; i++)
+        ..._boundaryErrRows(
+          targetClass: cls,
+          resultVar: 'badEntry$i',
+          wireVar: 'validWire',
+          setKey: fields[i].wireKey,
+          setValue: _badEntryMap(),
+          expectedPath: '${fields[i].pointerPath}/$_mapEntryKey',
+        ),
+    ];
+  }
+
+  /// `true` when a value the wire cannot satisfy is guaranteed to be rejected
+  /// per entry, so the entry path is observable at all.
+  ///
+  /// A `Map<String, Object?>` decodes each entry through `_boundaryAs<Object?>`,
+  /// which accepts every value including `null`, so a row over it could never
+  /// fail: the flat row stays the only honest assertion for that field.
+  bool _entryIsRejectable(ZorphyContractFieldSpec field) {
+    if (field.typeKind != ContractFieldTypeKind.map) return false;
+    final key = field.keyType;
+    if (key != null && key.typeKind != ContractFieldTypeKind.string) {
+      return false;
+    }
+    final value = field.elementType;
+    return value != null && value.typeKind != ContractFieldTypeKind.object;
+  }
+
+  /// `<String, Object?>{'entry': Object()}` — a map whose only entry holds a
+  /// value no reified `is` test in the generated boundary accepts.
+  Expression _badEntryMap() => literalMap(
+    <Object?, Object?>{
+      _mapEntryKey: refer('Object').newInstance(const <Expression>[]),
+    },
     refer('String'),
     TypeReference(
       (o) => o

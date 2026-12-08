@@ -597,3 +597,31 @@ re-verification entry above. No new scope entry or pins were required; this
 entry records the confirmation in place of the trailing blank lines the
 mutation lane originally appended. The CI aggregate `mutation_gate` remains the
 authority.
+
+## Cycle 6 — contract-test emitter: the nested map-entry path (issue #818)
+
+`contract_test_ast_emitter.dart` gained the row #818 still owed. The flat
+boundary row writes its bad value AT the field, so it can only ever pin
+`/counts`; the reporting path for a corrupt entry INSIDE a `Map`-typed field
+(`path + '/' + pointerToken(entry.key)`) was asserted nowhere, so a mutant that
+drops the entry key left every flat assertion green.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- `dart test -j 2 test/contract_test/contract_test_ast_emitter_test.dart`
+  → `00:00 +14 -1: Some tests failed.`, the new row reporting
+  `Which: does not contain 'names the offending entry path inside a map-typed field'`.
+
+Green after the emitter change: the same command reports
+`00:00 +16: All tests passed!`.
+
+Executable proof on a real archetype (probe declared `Map<String, int>`,
+`Map<String, DateTime>` and `Map<String, Object?>`, generated through
+`build_runner` in `zorphy/example`, then removed): the emitted suite is
+`dart analyze --fatal-infos` clean (`No issues found!`) and green
+(`00:00 +7: All tests passed!`), and it emits the entry row for the two
+rejectable value kinds only — `Map<String, Object?>` decodes each entry through
+`_boundaryAs<Object?>`, which accepts everything, so a row there could never
+fail. Mutating `_decodeMap` to `final path_x = $path;` (entry key dropped) kept
+the flat row green and failed exactly the new row
+(`00:00 +4 -1: … names the offending entry path inside a map-typed field`).
