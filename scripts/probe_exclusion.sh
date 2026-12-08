@@ -125,10 +125,10 @@ fi
 WALL=$((SECONDS - START))
 
 # mutation_test restores the file it mutated, but an interrupted sweep leaves the
-# mutant in the tree (zorphy#820) — restore before anything else touches the file.
-if [ "$RC" -ne 0 ] && [ -n "$(git status --porcelain -- "$PATH_ARG")" ]; then
-    git checkout -- "$PATH_ARG"
-fi
+# mutant in the tree — and a completed one leaves its LAST mutant behind
+# (zorphy#820). Restore unconditionally, through the one guard that owns the
+# invariant, before anything else touches the file.
+bash "$HERE/mutation_tree_guard.sh" --restore "$PATH_ARG"
 
 VERDICT="$(python3 - "$PKG/mutation-out" "$RC" "$WALL" "$PROBES" "$PATH_ARG" <<'PY'
 import glob, os, re, sys

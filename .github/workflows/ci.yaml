@@ -103,7 +103,7 @@ jobs:
           base="origin/${{ github.base_ref }}"
           if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
           changed="$(git diff --name-only "$base"...HEAD || true)"
-          if printf '%s\n' "$changed" | grep -Eq '^(zorphy/lib/|zorphy_annotation/lib/|zorphy_migrator/lib/|zorphy/mutation-scope.xml|zorphy/mutation-sweep-backlog.txt|zorphy/mutation-exclusion-probes.txt|zorphy_migrator/mutation-scope.xml|scripts/mutation_gate\.sh|scripts/mutation_test_command\.sh)'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(zorphy/lib/|zorphy_annotation/lib/|zorphy_migrator/lib/|zorphy/mutation-scope.xml|zorphy/mutation-sweep-backlog.txt|zorphy/mutation-exclusion-probes.txt|zorphy_migrator/mutation-scope.xml|scripts/mutation_gate\.sh|scripts/mutation_test_command\.sh|scripts/mutation_tree_guard\.sh)'; then
             echo "sweep=true" >> "$GITHUB_OUTPUT"
           else
             echo "sweep=false" >> "$GITHUB_OUTPUT"
@@ -143,7 +143,7 @@ jobs:
           base="origin/${{ github.base_ref }}"
           changed="$(git diff --name-only "$base"...HEAD)"
           if printf '%s\n' "$changed" | grep -Eq \
-              '^(zorphy/lib/|zorphy_annotation/lib/|zorphy/mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+              '^(zorphy/lib/|zorphy_annotation/lib/|zorphy/mutation-scope\.xml$|scripts/mutation_gate\.sh$|scripts/mutation_tree_guard\.sh$)'; then
             echo "required=true" >> "$GITHUB_OUTPUT"
           else
             echo "required=false" >> "$GITHUB_OUTPUT"
@@ -268,7 +268,7 @@ jobs:
           base="origin/${{ github.base_ref }}"
           changed="$(git diff --name-only "$base"...HEAD)"
           if printf '%s\n' "$changed" | grep -Eq \
-              '^(zorphy/lib/|zorphy_annotation/lib/|zorphy/mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+              '^(zorphy/lib/|zorphy_annotation/lib/|zorphy/mutation-scope\.xml$|scripts/mutation_gate\.sh$|scripts/mutation_tree_guard\.sh$)'; then
             echo "required=true" >> "$GITHUB_OUTPUT"
           else
             echo "required=false" >> "$GITHUB_OUTPUT"

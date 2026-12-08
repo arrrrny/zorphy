@@ -143,6 +143,26 @@ sed 's/^/    /' "$WORK/batch.txt"
 [ "$DRY_RUN" -eq 1 ] && exit 0
 
 # --- 3. SWEEP ------------------------------------------------------------------
+# The sweep writes each mutant into the real source file and restores it
+# afterwards, so a batch that is killed mid-run — or one that merely finishes —
+# can leave a mutant in the tree, and a restarted sweep then reads it as the
+# ORIGINAL (issue #820). Every path this batch will write into is guarded: the
+# sweep refuses to start on an already-mutated file, and the restore runs on the
+# way out whatever the ending is.
+BATCH_PATHS=()
+while IFS=$'\t' read -r _count path; do
+    [ -n "${path:-}" ] && BATCH_PATHS+=("$path")
+done < "$WORK/batch.txt"
+bash "$HERE/mutation_tree_guard.sh" --check "${BATCH_PATHS[@]}"
+restore_batch() {
+    local status=$?
+    if ! bash "$HERE/mutation_tree_guard.sh" --restore "${BATCH_PATHS[@]}"; then
+        if [ "$status" -eq 0 ]; then status=1; fi
+    fi
+    exit "$status"
+}
+trap restore_batch EXIT
+
 # Move each file from the registry into the manifest that owns its tree, then sweep
 # only that package.
 promote() {
