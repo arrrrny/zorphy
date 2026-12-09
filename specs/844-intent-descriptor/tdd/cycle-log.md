@@ -102,9 +102,30 @@ Success: true, Quality rating: A
 ```
 
 `intent_emitter.dart` stays on the declared-unswept registry
-(`zorphy/mutation-sweep-backlog.txt`): the sweep of that file is measured in the
-cycle below and its survivors are the emitter-structure assertions the merge
-gate's sweep grades, not a new backlog line.
+(`zorphy/mutation-sweep-backlog.txt`), with its count RE-MEASURED in this change:
+**30 mutants, 30 survived, 25m34s**. It cannot be promoted yet, and this is a
+measured fact rather than an opinion: the sweep's test command
+(`scripts/mutation_test_command.sh`) runs `test/runtime` only, and this emitter's
+output is asserted in `test/generation` / `test/emission`, so the graded slice
+never reaches it. Promotion therefore needs runtime-tagged coverage of the
+emitter first — follow-up, not something one PR can honestly claim.
+
+```text
+Found 30 mutations in 1 source files!
+lib/src/emitters/intent_emitter.dart : 30 mutations
+FAILED: 30/30 (100.00%) mutations were not detected!
+Undetected Mutations: 30 (100.00%)
+Elapsed: 0:25:34.284926
+Success: false, Quality rating: F
+```
+
+**Gotcha (cost a red audit run):** a `mutation_test` sweep MUTATES the source
+under test in place. Running any other test concurrently reads a mutant: the
+structural-guard audit failed with `Invalid modifier 'sync'` / `sync*` rewritten
+to `sync/` mid-sweep, and one restored mutant (`||` for `&&` on the sealed-root
+branch) leaked into an intermediate commit before the sweep restored the file.
+Never run a second suite while a sweep is in flight, and re-read the swept file
+before committing.
 
 ## Slice run before the push
 
