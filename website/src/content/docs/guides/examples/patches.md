@@ -113,18 +113,27 @@ Wire form — `upsert` carries the value, `remove` carries the key:
 whole field rather than silently dropping an operation.
 
 **The rule.** A field's `changedPaths` names the *element* a delta touched —
-`/offers/offer-10` — and only a whole-value operation reports the field itself
+`/offers/offer-10` — and a whole-value operation reports the field itself
 (`/offers`). That is what makes the three-way merge useful on collections: two
 deltas that touch different elements are disjoint and compose with no conflict,
-while a whole-list replacement conflicts with any element edit beneath it.
+while a whole-list replacement conflicts with any element edit beneath it. A
+removal also reports the field itself: it shifts every later position, so no
+edit stacked on top of it can be trusted.
+
+Keys are escaped as one RFC 6901 token (`/scores/a~1b` for the key `a/b`), so a
+key containing `/` or `~` never reads as a nested pointer.
 
 `MapPatchDelta` follows the same rule with the entry key as the token
 (`/scores/a`).
 
-Two limits are deliberate:
+Three limits are deliberate:
 
 - a reordering costs one `upsert` per moved element — the op vocabulary has no
   `move` step;
+- element deltas are positional on the wire, so two deltas derived from the
+  same base merge only while neither changes the list length. `compose`
+  concatenates the steps; a removal reports the field and conflicts, and an
+  appending `upsert` is positional at the tail;
 - `ListPatchDelta.diffKeyed` needs `keyOf`. The generated typed patch
   (`PatchValue`-per-field) still carries a collection as a whole value; routing
   element deltas through the emitted patch surface is the wire-protocol half of

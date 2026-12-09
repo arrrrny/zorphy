@@ -432,8 +432,12 @@ abstract final class ZorphyPatchWire {
           if (index == null) continue;
           ops.add(ListPatchOp<E>.updateAt(index, decoded as E));
         case 'upsert':
-          // An element-level upsert appends when its index is past the end, so
-          // the delta's own length is no longer a bound for later steps.
+          // An element-level upsert replaces when its index is in range and
+          // appends exactly one element otherwise, so a known length stays
+          // known: a replace keeps it, an append grows it by one. Clearing it
+          // (as an earlier revision did) disabled the bounds check for every
+          // later step, letting a delta that throws on apply decode cleanly
+          // (#846).
           final index = _listIndex(op, opPath, null, violations);
           if (!requireMember(op, 'value', opPath, violations)) continue;
           final elementBefore = violations.length;
@@ -445,7 +449,9 @@ abstract final class ZorphyPatchWire {
           if (violations.length != elementBefore) continue;
           if (index == null) continue;
           ops.add(ListPatchOp<E>.upsert(index, decoded as E, key: op['key']));
-          knownLength = null;
+          if (knownLength != null) {
+            knownLength = index < knownLength ? knownLength : knownLength + 1;
+          }
         case 'remove':
           final index = _listIndex(op, opPath, knownLength, violations);
           if (index == null) continue;

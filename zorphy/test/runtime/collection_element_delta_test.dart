@@ -122,7 +122,10 @@ void main() {
         expect((op as ListRemove<Offer>).key, 'offer-7');
         expect(op.index, 7);
         expect(delta.apply(previous), next);
-        expect(delta.changedPaths, {'/offer-7'});
+        // A removal shifts every later position, so the list itself is the
+        // pointer: it subsumes any element edit a merge would try to stack
+        // on top of stale indices.
+        expect(delta.changedPaths, {''});
       },
     );
 
@@ -161,7 +164,9 @@ void main() {
         );
 
         expect(delta.apply(previous), next);
-        expect(delta.changedPaths, {'/offer-5', '/offer-9'});
+        // The removal dominates: its shifted positions make the element
+        // pointers unusable for a merge.
+        expect(delta.changedPaths, {''});
         expect(delta.ops, hasLength(2));
       },
     );
@@ -285,22 +290,34 @@ void main() {
   });
 
   group('element ops outside a keyed diff', () {
-    test('an unkeyed upsert and removal address their index', () {
-      final unkeyed = ListPatchDelta<Offer>(<ListPatchOp<Offer>>[
+    test('an unkeyed upsert addresses its index', () {
+      final upsert = ListPatchDelta<Offer>(<ListPatchOp<Offer>>[
         ListPatchOp<Offer>.upsert(2, const Offer('offer-2', 2)),
-        ListPatchOp<Offer>.remove(1),
       ]);
 
-      expect(unkeyed.changedPaths, {'/2', '/1'});
+      expect(upsert.changedPaths, {'/2'});
     });
 
-    test('a positional edit and a tail append are pointers too', () {
+    test('a removal addresses the list, never a stale index', () {
+      final removal = ListPatchDelta<Offer>(<ListPatchOp<Offer>>[
+        ListPatchOp<Offer>.remove(1, key: 'offer-1'),
+      ]);
+
+      expect(removal.changedPaths, {''});
+    });
+
+    test('a positional edit is a pointer, a tail append is the list', () {
       expect(
         ListPatchDelta<Offer>(<ListPatchOp<Offer>>[
           ListPatchOp<Offer>.updateAt(0, const Offer('offer-0', 0)),
+        ]).changedPaths,
+        {'/0'},
+      );
+      expect(
+        ListPatchDelta<Offer>(<ListPatchOp<Offer>>[
           ListPatchOp<Offer>.removeAt(1),
         ]).changedPaths,
-        {'/0', '/1'},
+        {''},
       );
       // The tail position of an append is only known against a base, so the
       // whole list is the pointer.
@@ -336,7 +353,7 @@ void main() {
   });
 
   group('decoding element ops', () {
-    test('an upsert that appends keeps later indexes legal', () {
+    test('an upsert keeps the length a later index is checked against', () {
       final violations = <FieldViolation>[];
       final decoded = ZorphyPatchWire.listDelta<Offer>(
         const {
@@ -366,11 +383,52 @@ void main() {
         _decodeOffer,
       );
 
+      // The upsert appends exactly one element (length 3), so index 5 is
+      // still out of range: the all-or-nothing decoder refuses the delta
+      // instead of letting apply throw a RangeError.
+      expect(decoded, isNull);
+      expect(violations.single.path, '/offers/ops/2/index');
+    });
+
+    test('an in-range upsert keeps the length', () {
+      final violations = <FieldViolation>[];
+      final decoded = ZorphyPatchWire.listDelta<Offer>(
+        const {
+          'ops': [
+            {
+              'op': 'replaceAll',
+              'items': [
+                {'id': 'a', 'price': 1},
+                {'id': 'b', 'price': 2},
+                {'id': 'c', 'price': 3},
+              ],
+            },
+            {
+              'op': 'upsert',
+              'index': 1,
+              'key': 'b',
+              'value': {'id': 'b', 'price': 20},
+            },
+            {
+              'op': 'updateAt',
+              'index': 2,
+              'item': {'id': 'c', 'price': 30},
+            },
+          ],
+        },
+        '/offers',
+        violations,
+        _decodeOffer,
+      );
+
       expect(violations, isEmpty);
-      expect(decoded, isNotNull);
       expect(
-        decoded!.ops[1],
-        ListPatchOp<Offer>.upsert(5, const Offer('f', 6), key: 'f'),
+        decoded!.apply(const <Offer>[
+          Offer('a', 1),
+          Offer('b', 2),
+          Offer('c', 3),
+        ]),
+        const <Offer>[Offer('a', 1), Offer('b', 20), Offer('c', 30)],
       );
     });
 
@@ -464,6 +522,47 @@ void main() {
         ],
       );
       expect(replaced.changedPaths, {''});
+    });
+
+    test('keys are escaped as one JSON Pointer token', () {
+      expect(
+        MapPatchDelta<String, int>(const <MapPatchOp<String, int>>[
+          MapPatchOp<String, int>.put('a/b', 1),
+        ]).changedPaths,
+        {'/a~1b'},
+      );
+      expect(
+        MapPatchDelta<String, int>(const <MapPatchOp<String, int>>[
+          MapPatchOp<String, int>.remove('a~1b'),
+        ]).changedPaths,
+        {'/a~01b'},
+      );
+      expect(
+        ListPatchDelta<Offer>(<ListPatchOp<Offer>>[
+          ListPatchOp<Offer>.upsert(0, const Offer('a/b', 1), key: 'a/b'),
+        ]).changedPaths,
+        {'/a~1b'},
+      );
+    });
+
+    test('an escaped key does not conflict with its unescaped prefix', () {
+      final parent = _OffersPatch({
+        _OffersField.scores: MapPatchDelta<String, int>(
+          const <MapPatchOp<String, int>>[MapPatchOp<String, int>.put('a', 1)],
+        ),
+      });
+      final child = _OffersPatch({
+        _OffersField.scores: MapPatchDelta<String, int>(
+          const <MapPatchOp<String, int>>[
+            MapPatchOp<String, int>.put('a/b', 1),
+          ],
+        ),
+      });
+
+      expect(parent.changedPaths, {'/scores/a'});
+      expect(child.changedPaths, {'/scores/a~1b'});
+      expect(parent.conflictingPaths(child), isEmpty);
+      expect(child.conflictingPaths(parent), isEmpty);
     });
   });
 
@@ -562,6 +661,33 @@ void main() {
       });
 
       expect(mine.conflictingPaths(theirs), {'/offers/offer-3'});
+    });
+
+    test('a removal conflicts with an edit elsewhere in the list', () {
+      final catalogue = _catalogue();
+      final removal = _OffersPatch({
+        _OffersField.offers: ListPatchDelta.diffKeyed<Offer>(catalogue, <Offer>[
+          for (final offer in catalogue)
+            if (offer.id != 'offer-1') offer,
+        ], keyOf: _keyOf),
+      });
+      final edit = _OffersPatch({
+        _OffersField.offers: ListPatchDelta.diffKeyed<Offer>(
+          catalogue,
+          _withPrice(catalogue, 'offer-199', 999),
+          keyOf: _keyOf,
+        ),
+      });
+
+      expect(edit.changedPaths, {'/offers/offer-199'});
+      // Element deltas are positional on the wire and compose concatenates,
+      // so the edit's index is stale after the removal: merging blindly has
+      // no RangeError to announce it (index 199 >= the 199-length result
+      // appends instead of editing). The removal reports the collection
+      // pointer so the merge gate refuses the pair instead.
+      expect(removal.changedPaths, {'/offers'});
+      expect(removal.conflictingPaths(edit), {'/offers'});
+      expect(edit.conflictingPaths(removal), {'/offers'});
     });
 
     test('a whole-list replacement conflicts with an element edit', () {

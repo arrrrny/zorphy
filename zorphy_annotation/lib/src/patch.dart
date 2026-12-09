@@ -615,6 +615,14 @@ final class MapRemove<K, V> extends MapPatchOp<K, V> {
 /// - **Composition.** [compose] concatenates, so
 ///   `(a.compose(b)).apply(x) == b.apply(a.apply(x))`.
 /// - **Invert round-trip.** `d.invert(x).apply(d.apply(x)) == x`.
+///
+/// [compose] concatenates positional steps, which is exact for a chain of
+/// deltas along one lineage. Two deltas derived INDEPENDENTLY from the same
+/// base are only guaranteed to merge while neither changes the list length:
+/// the second delta's indices were computed against the base, not against the
+/// first delta's result. A delta carrying a length-changing step reports the
+/// collection pointer in [changedPaths], so the merge gate sees the conflict
+/// (see [ListPatchDelta.changedPaths]).
 final class ListPatchDelta<E> implements ZorphyPatch<List<E>>, Patch<List<E>> {
   /// Creates a delta over [ops], applied in order.
   const ListPatchDelta(this.ops);
@@ -706,8 +714,8 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>>, Patch<List<E>> {
   /// content-changed. The vocabulary has no move step, so a reordering costs
   /// one upsert per moved element.
   ///
-  /// Keys must be unique within a list; a duplicate key is matched by its last
-  /// occurrence, exactly as a key-keyed map would.
+  /// Keys must be unique within a list; behaviour with a duplicate key is
+  /// unspecified.
   static ListPatchDelta<E> diffKeyed<E>(
     List<E> previous,
     List<E> next, {
@@ -758,12 +766,19 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>>, Patch<List<E>> {
   /// applies to.
   ///
   /// An element operation contributes `/<key>` — the principal key it carries,
-  /// or its index for an unkeyed one — so two deltas that touch different
-  /// elements report disjoint paths and compose without a conflict. An
-  /// operation that is not element-addressed ([ListReplaceAll], and
-  /// [ListAppend], whose tail position is only known against a base)
-  /// contributes the empty pointer: the list itself, which then subsumes every
-  /// element path beneath it.
+  /// or its index for an unkeyed one, escaped as one RFC 6901 token (#846) —
+  /// so two deltas that touch different elements report disjoint paths and
+  /// compose without a conflict.
+  ///
+  /// An operation that can move OTHER elements contributes the empty pointer:
+  /// the list itself, which then subsumes every element path beneath it.
+  /// That is [ListReplaceAll] and [ListAppend] (whose tail position is only
+  /// known against a base), and [ListRemove]/[ListRemoveAt], because a
+  /// removal shifts every later position while [compose] concatenates the
+  /// positional steps of both deltas. A [ListUpsert] names its element, but it
+  /// appends when its index is past the end, so two deltas derived from the
+  /// same base are only guaranteed to merge while neither changes the list
+  /// length; an appending upsert is positional at the tail.
   ///
   /// An instance member shadows the [ZorphyPatchAlgebra.changedPaths] extension
   /// for a delta's own static type, which is what makes the element paths
@@ -772,15 +787,14 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>>, Patch<List<E>> {
     final paths = <String>{};
     for (final op in ops) {
       switch (op) {
-        case ListReplaceAll<E>() || ListAppend<E>():
+        case ListReplaceAll<E>() ||
+            ListAppend<E>() ||
+            ListRemove<E>() ||
+            ListRemoveAt<E>():
           return const <String>{''};
         case ListUpsert<E>(:final index, :final key):
           paths.add(_elementPointer(index, key));
-        case ListRemove<E>(:final index, :final key):
-          paths.add(_elementPointer(index, key));
         case ListUpdateAt<E>(:final index):
-          paths.add('/$index');
-        case ListRemoveAt<E>(:final index):
           paths.add('/$index');
       }
     }
@@ -922,10 +936,11 @@ final class MapPatchDelta<K, V>
   /// The entry-level pointers this delta touches, relative to the map it
   /// applies to.
   ///
-  /// A keyed edit contributes `/<key>` — the entry it puts or removes — so two
-  /// deltas that touch different entries compose without a conflict. A
-  /// [MapReplaceAll] contributes the empty pointer: the map itself, which then
-  /// subsumes every entry path beneath it.
+  /// A keyed edit contributes `/<key>` — the entry it puts or removes,
+  /// escaped as one RFC 6901 token so a key containing `~` or `/` stays one
+  /// segment (#846) — so two deltas that touch different entries compose
+  /// without a conflict. A [MapReplaceAll] contributes the empty pointer: the
+  /// map itself, which then subsumes every entry path beneath it.
   ///
   /// As on [ListPatchDelta], the instance member shadows the
   /// [ZorphyPatchAlgebra.changedPaths] extension for the delta's own static
@@ -937,7 +952,7 @@ final class MapPatchDelta<K, V>
         case MapReplaceAll<K, V>():
           return const <String>{''};
         case MapPut<K, V>(:final key) || MapRemove<K, V>(:final key):
-          paths.add('/$key');
+          paths.add('/${_pointerToken(key)}');
       }
     }
     return paths;
@@ -1040,4 +1055,15 @@ final class MapPatchDelta<K, V>
 /// so `/offers/offer-42` survives a preceding removal that would shift position
 /// 42 (#846).
 String _elementPointer(int index, Object? key) =>
-    key == null ? '/$index' : '/$key';
+    key == null ? '/$index' : '/${_pointerToken(key)}';
+
+/// Escapes [key] as one RFC 6901 JSON Pointer token: `~` becomes `~0`, then
+/// `/` becomes `~1`.
+///
+/// Without it the map key `a/b` renders `/a/b`, which [_conflictPath] reads as
+/// an edit beneath `/a`, and the distinct keys `a/b` and `a~1b` collapse onto
+/// the same pointer. `patch_wire.dart` centralizes the same transform in
+/// `ZorphyPatchWire.pointerToken`, but the dependency runs the other way, so
+/// the two-line escape is restated here (#846).
+String _pointerToken(Object? key) =>
+    key.toString().replaceAll('~', '~0').replaceAll('/', '~1');
