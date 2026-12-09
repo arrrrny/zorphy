@@ -658,6 +658,11 @@ _Listing _listing({
   rank: rank,
 );
 
+// A nullable field is cleared by passing an explicit `null`, so the nullable
+// parameters use a sentinel default instead of `T? = null` (which `??` would
+// read as "keep the old value").
+const Object _unset = Object();
+
 _Listing _copyListing(
   _Listing source, {
   String? sellerId,
@@ -666,8 +671,8 @@ _Listing _copyListing(
   bool? active,
   _Status? status,
   int? lastRefreshedAtMillis,
-  String? note,
-  int? rank,
+  Object? note = _unset,
+  Object? rank = _unset,
 }) => (
   sellerId: sellerId ?? source.sellerId,
   sku: sku ?? source.sku,
@@ -675,8 +680,8 @@ _Listing _copyListing(
   active: active ?? source.active,
   status: status ?? source.status,
   lastRefreshedAtMillis: lastRefreshedAtMillis ?? source.lastRefreshedAtMillis,
-  note: note ?? source.note,
-  rank: rank ?? source.rank,
+  note: identical(note, _unset) ? source.note : note as String?,
+  rank: identical(rank, _unset) ? source.rank : rank as int?,
 );
 
 ZorphyField<_Listing, V> _listingField<V>(

@@ -64,11 +64,14 @@ is decided by the field's **value type**, statically:
 | enum | ✓ | ✓ | — | — | — | ✓ (declaration index) |
 | `int?`, `double?`, `String?` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
+`isNull()` / `isNotNull()` exist on every field kind: on a non-nullable kind
+they are constant (never / always true), so a `—` only means "not meaningful
+here", not "not available".
+
 ```dart
 // "listings of seller X, most recently refreshed first"
-ListingFields.sellerId
-    .equals('seller-1')
-    .and(ListingFields.lastRefreshedAtMillis.desc());
+final filter = ListingFields.sellerId.equals('seller-1');
+final sort = ListingFields.lastRefreshedAtMillis.desc();
 
 // "offers priced below Y" — a range with both bounds inclusive
 ListingFields.price.inRange(0.0, 250.0);
@@ -95,7 +98,9 @@ Three behaviours worth knowing:
 - **`bool` and enums really order.** `false` sorts before `true`; an enum sorts
   by declaration index, so `Status.draft` precedes `Status.live` precedes
   `Status.archived`. (Both used to compare equal to everything, leaving the
-  list unsorted.)
+  list unsorted.) An enum has no `lessThan`-family *filter*: its ordering is a
+  sort concern, and filtering a closed kind is a membership question
+  (`oneOf`).
 
 ### `int …Millis` is a temporal value
 
