@@ -80,30 +80,40 @@ final class IntentEmitter {
   /// no directives: the Owning library supplies [annotationImportUrl] and the
   /// `part of` wrapper.
   String emitIntents(PolymorphicIr ir) {
+    final nodes = _intentNodes(ir);
+    if (nodes.isEmpty) return '';
+
     final specs = <Spec>[
-      for (final root in ir.roots)
-        if (root.archetype == ArchetypeKind.intent) ..._hierarchySpecs(root),
+      for (final node in nodes) _classSpec(node),
+      // The descriptor classes follow the nodes they describe: a part file is a
+      // flat sequence, so declaration order is the only binding that matters,
+      // and a `static const` field may name a class declared later.
+      for (final node in nodes) _descriptorClassSpec(node),
     ];
-    if (specs.isEmpty) return '';
 
     final library = Library((b) => b.body.addAll(specs));
     return _emitter.emit(library);
   }
 
-  /// One root and its whole subtree, roots first so a leaf's `implements`
-  /// clause names an already-emitted type.
+  /// Every `@ZorphyIntent` node reachable from a root, roots first so a leaf's
+  /// `implements` clause names an already-emitted type.
   ///
   /// A [ListQueue] with a `seen` set drains in O(n) and emits each node once,
   /// so a node reachable from two roots is declared once (not twice).
-  Iterable<Spec> _hierarchySpecs(ZorphyNodeIr root) sync* {
+  List<ZorphyNodeIr> _intentNodes(PolymorphicIr ir) {
     final seen = <String>{};
-    final queue = ListQueue<ZorphyNodeIr>.from([root]);
+    final nodes = <ZorphyNodeIr>[];
+    final queue = ListQueue<ZorphyNodeIr>.from([
+      for (final root in ir.roots)
+        if (root.archetype == ArchetypeKind.intent) root,
+    ]);
     while (queue.isNotEmpty) {
       final node = queue.removeFirst();
       if (!seen.add(node.cleanName)) continue;
-      yield _classSpec(node);
+      nodes.add(node);
       queue.addAll(node.directSubTypes);
     }
+    return nodes;
   }
 
   /// One generated intent class: concrete for a leaf, abstract otherwise.
@@ -142,6 +152,9 @@ final class IntentEmitter {
         );
       }
 
+      final descriptorField = _descriptorField(node, payload);
+      if (descriptorField != null) c.fields.add(descriptorField);
+
       c.constructors.add(_constructor(payload));
 
       c.methods.addAll([
@@ -150,6 +163,109 @@ final class IntentEmitter {
         _replaySafeGetter(node),
         _toWireMethod(node, payload),
         _intentDigestMethod(node, payload),
+      ]);
+    });
+  }
+
+  /// The `static const ZorphyIntentDescriptor<X> descriptor = _XDescriptor._();`
+  /// field spliced into [node]'s generated class (#844).
+  ///
+  /// It is the registration seam a container reads instead of inferring an
+  /// intent's identity from `runtimeType` or re-deciding its replay safety: the
+  /// decision lives on the annotation and this field REPORTS it. `null` for a
+  /// type-parameterized node, whose generated type cannot be named without its
+  /// argument — the same limit `EntityDescriptorGenerator` applies to generic
+  /// leaves.
+  Field? _descriptorField(ZorphyNodeIr node, List<ZorphyFieldIr> payload) {
+    if (node.typeParameters.isNotEmpty) return null;
+    final name = node.cleanName;
+    return Field((f) {
+      f
+        ..name = _descriptorFieldName(payload)
+        ..static = true
+        ..modifier = FieldModifier.constant
+        ..type = refer('ZorphyIntentDescriptor<$name>')
+        ..assignment = Code('_${name}Descriptor._()');
+    });
+  }
+
+  /// The name [node]'s descriptor registers under.
+  ///
+  /// `descriptor` is the name every caller reads. A payload field already
+  /// declaring it would make the generated class declare the member twice — an
+  /// uncompilable class — so the registry moves to `intentDescriptor` instead of
+  /// dropping the seam, mirroring `EntityDescriptorGenerator`'s fallback.
+  String _descriptorFieldName(List<ZorphyFieldIr> payload) =>
+      payload.any((field) => field.name == 'descriptor')
+      ? 'intentDescriptor'
+      : 'descriptor';
+
+  /// The top-level `_<Intent>Descriptor` const instance [descriptorField] closes
+  /// over (#844).
+  ///
+  /// Every member is a DECLARED value read off the same IR the instance getters
+  /// read, so `descriptor.replaySafe` and `intent.replaySafe` cannot disagree —
+  /// which is the whole point of the seam: one source (the annotation), two
+  /// readers (the instance, the registration site). [fromWire] delegates to the
+  /// class's own generated static, so the descriptor is a seam over the decoder,
+  /// never a second one.
+  Class _descriptorClassSpec(ZorphyNodeIr node) {
+    final name = node.cleanName;
+    return Class((c) {
+      c
+        ..name = '_${name}Descriptor'
+        ..modifier = ClassModifier.final$
+        ..docs.add(
+          '/// The reflection-free descriptor for [$name] (issue #844).',
+        )
+        ..implements.add(refer('ZorphyIntentDescriptor<$name>'));
+      c.constructors.add(
+        Constructor((ctor) {
+          ctor
+            ..name = '_'
+            ..constant = true;
+        }),
+      );
+
+      c.methods.addAll([
+        Method((m) {
+          m
+            ..name = 'intentName'
+            ..type = MethodType.getter
+            ..returns = refer('String')
+            ..body = Code(
+              'return ${dartStringLiteral(node.discriminatorValue)};',
+            );
+        }),
+        Method((m) {
+          m
+            ..name = 'replaySafe'
+            ..type = MethodType.getter
+            ..returns = refer('bool')
+            ..body = Code('return ${node.replaySafe ?? false};');
+        }),
+        Method((m) {
+          m
+            ..name = 'discriminator'
+            ..type = MethodType.getter
+            ..returns = refer('String')
+            ..body = Code(
+              'return ${dartStringLiteral(node.discriminatorKey)};',
+            );
+        }),
+        Method((m) {
+          m
+            ..name = 'fromWire'
+            ..returns = refer('ZorphyBoundaryResult<$name>')
+            ..requiredParameters.add(
+              Parameter((p) {
+                p
+                  ..name = 'raw'
+                  ..type = refer('Map<String, Object?>');
+              }),
+            )
+            ..body = Code('return $name.fromWire(raw);');
+        }),
       ]);
     });
   }

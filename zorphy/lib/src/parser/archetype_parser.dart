@@ -120,6 +120,13 @@ final class ArchetypeDeclaration {
   /// `replaySafe` for a `@ZorphyIntent`, `null` for every other archetype.
   final bool? replaySafe;
 
+  /// `ZorphyIntent.name` — the DECLARED wire name of the intent, or `null`
+  /// when the annotation left it unset and the generator derives it from the
+  /// class name (#844). It is the same value the generated
+  /// `ZorphyIntentDescriptor.intentName` reports, so a declared name is the
+  /// single source of truth for both the discriminator value and the identity.
+  final String? intentName;
+
   /// The explicit subtypes declared on the annotation (`List<Type>`), lowered
   /// to class elements. These are the subtypes the generator cannot infer from
   /// the same library — the cross-library escape hatch.
@@ -132,6 +139,7 @@ final class ArchetypeDeclaration {
     required this.discriminator,
     required this.replaySafe,
     required this.explicitSubTypes,
+    this.intentName,
     this.schemaVersion = 1,
     this.migrateWireName,
   });
@@ -204,10 +212,23 @@ final class ArchetypeParser {
       isUnion: identical(archetype, ZorphyArchetype.union),
       discriminator: reader.peek('discriminator')?.stringValue ?? 'kind',
       replaySafe: reader.peek('replaySafe')?.boolValue,
+      intentName: _readName(reader),
       explicitSubTypes: _readExplicitSubTypes(reader),
       schemaVersion: reader.peek('schemaVersion')?.intValue ?? 1,
       migrateWireName: migrateWireName,
     );
+  }
+
+  /// Reads `@ZorphyIntent(name: …)`, or `null` when the argument is unset —
+  /// `peek` keeps an absent argument absent instead of throwing.
+  ///
+  /// The argument exists on `@ZorphyIntent` alone; every other archetype's
+  /// `peek('name')` finds no field and reads `null`, which is exactly the
+  /// "derive it from the class name" answer.
+  static String? _readName(ConstantReader reader) {
+    final name = reader.peek('name');
+    if (name == null || name.isNull) return null;
+    return name.stringValue;
   }
 
   /// Reads the `explicitSubTypes` (`List<Type>`) of an annotation into class

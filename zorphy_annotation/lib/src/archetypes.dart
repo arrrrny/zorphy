@@ -90,6 +90,20 @@ final class ZorphyIntent {
   /// decision explicit. Leaf subtypes may override it.
   final bool replaySafe;
 
+  /// The declared wire name of the intent — the identity a durable journal
+  /// records and a receiver matches a replay against (#844).
+  ///
+  /// `null` (the default) derives the name from the class name, exactly as
+  /// every intent did before the argument existed, so declaring a name is an
+  /// override, never a second source of truth. The generated
+  /// `ZorphyIntentDescriptor.intentName` reports it; nothing reads
+  /// `runtimeType.toString()` on the identity path.
+  ///
+  /// A node declares only its OWN name, never a descendant's: the wire name is
+  /// the discriminator value, and a hierarchy whose leaves shared one value
+  /// could not dispatch (ZORPHY_E003).
+  final String? name;
+
   /// The wire field carrying the subtype tag during polymorphic dispatch.
   final String discriminator;
 
@@ -98,6 +112,7 @@ final class ZorphyIntent {
 
   const ZorphyIntent({
     required this.replaySafe,
+    this.name,
     this.discriminator = 'kind',
     this.explicitSubTypes = const [],
   });

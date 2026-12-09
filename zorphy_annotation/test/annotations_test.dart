@@ -113,11 +113,29 @@ void main() {
     // so could never fail; this reads the declared constructor parameters,
     // which is what adding a flag actually changes.
     test('no archetype declares a codegen toggle parameter', () {
+      // The pin names the surface each archetype ACTUALLY ships. `ZorphyEntity`
+      // carries the wire-envelope parameters as well (issue #880: the entry was
+      // left at the pre-#232 three-parameter surface, so this assertion failed
+      // on every branch, including a checkout of the default branch alone).
       const allowed = {
-        'ZorphyEntity': {'principalKey', 'discriminator', 'explicitSubTypes'},
+        'ZorphyEntity': {
+          'principalKey',
+          'discriminator',
+          'explicitSubTypes',
+          'schemaVersion',
+          'migrateWire',
+          'migrateWireName',
+        },
         'ZorphyState': {'discriminator', 'explicitSubTypes'},
         'ZorphyUnion': {'discriminator'},
-        'ZorphyIntent': {'replaySafe', 'discriminator', 'explicitSubTypes'},
+        // `name` is the declared wire name (arrrrny/zorphy#844): a declaration,
+        // not a codegen toggle — the `generate*` gate below still applies.
+        'ZorphyIntent': {
+          'replaySafe',
+          'name',
+          'discriminator',
+          'explicitSubTypes',
+        },
         'ZorphyValue': {'discriminator', 'explicitSubTypes'},
         'ZorphyMock': {'preset', 'example'},
       };

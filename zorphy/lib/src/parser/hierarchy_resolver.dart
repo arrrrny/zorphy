@@ -326,7 +326,11 @@ final class HierarchyResolver {
       directSubTypes: const [],
       allConcreteLeaves: const [],
       discriminatorKey: declaration.discriminator,
-      discriminatorValue: snakeCaseName(cleanName),
+      // The wire name IS the discriminator value: one value feeds `toWire`,
+      // `intentName` and the generated descriptor, so a declared
+      // `@ZorphyIntent(name: …)` cannot disagree with the payload it writes
+      // (#844). An unset name keeps the pre-#844 derived snake_case form.
+      discriminatorValue: declaration.intentName ?? snakeCaseName(cleanName),
       principalKey: declaration.principalKey,
       schemaVersion: declaration.schemaVersion,
       migrateWireName: declaration.migrateWireName,
