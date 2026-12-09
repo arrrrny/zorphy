@@ -114,7 +114,21 @@ void main() {
     // which is what adding a flag actually changes.
     test('no archetype declares a codegen toggle parameter', () {
       const allowed = {
-        'ZorphyEntity': {'principalKey', 'discriminator', 'explicitSubTypes'},
+        // The v3 polymorphic surface plus the #542 migrator surface:
+        // `schemaVersion` is the wire-envelope version and `migrateWire` /
+        // `migrateWireName` are the upcaster chain and the `Symbol` naming its
+        // static function. Those three are migrator plumbing, NOT codegen
+        // toggles — the `generate*` assertion below is what keeps a toggle
+        // out; this set pins the rest of the declared surface so any addition
+        // is a conscious one.
+        'ZorphyEntity': {
+          'principalKey',
+          'discriminator',
+          'explicitSubTypes',
+          'schemaVersion',
+          'migrateWire',
+          'migrateWireName',
+        },
         'ZorphyState': {'discriminator', 'explicitSubTypes'},
         'ZorphyUnion': {'discriminator'},
         'ZorphyIntent': {'replaySafe', 'discriminator', 'explicitSubTypes'},
