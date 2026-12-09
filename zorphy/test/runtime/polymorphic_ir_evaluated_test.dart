@@ -53,6 +53,7 @@ void main() {
         ZorphyDiagnosticCode.e003DuplicateDiscriminator,
         ZorphyDiagnosticCode.e004FieldNotEncodable,
         ZorphyDiagnosticCode.e005DiscriminatorCollision,
+        ZorphyDiagnosticCode.e006DuplicateIntentName,
         ZorphyDiagnosticCode.lintNoBoolFlags,
       ]);
       expect(ZorphyDiagnosticCode.values.map((code) => code.name), [
@@ -61,6 +62,7 @@ void main() {
         'e003DuplicateDiscriminator',
         'e004FieldNotEncodable',
         'e005DiscriminatorCollision',
+        'e006DuplicateIntentName',
         'lintNoBoolFlags',
       ]);
     });
@@ -73,6 +75,7 @@ void main() {
       ZorphyDiagnosticCode.e003DuplicateDiscriminator: 'ZORPHY_E003',
       ZorphyDiagnosticCode.e004FieldNotEncodable: 'ZORPHY_E004',
       ZorphyDiagnosticCode.e005DiscriminatorCollision: 'ZORPHY_E005',
+      ZorphyDiagnosticCode.e006DuplicateIntentName: 'ZORPHY_E006',
       ZorphyDiagnosticCode.lintNoBoolFlags: 'ZORPHY_LINT_NO_BOOL_FLAGS',
     };
 

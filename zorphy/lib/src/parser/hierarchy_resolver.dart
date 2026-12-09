@@ -230,6 +230,14 @@ final class HierarchyResolver {
       _checkDuplicateDiscriminators(root, diagnostics);
     }
 
+    // Phase 4a — the durable intent name is an identity too: it is folded
+    // into `intentDigest()` and read by descriptor-based registration, so an
+    // empty or shared name makes two intents indistinguishable. Same
+    // uniqueness contract as the wire tag above.
+    for (final root in resolvedRoots) {
+      _checkIntentNames(root, diagnostics);
+    }
+
     // Phase 4b — intent payload checks. An intent's payload is replayed across
     // a trust boundary, so a field that cannot be canonicalized, or one whose
     // name collides with the wire discriminator, must fail GENERATION rather
@@ -855,6 +863,50 @@ final class HierarchyResolver {
         );
       } else {
         seen[node.discriminatorValue] = node.className;
+      }
+      for (final child in node.directSubTypes) {
+        walk(child);
+      }
+    }
+
+    walk(root);
+  }
+
+  /// ZORPHY_E006 — two intent nodes in one hierarchy share a durable intent
+  /// name, or one resolves an empty name. The name is the identity a replay is
+  /// keyed on (`intentDigest()`, descriptor-based registration), so it needs
+  /// the same uniqueness check E003 gives the wire tag.
+  static void _checkIntentNames(
+    ZorphyNodeIr root,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    final seen = <String, String>{};
+    void walk(ZorphyNodeIr node) {
+      if (node.archetype == ArchetypeKind.intent) {
+        final name = node.intentName;
+        if (name == null || name.isEmpty) {
+          diagnostics.add(
+            ZorphyDiagnostic(
+              code: ZorphyDiagnosticCode.e006DuplicateIntentName,
+              nodeName: node.className,
+              message:
+                  'intent name "$name" is empty; '
+                  'set @ZorphyIntent(name: …)',
+            ),
+          );
+        } else if (seen.containsKey(name)) {
+          diagnostics.add(
+            ZorphyDiagnostic(
+              code: ZorphyDiagnosticCode.e006DuplicateIntentName,
+              nodeName: node.className,
+              message:
+                  'intent name "$name" is already used by ${seen[name]} '
+                  'in the ${root.cleanName} hierarchy',
+            ),
+          );
+        } else {
+          seen[name] = node.className;
+        }
       }
       for (final child in node.directSubTypes) {
         walk(child);

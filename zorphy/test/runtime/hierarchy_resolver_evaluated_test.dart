@@ -178,6 +178,15 @@ class \$UiNode implements \$RootD {}
 @ZorphyState()
 class \$Ui_Node implements \$RootD {}
 
+@ZorphyIntent(replaySafe: true, name: '', discriminator: 'intentKind')
+abstract class \$EmptyNamedIntent {}
+
+@ZorphyIntent(replaySafe: true, name: 'shared', discriminator: 'intentKind')
+abstract class \$SharedRootIntent {}
+
+@ZorphyIntent(replaySafe: true, name: 'shared', discriminator: 'intentKind')
+abstract class \$SharedLeafIntent implements \$SharedRootIntent {}
+
 @ZorphyValue(discriminator: 'kind')
 class \$ZfaButtonNode {}
 
@@ -1014,6 +1023,35 @@ class \$Dup {}
             dup.first.message,
             'discriminatorValue "ui_node" is already used by \$UiNode '
             'in the RootD hierarchy',
+          );
+        });
+      },
+    );
+
+    test(
+      'E006 fires on empty and duplicate intent names inside one hierarchy',
+      () async {
+        await _withLibrary({'mix.dart': _mixSource}, (library) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final e006 = _diags(
+            ir,
+            ZorphyDiagnosticCode.e006DuplicateIntentName,
+          );
+          expect(e006, hasLength(2));
+          final empty = e006.singleWhere(
+            (d) => d.nodeName == r'$EmptyNamedIntent',
+          );
+          expect(
+            empty.message,
+            'intent name "" is empty; set @ZorphyIntent(name: …)',
+          );
+          final duplicate = e006.singleWhere(
+            (d) => d.nodeName == r'$SharedLeafIntent',
+          );
+          expect(
+            duplicate.message,
+            r'intent name "shared" is already used by $SharedRootIntent '
+            r'in the SharedRootIntent hierarchy',
           );
         });
       },

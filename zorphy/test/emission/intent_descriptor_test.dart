@@ -151,6 +151,27 @@ abstract class \$RenameIntent {
   String get descriptor;
 }
 
+// A three-level hierarchy: the abstract intermediate is the one class shape
+// that takes the `abstract = true` (not `sealed`) branch of the class spec.
+@ZorphyIntent(replaySafe: true)
+abstract class \$OrderIntent {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$UpdateOrderIntent implements \$OrderIntent {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$RenameOrderIntent implements \$UpdateOrderIntent {
+  String get label;
+}
+
+// A payload occupying BOTH registry names: the emitter must yield, emitting no
+// registry field and no descriptor class rather than an uncompilable class.
+@ZorphyIntent(replaySafe: true)
+abstract class \$FullyOccupiedIntent {
+  String get descriptor;
+  String get intentDescriptor;
+}
+
 @ZorphyValue()
 abstract class \$Money {
   int get cents;
@@ -205,6 +226,33 @@ void main() {
         contains(
           'static const ZorphyIntentDescriptor<RenameIntent> intentDescriptor',
         ),
+      );
+    });
+
+    test('an abstract intermediate carries the descriptor registry', () {
+      // A node with both a supertype and a subtype: the `abstract = true`
+      // branch, not the sealed root's.
+      final emitted = const ArchetypeComposer().compose(ir);
+      expect(
+        emitted,
+        contains(
+          'static const ZorphyIntentDescriptor<UpdateOrderIntent> descriptor',
+        ),
+      );
+      expect(
+        emitted,
+        contains('implements ZorphyIntentDescriptor<UpdateOrderIntent>'),
+      );
+    });
+
+    test('an intent occupying both registry names emits no descriptor', () {
+      // `_descriptorFieldName` answers null when the payload declares both
+      // `descriptor` and `intentDescriptor`: no registry field, no descriptor
+      // class. A regression here would emit an uncompilable class.
+      final emitted = const ArchetypeComposer().compose(ir);
+      expect(
+        emitted,
+        isNot(contains('ZorphyIntentDescriptor<FullyOccupiedIntent>')),
       );
     });
 

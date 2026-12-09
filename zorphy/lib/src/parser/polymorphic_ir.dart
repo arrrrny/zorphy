@@ -65,6 +65,13 @@ enum ZorphyDiagnosticCode {
   /// collide and the intent name would be lost from `toWire()`.
   e005DiscriminatorCollision,
 
+  /// `ZORPHY_E006` — two intent nodes in one hierarchy resolve to the same
+  /// durable intent name, or an intent resolves an empty one. The name is the
+  /// identity a replay is keyed on (`intentDigest()`, descriptor-based
+  /// registration), so an empty or shared name silently makes two intents
+  /// indistinguishable.
+  e006DuplicateIntentName,
+
   /// `ZORPHY_LINT_NO_BOOL_FLAGS` — a behavioral or lifecycle `bool` on a
   /// `@ZorphyState` / `@ZorphyIntent` / polymorphic variant (ISSUE-005, #180).
   ///
@@ -105,6 +112,7 @@ final class ZorphyDiagnostic {
     ZorphyDiagnosticCode.e003DuplicateDiscriminator => 'ZORPHY_E003',
     ZorphyDiagnosticCode.e004FieldNotEncodable => 'ZORPHY_E004',
     ZorphyDiagnosticCode.e005DiscriminatorCollision => 'ZORPHY_E005',
+    ZorphyDiagnosticCode.e006DuplicateIntentName => 'ZORPHY_E006',
     ZorphyDiagnosticCode.lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
   };
 
