@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+### Changed
+
+- **`ZorphyEntityDescriptor.fromWire` gains a named `mode` (#892).** This is
+  **source-breaking for external implementers** of the interface: an override
+  written as `fromWire(Map<String, Object?> raw)` no longer satisfies it and
+  must accept `{ZorphyWireMode mode = ZorphyWireMode.tolerant}` (see Fixed
+  below for the behavior).
+
 ### Fixed
 
 - **`ZorphyEntityDescriptor.fromWire` can decode strictly (#892).** The
