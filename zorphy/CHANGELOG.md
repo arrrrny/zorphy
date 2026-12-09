@@ -2,6 +2,16 @@
 
 ### Fixed
 
+- **`ZorphyEntityDescriptor.fromWire` can decode strictly (#892).** The
+  descriptor seam declared no wire mode, so a persistence adapter holding only
+  a descriptor (`ZfaStoreAdapter<T>`) always decoded
+  `ZorphyWireMode.tolerant` and could not reject unknown keys on a persisted
+  row, even though the entity's static `fromWire` accepts
+  `mode: ZorphyWireMode.strict`. The seam now carries
+  `{ZorphyWireMode mode = ZorphyWireMode.tolerant}` (tolerant stays the
+  transport default) and the generated descriptor forwards it unchanged; the
+  entity's own `migrateWire` upcast still runs before either policy.
+
 - **The mutation scope is measured, not counted.** `mutation-scope.xml` grew one
   row at a time, so its 49 entries read like coverage while 98 hand-written
   sources carried 5,118 mutants. The census (`--measure-weights`) puts 2,562 of

@@ -273,6 +273,19 @@ void roundTripGeneric<T extends ZorphyEntityBase>(
   _check(decoded.isOk, '$label fromWire(toWire(b)) is Ok');
   _check(decoded.valueOrNull == b, '$label fromWire(toWire(b))==b');
 
+  // The descriptor forwards the wire mode to the entity decode
+  // (arrrrny/zorphy#892): the transport default ignores an additive key, while
+  // a persistence caller asks for strict and has the drift rejected.
+  final withUnknown = <String, Object?>{...wire, '__unknown__': 1};
+  _check(
+    desc.fromWire(withUnknown).isOk,
+    '$label tolerant (default) accepts an unknown key',
+  );
+  _check(
+    !desc.fromWire(withUnknown, mode: ZorphyWireMode.strict).isOk,
+    '$label strict rejects an unknown key',
+  );
+
   // conflictingPaths: self-comparison yields EXACTLY the paths it changes.
   conflictsGeneric(
     desc,

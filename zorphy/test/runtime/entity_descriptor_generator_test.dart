@@ -392,9 +392,21 @@ void main() {
       final code = _render(_ir([product]));
       expect(code, contains('return patch.apply(entity);'));
       expect(code, contains('return entity.toWire();'));
-      expect(code, contains('return Product.fromWire(raw);'));
+      expect(code, contains('return Product.fromWire(raw, mode: mode);'));
       expect(code, contains('return base.compose(next);'));
       expect(code, contains('return entity.id;'));
+    });
+
+    test('fromWire forwards the wire mode to the static decoder', () {
+      // arrrrny/zorphy#892: the descriptor seam used to decode tolerant-only,
+      // so a persistence adapter holding just the descriptor could not reject
+      // unknown keys on a stored row even though the entity's static fromWire
+      // accepts `mode: ZorphyWireMode.strict`. The seam now carries the mode
+      // (tolerant default, the transport behaviour) and forwards it unchanged.
+      final product = _node(r'$Product', fields: [_fld('id', 'String')]);
+      final code = _render(_ir([product]));
+      expect(code, contains('ZorphyWireMode mode = ZorphyWireMode.tolerant'));
+      expect(code, contains('return Product.fromWire(raw, mode: mode);'));
     });
 
     test('fieldByPath tolerates missing slashes and conflictingPaths '

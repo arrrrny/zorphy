@@ -736,7 +736,7 @@ package:zorphy/zorphy.dart:
     conflictingPaths (method: Set<String> Function(ZorphyPatch<T>, ZorphyPatch<T>))
     diff (method: ZorphyPatch<T> Function(T, T))
     fieldByPath (method: Field@1<T, Object?>? Function(String))
-    fromWire (method: ZorphyBoundaryResult<T> Function(Map<String, Object?>))
+    fromWire (method: ZorphyBoundaryResult<T> Function(Map<String, Object?>, {ZorphyWireMode mode = ZorphyWireMode.tolerant}))
     principalKeyOf (method: Object Function(T))
     toWire (method: Map<String, Object?> Function(T))
   ZorphyEquals (class<T, V> extends ZorphyFilter<T>, final):
