@@ -253,6 +253,16 @@ void main() {
       }, 'feat: lib change, later rolled back');
       final after = _run(root, ['git', 'rev-parse', 'HEAD~1']);
 
+      final normalized = runGate(before, after);
+      expect(
+        normalized.exitCode,
+        0,
+        reason:
+            'merge-base normalization collapses the rollback range to an '
+            'empty diff (the bug --exact-base exists to fix):\n'
+            '${normalized.stdout}\n${normalized.stderr}',
+      );
+
       final result = runGateExact(before, after);
       final out = '${result.stdout}\n${result.stderr}';
 
@@ -281,6 +291,17 @@ void main() {
 
       expect(result.exitCode, 2, reason: out);
       expect(out, contains('--exact-base requires an explicit --base'));
+    });
+
+    test('exact mode rejects an invalid head as such', () {
+      // An unvalidated --head surfaced only at the diff, as the misleading
+      // "(invalid base ref?)" message even though the BASE was fine.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final result = runGateExact(base, 'not-a-commit');
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(result.exitCode, 2, reason: out);
+      expect(out, contains("'not-a-commit' is not a valid commit"));
     });
 
     test('a RED entry that is not added in the same PR does not count', () {

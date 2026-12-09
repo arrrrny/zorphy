@@ -84,6 +84,10 @@ if [ "$EXACT_BASE" -eq 1 ]; then
         echo "tdd_artifact_gate: --exact-base '$BASE' is not a valid commit" >&2
         exit 2
     fi
+    if ! git -C "$ROOT_DIR" rev-parse --verify -q "$HEAD^{commit}" >/dev/null; then
+        echo "tdd_artifact_gate: --exact-base '$HEAD' is not a valid commit" >&2
+        exit 2
+    fi
 else
     BASE="$(git -C "$ROOT_DIR" merge-base "$DEFAULT_REF" "$HEAD" 2>/dev/null || true)"
     if [ -z "$BASE" ]; then
