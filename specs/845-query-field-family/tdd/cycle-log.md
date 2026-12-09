@@ -22,7 +22,8 @@ set `scripts/mutation_test_command.sh` sweeps — BEFORE any production change.
 
 - `cd zorphy_annotation && dart test -j 2 test/zorphy_field_test.dart`
   run against the pristine `origin/master` lib sources with the new test file
-  (`00:00 +0 -1: Some tests failed`, `Failed to load "test/zorphy_field_test.dart"`):
+  → `00:00 +0 -1: Some tests failed` (loader failure,
+  `Failed to load "test/zorphy_field_test.dart"`):
   - `Error: The method 'oneOf' isn't defined for the type 'ZorphyField<Listing, ListingStatus>'.`
   - `Error: The method 'inRange' isn't defined for the type 'ZorphyField<Listing, double>'.`
   - `Error: The method 'inRange' isn't defined for the type 'ZorphyField<Listing, int>'.`
