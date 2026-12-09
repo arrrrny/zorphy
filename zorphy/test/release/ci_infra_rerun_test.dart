@@ -98,6 +98,7 @@ void main() {
       String jobConclusion = 'failure',
       String createdAt = '2099-01-01T00:00:00Z',
       bool failRunList = false,
+      String failJobLog = '',
       bool dryRun = true,
     }) => Process.runSync(
       'bash',
@@ -119,6 +120,7 @@ void main() {
         'FAKE_GH_JOB_CONCLUSION': jobConclusion,
         'FAKE_GH_RUN_CREATED_AT': createdAt,
         'FAKE_GH_RUN_LIST_FAILS': failRunList ? '1' : '0',
+        'FAKE_GH_JOB_LOG_FAILS': failJobLog,
         'GITHUB_REPOSITORY': '',
       },
     );
@@ -200,6 +202,34 @@ void main() {
         expect(result.stdout as String, isNot(contains('no failed runs')));
       },
     );
+
+    test(
+      'a rate-limited job log fails the step instead of reading as real',
+      () {
+        // A 403 carries no marker, so silence used to look exactly like a red
+        // with no infrastructure marker: a 126-run pass then answered
+        // "0 re-run(s)" while every shutdown it inspected was unreadable.
+        final result = run(
+          logTail: 'unused',
+          failJobLog: 'gh: API rate limit exceeded for user ID 42 (HTTP 403)',
+        );
+
+        expect(result.exitCode, 2, reason: '${result.stdout}${result.stderr}');
+        expect(result.stderr as String, contains('rate-limited'));
+        expect(result.stdout as String, isNot(contains('would re-run')));
+      },
+    );
+
+    test('an unreadable job log fails the step too', () {
+      final result = run(
+        logTail: 'unused',
+        failJobLog: 'gh: Not Found (HTTP 404)',
+      );
+
+      expect(result.exitCode, 2, reason: '${result.stdout}${result.stderr}');
+      expect(result.stderr as String, contains('could not read the log'));
+      expect(result.stdout as String, isNot(contains('would re-run')));
+    });
 
     test('a log carrying a mutation verdict is left red', () {
       final result = run(
@@ -348,6 +378,10 @@ case "${1:-} ${2:-}" in
         exit 0
         ;;
     'api repos/owner/name/actions/jobs/999/logs')
+        if [ -n "${FAKE_GH_JOB_LOG_FAILS:-}" ]; then
+            printf '%s\n' "$FAKE_GH_JOB_LOG_FAILS" >&2
+            exit 1
+        fi
         printf '%s\n' "${FAKE_GH_LOG_TAIL:-}"
         exit 0
         ;;

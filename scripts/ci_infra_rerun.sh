@@ -27,9 +27,10 @@
 #   * only a COMPLETE run is re-runnable (`gh` refuses otherwise), so a run whose
 #     other shards are still sweeping is reported and left for the next pass.
 #
-# Exit codes: 0 success (including "nothing to re-run"), 2 usage/config error
-# or a run list that could not be read (a broken `gh` must not read as "nothing
-# to heal").
+# Exit codes: 0 success (including "nothing to re-run"), 2 usage/config error,
+# a run list that could not be read, or a job log that could not be read (a
+# broken or rate-limited `gh` must not read as "nothing to heal" — a 403'd log
+# carries no marker, so silence looked exactly like a real red).
 #
 # Usage:
 #   bash scripts/ci_infra_rerun.sh --repo owner/name [--since-hours N]
@@ -149,6 +150,8 @@ skipped_verdict=0
 skipped_attempts=0
 skipped_incomplete=0
 skipped_max=0
+unreadable=0
+rate_limited=0
 
 while IFS=$'\t' read -r run_id run_status workflow branch attempt created; do
     [ -z "$run_id" ] && continue
@@ -178,8 +181,22 @@ while IFS=$'\t' read -r run_id run_status workflow branch attempt created; do
             continue
         fi
 
-        tail_text="$(gh api "repos/$REPO/actions/jobs/$job_id/logs" 2>/dev/null \
-            | sed 's/\x1b\[[0-9;]*m//g' | tail -c 20000 || true)"
+        # A log that cannot be read is NOT a log without an infrastructure
+        # marker: a rate-limited or 403'd `gh` answered nothing, and treating
+        # that as "this red is real" silently skips the exact runs the pass
+        # exists to heal (a 126-run pass answered 0 re-runs that way). The read
+        # fails the step, like the run list above.
+        if ! log_raw="$(gh api "repos/$REPO/actions/jobs/$job_id/logs" 2>&1)"; then
+            if printf '%s' "$log_raw" | grep -q 'rate limit\|HTTP 403'; then
+                echo "ci_infra_rerun: gh is rate-limited; no attempt was made on $workflow / $job_name on $branch" >&2
+                rate_limited=$(( rate_limited + 1 ))
+                continue
+            fi
+            echo "ci_infra_rerun: could not read the log for $workflow / $job_name on $branch: $log_raw" >&2
+            unreadable=$(( unreadable + 1 ))
+            continue
+        fi
+        tail_text="$(printf '%s' "$log_raw" | sed 's/\x1b\[[0-9;]*m//g' | tail -c 20000)"
         if printf '%s' "$tail_text" | grep -Eq "$INFRA_MARKERS"; then
             signal="$(printf '%s' "$tail_text" | grep -Eo "$INFRA_MARKERS" | tail -1)"
         elif printf '%s' "$tail_text" | grep -Eq "$INFRA_WEAK_MARKERS" \
@@ -214,4 +231,12 @@ while IFS=$'\t' read -r run_id run_status workflow branch attempt created; do
 done <<< "$runs"
 
 echo "ci_infra_rerun: inspected $inspected failed run(s); $rerun re-run(s), $skipped_verdict verdict(s) left red, $skipped_attempts at the attempt cap, $skipped_max at the --max cap, $skipped_incomplete waiting on a run to finish"
+if [ "$rate_limited" -gt 0 ]; then
+    echo "ci_infra_rerun: $rate_limited job log(s) unreadable — gh is rate-limited, so those reds were NOT judged; re-run this pass when the limit resets" >&2
+    exit 2
+fi
+if [ "$unreadable" -gt 0 ]; then
+    echo "ci_infra_rerun: $unreadable job log(s) could not be read, so those reds were NOT judged" >&2
+    exit 2
+fi
 exit 0
