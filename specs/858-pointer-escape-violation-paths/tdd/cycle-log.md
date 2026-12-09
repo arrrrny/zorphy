@@ -26,6 +26,9 @@ unfixed source and passes once the path is built from `pointerToken(key)`.
 
 - `cd zorphy_annotation && dart test test/patch_wire_review_fixes_test.dart`
   → `00:00 +11: All tests passed!` with the fix in place.
-- The existing suite already pins the escape for the sibling paths (`/a~1b`,
-  `/a~0b`) that reach `ZorphyPatchWire` through `pointerToken`, so this change
-  makes `requireMember` agree with them instead of inventing a second spelling.
+- The existing helper-contract test pins `pointerToken` directly (`a/b` →
+  `a~1b`, `a~b` → `a~0b`), and existing path producers already escape `/`
+  (`/a~1b` in the patch primitives and enterprise wire tests); no existing path
+  test covered `~` in a member key, which the new `requireMember` path test
+  (`/scores/a~0b`) now does. This change makes `requireMember` agree with the
+  shared helper instead of inventing a second spelling.
