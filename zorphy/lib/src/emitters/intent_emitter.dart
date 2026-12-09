@@ -227,7 +227,7 @@ final class IntentEmitter {
     return Class((c) {
       c.name = node.cleanName;
       c.implements.addAll(parents);
-      if (node.isSealedRoot || hasSubtypes) {
+      if (node.isSealedRoot && hasSubtypes) {
         c.sealed = true;
       } else if (hasSubtypes) {
         c.abstract = true;

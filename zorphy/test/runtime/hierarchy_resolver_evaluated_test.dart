@@ -58,6 +58,11 @@ class \$ESub implements \$E {
 @ZorphyIntent(replaySafe: true, discriminator: 'intentKind')
 abstract class \$I {}
 
+// zorphy#844: an intent may DECLARE its identity name; the class name is the
+// default.
+@ZorphyIntent(replaySafe: true, name: 'refreshListings', discriminator: 'kind')
+abstract class \$RenamedIntent {}
+
 @ZorphyIntent(discriminator: 'ignored')
 class \$ISub implements \$I {}
 
@@ -541,7 +546,7 @@ class \$Derived implements \$Base2 {}
     test('pre-parsed libraries are honored instead of re-parsing', () async {
       await _withLibrary({'tree.dart': _treeSource}, (library) async {
         final parsed = ArchetypeParser.parseLibrary(library);
-        expect(parsed.declarations, hasLength(13));
+        expect(parsed.declarations, hasLength(14));
         final wired = HierarchyResolver.resolveLibraries(
           [library],
           parsedLibraries: {library: parsed},
@@ -695,6 +700,31 @@ class \$Dup {}
         final intentSub = intent.directSubTypes.single;
         expect(intentSub.replaySafe, isTrue);
         expect(intentSub.discriminatorKey, 'intentKind');
+      });
+    });
+
+    // zorphy#844: the intent's DECLARED identity name is resolved into the IR
+    // — never `runtimeType.toString()` at the call site — and it is scoped to
+    // the intent family: it is not the polymorphic dispatch tag, and no other
+    // archetype carries one.
+    test('the declared intent identity name resolves', () async {
+      await _withLibrary({'tree.dart': _treeSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+
+        // No `name:` — the generated CLASS name is the default, exactly what
+        // `runtimeType.toString()` produced on the identity path before.
+        final intent = _root(ir, 'I');
+        expect(intent.intentName, 'I');
+        // ... and it is NOT the dispatch tag, which stays snake_case.
+        expect(intent.discriminatorValue, 'i');
+        expect(intent.directSubTypes.single.intentName, 'ISub');
+
+        // A declared name wins over the class name.
+        expect(_root(ir, 'RenamedIntent').intentName, 'refreshListings');
+
+        // Not an identity surface: no other archetype resolves an intent name.
+        expect(_root(ir, 'E').intentName, isNull);
+        expect(_root(ir, 'Shape').intentName, isNull);
       });
     });
 
