@@ -99,6 +99,12 @@ void main() {
         // issue #807: generates the committed `api.txt` public-API golden
         // that guards the exported surface (dev-only).
         'api_summary': '^1.3.1',
+        // issue #809: the official Dart benchmark harness. The cost guards
+        // measure a `BenchmarkBase` body (100 ms warm-up, then repeated
+        // fixed-window exercises) instead of a one-shot `Stopwatch` reading,
+        // so a guard's verdict comes from many calls, not one (dev-only —
+        // `benchmark/` is never imported from `lib/`).
+        'benchmark_harness': '^2.4.0',
       };
 
       // issue #176 added the first dev dependency this package has: the v3
