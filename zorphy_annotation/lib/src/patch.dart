@@ -98,6 +98,17 @@ extension ZorphyPatchAlgebra<T> on ZorphyPatch<T> {
 
   /// Three-way name for [compose], with the same left-to-right semantics.
   ZorphyPatch<T> composePatches(ZorphyPatch<T> next) => compose(next);
+
+  /// [current] itself when this patch is [isEmpty], and `apply(current)`
+  /// otherwise.
+  ///
+  /// The empty patch is a zero-copy no-op ([ZorphyPatch.apply] returns the
+  /// target itself), so a refresh loop can write
+  /// `next = patch.applyIfPresent(current)` and let a no-change pass through
+  /// without a store write or a subscriber notification — the boilerplate
+  /// `if (patch.isEmpty) return prev; return patch.apply(prev);` every
+  /// consumer writes today (#846).
+  T applyIfPresent(T current) => isEmpty ? current : apply(current);
 }
 
 /// A single field's contribution to a patch: either "leave it alone" or
@@ -292,6 +303,15 @@ sealed class ListPatchOp<E> {
   /// Replaces the item at [index], as a [RangeError] when it is out of range.
   const factory ListPatchOp.updateAt(int index, E item) = ListUpdateAt<E>;
 
+  /// Replaces the element at [index] with [value], appending it when the index
+  /// is past the end — the element-level edit a keyed collection diff emits.
+  const factory ListPatchOp.upsert(int index, E value, {Object? key}) =
+      ListUpsert<E>;
+
+  /// Removes the element at [index], as a [RangeError] when it is out of
+  /// range — the element-level removal a keyed collection diff emits.
+  const factory ListPatchOp.remove(int index, {Object? key}) = ListRemove<E>;
+
   /// Applies this operation to [target] and returns the resulting list.
   ///
   /// [target] is never mutated.
@@ -392,6 +412,86 @@ final class ListUpdateAt<E> extends ListPatchOp<E> {
 
   @override
   String toString() => 'ListPatchOp<$E>.updateAt($index, $item)';
+}
+
+/// Replaces the element at [index] with [value], appending it when [index] is
+/// past the end.
+///
+/// [key] is the element's principal key (or, for a value collection, the value
+/// itself). It is transport metadata, not a lookup: an element-level delta is
+/// positional on the wire — the receiver folds it over the list it already
+/// holds — while [key] is what names the element in a [changedPaths] pointer,
+/// so a conflict is reported as `/offers/offer-42` instead of a position that
+/// a previous removal may have shifted (#846).
+final class ListUpsert<E> extends ListPatchOp<E> {
+  const ListUpsert(this.index, this.value, {this.key});
+
+  /// The position in the resulting list.
+  final int index;
+
+  /// The element this operation installs.
+  final E value;
+
+  /// The element's principal key, or `null` for an unkeyed collection.
+  final Object? key;
+
+  @override
+  List<E> apply(List<E> target) {
+    final result = List<E>.of(target);
+    if (index < result.length) {
+      result[index] = value;
+    } else {
+      result.add(value);
+    }
+    return result;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ListUpsert<E> &&
+          runtimeType == other.runtimeType &&
+          other.index == index &&
+          other.key == key &&
+          other.value == value;
+
+  @override
+  int get hashCode => Object.hash(index, key, value);
+
+  @override
+  String toString() => 'ListPatchOp<$E>.upsert($index, $key, $value)';
+}
+
+/// Removes the element at [index], as a [RangeError] when it is out of range.
+///
+/// [key] carries the same role it has on [ListUpsert]: it names the element in
+/// a [changedPaths] pointer, so the wire form of a removal is
+/// `{op: remove, index, key}`.
+final class ListRemove<E> extends ListPatchOp<E> {
+  const ListRemove(this.index, {this.key});
+
+  /// The position in the list this operation applies to.
+  final int index;
+
+  /// The element's principal key, or `null` for an unkeyed collection.
+  final Object? key;
+
+  @override
+  List<E> apply(List<E> target) => List<E>.of(target)..removeAt(index);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ListRemove<E> &&
+          runtimeType == other.runtimeType &&
+          other.index == index &&
+          other.key == key;
+
+  @override
+  int get hashCode => Object.hash(index, key);
+
+  @override
+  String toString() => 'ListPatchOp<$E>.remove($index, $key)';
 }
 
 /// One operation on a map field of a patch — the key-keyed counterpart of
@@ -589,11 +689,103 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>>, Patch<List<E>> {
     ]);
   }
 
+  /// The smallest ELEMENT-level delta that turns [previous] into [next].
+  ///
+  /// [keyOf] reads an element's principal key. Because every element is
+  /// addressed by its key rather than its position:
+  ///
+  /// * one changed element is one [ListUpsert] — a listing refresh where a
+  ///   single price moved no longer re-sends the whole catalogue, and
+  /// * a removal in the middle of a long list is one [ListRemove] — the
+  ///   positional [diff] cannot express it, so it falls back to a
+  ///   [ListReplaceAll] and re-sends every surviving element.
+  ///
+  /// Ops are ordered so [apply] folds them in one pass: removals first, from
+  /// the end of [previous] backwards (so each remaining index stays valid),
+  /// then one upsert per element that is new, at a different position, or
+  /// content-changed. The vocabulary has no move step, so a reordering costs
+  /// one upsert per moved element.
+  ///
+  /// Keys must be unique within a list; a duplicate key is matched by its last
+  /// occurrence, exactly as a key-keyed map would.
+  static ListPatchDelta<E> diffKeyed<E>(
+    List<E> previous,
+    List<E> next, {
+    required Object? Function(E element) keyOf,
+  }) {
+    final empty = ListPatchDelta<E>.empty();
+    if (identical(previous, next)) return empty;
+
+    final nextKeys = <Object?>{for (final element in next) keyOf(element)};
+    final removed = <Object?>{
+      for (final element in previous)
+        if (!nextKeys.contains(keyOf(element))) keyOf(element),
+    };
+
+    final ops = <ListPatchOp<E>>[];
+    for (var i = previous.length - 1; i >= 0; i--) {
+      final key = keyOf(previous[i]);
+      if (removed.contains(key)) ops.add(ListPatchOp<E>.remove(i, key: key));
+    }
+
+    // The list the removals leave behind: an element that did not move relative
+    // to it is unchanged, whatever its index was in `previous`.
+    final surviving = <E>[
+      for (final element in previous)
+        if (!removed.contains(keyOf(element))) element,
+    ];
+    final survivingIndex = <Object?, int>{
+      for (var i = 0; i < surviving.length; i++) keyOf(surviving[i]): i,
+    };
+    for (var i = 0; i < next.length; i++) {
+      final element = next[i];
+      final key = keyOf(element);
+      final at = survivingIndex[key];
+      if (at == null || at != i || surviving[at] != element) {
+        ops.add(ListPatchOp<E>.upsert(i, element, key: key));
+      }
+    }
+    return ops.isEmpty ? empty : ListPatchDelta<E>(ops);
+  }
+
   @override
   bool get isEmpty => ops.isEmpty;
 
   @override
   bool get isNotEmpty => ops.isNotEmpty;
+
+  /// The element-level pointers this delta touches, relative to the list it
+  /// applies to.
+  ///
+  /// An element operation contributes `/<key>` — the principal key it carries,
+  /// or its index for an unkeyed one — so two deltas that touch different
+  /// elements report disjoint paths and compose without a conflict. An
+  /// operation that is not element-addressed ([ListReplaceAll], and
+  /// [ListAppend], whose tail position is only known against a base)
+  /// contributes the empty pointer: the list itself, which then subsumes every
+  /// element path beneath it.
+  ///
+  /// An instance member shadows the [ZorphyPatchAlgebra.changedPaths] extension
+  /// for a delta's own static type, which is what makes the element paths
+  /// reachable from a patch that carries it.
+  Set<String> get changedPaths {
+    final paths = <String>{};
+    for (final op in ops) {
+      switch (op) {
+        case ListReplaceAll<E>() || ListAppend<E>():
+          return const <String>{''};
+        case ListUpsert<E>(:final index, :final key):
+          paths.add(_elementPointer(index, key));
+        case ListRemove<E>(:final index, :final key):
+          paths.add(_elementPointer(index, key));
+        case ListUpdateAt<E>(:final index):
+          paths.add('/$index');
+        case ListRemoveAt<E>(:final index):
+          paths.add('/$index');
+      }
+    }
+    return paths;
+  }
 
   @override
   List<E> apply(List<E> target) {
@@ -652,6 +844,18 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>>, Patch<List<E>> {
             'op': 'updateAt',
             'index': index,
             'item': item,
+          },
+          ListUpsert<E>(:final index, :final key, :final value) =>
+            <String, Object?>{
+              'op': 'upsert',
+              'index': index,
+              'key': key,
+              'value': value,
+            },
+          ListRemove<E>(:final index, :final key) => <String, Object?>{
+            'op': 'remove',
+            'index': index,
+            'key': key,
           },
         },
     ],
@@ -714,6 +918,30 @@ final class MapPatchDelta<K, V>
 
   @override
   bool get isNotEmpty => ops.isNotEmpty;
+
+  /// The entry-level pointers this delta touches, relative to the map it
+  /// applies to.
+  ///
+  /// A keyed edit contributes `/<key>` — the entry it puts or removes — so two
+  /// deltas that touch different entries compose without a conflict. A
+  /// [MapReplaceAll] contributes the empty pointer: the map itself, which then
+  /// subsumes every entry path beneath it.
+  ///
+  /// As on [ListPatchDelta], the instance member shadows the
+  /// [ZorphyPatchAlgebra.changedPaths] extension for the delta's own static
+  /// type.
+  Set<String> get changedPaths {
+    final paths = <String>{};
+    for (final op in ops) {
+      switch (op) {
+        case MapReplaceAll<K, V>():
+          return const <String>{''};
+        case MapPut<K, V>(:final key) || MapRemove<K, V>(:final key):
+          paths.add('/$key');
+      }
+    }
+    return paths;
+  }
 
   @override
   Map<K, V> apply(Map<K, V> target) {
@@ -804,3 +1032,12 @@ final class MapPatchDelta<K, V>
   @override
   String toString() => 'MapPatchDelta<$K, $V>($ops)';
 }
+
+/// The [`changedPaths`] pointer of one list element: its principal key when it
+/// carries one, its index otherwise.
+///
+/// A keyed element is named by what identifies it rather than by where it sits,
+/// so `/offers/offer-42` survives a preceding removal that would shift position
+/// 42 (#846).
+String _elementPointer(int index, Object? key) =>
+    key == null ? '/$index' : '/$key';

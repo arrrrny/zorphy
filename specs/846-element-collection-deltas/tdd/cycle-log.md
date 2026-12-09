@@ -1,0 +1,111 @@
+# TDD Cycle Log — 846: element-level collection deltas + `applyIfPresent`
+
+Scope: the patch algebra in `zorphy_annotation/lib/src/` —
+`patch.dart` (algebra, ops, `diffKeyed`, element pointers), `patch_base.dart`
+(element-pointer folding) and `patch_wire.dart` (`upsert`/`remove` decode).
+The typed-patch emitter half of the issue is part 2 (see `spec.md`).
+
+## Cycle 1 — RED: the API the acceptance names does not exist yet
+
+The test file is written first, against the contract in the issue, and run
+before a single line of the implementation exists:
+
+```bash
+cd zorphy
+dart test -j 2 test/runtime/collection_element_delta_test.dart
+```
+
+**RED evidence:**
+
+```text
+Error: The method 'applyIfPresent' isn't defined for the type '_OffersPatch'.
+  Try correcting the name to the name of an existing method, or defining a
+  method named 'applyIfPresent'.
+  identical(const _OffersPatch.empty().applyIfPresent(target), target),
+Error: Couldn't find constructor 'ListPatchDelta.diffKeyed'.
+  _OffersField.offers: ListPatchDelta.diffKeyed<Offer>(
+00:00 +0 -1: Some tests failed.
+
+Failing tests:
+  test/runtime/collection_element_delta_test.dart: loading test/runtime/collection_element_delta_test.dart
+```
+
+The two missing members are exactly the two the issue adds to the public patch
+surface (`applyIfPresent`) and to the collection algebra (`diffKeyed`), so the
+red is the issue's own API gap, not an incidental compile error.
+
+## Cycle 2 — GREEN: algebra, ops, wire
+
+Implementation in the same order the acceptance reads: `applyIfPresent` on the
+algebra extension beside `changedPaths` (the other new member the issue names
+lives there too), the element pointers on both deltas, the folding in
+`PatchBase.changedPaths`, then `ListUpsert`/`ListRemove` +
+`diffKeyed` + the wire codec arms:
+
+```bash
+cd zorphy
+dart test -j 2 test/runtime/collection_element_delta_test.dart
+```
+
+**GREEN evidence:**
+
+```text
+00:00 +0: ListPatchDelta.diffKeyed one changed element of 200 encodes exactly one operation
+00:00 +1: ListPatchDelta.diffKeyed a removal in the middle of 200 is one operation, not a replacement
+00:00 +2: ListPatchDelta.diffKeyed an insertion addresses the inserted and the shifted elements
+00:00 +3: ListPatchDelta.diffKeyed a gone and a changed element diff as one removal plus one upsert
+00:00 +4: ListPatchDelta.diffKeyed a reorder upserts the moved elements and nothing else
+00:00 +5: ListPatchDelta.diffKeyed the same list instance is the canonical empty delta
+00:00 +6: ListPatchDelta.diffKeyed content-equal lists carry no op
+00:00 +7: element delta wire round-trips through jsonEncode and listDelta
+00:00 +8: element delta wire a removal op carries its key and index on the wire
+00:00 +9: element delta wire an unknown op kind is a violation, never a silent drop
+00:00 +10: element ops outside a keyed diff an unkeyed upsert and removal address their index
+00:00 +11: element ops outside a keyed diff a positional edit and a tail append are pointers too
+00:00 +12: element ops outside a keyed diff ops compare by value
+00:00 +13: decoding element ops an upsert that appends keeps later indexes legal
+00:00 +14: decoding element ops a removal shrinks the length a later index is checked against
+00:00 +15: decoding element ops an upsert without a value is a violation
+00:00 +16: decoding element ops an element that fails to decode fails the whole delta
+00:00 +17: map delta pointers a keyed edit addresses the entry, a replacement the whole map
+00:00 +18: PatchBase element pointers a carried delta addresses each touched element
+00:00 +19: PatchBase element pointers a whole-list replacement addresses the field itself
+00:00 +20: PatchBase element pointers a carried map delta addresses each touched entry
+00:00 +21: three-way merge of element deltas different elements compose with no conflict
+00:00 +22: three-way merge of element deltas the same element conflicts
+00:00 +23: three-way merge of element deltas a whole-list replacement conflicts with an element edit
+00:00 +24: applyIfPresent an empty patch returns the target itself
+00:00 +25: applyIfPresent a non-empty patch applies
+00:00 +26: All tests passed!
+```
+
+The laws the issue asks for, pinned one per test: `diff(a, a).isEmpty` (the
+identical fast path), exactly one op for a single changed element of 200, one op
+for a middle removal (the positional `diff` cannot express it and falls back to
+`replaceAll`), disjoint element deltas composing with no conflict, the same
+element conflicting, a whole-list replacement conflicting with an element edit,
+and the delta surviving a `jsonEncode`/`jsonDecode` hop through
+`ZorphyPatchWire.listDelta`.
+
+## Cycle 3 — the surrounding patch surface is untouched
+
+The three changed sources are shared by every patch path, so the whole patch
+slice was re-run — not just the new file:
+
+```bash
+cd zorphy
+dart test -j 2 test/runtime/patch_base_evaluated_test.dart \
+  test/runtime/patch_algebra_evaluated_test.dart \
+  test/runtime/patch_wire_primitives_evaluated_test.dart \
+  test/runtime/nested_and_collection_patch_test.dart \
+  test/runtime/collection_element_delta_test.dart \
+  test/runtime/polymorphic_patch_test.dart \
+  test/runtime/polymorphic_patch_wire_test.dart \
+  test/runtime/intermediate_patch_test.dart
+```
+
+**GREEN evidence:**
+
+```text
+00:03 +153: All tests passed!
+```

@@ -431,13 +431,35 @@ abstract final class ZorphyPatchWire {
           if (violations.length != elementBefore) continue;
           if (index == null) continue;
           ops.add(ListPatchOp<E>.updateAt(index, decoded as E));
+        case 'upsert':
+          // An element-level upsert appends when its index is past the end, so
+          // the delta's own length is no longer a bound for later steps.
+          final index = _listIndex(op, opPath, null, violations);
+          if (!requireMember(op, 'value', opPath, violations)) continue;
+          final elementBefore = violations.length;
+          final decoded = decodeElement(
+            op['value'],
+            '$opPath/value',
+            violations,
+          );
+          if (violations.length != elementBefore) continue;
+          if (index == null) continue;
+          ops.add(ListPatchOp<E>.upsert(index, decoded as E, key: op['key']));
+          knownLength = null;
+        case 'remove':
+          final index = _listIndex(op, opPath, knownLength, violations);
+          if (index == null) continue;
+          ops.add(ListPatchOp<E>.remove(index, key: op['key']));
+          if (knownLength != null) knownLength = knownLength - 1;
         default:
           // The OP itself is the offending value, so the pointer the caller
           // must look at is the step, not a member inside it.
           violations.add(
             FieldViolation(
               path: opPath,
-              expected: "one of: replaceAll, append, removeAt, updateAt",
+              expected:
+                  'one of: replaceAll, append, removeAt, updateAt, upsert, '
+                  'remove',
               actual: describe(op['op']),
             ),
           );

@@ -1,0 +1,34 @@
+# Test list — 846: element-level collection deltas + `applyIfPresent`
+
+Outer (acceptance) behaviors first, then the inner units each one needs.
+`zorphy/test/runtime/collection_element_delta_test.dart` owns the delta +
+element-pointer behaviors; the patch slice owns the regressions.
+
+| # | Behavior | Kind | File |
+|---|---|---|---|
+| 1 | One changed element of 200 encodes exactly one op | outer (AC 2) | `collection_element_delta_test.dart` |
+| 2 | A middle removal of 200 is one op, not a replacement | outer (AC 2) | same |
+| 3 | An insertion addresses the inserted and the shifted elements | outer | same |
+| 4 | A gone + a changed element diff as one removal plus one upsert | outer | same |
+| 5 | A reorder upserts the moved elements | inner (`diffKeyed` branches) | same |
+| 6 | `diffKeyed(x, x)` is the canonical empty delta | outer (AC 1) | same |
+| 7 | Content-equal lists carry no op | outer (AC 1) | same |
+| 8 | An element delta round-trips `jsonEncode` → `listDelta` | outer (AC 2) | same |
+| 9 | A removal op carries `index` + `key` on the wire | inner | same |
+| 10 | An unknown op kind is a violation, never a silent drop | inner | same |
+| 11 | An unkeyed upsert/remove addresses its index | inner (`_elementPointer`) | same |
+| 12 | `updateAt`/`removeAt`/`append` pointers | inner | same |
+| 13 | Ops compare by value | inner (`==`/`hashCode`) | same |
+| 14 | An upsert that appends keeps later indexes legal | inner (wire length tracking) | same |
+| 15 | A removal shrinks the length a later index is checked against | inner | same |
+| 16 | An upsert without a value is a violation | inner | same |
+| 17 | An element that fails to decode fails the whole delta | inner (all-or-nothing) | same |
+| 18 | A keyed map edit addresses the entry; a replacement the map | outer (AC 3) | same |
+| 19 | A carried delta addresses each touched element on the patch | outer (AC 1) | same |
+| 20 | A whole-list replacement addresses the field itself | outer (AC 3) | same |
+| 21 | A carried map delta addresses each touched entry | outer | same |
+| 22 | Two deltas on different elements compose with no conflict | outer (AC 3) | same |
+| 23 | The same element conflicts | outer (AC 3) | same |
+| 24 | A whole-list replacement conflicts with an element edit | outer (AC 3) | same |
+| 25 | An empty patch returns the target itself | outer (AC 1) | same |
+| 26 | A non-empty patch applies | outer (AC 1) | same |
