@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# ci_infra_rerun.sh — re-run the CI jobs a runner killed, and nothing else.
+#
+# A shard that spends three hours grading 143 mutants is exposed to the runner
+# pool recycling underneath it. When that happens the job dies with
+#
+#   ##[error]The runner has received a shutdown signal. ...
+#   ##[error]Process completed with exit code 143.
+#
+# and produces **no verdict**: the sweep never reached its gate step, the report
+# was never written, and the PR inherits a red shard that says nothing about its
+# mutants. zorphy hit exactly that three times in one day — #857 shard 3 at 76 %
+# progress, #850 and #828 shard 4 at 83 % — and `gh run rerun --job` is the only
+# thing that answers it.
+#
+# That is a human doing the fleet's bookkeeping, so this script does it: find the
+# failed jobs whose log ends in an infrastructure kill and re-run those. The line
+# it will not cross is the one that matters — a survivor is a finding, and a
+# finding is never re-rolled until it passes:
+#
+#   * the signal must be an infrastructure one (`shutdown signal`, exit 143 for
+#     SIGTERM, exit 137 for SIGKILL/OOM). An ordinary failing exit is left alone.
+#   * a log that carries a mutation verdict is skipped even alongside the signal,
+#     so a shard that reported survivors before dying keeps its red.
+#   * a run already at `--max-attempts` is skipped: an infrastructure fail that
+#     repeats three times is a finding about the job's length, not about luck.
+#   * only a COMPLETE run is re-runnable (`gh` refuses otherwise), so a run whose
+#     other shards are still sweeping is reported and left for the next pass.
+#
+# Exit codes: 0 success (including "nothing to re-run"), 2 usage/config error.
+#
+# Usage:
+#   bash scripts/ci_infra_rerun.sh --repo owner/name [--since-hours N]
+#                                  [--max N] [--max-attempts N] [--dry-run]
+set -euo pipefail
+
+REPO="${GITHUB_REPOSITORY:-}"
+SINCE_HOURS=24
+MAX_RERUNS=3
+MAX_ATTEMPTS=3
+DRY_RUN=false
+
+usage() {
+    printf '%s\n' \
+        'usage: ci_infra_rerun.sh --repo <owner/name> [--since-hours N]' \
+        '                         [--max N] [--max-attempts N] [--dry-run]' >&2
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --repo) REPO="${2:-}"; shift 2 ;;
+        --since-hours) SINCE_HOURS="${2:-}"; shift 2 ;;
+        --max) MAX_RERUNS="${2:-}"; shift 2 ;;
+        --max-attempts) MAX_ATTEMPTS="${2:-}"; shift 2 ;;
+        --dry-run) DRY_RUN=true; shift ;;
+        *) echo "ci_infra_rerun: unknown argument: $1" >&2; usage; exit 2 ;;
+    esac
+done
+
+if [ -z "$REPO" ]; then
+    echo "ci_infra_rerun: --repo is required (or set GITHUB_REPOSITORY)" >&2
+    usage
+    exit 2
+fi
+case "$REPO" in
+    */*) ;;
+    *) echo "ci_infra_rerun: --repo must be <owner>/<name>, got: $REPO" >&2; exit 2 ;;
+esac
+for value in "$SINCE_HOURS" "$MAX_RERUNS" "$MAX_ATTEMPTS"; do
+    case "$value" in
+        ''|*[!0-9]*)
+            echo "ci_infra_rerun: --since-hours/--max/--max-attempts must be integers" >&2
+            exit 2 ;;
+    esac
+done
+
+# The markers of an infrastructure kill, and the markers of a real verdict. Both
+# are matched against the job log's TAIL: the kill message is the last thing a
+# runner writes.
+#
+# `received a shutdown signal` is the primary marker and the only one that is
+# unambiguous. Exit 143 (SIGTERM) and 137 (SIGKILL) also end a job whose
+# `timeout-minutes` cap fired, and re-running THAT just spends the same hours
+# again — so a bare exit code only counts when the log does not report a cap.
+INFRA_MARKERS='received a shutdown signal'
+INFRA_WEAK_MARKERS='Process completed with exit code 143|Process completed with exit code 137'
+CAP_MARKERS='exceeded the maximum execution time|The job running on runner .* has exceeded'
+VERDICT_MARKERS='Undetected Mutations: [1-9]|mutations were not detected|FAIL —'
+
+gh_json() { gh "$@" --repo "$REPO"; }
+
+# Every failed run that started inside the window, newest first.
+runs="$(gh_json run list \
+    --limit 100 \
+    --json databaseId,status,conclusion,workflowName,headBranch,createdAt,attempt \
+    --jq '.[] | select(.conclusion == "failure") | [.databaseId, .status, .workflowName, .headBranch, .attempt, .createdAt] | @tsv' \
+    2>/dev/null || true)"
+if [ -z "$runs" ]; then
+    echo "ci_infra_rerun: no failed runs to inspect"
+    exit 0
+fi
+
+cutoff_epoch=$(( $(date -u +%s) - SINCE_HOURS * 3600 ))
+inspected=0
+rerun=0
+skipped_verdict=0
+skipped_attempts=0
+skipped_incomplete=0
+
+while IFS=$'\t' read -r run_id run_status workflow branch attempt created; do
+    [ -z "$run_id" ] && continue
+    created_epoch="$(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$created" +%s 2>/dev/null \
+        || date -u -d "$created" +%s 2>/dev/null || echo 0)"
+    if [ "$created_epoch" -ne 0 ] && [ "$created_epoch" -lt "$cutoff_epoch" ]; then
+        continue
+    fi
+    inspected=$(( inspected + 1 ))
+
+    jobs="$(gh_json run view "$run_id" \
+        --json jobs \
+        --jq '.jobs[] | select(.conclusion == "failure") | [.databaseId, .name] | @tsv' \
+        2>/dev/null || true)"
+    [ -z "$jobs" ] && continue
+
+    while IFS=$'\t' read -r job_id job_name; do
+        [ -z "$job_id" ] && continue
+        if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+            echo "ci_infra_rerun: skip $workflow / $job_name on $branch — attempt $attempt already at --max-attempts $MAX_ATTEMPTS"
+            skipped_attempts=$(( skipped_attempts + 1 ))
+            continue
+        fi
+        if [ "$run_status" != "completed" ]; then
+            echo "ci_infra_rerun: defer $workflow / $job_name on $branch — run $run_id is $run_status, and only a complete run can be re-run"
+            skipped_incomplete=$(( skipped_incomplete + 1 ))
+            continue
+        fi
+
+        tail_text="$(gh api "repos/$REPO/actions/jobs/$job_id/logs" --allow-escape-sequences 2>/dev/null \
+            | sed 's/\x1b\[[0-9;]*m//g' | tail -c 20000 || true)"
+        if printf '%s' "$tail_text" | grep -Eq "$INFRA_MARKERS"; then
+            signal="$(printf '%s' "$tail_text" | grep -Eo "$INFRA_MARKERS" | tail -1)"
+        elif printf '%s' "$tail_text" | grep -Eq "$INFRA_WEAK_MARKERS" \
+            && ! printf '%s' "$tail_text" | grep -Eq "$CAP_MARKERS"; then
+            signal="$(printf '%s' "$tail_text" | grep -Eo "$INFRA_WEAK_MARKERS" | tail -1)"
+        else
+            continue
+        fi
+        if printf '%s' "$tail_text" | grep -Eq "$VERDICT_MARKERS"; then
+            echo "ci_infra_rerun: skip $workflow / $job_name on $branch — the log carries a mutation verdict, which a re-run would re-roll rather than answer"
+            skipped_verdict=$(( skipped_verdict + 1 ))
+            continue
+        fi
+        if [ "$rerun" -ge "$MAX_RERUNS" ]; then
+            echo "ci_infra_rerun: skip $workflow / $job_name on $branch — --max $MAX_RERUNS reached this pass"
+            continue
+        fi
+
+        if [ "$DRY_RUN" = "true" ]; then
+            echo "ci_infra_rerun: would re-run $workflow / $job_name on $branch (attempt $attempt) — $signal"
+        else
+            if gh run rerun --job "$job_id" --repo "$REPO" >/dev/null 2>&1; then
+                echo "ci_infra_rerun: re-ran $workflow / $job_name on $branch (attempt $attempt) — $signal"
+            else
+                echo "ci_infra_rerun: could not re-run $workflow / $job_name on $branch — gh refused" >&2
+                continue
+            fi
+        fi
+        rerun=$(( rerun + 1 ))
+    done <<< "$jobs"
+done <<< "$runs"
+
+echo "ci_infra_rerun: inspected $inspected failed run(s); $rerun re-run(s), $skipped_verdict verdict(s) left red, $skipped_attempts at the attempt cap, $skipped_incomplete waiting on a run to finish"
+exit 0
