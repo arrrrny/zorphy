@@ -109,6 +109,13 @@ jobs:
   ratchet:
     if: github.event_name != 'workflow_dispatch' || inputs.probe_exclusion == ''
     runs-on: ubuntu-latest
+    # No `timeout-minutes`: the batch sweep inherits GitHub's 360-minute ceiling.
+    # A 90-minute bound cancelled four scheduled runs in a row (2026-12-09
+    # 04:29, 00:42, 2026-12-08 20:23, 16:24) at exactly 90m with the batch
+    # half-swept, which reads as "no promotions" while the work was real. The
+    # ceiling is not the knob to tune here — the batch budget is (`budget`,
+    # default 60 mutants): a batch that cannot finish inside the ceiling is a
+    # batch that is too big, and the run says so by timing out.
     steps:
       - uses: actions/checkout@v4
         with:
