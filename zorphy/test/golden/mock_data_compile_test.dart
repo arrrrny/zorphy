@@ -212,6 +212,25 @@ class Cfg3Patch {
   }
 }
 
+/// The carrier of the function-typed case. It has no `callback` field on
+/// purpose: a `$Child Function()` is a callback, not a contract reference, so
+/// the emitter omits it rather than naming a `Child Function()MockData` class
+/// that cannot exist.
+final class Cfg4 {
+  const Cfg4.fromTrusted({required this.id});
+  final String id;
+
+  Map<String, Object?> toWire() => <String, Object?>{'id': id};
+}
+
+class Cfg4Patch {
+  final Map<String, Object?> changes = <String, Object?>{};
+  Cfg4Patch withId(String value) {
+    changes['id'] = value;
+    return this;
+  }
+}
+
 class QtyPatch {
   final Map<String, Object?> changes = <String, Object?>{};
   QtyPatch withCount(int value) {
@@ -332,6 +351,39 @@ void main() {
       );
       expect(mockData, isNot(contains('box:')));
       expect(mockData, isNot(contains('BoxMockData')));
+
+      final result = _analyzeEmitted(emitted);
+      expect(result.exitCode, 0, reason: result.output);
+    });
+
+    test('a function-typed contract field is not a nested contract', () {
+      // `$Child Function()` STARTS with `$` and carries no `<`, so a predicate
+      // that only checks those two things accepts it and emits
+      // `Child Function()MockData.maybeSingle(...)` — not Dart. Only a bare
+      // named contract reference may recurse; a callback is omitted like any
+      // other unseedable nullable field.
+      final emitted = MockFixtureEmitter().emitForNode(
+        _node(
+          className: r'$Cfg4',
+          isSealedRoot: true,
+          principalKey: 'id',
+          fields: const [
+            ZorphyFieldIr(name: 'id', type: 'String'),
+            ZorphyFieldIr(
+              name: 'callback',
+              type: r'$Child Function()',
+              isNullable: true,
+            ),
+          ],
+        ),
+      );
+
+      final mockData = emitted.substring(
+        0,
+        emitted.indexOf('class Cfg4WireFixtures'),
+      );
+      expect(mockData, isNot(contains('callback:')));
+      expect(mockData, isNot(contains('Function()MockData')));
 
       final result = _analyzeEmitted(emitted);
       expect(result.exitCode, 0, reason: result.output);

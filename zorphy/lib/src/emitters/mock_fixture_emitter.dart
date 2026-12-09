@@ -820,8 +820,18 @@ final class MockFixtureEmitter {
   /// parameters is skipped by [emit]/[emitForNode], so naming `BoxMockData`
   /// would reference a class that does not exist — source that does not
   /// compile, which is exactly what the `null` rule exists to prevent.
+  ///
+  /// `$Child Function()` is excluded for the same reason: it STARTS with `$`
+  /// but is a callback type, not a contract reference, and interpolating it
+  /// yields `Child Function()MockData` — not Dart. Only an identifier after
+  /// the marker is a contract.
   static bool _isNestedContract(String type) =>
-      type.startsWith(r'$') && !type.contains('<');
+      _bareContractReference.hasMatch(type);
+
+  /// A `$` marker followed by exactly one Dart identifier: `$Child`, `$_Node`.
+  static final RegExp _bareContractReference = RegExp(
+    r'^\$[A-Za-z_][A-Za-z0-9_]*$',
+  );
 
   /// `'<Child>MockData.single(seed: …, depth: depth + 1)'` — the nested seed for
   /// a REQUIRED carrier, which cannot express the refusal as a `null`.

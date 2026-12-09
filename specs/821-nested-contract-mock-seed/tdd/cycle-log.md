@@ -193,3 +193,35 @@ carries `maybeSingle`, which names that error while catching it.
 Slice result and the exact command are in the PR's fixes summary
 (`sliced:` line); the full `dart test` is deferred to the merge gate
 (forklift#1184 — the merge task is the fleet's only whole-suite owner).
+
+## Cycle 4 — the nested-contract predicate is an identifier, not a prefix (review round, PR #828)
+
+`_isNestedContract` was `type.startsWith('$') && !type.contains('<')`, so a
+callback type `$Child Function()` passed it and the seeder emitted
+`Child Function()MockData.maybeSingle(...)` — source that is not Dart. The
+predicate now matches a BARE contract reference only
+(`^\$[A-Za-z_][A-Za-z0-9_]*$`), which keeps `$Child` and still refuses
+`$Box<int>` and `$Child Function()`.
+
+**RED evidence is the new compile case, run before the predicate change:**
+
+```bash
+cd zorphy && dart test -j 1 test/golden/mock_data_compile_test.dart \
+  --name 'a function-typed contract field is not a nested contract'
+```
+
+  → `00:00 +0 -1: … a function-typed contract field is not a nested contract [E]`
+
+```text
+  Expected: not contains 'callback:'
+    Actual: 'class Cfg4MockData {Cfg4MockData._();\n'
+              …
+              'return  Cfg4.fromTrusted(id: \'id-${seed}\', callback: Child Function()MockData.maybeSingle(seed: seed, depth: depth + 1), );}\n'
+```
+
+**GREEN evidence is the same command, run after the change:**
+
+  → `00:01 +1: All tests passed!`
+
+**No-regression slice** (`dart test -j 2`, the #821 pair, the compile golden and
+the matrix), all green: `00:41 +20: All tests passed!`
