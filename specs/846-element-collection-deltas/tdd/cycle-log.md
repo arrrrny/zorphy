@@ -30,6 +30,8 @@ Failing tests:
   test/runtime/collection_element_delta_test.dart: loading test/runtime/collection_element_delta_test.dart
 ```
 
+  → loader failure (`00:00 +0 -1: Some tests failed`):
+
 The two missing members are exactly the two the issue adds to the public patch
 surface (`applyIfPresent`) and to the collection algebra (`diffKeyed`), so the
 red is the issue's own API gap, not an incidental compile error.
