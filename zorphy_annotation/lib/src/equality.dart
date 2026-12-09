@@ -158,16 +158,24 @@ bool _deepEquals(Object? a, Object? b) {
 /// The consumed-index set keeps `equals` symmetric in its arguments and
 /// consistent with the hash.
 ///
-/// O(n²) for n elements: every element scans the remaining candidates. Fine
-/// for the small sets value fields typically hold.
+/// O(n²) worst case for n elements: every element scans the remaining
+/// candidates. An exact `==` match short-circuits that scan, so all-scalar sets
+/// stay linear. Fine for the small sets value fields typically hold.
 bool _setEquals(Set<Object?> a, Set<Object?> b) {
   if (a.length != b.length) return false;
   // Materialize the right-hand side ONCE: the scan needs an indexable view, and
   // rebuilding it inside the element loop turned an O(n) up-front cost into n
   // allocations for an already O(n²) total.
   final candidates = b.toList(growable: false);
+  // The Set's own `==`/`hashCode` semantics, mapped to positions: an exact
+  // match is unique in `b`, so it is found in O(1) and still consumed.
+  final exactIndex = <Object?, int>{
+    for (var i = 0; i < candidates.length; i++) candidates[i]: i,
+  };
   final consumed = <int>{};
   for (final element in a) {
+    final exact = exactIndex[element];
+    if (exact != null && consumed.add(exact)) continue;
     var found = false;
     for (var i = 0; i < candidates.length; i++) {
       // A candidate already matched by an earlier element is never reused,

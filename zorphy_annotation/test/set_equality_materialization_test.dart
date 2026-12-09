@@ -49,7 +49,7 @@ final class CountingSet<T> extends SetBase<T> {
 }
 
 /// Nested collections whose `==` is identity, so every element takes the deep
-/// scan and none is short-circuited by `Set.contains`.
+/// scan and none is short-circuited by the exact-match fast path.
 Set<Object?> _nested(int count) => <Object?>{
   for (var i = 0; i < count; i++) <String, Object?>{'k': i},
 };
