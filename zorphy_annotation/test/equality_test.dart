@@ -202,6 +202,39 @@ void main() {
       expect(ZorphyCollections.equals(b, a), isTrue);
       expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
     });
+
+    test('a fast-path match is consumed, not reused by a deep scan', () {
+      // `shared` is in both sets, so `Set.contains` matches it on the fast
+      // path. The second left member deep-equals it too; reusing the same
+      // right member would report equal while `b`'s other member is unpaired
+      // (and the unordered deep hashes disagree).
+      final shared = <Object?>[7];
+      final a = <Object?>{
+        shared,
+        <Object?>[7],
+      };
+      final b = <Object?>{
+        shared,
+        <Object?>[9],
+      };
+      expect(ZorphyCollections.equals(a, b), isFalse);
+      expect(ZorphyCollections.equals(b, a), isFalse);
+    });
+
+    test('a consumed fast-path match still leaves real partners matchable', () {
+      final shared = <Object?>[7];
+      final a = <Object?>{
+        shared,
+        <Object?>[7],
+      };
+      final b = <Object?>{
+        shared,
+        <Object?>[7],
+      };
+      expect(ZorphyCollections.equals(a, b), isTrue);
+      expect(ZorphyCollections.equals(b, a), isTrue);
+      expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+    });
   });
 
   group('ZorphyCollections.hash agrees with equals', () {

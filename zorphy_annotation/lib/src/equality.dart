@@ -158,7 +158,7 @@ bool _deepEquals(Object? a, Object? b) {
 /// The consumed-index set keeps `equals` symmetric in its arguments and
 /// consistent with the hash.
 ///
-/// Worst case O(n²) — the nested scan runs for every non-scalar element. Fine
+/// O(n²) for n elements: every element scans the remaining candidates. Fine
 /// for the small sets value fields typically hold.
 bool _setEquals(Set<Object?> a, Set<Object?> b) {
   if (a.length != b.length) return false;
@@ -168,12 +168,13 @@ bool _setEquals(Set<Object?> a, Set<Object?> b) {
   final candidates = b.toList(growable: false);
   final consumed = <int>{};
   for (final element in a) {
-    // An `==` match identifies a unique member of `b` (a set dedups by
-    // `==`/`hashCode`, so two distinct elements of `a` cannot both claim it),
-    // which is why this fast path needs no entry in `consumed`.
-    if (b.contains(element)) continue;
     var found = false;
     for (var i = 0; i < candidates.length; i++) {
+      // A candidate already matched by an earlier element is never reused,
+      // whether that match came from `==` or from the deep comparison: a Dart
+      // `Set` dedups by `==`/`hashCode`, so two identity-distinct nested
+      // collections with equal contents can coexist, and a bare first-match
+      // scan would let both `a` elements claim the same `b` candidate.
       if (consumed.contains(i)) continue;
       if (_deepEquals(element, candidates[i])) {
         consumed.add(i);

@@ -132,3 +132,36 @@ cd zuraffa_codegen && dart test test/factories/durable_storage_factory_test.dart
 ```text
 00:13 +2: All tests passed!
 ```
+
+## Cycle 5 — the fast-path match was not consumed
+
+Follow-up of issue #830 (review findings orphaned by PR #805). `_setEquals`
+matched an `==` member through `Set.contains` but never marked that candidate
+used, so a later element that was only DEEP-equal to it could claim the same
+member. `a = {shared, [7]}` vs `b = {shared, [9]}` returned `true` one way and
+`false` the other, and `_setHash` disagreed with the verdict. The scan now
+consumes every match, exact or deep, and has no separate fast path to exempt.
+
+**RED evidence:**
+
+```bash
+cd zorphy_annotation && dart test test/equality_test.dart
+```
+
+  → `00:00 +15 -1: Some tests failed` — `ZorphyCollections.equals a
+    fast-path match is consumed, not reused by a deep scan`:
+
+```text
+  Expected: false
+    Actual: <true>
+```
+
+**GREEN:** the same command after the fix:
+
+```text
+00:00 +27: All tests passed!
+```
+
+`zorphy`'s equality suites stay green too:
+`dart test test/runtime/equality_evaluated_test.dart test/generation/nested_collection_equality_test.dart`
+→ `00:21 +29: All tests passed!`.

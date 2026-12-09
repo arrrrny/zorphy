@@ -1,3 +1,12 @@
+## [Unreleased]
+
+### Fixed
+
+- `ZorphyCollections` set equality consumes each matched member exactly once,
+  including an `==` match, so two identity-distinct but deep-equal elements can
+  no longer claim the same member of the other set. The verdict is symmetric in
+  its arguments and agrees with the unordered deep hash (#830).
+
 ## [3.3.1] - 2026-12-07
 
 ### Change
