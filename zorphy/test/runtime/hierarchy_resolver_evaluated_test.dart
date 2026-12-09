@@ -1033,10 +1033,7 @@ class \$Dup {}
       () async {
         await _withLibrary({'mix.dart': _mixSource}, (library) async {
           final ir = HierarchyResolver.resolveLibrary(library);
-          final e006 = _diags(
-            ir,
-            ZorphyDiagnosticCode.e006DuplicateIntentName,
-          );
+          final e006 = _diags(ir, ZorphyDiagnosticCode.e006DuplicateIntentName);
           expect(e006, hasLength(2));
           final empty = e006.singleWhere(
             (d) => d.nodeName == r'$EmptyNamedIntent',
