@@ -370,7 +370,326 @@ void main() {
       isFalse,
     );
   });
+
+  // Issue #845 — the complete family per scalar field kind. This suite is the
+  // mutation sweep's kill set (`scripts/mutation_test_command.sh` runs
+  // `test/runtime`), so every branch the family adds is asserted here, not
+  // only in the annotation package's paired test.
+  test('issue #845 — oneOf and inRange over the scalar kind matrix', () {
+    final sellerId = _listingField<String>(
+      'sellerId',
+      (l) => l.sellerId,
+      (l, v) => _copyListing(l, sellerId: v),
+    );
+    final price = _listingField<double>(
+      'price',
+      (l) => l.price,
+      (l, v) => _copyListing(l, price: v),
+    );
+    final status = _listingField<_Status>(
+      'status',
+      (l) => l.status,
+      (l, v) => _copyListing(l, status: v),
+    );
+    final refreshedAtMillis = _listingField<int>(
+      'lastRefreshedAtMillis',
+      (l) => l.lastRefreshedAtMillis,
+      (l, v) => _copyListing(l, lastRefreshedAtMillis: v),
+    );
+
+    final live = status.oneOf({_Status.live, _Status.archived});
+    expect(live.matches(_listing(status: _Status.draft)), isFalse);
+    expect(live.matches(_listing(status: _Status.live)), isTrue);
+    expect(live.matches(_listing(status: _Status.archived)), isTrue);
+    expect(sellerId.oneOf({'s1'}).matches(_listing(sellerId: 's1')), isTrue);
+    expect(sellerId.oneOf({'s1'}).matches(_listing(sellerId: 's2')), isFalse);
+    expect(status.oneOf({_Status.archived}).toWire(), {
+      'field': '/status',
+      'op': 'in',
+      'value': [_Status.archived],
+    });
+
+    final midRange = price.inRange(10.0, 20.0);
+    expect(midRange.matches(_listing(price: 10.0)), isTrue);
+    expect(midRange.matches(_listing(price: 15.0)), isTrue);
+    expect(midRange.matches(_listing(price: 20.0)), isTrue);
+    expect(midRange.matches(_listing(price: 9.99)), isFalse);
+    expect(midRange.matches(_listing(price: 20.01)), isFalse);
+    expect(midRange.toWire(), {
+      'op': 'and',
+      'filters': [
+        {'field': '/price', 'op': 'gte', 'value': 10.0},
+        {'field': '/price', 'op': 'lte', 'value': 20.0},
+      ],
+    });
+
+    const now = 1_700_000_100_000;
+    final due = refreshedAtMillis.inRange(0, now);
+    expect(due.matches(_listing(lastRefreshedAtMillis: 0)), isTrue);
+    expect(due.matches(_listing(lastRefreshedAtMillis: now)), isTrue);
+    expect(due.matches(_listing(lastRefreshedAtMillis: now + 1)), isFalse);
+  });
+
+  test('issue #845 — bool only() and the issue-named comparable spellings', () {
+    final active = _listingField<bool>(
+      'active',
+      (l) => l.active,
+      (l, v) => _copyListing(l, active: v),
+    );
+    final price = _listingField<double>(
+      'price',
+      (l) => l.price,
+      (l, v) => _copyListing(l, price: v),
+    );
+    final sku = _listingField<int>(
+      'sku',
+      (l) => l.sku,
+      (l, v) => _copyListing(l, sku: v),
+    );
+
+    expect(active.only(true).matches(_listing(active: true)), isTrue);
+    expect(active.only(true).matches(_listing(active: false)), isFalse);
+    expect(active.only(false).matches(_listing(active: false)), isTrue);
+    expect(active.only(false).matches(_listing(active: true)), isFalse);
+    expect(active.only(false).toWire(), {
+      'field': '/active',
+      'op': 'eq',
+      'value': false,
+    });
+
+    expect(price.lessOrEqual(15.0).matches(_listing(price: 15.0)), isTrue);
+    expect(price.lessOrEqual(15.0).matches(_listing(price: 15.01)), isFalse);
+    expect(price.greaterOrEqual(15.0).matches(_listing(price: 15.0)), isTrue);
+    expect(price.greaterOrEqual(15.0).matches(_listing(price: 14.99)), isFalse);
+    expect(sku.lessOrEqual(7).matches(_listing(sku: 7)), isTrue);
+    expect(sku.greaterOrEqual(8).matches(_listing(sku: 7)), isFalse);
+  });
+
+  test('issue #845 — a null value never satisfies an ordering predicate', () {
+    final note = _listingField<String?>(
+      'note',
+      (l) => l.note,
+      (l, v) => _copyListing(l, note: v),
+    );
+    final rank = _listingField<int?>(
+      'rank',
+      (l) => l.rank,
+      (l, v) => _copyListing(l, rank: v),
+    );
+    final unbounded = _listing();
+
+    for (final filter in <ZorphyFilter<_Listing>>[
+      rank.lessThan(10),
+      rank.lessThanOrEqual(10),
+      rank.greaterThan(-10),
+      rank.greaterThanOrEqual(-10),
+      rank.lessOrEqual(10),
+      rank.greaterOrEqual(-10),
+      rank.inRange(-100, 100),
+      note.lessThanOrEqual('zzz'),
+      note.greaterThanOrEqual(''),
+    ]) {
+      expect(
+        filter.matches(unbounded),
+        isFalse,
+        reason: 'a null value matched ${filter.toWire()}',
+      );
+    }
+
+    // A present value still matches — the null handling is not over-tightened.
+    expect(rank.lessThan(10).matches(_listing(rank: 3)), isTrue);
+    expect(rank.lessOrEqual(3).matches(_listing(rank: 3)), isTrue);
+    expect(rank.lessOrEqual(2).matches(_listing(rank: 3)), isFalse);
+    expect(rank.greaterThan(10).matches(_listing(rank: 40)), isTrue);
+    expect(rank.greaterOrEqual(40).matches(_listing(rank: 40)), isTrue);
+    expect(rank.greaterOrEqual(41).matches(_listing(rank: 40)), isFalse);
+    expect(note.lessThan('m').matches(_listing(note: 'abc')), isTrue);
+    expect(note.lessThan('m').matches(_listing(note: 'xyz')), isFalse);
+
+    final ranged = rank.inRange(10, 20);
+    expect(ranged.matches(_listing(rank: 10)), isTrue);
+    expect(ranged.matches(_listing(rank: 15)), isTrue);
+    expect(ranged.matches(_listing(rank: 20)), isTrue);
+    expect(ranged.matches(_listing(rank: 9)), isFalse);
+    expect(ranged.matches(_listing(rank: 21)), isFalse);
+    expect(ranged.matches(_listing()), isFalse);
+  });
+
+  test('issue #845 — sort states null placement instead of implying it', () {
+    final note = _listingField<String?>(
+      'note',
+      (l) => l.note,
+      (l, v) => _copyListing(l, note: v),
+    );
+    const noNote = (
+      sellerId: 's1',
+      sku: 7,
+      price: 15.0,
+      active: true,
+      status: _Status.draft,
+      lastRefreshedAtMillis: 0,
+      note: null,
+      rank: null,
+    );
+    const aNote = (
+      sellerId: 's1',
+      sku: 7,
+      price: 15.0,
+      active: true,
+      status: _Status.draft,
+      lastRefreshedAtMillis: 0,
+      note: 'a',
+      rank: null,
+    );
+
+    expect(note.asc().toWire(), {'field': '/note', 'descending': false});
+    expect(note.asc().nullsFirst, isFalse);
+    expect(note.asc().compare(noNote, aNote), isPositive);
+    expect(note.desc().compare(noNote, aNote), isPositive);
+    expect(note.asc().compare(noNote, noNote), 0);
+    expect(note.desc().compare(noNote, noNote), 0);
+
+    expect(note.asc(nullsFirst: true).toWire(), {
+      'field': '/note',
+      'descending': false,
+      'nullsFirst': true,
+    });
+    expect(note.asc(nullsFirst: true).compare(noNote, aNote), isNegative);
+    expect(note.asc(nullsFirst: true).compare(aNote, noNote), isPositive);
+    expect(note.desc(nullsFirst: true).compare(noNote, aNote), isNegative);
+    expect(note.desc(nullsFirst: true).compare(aNote, noNote), isPositive);
+    expect(note.asc(nullsFirst: true).compare(noNote, noNote), 0);
+    expect(note.desc(nullsFirst: true).descending, isTrue);
+
+    final restored = ZorphySort.fromWire<_Listing>({
+      'field': '/note',
+      'descending': false,
+      'nullsFirst': true,
+    }, [note.asObject].byPointer);
+    expect(restored.nullsFirst, isTrue);
+    expect(restored.compare(noNote, aNote), isNegative);
+    expect(
+      ZorphySort.fromWire<_Listing>({
+        'field': '/note',
+        'descending': false,
+      }, [note.asObject].byPointer).nullsFirst,
+      isFalse,
+    );
+    expect(
+      ZorphySort.fromWire<_Listing>({
+        'field': '/note',
+        'descending': false,
+        'nullsFirst': 'true',
+      }, [note.asObject].byPointer).nullsFirst,
+      isFalse,
+    );
+  });
+
+  test('issue #845 — enum and bool fields actually order', () {
+    final status = _listingField<_Status>(
+      'status',
+      (l) => l.status,
+      (l, v) => _copyListing(l, status: v),
+    );
+    final active = _listingField<bool>(
+      'active',
+      (l) => l.active,
+      (l, v) => _copyListing(l, active: v),
+    );
+
+    final draft = _listing(status: _Status.draft);
+    final live = _listing(status: _Status.live);
+    final archived = _listing(status: _Status.archived);
+    expect(status.asc().compare(draft, live), isNegative);
+    expect(status.asc().compare(live, archived), isNegative);
+    expect(status.asc().compare(archived, draft), isPositive);
+    expect(status.asc().compare(live, live), 0);
+    expect(status.desc().compare(draft, live), isPositive);
+    expect(status.desc().compare(archived, draft), isNegative);
+    expect(status.asc().sort([archived, draft, live]).map((l) => l.status), [
+      _Status.draft,
+      _Status.live,
+      _Status.archived,
+    ]);
+
+    final off = _listing(active: false);
+    final on = _listing(active: true);
+    expect(active.asc().compare(off, on), isNegative);
+    expect(active.asc().compare(on, off), isPositive);
+    expect(active.asc().compare(on, on), 0);
+    expect(active.desc().compare(off, on), isPositive);
+    expect(active.desc().compare(on, off), isNegative);
+    expect(active.asc().sort([on, off]).map((l) => l.active), [false, true]);
+  });
 }
+
+/// Issue #845's kind matrix: every scalar kind the filter/sort family covers,
+/// including the two nullable scalars and the `…Millis` temporal int.
+enum _Status { draft, live, archived }
+
+typedef _Listing = ({
+  String sellerId,
+  int sku,
+  double price,
+  bool active,
+  _Status status,
+  int lastRefreshedAtMillis,
+  String? note,
+  int? rank,
+});
+
+_Listing _listing({
+  String sellerId = 's1',
+  int sku = 7,
+  double price = 15.0,
+  bool active = true,
+  _Status status = _Status.live,
+  int lastRefreshedAtMillis = 1_700_000_000_000,
+  String? note,
+  int? rank,
+}) => (
+  sellerId: sellerId,
+  sku: sku,
+  price: price,
+  active: active,
+  status: status,
+  lastRefreshedAtMillis: lastRefreshedAtMillis,
+  note: note,
+  rank: rank,
+);
+
+_Listing _copyListing(
+  _Listing source, {
+  String? sellerId,
+  int? sku,
+  double? price,
+  bool? active,
+  _Status? status,
+  int? lastRefreshedAtMillis,
+  String? note,
+  int? rank,
+}) => (
+  sellerId: sellerId ?? source.sellerId,
+  sku: sku ?? source.sku,
+  price: price ?? source.price,
+  active: active ?? source.active,
+  status: status ?? source.status,
+  lastRefreshedAtMillis: lastRefreshedAtMillis ?? source.lastRefreshedAtMillis,
+  note: note ?? source.note,
+  rank: rank ?? source.rank,
+);
+
+ZorphyField<_Listing, V> _listingField<V>(
+  String name,
+  V Function(_Listing) get,
+  _Listing Function(_Listing, V) set,
+) => ZorphyField<_Listing, V>(
+  name: name,
+  jsonKey: name,
+  pointer: '/$name',
+  get: get,
+  set: set,
+);
 
 const _identity = ZorphyField<dynamic, Object?>(
   name: 'identity',
