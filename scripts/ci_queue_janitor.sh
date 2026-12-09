@@ -52,6 +52,57 @@ done
 [ -n "$REPO" ] || { echo "ci_queue_janitor: no --repo and no GITHUB_REPOSITORY" >&2; exit 2; }
 command -v gh >/dev/null 2>&1 || { echo "ci_queue_janitor: gh is required" >&2; exit 2; }
 
+# Bounded liveness. This job runs on a cron with `cancel-in-progress: false`, so a
+# hung `gh` call used to hold every later scheduled run behind it until GitHub's
+# 360-minute ceiling. A job-level cap cannot tell a hang from a slow sweep and is
+# deliberately gone; the bound belongs to the call instead. Every `gh` invocation
+# below goes through this wrapper, so one stuck request ends in seconds and the
+# queue keeps moving.
+GH_TIMEOUT_SECONDS="${GH_TIMEOUT_SECONDS:-60}"
+TIMEOUT_BIN="$(command -v timeout || command -v gtimeout || true)"
+GH_BIN="$(command -v gh)"
+gh() {
+    if [ -n "$TIMEOUT_BIN" ]; then
+        "$TIMEOUT_BIN" "$GH_TIMEOUT_SECONDS" "$GH_BIN" "$@"
+    else
+        "$GH_BIN" "$@"
+    fi
+}
+
+# A lookup that FAILED is not an answer. `timeout` exits 124 when it fires, and
+# `gh` itself exits non-zero on any API error; either way the caller cannot
+# distinguish "no open PR" from "the request never completed". The two callers
+# below decide whether a run may be cancelled, so a failure there must read as
+# unknown state and keep the run — otherwise a slow API turns into a cancel of
+# a healthy run (the fault this wrapper existed to prevent).
+#
+# `api_read` makes that distinction explicit: it answers 0 only for a call that
+# COMPLETED with a 200 or a 404 (the two answers that are verdicts here), and 1
+# for everything else — timeout, 5xx, auth, transport. `API_STATUS` and
+# `API_BODY` carry the parsed answer; on an unknown call both are cleared, so a
+# caller can never read a leftover value as this call's result.
+API_STATUS=""
+API_BODY=""
+api_read() {
+    local out rc first last
+    API_STATUS=""
+    API_BODY=""
+    out="$(gh api --include "$@" 2>/dev/null)" && rc=0 || rc=$?
+    # Split in the shell, never through `head`: `head` closes the pipe after one
+    # line, the writer takes SIGPIPE, and under `pipefail` that aborts the whole
+    # script (rc=141) whenever the response is large — a full run list is tens
+    # of kilobytes. `tail` reads to EOF and is safe.
+    first="${out%%$'\n'*}"
+    last="${out##*$'\n'}"
+    API_STATUS="$(printf '%s' "$first" | tr -d '\r' | awk '{print $2}')"
+    API_BODY="$(printf '%s' "$last" | tr -d '\r')"
+    case "$API_STATUS" in
+        [0-9][0-9][0-9]) ;;
+        *) API_STATUS=""; API_BODY=""; return 1 ;;
+    esac
+    [ "$API_STATUS" = "200" ] || [ "$API_STATUS" = "404" ]
+}
+
 # A release is a side effect, not a check: never cancel one, and never cancel the
 # workflow that uploads its artefacts.
 is_protected_workflow() {
@@ -120,8 +171,11 @@ for row in "${runs[@]}"; do
         pull_request)
             # A merged/closed PR's run is not a verdict on anything anybody can
             # act on. This is the fault that starves a repo after a merge burst.
-            state="$(gh api "repos/$REPO/commits/$sha/pulls" --jq '[.[] | select(.state == "open")] | length' 2>/dev/null || echo 0)"
-            if [ "${state:-0}" -eq 0 ]; then
+            # Only a COMPLETED lookup is evidence: a timeout or API error is
+            # unknown state and the run is kept.
+            if api_read "repos/$REPO/commits/$sha/pulls" \
+                --jq '[.[] | select(.state == "open")] | length' \
+                && [ "${API_BODY:-1}" -eq 0 ]; then
                 cancel "$id" "pr-closed ($workflow @ $branch)"
                 continue
             fi
@@ -135,14 +189,19 @@ for row in "${runs[@]}"; do
                 kept=$((kept + 1))
                 continue
             fi
-            tip="$(gh api "repos/$REPO/branches/$branch" --jq '.commit.sha' 2>/dev/null || true)"
-            if [ -z "$tip" ]; then
-                cancel "$id" "branch-gone ($workflow @ $branch)"
-                continue
-            fi
-            if [ "$tip" != "$sha" ]; then
-                cancel "$id" "superseded ($workflow @ $branch, head ${sha:0:8} != tip ${tip:0:8})"
-                continue
+            # `branch-gone` is a verdict only on a confirmed 404. A timeout, a
+            # 5xx or any transport error proves nothing about the branch, so the
+            # run is kept.
+            if api_read "repos/$REPO/branches/$branch" --jq '.commit.sha'; then
+                if [ "$API_STATUS" = "404" ]; then
+                    cancel "$id" "branch-gone ($workflow @ $branch)"
+                    continue
+                fi
+                tip="$API_BODY"
+                if [ -n "$tip" ] && [ "$tip" != "null" ] && [ "$tip" != "$sha" ]; then
+                    cancel "$id" "superseded ($workflow @ $branch, head ${sha:0:8} != tip ${tip:0:8})"
+                    continue
+                fi
             fi
             kept=$((kept + 1))
             ;;
