@@ -43,6 +43,12 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
+# No job-level `timeout-minutes` (a cap cannot tell a hang from slow work). The
+# queue-liveness guard is per call instead: `scripts/ci_queue_janitor.sh` and
+# `scripts/ci_failure_triage.sh` bound every `gh` invocation with
+# `GH_TIMEOUT_SECONDS`, so a stuck request ends the run instead of holding the
+# next scheduled one for hours.
+
 permissions:
   actions: write # the janitor cancels queued runs
   contents: read

@@ -33,6 +33,12 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
+# No job-level `timeout-minutes`: a wall-clock cap cannot tell a hung API call
+# from a slow queue walk, and a killed janitor run cancels nothing. The bound
+# that keeps a stuck `gh` from holding later scheduled runs behind it lives in
+# `scripts/ci_queue_janitor.sh` (each `gh` call is capped by `GH_TIMEOUT_SECONDS`,
+# default 60) — queue liveness without a verdict on the job itself.
+
 permissions:
   actions: write
   contents: read

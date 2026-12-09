@@ -77,6 +77,23 @@ for bin in gh python3; do
     }
 done
 
+# Bounded liveness. This job runs on a cron with `cancel-in-progress: false`, so a
+# hung `gh` call used to hold every later scheduled run behind it until GitHub's
+# 360-minute ceiling. A job-level cap cannot tell a hang from slow work and is
+# deliberately gone; the bound belongs to the call instead. The default is larger
+# than the janitor's because `gh run view --job --log` downloads a whole job log,
+# which is legitimately slow on a big matrix.
+GH_TIMEOUT_SECONDS="${GH_TIMEOUT_SECONDS:-120}"
+TIMEOUT_BIN="$(command -v timeout || command -v gtimeout || true)"
+GH_BIN="$(command -v gh)"
+gh() {
+    if [ -n "$TIMEOUT_BIN" ]; then
+        "$TIMEOUT_BIN" "$GH_TIMEOUT_SECONDS" "$GH_BIN" "$@"
+    else
+        "$GH_BIN" "$@"
+    fi
+}
+
 log() { echo "ci_failure_triage: $*"; }
 
 sha256() {

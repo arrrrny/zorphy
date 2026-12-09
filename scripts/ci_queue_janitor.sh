@@ -52,6 +52,23 @@ done
 [ -n "$REPO" ] || { echo "ci_queue_janitor: no --repo and no GITHUB_REPOSITORY" >&2; exit 2; }
 command -v gh >/dev/null 2>&1 || { echo "ci_queue_janitor: gh is required" >&2; exit 2; }
 
+# Bounded liveness. This job runs on a cron with `cancel-in-progress: false`, so a
+# hung `gh` call used to hold every later scheduled run behind it until GitHub's
+# 360-minute ceiling. A job-level cap cannot tell a hang from a slow sweep and is
+# deliberately gone; the bound belongs to the call instead. Every `gh` invocation
+# below goes through this wrapper, so one stuck request ends in seconds and the
+# queue keeps moving.
+GH_TIMEOUT_SECONDS="${GH_TIMEOUT_SECONDS:-60}"
+TIMEOUT_BIN="$(command -v timeout || command -v gtimeout || true)"
+GH_BIN="$(command -v gh)"
+gh() {
+    if [ -n "$TIMEOUT_BIN" ]; then
+        "$TIMEOUT_BIN" "$GH_TIMEOUT_SECONDS" "$GH_BIN" "$@"
+    else
+        "$GH_BIN" "$@"
+    fi
+}
+
 # A release is a side effect, not a check: never cancel one, and never cancel the
 # workflow that uploads its artefacts.
 is_protected_workflow() {

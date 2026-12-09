@@ -18,8 +18,9 @@
 # rewrites the diff under review.
 #
 # The batch stays small by design (default budget 60 mutants, three files): at the
-# measured ~50 s per mutant that is ~50 minutes, and the old default of 120 would
-# have outlasted this job's own timeout and left a mutant in the tree (zorphy#820).
+# measured ~50 s per mutant that is ~50 minutes, which keeps one run well inside
+# GitHub's 360-minute ceiling and finishes it rather than leaving a mutant in the
+# tree mid-sweep (zorphy#820).
 name: Mutation ratchet
 
 on:
@@ -31,7 +32,7 @@ on:
   workflow_dispatch:
     inputs:
       budget:
-        description: 'Mutants allowed in this batch (~50s per mutant, so keep it under 60 for a 60-minute job)'
+        description: 'Mutants allowed in this batch (~50s per mutant; the default 60 is ~50 minutes)'
         required: false
         default: '60'
       max_files:
