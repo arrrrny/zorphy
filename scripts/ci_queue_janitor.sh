@@ -84,12 +84,18 @@ gh() {
 API_STATUS=""
 API_BODY=""
 api_read() {
-    local out rc
+    local out rc first last
     API_STATUS=""
     API_BODY=""
     out="$(gh api --include "$@" 2>/dev/null)" && rc=0 || rc=$?
-    API_STATUS="$(printf '%s\n' "$out" | head -n1 | tr -d '\r' | awk '{print $2}')"
-    API_BODY="$(printf '%s\n' "$out" | tr -d '\r' | tail -n1)"
+    # Split in the shell, never through `head`: `head` closes the pipe after one
+    # line, the writer takes SIGPIPE, and under `pipefail` that aborts the whole
+    # script (rc=141) whenever the response is large — a full run list is tens
+    # of kilobytes. `tail` reads to EOF and is safe.
+    first="${out%%$'\n'*}"
+    last="${out##*$'\n'}"
+    API_STATUS="$(printf '%s' "$first" | tr -d '\r' | awk '{print $2}')"
+    API_BODY="$(printf '%s' "$last" | tr -d '\r')"
     case "$API_STATUS" in
         [0-9][0-9][0-9]) ;;
         *) API_STATUS=""; API_BODY=""; return 1 ;;
