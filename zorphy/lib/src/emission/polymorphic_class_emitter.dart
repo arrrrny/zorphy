@@ -768,12 +768,15 @@ final class PolymorphicClassEmitter {
   ///
   /// The carry is SIGNATURE ONLY. `HierarchyResolver` already refuses a
   /// declaration whose initializers (asserts included) state an invariant or
-  /// a transform this constructor cannot reproduce, and a default naming one
-  /// of the spec class's own static members, which the generated class does
-  /// not re-declare. A default's `$Child` type references lower to the
-  /// generated `Child` like every other spliced fragment: the generated class
-  /// does not implement `$Child`, so `const <$Child>[]` left verbatim would
-  /// not type-check against the field it initializes.
+  /// a transform this constructor cannot reproduce, a redirecting factory
+  /// whose target's checks would not travel, a default naming one of the spec
+  /// class's own static members (the generated class does not re-declare
+  /// them), and a default naming a member of another archetype (whether THAT
+  /// class got a mirror is decided per class, not knowable here). A default's
+  /// `$Child` type references lower to the generated `Child` like every other
+  /// spliced fragment: the generated class does not implement `$Child`, so
+  /// `const <$Child>[]` left verbatim would not type-check against the field
+  /// it initializes.
   Constructor? _specConstConstructor(
     ZorphyNodeIr node,
     List<PolymorphicField> fields,

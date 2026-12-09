@@ -196,3 +196,56 @@ $ dart test -j 2 test/parser/ test/emission/
 `test/parser/polymorphic_ir_test.dart` the pair of the IR file it touches. The
 mutation sweep and the full suite belong to the merge gate, not to this round
 (forklift#1184).
+
+## Cycle 3 — review round 2: the mirror must not depend on what it cannot see
+
+Three findings from the second review round, each pinned by one failing test
+first:
+
+1. `declaration_scanner`: `_secondDeclPattern` used `\w` for the neighbour
+   name's first character, so `class A {} // class 3` read as a shared-line
+   declaration and flagged the line unsafe to replace (a false merge
+   conflict).
+2. `hierarchy_resolver`: a redirecting const factory (`= $Count._`) counted
+   as a bare signature — `= _Count` is not an initializer — so the mirror
+   carried the parameters without the target's assert.
+3. `hierarchy_resolver`: a default constructing another archetype
+   (`const $Child(1)`) was mirrored even when `Child`'s own mirror was
+   refused (its constructor carries an assert), splicing a call to a
+   constructor the generated class does not have. Whether `Child` gets a
+   mirror is decided per class, so a per-class resolver cannot prove it; such
+   defaults are refused, while `$Child` in TYPE position
+   (`const <$Child>[]`) still lowers and a non-archetype constructor
+   (`const Duration(...)`) still travels.
+
+**RED evidence (command run, output excerpted):**
+
+- `dart test -j 2 test/runtime/declaration_scanner_survivors_test.dart --name "a digit in trailing comment text"` → `00:00 +0 -1: Some tests failed.`
+- `dart test -j 2 test/emission/issue_823_const_constructor_test.dart --name "redirecting const factory"` → `00:06 +0 -1: Some tests failed.`
+- `dart test -j 2 test/emission/issue_823_const_constructor_test.dart --name "default constructing"` → `00:09 +1 -1: Some tests failed.`
+
+```
+Failing tests:
+  test/runtime/declaration_scanner_survivors_test.dart: shared-line declarations (L114-L133, L320-L336) a digit in trailing comment text is not a declaration
+  test/emission/issue_823_const_constructor_test.dart: #823 a spec that does not declare one keeps today's output a redirecting const factory is not mirrored
+  test/emission/issue_823_const_constructor_test.dart: #823 a spec that does not declare one keeps today's output a default constructing another archetype is not mirrored
+```
+
+The fourth new test (`a default constructing a non-archetype is still
+mirrored`) passes on the base — it pins the refusal's narrowness.
+
+**GREEN evidence (all run in `zorphy/`):**
+
+```
+$ dart test -j 2 test/runtime/declaration_scanner_survivors_test.dart test/emission/issue_823_const_constructor_test.dart test/parser/polymorphic_ir_test.dart
+02:12 +98: All tests passed!
+
+$ dart analyze --fatal-infos lib/src/parser/hierarchy_resolver.dart lib/src/emission/polymorphic_class_emitter.dart lib/src/merge/declaration_scanner.dart test/emission/issue_823_const_constructor_test.dart test/runtime/declaration_scanner_survivors_test.dart
+No issues found!
+
+$ dart format --output=none --set-exit-if-changed <the same five files>
+Formatted 5 files (0 changed)
+```
+
+Sliced to the findings-named suites; the full suite and the mutation sweep
+belong to the merge gate (forklift#1184).

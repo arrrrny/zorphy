@@ -378,7 +378,14 @@ final class HierarchyResolver {
   ///    The generated class does not re-declare them, so the spliced default
   ///    would not resolve and the generated library would not compile. A
   ///    literal, a library-level constant (visible in the shared part) and
-  ///    another type's static all travel unchanged.
+  ///    another type's static all travel unchanged;
+  ///  * a default that names a member of a `$`-prefixed ARCHETYPE
+  ///    (`const $Child(1)`, `$Child.fromTrusted(1)`, `$Child.fallback`).
+  ///    Whether `Child` got a mirrored constructor is a decision made for
+  ///    THAT class (its own declaration may carry an assert, a transform or a
+  ///    redirect), and this per-class resolver cannot know. A `$Child` in
+  ///    TYPE position (`const <$Child>[]`) is lowered to the generated type
+  ///    and travels.
   static List<ZorphyUserParamIr>? _constConstructorParams(
     ClassElement element,
   ) {
@@ -396,6 +403,7 @@ final class HierarchyResolver {
         final code = param.defaultValue;
         if (code == null) continue;
         if (_defaultNamesOwnStatic(code, element)) return null;
+        if (_defaultInvokesArchetypeMember(code)) return null;
       }
       return List.unmodifiable(params);
     }
@@ -403,13 +411,14 @@ final class HierarchyResolver {
   }
 
   /// Whether [element]'s `const` unnamed constructor is a bare signature — no
-  /// initializer list and no `assert`.
+  /// initializer list, no `assert`, and no redirecting factory (`= _Count`).
   ///
-  /// The analyzer's element model exposes neither, so the declaration is read
-  /// from the parsed AST — the same session read
-  /// [ArchetypeParser.classMemberBodies] does. It fails CLOSED: a library that
-  /// cannot be parsed, or a class whose declaration cannot be found, is not
-  /// mirrored rather than mirrored without consulting its contract.
+  /// The analyzer's element model exposes neither an initializer nor an
+  /// assert, so the declaration is read from the parsed AST — the same
+  /// session read [ArchetypeParser.classMemberBodies] does. It fails CLOSED: a
+  /// library that cannot be parsed, or a class whose declaration cannot be
+  /// found, is not mirrored rather than mirrored without consulting its
+  /// contract.
   static bool _isBareSignature(ClassElement element) {
     final session = element.session;
     if (session == null) return false;
@@ -428,7 +437,11 @@ final class HierarchyResolver {
           if (member is! ConstructorDeclaration) continue;
           // A named constructor (`$X.fromSpec`) is the spec's own business.
           if (member.name != null) continue;
-          return member.initializers.isEmpty;
+          // A redirecting factory (`= _Count`) is not a bare signature: the
+          // target's asserts and transforms do not travel, so the mirror
+          // would accept what the spec's target rejects.
+          return member.initializers.isEmpty &&
+              member.redirectedConstructor == null;
         }
       }
     }
@@ -457,6 +470,19 @@ final class HierarchyResolver {
     if (!isBareIdentifier(text)) return false;
     return element.fields.any((field) => field.isStatic && field.name == text);
   }
+
+  /// Whether [code] names a member of a `$`-prefixed archetype
+  /// (`const $Child(1)`, `$Child.fromTrusted(1)`, `$Child.fallback`).
+  ///
+  /// The generated class declares only what this generator emitted for it, and
+  /// whether it got a mirrored constructor is decided for THAT class (its own
+  /// declaration may carry an assert, a transform or a redirect). A per-class
+  /// resolver cannot know, so a default that depends on one is refused rather
+  /// than spliced into a call that may not exist. A `$Child` in TYPE position
+  /// (`const <$Child>[]`) is lowered to the generated `Child` and resolves, so
+  /// it is deliberately not matched.
+  static bool _defaultInvokesArchetypeMember(String code) =>
+      RegExp(r'\$[A-Za-z_]\w*(\s*<[^;]*?>)?\s*[.(]').hasMatch(code);
 
   /// The fields [element] declares itself, in declaration order.
   ///

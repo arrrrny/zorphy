@@ -552,6 +552,91 @@ final class $Clamped {
       );
     });
 
+    test('a redirecting const factory is not mirrored', () async {
+      // `= $Count._` is not an initializer, so the bare-signature check passed
+      // and the mirror dropped the target's assert.
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Count {
+  final int cents;
+
+  const $Count._({required this.cents}) : assert(cents >= 0);
+  const factory $Count({required int cents}) = $Count._;
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('constCount(')),
+        reason:
+            'the factory redirects to a constructor whose assert does not '
+            'travel, so the mirror would accept what the spec rejects',
+      );
+    });
+
+    test('a default constructing another archetype is not mirrored', () async {
+      // `Child` gets no mirror (its constructor carries an assert), so the
+      // spliced default `const Child(1)` would name a constructor the
+      // generated class does not have.
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Child {
+  final int cents;
+
+  const $Child(this.cents) : assert(cents >= 0);
+}
+
+@ZorphyValue()
+final class $Parent {
+  final $Child child;
+
+  const $Parent({this.child = const $Child(1)});
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('constParent(')),
+        reason:
+            'the default references an archetype constructor this emitter '
+            'cannot prove was mirrored',
+      );
+    });
+
+    test('a default constructing a non-archetype is still mirrored', () async {
+      // The refusal is narrow: only `$`-prefixed archetype references are
+      // unprovable. An ordinary const class resolves in the generated part.
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Timed {
+  final Duration timeout;
+
+  const $Timed({this.timeout = const Duration(seconds: 1)});
+}
+''',
+      });
+      expect(
+        _tight(out),
+        contains('constTimed({this.timeout=constDuration(seconds:1)});'),
+        reason: '`Duration` is not an archetype, so its constructor resolves',
+      );
+    });
+
     test('a static member of another name does not make a bare default local', () async {
       // The refusal keys on the DEFAULT's name matching a static's name. A class
       // that merely HAS statics is not refusing anything: `marker` is a

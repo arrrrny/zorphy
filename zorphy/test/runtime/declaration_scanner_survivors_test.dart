@@ -389,6 +389,14 @@ void main() {
       final decls = extractDeclarationsFromSource('class A {} class +B {}');
       expect(decls.single.unsafeLineReplace, isFalse);
     });
+
+    test('a digit in trailing comment text is not a declaration', () {
+      // `\w` accepts `3`, so `// class 3` read as a neighbour and the line was
+      // flagged unsafe, which makes the merge keep the old declaration and
+      // report a false shared-line conflict.
+      final decls = extractDeclarationsFromSource('class A {} // class 3');
+      expect(decls.single.unsafeLineReplace, isFalse);
+    });
   });
 
   // The forward-progress guard both declaration sites use. It protects the scan
