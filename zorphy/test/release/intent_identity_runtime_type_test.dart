@@ -15,6 +15,8 @@
 
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/token.dart';
 import 'package:test/test.dart';
 
 /// Every source that computes or emits an intent's identity name.
@@ -29,13 +31,38 @@ const List<String> identitySources = <String>[
   'lib/src/parser/hierarchy_resolver.dart',
 ];
 
-/// [source] with every `//` comment removed, so a doc comment that NAMES the
+/// [source] with every comment removed, so a doc comment that NAMES the
 /// reflective form (explaining what the declared name replaces) is not read as
 /// code that uses it. Only executable source is scanned.
-String _code(String source) => [
-  for (final line in source.split('\n'))
-    line.contains('//') ? line.substring(0, line.indexOf('//')) : line,
-].join('\n');
+///
+/// The analyzer's own scanner decides what a comment is, so a `//` inside a
+/// string literal stays code (a line such as `'https://…'` is no longer
+/// truncated at the scheme) and `/* … */` blocks are stripped too. Line breaks
+/// are preserved so a failure still points at the original line.
+String _code(String source) {
+  final unit = parseString(content: source, throwIfDiagnostics: false).unit;
+  final comments = <CommentToken>[];
+  for (Token? token = unit.beginToken; token != null; token = token.next) {
+    for (
+      Token? comment = token.precedingComments;
+      comment is CommentToken;
+      comment = comment.next
+    ) {
+      comments.add(comment);
+    }
+    if (token.type == TokenType.EOF) break;
+  }
+  final out = StringBuffer();
+  var offset = 0;
+  for (final comment in comments) {
+    out.write(source.substring(offset, comment.offset));
+    // Keep every line break the comment spanned, so line numbers stay true.
+    out.write('\n' * '\n'.allMatches(comment.lexeme).length);
+    offset = comment.end;
+  }
+  out.write(source.substring(offset));
+  return out.toString();
+}
 
 void main() {
   group('#844 — the intent identity path is runtimeType-free', () {

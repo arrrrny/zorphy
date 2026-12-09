@@ -8,7 +8,7 @@ import 'boundary.dart';
 /// and its decode — was declared once on the annotation and made a SECOND time,
 /// by hand, at the runtime registration site (`ZfaSupervisor.registerUseCase`),
 /// so the two could disagree. The generator emits one
-/// `static const <Intent>descriptor = _<Intent>Descriptor();` on every
+/// `static const <Intent>descriptor = _<Intent>Descriptor._();` on every
 /// `@ZorphyIntent` class (the sealed root, every abstract intermediate and every
 /// concrete leaf), and a runtime reads the single source of truth off it.
 ///
