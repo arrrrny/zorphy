@@ -29,6 +29,9 @@ cd zorphy
 dart test test/generation/intent_descriptor_test.dart
 ```
 
+  → loader red: `00:00 +0 -1: Some tests failed` (`No named parameter with the
+  name 'name'` — the annotation could not even be constructed)
+
 **RED evidence:**
 
 ```text
@@ -54,6 +57,9 @@ BEHAVIOURAL red the issue is about: the generated intent has no `descriptor`.
 cd zorphy
 dart test test/generation/intent_descriptor_test.dart
 ```
+
+  → behavioural red: `00:37 +3 -5: Some tests failed` (`Member not found:
+  'descriptor'` on every generated intent)
 
 **RED evidence:**
 
