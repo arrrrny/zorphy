@@ -87,8 +87,12 @@ final class IntentEmitter {
       for (final node in nodes) _classSpec(node),
       // The descriptor classes follow the nodes they describe: a part file is a
       // flat sequence, so declaration order is the only binding that matters,
-      // and a `static const` field may name a class declared later.
-      for (final node in nodes) _descriptorClassSpec(node),
+      // and a `static const` field may name a class declared later. A node that
+      // gets no descriptor FIELD gets no class either: for a type-parameterized
+      // node the descriptor type cannot be named without the argument, and when
+      // every candidate field name is taken the class would be dead code.
+      for (final node in nodes)
+        if (_hasDescriptor(node)) _descriptorClassSpec(node),
     ];
 
     final library = Library((b) => b.body.addAll(specs));
@@ -178,10 +182,12 @@ final class IntentEmitter {
   /// leaves.
   Field? _descriptorField(ZorphyNodeIr node, List<ZorphyFieldIr> payload) {
     if (node.typeParameters.isNotEmpty) return null;
+    final fieldName = _descriptorFieldName(payload);
+    if (fieldName == null) return null;
     final name = node.cleanName;
     return Field((f) {
       f
-        ..name = _descriptorFieldName(payload)
+        ..name = fieldName
         ..static = true
         ..modifier = FieldModifier.constant
         ..type = refer('ZorphyIntentDescriptor<$name>')
@@ -189,16 +195,33 @@ final class IntentEmitter {
     });
   }
 
-  /// The name [node]'s descriptor registers under.
+  /// Whether [node] gets a descriptor at all: a class whose type can be named
+  /// without an argument, and a free field name to register it under.
+  bool _hasDescriptor(ZorphyNodeIr node) =>
+      node.typeParameters.isEmpty &&
+      _descriptorFieldName(_payloadFields(node)) != null;
+
+  /// The name [node]'s descriptor registers under, or `null` when every
+  /// candidate is taken.
   ///
   /// `descriptor` is the name every caller reads. A payload field already
   /// declaring it would make the generated class declare the member twice — an
-  /// uncompilable class — so the registry moves to `intentDescriptor` instead of
-  /// dropping the seam, mirroring `EntityDescriptorGenerator`'s fallback.
-  String _descriptorFieldName(List<ZorphyFieldIr> payload) =>
-      payload.any((field) => field.name == 'descriptor')
-      ? 'intentDescriptor'
-      : 'descriptor';
+  /// uncompilable class — so the registry walks the same ladder
+  /// `EntityDescriptorGenerator` uses: `descriptor`, `intentDescriptor`,
+  /// `$$descriptor`. A node whose payload occupies all three loses the registry
+  /// (together with its descriptor class) rather than emitting an uncompilable
+  /// class.
+  String? _descriptorFieldName(List<ZorphyFieldIr> payload) {
+    final taken = {for (final field in payload) field.name};
+    for (final candidate in const [
+      'descriptor',
+      'intentDescriptor',
+      r'$$descriptor',
+    ]) {
+      if (!taken.contains(candidate)) return candidate;
+    }
+    return null;
+  }
 
   /// The top-level `_<Intent>Descriptor` const instance [descriptorField] closes
   /// over (#844).

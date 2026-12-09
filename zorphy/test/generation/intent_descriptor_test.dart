@@ -102,6 +102,71 @@ abstract class \$RefreshIntent {
 }
 ''';
 
+/// A hierarchy LEAF that declares its own wire `name:`: the descriptor, the
+/// instance getter and the dispatch discriminator must all read the SAME
+/// declared value.
+const _polymorphicNamed =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProductIntent {
+  String get productId;
+}
+
+@ZorphyIntent(replaySafe: true, name: 'inspectProductAlias')
+abstract class \$InspectProductIntent implements \$ProductIntent {}
+''';
+
+/// A payload occupying the first two descriptor names, so the registry must
+/// walk to `$$descriptor` instead of emitting a duplicate member.
+const _descriptorCollision =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$ClashIntent {
+  String get descriptor;
+  String get intentDescriptor;
+}
+''';
+
+/// A payload occupying EVERY descriptor name: the registry is dropped (field
+/// and class) rather than emitting an uncompilable class.
+const _descriptorNamesExhausted =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$SaturatedIntent {
+  String get descriptor;
+  String get intentDescriptor;
+  String get \$\$descriptor;
+}
+''';
+
+/// A type-parameterized intent: its descriptor type cannot be named without
+/// the argument, so it gets neither the field nor the class.
+const _generic =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$BoxIntent<T> {
+  T get value;
+}
+''';
+
+/// [out] as exact lines: `contains('name: ping')` on the raw output is a
+/// PREFIX match (the emitted value is `ping_intent`), so it cannot catch a
+/// descriptor reporting a wrong name. Splitting first makes every assertion a
+/// whole-line equality.
+List<String> _lines(String out) => out.split('\n');
+
 /// Emits [ir]'s intent surface, writes it next to [sources] and runs [body]
 /// as a test program, returning the program's stdout.
 ///
@@ -234,11 +299,11 @@ void main() {
 ''',
       );
 
-      expect(out, contains('name: ping'));
-      expect(out, contains('replaySafe: true'));
-      expect(out, contains('discriminator: kind'));
-      expect(out, contains('instanceName: ping'));
-      expect(out, contains('instanceReplaySafe: true'));
+      expect(_lines(out), contains('name: ping_intent'));
+      expect(_lines(out), contains('replaySafe: true'));
+      expect(_lines(out), contains('discriminator: kind'));
+      expect(_lines(out), contains('instanceName: ping_intent'));
+      expect(_lines(out), contains('instanceReplaySafe: true'));
     });
 
     test('a leaf keeps its OWN replaySafe decision', () async {
@@ -253,9 +318,35 @@ void main() {
 ''',
       );
 
-      expect(out, contains('root: false'));
-      expect(out, contains('leaf: true'));
-      expect(out, contains('leafName: inspect_product'));
+      expect(_lines(out), contains('root: false'));
+      expect(_lines(out), contains('leaf: true'));
+      expect(_lines(out), contains('leafName: inspect_product_intent'));
+    });
+
+    test('a hierarchy leaf dispatches on its declared name', () async {
+      final ir = await _resolve({'intents.dart': _polymorphicNamed});
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _polymorphicNamed},
+        '''
+  final leaf = InspectProductIntent(productId: 'p');
+  stdout.writeln('descriptor: \${InspectProductIntent.descriptor.intentName}');
+  stdout.writeln('instance: \${leaf.intentName}');
+  stdout.writeln('wire: \${leaf.toWire()['kind']}');
+  final decoded = ProductIntent.fromWire(<String, Object?>{
+    'kind': 'inspectProductAlias',
+    'productId': 'p',
+  });
+  stdout.writeln('decoded: \${decoded.valueOrNull?.intentName}');
+''',
+      );
+
+      // One declared value, four readers: descriptor, instance, encoder and
+      // the dispatch decoder never derive a different name.
+      expect(_lines(out), contains('descriptor: inspectProductAlias'));
+      expect(_lines(out), contains('instance: inspectProductAlias'));
+      expect(_lines(out), contains('wire: inspectProductAlias'));
+      expect(_lines(out), contains('decoded: inspectProductAlias'));
     });
 
     test('the declared name overrides the derived one', () async {
@@ -273,6 +364,58 @@ void main() {
       expect(out, contains('name: refreshListings'));
       expect(out, contains('wire: refreshListings'));
       expect(out, contains('instance: refreshListings'));
+    });
+
+    test('a payload occupying two names registers as \$\$descriptor', () async {
+      final ir = await _resolve({'intents.dart': _descriptorCollision});
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _descriptorCollision},
+        '''
+  final intent = ClashIntent(descriptor: 'd', intentDescriptor: 'i');
+  stdout.writeln('payload: \${intent.descriptor}/\${intent.intentDescriptor}');
+  stdout.writeln('intentName: \${ClashIntent.\$\$descriptor.intentName}');
+''',
+      );
+
+      expect(_lines(out), contains('payload: d/i'));
+      expect(_lines(out), contains('intentName: clash_intent'));
+    });
+
+    test('a payload occupying every name emits no descriptor', () async {
+      final ir = await _resolve({'intents.dart': _descriptorNamesExhausted});
+      final emitted = IntentEmitter().emitIntents(ir);
+      expect(emitted, isNot(contains('ZorphyIntentDescriptor')));
+      expect(emitted, isNot(contains('_SaturatedIntentDescriptor')));
+
+      // Dropping the registry must still leave a compiling class: the payload
+      // names are ordinary fields, nothing is declared twice.
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _descriptorNamesExhausted},
+        '''
+  final intent = SaturatedIntent(
+    descriptor: 'd',
+    intentDescriptor: 'i',
+    \$\$descriptor: 's',
+  );
+  stdout.writeln('payload: \${intent.descriptor}/'
+      '\${intent.intentDescriptor}/\${intent.\$\$descriptor}');
+''',
+      );
+      expect(_lines(out), contains('payload: d/i/s'));
+    });
+
+    test('a type-parameterized intent gets no descriptor', () async {
+      final ir = await _resolve({'intents.dart': _generic});
+      final emitted = IntentEmitter().emitIntents(ir);
+
+      // The class cannot spell `ZorphyIntentDescriptor<BoxIntent<T>>` without
+      // the argument, so neither the field nor the dead descriptor class is
+      // emitted (today's generic-intent surface is already arity-broken).
+      expect(emitted, contains('class BoxIntent'));
+      expect(emitted, isNot(contains('ZorphyIntentDescriptor')));
+      expect(emitted, isNot(contains('_BoxIntentDescriptor')));
     });
 
     test('descriptor.fromWire and the static fromWire agree', () async {
