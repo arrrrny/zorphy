@@ -5,19 +5,17 @@ import 'package:test/test.dart';
 /// The tracked `zorphy/pubspec_overrides.yaml` must survive a CI pin (issue
 /// #837).
 ///
-/// It carries a temporary git-ref pin for `zuraffa_mutation_gate 0.7.0` — 0.7.0
-/// is blocked on pub.dev's publish limit, so the gate resolves from a pinned
-/// commit until it clears. Every CI job that needed a local path or a different
-/// `analyzer` rewrote the whole file with `>`, which dropped that pin, and the
-/// next `dart pub get` failed with
-///
-///     Because zorphy depends on zuraffa_mutation_gate ^0.7.0 which doesn't
-///     match any versions, version solving failed.
-///
-/// so `analyze`, `test` and `analyzer_compat` went red on every pull request
-/// while `mutation_gate_shards` stayed green — a red CI that names no defect in
-/// the change under test. `scripts/ci_overrides.py` merges instead of replacing,
-/// and the last test here stops a new call site from re-introducing `>`.
+/// The pin it carried when #837 was filed was a temporary git ref for
+/// `zuraffa_mutation_gate 0.7.0`, which pub.dev's daily publish limit had
+/// blocked; 0.8.0 is on the registry now, so that entry is gone and the file
+/// carries only its dev-only path override. The regression, not the pin, is what
+/// this test protects: every CI job that needed a local path or a different
+/// `analyzer` rewrote the whole file with `>`, which dropped the tracked entry,
+/// and the next `dart pub get` failed with "doesn't match any versions" — so
+/// `analyze`, `test` and `analyzer_compat` went red on every pull request while
+/// `mutation_gate_shards` stayed green, a red CI that names no defect in the
+/// change under test. `scripts/ci_overrides.py` merges instead of replacing, and
+/// the last test here stops a new call site from re-introducing `>`.
 
 /// The repository root: this test runs with the `zorphy` package as cwd.
 final String _repoRoot = Directory('${Directory.current.path}/..')
@@ -25,8 +23,12 @@ final String _repoRoot = Directory('${Directory.current.path}/..')
 
 final String _script = '$_repoRoot/scripts/ci_overrides.py';
 
-/// The tracked offline-gate pin. Named once so a bump to the ref is one edit.
+/// A git-ref pin, as one would look when the gate is temporarily unreleased.
+/// Only the shape matters now: no tracked file carries one.
 const String _gateRef = '4c01de0cca4d02ab5b09281ff25c8fc4a8cce30e';
+
+/// The entry the tracked file really carries: the dev-only sibling path.
+const String _trackedPathPin = 'path: ../zorphy_annotation';
 
 void main() {
   late Directory temp;
@@ -58,7 +60,7 @@ void main() {
           );
         expect(
           target.readAsStringSync(),
-          contains(_gateRef),
+          contains(_trackedPathPin),
           reason: 'the tracked file is the fixture this test protects',
         );
 
@@ -71,9 +73,8 @@ void main() {
           '    path: json_serializable\n',
         );
 
-        expect(merged, contains(_gateRef));
+        expect(merged, contains(_trackedPathPin));
         expect(merged, contains('analyzer: ^14.0.0'));
-        expect(merged, contains('path: ../zorphy_annotation'));
         expect(
           merged,
           contains('url: https://github.com/google/json_serializable.dart'),
