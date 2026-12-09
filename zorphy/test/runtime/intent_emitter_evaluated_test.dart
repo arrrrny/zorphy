@@ -16,6 +16,7 @@
 //   - the `$`-prefix stripping of generic payload types;
 //   - the `maxDepth` recursion bound the boundary codec threads through.
 @Timeout(Duration(minutes: 2))
+@Tags(['analyzer'])
 library;
 
 import 'dart:io';
@@ -97,7 +98,7 @@ Future<PolymorphicIr> _resolve(String source) async {
       await collection.dispose();
     }
   } finally {
-    fixture.deleteSync(recursive: true);
+    root.deleteSync(recursive: true);
   }
 }
 
