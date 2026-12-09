@@ -183,15 +183,24 @@ error_text() {
     fi
     local job_id="${job%%$'\t'*}"
     local job_name="${job#*$'\t'}"
-    local log
+    local log rc
     # Strip colour before anything reads the text: a failing step's output is
     # wrapped in `ESC[36;1m ... ESC[0m`, and the digits inside a style code are
     # what the normalizer would otherwise turn into a token. Some runners leave
     # the escape as literal `^[`, so both forms are removed here — one place, at
     # the source, instead of in every pattern downstream.
+    #
+    # A log download that TIMED OUT (the wrapper's 124) or failed is not a
+    # signature — printing the bare job name here made the headline pipeline
+    # exit 1 under `pipefail`, killing the run before later candidates and the
+    # recovery checks. Signal it with the exit code and let the caller skip the
+    # candidate instead.
     log="$(gh run view --repo "$REPO" --job "$job_id" --log 2>/dev/null \
         | sed -E $'s/\x1b\\[[0-9;]*[A-Za-z]//g' \
-        | sed -E 's/\^\[\[[0-9;]*[A-Za-z]//g' || true)"
+        | sed -E 's/\^\[\[[0-9;]*[A-Za-z]//g')" && rc=0 || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        return "$rc"
+    fi
     if [ -z "$log" ]; then
         printf '%s\n' "$job_name"
         return
@@ -331,12 +340,23 @@ file_new_failures() {
         [ "$filed" -ge "$MAX_ISSUES" ] && break
 
         local text signature key
-        text="$(error_text "$run_id")"
+        # A timed-out or failed log download is unknown state, not a signature:
+        # skip this candidate and let a later run retry it (the previous shape
+        # printed the bare job name and then killed the whole run in the
+        # headline pipeline below).
+        if ! text="$(error_text "$run_id")"; then
+            log "skipped run $run_id: log lookup did not complete"
+            continue
+        fi
         [ -z "$text" ] && continue
         signature="$(printf '%s' "$text" | normalize)"
         local job_name headline
         job_name="$(printf '%s\n' "$signature" | head -1)"
-        headline="$(printf '%s\n' "$signature" | tail -n +2 | grep -v '^$' | head -1)"
+        # `grep` with no match exits 1, and under `pipefail` that killed the run
+        # before later candidates and the close/recovery checks — a job that
+        # reported nothing but its name has no headline, and that is an empty
+        # answer, not a failure.
+        headline="$(printf '%s\n' "$signature" | tail -n +2 | grep -v '^$' | head -1 || true)"
         # The key is the workflow, the job and the ONE diagnostic line that leads
         # the report, not the whole body. A survivor list names different files on
         # every run, so keying the body filed one issue per run of the same
