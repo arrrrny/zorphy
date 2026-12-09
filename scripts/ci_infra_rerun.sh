@@ -100,7 +100,8 @@ VERDICT_MARKERS='Undetected Mutations: [1-9]|mutations were not detected|FAIL â€
 
 gh_json() { gh "$@" --repo "$REPO"; }
 
-# Every failed or cancelled run created inside the window, newest first.
+# Every failed, cancelled or unfinished run created inside the window, newest
+# first.
 #
 # `cancelled` is inspected alongside `failure`: a runner kill does not always
 # conclude `failure` (a lost runner ends `cancelled`, and dozens of shard jobs
@@ -108,6 +109,13 @@ gh_json() { gh "$@" --repo "$REPO"; }
 # Widening is safe because the log markers below are the real gate: an ordinary
 # or superseded cancellation ends with "The operation was canceled." and no
 # infrastructure marker, so it is still rejected.
+#
+# `null` is inspected because a run reports no conclusion until every job
+# settles, and a shard that died while a sibling was still sweeping leaves
+# exactly that shape: the dead job is real, the run is still `in_progress`, and
+# a census that skips it never revisits the shard. Those runs are counted and
+# deferred by the `run_status` check below, which is where "only a complete run
+# can be re-run" belongs â€” not in the census.
 #
 # `--created` is asked of the SERVER, not filtered here: the fleet produces more
 # than a hundred runs a day, so a plain `--limit` list returns only the last few
@@ -118,7 +126,7 @@ since_iso="$(date -u -v-"${SINCE_HOURS}"H +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
     || date -u -d "-${SINCE_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
 list_args=(run list --limit 200
     --json databaseId,status,conclusion,workflowName,headBranch,createdAt,attempt
-    --jq '.[] | select(.conclusion == "failure" or .conclusion == "cancelled") | [.databaseId, .status, .workflowName, .headBranch, .attempt, .createdAt] | @tsv')
+    --jq '.[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == null) | [.databaseId, .status, .workflowName, .headBranch, .attempt, .createdAt] | @tsv')
 if [ -n "$since_iso" ]; then
     list_args+=(--created ">=$since_iso")
 fi

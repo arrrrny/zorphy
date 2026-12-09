@@ -43,11 +43,7 @@ void main() {
     });
 
     test('a repository that is not owner/name fails closed with exit 2', () {
-      final result = Process.runSync('bash', [
-        script.path,
-        '--repo',
-        'zorphy',
-      ]);
+      final result = Process.runSync('bash', [script.path, '--repo', 'zorphy']);
 
       expect(result.exitCode, 2);
       expect(result.stderr as String, contains('owner'));
@@ -161,17 +157,19 @@ void main() {
       );
     });
 
-    test('an ordinary cancellation without a shutdown marker is left alone',
-        () {
-      final result = run(
-        logTail: '##[error]The operation was canceled.',
-        runConclusion: 'cancelled',
-        jobConclusion: 'cancelled',
-      );
+    test(
+      'an ordinary cancellation without a shutdown marker is left alone',
+      () {
+        final result = run(
+          logTail: '##[error]The operation was canceled.',
+          runConclusion: 'cancelled',
+          jobConclusion: 'cancelled',
+        );
 
-      expect(result.exitCode, 0);
-      expect(result.stdout as String, isNot(contains('would re-run')));
-    });
+        expect(result.exitCode, 0);
+        expect(result.stdout as String, isNot(contains('would re-run')));
+      },
+    );
 
     test('a run older than the window is not inspected', () {
       final result = run(
@@ -189,17 +187,19 @@ void main() {
       );
     });
 
-    test('a failing gh run list fails the step instead of reading as empty',
-        () {
-      final result = run(
-        logTail: '##[error]The runner has received a shutdown signal.',
-        failRunList: true,
-      );
+    test(
+      'a failing gh run list fails the step instead of reading as empty',
+      () {
+        final result = run(
+          logTail: '##[error]The runner has received a shutdown signal.',
+          failRunList: true,
+        );
 
-      expect(result.exitCode, 2, reason: '${result.stdout}${result.stderr}');
-      expect(result.stderr as String, contains('gh run list failed'));
-      expect(result.stdout as String, isNot(contains('no failed runs')));
-    });
+        expect(result.exitCode, 2, reason: '${result.stdout}${result.stderr}');
+        expect(result.stderr as String, contains('gh run list failed'));
+        expect(result.stdout as String, isNot(contains('no failed runs')));
+      },
+    );
 
     test('a log carrying a mutation verdict is left red', () {
       final result = run(
@@ -237,6 +237,25 @@ void main() {
       );
 
       expect(result.exitCode, 0);
+      expect(result.stdout as String, contains('defer'));
+      expect(result.stdout as String, isNot(contains('would re-run')));
+    });
+
+    test('an in-progress run with a dead shard is counted, not dropped', () {
+      // A run reports no conclusion until every job settles, so a shard that
+      // died while a sibling was still sweeping hides behind a null
+      // conclusion. The census must see it — the deferral below, not the run
+      // list, is where "only a complete run can be re-run" belongs.
+      final result = run(
+        logTail:
+            '##[error]Process completed with exit code 143.\n'
+            '##[error]The runner has received a shutdown signal.',
+        runStatus: 'in_progress',
+        runConclusion: 'none',
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(result.stdout as String, contains('inspected 1 failed run(s)'));
       expect(result.stdout as String, contains('defer'));
       expect(result.stdout as String, isNot(contains('would re-run')));
     });
@@ -304,7 +323,8 @@ case "${1:-} ${2:-}" in
             --arg branch "feat/issue-1" \
             --arg created "${FAKE_GH_RUN_CREATED_AT:-2099-01-01T00:00:00Z}" \
             --argjson attempt "${FAKE_GH_RUN_ATTEMPT:-1}" \
-            '[{databaseId: $id, status: $status, conclusion: $conclusion,
+            '[{databaseId: $id, status: $status,
+               conclusion: (if $conclusion == "none" then null else $conclusion end),
                workflowName: $workflow, headBranch: $branch,
                createdAt: $created, attempt: $attempt}]')"
         if [ -n "$jq_expr" ]; then
