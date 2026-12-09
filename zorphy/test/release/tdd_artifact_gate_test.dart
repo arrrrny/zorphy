@@ -146,6 +146,13 @@ void main() {
       head,
     ], workingDirectory: root.path);
 
+    /// Runs the gate script in exact-range mode against [base]..[head].
+    ProcessResult runGateExact(String base, String head) => Process.runSync(
+      'bash',
+      [gateScript, '--exact-base', '--base', base, '--head', head],
+      workingDirectory: root.path,
+    );
+
     test('a lib-only change with no RED cycle-log entry FAILS the gate', () {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
@@ -233,6 +240,47 @@ void main() {
             'the gate diffs merge-base..HEAD, so a lib change only mainline made '
             'is not this PR\'s to justify:\n$out',
       );
+    });
+
+    test('exact mode gates a rollback push that merge-base would hide', () {
+      // Push callers pass the push event's before..after range. When a
+      // force-push rolls master back (after is an ANCESTOR of before), the
+      // pushed range reverses a library change. Merge-base normalization
+      // collapses before..after to after..after and passes silently;
+      // --exact-base must diff the real range and demand the RED record.
+      final before = commit({
+        'zorphy/lib/src/placeholder.dart': '// rolled-back change\n',
+      }, 'feat: lib change, later rolled back');
+      final after = _run(root, ['git', 'rev-parse', 'HEAD~1']);
+
+      final result = runGateExact(before, after);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        1,
+        reason:
+            'a rollback push with no RED record must fail the gate verdict, '
+            'not pass on an empty merge-base diff:\n$out',
+      );
+      expect(
+        out,
+        contains('RED'),
+        reason: 'the failure must name the missing RED evidence:\n$out',
+      );
+    });
+
+    test('exact mode requires an explicit base', () {
+      // There is no meaningful default for an exact range: silently diffing
+      // origin/master..HEAD would gate someone else's mainline movement.
+      final result = Process.runSync('bash', [
+        gateScript,
+        '--exact-base',
+      ], workingDirectory: root.path);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(result.exitCode, 2, reason: out);
+      expect(out, contains('--exact-base requires an explicit --base'));
     });
 
     test('a RED entry that is not added in the same PR does not count', () {
