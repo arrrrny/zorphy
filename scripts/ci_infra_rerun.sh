@@ -27,7 +27,9 @@
 #   * only a COMPLETE run is re-runnable (`gh` refuses otherwise), so a run whose
 #     other shards are still sweeping is reported and left for the next pass.
 #
-# Exit codes: 0 success (including "nothing to re-run"), 2 usage/config error.
+# Exit codes: 0 success (including "nothing to re-run"), 2 usage/config error
+# or a run list that could not be read (a broken `gh` must not read as "nothing
+# to heal").
 #
 # Usage:
 #   bash scripts/ci_infra_rerun.sh --repo owner/name [--since-hours N]
@@ -48,10 +50,19 @@ usage() {
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --repo) REPO="${2:-}"; shift 2 ;;
-        --since-hours) SINCE_HOURS="${2:-}"; shift 2 ;;
-        --max) MAX_RERUNS="${2:-}"; shift 2 ;;
-        --max-attempts) MAX_ATTEMPTS="${2:-}"; shift 2 ;;
+        --repo|--since-hours|--max|--max-attempts)
+            if [ $# -lt 2 ]; then
+                echo "ci_infra_rerun: $1 needs a value" >&2
+                usage
+                exit 2
+            fi
+            case "$1" in
+                --repo) REPO="$2" ;;
+                --since-hours) SINCE_HOURS="$2" ;;
+                --max) MAX_RERUNS="$2" ;;
+                --max-attempts) MAX_ATTEMPTS="$2" ;;
+            esac
+            shift 2 ;;
         --dry-run) DRY_RUN=true; shift ;;
         *) echo "ci_infra_rerun: unknown argument: $1" >&2; usage; exit 2 ;;
     esac
@@ -89,7 +100,14 @@ VERDICT_MARKERS='Undetected Mutations: [1-9]|mutations were not detected|FAIL â€
 
 gh_json() { gh "$@" --repo "$REPO"; }
 
-# Every failed run created inside the window, newest first.
+# Every failed or cancelled run created inside the window, newest first.
+#
+# `cancelled` is inspected alongside `failure`: a runner kill does not always
+# conclude `failure` (a lost runner ends `cancelled`, and dozens of shard jobs
+# here are), so a shutdown hidden behind that conclusion would be invisible.
+# Widening is safe because the log markers below are the real gate: an ordinary
+# or superseded cancellation ends with "The operation was canceled." and no
+# infrastructure marker, so it is still rejected.
 #
 # `--created` is asked of the SERVER, not filtered here: the fleet produces more
 # than a hundred runs a day, so a plain `--limit` list returns only the last few
@@ -100,14 +118,20 @@ since_iso="$(date -u -v-"${SINCE_HOURS}"H +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
     || date -u -d "-${SINCE_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
 list_args=(run list --limit 200
     --json databaseId,status,conclusion,workflowName,headBranch,createdAt,attempt
-    --jq '.[] | select(.conclusion == "failure") | [.databaseId, .status, .workflowName, .headBranch, .attempt, .createdAt] | @tsv')
+    --jq '.[] | select(.conclusion == "failure" or .conclusion == "cancelled") | [.databaseId, .status, .workflowName, .headBranch, .attempt, .createdAt] | @tsv')
 if [ -n "$since_iso" ]; then
     list_args+=(--created ">=$since_iso")
 fi
-runs="$(gh_json "${list_args[@]}" 2>/dev/null || true)"
+if ! runs="$(gh_json "${list_args[@]}")"; then
+    echo "ci_infra_rerun: gh run list failed" >&2
+    exit 2
+fi
 if [ -z "$runs" ]; then
     echo "ci_infra_rerun: no failed runs to inspect"
     exit 0
+fi
+if [ "$(printf '%s\n' "$runs" | wc -l)" -ge 200 ]; then
+    echo "ci_infra_rerun: warning: the run list hit --limit 200; older failures inside the window may be missing" >&2
 fi
 
 cutoff_epoch=$(( $(date -u +%s) - SINCE_HOURS * 3600 ))
@@ -116,6 +140,7 @@ rerun=0
 skipped_verdict=0
 skipped_attempts=0
 skipped_incomplete=0
+skipped_max=0
 
 while IFS=$'\t' read -r run_id run_status workflow branch attempt created; do
     [ -z "$run_id" ] && continue
@@ -128,7 +153,7 @@ while IFS=$'\t' read -r run_id run_status workflow branch attempt created; do
 
     jobs="$(gh_json run view "$run_id" \
         --json jobs \
-        --jq '.jobs[] | select(.conclusion == "failure") | [.databaseId, .name] | @tsv' \
+        --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | [.databaseId, .name] | @tsv' \
         2>/dev/null || true)"
     [ -z "$jobs" ] && continue
 
@@ -145,7 +170,7 @@ while IFS=$'\t' read -r run_id run_status workflow branch attempt created; do
             continue
         fi
 
-        tail_text="$(gh api "repos/$REPO/actions/jobs/$job_id/logs" --allow-escape-sequences 2>/dev/null \
+        tail_text="$(gh api "repos/$REPO/actions/jobs/$job_id/logs" 2>/dev/null \
             | sed 's/\x1b\[[0-9;]*m//g' | tail -c 20000 || true)"
         if printf '%s' "$tail_text" | grep -Eq "$INFRA_MARKERS"; then
             signal="$(printf '%s' "$tail_text" | grep -Eo "$INFRA_MARKERS" | tail -1)"
@@ -162,6 +187,7 @@ while IFS=$'\t' read -r run_id run_status workflow branch attempt created; do
         fi
         if [ "$rerun" -ge "$MAX_RERUNS" ]; then
             echo "ci_infra_rerun: skip $workflow / $job_name on $branch â€” --max $MAX_RERUNS reached this pass"
+            skipped_max=$(( skipped_max + 1 ))
             continue
         fi
 
@@ -179,5 +205,5 @@ while IFS=$'\t' read -r run_id run_status workflow branch attempt created; do
     done <<< "$jobs"
 done <<< "$runs"
 
-echo "ci_infra_rerun: inspected $inspected failed run(s); $rerun re-run(s), $skipped_verdict verdict(s) left red, $skipped_attempts at the attempt cap, $skipped_incomplete waiting on a run to finish"
+echo "ci_infra_rerun: inspected $inspected failed run(s); $rerun re-run(s), $skipped_verdict verdict(s) left red, $skipped_attempts at the attempt cap, $skipped_max at the --max cap, $skipped_incomplete waiting on a run to finish"
 exit 0

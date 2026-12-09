@@ -98,6 +98,10 @@ void main() {
       required String logTail,
       String runStatus = 'completed',
       String attempt = '1',
+      String runConclusion = 'failure',
+      String jobConclusion = 'failure',
+      String createdAt = '2099-01-01T00:00:00Z',
+      bool failRunList = false,
       bool dryRun = true,
     }) => Process.runSync(
       'bash',
@@ -115,6 +119,10 @@ void main() {
         'FAKE_GH_LOG_TAIL': logTail,
         'FAKE_GH_RUN_STATUS': runStatus,
         'FAKE_GH_RUN_ATTEMPT': attempt,
+        'FAKE_GH_RUN_CONCLUSION': runConclusion,
+        'FAKE_GH_JOB_CONCLUSION': jobConclusion,
+        'FAKE_GH_RUN_CREATED_AT': createdAt,
+        'FAKE_GH_RUN_LIST_FAILS': failRunList ? '1' : '0',
         'GITHUB_REPOSITORY': '',
       },
     );
@@ -133,6 +141,64 @@ void main() {
         result.stdout as String,
         contains('would re-run CI Gate / mutation_gate_shards (4)'),
       );
+    });
+
+    test('a shutdown that concludes cancelled is re-run too', () {
+      // A lost runner concludes the run and its jobs `cancelled`, not
+      // `failure`; the shutdown log is the evidence, the conclusion is not.
+      final result = run(
+        logTail:
+            '##[error]Process completed with exit code 143.\n'
+            '##[error]The runner has received a shutdown signal.',
+        runConclusion: 'cancelled',
+        jobConclusion: 'cancelled',
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(
+        result.stdout as String,
+        contains('would re-run CI Gate / mutation_gate_shards (4)'),
+      );
+    });
+
+    test('an ordinary cancellation without a shutdown marker is left alone',
+        () {
+      final result = run(
+        logTail: '##[error]The operation was canceled.',
+        runConclusion: 'cancelled',
+        jobConclusion: 'cancelled',
+      );
+
+      expect(result.exitCode, 0);
+      expect(result.stdout as String, isNot(contains('would re-run')));
+    });
+
+    test('a run older than the window is not inspected', () {
+      final result = run(
+        logTail: '##[error]The runner has received a shutdown signal.',
+        createdAt: '2000-01-01T00:00:00Z',
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(result.stdout as String, contains('inspected 0 failed run(s)'));
+      expect(result.stdout as String, isNot(contains('would re-run')));
+      expect(
+        ghCalls().join('\n'),
+        contains('--created >='),
+        reason: 'the window belongs on the server-side run list',
+      );
+    });
+
+    test('a failing gh run list fails the step instead of reading as empty',
+        () {
+      final result = run(
+        logTail: '##[error]The runner has received a shutdown signal.',
+        failRunList: true,
+      );
+
+      expect(result.exitCode, 2, reason: '${result.stdout}${result.stderr}');
+      expect(result.stderr as String, contains('gh run list failed'));
+      expect(result.stdout as String, isNot(contains('no failed runs')));
     });
 
     test('a log carrying a mutation verdict is left red', () {
@@ -157,6 +223,11 @@ void main() {
 
       expect(result.exitCode, 0);
       expect(result.stdout as String, isNot(contains('would re-run')));
+      expect(
+        ghCalls(),
+        contains('api repos/owner/name/actions/jobs/999/logs'),
+        reason: 'the cap cannot be judged without reading the log',
+      );
     });
 
     test('a run that is not complete is deferred, not re-run', () {
@@ -200,21 +271,60 @@ void main() {
 
 /// A `gh` that answers the three calls this script makes.
 ///
-/// The script reads `run list` (tsv), `run view --json jobs` (tsv) and the job
-/// log through `api`, then optionally calls `run rerun`. Every answer is
-/// steerable through the environment so one shim covers each branch, and each
-/// call is appended to `FAKE_GH_LOG` so a test can assert what was asked.
+/// The script reads `run list`, `run view --json jobs` and the job log through
+/// `api`, then optionally calls `run rerun`. The first two are answered the way
+/// `gh` answers them: a JSON document piped through the real `jq` with the
+/// script's own `--jq` expression, so the selectors (failed/cancelled runs and
+/// jobs, the attempt and window fields) execute for real instead of being
+/// pre-filtered by the shim. Every answer is steerable through the environment
+/// so one shim covers each branch, and each call is appended to `FAKE_GH_LOG`
+/// so a test can assert what was asked.
 const _fakeGh = r'''#!/usr/bin/env bash
 set -uo pipefail
 printf '%s\n' "$*" >> "$FAKE_GH_LOG"
+
+jq_expr=""
+prev=""
+for arg in "$@"; do
+    if [ "$prev" = "--jq" ]; then jq_expr="$arg"; fi
+    prev="$arg"
+done
+
 case "${1:-} ${2:-}" in
     'run list')
-        printf '4242\t%s\tCI Gate\tfeat/issue-1\t%s\t2099-01-01T00:00:00Z\n' \
-            "${FAKE_GH_RUN_STATUS:-completed}" "${FAKE_GH_RUN_ATTEMPT:-1}"
+        if [ "${FAKE_GH_RUN_LIST_FAILS:-0}" = "1" ]; then
+            echo 'gh: Not Found (HTTP 404)' >&2
+            exit 1
+        fi
+        runs_json="$(jq -n \
+            --argjson id 4242 \
+            --arg status "${FAKE_GH_RUN_STATUS:-completed}" \
+            --arg conclusion "${FAKE_GH_RUN_CONCLUSION:-failure}" \
+            --arg workflow "CI Gate" \
+            --arg branch "feat/issue-1" \
+            --arg created "${FAKE_GH_RUN_CREATED_AT:-2099-01-01T00:00:00Z}" \
+            --argjson attempt "${FAKE_GH_RUN_ATTEMPT:-1}" \
+            '[{databaseId: $id, status: $status, conclusion: $conclusion,
+               workflowName: $workflow, headBranch: $branch,
+               createdAt: $created, attempt: $attempt}]')"
+        if [ -n "$jq_expr" ]; then
+            printf '%s' "$runs_json" | jq -r "$jq_expr"
+        else
+            printf '%s\n' "$runs_json"
+        fi
         exit 0
         ;;
     'run view')
-        printf '999\tmutation_gate_shards (4)\n'
+        jobs_json="$(jq -n \
+            --argjson id 999 \
+            --arg name "mutation_gate_shards (4)" \
+            --arg conclusion "${FAKE_GH_JOB_CONCLUSION:-failure}" \
+            '{jobs: [{databaseId: $id, name: $name, conclusion: $conclusion}]}')"
+        if [ -n "$jq_expr" ]; then
+            printf '%s' "$jobs_json" | jq -r "$jq_expr"
+        else
+            printf '%s\n' "$jobs_json"
+        fi
         exit 0
         ;;
     'api repos/owner/name/actions/jobs/999/logs')
