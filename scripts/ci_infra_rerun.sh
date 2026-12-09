@@ -89,12 +89,22 @@ VERDICT_MARKERS='Undetected Mutations: [1-9]|mutations were not detected|FAIL â€
 
 gh_json() { gh "$@" --repo "$REPO"; }
 
-# Every failed run that started inside the window, newest first.
-runs="$(gh_json run list \
-    --limit 100 \
-    --json databaseId,status,conclusion,workflowName,headBranch,createdAt,attempt \
-    --jq '.[] | select(.conclusion == "failure") | [.databaseId, .status, .workflowName, .headBranch, .attempt, .createdAt] | @tsv' \
-    2>/dev/null || true)"
+# Every failed run created inside the window, newest first.
+#
+# `--created` is asked of the SERVER, not filtered here: the fleet produces more
+# than a hundred runs a day, so a plain `--limit` list returns only the last few
+# hours and a slower failure (a two-hour shard that died this morning) falls out
+# of the page and is silently never re-run. The limit then bounds the answer
+# inside the window rather than the window itself.
+since_iso="$(date -u -v-"${SINCE_HOURS}"H +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
+    || date -u -d "-${SINCE_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
+list_args=(run list --limit 200
+    --json databaseId,status,conclusion,workflowName,headBranch,createdAt,attempt
+    --jq '.[] | select(.conclusion == "failure") | [.databaseId, .status, .workflowName, .headBranch, .attempt, .createdAt] | @tsv')
+if [ -n "$since_iso" ]; then
+    list_args+=(--created ">=$since_iso")
+fi
+runs="$(gh_json "${list_args[@]}" 2>/dev/null || true)"
 if [ -z "$runs" ]; then
     echo "ci_infra_rerun: no failed runs to inspect"
     exit 0
