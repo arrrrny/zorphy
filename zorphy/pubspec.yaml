@@ -49,6 +49,11 @@ dev_dependencies:
   # Validates the fenced `dart` samples in README.md against the example/
   # sources they cite (`dart run snippets@ validate` in CI). #808.
   snippets: ^0.9.0
+  # Generates the committed `api.txt` golden of the exported `lib/` surface
+  # plus the pubspec sections that form a consumer's contract (`environment`,
+  # referenced runtime `dependencies`, `executables`), so an accidental public
+  # API change lands as a reviewable diff instead of silently (#807).
+  api_summary: ^1.3.1
 
 executables:
   zorphy: zorphy_cli
