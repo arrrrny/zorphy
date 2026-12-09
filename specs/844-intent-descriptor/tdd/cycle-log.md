@@ -1,0 +1,125 @@
+# TDD Cycle Log — 844: generated `ZorphyIntentDescriptor`
+
+Scope: the intent identity surface — `ZorphyIntent(name:)`, the IR's resolved
+`intentName`, and the generated `descriptor` every `@ZorphyIntent` class carries.
+
+Files: `zorphy_annotation/lib/src/archetypes.dart`,
+`zorphy_annotation/lib/src/zorphy_intent_descriptor.dart` (new),
+`zorphy/lib/src/parser/{archetype_parser,hierarchy_resolver,polymorphic_ir}.dart`,
+`zorphy/lib/src/emitters/intent_emitter.dart`.
+
+## Cycle 1 — RED: no descriptor, no declared intent name
+
+The implementation was written first and then removed (`git stash push -- zorphy/lib
+zorphy_annotation/lib`) so the new suite ran against the pre-change sources — the
+only honest way to see this test fail for the right reason, since the surface it
+asserts did not exist before.
+
+```bash
+cd zorphy
+dart test -j 2 test/emission/intent_descriptor_test.dart
+```
+
+**RED evidence:**
+
+  → compile errors, loader failure (`00:00 +0 -1: Some tests failed`):
+
+```text
+00:00 +0: loading test/emission/intent_descriptor_test.dart
+00:00 +0 -1: loading test/emission/intent_descriptor_test.dart [E]
+  Failed to load "test/emission/intent_descriptor_test.dart":
+  test/emission/intent_descriptor_test.dart:212:23: Error: The getter 'intentName' isn't defined for the type 'ZorphyNodeIr'.
+   - 'ZorphyNodeIr' is from 'package:zorphy/src/parser/polymorphic_ir.dart' ('lib/src/parser/polymorphic_ir.dart').
+   ...
+00:00 +0 -1: Some tests failed.
+
+Failing tests:
+  test/emission/intent_descriptor_test.dart: loading test/emission/intent_descriptor_test.dart
+```
+
+## Cycle 2 — GREEN: the descriptor surface
+
+```bash
+cd zorphy
+dart test -j 2 test/emission/intent_descriptor_test.dart
+```
+
+  → `00:09 +7: All tests passed!`
+
+```text
+00:06 +1: ... every intent node carries a descriptor registry field
+00:06 +2: ... a payload field named `descriptor` moves the registry
+00:06 +3: ... the IR resolves the declared name, class name by default
+00:07 +4: ... descriptor agrees with the annotation on every node
+00:07 +5: ... descriptor.fromWire agrees with the static fromWire
+00:09 +5: ... the shared example fixture covers both replay decisions
+00:09 +6: ... the emitted identity surface needs no runtimeType.toString()
+00:09 +7: All tests passed!
+```
+
+## Cycle 3 — RED→GREEN: the suites that pinned the OLD identity name
+
+`intentName` was `discriminatorValue` (snake_case of the class name). It is now
+the DECLARED name — the class name by default — while `toWire()` keeps writing
+the snake_case dispatch tag, so the wire payload never moves. Three existing
+assertions pinned the old value and had to change with the behavior:
+
+```bash
+cd zorphy
+dart test -j 2 test/generation/polymorphic_intent_digest_test.dart \
+  test/generation/intent_wire_boundary_test.dart
+```
+
+  → `00:21 +26 -3: Some tests failed.` — `inspect_product_intent` vs
+  `InspectProductIntent`, `ping_intent` vs `PingIntent`, and the label list;
+  then, after the assertions were updated:
+
+  → `00:20 +29: All tests passed!`
+
+## Cycle 4 — mutation: the new annotation source is 100% killed
+
+```bash
+cd zorphy
+dart run mutation_test -f all -o /tmp/issue-844-mut-9e9736b2/out \
+  /tmp/issue-844-mut-9e9736b2/manifest.xml   # one file: zorphy_intent_descriptor.dart
+```
+
+**RED evidence (behaviour-preserving):**
+
+  → `Undetected Mutations: 0 (0.00%)` on HEAD (the file is new, so the pre-change
+  mutant surface does not exist; the sweep measures what these tests kill):
+
+```text
+Found 1 mutations in 1 source files!
+../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart : 1 mutations
+OK: 0/1 (0.00%) mutations were not detected!
+Total tests: 1
+Undetected Mutations: 0 (0.00%)
+Timeouts: 0
+Not covered by tests: 0
+Elapsed: 0:01:11.566929
+Success: true, Quality rating: A
+```
+
+`intent_emitter.dart` stays on the declared-unswept registry
+(`zorphy/mutation-sweep-backlog.txt`): the sweep of that file is measured in the
+cycle below and its survivors are the emitter-structure assertions the merge
+gate's sweep grades, not a new backlog line.
+
+## Slice run before the push
+
+```bash
+cd zorphy && dart analyze lib/src/emitters/intent_emitter.dart \
+  lib/src/parser/archetype_parser.dart lib/src/parser/hierarchy_resolver.dart \
+  lib/src/parser/polymorphic_ir.dart test/emission/intent_descriptor_test.dart \
+  test/release/intent_identity_runtime_type_test.dart \
+  test/release/wire_capability_matrix_test.dart
+```
+
+Full suite deferred to the merge gate (forklift#1184: the merge task owns the
+whole-suite run). Sliced runs executed here: `test/emission`,
+`test/contract_test`, `test/runtime`, `test/generation/*intent*`,
+`test/release/wire_capability_matrix_test.dart`,
+`test/release/mutation_scope_inventory_test.dart`,
+`test/release/intent_identity_runtime_type_test.dart`, and
+`zorphy_annotation/test`.

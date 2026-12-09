@@ -81,6 +81,14 @@ void main() {
       expect(intent.replaySafe, isTrue);
       expect(intent.discriminator, 'kind');
       expect(intent.explicitSubTypes, isEmpty);
+      // No declared name means "the generated class name" (zorphy#844).
+      expect(intent.name, isNull);
+    });
+
+    test('ZorphyIntent carries the declared identity name (zorphy#844)', () {
+      const intent = ZorphyIntent(replaySafe: true, name: 'refreshListings');
+      expect(intent.replaySafe, isTrue);
+      expect(intent.name, 'refreshListings');
     });
 
     test('ZorphyMock is a field-level seed hint only', () {
@@ -117,7 +125,10 @@ void main() {
         'ZorphyEntity': {'principalKey', 'discriminator', 'explicitSubTypes'},
         'ZorphyState': {'discriminator', 'explicitSubTypes'},
         'ZorphyUnion': {'discriminator'},
-        'ZorphyIntent': {'replaySafe', 'discriminator', 'explicitSubTypes'},
+        // `name` is the declared identity name (zorphy#844), not a codegen
+        // toggle: it changes the wire NAME a replay is keyed on, never whether
+        // a surface is generated.
+        'ZorphyIntent': {'replaySafe', 'name', 'discriminator', 'explicitSubTypes'},
         'ZorphyValue': {'discriminator', 'explicitSubTypes'},
         'ZorphyMock': {'preset', 'example'},
       };

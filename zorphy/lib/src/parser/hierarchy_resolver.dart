@@ -331,6 +331,13 @@ final class HierarchyResolver {
       schemaVersion: declaration.schemaVersion,
       migrateWireName: declaration.migrateWireName,
       replaySafe: declaration.replaySafe,
+      // The intent's declared identity name (zorphy#844): the annotation's
+      // `name:` or, by default, the generated class name — the exact value
+      // `runtimeType.toString()` produced on the identity path before the
+      // descriptor existed, so a persisted intent name stays resolvable.
+      intentName: declaration.kind == ArchetypeKind.intent
+          ? declaration.name ?? cleanName
+          : null,
       isSyntheticLeaf: isSyntheticLeaf,
       isUnion: isUnion || declaration.isUnion,
       fields: _declaredFields(element),

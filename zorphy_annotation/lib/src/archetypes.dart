@@ -90,6 +90,16 @@ final class ZorphyIntent {
   /// decision explicit. Leaf subtypes may override it.
   final bool replaySafe;
 
+  /// The intent's DECLARED wire/identity name (zorphy#844).
+  ///
+  /// The durable identity of a replayed intent, read at generation into
+  /// `descriptor.intentName`. `null` (the default) means "the generated class
+  /// name" — the same value `runtimeType.toString()` produced on the identity
+  /// path before the descriptor existed, so a persisted intent name stays
+  /// resolvable. Set it when the class must be renamed without changing what
+  /// the wire says.
+  final String? name;
+
   /// The wire field carrying the subtype tag during polymorphic dispatch.
   final String discriminator;
 
@@ -98,6 +108,7 @@ final class ZorphyIntent {
 
   const ZorphyIntent({
     required this.replaySafe,
+    this.name,
     this.discriminator = 'kind',
     this.explicitSubTypes = const [],
   });

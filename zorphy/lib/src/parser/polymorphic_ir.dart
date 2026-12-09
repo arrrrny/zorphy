@@ -461,6 +461,17 @@ final class ZorphyNodeIr {
   /// hierarchy.
   final bool? replaySafe;
 
+  /// The intent's DECLARED wire/identity name (zorphy#844), `null` outside an
+  /// intent hierarchy.
+  ///
+  /// Resolved once, by [HierarchyResolver], from `@ZorphyIntent(name: ...)`
+  /// with the generated class name as the default, so a runtime marker and the
+  /// generated `descriptor.intentName` can never disagree. It is the durable
+  /// identity a replay is keyed on — deliberately NOT
+  /// [discriminatorValue], which is the polymorphic dispatch tag and stays
+  /// snake_case whatever the class is called.
+  final String? intentName;
+
   /// Whether this node was lowered from a `@ZorphyUnion` factory variant.
   final bool isSyntheticLeaf;
 
@@ -539,6 +550,7 @@ final class ZorphyNodeIr {
     this.migrateWire,
     this.migrateWireName,
     this.replaySafe,
+    this.intentName,
     this.isSyntheticLeaf = false,
     this.isUnion = false,
     this.root,
@@ -610,6 +622,7 @@ final class ZorphyNodeIr {
       replaySafe: identical(replaySafe, _unset)
           ? this.replaySafe
           : replaySafe as bool?,
+      intentName: intentName,
       isSyntheticLeaf: isSyntheticLeaf ?? this.isSyntheticLeaf,
       isUnion: isUnion ?? this.isUnion,
       root: root ?? this.root,
