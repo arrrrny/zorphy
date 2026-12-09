@@ -77,7 +77,14 @@ set `scripts/mutation_test_command.sh` sweeps — BEFORE any production change.
 
 **Mutation kill check.** `mutation-scope.xml` grades both touched sources at
 100 %, and the sweep's kill set is `test/runtime`, so the new branches are
-asserted there and not only in the annotation package's paired test. The
-authoritative sweep is the merge gate's; a focused run over the two files
-(`dart run mutation_test` with `test/runtime/zorphy_query_predicates_evaluated_test.dart`
-as its command) is the local pre-check.
+asserted there and not only in the annotation package's paired test.
+
+A focused local run over the two files
+(`dart run mutation_test -f all -o <dir> <scope with both files>`, command
+`dart test -j 2 test/runtime/zorphy_query_predicates_evaluated_test.dart`)
+found `Found 108 mutations in 2 source files!` and swept **56/108 with no
+survivor reported** before it was stopped: this host runs up to four agents and
+the per-mutant cost was ~35-70 s, i.e. over an hour for the pair. **The 100 %
+verdict is therefore the merge gate's** (`scripts/mutation_gate.sh`), not a
+local claim — the assertions that kill those mutants are in `test/runtime`,
+which is what the gate sweeps.
