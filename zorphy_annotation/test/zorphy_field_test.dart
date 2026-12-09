@@ -353,11 +353,8 @@ void main() {
       );
       // Valid values still round-trip (no over-tightening).
       expect(
-        build(const {
-          'field': '/id',
-          'op': 'contains',
-          'value': 'p1',
-        }).matches(p),
+        build(const {'field': '/id', 'op': 'contains', 'value': 'p1'})
+            .matches(p),
         isTrue,
       );
     });

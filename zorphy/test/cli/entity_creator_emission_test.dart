@@ -128,6 +128,5 @@ abstract class \$Todo {
       expect(result.isSuccess, isFalse);
       expect(result.error, contains('at least one principal key field'));
     });
-
   });
 }

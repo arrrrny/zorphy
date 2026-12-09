@@ -46,9 +46,7 @@ void main() {
     );
     expect(
       body,
-      contains(
-        'static const ZorphyEntityDescriptor<CatalogItem> descriptor',
-      ),
+      contains('static const ZorphyEntityDescriptor<CatalogItem> descriptor'),
       reason: 'the registry field is typed with the composite interface',
     );
     // Every composite member is emitted.
@@ -59,7 +57,11 @@ void main() {
       'String keyDigest(CatalogItem entity)',
       'Object? keyComponent(CatalogItem entity, String field)',
     ]) {
-      expect(body, contains(member), reason: 'missing composite member: $member');
+      expect(
+        body,
+        contains(member),
+        reason: 'missing composite member: $member',
+      );
     }
     // …and the scalar-only accessors are absent for this entity.
     const descriptorStart = 'final class _CatalogItemDescriptor';
@@ -230,8 +232,19 @@ void main() {
     'swapped components never share a digest',
   );
   _check(
-    descriptor.keyDigest(item) == '8:sellerId^@8:seller-1|3:sku^@5:sku-1|',
+    descriptor.keyDigest(item) ==
+        '8:sellerId^@=8:seller-1|3:sku^@=5:sku-1|',
     'the digest is length-prefixed, name-bound and canonical',
+  );
+  final nullSku = CatalogItem.fromTrusted(sellerId: 'seller-1', title: 'Chair');
+  final tildeSku = CatalogItem.fromTrusted(
+    sellerId: 'seller-1',
+    sku: '~null',
+    title: 'Chair',
+  );
+  _check(
+    descriptor.keyDigest(nullSku) != descriptor.keyDigest(tildeSku),
+    'a null component never collides with the literal text ~null',
   );
 
   // 4. keyComponent addresses one component; a non-component answers null.

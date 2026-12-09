@@ -63,7 +63,6 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
   /// static `fromWire`, which never leaks a raw [TypeError]/[CastError].
   ZorphyBoundaryResult<T> fromWire(Map<String, Object?> raw);
 
-
   /// The field addressed by [jsonPointer] (e.g. `'/name'` or `'name'`), or
   /// `null` when no visible field carries that name.
   Field<T, Object?>? fieldByPath(String jsonPointer);
@@ -103,8 +102,10 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
 
   /// A canonical, transport-safe digest of [entity]'s ordered identity.
   ///
-  /// Length-prefixed and order-bound — `"7:sellerId^@1:1|3:sku^@2:23|"` — so
-  /// it is:
+  /// Length-prefixed and order-bound — `"8:sellerId^@=1:1|3:sku^@=2:23|"`
+  /// (each segment is `name^@tag value`, with `=` for a non-null value and
+  /// `~` for a null one, so a null component never collides with the text
+  /// `'~null'`) — so it is:
   ///
   /// * **stable across isolates and runs**: it is built from the component
   ///   names and values only, never from [Object.hashCode] (which is seeded per

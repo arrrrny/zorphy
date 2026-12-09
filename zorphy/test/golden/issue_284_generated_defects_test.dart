@@ -38,8 +38,8 @@ ZorphyNodeIr _node({
     discriminatorKey: 'kind',
     discriminatorValue: className.replaceAll(r'$', ''),
     principalKeyFields: principalKey == null
-    ? const []
-    : List<String>.unmodifiable([principalKey]),
+        ? const []
+        : List<String>.unmodifiable([principalKey]),
     isUnion: isUnion,
     root: root,
     fields: fields,

@@ -50,7 +50,9 @@ void main() {
     ]) {
       expect(
         body,
-        contains('static const ZorphySingleKeyDescriptor<$className> descriptor'),
+        contains(
+          'static const ZorphySingleKeyDescriptor<$className> descriptor',
+        ),
         reason: '$className must expose a descriptor registry field',
       );
     }

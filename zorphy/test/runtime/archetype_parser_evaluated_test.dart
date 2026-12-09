@@ -246,9 +246,11 @@ class \$Both {}
       },
     );
 
-    test('parses an ordered COMPOSITE principalKey list (issue #843)', () async {
-      const source =
-          '''
+    test(
+      'parses an ordered COMPOSITE principalKey list (issue #843)',
+      () async {
+        const source =
+            '''
 $_annotationImport
 @ZorphyEntity(principalKey: [#sellerId, #sku])
 class \$CatalogItem {}
@@ -260,30 +262,31 @@ class \$Scalar {}
 class \$Inherits {}
 ''';
 
-      await _withLibrary({'nodes.dart': source}, (library) async {
-        final composite = ArchetypeParser.parse(
-          _classNamed(library, r'$CatalogItem'),
-        )!;
-        // Declaration order IS identity order — it is what every digest and
-        // key map walks, so a reordering is a behavior change.
-        expect(composite.principalKeyFields, ['sellerId', 'sku']);
-        // The scalar projection of a composite identity is null on purpose: a
-        // caller that needs ONE field must not silently get the first half.
-        expect(composite.principalKey, isNull);
+        await _withLibrary({'nodes.dart': source}, (library) async {
+          final composite = ArchetypeParser.parse(
+            _classNamed(library, r'$CatalogItem'),
+          )!;
+          // Declaration order IS identity order — it is what every digest and
+          // key map walks, so a reordering is a behavior change.
+          expect(composite.principalKeyFields, ['sellerId', 'sku']);
+          // The scalar projection of a composite identity is null on purpose: a
+          // caller that needs ONE field must not silently get the first half.
+          expect(composite.principalKey, isNull);
 
-        final scalar = ArchetypeParser.parse(
-          _classNamed(library, r'$Scalar'),
-        )!;
-        expect(scalar.principalKeyFields, ['id']);
-        expect(scalar.principalKey, 'id');
+          final scalar = ArchetypeParser.parse(
+            _classNamed(library, r'$Scalar'),
+          )!;
+          expect(scalar.principalKeyFields, ['id']);
+          expect(scalar.principalKey, 'id');
 
-        final absent = ArchetypeParser.parse(
-          _classNamed(library, r'$Inherits'),
-        )!;
-        expect(absent.principalKeyFields, isEmpty);
-        expect(absent.principalKey, isNull);
-      });
-    });
+          final absent = ArchetypeParser.parse(
+            _classNamed(library, r'$Inherits'),
+          )!;
+          expect(absent.principalKeyFields, isEmpty);
+          expect(absent.principalKey, isNull);
+        });
+      },
+    );
 
     test('parses libraries immutably and skips unannotated classes', () async {
       const source =

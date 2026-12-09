@@ -169,3 +169,91 @@ audit fixture — none in a file this PR touches.
   downstream repo, not runnable from here; the descriptor surface they consume
   (`encodeKey` / `keyDigest` / `validateKey`) is proven by the AOT probe, and the
   cross-repo verification belongs to `arrrrny/zuraffa_core` A3.
+
+---
+
+## Review-fixes round (PR #865)
+
+Four behaviour fixes from the automated review. Each RED below was recorded by
+reverting the `lib/` change while keeping the new test, then re-running it.
+
+### Cycle 5 — a `$`-bearing component is escaped in the composite key map
+
+The map KEY is a string literal (`'$price': $price`): unescaped, `$price`
+interpolates an undefined identifier.
+
+**RED evidence (commands run):**
+
+```
+$ dart test test/emission/dollar_field_name_escape_test.dart
+00:10 +2 -3: zorphy#534 — a $-bearing field name is escaped everywhere the emitted literals carry the escaped form [E]
+  Expected: contains '\'\\$price\': $price'
+00:10 +2 -3: zorphy#534 — a $-bearing field name is escaped everywhere the composed library compiles clean under --fatal-infos [E]
+  error - emitted.dart:636:7 - Undefined name 'price'. Try correcting the name to one that is defined, or defining the name. - undefined_identifier
+dart test test/emission/dollar_field_name_escape_test.dart → 00:12 +2 -3: Some tests failed.
+```
+
+**GREEN:** `_principalKeyBody` uses `dartStringLiteral(key)` for the key slot.
+
+```
+$ dart test test/emission/dollar_field_name_escape_test.dart
+00:14 +3: All tests passed!
+```
+
+### Cycle 6 — ZORPHY_E006 reads interpolations, not literal text
+
+**RED evidence (commands run):**
+
+```
+$ dart test test/validate_test.dart
+00:00 +53 -2: ProjectValidator literal text in the key expression is not a field reference [E]
+  Expected: empty
+  Actual: WhereIterable<ValidationFinding>:[...]
+dart test test/validate_test.dart → 00:00 +53 -2: Some tests failed.
+```
+
+**GREEN:** `_concatenationParts` walks only `InterpolationExpression`s.
+
+### Cycle 7 — `keyDigest` tags null distinctly from the text `'~null'`
+
+**RED evidence (commands run):**
+
+```
+$ dart test test/emission/composite_principal_key_test.dart
+01:01 +1 -1: encodeKey/validateKey/keyDigest behave under AOT [E]
+  Expected: <0>
+    Actual: <255>
+  Bad state: FAILED: the digest is length-prefixed, name-bound and canonical
+dart test test/emission/composite_principal_key_test.dart → 01:01 +1 -1: Some tests failed.
+```
+
+**GREEN:** `_keySegmentBody` encodes `~` for null and `=` for a value.
+
+```
+$ dart test test/emission/composite_principal_key_test.dart
+00:59 +2: All tests passed!
+```
+
+### Cycle 8 — a repeated key component is rejected
+
+**RED evidence (commands run):**
+
+```
+$ dart test test/runtime/entity_config_test.dart test/runtime/hierarchy_resolver_evaluated_test.dart
+00:00 +10 -1: test/runtime/entity_config_test.dart: ... a repeated component is rejected, not folded into the list [E]
+  Expected: throws <Instance of 'ArgumentError'>
+    Actual: <Closure: () => List<String>>
+00:17 +98 -3: test/runtime/hierarchy_resolver_evaluated_test.dart: diagnostics E001 fires when a principal key component repeats [E]
+dart test … → 00:24 +118 -3: Some tests failed.
+```
+
+**GREEN:** `EntityConfig.principalKeyFields` throws `ArgumentError` and the
+resolver reports E001 for a repeated component.
+
+```
+$ dart test -j 2 test/validate_test.dart test/runtime/entity_config_test.dart \
+    test/runtime/hierarchy_resolver_evaluated_test.dart \
+    test/runtime/entity_descriptor_generator_test.dart \
+    test/cli/entity_creator_emission_test.dart
+00:25 +126: All tests passed!
+```

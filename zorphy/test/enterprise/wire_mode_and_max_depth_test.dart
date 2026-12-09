@@ -50,8 +50,8 @@ ZorphyNodeIr _node({
   discriminatorKey: 'kind',
   discriminatorValue: discriminatorValue,
   principalKeyFields: principalKey == null
-    ? const []
-    : List<String>.unmodifiable([principalKey]),
+      ? const []
+      : List<String>.unmodifiable([principalKey]),
   replaySafe: null,
   isSyntheticLeaf: false,
   typeParameters: typeParameters,

@@ -164,6 +164,11 @@ abstract class \$BoolKey {
   bool get id;
 }
 
+@ZorphyEntity(principalKey: [#id, #id], discriminator: 'entityKind')
+abstract class \$DupKey {
+  String get id;
+}
+
 @ZorphyState(discriminator: 'kind')
 abstract class \$RootD {}
 
@@ -916,6 +921,20 @@ class \$Dup {}
         expect(
           diag.message,
           r'BadKey principalKey "missing" names no field on the class',
+        );
+      });
+    });
+
+    test('E001 fires when a principal key component repeats', () async {
+      await _withLibrary({'mix.dart': _mixSource}, (library) async {
+        final diag = _diags(
+          HierarchyResolver.resolveLibrary(library),
+          ZorphyDiagnosticCode.e001MissingPrincipalKey,
+        ).singleWhere((d) => d.nodeName == r'$DupKey');
+        expect(
+          diag.message,
+          r'DupKey principalKey lists "id" more than once; declare each '
+          'component once (e.g. principalKey: [#sellerId, #sku])',
         );
       });
     });

@@ -112,7 +112,9 @@ void _expectAnalyzes(String out) {
 /// The fixture: one entity carrying a `$`-bearing scalar and a `$`-bearing
 /// nested value (so the nested path, a pointer with a second `/`, is covered as
 /// well as the top-level one) AND a `$`-bearing principal key (so the
-/// descriptor's `principalKeyField` getter is pinned), plus a standalone
+/// descriptor's `principalKeyField` getter is pinned), one COMPOSITE-key entity
+/// whose `$`-bearing component lands in the `principalKey` map literal's KEY
+/// slot (a string literal, unlike every other site which is a getter), plus a standalone
 /// `@ZorphyIntent` with a `$`-bearing payload field (so the `toWire` payload
 /// and digest map are pinned). Findings 1 & 2 of the review were exactly the
 /// two paths a fixture without these would let slip through a green run.
@@ -129,6 +131,12 @@ class $Packed {
 class $Money {
   final double amount;
   const $Money({required this.amount});
+}
+@ZorphyEntity(principalKey: [#$price, #sku])
+class $CompositePacked {
+  final double $price;
+  final String sku;
+  const $CompositePacked({required this.$price, required this.sku});
 }
 @ZorphyIntent(replaySafe: true)
 abstract class $PingIntent {
@@ -156,6 +164,9 @@ final _uncompilable = <String>[
   r"'\$price: ",
   // Finding 1: the descriptor's principalKeyField name.
   r"'$price',",
+  // Review follow-up: the composite principalKey map's KEY slot is a string
+  // literal, so an unescaped component interpolates an undefined identifier.
+  r"'$price': $price",
   // Finding 2: the intent toWire payload / digest map key.
   r", '$price': ",
   r"{'$price': ",
@@ -189,6 +200,9 @@ void main() {
       expect(out, contains(r'\$price: '));
       // Finding 1: the descriptor's principalKeyField name is escaped.
       expect(out, contains(r"'\$price',"));
+      // Review follow-up: the composite map's string-literal key is escaped
+      // while its value stays the getter.
+      expect(out, contains(r"'\$price': $price"));
       // Finding 2: the intent toWire payload / digest map key is escaped.
       expect(out, contains(r", '\$price': "));
       expect(out, contains(r"{'\$price': "));

@@ -226,9 +226,7 @@ class EntityTemplateGenerator {
     switch (config.effectiveArchetype) {
       case ZorphyArchetype.entity:
         return refer('ZorphyEntity').call([], {
-          'principalKey': CodeExpression(
-            Code(_principalKeyExpression(config)),
-          ),
+          'principalKey': CodeExpression(Code(_principalKeyExpression(config))),
         });
       case ZorphyArchetype.value:
         return refer('ZorphyValue').call([]);

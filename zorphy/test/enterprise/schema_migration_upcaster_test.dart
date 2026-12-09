@@ -39,8 +39,8 @@ ZorphyNodeIr _node({
   discriminatorKey: 'kind',
   discriminatorValue: discriminatorValue,
   principalKeyFields: principalKey == null
-    ? const []
-    : List<String>.unmodifiable([principalKey]),
+      ? const []
+      : List<String>.unmodifiable([principalKey]),
   schemaVersion: schemaVersion,
   migrateWire: migrateWire,
 );

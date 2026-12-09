@@ -16,6 +16,15 @@
   form, the mock seeder seeds every component (a key is never null in mocks), and
   `zorphy validate` reports `ZORPHY_E006` when a multi-field identity is modelled
   as one concatenated `String`, with the composite form as its fix.
+### Changed (BREAKING)
+
+- **`ZorphyEntityDescriptor<T>` is a source-breaking interface change
+  (#843).** `principalKeyField` / `principalKeyOf` move off the base interface
+  onto the new `ZorphySingleKeyDescriptor<T>`, and the base gains the required
+  `principalKeyFields`, `encodeKey`, `validateKey`, `keyDigest` and
+  `keyComponent` members. An external implementation of the interface stops
+  compiling, and a generic caller of `principalKeyOf` on the base type breaks.
+  This needs a MAJOR version bump, not a minor one.
 
 
 ## [3.3.1] - 2026-12-07

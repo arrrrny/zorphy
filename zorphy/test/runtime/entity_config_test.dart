@@ -41,6 +41,11 @@ void main() {
       expect(c.principalKeyFields, ['a', 'b']);
     });
 
+    test('a repeated component is rejected, not folded into the list', () {
+      const c = EntityConfig(name: 'X', principalKey: 'id,id');
+      expect(() => c.principalKeyFields, throwsArgumentError);
+    });
+
     test('an all-blank value has no components at all', () {
       const c = EntityConfig(name: 'X', principalKey: ' , ');
       expect(c.principalKeyFields, isEmpty);

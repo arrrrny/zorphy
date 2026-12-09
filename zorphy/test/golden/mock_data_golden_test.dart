@@ -44,8 +44,8 @@ ZorphyNodeIr _node({
   discriminatorKey: 'kind',
   discriminatorValue: discriminatorValue,
   principalKeyFields: principalKey == null
-    ? const []
-    : List<String>.unmodifiable([principalKey]),
+      ? const []
+      : List<String>.unmodifiable([principalKey]),
   replaySafe: archetype == ArchetypeKind.intent ? false : null,
   isSyntheticLeaf: false,
   fields: fields,

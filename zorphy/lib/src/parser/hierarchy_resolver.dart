@@ -662,6 +662,25 @@ final class HierarchyResolver {
           ),
         );
       } else {
+        // A repeated component is a declaration mistake, not a longer
+        // identity: `principalKeyFields` would list it twice while `encodeKey`
+        // dedupes it into one map entry and `keyDigest` folds it twice, so the
+        // descriptor would disagree with itself (issue #843 review).
+        final seen = <String>{};
+        for (final key in keyFields) {
+          if (!seen.add(key)) {
+            diagnostics.add(
+              ZorphyDiagnostic(
+                code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
+                nodeName: node.className,
+                message:
+                    '${node.cleanName} principalKey lists "$key" more than '
+                    'once; declare each component once '
+                    '(e.g. principalKey: [#sellerId, #sku])',
+              ),
+            );
+          }
+        }
         // A COMPOSITE component may be nullable: the generated
         // `validateKey` is the explicit guard for a partially known identity
         // (issue #843). A scalar identity keeps the v2 rule — one non-nullable

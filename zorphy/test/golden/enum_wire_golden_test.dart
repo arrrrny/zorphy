@@ -42,8 +42,8 @@ ZorphyNodeIr _leaf({
   discriminatorKey: 'kind',
   discriminatorValue: className.replaceAll(r'$', ''),
   principalKeyFields: principalKey == null
-    ? const []
-    : List<String>.unmodifiable([principalKey]),
+      ? const []
+      : List<String>.unmodifiable([principalKey]),
   replaySafe: null,
   isSyntheticLeaf: false,
   fields: fields,

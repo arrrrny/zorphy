@@ -73,10 +73,28 @@ class EntityConfig {
   /// `['sellerId', 'sku']` — the declaration order is the identity order, so it
   /// is preserved verbatim. Blank components are dropped, so a trailing comma
   /// is not an identity component (issue #843).
-  List<String> get principalKeyFields => List.unmodifiable([
-    for (final part in principalKey.split(','))
-      if (part.trim().isNotEmpty) part.trim(),
-  ]);
+  ///
+  /// A REPEATED component is a declaration mistake, not a longer identity:
+  /// `encodeKey` would emit one map entry for it while `principalKeyFields`
+  /// listed it twice and `keyDigest` folded it twice, so the descriptor
+  /// disagreed with itself. It is rejected here, at the one place every
+  /// consumer reads the list.
+  List<String> get principalKeyFields {
+    final fields = <String>[
+      for (final part in principalKey.split(','))
+        if (part.trim().isNotEmpty) part.trim(),
+    ];
+    final seen = <String>{};
+    for (final field in fields) {
+      if (!seen.add(field)) {
+        throw ArgumentError(
+          'Duplicate principal key component "$field" in '
+          '"$principalKey" — declare each component once.',
+        );
+      }
+    }
+    return List.unmodifiable(fields);
+  }
 
   /// Required replay-safety decision for an intent archetype.
   final bool? replaySafe;

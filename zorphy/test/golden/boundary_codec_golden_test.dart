@@ -52,8 +52,8 @@ ZorphyNodeIr _node({
     discriminatorKey: discriminatorKey,
     discriminatorValue: discriminatorValue ?? className.replaceAll(r'$', ''),
     principalKeyFields: principalKey == null
-    ? const []
-    : List<String>.unmodifiable([principalKey]),
+        ? const []
+        : List<String>.unmodifiable([principalKey]),
     replaySafe: null,
     isSyntheticLeaf: false,
     root: root,

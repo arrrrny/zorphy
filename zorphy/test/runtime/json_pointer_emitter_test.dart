@@ -44,8 +44,8 @@ ZorphyNodeIr _node(
   discriminatorKey: 'discriminator',
   discriminatorValue: concreteTypeName(className).toLowerCase(),
   principalKeyFields: principalKey == null
-    ? const []
-    : List<String>.unmodifiable([principalKey]),
+      ? const []
+      : List<String>.unmodifiable([principalKey]),
   fields: fields,
   typeParameters: typeParameters,
 );

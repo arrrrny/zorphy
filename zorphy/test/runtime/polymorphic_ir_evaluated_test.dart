@@ -411,7 +411,10 @@ void main() {
 
     test('copyWith can clear nullable inherited values', () {
       final node = _node(principalKeyFields: const ['id'], replaySafe: true);
-      final copy = node.copyWith(principalKeyFields: const [], replaySafe: null);
+      final copy = node.copyWith(
+        principalKeyFields: const [],
+        replaySafe: null,
+      );
 
       expect(copy.principalKey, isNull);
       expect(copy.replaySafe, isNull);

@@ -646,7 +646,12 @@ final class PolymorphicClassEmitter {
   /// the AOT probe, not by a text assertion.
   static String _principalKeyBody(List<String> keyFields) {
     if (keyFields.length == 1) return keyFields.single;
-    final entries = keyFields.map((key) => "'$key': $key").join(', ');
+    // The map key is a STRING literal, so a component named `$price` must be
+    // escaped (`'\$price'`) or it interpolates an undefined identifier
+    // (zorphy#534); the value slot stays a real getter interpolation.
+    final entries = keyFields
+        .map((key) => '${dartStringLiteral(key)}: $key')
+        .join(', ');
     return '<String, Object?>{$entries}';
   }
 

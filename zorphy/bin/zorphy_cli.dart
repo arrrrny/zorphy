@@ -78,7 +78,8 @@ class _CreateCommand extends Command<void> {
     argParser.addOption(
       'principal-key',
       defaultsTo: 'id',
-      help: 'Principal-key field for an entity — one name (`id`), or an '
+      help:
+          'Principal-key field for an entity — one name (`id`), or an '
           'ordered comma-separated list for a COMPOSITE identity '
           '(`sellerId,sku`)',
     );

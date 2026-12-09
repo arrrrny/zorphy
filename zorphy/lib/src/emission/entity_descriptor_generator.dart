@@ -21,8 +21,10 @@
 /// under AOT.
 ///
 /// What is emitted per node is exactly what needs the concrete type:
-/// `typeName`, `principalKeyField`, `fields`, `diff`, `applyPatch`, `toWire`,
-/// `fromWire`. The rest of the interface (`principalKeyOf`, `fieldByPath`,
+/// `typeName`, `principalKeyFields`, `fields`, `diff`, `applyPatch`, `toWire`,
+/// `fromWire`, `encodeKey`, `validateKey`, `keyDigest`, `keyComponent` — plus
+/// `principalKeyField`/`principalKeyOf` on a scalar identity, where they live
+/// on `ZorphySingleKeyDescriptor`. The rest of the interface (`fieldByPath`,
 /// `conflictingPaths`, `composePatches`) has reflection-free DEFAULT
 /// implementations over those, so the generated class stays minimal and the
 /// contract lives in one place.
@@ -151,16 +153,20 @@ final class EntityDescriptorGenerator {
         'violations: List<FieldViolation>.unmodifiable(violations));';
   }
 
-  /// The body of the generated canonical key segment — `name^@value|` with
-  /// BOTH the name and the value length-prefixed.
+  /// The body of the generated canonical key segment — `name^@tag value|`
+  /// with BOTH the name and the value length-prefixed, and a tag that keeps a
+  /// null component distinct from the literal text it would otherwise share:
+  /// `sku: null` and `sku: '~null'` must not collide (null is `~`, any text is
+  /// `=`).
   ///
   /// The prefix is what makes the digest unambiguous: without it, components
   /// `('a', 'bc')` and `('ab', 'c')` would encode identically. Nothing here
   /// reads a clock, a random source or [Object.hashCode], so the digest is
   /// reproducible across isolates, runs and machines.
   static const String _keySegmentBody =
-      "final text = value == null ? '~null' : value.toString();\n"
-      r"return '${field.length}:$field^@${text.length}:$text|';";
+      "final text = value == null ? '' : value.toString();\n"
+      "final tag = value == null ? '~' : '=';\n"
+      r"return '${field.length}:$field^@$tag${text.length}:$text|';";
 
   /// The node's whole visible payload — own fields first, then each ancestor's,
   /// the first declaration of a name winning (a covariant redeclaration keeps

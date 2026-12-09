@@ -249,12 +249,13 @@ class ProjectValidator {
           ? decorator.identifier.name
           : decorator.name;
       if (typeName != 'ZorphyEntity') continue;
-      for (final argument in metadata.arguments?.arguments ??
-          const <Expression>[]) {
+      for (final argument
+          in metadata.arguments?.arguments ?? const <Expression>[]) {
         if (argument is! NamedArgument) continue;
         if (argument.name.lexeme != 'principalKey') continue;
         final source = argument.argumentExpression.toSource().trim();
-        final match = RegExp(r'^#([A-Za-z_$][A-Za-z0-9_$]*)$').firstMatch(source);
+        final match = RegExp(r'^#([A-Za-z_$][A-Za-z0-9_$]*)$')
+            .firstMatch(source);
         return match?.group(1);
       }
     }
@@ -287,18 +288,18 @@ class ProjectValidator {
         case null:
           return;
         case StringInterpolation(:final elements):
+          // Only an interpolation names a field; the literal segments are
+          // text, and `contains` over them reports `'valid-$sku'` as the
+          // concatenation `id + sku` whenever a short field name (`id`) is
+          // declared anywhere in the unit. Literal text never names a field.
           for (final element in elements) {
             if (element is InterpolationExpression) walk(element.expression);
-            if (element is InterpolationString) {
-              for (final candidate in candidates) {
-                if (element.contents.lexeme.contains(candidate) &&
-                    !parts.contains(candidate)) {
-                  parts.add(candidate);
-                }
-              }
-            }
           }
-        case BinaryExpression(:final operator, :final leftOperand, :final rightOperand)
+        case BinaryExpression(
+              :final operator,
+              :final leftOperand,
+              :final rightOperand,
+            )
             when operator.lexeme == '+':
           walk(leftOperand);
           walk(rightOperand);

@@ -226,9 +226,9 @@ final class ArchetypeParser {
   /// into the ordered component list the IR carries (issue #843).
   ///
   /// `null`, an absent value and an explicitly `null` key all lower to the
-  /// empty list; a non-symbol entry is dropped rather than stringified, so a
-  /// malformed annotation fails the resolver's E001 instead of reaching the
-  /// emitter as a nonsense field name.
+  /// empty list. A non-symbol entry is dropped rather than stringified, so
+  /// `[#a, 123]` reads as `['a']`; when no valid component remains the empty
+  /// list fails the resolver's E001 exactly like an undeclared key.
   static List<String> _readPrincipalKeyFields(ConstantReader? reader) {
     if (reader == null || reader.isNull) return const [];
     final value = reader.objectValue;
