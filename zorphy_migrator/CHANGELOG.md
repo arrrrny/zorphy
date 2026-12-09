@@ -1,3 +1,7 @@
+## [3.3.2] - 2026-12-09
+
+### Change
+- gate 0.8.0: the fleet runs one mutation gate
 ## [3.3.1] - 2026-12-07
 
 ### Change
