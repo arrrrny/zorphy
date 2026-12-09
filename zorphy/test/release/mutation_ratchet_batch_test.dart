@@ -59,10 +59,6 @@ void main() {
         .toList();
   }
 
-  test('the script exists', () {
-    expect(script.existsSync(), isTrue);
-  });
-
   /// Runs the script with [args] and returns the raw result.
   ProcessResult run(List<String> args) =>
       Process.runSync('python3', [script.path, ...args]);
