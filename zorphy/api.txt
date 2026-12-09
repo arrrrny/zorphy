@@ -128,6 +128,7 @@ package:zorphy/zorphy.dart:
     packageName (getter: String?)
     prefixNested (getter: bool)
     principalKey (getter: String)
+    principalKeyFields (getter: List<String>)
     replaySafe (getter: bool?)
     snakeName (getter: String)
     staticMembers (getter: List<String>)
@@ -717,28 +718,32 @@ package:zorphy/zorphy.dart:
   ZorphyDomainBool (class extends Object, final):
     new (const constructor: ZorphyDomainBool Function())
   ZorphyEntity (class extends Object, final):
-    new (const constructor: ZorphyEntity Function({String discriminator = 'kind', List<Type> explicitSubTypes = [], Map<String, Object?> Function(Map<String, Object?>, int)? migrateWire, Symbol? migrateWireName, Symbol? principalKey, int schemaVersion = 1}))
+    new (const constructor: ZorphyEntity Function({String discriminator = 'kind', List<Type> explicitSubTypes = [], Map<String, Object?> Function(Map<String, Object?>, int)? migrateWire, Symbol? migrateWireName, Object? principalKey, int schemaVersion = 1}))
     discriminator (getter: String)
     explicitSubTypes (getter: List<Type>)
     migrateWire (getter: Map<String, Object?> Function(Map<String, Object?>, int)?)
     migrateWireName (getter: Symbol?)
-    principalKey (getter: Symbol?)
+    principalKey (getter: Object?)
+    principalKeyComponents (getter: List<Symbol>)
     schemaVersion (getter: int)
   ZorphyEntityBase (class<Id> extends Object implements ZorphyPolymorphicBase, abstract, interface)
   ZorphyEntityDescriptor (class<T extends ZorphyEntityBase<dynamic>> extends Object, abstract, interface):
     fields (getter: List<Field@1<T, Object?>>)
     migrateWire (getter: Map<String, Object?> Function(Map<String, Object?>, int)?)
-    principalKeyField (getter: Field@1<T, Object?>)
+    principalKeyFields (getter: List<Field@1<T, Object?>>)
     schemaVersion (getter: int)
     typeName (getter: String)
     applyPatch (method: T Function(T, ZorphyPatch<T>))
     composePatches (method: ZorphyPatch<T> Function(ZorphyPatch<T>, ZorphyPatch<T>))
     conflictingPaths (method: Set<String> Function(ZorphyPatch<T>, ZorphyPatch<T>))
     diff (method: ZorphyPatch<T> Function(T, T))
+    encodeKey (method: Map<String, Object?> Function(T))
     fieldByPath (method: Field@1<T, Object?>? Function(String))
     fromWire (method: ZorphyBoundaryResult<T> Function(Map<String, Object?>))
-    principalKeyOf (method: Object Function(T))
+    keyComponent (method: Object? Function(T, String))
+    keyDigest (method: String Function(T))
     toWire (method: Map<String, Object?> Function(T))
+    validateKey (method: ZorphyBoundaryResult<void> Function(T))
   ZorphyEquals (class<T, V> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyEquals<T, V> Function(ZorphyField<T, V>, V))
     field (getter: ZorphyField<T, V>)
@@ -904,6 +909,9 @@ package:zorphy/zorphy.dart:
     transformPatch (method: Class Function(Class, PluginContext))
     transformUnionRoot (method: Class Function(Class, PluginContext))
   ZorphyPolymorphicBase (class extends Object, abstract, interface)
+  ZorphySingleKeyDescriptor (class<T extends ZorphyEntityBase<dynamic>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
+    principalKeyField (getter: Field@1<T, Object?>)
+    principalKeyOf (method: Object Function(T))
   ZorphySort (class<T> extends Object, final):
     fromWire (static method: ZorphySort<T> Function<T>(Map<String, dynamic>, ZorphyField<T, Object?>? Function(String)))
     new (const constructor: ZorphySort<T> Function({bool descending = false, required ZorphyField<T, Object?> field}))
@@ -1313,6 +1321,7 @@ package:zorphy_annotation/src/query/sort.dart (^3.3.1):
   FieldSortOps (see above)
 package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.3.1):
   ZorphyEntityDescriptor (see above)
+  ZorphySingleKeyDescriptor (see above)
 package:zorphy_annotation/src/zorphy_field.dart (^3.3.1):
   ZorphyField (see above)
   ZorphyComparableFieldX (see above)
