@@ -106,7 +106,7 @@ package:zorphy/zorphy.dart:
     keysWithNullValues (getter: List<String>)
     message (getter: String)
   EntityConfig (class extends Object):
-    new (const constructor: EntityConfig Function({ZorphyArchetype? archetype, bool dryRun = false, List<String> explicitSubtypes = [], String? extendsInterface, List<FieldDefinition> fields = [], bool generateCompareTo = true, bool generateCopyWithFn = false, bool generateFilter = false, bool generateJson = true, bool generateSubtypes = false, bool isNonSealed = false, bool isSealed = false, ZorphyKind kind = ZorphyKind.entity, required String name, String? outputDir, String? packageName, bool prefixNested = true, String principalKey = 'id', bool? replaySafe, List<String> staticMembers = [], String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition> variants = []}))
+    new (const constructor: EntityConfig Function({ZorphyArchetype? archetype, bool dryRun = false, List<String> explicitSubtypes = [], String? extendsInterface, List<FieldDefinition> fields = [], bool generateCompareTo = true, bool generateCopyWithFn = false, bool generateFilter = false, bool generateJson = true, bool generateSubtypes = false, bool isNonSealed = false, bool isSealed = false, ZorphyKind kind = ZorphyKind.entity, required String name, String? outputDir, String? packageName, bool prefixNested = true, String principalKey = 'id', bool? replaySafe, List<String> staticMembers = [], String? typeKey, List<UnionVariantDefinition> variants = []}))
     archetype (getter: ZorphyArchetype?)
     className (getter: String)
     defaultOutputDir (getter: String)
@@ -131,10 +131,9 @@ package:zorphy/zorphy.dart:
     replaySafe (getter: bool?)
     snakeName (getter: String)
     staticMembers (getter: List<String>)
-    subtypeWireValue (getter: String?)
     typeKey (getter: String?)
     variants (getter: List<UnionVariantDefinition>)
-    copyWith (method: EntityConfig Function({ZorphyArchetype? archetype, bool? dryRun, List<String>? explicitSubtypes, String? extendsInterface, List<FieldDefinition>? fields, bool? generateCompareTo, bool? generateCopyWithFn, bool? generateFilter, bool? generateJson, bool? generateSubtypes, bool? isNonSealed, bool? isSealed, ZorphyKind? kind, String? name, String? outputDir, String? packageName, bool? prefixNested, String? principalKey, bool? replaySafe, List<String>? staticMembers, String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition>? variants}))
+    copyWith (method: EntityConfig Function({ZorphyArchetype? archetype, bool? dryRun, List<String>? explicitSubtypes, String? extendsInterface, List<FieldDefinition>? fields, bool? generateCompareTo, bool? generateCopyWithFn, bool? generateFilter, bool? generateJson, bool? generateSubtypes, bool? isNonSealed, bool? isSealed, ZorphyKind? kind, String? name, String? outputDir, String? packageName, bool? prefixNested, String? principalKey, bool? replaySafe, List<String>? staticMembers, String? typeKey, List<UnionVariantDefinition>? variants}))
   EntityCreator (class extends Object):
     packageRelativeOutputDir (static method: String Function(String?))
     new (constructor: EntityCreator Function({String? baseOutputDir}))
