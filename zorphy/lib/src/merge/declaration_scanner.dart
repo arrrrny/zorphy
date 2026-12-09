@@ -6,6 +6,8 @@
 /// the structure is predictable.
 library;
 
+import 'package:meta/meta.dart';
+
 /// A top-level declaration extracted from Dart source.
 class Declaration {
   /// The kind of declaration (e.g. 'class', 'extension', 'enum', 'mixin',
@@ -128,7 +130,10 @@ List<Declaration> extractDeclarationsFromSource(String source) {
           unsafeLineReplace: _lineHasAnotherDeclaration(declMatch, trimmed),
         ),
       );
-      i = endLine;
+      // Guarantee forward progress even if endLine fails to advance past i
+      // (a mutated `i + 1` -> `i - 1` in _findDeclarationEnd would otherwise
+      // spin this loop forever). The endLine value is still reported as-is.
+      i = nextScanLine(endLine, i);
       continue;
     }
 
@@ -163,7 +168,10 @@ List<Declaration> extractDeclarationsFromSource(String source) {
           endLine: endLine,
         ),
       );
-      i = endLine;
+      // Guarantee forward progress even if endLine fails to advance past i
+      // (a mutated `i + 1` -> `i - 1` in _findDeclarationEnd would otherwise
+      // spin this loop forever). The endLine value is still reported as-is.
+      i = nextScanLine(endLine, i);
       continue;
     }
 
@@ -171,6 +179,48 @@ List<Declaration> extractDeclarationsFromSource(String source) {
   }
 
   return declarations;
+}
+
+/// The line index the declaration scan continues from after a declaration
+/// that starts at [startLine] and whose `_findDeclarationEnd` answer is
+/// [endLine].
+///
+/// A found declaration always consumes at least its own line: when the end
+/// finder reports an end at or before [startLine] — a regression, or the
+/// mutation sweep's `startLine + 1` -> `startLine - 1` — the scan steps one
+/// line past its start instead of re-reading the same line forever.
+///
+/// Exposed for the kill-set rather than inlined at the two call sites: an
+/// inlined `endLine > i ? endLine : i + 1` is unreachable from any real input
+/// (`_findDeclarationEnd` always advances), so both arms' mutants survived the
+/// runtime sweep, which counts survivors as failures (CodeRabbit Major on
+/// arrrrny/zorphy#803). Driving this function directly reaches the
+/// non-advancing arm and distinguishes `>` from `>=`.
+@visibleForTesting
+int nextScanLine(int endLine, int startLine) =>
+    endLine > startLine ? endLine : startLine + 1;
+
+/// [from] when it advances past [previous], otherwise a [StateError].
+///
+/// A lexical scanner that revisits an index loops forever on some input, and
+/// the input that reaches this arm is a dropped increment: the sweep's
+/// `j += 3` -> `j = 3` in the triple-quote branch resets the cursor and spins
+/// on the same delimiter, so the whole suite hangs instead of failing and the
+/// gate can grade neither. A non-advancing cursor is therefore a fast error.
+///
+/// Exposed for the kill-set rather than inlined at the guard site: no valid
+/// input reaches the throwing arm, so an inlined guard leaves both of its
+/// mutants alive and the runtime sweep counts survivors as failures. Driving
+/// this function directly separates `<=` from `<` (a repeated index) and from
+/// `==` (a regressed one) — the same reasoning as [nextScanLine].
+@visibleForTesting
+int requireForwardScan(int previous, int from) {
+  if (from <= previous) {
+    throw StateError(
+      'declaration scanner revisited index $from after $previous',
+    );
+  }
+  return from;
 }
 
 /// Walk forward from [startLine] tracking brace depth to find where
@@ -205,7 +255,13 @@ int _findDeclarationEnd(List<String> lines, int startLine) {
   for (int i = startLine; i < lines.length; i++) {
     final runes = lines[i].runes.toList();
     int j = 0;
+    // The cursor is strictly increasing: every branch below advances `j` by at
+    // least one before it continues, so a repeated index is a bug in this
+    // scanner, never a property of the input.
+    int lastScanned = -1;
     while (j < runes.length) {
+      j = requireForwardScan(lastScanned, j);
+      lastScanned = j;
       final ch = runes[j];
 
       if (inBlockComment) {
@@ -295,14 +351,18 @@ int _findDeclarationEnd(List<String> lines, int startLine) {
       } else if (ch == 0x7D) {
         // '}'
         if (parenDepth == 0 && depth > 0) depth--;
-      } else if (ch == 0x3B && !foundOpen && parenDepth == 0 && depth <= 0) {
+        // `depth` never goes negative: it is only decremented past a positive
+        // value. Both "closed" reads below are therefore `== 0`, and a
+        // `depth <= 0` spelling would claim a reachable negative arm that no
+        // test — and so no mutant of it — can ever distinguish.
+      } else if (ch == 0x3B && !foundOpen && parenDepth == 0 && depth == 0) {
         // ';' before any block body (or closing every arrow-body
         // expression) — brace-less / expression-bodied declaration ends.
         return i + 1;
       }
       j++;
     }
-    if (foundOpen && depth <= 0) {
+    if (foundOpen && depth == 0) {
       // Return the line after the closing brace.
       return i + 1;
     }
@@ -328,11 +388,17 @@ bool _lineHasAnotherDeclaration(RegExpMatch first, String trimmed) {
 
 /// Unanchored search for a declaration keyword appearing mid-line (the
 /// neighbour in a shared-line declaration).
+///
+/// Only "is there a keyword, a space and a name" is load-bearing here: the
+/// caller asks [RegExp.hasMatch], never which name matched. So there is no
+/// modifier alternation — a separator already matches before `abstract`'s
+/// keyword just as it does before `class`, so the group could only shift where
+/// the match starts — and no trailing identifier class, which a `*` quantifier
+/// let match nothing. Both spellings attracted mutants that no test could kill
+/// because the answer was identical; the parts that cannot change an answer are
+/// not written.
 final _secondDeclPattern = RegExp(
-  r'(?:^|[\s{};])'
-  r'(?:abstract\s+|sealed\s+|final\s+|base\s+|interface\s+)?'
-  r'(class|extension|enum|mixin|typedef)\s+'
-  r'\$?[A-Za-z_][A-Za-z0-9_\$]*',
+  r'(?:^|[\s{};])(class|extension|enum|mixin|typedef)\s+\$?\w',
 );
 
 /// Whether [runes] contains [needle] starting at index [at].
@@ -365,10 +431,13 @@ bool _looksLikeFunction(List<String> lines, int lineIndex) {
     return false;
   }
 
-  // Must NOT be an assignment (contains '=' before '(').
+  // An assignment — `name = call(...)` — never reaches this function:
+  // [_functionPattern] only matches `Type name(`, so no `=` can appear before
+  // the `(`, and the guard that used to spell that out was unreachable dead
+  // code (`eqIdx < parenIdx` is false for every line that gets here). A guard
+  // no input can reach is a mutant no test can kill, so it is deleted rather
+  // than kept as documentation.
   final parenIdx = trimmed.indexOf('(');
-  final eqIdx = trimmed.indexOf('=');
-  if (eqIdx >= 0 && eqIdx < parenIdx) return false;
 
   // Should NOT be a function call (starts with lowercase and has
   // no return type). Real top-level functions typically have a type.
