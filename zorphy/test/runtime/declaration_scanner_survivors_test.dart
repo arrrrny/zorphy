@@ -411,4 +411,51 @@ void main() {
       expect(nextScanLine(4, 5), 6);
     });
   });
+
+  // The cursor guard `_findDeclarationEnd` runs at the top of every character.
+  // Its throwing arm is unreachable from valid input — the branches all advance
+  // the cursor — but a dropped increment (`j += 3` -> `j = 3` in the
+  // triple-quote branch) lands on it, and without the guard that mutant spins
+  // on the same delimiter and the sweep grades a hang instead of a failure. The
+  // arms are reached here rather than through the scanner, for the reason the
+  // `nextScanLine` group above records.
+  group('forward progress inside a line (L246-L249)', () {
+    test('a cursor past the previous index is the cursor', () {
+      expect(requireForwardScan(3, 9), 9);
+    });
+
+    test('a repeated index is a state error, not a re-scan', () {
+      expect(() => requireForwardScan(4, 4), throwsStateError);
+    });
+
+    test('a cursor BEHIND the previous index is a state error too', () {
+      expect(() => requireForwardScan(9, 3), throwsStateError);
+    });
+  });
+
+  group('a declaration end that never went negative (L350-L361)', () {
+    test('a body line that closes the brace ends the declaration', () {
+      final decls = extractDeclarationsFromSource('class A {\n  int x = 1;\n}');
+      expect(decls.single.endLine, 3);
+    });
+
+    test('a typedef ends at its own semicolon, not at the file end', () {
+      final decls = extractDeclarationsFromSource(
+        'typedef T = void Function(int);\nclass A {}',
+      );
+      expect(decls.first.kind, 'typedef');
+      expect(decls.first.endLine, 1);
+    });
+
+    test('an extra closing brace does not shift the next declaration', () {
+      // A stray `}` would drive a signed depth below zero; the scan reports the
+      // first line after the body regardless, so the second declaration still
+      // starts where it really starts.
+      final decls = extractDeclarationsFromSource(
+        'class A {\n}\n}\nclass B {}',
+      );
+      expect(decls.map((d) => d.name), ['A', 'B']);
+      expect(decls.last.startLine, 3);
+    });
+  });
 }

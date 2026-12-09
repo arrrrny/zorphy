@@ -200,6 +200,29 @@ List<Declaration> extractDeclarationsFromSource(String source) {
 int nextScanLine(int endLine, int startLine) =>
     endLine > startLine ? endLine : startLine + 1;
 
+/// [from] when it advances past [previous], otherwise a [StateError].
+///
+/// A lexical scanner that revisits an index loops forever on some input, and
+/// the input that reaches this arm is a dropped increment: the sweep's
+/// `j += 3` -> `j = 3` in the triple-quote branch resets the cursor and spins
+/// on the same delimiter, so the whole suite hangs instead of failing and the
+/// gate can grade neither. A non-advancing cursor is therefore a fast error.
+///
+/// Exposed for the kill-set rather than inlined at the guard site: no valid
+/// input reaches the throwing arm, so an inlined guard leaves both of its
+/// mutants alive and the runtime sweep counts survivors as failures. Driving
+/// this function directly separates `<=` from `<` (a repeated index) and from
+/// `==` (a regressed one) — the same reasoning as [nextScanLine].
+@visibleForTesting
+int requireForwardScan(int previous, int from) {
+  if (from <= previous) {
+    throw StateError(
+      'declaration scanner revisited index $from after $previous',
+    );
+  }
+  return from;
+}
+
 /// Walk forward from [startLine] tracking brace depth to find where
 /// the declaration ends. Returns the line index **after** the closing
 /// brace (exclusive, for use with `List.sublist`).
@@ -232,7 +255,13 @@ int _findDeclarationEnd(List<String> lines, int startLine) {
   for (int i = startLine; i < lines.length; i++) {
     final runes = lines[i].runes.toList();
     int j = 0;
+    // The cursor is strictly increasing: every branch below advances `j` by at
+    // least one before it continues, so a repeated index is a bug in this
+    // scanner, never a property of the input.
+    int lastScanned = -1;
     while (j < runes.length) {
+      j = requireForwardScan(lastScanned, j);
+      lastScanned = j;
       final ch = runes[j];
 
       if (inBlockComment) {
@@ -322,14 +351,18 @@ int _findDeclarationEnd(List<String> lines, int startLine) {
       } else if (ch == 0x7D) {
         // '}'
         if (parenDepth == 0 && depth > 0) depth--;
-      } else if (ch == 0x3B && !foundOpen && parenDepth == 0 && depth <= 0) {
+        // `depth` never goes negative: it is only decremented past a positive
+        // value. Both "closed" reads below are therefore `== 0`, and a
+        // `depth <= 0` spelling would claim a reachable negative arm that no
+        // test — and so no mutant of it — can ever distinguish.
+      } else if (ch == 0x3B && !foundOpen && parenDepth == 0 && depth == 0) {
         // ';' before any block body (or closing every arrow-body
         // expression) — brace-less / expression-bodied declaration ends.
         return i + 1;
       }
       j++;
     }
-    if (foundOpen && depth <= 0) {
+    if (foundOpen && depth == 0) {
       // Return the line after the closing brace.
       return i + 1;
     }
@@ -355,11 +388,17 @@ bool _lineHasAnotherDeclaration(RegExpMatch first, String trimmed) {
 
 /// Unanchored search for a declaration keyword appearing mid-line (the
 /// neighbour in a shared-line declaration).
+///
+/// Only "is there a keyword, a space and a name" is load-bearing here: the
+/// caller asks [RegExp.hasMatch], never which name matched. So there is no
+/// modifier alternation — a separator already matches before `abstract`'s
+/// keyword just as it does before `class`, so the group could only shift where
+/// the match starts — and no trailing identifier class, which a `*` quantifier
+/// let match nothing. Both spellings attracted mutants that no test could kill
+/// because the answer was identical; the parts that cannot change an answer are
+/// not written.
 final _secondDeclPattern = RegExp(
-  r'(?:^|[\s{};])'
-  r'(?:abstract\s+|sealed\s+|final\s+|base\s+|interface\s+)?'
-  r'(class|extension|enum|mixin|typedef)\s+'
-  r'\$?[A-Za-z_][A-Za-z0-9_\$]*',
+  r'(?:^|[\s{};])(class|extension|enum|mixin|typedef)\s+\$?\w',
 );
 
 /// Whether [runes] contains [needle] starting at index [at].
@@ -392,10 +431,13 @@ bool _looksLikeFunction(List<String> lines, int lineIndex) {
     return false;
   }
 
-  // Must NOT be an assignment (contains '=' before '(').
+  // An assignment — `name = call(...)` — never reaches this function:
+  // [_functionPattern] only matches `Type name(`, so no `=` can appear before
+  // the `(`, and the guard that used to spell that out was unreachable dead
+  // code (`eqIdx < parenIdx` is false for every line that gets here). A guard
+  // no input can reach is a mutant no test can kill, so it is deleted rather
+  // than kept as documentation.
   final parenIdx = trimmed.indexOf('(');
-  final eqIdx = trimmed.indexOf('=');
-  if (eqIdx >= 0 && eqIdx < parenIdx) return false;
 
   // Should NOT be a function call (starts with lowercase and has
   // no return type). Real top-level functions typically have a type.
