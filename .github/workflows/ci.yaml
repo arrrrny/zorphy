@@ -19,6 +19,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Ban Impl class and file names
         run: bash scripts/check_class_names.sh
+      # Cycle-log structure (PR #855): the TDD record is written by appending a
+      # `## Cycle` heading at an anchor point while the body is appended
+      # somewhere else, which silently corrupted it twice (#595 row 63, #597
+      # row 65 — both bodies landed in row 60's section, evicting its
+      # evidence). `tdd_artifact_gate.sh` cannot see that: it only asserts a
+      # `**RED evidence**` marker was ADDED. This is a whole-file text check
+      # with no history to fetch, so it rides the cheap job rather than
+      # acquiring its own runner. Its behaviour is covered by
+      # zorphy/test/release/cycle_log_structure_check_test.dart (test job).
+      - name: Cycle-log structure (no empty sections, no cross-row evidence)
+        run: bash scripts/check_cycle_log_structure.sh
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: stable
