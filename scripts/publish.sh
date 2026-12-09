@@ -390,6 +390,17 @@ post_publish_verify() {
         run bash -c "cd '$check_dir/$pkg' && dart pub get --enforce-lockfile"
     done
 
+    # 2b. Regenerate and verify the public-API golden against the BUMPED
+    #     constraint (issue #807). `api.txt` renders the zorphy_annotation
+    #     constraint on every referenced library header, so leaving ^<prev>
+    #     in the committed golden makes the guard test redden the released
+    #     tree and every subsequent PR. Generate in the verified clone — the
+    #     one whose pubspec already reads ^<version> — and carry it back with
+    #     the locks below so the release commit ships a consistent golden.
+    echo "  == regenerate + verify api.txt (zorphy)"
+    run bash -c "cd '$check_dir/zorphy' && dart run api_summary --write"
+    run bash -c "cd '$check_dir/zorphy' && tool/api_summary_regenerate.sh --check"
+
     # 3. Release guard tests against the bumped, regenerated tree.
     echo "  == dart test test/release/"
     run bash -c "cd '$check_dir/zorphy' && dart test test/release/"
@@ -404,6 +415,7 @@ post_publish_verify() {
         done
         run cp "$check_dir/zorphy/pubspec.yaml" "$REPO_ROOT/zorphy/pubspec.yaml"
         run cp "$check_dir/zorphy_migrator/pubspec.yaml" "$REPO_ROOT/zorphy_migrator/pubspec.yaml"
+        run cp "$check_dir/zorphy/api.txt" "$REPO_ROOT/zorphy/api.txt"
         run cp "$check_dir/$CONSTRAINT_SNAPSHOT" "$REPO_ROOT/$CONSTRAINT_SNAPSHOT"
         rm -rf "$check_dir"
     fi
