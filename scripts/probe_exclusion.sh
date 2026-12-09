@@ -86,7 +86,27 @@ if ! is_declared_exclusion; then
 fi
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+SWEEP_PID=""
+SWEEP_STARTED=0
+# The normal path restores (and records the verdict) below; this handler covers
+# the interrupted one: a TERM must stop the sweep, WAIT for it, and put the
+# probed file back before the script dies.
+cleanup() {
+    local status=$?
+    if [ -n "$SWEEP_PID" ] && kill -0 "$SWEEP_PID" 2>/dev/null; then
+        kill -TERM -- "-$SWEEP_PID" 2>/dev/null || kill -TERM "$SWEEP_PID" 2>/dev/null || true
+        wait "$SWEEP_PID" 2>/dev/null || true
+        if [ "$status" -eq 0 ]; then status=143; fi
+    fi
+    SWEEP_PID=""
+    if [ "$SWEEP_STARTED" -eq 1 ]; then
+        bash "$HERE/mutation_tree_guard.sh" --restore "$PATH_ARG" >&2 \
+            || echo "probe_exclusion: $PATH_ARG could not be restored on exit" >&2
+    fi
+    rm -rf "$WORK"
+    exit "$status"
+}
+trap cleanup EXIT
 
 write_probe_manifest() {
     python3 - "$MANIFEST" "$ENTRY" "$WORK/probe.xml" <<'PY'
@@ -127,13 +147,22 @@ fi
 
 RC=0
 START=$SECONDS
+# Backgrounded under monitor mode: the child leads its own process group, so
+# the handler above stops the whole sweep (timeout + mutation_test) with one
+# TERM, and `wait` proves it is gone before the restore.
+set -m
 if command -v timeout >/dev/null 2>&1; then
-    ( cd "$PKG" && rm -rf mutation-out && timeout "$PROBE_TIMEOUT" \
-        dart run mutation_test "$WORK/probe.xml" -f all -o mutation-out ) >/dev/null 2>&1 || RC=$?
+    ( cd "$PKG" && rm -rf mutation-out && exec timeout "$PROBE_TIMEOUT" \
+        dart run mutation_test "$WORK/probe.xml" -f all -o mutation-out ) >/dev/null 2>&1 &
 else
     ( cd "$PKG" && rm -rf mutation-out && \
-        dart run mutation_test "$WORK/probe.xml" -f all -o mutation-out ) >/dev/null 2>&1 || RC=$?
+        exec dart run mutation_test "$WORK/probe.xml" -f all -o mutation-out ) >/dev/null 2>&1 &
 fi
+SWEEP_PID=$!
+set +m
+SWEEP_STARTED=1
+wait "$SWEEP_PID" || RC=$?
+SWEEP_PID=""
 WALL=$((SECONDS - START))
 
 # mutation_test restores the file it mutated, but an interrupted sweep leaves the

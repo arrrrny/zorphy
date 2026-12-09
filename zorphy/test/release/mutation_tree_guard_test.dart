@@ -333,6 +333,107 @@ void main() {
       timeout: const Timeout(Duration(seconds: 60)),
     );
 
+    test('--restore handles a path git would quote', () {
+      // Git octal-escapes a non-ASCII name in its default status output, and
+      // the escaped spelling is not the path `git checkout` needs back.
+      _git(root, ['config', 'core.quotepath', 'true']);
+      _write(root, 'zorphy/lib/café.dart', _original);
+      _git(root, ['add', '-A']);
+      _git(root, ['commit', '-q', '-m', 'unicode']);
+      _write(root, 'zorphy/lib/café.dart', _mutant);
+      final result = runGuard(['--restore', 'zorphy/lib']);
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(_read(root, 'zorphy/lib/café.dart'), _original);
+      expect(status('zorphy/lib/café.dart'), isEmpty);
+    });
+
+    test(
+      '--exec restores the tree when the guard is SIGINTed mid-sweep',
+      () async {
+        // An asynchronous child in a shell without job control ignores INT,
+        // so a forwarded INT that leaves the sweep running would restore the
+        // tree under a live writer.
+        final process = await Process.start('bash', [
+          guard,
+          '--root',
+          root.path,
+          '--exec',
+          'zorphy/lib',
+          '--',
+          'bash',
+          '-c',
+          'printf "%s" "${_mutant}" > zorphy/lib/src/swept.dart; sleep 60',
+        ], workingDirectory: root.path);
+        final stderrText = process.stderr.transform(utf8.decoder).join();
+        final stdoutText = process.stdout.transform(utf8.decoder).join();
+
+        final deadline = DateTime.now().add(const Duration(seconds: 20));
+        while (status('zorphy/lib/src/swept.dart').isEmpty) {
+          if (DateTime.now().isAfter(deadline)) {
+            process.kill(ProcessSignal.sigkill);
+            fail('the sweep never wrote the mutant — nothing to interrupt');
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        process.kill(ProcessSignal.sigint);
+        final exitCode = await process.exitCode.timeout(
+          const Duration(seconds: 20),
+          onTimeout: () {
+            process.kill(ProcessSignal.sigkill);
+            fail('the forwarded INT did not stop the sweep');
+          },
+        );
+        await stderrText;
+        await stdoutText;
+
+        expect(
+          _read(root, 'zorphy/lib/src/swept.dart'),
+          _original,
+          reason: 'an interrupted sweep must leave the tree as it found it',
+        );
+        expect(status('zorphy/lib/src/swept.dart'), isEmpty);
+        expect(exitCode, isNot(0));
+      },
+      timeout: const Timeout(Duration(seconds: 60)),
+    );
+
+    test('mutation_gate.sh --measure-weights restores through the guard', () {
+      // The census runs mutation_test too (with a no-op command), so it writes
+      // mutants exactly like --run and must be guarded the same way.
+      final bin = Directory('${root.path}/fake-bin')..createSync();
+      final fakeDart = File('${bin.path}/dart')
+        ..writeAsStringSync(
+          '#!/usr/bin/env bash\n'
+          'root="\${MUTATION_ROOT:?}"\n'
+          'printf "%s" "\$MUTANT" > "\$root/zorphy/lib/src/swept.dart"\n'
+          'exit 0\n',
+        );
+      Process.runSync('chmod', ['+x', fakeDart.path]);
+      final env = Map<String, String>.of(Platform.environment)
+        ..['PATH'] = '${bin.path}:${Platform.environment['PATH']}'
+        ..['MUTANT'] = _mutant
+        ..['MUTATION_ROOT'] = root.path;
+
+      final result = Process.runSync(
+        'bash',
+        [
+          '$_repoRoot/scripts/mutation_gate.sh',
+          '--measure-weights',
+          'zorphy/mutation-weights.txt',
+          '--out',
+          'zorphy/mutation-out',
+        ],
+        workingDirectory: root.path,
+        environment: env,
+      );
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(
+        _read(root, 'zorphy/lib/src/swept.dart'),
+        _original,
+        reason: 'a census-driven sweep must not leave the mutant behind',
+      );
+    });
+
     test('mutation_gate.sh --run restores the tree through the guard', () {
       // A `dart` stand-in on PATH that does exactly what mutation_test does:
       // writes the mutant into the swept source and never restores it.

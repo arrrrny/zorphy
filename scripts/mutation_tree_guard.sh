@@ -118,13 +118,32 @@ git_() { git -C "$ROOT" "$@"; }
 # worktree edit are both "the file a sweep is about to overwrite is not the
 # committed one", and both are what a leftover mutant looks like.
 #
-# git's stderr is NOT swallowed and its failure IS propagated (pipefail): an
-# empty listing from a broken `git status` is indistinguishable from a clean
-# tree, so every caller below reports the failure as "cannot tell" rather than
-# taking the clean branch.
+# -z, and no shell-style decoding: the default (quoted) listing octal-escapes a
+# non-ASCII path, and the escaped spelling is not the file git checkout needs
+# back. In -z a rename/copy entry is followed by its source path, which is
+# consumed and dropped.
+#
+# git's stderr is NOT swallowed and its failure IS propagated: an empty listing
+# from a broken `git status` is indistinguishable from a clean tree, so every
+# caller below reports the failure as "cannot tell" rather than taking the
+# clean branch. The listing is spooled to a file because a command substitution
+# cannot carry NUL bytes.
 modified_files() {
-    git_ status --porcelain -- "$@" \
-        | sed -e 's/^...//' -e 's/^.* -> //' -e 's/^"\(.*\)"$/\1/'
+    local listing entry status path
+    listing="$(mktemp)" || return 1
+    if ! git_ status --porcelain -z -- "$@" > "$listing"; then
+        rm -f "$listing"
+        return 1
+    fi
+    while IFS= read -r -d '' entry; do
+        status="${entry:0:2}"
+        path="${entry:3}"
+        case "$status" in
+            R*|C*) IFS= read -r -d '' _source || true ;;
+        esac
+        printf '%s\n' "$path"
+    done < "$listing"
+    rm -f "$listing"
 }
 
 refuse_dirty() {
@@ -187,15 +206,25 @@ refuse_dirty || exit $?
 
 CHILD=0
 forward() {
-    [ "$CHILD" -ne 0 ] && kill -s "$1" "$CHILD" 2>/dev/null
+    [ "$CHILD" -ne 0 ] || return 0
+    # The child leads its own process group (monitor mode below), so the
+    # signal reaches the whole sweep: a `bash -c '...; sleep 60'` command does
+    # not die on INT while its `sleep` survives, it dies with it.
+    kill -s "$1" -- "-$CHILD" 2>/dev/null || kill -s "$1" "$CHILD" 2>/dev/null
     return 0
 }
 trap 'forward TERM' TERM
 trap 'forward INT' INT
 trap 'forward HUP' HUP
 
+# Monitor mode for the launch: an asynchronous command in a shell WITHOUT job
+# control inherits SIGINT and SIGQUIT as IGNORED, so a forwarded INT would not
+# stop it. With job control the child gets the default dispositions (and its
+# own process group, which `forward` uses).
+set -m
 "${COMMAND[@]}" &
 CHILD=$!
+set +m
 STATUS=0
 while :; do
     STATUS=0

@@ -86,7 +86,11 @@ done
 # mutation_test resolves against the working directory. (The annotation and
 # migrator packages therefore need no dev dependency of their own to be measured.)
 for pkg in "${PACKAGES[@]}"; do
-    files=$(grep -oE "^$pkg/[^[:space:]]+" "$REGISTRY" | sed "s|^$pkg/||")
+    # The census writes a mutant into every listed file and restores it, so the
+    # same files are the guard's swept paths: refuse to start on a leftover and
+    # restore whatever the counting sweep leaves behind (issue #820).
+    mapfile -t CENSUS_PATHS < <(grep -oE "^$pkg/[^[:space:]]+" "$REGISTRY")
+    files=$(printf '%s\n' "${CENSUS_PATHS[@]}" | sed "s|^$pkg/||")
     case "$pkg" in
         zorphy) prefix="" ;;
         *)      prefix="../$pkg/" ;;
@@ -103,9 +107,9 @@ for pkg in "${PACKAGES[@]}"; do
         echo '  </commands>'
         echo '</mutations>'
     } > "$xml"
-    ( cd zorphy && dart run zuraffa_mutation_gate:zmutation_gate \
-        --root . --config "$xml" --measure-weights "$WORK/$pkg-weights.txt" \
-        --out "$WORK/$pkg-census" >/dev/null 2>&1 ) || {
+    bash "$HERE/mutation_tree_guard.sh" --exec "${CENSUS_PATHS[@]}" -- \
+        bash -c 'cd zorphy && exec dart run zuraffa_mutation_gate:zmutation_gate --root . --config "$1" --measure-weights "$2" --out "$3"' \
+        _ "$xml" "$WORK/$pkg-weights.txt" "$WORK/$pkg-census" >/dev/null 2>&1 || {
             echo "mutation_ratchet: census failed for $pkg" >&2; exit 2; }
     sed 's|^\.\./||' "$WORK/$pkg-weights.txt" \
         | awk -v pkg="$pkg" '!/^#/ && NF==2 { print pkg "/" $0 }' >> "$WORK/weights.txt"
@@ -154,8 +158,18 @@ while IFS=$'\t' read -r _count path; do
     [ -n "${path:-}" ] && BATCH_PATHS+=("$path")
 done < "$WORK/batch.txt"
 bash "$HERE/mutation_tree_guard.sh" --check "${BATCH_PATHS[@]}"
+# The sweep's pid while it runs, so the EXIT handler can STOP it before it
+# restores: a restore that runs while the sweep is alive would be overwritten
+# by the sweep's next mutant.
+SWEEP_PID=""
 restore_batch() {
     local status=$?
+    if [ -n "$SWEEP_PID" ] && kill -0 "$SWEEP_PID" 2>/dev/null; then
+        kill -TERM -- "-$SWEEP_PID" 2>/dev/null || kill -TERM "$SWEEP_PID" 2>/dev/null || true
+        wait "$SWEEP_PID" 2>/dev/null || true
+        if [ "$status" -eq 0 ]; then status=143; fi
+    fi
+    SWEEP_PID=""
     if ! bash "$HERE/mutation_tree_guard.sh" --restore "${BATCH_PATHS[@]}"; then
         if [ "$status" -eq 0 ]; then status=1; fi
     fi
@@ -223,9 +237,20 @@ fail_verdict() {
 WEIGHTS_TABLE="zorphy/mutation-weights.txt"
 if [ -f "$WEIGHTS_TABLE" ]; then
     cp "$WEIGHTS_TABLE" "$WORK/weights.bak"
-    if ( cd zorphy && dart run zuraffa_mutation_gate:zmutation_gate \
-            --root . --config mutation-scope.xml \
-            --measure-weights "$WORK/rewoven.txt" --out "$WORK/reweigh" >/dev/null 2>&1 ); then
+    # The re-measure is a census as well: it writes a mutant into every scoped
+    # file and restores it, so it runs behind the same guard.
+    mapfile -t REWEIGH_PATHS < <(
+        sed -n 's|.*<file>\(.*\)</file>.*|\1|p' zorphy/mutation-scope.xml \
+            | while IFS= read -r entry; do
+                case "$entry" in
+                    ../*) printf '%s\n' "${entry#../}" ;;
+                    *)    printf '%s\n' "zorphy/$entry" ;;
+                esac
+            done
+    )
+    if bash "$HERE/mutation_tree_guard.sh" --exec "${REWEIGH_PATHS[@]}" -- \
+            bash -c 'cd zorphy && exec dart run zuraffa_mutation_gate:zmutation_gate --root . --config mutation-scope.xml --measure-weights "$1" --out "$2"' \
+            _ "$WORK/rewoven.txt" "$WORK/reweigh" >/dev/null 2>&1; then
         cp "$WORK/rewoven.txt" "$WEIGHTS_TABLE"
     else
         cp "$WORK/registry.bak" "$REGISTRY"
@@ -276,9 +301,17 @@ with open(out, 'w') as handle:
     handle.write(''.join(f'    <file>{e}</file>\n' for e in entries))
     handle.write('  </files>\n  ' + commands + '\n</mutations>\n')
 PYEOF
+    # Backgrounded under monitor mode so the handler above can reach it: with
+    # its own process group the sweep is stopped with one TERM to the group,
+    # and wait guarantees it is gone before the restore.
+    set -m
     ( cd "$pkg" && rm -rf mutation-out \
-        && dart run mutation_test "$WORK/batch.xml" -f all -o mutation-out >/dev/null 2>&1 )
-    sweep_status=$?
+        && exec dart run mutation_test "$WORK/batch.xml" -f all -o mutation-out >/dev/null 2>&1 ) &
+    SWEEP_PID=$!
+    set +m
+    sweep_status=0
+    wait "$SWEEP_PID" || sweep_status=$?
+    SWEEP_PID=""
     # Every report in the output tree, not the first one: mutation_test may write
     # one file per group, and reading `candidates[0]` hid the survivors of every
     # other file in the batch.

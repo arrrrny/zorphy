@@ -143,7 +143,10 @@ for a in "${args[@]}"; do
             --list-scope|--run) emit=1 ;;
     esac
     case "$a" in
-        --run) sweeps=1 ;;
+        # The census is a sweep too: it runs mutation_test over the scoped
+        # files with a no-op command, so it writes each mutant into the real
+        # source and restores it exactly like --run does.
+        --run|--measure-weights) sweeps=1 ;;
     esac
 done
 if [ "$emit" -eq 0 ] && [ -n "$report" ]; then
@@ -167,7 +170,8 @@ TARGET="$(pwd)"
 # reports the real source as a survivor (issue #820). The tree guard owns that
 # invariant: it refuses to start on an already-mutated tree and restores the
 # swept paths on the way out, interrupted or not. Grading an existing report
-# sweeps nothing and must never touch the tree, so only `--run` goes through it.
+# sweeps nothing and must never touch the tree, so only `--run` and the
+# `--measure-weights` census go through it.
 if [ "$sweeps" -eq 1 ]; then
     GUARD_ROOT="$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null \
         || printf '%s' "$TARGET")"
