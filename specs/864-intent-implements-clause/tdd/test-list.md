@@ -38,3 +38,14 @@ cycle numbers below are that log's. States:
 
 - The full suite is deferred to the merge gate by design (forklift#1184); the
   cycle log records the targeted and no-regression runs it did execute.
+
+## Mutation survivor round (shard 2, 10 undetected → 0)
+
+| ID | Behavior | Test | State |
+|----|----------|------|-------|
+| M1 | A Zorphy-annotated interface in the implements clause is skipped rather than listed (lines 482/483) | `zorphy/test/parser/declared_interfaces_survivors_test.dart` (`an interface that is itself a Zorphy archetype is not emitted`) | green |
+| M2 | The E006 drop is an intent-only rule: a value archetype keeps a generic member-declaring interface (line 489) | same file (`a NON-intent archetype keeps a generic member-declaring interface`) | green |
+| M3 | A type parameter nested in a type argument is found, so `Holder<List<T>>` is dropped with E006 (line 555) | same file (`a type parameter nested in a type argument is found`) | green |
+| M4 | Members alone are not the trigger — an interface naming no own type parameter is kept (line 491, both halves) | same file (`an interface with members that names no own type parameter is kept`) | green |
+| M5 | `Object`'s members are not the declaration's members, so a marker stays (line 581) | same file (`a marker interface stays even though Object declares members`) | green |
+| M6 | The unit scan finds the declaration even when it is not the unit's first, preserving the source spelling (line 530) | same file (`the source spelling survives when the unit declares other classes`) | green |

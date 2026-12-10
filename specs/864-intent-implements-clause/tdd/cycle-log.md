@@ -177,3 +177,59 @@ cd zorphy && dart test -j 2 \
 ```
 
 The full suite is deferred to the merge gate (forklift#1184).
+
+---
+
+## Mutation survivor round — ten undetected mutants in `_declaredInterfaces`
+
+`mutation_gate_shards (2)` graded shard 2 of this head at **235 mutants, 225
+killed, 10 undetected** — all ten in `lib/src/parser/hierarchy_resolver.dart`,
+in the implements-clause handling this PR added:
+
+```text
+survived  lib/src/parser/hierarchy_resolver.dart Line482_builtin.if_0
+survived  lib/src/parser/hierarchy_resolver.dart Line483_builtin.op.neq_0
+survived  lib/src/parser/hierarchy_resolver.dart Line489_builtin.if_0
+survived  lib/src/parser/hierarchy_resolver.dart Line491_builtin.and_0
+survived  lib/src/parser/hierarchy_resolver.dart Line491_builtin.op.neq_0
+survived  lib/src/parser/hierarchy_resolver.dart Line491_builtin.if_0
+survived  lib/src/parser/hierarchy_resolver.dart Line530_builtin.op.neq_0
+survived  lib/src/parser/hierarchy_resolver.dart Line555_builtin.op.neq_0
+survived  lib/src/parser/hierarchy_resolver.dart Line581_builtin.op.eq_0
+```
+
+`test/parser/declared_interfaces_survivors_test.dart` pins each arm by its
+observable result — the `declaredInterfaces` list the IR hands the emitter, and
+the ZORPHY_E006 diagnostic — rather than by reaching into the private helpers.
+
+**RED then GREEN, per mutant.** Each mutation was applied to the source by hand,
+the survivor test run against it, and the source restored. Every one was
+detected; no assertion was weakened to make this table true.
+
+```text
+482_if_0     KILLED     (an @ZorphyState interface is skipped, not emitted)
+483_neq_0    KILLED     (same guard, the `!= null` half)
+489_if_0     KILLED     (a NON-intent archetype keeps a member-declaring interface)
+491_and_0    KILLED     (`named != null && hasMembers`, the conjunction)
+491_neq_0    KILLED     (the `named != null` half alone)
+491_if_0     KILLED     (the whole condition negated)
+530_neq_0    KILLED     (the unit scan finds a declaration that is not first)
+555_neq_0    KILLED     (a type parameter nested in a type argument, Holder<List<T>>)
+581_eq_0     KILLED     (Object's members are not the declaration's members)
+```
+
+Two of them are worth naming because the existing suite looked like it covered
+them: the `Object` filter survived the old marker test, and the unit scan
+survived the old prefixed-interface test, because neither fixture could
+distinguish the mutated behaviour. The difference is that these tests assert the
+*branch* (a non-first declaration, a marker with no base) rather than the happy
+path that also happens to work when the guard is inverted.
+
+GREEN (targeted + no-regression):
+
+```text
+$ dart test -j 2 test/parser/polymorphic_ir_test.dart \
+    test/parser/declared_interfaces_survivors_test.dart \
+    test/emitters/intent_emitter_test.dart
+00:24 +36: All tests passed!
+```
