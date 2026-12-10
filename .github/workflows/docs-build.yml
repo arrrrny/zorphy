@@ -1,7 +1,8 @@
 name: Build docs site (Astro + Starlight)
 
 # Builds the Astro + Starlight docs site from the hand-written guides plus the
-# committed zread wiki sources. This repo does NOT publish to its own Pages:
+# zread wiki sources when a local checkout has them (the wiki is generated
+# output, never committed). This repo does NOT publish to its own Pages:
 # the docs are served under the shared zuraffa.com host at /zorphy/, owned by
 # arrrrny/zuraffa. That repo's `static.yml` checks this repo out, runs this
 # same build, and mounts the dist/ under the subpath. Here the job is a build
@@ -12,13 +13,11 @@ on:
   push:
     branches: [master]
     paths:
-      - ".zread/wiki/**"
       - "website/**"
       - ".github/workflows/docs-build.yml"
   pull_request:
     branches: [master]
     paths:
-      - ".zread/wiki/**"
       - "website/**"
       - ".github/workflows/docs-build.yml"
   workflow_dispatch:
