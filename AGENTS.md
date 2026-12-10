@@ -72,7 +72,7 @@ zorphy/ (monorepo)
 ├── scripts/
 │   ├── check_version_sync.sh # Enforces identical versions AND matching zorphy_annotation constraints across ALL 3 packages
 │   └── publish.sh            # Publishes zorphy_annotation -> zorphy -> zorphy_migrator (supports -dev.N prereleases; --dry-run prints the plan and changes nothing)
-└── website/                  # Astro + Starlight docs site (hand-written Guides + committed zread Wiki; served at zuraffa.com/zorphy/)
+└── website/                  # Astro + Starlight docs site (hand-written Guides + locally generated zread Wiki; served at zuraffa.com/zorphy/)
 ```
 
 ### Docs site — Astro + Starlight, served at zuraffa.com/zorphy/
@@ -86,10 +86,12 @@ frozen; this site replaces it — see #539.)
 
 Two content sources:
 - **Guides** — hand-written Markdown, committed under `website/src/content/docs/guides/`. Edit them directly.
-- **Wiki** — the committed zread wiki (`.zread/wiki/`, 26 pages), generated into
-  `website/src/content/docs/wiki/` at build time by `website/scripts/sync_zread_docs.py`
-  (gitignored — never commit its output). After regenerating the wiki with
-  `zread generate --stdio`, commit `.zread/`; the site re-syncs on every build.
+- **Wiki** — the zread wiki (`.zread/wiki/`), generated locally with
+  `zread generate --stdio` and **never committed** (the versioned snapshot is
+  git-ignored). `website/scripts/sync_zread_docs.py` copies it into
+  `website/src/content/docs/wiki/` at build time (gitignored output). On a
+  fresh checkout without it, the sync clears stale pages and skips, and the
+  site builds Guides-only with an empty wiki sidebar.
 
 ```bash
 cd website && npm ci
@@ -97,10 +99,12 @@ npm run build      # syncs the zread wiki, then astro build -> website/dist
 npm run dev        # local preview
 ```
 
-`.github/workflows/docs-build.yml` is a **build gate** (push/PR touching `.zread/wiki/**`
-or `website/**`). The actual publish is driven cross-repo by `arrrrny/zuraffa`'s
+`.github/workflows/docs-build.yml` is a **build gate** (push/PR touching
+`website/**`). The actual publish is driven cross-repo by `arrrrny/zuraffa`'s
 `static.yml`, which lists this repo in `tools/build-package-docs.sh` PACKAGES, builds the
 site with `SITE_BASE_URL=/zorphy/`, and mounts dist/ at `zuraffa.com/zorphy/`.
+Because no CI step runs `zread generate`, the deployed site carries the Guides
+only until the wiki is generated in the checkout that builds it.
 
 ---
 
