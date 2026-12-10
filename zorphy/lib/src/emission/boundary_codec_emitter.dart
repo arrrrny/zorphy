@@ -802,11 +802,17 @@ class BoundaryCodecEmitter {
     // Strict mode (issue #384): reject any key the type does not declare with
     // an `unknown_field` violation. Tolerant mode (the default) ignores
     // additive keys from a newer server schema. The declared set includes the
-    // discriminator for a leaf that sits in a hierarchy, since `toWire` stamps
-    // it and a round trip must accept it back.
+    // discriminator whenever the ENCODE side stamps it, since `toWire` writes
+    // it and a round trip must accept it back: a leaf that sits in a hierarchy
+    // (`_leafToWireBody` stamps it for `superTypes.isNotEmpty`), and EVERY
+    // intent node — `IntentEmitter.toWire` stamps the discriminator
+    // unconditionally, standalone or not, so excluding it here made a
+    // standalone intent refuse its own wire in strict mode (zorphy#956).
+    final stampsDiscriminator =
+        node.superTypes.isNotEmpty || node.archetype == ArchetypeKind.intent;
     final declaredNames = <String>[
       for (final field in own) field.name,
-      if (node.superTypes.isNotEmpty) node.discriminatorKey,
+      if (stampsDiscriminator) node.discriminatorKey,
     ];
     body.add(Code('if (mode == ZorphyWireMode.strict) {'));
     body.add(Code('  for (final key in rawMap.keys) {'));
