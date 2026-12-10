@@ -165,15 +165,28 @@ extension ZorphyScalarKeyAccess<T extends ZorphyEntityBase>
     on ZorphyEntityDescriptor<T> {
   /// The single identity field, for a scalar identity.
   ///
-  /// Throws [UnsupportedError] when [principalKeyFields] is composite.
+  /// Resolves on the STATIC type: it reads [principalKeyFields] of the
+  /// descriptor as typed here, so a [ZorphySingleKeyDescriptor] reached through
+  /// a [ZorphyEntityDescriptor] reference answers from [principalKeyFields],
+  /// never from a `principalKeyField` override declared on the subtype.
+  /// Generated descriptors answer identically either way because their
+  /// [principalKeyFields] is the same field; the distinction only matters for
+  /// a hand-written descriptor that overrides the two differently.
+  ///
+  /// Throws [UnsupportedError] when [principalKeyFields] is empty or
+  /// composite.
+  @Deprecated('Use principalKeyFields, encodeKey or keyDigest instead.')
   Field<T, Object?> get principalKeyField {
     final keyFields = principalKeyFields;
     if (keyFields.length != 1) {
+      final components = keyFields.map((field) => field.name).join(', ');
       throw UnsupportedError(
-        '$typeName has a composite principal key '
-        '(${keyFields.map((field) => field.name).join(', ')}); use '
-        'principalKeyFields / encodeKey / keyDigest instead of '
-        'principalKeyField.',
+        keyFields.isEmpty
+            ? '$typeName declares no principal key; use principalKeyFields, '
+                  'encodeKey or keyDigest instead of principalKeyField.'
+            : '$typeName has a composite principal key ($components); use '
+                  'principalKeyFields / encodeKey / keyDigest instead of '
+                  'principalKeyField.',
       );
     }
     return keyFields.single;
@@ -181,7 +194,26 @@ extension ZorphyScalarKeyAccess<T extends ZorphyEntityBase>
 
   /// The principal-key value of [entity], read through [principalKeyField].
   ///
-  /// Throws [UnsupportedError] when the identity is composite.
-  Object principalKeyOf(T entity) =>
-      principalKeyField.getValue!(entity) as Object;
+  /// Throws [UnsupportedError] when the identity is empty or composite, when
+  /// the identity field carries no value extractor, or when the extracted
+  /// value is null (a null identity has no non-null [Object] to answer with).
+  @Deprecated('Use encodeKey or keyDigest instead.')
+  Object principalKeyOf(T entity) {
+    final field = principalKeyField;
+    final read = field.getValue;
+    if (read == null) {
+      throw UnsupportedError(
+        '$typeName: principal key "${field.name}" has no value extractor; '
+        'use encodeKey / keyDigest instead of principalKeyOf.',
+      );
+    }
+    final value = read(entity);
+    if (value == null) {
+      throw UnsupportedError(
+        '$typeName: principal key "${field.name}" is null; use validateKey / '
+        'encodeKey instead of principalKeyOf.',
+      );
+    }
+    return value;
+  }
 }
