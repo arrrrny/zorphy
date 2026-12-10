@@ -44,14 +44,14 @@ Add this package to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  zorphy_annotation: ^3.3.3
+  zorphy_annotation: ^3.3.4
 ```
 
 Then add the builder package as a development dependency:
 
 ```yaml
 dev_dependencies:
-  zorphy: ^3.3.3
+  zorphy: ^3.3.4
   build_runner: ^2.0.0
 ```
 

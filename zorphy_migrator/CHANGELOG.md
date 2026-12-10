@@ -1,3 +1,7 @@
+## [3.3.4] - 2026-12-10
+
+### Change
+- zorphy 3.3.4 — the base-descriptor shim (#955), the mutation gates, and the parser spread
 ## [3.3.3] - 2026-12-10
 
 ### Change

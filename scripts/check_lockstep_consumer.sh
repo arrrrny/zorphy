@@ -22,13 +22,24 @@ DART="${DART:-dart}"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/zorphy-lockstep-consumer.XXXXXX")"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
+# The SDK floor is the annotation's own constraint, read from its pubspec:
+# a hardcoded copy silently tests the wrong SDK when the package moves.
+SDK_CONSTRAINT="$(
+  sed -n 's/^[[:space:]]*sdk:[[:space:]]*//p' "$ROOT_DIR/zorphy_annotation/pubspec.yaml" \
+    | head -n 1 | tr -d '"'
+)"
+if [ -z "$SDK_CONSTRAINT" ]; then
+  echo "check_lockstep_consumer: could not read the SDK constraint from zorphy_annotation/pubspec.yaml" >&2
+  exit 1
+fi
+
 mkdir -p "$WORK_DIR/bin"
 cat > "$WORK_DIR/pubspec.yaml" <<EOF
 name: zorphy_lockstep_consumer
 publish_to: none
 
 environment:
-  sdk: ">=3.13.0 <4.0.0"
+  sdk: "$SDK_CONSTRAINT"
 
 dependencies:
   zorphy_annotation:
@@ -53,7 +64,7 @@ Field<T, Object?> keyFieldOf<T extends ZorphyEntityBase>(
 void main() {}
 EOF
 
-echo "== resolving the fresh consumer"
+echo "== resolving the fresh consumer (SDK $SDK_CONSTRAINT)"
 (cd "$WORK_DIR" && "$DART" pub get)
 
 echo "== compiling the fresh consumer"

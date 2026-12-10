@@ -1,3 +1,8 @@
+// This suite deliberately pins the LEGACY base-descriptor surface restored by
+// the #955 shim. The shim is deprecated in favor of the composite-safe API, so
+// its use here is the point of the file, not an oversight (issue #962).
+// ignore_for_file: deprecated_member_use
+
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -38,6 +43,42 @@ void main() {
     expect(
       () => descriptor.principalKeyOf(entity),
       throwsA(isA<UnsupportedError>()),
+    );
+  });
+
+  test('an empty identity is named as empty, never composite', () {
+    final ZorphyEntityDescriptor<_Entity> descriptor = _Descriptor(const []);
+
+    expect(
+      () => descriptor.principalKeyField,
+      throwsA(
+        isA<UnsupportedError>()
+            .having(
+              (error) => error.message,
+              'message',
+              contains('no principal key'),
+            )
+            .having(
+              (error) => error.message,
+              'message',
+              isNot(contains('composite')),
+            ),
+      ),
+    );
+  });
+
+  test('a null identity value is refused by name, not a TypeError', () {
+    final ZorphyEntityDescriptor<_Entity> descriptor = _Descriptor([
+      Field<_Entity, Object?>('id', (entity) => null),
+    ]);
+
+    expect(
+      () => descriptor.principalKeyOf(entity),
+      throwsA(
+        isA<UnsupportedError>()
+            .having((error) => error.message, 'message', contains('id'))
+            .having((error) => error.message, 'message', contains('null')),
+      ),
     );
   });
 }
@@ -84,8 +125,10 @@ final class _Descriptor implements ZorphyEntityDescriptor<_Entity> {
   Map<String, Object?> toWire(_Entity entity) => throw UnimplementedError();
 
   @override
-  ZorphyBoundaryResult<_Entity> fromWire(Map<String, Object?> raw) =>
-      throw UnimplementedError();
+  ZorphyBoundaryResult<_Entity> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => throw UnimplementedError();
 
   @override
   Field<_Entity, Object?>? fieldByPath(String jsonPointer) => null;
