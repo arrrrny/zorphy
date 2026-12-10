@@ -122,7 +122,14 @@ void main() {
     // which is what adding a flag actually changes.
     test('no archetype declares a codegen toggle parameter', () {
       const allowed = {
-        'ZorphyEntity': {'principalKey', 'discriminator', 'explicitSubTypes'},
+        'ZorphyEntity': {
+          'principalKey',
+          'discriminator',
+          'explicitSubTypes',
+          'schemaVersion',
+          'migrateWire',
+          'migrateWireName',
+        },
         'ZorphyState': {'discriminator', 'explicitSubTypes'},
         'ZorphyUnion': {'discriminator'},
         // `name` is the declared identity name (zorphy#844), not a codegen
