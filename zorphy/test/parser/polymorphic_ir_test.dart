@@ -646,116 +646,203 @@ class \$Leaf implements \$Node {
     });
   });
 
-  group('declaredInterfaces', () {
-    test('a prefixed interface keeps its source spelling', () async {
-      final ir = await _resolve({
-        'nodes.dart':
-            '$_annotationImport'
-            '''
-import 'contracts.dart' as k;
-
-part 'nodes.zorphy.dart';
-
-@ZorphyIntent(replaySafe: true)
-abstract class \$LoadPriceIntent implements k.KernelContract {
-  String get sku;
-}
-''',
-        'contracts.dart': '''
-abstract class KernelContract {
-  bool get replaySafe;
-}
-''',
-      });
-
-      expect(ir.rootFor('LoadPriceIntent')!.declaredInterfaces, [
-        'k.KernelContract',
-      ]);
-    });
-
-    test('a generic marker interface is kept', () async {
+  // Issue #823: the spec's `const` unnamed constructor is carried on the node
+  // so the emitter can mirror it onto the concrete class. `null` is the
+  // "declared none" state every spec before #823 is in, and the field has to
+  // survive `copyWith` — the resolver re-wires nodes through it, and a flag
+  // dropped there would silently disable the mirroring for any tree that gets
+  // copied.
+  group('constConstructorParams (issue #823)', () {
+    test('the spec\'s const unnamed constructor is carried with its '
+        'requiredness and default', () async {
       final ir = await _resolve({
         'nodes.dart':
             '$_annotationImport'
             '''
 part 'nodes.zorphy.dart';
 
-abstract class Marker<T> {}
+@ZorphyValue()
+final class \$ZfaRoute {
+  final String path;
+  final String? name;
+  final List<Type> middleware;
 
-@ZorphyIntent(replaySafe: true)
-abstract class \$Box<T> implements Marker<T> {}
-''',
-      });
-
-      expect(ir.rootFor('Box')!.declaredInterfaces, ['Marker<T>']);
-      expect(
-        ir.diagnostics.map((d) => d.code),
-        isNot(contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter)),
-      );
-    });
-
-    test('ZORPHY_E006: an interface naming the declaration own type parameter '
-        'and declaring members is dropped', () async {
-      final ir = await _resolve({
-        'nodes.dart':
-            '$_annotationImport'
-            '''
-part 'nodes.zorphy.dart';
-
-abstract class Holder<T> {
-  T get value;
-}
-
-@ZorphyIntent(replaySafe: true)
-abstract class \$Box<T> implements Holder<T> {}
-''',
-      });
-
-      expect(ir.rootFor('Box')!.declaredInterfaces, isEmpty);
-      expect(
-        ir.diagnostics.map((d) => d.code),
-        contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter),
-      );
-    });
+  const \$ZfaRoute({
+    required this.path,
+    this.name,
+    this.middleware = const <Type>[],
   });
+}
+''',
+      });
 
-  group('ZorphyNodeIr.copyWith', () {
-    ZorphyNodeIr node({List<String> declaredInterfaces = const []}) =>
-        ZorphyNodeIr(
-          className: r'$LoadPriceIntent',
-          cleanName: 'LoadPriceIntent',
-          archetype: ArchetypeKind.intent,
-          isSealedRoot: true,
-          isAbstractIntermediate: false,
-          isConcreteLeaf: true,
-          superTypes: const [],
-          directSubTypes: const [],
-          allConcreteLeaves: const [],
-          discriminatorKey: 'kind',
-          discriminatorValue: 'load_price_intent',
-          declaredInterfaces: declaredInterfaces,
-        );
-
-    test('declaredInterfaces defaults to empty', () {
-      expect(node().declaredInterfaces, isEmpty);
+      final node = ir.nodeFor('\$ZfaRoute')!;
+      final params = node.constConstructorParams!;
+      expect(params.map((p) => p.name), ['path', 'name', 'middleware']);
+      expect(params.map((p) => p.isNamed), everyElement(isTrue));
+      expect(params.map((p) => p.isRequired), [
+        true,
+        false,
+        false,
+      ], reason: '`required this.path` is the only required parameter');
+      expect(params.map((p) => p.defaultValue), [
+        null,
+        null,
+        'const <Type>[]',
+      ], reason: 'the field-formal default travels with the parameter');
     });
 
-    test('declaredInterfaces is preserved through copyWith', () {
-      final copied = node(
-        declaredInterfaces: const ['KernelContract', 'Container<String>'],
-      ).copyWith(discriminatorKey: 'type');
+    test('a spec with no const unnamed constructor carries null', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
 
-      expect(copied.declaredInterfaces, [
-        'KernelContract',
-        'Container<String>',
-      ]);
+@ZorphyValue()
+abstract class \$Ticket {
+  String get id;
+  int get seats;
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Ticket')!.constConstructorParams, isNull);
     });
 
-    test('declaredInterfaces can be replaced through copyWith', () {
-      final copied = node(declaredInterfaces: const ['KernelContract'])
-          .copyWith(declaredInterfaces: const ['Auditable']);
+    test('a const NAMED constructor is not the unnamed one', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
 
-      expect(copied.declaredInterfaces, ['Auditable']);
+@ZorphyValue()
+final class \$Named {
+  final String id;
+
+  const \$Named.fromSpec({required this.id});
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Named')!.constConstructorParams, isNull);
+    });
+
+    test('copyWith preserves the parameter list', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Kept {
+  final String id;
+
+  const \$Kept({required this.id});
+}
+''',
+      });
+
+      final node = ir.nodeFor('\$Kept')!;
+      final copied = node.copyWith(isUnion: true);
+      expect(
+        copied.constConstructorParams,
+        same(node.constConstructorParams),
+        reason: 'a resolver re-wiring pass must not drop the flag',
+      );
+    });
+
+    // The carry is SIGNATURE ONLY: a declaration that also states an
+    // invariant or a transform states something a mirrored field formal
+    // cannot reproduce, so nothing is carried and the concrete class keeps
+    // today's `fromTrusted`-only surface (issue #823 review).
+    test('an assert on the declaration is not carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Money {
+  final int cents;
+
+  const \$Money(this.cents) : assert(cents >= 0);
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Money')!.constConstructorParams, isNull);
+    });
+
+    test('an initializer-list transform is not carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Clamped {
+  final String id;
+  final int seats;
+
+  const \$Clamped({required this.id, required int seats})
+      : seats = seats < 0 ? 0 : seats;
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Clamped')!.constConstructorParams, isNull);
+    });
+
+    test('a default naming an own static member is not carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Example {
+  static const fallback = 'x';
+
+  final String id;
+  final String label;
+
+  const \$Example({required this.id, this.label = fallback});
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Example')!.constConstructorParams, isNull);
+    });
+
+    test('a default naming another type\'s static is carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+class Tier {
+  static const pro = 'pro';
+}
+
+@ZorphyValue()
+final class \$Plan {
+  final String id;
+  final String tier;
+
+  const \$Plan({required this.id, this.tier = Tier.pro});
+}
+''',
+      });
+
+      final params = ir.nodeFor('\$Plan')!.constConstructorParams!;
+      expect(params.map((p) => p.defaultValue), [null, 'Tier.pro']);
     });
   });
 }

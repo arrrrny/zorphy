@@ -319,7 +319,7 @@ final class ArchetypeParser {
           name: name,
           variantClassName: target.name ?? '',
           parameters: constructor.firstFragment.formalParameters
-              .map(_userParam)
+              .map(userParam)
               .toList(),
           // A real analyzer element backs every parameter list built here —
           // including the EMPTY list of `factory $State.idle() = $Idle`. That
@@ -385,7 +385,7 @@ final class ArchetypeParser {
             method.typeParameters.map((p) => p.toString()),
           ),
           parameters: method.firstFragment.formalParameters
-              .map(_userParam)
+              .map(userParam)
               .toList(),
           body: body,
         ),
@@ -407,7 +407,7 @@ final class ArchetypeParser {
           returnType: null,
           typeParameters: const [],
           parameters: constructor.firstFragment.formalParameters
-              .map(_userParam)
+              .map(userParam)
               .toList(),
           body: body,
         ),
@@ -435,7 +435,10 @@ final class ArchetypeParser {
     );
   }
 
-  static ZorphyUserParamIr _userParam(FormalParameterFragment fragment) {
+  /// The IR for one declared [fragment] — shared with the resolver, which
+  /// reads a spec's `const` unnamed constructor parameter list the same way
+  /// the user-member path does (issue #823).
+  static ZorphyUserParamIr userParam(FormalParameterFragment fragment) {
     final p = fragment.element;
     // The parameter type KEEPS its `?`: a user member's signature is spliced
     // verbatim, so `StackTrace? st` must stay nullable (unlike a field, whose

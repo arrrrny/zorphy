@@ -35,6 +35,13 @@ jobs:
           sdk: stable
       - name: Check version sync
         run: bash scripts/check_version_sync.sh
+      # Lockstep consumer (issue #955): a source-breaking descriptor change
+      # shipped in a PATCH because the package's own suites moved with it. This
+      # resolves a throwaway consumer package against the workspace annotation
+      # and compiles the legacy base-descriptor surface, so the break is a red
+      # step here instead of a broken published kernel.
+      - name: Lockstep consumer (fresh package resolves and compiles)
+        run: bash scripts/check_lockstep_consumer.sh
       - name: Enforce lockfiles (each committed pubspec.lock must match its pubspec.yaml)
         run: |
           for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do

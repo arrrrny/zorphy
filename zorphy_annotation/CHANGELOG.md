@@ -1,7 +1,28 @@
 ## [Unreleased]
 
+### Changed
+
+- **`ZorphyEntityDescriptor.fromWire` carries the wire mode (#892).** The
+  interface method is now
+  `fromWire(Map<String, Object?> raw, {ZorphyWireMode mode = ZorphyWireMode.tolerant})`,
+  so a persistence adapter holding only a descriptor can request strict
+  decoding. This is **source-breaking for external implementers** of this
+  `abstract interface class`: an override written as
+  `fromWire(Map<String, Object?> raw)` no longer satisfies the interface and
+  must accept the named `mode` parameter (forwarding it to the entity's static
+  decoder).
+
 ### Fixed
 
+- **The base descriptor's scalar accessors are source-compatible again
+  (#955).** 3.3.3 moved `principalKeyField` / `principalKeyOf` off
+  `ZorphyEntityDescriptor<T>` onto `ZorphySingleKeyDescriptor<T>` in a PATCH
+  release, so every generic caller typed on the base stopped compiling (a
+  published kernel among them). The `ZorphyScalarKeyAccess` extension restores
+  both call sites on the base type: a scalar identity answers exactly as
+  before, and a composite one throws a named `UnsupportedError` instead of
+  reading half an identity. New code should use `principalKeyFields` /
+  `encodeKey` / `keyDigest`.
 - `_setEquals` reported a false positive when a `Set` held one nested collection
   and an identity-distinct copy of its contents: the `==` fast path satisfied the
   shared member without consuming it, the copy then deep-matched the same member,

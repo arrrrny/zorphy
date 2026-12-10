@@ -268,6 +268,10 @@ class BoundaryCodecEmitter {
       // Schema-evolution policy and recursion guard (issue #384). Both are
       // OPTIONAL with the pre-#384 defaults (`tolerant`, `maxDepth: 64`), so
       // every existing call site and the `fromJson` alias keep type-checking.
+      // The bound is the codec's own `maxDepth` when it was configured with
+      // one (the generators that build a bounded hierarchy set it once), so
+      // decode and encode agree on the SAME number instead of a second
+      // hardcoded 64 that a caller could not observe or change.
       m.optionalParameters.addAll([
         Parameter((p) {
           p
@@ -288,7 +292,7 @@ class BoundaryCodecEmitter {
             ..name = 'maxDepth'
             ..named = true
             ..type = referType('int')
-            ..defaultTo = const Code('64');
+            ..defaultTo = Code('${maxDepth ?? 64}');
         }),
       ]);
       // One decoder per type parameter, in declaration order. Each consumes
@@ -802,11 +806,17 @@ class BoundaryCodecEmitter {
     // Strict mode (issue #384): reject any key the type does not declare with
     // an `unknown_field` violation. Tolerant mode (the default) ignores
     // additive keys from a newer server schema. The declared set includes the
-    // discriminator for a leaf that sits in a hierarchy, since `toWire` stamps
-    // it and a round trip must accept it back.
+    // discriminator whenever the ENCODE side stamps it, since `toWire` writes
+    // it and a round trip must accept it back: a leaf that sits in a hierarchy
+    // (`_leafToWireBody` stamps it for `superTypes.isNotEmpty`), and EVERY
+    // intent node — `IntentEmitter.toWire` stamps the discriminator
+    // unconditionally, standalone or not, so excluding it here made a
+    // standalone intent refuse its own wire in strict mode (zorphy#956).
+    final stampsDiscriminator =
+        node.superTypes.isNotEmpty || node.archetype == ArchetypeKind.intent;
     final declaredNames = <String>[
       for (final field in own) field.name,
-      if (node.superTypes.isNotEmpty) node.discriminatorKey,
+      if (stampsDiscriminator) node.discriminatorKey,
     ];
     body.add(Code('if (mode == ZorphyWireMode.strict) {'));
     body.add(Code('  for (final key in rawMap.keys) {'));

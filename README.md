@@ -505,6 +505,7 @@ CI enforces these on every pull request. They are not conventions to remember:
 | No internal module is deleted without naming its replacement | `scripts/check_lib_src_tree.sh` |
 | No `*Impl` class or file names | `scripts/check_class_names.sh` |
 | 100% of scoped mutants killed | `scripts/mutation_gate.sh` |
+| A sweep starts and ends on a clean swept tree | `scripts/mutation_tree_guard.sh` |
 | Format, analyze and test clean | `.github/workflows/ci.yaml` |
 
 A release is proven by CI's clean checkout, never by a maintainer's machine.

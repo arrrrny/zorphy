@@ -573,6 +573,21 @@ final class ZorphyNodeIr {
   /// `$Variant` → `Variant` lowering. Empty on non-union nodes.
   final Set<String> variantsWithoutFromTrusted;
 
+  /// The parameter list of the `const` UNNAMED constructor this node's source
+  /// declares, or `null` when it declares none (issue #823).
+  ///
+  /// A spec may write `const $ZfaRoute({required this.path, this.middleware =
+  /// const <Type>[]})` to make its archetype const-constructible — the shape a
+  /// Dart annotation needs. The generated concrete class exposes only
+  /// `fromTrusted`, which cannot be `const` while it snapshots a collection
+  /// field, so the emitter mirrors THIS list onto the concrete class as a
+  /// second, non-snapshotting `const` constructor.
+  ///
+  /// `null` (the default) is "the spec declared no const unnamed constructor",
+  /// which is every spec that predates #823: it keeps the generated surface
+  /// byte-identical. A non-null empty list is a declared `const $X();`.
+  final List<ZorphyUserParamIr>? constConstructorParams;
+
   const ZorphyNodeIr({
     required this.className,
     required this.cleanName,
@@ -601,6 +616,7 @@ final class ZorphyNodeIr {
     this.variantFactories = const [],
     this.userMembers = const [],
     this.variantsWithoutFromTrusted = const {},
+    this.constConstructorParams,
   });
 
   /// A copy with the named fields replaced, used by the resolver while it
@@ -675,6 +691,12 @@ final class ZorphyNodeIr {
       userMembers: userMembers ?? this.userMembers,
       variantsWithoutFromTrusted:
           variantsWithoutFromTrusted ?? this.variantsWithoutFromTrusted,
+      // `?? this.` like every neighbour, not a bare forward: this field is
+      // not a `copyWith` parameter today, and the moment one of that name is
+      // added, the bare form would start forwarding it and
+      // `copyWith(isUnion: true)` would silently clear the mirroring.
+      constConstructorParams:
+          constConstructorParams ?? this.constConstructorParams,
     );
   }
 

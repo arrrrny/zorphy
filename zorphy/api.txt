@@ -761,7 +761,7 @@ package:zorphy/zorphy.dart:
     diff (method: ZorphyPatch<T> Function(T, T))
     encodeKey (method: Map<String, Object?> Function(T))
     fieldByPath (method: Field@1<T, Object?>? Function(String))
-    fromWire (method: ZorphyBoundaryResult<T> Function(Map<String, Object?>))
+    fromWire (method: ZorphyBoundaryResult<T> Function(Map<String, Object?>, {ZorphyWireMode mode = ZorphyWireMode.tolerant}))
     keyComponent (method: Object? Function(T, String))
     keyDigest (method: String Function(T))
     toWire (method: Map<String, Object?> Function(T))
@@ -1025,6 +1025,9 @@ package:zorphy/zorphy.dart:
   ZorphyQueryIterableExt (extension on Iterable<T>):
     filter (method: Iterable<T> Function(Filter<T>?))
     orderBy (method: List<T> Function(Sort<T>?))
+  ZorphyScalarKeyAccess (extension on ZorphyEntityDescriptor<T>):
+    principalKeyField (getter: Field@1<T, Object?>)
+    principalKeyOf (method: Object Function(T))
   ZorphyStringFieldX (extension on ZorphyField<T, String>):
     contains (method: ZorphyFilter<T> Function(String, {bool caseSensitive = true}))
     startsWith (method: ZorphyFilter<T> Function(String))
@@ -1368,6 +1371,7 @@ package:zorphy_annotation/src/query/sort.dart (^3.3.3):
 package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.3.3):
   ZorphyEntityDescriptor (see above)
   ZorphySingleKeyDescriptor (see above)
+  ZorphyScalarKeyAccess (see above)
 package:zorphy_annotation/src/zorphy_field.dart (^3.3.3):
   ZorphyField (see above)
   ZorphyBoolFieldX (see above)

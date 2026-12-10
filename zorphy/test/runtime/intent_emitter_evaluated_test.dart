@@ -1,0 +1,217 @@
+// Runtime-tagged coverage for `IntentEmitter` (arrrrny/zorphy#883).
+//
+// The mutation sweep grades a file only through `test/runtime`, while the
+// intent emitter's output was asserted only in `test/generation` /
+// `test/emission` (the process-spawning proof layer). These assertions reach
+// the emitter from the runtime suite: one rich hierarchy is resolved
+// in-process through the real `HierarchyResolver`, emitted through the real
+// `IntentEmitter`, and the emitted surface is pinned exactly.
+//
+// Every assertion exists to make a mutant of the emitter observable:
+//   - the annotation import constant;
+//   - sealed root vs abstract intermediate vs concrete leaf modifiers;
+//   - the full `implements` chain of every emitted class;
+//   - the constructor and the deduped payload of a leaf that redeclares an
+//     inherited field;
+//   - the `$`-prefix stripping of generic payload types;
+//   - the `maxDepth` recursion bound the boundary codec threads through.
+@Timeout(Duration(minutes: 2))
+@Tags(['analyzer'])
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/emitters/intent_emitter.dart';
+import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+const _annotationImport =
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
+
+/// A sealed root with an abstract intermediate and a leaf that redeclares the
+/// root's field, a sibling leaf whose payload covers nullable, enum, generic
+/// and map-of-generic fields, and a standalone intent with no hierarchy.
+const _fixtures =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+enum ProductKind { book, gadget }
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$CommandData {
+  String get note;
+}
+
+@ZorphyIntent(replaySafe: false, discriminator: 'intentKind')
+abstract class \$ProductIntent {
+  String get productId;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$MiddleIntent implements \$ProductIntent {
+  int get count;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$InspectProductIntent implements \$MiddleIntent {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$DeleteProductIntent implements \$ProductIntent {
+  @override
+  String get productId;
+  String? get reason;
+  List<\$CommandData> get commands;
+  Map<String, \$CommandData?>? get labels;
+  ProductKind get kind;
+}
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$PingIntent {
+  String get nonce;
+}
+''';
+
+/// Resolves [source] as the generator would see the library: the fixture lives
+/// under the package so the analyzer resolves `package:` imports from this
+/// package's own `package_config.json`.
+Future<PolymorphicIr> _resolve(String source) async {
+  final root = Directory('test/.intent_emitter_883_tmp').absolute
+    ..createSync(recursive: true);
+  final fixture = root.createTempSync('fixture_');
+  try {
+    File('${fixture.path}/intents.dart').writeAsStringSync(source);
+    final libraryPath = '${fixture.path}/intents.dart';
+    final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+    try {
+      final resolved =
+          await collection
+                  .contextFor(libraryPath)
+                  .currentSession
+                  .getResolvedLibrary(libraryPath)
+              as ResolvedLibraryResult;
+      return HierarchyResolver.resolveLibrary(resolved.element);
+    } finally {
+      await collection.dispose();
+    }
+  } finally {
+    root.deleteSync(recursive: true);
+  }
+}
+
+/// [source] with every run of whitespace collapsed to one space, so an
+/// assertion is about the emitted tokens, not the formatter's line wrapping.
+String _flat(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
+
+/// The emitted block of one class: from its class declaration to the next
+/// class declaration (or the end of the fragment).
+String _block(String emitted, String className) {
+  final start = emitted.indexOf('class $className');
+  if (start < 0) fail('no class $className in:\n$emitted');
+  final next = RegExp(r'\n(?:sealed |abstract )?class ')
+      .firstMatch(emitted.substring(start + 1));
+  final end = next == null ? emitted.length : start + 1 + next.start;
+  return emitted.substring(start, end);
+}
+
+void main() {
+  late String emitted;
+
+  setUpAll(() async {
+    final ir = await _resolve(_fixtures);
+    emitted = IntentEmitter().emitIntents(ir);
+  });
+
+  test('annotationImportUrl names the annotation package library', () {
+    // A mutant that rewrites the constant's `/` would still emit valid Dart;
+    // only an exact assertion observes it.
+    expect(
+      annotationImportUrl,
+      'package:zorphy_annotation/zorphy_annotation.dart',
+    );
+  });
+
+  test('every emitted class carries its archetype modifier and parents', () {
+    final headers = RegExp(r'(?:sealed |abstract )?class \w+ implements [^{]+')
+        .allMatches(_flat(emitted))
+        .map((match) => match.group(0)!.trim())
+        .toList();
+
+    expect(headers, [
+      'sealed class ProductIntent implements ZorphyIntentBase',
+      'abstract class MiddleIntent implements ZorphyIntentBase, ProductIntent',
+      'class DeleteProductIntent implements ZorphyIntentBase, ProductIntent',
+      'class InspectProductIntent implements ZorphyIntentBase, '
+          'MiddleIntent, ProductIntent',
+      'class PingIntent implements ZorphyIntentBase',
+    ]);
+  });
+
+  test('each class declares its payload constructor exactly once', () {
+    for (final entry in {
+      'ProductIntent': 'ProductIntent({required this.productId});',
+      'MiddleIntent':
+          'MiddleIntent({required this.count, '
+          'required this.productId});',
+      'DeleteProductIntent':
+          'DeleteProductIntent({ required this.productId, '
+          'this.reason, required this.commands, this.labels, '
+          'required this.kind, });',
+      'InspectProductIntent':
+          'InspectProductIntent({required this.count, '
+          'required this.productId});',
+      'PingIntent': 'PingIntent({required this.nonce});',
+    }.entries) {
+      expect(
+        _flat(_block(emitted, entry.key)),
+        contains(entry.value),
+        reason: 'constructor of ${entry.key}',
+      );
+    }
+  });
+
+  test('a redeclared inherited field is emitted once, in payload order', () {
+    // DeleteProductIntent declares `productId` itself AND inherits it from
+    // ProductIntent. The payload keeps the nearest declaration and appears
+    // once; the generic `$`-prefixed types arrive stripped. Only class-level
+    // fields (two-space indent) are matched, never a method-local `final`.
+    final fields = RegExp(r'^  final [^;]+;', multiLine: true)
+        .allMatches(_block(emitted, 'DeleteProductIntent'))
+        .map((match) => match.group(0)!.trim())
+        .toList();
+
+    expect(fields, [
+      'final String productId;',
+      'final String? reason;',
+      'final List<CommandData> commands;',
+      'final Map<String, CommandData?>? labels;',
+      'final ProductKind kind;',
+    ]);
+  });
+
+  test('the boundary codec threads the maxDepth bound into every class', () {
+    // Every `maxDepth` the fragment names - the fromWire/toWire defaults and
+    // the nested codec calls - carries the same 64 bound, never its negation.
+    final bounds = RegExp(r'maxDepth(:| = )(-?\d+)')
+        .allMatches(emitted)
+        .map((match) => match.group(2))
+        .toSet();
+    expect(bounds, {'64'});
+    for (final name in [
+      'ProductIntent',
+      'MiddleIntent',
+      'DeleteProductIntent',
+      'InspectProductIntent',
+      'PingIntent',
+    ]) {
+      expect(
+        _block(emitted, name),
+        contains('depth > maxDepth'),
+        reason: 'the recursion guard of $name',
+      );
+    }
+  });
+}
