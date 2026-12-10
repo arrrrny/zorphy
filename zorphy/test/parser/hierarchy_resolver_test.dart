@@ -54,15 +54,18 @@ void main() {
       }
     });
 
-    test(r'a $-prefixed type name must be followed by a member, not a space', () {
-      expect(
-        HierarchyResolver.archetypeMemberReference.hasMatch(r'$Child []'),
-        isFalse,
-      );
-      expect(
-        HierarchyResolver.archetypeMemberReference.hasMatch(r'$Child[]'),
-        isFalse,
-      );
-    });
+    test(
+      r'a $-prefixed type name must be followed by a member, not a space',
+      () {
+        expect(
+          HierarchyResolver.archetypeMemberReference.hasMatch(r'$Child []'),
+          isFalse,
+        );
+        expect(
+          HierarchyResolver.archetypeMemberReference.hasMatch(r'$Child[]'),
+          isFalse,
+        );
+      },
+    );
   });
 }
