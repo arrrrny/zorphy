@@ -105,7 +105,12 @@ exit 0
       ('^0.3.0', '0.2.9', true),
       ('^0.3.0', '0.4.0', true),
       ('^0.3.0', '', true),
-      ('^0.0.3', '0.0.9', false),
+      // ^0.0.3 is the PATCH line (>=0.0.3 <0.0.4), not the 0.x line: pub_semver
+      // narrows the upper bound to the patch as soon as minor is 0, so 0.0.9
+      // does not satisfy it and the script must re-activate. Keeping a stale
+      // 0.0.9 here would be the very drift the pin exists to prevent.
+      ('^0.0.3', '0.0.3', false),
+      ('^0.0.3', '0.0.9', true),
       ('^0.0.3', '0.1.0', true),
     ];
     for (final (pin, activated, reactivates) in cases) {

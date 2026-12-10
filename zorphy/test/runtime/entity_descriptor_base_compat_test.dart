@@ -125,8 +125,10 @@ final class _Descriptor implements ZorphyEntityDescriptor<_Entity> {
   Map<String, Object?> toWire(_Entity entity) => throw UnimplementedError();
 
   @override
-  ZorphyBoundaryResult<_Entity> fromWire(Map<String, Object?> raw) =>
-      throw UnimplementedError();
+  ZorphyBoundaryResult<_Entity> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => throw UnimplementedError();
 
   @override
   Field<_Entity, Object?>? fieldByPath(String jsonPointer) => null;

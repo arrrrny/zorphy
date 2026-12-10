@@ -147,6 +147,19 @@ void main() {
       'class InspectProductIntent implements ZorphyIntentBase, '
           'MiddleIntent, ProductIntent',
       'class PingIntent implements ZorphyIntentBase',
+      // The descriptor classes are emitted classes too (`intent_emitter.dart`
+      // line 155 gives each one `ZorphyIntentDescriptor<Name>`), so "every
+      // emitted class" covers them. Listing them keeps the assertion about the
+      // whole fragment instead of silently narrowing it to the payload types.
+      'class _ProductIntentDescriptor implements '
+          'ZorphyIntentDescriptor<ProductIntent>',
+      'class _MiddleIntentDescriptor implements '
+          'ZorphyIntentDescriptor<MiddleIntent>',
+      'class _DeleteProductIntentDescriptor implements '
+          'ZorphyIntentDescriptor<DeleteProductIntent>',
+      'class _InspectProductIntentDescriptor implements '
+          'ZorphyIntentDescriptor<InspectProductIntent>',
+      'class _PingIntentDescriptor implements ZorphyIntentDescriptor<PingIntent>',
     ]);
   });
 
