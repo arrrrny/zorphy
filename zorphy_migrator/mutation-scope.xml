@@ -22,7 +22,14 @@
     <file>lib/zorphy_migrator.dart</file>
   </files>
   <commands>
-    <command group="test" expected-return="0" working-directory="." timeout="120">dart test test -j 2</command>
+    <!-- timeout="900", the fleet default, not 120. The bound is a hang
+         guard, not a performance budget: `dart test test -j 2` here takes
+         ~110 s unloaded and longer on a loaded host, and `mutation_test`
+         answers a timeout with "Running the test commands failed with
+         unmodified code!" — which reads as a broken suite rather than a
+         tight bound, so the sweep aborts before grading a single mutant
+         (observed while auditing #978: 60 tests in, then that abort). -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test test -j 2</command>
   </commands>
   <!-- failure="100": the tool itself fails the run below a 100% kill rate. -->
   <threshold failure="100">
