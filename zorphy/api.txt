@@ -938,6 +938,8 @@ package:zorphy/zorphy.dart:
     transformPatch (method: Class Function(Class, PluginContext))
     transformUnionRoot (method: Class Function(Class, PluginContext))
   ZorphyPolymorphicBase (class extends Object, abstract, interface)
+  ZorphyRedacted (class extends Object, final):
+    new (const constructor: ZorphyRedacted Function())
   ZorphySingleKeyDescriptor (class<T extends ZorphyEntityBase<dynamic>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
     principalKeyField (getter: Field@1<T, Object?>)
     principalKeyOf (method: Object Function(T))
@@ -1290,6 +1292,7 @@ package:zorphy_annotation/src/archetypes.dart (^3.3.5):
   ZorphyIntent (see above)
   ZorphyMock (see above)
   ZorphyMockPresets (see above)
+  ZorphyRedacted (see above)
   ZorphyState (see above)
   ZorphyUnion (see above)
   ZorphyValue (see above)
