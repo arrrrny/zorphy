@@ -164,6 +164,7 @@ skipped_attempts=0
 skipped_incomplete=0
 skipped_max=0
 unreadable=0
+no_log=0
 rate_limited=0
 refused=0
 
@@ -210,6 +211,19 @@ while IFS=$'\t' read -r run_id run_status workflow branch attempt created; do
                 rate_limited=$(( rate_limited + 1 ))
                 continue
             fi
+            # A log that no longer exists is not a log this pass failed to read.
+            # GitHub drops a job's log blob once it expires, and a cancelled job
+            # never writes one at all, so `BlobNotFound` is a fact about
+            # retention rather than about the red: it cannot be judged today and
+            # no re-run would change that. Counting it as unreadable made the
+            # janitor red by construction — the 17:31 pass hit 1,254 of them and
+            # exited 2 (run 48605180365), so the one job that heals CIs was
+            # itself a permanent red. Counted, summarised once, and not fatal;
+            # every OTHER read failure still fails the pass.
+            if printf '%s' "$log_raw" | grep -q 'BlobNotFound'; then
+                no_log=$(( no_log + 1 ))
+                continue
+            fi
             echo "ci_infra_rerun: could not read the log for $workflow / $job_name on $branch: $log_raw" >&2
             unreadable=$(( unreadable + 1 ))
             continue
@@ -250,7 +264,7 @@ while IFS=$'\t' read -r run_id run_status workflow branch attempt created; do
     done <<< "$jobs"
 done <<< "$runs"
 
-echo "ci_infra_rerun: inspected $inspected failed run(s); $rerun re-run(s), $skipped_verdict verdict(s) left red, $skipped_attempts at the attempt cap, $skipped_max at the --max cap, $skipped_incomplete waiting on a run to finish"
+echo "ci_infra_rerun: inspected $inspected failed run(s); $rerun re-run(s), $skipped_verdict verdict(s) left red, $skipped_attempts at the attempt cap, $skipped_max at the --max cap, $skipped_incomplete waiting on a run to finish, $no_log with no log left to read"
 if [ "$rate_limited" -gt 0 ]; then
     echo "ci_infra_rerun: $rate_limited job log(s) unreadable — gh is rate-limited, so those reds were NOT judged; re-run this pass when the limit resets" >&2
     exit 2

@@ -266,6 +266,33 @@ void main() {
       expect(result.stdout as String, isNot(contains('would re-run')));
     });
 
+    test('a log that no longer exists is counted, not fatal', () {
+      // Run 48605180365: 1,254 job logs answered `BlobNotFound` — expired
+      // blobs and cancelled jobs that never wrote one — and the pass exited 2,
+      // so the one job that heals CIs was itself a permanent red. A log that
+      // does not exist cannot be judged by any later pass either, so it is a
+      // fact about retention, counted and named, not a failure.
+      final result = run(
+        logTail: 'unused',
+        failJobLog:
+            '<?xml version="1.0" encoding="utf-8"?><Error><Code>BlobNotFound'
+            '</Code><Message>The specified blob does not exist.</Message>'
+            '</Error>',
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(
+        result.stdout as String,
+        contains('1 with no log left to read'),
+        reason: 'the pass must say what it could not judge:\n${result.stdout}',
+      );
+      expect(
+        result.stdout as String,
+        isNot(contains('would re-run')),
+        reason: 'an unjudgeable log is not a re-run',
+      );
+    });
+
     test('a log carrying a mutation verdict is left red', () {
       final result = run(
         logTail:
