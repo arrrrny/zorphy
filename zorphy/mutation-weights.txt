@@ -11,7 +11,11 @@
 ../zorphy_annotation/lib/src/opt.dart 7
 ../zorphy_annotation/lib/src/patch.dart 139
 ../zorphy_annotation/lib/src/patch_base.dart 28
-../zorphy_annotation/lib/src/patch_wire.dart 260
+../zorphy_annotation/lib/src/patch_wire.dart 0
+../zorphy_annotation/lib/src/patch_wire/op_decode.dart 122
+../zorphy_annotation/lib/src/patch_wire/patch_decode.dart 10
+../zorphy_annotation/lib/src/patch_wire/wire_member.dart 3
+../zorphy_annotation/lib/src/patch_wire/wire_value.dart 83
 ../zorphy_annotation/lib/src/query/field.dart 2
 ../zorphy_annotation/lib/src/query/filter.dart 61
 ../zorphy_annotation/lib/src/query/query_iterables.dart 5

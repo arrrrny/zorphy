@@ -25,6 +25,14 @@ import 'package:test/test.dart';
 
 import '../../benchmark/cost_guards.dart';
 
+/// A body whose cost is [micros] microseconds of busy work — the
+/// "deliberately regressed path" shape the #809 negative control needs, and the
+/// control for "an in-budget body stays green".
+void Function() _busyFor(int micros) => () {
+  final sw = Stopwatch()..start();
+  while (sw.elapsedMicroseconds < micros) {}
+};
+
 void main() {
   group('benchmark exit classification (#359)', () {
     test('exit 0 is green', () {
@@ -302,6 +310,79 @@ void main() {
       );
       expect(report.aggregate, GuardOutcome.green);
       expect(report.allPassed, isTrue);
+    });
+  });
+
+  // #809: the guards are measured by `package:benchmark_harness` — a
+  // `BenchmarkBase` warm-up plus `measureFor`'s repeated timed exercises — and
+  // its per-call score feeds the existing median/MAD verdict. These tests pin
+  // the harness contract and the acceptance criteria's negative control.
+  group('harness-backed measurement (#809)', () {
+    test('one harness sample reports the per-call cost of the body', () {
+      final bench = CostGuardBenchmark(
+        name: 'control body: 20us of busy work',
+        body: _busyFor(20),
+      );
+      final nanos = bench.measureNanos();
+      // 20 000 ns of real work. The upper bound is what pins "per call": the
+      // harness's default `exercise()` invokes the body TEN times and one call
+      // of it is the score denominator, so an un-overridden `exercise()` would
+      // report ~200 000 ns here.
+      expect(nanos, greaterThanOrEqualTo(10000));
+      expect(nanos, lessThan(120000));
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('a deliberately regressed path still FAILS the guard', () {
+      final regressed = CostGuardBenchmark(
+        name: 'regressed body: 20us against a 50ns budget',
+        body: _busyFor(20),
+        sampleWindowMillis: 100,
+      );
+      final verdict = timedVerdict(
+        budget: 50,
+        loadAdmitted: true,
+        collect: () =>
+            List<int>.generate(sampleCount, (_) => regressed.measureNanos()),
+      );
+      expect(verdict.outcome, PerformanceOutcome.red);
+      expect(verdict.withinBudget, isFalse);
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('the same path keeps an in-budget body green', () {
+      final control = CostGuardBenchmark(
+        name: 'control body: 20us against a 1s budget',
+        body: _busyFor(20),
+        sampleWindowMillis: 100,
+      );
+      final verdict = timedVerdict(
+        budget: 1000000000, // 1 s in ns — four orders above the measured 20 us
+        loadAdmitted: true,
+        collect: () =>
+            List<int>.generate(sampleCount, (_) => control.measureNanos()),
+      );
+      expect(verdict.outcome, PerformanceOutcome.green);
+    }, timeout: const Timeout(Duration(minutes: 2)));
+  });
+
+  group('the gated statistic is named (#809)', () {
+    test('the verdict detail reports p10/p50/p90 and gates on p50', () {
+      final verdict = decidePerformance(
+        samples: <int>[19, 20, 18, 21, 20, 20, 19],
+        budget: 30,
+        maxMadsOverBudget: 3,
+      );
+      expect(verdict.outcome, PerformanceOutcome.green);
+      expect(verdict.detail, contains('p50 20'));
+      expect(verdict.detail, contains('p10'));
+      expect(verdict.detail, contains('p90'));
+    });
+
+    test('percentiles of a harness sample set: p50 is the median', () {
+      final sorted = <int>[10, 11, 12, 13, 14, 15, 16];
+      expect(percentileOf(sorted, 0.5), 13);
+      expect(percentileOf(sorted, 0.10), lessThan(13));
+      expect(percentileOf(sorted, 0.90), greaterThan(13));
+      expect(percentileOf(sorted, 1.0), 16);
     });
   });
 }
