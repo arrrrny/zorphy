@@ -121,11 +121,47 @@ TEST_PATHS=(
 # Changed paths in the PR (base..head), scoped to the lib trees. A failed
 # comparison (an invalid base ref, a git error) is propagated as a hard error —
 # never suppressed into an empty result that would silently pass the gate.
-if ! CHANGED_LIB="$(
+if ! LIB_TOUCHED="$(
     git -C "$ROOT_DIR" diff --name-only "$BASE..$HEAD" -- "${LIB_PATHS[@]}"
 )"; then
     echo "tdd_artifact_gate: FAIL — git diff $BASE..$HEAD failed (invalid base ref?)." >&2
     exit 2
+fi
+
+# The RED record is evidence for BEHAVIOUR. A diff that only moves whitespace —
+# an added blank line, a re-indent — carries none, so demanding evidence for it
+# fails a commit that proved nothing and cannot prove anything. That is how a
+# merge of `release/3.3.5` turned master red (run 48585239818): the entire lib
+# diff was one blank line after an enum member.
+#
+# So a touched file counts as changed only when its text still differs after
+# blank lines are dropped and leading whitespace is stripped. Intra-line spacing
+# stays significant, which is what keeps this honest about string literals:
+# `"a b"` against `"ab"` is a change, and a re-spaced call (`f(a,b)` against
+# `f(a, b)`) is still a change too — a formatter run that reflows code still
+# asks for a record, because it can move a string's bytes.
+_changed_beyond_whitespace() {
+    local path="$1" before after
+    before="$(git -C "$ROOT_DIR" show "$BASE:$path" 2>/dev/null \
+        | sed -e 's/^[[:space:]]*//' -e '/^[[:space:]]*$/d')" || return 0
+    after="$(git -C "$ROOT_DIR" show "$HEAD:$path" 2>/dev/null \
+        | sed -e 's/^[[:space:]]*//' -e '/^[[:space:]]*$/d')" || return 0
+    [ "$before" != "$after" ]
+}
+
+CHANGED_LIB=""
+while IFS= read -r touched; do
+    [ -n "$touched" ] || continue
+    if _changed_beyond_whitespace "$touched"; then
+        CHANGED_LIB="${CHANGED_LIB}${CHANGED_LIB:+$'\n'}${touched}"
+    fi
+done <<< "$LIB_TOUCHED"
+
+# Every lib path was whitespace-only: nothing to gate, said out loud so a reader
+# knows the gate looked and found no behaviour rather than finding no diff.
+if [ -z "$CHANGED_LIB" ] && [ -n "$LIB_TOUCHED" ]; then
+    echo "tdd_artifact_gate: lib/ changed only in whitespace in $BASE..$HEAD — pass"
+    exit 0
 fi
 
 # No lib change → nothing to gate.

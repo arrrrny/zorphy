@@ -191,6 +191,51 @@ void main() {
       );
     });
 
+    test('a lib change that only moves whitespace carries no behaviour, so '
+        'it is exempt', () {
+      // Run 48585239818: a merge of `release/3.3.5` whose whole lib diff was one
+      // blank line after an enum member turned master red, because the gate
+      // asked for RED evidence for a change that adds no behaviour. Evidence is
+      // for behaviour; a blank line is not behaviour.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// base\n\n',
+      }, 'chore: a blank line under lib');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason: 'a blank-line-only lib diff has nothing to prove:\n$out',
+      );
+      expect(
+        out,
+        contains('only in whitespace'),
+        reason: 'the pass must say it looked and found no behaviour:\n$out',
+      );
+    });
+
+    test('a lib change that re-spaces a line is still a change', () {
+      // The exemption stops at leading whitespace and blank lines. Intra-line
+      // spacing can move a string literal's bytes, so it keeps owing a record —
+      // the narrow rule, not "ignore whitespace".
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '//  base\n',
+      }, 'chore: re-space a comment under lib');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'a re-spaced line is still a change and owes a record:\n$out',
+      );
+    });
+
     test('a test-only change (no lib touch) is exempt', () {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
