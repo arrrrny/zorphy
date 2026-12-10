@@ -754,14 +754,15 @@ package:zorphy/zorphy.dart:
     name (getter: String)
     pointer (getter: String)
     set (getter: T Function(T, V))
-    asc (method: ZorphySort<T> Function())
-    desc (method: ZorphySort<T> Function())
+    asc (method: ZorphySort<T> Function({bool nullsFirst = false}))
+    desc (method: ZorphySort<T> Function({bool nullsFirst = false}))
     equals (method: ZorphyFilter<T> Function(V))
     isIn (method: ZorphyFilter<T> Function(Iterable<V>))
     isNotNull (method: ZorphyFilter<T> Function())
     isNull (method: ZorphyFilter<T> Function())
     nested (method: ZorphyFilter<T> Function(ZorphyFilter<dynamic>))
     notEquals (method: ZorphyFilter<T> Function(V))
+    oneOf (method: ZorphyFilter<T> Function(Set<V>))
     toString (method: String Function())
   ZorphyFilter (class<T> extends Object, sealed (immediate subtypes: ZorphyAnd, ZorphyContains, ZorphyEquals, ZorphyGreaterThan, ZorphyGreaterThanOrEqual, ZorphyIn, ZorphyIsNotNull, ZorphyIsNull, ZorphyLessThan, ZorphyLessThanOrEqual, ZorphyNested, ZorphyNot, ZorphyNotEquals, ZorphyOr, ZorphyStartsWith)):
     fromWire (static method: ZorphyFilter<T> Function<T>(Map<String, dynamic>, ZorphyField<T, Object?>? Function(String), {ZorphyFilter<dynamic> Function(Map<String, dynamic>)? resolveNested}))
@@ -906,9 +907,10 @@ package:zorphy/zorphy.dart:
   ZorphyPolymorphicBase (class extends Object, abstract, interface)
   ZorphySort (class<T> extends Object, final):
     fromWire (static method: ZorphySort<T> Function<T>(Map<String, dynamic>, ZorphyField<T, Object?>? Function(String)))
-    new (const constructor: ZorphySort<T> Function({bool descending = false, required ZorphyField<T, Object?> field}))
+    new (const constructor: ZorphySort<T> Function({bool descending = false, required ZorphyField<T, Object?> field, bool nullsFirst = false}))
     descending (getter: bool)
     field (getter: ZorphyField<T, Object?>)
+    nullsFirst (getter: bool)
     compare (method: int Function(T, T))
     sort (method: List<T> Function(Iterable<T>))
     toWire (method: Map<String, dynamic> Function())
@@ -959,13 +961,26 @@ package:zorphy/zorphy.dart:
     opt (method: Opt<T> Function())
   StringFieldOps (extension on Field@1<TEntity, String>):
     contains (method: Contains<TEntity, String> Function(String))
+  ZorphyBoolFieldX (extension on ZorphyField<T, bool>):
+    only (method: ZorphyFilter<T> Function(bool))
   ZorphyComparableFieldX (extension on ZorphyField<T, V>):
+    greaterOrEqual (method: ZorphyFilter<T> Function(V))
     greaterThan (method: ZorphyFilter<T> Function(V))
     greaterThanOrEqual (method: ZorphyFilter<T> Function(V))
+    inRange (method: ZorphyFilter<T> Function(V, V))
+    lessOrEqual (method: ZorphyFilter<T> Function(V))
     lessThan (method: ZorphyFilter<T> Function(V))
     lessThanOrEqual (method: ZorphyFilter<T> Function(V))
   ZorphyFieldListX (extension on List<ZorphyField<T, Object?>>):
     byPointer (method: ZorphyField<T, Object?>? Function(String))
+  ZorphyNullableComparableFieldX (extension on ZorphyField<T, V?>):
+    greaterOrEqual (method: ZorphyFilter<T> Function(V))
+    greaterThan (method: ZorphyFilter<T> Function(V))
+    greaterThanOrEqual (method: ZorphyFilter<T> Function(V))
+    inRange (method: ZorphyFilter<T> Function(V, V))
+    lessOrEqual (method: ZorphyFilter<T> Function(V))
+    lessThan (method: ZorphyFilter<T> Function(V))
+    lessThanOrEqual (method: ZorphyFilter<T> Function(V))
   ZorphyPatchAlgebra (extension on ZorphyPatch<T>):
     changedPaths (getter: Set<String>)
     composePatches (method: ZorphyPatch<T> Function(ZorphyPatch<T>))
@@ -1315,8 +1330,10 @@ package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.3.1):
   ZorphyEntityDescriptor (see above)
 package:zorphy_annotation/src/zorphy_field.dart (^3.3.1):
   ZorphyField (see above)
+  ZorphyBoolFieldX (see above)
   ZorphyComparableFieldX (see above)
   ZorphyFieldListX (see above)
+  ZorphyNullableComparableFieldX (see above)
   ZorphyStringFieldX (see above)
 package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.3.1):
   ZorphyAnd (see above)
