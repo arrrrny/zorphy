@@ -25,6 +25,7 @@
 lib/src/analysis/cross_entity_import_detector.dart 101
 lib/src/archetype.dart 0
 lib/src/ast/type_ref.dart 30
+lib/src/canonical_json.dart 2
 lib/src/cli/generators/index.dart 0
 lib/src/cli/index.dart 0
 lib/src/cli/models/doctor_result.dart 29
@@ -40,15 +41,17 @@ lib/src/cli/utils/index.dart 0
 lib/src/cli/utils/naming_utils.dart 45
 lib/src/common/classes.dart 2
 lib/src/common/name_type.dart 66
+lib/src/contract_test/zorphy_contract_spec.dart 1
 lib/src/emission/emission_name_helpers.dart 2
 lib/src/emission/emitter.dart 12
 lib/src/emission/polymorphic_patch_emitter.dart 237
 lib/src/emission/wire_kind.dart 5
 lib/src/helpers.dart 166
-lib/src/merge/declaration_scanner.dart 143
+lib/src/merge/declaration_scanner.dart 121
 lib/src/merge/merge.dart 0
 lib/src/merge/merge_orchestrator.dart 72
 lib/src/merge/merge_strategy.dart 85
+lib/src/merge/merge_types.dart 1
 lib/src/merge/region_parser.dart 105
 lib/src/migration/migrate_v3_runner.dart 75
 lib/src/migration/v3_codemod.dart 115
