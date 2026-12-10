@@ -73,3 +73,44 @@ dart analyze lib/src/emission/boundary_codec_emitter.dart \
 The zuraffa durable-use-case criterion (AC-4) needs the fixed zorphy release
 published and a zuraffa checkout; it cannot run in this repo. The zorphy-side
 contract it consumes is covered by the strict round-trip above.
+
+## Cycle 7 — a generic leaf's descriptor fails closed instead of mis-calling `fromWire`
+
+Scope: `zorphy/lib/src/emitters/intent_emitter.dart` (`_descriptorClass` and the
+new `_genericFromWireFailure`) — the `fromWire` body every intent descriptor
+emits.
+
+A generic leaf's generated static takes one decoder per type parameter (ZRP-009,
+#272): `static ZorphyBoundaryResult<BoxIntent<T>> fromWire<T>(raw, decodeT, …)`.
+`ZorphyIntentDescriptor.fromWire(Map<String, Object?>)` has no slot to pass one,
+and the descriptor body forwarded `raw` alone, so every generated generic intent
+was uncompilable — the defect reached master because only two cases compile the
+emitted program, and neither was reading the descriptor's body.
+
+**RED evidence (command run, output excerpted):**
+
+- `dart test test/emitters/intent_emitter_test.dart --name 'generic marker interface'`
+  → `00:18 +0 -1: … [E]`, the emitted program refusing to compile:
+
+```text
+emitted program failed (exit 254)
+--- stderr ---
+intents.zorphy.dart:109:25: Error: Too few positional arguments: 2 required, 1 given.
+      BoxIntent.fromWire(raw);
+                        ^
+intents.zorphy.dart:9:45: Context: Found this candidate, but the arguments don't match.
+  static ZorphyBoundaryResult<BoxIntent<T>> fromWire<T>(
+```
+
+**GREEN evidence:**
+
+- `dart test test/emitters/intent_emitter_test.dart` → `00:44 +9: All tests passed!`
+
+The new case reads both arms of the descriptor's ternary against the emitted
+source, so neither is a free mutant: a plain leaf emits
+`LoadPriceIntent.fromWire(raw)` and mentions nothing unsupported, a generic leaf
+emits `UnsupportedError` naming `BoxIntent.fromWire(raw, <decoder>)` and never
+the mis-arity call. The `name=` expectations move with the same cycle
+(`PingIntent` / `BoxIntent`): the descriptor's documented contract is the
+declared class name, the value `runtimeType.toString()` already produced, so
+persisted intent names stay resolvable.
