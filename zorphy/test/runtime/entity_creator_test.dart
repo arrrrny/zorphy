@@ -360,7 +360,12 @@ void main() {
       final r = await EntityCreator(baseOutputDir: sandboxPath)
           .create(EntityConfig(name: 'X', principalKey: '', dryRun: true));
       expect(r.isSuccess, isFalse);
-      expect(r.error, contains('Invalid principal key'));
+      // #843 split the two failures apart: an EMPTY key is not a malformed
+      // identifier, it is a missing decision, so it names the flag that would
+      // supply one. A malformed component still says `Invalid principal key`,
+      // which the two tests below pin.
+      expect(r.error, contains('needs at least one principal key field'));
+      expect(r.error, contains('--principal-key'));
     });
 
     test('a principal key starting with a digit is rejected', () async {

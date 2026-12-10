@@ -59,7 +59,8 @@ void main() {
         expect(
           target.readAsStringSync(),
           contains('path: ../zorphy_annotation'),
-          reason: 'the tracked file is the fixture this test protects, and the '
+          reason:
+              'the tracked file is the fixture this test protects, and the '
               'entry it must not lose is the dev-only annotation path',
         );
 

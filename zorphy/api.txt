@@ -817,11 +817,17 @@ package:zorphy/zorphy.dart:
     matches (method: bool Function(T))
     toWire (method: Map<String, dynamic> Function())
   ZorphyIntent (class extends Object, final):
-    new (const constructor: ZorphyIntent Function({String discriminator = 'kind', List<Type> explicitSubTypes = [], required bool replaySafe}))
+    new (const constructor: ZorphyIntent Function({String discriminator = 'kind', List<Type> explicitSubTypes = [], String? name, required bool replaySafe}))
     discriminator (getter: String)
     explicitSubTypes (getter: List<Type>)
+    name (getter: String?)
     replaySafe (getter: bool)
   ZorphyIntentBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
+  ZorphyIntentDescriptor (class<I extends ZorphyIntentBase> extends Object, abstract, interface):
+    discriminator (getter: String)
+    intentName (getter: String)
+    replaySafe (getter: bool)
+    fromWire (method: ZorphyBoundaryResult<I> Function(Map<String, Object?>))
   ZorphyIntentDigest (class extends Object, abstract, final):
     canonicalJson (static method: String Function(String, Map<String, Object?>))
     compute (static method: String Function(String, Map<String, Object?>))
@@ -1266,16 +1272,16 @@ package:meta/meta.dart (^1.17.0):
   RecordUse (see above)
   Required (see above)
   UseResult (see above)
-package:zorphy_annotation/src/List_E.dart (^3.3.1):
+package:zorphy_annotation/src/List_E.dart (^3.3.3):
   List_E (see above)
-package:zorphy_annotation/src/archetype_bases.dart (^3.3.1):
+package:zorphy_annotation/src/archetype_bases.dart (^3.3.3):
   ZorphyEntityBase (see above)
   ZorphyIntentBase (see above)
   ZorphyPolymorphicBase (see above)
   ZorphyStateBase (see above)
   ZorphyUnionBase (see above)
   ZorphyValueBase (see above)
-package:zorphy_annotation/src/archetypes.dart (^3.3.1):
+package:zorphy_annotation/src/archetypes.dart (^3.3.3):
   ZorphyDomainBool (see above)
   ZorphyEntity (see above)
   ZorphyIntent (see above)
@@ -1284,27 +1290,27 @@ package:zorphy_annotation/src/archetypes.dart (^3.3.1):
   ZorphyState (see above)
   ZorphyUnion (see above)
   ZorphyValue (see above)
-package:zorphy_annotation/src/boundary.dart (^3.3.1):
+package:zorphy_annotation/src/boundary.dart (^3.3.3):
   BoundaryErr (see above)
   BoundaryOk (see above)
   FieldViolation (see above)
   ZorphyBoundaryResult (see above)
-package:zorphy_annotation/src/equality.dart (^3.3.1):
+package:zorphy_annotation/src/equality.dart (^3.3.3):
   zorphyCollectionEquals (see above)
   zorphyCollectionHash (see above)
   ListEquality (see above)
   MapEquality (see above)
   ZorphyCollections (see above)
-package:zorphy_annotation/src/intent.dart (^3.3.1):
+package:zorphy_annotation/src/intent.dart (^3.3.3):
   ZorphyIntentDigest (see above)
-package:zorphy_annotation/src/lens.dart (^3.3.1):
+package:zorphy_annotation/src/lens.dart (^3.3.3):
   ZorphyLens (see above)
-package:zorphy_annotation/src/merge_mode.dart (^3.3.1):
+package:zorphy_annotation/src/merge_mode.dart (^3.3.3):
   MergeMode (see above)
-package:zorphy_annotation/src/opt.dart (^3.3.1):
+package:zorphy_annotation/src/opt.dart (^3.3.3):
   Opt (see above)
   OptExtension (see above)
-package:zorphy_annotation/src/patch.dart (^3.3.1):
+package:zorphy_annotation/src/patch.dart (^3.3.3):
   ListAppend (see above)
   ListPatchDelta (see above)
   ListPatchOp (see above)
@@ -1325,15 +1331,15 @@ package:zorphy_annotation/src/patch.dart (^3.3.1):
   PatchValue (see above)
   ZorphyPatch (see above)
   ZorphyPatchAlgebra (see above)
-package:zorphy_annotation/src/patch_base.dart (^3.3.1):
+package:zorphy_annotation/src/patch_base.dart (^3.3.3):
   PatchBase (see above)
-package:zorphy_annotation/src/patch_wire.dart (^3.3.1):
+package:zorphy_annotation/src/patch_wire.dart (^3.3.3):
   PatchWireReplacement (see above)
   PatchWireSet (see above)
   ZorphyPatchWire (see above)
-package:zorphy_annotation/src/query/field.dart (^3.3.1):
+package:zorphy_annotation/src/query/field.dart (^3.3.3):
   Field@1 (see above)
-package:zorphy_annotation/src/query/filter.dart (^3.3.1):
+package:zorphy_annotation/src/query/filter.dart (^3.3.3):
   AlwaysMatch (see above)
   And (see above)
   Contains (see above)
@@ -1354,22 +1360,24 @@ package:zorphy_annotation/src/query/filter.dart (^3.3.1):
   FilterOps (see above)
   NullableStringFieldOps (see above)
   StringFieldOps (see above)
-package:zorphy_annotation/src/query/query_iterables.dart (^3.3.1):
+package:zorphy_annotation/src/query/query_iterables.dart (^3.3.3):
   ZorphyQueryIterableExt (see above)
-package:zorphy_annotation/src/query/sort.dart (^3.3.1):
+package:zorphy_annotation/src/query/sort.dart (^3.3.3):
   Sort (see above)
   FieldSortOps (see above)
-package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.3.1):
+package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.3.3):
   ZorphyEntityDescriptor (see above)
   ZorphySingleKeyDescriptor (see above)
-package:zorphy_annotation/src/zorphy_field.dart (^3.3.1):
+package:zorphy_annotation/src/zorphy_field.dart (^3.3.3):
   ZorphyField (see above)
   ZorphyBoolFieldX (see above)
   ZorphyComparableFieldX (see above)
   ZorphyFieldListX (see above)
   ZorphyNullableComparableFieldX (see above)
   ZorphyStringFieldX (see above)
-package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.3.1):
+package:zorphy_annotation/src/zorphy_intent_descriptor.dart (^3.3.3):
+  ZorphyIntentDescriptor (see above)
+package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.3.3):
   ZorphyAnd (see above)
   ZorphyContains (see above)
   ZorphyEquals (see above)
@@ -1387,5 +1395,5 @@ package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.3.1):
   ZorphyOr (see above)
   ZorphySort (see above)
   ZorphyStartsWith (see above)
-package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.3.1):
+package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.3.3):
   ZorphyWireMode (see above)

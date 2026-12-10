@@ -70,6 +70,21 @@ if ! git rev-parse --verify --quiet "$BASE_REF" >/dev/null; then
   fi
 fi
 
+# A local base that the remote-tracking one CONTAINS is a stale checkout, and
+# judging ancestry against it reports every merge since it fell behind as
+# orphaned content. Measured on zorphy: the main clone's `master` sat 169 commits
+# behind `origin/master`, so a release cut from it reported 26 orphaned merges —
+# including one whose merge commit *was* the tip of origin/master. Prefer the
+# newer of the two; `BASE` stays the display name either way, so orphan issue
+# identities do not change with the checkout.
+if [ "$BASE_REF" = "$BASE" ] \
+    && git rev-parse --verify --quiet "origin/$BASE" >/dev/null \
+    && git merge-base --is-ancestor "$BASE_REF" "origin/$BASE" 2>/dev/null \
+    && [ "$(git rev-parse "$BASE_REF")" != "$(git rev-parse "origin/$BASE")" ]; then
+  echo "sweep_merged_content: local $BASE is behind origin/$BASE — judging against the remote-tracking base" >&2
+  BASE_REF="origin/$BASE"
+fi
+
 # The merged-PR inventory. An explicitly provided GH_PR_LIST_JSON is the offline
 # path and is used verbatim (an empty value is a legitimate "no merged PRs").
 # Otherwise the inventory comes from `gh`, and a lookup failure FAILS CLOSED
@@ -86,8 +101,16 @@ else
 fi
 
 if [ -z "$pr_json" ]; then
-  echo "sweep_merged_content: no merged PRs found — OK"
-  exit 0
+  # An EMPTY inventory from `gh` is not evidence of nothing to check: it is what
+  # a query that looked at the wrong repository returns, and passing on it makes
+  # this backstop silent in exactly the situation it exists to catch. Only an
+  # explicitly supplied `GH_PR_LIST_JSON=""` is a legitimate "no merged PRs".
+  if [ "${GH_PR_LIST_JSON+x}" = x ]; then
+    echo "sweep_merged_content: no merged PRs in the supplied inventory — OK"
+    exit 0
+  fi
+  echo "sweep_merged_content: gh returned an empty merged-PR inventory — failing closed (set GH_PR_LIST_JSON for an offline run)" >&2
+  exit 1
 fi
 
 # The SWEEP_DAYS window: a merged PR older than this many days is outside the
