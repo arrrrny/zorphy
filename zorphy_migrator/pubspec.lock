@@ -483,11 +483,10 @@ packages:
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:
-      path: "."
-      ref: "4c01de0cca4d02ab5b09281ff25c8fc4a8cce30e"
-      resolved-ref: "4c01de0cca4d02ab5b09281ff25c8fc4a8cce30e"
-      url: "https://github.com/arrrrny/zuraffa_mutation_gate.git"
-    source: git
-    version: "0.7.0"
+      name: zuraffa_mutation_gate
+      sha256: "32d47ffdf667910e55a77d564f412b45fa07884fa879c8a378b71d2f4d120d5e"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.10.0"
 sdks:
   dart: ">=3.13.0 <4.0.0"
