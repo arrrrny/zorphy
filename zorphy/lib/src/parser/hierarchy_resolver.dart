@@ -591,6 +591,9 @@ final class HierarchyResolver {
           isDomainBool:
               _isDomainBool(getter) ||
               _isDomainBool(_declaringField(declaredByName, name)),
+          isRedacted:
+              _isRedacted(getter) ||
+              _isRedacted(_declaringField(declaredByName, name)),
           constructorDefault: constructorDefaults[name],
           staticMemberNames: staticMemberNames,
           isEnum: enumValues.isNotEmpty,
@@ -814,6 +817,16 @@ final class HierarchyResolver {
   static bool _isDomainBool(Element? element) {
     if (element == null) return false;
     return zorphyDomainBoolChecker.hasAnnotationOf(element);
+  }
+
+  /// Whether [element] carries `@ZorphyRedacted()` (zorphy#969).
+  ///
+  /// Same two declaration forms as [_isDomainBool]: the annotation sits on the
+  /// getter for an abstract declaration and on the field for a real one, so
+  /// the getter loop asks this of both.
+  static bool _isRedacted(Element? element) {
+    if (element == null) return false;
+    return zorphyRedactedChecker.hasAnnotationOf(element);
   }
 
   /// A field type as source text, WITHOUT a trailing `?`.

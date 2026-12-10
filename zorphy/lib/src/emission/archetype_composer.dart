@@ -717,6 +717,7 @@ final class ArchetypeComposer {
             type: field.type,
             isNullable: field.isNullable,
             suppressQuestionMark: field.suppressQuestionMark,
+            isRedacted: field.isRedacted,
             constructorDefault: field.constructorDefault,
             staticMemberNames: field.staticMemberNames,
           ),

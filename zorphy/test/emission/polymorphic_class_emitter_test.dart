@@ -1,0 +1,104 @@
+// Cross-emitter regression for zorphy#969: a field carrying
+// `@ZorphyRedacted()` must never be printed verbatim by the generated
+// `toString()`.
+//
+// The fixture is composed through the real pipeline (resolver -> IR ->
+// composer -> emitter), so the assertion pins the WHOLE path a cookie's
+// bearer secret travels. An emitter-only fix that loses the flag in the
+// composer fails here too, and both declaration forms a consumer may write
+// (`String get value;` on an abstract class, `final String password;` on a
+// concrete one) are covered because the resolver reads the annotation from
+// the getter and from the declaring field respectively.
+
+@Timeout(Duration(minutes: 8))
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/emission/archetype_composer.dart';
+import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+
+const _annotationImport =
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
+
+/// Composes the generated library for [source] through the real pipeline.
+Future<String> _compose(String source) async {
+  final root = Directory('test/.redacted_969_tmp').absolute.path;
+  Directory(root).createSync(recursive: true);
+  final fixture = Directory(root).createTempSync('fixture_');
+  addTearDown(() => fixture.deleteSync(recursive: true));
+  final path = '${fixture.path}/nodes.dart';
+  File(path).writeAsStringSync(source);
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  final resolved =
+      await collection.contextFor(path).currentSession.getResolvedLibrary(path)
+          as ResolvedLibraryResult;
+  final ir = HierarchyResolver.resolveLibrary(resolved.element);
+  final out = const ArchetypeComposer().compose(ir);
+  await collection.dispose();
+  return out;
+}
+
+const _source = r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class $CookieRecord {
+  String get name;
+
+  @ZorphyRedacted()
+  String get value;
+}
+
+@ZorphyValue()
+class $Credential {
+  final String user;
+
+  @ZorphyRedacted()
+  final String password;
+
+  const $Credential({required this.user, required this.password});
+}
+
+@ZorphyValue()
+abstract class $PublicRecord {
+  String get visible;
+}
+''';
+
+void main() {
+  group('zorphy#969 — a @ZorphyRedacted() field is never printed', () {
+    late String out;
+
+    setUpAll(() async {
+      out = await _compose(_annotationImport + _source);
+    });
+
+    test('a redacted getter is masked in toString', () {
+      expect(out, contains('value: <redacted>'));
+      expect(
+        out,
+        isNot(contains(r'value: ${value}')),
+        reason: 'the bearer secret is interpolated into toString',
+      );
+    });
+
+    test('a redacted real field is masked in toString', () {
+      expect(out, contains('password: <redacted>'));
+      expect(
+        out,
+        isNot(contains(r'password: ${password}')),
+        reason: 'the password is interpolated into toString',
+      );
+    });
+
+    test('an unredacted field still prints its value', () {
+      expect(out, contains(r'name: ${name}'));
+      expect(out, contains(r'user: ${user}'));
+      expect(out, contains(r'visible: ${visible}'));
+    });
+  });
+}

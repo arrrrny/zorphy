@@ -72,6 +72,7 @@ enum ZorphyDiagnosticCode {
   /// code that may not compile (#864 review). A marker generic interface is
   /// kept, since binding the type parameters is all it needs.
   e006InterfaceTypeParameter,
+
   /// `ZORPHY_E006` — two intent nodes in one hierarchy resolve to the same
   /// durable intent name, or an intent resolves an empty one. The name is the
   /// identity a replay is keyed on (`intentDigest()`, descriptor-based
@@ -179,6 +180,14 @@ final class ZorphyFieldIr {
   /// the flag, so the escape hatch changes no emitted code.
   final bool isDomainBool;
 
+  /// Whether the declaration carries `@ZorphyRedacted()` (zorphy#969).
+  ///
+  /// The generated `toString()` prints `<redacted>` for such a field instead
+  /// of its value, so a bearer secret never reaches a log line. Nothing else
+  /// reads the flag: the wire form, equality, `copyWith` and the patch
+  /// envelope are unchanged.
+  final bool isRedacted;
+
   /// The source constructor's default for this field, as written (`0`,
   /// `'unknown'`), or `null` when the constructor has none.
   ///
@@ -252,6 +261,7 @@ final class ZorphyFieldIr {
     this.isNullable = false,
     this.suppressQuestionMark = false,
     this.isDomainBool = false,
+    this.isRedacted = false,
     this.constructorDefault,
     this.staticMemberNames = const {},
     this.isEnum = false,
