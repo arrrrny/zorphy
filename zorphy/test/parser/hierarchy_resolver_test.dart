@@ -131,5 +131,31 @@ class \$Credential {
         {'password': true},
       );
     });
+
+    test('a field-formal parameter carries the flag to its field', () async {
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+class \$TokenRecord {
+  final String user;
+  final String token;
+
+  const \$TokenRecord({
+    required this.user,
+    @ZorphyRedacted() required this.token,
+  });
+}
+''',
+      );
+
+      final record = ir.nodeFor(r'$TokenRecord')!;
+      expect(
+        {for (final f in record.fields) f.name: f.isRedacted},
+        {'user': false, 'token': true},
+      );
+    });
   });
 }

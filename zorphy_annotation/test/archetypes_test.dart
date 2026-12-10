@@ -13,7 +13,9 @@ class _Probe {
   @ZorphyRedacted()
   final String password = '';
 
-  const _Probe();
+  final String token;
+
+  const _Probe({@ZorphyRedacted() this.token = ''});
 }
 
 void main() {
@@ -27,7 +29,7 @@ void main() {
       // The annotation is legal on every declaration form a sensitive value
       // takes; this compiles only while it stays a class-target annotation
       // usable on members.
-      expect(const _Probe(), isA<_Probe>());
+      expect(const _Probe(token: 't'), isA<_Probe>());
     });
   });
 }

@@ -19,6 +19,7 @@ import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
+import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 
 const _annotationImport =
@@ -101,4 +102,45 @@ void main() {
       expect(out, contains(r'visible: ${visible}'));
     });
   });
+
+  group(
+    'zorphy#969 — substituteFieldScope keeps the flag on a rebound type',
+    () {
+      test('rebinding a type parameter preserves every other property', () {
+        const field = PolymorphicField(
+          name: 'secret',
+          type: 'T',
+          isNullable: true,
+          isRedacted: true,
+          constructorDefault: '0',
+          staticMemberNames: {'defaultSecret'},
+        );
+
+        final rebound = PolymorphicClassEmitter.substituteFieldScope(
+          field,
+          ['T'],
+          ['U'],
+        );
+
+        expect(rebound.type, 'U');
+        expect(rebound.isRedacted, isTrue);
+        expect(rebound.name, 'secret');
+        expect(rebound.isNullable, isTrue);
+        expect(rebound.constructorDefault, '0');
+        expect(rebound.staticMemberNames, {'defaultSecret'});
+      });
+
+      test('an unchanged type returns the same instance', () {
+        const field = PolymorphicField(name: 'name', type: 'String');
+
+        expect(
+          identical(
+            PolymorphicClassEmitter.substituteFieldScope(field, ['T'], ['U']),
+            field,
+          ),
+          isTrue,
+        );
+      });
+    },
+  );
 }

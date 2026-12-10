@@ -553,15 +553,26 @@ final class HierarchyResolver {
     // $NetworkFailure(this.message, [this.code = 'unknown'])`) are the values a
     // generated `fromTrusted` call must supply when a root/body factory omits
     // that field (#291). Read them once per class from the source constructors.
+    //
+    // The same walk reads `@ZorphyRedacted()` from a field-formal parameter
+    // (`const $Credential({@ZorphyRedacted() required this.password})`): the
+    // analyzer keeps that annotation on the parameter, never on the field it
+    // initializes, so neither the getter nor [_declaringField] can see it
+    // (zorphy#969 review).
     final constructorDefaults = <String, String>{};
+    final redactedParameters = <String>{};
     for (final constructor in element.constructors) {
       for (final fragment in constructor.firstFragment.formalParameters) {
         final parameter = fragment.element;
-        final code = parameter.defaultValueCode;
-        if (code == null) continue;
         var name = parameter.name ?? '';
         if (name.startsWith('this.')) name = name.substring(5);
         if (name.isEmpty) continue;
+        if (parameter is FieldFormalParameterElement &&
+            _isRedacted(parameter)) {
+          redactedParameters.add(parameter.field?.name ?? name);
+        }
+        final code = parameter.defaultValueCode;
+        if (code == null) continue;
         constructorDefaults.putIfAbsent(name, () => code);
       }
     }
@@ -593,7 +604,8 @@ final class HierarchyResolver {
               _isDomainBool(_declaringField(declaredByName, name)),
           isRedacted:
               _isRedacted(getter) ||
-              _isRedacted(_declaringField(declaredByName, name)),
+              _isRedacted(_declaringField(declaredByName, name)) ||
+              redactedParameters.contains(name),
           constructorDefault: constructorDefaults[name],
           staticMemberNames: staticMemberNames,
           isEnum: enumValues.isNotEmpty,
@@ -823,7 +835,10 @@ final class HierarchyResolver {
   ///
   /// Same two declaration forms as [_isDomainBool]: the annotation sits on the
   /// getter for an abstract declaration and on the field for a real one, so
-  /// the getter loop asks this of both.
+  /// the getter loop asks this of both. A third form — a field-formal
+  /// parameter (`const $Credential({@ZorphyRedacted() required this.password})`)
+  /// — lives on the parameter element, so `_declaredFields`' constructor walk
+  /// asks this of it directly.
   static bool _isRedacted(Element? element) {
     if (element == null) return false;
     return zorphyRedactedChecker.hasAnnotationOf(element);
