@@ -96,6 +96,77 @@ void main() {
     );
   });
 
+  group('FreezedDetector — input handling', () {
+    test('an empty file list is answered without analysis', () async {
+      expect(await FreezedDetector().detect(const []), isEmpty);
+    });
+  });
+
+  group('FreezedDetector — union variants', () {
+    test('every redirecting factory is a variant, not a field', () async {
+      final model = await detectOne('union');
+
+      expect(model.variants.map((v) => v.factoryName), ['ok', 'err']);
+      expect(model.variants.map((v) => v.className), ['Ok', 'Err']);
+      expect(model.fields, isEmpty);
+      expect(model.isUnion, isTrue);
+
+      final err = model.variants.last;
+      expect(err.fields.map((f) => f.name), ['message', 'code']);
+      expect(err.fields.map((f) => f.type), ['String', 'int?']);
+      // Positional parameters are required even when nullable.
+      expect(err.fields.map((f) => f.isRequired), [true, true]);
+    });
+  });
+
+  group('FreezedDetector — wire and default annotations', () {
+    test(
+      'a fromJson factory sets hasFromJson and contributes no field',
+      () async {
+        final model = await detectOne('json_key');
+
+        expect(model.hasFromJson, isTrue);
+        expect(model.fields.map((f) => f.name), ['id', 'createdAt']);
+        expect(model.fields.last.jsonKeyAnnotations, [
+          "@JsonKey(name: 'created_at')",
+        ]);
+        expect(model.fields.first.jsonKeyAnnotations, isEmpty);
+      },
+    );
+
+    test('a @Default that names no field is carried, not manual', () async {
+      final model = await detectOne('default_value');
+
+      expect(model.manualItems, isEmpty);
+      expect(model.fields.map((f) => f.name), ['id', 'loginCount']);
+      expect(model.fields.map((f) => f.defaultExpression), [null, '0']);
+    });
+
+    test('generic type parameters and their field types are carried', () async {
+      final model = await detectOne('generics');
+
+      expect(model.typeParameters, ['T']);
+      expect(model.fields.map((f) => f.type), ['T', 'List<T>?']);
+    });
+  });
+
+  group('FreezedDetector — unfreezed is reported, never migrated', () {
+    test('@unfreezed is flagged with a manual item', () async {
+      final model = await detectOne('unfreezed');
+
+      expect(model.isUnfreezed, isTrue);
+      expect(model.isMigratable, isFalse);
+      expect(model.manualItems, hasLength(1));
+      final item = model.manualItems.single;
+      expect(item.construct, 'MutableCounter');
+      expect(item.reason, contains('immutable-first'));
+      // The data fields are still read: the report describes what would
+      // have been migrated, even though it refuses to migrate it.
+      expect(model.fields.single.name, 'count');
+      expect(model.fields.single.type, 'int');
+    });
+  });
+
   group('FreezedDetector — preserved source', () {
     test('the class doc comment is captured verbatim', () async {
       final model = await detectOne('doc_capture');
