@@ -245,7 +245,10 @@ void main() {
       final lines = _lines(out);
       expect(lines['inspectOk'], 'true');
       expect(lines['inspectProduct'], 'p-1');
-      expect(lines['inspectName'], 'inspect_product_intent');
+      // The declared identity name defaults to the generated CLASS name
+      // (zorphy#844) — the value `runtimeType.toString()` produced before the
+      // descriptor existed — while the polymorphic tag stays snake_case.
+      expect(lines['inspectName'], 'InspectProductIntent');
       expect(lines['inspectSafe'], 'true', reason: 'leaf replaySafe preserved');
       expect(
         lines['inspectDigestSame'],
@@ -254,7 +257,7 @@ void main() {
       );
       expect(lines['deleteOk'], 'true');
       expect(lines['deleteReason'], 'duplicate');
-      expect(lines['deleteName'], 'delete_product_intent');
+      expect(lines['deleteName'], 'DeleteProductIntent');
       expect(lines['deleteSafe'], 'false');
       expect(lines['deleteDigestSame'], 'true');
     });

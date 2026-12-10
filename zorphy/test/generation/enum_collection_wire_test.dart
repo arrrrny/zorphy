@@ -32,7 +32,7 @@ ZorphyNodeIr _catalog() => ZorphyNodeIr(
   allConcreteLeaves: const [],
   discriminatorKey: 'kind',
   discriminatorValue: 'catalog',
-  principalKey: 'id',
+  principalKeyFields: const ['id'],
   replaySafe: null,
   isSyntheticLeaf: false,
   fields: const [

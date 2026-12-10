@@ -221,7 +221,24 @@ pre_publish_gate() {
     # `git merge-base --is-ancestor` against master, which a depth-1 clone
     # cannot satisfy — it would report every healthy PR as orphaned and block
     # the release (issue #322).
+    # Clone from the REMOTE when this checkout has one. `git clone
+    # file://$REPO_ROOT` materializes the working copy's LOCAL branches, so the
+    # clone's `origin/master` inherits a stale local `master` — measured on
+    # zorphy, the local branch sat 169 commits behind and the orphan sweep
+    # reported 26 healthy merges as lost content. The file:// form stays as the
+    # offline fallback.
+    # The clone must have the release commit as HEAD, so it comes from this
+    # working copy — but that makes its `origin/master` inherit this checkout's
+    # LOCAL `master`, which can be far behind. Measured on zorphy: 169 commits
+    # behind, and the orphan sweep reported 26 healthy merges as lost content.
+    # Keep the local clone, then refresh the one ref the ancestry checks read
+    # from the real remote.
     run git clone "file://$REPO_ROOT" "$check_dir"
+    clone_remote="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || true)"
+    if [ -n "$clone_remote" ]; then
+        run git -C "$check_dir" fetch --quiet "$clone_remote" \
+            "+refs/heads/master:refs/remotes/origin/master" || true
+    fi
 
     # 1. Internal constraints must ADMIT the previously published version and
     #    stay on its numeric base line: a prerelease bump advances -dev.N but

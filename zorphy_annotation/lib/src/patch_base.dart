@@ -48,6 +48,12 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
   /// distinct paths and two edits under one object conflict only on the leaf
   /// they share. A whole-value transition (a null on either side, or a fluent
   /// `with*` builder that wrote a raw value) is the field path itself.
+  ///
+  /// A collection field carrying a [ListPatchDelta] or [MapPatchDelta] expands
+  /// to its ELEMENT paths (`/offers/offer-42`, `/scores/a`), so two deltas that
+  /// touch different elements are disjoint and compose without a conflict; a
+  /// delta that replaces the collection wholesale reports the field itself
+  /// (#846).
   Set<String> get changedPaths {
     final paths = <String>{};
     patchMap.forEach((key, value) {
@@ -62,11 +68,25 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
             paths.add('/$name$path');
           }
         }
+      } else if (value is ListPatchDelta) {
+        _addRelativePaths(paths, name, value.changedPaths);
+      } else if (value is MapPatchDelta) {
+        _addRelativePaths(paths, name, value.changedPaths);
       } else {
         paths.add('/$name');
       }
     });
     return paths;
+  }
+
+  /// Folds a delta's collection-relative pointers onto its field path.
+  ///
+  /// The empty pointer IS the collection, so it collapses to `/<field>`;
+  /// everything else is appended verbatim (`/<field>/<key>`).
+  void _addRelativePaths(Set<String> paths, String name, Set<String> relative) {
+    for (final pointer in relative) {
+      paths.add(pointer.isEmpty ? '/$name' : '/$name$pointer');
+    }
   }
 
   /// The wire/field name a patch key addresses, e.g. `price` for `Price$.price`.

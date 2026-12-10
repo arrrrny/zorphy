@@ -14,8 +14,8 @@
 #
 # The counts below are measured, not estimated: `--measure-weights` over a
 # manifest listing every hand-written source of the three packages (no-op sweep,
-# 5,118 mutants across 98 files). In scope: 61 files in `mutation-scope.xml`
-# (38 `zorphy` sources + all 22 `zorphy_annotation` files, including the two
+# 5,118 mutants across 98 files). In scope: 60 files in `mutation-scope.xml`
+# (37 `zorphy` sources + all 22 `zorphy_annotation` files, including the two
 # export barrels) plus the 8 `zorphy_migrator` sources in its own manifest.
 # Declared excluded in the adapter: 9 files, each a process-spawning emitter. Declared here: what is left, every
 # `zorphy` source still awaiting its first sweep. Removing a line means adding
@@ -34,7 +34,7 @@ zorphy/lib/src/contract_test/sample_value_ast_builder.dart	all-file rollout back
 zorphy/lib/src/contract_test/zorphy_contract_extractor.dart	all-file rollout backlog: 197 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart	all-file rollout backlog: 1 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/contract_test/zorphy_contract_test_builder.dart	all-file rollout backlog: 24 measured mutants, unswept until they are killed (#822)
-zorphy/lib/src/emitters/intent_emitter.dart	all-file rollout backlog: 16 measured mutants, unswept until they are killed (#822)
+zorphy/lib/src/emitters/intent_emitter.dart	all-file rollout backlog: 30 measured mutants (re-measured 2026-12-09, was 16 at #822), unswept until they are killed (#822); runtime-tagged coverage tracked in #883
 zorphy/lib/src/emitters/mock_fixture_emitter.dart	all-file rollout backlog: 220 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/mcp/zorphy_mcp_server.dart	all-file rollout backlog: 106 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/merge/ast_diff.dart	all-file rollout backlog: 24 measured mutants, unswept until they are killed (#822)
@@ -45,6 +45,4 @@ zorphy/lib/validator.dart	all-file rollout backlog: 73 measured mutants, unswept
 zorphy_migrator/lib/src/cli.dart	unearned scope promotion, reverted: 40 measured survivors in zorphy_migrator — kill them before re-admitting (#840)
 zorphy_migrator/lib/src/exchangeable_detector.dart	unearned scope promotion, reverted: 25 measured survivors in zorphy_migrator — kill them before re-admitting (#840)
 zorphy_migrator/lib/src/freezed_detector.dart	unearned scope promotion, reverted: 6 measured survivors in zorphy_migrator — kill them before re-admitting (#840)
-zorphy_migrator/lib/src/mapping.dart	unearned scope promotion, reverted: 6 measured survivors in zorphy_migrator — kill them before re-admitting (#840)
-zorphy_migrator/lib/src/report.dart	unearned scope promotion, reverted: 22 measured survivors in zorphy_migrator — kill them before re-admitting (#840)
 zorphy_migrator/lib/src/rewriter.dart	unearned scope promotion, reverted: 34 measured survivors in zorphy_migrator — kill them before re-admitting (#840)

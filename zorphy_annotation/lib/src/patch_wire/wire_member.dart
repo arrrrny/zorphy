@@ -6,7 +6,8 @@
 /// things here — only the second is a legal clear (#215).
 part of '../patch_wire.dart';
 
-/// Declares that [key] must be present in [map]. See
+/// Declares that [key] must be present in [map], reporting a violation at
+/// `<path>/<key>`, with [key] escaped as one JSON Pointer token. See
 /// [ZorphyPatchWire.requireMember].
 bool _requireMember(
   Map<String, Object?> map,
@@ -17,7 +18,7 @@ bool _requireMember(
   if (map.containsKey(key)) return true;
   violations.add(
     FieldViolation(
-      path: '$path/$key',
+      path: '$path/${_pointerToken(key)}',
       expected: 'member $key',
       actual: 'missing',
     ),

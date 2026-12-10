@@ -38,7 +38,11 @@ void main() {
       );
 
       final expectedZorphyDeps = <String, String>{
-        'zorphy_annotation': '^3.3.1',
+        // ^3.3.2 is the previously published base line, which is what the driver's
+        // admission check requires of an internal constraint: a release must not
+        // depend on itself. It admits every release on this line, so the record
+        // moves with the pin rather than blocking it.
+        'zorphy_annotation': '^3.3.3',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',
@@ -88,7 +92,11 @@ void main() {
         // The shared merge gate (dev-only): `scripts/mutation_gate.sh` is an
         // adapter over it, so zorphy, zuraffa_core and zuraffa_codegen run one
         // model instead of three forked scripts.
-        'zuraffa_mutation_gate': '^0.7.0',
+        // 0.10.0 adds `--command-timeout` / $MUTATION_COMMAND_TIMEOUT. A caret
+        // on 0.9.0 cannot admit it, so the record moves with the pin; the
+        // zorphy<->zorphy_annotation constraints above are different - they
+        // already admit every release on their line.
+        'zuraffa_mutation_gate': '^0.10.0',
         // `build_test` resolves annotations in memory for the
         // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
         // archetype-extraction tests never need a real pub resolution.
