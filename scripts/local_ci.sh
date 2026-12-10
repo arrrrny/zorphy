@@ -68,6 +68,17 @@ if [ -n "$PACKAGE_DIR" ]; then
     exec dart run zuraffa_ci:local_ci --repo "$ROOT_DIR" "$@"
 fi
 
+# `dart pub global activate` below accepts the whole pub constraint grammar,
+# but `satisfies()` can only judge a caret pin. Any other value would reach its
+# arithmetic, print `integer expression expected`, abort the enclosing `if` -
+# and so silently keep a stale activation instead of deciding (#921). The
+# guard sits here, after the checkout paths, because only this path reads the
+# pin; a local checkout ignores it.
+if ! printf '%s' "$CI_VERSION" | grep -Eq '^\^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+    echo "local_ci: ZURAFFA_CI_VERSION must be a caret pin like ^0.3.0 (got: $CI_VERSION)" >&2
+    exit 2
+fi
+
 # 3. the published package. Activate once (the same remedy the fleet applies to
 # the `zorphy` CLI), then run it; nothing is added to this repository.
 #
