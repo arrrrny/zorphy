@@ -16,6 +16,12 @@
 // launcher (`cost_guards_benchmark.dart`) runs generation first, then spawns
 // this file's `main`.
 //
+// The measurement engine is `package:benchmark_harness` (#809): each guard
+// body is a `CostGuardBenchmark` (a `BenchmarkBase`), so one sample is the
+// harness's 100 ms warm-up followed by a fixed-window repeated exercise, and
+// the budget is compared against p50 of [sampleCount] of those samples — never
+// against one `Stopwatch` reading on a cold, noisy JIT.
+//
 // The four guards and their budgets are unchanged from #193/#237:
 //
 //   1. Zero-copy reference identity — generated `copyWith` / `changeTo*` reuse
@@ -116,15 +122,16 @@ CostGuardReport guard2NoOpPatch(bool loadAdmitted) {
   final identityOk = identical(noop, e);
 
   const budgetNs = 50; // nominal; CI headroom is the noise band, not a multiple
+  final body = CostGuardBenchmark(
+    name: 'Guard 2 body: ProductPatch.diff(e, e).apply(e)',
+    body: () {
+      ProductPatch.diff(e, e).apply(e);
+    },
+  );
   final timing = timedVerdict(
     budget: budgetNs,
     loadAdmitted: loadAdmitted,
-    collect: () => List<int>.generate(
-      sampleCount,
-      (_) => meanNanos(50_000, (_) {
-        ProductPatch.diff(e, e).apply(e);
-      }),
-    ),
+    collect: () => List<int>.generate(sampleCount, (_) => body.measureNanos()),
   );
 
   return CostGuardReport(
@@ -170,19 +177,28 @@ CostGuardReport guard3PolymorphicResolvePath(bool loadAdmitted) {
   final priceOk = priceLens?.get(state) == 1.0;
 
   const budgetNs = 200;
+  // Include the lens `get`: that is where the generated subtype switch
+  // (`node is ZfaButtonNode ? … : null`) actually dispatches, so timing only
+  // `resolvePath` would miss the polymorphic read. Both dispatch paths are
+  // measured and each sample takes the slower one (#809).
+  final labelBody = CostGuardBenchmark(
+    name: 'Guard 3 body: resolvePath(/label).get',
+    body: () {
+      UiNode.resolvePath('/label')?.get(button);
+    },
+  );
+  final textBody = CostGuardBenchmark(
+    name: 'Guard 3 body: resolvePath(/text).get',
+    body: () {
+      UiNode.resolvePath('/text')?.get(button);
+    },
+  );
   final timing = timedVerdict(
     budget: budgetNs,
     loadAdmitted: loadAdmitted,
     collect: () => List<int>.generate(sampleCount, (_) {
-      // Include the lens `get`: that is where the generated subtype switch
-      // (`node is ZfaButtonNode ? … : null`) actually dispatches, so timing
-      // only `resolvePath` would miss the polymorphic read.
-      final nanosLabel = meanNanos(50_000, (_) {
-        UiNode.resolvePath('/label')?.get(button);
-      });
-      final nanosText = meanNanos(50_000, (_) {
-        UiNode.resolvePath('/text')?.get(button);
-      });
+      final nanosLabel = labelBody.measureNanos();
+      final nanosText = textBody.measureNanos();
       return nanosLabel > nanosText ? nanosLabel : nanosText;
     }),
   );
@@ -233,18 +249,20 @@ CostGuardReport guard4BoundaryThroughput(bool loadAdmitted) {
   final correctnessOk = ok == total;
 
   const budgetMs = 30; // nominal; the noise band supplies the headroom
-  // Each timed sample is one full 10k validation pass, in milliseconds.
-  final timing = timedVerdict(
-    budget: budgetMs,
-    loadAdmitted: loadAdmitted,
-    collect: () => List<int>.generate(sampleCount, (_) {
-      final sw = Stopwatch()..start();
+  // Each harness sample is one timed window over full 10k validation passes,
+  // reported as milliseconds per pass (#809).
+  final body = CostGuardBenchmark(
+    name: 'Guard 4 body: 10k Record.fromWire',
+    body: () {
       for (var i = 0; i < total; i++) {
         Record.fromWire(i.isEven ? numericRaw(i) : countRaw(i));
       }
-      sw.stop();
-      return sw.elapsedMilliseconds;
-    }),
+    },
+  );
+  final timing = timedVerdict(
+    budget: budgetMs,
+    loadAdmitted: loadAdmitted,
+    collect: () => List<int>.generate(sampleCount, (_) => body.measureMillis()),
   );
 
   return CostGuardReport(
