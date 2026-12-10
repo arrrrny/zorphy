@@ -178,7 +178,17 @@ final class ArchetypeComposer {
     // left a self-referencing value graph free to overflow on the way out, so
     // the composed codec encodes under the same bound its `fromWire` decodes
     // with. 64 is the `fromWire` default, so the two halves always agree.
-    const codec = BoundaryCodecEmitter(maxDepth: 64);
+    //
+    // The codec also takes the per-field JSON-Pointer constants' allocation
+    // (arrrrny/zorphy#802): the decode side lives on the same class as the
+    // declared `static const`, so it references the constant instead of
+    // re-emitting the literal — one `'/field'` per field, not two (review
+    // finding on #803).
+    final pointerEmitter = JsonPointerEmitter(ir);
+    final codec = BoundaryCodecEmitter(
+      maxDepth: 64,
+      pointerConstNames: pointerEmitter.pointerConstNames(),
+    );
     // The top-level per-node surfaces iterate `ir.nodes`; scope them to the
     // locally-emitted nodes when a filter is given (issue #278), so a
     // cross-library base's surfaces are not repeated into the leaf's library.
@@ -239,7 +249,11 @@ final class ArchetypeComposer {
     // The lens + JSON-Pointer surfaces (ISSUE-0230) are IR-native: they read
     // the whole graph, not one hierarchy, because a node's resolver dispatches
     // into its subtypes and nested types. Compute them once per library.
-    final resolvePaths = JsonPointerEmitter(ir).resolvePathMethods();
+    final resolvePaths = pointerEmitter.resolvePathMethods();
+    // The per-field JSON-Pointer constants (arrrrny/zorphy#802): one
+    // `static const <field>Pointer` per visible field, spliced into the same
+    // class the resolver/lens/descriptor reference it from.
+    final pointerConsts = pointerEmitter.pointerConstFields();
     final lensRegistries = const LensEmitter().registryFields(ir);
     // The `ZorphyEntityDescriptor` surface (issue #251): one static registry
     // field spliced into each emittable entity, plus the top-level
@@ -339,6 +353,16 @@ final class ArchetypeComposer {
           extraFields[node.className] = [
             ...extraFields[node.className] ?? const [],
             descriptor,
+          ];
+        }
+        // The per-field pointer constants (arrrrny/zorphy#802) append LAST so
+        // neither the lens registry nor the descriptor assignment above drops
+        // them.
+        final pointerConst = pointerConsts[node.className];
+        if (pointerConst != null) {
+          extraFields[node.className] = [
+            ...extraFields[node.className] ?? const [],
+            ...pointerConst,
           ];
         }
       }
