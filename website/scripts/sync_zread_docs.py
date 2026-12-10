@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Sync the committed zread wiki into the Astro + Starlight docs site.
+"""Sync the zread wiki into the Astro + Starlight docs site.
+
+The wiki is generated output: `zread generate` writes it locally under
+./.zread/wiki/ and it is never committed. When it is absent the sync clears
+stale generated pages and exits 0, so the guides still build.
 
 zread writes Markdown + a wiki.json TOC under ./.zread/wiki/. Starlight wants
 Markdown with frontmatter in website/src/content/docs/ plus a sidebar:

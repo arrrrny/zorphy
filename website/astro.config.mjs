@@ -24,8 +24,11 @@ const wikiSidebarPath = fileURLToPath(
 let wikiSidebar = [];
 try {
   wikiSidebar = JSON.parse(readFileSync(wikiSidebarPath, "utf8"));
-} catch {
+} catch (e) {
   // No generated wiki sidebar in this checkout (versions/ tree absent).
+  // A corrupt sidebar is NOT that case: surface it instead of silently
+  // shipping the site without the wiki section.
+  if (e.code !== "ENOENT") throw e;
 }
 
 export default defineConfig({
