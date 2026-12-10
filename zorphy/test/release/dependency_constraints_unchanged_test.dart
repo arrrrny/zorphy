@@ -42,7 +42,7 @@ void main() {
         // admission check requires of an internal constraint: a release must not
         // depend on itself. It admits every release on this line, so the record
         // moves with the pin rather than blocking it.
-        'zorphy_annotation': '^3.3.3',
+        'zorphy_annotation': '^3.3.4',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',
