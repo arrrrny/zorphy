@@ -46,6 +46,7 @@
     <file>../zorphy_annotation/lib/src/zorphy_wire_mode.dart</file>
     <file>../zorphy_annotation/lib/src/merge_mode.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_field.dart</file>
     <file>../zorphy_annotation/lib/src/query/filter.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_query_predicates.dart</file>

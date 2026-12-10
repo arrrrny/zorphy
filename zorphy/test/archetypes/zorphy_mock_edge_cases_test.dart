@@ -26,7 +26,7 @@ ZorphyNodeIr _node(List<ZorphyFieldIr> fields) => ZorphyNodeIr(
   allConcreteLeaves: const [],
   discriminatorKey: 'kind',
   discriminatorValue: 'product',
-  principalKey: 'id',
+  principalKeyFields: const ['id'],
   replaySafe: null,
   isSyntheticLeaf: false,
   fields: fields,

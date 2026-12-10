@@ -45,3 +45,4 @@ export 'src/lens.dart';
 export 'src/zorphy_field.dart';
 export 'src/zorphy_query_predicates.dart';
 export 'src/zorphy_entity_descriptor.dart';
+export 'src/zorphy_intent_descriptor.dart';

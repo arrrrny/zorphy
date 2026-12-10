@@ -81,6 +81,14 @@ void main() {
       expect(intent.replaySafe, isTrue);
       expect(intent.discriminator, 'kind');
       expect(intent.explicitSubTypes, isEmpty);
+      // No declared name means "the generated class name" (zorphy#844).
+      expect(intent.name, isNull);
+    });
+
+    test('ZorphyIntent carries the declared identity name (zorphy#844)', () {
+      const intent = ZorphyIntent(replaySafe: true, name: 'refreshListings');
+      expect(intent.replaySafe, isTrue);
+      expect(intent.name, 'refreshListings');
     });
 
     test('ZorphyMock is a field-level seed hint only', () {
@@ -114,13 +122,6 @@ void main() {
     // which is what adding a flag actually changes.
     test('no archetype declares a codegen toggle parameter', () {
       const allowed = {
-        // The v3 polymorphic surface plus the #542 migrator surface:
-        // `schemaVersion` is the wire-envelope version and `migrateWire` /
-        // `migrateWireName` are the upcaster chain and the `Symbol` naming its
-        // static function. Those three are migrator plumbing, NOT codegen
-        // toggles — the `generate*` assertion below is what keeps a toggle
-        // out; this set pins the rest of the declared surface so any addition
-        // is a conscious one.
         'ZorphyEntity': {
           'principalKey',
           'discriminator',
@@ -131,7 +132,10 @@ void main() {
         },
         'ZorphyState': {'discriminator', 'explicitSubTypes'},
         'ZorphyUnion': {'discriminator'},
-        'ZorphyIntent': {'replaySafe', 'discriminator', 'explicitSubTypes'},
+        // `name` is the declared identity name (zorphy#844), not a codegen
+        // toggle: it changes the wire NAME a replay is keyed on, never whether
+        // a surface is generated.
+        'ZorphyIntent': {'replaySafe', 'name', 'discriminator', 'explicitSubTypes'},
         'ZorphyValue': {'discriminator', 'explicitSubTypes'},
         'ZorphyMock': {'preset', 'example'},
       };

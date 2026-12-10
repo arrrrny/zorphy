@@ -115,7 +115,9 @@ ZorphyNodeIr _node(
   isAbstractIntermediate: false,
   isConcreteLeaf: true,
   isUnion: isUnion,
-  principalKey: principalKey,
+  principalKeyFields: principalKey == null
+      ? const []
+      : List<String>.unmodifiable([principalKey]),
   superTypes: const [],
   directSubTypes: const [],
   allConcreteLeaves: const [],

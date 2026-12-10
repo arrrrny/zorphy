@@ -536,8 +536,8 @@ final class PolymorphicClassEmitter {
       // standalone root that is also a concrete leaf (which takes the leaf
       // branch above) — and the `isSealedRoot` guard keeps descendant leaves
       // from redeclaring it.
-      final principalKey = node.principalKey;
-      if (isEntity && node.isSealedRoot && principalKey != null) {
+      final keyFields = node.principalKeyFields;
+      if (isEntity && node.isSealedRoot && keyFields.isNotEmpty) {
         c.methods.add(
           Method((m) {
             m.type = MethodType.getter;
@@ -548,7 +548,10 @@ final class PolymorphicClassEmitter {
             // getter is the archetype's documented contract, not an
             // inherited member.
             m.lambda = true;
-            m.body = Code(principalKey);
+            // A SCALAR identity is its own value; a COMPOSITE one is the ordered
+            // field name → value map, which is exactly the transport metadata a
+            // patch envelope carries (issue #843).
+            m.body = Code(_principalKeyBody(keyFields));
           }),
         );
       }
@@ -631,6 +634,27 @@ final class PolymorphicClassEmitter {
     };
   }
 
+  /// The `principalKey` getter's body for [keyFields].
+  ///
+  /// One component reads itself; several compose the ordered
+  /// `Map<String, Object?>` that IS a composite identity — never a
+  /// `'$seller|$sku'` concatenation, which is untyped and opaque on the wire
+  /// (issue #843).
+  ///
+  /// The map literal is NOT `const`: its values are instance getters, so a
+  /// `const` literal is a compile error (`non_constant_map_value`) — caught by
+  /// the AOT probe, not by a text assertion.
+  static String _principalKeyBody(List<String> keyFields) {
+    if (keyFields.length == 1) return keyFields.single;
+    // The map key is a STRING literal, so a component named `$price` must be
+    // escaped (`'\$price'`) or it interpolates an undefined identifier
+    // (zorphy#534); the value slot stays a real getter interpolation.
+    final entries = keyFields
+        .map((key) => '${dartStringLiteral(key)}: $key')
+        .join(', ');
+    return '<String, Object?>{$entries}';
+  }
+
   /// The declared type of the principal-key field, defaulting to `String`.
   ///
   /// The key's own field is where the type comes from; when the field list is
@@ -639,6 +663,10 @@ final class PolymorphicClassEmitter {
     ZorphyNodeIr node,
     Map<String, List<PolymorphicField>> fields,
   ) {
+    // A composite identity is the ordered component map, so the hierarchy's
+    // `ZorphyEntityBase<Id>` is parameterized with that map — the identity is
+    // still ONE value, just not one field (issue #843).
+    if (node.principalKeyFields.length > 1) return 'Map<String, Object?>';
     final key = node.principalKey;
     if (key == null) return 'String';
     for (final field in fields[node.className] ?? const <PolymorphicField>[]) {

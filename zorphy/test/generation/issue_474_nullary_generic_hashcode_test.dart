@@ -37,7 +37,7 @@ ZorphyNodeIr _node({
   allConcreteLeaves: const [],
   discriminatorKey: 'kind',
   discriminatorValue: className.replaceAll(r'$', ''),
-  principalKey: null,
+  principalKeyFields: const [],
   typeParameters: typeParameters,
   fields: const [],
 );
