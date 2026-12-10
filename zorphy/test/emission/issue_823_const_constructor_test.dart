@@ -727,7 +727,7 @@ final class $Example {
       );
     });
 
-    test('a union leaf that leaves an inherited field uncovered is not '
+    test('a union leaf whose inherited field is a computed getter is '
         'mirrored', () async {
       final (_, out) = await _compose({
         'nodes.dart':
@@ -752,10 +752,12 @@ final class $Leaf implements $Node {
       });
       expect(
         _tight(out),
-        isNot(contains('constLeaf(')),
+        contains('constLeaf('),
         reason:
-            'the union still holds the inherited `id`, which the parameter '
-            'list cannot initialize — a deliberate refusal',
+            'since #972 the leaf`s `@override String get id => ...` is a '
+            'COMPUTED getter, not payload, so the parameter list (`label`) is '
+            'everything the mirror must initialize — the refusal this test was '
+            'written for no longer applies to this shape',
       );
     });
 
