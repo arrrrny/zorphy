@@ -173,6 +173,74 @@ final class _CompositeDescriptor implements ZorphyEntityDescriptor<_Entity> {
   ) => throw UnimplementedError();
 }
 
+/// A descriptor whose identity list is supplied directly, so one fixture
+/// covers the empty-identity and null-value failure modes the shim names
+/// (issue #962).
+final class _RawDescriptor implements ZorphyEntityDescriptor<_Entity> {
+  _RawDescriptor(this._keyFields);
+
+  final List<Field<_Entity, Object?>> _keyFields;
+
+  @override
+  List<Field<_Entity, Object?>> get principalKeyFields => _keyFields;
+
+  @override
+  String get typeName => '_Entity';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
+  get migrateWire => null;
+
+  @override
+  List<Field<_Entity, Object?>> get fields => _keyFields;
+
+  @override
+  Map<String, Object?> encodeKey(_Entity entity) => {'id': entity.id};
+
+  @override
+  ZorphyBoundaryResult<void> validateKey(_Entity entity) =>
+      const BoundaryOk<void>(null);
+
+  @override
+  String keyDigest(_Entity entity) => entity.id;
+
+  @override
+  Object? keyComponent(_Entity entity, String field) => null;
+
+  @override
+  ZorphyPatch<_Entity> diff(_Entity previous, _Entity next) =>
+      throw UnimplementedError();
+
+  @override
+  _Entity applyPatch(_Entity entity, ZorphyPatch<_Entity> patch) =>
+      throw UnimplementedError();
+
+  @override
+  Map<String, Object?> toWire(_Entity entity) => throw UnimplementedError();
+
+  @override
+  ZorphyBoundaryResult<_Entity> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+
+  @override
+  Field<_Entity, Object?>? fieldByPath(String jsonPointer) => null;
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<_Entity> a,
+    ZorphyPatch<_Entity> b,
+  ) => const {};
+
+  @override
+  ZorphyPatch<_Entity> composePatches(
+    ZorphyPatch<_Entity> a,
+    ZorphyPatch<_Entity> b,
+  ) => throw UnimplementedError();
+}
+
 void main() {
   const entity = _Entity('a-1', 's-9');
 
@@ -212,6 +280,67 @@ void main() {
       expect(
         () => descriptor.principalKeyOf(entity),
         throwsA(isA<UnsupportedError>()),
+      );
+    });
+  });
+
+  group('shim failure modes (issue #962)', () {
+    test('an empty identity is named as empty, never composite', () {
+      final ZorphyEntityDescriptor<_Entity> descriptor = _RawDescriptor(
+        const [],
+      );
+
+      expect(
+        () => descriptor.principalKeyField,
+        throwsA(
+          isA<UnsupportedError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('no principal key'),
+              )
+              .having(
+                (error) => error.message,
+                'message',
+                isNot(contains('composite')),
+              ),
+        ),
+      );
+      expect(
+        () => descriptor.principalKeyOf(entity),
+        throwsA(isA<UnsupportedError>()),
+      );
+    });
+
+    test('a null identity value is refused by name, not a TypeError', () {
+      final ZorphyEntityDescriptor<_Entity> descriptor = _RawDescriptor([
+        Field<_Entity, Object?>('id', (entity) => null),
+      ]);
+
+      expect(
+        () => descriptor.principalKeyOf(entity),
+        throwsA(
+          isA<UnsupportedError>()
+              .having((error) => error.message, 'message', contains('id'))
+              .having((error) => error.message, 'message', contains('null')),
+        ),
+      );
+    });
+
+    test('an identity field without a value extractor is refused by name', () {
+      final ZorphyEntityDescriptor<_Entity> descriptor = _RawDescriptor([
+        const Field<_Entity, Object?>('id'),
+      ]);
+
+      expect(
+        () => descriptor.principalKeyOf(entity),
+        throwsA(
+          isA<UnsupportedError>().having(
+            (error) => error.message,
+            'message',
+            contains('extractor'),
+          ),
+        ),
       );
     });
   });

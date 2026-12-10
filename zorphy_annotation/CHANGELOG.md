@@ -2,6 +2,15 @@
 
 ### Fixed
 
+- **The `ZorphyScalarKeyAccess` shim names its failure modes and is
+  deprecated toward the composite-safe API (#962).** An empty identity now
+  reports "declares no principal key" instead of "composite principal key ()",
+  and `principalKeyOf` raises a named `UnsupportedError` for a field without a
+  value extractor or a null key value instead of a null-check/`TypeError`. Both
+  members carry `@Deprecated` pointing at `principalKeyFields` / `encodeKey` /
+  `keyDigest`, and the extension documents that it resolves on the STATIC type
+  (a base-typed reference reads `principalKeyFields`, not a subtype's
+  `principalKeyField` override).
 - **The base descriptor's scalar accessors are source-compatible again
   (#955).** 3.3.3 moved `principalKeyField` / `principalKeyOf` off
   `ZorphyEntityDescriptor<T>` onto `ZorphySingleKeyDescriptor<T>` in a PATCH
