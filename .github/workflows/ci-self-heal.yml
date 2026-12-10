@@ -76,6 +76,22 @@ jobs:
           fi
           bash scripts/ci_queue_janitor.sh "${args[@]}"
 
+      # Before triage files anything: a job the runner killed has no verdict, so
+      # re-run it instead of writing it down as a failure. The shard that grades
+      # `declaration_scanner.dart` needs over two hours (143 mutants, ~57 s each)
+      # and the hosted pool recycles it — three red PRs in one day were that and
+      # nothing else. The script re-runs only the shutdown cases: a log carrying a
+      # mutation verdict, or a job whose `timeout-minutes` cap fired, keeps its
+      # red, so a survivor can never be re-rolled until it passes.
+      - name: Re-run the jobs a runner killed, so triage reads verdicts only
+        run: |
+          set -euo pipefail
+          args=(--repo "$REPO" --since-hours "$SINCE_HOURS" --max 3)
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          bash scripts/ci_infra_rerun.sh "${args[@]}"
+
       # `continue-on-error` would hide a bug in the filer behind a green check,
       # and this is the one job whose failure nobody would notice — so it fails
       # loudly. It cannot file an issue about itself: the triage skips its own
