@@ -192,7 +192,7 @@ final class IntentEmitter {
             )
             ..body = node.typeParameters.isEmpty
                 ? refer(name).property('fromWire').call([refer('raw')]).code
-                : Code(_genericFromWireFailure(name, node.typeParameters));
+                : Code(_genericFromWireFailure(name));
         }),
       ]);
     });
@@ -208,11 +208,10 @@ final class IntentEmitter {
   /// descriptor fails closed and names the reason instead: the interface is
   /// satisfied, the emitted program compiles, and the caller is told exactly
   /// what to call.
-  String _genericFromWireFailure(String name, List<String> typeParameters) {
-    final params = typeParameters.join(', ');
+  String _genericFromWireFailure(String name) {
     return "throw UnsupportedError(\n"
-        "'_${name}Descriptor.fromWire: $name is generic ($params), and a "
-        "descriptor cannot supply a decoder for a type parameter. Call "
+        "'_${name}Descriptor.fromWire: $name is generic, and a descriptor "
+        "cannot supply a decoder for a type parameter. Call "
         "$name.fromWire(raw, <decoder>) with the decoder for each parameter.',\n"
         ");";
   }
