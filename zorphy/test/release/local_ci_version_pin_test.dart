@@ -41,8 +41,13 @@ exit 0
   tearDown(() => tmp.deleteSync(recursive: true));
 
   /// Runs the script in the fake environment; [activated] is what
-  /// `dart pub global list` reports (`zuraffa_ci <version>`, or empty).
-  ProcessResult run({required String pin, String activated = ''}) {
+  /// `dart pub global list` reports (`zuraffa_ci <version>`, or empty), and
+  /// [package] is `ZURAFFA_CI_PACKAGE` (a local checkout, when set).
+  ProcessResult run({
+    required String pin,
+    String activated = '',
+    String package = '',
+  }) {
     return Process.runSync(
       'bash',
       ['${tmp.path}/repo/scripts/local_ci.sh', '--plan'],
@@ -51,14 +56,14 @@ exit 0
         'DART_LOG': dartLog.path,
         'FAKE_ACTIVATED': activated,
         'ZURAFFA_CI_VERSION': pin,
-        'ZURAFFA_CI_PACKAGE': '',
+        'ZURAFFA_CI_PACKAGE': package,
         'HOME': tmp.path,
       },
     );
   }
 
   group('a pin the caret parser cannot judge is rejected, not skipped', () {
-    for (final pin in ['>=0.2.0', '0.2.x', 'any']) {
+    for (final pin in ['>=0.2.0', '0.2.x', 'any', '^0.08.0']) {
       test('ZURAFFA_CI_VERSION=$pin fails closed', () {
         final result = run(pin: pin, activated: 'zuraffa_ci 0.2.0');
 
@@ -74,6 +79,22 @@ exit 0
         );
       });
     }
+  });
+
+  group('a local checkout does not read the pin', () {
+    test('a non-caret pin is ignored when ZURAFFA_CI_PACKAGE is set', () {
+      final package = Directory('${tmp.path}/zuraffa_ci')..createSync();
+      File('${package.path}/pubspec.yaml')
+          .writeAsStringSync('name: zuraffa_ci\n');
+
+      final result = run(pin: '>=0.2.0', package: package.path);
+
+      expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+      expect(result.stderr, isNot(contains('caret pin')));
+      final calls = dartLog.readAsLinesSync();
+      expect(calls.any((call) => call == 'pub global list'), isFalse);
+      expect(calls.last, startsWith('run zuraffa_ci:local_ci '));
+    });
   });
 
   group('a caret pin keeps deciding from the activated version', () {
