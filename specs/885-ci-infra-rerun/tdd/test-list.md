@@ -27,5 +27,5 @@ its own mutation shards grade. The behaviors below are the ones a test asserts.
 | B1 | A cursor that repeats or regresses is a `StateError`, so a dropped increment fails fast instead of hanging the sweep | `zorphy/test/runtime/declaration_scanner_survivors_test.dart` | green |
 | B2 | A body line that closes the brace ends the declaration; a stray `}` does not shift the next one (the `depth == 0` reads) | `zorphy/test/runtime/declaration_scanner_survivors_test.dart` | green |
 | B3 | A modifier-prefixed neighbour on a shared line is still a second declaration, with the redundant alternation removed | `zorphy/test/runtime/declaration_scanner_survivors_test.dart` | green |
-| B4 | A `+`-led name is not a second declaration, and the orchestrator's shared-line/injection cases still hold | `zorphy/test/runtime/merge_orchestrator_test.dart` | green |
+| B4 | A `+`-led name is not a second declaration, and the orchestrator's shared-line/injection cases still hold | `zorphy/test/runtime/declaration_scanner_survivors_test.dart` (the `+`-led name), `zorphy/test/runtime/merge_orchestrator_test.dart` (shared-line/injection) | green |
 | B5 | A digit-led neighbour is not a second declaration, while a `$`-prefixed one still is | `zorphy/test/runtime/declaration_scanner_survivors_test.dart` | green |
