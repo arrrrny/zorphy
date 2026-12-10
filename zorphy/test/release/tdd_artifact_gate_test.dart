@@ -428,6 +428,39 @@ void main() {
     });
 
     test(
+      'a behaviour-preserving RED passes when the pair lives in test/runtime',
+      () {
+        // Not every source's asserting test sits under the mirror path. A
+        // source under `lib/src/cli/models/` mirrors to
+        // `test/cli/models/<stem>_test.dart`, but several of those tests were
+        // never relocated: they live flat in `test/runtime/` and
+        // `test/release/tdd_backfill_completeness_test.dart` registers them by
+        // issue. Requiring only the mirror path left the behaviour-preserving
+        // RED path unreachable for every such source, so the pair allowance
+        // covers both homes.
+        final baseCommit = commit({
+          'zorphy/test/runtime/entity_config_test.dart': '// original pair\n',
+        }, 'chore: seed a legacy-located pair');
+        final head = commit({
+          'zorphy/lib/src/cli/models/entity_config.dart': '// simplified\n',
+          'zorphy/test/runtime/entity_config_test.dart': '// updated pair\n',
+          'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _behaviourPreservingRed,
+        }, 'refactor: remove an equivalent mutant and move its legacy pair');
+
+        final result = runGate(baseCommit, head);
+        final out = '${result.stdout}\n${result.stderr}';
+
+        expect(
+          result.exitCode,
+          0,
+          reason:
+              'a pair that predates the mirror layout must still count as the '
+              'changed source\'s own test:\n$out',
+        );
+      },
+    );
+
+    test(
       'a behaviour-preserving RED still FAILS when a non-pair test is modified',
       () {
         // The pair allowance must stay narrow: a PR that also edits a test

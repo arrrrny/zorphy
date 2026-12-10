@@ -165,14 +165,26 @@ RED_FOUND=0
 # plus `_test.dart`. `zorphy/lib/src/analysis/foo.dart` →
 # `zorphy/test/analysis/foo_test.dart`; `zorphy/lib/validator.dart` →
 # `zorphy/test/validator_test.dart`.
+#
+# A source also pairs with the test that actually asserts it when that test
+# predates the mirror layout. `test/runtime/` is the legacy home this repo
+# registers by issue in `test/release/tdd_backfill_completeness_test.dart`:
+# `lib/src/cli/models/entity_config.dart` is asserted by
+# `test/runtime/entity_config_test.dart`, and the mirrored
+# `test/cli/models/entity_config_test.dart` does not exist. Printing both keeps
+# the carve-out honest for those sources, instead of leaving the
+# behaviour-preserving RED path permanently unreachable for every one of them
+# (`#615` could not use it for exactly this reason).
 pair_path() {
-    local src="$1" pkg rest
+    local src="$1" pkg rest stem
     pkg="${src%%/lib/*}"
     rest="${src#*/lib/}"
     case "$rest" in
         src/*) rest="${rest#src/}" ;;
     esac
     printf '%s/test/%s_test.dart\n' "$pkg" "${rest%.dart}"
+    stem="${src##*/}"
+    printf '%s/test/runtime/%s_test.dart\n' "$pkg" "${stem%.dart}"
 }
 
 # The pairs this PR's own lib changes owe: the ONLY test files its author is
