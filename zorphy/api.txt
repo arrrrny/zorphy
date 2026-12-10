@@ -31,7 +31,7 @@ package:zorphy/zorphy.dart:
   reopen (static const getter: Object)
   required (static const getter: Required = Required(), deprecated)
   sealed (static const getter: Object)
-  seedClassifiedKinds (static const getter: Set<WireKind> = {WireKind.string, WireKind.integer, WireKind.boolean, WireKind.doubleKind, WireKind.numKind, WireKind.dateTime, WireKind.duration, WireKind.enumeration, WireKind.uint8List, WireKind.uri, WireKind.list, WireKind.set, WireKind.stringKeyMap, WireKind.nonStringKeyMap, WireKind.scalarCatchAll})
+  seedClassifiedKinds (static const getter: Set<WireKind> = {WireKind.string, WireKind.integer, WireKind.boolean, WireKind.doubleKind, WireKind.numKind, WireKind.dateTime, WireKind.duration, WireKind.enumeration, WireKind.uint8List, WireKind.uri, WireKind.nestedEntity, WireKind.list, WireKind.set, WireKind.stringKeyMap, WireKind.nonStringKeyMap, WireKind.scalarCatchAll})
   useResult (static const getter: UseResult = UseResult())
   virtual (static const getter: Object, deprecated)
   visibleForOverriding (static const getter: Object)

@@ -196,6 +196,43 @@ final class Qty {
   Map<String, Object?> toWire() => <String, Object?>{'count': count};
 }
 
+/// The carrier of the generic-contract case. It has no `box` field on purpose:
+/// the emitter omits a `$Box<int>`-typed field entirely, so nothing may
+/// reference one — and `Box<T>` itself is never emitted for a generic node.
+final class Cfg3 {
+  const Cfg3.fromTrusted({required this.id});
+  final String id;
+
+  Map<String, Object?> toWire() => <String, Object?>{'id': id};
+}
+
+class Cfg3Patch {
+  final Map<String, Object?> changes = <String, Object?>{};
+  Cfg3Patch withId(String value) {
+    changes['id'] = value;
+    return this;
+  }
+}
+
+/// The carrier of the function-typed case. It has no `callback` field on
+/// purpose: a `$Child Function()` is a callback, not a contract reference, so
+/// the emitter omits it rather than naming a `Child Function()MockData` class
+/// that cannot exist.
+final class Cfg4 {
+  const Cfg4.fromTrusted({required this.id});
+  final String id;
+
+  Map<String, Object?> toWire() => <String, Object?>{'id': id};
+}
+
+class Cfg4Patch {
+  final Map<String, Object?> changes = <String, Object?>{};
+  Cfg4Patch withId(String value) {
+    changes['id'] = value;
+    return this;
+  }
+}
+
 class QtyPatch {
   final Map<String, Object?> changes = <String, Object?>{};
   QtyPatch withCount(int value) {
@@ -251,7 +288,11 @@ void main() {
           principalKey: 'id',
           fields: const [
             ZorphyFieldIr(name: 'id', type: 'String'),
-            ZorphyFieldIr(name: 'address', type: r'$Address', isNullable: true),
+            // `Uri` is outside the seeder's surface (`Uint8List`, `Uri` and a
+            // type variable have no honest literal) — unlike a nested
+            // `$Address`, which seeds by recursion into `AddressMockData`
+            // since #821.
+            ZorphyFieldIr(name: 'address', type: 'Uri', isNullable: true),
             ZorphyFieldIr(name: 'scores', type: 'Map<int, int>'),
           ],
         ),
@@ -280,6 +321,71 @@ void main() {
         isNot(contains("'scores'")),
         reason: 'a Map<int, int> must not be seeded with a String key',
       );
+
+      final result = _analyzeEmitted(emitted);
+      expect(result.exitCode, 0, reason: result.output);
+    });
+
+    test('a generic contract field is still unseedable', () {
+      // `$Box<int>` CARRIES a type argument, so `Box` is skipped by the emitter
+      // (`_classSpec`/`emitForNode` withhold a generic node) and there is no
+      // `BoxMockData` to recurse into. The nested-contract branch therefore
+      // keeps its `!bare.contains('<')` half — without it this would emit a
+      // reference to a class nobody generates, i.e. source that does not
+      // compile, which is the failure mode the `null` rule exists to prevent.
+      final emitted = MockFixtureEmitter().emitForNode(
+        _node(
+          className: r'$Cfg3',
+          isSealedRoot: true,
+          principalKey: 'id',
+          fields: const [
+            ZorphyFieldIr(name: 'id', type: 'String'),
+            ZorphyFieldIr(name: 'box', type: r'$Box<int>', isNullable: true),
+          ],
+        ),
+      );
+
+      // Scope to the MockData body: `corruptMaps()` names fields in its map
+      // keys, exactly as the `Uri` case above does.
+      final mockData = emitted.substring(
+        0,
+        emitted.indexOf('class Cfg3WireFixtures'),
+      );
+      expect(mockData, isNot(contains('box:')));
+      expect(mockData, isNot(contains('BoxMockData')));
+
+      final result = _analyzeEmitted(emitted);
+      expect(result.exitCode, 0, reason: result.output);
+    });
+
+    test('a function-typed contract field is not a nested contract', () {
+      // `$Child Function()` STARTS with `$` and carries no `<`, so a predicate
+      // that only checks those two things accepts it and emits
+      // `Child Function()MockData.maybeSingle(...)` — not Dart. Only a bare
+      // named contract reference may recurse; a callback is omitted like any
+      // other unseedable nullable field.
+      final emitted = MockFixtureEmitter().emitForNode(
+        _node(
+          className: r'$Cfg4',
+          isSealedRoot: true,
+          principalKey: 'id',
+          fields: const [
+            ZorphyFieldIr(name: 'id', type: 'String'),
+            ZorphyFieldIr(
+              name: 'callback',
+              type: r'$Child Function()',
+              isNullable: true,
+            ),
+          ],
+        ),
+      );
+
+      final mockData = emitted.substring(
+        0,
+        emitted.indexOf('class Cfg4WireFixtures'),
+      );
+      expect(mockData, isNot(contains('callback:')));
+      expect(mockData, isNot(contains('Function()MockData')));
 
       final result = _analyzeEmitted(emitted);
       expect(result.exitCode, 0, reason: result.output);
