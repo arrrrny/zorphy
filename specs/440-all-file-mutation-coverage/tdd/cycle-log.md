@@ -254,8 +254,60 @@ Rationale: the seam is the row-37/row-49 precedent — a behaviour-preserving
 production simplification that makes previously unreachable failure branches
 mutation-visible, with no exclusions or allowlists. The CI aggregate
 `mutation_gate` remains the authority for the row's full mutant kill set.
-## Cycle 5 — doctor_result.dart toString blank-line and flag pins (row 63, PR #558)
-## Cycle 5 — field_normalizer.dart full-coverage pin set (row 65, PR #560)
+
+## Cycle 5 — doctor_result.dart toString blank-line and flag pins (row 63, PR #595)
+
+The focused `mutation_test` sweep of `lib/src/cli/models/doctor_result.dart`
+(29 mutations, scope `/tmp/r63-focus.xml`, command
+`dart test test/runtime/doctor_result_test.dart`) reported 7 survivors on the
+first pass: four `buf.writeln('')` blank-separator removals (73, 81, 93,
+102), one header removal (68), and two `-` → `+` mutations on the
+`--delete-conflicting-outputs` flag string (86).
+
+**RED evidence (commands run from `zorphy/`):**
+
+- First sweep (16-test pin file committed):
+
+  `dart run mutation_test -f all -o /tmp/r63-out /tmp/r63-focus.xml`
+  → `Undetected Mutations: 7 (24.14%)` — lines 68, 73, 81, 86 (×2), 93, 102.
+
+**GREEN:** `contains` checks spanning each blank line (e.g.
+`'(no changes made)\n\nDeleted 0'`, `'file(s)\n\nBuild runner exited'`,
+`'  - /p/a.dart\n\nProject health:'`), a header pin, and the exact flag
+string close every gap. The second sweep:
+
+`dart run mutation_test -f all -o /tmp/r63-out2 /tmp/r63-focus.xml`
+→ `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
+`Quality rating: A`.
+
+Rationale: all seven were genuine behavioural survivors (blank separators,
+header, flag string), closed by pins not by production changes. The CI
+aggregate `mutation_gate` remains the authority.
+
+## Cycle 5 — field_normalizer.dart full-coverage pin set (row 65, PR #597)
+
+The focused `mutation_test` sweep of
+`lib/src/cli/services/field_normalizer.dart` (36 mutations, scope
+`/tmp/r65-focus.xml`, command
+`dart test test/runtime/field_normalizer_test.dart`) reported 0 survivors on
+the first pass — the 16-test pin file covers every branch of `normalize`,
+`normalizeField`, `_normalizeGenerics`, `_isEnum`, `_determinePrefix`, and
+`_stripComments`.
+
+**Sweep evidence (commands run from `zorphy/`; no red phase — the pin file
+landed with the row):**
+
+- First sweep (16-test pin file committed):
+
+  `dart run mutation_test -f all -o /tmp/r65-out /tmp/r65-focus.xml`
+  → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
+  `Not covered by tests: 0`, `Quality rating: A`.
+
+Rationale: the existing `test/cli/services/field_normalizer_test.dart`
+covered only the #310 comment-safety path end-to-end; the direct unit pins
+close every remaining branch. The CI aggregate `mutation_gate` remains the
+authority.
+
 ## Cycle 5 — import_resolver.dart regex and boolean pins (row 64, PR #596)
 
 The focused `mutation_test` sweep of
@@ -325,36 +377,20 @@ The focused `mutation_test` sweep of `lib/src/cli/models/update_result.dart`
 first pass. Two sat on the `buf.writeln('')` blank-separator lines (42, 45)
 in `UpdateCheckResult.toString`; the third was the `&&` → `||` boundary on
 line 50 (`message.isNotEmpty && latestVersion == null`).
-The focused `mutation_test` sweep of `lib/src/cli/models/doctor_result.dart`
-(29 mutations, scope `/tmp/r63-focus.xml`, command
-`dart test test/runtime/doctor_result_test.dart`) reported 7 survivors on the
-first pass: four `buf.writeln('')` blank-separator removals (73, 81, 93,
-102), one header removal (68), and two `-` → `+` mutations on the
-`--delete-conflicting-outputs` flag string (86).
-The focused `mutation_test` sweep of
-`lib/src/cli/services/field_normalizer.dart` (36 mutations, scope
-`/tmp/r65-focus.xml`, command
-`dart test test/runtime/field_normalizer_test.dart`) reported 0 survivors on
-the first pass — the 16-test pin file covers every branch of `normalize`,
-`normalizeField`, `_normalizeGenerics`, `_isEnum`, `_determinePrefix`, and
-`_stripComments`.
 
 **RED evidence (commands run from `zorphy/`):**
 
-- First sweep (16-test pin file committed):
+- First sweep (8-test pin file committed):
 
-  `dart run mutation_test -f all -o /tmp/r63-out /tmp/r63-focus.xml`
-  → `Undetected Mutations: 7 (24.14%)` — lines 68, 73, 81, 86 (×2), 93, 102.
-  `dart run mutation_test -f all -o /tmp/r65-out /tmp/r65-focus.xml`
-  → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`,
-  `Not covered by tests: 0`, `Quality rating: A`.
+  `dart run mutation_test -f all -o /tmp/r60-out /tmp/r60-focus.xml`
+  → `Undetected Mutations: 3 (10.71%)` — lines 42, 45, 50.
 
-**GREEN:** `contains` checks spanning each blank line (e.g.
-`'(no changes made)\n\nDeleted 0'`, `'file(s)\n\nBuild runner exited'`,
-`'  - /p/a.dart\n\nProject health:'`), a header pin, and the exact flag
-string close every gap. The second sweep:
+**GREEN:** three behavioural pins close the gaps — a `contains` check that
+spans the blank line (`'Latest version:   1.1.0\n\nA newer version'`), the
+same for the up-to-date branch, and a non-empty-message-with-known-latest
+case that the `||` mutant would wrongly append. The second sweep:
 
-`dart run mutation_test -f all -o /tmp/r63-out2 /tmp/r63-focus.xml`
+`dart run mutation_test -f all -o /tmp/r60-out2 /tmp/r60-focus.xml`
 → `Undetected Mutations: 0 (0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`,
 `Quality rating: A`.
 
@@ -457,7 +493,7 @@ the file from 23 to 41 tests. The third sweep:
 Rationale: pinning the file's own test to 0 survivors under the STRICTER
 single-file scope makes the CI aggregate a strict superset of proven
 coverage. The CI `mutation_gate` remains the authority.
-## Cycle 5 — v3_codemod.dart `_lineStart` equivalence removal (row 54, PR #554)
+
 ## Cycle 5 — v3_codemod.dart `_lineStart` equivalence removal (row 54, PR #563)
 
 The focused `mutation_test` sweep of `lib/src/migration/v3_codemod.dart` (116
@@ -552,13 +588,6 @@ Rationale: one real defect (dropped violation `code`) plus equivalent/unreachabl
 forms; all closed by a behaviour pin or a behaviour-preserving simplification,
 none by an allowlist. The CI aggregate `mutation_gate` remains the authority for
 the file's 0-survivor verdict.
-Rationale: all seven were genuine behavioural survivors (blank separators,
-header, flag string), closed by pins not by production changes. The CI
-aggregate `mutation_gate` remains the authority.
-Rationale: the existing `test/cli/services/field_normalizer_test.dart`
-covered only the #310 comment-safety path end-to-end; the direct unit pins
-close every remaining branch. The CI aggregate `mutation_gate` remains the
-authority.
 
 ## Cycle 5 — doctor_service.dart gate (row 66, PR #603, corrected by #814)
 
@@ -628,3 +657,72 @@ re-verification entry above. No new scope entry or pins were required; this
 entry records the confirmation in place of the trailing blank lines the
 mutation lane originally appended. The CI aggregate `mutation_gate` remains the
 authority.
+
+## Cycle 8 — patch_wire.dart partitioned below the 160-mutant shard floor (row 8, issue #838)
+
+Row 8 (`zorphy_annotation/lib/src/patch_wire.dart`) was 736 lines and **260
+mutants** — the heaviest scoped file in any of the four repos. It was already
+100% killed, so this is not a coverage gap but a *partition* one: the sharding
+gate spreads mutant mass by FILE, so the shard that owns a 260-mutant file can
+never finish faster than 260/160 = 1.6x the ideal slice, however many shards are
+added. The stage bodies now sit in four `part` files behind the unchanged
+`ZorphyPatchWire` facade.
+
+The behavior under test is the partition invariant the issue's definition of
+done states — "the heaviest scoped file drops under the 160-mutant ideal slice"
+— pinned mechanically in `zorphy/test/release/mutation_weights_inventory_test.dart`
+so a future re-inline cannot quietly restore the tail. No production behavior
+changed: every emitted call site still calls the same `ZorphyPatchWire` members
+with the same signatures.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- The new ceiling row, against the unpartitioned tree (one 260-mutant file):
+
+  `dart test -j 2 test/release/mutation_weights_inventory_test.dart`
+  → `00:00 +1 -1: Some tests failed.` —
+  `Expected: empty` / `Actual: [MapEntry(../zorphy_annotation/lib/src/patch_wire.dart: 260)]`
+  ("the shard that owns one of these files cannot finish faster than its mass,
+  so the whole slice is pinned at that floor (ideal 160 mutants)").
+
+- The census row, after the split landed in `mutation-scope.xml` but before the
+  table was re-measured — the four new scope entries swept with mass 0:
+
+  `dart test -j 2 test/release/mutation_weights_inventory_test.dart`
+  → failing `mutation-weights.txt describes exactly the scope` with the four
+  `patch_wire/*.dart` paths listed as unmeasured.
+
+**GREEN:** after moving the stages and re-running the census
+
+```bash
+cd zorphy && bash ../scripts/mutation_gate.sh \
+  --scope mutation-scope.xml --measure-weights mutation-weights.txt \
+  --out /tmp/issue-838-full
+```
+
+→ `mutation_gate: measured 2522 mutants across 64 file(s) -> mutation-weights.txt`
+
+| file | mutants |
+| --- | --- |
+| `patch_wire.dart` (facade) | 0 |
+| `patch_wire/op_decode.dart` | 122 |
+| `patch_wire/wire_value.dart` | 83 |
+| `patch_wire/patch_decode.dart` | 10 |
+| `patch_wire/wire_member.dart` | 3 |
+
+The heaviest file of the family drops 260 → 122, under the 160 ideal slice. The
+table's other 59 rows re-measured **identically**, so the census is stable
+across the change.
+
+**The total fell 2,564 → 2,522, and that is the one number worth explaining.**
+The delta is entirely `builtin.function.argN` (62 → 26 on `arg3`, 7 → 3 on
+`arg2`) plus 2 of 34 `builtin.if`; every construct-bearing mutator is
+unchanged: `builtin.and` 7/7, `builtin.or` 7/7, `builtin.arith.div` 26/26,
+`builtin.op.eq` 24/24, `builtin.if.start` 9/9, `builtin.if.end` 12/12,
+`builtin.function.removeVoidCall1/2` 11/11 and 13/13. `argN` is a
+symbol-sampling mutator — it replaces an argument with another expression of the
+same type visible in the enclosing scope, and a class with 24 static members
+offered it more candidates than a top-level function does. The source construct
+counts are identical (61 `if` statements on both sides), so nothing stopped
+being graded; fewer swap-mutants are *generated* over the same code. The CI
+aggregate `mutation_gate` remains the authority for the row's kill set.
