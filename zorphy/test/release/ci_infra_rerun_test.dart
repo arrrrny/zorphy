@@ -83,7 +83,14 @@ void main() {
       bin = Directory.systemTemp.createTempSync('ci-infra-rerun-gh');
       ghLog = File('${bin.path}/gh.log')..writeAsStringSync('');
       final shim = File('${bin.path}/gh')..writeAsStringSync(_fakeGh);
-      Process.runSync('chmod', ['+x', shim.path]);
+      final chmod = Process.runSync('chmod', ['+x', shim.path]);
+      // A non-executable fake gh is worse than no fake at all: the helper
+      // keeps the host PATH, so bash would fall through to the real `gh`.
+      if (chmod.exitCode != 0) {
+        fail(
+          'chmod +x ${shim.path} failed (${chmod.exitCode}): ${chmod.stderr}',
+        );
+      }
     });
 
     tearDown(() {
@@ -94,10 +101,13 @@ void main() {
       required String logTail,
       String runStatus = 'completed',
       String attempt = '1',
+      String sinceHours = '24',
       String runConclusion = 'failure',
       String jobConclusion = 'failure',
       String createdAt = '2099-01-01T00:00:00Z',
       bool failRunList = false,
+      bool failRunView = false,
+      bool failRerun = false,
       String failJobLog = '',
       bool dryRun = true,
     }) => Process.runSync(
@@ -107,7 +117,7 @@ void main() {
         '--repo',
         'owner/name',
         '--since-hours',
-        '24',
+        sinceHours,
         if (dryRun) '--dry-run',
       ],
       environment: {
@@ -120,6 +130,8 @@ void main() {
         'FAKE_GH_JOB_CONCLUSION': jobConclusion,
         'FAKE_GH_RUN_CREATED_AT': createdAt,
         'FAKE_GH_RUN_LIST_FAILS': failRunList ? '1' : '0',
+        'FAKE_GH_RUN_VIEW_FAILS': failRunView ? '1' : '0',
+        'FAKE_GH_RERUN_FAILS': failRerun ? '1' : '0',
         'FAKE_GH_JOB_LOG_FAILS': failJobLog,
         'GITHUB_REPOSITORY': '',
       },
@@ -203,6 +215,29 @@ void main() {
       },
     );
 
+    test('a failing gh run view fails the step instead of reading as done', () {
+      final result = run(
+        logTail: '##[error]The runner has received a shutdown signal.',
+        failRunView: true,
+      );
+
+      expect(result.exitCode, 2, reason: '${result.stdout}${result.stderr}');
+      expect(result.stderr as String, contains('could not read the job list'));
+      expect(result.stdout as String, isNot(contains('would re-run')));
+    });
+
+    test('a zero-padded --since-hours is decimal, not octal', () {
+      // Bash reads 08 as an octal literal: the cutoff arithmetic used to die
+      // "value too great for base" before any run was inspected.
+      final result = run(
+        logTail: '##[error]The runner has received a shutdown signal.',
+        sinceHours: '08',
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(result.stdout as String, contains('inspected 1 failed run(s)'));
+    });
+
     test(
       'a rate-limited job log fails the step instead of reading as real',
       () {
@@ -236,6 +271,22 @@ void main() {
         logTail:
             '##[error]The runner has received a shutdown signal.\n'
             'FAIL — 12 mutant(s) of 231 NOT killed',
+      );
+
+      expect(result.exitCode, 0);
+      expect(result.stdout as String, contains('skip'));
+      expect(result.stdout as String, isNot(contains('would re-run')));
+    });
+
+    test('a verdict outside the 20k tail still keeps the shard red', () {
+      // The shard summary is uncapped: a large survivor list can push the
+      // verdict line out of the 20000-byte tail while the shutdown marker
+      // stays at the very end. Judging only the tail would re-roll survivors.
+      final filler = 'x' * 21000;
+      final result = run(
+        logTail:
+            'FAIL — 12 mutant(s) of 231 NOT killed\n$filler\n'
+            '##[error]The runner has received a shutdown signal.',
       );
 
       expect(result.exitCode, 0);
@@ -290,6 +341,21 @@ void main() {
       expect(result.stdout as String, isNot(contains('would re-run')));
     });
 
+    test('an unfinished run is counted when gh exports "" as its conclusion', () {
+      // `gh run list --json conclusion` exports an unfinished run as the empty
+      // string, not null; a census selecting only null never sees the shard.
+      final result = run(
+        logTail: '##[error]The runner has received a shutdown signal.',
+        runStatus: 'in_progress',
+        runConclusion: 'empty',
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(result.stdout as String, contains('inspected 1 failed run(s)'));
+      expect(result.stdout as String, contains('defer'));
+      expect(result.stdout as String, isNot(contains('would re-run')));
+    });
+
     test('a run at the attempt cap is skipped, so a repeat is a finding', () {
       final result = run(
         logTail: '##[error]The runner has received a shutdown signal.',
@@ -314,6 +380,18 @@ void main() {
         contains('run rerun --job 999 --repo owner/name'),
         reason: 'the re-run must name the job, never re-run the whole run',
       );
+    });
+
+    test('a refused re-run fails the pass instead of reporting success', () {
+      final result = run(
+        logTail: '##[error]The runner has received a shutdown signal.',
+        dryRun: false,
+        failRerun: true,
+      );
+
+      expect(result.exitCode, 2, reason: '${result.stdout}${result.stderr}');
+      expect(result.stderr as String, contains('gh refused'));
+      expect(result.stderr as String, contains('were refused by gh'));
     });
   });
 }
@@ -354,7 +432,9 @@ case "${1:-} ${2:-}" in
             --arg created "${FAKE_GH_RUN_CREATED_AT:-2099-01-01T00:00:00Z}" \
             --argjson attempt "${FAKE_GH_RUN_ATTEMPT:-1}" \
             '[{databaseId: $id, status: $status,
-               conclusion: (if $conclusion == "none" then null else $conclusion end),
+               conclusion: (if $conclusion == "none" then null
+                            elif $conclusion == "empty" then ""
+                            else $conclusion end),
                workflowName: $workflow, headBranch: $branch,
                createdAt: $created, attempt: $attempt}]')"
         if [ -n "$jq_expr" ]; then
@@ -365,6 +445,10 @@ case "${1:-} ${2:-}" in
         exit 0
         ;;
     'run view')
+        if [ "${FAKE_GH_RUN_VIEW_FAILS:-0}" = "1" ]; then
+            echo 'gh: Not Found (HTTP 404)' >&2
+            exit 1
+        fi
         jobs_json="$(jq -n \
             --argjson id 999 \
             --arg name "mutation_gate_shards (4)" \
@@ -386,6 +470,10 @@ case "${1:-} ${2:-}" in
         exit 0
         ;;
     'run rerun')
+        if [ "${FAKE_GH_RERUN_FAILS:-0}" = "1" ]; then
+            echo 'gh: HTTP 403: Resource not accessible by integration' >&2
+            exit 1
+        fi
         exit 0
         ;;
 esac

@@ -389,6 +389,19 @@ void main() {
       final decls = extractDeclarationsFromSource('class A {} class +B {}');
       expect(decls.single.unsafeLineReplace, isFalse);
     });
+
+    test('a digit-led neighbour name is not a second declaration', () {
+      // `\w` matched the digit in a trailing comment (`// class 1`), so the
+      // scanner flagged the line unsafe and the orchestrator reported a
+      // phantom conflict. An identifier starts with a letter, `_` or `$`.
+      final decls = extractDeclarationsFromSource('class A {} // class 1');
+      expect(decls.single.unsafeLineReplace, isFalse);
+    });
+
+    test('a dollar-prefixed neighbour name is still a second declaration', () {
+      final decls = extractDeclarationsFromSource('class A {} class \$B {}');
+      expect(decls.single.unsafeLineReplace, isTrue);
+    });
   });
 
   // The forward-progress guard both declaration sites use. It protects the scan
