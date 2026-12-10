@@ -185,6 +185,141 @@ abstract class \$Order {}
       },
     );
 
+    test('flags a multi-field identity concatenated into one String', () async {
+      final libPath = '$tempPath/lib';
+      Directory(libPath).createSync();
+      await File('$tempPath/pubspec.yaml').writeAsString('''
+name: test_project
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  zorphy: ^3.0.0
+  zorphy_annotation: ^3.0.0
+''');
+      File('$libPath/catalog_item.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'catalog_item.zorphy.dart';
+
+// The anti-pattern issue #843 replaces: two fields of identity collapsed into
+// one opaque String.
+@ZorphyEntity(principalKey: #productKey)
+abstract class \$CatalogItem {
+  String get sellerId;
+  String get sku;
+  String get productKey;
+}
+
+class \$CatalogItemImpl implements \$CatalogItem {
+  const \$CatalogItemImpl({required this.sellerId, required this.sku});
+
+  @override
+  final String sellerId;
+
+  @override
+  final String sku;
+
+  @override
+  String get productKey => '\$sellerId|\$sku';
+}
+''');
+      File('$libPath/catalog_item.zorphy.dart').createSync();
+
+      final result = ProjectValidator(projectDir: tempPath).validate();
+      final finding = result.findings.singleWhere(
+        (f) => f.message.contains('ZORPHY_E006'),
+      );
+
+      expect(finding.severity.name, 'warning');
+      expect(finding.message, contains('sellerId + sku'));
+      expect(
+        finding.fixSuggestion,
+        contains('principalKey: [#sellerId, #sku]'),
+      );
+    });
+
+    test('a composite principalKey list is not flagged', () async {
+      final libPath = '$tempPath/lib';
+      Directory(libPath).createSync();
+      await File('$tempPath/pubspec.yaml').writeAsString('''
+name: test_project
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  zorphy: ^3.0.0
+  zorphy_annotation: ^3.0.0
+''');
+      File('$libPath/catalog_item.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'catalog_item.zorphy.dart';
+
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+abstract class \$CatalogItem {
+  String get sellerId;
+  String get sku;
+}
+''');
+      File('$libPath/catalog_item.zorphy.dart').createSync();
+
+      final result = ProjectValidator(projectDir: tempPath).validate();
+      expect(
+        result.findings.where((f) => f.message.contains('ZORPHY_E006')),
+        isEmpty,
+      );
+    });
+
+    test(
+      'literal text in the key expression is not a field reference',
+      () async {
+        // `'valid-'` contains the substring `id`: before the fix the literal
+        // segment counted as evidence and a scalar key `'valid-$sku'` was
+        // reported as the concatenation `id + sku`.
+        final libPath = '$tempPath/lib';
+        Directory(libPath).createSync();
+        await File('$tempPath/pubspec.yaml').writeAsString('''
+name: test_project
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  zorphy: ^3.0.0
+  zorphy_annotation: ^3.0.0
+''');
+        File('$libPath/catalog_item.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'catalog_item.zorphy.dart';
+
+@ZorphyEntity(principalKey: #productKey)
+abstract class \$CatalogItem {
+  String get id;
+  String get sku;
+  String get productKey;
+}
+
+class \$CatalogItemImpl implements \$CatalogItem {
+  const \$CatalogItemImpl({required this.id, required this.sku});
+
+  @override
+  final String id;
+
+  @override
+  final String sku;
+
+  @override
+  String get productKey => 'valid-\$sku';
+}
+''');
+        File('$libPath/catalog_item.zorphy.dart').createSync();
+
+        final result = ProjectValidator(projectDir: tempPath).validate();
+        expect(
+          result.findings.where((f) => f.message.contains('ZORPHY_E006')),
+          isEmpty,
+        );
+      },
+    );
+
     test('warns when source is newer than generated file', () async {
       await File('$tempPath/pubspec.yaml').writeAsString('''
 name: test_project
