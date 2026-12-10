@@ -9,8 +9,17 @@ the v3.3.6 release artifacts).
 
 ## Cycle 1 — `zorphy --version` answered 3.0.0 while the package was 3.3.6
 
-**RED evidence.** The released CLI, activated from pub, disagrees with the
-package it came from:
+**RED evidence.** The release pairs the shipped constant with the version the
+package publishes, and the constant answered the old number. Written with
+`3.0.0` — the value both files actually carried — the pair fails:
+
+- `cd zorphy && dart test test/version_test.dart`
+  → `00:00 +1 -1: Some tests failed.` —
+  `Expected: '3.3.6'  Actual: '3.0.0'  Differ at offset 2`, under
+  `bump both together: a published version whose CLI banner answers an older
+  number is the drift this test exists to stop`.
+
+The same drift, seen from the released artifact:
 
 ```
 $ dart pub global activate zorphy 3.3.6
