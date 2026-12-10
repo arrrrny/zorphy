@@ -121,10 +121,11 @@ class V3Codemod {
   static Set<String> entityRootsIn(String source) {
     final unit = _parse(source);
     if (unit == null) return <String>{};
+    final typedefs = _typedefsIn(unit);
     final roots = <String>{};
     for (final declaration in unit.declarations) {
       if (declaration is! ClassDeclaration) continue;
-      if (_declaresId(declaration)) {
+      if (_declaresId(declaration, typedefs)) {
         roots.add(declaration.namePart.typeName.lexeme);
       }
     }
@@ -163,12 +164,15 @@ class V3Codemod {
 
     final types = <String>{...knownTypes, ..._zorphyTypes(unit)};
     final classes = _classesIn(unit);
+    final typedefs = _typedefsIn(unit);
     final variables = _zorphyVariables(unit, types);
 
     final spans = <_Span>[];
     _collectAnnotations(
       unit,
       classes,
+      typedefs,
+      knownTypes,
       knownEntityRoots,
       inheritanceEdges,
       spans,
@@ -228,8 +232,13 @@ class V3Codemod {
   ///    `@ZorphyEntity(principalKey: #id)` (zorphy #274); or
   ///  - its declared type is NULLABLE (`String? id`) — a principal key must be
   ///    non-nullable, so assigning one fails the next build with ZORPHY_E001
-  ///    (zorphy #961).
-  static bool _declaresId(ClassDeclaration declaration) {
+  ///    (zorphy #961). Nullability is resolved through the unit's own
+  ///    [typedefs] too: `typedef Id = String?; Id get id;` is nullable even
+  ///    though the declaration carries no literal `?` (zorphy #966).
+  static bool _declaresId(
+    ClassDeclaration declaration,
+    Map<String, TypeAnnotation> typedefs,
+  ) {
     final typeParameters = <String>{
       for (final parameter
           in declaration.namePart.typeParameters?.typeParameters ??
@@ -244,7 +253,7 @@ class V3Codemod {
           }
           final type = member.fields.type;
           if (_isTypeParameter(type, typeParameters)) return false;
-          if (_isNullable(type)) return false;
+          if (_isNullable(type, typedefs)) return false;
           return true;
         }
       } else if (member is MethodDeclaration &&
@@ -252,15 +261,56 @@ class V3Codemod {
           member.name.lexeme == 'id') {
         final type = member.returnType;
         if (_isTypeParameter(type, typeParameters)) return false;
-        if (_isNullable(type)) return false;
+        if (_isNullable(type, typedefs)) return false;
         return true;
       }
     }
     return false;
   }
 
-  /// Whether [type] annotates a NULLABLE type (it carries a `?`).
-  static bool _isNullable(TypeAnnotation? type) => type?.question != null;
+  /// Whether [type] annotates a NULLABLE type: it carries a `?`, or it names a
+  /// same-file typedef whose aliased type (transitively) does.
+  ///
+  /// Imported typedefs are deliberately not resolved: the codemod works on
+  /// syntax only and has no element model, so an alias declared in this unit
+  /// is the whole resolvable scope (zorphy #966). A cyclic alias chain stops
+  /// at the first repeated name.
+  static bool _isNullable(
+    TypeAnnotation? type,
+    Map<String, TypeAnnotation> typedefs,
+  ) {
+    final seen = <String>{};
+    var current = type;
+    while (current != null) {
+      if (current.question != null) return true;
+      if (current is NamedType &&
+          current.typeArguments == null &&
+          seen.add(current.name.lexeme)) {
+        final aliased = typedefs[current.name.lexeme];
+        if (aliased != null) {
+          current = aliased;
+          continue;
+        }
+      }
+      return false;
+    }
+    return false;
+  }
+
+  /// The unit's top-level `typedef Name = Type;` aliases, keyed by name.
+  ///
+  /// Only the `=` form is collected; a function typedef (`typedef F();`) never
+  /// denotes an `id` type. The map is threaded into [_isNullable] so a
+  /// nullable identity is recognised through its alias (zorphy #966).
+  static Map<String, TypeAnnotation> _typedefsIn(CompilationUnit unit) {
+    final typedefs = <String, TypeAnnotation>{};
+    for (final declaration in unit.declarations) {
+      if (declaration is GenericTypeAlias) {
+        typedefs[declaration.name.lexeme] = declaration.type;
+      }
+    }
+    return typedefs;
+  }
 
   /// Whether [type] is a BARE reference to one of [typeParameters] (e.g. `I`
   /// in `class Foo<I>`), as opposed to a concrete type such as `String` or a
@@ -305,21 +355,27 @@ class V3Codemod {
   static void _collectAnnotations(
     CompilationUnit unit,
     Map<String, ClassDeclaration> classes,
+    Map<String, TypeAnnotation> typedefs,
+    Set<String> knownTypes,
     Set<String> knownEntityRoots,
     Map<String, List<String>> inheritanceEdges,
     List<_Span> spans,
   ) {
+    final entityClasses = _entityClasses(
+      classes,
+      typedefs,
+      knownTypes,
+      knownEntityRoots,
+      inheritanceEdges,
+    );
     for (final declaration in unit.declarations) {
       if (declaration is! ClassDeclaration) continue;
       for (final meta in declaration.metadata) {
         final name = meta.name.name;
         String? replacement;
         if (name == 'Zorphy' || name == 'Zorphy2') {
-          final hasId = _classHasId(
-            declaration,
-            classes,
-            knownEntityRoots,
-            inheritanceEdges,
+          final hasId = entityClasses.contains(
+            declaration.namePart.typeName.lexeme,
           );
           if (hasId) {
             replacement = '@ZorphyEntity(principalKey: #id)';
@@ -356,22 +412,109 @@ class V3Codemod {
     return false;
   }
 
-  /// Whether [declaration] has a field (or getter) named `id`, declared
-  /// directly or inherited transitively from a supertype declared in this
-  /// file, in another file ([knownEntityRoots]), or reached through
-  /// [inheritanceEdges].
-  static bool _classHasId(
-    ClassDeclaration declaration,
+  /// Class names that migrate to `@ZorphyEntity`, decided per LINKED
+  /// HIERARCHY rather than per class.
+  ///
+  /// The v3 resolver rejects a subtype whose archetype differs from a
+  /// declared parent's (ZORPHY_E002), so one class with an unusable identity
+  /// (nullable, a bare type parameter, ...) takes every class the resolver
+  /// links to it with it. `@ZorphyUnion` lowers to the value archetype, so
+  /// Union and Value members may share a hierarchy; only an entity-vs-value
+  /// mix is rejected. A hierarchy therefore stays entities only when EVERY
+  /// linked member has a usable identity (zorphy #966).
+  ///
+  /// Nodes are the classes that can carry an archetype: a local class with a
+  /// v2 annotation, or a whole-tree name the first pass knows
+  /// ([knownTypes]/[knownEntityRoots]). An unannotated class the resolver
+  /// never links (e.g. a plain base) therefore cannot demote an annotated
+  /// child. [inheritanceEdges] supplies the cross-file parent/child links.
+  static Set<String> _entityClasses(
     Map<String, ClassDeclaration> classes,
+    Map<String, TypeAnnotation> typedefs,
+    Set<String> knownTypes,
     Set<String> knownEntityRoots,
     Map<String, List<String>> inheritanceEdges,
-  ) => _hasId(
-    declaration.namePart.typeName.lexeme,
-    classes,
-    knownEntityRoots,
-    inheritanceEdges,
-    <String>{},
-  );
+  ) {
+    bool isNode(String name) {
+      final local = classes[name];
+      if (local != null) return _hasV2Annotation(local);
+      if (knownEntityRoots.contains(name) || knownTypes.contains(name)) {
+        return true;
+      }
+      // `knownTypes` carries generated names (`Entity` for `$Entity`); the
+      // hierarchy maps use declaration names.
+      return name.startsWith(r'$') && knownTypes.contains(name.substring(1));
+    }
+
+    final nodes = <String>{
+      ...classes.keys,
+      ...knownEntityRoots,
+      ...inheritanceEdges.keys,
+      for (final parents in inheritanceEdges.values) ...parents,
+    }.where(isNode).toSet();
+
+    final adjacency = <String, Set<String>>{};
+    void link(String child, String parent) {
+      if (!nodes.contains(child) || !nodes.contains(parent)) return;
+      (adjacency[child] ??= <String>{}).add(parent);
+      (adjacency[parent] ??= <String>{}).add(child);
+    }
+
+    for (final entry in classes.entries) {
+      for (final parent in _superTypeNames(entry.value)) {
+        link(entry.key, parent);
+      }
+    }
+    for (final entry in inheritanceEdges.entries) {
+      for (final parent in entry.value) {
+        link(entry.key, parent);
+      }
+    }
+
+    final hasId = <String, bool>{
+      for (final node in nodes)
+        node: _hasId(
+          node,
+          classes,
+          knownEntityRoots,
+          inheritanceEdges,
+          typedefs,
+          <String>{},
+        ),
+    };
+
+    final entityClasses = <String>{};
+    final seen = <String>{};
+    for (final start in nodes) {
+      if (!seen.add(start)) continue;
+      final component = <String>[start];
+      final pending = <String>[start];
+      while (pending.isNotEmpty) {
+        final node = pending.removeLast();
+        for (final next in adjacency[node] ?? const <String>{}) {
+          if (seen.add(next)) {
+            component.add(next);
+            pending.add(next);
+          }
+        }
+      }
+      if (component.every((node) => hasId[node] ?? false)) {
+        entityClasses.addAll(component);
+      }
+    }
+    return entityClasses;
+  }
+
+  /// Whether [declaration] carries a v2 zorphy annotation.
+  static bool _hasV2Annotation(ClassDeclaration declaration) {
+    for (final meta in declaration.metadata) {
+      final name = meta.name.name;
+      if (name == 'Zorphy' || name == 'Zorphy2' || name == 'ZorphySealed') {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// Resolve [name] through a declaration in the CURRENT FILE first; only
   /// consult the whole-tree root set / inheritance edges for parents that are
@@ -384,15 +527,23 @@ class V3Codemod {
     Map<String, ClassDeclaration> classes,
     Set<String> knownEntityRoots,
     Map<String, List<String>> inheritanceEdges,
+    Map<String, TypeAnnotation> typedefs,
     Set<String> seen,
   ) {
     if (!seen.add(name)) return false;
 
     final local = classes[name];
     if (local != null) {
-      if (_declaresId(local)) return true;
+      if (_declaresId(local, typedefs)) return true;
       for (final parent in _superTypeNames(local)) {
-        if (_hasId(parent, classes, knownEntityRoots, inheritanceEdges, seen)) {
+        if (_hasId(
+          parent,
+          classes,
+          knownEntityRoots,
+          inheritanceEdges,
+          typedefs,
+          seen,
+        )) {
           return true;
         }
       }
@@ -401,7 +552,14 @@ class V3Codemod {
 
     if (knownEntityRoots.contains(name)) return true;
     for (final parent in inheritanceEdges[name] ?? const <String>[]) {
-      if (_hasId(parent, classes, knownEntityRoots, inheritanceEdges, seen)) {
+      if (_hasId(
+        parent,
+        classes,
+        knownEntityRoots,
+        inheritanceEdges,
+        typedefs,
+        seen,
+      )) {
         return true;
       }
     }
