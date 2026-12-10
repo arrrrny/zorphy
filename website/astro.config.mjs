@@ -15,11 +15,21 @@ const BASE = process.env.SITE_BASE_URL || "/zorphy/";
 const TITLE = process.env.SITE_TITLE || "Zorphy";
 
 // The sync script writes the grouped wiki sidebar (derived from zread's
-// wiki.json). The hand-written guides sidebar below is static.
+// wiki.json). The hand-written guides sidebar below is static. The zread wiki
+// is generated output (git-ignored), so a checkout without it still builds:
+// fall back to an empty wiki sidebar instead of failing the docs gate.
 const wikiSidebarPath = fileURLToPath(
   new URL("./src/content/sidebar-wiki.json", import.meta.url),
 );
-const wikiSidebar = JSON.parse(readFileSync(wikiSidebarPath, "utf8"));
+let wikiSidebar = [];
+try {
+  wikiSidebar = JSON.parse(readFileSync(wikiSidebarPath, "utf8"));
+} catch (e) {
+  // No generated wiki sidebar in this checkout (versions/ tree absent).
+  // A corrupt sidebar is NOT that case: surface it instead of silently
+  // shipping the site without the wiki section.
+  if (e.code !== "ENOENT") throw e;
+}
 
 export default defineConfig({
   site: "https://zuraffa.com",
