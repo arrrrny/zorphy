@@ -113,3 +113,59 @@ and the name already declared by `owner.allSupertypes`.
 - `dart test test/runtime/hierarchy_resolver_evaluated_test.dart` → `00:31 +45: All tests passed!`
 - `dart test test/emission/issue_972_computed_getter_test.dart` → `00:26 +3: All tests passed!`
 - `dart analyze --fatal-infos lib/src/parser/hierarchy_resolver.dart` → `No issues found!`
+
+---
+
+## Cycle 3 — a computed getter is a member everywhere it is emitted (review findings on #975)
+
+**Test-first step.** Extended the two mirrored suites BEFORE any production change:
+
+- `zorphy/test/emitters/intent_emitter_test.dart` (pair of `intent_emitter.dart`):
+  a hierarchy variant computing an ancestor's `carrier`.
+- `zorphy/test/emission/issue_972_computed_getter_test.dart`: two fixtures whose
+  computed getters OVERRIDE an inherited interface getter (the narrowed rule of
+  Cycle 2) — `_memberCollisionShape` (a value and an entity root computing
+  `lenses`/`descriptor`) and `_computedKeyShape` (an entity root whose principal
+  key is computed) — asserting the registry names move to their next candidates,
+  the archetype base carries the computed key's type, and the composed surfaces
+  analyze clean.
+
+**RED evidence** (with `zorphy/lib` reverted to the pre-fix head, the final
+fixtures unchanged):
+
+- `cd zorphy && dart test -j 2 test/emitters/intent_emitter_test.dart test/emission/issue_972_computed_getter_test.dart`
+  → `Some tests failed.` (exit 1), 4 failing tests:
+  - `a variant's computed getter overrides its ancestor`:
+    `Expected: contains '@overrideStringgetcarrier=>\'express\';'`
+    `Actual: '…classExpressShippingIntentimplementsZorphyIntentBase,ShippingIntent{ExpressShippingIntent();…}'`
+    (the getter is absent, so the leaf has no concrete `carrier`).
+  - `computed getter names are excluded from registry collision sets`:
+    `Expected: contains 'staticconstAccountLenseslensesView=AccountLenses();'`
+    `Actual: '…finalclassAccount…staticconstAccountLenseslenses=AccountLenses();staticconstZorphySingleKeyDescriptor<Account>descriptor=_AccountDescriptor._();…intgetlenses=>1;intgetdescriptor=>2;…'`
+    (static and instance members share a name).
+  - `a computed principal key keeps its type` and the probe test:
+    `Bad state: Counter principalKey "keyId" names no visible field; the
+    resolver reports ZORPHY_E001 before emission` (entity_descriptor_generator).
+
+**GREEN step.** Implemented (smallest change set):
+
+- `zorphy/lib/src/emitters/intent_emitter.dart`: `_classSpec` emits
+  `node.computedGetters` verbatim (`@override` when a transitive ancestor
+  declares the name); `_descriptorFieldName` counts computed names.
+- `zorphy/lib/src/emission/lens_emitter.dart`: `_registryFieldName` counts
+  computed names of the node and its ancestors.
+- `zorphy/lib/src/emission/entity_descriptor_generator.dart`:
+  `_descriptorFieldName` counts computed names; `_buildDescriptorClass` accepts
+  a computed principal key (its write bridge degrades to the entity itself,
+  since it has no `copyWith` slot).
+- `zorphy/lib/src/emission/polymorphic_class_emitter.dart`: `_rootBaseNames`
+  counts computed names; `_principalKeyType` resolves the key nearest-first
+  across stored fields AND computed getters.
+
+**GREEN evidence:**
+
+- `cd zorphy && dart test -j 2 test/emitters/intent_emitter_test.dart test/emission/issue_972_computed_getter_test.dart`
+  → `00:46 +15: All tests passed!`, including the probe's
+  `dart analyze --fatal-infos` over the composed libraries.
+- `dart test -j 2 test/emission/issue_972_computed_getter_test.dart --name 'a computed principal key keeps its type'`
+  → `+1: All tests passed!`

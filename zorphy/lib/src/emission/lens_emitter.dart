@@ -116,6 +116,10 @@ final class LensEmitter {
     final taken = <String>{
       for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
         for (final field in owner.fields) field.name,
+      // A computed getter is an instance member of the class (issue #972), so
+      // the static registry field may not take its name.
+      for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
+        for (final getter in owner.computedGetters) getter.name,
     };
     for (final candidate in const ['lenses', 'lensesView', r'$$lenses']) {
       if (!taken.contains(candidate)) return candidate;

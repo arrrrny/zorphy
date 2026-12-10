@@ -197,6 +197,10 @@ final class EntityDescriptorGenerator {
     final taken = <String>{
       for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
         for (final field in owner.fields) field.name,
+      // A computed getter is an instance member of the class (issue #972), so
+      // the static descriptor field may not take its name.
+      for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
+        for (final getter in owner.computedGetters) getter.name,
     };
     for (final candidate in const [
       'descriptor',
@@ -309,9 +313,24 @@ final class EntityDescriptorGenerator {
     final singleKey = keyFields.length == 1;
     final fields = _visibleFields(node);
     final byName = {for (final field in fields) field.name: field};
+    // A principal key may be COMPUTED rather than stored (issue #972): the
+    // getter is a real member of the class, so it is a valid key surface even
+    // though it is not payload. Its write bridge cannot rebuild through
+    // `copyWith` (there is no parameter for it), so it degrades to the entity
+    // itself — the same no-op the resolvePath arm uses for a computed member.
+    final computedByName = <String, _DescriptorField>{
+      for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
+        for (final getter in owner.computedGetters)
+          getter.name: _DescriptorField(
+            name: getter.name,
+            type: concreteTypeName(getter.returnType ?? 'Object?'),
+          ),
+    };
     final keyDescriptors = [
       for (final key in keyFields)
         if (byName[key] case final field?)
+          field
+        else if (computedByName[key] case final field?)
           field
         else
           throw StateError(
@@ -325,11 +344,11 @@ final class EntityDescriptorGenerator {
     // closure casts it to the field's real type and rebuilds through copyWith
     // (a sealed root dispatches to its concrete leaf). A correctly typed value
     // writes through; a mistyped one raises TypeError.
-    String fieldDescriptor(_DescriptorField field) =>
+    String fieldDescriptor(_DescriptorField field, {bool writable = true}) =>
         "Field<$name, Object?>(${dartStringLiteral(field.name)}, "
         '(entity) => entity.${field.name}, '
         '(entity, value) => '
-        '${_rebuild(node, field.name, field.type)})';
+        '${writable ? _rebuild(node, field.name, field.type) : 'entity'})';
 
     final fieldsList = '[${fields.map(fieldDescriptor).join(', ')}]';
 
@@ -394,7 +413,7 @@ final class EntityDescriptorGenerator {
             ..returns = referType('List<Field<$name, Object?>>')
             ..body = Code(
               'return ['
-              '${keyDescriptors.map((field) => fieldDescriptor(field)).join(', ')}'
+              '${keyDescriptors.map((field) => fieldDescriptor(field, writable: byName.containsKey(field.name))).join(', ')}'
               '];',
             );
         }),
