@@ -96,6 +96,16 @@ const TypeChecker zorphyDomainBoolChecker = TypeChecker.fromUrl(
   'package:zorphy_annotation/src/archetypes.dart#ZorphyDomainBool',
 );
 
+/// `@ZorphyRedacted()` — the field-level opt-out from `toString()` emission
+/// (zorphy#969).
+///
+/// Read here for the same reason as [zorphyDomainBoolChecker]: this file is
+/// the ONE place the parser touches annotation objects, and the emitter
+/// consumes the lowered [ZorphyFieldIr.isRedacted] flag instead of an element.
+const TypeChecker zorphyRedactedChecker = TypeChecker.fromUrl(
+  'package:zorphy_annotation/src/archetypes.dart#ZorphyRedacted',
+);
+
 /// The parsed annotation values of one archetype-annotated class.
 final class ArchetypeDeclaration {
   /// The archetype annotation found on the class.

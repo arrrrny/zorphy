@@ -180,6 +180,14 @@ final class ZorphyFieldIr {
   /// the flag, so the escape hatch changes no emitted code.
   final bool isDomainBool;
 
+  /// Whether the declaration carries `@ZorphyRedacted()` (zorphy#969).
+  ///
+  /// The generated `toString()` prints `<redacted>` for such a field instead
+  /// of its value, so a bearer secret never reaches a log line. Nothing else
+  /// reads the flag: the wire form, equality, `copyWith` and the patch
+  /// envelope are unchanged.
+  final bool isRedacted;
+
   /// The source constructor's default for this field, as written (`0`,
   /// `'unknown'`), or `null` when the constructor has none.
   ///
@@ -253,6 +261,7 @@ final class ZorphyFieldIr {
     this.isNullable = false,
     this.suppressQuestionMark = false,
     this.isDomainBool = false,
+    this.isRedacted = false,
     this.constructorDefault,
     this.staticMemberNames = const {},
     this.isEnum = false,

@@ -1,0 +1,81 @@
+// Paired test for lib/src/emission/archetype_composer.dart: the composer is
+// the only bridge from the parser IR to the emitter's `PolymorphicField`, so a
+// redaction dropped here leaks no matter how correct the emitter is.
+//
+// The redacted field is declared on the PARENT and inherited by the child: the
+// child's `toString()` is where the emitter unions ancestor fields, so the
+// flag must survive that union as well as the copy.
+
+@Timeout(Duration(minutes: 8))
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/emission/archetype_composer.dart';
+import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+
+const _annotationImport =
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
+
+Future<String> _compose(String source) async {
+  final root = Directory('test/.compose_969_tmp').absolute.path;
+  Directory(root).createSync(recursive: true);
+  final fixture = Directory(root).createTempSync('fixture_');
+  addTearDown(() => fixture.deleteSync(recursive: true));
+  final path = '${fixture.path}/nodes.dart';
+  File(path).writeAsStringSync(source);
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  final resolved =
+      await collection.contextFor(path).currentSession.getResolvedLibrary(path)
+          as ResolvedLibraryResult;
+  final ir = HierarchyResolver.resolveLibrary(resolved.element);
+  final out = const ArchetypeComposer().compose(ir);
+  await collection.dispose();
+  return out;
+}
+
+void main() {
+  group('zorphy#969 — the composer forwards @ZorphyRedacted()', () {
+    late String out;
+
+    setUpAll(() async {
+      out = await _compose(
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class $BaseRecord {
+  String get id;
+
+  @ZorphyRedacted()
+  String get secret;
+}
+
+@ZorphyValue()
+class $ChildRecord implements $BaseRecord {
+  final String id;
+
+  const $ChildRecord({required this.id});
+}
+''',
+      );
+    });
+
+    test('an inherited redacted field is masked in the child toString', () {
+      expect(out, contains('secret: <redacted>'));
+      expect(
+        out,
+        isNot(contains(r'secret: ${secret}')),
+        reason: 'the secret is interpolated into toString',
+      );
+    });
+
+    test('an inherited ordinary field keeps its interpolation', () {
+      expect(out, contains(r'id: ${id}'));
+    });
+  });
+}

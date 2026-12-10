@@ -845,4 +845,55 @@ final class \$Plan {
       expect(params.map((p) => p.defaultValue), [null, 'Tier.pro']);
     });
   });
+
+  group('@ZorphyRedacted (zorphy#969)', () {
+    test('the flag is read from a getter and from a real field, off by '
+        'default', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$CookieRecord {
+  String get name;
+
+  @ZorphyRedacted()
+  String get value;
+}
+
+@ZorphyValue()
+class \$Credential {
+  final String user;
+
+  @ZorphyRedacted()
+  final String password;
+
+  const \$Credential({required this.user, required this.password});
+}
+''',
+      });
+
+      // The abstract getter carries the annotation itself; its declaring-field
+      // lookup is null, so this pins the getter arm.
+      expect(
+        {
+          for (final field in ir.nodeFor(r'$CookieRecord')!.fields)
+            field.name: field.isRedacted,
+        },
+        {'name': false, 'value': true},
+      );
+
+      // The real field carries it; its implicit getter does not, so this pins
+      // the declaring-field arm.
+      expect(
+        {
+          for (final field in ir.nodeFor(r'$Credential')!.fields)
+            field.name: field.isRedacted,
+        },
+        {'user': false, 'password': true},
+      );
+    });
+  });
 }

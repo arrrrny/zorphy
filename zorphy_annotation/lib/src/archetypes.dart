@@ -196,6 +196,31 @@ final class ZorphyDomainBool {
   const ZorphyDomainBool();
 }
 
+/// Field-level opt-out from `toString()` emission (zorphy#969).
+///
+/// A field or getter carrying `@ZorphyRedacted()` is printed as
+/// `<redacted>` by the generated `toString()` instead of its value, so a
+/// bearer secret (a cookie value, a token, a password) can never reach a log
+/// line or a crash report. The annotation changes `toString()` ONLY: the
+/// field keeps its wire form, its equality, its `copyWith` and its patch
+/// semantics. Consumers cannot otherwise work around the leak without
+/// hand-editing generated output (forbidden) or changing the field's type
+/// (a wire-contract change).
+///
+/// ```dart
+/// @ZorphyValue()
+/// abstract class $CookieRecord {
+///   String get name;
+///   @ZorphyRedacted()
+///   String get value; // a cookie's bearer secret
+/// }
+/// ```
+final class ZorphyRedacted {
+  /// Marks the annotated field/getter as sensitive to the `toString()`
+  /// emitter.
+  const ZorphyRedacted();
+}
+
 /// Field-level mock-data seed hint for mock-first generation.
 ///
 /// Unlike the five archetypes, [ZorphyMock] annotates a FIELD, not a class: it

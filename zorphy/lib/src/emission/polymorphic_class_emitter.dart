@@ -84,6 +84,12 @@ final class PolymorphicField {
   /// parameters remain type-safe (#351).
   final bool suppressQuestionMark;
 
+  /// Whether the source carried `@ZorphyRedacted()` (zorphy#969).
+  ///
+  /// `toString()` prints a fixed `<redacted>` marker for such a field instead
+  /// of interpolating its value; every other emitter ignores it.
+  final bool isRedacted;
+
   /// The source field-formal default (`0`, `'unknown'`), or `null`.
   ///
   /// Carried from [ZorphyFieldIr.constructorDefault] so an emitted call that
@@ -103,6 +109,7 @@ final class PolymorphicField {
     required this.type,
     this.isNullable = false,
     this.suppressQuestionMark = false,
+    this.isRedacted = false,
     this.constructorDefault,
     this.staticMemberNames = const {},
   });
@@ -128,6 +135,10 @@ final class PolymorphicClassEmitter {
 
   /// The marker interface for `@ZorphyValue` hierarchies.
   static const String valueBase = 'ZorphyValueBase';
+
+  /// What `toString()` prints in place of a `@ZorphyRedacted()` field's value
+  /// (zorphy#969).
+  static const String redactedMarker = '<redacted>';
 
   /// The marker interface for `@ZorphyUnion` hierarchies.
   ///
@@ -258,6 +269,7 @@ final class PolymorphicClassEmitter {
       type: substituted,
       isNullable: field.isNullable,
       suppressQuestionMark: field.suppressQuestionMark,
+      isRedacted: field.isRedacted,
       constructorDefault: field.constructorDefault,
       staticMemberNames: field.staticMemberNames,
     );
@@ -2024,9 +2036,15 @@ final class PolymorphicClassEmitter {
       m.annotations.add(refer('override'));
       // The label is emitted source (so a `$`-bearing name is escaped); the
       // value slot is a braced interpolation, which a `$`-bearing field needs
-      // (`$$all` alone would parse as an escaped `$` plus `all`).
+      // (`$$all` alone would parse as an escaped `$` plus `all`). A
+      // `@ZorphyRedacted()` field keeps its label but gets a fixed marker
+      // instead of the interpolation, so its value never reaches the string.
       final rendered = fields
-          .map((f) => '${dartStringContents(f.name)}: \${${f.name}}')
+          .map(
+            (f) =>
+                '${dartStringContents(f.name)}: '
+                '${f.isRedacted ? redactedMarker : '\${${f.name}}'}',
+          )
           .join(', ');
       m.lambda = true;
       m.body = Code(
