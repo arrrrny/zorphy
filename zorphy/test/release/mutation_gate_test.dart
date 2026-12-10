@@ -773,6 +773,88 @@ void main() {
       expect(text1, contains('mutation_test_command.sh'));
     });
 
+    test('a weighted partition isolates the whale instead of a pinned shard', () {
+      // A file's mass, not its name, decides where it lands: the census table
+      // (`--measure-weights`) feeds `--weights`, and the partition is LPT. A
+      // hard-coded "dedicated shard" for one path cannot survive a rename or a
+      // scope change, which is why the pin is gone — the whale still gets a
+      // shard to itself, because that is what its mass demands.
+      _write(
+        root,
+        'zorphy/mutation-scope.xml',
+        '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '<file>lib/src/merge/declaration_scanner.dart</file>\n'
+            '<file>lib/src/mmm.dart</file>\n'
+            '<file>lib/src/zzz.dart</file>\n'
+            '</files>\n'
+            '<commands>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh'
+            '</command>\n'
+            '</commands>\n'
+            '</mutations>\n',
+      );
+      _write(
+        root,
+        'zorphy/weights.txt',
+        '# Mutant-mass weights for zmutation_gate\n'
+            'lib/src/aaa.dart 1\n'
+            'lib/src/merge/declaration_scanner.dart 900\n'
+            'lib/src/mmm.dart 1\n'
+            'lib/src/zzz.dart 1\n',
+      );
+
+      final union = <String>[];
+      String? whaleShard;
+      for (var shard = 0; shard < 4; shard++) {
+        final out = 'zorphy/weighted-shard-$shard.xml';
+        final emit = Process.runSync('bash', [
+          gateScript,
+          '--weights',
+          'zorphy/weights.txt',
+          '--emit-shard-config',
+          '$shard/4',
+          out,
+        ], workingDirectory: root.path);
+        expect(emit.exitCode, 0, reason: emit.stderr.toString());
+        final text = File('${root.path}/$out').readAsStringSync();
+        union.addAll(
+          RegExp(r'<file>([^<]*)</file>')
+              .allMatches(text)
+              .map((m) => m.group(1)!),
+        );
+        if (text.contains('lib/src/merge/declaration_scanner.dart')) {
+          whaleShard = text;
+        }
+      }
+
+      union.sort((a, b) => a.compareTo(b));
+      final scope =
+          RegExp(r'<file>([^<]*)</file>')
+              .allMatches(
+                File('${root.path}/zorphy/mutation-scope.xml')
+                    .readAsStringSync(),
+              )
+              .map((m) => m.group(1)!)
+              .toList()
+            ..sort((a, b) => a.compareTo(b));
+      expect(union, scope, reason: 'weighted shard union must equal scope');
+
+      expect(
+        whaleShard,
+        isNotNull,
+        reason: 'the whale must appear in exactly one weighted shard',
+      );
+      expect(
+        whaleShard,
+        isNot(contains('lib/src/aaa.dart')),
+        reason: 'a 900-mutant file must not share a shard with a 1-mutant file',
+      );
+      expect(whaleShard, isNot(contains('lib/src/mmm.dart')));
+      expect(whaleShard, isNot(contains('lib/src/zzz.dart')));
+    });
+
     test('--emit-changed-config writes the slice a range touches, not the scope', () {
       // The push half of the gate. `dart.yml` used to sweep the whole scope on
       // every push to master — 60 files at ~35 s per mutant, which took 6h00m14s
