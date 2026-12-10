@@ -96,3 +96,53 @@ the source (AGENTS.md rule 9).
   → `Formatted 3 files (0 changed) in 0.06 seconds.` (exit 0)
 - `dart analyze lib/src/migration/v3_codemod.dart test/migration/migrate_v3_test.dart test/migration/v3_codemod_test.dart`
   → `No issues found!`
+
+---
+
+## Cycle 3 (#968 review) — RED: sealed hierarchy, non-node intermediate and generic alias cases fail
+
+**Test-first step.** The follow-up review findings on `arrrrny/zorphy#968`
+were added to `zorphy/test/migration/migrate_v3_test.dart` (mirrored in
+`zorphy/test/migration/v3_codemod_test.dart`) before the codemod was
+corrected:
+
+- `@ZorphySealed` always lowers to `@ZorphyUnion()` (the value archetype),
+  but the component test only checked `hasId` — a sealed base with a usable
+  `id` kept its child an entity (ZORPHY_E002 mix).
+- `link()` connected only names already in `nodes`, while the v3 resolver
+  links a class to its NEAREST annotated ancestor across the full supertype
+  chain — an unannotated intermediate split one hierarchy into two components.
+- `_isNullable` followed an alias only when the use site had no type
+  arguments, so `typedef Nullable<T> = T?;` used as `Nullable<String> id`
+  was read as non-nullable (ZORPHY_E001).
+
+**RED evidence (commands run, output excerpted):**
+
+- `cd zorphy && dart test -j 2 test/migration/migrate_v3_test.dart test/migration/v3_codemod_test.dart`
+  → `00:01 +53 -8: Some tests failed.`
+  - `v3 codemod — annotations a nullable generic typedef alias id is a value`
+  - `v3 codemod — annotations a generic typedef alias resolves nullability through its argument substitution`
+  - `v3 codemod — annotations a sealed base with a non-null id demotes the whole hierarchy`
+  - `v3 codemod — annotations a hierarchy links through an unannotated intermediate class`
+  - `V3Codemod.entityRootsIn a nullable generic typedef alias is not an entity root`
+  - `V3Codemod.entityRootsIn a generic typedef alias substitutes its argument before deciding nullability`
+  - `V3Codemod.transform hierarchy classification a sealed base is a value member, so it demotes the hierarchy`
+  - `V3Codemod.transform hierarchy classification a hierarchy links through an unannotated intermediate`
+
+**GREEN step.** `_entityClasses` forces a locally `@ZorphySealed` node to
+`hasId = false`; `link()` contracts non-node intermediates by walking their
+supertypes to the nearest node ancestors; `_isNullable` expands aliases with
+their use-site type arguments substituted into an environment (cycle-safe
+through `maxAliasDepth`), and `_typedefsIn` now carries each alias's
+type-parameter names.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test -j 2 test/migration/migrate_v3_test.dart test/migration/v3_codemod_test.dart`
+  → `00:02 +61: All tests passed!`
+- `cd zorphy && dart test -j 2 test/runtime/v3_codemod_survivors_test.dart test/runtime/migrate_v3_runner_test.dart`
+  → `00:02 +64: All tests passed!`
+- `dart format --output=none --set-exit-if-changed lib/src/migration/v3_codemod.dart test/migration/migrate_v3_test.dart test/migration/v3_codemod_test.dart`
+  → `Formatted 3 files (0 changed)` (exit 0)
+- `dart analyze lib/src/migration/v3_codemod.dart test/migration/migrate_v3_test.dart test/migration/v3_codemod_test.dart`
+  → `No issues found!`

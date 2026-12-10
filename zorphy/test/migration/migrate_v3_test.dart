@@ -263,6 +263,52 @@ typedef Id = String;
       expect(out, isNot(contains('@ZorphyEntity')));
     });
 
+    test('a nullable generic typedef alias id is a value', () {
+      // #968 review: `_isNullable` skipped an alias carrying type arguments,
+      // so `Nullable<String>` (which aliases `String?`) was read as
+      // non-nullable and migrated to an entity with a nullable key.
+      const source = '''
+@Zorphy()
+abstract class \$Node {
+  Nullable<String> get id;
+}
+
+typedef Nullable<T> = T?;
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyValue()'));
+      expect(out, isNot(contains('@ZorphyEntity')));
+    });
+
+    test('a generic typedef alias resolves nullability through its argument '
+        'substitution', () {
+      const source = '''
+@Zorphy()
+abstract class \$Node {
+  Identity<String?> get id;
+}
+
+typedef Identity<T> = T;
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyValue()'));
+      expect(out, isNot(contains('@ZorphyEntity')));
+    });
+
+    test('a non-nullable generic typedef alias id stays an entity', () {
+      const source = '''
+@Zorphy()
+abstract class \$User {
+  Identity<String> get id;
+}
+
+typedef Identity<T> = T;
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyEntity(principalKey: #id)'));
+      expect(out, isNot(contains('@ZorphyValue()')));
+    });
+
     test('a hierarchy mixing a nullable base id and a non-null child id does '
         'not migrate to mixed archetypes', () {
       // #966: the resolver rejects a subtype whose archetype differs from a
@@ -320,6 +366,48 @@ abstract class \$Child extends \$Base {}
 ''';
       final out = codemod.transform(source);
       expect('@ZorphyEntity(principalKey: #id)'.allMatches(out), hasLength(2));
+    });
+
+    test('a sealed base with a non-null id demotes the whole hierarchy', () {
+      // #968 review: `@ZorphySealed` is always lowered to `@ZorphyUnion()`,
+      // which is the value archetype, but the component test only looked at
+      // `hasId` — so a sealed base with an id kept its child an entity.
+      const source = '''
+@ZorphySealed
+abstract class \$Base {
+  String get id;
+}
+
+@Zorphy()
+abstract class \$Child extends \$Base {
+  String get id;
+}
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyUnion()'));
+      expect(out, isNot(contains('@ZorphyEntity')));
+    });
+
+    test('a hierarchy links through an unannotated intermediate class', () {
+      // #968 review: the resolver links a class to its NEAREST annotated
+      // ancestor across the full supertype chain, so an unannotated `Mid`
+      // cannot split the base and the child into two components.
+      const source = '''
+@Zorphy()
+abstract class \$Base {
+  String? get id;
+}
+
+class Mid extends \$Base {}
+
+@Zorphy()
+abstract class \$Child extends Mid {
+  String get id;
+}
+''';
+      final out = codemod.transform(source);
+      expect(out, isNot(contains('@ZorphyEntity')));
+      expect('@ZorphyValue()'.allMatches(out), hasLength(2));
     });
   });
 

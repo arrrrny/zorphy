@@ -38,6 +38,43 @@ typedef UserId = String;
     test('a type-parameter id is not an entity root', () {
       expect(V3Codemod.entityRootsIn(r'class $P<I> { final I id; }'), isEmpty);
     });
+
+    test('a nullable generic typedef alias is not an entity root', () {
+      expect(
+        V3Codemod.entityRootsIn(r'''
+class $Node {
+  Nullable<String> get id;
+}
+
+typedef Nullable<T> = T?;
+'''),
+        isEmpty,
+      );
+    });
+
+    test('a generic typedef alias substitutes its argument before deciding '
+        'nullability', () {
+      expect(
+        V3Codemod.entityRootsIn(r'''
+class $Node {
+  Identity<String?> get id;
+}
+
+typedef Identity<T> = T;
+'''),
+        isEmpty,
+      );
+      expect(
+        V3Codemod.entityRootsIn(r'''
+class $User {
+  Identity<String> get id;
+}
+
+typedef Identity<T> = T;
+'''),
+        {r'$User'},
+      );
+    });
   });
 
   group('V3Codemod.transform hierarchy classification', () {
@@ -67,6 +104,40 @@ class Base {
 }
 ''');
       expect(out, contains('@ZorphyEntity(principalKey: #id)'));
+    });
+
+    test('a sealed base is a value member, so it demotes the hierarchy', () {
+      final out = const V3Codemod().transform(r'''
+@ZorphySealed
+abstract class $Base {
+  String get id;
+}
+
+@Zorphy()
+abstract class $Child extends $Base {
+  String get id;
+}
+''');
+      expect(out, contains('@ZorphyUnion()'));
+      expect(out, isNot(contains('@ZorphyEntity')));
+    });
+
+    test('a hierarchy links through an unannotated intermediate', () {
+      final out = const V3Codemod().transform(r'''
+@Zorphy()
+abstract class $Base {
+  String? get id;
+}
+
+class Mid extends $Base {}
+
+@Zorphy()
+abstract class $Child extends Mid {
+  String get id;
+}
+''');
+      expect(out, isNot(contains('@ZorphyEntity')));
+      expect('@ZorphyValue()'.allMatches(out), hasLength(2));
     });
   });
 }

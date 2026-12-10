@@ -46,6 +46,18 @@ import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'part_directive_cleaner.dart';
 
+/// One same-file `typedef Name<Params> = Body;` alias.
+///
+/// [parameters] are the alias's own type-parameter names, so a use site's
+/// type arguments can be substituted into [body] before nullability is
+/// decided (`typedef Nullable<T> = T?;` used as `Nullable<String> id`).
+class _TypedefAlias {
+  final List<String> parameters;
+  final TypeAnnotation body;
+
+  const _TypedefAlias(this.parameters, this.body);
+}
+
 /// One source-span replacement (`[start, end)` -> [text]).
 class _Span {
   final int start;
@@ -237,7 +249,7 @@ class V3Codemod {
   ///    though the declaration carries no literal `?` (zorphy #966).
   static bool _declaresId(
     ClassDeclaration declaration,
-    Map<String, TypeAnnotation> typedefs,
+    Map<String, _TypedefAlias> typedefs,
   ) {
     final typeParameters = <String>{
       for (final parameter
@@ -273,40 +285,96 @@ class V3Codemod {
   ///
   /// Imported typedefs are deliberately not resolved: the codemod works on
   /// syntax only and has no element model, so an alias declared in this unit
-  /// is the whole resolvable scope (zorphy #966). A cyclic alias chain stops
-  /// at the first repeated name.
+  /// is the whole resolvable scope (zorphy #966). A generic alias is expanded
+  /// with its use site's type arguments substituted for its parameters
+  /// (`typedef Nullable<T> = T?;` used as `Nullable<String>` is nullable), and
+  /// a malformed cyclic chain stops at [maxAliasDepth] (zorphy #968).
   static bool _isNullable(
     TypeAnnotation? type,
-    Map<String, TypeAnnotation> typedefs,
+    Map<String, _TypedefAlias> typedefs,
   ) {
-    final seen = <String>{};
+    return _isNullableIn(type, typedefs, const <String, TypeAnnotation>{}, 0);
+  }
+
+  /// [maxAliasDepth] bounds alias expansion: valid Dart rejects cyclic
+  /// typedefs, so a cycle here is malformed input that must not hang.
+  static const int maxAliasDepth = 32;
+
+  static bool _isNullableIn(
+    TypeAnnotation? type,
+    Map<String, _TypedefAlias> typedefs,
+    Map<String, TypeAnnotation> environment,
+    int depth,
+  ) {
+    if (depth > maxAliasDepth) return false;
     var current = type;
     while (current != null) {
       if (current.question != null) return true;
-      if (current is NamedType &&
-          current.typeArguments == null &&
-          seen.add(current.name.lexeme)) {
-        final aliased = typedefs[current.name.lexeme];
-        if (aliased != null) {
-          current = aliased;
-          continue;
+      if (current is! NamedType) return false;
+      final name = current.name.lexeme;
+      final arguments =
+          current.typeArguments?.arguments ?? const <TypeAnnotation>[];
+      if (arguments.isEmpty && environment.containsKey(name)) {
+        current = environment[name];
+      } else {
+        final alias = typedefs[name];
+        if (alias == null) return false;
+        if (alias.parameters.isEmpty) {
+          current = alias.body;
+        } else {
+          final substituted = <String, TypeAnnotation>{...environment};
+          for (
+            var i = 0;
+            i < alias.parameters.length && i < arguments.length;
+            i++
+          ) {
+            substituted[alias.parameters[i]] = _resolveAlias(
+              arguments[i],
+              environment,
+              0,
+            );
+          }
+          return _isNullableIn(alias.body, typedefs, substituted, depth + 1);
         }
       }
-      return false;
+      depth++;
+      if (depth > maxAliasDepth) return false;
     }
     return false;
   }
 
-  /// The unit's top-level `typedef Name = Type;` aliases, keyed by name.
+  /// [type] with bare references to [environment] parameters expanded, so a
+  /// substituted type argument never points back at the alias parameter it
+  /// replaces (`typedef Bar<T> = Foo<T>;` must pass Foo the OUTER `T`).
+  static TypeAnnotation _resolveAlias(
+    TypeAnnotation type,
+    Map<String, TypeAnnotation> environment,
+    int depth,
+  ) {
+    if (depth > maxAliasDepth) return type;
+    if (type is NamedType && type.typeArguments == null) {
+      final bound = environment[type.name.lexeme];
+      if (bound != null) return _resolveAlias(bound, environment, depth + 1);
+    }
+    return type;
+  }
+
+  /// The unit's top-level `typedef Name<Params> = Type;` aliases, keyed by
+  /// name.
   ///
   /// Only the `=` form is collected; a function typedef (`typedef F();`) never
   /// denotes an `id` type. The map is threaded into [_isNullable] so a
   /// nullable identity is recognised through its alias (zorphy #966).
-  static Map<String, TypeAnnotation> _typedefsIn(CompilationUnit unit) {
-    final typedefs = <String, TypeAnnotation>{};
+  static Map<String, _TypedefAlias> _typedefsIn(CompilationUnit unit) {
+    final typedefs = <String, _TypedefAlias>{};
     for (final declaration in unit.declarations) {
       if (declaration is GenericTypeAlias) {
-        typedefs[declaration.name.lexeme] = declaration.type;
+        typedefs[declaration.name.lexeme] = _TypedefAlias([
+          for (final parameter
+              in declaration.typeParameters?.typeParameters ??
+                  const <TypeParameter>[])
+            parameter.name.lexeme,
+        ], declaration.type);
       }
     }
     return typedefs;
@@ -355,7 +423,7 @@ class V3Codemod {
   static void _collectAnnotations(
     CompilationUnit unit,
     Map<String, ClassDeclaration> classes,
-    Map<String, TypeAnnotation> typedefs,
+    Map<String, _TypedefAlias> typedefs,
     Set<String> knownTypes,
     Set<String> knownEntityRoots,
     Map<String, List<String>> inheritanceEdges,
@@ -430,7 +498,7 @@ class V3Codemod {
   /// child. [inheritanceEdges] supplies the cross-file parent/child links.
   static Set<String> _entityClasses(
     Map<String, ClassDeclaration> classes,
-    Map<String, TypeAnnotation> typedefs,
+    Map<String, _TypedefAlias> typedefs,
     Set<String> knownTypes,
     Set<String> knownEntityRoots,
     Map<String, List<String>> inheritanceEdges,
@@ -454,10 +522,35 @@ class V3Codemod {
     }.where(isNode).toSet();
 
     final adjacency = <String, Set<String>>{};
+
+    /// The nearest linked archetype nodes at or above [name].
+    ///
+    /// The v3 resolver links a class to its NEAREST ARCHETYPE-ANNOTATED
+    /// ancestor across the full supertype chain, so an unannotated
+    /// intermediate (`$Child extends Mid`, `Mid extends $Base`) cannot split
+    /// one hierarchy into two components (zorphy #968).
+    Set<String> nearestNodes(String name, Set<String> seen) {
+      if (nodes.contains(name)) return <String>{name};
+      if (!seen.add(name)) return const <String>{};
+      final nearest = <String>{};
+      final local = classes[name];
+      if (local != null) {
+        for (final parent in _superTypeNames(local)) {
+          nearest.addAll(nearestNodes(parent, seen));
+        }
+      }
+      for (final parent in inheritanceEdges[name] ?? const <String>[]) {
+        nearest.addAll(nearestNodes(parent, seen));
+      }
+      return nearest;
+    }
+
     void link(String child, String parent) {
-      if (!nodes.contains(child) || !nodes.contains(parent)) return;
-      (adjacency[child] ??= <String>{}).add(parent);
-      (adjacency[parent] ??= <String>{}).add(child);
+      if (!nodes.contains(child)) return;
+      for (final node in nearestNodes(parent, <String>{})) {
+        (adjacency[child] ??= <String>{}).add(node);
+        (adjacency[node] ??= <String>{}).add(child);
+      }
     }
 
     for (final entry in classes.entries) {
@@ -473,14 +566,16 @@ class V3Codemod {
 
     final hasId = <String, bool>{
       for (final node in nodes)
-        node: _hasId(
-          node,
-          classes,
-          knownEntityRoots,
-          inheritanceEdges,
-          typedefs,
-          <String>{},
-        ),
+        node:
+            !_isSealed(node, classes) &&
+            _hasId(
+              node,
+              classes,
+              knownEntityRoots,
+              inheritanceEdges,
+              typedefs,
+              <String>{},
+            ),
     };
 
     final entityClasses = <String>{};
@@ -516,6 +611,20 @@ class V3Codemod {
     return false;
   }
 
+  /// Whether [name] is a locally declared `@ZorphySealed` class.
+  ///
+  /// Every `@ZorphySealed` migrates to `@ZorphyUnion()`, which lowers to the
+  /// value archetype, so the class can never be an entity member even when it
+  /// declares a usable `id` (zorphy #968).
+  static bool _isSealed(String name, Map<String, ClassDeclaration> classes) {
+    final declaration = classes[name];
+    if (declaration == null) return false;
+    for (final meta in declaration.metadata) {
+      if (meta.name.name == 'ZorphySealed') return true;
+    }
+    return false;
+  }
+
   /// Resolve [name] through a declaration in the CURRENT FILE first; only
   /// consult the whole-tree root set / inheritance edges for parents that are
   /// not declared locally. This keeps a same-named global entity from
@@ -527,7 +636,7 @@ class V3Codemod {
     Map<String, ClassDeclaration> classes,
     Set<String> knownEntityRoots,
     Map<String, List<String>> inheritanceEdges,
-    Map<String, TypeAnnotation> typedefs,
+    Map<String, _TypedefAlias> typedefs,
     Set<String> seen,
   ) {
     if (!seen.add(name)) return false;
