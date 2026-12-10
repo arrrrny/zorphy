@@ -338,7 +338,7 @@ void main() {
   stdout.writeln('container=' + (container is Container<String>).toString());
 ''',
       );
-      expect(out, contains('name=ping_intent'));
+      expect(out, contains('name=PingIntent'));
       expect(out, contains('container=true'));
     });
 
@@ -365,7 +365,7 @@ void main() {
   stdout.writeln('marker=' + (marker is Marker<int>).toString());
 ''',
       );
-      expect(out, contains('name=box_intent'));
+      expect(out, contains('name=BoxIntent'));
       expect(out, contains('marker=true'));
     });
 
@@ -393,7 +393,7 @@ void main() {
   stdout.writeln('name=' + box.intentName);
 ''',
       );
-      expect(out, contains('name=box_intent'));
+      expect(out, contains('name=BoxIntent'));
     });
   });
 }
