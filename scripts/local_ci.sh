@@ -40,7 +40,8 @@
 #   1. $ZURAFFA_CI_PACKAGE            — an explicit checkout
 #   2. a sibling `../zuraffa_ci`      — the usual development layout
 #   3. the published package          — `dart pub global activate` once, then
-#      `dart pub global run`. Pin it with $ZURAFFA_CI_VERSION (default ^0.3.0).
+#      `dart pub global run`. Pin it with a caret $ZURAFFA_CI_VERSION
+#      (default ^0.3.0).
 #
 # The third path is what makes a fresh clone work: no sibling checkout, no
 # dependency in this repository's pubspec, one activation per machine.
@@ -70,6 +71,17 @@ fi
 # 3. the published package. Activate once (the same remedy the fleet applies to
 # the `zorphy` CLI), then run it; nothing is added to this repository.
 #
+# `dart pub global activate` accepts the whole pub constraint grammar, but the
+# satisfies() check below parses only ^X.Y.Z. Any other shape (>=0.2.0, 0.2.x,
+# any) would make its arithmetic abort the enclosing `if` and silently keep a
+# stale activation, so reject the pin here, loudly. The check lives on this
+# path only: a checkout-based run never reads the pin. The anchored [[ =~ ]]
+# matches the WHOLE value, so a multiline pin (^0.3.0\nany) is rejected too.
+if ! [[ "$CI_VERSION" =~ ^\^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "local_ci: ZURAFFA_CI_VERSION must be a caret pin like ^0.3.0 (got: $CI_VERSION)" >&2
+    exit 2
+fi
+
 # The activation is checked against $CI_VERSION rather than merely for presence.
 # A machine that once activated an older release would otherwise keep running
 # that release forever - `--help` succeeds, so nothing re-activates - and the
@@ -87,14 +99,23 @@ ge() { # $1 >= $2, as major.minor.patch
     return 0
 }
 satisfies() { # $1 = activated, $2 = the ^X.Y.Z requirement
+    # A prerelease never satisfies a caret pin: pub_semver sorts 0.2.0-dev.1
+    # BELOW 0.2.0, so ^0.2.0 does not allow it, while the numeric comparison
+    # below would read it as 0.2.0 and keep it. Re-activating is always safe.
+    case "$1" in *-*) return 1 ;; esac
     local want="${2#^}" w_major="${2#^}"
     w_major="${w_major%%.*}"
     local w_rest="${2#^}"; w_rest="${w_rest#*.}"
     local w_minor="${w_rest%%.*}"
+    local w_patch="${w_rest#*.}"
     local upper
     ge "$1" "$want" || return 1
     # The upper bound is exclusive: ^0.2.0 means < 0.3.0, not <= 0.3.0.
-    if [ "$w_major" -eq 0 ]; then
+    # For ^0.0.x pub_semver keeps only the patch line (^0.0.3 = >=0.0.3 <0.0.4),
+    # so the minor bump used for ^0.x applies only from ^0.1.0 on.
+    if [ "$w_major" -eq 0 ] && [ "$w_minor" -eq 0 ]; then
+        upper="0.0.$((w_patch + 1))"
+    elif [ "$w_major" -eq 0 ]; then
         upper="0.$((w_minor + 1)).0"
     else
         upper="$((w_major + 1)).0.0"
@@ -102,8 +123,15 @@ satisfies() { # $1 = activated, $2 = the ^X.Y.Z requirement
     ! ge "$1" "$upper"
 }
 
+runnable() { # the activation is present AND actually runs
+    # A right-version activation can still be unusable (a --source path
+    # activation whose checkout was deleted, a damaged cache entry). The
+    # version check alone would keep it and the script would die at the exec.
+    dart pub global run zuraffa_ci:local_ci --help >/dev/null 2>&1
+}
+
 activated="$(dart pub global list 2>/dev/null | awk '$1=="zuraffa_ci"{print $2; exit}')"
-if [ -z "$activated" ] || ! satisfies "$activated" "$CI_VERSION"; then
+if [ -z "$activated" ] || ! satisfies "$activated" "$CI_VERSION" || ! runnable; then
     echo "local_ci: activating zuraffa_ci $CI_VERSION (had ${activated:-none})" >&2
     dart pub global activate zuraffa_ci "$CI_VERSION"
 fi
