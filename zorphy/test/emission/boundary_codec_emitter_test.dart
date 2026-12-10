@@ -1,0 +1,251 @@
+// Tests for arrrrny/zorphy#956: an intent's `toWire()` is refused by its own
+// `fromWire(mode: ZorphyWireMode.strict)`.
+//
+// The intent surface always stamps its discriminator (`kind: <tag>`) on encode
+// (IntentEmitter), but the boundary codec's strict-mode unknown-key check only
+// admitted the discriminator for a node with `superTypes` — so a STANDALONE
+// intent rejected its own wire in strict mode while a hierarchy leaf passed.
+//
+// Runtime tests in the #232 style: the composed fragment (the production
+// `ArchetypeComposer` output) is written into a temp package, compiled and
+// EXECUTED, and the acceptance criteria are asserted against the running
+// generated code:
+//   - every generated intent archetype round-trips in strict mode;
+//   - strict mode still rejects a genuinely unknown key (the trust boundary is
+//     not weakened);
+//   - a polymorphic root still dispatches on the discriminator in strict mode.
+
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/emission/archetype_composer.dart';
+import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+const _annotationImport =
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
+
+final _tmpRoot = Directory('test/.boundary_codec_tmp');
+
+/// Resolves [sources] the way the generator sees a library.
+Future<PolymorphicIr> _resolve(Map<String, String> sources) async {
+  final root = _tmpRoot.absolute;
+  root.createSync(recursive: true);
+  final fixture = root.createTempSync('fixture_');
+  for (final entry in sources.entries) {
+    File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
+  }
+  final libraryPath = '${fixture.path}/intents.dart';
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  final resolved =
+      await collection
+              .contextFor(libraryPath)
+              .currentSession
+              .getResolvedLibrary(libraryPath)
+          as ResolvedLibraryResult;
+  final ir = HierarchyResolver.resolveLibrary(resolved.element);
+  await collection.dispose();
+  return ir;
+}
+
+/// Composes [ir] through the production composer, writes the fragment next to
+/// [sources] and runs [body] as a test program, returning its stdout.
+Future<String> _runComposed(
+  PolymorphicIr ir,
+  Map<String, String> sources,
+  String body,
+) async {
+  final emitted = const ArchetypeComposer().compose(ir);
+
+  final root = _tmpRoot.absolute;
+  root.createSync(recursive: true);
+  final fixture = root.createTempSync('run_');
+  for (final entry in sources.entries) {
+    File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
+  }
+  final program =
+      '''
+$_annotationImport
+import 'dart:io';
+
+$emitted
+
+void main() {
+  stdout.writeln('==BEGIN==');
+$body
+  stdout.writeln('==END==');
+}
+''';
+  File('${fixture.path}/main.dart').writeAsStringSync(program);
+
+  final result = await Process.run(Platform.resolvedExecutable, [
+    'run',
+    '${fixture.path}/main.dart',
+  ], workingDirectory: fixture.path);
+  if (result.exitCode != 0) {
+    fail(
+      'composed program failed (exit ${result.exitCode})\n'
+      '--- stdout ---\n${result.stdout}\n'
+      '--- stderr ---\n${result.stderr}\n'
+      '--- composed ---\n$emitted',
+    );
+  }
+  final out = result.stdout as String;
+  final begin = out.indexOf('==BEGIN==');
+  final end = out.indexOf('==END==');
+  if (begin < 0 || end < 0) {
+    fail('composed program produced no marker block\n$out\n$emitted');
+  }
+  return out.substring(begin + '==BEGIN=='.length, end).trim();
+}
+
+/// A sealed intent root with two leaves and a STANDALONE intent (no
+/// hierarchy): the standalone is the shape #956 reported.
+const _fixtures =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProductIntent {
+  String get productId;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$InspectProductIntent implements \$ProductIntent {}
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$DeleteProductIntent implements \$ProductIntent {
+  String get reason;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$PingIntent {
+  String get nonce;
+  String? get note;
+}
+''';
+
+Map<String, String> _lines(String out) => {
+  for (final line in out.split('\n'))
+    if (line.contains('='))
+      line.substring(0, line.indexOf('=')): line.substring(
+        line.indexOf('=') + 1,
+      ),
+};
+
+void main() {
+  late PolymorphicIr ir;
+
+  setUpAll(() async {
+    ir = await _resolve({'intents.dart': _fixtures});
+    expect(
+      ir.diagnostics.map((d) => d.codeName),
+      isEmpty,
+      reason: 'the intent fixture must resolve clean',
+    );
+  });
+
+  tearDownAll(() {
+    final root = _tmpRoot.absolute;
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
+
+  group('#956 — strict mode accepts the archetype\'s own discriminator', () {
+    test('every intent archetype round-trips in strict mode', () async {
+      final out = await _runComposed(
+        ir,
+        {'intents.dart': _fixtures},
+        '''
+  void check(String name, Object result) {
+    if (result is BoundaryErr) {
+      stdout.writeln(name + '=err:' +
+          result.violations.map((v) => v.path).join(','));
+    } else {
+      stdout.writeln(name + '=ok');
+    }
+  }
+
+  // A hierarchy leaf.
+  check('InspectProductIntent', InspectProductIntent.fromWire(
+      InspectProductIntent(productId: 'p-1').toWire(),
+      mode: ZorphyWireMode.strict));
+  check('DeleteProductIntent', DeleteProductIntent.fromWire(
+      DeleteProductIntent(productId: 'p-2', reason: 'duplicate').toWire(),
+      mode: ZorphyWireMode.strict));
+  // A standalone intent: no superTypes, yet toWire still stamps `kind`.
+  final pingWire = PingIntent(nonce: 'n-1', note: 'hi').toWire();
+  stdout.writeln('PingIntent.hasKind=' + pingWire.containsKey('kind').toString());
+  check('PingIntent', PingIntent.fromWire(pingWire, mode: ZorphyWireMode.strict));
+  // The polymorphic root.
+  check('ProductIntent', ProductIntent.fromWire(
+      InspectProductIntent(productId: 'p-3').toWire(),
+      mode: ZorphyWireMode.strict));
+''',
+      );
+
+      final lines = _lines(out);
+      expect(lines['InspectProductIntent'], 'ok');
+      expect(lines['DeleteProductIntent'], 'ok');
+      expect(
+        lines['PingIntent.hasKind'],
+        'true',
+        reason:
+            'the standalone intent wire must actually carry its '
+            'discriminator, or strict acceptance proves nothing',
+      );
+      expect(
+        lines['PingIntent'],
+        'ok',
+        reason: 'a standalone intent must accept its own stamped discriminator',
+      );
+      expect(lines['ProductIntent'], 'ok');
+    });
+
+    test('strict mode still rejects a genuinely unknown key', () async {
+      final out = await _runComposed(
+        ir,
+        {'intents.dart': _fixtures},
+        '''
+  final ping = PingIntent(nonce: 'n-2');
+  final bogus = Map<String, Object?>.of(ping.toWire())..['bogus'] = 1;
+  final bad = PingIntent.fromWire(bogus, mode: ZorphyWireMode.strict);
+  if (bad is BoundaryErr<PingIntent>) {
+    stdout.writeln('bogus=' + bad.violations.map((v) => v.path).join(','));
+  } else {
+    stdout.writeln('bogus=ok');
+  }
+''',
+      );
+
+      expect(
+        _lines(out)['bogus'],
+        '/bogus',
+        reason: 'the fix must not weaken the strict trust boundary',
+      );
+    });
+
+    test('the polymorphic root still dispatches in strict mode', () async {
+      final out = await _runComposed(
+        ir,
+        {'intents.dart': _fixtures},
+        '''
+  final wire = DeleteProductIntent(productId: 'p-9', reason: 'stale').toWire();
+  final back = ProductIntent.fromWire(wire, mode: ZorphyWireMode.strict);
+  stdout.writeln('type=' + (back is BoundaryOk<ProductIntent>
+      ? back.value.runtimeType.toString()
+      : 'err'));
+  stdout.writeln('reason=' + (back is BoundaryOk<ProductIntent>
+      ? (back.value as DeleteProductIntent).reason
+      : '-'));
+''',
+      );
+
+      final lines = _lines(out);
+      expect(lines['type'], 'DeleteProductIntent');
+      expect(lines['reason'], 'stale');
+    });
+  });
+}
