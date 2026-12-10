@@ -176,9 +176,9 @@ void main() {
       DeleteProductIntent(productId: 'p-2', reason: 'duplicate').toWire(),
       mode: ZorphyWireMode.strict));
   // A standalone intent: no superTypes, yet toWire still stamps `kind`.
-  check('PingIntent', PingIntent.fromWire(
-      PingIntent(nonce: 'n-1', note: 'hi').toWire(),
-      mode: ZorphyWireMode.strict));
+  final pingWire = PingIntent(nonce: 'n-1', note: 'hi').toWire();
+  stdout.writeln('PingIntent.hasKind=' + pingWire.containsKey('kind').toString());
+  check('PingIntent', PingIntent.fromWire(pingWire, mode: ZorphyWireMode.strict));
   // The polymorphic root.
   check('ProductIntent', ProductIntent.fromWire(
       InspectProductIntent(productId: 'p-3').toWire(),
@@ -189,6 +189,13 @@ void main() {
       final lines = _lines(out);
       expect(lines['InspectProductIntent'], 'ok');
       expect(lines['DeleteProductIntent'], 'ok');
+      expect(
+        lines['PingIntent.hasKind'],
+        'true',
+        reason:
+            'the standalone intent wire must actually carry its '
+            'discriminator, or strict acceptance proves nothing',
+      );
       expect(
         lines['PingIntent'],
         'ok',
