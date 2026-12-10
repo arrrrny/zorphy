@@ -30,7 +30,7 @@ ZorphyNodeIr _node({required String className, int schemaVersion = 1}) =>
       allConcreteLeaves: const <ZorphyNodeIr>[],
       discriminatorKey: 'kind',
       discriminatorValue: '',
-      principalKey: null,
+      principalKeyFields: const [],
       schemaVersion: schemaVersion,
     );
 

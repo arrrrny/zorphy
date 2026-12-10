@@ -19,6 +19,18 @@ abstract class $OrderNotification implements $Notification {
   String get orderId;
 }
 
+// ── @ZorphyEntity — COMPOSITE principal key (issue #843) ────────────────────
+// A product identity is `(sellerId, sku)`, declared as an ORDERED list. `sku`
+// is nullable on purpose: a partially known identity is what the generated
+// `validateKey` reports as a `FieldViolation`, so the fixture exercises both
+// outcomes of the guard.
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+abstract class $CatalogItem {
+  String get sellerId;
+  String? get sku;
+  String get title;
+}
+
 // ── @ZorphyEntity — standalone, no hierarchy ────────────────────────────────
 @ZorphyEntity(principalKey: #id)
 abstract class $Product {

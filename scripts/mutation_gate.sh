@@ -34,6 +34,12 @@
 #   scripts/mutation_gate.sh --measure-weights <table> --out <dir>
 #     Census: sweep with a no-op test command and record each file's mutant
 #     count. The table is the CI artifact the shards partition by.
+#   scripts/mutation_gate.sh --run <config> --out <dir>
+#     Sweep. A sweep writes mutants into the real sources, so it runs behind
+#     `scripts/mutation_tree_guard.sh`: the swept paths must be clean before it
+#     starts (`3` otherwise) and are restored after it, interrupted or not
+#     (`4` if a path cannot be restored). Never leave a mutant in the tree —
+#     a restarted sweep reads it as the ORIGINAL (issue #820).
 #   scripts/mutation_gate.sh --weights <table> --emit-shard-plan <i>/<n>
 #     Print shard `i` of `n` by measured mass (files + total), so a shard's
 #     assignment is visible in the log instead of implied by arithmetic.
@@ -80,6 +86,9 @@ args=()
 have_scope=0
 have_lib=0
 report=""
+# The diff-namespace trees a sweep writes into, collected here because the
+# tree guard needs the same list on its own command line (issue #820).
+LIB_PATHS=()
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -90,7 +99,7 @@ while [ $# -gt 0 ]; do
         --scope)
             args+=(--config "$2"); have_scope=1; shift 2 ;;
         --lib-path)
-            args+=(--lib-path "$2"); have_lib=1; shift 2 ;;
+            LIB_PATHS+=("$2"); args+=(--lib-path "$2"); have_lib=1; shift 2 ;;
         --require-report|--list-scope)
             args+=("$1"); shift ;;
         --out)
@@ -105,6 +114,11 @@ while [ $# -gt 0 ]; do
         # manifest the sweep will then be handed).
         --emit-changed-config)
             args+=(--emit-changed-config "$2"); shift 2 ;;
+        --command-timeout)
+            # Bound each mutant's test command in the manifest this run emits, so a
+            # machine sweeping several shards at once does not turn verdicts into
+            # timeouts. Falls back to $MUTATION_COMMAND_TIMEOUT in the package.
+            args+=(--command-timeout "$2"); shift 2 ;;
         *)
             echo "mutation_gate: unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -115,21 +129,29 @@ if [ "$have_lib" -eq 0 ]; then
     if [ "$PKG" = "zorphy" ]; then
         # The `zorphy` sweep owns both trees: the test command reads the
         # annotation runtime, so a change there must fire the gate.
-        args+=(--lib-path zorphy/lib --lib-path zorphy_annotation/lib)
+        LIB_PATHS=(zorphy/lib zorphy_annotation/lib)
     else
-        args+=(--lib-path "$PKG/lib")
+        LIB_PATHS=("$PKG/lib")
     fi
 fi
+for path in "${LIB_PATHS[@]}"; do args+=(--lib-path "$path"); done
 for glob in "${EXCLUDES[@]}"; do args+=(--exclude "$glob"); done
 
 # The report pair and its run marker are the evidence this repo commits. Only
 # ask for them when a sweep was actually recorded: `--emit-shard-config` and a
 # pristine no-op diff never read a report.
 emit=0
+sweeps=0
 for a in "${args[@]}"; do
     case "$a" in
         --emit-shard-config|--emit-shard-plan|--emit-changed-config|--measure-weights|\
             --list-scope|--run) emit=1 ;;
+    esac
+    case "$a" in
+        # The census is a sweep too: it runs mutation_test over the scoped
+        # files with a no-op command, so it writes each mutant into the real
+        # source and restores it exactly like --run does.
+        --run|--measure-weights) sweeps=1 ;;
     esac
 done
 if [ "$emit" -eq 0 ] && [ -n "$report" ]; then
@@ -147,5 +169,21 @@ fi
 # package-relative `lib/...` entries against the working directory, so the last
 # step is to stand in the package being graded, not in the repo root.
 TARGET="$(pwd)"
+# A sweep writes each mutant into the real source file and restores it
+# afterwards, so a kill between those two writes leaves a production file
+# holding a mutant — and a restarted sweep reads it as the ORIGINAL, then
+# reports the real source as a survivor (issue #820). The tree guard owns that
+# invariant: it refuses to start on an already-mutated tree and restores the
+# swept paths on the way out, interrupted or not. Grading an existing report
+# sweeps nothing and must never touch the tree, so only `--run` and the
+# `--measure-weights` census go through it.
+if [ "$sweeps" -eq 1 ]; then
+    GUARD_ROOT="$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null \
+        || printf '%s' "$TARGET")"
+    cd "$REPO_ROOT/$PKG"
+    exec bash "$HERE/mutation_tree_guard.sh" --root "$GUARD_ROOT" \
+        --exec "${LIB_PATHS[@]}" -- \
+        dart run zuraffa_mutation_gate:zmutation_gate --root "$TARGET" "${args[@]}"
+fi
 cd "$REPO_ROOT/$PKG"
 exec dart run zuraffa_mutation_gate:zmutation_gate --root "$TARGET" "${args[@]}"

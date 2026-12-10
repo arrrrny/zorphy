@@ -146,6 +146,13 @@ void main() {
       head,
     ], workingDirectory: root.path);
 
+    /// Runs the gate script in exact-range mode against [base]..[head].
+    ProcessResult runGateExact(String base, String head) => Process.runSync(
+      'bash',
+      [gateScript, '--exact-base', '--base', base, '--head', head],
+      workingDirectory: root.path,
+    );
+
     test('a lib-only change with no RED cycle-log entry FAILS the gate', () {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
@@ -233,6 +240,68 @@ void main() {
             'the gate diffs merge-base..HEAD, so a lib change only mainline made '
             'is not this PR\'s to justify:\n$out',
       );
+    });
+
+    test('exact mode gates a rollback push that merge-base would hide', () {
+      // Push callers pass the push event's before..after range. When a
+      // force-push rolls master back (after is an ANCESTOR of before), the
+      // pushed range reverses a library change. Merge-base normalization
+      // collapses before..after to after..after and passes silently;
+      // --exact-base must diff the real range and demand the RED record.
+      final before = commit({
+        'zorphy/lib/src/placeholder.dart': '// rolled-back change\n',
+      }, 'feat: lib change, later rolled back');
+      final after = _run(root, ['git', 'rev-parse', 'HEAD~1']);
+
+      final normalized = runGate(before, after);
+      expect(
+        normalized.exitCode,
+        0,
+        reason:
+            'merge-base normalization collapses the rollback range to an '
+            'empty diff (the bug --exact-base exists to fix):\n'
+            '${normalized.stdout}\n${normalized.stderr}',
+      );
+
+      final result = runGateExact(before, after);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        1,
+        reason:
+            'a rollback push with no RED record must fail the gate verdict, '
+            'not pass on an empty merge-base diff:\n$out',
+      );
+      expect(
+        out,
+        contains('RED'),
+        reason: 'the failure must name the missing RED evidence:\n$out',
+      );
+    });
+
+    test('exact mode requires an explicit base', () {
+      // There is no meaningful default for an exact range: silently diffing
+      // origin/master..HEAD would gate someone else's mainline movement.
+      final result = Process.runSync('bash', [
+        gateScript,
+        '--exact-base',
+      ], workingDirectory: root.path);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(result.exitCode, 2, reason: out);
+      expect(out, contains('--exact-base requires an explicit --base'));
+    });
+
+    test('exact mode rejects an invalid head as such', () {
+      // An unvalidated --head surfaced only at the diff, as the misleading
+      // "(invalid base ref?)" message even though the BASE was fine.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final result = runGateExact(base, 'not-a-commit');
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(result.exitCode, 2, reason: out);
+      expect(out, contains("'not-a-commit' is not a valid commit"));
     });
 
     test('a RED entry that is not added in the same PR does not count', () {
@@ -357,6 +426,39 @@ void main() {
             'unchanged-test lock:\n$out',
       );
     });
+
+    test(
+      'a behaviour-preserving RED passes when the pair lives in test/runtime',
+      () {
+        // Not every source's asserting test sits under the mirror path. A
+        // source under `lib/src/cli/models/` mirrors to
+        // `test/cli/models/<stem>_test.dart`, but several of those tests were
+        // never relocated: they live flat in `test/runtime/` and
+        // `test/release/tdd_backfill_completeness_test.dart` registers them by
+        // issue. Requiring only the mirror path left the behaviour-preserving
+        // RED path unreachable for every such source, so the pair allowance
+        // covers both homes.
+        final baseCommit = commit({
+          'zorphy/test/runtime/entity_config_test.dart': '// original pair\n',
+        }, 'chore: seed a legacy-located pair');
+        final head = commit({
+          'zorphy/lib/src/cli/models/entity_config.dart': '// simplified\n',
+          'zorphy/test/runtime/entity_config_test.dart': '// updated pair\n',
+          'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _behaviourPreservingRed,
+        }, 'refactor: remove an equivalent mutant and move its legacy pair');
+
+        final result = runGate(baseCommit, head);
+        final out = '${result.stdout}\n${result.stderr}';
+
+        expect(
+          result.exitCode,
+          0,
+          reason:
+              'a pair that predates the mirror layout must still count as the '
+              'changed source\'s own test:\n$out',
+        );
+      },
+    );
 
     test(
       'a behaviour-preserving RED still FAILS when a non-pair test is modified',

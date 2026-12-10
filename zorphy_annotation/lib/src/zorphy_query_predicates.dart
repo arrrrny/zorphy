@@ -217,7 +217,10 @@ final class ZorphyLessThan<T, V> extends ZorphyFilter<T> {
   const ZorphyLessThan(this.field, this.value);
 
   @override
-  bool matches(T instance) => _cmp(field.get(instance), value) < 0;
+  bool matches(T instance) {
+    final order = _cmp(field.get(instance), value);
+    return order != null && order < 0;
+  }
 
   @override
   Map<String, dynamic> toWire() => {
@@ -234,7 +237,10 @@ final class ZorphyLessThanOrEqual<T, V> extends ZorphyFilter<T> {
   const ZorphyLessThanOrEqual(this.field, this.value);
 
   @override
-  bool matches(T instance) => _cmp(field.get(instance), value) <= 0;
+  bool matches(T instance) {
+    final order = _cmp(field.get(instance), value);
+    return order != null && order <= 0;
+  }
 
   @override
   Map<String, dynamic> toWire() => {
@@ -251,7 +257,10 @@ final class ZorphyGreaterThan<T, V> extends ZorphyFilter<T> {
   const ZorphyGreaterThan(this.field, this.value);
 
   @override
-  bool matches(T instance) => _cmp(field.get(instance), value) > 0;
+  bool matches(T instance) {
+    final order = _cmp(field.get(instance), value);
+    return order != null && order > 0;
+  }
 
   @override
   Map<String, dynamic> toWire() => {
@@ -268,7 +277,10 @@ final class ZorphyGreaterThanOrEqual<T, V> extends ZorphyFilter<T> {
   const ZorphyGreaterThanOrEqual(this.field, this.value);
 
   @override
-  bool matches(T instance) => _cmp(field.get(instance), value) >= 0;
+  bool matches(T instance) {
+    final order = _cmp(field.get(instance), value);
+    return order != null && order >= 0;
+  }
 
   @override
   Map<String, dynamic> toWire() => {
@@ -399,12 +411,26 @@ final class ZorphySort<T> {
   final ZorphyField<T, Object?> field;
   final bool descending;
 
-  const ZorphySort({required this.field, this.descending = false});
+  /// Where a `null` value sorts: `false` (the default) after every present
+  /// value, `true` before them.
+  ///
+  /// The placement is stated, not implied: it holds in both directions, so
+  /// `desc()` does not silently flip it (issue #845).
+  final bool nullsFirst;
 
-  /// The JSON-compatible wire form (`{"field": ..., "descending": ...}`).
+  const ZorphySort({
+    required this.field,
+    this.descending = false,
+    this.nullsFirst = false,
+  });
+
+  /// The JSON-compatible wire form (`{"field": ..., "descending": ...}`), plus
+  /// `nullsFirst: true` only when a caller asked for it — the default shape
+  /// stays the two keys every existing consumer reads.
   Map<String, dynamic> toWire() => {
     'field': field.pointer,
     'descending': descending,
+    if (nullsFirst) 'nullsFirst': true,
   };
 
   /// Rebuilds a typed sort from [toWire] output; [resolve] as in
@@ -428,19 +454,30 @@ final class ZorphySort<T> {
     return ZorphySort<T>(
       field: field,
       descending: wire['descending'] is bool && wire['descending'],
+      nullsFirst: wire['nullsFirst'] is bool && wire['nullsFirst'],
     );
   }
 
-  /// Orders [a] against [b] by the field; nulls sort last either way.
+  /// Orders [a] against [b] by the field.
+  ///
+  /// Nulls land where [nullsFirst] says — first or last, in either direction.
+  /// Presence is compared by the value's natural order when it has one
+  /// ([Comparable]); `bool` orders `false` before `true`, and an `enum` orders
+  /// by declaration index — a kind with no ordering would otherwise compare
+  /// equal to everything and leave the list unsorted (issue #845).
   int compare(T a, T b) {
     final valA = field.get(a);
     final valB = field.get(b);
     if (valA == null && valB == null) return 0;
-    if (valA == null) return 1;
-    if (valB == null) return -1;
+    if (valA == null) return nullsFirst ? -1 : 1;
+    if (valB == null) return nullsFirst ? 1 : -1;
     var result = 0;
     if (valA is Comparable && valB is Comparable) {
       result = valA.compareTo(valB);
+    } else if (valA is bool && valB is bool) {
+      result = valA == valB ? 0 : (valA ? 1 : -1);
+    } else if (valA is Enum && valB is Enum) {
+      result = valA.index.compareTo(valB.index);
     }
     return descending ? -result : result;
   }
@@ -449,9 +486,13 @@ final class ZorphySort<T> {
   List<T> sort(Iterable<T> items) => items.toList()..sort(compare);
 }
 
-/// Both operands Comparable: their ordering. A null or non-Comparable
-/// operand answers 0 — the caller's operator decides what that means.
-int _cmp(Object? a, Object? b) {
+/// Both operands Comparable: their ordering.
+///
+/// `null` when no ordering exists — a `null` field value or a non-Comparable
+/// operand. Callers treat that as *no match*: a `null` is absence, never a
+/// value that compares equal to 0, so `nextRefreshAtMillis.lessOrEqual(now)`
+/// cannot select an entity whose millis were never set (issue #845).
+int? _cmp(Object? a, Object? b) {
   if (a is Comparable && b is Comparable) return a.compareTo(b);
-  return 0;
+  return null;
 }

@@ -35,6 +35,10 @@
     <file>../zorphy_annotation/lib/src/List_E.dart</file>
     <file>../zorphy_annotation/lib/src/patch.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire.dart</file>
+    <file>../zorphy_annotation/lib/src/patch_wire/wire_value.dart</file>
+    <file>../zorphy_annotation/lib/src/patch_wire/wire_member.dart</file>
+    <file>../zorphy_annotation/lib/src/patch_wire/patch_decode.dart</file>
+    <file>../zorphy_annotation/lib/src/patch_wire/op_decode.dart</file>
     <file>../zorphy_annotation/lib/src/patch_base.dart</file>
     <file>../zorphy_annotation/lib/src/query/field.dart</file>
     <file>../zorphy_annotation/lib/src/query/query_iterables.dart</file>
@@ -42,6 +46,7 @@
     <file>../zorphy_annotation/lib/src/zorphy_wire_mode.dart</file>
     <file>../zorphy_annotation/lib/src/merge_mode.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_field.dart</file>
     <file>../zorphy_annotation/lib/src/query/filter.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_query_predicates.dart</file>
@@ -50,10 +55,12 @@
     <file>lib/src/parser/declared_type_text.dart</file>
     <file>lib/src/common/classes.dart</file>
     <file>lib/src/emission/wire_kind.dart</file>
+    <file>lib/src/emitters/intent_emitter.dart</file>
     <file>lib/src/plugin/plugin_context.dart</file>
     <file>lib/src/plugin/zorphy_plugin.dart</file>
     <file>lib/src/analysis/cross_entity_import_detector.dart</file>
     <file>lib/src/parser/archetype_parser.dart</file>
+    <file>lib/src/parser/bare_identifier.dart</file>
     <file>lib/src/parser/polymorphic_ir.dart</file>
     <file>lib/src/parser/hierarchy_resolver.dart</file>
     <file>lib/src/ast/type_ref.dart</file>
@@ -62,6 +69,7 @@
     <file>lib/src/emission/emission_name_helpers.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter.dart</file>
     <file>lib/src/helpers.dart</file>
+    <file>lib/src/lints/no_bool_flags_lint.dart</file>
     <file>lib/src/merge/declaration_scanner.dart</file>
     <file>lib/src/merge/region_parser.dart</file>
     <file>lib/src/merge/merge_strategy.dart</file>
@@ -93,5 +101,21 @@
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>
+    <!--
+      The ladder's second leg: the suites that reach the const-constructor
+      mirroring (#823). The first leg runs `test/runtime` only, so every mutant in
+      `hierarchy_resolver.dart`'s new `_constConstructorParams` /
+      `_isBareSignature` / `_defaultNamesOwnStatic` paths came back undetected
+      while its assertions sat in `test/emission` and `test/parser` — six of them
+      demonstrably covered, the sweep simply never ran the file (AGENTS.md
+      rule 13: a scoped file is only graded by the command the scope declares).
+
+      Second, not first, because these are analyzer-backed: ~32 s a run against
+      ~2 s for the pure-unit pass. mutation_test stops at the first command that
+      detects a mutant, so only the survivors of the cheap leg ever pay for it —
+      twelve mutants on the last sweep of this shard, and nothing at all once the
+      scope is green.
+    -->
+    <command group="test" expected-return="0" working-directory="." timeout="1800">dart test -j 2 test/parser/bare_identifier_test.dart test/parser/polymorphic_ir_test.dart test/emission/issue_823_const_constructor_test.dart</command>
   </commands>
 </mutations>

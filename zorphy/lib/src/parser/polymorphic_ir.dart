@@ -65,6 +65,13 @@ enum ZorphyDiagnosticCode {
   /// collide and the intent name would be lost from `toWire()`.
   e005DiscriminatorCollision,
 
+  /// `ZORPHY_E006` — two intent nodes in one hierarchy resolve to the same
+  /// durable intent name, or an intent resolves an empty one. The name is the
+  /// identity a replay is keyed on (`intentDigest()`, descriptor-based
+  /// registration), so an empty or shared name silently makes two intents
+  /// indistinguishable.
+  e006DuplicateIntentName,
+
   /// `ZORPHY_LINT_NO_BOOL_FLAGS` — a behavioral or lifecycle `bool` on a
   /// `@ZorphyState` / `@ZorphyIntent` / polymorphic variant (ISSUE-005, #180).
   ///
@@ -105,6 +112,7 @@ final class ZorphyDiagnostic {
     ZorphyDiagnosticCode.e003DuplicateDiscriminator => 'ZORPHY_E003',
     ZorphyDiagnosticCode.e004FieldNotEncodable => 'ZORPHY_E004',
     ZorphyDiagnosticCode.e005DiscriminatorCollision => 'ZORPHY_E005',
+    ZorphyDiagnosticCode.e006DuplicateIntentName => 'ZORPHY_E006',
     ZorphyDiagnosticCode.lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
   };
 
@@ -439,9 +447,19 @@ final class ZorphyNodeIr {
   /// This node's wire value in [discriminatorKey], snake_case by default.
   final String discriminatorValue;
 
-  /// The inherited identity field name, or `null` outside an entity
-  /// hierarchy.
-  final String? principalKey;
+  /// The inherited identity field names, in DECLARATION order — one entry for
+  /// a scalar `principalKey: #id`, several for a composite
+  /// `principalKey: [#sellerId, #sku]`. Empty outside an entity hierarchy
+  /// (issue #843).
+  final List<String> principalKeyFields;
+
+  /// The SCALAR identity field name, or `null` when the node has no identity
+  /// or a COMPOSITE one.
+  ///
+  /// Emitters that can only express one identity field read this; anything
+  /// that must work for both forms reads [principalKeyFields].
+  String? get principalKey =>
+      principalKeyFields.length == 1 ? principalKeyFields.single : null;
 
   /// The current schema version of the entity's wire envelope (default `1`).
   final int schemaVersion;
@@ -460,6 +478,17 @@ final class ZorphyNodeIr {
   /// The replay-safety decision for this node, `null` outside an intent
   /// hierarchy.
   final bool? replaySafe;
+
+  /// The intent's DECLARED wire/identity name (zorphy#844), `null` outside an
+  /// intent hierarchy.
+  ///
+  /// Resolved once, by [HierarchyResolver], from `@ZorphyIntent(name: ...)`
+  /// with the generated class name as the default, so a runtime marker and the
+  /// generated `descriptor.intentName` can never disagree. It is the durable
+  /// identity a replay is keyed on — deliberately NOT
+  /// [discriminatorValue], which is the polymorphic dispatch tag and stays
+  /// snake_case whatever the class is called.
+  final String? intentName;
 
   /// Whether this node was lowered from a `@ZorphyUnion` factory variant.
   final bool isSyntheticLeaf;
@@ -521,6 +550,21 @@ final class ZorphyNodeIr {
   /// `$Variant` → `Variant` lowering. Empty on non-union nodes.
   final Set<String> variantsWithoutFromTrusted;
 
+  /// The parameter list of the `const` UNNAMED constructor this node's source
+  /// declares, or `null` when it declares none (issue #823).
+  ///
+  /// A spec may write `const $ZfaRoute({required this.path, this.middleware =
+  /// const <Type>[]})` to make its archetype const-constructible — the shape a
+  /// Dart annotation needs. The generated concrete class exposes only
+  /// `fromTrusted`, which cannot be `const` while it snapshots a collection
+  /// field, so the emitter mirrors THIS list onto the concrete class as a
+  /// second, non-snapshotting `const` constructor.
+  ///
+  /// `null` (the default) is "the spec declared no const unnamed constructor",
+  /// which is every spec that predates #823: it keeps the generated surface
+  /// byte-identical. A non-null empty list is a declared `const $X();`.
+  final List<ZorphyUserParamIr>? constConstructorParams;
+
   const ZorphyNodeIr({
     required this.className,
     required this.cleanName,
@@ -534,11 +578,12 @@ final class ZorphyNodeIr {
     required this.discriminatorKey,
     required this.discriminatorValue,
     this.qualifiedName = '',
-    this.principalKey,
+    this.principalKeyFields = const [],
     this.schemaVersion = 1,
     this.migrateWire,
     this.migrateWireName,
     this.replaySafe,
+    this.intentName,
     this.isSyntheticLeaf = false,
     this.isUnion = false,
     this.root,
@@ -547,22 +592,24 @@ final class ZorphyNodeIr {
     this.variantFactories = const [],
     this.userMembers = const [],
     this.variantsWithoutFromTrusted = const {},
+    this.constConstructorParams,
   });
 
   /// A copy with the named fields replaced, used by the resolver while it
   /// wires a tree up. Nodes are otherwise immutable, so a resolved IR is a
   /// value a caller can cache without a later mutation changing it.
   ///
-  /// [principalKey] and [replaySafe] use a sentinel so `null` can mean
-  /// "clear to null" rather than "keep": a node that moves out of an
-  /// entity/intent hierarchy must be able to drop its inherited key (finding:
-  /// `x ?? this.x` made clearing impossible).
+  /// [principalKeyFields] clears to `const []` rather than "keep" semantics
+  /// being lost: a node that moves out of an entity hierarchy must be able to
+  /// drop its inherited identity, and a composite key must round-trip whole
+  /// rather than being narrowed to one field. [replaySafe] uses a sentinel so
+  /// `null` can mean "clear to null" rather than "keep".
   ZorphyNodeIr copyWith({
     List<ZorphyNodeIr>? superTypes,
     List<ZorphyNodeIr>? directSubTypes,
     List<ZorphyNodeIr>? allConcreteLeaves,
     String? discriminatorKey,
-    Object? principalKey = _unset,
+    List<String>? principalKeyFields,
     int? schemaVersion,
     Object? migrateWire = _unset,
     Object? migrateWireName = _unset,
@@ -593,9 +640,7 @@ final class ZorphyNodeIr {
       allConcreteLeaves: allConcreteLeaves ?? this.allConcreteLeaves,
       discriminatorKey: discriminatorKey ?? this.discriminatorKey,
       discriminatorValue: discriminatorValue,
-      principalKey: identical(principalKey, _unset)
-          ? this.principalKey
-          : principalKey as String?,
+      principalKeyFields: principalKeyFields ?? this.principalKeyFields,
       schemaVersion: schemaVersion ?? this.schemaVersion,
       migrateWire: identical(migrateWire, _unset)
           ? this.migrateWire
@@ -610,6 +655,7 @@ final class ZorphyNodeIr {
       replaySafe: identical(replaySafe, _unset)
           ? this.replaySafe
           : replaySafe as bool?,
+      intentName: intentName,
       isSyntheticLeaf: isSyntheticLeaf ?? this.isSyntheticLeaf,
       isUnion: isUnion ?? this.isUnion,
       root: root ?? this.root,
@@ -619,6 +665,12 @@ final class ZorphyNodeIr {
       userMembers: userMembers ?? this.userMembers,
       variantsWithoutFromTrusted:
           variantsWithoutFromTrusted ?? this.variantsWithoutFromTrusted,
+      // `?? this.` like every neighbour, not a bare forward: this field is
+      // not a `copyWith` parameter today, and the moment one of that name is
+      // added, the bare form would start forwarding it and
+      // `copyWith(isUnion: true)` would silently clear the mirroring.
+      constConstructorParams:
+          constConstructorParams ?? this.constConstructorParams,
     );
   }
 
