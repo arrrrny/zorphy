@@ -1,3 +1,31 @@
+## [3.3.6] - 2026-12-10
+
+### Fixed
+
+- **A generic intent leaf's descriptor no longer emits a call the compiler
+  rejects (#272, ZRP-009).** A generic leaf's generated `fromWire` takes one
+  decoder per type parameter, and a `ZorphyIntentDescriptor` has no slot to pass
+  one, so the descriptor body forwarded `raw` alone and every generated generic
+  intent was uncompilable. The body now fails closed with an `UnsupportedError`
+  that names the call to make instead — `BoxIntent.fromWire(raw, <decoder>)`.
+- **A union variant's computed getter stays a getter, not a wire field (#972).**
+  A computed member was classified as a wire field, so it appeared in the
+  generated codec and the wire refused no key for it.
+- **`@ZorphyRedacted()` fields are redacted in the generated `toString()`
+  (#969).** The annotation reached the parser but not the emitter, so a
+  redacted value was printed in full.
+- **The v3 codemod resolves nullable id aliases and treats a linked hierarchy
+  as one archetype (#966).** An aliased nullable identity was left unresolved,
+  and a hierarchy linked through its declarations was migrated twice.
+- **A failed mutation sweep says why (#973).** The ratchet redirected
+  `mutation_test` to `/dev/null` and reported only "the sweep wrote no report";
+  the sweep's last 40 lines and its batch manifest now travel with the row.
+
+### Changed
+
+- Committed build artifacts — binaries and bytecode — are purged from the
+  repository; the generated surfaces are built, never checked in.
+
 ## [3.3.5] - 2026-12-10
 
 ### Fixed

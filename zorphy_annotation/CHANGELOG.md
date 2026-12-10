@@ -1,3 +1,14 @@
+## [3.3.6] - 2026-12-10
+
+### Changed
+- Lockstep release with `zorphy` 3.3.6; no API change in this package.
+
+### Fixed
+- `lib/src/patch_wire/op_decode.dart` is `dart format` clean. It was not, and
+  the mutation sweep's own format step runs over this package, so every shard
+  aborted with `Running the test commands failed with unmodified code` before
+  its first mutant.
+
 ## [3.3.5] - 2026-12-10
 
 ### Changed
