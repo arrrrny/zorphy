@@ -43,6 +43,7 @@ import 'package:code_builder/code_builder.dart';
 import '../emission/boundary_codec_emitter.dart';
 import '../emission/emitter.dart';
 import '../emission/emission_name_helpers.dart';
+import '../emission/polymorphic_class_emitter.dart';
 import '../parser/polymorphic_ir.dart';
 
 /// The annotation package's import URI.
@@ -225,9 +226,28 @@ final class IntentEmitter {
       refer('ZorphyIntentBase'),
       for (final superType in node.superTypes) refer(superType.cleanName),
     ];
+    // #864: the hand-written declaration's own `implements` clause is part of
+    // the intent's contract, and `superTypes` is the archetype HIERARCHY, so a
+    // plain interface (`abstract class $X implements KernelContract`) was
+    // silently dropped. The resolver carries those clauses on
+    // [ZorphyNodeIr.declaredInterfaces]; a name the hierarchy already emits
+    // (the archetype base, or a parent lowered to its clean name) is skipped so
+    // the class never declares the same interface twice.
+    final taken = <String>{
+      for (final parent in parents) _typeKey(parent.symbol ?? ''),
+    };
+    for (final declared in node.declaredInterfaces) {
+      if (taken.add(_typeKey(declared))) parents.add(refer(declared));
+    }
 
     return Class((c) {
       c.name = node.cleanName;
+      // The node's declared type parameters (bounds included) reach the
+      // generated class, so an interface that names one (`Holder<T>`) resolves
+      // and the boundary codec's `CleanName<T>` signatures stay valid (#864).
+      for (final parameter in node.typeParameters) {
+        c.types.add(PolymorphicClassEmitter.genericParameterSpec(parameter));
+      }
       c.implements.addAll(parents);
       if (node.isSealedRoot && hasSubtypes) {
         c.sealed = true;
@@ -507,4 +527,9 @@ final class IntentEmitter {
     }
     return result;
   }
+
+  /// [type] with every whitespace run removed, so two spellings of one type
+  /// (`Container<T>` and `Container< T >`) dedupe together when the
+  /// declaration's interfaces are folded into the parent set (#864).
+  static String _typeKey(String type) => type.replaceAll(RegExp(r'\s+'), '');
 }

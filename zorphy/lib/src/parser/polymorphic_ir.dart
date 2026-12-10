@@ -65,6 +65,14 @@ enum ZorphyDiagnosticCode {
   /// collide and the intent name would be lost from `toWire()`.
   e005DiscriminatorCollision,
 
+  /// `ZORPHY_E006` — an `@ZorphyIntent` declaration implements an interface
+  /// that both names its own type parameters (`Holder<T>` on `$Box<T>`) and
+  /// declares members. The generated intent cannot prove it conforms to the
+  /// substituted member types, so the clause is dropped rather than producing
+  /// code that may not compile (#864 review). A marker generic interface is
+  /// kept, since binding the type parameters is all it needs.
+  e006InterfaceTypeParameter,
+
   /// `ZORPHY_E006` — two intent nodes in one hierarchy resolve to the same
   /// durable intent name, or an intent resolves an empty one. The name is the
   /// identity a replay is keyed on (`intentDigest()`, descriptor-based
@@ -112,6 +120,7 @@ final class ZorphyDiagnostic {
     ZorphyDiagnosticCode.e003DuplicateDiscriminator => 'ZORPHY_E003',
     ZorphyDiagnosticCode.e004FieldNotEncodable => 'ZORPHY_E004',
     ZorphyDiagnosticCode.e005DiscriminatorCollision => 'ZORPHY_E005',
+    ZorphyDiagnosticCode.e006InterfaceTypeParameter => 'ZORPHY_E006',
     ZorphyDiagnosticCode.e006DuplicateIntentName => 'ZORPHY_E006',
     ZorphyDiagnosticCode.lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
   };
@@ -527,6 +536,21 @@ final class ZorphyNodeIr {
   /// emitting `class Box<T>MockData`.
   final List<String> typeParameters;
 
+  /// The non-archetype interfaces the DECLARATION itself implements, as
+  /// source type text (`KernelContract`, `Container<T>`), in declaration
+  /// order (#864).
+  ///
+  /// [superTypes] is the archetype HIERARCHY (other zorphy nodes), so a plain
+  /// interface written on the hand-written `$Name` declaration
+  /// (`abstract class $LoadPriceIntent implements ZfaReplayDeclaringIntent`)
+  /// has no home there and was silently dropped. This field carries exactly
+  /// those clauses so an emitter can re-declare them on the generated class:
+  /// interfaces whose element is itself an archetype declaration are excluded
+  /// (the hierarchy already lowers them to their generated names), and the
+  /// `$`-prefix convention is preserved verbatim — the text is the type as the
+  /// author wrote it, resolved against the owning library's imports.
+  final List<String> declaredInterfaces;
+
   /// The redirecting variant factories the `@ZorphyUnion` source declared
   /// (`factory $AppFailure.network(...) = $NetworkFailure;`), in declaration
   /// order. Empty on every node except a union ROOT (issue #271).
@@ -589,6 +613,7 @@ final class ZorphyNodeIr {
     this.root,
     this.fields = const [],
     this.typeParameters = const [],
+    this.declaredInterfaces = const [],
     this.variantFactories = const [],
     this.userMembers = const [],
     this.variantsWithoutFromTrusted = const {},
@@ -622,6 +647,7 @@ final class ZorphyNodeIr {
     bool? isUnion,
     List<ZorphyFieldIr>? fields,
     List<String>? typeParameters,
+    List<String>? declaredInterfaces,
     List<ZorphyVariantFactoryIr>? variantFactories,
     List<ZorphyUserMemberIr>? userMembers,
     Set<String>? variantsWithoutFromTrusted,
@@ -661,6 +687,7 @@ final class ZorphyNodeIr {
       root: root ?? this.root,
       fields: fields ?? this.fields,
       typeParameters: typeParameters ?? this.typeParameters,
+      declaredInterfaces: declaredInterfaces ?? this.declaredInterfaces,
       variantFactories: variantFactories ?? this.variantFactories,
       userMembers: userMembers ?? this.userMembers,
       variantsWithoutFromTrusted:

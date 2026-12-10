@@ -62,6 +62,9 @@ final class HierarchyResolver {
   }) {
     final declarations = <ClassElement, _Declaration>{};
     final unionVariants = <ClassElement, ClassElement>{};
+    // Collected from the first declaration on: `_declaredInterfaces` reports a
+    // generic interface it had to drop while building each node.
+    final diagnostics = <ZorphyDiagnostic>[];
 
     for (final library in libraries) {
       final parsed =
@@ -71,7 +74,12 @@ final class HierarchyResolver {
           element,
           () => _Declaration(
             element,
-            _nodeFor(element, declaration, isSyntheticLeaf: false),
+            _nodeFor(
+              element,
+              declaration,
+              isSyntheticLeaf: false,
+              diagnostics: diagnostics,
+            ),
           ),
         );
         if (!declaration.isUnion) continue;
@@ -94,6 +102,7 @@ final class HierarchyResolver {
                   explicitSubTypes: const <ClassElement>[],
                 ),
                 isSyntheticLeaf: true,
+                diagnostics: diagnostics,
               ),
             ),
           );
@@ -203,7 +212,6 @@ final class HierarchyResolver {
     //      fully-resolved ancestor nodes and (b) stamp `root` on every
     //      node — neither can be done in 3a because the parent/root node is
     //      not resolved until after its children.
-    final diagnostics = <ZorphyDiagnostic>[];
     final resolved = <ClassElement, _Declaration>{};
     for (final root in wiredRoots) {
       _resolveSubtree(
@@ -307,6 +315,7 @@ final class HierarchyResolver {
     ClassElement element,
     ArchetypeDeclaration declaration, {
     required bool isSyntheticLeaf,
+    required List<ZorphyDiagnostic> diagnostics,
     bool isUnion = false,
   }) {
     final className = element.name ?? '';
@@ -352,6 +361,11 @@ final class HierarchyResolver {
       fields: _declaredFields(element),
       typeParameters: List.unmodifiable(
         element.typeParameters.map((parameter) => parameter.toString()),
+      ),
+      declaredInterfaces: _declaredInterfaces(
+        element,
+        declaration.kind,
+        diagnostics,
       ),
       variantFactories: variantFactories,
       userMembers: userMembers,
@@ -597,6 +611,145 @@ final class HierarchyResolver {
     // name, so no name-emptiness guard exists here either (the `||`/`&&`
     // mutant on a defensive one was unkillable).
     return List.unmodifiable(fields);
+  }
+
+  /// The plain interfaces [element]'s declaration implements, as source type
+  /// text, in declaration order (#864).
+  ///
+  /// `element.interfaces` is every DIRECT interface, including the archetype
+  /// `$Parent` edge the resolver already lowers into [ZorphyNodeIr.superTypes];
+  /// an interface whose element is itself an archetype declaration is skipped
+  /// so the generated class never re-declares a raw `$Parent` the hierarchy
+  /// owns. Everything else (`KernelContract`, `Container<T>`) is the author's
+  /// own promise and is kept verbatim, so a generic interface keeps its type
+  /// arguments.
+  ///
+  /// The text comes from the declaration's `implements` clause source, not
+  /// [DartType.getDisplayString]: the analyzer reports the bare name for a
+  /// prefixed interface (`k.Contract` -> `Contract`), and the emitted part
+  /// resolves names against the declaration library's imports, where only the
+  /// prefixed spelling is in scope. Pairing by index is exact because
+  /// [ClassElement.interfaces] is the clause in declaration order.
+  ///
+  /// An intent interface whose type arguments name the declaration's OWN type
+  /// parameters (`Holder<T>` on `$Box<T>`) is dropped with ZORPHY_E006: the
+  /// generated intent class declares no type parameters, so emitting the
+  /// clause would produce `Holder<T>` with an undefined `T`.
+  static List<String> _declaredInterfaces(
+    ClassElement element,
+    ArchetypeKind kind,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    final resolved = element.interfaces;
+    final sourceTexts = _implementsClauseTexts(element);
+    final ownTypeParameters = element.typeParameters.toSet();
+    final interfaces = <String>[];
+    for (var i = 0; i < resolved.length; i++) {
+      final interface = resolved[i];
+      final interfaceElement = interface.element;
+      if (interfaceElement is ClassElement &&
+          ArchetypeParser.parse(interfaceElement) != null) {
+        continue;
+      }
+      final text = i < sourceTexts.length
+          ? sourceTexts[i]
+          : interface.getDisplayString();
+      if (kind == ArchetypeKind.intent) {
+        final named = _typeParameterNamed(interface, ownTypeParameters);
+        if (named != null && _hasMembers(interface)) {
+          diagnostics.add(
+            ZorphyDiagnostic(
+              code: ZorphyDiagnosticCode.e006InterfaceTypeParameter,
+              nodeName: element.name ?? '',
+              message:
+                  '${_cleanName(element.name ?? '')} implements $text, which '
+                  'names its own type parameter $named and declares members; '
+                  'the generated intent cannot prove it conforms, so the '
+                  'interface is dropped',
+            ),
+          );
+          continue;
+        }
+      }
+      interfaces.add(text);
+    }
+    return List.unmodifiable(interfaces);
+  }
+
+  /// The `implements` clause of [element]'s declaration as written, in
+  /// declaration order, or `const []` when the source cannot be read.
+  ///
+  /// The parsed AST keeps the author's spelling (import prefixes, generic
+  /// arguments); its `NamedType.element` is unresolved here, which is why the
+  /// caller pairs these by index with the resolved [ClassElement.interfaces].
+  static List<String> _implementsClauseTexts(ClassElement element) {
+    final session = element.session;
+    if (session == null) return const [];
+    final SomeParsedLibraryResult parsed;
+    try {
+      parsed = session.getParsedLibraryByElement(element.library);
+    } on Object {
+      return const [];
+    }
+    if (parsed is! ParsedLibraryResult) return const [];
+    for (final unit in parsed.units) {
+      for (final declaration in unit.unit.declarations) {
+        if (declaration is! ClassDeclaration) continue;
+        if (declaration.namePart.typeName.lexeme != element.name) continue;
+        return [
+          for (final type
+              in declaration.implementsClause?.interfaces ??
+                  const <NamedType>[])
+            type.toSource(),
+        ];
+      }
+    }
+    return const [];
+  }
+
+  /// The name of the first type parameter of [element] that [type] names,
+  /// directly or inside a type argument (`Holder<List<T>>`), or `null`.
+  static String? _typeParameterNamed(
+    DartType type,
+    Set<TypeParameterElement> parameters,
+  ) {
+    if (type is TypeParameterType) {
+      final parameter = type.element;
+      return parameters.contains(parameter) ? parameter.name : null;
+    }
+    if (type is InterfaceType) {
+      for (final argument in type.typeArguments) {
+        final named = _typeParameterNamed(argument, parameters);
+        if (named != null) return named;
+      }
+    }
+    return null;
+  }
+
+  /// Whether [type]'s interface declares any instance member beyond the ones
+  /// `Object` gives every class.
+  ///
+  /// A marker interface (`Holder<T> {}`) is safe to emit on a generated intent:
+  /// binding `T` is all it needs. An interface that also declares members is
+  /// not provably satisfied by the generated surface, so a generic one is
+  /// dropped (ZORPHY_E006) instead of emitting code that may not compile.
+  static bool _hasMembers(InterfaceType type) {
+    final seen = <InterfaceElement>{};
+    bool declares(InterfaceElement element) {
+      if (!seen.add(element)) return false;
+      return element.getters.isNotEmpty ||
+          element.methods.isNotEmpty ||
+          element.setters.isNotEmpty ||
+          element.fields.any((field) => !field.isStatic);
+    }
+
+    if (declares(type.element)) return true;
+    for (final supertype in type.element.allSupertypes) {
+      final element = supertype.element;
+      if (element.name == 'Object') continue;
+      if (declares(element)) return true;
+    }
+    return false;
   }
 
   /// The member names of [type] when it is an `enum`, in declaration order, or
