@@ -135,3 +135,35 @@ is not "safe to delete silently" because the fleet documents
   `ZORPHY_ALLOW_LIB_SRC_DELETIONS=1` to acknowledge it, and name the removal
   plus its replacement path in the changelog yourself.
 - Wired as step 5b of `publish.sh`'s pre-publish gate.
+
+### `check_cycle_log_structure.sh`
+
+**Structural gate for the TDD record (PR #855, follow-up to #832).**
+
+```bash
+./scripts/check_cycle_log_structure.sh            # every specs/*/tdd/cycle-log.md
+./scripts/check_cycle_log_structure.sh <log…>     # only the named logs
+```
+
+The cycle logs are written by appending a `## Cycle` heading at an anchor point
+while the body is appended somewhere else, which silently corrupted the record
+twice: #595 (row 63) and #597 (row 65) each landed a heading whose body, RED
+evidence and rationale ended up inside row 60's section, evicting row 60's own
+`r60-out` evidence. `tdd_artifact_gate.sh` cannot see that — it only asserts a
+`**RED evidence**` marker was added for a `lib/` change. This gate reads the
+whole file and fails (exit 1) on:
+
+- a `## Cycle` heading that owns no body before the next `##` heading — the
+  signature of a spliced shipment;
+- a section carrying another row's evidence tokens (`r<N>-`, e.g. `r63-out`),
+  where `<N>` is a row some heading in the same log declares. The section's own
+  heading is judged too — that is where its traceability lives — so a foreign
+  token there fails as well, without the heading counting as the section's body.
+  A token starts on a boundary: the `r63-` embedded in an artifact name such as
+  `doctor63-out` names no row. A token naming a PR rather than a row (`r814-` in
+  row 66's "corrected by #814" section) is not foreign.
+
+Exit 2 when there is no log to check — a gate that cannot see its input never
+reports a pass. Wired into the `version_sync` CI job, so `scripts/local_ci.sh`
+picks it up from the workflow; its behaviour is covered by
+`zorphy/test/release/cycle_log_structure_check_test.dart`.
