@@ -49,14 +49,6 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CI_VERSION="${ZURAFFA_CI_VERSION:-^0.3.0}"
-# `dart pub global activate` accepts the whole pub constraint grammar, but the
-# satisfies() check below parses only ^X.Y.Z. Any other shape (>=0.2.0, 0.2.x,
-# any) would make its arithmetic abort the enclosing `if` and silently keep a
-# stale activation, so reject the pin here, loudly.
-if ! printf '%s' "$CI_VERSION" | grep -Eq '^\^[0-9]+\.[0-9]+\.[0-9]+$'; then
-    echo "local_ci: ZURAFFA_CI_VERSION must be a caret pin like ^0.3.0 (got: $CI_VERSION)" >&2
-    exit 2
-fi
 
 # 1. explicit checkout, 2. the development sibling.
 PACKAGE_DIR=""
@@ -79,6 +71,17 @@ fi
 # 3. the published package. Activate once (the same remedy the fleet applies to
 # the `zorphy` CLI), then run it; nothing is added to this repository.
 #
+# `dart pub global activate` accepts the whole pub constraint grammar, but the
+# satisfies() check below parses only ^X.Y.Z. Any other shape (>=0.2.0, 0.2.x,
+# any) would make its arithmetic abort the enclosing `if` and silently keep a
+# stale activation, so reject the pin here, loudly. The check lives on this
+# path only: a checkout-based run never reads the pin. The anchored [[ =~ ]]
+# matches the WHOLE value, so a multiline pin (^0.3.0\nany) is rejected too.
+if ! [[ "$CI_VERSION" =~ ^\^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "local_ci: ZURAFFA_CI_VERSION must be a caret pin like ^0.3.0 (got: $CI_VERSION)" >&2
+    exit 2
+fi
+
 # The activation is checked against $CI_VERSION rather than merely for presence.
 # A machine that once activated an older release would otherwise keep running
 # that release forever - `--help` succeeds, so nothing re-activates - and the
@@ -104,10 +107,15 @@ satisfies() { # $1 = activated, $2 = the ^X.Y.Z requirement
     w_major="${w_major%%.*}"
     local w_rest="${2#^}"; w_rest="${w_rest#*.}"
     local w_minor="${w_rest%%.*}"
+    local w_patch="${w_rest#*.}"
     local upper
     ge "$1" "$want" || return 1
     # The upper bound is exclusive: ^0.2.0 means < 0.3.0, not <= 0.3.0.
-    if [ "$w_major" -eq 0 ]; then
+    # For ^0.0.x pub_semver keeps only the patch line (^0.0.3 = >=0.0.3 <0.0.4),
+    # so the minor bump used for ^0.x applies only from ^0.1.0 on.
+    if [ "$w_major" -eq 0 ] && [ "$w_minor" -eq 0 ]; then
+        upper="0.0.$((w_patch + 1))"
+    elif [ "$w_major" -eq 0 ]; then
         upper="0.$((w_minor + 1)).0"
     else
         upper="$((w_major + 1)).0.0"
