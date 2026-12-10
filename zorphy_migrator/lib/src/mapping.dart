@@ -74,9 +74,8 @@ class ZorphyRenderer {
     final raw = library
         .accept(DartEmitter(useNullSafetySyntax: true))
         .toString();
-    return DartFormatter(
-      languageVersion: DartFormatter.latestLanguageVersion,
-    ).format(raw);
+    return DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
+        .format(raw);
   }
 
   /// Rewrites a field type for the exchangeable dialect: references to
@@ -98,23 +97,35 @@ class ZorphyRenderer {
   /// (`List<CartItem>?` → `List<$CartItem>?`).
   String convertType(String type) {
     if (siblingClassNames.isEmpty) return type;
-    var result = type;
-    for (final name in siblingClassNames) {
-      result = result.replaceAllMapped(
-        RegExp('(?<![\\\$\w])$name(?![\w])'),
-        (m) => '\$$name',
-      );
-    }
-    return result;
+    // Every sibling matches in ONE pass over the original text. Rewriting
+    // sibling by sibling rescans the text the previous pass just wrote, so with
+    // both `Foo` and `$Foo` being migrated an original `Foo` became `$Foo` and
+    // was then re-matched as a `$Foo` reference — `$$Foo`.
+    final pattern = RegExp(
+      // The boundary classes are spelled with a RAW string: `\w` is not a
+      // Dart escape, so in a plain literal it loses its backslash and the
+      // guard silently degrades to "not `w`" — which rewrote `AddressBook`
+      // to `$AddressBook` and `ShippingAddress` to `Shipping$Address`
+      // whenever `Address` was also being migrated (issue #825).
+      // The names are escaped too: a Dart identifier may contain `$`, and an
+      // unescaped `Foo$` would put an end-of-input anchor inside the
+      // alternation, so the name would match nothing and the rewrite would be
+      // silently dropped. Same guard `_parseStaticFactory` uses below.
+      // The right boundary rejects `$` as well, so a `Foo$` sibling does not
+      // match inside the distinct identifier `Foo$$Bar`.
+      r'(?<![\$\w])(' +
+          siblingClassNames.map(RegExp.escape).join('|') +
+          r')(?![$\w])',
+    );
+    return type.replaceAllMapped(pattern, (m) => '\$${m[1]}');
   }
 
   /// The zero-preset archetype annotation for a plain (non-union) class:
   /// `@ZorphyEntity(principalKey: #id)` when the class carries a `String id`
   /// field, otherwise `@ZorphyValue()`.
   Expression _annotationFor(FreezedClassModel model) => model.hasStringId
-      ? refer(
-          'ZorphyEntity',
-        ).call([], {'principalKey': CodeExpression(Code('#id'))})
+      ? refer('ZorphyEntity')
+            .call([], {'principalKey': CodeExpression(Code('#id'))})
       : refer('ZorphyValue').call([]);
 
   Class _simpleClassSpec(FreezedClassModel model) {
@@ -150,7 +161,7 @@ class ZorphyRenderer {
     // keeps the field default as a constructor concern.
     if (field.defaultExpression != null) {
       final existing = jsonKeys.indexWhere((k) => k.startsWith('@JsonKey('));
-      if (existing >= 0) {
+      if (existing != -1) {
         jsonKeys[existing] = jsonKeys[existing].replaceFirst(
           '@JsonKey(',
           '@JsonKey(defaultValue: ${field.defaultExpression}, ',

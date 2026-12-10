@@ -77,5 +77,56 @@ abstract class \$Todo {
         expect(parseString(content: result.content).errors, isEmpty);
       },
     );
+
+    test('a COMPOSITE --principal-key emits the ordered symbol list', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).create(
+        EntityConfig(
+          name: 'CatalogItem',
+          outputDir: tmp.path,
+          principalKey: 'sellerId,sku',
+          fields: const [
+            FieldDefinition(name: 'sellerId', type: 'String'),
+            FieldDefinition(name: 'sku', type: 'String'),
+            FieldDefinition(name: 'title', type: 'String'),
+          ],
+        ),
+      );
+
+      expect(result.isSuccess, isTrue, reason: result.error);
+      // The annotation carries the ORDERED list — declaration order is the
+      // identity order every digest and key map walks (issue #843).
+      expect(
+        result.content,
+        contains(r'@ZorphyEntity(principalKey: [#sellerId, #sku])'),
+      );
+      // Every component is a declared field, so the resolver's ZORPHY_E001
+      // (a key naming no field) cannot fire on the scaffold.
+      expect(result.content, contains('String get sellerId;'));
+      expect(result.content, contains('String get sku;'));
+      expect(parseString(content: result.content).errors, isEmpty);
+    });
+
+    test('a missing composite component is still declared', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).create(
+        EntityConfig(
+          name: 'Offer',
+          outputDir: tmp.path,
+          principalKey: 'sellerId,sku',
+          fields: const [],
+        ),
+      );
+
+      expect(result.isSuccess, isTrue, reason: result.error);
+      expect(result.content, contains('String get sellerId;'));
+      expect(result.content, contains('String get sku;'));
+    });
+
+    test('an empty principal key is rejected', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).create(
+        EntityConfig(name: 'Broken', outputDir: tmp.path, principalKey: ' , '),
+      );
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('at least one principal key field'));
+    });
   });
 }

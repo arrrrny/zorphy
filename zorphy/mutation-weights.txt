@@ -21,8 +21,9 @@
 ../zorphy_annotation/lib/src/query/query_iterables.dart 5
 ../zorphy_annotation/lib/src/query/sort.dart 12
 ../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart 5
-../zorphy_annotation/lib/src/zorphy_field.dart 11
-../zorphy_annotation/lib/src/zorphy_query_predicates.dart 63
+../zorphy_annotation/lib/src/zorphy_field.dart 16
+../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart 1
+../zorphy_annotation/lib/src/zorphy_query_predicates.dart 92
 ../zorphy_annotation/lib/src/zorphy_wire_mode.dart 0
 ../zorphy_annotation/lib/zorphy.dart 0
 ../zorphy_annotation/lib/zorphy_annotation.dart 0
@@ -49,7 +50,8 @@ lib/src/emission/emitter.dart 12
 lib/src/emission/polymorphic_patch_emitter.dart 237
 lib/src/emission/wire_kind.dart 5
 lib/src/helpers.dart 166
-lib/src/merge/declaration_scanner.dart 143
+lib/src/lints/no_bool_flags_lint.dart 17
+lib/src/merge/declaration_scanner.dart 123
 lib/src/merge/merge.dart 0
 lib/src/merge/merge_orchestrator.dart 72
 lib/src/merge/merge_strategy.dart 85
@@ -58,7 +60,7 @@ lib/src/migration/migrate_v3_runner.dart 75
 lib/src/migration/v3_codemod.dart 115
 lib/src/parser/archetype_parser.dart 72
 lib/src/parser/declared_type_text.dart 16
-lib/src/parser/hierarchy_resolver.dart 205
+lib/src/parser/hierarchy_resolver.dart 218
 lib/src/parser/polymorphic_ir.dart 16
 lib/src/plugin/plugin_context.dart 6
 lib/src/plugin/zorphy_plugin.dart 5

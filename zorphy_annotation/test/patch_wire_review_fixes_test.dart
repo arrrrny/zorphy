@@ -123,6 +123,19 @@ void main() {
       expect(violations.single.path, '/note/value');
     });
 
+    test('a missing member key is pointer-escaped in the violation path', () {
+      final violations = <FieldViolation>[];
+      expect(
+        ZorphyPatchWire.requireMember(const {}, 'a/b', '/scores', violations),
+        isFalse,
+      );
+      expect(
+        ZorphyPatchWire.requireMember(const {}, 'a~b', '/scores', violations),
+        isFalse,
+      );
+      expect(violations.map((v) => v.path), ['/scores/a~1b', '/scores/a~0b']);
+    });
+
     test('PatchWireSet unwraps a deliberate clear without a violation', () {
       final violations = <FieldViolation>[];
       expect(

@@ -101,8 +101,20 @@ final class ArchetypeDeclaration {
   /// The archetype annotation found on the class.
   final ZorphyArchetype archetype;
 
-  /// `ZorphyEntity.principalKey` as a field name, or `null` when unset.
-  final String? principalKey;
+  /// `ZorphyEntity.principalKey` LOWERED to an ordered component list.
+  ///
+  /// `principalKey: #id` is `['id']`; `principalKey: [#sellerId, #sku]` keeps
+  /// the declared order, which is the order every digest and key map walks
+  /// (issue #843). Empty when the declaration names no key at all.
+  final List<String> principalKeyFields;
+
+  /// The SCALAR form of [principalKeyFields] — its single component, or `null`
+  /// when the declaration names no key or a composite one.
+  ///
+  /// Callers that genuinely need one identity field keep their meaning; a
+  /// caller that must work for a composite identity reads [principalKeyFields].
+  String? get principalKey =>
+      principalKeyFields.length == 1 ? principalKeyFields.single : null;
 
   /// `ZorphyEntity.schemaVersion` (default `1`).
   final int schemaVersion;
@@ -120,6 +132,11 @@ final class ArchetypeDeclaration {
   /// `replaySafe` for a `@ZorphyIntent`, `null` for every other archetype.
   final bool? replaySafe;
 
+  /// `ZorphyIntent.name` — the intent's DECLARED identity name (zorphy#844),
+  /// `null` when the annotation sets none and for every other archetype. The
+  /// class name is the default, applied by [HierarchyResolver].
+  final String? name;
+
   /// The explicit subtypes declared on the annotation (`List<Type>`), lowered
   /// to class elements. These are the subtypes the generator cannot infer from
   /// the same library — the cross-library escape hatch.
@@ -127,11 +144,12 @@ final class ArchetypeDeclaration {
 
   const ArchetypeDeclaration({
     required this.archetype,
-    required this.principalKey,
+    this.principalKeyFields = const [],
     required this.isUnion,
     required this.discriminator,
     required this.replaySafe,
     required this.explicitSubTypes,
+    this.name,
     this.schemaVersion = 1,
     this.migrateWireName,
   });
@@ -188,10 +206,9 @@ final class ArchetypeParser {
     ZorphyArchetype archetype,
   ) {
     final reader = ConstantReader(annotation);
-    final symbol = reader.peek('principalKey');
-    final principalKey = symbol == null || symbol.isNull
-        ? null
-        : symbol.objectValue.toSymbolValue();
+    final principalKeyFields = _readPrincipalKeyFields(
+      reader.peek('principalKey'),
+    );
 
     final migrateSymbol = reader.peek('migrateWireName');
     final migrateWireName = migrateSymbol == null || migrateSymbol.isNull
@@ -200,14 +217,38 @@ final class ArchetypeParser {
 
     return ArchetypeDeclaration(
       archetype: archetype,
-      principalKey: principalKey,
+      principalKeyFields: principalKeyFields,
       isUnion: identical(archetype, ZorphyArchetype.union),
       discriminator: reader.peek('discriminator')?.stringValue ?? 'kind',
       replaySafe: reader.peek('replaySafe')?.boolValue,
+      name: reader.peek('name')?.stringValue,
       explicitSubTypes: _readExplicitSubTypes(reader),
       schemaVersion: reader.peek('schemaVersion')?.intValue ?? 1,
       migrateWireName: migrateWireName,
     );
+  }
+
+  /// Reads `ZorphyEntity.principalKey` in BOTH legal shapes — a single
+  /// `Symbol` (`#id`) and an ordered `List<Symbol>` (`[#sellerId, #sku]`) —
+  /// into the ordered component list the IR carries (issue #843).
+  ///
+  /// `null`, an absent value and an explicitly `null` key all lower to the
+  /// empty list. A non-symbol entry is dropped rather than stringified, so
+  /// `[#a, 123]` reads as `['a']`; when no valid component remains the empty
+  /// list fails the resolver's E001 exactly like an undeclared key.
+  static List<String> _readPrincipalKeyFields(ConstantReader? reader) {
+    if (reader == null || reader.isNull) return const [];
+    final value = reader.objectValue;
+    final entries = value.toListValue();
+    if (entries != null) {
+      return List.unmodifiable([
+        for (final entry in entries)
+          if (!entry.isNull && (entry.type?.isDartCoreSymbol ?? false))
+            entry.toSymbolValue(),
+      ]);
+    }
+    if (!(value.type?.isDartCoreSymbol ?? false)) return const [];
+    return List.unmodifiable([value.toSymbolValue()]);
   }
 
   /// Reads the `explicitSubTypes` (`List<Type>`) of an annotation into class

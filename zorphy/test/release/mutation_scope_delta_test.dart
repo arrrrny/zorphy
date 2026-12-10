@@ -80,6 +80,7 @@ void main() {
         'zorphy/mutation-sweep-backlog.txt',
         'zorphy/lib/src/zzz.dart\tslow\n',
       );
+      _write(root, 'zorphy/mutation-weights.txt', 'lib/src/aaa.dart 27\n');
       _git(root, ['add', '-A']);
       _git(root, ['commit', '-q', '-m', 'base']);
     });
@@ -98,6 +99,14 @@ void main() {
     /// Runs the script against `base...HEAD` and returns its stdout.
     ProcessResult delta(String base) =>
         Process.runSync('bash', [script, base], workingDirectory: root.path);
+
+    /// Runs the script with `--gated-prefix <prefix>`, the shape zorphy's two
+    /// gates use over one diff.
+    ProcessResult deltaPrefixed(String base, String prefix) => Process.runSync(
+      'bash',
+      [script, base, '--gated-prefix', prefix],
+      workingDirectory: root.path,
+    );
 
     test('a scoped source change requires the sweep', () {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
@@ -242,6 +251,85 @@ void main() {
       ], workingDirectory: root.path);
       expect((repoWide.stdout as String).trim(), 'required=true');
     });
+
+    test('a weights-table change requires the sweep', () {
+      // The partition is computed FROM this table, so a table-only edit changes
+      // which slice owns what: the plan the aggregate holds the shards to is
+      // stale the moment a mass moves. A diff that reaches no scoped source
+      // still changed the proof, so it must re-prove it (issue #856).
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'zorphy/mutation-weights.txt': 'lib/src/aaa.dart 28\n',
+      }, 'weights move');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0);
+      expect(
+        (result.stdout as String).trim(),
+        'required=true',
+        reason: 'the shard plan reads the table the diff just changed',
+      );
+    });
+
+    test('a weights table inside the gated prefix requires the sweep', () {
+      // zorphy keeps `zorphy/mutation-weights.txt`, so a partition edit belongs
+      // to the gate whose prefix holds it — that gate re-plans, nobody else.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'zorphy/mutation-weights.txt': 'lib/src/aaa.dart 28\n',
+      }, 'scoped weights move');
+
+      final result = deltaPrefixed(base, 'zorphy/');
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=true');
+    });
+
+    test('a weights table outside the gated prefix does not require the sweep', () {
+      // The other half of the rule: a partition edit another gate owns must not
+      // schedule this gate's sweep over mutants it judges identically.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'zorphy_migrator/mutation-weights.txt': 'lib/src/aaa.dart 28\n',
+      }, 'sibling weights move');
+
+      final result = deltaPrefixed(base, 'zorphy/');
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect(
+        (result.stdout as String).trim(),
+        'required=false',
+        reason: 'the table belongs to zorphy_migrator, not to the zorphy gate',
+      );
+    });
+
+    test(
+      'a scoped weights table still gates its own prefix, not the sibling',
+      () {
+        // Both halves in one diff: the gate that owns a table answers true, the
+        // one that does not answers false — the difference a repo-wide match
+        // cannot make.
+        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+        commit({
+          'zorphy/mutation-weights.txt': 'lib/src/aaa.dart 28\n',
+          'zorphy_migrator/mutation-weights.txt': 'lib/src/aaa.dart 28\n',
+        }, 'both tables move');
+
+        expect(
+          (deltaPrefixed(base, 'zorphy/').stdout as String).trim(),
+          'required=true',
+        );
+        expect(
+          (deltaPrefixed(base, 'zorphy_migrator/').stdout as String).trim(),
+          'required=true',
+        );
+        expect(
+          (deltaPrefixed(base, 'zorphy_annotation/').stdout as String).trim(),
+          'required=false',
+        );
+      },
+    );
 
     test('an unresolvable base fails closed with exit 2', () {
       final result = delta('no-such-ref');
