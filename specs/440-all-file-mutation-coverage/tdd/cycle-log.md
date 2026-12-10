@@ -658,51 +658,71 @@ entry records the confirmation in place of the trailing blank lines the
 mutation lane originally appended. The CI aggregate `mutation_gate` remains the
 authority.
 
-## Cycle 6 — entity_creator.dart survivor pins (row 68, PR #615)
+## Cycle 8 — patch_wire.dart partitioned below the 160-mutant shard floor (row 8, issue #838)
 
-The row-68 kill set adds runtime pins for the entity_creator branches that the
-mutation sweep left unobserved, and removes the last unreachable-equivalent
-forms the file carried.
+Row 8 (`zorphy_annotation/lib/src/patch_wire.dart`) was 736 lines and **260
+mutants** — the heaviest scoped file in any of the four repos. It was already
+100% killed, so this is not a coverage gap but a *partition* one: the sharding
+gate spreads mutant mass by FILE, so the shard that owns a 260-mutant file can
+never finish faster than 260/160 = 1.6x the ideal slice, however many shards are
+added. The stage bodies now sit in four `part` files behind the unchanged
+`ZorphyPatchWire` facade.
 
-**RED evidence (commands run, outputs excerpted):**
+The behavior under test is the partition invariant the issue's definition of
+done states — "the heaviest scoped file drops under the 160-mutant ideal slice"
+— pinned mechanically in `zorphy/test/release/mutation_weights_inventory_test.dart`
+so a future re-inline cannot quietly restore the tail. No production behavior
+changed: every emitted call site still calls the same `ZorphyPatchWire` members
+with the same signatures.
 
-- `cd zorphy && dart test test/runtime/entity_config_test.dart
-  test/runtime/import_resolver_test.dart`
-  → `00:00 +0 -2: Some tests failed.` against the source with
-  `EntityConfig.subtypeWireValue` deleted and the call sites not yet adapted;
-  excerpt:
-  - `test/runtime/entity_config_test.dart:274:9: Error: No named parameter with
-    the name 'subtypeWireValue'.`
-  - `test/runtime/import_resolver_test.dart:210:53: Error: Too many positional
-    arguments: 2 allowed, but 3 found.` (the dropped `parentClassName` parameter,
-    at each of the five `resolveSubtypeImports` call sites).
-- `cd zorphy && dart test test/runtime/entity_creator_test.dart --plain-name
-  'an unclaimed absolute path falls back to the last lib segment'` with
-  `if (libIndex != -1)` rewritten to `if (libIndex == -1)` →
-  `00:00 +0 -1: Some tests failed.`, naming
-  `EntityCreator.packageRelativeOutputDir an unclaimed absolute path falls back
-  to the last lib segment`.
+**RED evidence (commands run from `zorphy/`):**
 
-`subtypeWireValue` is a dead field: on `origin/master` nothing reads it — the
-only writers are `EntityConfig`'s own constructor/`copyWith` and one
-`entity_creator` call site that forwards it into another `EntityConfig`, so the
-value never reaches an emitter or a decoded message. Removing the field and the
-parameter that passed it changes no output, and the two test edits above are the
-call sites following the signature, not assertions being weakened (every
-`expect` in both files survives the change).
+- The new ceiling row, against the unpartitioned tree (one 260-mutant file):
 
-**Mutant evidence (commands run from `zorphy/`, `dart test
-test/runtime/entity_creator_test.dart`, `+69` at the committed source):**
+  `dart test -j 2 test/release/mutation_weights_inventory_test.dart`
+  → `00:00 +1 -1: Some tests failed.` —
+  `Expected: empty` / `Actual: [MapEntry(../zorphy_annotation/lib/src/patch_wire.dart: 260)]`
+  ("the shard that owns one of these files cannot finish faster than its mass,
+  so the whole slice is pinned at that floor (ideal 160 mutants)").
 
-| Source edit (mutant) | Result |
-|---|---|
-| `if (libIndex != -1)` → `if (libIndex == -1)` | fails — pinned |
-| `if (libIndex != -1)` → `if (libIndex != 1)` | fails — pinned |
-| `if (libIndex != -1)` → `if (libIndex > 0)` | passes — equivalent, as the source comment argues |
-| `if (value.isEmpty) continue;` → `if (value.isEmpty && false) continue;` (enum blank-skip guard) | fails — `blank values are skipped` pins the guard |
+- The census row, after the split landed in `mutation-scope.xml` but before the
+  table was re-measured — the four new scope entries swept with mass 0:
 
-The committed source plus pins passes the same command, and the CI aggregate
-`mutation_gate` is the final 0-survivor verdict.
+  `dart test -j 2 test/release/mutation_weights_inventory_test.dart`
+  → failing `mutation-weights.txt describes exactly the scope` with the four
+  `patch_wire/*.dart` paths listed as unmeasured.
 
-Rationale: the production simplifications remove equivalent/unreachable forms;
-the runtime pins lock the observable behavior without an allowlist.
+**GREEN:** after moving the stages and re-running the census
+
+```bash
+cd zorphy && bash ../scripts/mutation_gate.sh \
+  --scope mutation-scope.xml --measure-weights mutation-weights.txt \
+  --out /tmp/issue-838-full
+```
+
+→ `mutation_gate: measured 2522 mutants across 64 file(s) -> mutation-weights.txt`
+
+| file | mutants |
+| --- | --- |
+| `patch_wire.dart` (facade) | 0 |
+| `patch_wire/op_decode.dart` | 122 |
+| `patch_wire/wire_value.dart` | 83 |
+| `patch_wire/patch_decode.dart` | 10 |
+| `patch_wire/wire_member.dart` | 3 |
+
+The heaviest file of the family drops 260 → 122, under the 160 ideal slice. The
+table's other 59 rows re-measured **identically**, so the census is stable
+across the change.
+
+**The total fell 2,564 → 2,522, and that is the one number worth explaining.**
+The delta is entirely `builtin.function.argN` (62 → 26 on `arg3`, 7 → 3 on
+`arg2`) plus 2 of 34 `builtin.if`; every construct-bearing mutator is
+unchanged: `builtin.and` 7/7, `builtin.or` 7/7, `builtin.arith.div` 26/26,
+`builtin.op.eq` 24/24, `builtin.if.start` 9/9, `builtin.if.end` 12/12,
+`builtin.function.removeVoidCall1/2` 11/11 and 13/13. `argN` is a
+symbol-sampling mutator — it replaces an argument with another expression of the
+same type visible in the enclosing scope, and a class with 24 static members
+offered it more candidates than a top-level function does. The source construct
+counts are identical (61 `if` statements on both sides), so nothing stopped
+being graded; fewer swap-mutants are *generated* over the same code. The CI
+aggregate `mutation_gate` remains the authority for the row's kill set.
