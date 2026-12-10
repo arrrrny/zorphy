@@ -161,7 +161,7 @@ class ZorphyRenderer {
     // keeps the field default as a constructor concern.
     if (field.defaultExpression != null) {
       final existing = jsonKeys.indexWhere((k) => k.startsWith('@JsonKey('));
-      if (existing >= 0) {
+      if (existing != -1) {
         jsonKeys[existing] = jsonKeys[existing].replaceFirst(
           '@JsonKey(',
           '@JsonKey(defaultValue: ${field.defaultExpression}, ',

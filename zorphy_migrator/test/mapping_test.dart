@@ -255,11 +255,12 @@ void main() {
   });
 
   group('ZorphyRenderer.render — unions', () {
-    FreezedClassModel union() => FreezedClassModel(
+    FreezedClassModel union({String? docComment}) => FreezedClassModel(
       name: 'Result',
       filePath: '/x/result.dart',
       typeParameters: const [],
       fields: const [],
+      docComment: docComment,
       variants: const [
         UnionVariant(
           className: 'Ok',
@@ -313,6 +314,14 @@ void main() {
       },
     );
 
+    test('the root carries the union class doc comment', () {
+      final source = ZorphyRenderer().render(
+        union(docComment: '///- A result.'),
+      );
+
+      expect(source, contains('///A result.'));
+    });
+
     test('variant fields keep their `@JsonKey` and `@Default`', () {
       final source = ZorphyRenderer(siblingClassNames: const {'Address'})
           .render(
@@ -356,11 +365,13 @@ void main() {
           .render(
             exchangeable(
               name: 'URLResponse',
+              docComment: '///- A response.',
               fields: const [
                 FreezedField(
                   name: 'request',
                   type: 'URLRequest_',
                   isRequired: true,
+                  docComment: '/// what was asked',
                 ),
               ],
             ),
@@ -369,6 +380,11 @@ void main() {
       expect(source, contains('URLRequest get request;'));
       expect(source, isNot(contains('URLRequest_')));
       expect(source, contains(r'abstract class $URLResponse'));
+      // The class doc rides the archetype and the field doc its getter, both
+      // normalized to the working `///X` form.
+      expect(source, contains('///A response.'));
+      expect(source, contains('///what was asked'));
+      expect(source, isNot(contains('///- ')));
     });
 
     test('a class-based enum keeps member order and per-member docs', () {
@@ -384,6 +400,7 @@ void main() {
         manualItems: [],
         spanStart: 0,
         spanEnd: 0,
+        docComment: '///- How fast to go.',
         dialect: ModelDialect.exchangeableEnum,
         enumMembers: ['Fast', 'Slow', 'Auto'],
         enumMemberDocs: [null, '/// prefers fewer requests', null],
@@ -391,6 +408,7 @@ void main() {
       final rendered = ZorphyRenderer().render(source);
 
       expect(rendered, contains('enum Mode {'));
+      expect(rendered, contains('///How fast to go.'));
       expect(
         rendered.indexOf('Fast') < rendered.indexOf('Slow'),
         isTrue,
@@ -436,6 +454,87 @@ void main() {
       );
       expect(source, contains('return URLRequest(url);'));
       expect(source, isNot(contains('URLRequest_')));
+    });
+
+    test(
+      'an exchangeable field default becomes `@JsonKey(defaultValue: …)`',
+      () {
+        final source = ZorphyRenderer().render(
+          exchangeable(
+            fields: const [
+              FreezedField(name: 'url', type: 'String', isRequired: true),
+              FreezedField(
+                name: 'decode',
+                type: 'bool',
+                isRequired: false,
+                defaultExpression: 'false',
+              ),
+            ],
+          ),
+        );
+
+        // Only the field that carries a default is annotated.
+        expect(source, contains('@JsonKey(defaultValue: false)'));
+        expect(RegExp('@JsonKey\\(').allMatches(source), hasLength(1));
+        expect(source, contains('bool get decode;'));
+      },
+    );
+
+    test('a nullable function-typed parameter keeps its `?`', () {
+      final source = ZorphyRenderer().render(
+        exchangeable(
+          staticMethods: const [
+            '  static URLRequest_ build(String decode(int x)?) {\n'
+                '    return URLRequest_();\n'
+                '  }',
+          ],
+        ),
+      );
+
+      // `p.type` is only the callback's return type; the `?` lives on the
+      // function-typed suffix and must ride the reconstructed type.
+      expect(source, contains('String Function(int x)? decode'));
+    });
+
+    test('a factory body string literal keeps the old name verbatim', () {
+      final source = ZorphyRenderer().render(
+        exchangeable(
+          staticMethods: const [
+            '  static URLRequest_ tagged() {\n'
+                "    return URLRequest_(tag: 'URLRequest_');\n"
+                '  }',
+          ],
+        ),
+      );
+
+      // Re-pointing `URLRequest_` is for identifier positions only: the
+      // literal is matched as a whole by the string alternative and left
+      // untouched.
+      expect(source, contains("'URLRequest_'"));
+    });
+
+    test('a `///` line after the signature stays in the body', () {
+      final source = ZorphyRenderer().render(
+        exchangeable(
+          staticMethods: const [
+            '  /// the factory\n'
+                '  static URLRequest_ make() {\n'
+                '    /// body note\n'
+                '    return URLRequest_();\n'
+                '  }',
+          ],
+        ),
+      );
+
+      expect(source, contains('/// the factory'));
+      expect(source, contains('/// body note'));
+      expect(
+        source.indexOf('/// body note'),
+        greaterThan(source.indexOf('static URLRequest make()')),
+        reason:
+            'only leading doc lines are hoisted; a post-signature '
+            '`///` line belongs to the preserved body',
+      );
     });
 
     test('a static getter stays a getter, not a method', () {
