@@ -144,8 +144,28 @@ def build_sidebar(pages: list[dict]) -> list[dict]:
 
 
 def main() -> int:
-    version = active_version()
-    toc = json.loads((WIKI_DIR / version / "wiki.json").read_text())
+    try:
+        version = active_version()
+    except FileNotFoundError:
+        version = ""
+    wiki_json = WIKI_DIR / version / "wiki.json"
+    if not version or not wiki_json.is_file():
+        # The wiki snapshot is generated output, not shipped source: when it is
+        # not checked out (it lives under the git-ignored versions/ tree), the
+        # guides still build. Clear any stale generated wiki pages so the site
+        # never serves content from an older local sync.
+        for old in DOCS_DIR.glob("*.md"):
+            old.unlink()
+        sidebar_path = CONTENT_DIR / "sidebar-wiki.json"
+        if sidebar_path.exists():
+            sidebar_path.unlink()
+        sys.stdout.write(
+            f"No zread wiki at {WIKI_DIR / (version or 'current')} — skipping "
+            "wiki sync; the guides still build. Regenerate it locally with "
+            "`zread generate`.\n"
+        )
+        return 0
+    toc = json.loads(wiki_json.read_text())
     pages = toc["pages"]
     slugs = {p["slug"] for p in pages}
 
