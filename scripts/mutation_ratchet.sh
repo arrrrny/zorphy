@@ -80,7 +80,12 @@ for pkg in zorphy zorphy_annotation zorphy_migrator; do
 done
 [ ${#PACKAGES[@]} -gt 0 ] || { echo "mutation_ratchet: the backlog is empty — nothing to do"; exit 0; }
 
-: > "$WORK/weights.txt"
+# Each package's table is handed to mutation_ratchet_batch.py under the name the
+# REGISTRY spells it: a census run from `zorphy` measures a sibling package's
+# files as `../<pkg>/lib/…`, and keying those by anything but the registry path
+# reads their mass as 0 — which sorts first, and is how a "zero-mutant" batch of
+# 250 mutants outlived the job's timeout on every run (zorphy#836).
+declare -a CENSUS=()
 # Every census runs from `zorphy`, the package that carries `mutation_test` and
 # the gate; the other packages' trees are reached with `../` entries, which
 # mutation_test resolves against the working directory. (The annotation and
@@ -111,33 +116,18 @@ for pkg in "${PACKAGES[@]}"; do
         bash -c 'cd zorphy && exec dart run zuraffa_mutation_gate:zmutation_gate --root . --config "$1" --measure-weights "$2" --out "$3"' \
         _ "$xml" "$WORK/$pkg-weights.txt" "$WORK/$pkg-census" >/dev/null 2>&1 || {
             echo "mutation_ratchet: census failed for $pkg" >&2; exit 2; }
-    sed 's|^\.\./||' "$WORK/$pkg-weights.txt" \
-        | awk -v pkg="$pkg" '!/^#/ && NF==2 { print pkg "/" $0 }' >> "$WORK/weights.txt"
+    CENSUS+=("--weights" "$pkg=$WORK/$pkg-weights.txt")
 done
 
 # --- 2. PROMOTE (choose the cheapest batch) ------------------------------------
 # Ascending mass, zero-mutant files first. A file whose mass we failed to measure
-# is skipped rather than guessed.
-python3 - "$WORK/weights.txt" "$REGISTRY" "$BUDGET" "$MAX_FILES" > "$WORK/batch.txt" <<'PY'
-import sys
-weights, registry, budget, max_files = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
-mass = {}
-for line in open(weights):
-    line = line.strip()
-    if not line or line.startswith('#'): continue
-    path, count = line.rsplit(' ', 1)
-    mass[path] = int(count)
-order = sorted(((mass.get(p, 0), p) for p in
-                (l.split('\t')[0].strip() for l in open(registry)
-                 if l.strip() and not l.startswith('#'))), key=lambda t: (t[0], t[1]))
-batch, total = [], 0
-for count, path in order:
-    if len(batch) >= max_files: break
-    if batch and total + count > budget: continue
-    batch.append((count, path)); total += count
-for count, path in batch:
-    print(f'{count}\t{path}')
-PY
+# is skipped rather than guessed. The decision — the keying of each census row
+# and the selection over it — lives in mutation_ratchet_batch.py so it is covered
+# by `zorphy/test/release/mutation_ratchet_batch_test.dart` instead of only by
+# whichever batch the next scheduled run happened to pick.
+python3 "$HERE/mutation_ratchet_batch.py" --registry "$REGISTRY" \
+    --budget "$BUDGET" --max-files "$MAX_FILES" ${CENSUS[@]+"${CENSUS[@]}"} \
+    > "$WORK/batch.txt"
 
 if [ ! -s "$WORK/batch.txt" ]; then
     echo "mutation_ratchet: no promotable batch within budget $BUDGET"; exit 0
