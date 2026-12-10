@@ -43,7 +43,25 @@
   state error, and the L136 / L174 / L246 / L350 guards now have tests that fail
   when the advance is removed.
 
+### Changed
+
+- **`ZorphyEntityDescriptor.fromWire` gains a named `mode` (#892).** This is
+  **source-breaking for external implementers** of the interface: an override
+  written as `fromWire(Map<String, Object?> raw)` no longer satisfies it and
+  must accept `{ZorphyWireMode mode = ZorphyWireMode.tolerant}` (see Fixed
+  below for the behavior).
+
 ### Fixed
+
+- **`ZorphyEntityDescriptor.fromWire` can decode strictly (#892).** The
+  descriptor seam declared no wire mode, so a persistence adapter holding only
+  a descriptor (`ZfaStoreAdapter<T>`) always decoded
+  `ZorphyWireMode.tolerant` and could not reject unknown keys on a persisted
+  row, even though the entity's static `fromWire` accepts
+  `mode: ZorphyWireMode.strict`. The seam now carries
+  `{ZorphyWireMode mode = ZorphyWireMode.tolerant}` (tolerant stays the
+  transport default) and the generated descriptor forwards it unchanged; the
+  entity's own `migrateWire` upcast still runs before either policy.
 
 - **The mutation scope is measured, not counted.** `mutation-scope.xml` grew one
   row at a time, so its 49 entries read like coverage while 98 hand-written

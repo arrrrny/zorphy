@@ -166,7 +166,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          body="$(cat mutation-ratchet-survivors.md 2>/dev/null || echo 'The ratchet failed before it could sweep a batch.')"
+          # Test emptiness explicitly: `cat … || echo` only falls back when the
+          # file is MISSING, and a run that dies before the sweep can leave a
+          # truncated-but-present report (the script truncates it up front).
+          if [ -s mutation-ratchet-survivors.md ]; then
+            body="$(cat mutation-ratchet-survivors.md)"
+          else
+            body='The ratchet failed before it could sweep a batch.'
+          fi
           {
             echo 'The ratchet promoted the cheapest measured batch into the scope and the sweep came back with survivors, so it reverted the promotion. Each block below is a mutant no test kills — per `AGENTS.md` rule 8 that is a missing assertion or a source shape that hides the change, **never** a new backlog entry.'
             echo

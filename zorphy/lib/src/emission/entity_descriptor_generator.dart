@@ -593,7 +593,20 @@ final class EntityDescriptorGenerator {
                   ..type = referType('Map<String, Object?>'),
               ),
             )
-            ..body = Code('return $name.fromWire(raw);');
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'mode'
+                  ..named = true
+                  ..type = referType('ZorphyWireMode')
+                  ..defaultTo = const Code('ZorphyWireMode.tolerant'),
+              ),
+            )
+            // zorphy#892: the descriptor used to decode tolerant-only, so a
+            // persistence adapter holding just the descriptor could not reject
+            // unknown keys. Forward the caller's policy unchanged; the entity's
+            // static fromWire owns the migrateWire-then-validate ordering.
+            ..body = Code('return $name.fromWire(raw, mode: mode);');
         }),
       );
 

@@ -122,6 +122,58 @@ abstract class \$Lookup<K> {
       expect(out, isNot(contains('@ZorphyEntity')));
     });
 
+    test('a nullable id getter becomes @ZorphyValue(), not an entity', () {
+      // #961: a nullable id is not a usable principal key — the v3 generator
+      // rejects it with ZORPHY_E001 (`_principalKeyProblem`), so the codemod
+      // must not assign `principalKey: #id` to it.
+      const source = '''
+@Zorphy()
+abstract class \$Node {
+  String? get id;
+}
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyValue()'));
+      expect(out, isNot(contains('@ZorphyEntity')));
+      expect(out, isNot(contains('@Zorphy(')));
+    });
+
+    test('a nullable id field becomes @ZorphyValue(), not an entity', () {
+      const source = '''
+@Zorphy()
+abstract class \$Node {
+  final String? id;
+}
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyValue()'));
+      expect(out, isNot(contains('@ZorphyEntity')));
+    });
+
+    test('an explicitSubTypes union base becomes @ZorphyUnion(), variants '
+        'become values', () {
+      // #961: the v2 union base carries `explicitSubTypes:`; its variants
+      // implement it. With a nullable (unusable) id the base is a union and
+      // every variant a value, never a principal-key entity.
+      const source = '''
+@Zorphy(explicitSubTypes: [\$ButtonNode, \$TextNode])
+abstract class \$ShadNode {
+  String? get id;
+}
+
+@Zorphy()
+abstract class \$ButtonNode implements \$ShadNode {}
+
+@Zorphy()
+abstract class \$TextNode implements \$ShadNode {}
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyUnion()'));
+      expect('@ZorphyValue()'.allMatches(out), hasLength(2));
+      expect(out, isNot(contains('@ZorphyEntity')));
+      expect(out, isNot(contains('@Zorphy(')));
+    });
+
     test('a String-id class stays an entity (generic fix is narrow)', () {
       const source = '''
 @Zorphy()
