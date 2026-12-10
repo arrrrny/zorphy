@@ -2,6 +2,7 @@ import 'archetype_bases.dart';
 import 'boundary.dart';
 import 'patch.dart';
 import 'query/field.dart';
+import 'zorphy_wire_mode.dart';
 
 /// A reflection-free, generic runtime seam over a generated `@ZorphyEntity`.
 ///
@@ -61,7 +62,17 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
 
   /// Decodes [raw] at the trust boundary — the generic seam over the generated
   /// static `fromWire`, which never leaks a raw [TypeError]/[CastError].
-  ZorphyBoundaryResult<T> fromWire(Map<String, Object?> raw);
+  ///
+  /// [mode] is forwarded unchanged to that static decoder: the default
+  /// [ZorphyWireMode.tolerant] ignores additive unknown keys (the transport
+  /// policy), while a persistence adapter holding a stored row passes
+  /// [ZorphyWireMode.strict] to reject contract drift. The entity's own
+  /// `migrateWire` upcast runs inside the static decoder, before either
+  /// policy is applied.
+  ZorphyBoundaryResult<T> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  });
 
   /// The field addressed by [jsonPointer] (e.g. `'/name'` or `'name'`), or
   /// `null` when no visible field carries that name.

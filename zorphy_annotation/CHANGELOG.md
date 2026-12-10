@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+### Changed
+
+- **`ZorphyEntityDescriptor.fromWire` carries the wire mode (#892).** The
+  interface method is now
+  `fromWire(Map<String, Object?> raw, {ZorphyWireMode mode = ZorphyWireMode.tolerant})`,
+  so a persistence adapter holding only a descriptor can request strict
+  decoding. This is **source-breaking for external implementers** of this
+  `abstract interface class`: an override written as
+  `fromWire(Map<String, Object?> raw)` no longer satisfies the interface and
+  must accept the named `mode` parameter (forwarding it to the entity's static
+  decoder).
+
 ### Fixed
 
 - **The base descriptor's scalar accessors are source-compatible again

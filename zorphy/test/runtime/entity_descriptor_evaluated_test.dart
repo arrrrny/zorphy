@@ -7,7 +7,7 @@ void main() {
     const next = _Entity(id: 'a', value: 2);
     final id = Field<_Entity, Object?>('id', (entity) => entity.id);
     final value = Field<_Entity, Object?>('value', (entity) => entity.value);
-    final descriptor = _Descriptor(id, value);
+    final ZorphyEntityDescriptor<_Entity> descriptor = _Descriptor(id, value);
 
     final patch = descriptor.diff(previous, next);
     expect((patch as _Patch).next, same(next));
@@ -33,6 +33,27 @@ void main() {
     expect(upgraded, {'id': 'c', 'value': 7});
     final upgradedDecoded = descriptor.fromWire(v1Payload).getOrThrow();
     expect(upgradedDecoded, const _Entity(id: 'c', value: 7));
+
+    // The seam forwards the wire mode: the transport default stays tolerant of
+    // additive keys, while a persistence caller asks for strict and gets the
+    // unknown key rejected (arrrrny/zorphy#892).
+    final withUnknown = <String, Object?>{'id': 'b', 'value': 3, 'extra': 1};
+    expect(
+      descriptor.fromWire(withUnknown).isOk,
+      isTrue,
+      reason: 'tolerant is the default transport policy',
+    );
+    expect(
+      descriptor.fromWire(withUnknown, mode: ZorphyWireMode.strict).isOk,
+      isFalse,
+      reason: 'strict rejects a key the entity does not declare',
+    );
+    // migrateWire runs BEFORE the strict key check: the v1 payload's legacy
+    // 'oldValue' key is renamed by the upcaster, so strict does not reject it.
+    expect(
+      descriptor.fromWire(v1Payload, mode: ZorphyWireMode.strict).getOrThrow(),
+      const _Entity(id: 'c', value: 7),
+    );
 
     final base = _Patch(next, key: 'shared');
     final overlapping = _Patch(next, key: 'shared');
@@ -79,13 +100,35 @@ final class _Descriptor implements ZorphySingleKeyDescriptor<_Entity> {
             ..remove('oldValue');
 
   @override
-  ZorphyBoundaryResult<_Entity> fromWire(Map<String, Object?> raw) {
+  ZorphyBoundaryResult<_Entity> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
     final fromVersion = raw['schemaVersion'] is int
         ? raw['schemaVersion'] as int
         : 1;
     var migrated = raw;
     if (fromVersion < schemaVersion) {
       migrated = migrateWire!(Map<String, Object?>.of(raw), fromVersion);
+    }
+    if (mode == ZorphyWireMode.strict) {
+      final unknown = migrated.keys
+          .where((key) => key != 'id' && key != 'value')
+          .toList();
+      if (unknown.isNotEmpty) {
+        return BoundaryErr<_Entity>(
+          targetType: '_Entity',
+          violations: [
+            for (final key in unknown)
+              FieldViolation(
+                path: '/$key',
+                expected: 'a declared field',
+                actual: 'unknown key',
+                code: 'unknown_field',
+              ),
+          ],
+        );
+      }
     }
     return BoundaryOk(
       _Entity(id: migrated['id']! as String, value: migrated['value']! as int),
