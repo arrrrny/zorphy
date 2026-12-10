@@ -78,6 +78,176 @@ final class ProductFields {
       instance.copyWith(note: value);
 }
 
+// Issue #845's kind matrix: one fixture carrying every scalar kind the
+// filter/sort family must cover — `String`, `int`, `double`, `bool`, an
+// enum, a `…Millis` temporal int, and the two nullable scalars (`String?`,
+// `int?`) the issue names. The field surface below mirrors what the
+// generator emits for it (one `static const ZorphyField` per payload field,
+// the `all` registry, and the private get/set tear-offs).
+enum ListingStatus { draft, live, archived }
+
+final class Listing {
+  final String sellerId;
+  final int sku;
+  final double price;
+  final bool active;
+  final ListingStatus status;
+
+  /// Temporal millis: an `int` epoch-millisecond instant, not a plain number
+  /// (the issue's `int …Millis` kind).
+  final int lastRefreshedAtMillis;
+  final String? note;
+  final int? rank;
+
+  const Listing({
+    required this.sellerId,
+    required this.sku,
+    required this.price,
+    this.active = true,
+    this.status = ListingStatus.draft,
+    this.lastRefreshedAtMillis = 0,
+    this.note,
+    this.rank,
+  });
+
+  Listing copyWith({
+    String? sellerId,
+    int? sku,
+    double? price,
+    bool? active,
+    ListingStatus? status,
+    int? lastRefreshedAtMillis,
+    Object? note = _unset,
+    Object? rank = _unset,
+  }) => Listing(
+    sellerId: sellerId ?? this.sellerId,
+    sku: sku ?? this.sku,
+    price: price ?? this.price,
+    active: active ?? this.active,
+    status: status ?? this.status,
+    lastRefreshedAtMillis: lastRefreshedAtMillis ?? this.lastRefreshedAtMillis,
+    note: identical(note, _unset) ? this.note : note as String?,
+    rank: identical(rank, _unset) ? this.rank : rank as int?,
+  );
+
+  @override
+  String toString() =>
+      'Listing($sellerId/$sku, $price, active: $active, $status, '
+      'refreshed: $lastRefreshedAtMillis, note: $note, rank: $rank)';
+}
+
+final class ListingFields {
+  const ListingFields();
+
+  static const sellerId = ZorphyField<Listing, String>(
+    name: 'sellerId',
+    jsonKey: 'sellerId',
+    pointer: '/sellerId',
+    get: _getSellerId,
+    set: _setSellerId,
+  );
+
+  static const sku = ZorphyField<Listing, int>(
+    name: 'sku',
+    jsonKey: 'sku',
+    pointer: '/sku',
+    get: _getSku,
+    set: _setSku,
+  );
+
+  static const price = ZorphyField<Listing, double>(
+    name: 'price',
+    jsonKey: 'price',
+    pointer: '/price',
+    get: _getPrice,
+    set: _setPrice,
+  );
+
+  static const active = ZorphyField<Listing, bool>(
+    name: 'active',
+    jsonKey: 'active',
+    pointer: '/active',
+    get: _getActive,
+    set: _setActive,
+  );
+
+  static const status = ZorphyField<Listing, ListingStatus>(
+    name: 'status',
+    jsonKey: 'status',
+    pointer: '/status',
+    get: _getStatus,
+    set: _setStatus,
+  );
+
+  static const lastRefreshedAtMillis = ZorphyField<Listing, int>(
+    name: 'lastRefreshedAtMillis',
+    jsonKey: 'lastRefreshedAtMillis',
+    pointer: '/lastRefreshedAtMillis',
+    get: _getLastRefreshedAtMillis,
+    set: _setLastRefreshedAtMillis,
+  );
+
+  static const note = ZorphyField<Listing, String?>(
+    name: 'note',
+    jsonKey: 'note',
+    pointer: '/note',
+    get: _getNote,
+    set: _setNote,
+  );
+
+  static const rank = ZorphyField<Listing, int?>(
+    name: 'rank',
+    jsonKey: 'rank',
+    pointer: '/rank',
+    get: _getRank,
+    set: _setRank,
+  );
+
+  static final List<ZorphyField<Listing, Object?>> all = List.unmodifiable([
+    sellerId.asObject,
+    sku.asObject,
+    price.asObject,
+    active.asObject,
+    status.asObject,
+    lastRefreshedAtMillis.asObject,
+    note.asObject,
+    rank.asObject,
+  ]);
+
+  static String _getSellerId(Listing instance) => instance.sellerId;
+  static Listing _setSellerId(Listing instance, String value) =>
+      instance.copyWith(sellerId: value);
+
+  static int _getSku(Listing instance) => instance.sku;
+  static Listing _setSku(Listing instance, int value) =>
+      instance.copyWith(sku: value);
+
+  static double _getPrice(Listing instance) => instance.price;
+  static Listing _setPrice(Listing instance, double value) =>
+      instance.copyWith(price: value);
+
+  static bool _getActive(Listing instance) => instance.active;
+  static Listing _setActive(Listing instance, bool value) =>
+      instance.copyWith(active: value);
+
+  static ListingStatus _getStatus(Listing instance) => instance.status;
+  static Listing _setStatus(Listing instance, ListingStatus value) =>
+      instance.copyWith(status: value);
+
+  static int _getLastRefreshedAtMillis(Listing instance) =>
+      instance.lastRefreshedAtMillis;
+  static Listing _setLastRefreshedAtMillis(Listing instance, int value) =>
+      instance.copyWith(lastRefreshedAtMillis: value);
+
+  static String? _getNote(Listing instance) => instance.note;
+  static Listing _setNote(Listing instance, String? value) =>
+      instance.copyWith(note: value);
+
+  static int? _getRank(Listing instance) => instance.rank;
+  static Listing _setRank(Listing instance, int? value) =>
+      instance.copyWith(rank: value);
+}
+
 void main() {
   const p = Product('p1', 9.99);
   const expensive = Product('p2', 149.0, 'gift');
@@ -357,6 +527,360 @@ void main() {
             .matches(p),
         isTrue,
       );
+    });
+  });
+
+  // Issue #845 — the complete family per scalar field kind, over the kind
+  // matrix fixture above.
+  group('issue #845 — filter/sort family per scalar kind', () {
+    Listing listing({
+      String sellerId = 's1',
+      int sku = 7,
+      double price = 15.0,
+      bool active = true,
+      ListingStatus status = ListingStatus.live,
+      int lastRefreshedAtMillis = 1_700_000_000_000,
+      String? note,
+      int? rank,
+    }) => Listing(
+      sellerId: sellerId,
+      sku: sku,
+      price: price,
+      active: active,
+      status: status,
+      lastRefreshedAtMillis: lastRefreshedAtMillis,
+      note: note,
+      rank: rank,
+    );
+
+    group('oneOf — the Set-typed spelling of isIn', () {
+      test('matches members and rejects non-members (enum)', () {
+        final live = ListingFields.status.oneOf({
+          ListingStatus.live,
+          ListingStatus.archived,
+        });
+        expect(live.matches(listing(status: ListingStatus.draft)), isFalse);
+        expect(live.matches(listing(status: ListingStatus.live)), isTrue);
+        expect(live.matches(listing(status: ListingStatus.archived)), isTrue);
+      });
+
+      test('matches on a String kind', () {
+        final sellers = ListingFields.sellerId.oneOf({'s1', 's3'});
+        expect(sellers.matches(listing(sellerId: 's1')), isTrue);
+        expect(sellers.matches(listing(sellerId: 's3')), isTrue);
+        expect(sellers.matches(listing(sellerId: 's2')), isFalse);
+      });
+
+      test('serializes as the in op and round-trips through the wire', () {
+        final original = ListingFields.status.oneOf({ListingStatus.archived});
+        expect(original.toWire(), {
+          'field': '/status',
+          'op': 'in',
+          'value': [ListingStatus.archived],
+        });
+        final restored = ZorphyFilter.fromWire<Listing>(
+          original.toWire(),
+          (pointer) => ListingFields.all.byPointer(pointer),
+        );
+        expect(
+          restored.matches(listing(status: ListingStatus.archived)),
+          isTrue,
+        );
+        expect(restored.matches(listing(status: ListingStatus.live)), isFalse);
+      });
+    });
+
+    group('inRange — inclusive on both bounds', () {
+      test('includes lo and hi, excludes either neighbour (double)', () {
+        final midRange = ListingFields.price.inRange(10.0, 20.0);
+        expect(midRange.matches(listing(price: 10.0)), isTrue);
+        expect(midRange.matches(listing(price: 15.0)), isTrue);
+        expect(midRange.matches(listing(price: 20.0)), isTrue);
+        expect(midRange.matches(listing(price: 9.99)), isFalse);
+        expect(midRange.matches(listing(price: 20.01)), isFalse);
+      });
+
+      test('covers a temporal-millis int field', () {
+        const now = 1_700_000_100_000;
+        final due = ListingFields.lastRefreshedAtMillis.inRange(0, now);
+        expect(due.matches(listing(lastRefreshedAtMillis: 0)), isTrue);
+        expect(due.matches(listing(lastRefreshedAtMillis: now)), isTrue);
+        expect(due.matches(listing(lastRefreshedAtMillis: now + 1)), isFalse);
+      });
+
+      test('round-trips through the wire and keeps its bounds', () {
+        final original = ListingFields.price.inRange(10.0, 20.0);
+        final restored = ZorphyFilter.fromWire<Listing>(
+          original.toWire(),
+          (pointer) => ListingFields.all.byPointer(pointer),
+        );
+        for (final candidate in [9.99, 10.0, 15.0, 20.0, 20.01]) {
+          expect(
+            restored.matches(listing(price: candidate)),
+            original.matches(listing(price: candidate)),
+            reason: 'price $candidate mismatched after the wire round-trip',
+          );
+        }
+      });
+    });
+
+    group('bool kind — only(true) / only(false)', () {
+      test('selects the exact truth value', () {
+        expect(
+          ListingFields.active.only(true).matches(listing(active: true)),
+          isTrue,
+        );
+        expect(
+          ListingFields.active.only(true).matches(listing(active: false)),
+          isFalse,
+        );
+        expect(
+          ListingFields.active.only(false).matches(listing(active: false)),
+          isTrue,
+        );
+        expect(
+          ListingFields.active.only(false).matches(listing(active: true)),
+          isFalse,
+        );
+      });
+
+      test('round-trips as an eq wire', () {
+        final original = ListingFields.active.only(false);
+        expect(original.toWire(), {
+          'field': '/active',
+          'op': 'eq',
+          'value': false,
+        });
+        final restored = ZorphyFilter.fromWire<Listing>(
+          original.toWire(),
+          (pointer) => ListingFields.all.byPointer(pointer),
+        );
+        expect(restored.matches(listing(active: false)), isTrue);
+        expect(restored.matches(listing(active: true)), isFalse);
+      });
+    });
+
+    group(
+      'nullable scalars — the ordering family reaches String? and int?',
+      () {
+        test('lessThan / lessOrEqual / greaterThan / greaterOrEqual', () {
+          final young = listing(rank: 3);
+          final old = listing(rank: 40);
+          expect(ListingFields.rank.lessThan(10).matches(young), isTrue);
+          expect(ListingFields.rank.lessThan(10).matches(old), isFalse);
+          expect(ListingFields.rank.lessOrEqual(3).matches(young), isTrue);
+          expect(ListingFields.rank.lessOrEqual(2).matches(young), isFalse);
+          expect(ListingFields.rank.greaterThan(10).matches(old), isTrue);
+          expect(ListingFields.rank.greaterThan(10).matches(young), isFalse);
+          expect(ListingFields.rank.greaterOrEqual(40).matches(old), isTrue);
+          expect(ListingFields.rank.greaterOrEqual(41).matches(old), isFalse);
+          expect(
+            ListingFields.note.lessThan('m').matches(listing(note: 'abc')),
+            isTrue,
+          );
+          expect(
+            ListingFields.note.lessThan('m').matches(listing(note: 'xyz')),
+            isFalse,
+          );
+        });
+
+        test('a null value never satisfies an ordering predicate', () {
+          final noRank = listing();
+          for (final filter in <ZorphyFilter<Listing>>[
+            ListingFields.rank.lessThan(10),
+            ListingFields.rank.lessThanOrEqual(10),
+            ListingFields.rank.greaterThan(-10),
+            ListingFields.rank.greaterThanOrEqual(-10),
+            ListingFields.rank.lessOrEqual(10),
+            ListingFields.rank.greaterOrEqual(-10),
+            ListingFields.rank.inRange(-100, 100),
+          ]) {
+            expect(
+              filter.matches(noRank),
+              isFalse,
+              reason: 'a null rank matched ${filter.toWire()}',
+            );
+          }
+          final noNote = listing();
+          expect(
+            ListingFields.note.lessThanOrEqual('zzz').matches(noNote),
+            isFalse,
+          );
+          expect(
+            ListingFields.note.greaterThanOrEqual('').matches(noNote),
+            isFalse,
+          );
+        });
+
+        test('inRange on a nullable int', () {
+          final filter = ListingFields.rank.inRange(10, 20);
+          expect(filter.matches(listing(rank: 10)), isTrue);
+          expect(filter.matches(listing(rank: 15)), isTrue);
+          expect(filter.matches(listing(rank: 20)), isTrue);
+          expect(filter.matches(listing(rank: 9)), isFalse);
+          expect(filter.matches(listing(rank: 21)), isFalse);
+        });
+
+        test('round-trips a nullable-field range through the wire', () {
+          final original = ListingFields.rank.inRange(10, 20);
+          final restored = ZorphyFilter.fromWire<Listing>(
+            original.toWire(),
+            (pointer) => ListingFields.all.byPointer(pointer),
+          );
+          for (final rank in [null, 9, 10, 15, 20, 21]) {
+            expect(
+              restored.matches(listing(rank: rank)),
+              original.matches(listing(rank: rank)),
+              reason: 'rank $rank mismatched after the wire round-trip',
+            );
+          }
+        });
+      },
+    );
+
+    group('non-nullable comparable — the issue-named spellings', () {
+      test('lessOrEqual / greaterOrEqual mirror lessThanOrEqual family', () {
+        expect(
+          ListingFields.price.lessOrEqual(15.0).matches(listing()),
+          isTrue,
+        );
+        expect(
+          ListingFields.price.lessOrEqual(14.99).matches(listing()),
+          isFalse,
+        );
+        expect(
+          ListingFields.price.greaterOrEqual(15.0).matches(listing()),
+          isTrue,
+        );
+        expect(
+          ListingFields.price.greaterOrEqual(15.01).matches(listing()),
+          isFalse,
+        );
+        expect(ListingFields.sku.lessOrEqual(7).matches(listing()), isTrue);
+        expect(ListingFields.sku.greaterOrEqual(8).matches(listing()), isFalse);
+      });
+    });
+
+    group('sort — explicit null placement', () {
+      final nullNote = listing(note: null);
+      final aNote = listing(note: 'a');
+      final zNote = listing(note: 'z');
+
+      test('defaults keep nulls last in both directions', () {
+        expect(ListingFields.note.asc().compare(nullNote, aNote), isPositive);
+        expect(ListingFields.note.desc().compare(nullNote, aNote), isPositive);
+        // Presence still orders by direction — the placement only moves nulls.
+        expect(ListingFields.note.asc().compare(aNote, zNote), isNegative);
+        expect(ListingFields.note.desc().compare(aNote, zNote), isPositive);
+      });
+
+      test('nullsFirst: true puts nulls first in both directions', () {
+        expect(
+          ListingFields.note.asc(nullsFirst: true).compare(nullNote, aNote),
+          isNegative,
+        );
+        expect(
+          ListingFields.note.asc(nullsFirst: true).compare(aNote, nullNote),
+          isPositive,
+        );
+        expect(
+          ListingFields.note.desc(nullsFirst: true).compare(nullNote, aNote),
+          isNegative,
+        );
+        expect(
+          ListingFields.note.desc(nullsFirst: true).compare(aNote, nullNote),
+          isPositive,
+        );
+      });
+
+      test('two nulls compare equal, under either placement', () {
+        for (final sort in [
+          ListingFields.note.asc(),
+          ListingFields.note.desc(),
+          ListingFields.note.asc(nullsFirst: true),
+          ListingFields.note.desc(nullsFirst: true),
+        ]) {
+          expect(sort.compare(nullNote, listing(note: null)), 0);
+        }
+      });
+
+      test('nullsFirst survives the wire round-trip', () {
+        final original = ListingFields.note.asc(nullsFirst: true);
+        expect(original.toWire(), {
+          'field': '/note',
+          'descending': false,
+          'nullsFirst': true,
+        });
+        final restored = ZorphySort.fromWire<Listing>(
+          original.toWire(),
+          (pointer) => ListingFields.all.byPointer(pointer),
+        );
+        expect(restored.nullsFirst, isTrue);
+        expect(restored.compare(nullNote, aNote), isNegative);
+      });
+
+      test('the default wire stays two keys', () {
+        expect(ListingFields.note.asc().toWire(), {
+          'field': '/note',
+          'descending': false,
+        });
+        expect(ListingFields.note.asc().nullsFirst, isFalse);
+        expect(ListingFields.note.desc(nullsFirst: true).descending, isTrue);
+        expect(
+          ZorphySort.fromWire<Listing>({
+            'field': '/note',
+            'descending': false,
+          }, (pointer) => ListingFields.all.byPointer(pointer)).nullsFirst,
+          isFalse,
+        );
+      });
+
+      test('a non-bool nullsFirst on the wire decodes as the default', () {
+        expect(
+          ZorphySort.fromWire<Listing>({
+            'field': '/note',
+            'descending': false,
+            'nullsFirst': 'true',
+          }, (pointer) => ListingFields.all.byPointer(pointer)).nullsFirst,
+          isFalse,
+        );
+      });
+
+      test('enum fields order by declaration index', () {
+        final draft = listing(status: ListingStatus.draft);
+        final live = listing(status: ListingStatus.live);
+        final archived = listing(status: ListingStatus.archived);
+        expect(ListingFields.status.asc().compare(draft, live), isNegative);
+        expect(ListingFields.status.asc().compare(live, archived), isNegative);
+        expect(ListingFields.status.asc().compare(archived, draft), isPositive);
+        expect(ListingFields.status.desc().compare(draft, live), isPositive);
+        expect(
+          ListingFields.status.desc().compare(archived, draft),
+          isNegative,
+        );
+        expect(ListingFields.status.asc().compare(live, live), 0);
+        expect(
+          ListingFields.status
+              .asc()
+              .sort([archived, draft, live])
+              .map((l) => l.status),
+          [ListingStatus.draft, ListingStatus.live, ListingStatus.archived],
+        );
+      });
+
+      test('bool fields order false before true', () {
+        final off = listing(active: false);
+        final on = listing(active: true);
+        expect(ListingFields.active.asc().compare(off, on), isNegative);
+        expect(ListingFields.active.asc().compare(on, off), isPositive);
+        expect(ListingFields.active.asc().compare(on, on), 0);
+        expect(ListingFields.active.desc().compare(off, on), isPositive);
+        expect(ListingFields.active.desc().compare(on, off), isNegative);
+        expect(
+          ListingFields.active.asc().sort([on, off]).map((l) => l.active),
+          [false, true],
+        );
+      });
     });
   });
 }
