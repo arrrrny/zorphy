@@ -29,6 +29,36 @@ void main() {
     typeKind: ContractFieldTypeKind.string,
     isNullable: true,
   );
+  const buckets = ZorphyContractFieldSpec(
+    name: 'buckets',
+    dartTypeSource: 'Map<String, int>',
+    typeKind: ContractFieldTypeKind.map,
+    keyType: ZorphyContractFieldSpec(
+      name: 'bucketsKey',
+      dartTypeSource: 'String',
+      typeKind: ContractFieldTypeKind.string,
+    ),
+    elementType: ZorphyContractFieldSpec(
+      name: 'bucketsValue',
+      dartTypeSource: 'int',
+      typeKind: ContractFieldTypeKind.int,
+    ),
+  );
+  const openMap = ZorphyContractFieldSpec(
+    name: 'openMap',
+    dartTypeSource: 'Map<String, Object?>',
+    typeKind: ContractFieldTypeKind.map,
+    keyType: ZorphyContractFieldSpec(
+      name: 'openMapKey',
+      dartTypeSource: 'String',
+      typeKind: ContractFieldTypeKind.string,
+    ),
+    elementType: ZorphyContractFieldSpec(
+      name: 'openMapValue',
+      dartTypeSource: 'Object?',
+      typeKind: ContractFieldTypeKind.object,
+    ),
+  );
   const variant = ZorphyContractVariantSpec(
     concreteClassName: 'ZfaWalRecord',
     fields: <ZorphyContractFieldSpec>[
@@ -36,12 +66,18 @@ void main() {
       intentName,
       replaySafe,
       traceId,
+      // A map-typed field on the base variant is what puts the entry path rows
+      // in front of `emits formattable Dart`: without it that gate formats an
+      // emission with no `_mapEntryRows` group at all, so nothing in the repo
+      // parses the group before it lands in every consumer's generated file.
+      buckets,
     ],
     pointerPaths: <String>[
       '/sequence',
       '/intentName',
       '/replaySafe',
       '/traceId',
+      '/buckets',
     ],
   );
   const spec = ZorphyContractSpec(
@@ -211,6 +247,158 @@ void main() {
 
     test('is deterministic', () {
       expect(ContractTestAstEmitter().emit(spec), emitted);
+    });
+
+    test('pins the offending entry path inside a map-typed field', () {
+      // The flat boundary row writes a bad value AT the field, so it can only
+      // ever pin `/buckets`. A bad value INSIDE the map is the case the
+      // `path + '/' + pointerToken(entry.key)` construction exists for, and
+      // nothing pinned it.
+      final withMap = ContractTestAstEmitter().emit(
+        const ZorphyContractSpec(
+          sourceLibraryUri: 'package:sample/durable/zfa_wal_record.dart',
+          archetypeName: 'ZfaWalRecord',
+          kind: ZorphyArchetypeKind.value,
+          variants: <ZorphyContractVariantSpec>[
+            ZorphyContractVariantSpec(
+              concreteClassName: 'ZfaWalRecord',
+              fields: <ZorphyContractFieldSpec>[sequence, buckets],
+              pointerPaths: <String>['/sequence', '/buckets'],
+            ),
+          ],
+        ),
+      );
+
+      expect(
+        withMap,
+        contains('names the offending entry path inside a map-typed field'),
+      );
+      expect(withMap, contains(".path == '/buckets/entry'"));
+      expect(withMap, contains("<String, Object?>{'entry': Object()}"));
+      // The nested row is an addition: the flat row keeps its own pointer.
+      expect(withMap, contains(".path == '/buckets'"));
+    });
+
+    test('omits the entry row for a map every value survives', () {
+      // `Map<String, Object?>` decodes each entry through
+      // `_boundaryAs<Object?>`, which accepts every value (null included), so a
+      // nested-entry row could never fail — it would be a false contract.
+      final withOpenMap = ContractTestAstEmitter().emit(
+        const ZorphyContractSpec(
+          sourceLibraryUri: 'package:sample/durable/zfa_wal_record.dart',
+          archetypeName: 'ZfaWalRecord',
+          kind: ZorphyArchetypeKind.value,
+          variants: <ZorphyContractVariantSpec>[
+            ZorphyContractVariantSpec(
+              concreteClassName: 'ZfaWalRecord',
+              fields: <ZorphyContractFieldSpec>[sequence, openMap],
+              pointerPaths: <String>['/sequence', '/openMap'],
+            ),
+          ],
+        ),
+      );
+
+      expect(
+        withOpenMap,
+        isNot(
+          contains('names the offending entry path inside a map-typed field'),
+        ),
+      );
+      expect(withOpenMap, isNot(contains('/openMap/entry')));
+    });
+
+    test('emits an entry row only for map-typed, String-keyed fields', () {
+      // Two of the guard's decision points are observable only from here: a
+      // `List<int>` field carries an `elementType` like a map does, and a map
+      // keyed by `Object` carries a `keyType` that is not `String`. Neither
+      // can report its violations at `/field/entry` — the list decode reports
+      // `/items`, and no `Object` key reaches `pointerToken` as a token — so a
+      // row over either is a false contract in every consumer that declares
+      // one. Two rejectable maps also pin the `badEntry$i` naming across more
+      // than one field.
+      const stamps = ZorphyContractFieldSpec(
+        name: 'stamps',
+        dartTypeSource: 'Map<String, DateTime>',
+        typeKind: ContractFieldTypeKind.map,
+        keyType: ZorphyContractFieldSpec(
+          name: 'stampsKey',
+          dartTypeSource: 'String',
+          typeKind: ContractFieldTypeKind.string,
+        ),
+        elementType: ZorphyContractFieldSpec(
+          name: 'stampsValue',
+          dartTypeSource: 'DateTime',
+          typeKind: ContractFieldTypeKind.dateTime,
+        ),
+      );
+      const items = ZorphyContractFieldSpec(
+        name: 'items',
+        dartTypeSource: 'List<int>',
+        typeKind: ContractFieldTypeKind.list,
+        elementType: ZorphyContractFieldSpec(
+          name: 'itemsValue',
+          dartTypeSource: 'int',
+          typeKind: ContractFieldTypeKind.int,
+        ),
+      );
+      final emitted = ContractTestAstEmitter().emit(
+        const ZorphyContractSpec(
+          sourceLibraryUri: 'package:sample/durable/zfa_wal_record.dart',
+          archetypeName: 'ZfaWalRecord',
+          kind: ZorphyArchetypeKind.value,
+          variants: <ZorphyContractVariantSpec>[
+            ZorphyContractVariantSpec(
+              concreteClassName: 'ZfaWalRecord',
+              fields: <ZorphyContractFieldSpec>[items, buckets, stamps],
+              pointerPaths: <String>['/items', '/buckets', '/stamps'],
+            ),
+          ],
+        ),
+      );
+
+      expect(emitted, isNot(contains('/items/entry')));
+      expect(emitted, contains(".path == '/buckets/entry'"));
+      expect(emitted, contains(".path == '/stamps/entry'"));
+      // The row variable is indexed by the rejectable field, not by the field
+      // position — `items` must not consume an index.
+      expect(emitted, contains('badEntry0'));
+      expect(emitted, contains('badEntry1'));
+      expect(emitted, isNot(contains('badEntry2')));
+    });
+
+    test('omits the entry row for a map whose key is not a String', () {
+      const flagged = ZorphyContractFieldSpec(
+        name: 'flagged',
+        dartTypeSource: 'Map<Object, int>',
+        typeKind: ContractFieldTypeKind.map,
+        keyType: ZorphyContractFieldSpec(
+          name: 'flaggedKey',
+          dartTypeSource: 'Object',
+          typeKind: ContractFieldTypeKind.object,
+        ),
+        elementType: ZorphyContractFieldSpec(
+          name: 'flaggedValue',
+          dartTypeSource: 'int',
+          typeKind: ContractFieldTypeKind.int,
+        ),
+      );
+      final withObjectKey = ContractTestAstEmitter().emit(
+        const ZorphyContractSpec(
+          sourceLibraryUri: 'package:sample/durable/zfa_wal_record.dart',
+          archetypeName: 'ZfaWalRecord',
+          kind: ZorphyArchetypeKind.value,
+          variants: <ZorphyContractVariantSpec>[
+            ZorphyContractVariantSpec(
+              concreteClassName: 'ZfaWalRecord',
+              fields: <ZorphyContractFieldSpec>[flagged, buckets],
+              pointerPaths: <String>['/flagged', '/buckets'],
+            ),
+          ],
+        ),
+      );
+
+      expect(withObjectKey, isNot(contains('/flagged/entry')));
+      expect(withObjectKey, contains(".path == '/buckets/entry'"));
     });
   });
 }

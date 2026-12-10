@@ -26,7 +26,7 @@ ZorphyNodeIr _node({
   required String className,
   List<String> typeParameters = const [],
   List<ZorphyNodeIr> superTypes = const [],
-  String? principalKey,
+  List<String> principalKeyFields = const [],
 }) {
   return ZorphyNodeIr(
     className: className,
@@ -40,7 +40,7 @@ ZorphyNodeIr _node({
     allConcreteLeaves: const [],
     discriminatorKey: 'kind',
     discriminatorValue: className.replaceAll(r'$', ''),
-    principalKey: principalKey,
+    principalKeyFields: principalKeyFields,
     replaySafe: null,
     isSyntheticLeaf: false,
     typeParameters: typeParameters,

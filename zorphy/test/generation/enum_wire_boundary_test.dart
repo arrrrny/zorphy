@@ -43,7 +43,7 @@ ZorphyNodeIr _account() => ZorphyNodeIr(
   allConcreteLeaves: const [],
   discriminatorKey: 'kind',
   discriminatorValue: 'account',
-  principalKey: 'id',
+  principalKeyFields: const ['id'],
   replaySafe: null,
   isSyntheticLeaf: false,
   fields: const [

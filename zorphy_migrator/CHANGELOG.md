@@ -1,3 +1,7 @@
+## [3.3.3] - 2026-12-10
+
+### Change
+- zorphy 3.3.3 — gate 0.10.0 and the local runner
 ## [3.3.1] - 2026-12-07
 
 ### Change

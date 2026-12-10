@@ -323,12 +323,13 @@ void main() {
             ),
       };
 
-      // `intentName` IS the hierarchy's resolved discriminatorValue: snake_case
-      // of the clean class name, owned by the IR so the wire tag and the name
-      // a receiver verifies can never disagree.
+      // `intentName` is the DECLARED identity name (zorphy#844): the generated
+      // class name by default, owned by the IR so the descriptor and the class
+      // a receiver verifies can never disagree. It is deliberately NOT the
+      // hierarchy's snake_case discriminator tag.
       expect(
         lines['labels'],
-        'inspect:inspect_product_intent,delete:delete_product_intent',
+        'inspect:InspectProductIntent,delete:DeleteProductIntent',
       );
       expect(lines['inspectSafe'], 'true', reason: 'leaf overrides the root');
       expect(lines['deleteSafe'], 'false');
@@ -360,7 +361,8 @@ void main() {
         reason: 'the leaf own field participates in its digest',
       );
 
-      // The wire form carries the inherited AND the leaf own fields.
+      // The wire form carries the inherited AND the leaf own fields, tagged
+      // with the hierarchy's DISCRIMINATOR value (never the identity name).
       expect(lines['inspectWire'], contains('inspect_product'));
       expect(lines['inspectWire'], contains('productId: p-1'));
       expect(lines['deleteWire'], contains('delete_product'));
@@ -405,7 +407,7 @@ void main() {
                 line.indexOf('=') + 1,
               ),
         };
-        expect(lines['name'], 'ping_intent');
+        expect(lines['name'], 'PingIntent');
         expect(lines['safe'], 'true');
         expect(lines['digest'], matches(RegExp(r'^[0-9a-f]{64}$')));
         expect(lines['wire'], contains('nonce: n-1'));

@@ -33,7 +33,7 @@ const List<String> packages = <String>[
 /// lowers the real count, and this constant must be lowered in the same PR —
 /// `dart run tool/mutation_ratchet.dart --apply` does both when the sweep comes
 /// back clean. Raising it is a reviewed decision, never a way to land a file.
-const int mutationBacklogBudget = 26;
+const int mutationBacklogBudget = 23;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
