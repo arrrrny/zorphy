@@ -18,8 +18,9 @@
 # rewrites the diff under review.
 #
 # The batch stays small by design (default budget 60 mutants, three files): at the
-# measured ~50 s per mutant that is ~50 minutes, and the old default of 120 would
-# have outlasted this job's own timeout and left a mutant in the tree (zorphy#820).
+# measured ~50 s per mutant that is ~50 minutes, which keeps one run well inside
+# GitHub's 360-minute ceiling and finishes it rather than leaving a mutant in the
+# tree mid-sweep (zorphy#820).
 name: Mutation ratchet
 
 on:
@@ -31,7 +32,7 @@ on:
   workflow_dispatch:
     inputs:
       budget:
-        description: 'Mutants allowed in this batch (~50s per mutant, so keep it under 60 for a 60-minute job)'
+        description: 'Mutants allowed in this batch (~50s per mutant; the default 60 is ~50 minutes)'
         required: false
         default: '60'
       max_files:
@@ -67,7 +68,6 @@ jobs:
   probe:
     if: github.event_name == 'workflow_dispatch' && inputs.probe_exclusion != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -109,7 +109,13 @@ jobs:
   ratchet:
     if: github.event_name != 'workflow_dispatch' || inputs.probe_exclusion == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # No `timeout-minutes`: the batch sweep inherits GitHub's 360-minute ceiling.
+    # A 90-minute bound cancelled four scheduled runs in a row (2026-12-09
+    # 04:29, 00:42, 2026-12-08 20:23, 16:24) at exactly 90m with the batch
+    # half-swept, which reads as "no promotions" while the work was real. The
+    # ceiling is not the knob to tune here — the batch budget is (`budget`,
+    # default 60 mutants): a batch that cannot finish inside the ceiling is a
+    # batch that is too big, and the run says so by timing out.
     steps:
       - uses: actions/checkout@v4
         with:
