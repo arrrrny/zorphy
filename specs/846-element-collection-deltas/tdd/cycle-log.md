@@ -111,3 +111,57 @@ dart test -j 2 test/runtime/patch_base_evaluated_test.dart \
 ```text
 00:03 +153: All tests passed!
 ```
+
+---
+
+## Mutation survivor round — four undetected mutants in the element deltas
+
+`mutation_gate_shards (5)` graded shard 5 at **198 mutants, 195 killed, 3
+undetected**, and `(0)` graded shard 0 at **274 mutants, 273 killed, 1
+undetected**. All four belong to this PR's element-level ops:
+
+```text
+survived  ../zorphy_annotation/lib/src/patch.dart       Line486_builtin.op.eq_0
+survived  ../zorphy_annotation/lib/src/patch.dart       Line488_builtin.op.eq_0
+survived  ../zorphy_annotation/lib/src/patch.dart       Line459_builtin.function.arg3_1
+survived  ../zorphy_annotation/lib/src/patch_wire.dart  Line453_builtin.arith.add_0
+```
+
+`zorphy/test/runtime/list_patch_op_survivors_test.dart` pins them. Three were
+arms the existing fixtures structurally could not reach:
+
+- `ListRemove.runtimeType`: the old cases compared a removal with a removal of
+  the same type, so the comparison was always true. The kill uses covariance —
+  `ListRemove<int>` IS a `ListRemove<num>`, so the `is` check alone would call
+  them equal and only the runtimeType comparison separates them.
+- `ListRemove.key`: the old case compared two removals with different INDEXES,
+  which short-circuits before the key is read. The kill holds the index fixed and
+  varies the key, including keyed vs unkeyed.
+- `ListUpsert.hashCode` argument: a single-argument mutation only shows if each
+  argument reaches the hash, so every axis (index, value, key) is asserted
+  separately against a fixed base, plus equal ops hashing equally.
+- `patch_wire` known length: both existing bound tests took the `index <
+  knownLength` branch, so the `+ 1` an APPEND must perform was never observed.
+  The kill appends at the end and then addresses the new last index with
+  `removeAt`, which is in range only if the bound grew.
+
+**RED then GREEN, per mutant.** Each mutation was applied at its exact line, the
+survivor test run against it, and the source restored:
+
+```text
+patch486_runtimeType   KILLED     (covariant argument, same index and key)
+patch488_key           KILLED     (same index, different key)
+patch459_arg0          KILLED     (hash argument 0 replaced by 1)
+patch459_arg1          KILLED     (hash argument 1 replaced by 0)
+patch459_arg2          KILLED     (hash argument 2 replaced by 0)
+wire453_add            KILLED     (`+ 1` → `- 1` on the appended bound)
+```
+
+GREEN (targeted + no-regression):
+
+```text
+$ dart test -j 2 test/runtime/list_patch_op_survivors_test.dart \
+    test/runtime/collection_element_delta_test.dart \
+    test/runtime/patch_wire_evaluated_test.dart
+00:00 +48: All tests passed!
+```

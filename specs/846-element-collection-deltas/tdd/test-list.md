@@ -32,3 +32,12 @@ element-pointer behaviors; the patch slice owns the regressions.
 | 24 | A whole-list replacement conflicts with an element edit | outer (AC 3) | same |
 | 25 | An empty patch returns the target itself | outer (AC 1) | same |
 | 26 | A non-empty patch applies | outer (AC 1) | same |
+
+## Mutation survivor round (shards 5 and 0, 4 undetected → 0)
+
+| ID | Behavior | Test | State |
+|----|----------|------|-------|
+| M1 | Two removals with the same index and key but a different runtime type (a covariant argument) are not equal | `zorphy/test/runtime/list_patch_op_survivors_test.dart` (`a covariant type argument makes the runtime types unequal`) | green |
+| M2 | Two removals at the same index with different keys are not equal, and a keyed removal differs from an unkeyed one | same file (`same index, different key is not a match`) | green |
+| M3 | Index, value and key each reach `ListUpsert.hashCode`, and equal ops hash equally | same file (`index, key and value each reach the hash`) | green |
+| M4 | An appending upsert grows the bound a later index is checked against, so the following `removeAt` stays in range | same file (`an appending upsert grows the bound a later index is checked against`) | green |
