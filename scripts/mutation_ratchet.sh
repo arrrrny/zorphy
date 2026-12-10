@@ -302,43 +302,11 @@ PYEOF
     sweep_status=0
     wait "$SWEEP_PID" || sweep_status=$?
     SWEEP_PID=""
-    # Every report in the output tree, not the first one: mutation_test may write
-    # one file per group, and reading `candidates[0]` hid the survivors of every
-    # other file in the batch.
-    python3 - "$pkg/mutation-out" "$REPORT" "$sweep_status" "$WORK/sweep.log" \
-        "$WORK/batch.xml" <<'PYEOF'
-import glob, html, os, re, sys
-outdir, report, status, logpath, manifest = sys.argv[1:6]
-candidates = sorted(glob.glob(os.path.join(outdir, '**', '*.xml'), recursive=True))
-rows = []
-for path in candidates:
-    source = open(path).read()
-    for m in re.finditer(r'<testcase\b([^>]*?)>(.*?)</testcase>', source, re.S):
-        if '<failure' not in m.group(2): continue
-        detail = re.search(r'<failure[^>]*>(.*?)</failure>', m.group(2), re.S)
-        text = html.unescape(detail.group(1)).strip() if detail else ''
-        rows.append(text)
-if not candidates:
-    # No report means nothing was graded. Treating it as zero survivors made a
-    # sweep that aborted on unmutated source look like a batch of perfect tests.
-    # The sweep's own words are the only way to tell an aborted run from a clean
-    # one, and they used to go to /dev/null: the report said "no report" and
-    # nothing else, so the next person had to reproduce it by hand to learn why.
-    tail = '\n'.join(open(logpath).read().splitlines()[-40:]) if os.path.exists(logpath) else '(no sweep log)'
-    batch = open(manifest).read() if os.path.exists(manifest) else '(no manifest)'
-    rows.append(
-        'MISSING REPORT\n'
-        'File: %s\n'
-        'Line: 0\n'
-        'Mutation: the sweep wrote no report, so no mutant was graded\n'
-        'Sweep exit: %s\n'
-        'Batch manifest:\n%s\n'
-        'Sweep output (last 40 lines):\n%s\n' % (outdir, status, batch, tail))
-if rows:
-    with open(report, 'a') as handle:
-        for row in rows:
-            handle.write(row + '\n\n')
-PYEOF
+    # The report reader lives in mutation_ratchet_report.py so its MISSING
+    # REPORT branch is covered by `zorphy/test/release/mutation_ratchet_report_test.dart`
+    # instead of only by a crashed sweep.
+    python3 "$HERE/mutation_ratchet_report.py" "$pkg/mutation-out" "$REPORT" \
+        "$sweep_status" "$WORK/sweep.log" "$WORK/batch.xml"
 done
 
 if [ -s "$REPORT" ]; then
