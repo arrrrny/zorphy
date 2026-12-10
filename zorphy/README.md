@@ -19,7 +19,7 @@
 ## v3 quick reference (validated by `package:snippets`)
 
 These fences are extracted from the `example/` sources they cite and checked
-in CI by `dart run snippets@ validate`, so they cannot drift from the real
+in CI by `dart run snippets validate`, so they cannot drift from the real
 archetype API. The historical v2 fences further down are deliberately
 illustrative and are not compiled.
 
@@ -118,10 +118,10 @@ Add the dependencies to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  zorphy_annotation: ^3.3.1
+  zorphy_annotation: ^3.3.3
 
 dev_dependencies:
-  zorphy: ^3.3.1
+  zorphy: ^3.3.3
   build_runner: ^2.4.0
 ```
 

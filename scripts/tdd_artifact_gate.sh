@@ -12,10 +12,16 @@
 # diff and fails closed — missing evidence is a gap, never an assumption.
 #
 # Usage:
-#   bash scripts/tdd_artifact_gate.sh --base <ref> --head <ref>
+#   bash scripts/tdd_artifact_gate.sh --base <ref> --head <ref> [--exact-base]
 #
 # `--base`/`--head` default to the current branch's merge base with the default
 # branch and HEAD, so CI can call it with no arguments on a PR checkout.
+#
+# `--exact-base` (requires an explicit `--base`) diffs `<base>..<head>` verbatim
+# instead of normalizing `<base>` to its merge base with HEAD. Push callers pass
+# the push event's `before`..`after` range, which must be preserved exactly: a
+# rollback push (before=B, after=ancestor A) normalized to A..A would pass
+# silently even though B..A rolled library code back.
 #
 # Exit 0 = pass (no lib change, or a RED record was added in the same PR).
 # Exit 1 = fail (a lib-only change with no RED record added in the same PR).
@@ -28,26 +34,38 @@ ROOT_DIR="$(pwd)"
 
 BASE=""
 HEAD="HEAD"
+EXACT_BASE=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --base) BASE="$2"; shift 2 ;;
         --head) HEAD="$2"; shift 2 ;;
+        --exact-base) EXACT_BASE=1; shift ;;
         *) echo "tdd_artifact_gate: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
 
-# Resolve the base ref to the MERGE BASE, whether the caller named one or not,
-# and diff `merge-base..HEAD` — never `<base branch tip>..HEAD`.
+if [ "$EXACT_BASE" -eq 1 ] && [ -z "$BASE" ]; then
+    echo "tdd_artifact_gate: --exact-base requires an explicit --base" >&2
+    exit 2
+fi
+
+# Resolve the base ref, then diff `base..HEAD`.
 #
-# Two-dot against the branch tip makes the PR look like it reverted every commit
-# master landed since the branch point: a lib file master changed appears in
-# `CHANGED_LIB` even though this PR never touched it, and the gate demands a RED
-# record for someone else's behaviour. That is what failed `feat/issue-808`: a
-# docs PR whose real diff is 7 files, reported as changing
+# Default (PR callers): normalize the base to the MERGE BASE and diff
+# `merge-base..HEAD` — never `<base branch tip>..HEAD`. Two-dot against the
+# branch tip makes the PR look like it reverted every commit master landed
+# since the branch point: a lib file master changed appears in `CHANGED_LIB`
+# even though this PR never touched it, and the gate demands a RED record for
+# someone else's behaviour. That is what failed `feat/issue-808`: a docs PR
+# whose real diff is 7 files, reported as changing
 # `contract_test_ast_emitter.dart` because master had moved under it.
 #
-# A missing base is a hard error — the gate cannot fail closed against an unknown
-# diff.
+# `--exact-base` (push callers): diff the given range verbatim. Normalizing a
+# push's `before`..`after` hides a rollback push (before=B, after=ancestor A)
+# as A..A even though B..A rolled library code back.
+#
+# A missing base is a hard error — the gate cannot fail closed against an
+# unknown diff.
 if [ -z "$BASE" ]; then
     if git -C "$ROOT_DIR" rev-parse --verify -q origin/master >/dev/null; then
         DEFAULT_REF="origin/master"
@@ -60,10 +78,22 @@ if [ -z "$BASE" ]; then
 else
     DEFAULT_REF="$BASE"
 fi
-BASE="$(git -C "$ROOT_DIR" merge-base "$DEFAULT_REF" "$HEAD" 2>/dev/null || true)"
-if [ -z "$BASE" ]; then
-    echo "tdd_artifact_gate: could not compute merge base with $DEFAULT_REF" >&2
-    exit 2
+if [ "$EXACT_BASE" -eq 1 ]; then
+    BASE="$DEFAULT_REF"
+    if ! git -C "$ROOT_DIR" rev-parse --verify -q "$BASE^{commit}" >/dev/null; then
+        echo "tdd_artifact_gate: --exact-base '$BASE' is not a valid commit" >&2
+        exit 2
+    fi
+    if ! git -C "$ROOT_DIR" rev-parse --verify -q "$HEAD^{commit}" >/dev/null; then
+        echo "tdd_artifact_gate: --exact-base '$HEAD' is not a valid commit" >&2
+        exit 2
+    fi
+else
+    BASE="$(git -C "$ROOT_DIR" merge-base "$DEFAULT_REF" "$HEAD" 2>/dev/null || true)"
+    if [ -z "$BASE" ]; then
+        echo "tdd_artifact_gate: could not compute merge base with $DEFAULT_REF" >&2
+        exit 2
+    fi
 fi
 
 # The lib trees whose behavior the gate protects. A change under any of these
@@ -135,14 +165,26 @@ RED_FOUND=0
 # plus `_test.dart`. `zorphy/lib/src/analysis/foo.dart` →
 # `zorphy/test/analysis/foo_test.dart`; `zorphy/lib/validator.dart` →
 # `zorphy/test/validator_test.dart`.
+#
+# A source also pairs with the test that actually asserts it when that test
+# predates the mirror layout. `test/runtime/` is the legacy home this repo
+# registers by issue in `test/release/tdd_backfill_completeness_test.dart`:
+# `lib/src/cli/models/entity_config.dart` is asserted by
+# `test/runtime/entity_config_test.dart`, and the mirrored
+# `test/cli/models/entity_config_test.dart` does not exist. Printing both keeps
+# the carve-out honest for those sources, instead of leaving the
+# behaviour-preserving RED path permanently unreachable for every one of them
+# (`#615` could not use it for exactly this reason).
 pair_path() {
-    local src="$1" pkg rest
+    local src="$1" pkg rest stem
     pkg="${src%%/lib/*}"
     rest="${src#*/lib/}"
     case "$rest" in
         src/*) rest="${rest#src/}" ;;
     esac
     printf '%s/test/%s_test.dart\n' "$pkg" "${rest%.dart}"
+    stem="${src##*/}"
+    printf '%s/test/runtime/%s_test.dart\n' "$pkg" "${stem%.dart}"
 }
 
 # The pairs this PR's own lib changes owe: the ONLY test files its author is

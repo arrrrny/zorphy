@@ -112,7 +112,9 @@ void _expectAnalyzes(String out) {
 /// The fixture: one entity carrying a `$`-bearing scalar and a `$`-bearing
 /// nested value (so the nested path, a pointer with a second `/`, is covered as
 /// well as the top-level one) AND a `$`-bearing principal key (so the
-/// descriptor's `principalKeyField` getter is pinned), plus a standalone
+/// descriptor's `principalKeyField` getter is pinned), one COMPOSITE-key entity
+/// whose `$`-bearing component lands in the `principalKey` map literal's KEY
+/// slot (a string literal, unlike every other site which is a getter), plus a standalone
 /// `@ZorphyIntent` with a `$`-bearing payload field (so the `toWire` payload
 /// and digest map are pinned). Findings 1 & 2 of the review were exactly the
 /// two paths a fixture without these would let slip through a green run.
@@ -129,6 +131,12 @@ class $Packed {
 class $Money {
   final double amount;
   const $Money({required this.amount});
+}
+@ZorphyEntity(principalKey: [#$price, #sku])
+class $CompositePacked {
+  final double $price;
+  final String sku;
+  const $CompositePacked({required this.$price, required this.sku});
 }
 @ZorphyIntent(replaySafe: true)
 abstract class $PingIntent {
@@ -156,6 +164,9 @@ final _uncompilable = <String>[
   r"'\$price: ",
   // Finding 1: the descriptor's principalKeyField name.
   r"'$price',",
+  // Review follow-up: the composite principalKey map's KEY slot is a string
+  // literal, so an unescaped component interpolates an undefined identifier.
+  r"'$price': $price",
   // Finding 2: the intent toWire payload / digest map key.
   r", '$price': ",
   r"{'$price': ",
@@ -173,13 +184,19 @@ void main() {
       // Fields constants, one per `$`-bearing field.
       expect(out, contains(r"name: '\$\$all'"));
       expect(out, contains(r"jsonKey: '\$\$all'"));
-      expect(out, contains(r"pointer: '/\$\$all'"));
       expect(out, contains(r"name: '\$price'"));
-      expect(out, contains(r"pointer: '/\$cost'"));
-      // Lens paths and resolver arms (the resolver is the path a pointer
-      // round-trip dispatches through).
-      expect(out, contains(r"path: '/\$price'"));
-      expect(out, contains(r"'/\$cost' =>"));
+      // Each `$`-bearing field's pointer literal lives ONLY in its escaped
+      // `static const` declaration (the #802 dedup); the descriptor and lens
+      // reference the constant, never a fresh literal.
+      expect(out, contains(r"static const String $$allPointer = '/\$\$all';"));
+      expect(out, contains(r"static const String $costPointer = '/\$cost';"));
+      expect(out, contains(r"static const String $pricePointer = '/\$price';"));
+      expect(out, contains(r"pointer: Packed.$$allPointer,"));
+      expect(out, contains(r"pointer: Packed.$costPointer,"));
+      // Lens paths and resolver arms reference the same constant (the resolver
+      // is the path a pointer round-trip dispatches through).
+      expect(out, contains(r"path: Packed.$pricePointer,"));
+      expect(out, contains(r"$costPointer =>"));
       expect(out, contains(r"pointer.startsWith('/\$cost/')"));
       // Boundary codec keys, patch envelope keys, and the toString label.
       expect(out, contains(r"rawMap['\$price']"));
@@ -189,6 +206,9 @@ void main() {
       expect(out, contains(r'\$price: '));
       // Finding 1: the descriptor's principalKeyField name is escaped.
       expect(out, contains(r"'\$price',"));
+      // Review follow-up: the composite map's string-literal key is escaped
+      // while its value stays the getter.
+      expect(out, contains(r"'\$price': $price"));
       // Finding 2: the intent toWire payload / digest map key is escaped.
       expect(out, contains(r", '\$price': "));
       expect(out, contains(r"{'\$price': "));

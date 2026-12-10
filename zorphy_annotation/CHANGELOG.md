@@ -10,6 +10,35 @@
   consumes the member it matched, exactly as the deep scan consumes its own.
   Published release history below is unchanged.
 
+## [3.3.3] - 2026-12-10
+
+### Added
+
+- **Composite principal keys (#843).** `@ZorphyEntity(principalKey: [#sellerId,
+  #sku])` names an ORDERED multi-field identity; a single symbol keeps its exact
+  v2 meaning (`#id` is `[#id]`). The generated descriptor gains
+  `principalKeyFields` (declaration order), `encodeKey` (field name → value — the
+  map a link frame or outbox entry carries), `validateKey` (one
+  `FieldViolation('/sellerId')` per missing component, `BoundaryOk` otherwise),
+  `keyDigest` (length-prefixed, order-bound, **never** `String.hashCode`, so it
+  is stable across isolates and runs) and `keyComponent`. `principalKeyField` /
+  `principalKeyOf` move to `ZorphySingleKeyDescriptor<T>`, so a caller that
+  assumes one key on a composite entity is a COMPILE error instead of a runtime
+  surprise. `zorphy create --principal-key sellerId,sku` scaffolds the composite
+  form, the mock seeder seeds every component (a key is never null in mocks), and
+  `zorphy validate` reports `ZORPHY_E006` when a multi-field identity is modelled
+  as one concatenated `String`, with the composite form as its fix.
+### Changed (BREAKING)
+
+- **`ZorphyEntityDescriptor<T>` is a source-breaking interface change
+  (#843).** `principalKeyField` / `principalKeyOf` move off the base interface
+  onto the new `ZorphySingleKeyDescriptor<T>`, and the base gains the required
+  `principalKeyFields`, `encodeKey`, `validateKey`, `keyDigest` and
+  `keyComponent` members. An external implementation of the interface stops
+  compiling, and a generic caller of `principalKeyOf` on the base type breaks.
+  This needs a MAJOR version bump, not a minor one.
+
+
 ## [3.3.1] - 2026-12-07
 
 ### Change

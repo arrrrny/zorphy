@@ -49,7 +49,9 @@ ZorphyNodeIr _node({
   allConcreteLeaves: const [],
   discriminatorKey: 'kind',
   discriminatorValue: discriminatorValue,
-  principalKey: principalKey,
+  principalKeyFields: principalKey == null
+      ? const []
+      : List<String>.unmodifiable([principalKey]),
   replaySafe: null,
   isSyntheticLeaf: false,
   typeParameters: typeParameters,
@@ -276,6 +278,28 @@ void main() {
     mode: ZorphyWireMode.strict,
   );
   check(!boxStrict.isOk, 'strict mode reaches the generic inner decode');
+
+  // ── the encode guard message reports the RUNTIME maxDepth ───────────
+  // The generated `toWire` is built with the emitter's default `maxDepth: 64`,
+  // but the guard must name the value the CALLER passed, not the generation-time
+  // default baked into the source (arrrrny/zorphy#802). A `maxDepth: 2` call
+  // that trips at depth 3 must say `maxDepth 2`, matching the decode side's
+  // truthful `depth <= $maxDepth`.
+  Node deepChain = leaf;
+  for (var i = 0; i < 5; i++) {
+    deepChain = Node.fromTrusted(id: 'd-$i', child: deepChain);
+  }
+  Object? runtimeGuard;
+  try {
+    deepChain.toWire(maxDepth: 2);
+  } on StateError catch (error) {
+    runtimeGuard = error;
+  }
+  check(runtimeGuard != null, 'a maxDepth:2 encode trips the guard');
+  check(
+    runtimeGuard.toString().contains('maxDepth 2'),
+    'the encode guard message names the RUNTIME maxDepth (2), not 64',
+  );
 
   print('ALL WIRE MODE DEPTH CHECKS PASSED');
 }
