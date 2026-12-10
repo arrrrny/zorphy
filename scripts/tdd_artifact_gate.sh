@@ -106,7 +106,10 @@ LIB_PATHS=(
 # The test trees. The behaviour-preserving RED path (below) is only allowed when
 # no EXISTING test file is Modified in this PR — a pure refactor may add tests
 # but must not weaken one, so an unchanged/added-only test diff is the lock that
-# keeps "no new unverified behaviour" honest.
+# keeps "no new unverified behaviour" honest. The changed sources' own mirrored
+# pairs are carved out of that lock: AGENTS.md rule 9 requires the pair to move
+# with its source, so counting it as a breach would make the two rules
+# unsatisfiable together.
 TEST_PATHS=(
     "zorphy/test"
     "zorphy_annotation/test"
@@ -156,14 +159,48 @@ fi
 # requiring the failure output alongside the command rejects a log that records
 # only a successful command. Fail closed if none do.
 RED_FOUND=0
+
+# The 1:1 pair a changed source owes (AGENTS.md rule 9): the source path with
+# the leading `lib/` — and a `src/` directly beneath it — replaced by `test/`,
+# plus `_test.dart`. `zorphy/lib/src/analysis/foo.dart` →
+# `zorphy/test/analysis/foo_test.dart`; `zorphy/lib/validator.dart` →
+# `zorphy/test/validator_test.dart`.
+pair_path() {
+    local src="$1" pkg rest
+    pkg="${src%%/lib/*}"
+    rest="${src#*/lib/}"
+    case "$rest" in
+        src/*) rest="${rest#src/}" ;;
+    esac
+    printf '%s/test/%s_test.dart\n' "$pkg" "${rest%.dart}"
+}
+
+# The pairs this PR's own lib changes owe: the ONLY test files its author is
+# required to touch in the same change.
+REQUIRED_PAIRS=""
+while IFS= read -r changed_lib; do
+    [ -z "$changed_lib" ] && continue
+    REQUIRED_PAIRS="${REQUIRED_PAIRS}$(pair_path "$changed_lib")"$'\n'
+done <<< "$CHANGED_LIB"
+
 # The unchanged-test lock: a behaviour-preserving simplification is only a valid
 # RED when no EXISTING test file is Modified in this PR (added tests are fine).
+# The changed sources' OWN mirrored pairs are carved out — rule 9 requires that
+# pair to move with the source, so refusing it would make the two rules
+# unsatisfiable together (the equivalent-mutant flow could never satisfy both).
+# The carve-out cannot smuggle a behaviour change in: a weakened pair cannot
+# report the HEAD `0 (0.00%)` survivors the record must carry.
 MODIFIED_TESTS="$(
     git -C "$ROOT_DIR" diff --name-only --diff-filter=M "$BASE..$HEAD" \
         -- "${TEST_PATHS[@]}" 2>/dev/null || true
 )"
-TESTS_LOCKED=0
-[ -z "$MODIFIED_TESTS" ] && TESTS_LOCKED=1
+TESTS_LOCKED=1
+while IFS= read -r modified_test; do
+    [ -z "$modified_test" ] && continue
+    if ! printf '%s' "$REQUIRED_PAIRS" | grep -Fxq -- "$modified_test"; then
+        TESTS_LOCKED=0
+    fi
+done <<< "$MODIFIED_TESTS"
 while IFS= read -r log; do
     [ -z "$log" ] && continue
     # The added lines of this log in the base..head patch, with the leading `+`

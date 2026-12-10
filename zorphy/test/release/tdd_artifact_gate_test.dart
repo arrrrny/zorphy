@@ -400,6 +400,63 @@ void main() {
       );
     });
 
+    test('a behaviour-preserving RED passes when only the changed source pair moves', () {
+      // AGENTS.md rule 9 requires the changed source's mirrored asserting test
+      // to move with it, so that one test file is the PR's OWN evidence
+      // surface. The lock exists to stop a PR weakening someone else's suite,
+      // not to forbid the pair update the constitution demands — the mutation
+      // oracle still proves the pair kills every mutant.
+      final baseCommit = commit({
+        'zorphy/test/placeholder_test.dart': '// original pair\n',
+      }, 'chore: seed the placeholder pair');
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// simplified\n',
+        'zorphy/test/placeholder_test.dart': '// updated pair\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _behaviourPreservingRed,
+      }, 'refactor: remove equivalent mutant and update its pair');
+
+      final result = runGate(baseCommit, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'the changed source\'s own paired test must not break the '
+            'unchanged-test lock:\n$out',
+      );
+    });
+
+    test(
+      'a behaviour-preserving RED still FAILS when a non-pair test is modified',
+      () {
+        // The pair allowance must stay narrow: a PR that also edits a test
+        // outside the changed source's pair can still hide a real behaviour
+        // change behind the behaviour-preserving RED.
+        final baseCommit = commit({
+          'zorphy/test/placeholder_test.dart': '// original pair\n',
+          'zorphy/test/runtime/example_test.dart': '// original test\n',
+        }, 'chore: seed the pair and an unrelated test');
+        final head = commit({
+          'zorphy/lib/src/placeholder.dart': '// simplified\n',
+          'zorphy/test/placeholder_test.dart': '// updated pair\n',
+          'zorphy/test/runtime/example_test.dart': '// weakened test\n',
+          'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _behaviourPreservingRed,
+        }, 'refactor: update the pair AND weaken an unrelated test');
+
+        final result = runGate(baseCommit, head);
+        final out = '${result.stdout}\n${result.stderr}';
+
+        expect(
+          result.exitCode,
+          isNot(0),
+          reason:
+              'a modified test outside the changed pair must still break the '
+              'unchanged-test lock:\n$out',
+        );
+      },
+    );
+
     test('a behaviour-preserving RED with prose-only survivor evidence FAILS', () {
       // The survivor evidence is a prose mention ("no survivor remains") with no
       // base count and no HEAD `0`: the tightened regex must reject it, where a

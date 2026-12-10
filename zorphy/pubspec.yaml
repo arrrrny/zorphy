@@ -49,6 +49,18 @@ dev_dependencies:
   # Validates the fenced `dart` samples in README.md against the example/
   # sources they cite (`dart run snippets validate` in CI). #808.
   snippets: ^0.9.0
+  # Generates the committed `api.txt` golden of the exported `lib/` surface
+  # plus the pubspec sections that form a consumer's contract (`environment`,
+  # referenced runtime `dependencies`, `executables`), so an accidental public
+  # API change lands as a reviewable diff instead of silently (#807).
+  api_summary: ^1.3.1
+  # The official Dart benchmark harness (#809). The cost guards measure with it
+  # rather than a one-shot `Stopwatch`: `BenchmarkBase` warm-up, fixed-duration
+  # repeated exercises and a `Score` of per-run timings, so a guard's threshold
+  # is fed by a percentile of many runs instead of one reading dominated by JIT
+  # tiering and machine noise. Dev-only — `benchmark/` is never imported from
+  # `lib/`, so there is no consumer impact.
+  benchmark_harness: ^2.4.0
 
 executables:
   zorphy: zorphy_cli

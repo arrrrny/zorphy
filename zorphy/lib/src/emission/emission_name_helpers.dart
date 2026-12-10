@@ -31,3 +31,32 @@ String dartStringContents(String value) => value
     .replaceAll('\\', '\\\\')
     .replaceAll("'", "\\'")
     .replaceAll(r'$', r'\$');
+
+/// Allocates the JSON-Pointer constant name for each of [fieldNames], declared
+/// on a class named [className] whose own members are [memberNames].
+///
+/// The spelling is `<field>Pointer`, prefixed with `_` until it collides with
+/// neither a class member, the class ITSELF (`FooPointer` declaring a constant
+/// `FooPointer` for its `Foo` field is a member named like its enclosing class,
+/// which Dart rejects) nor an earlier allocation — so a payload field literally
+/// named `<x>Pointer` cannot clash with `<x>`'s constant (review findings on
+/// arrrrny/zorphy#803). The map is deterministic in [fieldNames] order, so the
+/// resolver, lens, descriptor and codec emitters that share a node and pass the
+/// same member/field/class names all reference the SAME declared name.
+Map<String, String> allocatePointerConstNames(
+  Iterable<String> memberNames,
+  Iterable<String> fieldNames,
+  String className,
+) {
+  final taken = <String>{...memberNames, className};
+  final result = <String, String>{};
+  for (final name in fieldNames) {
+    var candidate = '${name}Pointer';
+    while (taken.contains(candidate)) {
+      candidate = '_$candidate';
+    }
+    taken.add(candidate);
+    result[name] = candidate;
+  }
+  return result;
+}
