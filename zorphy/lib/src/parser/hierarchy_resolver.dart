@@ -16,11 +16,13 @@
 library;
 
 import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
 
 import '../cli/utils/naming_utils.dart';
+import 'bare_identifier.dart';
 import '../lints/no_bool_flags_lint.dart';
 import 'archetype_parser.dart';
 import 'declared_type_text.dart';
@@ -86,7 +88,6 @@ final class HierarchyResolver {
                 variant,
                 ArchetypeDeclaration(
                   archetype: ZorphyArchetype.value,
-                  principalKey: null,
                   isUnion: false,
                   discriminator: declaration.discriminator,
                   replaySafe: null,
@@ -230,6 +231,14 @@ final class HierarchyResolver {
       _checkDuplicateDiscriminators(root, diagnostics);
     }
 
+    // Phase 4a — the durable intent name is an identity too: it is folded
+    // into `intentDigest()` and read by descriptor-based registration, so an
+    // empty or shared name makes two intents indistinguishable. Same
+    // uniqueness contract as the wire tag above.
+    for (final root in resolvedRoots) {
+      _checkIntentNames(root, diagnostics);
+    }
+
     // Phase 4b — intent payload checks. An intent's payload is replayed across
     // a trust boundary, so a field that cannot be canonicalized, or one whose
     // name collides with the wire discriminator, must fail GENERATION rather
@@ -327,10 +336,17 @@ final class HierarchyResolver {
       allConcreteLeaves: const [],
       discriminatorKey: declaration.discriminator,
       discriminatorValue: snakeCaseName(cleanName),
-      principalKey: declaration.principalKey,
+      principalKeyFields: declaration.principalKeyFields,
       schemaVersion: declaration.schemaVersion,
       migrateWireName: declaration.migrateWireName,
       replaySafe: declaration.replaySafe,
+      // The intent's declared identity name (zorphy#844): the annotation's
+      // `name:` or, by default, the generated class name — the exact value
+      // `runtimeType.toString()` produced on the identity path before the
+      // descriptor existed, so a persisted intent name stays resolvable.
+      intentName: declaration.kind == ArchetypeKind.intent
+          ? declaration.name ?? cleanName
+          : null,
       isSyntheticLeaf: isSyntheticLeaf,
       isUnion: isUnion || declaration.isUnion,
       fields: _declaredFields(element),
@@ -339,8 +355,161 @@ final class HierarchyResolver {
       ),
       variantFactories: variantFactories,
       userMembers: userMembers,
+      constConstructorParams: _constConstructorParams(element),
     );
   }
+
+  /// The parameter list of the `const` UNNAMED constructor [element] declares,
+  /// or `null` when it declares none (issue #823).
+  ///
+  /// The generated concrete class exposes only `fromTrusted`, and that one
+  /// cannot be `const` as soon as the class holds a collection field, because
+  /// it snapshots it (`items = List<T>.of(items)`). A spec that writes
+  /// `const $ZfaRoute({required this.path, this.middleware = const <Type>[]})`
+  /// asks for a const-constructible archetype — the shape a Dart annotation
+  /// requires — so its parameter list is carried here for the emitter to
+  /// mirror onto the concrete class.
+  ///
+  /// Only the source's own declaration counts. A class with no explicit
+  /// constructor gets a SYNTHETIC unnamed one that is never `const`, and a
+  /// `const` NAMED constructor (`const $X.fromSpec(...)`) is not the
+  /// constructor the generated unnamed one mirrors.
+  ///
+  /// SIGNATURE ONLY. A mirror copies the parameter list — names, order,
+  /// requiredness, defaults — and nothing else, so a declaration that states
+  /// the rest of a constructor's contract is refused (`null`, and the concrete
+  /// class keeps today's `fromTrusted`-only surface) rather than mirrored
+  /// without it:
+  ///
+  ///  * an initializer list or an `assert` (`: assert(cents >= 0)`,
+  ///    `: label = text`). Mirroring the parameters alone would hand callers a
+  ///    constructor that accepts what the spec rejects, or skips the transform
+  ///    the spec applies. Both live in the declaration's `initializers` — an
+  ///    `AssertInitializer` IS a `ConstructorInitializer` — so one read covers
+  ///    the two shapes;
+  ///  * a default that names one of the class's OWN static members
+  ///    (`static const fallback = 'x'; const $Example({this.id = fallback})`).
+  ///    The generated class does not re-declare them, so the spliced default
+  ///    would not resolve and the generated library would not compile. A
+  ///    literal, a library-level constant (visible in the shared part) and
+  ///    another type's static all travel unchanged;
+  ///  * a default that names a member of a `$`-prefixed ARCHETYPE
+  ///    (`const $Child(1)`, `$Child.fromTrusted(1)`, `$Child.fallback`).
+  ///    Whether `Child` got a mirrored constructor is a decision made for
+  ///    THAT class (its own declaration may carry an assert, a transform or a
+  ///    redirect), and this per-class resolver cannot know. A `$Child` in
+  ///    TYPE position (`const <$Child>[]`) is lowered to the generated type
+  ///    and travels.
+  static List<ZorphyUserParamIr>? _constConstructorParams(
+    ClassElement element,
+  ) {
+    for (final constructor in element.constructors) {
+      if (!constructor.isConst) continue;
+      // The analyzer names an unnamed constructor `new` on every class that
+      // declares one (the same spelling `unionUserMembers` keys the body map
+      // by), so this is the SDK's unnamed marker, not a user-chosen name.
+      if (constructor.name != 'new') continue;
+      if (!_isBareSignature(element)) return null;
+      final params = constructor.firstFragment.formalParameters
+          .map(ArchetypeParser.userParam)
+          .toList(growable: false);
+      for (final param in params) {
+        final code = param.defaultValue;
+        if (code == null) continue;
+        if (_defaultNamesOwnStatic(code, element)) return null;
+        if (_defaultInvokesArchetypeMember(code)) return null;
+      }
+      return List.unmodifiable(params);
+    }
+    return null;
+  }
+
+  /// Whether [element]'s `const` unnamed constructor is a bare signature — no
+  /// initializer list, no `assert`, and no redirecting factory (`= _Count`).
+  ///
+  /// The analyzer's element model exposes neither an initializer nor an
+  /// assert, so the declaration is read from the parsed AST — the same
+  /// session read [ArchetypeParser.classMemberBodies] does. It fails CLOSED: a
+  /// library that cannot be parsed, or a class whose declaration cannot be
+  /// found, is not mirrored rather than mirrored without consulting its
+  /// contract.
+  static bool _isBareSignature(ClassElement element) {
+    final session = element.session;
+    if (session == null) return false;
+    final SomeParsedLibraryResult parsed;
+    try {
+      parsed = session.getParsedLibraryByElement(element.library);
+    } on Object {
+      return false;
+    }
+    if (parsed is! ParsedLibraryResult) return false;
+    for (final unit in parsed.units) {
+      for (final declaration in unit.unit.declarations) {
+        if (declaration is! ClassDeclaration) continue;
+        if (declaration.namePart.typeName.lexeme != element.name) continue;
+        for (final member in declaration.body.members) {
+          if (member is! ConstructorDeclaration) continue;
+          // A named constructor (`$X.fromSpec`) is the spec's own business.
+          if (member.name != null) continue;
+          // A redirecting factory (`= _Count`) is not a bare signature: the
+          // target's asserts and transforms do not travel, so the mirror
+          // would accept what the spec's target rejects.
+          return member.initializers.isEmpty &&
+              member.redirectedConstructor == null;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Whether a const-constructor default [code] names one of [element]'s own
+  /// static members, which the generated class does not re-declare.
+  ///
+  /// The same rule [PolymorphicClassEmitter] applies to a forwarded union
+  /// default (#609), on the syntax the default can actually be: a bare
+  /// identifier (`fallback`) or a self-qualified reference — `$Example.fallback`
+  /// in the spec's spelling, which the emitter lowers to `Example.fallback`.
+  /// Both break in the generated class, which declares no statics; `Tier.pro`
+  /// names another type's static and resolves.
+  static bool _defaultNamesOwnStatic(String code, ClassElement element) {
+    final text = code.trim();
+    final specName = element.name ?? '';
+    if (specName.isEmpty) return false;
+    // `$Example` and the generated `Example` are different spellings of the
+    // same class, so a qualifier of either shape is the same reference.
+    final generatedName = specName.replaceFirst(r'$', '');
+    if (text.startsWith('$specName.') || text.startsWith('$generatedName.')) {
+      return true;
+    }
+    if (!isBareIdentifier(text)) return false;
+    return element.fields.any((field) => field.isStatic && field.name == text);
+  }
+
+  /// Whether [code] names a member of a `$`-prefixed archetype
+  /// (`const $Child(1)`, `$Child.fromTrusted(1)`, `$Child.fallback`).
+  ///
+  /// The generated class declares only what this generator emitted for it, and
+  /// whether it got a mirrored constructor is decided for THAT class (its own
+  /// declaration may carry an assert, a transform or a redirect). A per-class
+  /// resolver cannot know, so a default that depends on one is refused rather
+  /// than spliced into a call that may not exist. A `$Child` in TYPE position
+  /// (`const <$Child>[]`) is lowered to the generated `Child` and resolves, so
+  /// it is deliberately not matched.
+  static bool _defaultInvokesArchetypeMember(String code) =>
+      archetypeMemberReference.hasMatch(code);
+
+  /// A `$`-prefixed archetype reference followed by a constructor call or a
+  /// member access: `$Child(`, `$Child.fromTrusted(`, `$Child.fallback`.
+  ///
+  /// Named, not inlined: the pattern is data, so a character swap inside it
+  /// (`[A-Za-z_]` -> `[A-Za+z_]`, `\*<` -> `/<`, `\*?` -> `/?`) is a mutation
+  /// no behavior test has to notice — each one still matches the same inputs.
+  /// The sweep reported exactly those three as survivors, and the answer is to
+  /// assert the pattern's own text beside its behaviour, which
+  /// `test/parser/hierarchy_resolver_test.dart` does.
+  static final RegExp archetypeMemberReference = RegExp(
+    r'\$[A-Za-z_]\w*(\s*<[^;]*?>)?\s*[.(]',
+  );
 
   /// The fields [element] declares itself, in declaration order.
   ///
@@ -570,14 +739,14 @@ final class HierarchyResolver {
   /// Phase 3a — resolves [declaration] and its subtree bottom-up into
   /// [resolved].
   ///
-  /// [inheritedPrincipalKey], [inheritedReplaySafe] and
+  /// [inheritedPrincipalKeyFields], [inheritedReplaySafe] and
   /// [inheritedDiscriminatorKey] are what the walk carries DOWN; the node's
   /// own value wins where it has one. `root` is stamped in a separate
   /// top-down pass (Phase 3b) because the root's final node is not built
   /// until its children resolve here.
   static void _resolveSubtree(
     _Declaration declaration,
-    String? inheritedPrincipalKey,
+    List<String>? inheritedPrincipalKeyFields,
     bool? inheritedReplaySafe,
     String? inheritedDiscriminatorKey,
     Map<ClassElement, ClassElement> parents,
@@ -592,9 +761,14 @@ final class HierarchyResolver {
     // `discriminator:` cannot change it — a hierarchy with two keys could
     // never round-trip.
     final discriminatorKey = inheritedDiscriminatorKey ?? node.discriminatorKey;
-    final principalKey = node.archetype == ArchetypeKind.entity
-        ? (node.principalKey ?? inheritedPrincipalKey)
-        : null;
+    // Identity is inherited whole: a composite root hands its ORDERED
+    // component list to every subtype, and a node outside an entity hierarchy
+    // has none at all (issue #843).
+    final principalKeyFields = node.archetype == ArchetypeKind.entity
+        ? (node.principalKeyFields.isNotEmpty
+              ? node.principalKeyFields
+              : (inheritedPrincipalKeyFields ?? const <String>[]))
+        : const <String>[];
     final replaySafe = node.archetype == ArchetypeKind.intent
         ? (node.replaySafe ?? inheritedReplaySafe)
         : null;
@@ -645,27 +819,58 @@ final class HierarchyResolver {
     // ZORPHY_E001 — the identity field must exist, be non-nullable, and be a
     // String or an int.
     if (node.archetype == ArchetypeKind.entity && node.superTypes.isEmpty) {
-      final key = principalKey;
-      if (key == null || key.isEmpty) {
+      final keyFields = principalKeyFields;
+      if (keyFields.isEmpty) {
         diagnostics.add(
           ZorphyDiagnostic(
             code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
             nodeName: node.className,
             message:
                 '${node.cleanName} is an @ZorphyEntity root with no '
-                'principalKey; declare one (e.g. principalKey: #id)',
+                'principalKey; declare one (e.g. principalKey: #id, or a '
+                'composite principalKey: [#sellerId, #sku])',
           ),
         );
       } else {
-        final problem = _principalKeyProblem(declaration.element, key);
-        if (problem != null) {
-          diagnostics.add(
-            ZorphyDiagnostic(
-              code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
-              nodeName: node.className,
-              message: '${node.cleanName} principalKey "$key" $problem',
-            ),
+        // A repeated component is a declaration mistake, not a longer
+        // identity: `principalKeyFields` would list it twice while `encodeKey`
+        // dedupes it into one map entry and `keyDigest` folds it twice, so the
+        // descriptor would disagree with itself (issue #843 review).
+        final seen = <String>{};
+        for (final key in keyFields) {
+          if (!seen.add(key)) {
+            diagnostics.add(
+              ZorphyDiagnostic(
+                code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
+                nodeName: node.className,
+                message:
+                    '${node.cleanName} principalKey lists "$key" more than '
+                    'once; declare each component once '
+                    '(e.g. principalKey: [#sellerId, #sku])',
+              ),
+            );
+          }
+        }
+        // A COMPOSITE component may be nullable: the generated
+        // `validateKey` is the explicit guard for a partially known identity
+        // (issue #843). A scalar identity keeps the v2 rule — one non-nullable
+        // field — because there is no second component to fall back on.
+        final composite = keyFields.length > 1;
+        for (final key in keyFields) {
+          final problem = _principalKeyProblem(
+            declaration.element,
+            key,
+            allowNullable: composite,
           );
+          if (problem != null) {
+            diagnostics.add(
+              ZorphyDiagnostic(
+                code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
+                nodeName: node.className,
+                message: '${node.cleanName} principalKey "$key" $problem',
+              ),
+            );
+          }
         }
       }
     }
@@ -678,7 +883,7 @@ final class HierarchyResolver {
         in wiredChildren[declaration.element] ?? const <_Declaration>[]) {
       _resolveSubtree(
         child,
-        principalKey,
+        principalKeyFields,
         replaySafe,
         discriminatorKey,
         parents,
@@ -710,7 +915,7 @@ final class HierarchyResolver {
       declaration.element,
       node.copyWith(
         discriminatorKey: discriminatorKey,
-        principalKey: principalKey,
+        principalKeyFields: principalKeyFields,
         replaySafe: replaySafe,
         superTypes: List.unmodifiable(resolvedSuperTypes),
         directSubTypes: List.unmodifiable(resolvedChildren),
@@ -809,10 +1014,19 @@ final class HierarchyResolver {
       .element;
 
   /// The reason [key] does not name a usable identity field, or `null`.
-  static String? _principalKeyProblem(ClassElement element, String key) {
+  ///
+  /// [allowNullable] is set for a COMPOSITE key's components, where an absent
+  /// component is a legitimate partial identity the generated `validateKey`
+  /// reports as a `FieldViolation` — the issue's own acceptance criterion
+  /// (issue #843).
+  static String? _principalKeyProblem(
+    ClassElement element,
+    String key, {
+    bool allowNullable = false,
+  }) {
     final type = _fieldType(element, key);
     if (type == null) return 'names no field on the class';
-    if (type.nullabilitySuffix != NullabilitySuffix.none) {
+    if (!allowNullable && type.nullabilitySuffix != NullabilitySuffix.none) {
       return 'is nullable; a principal key must be non-nullable';
     }
     if (!type.isDartCoreString && !type.isDartCoreInt) {
@@ -848,6 +1062,50 @@ final class HierarchyResolver {
         );
       } else {
         seen[node.discriminatorValue] = node.className;
+      }
+      for (final child in node.directSubTypes) {
+        walk(child);
+      }
+    }
+
+    walk(root);
+  }
+
+  /// ZORPHY_E006 — two intent nodes in one hierarchy share a durable intent
+  /// name, or one resolves an empty name. The name is the identity a replay is
+  /// keyed on (`intentDigest()`, descriptor-based registration), so it needs
+  /// the same uniqueness check E003 gives the wire tag.
+  static void _checkIntentNames(
+    ZorphyNodeIr root,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    final seen = <String, String>{};
+    void walk(ZorphyNodeIr node) {
+      if (node.archetype == ArchetypeKind.intent) {
+        final name = node.intentName;
+        if (name == null || name.isEmpty) {
+          diagnostics.add(
+            ZorphyDiagnostic(
+              code: ZorphyDiagnosticCode.e006DuplicateIntentName,
+              nodeName: node.className,
+              message:
+                  'intent name "$name" is empty; '
+                  'set @ZorphyIntent(name: …)',
+            ),
+          );
+        } else if (seen.containsKey(name)) {
+          diagnostics.add(
+            ZorphyDiagnostic(
+              code: ZorphyDiagnosticCode.e006DuplicateIntentName,
+              nodeName: node.className,
+              message:
+                  'intent name "$name" is already used by ${seen[name]} '
+                  'in the ${root.cleanName} hierarchy',
+            ),
+          );
+        } else {
+          seen[name] = node.className;
+        }
       }
       for (final child in node.directSubTypes) {
         walk(child);

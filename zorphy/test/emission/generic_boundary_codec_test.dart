@@ -26,7 +26,7 @@ ZorphyNodeIr _node({
   required String className,
   List<String> typeParameters = const [],
   List<ZorphyNodeIr> superTypes = const [],
-  String? principalKey,
+  List<String> principalKeyFields = const [],
 }) {
   return ZorphyNodeIr(
     className: className,
@@ -40,7 +40,7 @@ ZorphyNodeIr _node({
     allConcreteLeaves: const [],
     discriminatorKey: 'kind',
     discriminatorValue: className.replaceAll(r'$', ''),
-    principalKey: principalKey,
+    principalKeyFields: principalKeyFields,
     replaySafe: null,
     isSyntheticLeaf: false,
     typeParameters: typeParameters,
@@ -259,4 +259,29 @@ void main() {
       });
     },
   );
+
+  group('the configured recursion bound reaches fromWire', () {
+    ZorphyNodeIr node() => _node(className: r'$Bounded');
+    const fields = {
+      r'$Bounded': [BoundaryField(name: 'id', type: 'String')],
+    };
+
+    test('a bounded codec emits its own maxDepth default', () {
+      // The bound a hierarchy configures once is the SAME number decode and
+      // encode must enforce; a second hardcoded 64 silently ignored it.
+      final fromWire = _compact(
+        _emit([
+          const BoundaryCodecEmitter(maxDepth: 32).fromWire(node(), fields),
+        ]),
+      );
+      expect(fromWire, contains('intmaxDepth=32'));
+    });
+
+    test('an unbounded codec keeps the pre-#384 default', () {
+      final fromWire = _compact(
+        _emit([const BoundaryCodecEmitter().fromWire(node(), fields)]),
+      );
+      expect(fromWire, contains('intmaxDepth=64'));
+    });
+  });
 }

@@ -86,6 +86,18 @@ final class IntentEmitter {
     ];
     if (specs.isEmpty) return '';
 
+    // The `_<Intent>Descriptor` classes (zorphy#844) are top-level, one per
+    // intent node, appended after the classes that own the `descriptor`
+    // registry field that references them.
+    for (final root in ir.roots) {
+      if (root.archetype != ArchetypeKind.intent) continue;
+      for (final node in _walk(root)) {
+        final fieldName = _descriptorFieldName(node);
+        if (fieldName == null) continue;
+        specs.add(_descriptorClass(node));
+      }
+    }
+
     final library = Library((b) => b.body.addAll(specs));
     return _emitter.emit(library);
   }
@@ -96,14 +108,106 @@ final class IntentEmitter {
   /// A [ListQueue] with a `seen` set drains in O(n) and emits each node once,
   /// so a node reachable from two roots is declared once (not twice).
   Iterable<Spec> _hierarchySpecs(ZorphyNodeIr root) sync* {
+    for (final node in _walk(root)) {
+      yield _classSpec(node);
+    }
+  }
+
+  /// Every node of [root]'s subtree exactly once, parents before children.
+  Iterable<ZorphyNodeIr> _walk(ZorphyNodeIr root) sync* {
     final seen = <String>{};
     final queue = ListQueue<ZorphyNodeIr>.from([root]);
     while (queue.isNotEmpty) {
       final node = queue.removeFirst();
       if (!seen.add(node.cleanName)) continue;
-      yield _classSpec(node);
+      yield node;
       queue.addAll(node.directSubTypes);
     }
+  }
+
+  /// The name the `descriptor` registry field takes on [node], or `null` when
+  /// the node's own payload already declares both candidates.
+  ///
+  /// A static and an instance member cannot share a name, so a payload field
+  /// called `descriptor` pushes the registry to `intentDescriptor`; a node
+  /// occupying every candidate gets no descriptor rather than an uncompilable
+  /// class (the `EntityDescriptorGenerator` rule).
+  String? _descriptorFieldName(ZorphyNodeIr node) {
+    final fieldNames = {for (final field in _payloadFields(node)) field.name};
+    if (!fieldNames.contains('descriptor')) return 'descriptor';
+    if (!fieldNames.contains('intentDescriptor')) return 'intentDescriptor';
+    return null;
+  }
+
+  /// The top-level `_<Intent>Descriptor` class behind [node]'s registry field
+  /// (zorphy#844).
+  ///
+  /// It reads the three decisions straight off the IR — the declared name, the
+  /// resolved replay-safety and the hierarchy's discriminator key — and forwards
+  /// `fromWire` to the node's own generated static, so the descriptor and the
+  /// class it describes cannot disagree. Reflection-free and `const`, so a
+  /// generic consumer can hold one under AOT.
+  Class _descriptorClass(ZorphyNodeIr node) {
+    final name = node.cleanName;
+    return Class((c) {
+      c
+        ..name = '_${name}Descriptor'
+        ..implements.add(refer('ZorphyIntentDescriptor<$name>'));
+      c.constructors.add(
+        Constructor((k) {
+          k
+            ..name = '_'
+            ..constant = true;
+        }),
+      );
+      c.methods.addAll([
+        _descriptorGetter(
+          name: 'intentName',
+          returns: 'String',
+          // `raw: true`: a plain literal only escapes quotes and newlines, so a
+          // name carrying `$` or `\` would interpolate or lose characters.
+          body: literalString(_intentName(node), raw: true).code,
+        ),
+        _descriptorGetter(
+          name: 'replaySafe',
+          returns: 'bool',
+          body: literalBool(node.replaySafe ?? false).code,
+        ),
+        _descriptorGetter(
+          name: 'discriminator',
+          returns: 'String',
+          body: literalString(node.discriminatorKey, raw: true).code,
+        ),
+        Method((m) {
+          m
+            ..name = 'fromWire'
+            ..returns = refer('ZorphyBoundaryResult<$name>')
+            ..requiredParameters.add(
+              Parameter((p) {
+                p
+                  ..name = 'raw'
+                  ..type = refer('Map<String, Object?>');
+              }),
+            )
+            ..body = refer(name).property('fromWire').call([refer('raw')]).code;
+        }),
+      ]);
+    });
+  }
+
+  /// One expression-bodied getter of a `_<Intent>Descriptor`.
+  Method _descriptorGetter({
+    required String name,
+    required String returns,
+    required Code body,
+  }) {
+    return Method((m) {
+      m
+        ..name = name
+        ..type = MethodType.getter
+        ..returns = refer(returns)
+        ..body = body;
+    });
   }
 
   /// One generated intent class: concrete for a leaf, abstract otherwise.
@@ -138,6 +242,20 @@ final class IntentEmitter {
               ..name = field.name
               ..modifier = FieldModifier.final$
               ..type = refer(_dartType(field));
+          }),
+        );
+      }
+
+      final descriptorFieldName = _descriptorFieldName(node);
+      if (descriptorFieldName != null) {
+        c.fields.add(
+          Field((f) {
+            f
+              ..name = descriptorFieldName
+              ..static = true
+              ..modifier = FieldModifier.constant
+              ..type = refer('ZorphyIntentDescriptor<${node.cleanName}>')
+              ..assignment = Code('_${node.cleanName}Descriptor._()');
           }),
         );
       }
@@ -225,14 +343,24 @@ final class IntentEmitter {
     });
   }
 
-  /// `String get intentName => 'inspect_product';`
+  /// The node's declared identity name (zorphy#844): `@ZorphyIntent(name:)`, or
+  /// the generated class name when the annotation sets none.
+  ///
+  /// The class name is the default because it is what
+  /// `runtimeType.toString()` produced on the identity path before the
+  /// descriptor existed, so a persisted intent name stays resolvable. It is NOT
+  /// [ZorphyNodeIr.discriminatorValue]: that is the polymorphic dispatch tag,
+  /// which stays snake_case whatever the class is called.
+  String _intentName(ZorphyNodeIr node) => node.intentName ?? node.cleanName;
+
+  /// `String get intentName => 'InspectProductIntent';`
   Method _intentNameGetter(ZorphyNodeIr node) {
     return Method((m) {
       m
         ..name = 'intentName'
         ..type = MethodType.getter
         ..returns = refer('String')
-        ..body = literalString(node.discriminatorValue).code;
+        ..body = literalString(_intentName(node), raw: true).code;
     });
   }
 
@@ -283,7 +411,8 @@ final class IntentEmitter {
           Code(_depthGuard),
           Code(
             'return <String, Object?>{'
-            "'${node.discriminatorKey}': intentName"
+            '${dartStringLiteral(node.discriminatorKey)}: '
+            '${dartStringLiteral(node.discriminatorValue)}'
             '${_payloadEntries(payload)}};',
           ),
         ]);

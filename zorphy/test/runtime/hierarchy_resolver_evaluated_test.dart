@@ -58,6 +58,11 @@ class \$ESub implements \$E {
 @ZorphyIntent(replaySafe: true, discriminator: 'intentKind')
 abstract class \$I {}
 
+// zorphy#844: an intent may DECLARE its identity name; the class name is the
+// default.
+@ZorphyIntent(replaySafe: true, name: 'refreshListings', discriminator: 'kind')
+abstract class \$RenamedIntent {}
+
 @ZorphyIntent(discriminator: 'ignored')
 class \$ISub implements \$I {}
 
@@ -164,6 +169,11 @@ abstract class \$BoolKey {
   bool get id;
 }
 
+@ZorphyEntity(principalKey: [#id, #id], discriminator: 'entityKind')
+abstract class \$DupKey {
+  String get id;
+}
+
 @ZorphyState(discriminator: 'kind')
 abstract class \$RootD {}
 
@@ -172,6 +182,15 @@ class \$UiNode implements \$RootD {}
 
 @ZorphyState()
 class \$Ui_Node implements \$RootD {}
+
+@ZorphyIntent(replaySafe: true, name: '', discriminator: 'intentKind')
+abstract class \$EmptyNamedIntent {}
+
+@ZorphyIntent(replaySafe: true, name: 'shared', discriminator: 'intentKind')
+abstract class \$SharedRootIntent {}
+
+@ZorphyIntent(replaySafe: true, name: 'shared', discriminator: 'intentKind')
+abstract class \$SharedLeafIntent implements \$SharedRootIntent {}
 
 @ZorphyValue(discriminator: 'kind')
 class \$ZfaButtonNode {}
@@ -541,7 +560,7 @@ class \$Derived implements \$Base2 {}
     test('pre-parsed libraries are honored instead of re-parsing', () async {
       await _withLibrary({'tree.dart': _treeSource}, (library) async {
         final parsed = ArchetypeParser.parseLibrary(library);
-        expect(parsed.declarations, hasLength(13));
+        expect(parsed.declarations, hasLength(14));
         final wired = HierarchyResolver.resolveLibraries(
           [library],
           parsedLibraries: {library: parsed},
@@ -695,6 +714,31 @@ class \$Dup {}
         final intentSub = intent.directSubTypes.single;
         expect(intentSub.replaySafe, isTrue);
         expect(intentSub.discriminatorKey, 'intentKind');
+      });
+    });
+
+    // zorphy#844: the intent's DECLARED identity name is resolved into the IR
+    // — never `runtimeType.toString()` at the call site — and it is scoped to
+    // the intent family: it is not the polymorphic dispatch tag, and no other
+    // archetype carries one.
+    test('the declared intent identity name resolves', () async {
+      await _withLibrary({'tree.dart': _treeSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+
+        // No `name:` — the generated CLASS name is the default, exactly what
+        // `runtimeType.toString()` produced on the identity path before.
+        final intent = _root(ir, 'I');
+        expect(intent.intentName, 'I');
+        // ... and it is NOT the dispatch tag, which stays snake_case.
+        expect(intent.discriminatorValue, 'i');
+        expect(intent.directSubTypes.single.intentName, 'ISub');
+
+        // A declared name wins over the class name.
+        expect(_root(ir, 'RenamedIntent').intentName, 'refreshListings');
+
+        // Not an identity surface: no other archetype resolves an intent name.
+        expect(_root(ir, 'E').intentName, isNull);
+        expect(_root(ir, 'Shape').intentName, isNull);
       });
     });
 
@@ -901,7 +945,8 @@ class \$Dup {}
         expect(
           diag.message,
           r'NoKey is an @ZorphyEntity root with no principalKey; '
-          'declare one (e.g. principalKey: #id)',
+          'declare one (e.g. principalKey: #id, or a composite '
+          'principalKey: [#sellerId, #sku])',
         );
       });
     });
@@ -915,6 +960,20 @@ class \$Dup {}
         expect(
           diag.message,
           r'BadKey principalKey "missing" names no field on the class',
+        );
+      });
+    });
+
+    test('E001 fires when a principal key component repeats', () async {
+      await _withLibrary({'mix.dart': _mixSource}, (library) async {
+        final diag = _diags(
+          HierarchyResolver.resolveLibrary(library),
+          ZorphyDiagnosticCode.e001MissingPrincipalKey,
+        ).singleWhere((d) => d.nodeName == r'$DupKey');
+        expect(
+          diag.message,
+          r'DupKey principalKey lists "id" more than once; declare each '
+          'component once (e.g. principalKey: [#sellerId, #sku])',
         );
       });
     });
@@ -984,6 +1043,32 @@ class \$Dup {}
             dup.first.message,
             'discriminatorValue "ui_node" is already used by \$UiNode '
             'in the RootD hierarchy',
+          );
+        });
+      },
+    );
+
+    test(
+      'E006 fires on empty and duplicate intent names inside one hierarchy',
+      () async {
+        await _withLibrary({'mix.dart': _mixSource}, (library) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final e006 = _diags(ir, ZorphyDiagnosticCode.e006DuplicateIntentName);
+          expect(e006, hasLength(2));
+          final empty = e006.singleWhere(
+            (d) => d.nodeName == r'$EmptyNamedIntent',
+          );
+          expect(
+            empty.message,
+            'intent name "" is empty; set @ZorphyIntent(name: …)',
+          );
+          final duplicate = e006.singleWhere(
+            (d) => d.nodeName == r'$SharedLeafIntent',
+          );
+          expect(
+            duplicate.message,
+            r'intent name "shared" is already used by $SharedRootIntent '
+            r'in the SharedRootIntent hierarchy',
           );
         });
       },

@@ -35,7 +35,7 @@ ZorphyNodeIr _node(
   List<ZorphyNodeIr> directSubTypes = const [],
   List<ZorphyNodeIr> allConcreteLeaves = const [],
   List<ZorphyFieldIr> fields = const [],
-  String? principalKey = 'id',
+  List<String> principalKeyFields = const ['id'],
   int schemaVersion = 1,
   Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
   migrateWire,
@@ -52,7 +52,7 @@ ZorphyNodeIr _node(
   allConcreteLeaves: allConcreteLeaves,
   discriminatorKey: 'discriminator',
   discriminatorValue: concreteTypeName(className).toLowerCase(),
-  principalKey: principalKey,
+  principalKeyFields: principalKeyFields,
   schemaVersion: schemaVersion,
   migrateWire: migrateWire,
   fields: fields,
@@ -99,7 +99,7 @@ void main() {
           child,
           _node(
             r'$Keyless',
-            principalKey: null,
+            principalKeyFields: const [],
             fields: [_fld('id', 'String')],
           ),
           _node(r'$Plain', fields: [_fld('id', 'String')]),
@@ -126,7 +126,7 @@ void main() {
       final rendered = _renderRegistryField(registry[r'$Product']!);
       expect(
         rendered,
-        contains('static const ZorphyEntityDescriptor<Product>'),
+        contains('static const ZorphySingleKeyDescriptor<Product>'),
       );
       expect(rendered, contains('descriptor ='));
       expect(rendered, contains('_ProductDescriptor._();'));
@@ -147,7 +147,7 @@ void main() {
       final registry = _fields(_ir([node]));
       expect(registry[r'$B'], isNotNull);
       final renderedB = _renderRegistryField(registry[r'$B']!);
-      expect(renderedB, contains('static const ZorphyEntityDescriptor<B>'));
+      expect(renderedB, contains('static const ZorphySingleKeyDescriptor<B>'));
       expect(renderedB, contains(r'$$descriptor ='));
 
       // A node with `descriptor` free takes the first candidate.
@@ -156,7 +156,7 @@ void main() {
         fields: [_fld('descriptor', 'int'), _fld('id', 'String')],
       );
       final renderedA = _renderRegistryField(_fields(_ir([first]))[r'$A']!);
-      expect(renderedA, contains('static const ZorphyEntityDescriptor<A>'));
+      expect(renderedA, contains('static const ZorphySingleKeyDescriptor<A>'));
       expect(renderedA, contains('entityDescriptor ='));
     });
 
@@ -188,7 +188,7 @@ void main() {
         code,
         contains(
           'final class _ProductDescriptor implements '
-          'ZorphyEntityDescriptor<Product> {',
+          'ZorphySingleKeyDescriptor<Product> {',
         ),
       );
       expect(code, contains('const _ProductDescriptor._();'));

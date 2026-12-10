@@ -3,9 +3,11 @@
 
 CI uses this instead of writing the file with `>` (issue #837).
 
-`zorphy/pubspec_overrides.yaml` is TRACKED, and it carries a temporary git-ref
-pin for `zuraffa_mutation_gate 0.7.0` (0.7.0 is blocked on pub.dev's publish
-limit, so the gate resolves from a pinned commit until it clears). Every job
+`zorphy/pubspec_overrides.yaml` is TRACKED, and it carries a dev-only path
+override for `zorphy_annotation` (the runtime tests `dart run` a composed
+program that must see the in-repo annotation source, not the published one).
+The gate used to be pinned here too, as a git ref, while 0.7.0 was blocked on
+pub.dev's publish limit; it is a hosted `^0.9.0` dependency now. Every job
 that needed a local path or a different `analyzer` used to rewrite the whole
 file:
 

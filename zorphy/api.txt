@@ -31,7 +31,7 @@ package:zorphy/zorphy.dart:
   reopen (static const getter: Object)
   required (static const getter: Required = Required(), deprecated)
   sealed (static const getter: Object)
-  seedClassifiedKinds (static const getter: Set<WireKind> = {WireKind.string, WireKind.integer, WireKind.boolean, WireKind.doubleKind, WireKind.numKind, WireKind.dateTime, WireKind.duration, WireKind.enumeration, WireKind.uint8List, WireKind.uri, WireKind.list, WireKind.set, WireKind.stringKeyMap, WireKind.nonStringKeyMap, WireKind.scalarCatchAll})
+  seedClassifiedKinds (static const getter: Set<WireKind> = {WireKind.string, WireKind.integer, WireKind.boolean, WireKind.doubleKind, WireKind.numKind, WireKind.dateTime, WireKind.duration, WireKind.enumeration, WireKind.uint8List, WireKind.uri, WireKind.nestedEntity, WireKind.list, WireKind.set, WireKind.stringKeyMap, WireKind.nonStringKeyMap, WireKind.scalarCatchAll})
   useResult (static const getter: UseResult = UseResult())
   virtual (static const getter: Object, deprecated)
   visibleForOverriding (static const getter: Object)
@@ -128,6 +128,7 @@ package:zorphy/zorphy.dart:
     packageName (getter: String?)
     prefixNested (getter: bool)
     principalKey (getter: String)
+    principalKeyFields (getter: List<String>)
     replaySafe (getter: bool?)
     snakeName (getter: String)
     staticMembers (getter: List<String>)
@@ -312,8 +313,10 @@ package:zorphy/zorphy.dart:
     hash (method: int Function(Object?))
   ListPatchDelta (class<E> extends Object implements ZorphyPatch<List<E>>, Patch<List<E>>, final):
     diff (static method: ListPatchDelta<E> Function<E>(List<E>, List<E>))
+    diffKeyed (static method: ListPatchDelta<E> Function<E>(List<E>, List<E>, {required Object? Function(E) keyOf}))
     new (const constructor: ListPatchDelta<E> Function(List<ListPatchOp<E>>))
     empty (constructor: ListPatchDelta<E> Function())
+    changedPaths (getter: Set<String>)
     hashCode (getter: int)
     isEmpty (getter: bool)
     isNotEmpty (getter: bool)
@@ -325,12 +328,22 @@ package:zorphy/zorphy.dart:
     invert (method: ListPatchDelta<E> Function(List<E>))
     toString (method: String Function())
     toWire (method: Map<String, Object?> Function())
-  ListPatchOp (class<E> extends Object, sealed (immediate subtypes: ListAppend, ListRemoveAt, ListReplaceAll, ListUpdateAt)):
+  ListPatchOp (class<E> extends Object, sealed (immediate subtypes: ListAppend, ListRemove, ListRemoveAt, ListReplaceAll, ListUpdateAt, ListUpsert)):
     append (const constructor: ListPatchOp<E> Function(E))
+    remove (const constructor: ListPatchOp<E> Function(int, {Object? key}))
     removeAt (const constructor: ListPatchOp<E> Function(int))
     replaceAll (const constructor: ListPatchOp<E> Function(List<E>))
     updateAt (const constructor: ListPatchOp<E> Function(int, E))
+    upsert (const constructor: ListPatchOp<E> Function(int, E, {Object? key}))
     apply (method: List<E> Function(List<E>))
+  ListRemove (class<E> extends ListPatchOp<E>, final):
+    new (const constructor: ListRemove<E> Function(int, {Object? key}))
+    hashCode (getter: int)
+    index (getter: int)
+    key (getter: Object?)
+    == (method: bool Function(Object))
+    apply (method: List<E> Function(List<E>))
+    toString (method: String Function())
   ListRemoveAt (class<E> extends ListPatchOp<E>, final):
     new (const constructor: ListRemoveAt<E> Function(int))
     hashCode (getter: int)
@@ -350,6 +363,15 @@ package:zorphy/zorphy.dart:
     hashCode (getter: int)
     index (getter: int)
     item (getter: E)
+    == (method: bool Function(Object))
+    apply (method: List<E> Function(List<E>))
+    toString (method: String Function())
+  ListUpsert (class<E> extends ListPatchOp<E>, final):
+    new (const constructor: ListUpsert<E> Function(int, E, {Object? key}))
+    hashCode (getter: int)
+    index (getter: int)
+    key (getter: Object?)
+    value (getter: E)
     == (method: bool Function(Object))
     apply (method: List<E> Function(List<E>))
     toString (method: String Function())
@@ -403,6 +425,7 @@ package:zorphy/zorphy.dart:
     diff (static method: MapPatchDelta<K, V> Function<K, V>(Map<K, V>, Map<K, V>))
     new (const constructor: MapPatchDelta<K, V> Function(List<MapPatchOp<K, V>>))
     empty (constructor: MapPatchDelta<K, V> Function())
+    changedPaths (getter: Set<String>)
     hashCode (getter: int)
     isEmpty (getter: bool)
     isNotEmpty (getter: bool)
@@ -717,28 +740,32 @@ package:zorphy/zorphy.dart:
   ZorphyDomainBool (class extends Object, final):
     new (const constructor: ZorphyDomainBool Function())
   ZorphyEntity (class extends Object, final):
-    new (const constructor: ZorphyEntity Function({String discriminator = 'kind', List<Type> explicitSubTypes = [], Map<String, Object?> Function(Map<String, Object?>, int)? migrateWire, Symbol? migrateWireName, Symbol? principalKey, int schemaVersion = 1}))
+    new (const constructor: ZorphyEntity Function({String discriminator = 'kind', List<Type> explicitSubTypes = [], Map<String, Object?> Function(Map<String, Object?>, int)? migrateWire, Symbol? migrateWireName, Object? principalKey, int schemaVersion = 1}))
     discriminator (getter: String)
     explicitSubTypes (getter: List<Type>)
     migrateWire (getter: Map<String, Object?> Function(Map<String, Object?>, int)?)
     migrateWireName (getter: Symbol?)
-    principalKey (getter: Symbol?)
+    principalKey (getter: Object?)
+    principalKeyComponents (getter: List<Symbol>)
     schemaVersion (getter: int)
   ZorphyEntityBase (class<Id> extends Object implements ZorphyPolymorphicBase, abstract, interface)
   ZorphyEntityDescriptor (class<T extends ZorphyEntityBase<dynamic>> extends Object, abstract, interface):
     fields (getter: List<Field@1<T, Object?>>)
     migrateWire (getter: Map<String, Object?> Function(Map<String, Object?>, int)?)
-    principalKeyField (getter: Field@1<T, Object?>)
+    principalKeyFields (getter: List<Field@1<T, Object?>>)
     schemaVersion (getter: int)
     typeName (getter: String)
     applyPatch (method: T Function(T, ZorphyPatch<T>))
     composePatches (method: ZorphyPatch<T> Function(ZorphyPatch<T>, ZorphyPatch<T>))
     conflictingPaths (method: Set<String> Function(ZorphyPatch<T>, ZorphyPatch<T>))
     diff (method: ZorphyPatch<T> Function(T, T))
+    encodeKey (method: Map<String, Object?> Function(T))
     fieldByPath (method: Field@1<T, Object?>? Function(String))
     fromWire (method: ZorphyBoundaryResult<T> Function(Map<String, Object?>, {ZorphyWireMode mode = ZorphyWireMode.tolerant}))
-    principalKeyOf (method: Object Function(T))
+    keyComponent (method: Object? Function(T, String))
+    keyDigest (method: String Function(T))
     toWire (method: Map<String, Object?> Function(T))
+    validateKey (method: ZorphyBoundaryResult<void> Function(T))
   ZorphyEquals (class<T, V> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyEquals<T, V> Function(ZorphyField<T, V>, V))
     field (getter: ZorphyField<T, V>)
@@ -754,14 +781,15 @@ package:zorphy/zorphy.dart:
     name (getter: String)
     pointer (getter: String)
     set (getter: T Function(T, V))
-    asc (method: ZorphySort<T> Function())
-    desc (method: ZorphySort<T> Function())
+    asc (method: ZorphySort<T> Function({bool nullsFirst = false}))
+    desc (method: ZorphySort<T> Function({bool nullsFirst = false}))
     equals (method: ZorphyFilter<T> Function(V))
     isIn (method: ZorphyFilter<T> Function(Iterable<V>))
     isNotNull (method: ZorphyFilter<T> Function())
     isNull (method: ZorphyFilter<T> Function())
     nested (method: ZorphyFilter<T> Function(ZorphyFilter<dynamic>))
     notEquals (method: ZorphyFilter<T> Function(V))
+    oneOf (method: ZorphyFilter<T> Function(Set<V>))
     toString (method: String Function())
   ZorphyFilter (class<T> extends Object, sealed (immediate subtypes: ZorphyAnd, ZorphyContains, ZorphyEquals, ZorphyGreaterThan, ZorphyGreaterThanOrEqual, ZorphyIn, ZorphyIsNotNull, ZorphyIsNull, ZorphyLessThan, ZorphyLessThanOrEqual, ZorphyNested, ZorphyNot, ZorphyNotEquals, ZorphyOr, ZorphyStartsWith)):
     fromWire (static method: ZorphyFilter<T> Function<T>(Map<String, dynamic>, ZorphyField<T, Object?>? Function(String), {ZorphyFilter<dynamic> Function(Map<String, dynamic>)? resolveNested}))
@@ -789,11 +817,17 @@ package:zorphy/zorphy.dart:
     matches (method: bool Function(T))
     toWire (method: Map<String, dynamic> Function())
   ZorphyIntent (class extends Object, final):
-    new (const constructor: ZorphyIntent Function({String discriminator = 'kind', List<Type> explicitSubTypes = [], required bool replaySafe}))
+    new (const constructor: ZorphyIntent Function({String discriminator = 'kind', List<Type> explicitSubTypes = [], String? name, required bool replaySafe}))
     discriminator (getter: String)
     explicitSubTypes (getter: List<Type>)
+    name (getter: String?)
     replaySafe (getter: bool)
   ZorphyIntentBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
+  ZorphyIntentDescriptor (class<I extends ZorphyIntentBase> extends Object, abstract, interface):
+    discriminator (getter: String)
+    intentName (getter: String)
+    replaySafe (getter: bool)
+    fromWire (method: ZorphyBoundaryResult<I> Function(Map<String, Object?>))
   ZorphyIntentDigest (class extends Object, abstract, final):
     canonicalJson (static method: String Function(String, Map<String, Object?>))
     compute (static method: String Function(String, Map<String, Object?>))
@@ -904,11 +938,15 @@ package:zorphy/zorphy.dart:
     transformPatch (method: Class Function(Class, PluginContext))
     transformUnionRoot (method: Class Function(Class, PluginContext))
   ZorphyPolymorphicBase (class extends Object, abstract, interface)
+  ZorphySingleKeyDescriptor (class<T extends ZorphyEntityBase<dynamic>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
+    principalKeyField (getter: Field@1<T, Object?>)
+    principalKeyOf (method: Object Function(T))
   ZorphySort (class<T> extends Object, final):
     fromWire (static method: ZorphySort<T> Function<T>(Map<String, dynamic>, ZorphyField<T, Object?>? Function(String)))
-    new (const constructor: ZorphySort<T> Function({bool descending = false, required ZorphyField<T, Object?> field}))
+    new (const constructor: ZorphySort<T> Function({bool descending = false, required ZorphyField<T, Object?> field, bool nullsFirst = false}))
     descending (getter: bool)
     field (getter: ZorphyField<T, Object?>)
+    nullsFirst (getter: bool)
     compare (method: int Function(T, T))
     sort (method: List<T> Function(Iterable<T>))
     toWire (method: Map<String, dynamic> Function())
@@ -959,20 +997,37 @@ package:zorphy/zorphy.dart:
     opt (method: Opt<T> Function())
   StringFieldOps (extension on Field@1<TEntity, String>):
     contains (method: Contains<TEntity, String> Function(String))
+  ZorphyBoolFieldX (extension on ZorphyField<T, bool>):
+    only (method: ZorphyFilter<T> Function(bool))
   ZorphyComparableFieldX (extension on ZorphyField<T, V>):
+    greaterOrEqual (method: ZorphyFilter<T> Function(V))
     greaterThan (method: ZorphyFilter<T> Function(V))
     greaterThanOrEqual (method: ZorphyFilter<T> Function(V))
+    inRange (method: ZorphyFilter<T> Function(V, V))
+    lessOrEqual (method: ZorphyFilter<T> Function(V))
     lessThan (method: ZorphyFilter<T> Function(V))
     lessThanOrEqual (method: ZorphyFilter<T> Function(V))
   ZorphyFieldListX (extension on List<ZorphyField<T, Object?>>):
     byPointer (method: ZorphyField<T, Object?>? Function(String))
+  ZorphyNullableComparableFieldX (extension on ZorphyField<T, V?>):
+    greaterOrEqual (method: ZorphyFilter<T> Function(V))
+    greaterThan (method: ZorphyFilter<T> Function(V))
+    greaterThanOrEqual (method: ZorphyFilter<T> Function(V))
+    inRange (method: ZorphyFilter<T> Function(V, V))
+    lessOrEqual (method: ZorphyFilter<T> Function(V))
+    lessThan (method: ZorphyFilter<T> Function(V))
+    lessThanOrEqual (method: ZorphyFilter<T> Function(V))
   ZorphyPatchAlgebra (extension on ZorphyPatch<T>):
     changedPaths (getter: Set<String>)
+    applyIfPresent (method: T Function(T))
     composePatches (method: ZorphyPatch<T> Function(ZorphyPatch<T>))
     conflictingPaths (method: Set<String> Function(ZorphyPatch<T>))
   ZorphyQueryIterableExt (extension on Iterable<T>):
     filter (method: Iterable<T> Function(Filter<T>?))
     orderBy (method: List<T> Function(Sort<T>?))
+  ZorphyScalarKeyAccess (extension on ZorphyEntityDescriptor<T>):
+    principalKeyField (getter: Field@1<T, Object?>)
+    principalKeyOf (method: Object Function(T))
   ZorphyStringFieldX (extension on ZorphyField<T, String>):
     contains (method: ZorphyFilter<T> Function(String, {bool caseSensitive = true}))
     startsWith (method: ZorphyFilter<T> Function(String))
@@ -1220,16 +1275,16 @@ package:meta/meta.dart (^1.17.0):
   RecordUse (see above)
   Required (see above)
   UseResult (see above)
-package:zorphy_annotation/src/List_E.dart (^3.3.1):
+package:zorphy_annotation/src/List_E.dart (^3.3.3):
   List_E (see above)
-package:zorphy_annotation/src/archetype_bases.dart (^3.3.1):
+package:zorphy_annotation/src/archetype_bases.dart (^3.3.3):
   ZorphyEntityBase (see above)
   ZorphyIntentBase (see above)
   ZorphyPolymorphicBase (see above)
   ZorphyStateBase (see above)
   ZorphyUnionBase (see above)
   ZorphyValueBase (see above)
-package:zorphy_annotation/src/archetypes.dart (^3.3.1):
+package:zorphy_annotation/src/archetypes.dart (^3.3.3):
   ZorphyDomainBool (see above)
   ZorphyEntity (see above)
   ZorphyIntent (see above)
@@ -1238,33 +1293,35 @@ package:zorphy_annotation/src/archetypes.dart (^3.3.1):
   ZorphyState (see above)
   ZorphyUnion (see above)
   ZorphyValue (see above)
-package:zorphy_annotation/src/boundary.dart (^3.3.1):
+package:zorphy_annotation/src/boundary.dart (^3.3.3):
   BoundaryErr (see above)
   BoundaryOk (see above)
   FieldViolation (see above)
   ZorphyBoundaryResult (see above)
-package:zorphy_annotation/src/equality.dart (^3.3.1):
+package:zorphy_annotation/src/equality.dart (^3.3.3):
   zorphyCollectionEquals (see above)
   zorphyCollectionHash (see above)
   ListEquality (see above)
   MapEquality (see above)
   ZorphyCollections (see above)
-package:zorphy_annotation/src/intent.dart (^3.3.1):
+package:zorphy_annotation/src/intent.dart (^3.3.3):
   ZorphyIntentDigest (see above)
-package:zorphy_annotation/src/lens.dart (^3.3.1):
+package:zorphy_annotation/src/lens.dart (^3.3.3):
   ZorphyLens (see above)
-package:zorphy_annotation/src/merge_mode.dart (^3.3.1):
+package:zorphy_annotation/src/merge_mode.dart (^3.3.3):
   MergeMode (see above)
-package:zorphy_annotation/src/opt.dart (^3.3.1):
+package:zorphy_annotation/src/opt.dart (^3.3.3):
   Opt (see above)
   OptExtension (see above)
-package:zorphy_annotation/src/patch.dart (^3.3.1):
+package:zorphy_annotation/src/patch.dart (^3.3.3):
   ListAppend (see above)
   ListPatchDelta (see above)
   ListPatchOp (see above)
+  ListRemove (see above)
   ListRemoveAt (see above)
   ListReplaceAll (see above)
   ListUpdateAt (see above)
+  ListUpsert (see above)
   MapPatchDelta (see above)
   MapPatchOp (see above)
   MapPut (see above)
@@ -1277,15 +1334,15 @@ package:zorphy_annotation/src/patch.dart (^3.3.1):
   PatchValue (see above)
   ZorphyPatch (see above)
   ZorphyPatchAlgebra (see above)
-package:zorphy_annotation/src/patch_base.dart (^3.3.1):
+package:zorphy_annotation/src/patch_base.dart (^3.3.3):
   PatchBase (see above)
-package:zorphy_annotation/src/patch_wire.dart (^3.3.1):
+package:zorphy_annotation/src/patch_wire.dart (^3.3.3):
   PatchWireReplacement (see above)
   PatchWireSet (see above)
   ZorphyPatchWire (see above)
-package:zorphy_annotation/src/query/field.dart (^3.3.1):
+package:zorphy_annotation/src/query/field.dart (^3.3.3):
   Field@1 (see above)
-package:zorphy_annotation/src/query/filter.dart (^3.3.1):
+package:zorphy_annotation/src/query/filter.dart (^3.3.3):
   AlwaysMatch (see above)
   And (see above)
   Contains (see above)
@@ -1306,19 +1363,25 @@ package:zorphy_annotation/src/query/filter.dart (^3.3.1):
   FilterOps (see above)
   NullableStringFieldOps (see above)
   StringFieldOps (see above)
-package:zorphy_annotation/src/query/query_iterables.dart (^3.3.1):
+package:zorphy_annotation/src/query/query_iterables.dart (^3.3.3):
   ZorphyQueryIterableExt (see above)
-package:zorphy_annotation/src/query/sort.dart (^3.3.1):
+package:zorphy_annotation/src/query/sort.dart (^3.3.3):
   Sort (see above)
   FieldSortOps (see above)
-package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.3.1):
+package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.3.3):
   ZorphyEntityDescriptor (see above)
-package:zorphy_annotation/src/zorphy_field.dart (^3.3.1):
+  ZorphySingleKeyDescriptor (see above)
+  ZorphyScalarKeyAccess (see above)
+package:zorphy_annotation/src/zorphy_field.dart (^3.3.3):
   ZorphyField (see above)
+  ZorphyBoolFieldX (see above)
   ZorphyComparableFieldX (see above)
   ZorphyFieldListX (see above)
+  ZorphyNullableComparableFieldX (see above)
   ZorphyStringFieldX (see above)
-package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.3.1):
+package:zorphy_annotation/src/zorphy_intent_descriptor.dart (^3.3.3):
+  ZorphyIntentDescriptor (see above)
+package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.3.3):
   ZorphyAnd (see above)
   ZorphyContains (see above)
   ZorphyEquals (see above)
@@ -1336,5 +1399,5 @@ package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.3.1):
   ZorphyOr (see above)
   ZorphySort (see above)
   ZorphyStartsWith (see above)
-package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.3.1):
+package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.3.3):
   ZorphyWireMode (see above)

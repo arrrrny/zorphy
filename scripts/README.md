@@ -167,3 +167,24 @@ Exit 2 when there is no log to check — a gate that cannot see its input never
 reports a pass. Wired into the `version_sync` CI job, so `scripts/local_ci.sh`
 picks it up from the workflow; its behaviour is covered by
 `zorphy/test/release/cycle_log_structure_check_test.dart`.
+
+### `check_lockstep_consumer.sh`
+
+**Lockstep consumer gate (issue #955).**
+
+```bash
+./scripts/check_lockstep_consumer.sh
+```
+
+Mints a throwaway consumer package that depends on this checkout's
+`zorphy_annotation` by path, resolves it with `dart pub get`, and compiles a
+`main()` typed on the BASE `ZorphyEntityDescriptor<T>` surface
+(`principalKeyField` / `principalKeyOf`). Exit 0 means a fresh consumer resolves
+and compiles; a member that leaves the base interface is a compile error here
+instead of a broken downstream kernel.
+
+3.3.3 moved the scalar accessors onto `ZorphySingleKeyDescriptor<T>` in a PATCH
+release. The package's own suites stayed green because every internal call site
+moved with the change; the first thing to notice was a published consumer that a
+fresh `pub get` resolved onto the new annotation. Wired into the `version_sync`
+CI job, so `scripts/local_ci.sh` picks it up from the workflow.
