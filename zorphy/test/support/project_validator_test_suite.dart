@@ -613,6 +613,59 @@ dev_dependencies:
         expect(findingsOf(validate()), isEmpty);
       });
 
+      test('a same-indent key ends the section', () {
+        writePubspec('''
+name: test_project
+dependencies:
+  other: ^1.0.0
+zorphy: ^3.0.3
+zorphy_annotation: ^3.0.3
+dev_dependencies:
+  build_runner: ^2.0.0
+''');
+
+        final messages = validate().findings.map((f) => f.message).toList();
+        expect(
+          messages,
+          contains("'zorphy' not found in dependencies or dev_dependencies"),
+        );
+        expect(
+          messages,
+          contains(
+            "'zorphy_annotation' not found in dependencies or dev_dependencies",
+          ),
+        );
+      });
+
+      test('a lesser-indented key ends an indented section', () {
+        writePubspec('''
+name: test_project
+  dependencies:
+    other: ^1.0.0
+zorphy: ^3.0.3
+zorphy_annotation: ^3.0.3
+dev_dependencies:
+  build_runner: ^2.0.0
+''');
+
+        final messages = validate().findings.map((f) => f.message).toList();
+        expect(
+          messages,
+          contains("'zorphy' not found in dependencies or dev_dependencies"),
+        );
+      });
+
+      test('an undecodable pubspec is reported, not thrown', () {
+        File(pubspecPath()).writeAsBytesSync([0xff, 0xfe, 0x00]);
+
+        final finding = validate().findings.singleWhere(
+          (f) => f.message.startsWith('Failed to read pubspec.yaml'),
+        );
+
+        expect(finding.severity, ValidationSeverity.error);
+        expect(finding.filePath, pubspecPath());
+      });
+
       test('an unreadable pubspec is reported, not thrown', () {
         if (Platform.isWindows) return;
         final file = File(pubspecPath())..writeAsStringSync('name: x\n');
@@ -1126,6 +1179,52 @@ abstract class \$CatalogItem {
 
 class Impl {
   String get productKey => '\$sellerId|\$sku';
+}
+''');
+
+        expect(
+          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          hasLength(1),
+        );
+      });
+
+      test('a principal key starting with an uppercase letter resolves', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'catalog_item.zorphy.dart';
+
+@ZorphyEntity(principalKey: #SellerId)
+abstract class \$CatalogItem {
+  String get sellerId;
+  String get sku;
+}
+
+class Impl {
+  String get SellerId => '\$sellerId|\$sku';
+}
+''');
+
+        expect(
+          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          hasLength(1),
+        );
+      });
+
+      test('a principal key containing a digit resolves', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'catalog_item.zorphy.dart';
+
+@ZorphyEntity(principalKey: #key1)
+abstract class \$CatalogItem {
+  String get a;
+  String get b;
+}
+
+class Impl {
+  String get key1 => '\$a|\$b';
 }
 ''');
 

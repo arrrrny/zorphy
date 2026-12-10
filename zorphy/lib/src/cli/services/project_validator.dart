@@ -457,14 +457,6 @@ class ProjectValidator {
           filePath: pubspecPath,
         ),
       );
-    } catch (e, st) {
-      findings.add(
-        ValidationFinding(
-          message: 'Failed to parse pubspec.yaml: $e\n$st',
-          severity: ValidationSeverity.error,
-          filePath: pubspecPath,
-        ),
-      );
     }
 
     return findings;
@@ -483,10 +475,9 @@ class ProjectValidator {
 
     for (var i = headerIdx + 1; i < allLines.length; i++) {
       final line = allLines[i];
-      if (line.trim().isEmpty) {
-        result.add(line);
-        continue;
-      }
+      // Blank lines neither belong to a key nor end the section; skipping them
+      // keeps the joined text the same for the key scan below.
+      if (line.trim().isEmpty) continue;
       final indent = _leadingSpaces(line);
       // A line at the same or lesser indentation ends the section
       if (indent <= headerIndent) break;
