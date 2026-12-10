@@ -185,6 +185,230 @@ abstract class \$User {
       expect(out, contains('@ZorphyEntity(principalKey: #id)'));
       expect(out, isNot(contains('@ZorphyValue()')));
     });
+
+    test(
+      'a nullable typedef alias id becomes @ZorphyValue(), not an entity',
+      () {
+        // #966: `_declaresId` sees only the literal `?` written at the `id`
+        // declaration. `Id` aliases `String?`, so the assigned principal key
+        // would be nullable and the next build fails with ZORPHY_E001.
+        const source = '''
+@Zorphy()
+abstract class \$Node {
+  Id get id;
+}
+
+typedef Id = String?;
+''';
+        final out = codemod.transform(source);
+        expect(out, contains('@ZorphyValue()'));
+        expect(out, isNot(contains('@ZorphyEntity')));
+      },
+    );
+
+    test('a nullable typedef alias resolves through an alias chain', () {
+      const source = '''
+@Zorphy()
+abstract class \$Node {
+  final NodeId id;
+}
+
+typedef NodeId = MaybeId;
+typedef MaybeId = String?;
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyValue()'));
+      expect(out, isNot(contains('@ZorphyEntity')));
+    });
+
+    test('a non-nullable String typedef alias id stays an entity', () {
+      const source = '''
+@Zorphy()
+abstract class \$User {
+  UserId get id;
+}
+
+typedef UserId = String;
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyEntity(principalKey: #id)'));
+      expect(out, isNot(contains('@ZorphyValue()')));
+    });
+
+    test('a non-nullable int typedef alias id stays an entity', () {
+      const source = '''
+@Zorphy()
+abstract class \$Row {
+  final RowId id;
+}
+
+typedef RowId = int;
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyEntity(principalKey: #id)'));
+      expect(out, isNot(contains('@ZorphyValue()')));
+    });
+
+    test('a typedef alias made nullable at the use site is a value', () {
+      const source = '''
+@Zorphy()
+abstract class \$Node {
+  Id? get id;
+}
+
+typedef Id = String;
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyValue()'));
+      expect(out, isNot(contains('@ZorphyEntity')));
+    });
+
+    test('a nullable generic typedef alias id is a value', () {
+      // #968 review: `_isNullable` skipped an alias carrying type arguments,
+      // so `Nullable<String>` (which aliases `String?`) was read as
+      // non-nullable and migrated to an entity with a nullable key.
+      const source = '''
+@Zorphy()
+abstract class \$Node {
+  Nullable<String> get id;
+}
+
+typedef Nullable<T> = T?;
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyValue()'));
+      expect(out, isNot(contains('@ZorphyEntity')));
+    });
+
+    test('a generic typedef alias resolves nullability through its argument '
+        'substitution', () {
+      const source = '''
+@Zorphy()
+abstract class \$Node {
+  Identity<String?> get id;
+}
+
+typedef Identity<T> = T;
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyValue()'));
+      expect(out, isNot(contains('@ZorphyEntity')));
+    });
+
+    test('a non-nullable generic typedef alias id stays an entity', () {
+      const source = '''
+@Zorphy()
+abstract class \$User {
+  Identity<String> get id;
+}
+
+typedef Identity<T> = T;
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyEntity(principalKey: #id)'));
+      expect(out, isNot(contains('@ZorphyValue()')));
+    });
+
+    test('a hierarchy mixing a nullable base id and a non-null child id does '
+        'not migrate to mixed archetypes', () {
+      // #966: the resolver rejects a subtype whose archetype differs from a
+      // declared parent's (ZORPHY_E002). An entity child under a value base
+      // is exactly that mix, so the linked hierarchy migrates wholly away
+      // from entities.
+      const source = '''
+@Zorphy()
+abstract class \$Base {
+  String? get id;
+}
+
+@Zorphy()
+abstract class \$Child extends \$Base {
+  String get id;
+}
+''';
+      final out = codemod.transform(source);
+      expect(out, isNot(contains('@ZorphyEntity')));
+      expect('@ZorphyValue()'.allMatches(out), hasLength(2));
+    });
+
+    test('a union base with a non-null child id keeps the hierarchy '
+        'non-entity', () {
+      // A `@ZorphyUnion` lowers to the value archetype, so the base may stay a
+      // union while its child is a value — but the child can never be an
+      // entity under it.
+      const source = '''
+@Zorphy(explicitSubTypes: [\$Child])
+abstract class \$Base {
+  String? get id;
+}
+
+@Zorphy()
+abstract class \$Child extends \$Base {
+  String get id;
+}
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyUnion()'));
+      expect('@ZorphyValue()'.allMatches(out), hasLength(1));
+      expect(out, isNot(contains('@ZorphyEntity')));
+    });
+
+    test('a linked hierarchy where every identity is non-null stays '
+        'entities', () {
+      const source = '''
+@Zorphy()
+abstract class \$Base {
+  String get id;
+}
+
+@Zorphy()
+abstract class \$Child extends \$Base {}
+''';
+      final out = codemod.transform(source);
+      expect('@ZorphyEntity(principalKey: #id)'.allMatches(out), hasLength(2));
+    });
+
+    test('a sealed base with a non-null id demotes the whole hierarchy', () {
+      // #968 review: `@ZorphySealed` is always lowered to `@ZorphyUnion()`,
+      // which is the value archetype, but the component test only looked at
+      // `hasId` — so a sealed base with an id kept its child an entity.
+      const source = '''
+@ZorphySealed
+abstract class \$Base {
+  String get id;
+}
+
+@Zorphy()
+abstract class \$Child extends \$Base {
+  String get id;
+}
+''';
+      final out = codemod.transform(source);
+      expect(out, contains('@ZorphyUnion()'));
+      expect(out, isNot(contains('@ZorphyEntity')));
+    });
+
+    test('a hierarchy links through an unannotated intermediate class', () {
+      // #968 review: the resolver links a class to its NEAREST annotated
+      // ancestor across the full supertype chain, so an unannotated `Mid`
+      // cannot split the base and the child into two components.
+      const source = '''
+@Zorphy()
+abstract class \$Base {
+  String? get id;
+}
+
+class Mid extends \$Base {}
+
+@Zorphy()
+abstract class \$Child extends Mid {
+  String get id;
+}
+''';
+      final out = codemod.transform(source);
+      expect(out, isNot(contains('@ZorphyEntity')));
+      expect('@ZorphyValue()'.allMatches(out), hasLength(2));
+    });
   });
 
   group('v3 codemod — codecs', () {

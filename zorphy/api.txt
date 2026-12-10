@@ -678,6 +678,7 @@ package:zorphy/zorphy.dart:
     parameterDefined (getter: String?)
     reason (getter: String)
   V3Codemod (class extends Object):
+    maxAliasDepth (static const getter: int = 32)
     trustBoundaryTodo (static const getter: String = '// TODO(trust-boundary): handle BoundaryErr')
     entityRootsIn (static method: Set<String> Function(String))
     inheritanceEdgesIn (static method: Map<String, List<String>> Function(String))
