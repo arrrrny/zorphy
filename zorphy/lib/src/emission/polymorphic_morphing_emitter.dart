@@ -238,6 +238,7 @@ final class PolymorphicMorphingEmitter {
       );
       for (final field
           in fields[owner.className] ?? const <PolymorphicField>[]) {
+        if (node.isComputedMember(field.name)) continue;
         payload.putIfAbsent(
           field.name,
           () => PolymorphicClassEmitter.substituteFieldScope(

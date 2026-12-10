@@ -288,6 +288,7 @@ final class ArchetypeComposer {
         for (final owner in leaf.superTypes.reversed) {
           for (final field
               in ownFields[owner.className] ?? const <PolymorphicField>[]) {
+            if (leaf.isComputedMember(field.name)) continue;
             effectiveFields[field.name] = field;
           }
         }
@@ -636,6 +637,7 @@ final class ArchetypeComposer {
     final payload = <ZorphyFieldIr>[];
     for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
       for (final field in owner.fields) {
+        if (node.isComputedMember(field.name)) continue;
         if (seen.add(field.name)) payload.add(field);
       }
     }
@@ -735,6 +737,7 @@ final class ArchetypeComposer {
       final payload = <BoundaryField>[];
       for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
         for (final field in owner.fields) {
+          if (node.isComputedMember(field.name)) continue;
           if (seen.add(field.name)) {
             payload.add(
               BoundaryField(

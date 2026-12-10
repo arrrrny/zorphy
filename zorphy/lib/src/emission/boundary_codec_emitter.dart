@@ -564,11 +564,19 @@ class BoundaryCodecEmitter {
     // leaf references the helper even with no typed field shapes (#542).
     var hasLeaf = false;
     for (final node in nodes) {
+      if (!node.isConcreteLeaf) {
+        // A dispatch node only reads the tag and forwards (or declares the
+        // abstract root `toWire`): it decodes no payload field, so its fields
+        // must not select a helper. Counting them emitted `_boundaryAs` for a
+        // hierarchy whose only stored field is computed by its leaf, where no
+        // leaf references it (issue #972).
+        hasDispatch = true;
+        continue;
+      }
+      hasLeaf = true;
       final activeEmitter = noWidenClassNames.contains(node.className)
           ? noWidenEmitter
           : emitter;
-      if (!node.isConcreteLeaf) hasDispatch = true;
-      if (node.isConcreteLeaf) hasLeaf = true;
       final known = activeEmitter._known(node, additionalNodes);
       final typeParams = _bareNames(node.typeParameters).toSet();
       for (final field in fields[node.className] ?? const <BoundaryField>[]) {

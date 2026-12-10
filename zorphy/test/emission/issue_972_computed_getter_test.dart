@@ -1,0 +1,218 @@
+// Regression tests for issue #972: a union variant's COMPUTED getter
+// (`String? get documentId => null;`) was re-emitted as a STORED wire field.
+//
+// The defect: `HierarchyResolver._declaredFields` read every getter as a
+// payload field, so a body-carrying getter became a constructor parameter, a
+// strict-mode wire key, and a `copyWith` / lens / descriptor member. The
+// generated leaf then stored `final String? documentId`, `fromWire` decoded a
+// payload value the variant's invariant says can never exist, and strict mode
+// listed the key among the declared ones instead of refusing it.
+//
+// The fix emits the getter VERBATIM (no storage, no wire key) and hides the
+// name from every inherited-field union below it, so an ancestor's abstract
+// declaration is satisfied by the getter rather than re-stored.
+//
+// The IR is built from resolved analyzer elements (the view the generator
+// sees) and the composed output is compiled AND run against
+// `package:zorphy_annotation` in a probe package.
+
+@Timeout(Duration(minutes: 8))
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:test/test.dart';
+
+import '../support/probe_analysis_options.dart';
+
+import 'package:zorphy/src/emission/archetype_composer.dart';
+import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+const _annotationImport =
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
+
+/// Resolves [sources] and composes the v3 fragment, returning the IR and the
+/// emitted source.
+Future<(PolymorphicIr, String)> _compose(Map<String, String> sources) async {
+  final root = Directory('test/.issue972_tmp').absolute.path;
+  Directory(root).createSync(recursive: true);
+  final fixture = Directory(root).createTempSync('fixture_');
+  addTearDown(() => fixture.deleteSync(recursive: true));
+  for (final entry in sources.entries) {
+    File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
+  }
+  final libraryPath = '${fixture.path}/nodes.dart';
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  final resolved =
+      await collection
+              .contextFor(libraryPath)
+              .currentSession
+              .getResolvedLibrary(libraryPath)
+          as ResolvedLibraryResult;
+  final ir = HierarchyResolver.resolveLibrary(resolved.element);
+  final composed = const ArchetypeComposer().compose(ir);
+  await collection.dispose();
+  return (ir, composed);
+}
+
+String _tight(String out) => out
+    .replaceAll(RegExp(r'\s+'), '')
+    .replaceAll(',)', ')')
+    .replaceAll(',]', ']')
+    .replaceAll(',}', '}');
+
+/// Creates a probe package depending on this checkout's annotations, writes
+/// [files] under its `lib/` and `bin/`, runs `pub get`, and returns its path.
+Directory _probe(Map<String, String> files) {
+  final probe = Directory('test/.issue972_analyze').absolute.path;
+  Directory(probe).createSync(recursive: true);
+  final fixture = Directory(probe).createTempSync('fixture_');
+  addTearDown(() => fixture.deleteSync(recursive: true));
+  File('${fixture.path}/pubspec.yaml').writeAsStringSync(
+    'name: probe_972\n'
+    'environment:\n'
+    '  sdk: ">=3.11.0 <4.0.0"\n'
+    'dependencies:\n'
+    '  zorphy_annotation:\n'
+    '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
+  );
+  writeProbeAnalysisOptions(fixture.path);
+  Directory('${fixture.path}/lib').createSync();
+  Directory('${fixture.path}/bin').createSync();
+  for (final entry in files.entries) {
+    File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
+  }
+  final pubGet = Process.runSync('dart', [
+    'pub',
+    'get',
+  ], workingDirectory: fixture.path);
+  expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}${pubGet.stderr}');
+  return fixture;
+}
+
+/// The issue's reproduction, verbatim: a union root declares the member and
+/// its only variant computes it.
+const _documentLinkShape =
+    '$_annotationImport'
+    '''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion(discriminator: 'kind')
+abstract class \$DocumentLink {
+  String? get documentId;
+}
+
+@ZorphyValue()
+class \$PaginationLink implements \$DocumentLink {
+  @override
+  String? get documentId => null; // pagination addresses its own document
+}
+''';
+
+void main() {
+  group('#972 a variant computed getter is a getter, not a wire field', () {
+    test('the leaf emits the getter instead of a stored field', () async {
+      final (_, out) = await _compose({'nodes.dart': _documentLinkShape});
+      final tight = _tight(out);
+      expect(
+        tight,
+        contains('@overrideString?getdocumentId=>null;'),
+        reason:
+            'the body is the variant\'s documented invariant; it must be '
+            'emitted verbatim',
+      );
+      expect(
+        tight,
+        isNot(contains('finalString?documentId;')),
+        reason: 'a computed member is not stored',
+      );
+      expect(
+        tight,
+        isNot(contains('this.documentId')),
+        reason: 'a computed member is not a constructor parameter',
+      );
+      expect(
+        tight,
+        isNot(contains('PaginationLink.fromTrusted(documentId')),
+        reason: 'fromTrusted must not accept what the class does not store',
+      );
+    });
+
+    test('the computed getter is not a wire key', () async {
+      final (_, out) = await _compose({'nodes.dart': _documentLinkShape});
+      final tight = _tight(out);
+      expect(
+        tight,
+        isNot(contains("rawMap['documentId']")),
+        reason: 'fromWire must not decode a computed member',
+      );
+      expect(
+        tight,
+        isNot(contains("map['documentId']")),
+        reason: 'toWire must not encode a computed member',
+      );
+      expect(
+        tight,
+        contains("<String>{'kind'}.contains(key)"),
+        reason:
+            'strict mode lists only the real payload: the discriminator, '
+            'never the computed getter',
+      );
+    });
+
+    test('the generated surface analyzes clean and the wire refuses the key', () async {
+      final (_, body) = await _compose({'nodes.dart': _documentLinkShape});
+      final fixture = _probe({
+        'lib/emitted.dart': '$_annotationImport\n$body',
+        'bin/check.dart':
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'package:probe_972/emitted.dart';\n"
+            '\n'
+            'void main() {\n'
+            '  final tolerant =\n'
+            '      PaginationLink.fromWire({\'documentId\': \'leaked\'});\n'
+            '  final value = tolerant.getOrThrow();\n'
+            '  if (value.documentId != null) {\n'
+            '    throw StateError(\n'
+            '      \'tolerant decode stored documentId: \${value.documentId}\',\n'
+            '    );\n'
+            '  }\n'
+            '  if (value.toWire().containsKey(\'documentId\')) {\n'
+            '    throw StateError(\'toWire emitted documentId: \${value.toWire()}\');\n'
+            '  }\n'
+            '  final strict = PaginationLink.fromWire(\n'
+            '    {\'documentId\': \'leaked\'},\n'
+            '    mode: ZorphyWireMode.strict,\n'
+            '  );\n'
+            '  if (strict is! BoundaryErr<PaginationLink>) {\n'
+            '    throw StateError(\'strict mode accepted documentId: \$strict\');\n'
+            '  }\n'
+            '  final dispatched = DocumentLink.fromWire(\n'
+            '    {\'kind\': \'pagination_link\', \'documentId\': \'leaked\'},\n'
+            '    mode: ZorphyWireMode.strict,\n'
+            '  );\n'
+            '  if (dispatched is! BoundaryErr<DocumentLink>) {\n'
+            '    throw StateError(\n'
+            '      \'strict dispatch accepted documentId: \$dispatched\',\n'
+            '    );\n'
+            '  }\n'
+            '}\n',
+      });
+      final analyze = Process.runSync('dart', [
+        'analyze',
+        '--fatal-infos',
+        'lib/',
+        'bin/',
+      ], workingDirectory: fixture.path);
+      expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
+      final run = Process.runSync('dart', [
+        'run',
+        'bin/check.dart',
+      ], workingDirectory: fixture.path);
+      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+    }, timeout: const Timeout(Duration(minutes: 6)));
+  });
+}

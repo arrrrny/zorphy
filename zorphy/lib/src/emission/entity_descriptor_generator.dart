@@ -177,6 +177,7 @@ final class EntityDescriptorGenerator {
     final fields = <_DescriptorField>[];
     for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
       for (final field in owner.fields) {
+        if (node.isComputedMember(field.name)) continue;
         if (!seen.add(field.name)) continue;
         fields.add(
           _DescriptorField(
