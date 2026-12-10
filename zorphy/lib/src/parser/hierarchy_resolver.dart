@@ -533,8 +533,33 @@ final class HierarchyResolver {
   /// (`String get id;`) is abstract; only an explicit getter with a body is
   /// neither. An `external` getter has no body in this library either, so it
   /// stays payload.
-  static bool _isComputedGetter(GetterElement getter) =>
-      getter.isOriginDeclaration && !getter.isAbstract && !getter.isExternal;
+  ///
+  /// The body alone is not enough: `bool get paid => true;` on an entity that
+  /// inherits no `paid` is a payload member the archetype chooses to spell as a
+  /// getter, and every long-standing fixture in `test/runtime/` declares
+  /// payload that way. #972 is about a member that **overrides** one the type
+  /// already inherits — the union variant that answers its root's getter with a
+  /// constant. That override adds no wire key of its own (the root already
+  /// declares the key), so it is computed; a fresh name is not.
+  static bool _isComputedGetter(GetterElement getter, ClassElement owner) =>
+      getter.isOriginDeclaration &&
+      !getter.isAbstract &&
+      !getter.isExternal &&
+      _overridesInheritedGetter(getter, owner);
+
+  /// Whether [getter]'s name is already declared by one of [owner]'s
+  /// supertypes, so the body is an override rather than a new member.
+  static bool _overridesInheritedGetter(
+    GetterElement getter,
+    ClassElement owner,
+  ) {
+    final name = getter.name;
+    if (name == null || name.isEmpty) return false;
+    for (final supertype in owner.allSupertypes) {
+      if (supertype.getGetter(name) != null) return true;
+    }
+    return false;
+  }
 
   /// The getters [element] COMPUTES instead of storing, with their original
   /// body source read from [bodyByName] (issue #972).
@@ -548,7 +573,7 @@ final class HierarchyResolver {
   ) {
     final getters = <ZorphyUserMemberIr>[];
     for (final getter in element.getters) {
-      if (getter.isStatic || !_isComputedGetter(getter)) continue;
+      if (getter.isStatic || !_isComputedGetter(getter, element)) continue;
       final name = getter.name ?? '';
       final body = bodyByName[name];
       if (name.isEmpty || body == null) continue;
@@ -639,7 +664,7 @@ final class HierarchyResolver {
       // class instead of becoming a constructor parameter and a wire key.
       // Only a body-less getter (the archetype's `String get id;` contract) or
       // a field's induced getter is payload.
-      if (_isComputedGetter(getter)) continue;
+      if (_isComputedGetter(getter, element)) continue;
       final name = getter.name ?? '';
       if (!seen.add(name)) continue;
       final type = getter.returnType;

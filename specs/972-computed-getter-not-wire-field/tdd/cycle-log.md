@@ -68,3 +68,48 @@ class $PaginationLink implements $DocumentLink {
 - Composed leaf now reads `@override String? get documentId => null;`, strict
   keys are `<String>{'kind'}`, and the probe's `dart analyze --fatal-infos` over
   the generated library reports `No issues found!`
+
+---
+
+## Cycle 2 — the body alone is not enough; an OVERRIDE is what is computed (U4)
+
+The U1–U3 rule classified every body-carrying getter as computed. Nine
+`test/runtime/` assertions say otherwise: they declare payload as a getter with
+a body (`bool get paid => true;` on `$Order`, `bool get synced => true;` under
+`@ZorphyDomainBool()`, the enum-collection getters) and expect those names in the
+field list.
+
+**RED evidence (command run, output excerpted):**
+
+- `dart test test/runtime/` → `01:14 +1284 -9: Some tests failed.`
+
+```text
+Failing tests:
+  test/runtime/hierarchy_resolver_evaluated_test.dart: declared fields constructor defaults are read per field name
+  test/runtime/hierarchy_resolver_evaluated_test.dart: declared fields domain-bool is read from field and getter annotations
+  test/runtime/hierarchy_resolver_evaluated_test.dart: declared fields enum fields carry values; collection element enums are named
+  test/runtime/hierarchy_resolver_evaluated_test.dart: declared fields getters and fields are collected in declaration order, statics skipped
+  ... and 5 more
+```
+
+and the field list collapsed from eleven names to four:
+
+```text
+  Expected: ['id', 'count', 'note', 'archived', 'paid', 'synced', 'tier',
+             'tierHistory', 'tierMatrix', 'tierByOwner', 'tags']
+    Actual: ['id', 'count', 'note', 'archived']
+```
+
+**Decision.** #972's own fixture is a variant that *overrides* a getter its root
+already declares (`implements $DocumentLink`, `String? get documentId => null`).
+That override adds no wire key — the root already declares the key — so it is
+computed. A getter that introduces a name no supertype declares is a payload
+member the archetype chose to spell as a getter, which is the long-standing
+contract. `_isComputedGetter` now requires `_overridesInheritedGetter`: the body,
+and the name already declared by `owner.allSupertypes`.
+
+**GREEN evidence:**
+
+- `dart test test/runtime/hierarchy_resolver_evaluated_test.dart` → `00:31 +45: All tests passed!`
+- `dart test test/emission/issue_972_computed_getter_test.dart` → `00:26 +3: All tests passed!`
+- `dart analyze --fatal-infos lib/src/parser/hierarchy_resolver.dart` → `No issues found!`
