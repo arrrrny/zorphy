@@ -47,7 +47,7 @@ dev_dependencies:
   zuraffa_mutation_gate: ^0.7.0
   build_test: ^3.5.23
   # Validates the fenced `dart` samples in README.md against the example/
-  # sources they cite (`dart run snippets@ validate` in CI). #808.
+  # sources they cite (`dart run snippets validate` in CI). #808.
   snippets: ^0.9.0
   # Generates the committed `api.txt` golden of the exported `lib/` surface
   # plus the pubspec sections that form a consumer's contract (`environment`,
