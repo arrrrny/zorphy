@@ -268,6 +268,10 @@ class BoundaryCodecEmitter {
       // Schema-evolution policy and recursion guard (issue #384). Both are
       // OPTIONAL with the pre-#384 defaults (`tolerant`, `maxDepth: 64`), so
       // every existing call site and the `fromJson` alias keep type-checking.
+      // The bound is the codec's own `maxDepth` when it was configured with
+      // one (the generators that build a bounded hierarchy set it once), so
+      // decode and encode agree on the SAME number instead of a second
+      // hardcoded 64 that a caller could not observe or change.
       m.optionalParameters.addAll([
         Parameter((p) {
           p
@@ -288,7 +292,7 @@ class BoundaryCodecEmitter {
             ..name = 'maxDepth'
             ..named = true
             ..type = referType('int')
-            ..defaultTo = const Code('64');
+            ..defaultTo = Code('${maxDepth ?? 64}');
         }),
       ]);
       // One decoder per type parameter, in declaration order. Each consumes

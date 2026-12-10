@@ -350,13 +350,11 @@ const _matrix = <WireRow>[
           'v3 patch carries an atomic live nested instance; nested toWire/'
           'fromWire transport is not implemented yet',
     ),
-    // The mock seeder seeds scalars and collections only; a nested entity is
-    // not constructed (`_defaultSeedValue` has no branch for a node type).
-    seed: Omitted(
-      reason:
-          'MockData does not construct a nested entity; only scalars and '
-          'collections of seedable elements are seeded',
-    ),
+    // A nested `$`-declared contract seeds by recursion into that contract's
+    // own `<Clean>MockData.single(seed:)` (#821), bare or as a collection
+    // element. The `$Child` probe below proves both the value and the seed
+    // flow in the emitted program.
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
   WireRow(
     kind: 'ZorphyPatch<T>',
@@ -1387,6 +1385,10 @@ void main() {
   check(w.scores is Map<String, int>, 'Map<String,int> seeded');
   check(w.labels is Set<String>, 'Set<String> seeded');
   check(w.counts is Map<int, int>, 'Map<int,int> (non-String key) seeded');
+  check(
+    w.child.sku == 'sku-0',
+    'nested entity seeded through its own MockData',
+  );
   coverage('String');
   coverage('int');
   coverage('bool');
@@ -1399,6 +1401,7 @@ void main() {
   coverage('Map<String, V>');
   coverage('Set<T>');
   coverage('Map<K, V> (non-String key)');
+  coverage('nested entity');
 
   final many = WidgetMockData.list(count: 3);
   check(many.length == 3, 'list(count: 3) yields three seeds');
@@ -1428,6 +1431,17 @@ String _buildSeedProgram() {
       ZorphyFieldIr(name: 'scores', type: 'Map<String, int>'),
       ZorphyFieldIr(name: 'labels', type: 'Set<String>'),
       ZorphyFieldIr(name: 'counts', type: 'Map<int, int>'),
+      ZorphyFieldIr(name: 'child', type: r'$Child'),
+    ],
+  );
+  // The nested contract the `nested entity` row seeds by recursion (#821):
+  // `$Child` is the declared contract and `Child` the class generated beside
+  // it, so `ChildMockData.single()` is assignable to the `$Child` field.
+  final child = _valueNode(
+    r'$Child',
+    fields: const [
+      ZorphyFieldIr(name: 'sku', type: 'String'),
+      ZorphyFieldIr(name: 'price', type: 'double'),
     ],
   );
   final emitter = MockFixtureEmitter();
@@ -1450,6 +1464,7 @@ final class Widget {
   final Map<String, int> scores;
   final Set<String> labels;
   final Map<int, int> counts;
+  final \$Child child;
   const Widget.fromTrusted({
     required this.s,
     required this.i,
@@ -1463,10 +1478,26 @@ final class Widget {
     required this.scores,
     required this.labels,
     required this.counts,
+    required this.child,
   });
 }
 
+abstract class \$Child {
+  String get sku;
+  double get price;
+}
+
+final class Child implements \$Child {
+  @override
+  final String sku;
+  @override
+  final double price;
+  const Child.fromTrusted({required this.sku, required this.price});
+}
+
 ${emitter.emitForNode(widget)}
+
+${emitter.emitForNode(child)}
 
 $_seedChecks
 ''';

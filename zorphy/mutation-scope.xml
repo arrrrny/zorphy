@@ -55,6 +55,7 @@
     <file>lib/src/parser/declared_type_text.dart</file>
     <file>lib/src/common/classes.dart</file>
     <file>lib/src/emission/wire_kind.dart</file>
+    <file>lib/src/emitters/intent_emitter.dart</file>
     <file>lib/src/plugin/plugin_context.dart</file>
     <file>lib/src/plugin/zorphy_plugin.dart</file>
     <file>lib/src/analysis/cross_entity_import_detector.dart</file>
@@ -67,6 +68,7 @@
     <file>lib/src/emission/emission_name_helpers.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter.dart</file>
     <file>lib/src/helpers.dart</file>
+    <file>lib/src/lints/no_bool_flags_lint.dart</file>
     <file>lib/src/merge/declaration_scanner.dart</file>
     <file>lib/src/merge/region_parser.dart</file>
     <file>lib/src/merge/merge_strategy.dart</file>

@@ -11,6 +11,13 @@
   before, and a composite one throws a named `UnsupportedError` instead of
   reading half an identity. New code should use `principalKeyFields` /
   `encodeKey` / `keyDigest`.
+- `_setEquals` reported a false positive when a `Set` held one nested collection
+  and an identity-distinct copy of its contents: the `==` fast path satisfied the
+  shared member without consuming it, the copy then deep-matched the same member,
+  and the set's other member was left unmatched. The verdict then depended on the
+  argument order and disagreed with the unordered deep hash. The fast path now
+  consumes the member it matched, exactly as the deep scan consumes its own.
+  Published release history below is unchanged.
 
 ## [3.3.3] - 2026-12-10
 
@@ -713,7 +720,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Feature reference
 - Real-world usage examples
 
-[Unreleased]: https://github.com/arrrrny/zorphy/compare/annotation-v1.6.7...HEAD
+[Unreleased]: https://github.com/arrrrny/zorphy/compare/annotation-v3.3.1...HEAD
 [1.5.6]: https://github.com/arrrrny/zorphy/compare/v1.5.5...v1.5.6
 [1.6.1]: https://github.com/arrrrny/zorphy/compare/annotation-v1.5.6...annotation-v1.6.1
 [1.5.5]: https://github.com/arrrrny/zorphy/compare/v1.5.4...v1.5.5
