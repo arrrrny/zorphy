@@ -112,6 +112,26 @@ class \$PaginationLink implements \$DocumentLink {
 }
 ''';
 
+/// An ABSTRACT redeclaration of an inherited getter is PAYLOAD: the variant
+/// promises the value, it does not supply one, so it stays a stored field the
+/// wire carries. Only a getter with a BODY computes (#972).
+const _abstractOverrideShape =
+    '$_annotationImport'
+    '''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion(discriminator: 'kind')
+abstract class \$AbstractRoot {
+  String? get documentId;
+}
+
+@ZorphyValue()
+abstract class \$AbstractLeaf implements \$AbstractRoot {
+  @override
+  String? get documentId;
+}
+''';
+
 /// A computed getter is still a MEMBER (#972): every registry name must treat
 /// it as taken, exactly like a stored field.
 ///
@@ -195,6 +215,28 @@ void main() {
         reason: 'fromTrusted must not accept what the class does not store',
       );
     });
+
+    test(
+      'an abstract redeclaration of an inherited getter stays payload',
+      () async {
+        final (_, out) = await _compose({'nodes.dart': _abstractOverrideShape});
+        final tight = _tight(out);
+        expect(
+          tight,
+          contains('this.documentId'),
+          reason:
+              'a body-less getter promises the value instead of supplying one, '
+              'so it remains a stored field and a constructor parameter',
+        );
+        expect(
+          tight,
+          contains('finalString?documentId;'),
+          reason:
+              'payload is stored on the generated class; a computed member is '
+              'not',
+        );
+      },
+    );
 
     test('the computed getter is not a wire key', () async {
       final (_, out) = await _compose({'nodes.dart': _documentLinkShape});
