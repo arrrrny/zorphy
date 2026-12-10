@@ -398,9 +398,6 @@ bool _lineHasAnotherDeclaration(RegExpMatch first, String trimmed) {
 /// because the answer was identical; the parts that cannot change an answer are
 /// not written.
 final _secondDeclPattern = RegExp(
-  // The name's first character is a letter or `_`, never a digit: `\w` made
-  // `class A {} // class 3` read as a shared-line declaration and flagged the
-  // line unsafe to replace.
   r'(?:^|[\s{};])(class|extension|enum|mixin|typedef)\s+\$?[A-Za-z_]',
 );
 
