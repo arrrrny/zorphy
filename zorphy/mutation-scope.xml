@@ -35,6 +35,10 @@
     <file>../zorphy_annotation/lib/src/List_E.dart</file>
     <file>../zorphy_annotation/lib/src/patch.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire.dart</file>
+    <file>../zorphy_annotation/lib/src/patch_wire/wire_value.dart</file>
+    <file>../zorphy_annotation/lib/src/patch_wire/wire_member.dart</file>
+    <file>../zorphy_annotation/lib/src/patch_wire/patch_decode.dart</file>
+    <file>../zorphy_annotation/lib/src/patch_wire/op_decode.dart</file>
     <file>../zorphy_annotation/lib/src/patch_base.dart</file>
     <file>../zorphy_annotation/lib/src/query/field.dart</file>
     <file>../zorphy_annotation/lib/src/query/query_iterables.dart</file>

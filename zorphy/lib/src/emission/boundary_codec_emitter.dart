@@ -203,11 +203,25 @@ class BoundaryCodecEmitter {
   )?
   migrateWire;
 
+  /// The JSON-Pointer constant each payload field's pointer was allocated,
+  /// keyed by `className` then field name — the same allocation the entity
+  /// class DECLARES as `static const String <field>Pointer = '/<field>';`
+  /// (review finding on arrrrny/zorphy#803).
+  ///
+  /// The decode side lives on the same class as those constants, so it
+  /// references the allocated name instead of re-emitting the literal: one
+  /// field then owns ONE `'/field'` in the generated library instead of two
+  /// independent `builtin.arith.div` pointer mutants. A node the map does not
+  /// name — a generic node, an intent — receives no constants, so it keeps the
+  /// literal (the pre-#802 form); an empty map is the whole pre-#802 behaviour.
+  final Map<String, Map<String, String>> pointerConstNames;
+
   const BoundaryCodecEmitter({
     this.trustedConstructor = 'fromTrusted',
     this.widenNumbers = true,
     this.maxDepth,
     this.migrateWire,
+    this.pointerConstNames = const {},
   });
 
   // ── Public API ────────────────────────────────────────────────────
@@ -817,7 +831,9 @@ class BoundaryCodecEmitter {
       ..add(const Code('}'));
 
     for (final field in own) {
-      body.addAll(_readField(field, known, paramSet));
+      body.addAll(
+        _readField(field, known, paramSet, pointerConstNames[node.className]),
+      );
     }
 
     // Bail BEFORE construction: every local below is nullable, and the `!`
@@ -855,14 +871,20 @@ class BoundaryCodecEmitter {
 
   /// The statements that read one field off `raw`, bind it to a local, and
   /// record a violation instead of throwing when the shape is wrong.
+  ///
+  /// [pointerConsts] is the field-name -> pointer-constant map the node's class
+  /// declares (see [pointerConstNames]); when it names [field] the decode
+  /// references that constant, so the field's `'/field'` literal exists once in
+  /// the whole generated library (review finding on arrrrny/zorphy#803).
   List<Code> _readField(
     BoundaryField field,
     Set<String> known,
-    Set<String> typeParams,
-  ) {
+    Set<String> typeParams, [
+    Map<String, String>? pointerConsts,
+  ]) {
     final rawVar = 'raw_${field.name}';
     final local = _local(field);
-    final path = _literal('/${field.name}');
+    final path = pointerConsts?[field.name] ?? _literal('/${field.name}');
     final out = <Code>[
       Code('final Object? $rawVar = rawMap[${_literal(field.name)}];'),
     ];
@@ -1280,7 +1302,7 @@ class BoundaryCodecEmitter {
     // every pre-#384 call site.
     if (maxDepth != null) {
       final reason =
-          'max_depth_exceeded: depth \$depth > maxDepth $maxDepth '
+          'max_depth_exceeded: depth \$depth > maxDepth \$maxDepth '
           'while encoding $clean';
       body.add(Code("if (depth > maxDepth) { throw StateError('$reason'); }"));
     }
