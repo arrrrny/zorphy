@@ -38,7 +38,11 @@ void main() {
       );
 
       final expectedZorphyDeps = <String, String>{
-        'zorphy_annotation': '^3.3.1',
+        // ^3.3.2 is the previously published base line, which is what the driver's
+        // admission check requires of an internal constraint: a release must not
+        // depend on itself. It admits every release on this line, so the record
+        // moves with the pin rather than blocking it.
+        'zorphy_annotation': '^3.3.2',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',

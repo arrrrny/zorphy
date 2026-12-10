@@ -26,9 +26,9 @@
 - Master advances past 3.3.2, which was cut from a release branch that never
   merged back: the registry and this tree had disagreed on the version while
   master carried 169 further commits. The internal `zorphy_annotation`
-  constraint stays at `^3.3.1`: it admits every release on this line, which is
-  exactly what both release guards require, and moving it was the mistake the
-  guards caught.
+  constraint names `^3.3.2`, the previously published base line: a release must
+  not depend on itself, so the constraint names what is already on the registry
+  and the new version satisfies it.
 
 # Changelog
 
