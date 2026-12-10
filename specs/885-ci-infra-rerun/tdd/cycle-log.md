@@ -13,18 +13,23 @@ reported `0 re-run(s)` while every shutdown it looked at was unreadable.
 
 **RED evidence (commands run, outputs excerpted):**
 
-- Restoring the silent read and running the two new cases:
+- Restoring the silent read and running the whole file:
 
   ```bash
-  cd zorphy && dart test test/release/ci_infra_rerun_test.dart \
-    --name 'rate-limited job log'
+  cd zorphy && dart test test/release/ci_infra_rerun_test.dart
   ```
 
   ```text
   Failing tests:
     test/release/ci_infra_rerun_test.dart: ci_infra_rerun.sh re-run decision a rate-limited job log fails the step instead of reading as real
-  → 00:01 +14 -2: Some tests failed.
+    test/release/ci_infra_rerun_test.dart: ci_infra_rerun.sh re-run decision an unreadable job log fails the step too
+  → 00:01 +16 -2: Some tests failed.
   ```
+
+  (Corrected in review: this entry was recorded with a
+  `--name 'rate-limited job log'` filter, which selects only one of the two
+  cases and cannot produce the `+14 -2` count it carried. The command and
+  output above are the re-run against the pre-fix script at `a1369938^`.)
 
 **GREEN step.** The read is allowed to fail: a 403 counts as rate-limited,
 anything else as unreadable, each is reported per job with the `gh` message, and
@@ -87,3 +92,60 @@ to the scanner.
 **GREEN evidence.** A local sweep of the file with the survivors and orchestrator
 suites: `Found mutations: 121`, `Undetected Mutations: 0 (0.00%)`,
 `Timeouts: 0` — down from 143 mutants with 16 undetected and one timeout.
+
+## Cycle 3 — the review findings on the two files above
+
+CodeRabbit's rounds at 05:49 and 09:15 on the pushed head named eight still-valid
+gaps in `ci_infra_rerun.sh`, one in `declaration_scanner.dart` and one in the
+test harness. Each is fixed with the test that proves it.
+
+**RED evidence (commands run, outputs excerpted):**
+
+- Against the pre-fix script, the whole rerun suite:
+
+  ```bash
+  cd zorphy && dart test test/release/ci_infra_rerun_test.dart
+  ```
+
+  ```text
+  Failing tests:
+    test/release/ci_infra_rerun_test.dart: ci_infra_rerun.sh re-run decision a failing gh run view fails the step instead of reading as done
+    test/release/ci_infra_rerun_test.dart: ci_infra_rerun.sh re-run decision a refused re-run fails the pass instead of reporting success
+    test/release/ci_infra_rerun_test.dart: ci_infra_rerun.sh re-run decision a verdict outside the 20k tail still keeps the shard red
+    test/release/ci_infra_rerun_test.dart: ci_infra_rerun.sh re-run decision a zero-padded --since-hours is decimal, not octal
+    test/release/ci_infra_rerun_test.dart: ci_infra_rerun.sh re-run decision an unfinished run is counted when gh exports "" as its conclusion
+  → 00:02 +18 -5: Some tests failed.
+  ```
+
+- Against the pre-fix scanner, the neighbour case:
+
+  ```bash
+  cd zorphy && dart test test/runtime/declaration_scanner_survivors_test.dart \
+    --name 'digit-led'
+  ```
+
+  ```text
+  → 00:00 +1 -1: Some tests failed.
+    shared-line declarations (L114-L133, L320-L336) a digit-led neighbour name is not a second declaration
+  ```
+
+**GREEN step.** The census keeps unfinished runs whose `gh` conclusion is `""`
+as well as `null`; the `--limit` warning counts fetched runs through a header
+line instead of the filtered census; validated integers are normalized to
+decimal so `--since-hours 08` is eight hours; a failed job-list read preserves
+its diagnostic and counts as unreadable (exit 2); the verdict markers are
+matched against the whole log, not the 20k tail; a refused `gh run rerun` is
+counted and fails the pass after the remaining jobs; the scanner's neighbour
+check accepts `$?[A-Za-z_]` so a digit-led comment is not a phantom conflict;
+and the harness fails setup when `chmod +x` fails.
+
+**GREEN evidence.**
+
+```bash
+cd zorphy && dart test -j 2 test/release/ci_infra_rerun_test.dart \
+  test/runtime/declaration_scanner_survivors_test.dart
+```
+
+```text
+→ 00:02 +72: All tests passed!
+```
