@@ -703,19 +703,23 @@ final class PolymorphicClassEmitter {
     if (node.principalKeyFields.length > 1) return 'Map<String, Object?>';
     final key = node.principalKey;
     if (key == null) return 'String';
-    for (final field in fields[node.className] ?? const <PolymorphicField>[]) {
-      if (field.name == key) return _lowerType(field.type);
-    }
-    // The key is declared on the ROOT, so a subtype resolves it from there.
-    // `node.root` is only the IMMEDIATE parent (the resolver stamps each child
-    // with its parent), so a leaf two levels down would never reach the root's
-    // declaration and would fall through to the `String` default — emit an
-    // intermediate's key type where the root declared another. Search the full
-    // transitive chain nearest-first instead.
-    for (final ancestor in node.superTypes) {
+    // The key is a MEMBER of the hierarchy, nearest declaration first: a
+    // stored field or a COMPUTED getter (issue #972, which keeps the getter
+    // out of [fields]). A subtype resolves it from an ancestor, so the whole
+    // transitive chain is searched nearest-first instead of only the node's
+    // own list.
+    for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
       for (final field
-          in fields[ancestor.className] ?? const <PolymorphicField>[]) {
+          in fields[owner.className] ?? const <PolymorphicField>[]) {
         if (field.name == key) return _lowerType(field.type);
+      }
+      for (final getter in owner.computedGetters) {
+        if (getter.name != key) continue;
+        // An inferred getter type carries no source text; the canonical
+        // identity type is the honest default, exactly as below.
+        return getter.returnType == null
+            ? 'String'
+            : _lowerType(getter.returnType!);
       }
     }
     return 'String';
@@ -952,6 +956,9 @@ final class PolymorphicClassEmitter {
   ) {
     return <String>{
       for (final field in ownFields) field.name,
+      // A computed getter is a member the root carries too (issue #972), so a
+      // forwarded factory or static may not take its name.
+      for (final getter in node.computedGetters) getter.name,
       'fromWire',
       'toWire',
       'descriptor',

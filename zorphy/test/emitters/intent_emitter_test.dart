@@ -160,6 +160,26 @@ abstract class Holder<T> {
 abstract class \$BoxIntent<T> implements Holder<T> {}
 ''';
 
+/// A variant that COMPUTES a member its ancestor declares (#972): the
+/// generated leaf `implements` the ancestor, so it must emit the getter or it
+/// has no concrete implementation of `carrier`.
+const _computedGetterHierarchy =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$ShippingIntent {
+  String get carrier;
+}
+
+@ZorphyIntent(replaySafe: true)
+class \$ExpressShippingIntent implements \$ShippingIntent {
+  @override
+  String get carrier => 'express';
+}
+''';
+
 /// Emits [ir]'s intent surface, writes it next to [sources] and runs [body] as
 /// a test program, returning the program's stdout.
 Future<String> _runEmitted(
@@ -429,6 +449,30 @@ void main() {
         isNot(contains('BoxIntent.fromWire(raw);')),
         reason: 'the mis-arity call is exactly what must not be emitted',
       );
+    });
+  });
+
+  group('#972 — a computed getter is emitted on the intent class', () {
+    test("a variant's computed getter overrides its ancestor", () async {
+      final ir = await _resolve({'intents.dart': _computedGetterHierarchy});
+      final emitted = IntentEmitter().emitIntents(ir);
+      expect(
+        emitted.replaceAll(RegExp(r'\s+'), ''),
+        contains("@overrideStringgetcarrier=>'express';"),
+        reason:
+            'the leaf implements the ancestor that declares carrier; the '
+            'computed getter is the only concrete implementation',
+      );
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _computedGetterHierarchy},
+        '''
+  final express = ExpressShippingIntent();
+  final ShippingIntent parent = express;
+  stdout.writeln('carrier=' + parent.carrier);
+''',
+      );
+      expect(out, contains('carrier=express'));
     });
   });
 }

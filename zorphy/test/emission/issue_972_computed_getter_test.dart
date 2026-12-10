@@ -112,6 +112,61 @@ class \$PaginationLink implements \$DocumentLink {
 }
 ''';
 
+/// A computed getter is still a MEMBER (#972): every registry name must treat
+/// it as taken, exactly like a stored field.
+///
+/// Under the narrowed #972 rule a getter is computed only when it OVERRIDES an
+/// inherited one, so the names come from a plain interface the archetype
+/// implements.
+const _memberCollisionShape =
+    '$_annotationImport'
+    '''
+part 'nodes.zorphy.dart';
+
+abstract class RegistryNames {
+  int get lenses;
+  int get descriptor;
+}
+
+@ZorphyEntity(principalKey: #id)
+class \$Account implements RegistryNames {
+  final String id;
+  @override
+  int get lenses => 1;
+  @override
+  int get descriptor => 2;
+}
+
+@ZorphyValue()
+class \$Widget implements RegistryNames {
+  final String name;
+  @override
+  int get lenses => 1;
+  @override
+  int get descriptor => 2;
+}
+''';
+
+/// An entity whose PRINCIPAL KEY is computed (an override of an inherited
+/// getter): the descriptor must accept it and the archetype base must carry
+/// its type, not the `String` default.
+const _computedKeyShape =
+    '$_annotationImport'
+    '''
+part 'nodes.zorphy.dart';
+
+abstract class KeyNames {
+  int get keyId;
+}
+
+@ZorphyEntity(principalKey: #keyId)
+class \$Counter implements KeyNames {
+  final String label;
+  @override
+  int get keyId => 3;
+}
+''';
+
 void main() {
   group('#972 a variant computed getter is a getter, not a wire field', () {
     test('the leaf emits the getter instead of a stored field', () async {
@@ -163,10 +218,64 @@ void main() {
       );
     });
 
+    test('computed getter names are excluded from registry collision sets', () async {
+      final (_, out) = await _compose({'nodes.dart': _memberCollisionShape});
+      final tight = _tight(out);
+      expect(
+        tight,
+        contains('staticconstAccountLenseslensesView=AccountLenses();'),
+        reason:
+            'a computed getter named lenses occupies the member: the registry '
+            'must move to lensesView',
+      );
+      expect(
+        tight,
+        contains('staticconstWidgetLenseslensesView=WidgetLenses();'),
+      );
+      expect(
+        tight,
+        contains(
+          'staticconstZorphySingleKeyDescriptor<Account>entityDescriptor=_AccountDescriptor._();',
+        ),
+        reason:
+            'a computed getter named descriptor occupies the member: the '
+            'registry must move to entityDescriptor',
+      );
+      expect(
+        tight,
+        isNot(contains('staticconstAccountLenseslenses=')),
+        reason: 'static and instance members cannot share a name',
+      );
+    });
+
+    test('a computed principal key keeps its type', () async {
+      final (_, out) = await _compose({'nodes.dart': _computedKeyShape});
+      final tight = _tight(out);
+      expect(
+        tight,
+        contains('implementsZorphyEntityBase<int>'),
+        reason:
+            'Counter.principalKey is `int get keyId`: the archetype base must '
+            'agree with the getter it declares, not fall back to String',
+      );
+      expect(tight, contains('intgetprincipalKey=>keyId;'));
+      expect(
+        tight,
+        isNot(contains('StringgetprincipalKey=>keyId')),
+        reason: 'the declared default is only for an unresolvable key',
+      );
+    });
+
     test('the generated surface analyzes clean and the wire refuses the key', () async {
       final (_, body) = await _compose({'nodes.dart': _documentLinkShape});
+      final (_, collisionBody) = await _compose({
+        'nodes.dart': _memberCollisionShape,
+      });
+      final (_, keyBody) = await _compose({'nodes.dart': _computedKeyShape});
       final fixture = _probe({
         'lib/emitted.dart': '$_annotationImport\n$body',
+        'lib/collision.dart': '$_annotationImport\n$collisionBody',
+        'lib/computed_key.dart': '$_annotationImport\n$keyBody',
         'bin/check.dart':
             "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
             "import 'package:probe_972/emitted.dart';\n"

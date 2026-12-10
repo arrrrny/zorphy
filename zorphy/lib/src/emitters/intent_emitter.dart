@@ -134,7 +134,13 @@ final class IntentEmitter {
   /// occupying every candidate gets no descriptor rather than an uncompilable
   /// class (the `EntityDescriptorGenerator` rule).
   String? _descriptorFieldName(ZorphyNodeIr node) {
-    final fieldNames = {for (final field in _payloadFields(node)) field.name};
+    final fieldNames = {
+      for (final field in _payloadFields(node)) field.name,
+      // A computed getter is an instance member of the class (issue #972), so
+      // the static descriptor field may not take its name.
+      for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
+        for (final getter in owner.computedGetters) getter.name,
+    };
     if (!fieldNames.contains('descriptor')) return 'descriptor';
     if (!fieldNames.contains('intentDescriptor')) return 'intentDescriptor';
     return null;
@@ -260,6 +266,18 @@ final class IntentEmitter {
       if (taken.add(_typeKey(declared))) parents.add(refer(declared));
     }
 
+    // A member redeclared from an ancestor overrides that ancestor's
+    // declaration; one the node introduces does not, and marking it
+    // `@override` is an analyzer error. An intent class `implements` its
+    // generated ancestors, so an ancestor's stored field and its computed
+    // getter both count (issue #972).
+    final inheritedNames = <String>{
+      for (final ancestor in node.superTypes)
+        for (final field in ancestor.fields) field.name,
+      for (final ancestor in node.superTypes)
+        for (final getter in ancestor.computedGetters) getter.name,
+    };
+
     return Class((c) {
       c.name = node.cleanName;
       // The node's declared type parameters (bounds included) reach the
@@ -309,6 +327,29 @@ final class IntentEmitter {
         _toWireMethod(node, payload),
         _intentDigestMethod(node, payload),
       ]);
+
+      // A getter the source COMPUTED (a body, not a stored field) is emitted
+      // verbatim (issue #972), exactly as `PolymorphicClassEmitter` does: it
+      // is the variant's documented invariant, and since an intent class
+      // `implements` its ancestors it may be the only concrete implementation
+      // of a member one of them declares. No parameters and no generic
+      // parameters exist on a getter, so the body is the whole signature.
+      for (final getter in node.computedGetters) {
+        c.methods.add(
+          Method((m) {
+            m.type = MethodType.getter;
+            m.name = getter.name;
+            if (getter.returnType != null) {
+              m.returns = refer(_stripGeneratorPrefix(getter.returnType!));
+            }
+            if (inheritedNames.contains(getter.name)) {
+              m.annotations.add(refer('override'));
+            }
+            m.lambda = getter.bodyIsLambda;
+            m.body = Code(getter.bodySource);
+          }),
+        );
+      }
     });
   }
 
