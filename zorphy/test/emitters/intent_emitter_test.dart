@@ -338,7 +338,7 @@ void main() {
   stdout.writeln('container=' + (container is Container<String>).toString());
 ''',
       );
-      expect(out, contains('name=ping_intent'));
+      expect(out, contains('name=PingIntent'));
       expect(out, contains('container=true'));
     });
 
@@ -365,7 +365,7 @@ void main() {
   stdout.writeln('marker=' + (marker is Marker<int>).toString());
 ''',
       );
-      expect(out, contains('name=box_intent'));
+      expect(out, contains('name=BoxIntent'));
       expect(out, contains('marker=true'));
     });
 
@@ -393,7 +393,42 @@ void main() {
   stdout.writeln('name=' + box.intentName);
 ''',
       );
-      expect(out, contains('name=box_intent'));
+      expect(out, contains('name=BoxIntent'));
+    });
+
+    test('the descriptor forwards for a plain leaf and fails closed for a '
+        'generic one', () async {
+      // A plain leaf's descriptor body type-checks: it forwards `raw` to the
+      // intent's own generated static.
+      final plain = IntentEmitter().emitIntents(
+        await _resolve({'intents.dart': _declaredInterface}),
+      );
+      expect(
+        plain,
+        contains('LoadPriceIntent.fromWire(raw)'),
+        reason: 'a plain leaf decodes through its generated static',
+      );
+      expect(
+        plain,
+        isNot(contains('UnsupportedError')),
+        reason: 'nothing about a plain leaf is unsupported',
+      );
+
+      // A generic leaf's static takes one decoder per type parameter, and a
+      // descriptor has no slot to pass one (#272 / ZRP-009): the body fails
+      // closed and names the call to make instead of emitting a mis-arity call
+      // the compiler rejects.
+      final generic = IntentEmitter().emitIntents(
+        await _resolve({'intents.dart': _ownTypeParameterMarker}),
+      );
+      expect(generic, contains('UnsupportedError'));
+      expect(generic, contains('BoxIntent is generic'));
+      expect(generic, contains('BoxIntent.fromWire(raw, <decoder>)'));
+      expect(
+        generic,
+        isNot(contains('BoxIntent.fromWire(raw);')),
+        reason: 'the mis-arity call is exactly what must not be emitted',
+      );
     });
   });
 }
