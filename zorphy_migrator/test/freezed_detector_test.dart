@@ -140,6 +140,10 @@ void main() {
       expect(model.manualItems, isEmpty);
       expect(model.fields.map((f) => f.name), ['id', 'loginCount']);
       expect(model.fields.map((f) => f.defaultExpression), [null, '0']);
+      // `@Assert` shares the freezed_annotation library with `@Default` but
+      // is not a default: it must contribute neither a default expression
+      // nor a manual item.
+      expect(model.fields.last.jsonKeyAnnotations, isEmpty);
     });
 
     test('generic type parameters and their field types are carried', () async {

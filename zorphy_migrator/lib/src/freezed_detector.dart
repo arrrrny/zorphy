@@ -104,7 +104,7 @@ class FreezedDetector {
       final factoryName = member.name?.lexeme;
 
       // fromJson detection: factory Foo.fromJson(...) => _$FooFromJson(...)
-      if (!(factoryName == 'fromJson')) {
+      if (factoryName == 'fromJson') {
         hasFromJson = true;
         continue;
       }
