@@ -16,7 +16,7 @@ void main() {
       allConcreteLeaves: const [],
       discriminatorKey: 'kind',
       discriminatorValue: 'AmplificationProbe',
-      principalKey: 'id',
+      principalKeyFields: const ['id'],
       isUnion: false,
       root: null,
       fields: const [

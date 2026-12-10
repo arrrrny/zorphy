@@ -156,7 +156,9 @@ bool _deepEquals(Object? a, Object? b) {
 /// bare first-match scan would let two `a` elements both match the same `b`
 /// candidate and report a false positive that then disagrees with [_setHash].
 /// The consumed-index set keeps `equals` symmetric in its arguments and
-/// consistent with the hash.
+/// consistent with the hash — the `==` fast path consumes its match like every
+/// other, because identity-distinct copies of one member's contents can
+/// coexist in a nested-collection set.
 ///
 /// Worst case O(n²) — the nested scan runs for every non-scalar element. Fine
 /// for the small sets value fields typically hold.
@@ -166,12 +168,21 @@ bool _setEquals(Set<Object?> a, Set<Object?> b) {
   // rebuilding it inside the element loop turned an O(n) up-front cost into n
   // allocations for an already O(n²) total.
   final candidates = b.toList(growable: false);
+  // Each candidate's position keyed by the relation `Set.contains` uses
+  // (`==`/`hashCode`), so the fast path below can name the member it matched.
+  final indexOf = <Object?, int>{
+    for (var i = 0; i < candidates.length; i++) candidates[i]: i,
+  };
   final consumed = <int>{};
   for (final element in a) {
-    // An `==` match identifies a unique member of `b` (a set dedups by
-    // `==`/`hashCode`, so two distinct elements of `a` cannot both claim it),
-    // which is why this fast path needs no entry in `consumed`.
-    if (b.contains(element)) continue;
+    // An `==` match is a match, so it consumes that member. Leaving it out of
+    // `consumed` made `_setEquals` report a false positive: an `a` element that
+    // merely DEEP-equals the member (`==` on a nested list/map is identity, so
+    // a second copy of the same contents sits beside it in the set) claimed it
+    // again while `b`'s other member went unmatched — and the verdict then
+    // depended on the argument order and disagreed with [_setHash].
+    final exact = indexOf[element];
+    if (exact != null && consumed.add(exact)) continue;
     var found = false;
     for (var i = 0; i < candidates.length; i++) {
       if (consumed.contains(i)) continue;

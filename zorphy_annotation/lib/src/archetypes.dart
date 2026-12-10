@@ -23,11 +23,23 @@ library;
 /// subtypes, and [explicitSubTypes] lists subtypes the generator cannot infer
 /// from the same-library sealed declarations (e.g. subtypes in another library).
 final class ZorphyEntity {
-  /// The principal-key field of the root entity, as a field `Symbol` (`#id`).
+  /// The principal-key field(s) of the root entity.
+  ///
+  /// A single `Symbol` (`#id`) names ONE id-bearing field — the v2 semantics,
+  /// unchanged. An ordered `List<Symbol>` (`[#sellerId, #sku]`) names a
+  /// COMPOSITE identity whose components are read together, in declaration
+  /// order; a single symbol is exactly `[#id]` with one component, so no
+  /// existing declaration changes meaning (issue #843).
   ///
   /// Required on the root; inherited by subtypes. `null` on a subtype means
   /// "inherit from the root".
-  final Symbol? principalKey;
+  ///
+  /// Declared as [Object] because a Dart annotation has no union type: the two
+  /// legal shapes are a [Symbol] and a `List<Symbol>`, and
+  /// [principalKeyComponents] normalizes them and rejects anything else. Both
+  /// shapes are const-evaluable, which is what lets the analyzer read the
+  /// declaration and the generator emit a `Map` key for it.
+  final Object? principalKey;
 
   /// The wire field carrying the subtype tag during polymorphic dispatch.
   final String discriminator;
@@ -58,6 +70,26 @@ final class ZorphyEntity {
     this.migrateWire,
     this.migrateWireName,
   });
+
+  /// The principal-key components, normalized to an ordered list.
+  ///
+  /// `null` (no key declared) is the empty list, `#id` is `[#id]`, and
+  /// `[#sellerId, #sku]` is itself. A value that is neither a [Symbol] nor a
+  /// `List<Symbol>` is rejected here rather than being silently ignored: the
+  /// annotation is a compile-time constant, so the generator's own reader is
+  /// the only place a malformed key could otherwise survive.
+  List<Symbol> get principalKeyComponents {
+    final key = principalKey;
+    if (key == null) return const <Symbol>[];
+    if (key is Symbol) return <Symbol>[key];
+    if (key is List<Symbol>) return List<Symbol>.unmodifiable(key);
+    throw ArgumentError.value(
+      key,
+      'principalKey',
+      'must be a Symbol (#id) or an ordered List<Symbol> '
+          '([#sellerId, #sku])',
+    );
+  }
 }
 
 /// A mutable/composed state node in a (possibly sealed) hierarchy.
@@ -90,6 +122,18 @@ final class ZorphyIntent {
   /// decision explicit. Leaf subtypes may override it.
   final bool replaySafe;
 
+  /// The intent's DECLARED wire/identity name (zorphy#844).
+  ///
+  /// The durable identity of a replayed intent, read at generation into
+  /// `descriptor.intentName`. `null` (the default) means "the generated class
+  /// name" — the same value `runtimeType.toString()` produced on the identity
+  /// path before the descriptor existed, so a persisted intent name stays
+  /// resolvable. It preserves the identity NAME only: the polymorphic wire tag
+  /// is the snake_case discriminator value derived from the class name, so
+  /// renaming the class can still change the tag and make the root `fromWire`
+  /// reject payloads persisted under the old one.
+  final String? name;
+
   /// The wire field carrying the subtype tag during polymorphic dispatch.
   final String discriminator;
 
@@ -98,6 +142,7 @@ final class ZorphyIntent {
 
   const ZorphyIntent({
     required this.replaySafe,
+    this.name,
     this.discriminator = 'kind',
     this.explicitSubTypes = const [],
   });

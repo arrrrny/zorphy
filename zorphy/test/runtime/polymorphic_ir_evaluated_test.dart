@@ -7,7 +7,7 @@ ZorphyNodeIr _node({
   ArchetypeKind archetype = ArchetypeKind.value,
   String discriminatorKey = 'kind',
   String discriminatorValue = 'node',
-  String? principalKey,
+  List<String> principalKeyFields = const [],
   bool? replaySafe,
   List<ZorphyFieldIr> fields = const [],
   List<String> typeParameters = const [],
@@ -23,7 +23,7 @@ ZorphyNodeIr _node({
   allConcreteLeaves: const [],
   discriminatorKey: discriminatorKey,
   discriminatorValue: discriminatorValue,
-  principalKey: principalKey,
+  principalKeyFields: principalKeyFields,
   replaySafe: replaySafe,
   fields: fields,
   typeParameters: typeParameters,
@@ -53,6 +53,7 @@ void main() {
         ZorphyDiagnosticCode.e003DuplicateDiscriminator,
         ZorphyDiagnosticCode.e004FieldNotEncodable,
         ZorphyDiagnosticCode.e005DiscriminatorCollision,
+        ZorphyDiagnosticCode.e006DuplicateIntentName,
         ZorphyDiagnosticCode.lintNoBoolFlags,
       ]);
       expect(ZorphyDiagnosticCode.values.map((code) => code.name), [
@@ -61,6 +62,7 @@ void main() {
         'e003DuplicateDiscriminator',
         'e004FieldNotEncodable',
         'e005DiscriminatorCollision',
+        'e006DuplicateIntentName',
         'lintNoBoolFlags',
       ]);
     });
@@ -73,6 +75,7 @@ void main() {
       ZorphyDiagnosticCode.e003DuplicateDiscriminator: 'ZORPHY_E003',
       ZorphyDiagnosticCode.e004FieldNotEncodable: 'ZORPHY_E004',
       ZorphyDiagnosticCode.e005DiscriminatorCollision: 'ZORPHY_E005',
+      ZorphyDiagnosticCode.e006DuplicateIntentName: 'ZORPHY_E006',
       ZorphyDiagnosticCode.lintNoBoolFlags: 'ZORPHY_LINT_NO_BOOL_FLAGS',
     };
 
@@ -283,7 +286,7 @@ void main() {
     test('copyWith preserves untouched fields and list identities', () {
       final root = _node(
         cleanName: 'Root',
-        principalKey: 'id',
+        principalKeyFields: const ['id'],
         replaySafe: true,
       );
       final node = ZorphyNodeIr(
@@ -299,7 +302,7 @@ void main() {
         discriminatorKey: 'type',
         discriminatorValue: 'child',
         qualifiedName: 'lib.dart#\$Child',
-        principalKey: 'id',
+        principalKeyFields: const ['id'],
         replaySafe: true,
         isSyntheticLeaf: true,
         isUnion: true,
@@ -375,7 +378,7 @@ void main() {
         directSubTypes: directSubTypes,
         allConcreteLeaves: leaves,
         discriminatorKey: 'type',
-        principalKey: 'uuid',
+        principalKeyFields: const ['uuid'],
         replaySafe: false,
         root: root,
         isSealedRoot: true,
@@ -410,8 +413,11 @@ void main() {
     });
 
     test('copyWith can clear nullable inherited values', () {
-      final node = _node(principalKey: 'id', replaySafe: true);
-      final copy = node.copyWith(principalKey: null, replaySafe: null);
+      final node = _node(principalKeyFields: const ['id'], replaySafe: true);
+      final copy = node.copyWith(
+        principalKeyFields: const [],
+        replaySafe: null,
+      );
 
       expect(copy.principalKey, isNull);
       expect(copy.replaySafe, isNull);

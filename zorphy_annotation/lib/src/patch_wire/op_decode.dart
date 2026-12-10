@@ -102,13 +102,39 @@ ListPatchDelta<E>? _listDelta<E>(
         if (violations.length != elementBefore) continue;
         if (index == null) continue;
         ops.add(ListPatchOp<E>.updateAt(index, decoded as E));
+      case 'upsert':
+        // An element-level upsert replaces when its index is in range and
+        // appends exactly one element otherwise, so a known length stays
+        // known: a replace keeps it, an append grows it by one. Clearing it
+        // (as an earlier revision did) disabled the bounds check for every
+        // later step, letting a delta that throws on apply decode cleanly
+        // (#846).
+        final index = _listIndex(op, opPath, null, violations);
+        if (!_requireMember(op, 'value', opPath, violations)) continue;
+        final elementBefore = violations.length;
+        final decoded = decodeElement(
+          op['value'],
+          '$opPath/value',
+          violations,
+        );
+        if (violations.length != elementBefore) continue;
+        if (index == null) continue;
+        ops.add(ListPatchOp<E>.upsert(index, decoded as E, key: op['key']));
+        if (knownLength != null) {
+          knownLength = index < knownLength ? knownLength : knownLength + 1;
+        }
+      case 'remove':
+        final index = _listIndex(op, opPath, knownLength, violations);
+        if (index == null) continue;
+        ops.add(ListPatchOp<E>.remove(index, key: op['key']));
+        if (knownLength != null) knownLength = knownLength - 1;
       default:
         // The OP itself is the offending value, so the pointer the caller
         // must look at is the step, not a member inside it.
         violations.add(
           FieldViolation(
             path: opPath,
-            expected: "one of: replaceAll, append, removeAt, updateAt",
+            expected: "one of: replaceAll, append, removeAt, updateAt, upsert, remove",
             actual: _describe(op['op']),
           ),
         );

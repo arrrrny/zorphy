@@ -42,7 +42,10 @@ final class PluginContext {
   /// The node's generated class name (`Status`), prefixes stripped.
   final String cleanName;
 
-  /// The inherited identity field name, or `null` outside an entity hierarchy.
+  /// The identity field name when the node has a SCALAR identity, or `null`
+  /// when it is outside an entity hierarchy or its identity is COMPOSITE
+  /// (`principalKey: [#sellerId, #sku]` has no single field name — read
+  /// `ZorphyNodeIr.principalKeyFields` for the ordered components).
   final String? principalKey;
 
   /// The fields this node declares itself, in declaration order.
