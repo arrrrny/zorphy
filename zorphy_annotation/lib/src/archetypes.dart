@@ -96,8 +96,10 @@ final class ZorphyIntent {
   /// `descriptor.intentName`. `null` (the default) means "the generated class
   /// name" — the same value `runtimeType.toString()` produced on the identity
   /// path before the descriptor existed, so a persisted intent name stays
-  /// resolvable. Set it when the class must be renamed without changing what
-  /// the wire says.
+  /// resolvable. It preserves the identity NAME only: the polymorphic wire tag
+  /// is the snake_case discriminator value derived from the class name, so
+  /// renaming the class can still change the tag and make the root `fromWire`
+  /// reject payloads persisted under the old one.
   final String? name;
 
   /// The wire field carrying the subtype tag during polymorphic dispatch.

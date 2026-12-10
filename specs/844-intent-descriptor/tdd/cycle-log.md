@@ -144,3 +144,25 @@ whole-suite run). Sliced runs executed here: `test/emission`,
 `test/release/mutation_scope_inventory_test.dart`,
 `test/release/intent_identity_runtime_type_test.dart`, and
 `zorphy_annotation/test`.
+
+## Cycle 5 — the descriptor literals preserve `$` and `\`
+
+`literalString` without `raw: true` only escapes quotes and newlines, so a
+declared intent name carrying `$` or `\` emitted code that interpolated or lost
+characters. The descriptor's `intentName` / `discriminator` getters and the
+instance `intentName` getter now emit content-preserving literals, and the
+fixture carries a name with both characters.
+
+**RED evidence (commands run, output excerpted):**
+
+```bash
+cd zorphy && dart test -j 2 test/emission/intent_descriptor_test.dart
+```
+
+```text
+main.dart:1129:33: Error: The getter 'now' isn't defined for the type 'EscapedNameIntent'.
+main.dart:1266:33: Error: The getter 'now' isn't defined for the type '_EscapedNameIntentDescriptor'.
+String get intentName => 'pay$now\path';
+```
+
+**GREEN evidence.** Same command → `00:08 +9: All tests passed!`

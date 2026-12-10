@@ -12,6 +12,12 @@ import 'boundary.dart';
 /// `@ZorphyIntent` class (the sealed root, every abstract intermediate and every
 /// concrete leaf), and a runtime reads the single source of truth off it.
 ///
+/// Two registry-name exceptions are explicit: a payload declaring its own
+/// `descriptor` field moves the registry field to `intentDescriptor`, and a
+/// payload declaring both `descriptor` and `intentDescriptor` gets neither the
+/// registry field nor the descriptor class — the access pattern below does not
+/// apply to those payloads.
+///
 /// [I] is the node's OWN generated type, so [fromWire] re-types onto the node's
 /// contract: a sealed root's descriptor dispatches on the discriminator and
 /// returns the leaf it decoded, exactly as the root's static `fromWire` does.

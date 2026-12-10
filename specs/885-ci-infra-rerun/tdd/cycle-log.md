@@ -11,6 +11,12 @@ failing `gh` answered an empty log — and an empty log carries no infrastructur
 marker, which is exactly how a *real* red reads. A 126-run pass over `zorphy`
 reported `0 re-run(s)` while every shutdown it looked at was unreadable.
 
+> **External evidence.** This cycle was recorded on the `fix/ci-infra-rerun`
+> branch (tip `371a00b2`), which carries `scripts/ci_infra_rerun.sh` and
+> `zorphy/test/release/ci_infra_rerun_test.dart`. This PR carries the record
+> only: neither file exists on `feat/issue-844`, so the commands below are NOT
+> reproducible from this checkout and the results are external evidence.
+
 **RED evidence (commands run, outputs excerpted):**
 
 - Restoring the silent read and running the two new cases:

@@ -18,11 +18,11 @@ lives in `tdd/cycle-log.md` (append-only).
 
 | ID | Behavior | Traces to | State |
 |----|----------|-----------|-------|
-| A1 | Every intent node — sealed root, abstract intermediate, concrete leaf, standalone — carries `static const ZorphyIntentDescriptor<X> descriptor` and a `_XDescriptor` implementation class | AC-1, FR-1 | green |
+| A1 | Every intent node — sealed root, abstract intermediate, concrete leaf, standalone — carries `static const ZorphyIntentDescriptor<X> descriptor` and a `_XDescriptor` implementation class; a payload `descriptor` moves the registry to `intentDescriptor`, and both names taken emits neither | AC-1, FR-1 | green |
 | A2 | A payload field named `descriptor` moves the registry to `intentDescriptor` (a static and an instance member may not share a name) | AC-1 | green |
 | A3 | IR resolves `intentName` from `@ZorphyIntent(name:)`, defaulting to the generated class name, and leaves non-intent archetypes null | AC-1, FR-3 | green |
 | A4 | Runtime: `descriptor.intentName` / `.replaySafe` / `.discriminator` read the annotation's decision on every node (root baseline, leaf override, declared name) | AC-1, FR-3, FR-4, FR-5 | green |
-| A5 | Runtime: `descriptor.fromWire` and the static `fromWire` agree on one payload; both answer `BoundaryErr` for an unknown discriminator | AC-2, FR-6 | green |
+| A5 | Runtime: `descriptor.fromWire` and the static `fromWire` agree on one payload; both answer `BoundaryErr` for an unknown discriminator at a dispatch node (a concrete leaf validates payload fields only) | AC-2, FR-6 | green |
 | A6 | The shared example fixture covers both replay decisions (`InspectProductIntent` safe; `CartIntent` root unsafe with one safe and one unsafe leaf) and emits a descriptor on each | AC-4 | green |
 | A7 | Wire matrix carries an intent-descriptor row proving one payload behind two decode seams | AC-2, FR-6 | green |
 | A8 | No identity source calls `runtimeType.toString()`; the emitted `intentName` is a literal from the IR | AC-3, FR-7 | green |

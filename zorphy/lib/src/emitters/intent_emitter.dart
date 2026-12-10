@@ -164,7 +164,9 @@ final class IntentEmitter {
         _descriptorGetter(
           name: 'intentName',
           returns: 'String',
-          body: literalString(_intentName(node)).code,
+          // `raw: true`: a plain literal only escapes quotes and newlines, so a
+          // name carrying `$` or `\` would interpolate or lose characters.
+          body: literalString(_intentName(node), raw: true).code,
         ),
         _descriptorGetter(
           name: 'replaySafe',
@@ -174,7 +176,7 @@ final class IntentEmitter {
         _descriptorGetter(
           name: 'discriminator',
           returns: 'String',
-          body: literalString(node.discriminatorKey).code,
+          body: literalString(node.discriminatorKey, raw: true).code,
         ),
         Method((m) {
           m
@@ -358,7 +360,7 @@ final class IntentEmitter {
         ..name = 'intentName'
         ..type = MethodType.getter
         ..returns = refer('String')
-        ..body = literalString(_intentName(node)).code;
+        ..body = literalString(_intentName(node), raw: true).code;
     });
   }
 

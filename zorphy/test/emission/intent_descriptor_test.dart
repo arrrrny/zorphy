@@ -172,6 +172,13 @@ abstract class \$FullyOccupiedIntent {
   String get intentDescriptor;
 }
 
+// A declared name carrying the two characters a plain string literal would
+// reinterpret: `\$` starts an interpolation and `\\` an escape.
+@ZorphyIntent(replaySafe: true, name: r'pay\$now\\path')
+abstract class \$EscapedNameIntent {
+  String get label;
+}
+
 @ZorphyValue()
 abstract class \$Money {
   int get cents;
@@ -287,6 +294,9 @@ void main() {
       DeleteProductIntent.descriptor.replaySafe.toString());
   stdout.writeln('refreshName=' +
       RefreshListingsIntent.descriptor.intentName);
+  stdout.writeln('escapedName=' + EscapedNameIntent.descriptor.intentName);
+  stdout.writeln('escapedInstance=' +
+      EscapedNameIntent(label: 'x').intentName);
   stdout.writeln('discriminator=' + ProductIntent.descriptor.discriminator);
   // The registry is the SAME single source of truth the instance reads.
   stdout.writeln('inspectAgrees=' +
@@ -300,6 +310,12 @@ void main() {
       expect(lines['rootName'], 'ProductIntent');
       expect(lines['inspectName'], 'InspectProductIntent');
       expect(lines['refreshName'], 'refreshListings');
+      expect(
+        lines['escapedName'],
+        r'pay$now\path',
+        reason: 'a generated literal must preserve \$ and \\ verbatim',
+      );
+      expect(lines['escapedInstance'], r'pay$now\path');
       expect(lines['rootSafe'], 'false', reason: 'the root baseline');
       expect(lines['inspectSafe'], 'true', reason: 'the leaf overrides it');
       expect(lines['deleteSafe'], 'false');

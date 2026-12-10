@@ -90,8 +90,8 @@ void main() {
       expect(getter, isNotNull, reason: 'the intentName getter must exist');
       expect(
         getter!.group(0),
-        contains('literalString(_intentName(node))'),
-        reason: 'the emitted intentName must be a compile-time literal',
+        contains('literalString(_intentName(node), raw: true)'),
+        reason: 'the emitted intentName must be a content-preserving literal',
       );
       // And the declared name comes from the IR, defaulting to the class name.
       expect(

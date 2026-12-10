@@ -24,6 +24,12 @@ minification and is not a declared wire contract.
 - **FR-1** Every `@ZorphyIntent` class — sealed root, abstract intermediate,
   concrete leaf and standalone intent — generates
   `static const ZorphyIntentDescriptor<I> descriptor = _<I>Descriptor._();`.
+  Two registry-name exceptions are explicit: a payload that itself declares a
+  `descriptor` field moves the registry field to `intentDescriptor`, and a
+  payload declaring both `descriptor` and `intentDescriptor` gets neither the
+  registry field nor the descriptor class (a static and an instance member
+  cannot share a name, so the emitter yields rather than emit an uncompilable
+  class).
 - **FR-2** `ZorphyIntentDescriptor<I extends ZorphyIntentBase>` exposes
   `intentName`, `replaySafe`, `discriminator` and
   `ZorphyBoundaryResult<I> fromWire(Map<String, Object?> raw)`.
@@ -36,8 +42,11 @@ minification and is not a declared wire contract.
   default). The polymorphic dispatch tag is unchanged: `toWire()` still writes
   `discriminatorValue` (snake_case), so no existing wire payload moves.
 - **FR-6** `descriptor.fromWire` forwards to the node's generated static
-  `fromWire`, so both seams answer identically for one payload and both answer
-  `BoundaryErr` for an unknown discriminator.
+  `fromWire`, so both seams answer identically for one payload. On a dispatch
+  node (the sealed root) both answer `BoundaryErr` for an unknown
+  discriminator; a concrete leaf's descriptor forwards to the leaf decoder,
+  which validates payload fields only and does not reject an unknown
+  discriminator value.
 - **FR-7** No identity path needs `runtimeType.toString()`; a release test scans
   the identity sources for it.
 
@@ -53,8 +62,8 @@ minification and is not a declared wire contract.
 
 | ID | Criterion | Evidence |
 |----|-----------|----------|
-| AC-1 | descriptor on every intent node; `replaySafe` mirrors the annotation; `intentName` defaults to the class name and is overridable | `test/emission/intent_descriptor_test.dart` |
-| AC-2 | descriptor vs entity-style `fromWire` agree on one payload; `BoundaryErr` on an unknown discriminator | `test/emission/intent_descriptor_test.dart`, `test/release/wire_capability_matrix_test.dart` (intent descriptor row) |
+| AC-1 | descriptor on every intent node (a payload `descriptor` moves the registry to `intentDescriptor`; both names taken emits neither); `replaySafe` mirrors the annotation; `intentName` defaults to the class name and is overridable | `test/emission/intent_descriptor_test.dart` |
+| AC-2 | descriptor vs entity-style `fromWire` agree on one payload; `BoundaryErr` on an unknown discriminator at a dispatch node (a concrete leaf validates payload fields only) | `test/emission/intent_descriptor_test.dart`, `test/release/wire_capability_matrix_test.dart` (intent descriptor row) |
 | AC-3 | no `runtimeType.toString()` on an identity path | `test/release/intent_identity_runtime_type_test.dart` |
 | AC-4 | fixture carries a replay-safe and a replay-unsafe intent; new annotation source is 100% mutation-killed | `test/emission/intent_descriptor_test.dart` (example fixture), `zorphy/mutation-scope.xml` entry for `zorphy_intent_descriptor.dart` |
 
