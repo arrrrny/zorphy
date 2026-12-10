@@ -146,9 +146,21 @@ class EntityCreator {
         'Intent scaffolds require an explicit replaySafe value.',
       );
     }
-    if (config.effectiveArchetype == ZorphyArchetype.entity &&
-        !_isValidDartIdentifier(config.principalKey)) {
-      throw ArgumentError('Invalid principal key: ${config.principalKey}');
+    if (config.effectiveArchetype == ZorphyArchetype.entity) {
+      final keyFields = config.principalKeyFields;
+      if (keyFields.isEmpty) {
+        throw ArgumentError(
+          'An entity needs at least one principal key field '
+          '(e.g. --principal-key id, or --principal-key sellerId,sku).',
+        );
+      }
+      // Every COMPONENT is an emitted field name, so each must be a valid Dart
+      // identifier — a composite key never relaxes that (issue #843).
+      for (final key in keyFields) {
+        if (!_isValidDartIdentifier(key)) {
+          throw ArgumentError('Invalid principal key: $key');
+        }
+      }
     }
     if (config.effectiveArchetype == ZorphyArchetype.union &&
         config.variants.isEmpty) {

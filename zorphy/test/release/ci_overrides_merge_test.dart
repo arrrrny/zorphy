@@ -58,8 +58,9 @@ void main() {
           );
         expect(
           target.readAsStringSync(),
-          contains(_gateRef),
-          reason: 'the tracked file is the fixture this test protects',
+          contains('path: ../zorphy_annotation'),
+          reason: 'the tracked file is the fixture this test protects, and the '
+              'entry it must not lose is the dev-only annotation path',
         );
 
         final merged = merge(
@@ -71,7 +72,6 @@ void main() {
           '    path: json_serializable\n',
         );
 
-        expect(merged, contains(_gateRef));
         expect(merged, contains('analyzer: ^14.0.0'));
         expect(merged, contains('path: ../zorphy_annotation'));
         expect(

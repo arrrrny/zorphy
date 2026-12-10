@@ -76,6 +76,15 @@ final class ZorphyField<T, V> {
   ZorphyFilter<T> isIn(Iterable<V> values) =>
       ZorphyIn<T, V>(this, List<V>.unmodifiable(values));
 
+  /// Matches when the field is one of [values] — the `Set`-typed spelling of
+  /// [isIn] for a membership query over a closed kind (an enum, a status flag,
+  /// a seller id), where the caller naturally holds a set (issue #845).
+  ///
+  /// Emits the same `in` wire op as [isIn], so a remote datasource sees one
+  /// predicate shape either way.
+  ZorphyFilter<T> oneOf(Set<V> values) =>
+      ZorphyIn<T, V>(this, List<V>.unmodifiable(values));
+
   /// Matches when the field is absent (`null` at runtime).
   ZorphyFilter<T> isNull() => ZorphyIsNull<T>(this);
 
@@ -83,10 +92,17 @@ final class ZorphyField<T, V> {
   ZorphyFilter<T> isNotNull() => ZorphyIsNotNull<T>(this);
 
   /// An ascending order over this field.
-  ZorphySort<T> asc() => ZorphySort<T>(field: this, descending: false);
+  ///
+  /// [nullsFirst] states where a `null` value lands: `false` (the default)
+  /// sorts nulls after every present value, `true` sorts them before — the
+  /// placement is a caller decision, never a side effect of the direction
+  /// (issue #845).
+  ZorphySort<T> asc({bool nullsFirst = false}) =>
+      ZorphySort<T>(field: this, descending: false, nullsFirst: nullsFirst);
 
-  /// A descending order over this field.
-  ZorphySort<T> desc() => ZorphySort<T>(field: this, descending: true);
+  /// A descending order over this field; [nullsFirst] as in [asc].
+  ZorphySort<T> desc({bool nullsFirst = false}) =>
+      ZorphySort<T>(field: this, descending: true, nullsFirst: nullsFirst);
 
   /// Matches when this field's value — or any element of it, when the value
   /// is an [Iterable] — matches [inner], a predicate over the nested value
@@ -104,6 +120,12 @@ final class ZorphyField<T, V> {
 
 /// Ordering predicates for fields whose value is [Comparable] — the shapes
 /// `double`, `int`, `String`, `DateTime` and friends.
+///
+/// An `int` field named `…Millis` (`lastRefreshedAtMillis`) is a **temporal
+/// millis** value — an epoch-millisecond instant, not a plain number. It takes
+/// this family unchanged (`nextRefreshAtMillis.lessOrEqual(now).matches(…)`
+/// and `inRange(from, to)` compare the instant numerically); the name is the
+/// contract, so a query reads as a time comparison (issue #845).
 extension ZorphyComparableFieldX<T, V extends Comparable<Object>>
     on ZorphyField<T, V> {
   /// Matches when the field orders before [value].
@@ -119,6 +141,62 @@ extension ZorphyComparableFieldX<T, V extends Comparable<Object>>
   /// Matches when the field orders after or at [value].
   ZorphyFilter<T> greaterThanOrEqual(V value) =>
       ZorphyGreaterThanOrEqual<T, V>(this, value);
+
+  /// The issue-named spelling of [lessThanOrEqual]: `lessOrEqual` (issue #845).
+  ZorphyFilter<T> lessOrEqual(V value) => lessThanOrEqual(value);
+
+  /// The issue-named spelling of [greaterThanOrEqual]: `greaterOrEqual`
+  /// (issue #845).
+  ZorphyFilter<T> greaterOrEqual(V value) => greaterThanOrEqual(value);
+
+  /// Matches when the field lies within [lo]..[hi], **both bounds inclusive**
+  /// (issue #845: "offers priced below Y" over a `double`).
+  ZorphyFilter<T> inRange(V lo, V hi) =>
+      greaterThanOrEqual(lo).and(lessThanOrEqual(hi));
+}
+
+/// The same ordering family over a **nullable** scalar — `int?`, `String?`,
+/// `double?` (issue #845).
+///
+/// The non-nullable [ZorphyComparableFieldX] cannot serve these: `int?` is not
+/// a `Comparable<Object>`, so `rank.lessThan(3)` had no operator at all and a
+/// nullable range could only be hand-written. A `null` value never satisfies
+/// any predicate built here — absence is [ZorphyField.isNull]'s business, and
+/// an unset `nextRefreshAtMillis` is **not** "due now".
+extension ZorphyNullableComparableFieldX<T, V extends Comparable<Object>>
+    on ZorphyField<T, V?> {
+  /// Matches when the field is present and orders before [value].
+  ZorphyFilter<T> lessThan(V value) => ZorphyLessThan<T, V?>(this, value);
+
+  /// Matches when the field is present and orders before or at [value].
+  ZorphyFilter<T> lessThanOrEqual(V value) =>
+      ZorphyLessThanOrEqual<T, V?>(this, value);
+
+  /// Matches when the field is present and orders after [value].
+  ZorphyFilter<T> greaterThan(V value) => ZorphyGreaterThan<T, V?>(this, value);
+
+  /// Matches when the field is present and orders after or at [value].
+  ZorphyFilter<T> greaterThanOrEqual(V value) =>
+      ZorphyGreaterThanOrEqual<T, V?>(this, value);
+
+  /// The issue-named spelling of [lessThanOrEqual] (issue #845).
+  ZorphyFilter<T> lessOrEqual(V value) => lessThanOrEqual(value);
+
+  /// The issue-named spelling of [greaterThanOrEqual] (issue #845).
+  ZorphyFilter<T> greaterOrEqual(V value) => greaterThanOrEqual(value);
+
+  /// Matches when the field is present and lies within [lo]..[hi], both
+  /// bounds inclusive (issue #845: `nextRefreshAtMillis <= now` with a
+  /// nullable millis field).
+  ZorphyFilter<T> inRange(V lo, V hi) =>
+      greaterThanOrEqual(lo).and(lessThanOrEqual(hi));
+}
+
+/// The `bool` family: `bool` has no ordering, so equality is spelled
+/// [only] — `active.only(true)` / `active.only(false)` (issue #845).
+extension ZorphyBoolFieldX<T> on ZorphyField<T, bool> {
+  /// Matches when the field is exactly [value].
+  ZorphyFilter<T> only(bool value) => ZorphyEquals<T, bool>(this, value);
 }
 
 /// Substring predicates for `String` fields.
