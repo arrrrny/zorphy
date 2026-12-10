@@ -34,9 +34,14 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
   /// `fromVersion` to [schemaVersion] prior to decoding.
   Map<String, Object?> Function(Map<String, Object?> _, int _)? get migrateWire;
 
-  /// The field the entity's identity is read from — the `principalKey` the
-  /// `@ZorphyEntity` annotation named (e.g. `#id`).
-  Field<T, Object?> get principalKeyField;
+  /// The fields the entity's identity is read from, in DECLARATION order.
+  ///
+  /// One entry for a scalar identity (`principalKey: #id`), several for a
+  /// composite one (`principalKey: [#sellerId, #sku]`). The order is the order
+  /// the annotation declared, because it is the order [encodeKey], [keyDigest]
+  /// and [validateKey] walk — an unordered identity could not round-trip a
+  /// digest (issue #843).
+  List<Field<T, Object?>> get principalKeyFields;
 
   /// Every field visible on [T], in declaration order (own fields first, then
   /// each ancestor's), each widened to [Object] on read.
@@ -58,9 +63,6 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
   /// static `fromWire`, which never leaks a raw [TypeError]/[CastError].
   ZorphyBoundaryResult<T> fromWire(Map<String, Object?> raw);
 
-  /// The principal-key value of [entity], read through [principalKeyField].
-  Object principalKeyOf(T entity);
-
   /// The field addressed by [jsonPointer] (e.g. `'/name'` or `'name'`), or
   /// `null` when no visible field carries that name.
   Field<T, Object?>? fieldByPath(String jsonPointer);
@@ -77,4 +79,61 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
   /// delegating to [ZorphyPatch.compose] whose left-to-right law
   /// `apply(x) == next.apply(apply(x))` every generated patch satisfies.
   ZorphyPatch<T> composePatches(ZorphyPatch<T> _, ZorphyPatch<T> _);
+
+  /// The ordered identity of [entity] as field name → value.
+  ///
+  /// Composite-safe by construction: the map carries one entry per
+  /// [principalKeyFields] component, in declaration order, so it IS the
+  /// identity — never a synthesized `'$seller|$sku'` string. The generated
+  /// implementation reads each component through its own getter, and the
+  /// result is what a composite patch envelope or outbox entry carries.
+  Map<String, Object?> encodeKey(T entity);
+
+  /// Every [principalKeyFields] component of [entity], enforced non-null.
+  ///
+  /// Returns `BoundaryOk(null)` when the whole identity is present and a
+  /// [BoundaryErr] carrying one [FieldViolation] per missing component
+  /// (`path: '/sellerId'`, `code: 'missing_principal_key'`) otherwise — the
+  /// boundary result a store checks before bucketing by [keyDigest]. A
+  /// non-nullable component can never violate, so a scalar identity always
+  /// validates; a composite one may declare an optional component, which is
+  /// exactly what this guard is for.
+  ZorphyBoundaryResult<void> validateKey(T entity);
+
+  /// A canonical, transport-safe digest of [entity]'s ordered identity.
+  ///
+  /// Length-prefixed and order-bound — `"8:sellerId^@=1:1|3:sku^@=2:23|"`
+  /// (each segment is `name^@tag value`, with `=` for a non-null value and
+  /// `~` for a null one, so a null component never collides with the text
+  /// `'~null'`) — so it is:
+  ///
+  /// * **stable across isolates and runs**: it is built from the component
+  ///   names and values only, never from [Object.hashCode] (which is seeded per
+  ///   process and would make a persisted bucket key unreproducible), and
+  /// * **collision-free where it must be**: two entities whose components are
+  ///   swapped never share a digest, while equal components in different object
+  ///   instances always do.
+  String keyDigest(T entity);
+
+  /// The value of the single identity component named [field], or `null` when
+  /// [field] is not a principal-key component.
+  Object? keyComponent(T entity, String field);
+}
+
+/// A descriptor whose identity is a SINGLE field — the `principalKey: #id`
+/// form, and every entity generated before composite keys existed.
+///
+/// Kept as its own interface so the scalar accessors stay exactly as they were
+/// for a scalar entity, and are simply ABSENT for a composite one: a caller
+/// that assumes one key gets a compile error instead of a runtime surprise
+/// (issue #843). Generic code that accepts either form takes
+/// [ZorphyEntityDescriptor] and uses [encodeKey] / [keyDigest].
+abstract interface class ZorphySingleKeyDescriptor<T extends ZorphyEntityBase>
+    implements ZorphyEntityDescriptor<T> {
+  /// The field the entity's identity is read from — the `principalKey` the
+  /// `@ZorphyEntity` annotation named (e.g. `#id`).
+  Field<T, Object?> get principalKeyField;
+
+  /// The principal-key value of [entity], read through [principalKeyField].
+  Object principalKeyOf(T entity);
 }

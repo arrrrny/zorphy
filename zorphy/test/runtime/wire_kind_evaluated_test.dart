@@ -75,6 +75,9 @@ void main() {
       WireKind.enumeration,
       WireKind.uint8List,
       WireKind.uri,
+      // A nested `$`-declared contract seeds by recursion into its own
+      // `<Clean>MockData.single(seed:)` (#821).
+      WireKind.nestedEntity,
       WireKind.list,
       WireKind.set,
       WireKind.stringKeyMap,

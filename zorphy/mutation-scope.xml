@@ -46,6 +46,7 @@
     <file>../zorphy_annotation/lib/src/zorphy_wire_mode.dart</file>
     <file>../zorphy_annotation/lib/src/merge_mode.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_field.dart</file>
     <file>../zorphy_annotation/lib/src/query/filter.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_query_predicates.dart</file>
@@ -66,6 +67,7 @@
     <file>lib/src/emission/emission_name_helpers.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter.dart</file>
     <file>lib/src/helpers.dart</file>
+    <file>lib/src/lints/no_bool_flags_lint.dart</file>
     <file>lib/src/merge/declaration_scanner.dart</file>
     <file>lib/src/merge/region_parser.dart</file>
     <file>lib/src/merge/merge_strategy.dart</file>

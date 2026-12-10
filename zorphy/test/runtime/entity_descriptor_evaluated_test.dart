@@ -59,7 +59,7 @@ final class _Entity implements ZorphyEntityBase<String> {
   int get hashCode => Object.hash(id, value);
 }
 
-final class _Descriptor implements ZorphyEntityDescriptor<_Entity> {
+final class _Descriptor implements ZorphySingleKeyDescriptor<_Entity> {
   final Field<_Entity, Object?> _id;
   final Field<_Entity, Object?> _value;
 
@@ -94,6 +94,23 @@ final class _Descriptor implements ZorphyEntityDescriptor<_Entity> {
 
   @override
   Field<_Entity, Object?> get principalKeyField => _id;
+
+  @override
+  List<Field<_Entity, Object?>> get principalKeyFields => [_id];
+
+  @override
+  Map<String, Object?> encodeKey(_Entity entity) => {'id': entity.id};
+
+  @override
+  ZorphyBoundaryResult<void> validateKey(_Entity entity) =>
+      const BoundaryOk<void>(null);
+
+  @override
+  String keyDigest(_Entity entity) => '${entity.id.length}:${entity.id}|';
+
+  @override
+  Object? keyComponent(_Entity entity, String field) =>
+      field == 'id' ? entity.id : null;
 
   @override
   List<Field<_Entity, Object?>> get fields => [_id, _value];
