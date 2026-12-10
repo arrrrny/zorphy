@@ -142,11 +142,13 @@ void main() {
         contains('static const ZorphyField<Product, double> price ='),
       );
       // name / jsonKey / pointer all derived from the field name (the v3 wire
-      // key IS the field name — the boundary codec reads raw[field.name]).
+      // key IS the field name — the boundary codec reads raw[field.name]). The
+      // pointer literal is emitted ONCE on the entity as `<field>Pointer` and
+      // referenced here (arrrrny/zorphy#802), so a single mutant covers it.
       expect(code, contains("name: 'id'"));
       expect(code, contains("jsonKey: 'id'"));
-      expect(code, contains("pointer: '/id'"));
-      expect(code, contains("pointer: '/price'"));
+      expect(code, contains('pointer: Product.idPointer,'));
+      expect(code, contains('pointer: Product.pricePointer,'));
     });
 
     test('emits nullable field types as nullable', () {
@@ -231,7 +233,7 @@ void main() {
         contains('static const ZorphyField<RollbackEvent, String> eventId ='),
       );
       // The pointer of an inherited field still addresses it on the leaf.
-      expect(code, contains("pointer: '/eventId'"));
+      expect(code, contains('pointer: RollbackEvent.eventIdPointer,'));
     });
 
     test('emits Fields for a @ZorphyValue', () {
@@ -316,7 +318,7 @@ void main() {
       // literal must be gone.
       expect(code, contains(r"name: '\$\$all'"));
       expect(code, contains(r"jsonKey: '\$\$all'"));
-      expect(code, contains(r"pointer: '/\$\$all'"));
+      expect(code, contains(r'pointer: Packed.$$allPointer,'));
       expect(code, isNot(contains(r"name: '$$all'")));
 
       // Finding #4: the property #534 actually cares about is that the
@@ -341,6 +343,8 @@ void main() {
         r"  String get $$all;"
         '\n'
         r"  Packed copyWith({String? $$all});"
+        '\n'
+        r"  static const String $$allPointer = '/\$\$all';"
         '\n'
         "}\n\n"
         "$code",
@@ -435,10 +439,10 @@ void main() {
       );
       expect(code, contains(r"name: '\$\$all'"));
       expect(code, contains(r"jsonKey: '\$\$all'"));
-      expect(code, contains(r"pointer: '/\$\$all'"));
+      expect(code, contains(r'pointer: Packed.$$allPointer,'));
       expect(code, contains(r"name: '\$price'"));
       expect(code, contains(r"jsonKey: '\$price'"));
-      expect(code, contains(r"pointer: '/\$price'"));
+      expect(code, contains(r'pointer: Packed.$pricePointer,'));
       // The raw splice — the uncompilable shape — must be gone.
       expect(code, isNot(contains(r"name: '$$all'")));
       expect(code, isNot(contains(r"pointer: '/$price'")));
