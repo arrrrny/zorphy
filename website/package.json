@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Astro + Starlight docs site for zorphy, built from the committed zread wiki.",
+  "description": "Astro + Starlight docs site for zorphy, built from the hand-written guides and the locally generated zread wiki.",
   "scripts": {
     "sync": "python3 scripts/sync_zread_docs.py",
     "build": "npm run sync && astro build",

@@ -112,11 +112,7 @@ ListPatchDelta<E>? _listDelta<E>(
         final index = _listIndex(op, opPath, null, violations);
         if (!_requireMember(op, 'value', opPath, violations)) continue;
         final elementBefore = violations.length;
-        final decoded = decodeElement(
-          op['value'],
-          '$opPath/value',
-          violations,
-        );
+        final decoded = decodeElement(op['value'], '$opPath/value', violations);
         if (violations.length != elementBefore) continue;
         if (index == null) continue;
         ops.add(ListPatchOp<E>.upsert(index, decoded as E, key: op['key']));

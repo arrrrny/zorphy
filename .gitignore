@@ -117,3 +117,13 @@ issues/
 website/src/content/docs/wiki/
 website/src/content/sidebar-wiki.json
 website/dist/
+
+# --- committed build artifacts: never track ---
+# Compiled executables are distributed ONLY as signed GitHub Release assets
+# (.github/workflows/build-binaries.yml), never committed to the repository.
+/dist/
+# Python bytecode caches written by the .specify extension helpers.
+__pycache__/
+# zread keeps versioned wiki snapshots here; regenerate locally with
+# `zread generate` instead. The docs sync skips the wiki when it is absent.
+.zread/wiki/versions/

@@ -190,10 +190,30 @@ final class IntentEmitter {
                   ..type = refer('Map<String, Object?>');
               }),
             )
-            ..body = refer(name).property('fromWire').call([refer('raw')]).code;
+            ..body = node.typeParameters.isEmpty
+                ? refer(name).property('fromWire').call([refer('raw')]).code
+                : Code(_genericFromWireFailure(name));
         }),
       ]);
     });
+  }
+
+  /// The `fromWire` body of a GENERIC intent leaf's descriptor.
+  ///
+  /// A generic leaf's generated static takes one decoder per type parameter
+  /// (ZRP-009, #272), e.g. `fromWire<T>(Map<String, Object?> raw, ...)`, while
+  /// `ZorphyIntentDescriptor.fromWire(Map<String, Object?>)` has no slot to pass
+  /// one. Forwarding `raw` alone therefore emitted a call the compiler rejects
+  /// ("Too few positional arguments: 2 required, 1 given"), which is why the
+  /// descriptor fails closed and names the reason instead: the interface is
+  /// satisfied, the emitted program compiles, and the caller is told exactly
+  /// what to call.
+  String _genericFromWireFailure(String name) {
+    return "throw UnsupportedError(\n"
+        "'_${name}Descriptor.fromWire: $name is generic, and a descriptor "
+        "cannot supply a decoder for a type parameter. Call "
+        "$name.fromWire(raw, <decoder>) with the decoder for each parameter.',\n"
+        ");";
   }
 
   /// One expression-bodied getter of a `_<Intent>Descriptor`.
