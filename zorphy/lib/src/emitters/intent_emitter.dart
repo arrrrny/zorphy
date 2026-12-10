@@ -259,11 +259,13 @@ final class IntentEmitter {
     // [ZorphyNodeIr.declaredInterfaces]; a name the hierarchy already emits
     // (the archetype base, or a parent lowered to its clean name) is skipped so
     // the class never declares the same interface twice.
-    final taken = <String>{
-      for (final parent in parents) _typeKey(parent.symbol ?? ''),
-    };
+    // Both producers already answer one normalised spelling: a hierarchy parent
+    // is a clean name (`ProductIntent`) and a declared interface is
+    // `NamedType.toSource()`, which drops the interstitial whitespace. So the
+    // emitted text is its own dedupe key and no whitespace folding is needed.
+    final taken = <String>{for (final parent in parents) parent.symbol ?? ''};
     for (final declared in node.declaredInterfaces) {
-      if (taken.add(_typeKey(declared))) parents.add(refer(declared));
+      if (taken.add(declared)) parents.add(refer(declared));
     }
 
     // A member redeclared from an ancestor overrides that ancestor's
@@ -339,9 +341,12 @@ final class IntentEmitter {
           Method((m) {
             m.type = MethodType.getter;
             m.name = getter.name;
-            if (getter.returnType != null) {
-              m.returns = refer(_stripGeneratorPrefix(getter.returnType!));
-            }
+            // A computed getter always carries a type: the resolver builds it
+            // from the declaration's own return type. The `if (returnType !=
+            // null)` this replaces was an equivalent mutant — an untyped getter
+            // with an inferred body compiles and behaves identically, so no
+            // assertion could ever observe it (AGENTS rule 14).
+            m.returns = refer(_stripGeneratorPrefix(getter.returnType!));
             if (inheritedNames.contains(getter.name)) {
               m.annotations.add(refer('override'));
             }
@@ -589,9 +594,4 @@ final class IntentEmitter {
     }
     return result;
   }
-
-  /// [type] with every whitespace run removed, so two spellings of one type
-  /// (`Container<T>` and `Container< T >`) dedupe together when the
-  /// declaration's interfaces are folded into the parent set (#864).
-  static String _typeKey(String type) => type.replaceAll(RegExp(r'\s+'), '');
 }

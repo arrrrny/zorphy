@@ -169,3 +169,53 @@ fixtures unchanged):
   `dart analyze --fatal-infos` over the composed libraries.
 - `dart test -j 2 test/emission/issue_972_computed_getter_test.dart --name 'a computed principal key keeps its type'`
   → `+1: All tests passed!`
+
+---
+
+## Cycle 4 — the emitter's own sweep was never grading it (six survivors, 35 → 32 mutants)
+
+**RED evidence.** A whole-file sweep of `lib/src/emitters/intent_emitter.dart`
+under the shipped `mutation-scope.xml` graded **35 mutants, 29 killed, 6
+undetected (17.14%, quality B)**:
+
+```
+cd zorphy && dart run mutation_test -f all -o /tmp/ie-verdict /tmp/ie-scope2.xml
+→ Mutations 35 · Detected 29 · Undetected 6 · Undetected% 17.14% · Quality B
+```
+
+| Line | Survivor | Why it survived |
+| --- | --- | --- |
+| 308 ×2 | `if (descriptorFieldName != null)` → `== null`, `!(…)` | the descriptor-name guard has no assertion |
+| 342 ×2 | `if (getter.returnType != null)` | the guard is equivalent — `refer` of an absent type is what the mutant would need |
+| 345 | `if (inheritedNames.contains(getter.name))` → negated | **this cycle's rule** had no assertion of its own |
+| 596 | `_typeKey` regex `\s+` → `\s-` | the fold is unobservable at both call sites |
+
+Root cause, rule 13: `test/runtime/intent_emitter_evaluated_test.dart` — the file
+written to grade this emitter from the runtime suite (#883) — carries
+`@Tags(['analyzer'])`, and the cheap leg runs `--exclude-tags analyzer` while the
+analyzer leg named three unrelated files. The file ran in neither leg, so the
+scope graded the emitter against a suite that never touched it.
+
+**GREEN step.**
+
+- `zorphy/mutation-scope.xml`: the analyzer leg now names
+  `test/runtime/intent_emitter_evaluated_test.dart`.
+- `zorphy/lib/src/emitters/intent_emitter.dart`: the equivalent-mutant guard
+  around `m.returns` is gone (the return type it references is already
+  required), and `_typeKey` is deleted — both producers of a dedupe key answer
+  one normalised spelling (a hierarchy parent is a clean name, a declared
+  interface is `NamedType.toSource()`, which drops interstitial whitespace), so
+  the emitted text is its own key and the fold was dead code hiding a mutant.
+- `zorphy/test/runtime/intent_emitter_evaluated_test.dart`: two tests added — an
+  intent whose payload claims both registry names emits no descriptor field, and
+  a computed getter that overrides an inherited member carries `@override`.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test test/runtime/intent_emitter_evaluated_test.dart test/emitters/intent_emitter_test.dart`
+  → `00:16 +17: All tests passed!`
+- Each survivor re-applied by hand (`/tmp/prove_kills.py`), the suite run against
+  it: `KILLED 308 == null`, `KILLED 308 negate`, `KILLED 348 negate`; the 342
+  pair and 596 no longer exist as mutants, the code that carried them does not.
+- `cd zorphy && dart run zuraffa_mutation_gate:zmutation_gate --run /tmp/ie-scope3.xml --out /tmp/ie-verdict3`
+  → `Mutations 32 · Detected 32 · Undetected 0 · Undetected% 0.00% · Quality A · 0:20:55`

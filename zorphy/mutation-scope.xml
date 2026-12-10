@@ -115,7 +115,18 @@
       detects a mutant, so only the survivors of the cheap leg ever pay for it —
       twelve mutants on the last sweep of this shard, and nothing at all once the
       scope is green.
+
+      `test/runtime/intent_emitter_evaluated_test.dart` was WRITTEN to grade
+      `lib/src/emitters/intent_emitter.dart` from the runtime suite (#883) but
+      carries `@Tags(['analyzer'])`, because it resolves fixtures with the real
+      analyzer. The cheap leg runs `--exclude-tags analyzer`, so that file never
+      ran in either leg and six of the emitter's thirty-five mutants survived
+      (17.14%, quality B): the descriptor-name guard, the computed getter's
+      return type, its `@override`, and `_typeKey`'s whitespace fold. Naming it
+      here is the fix rule 13 asks for — a scoped file is only graded by the
+      command the scope declares. With it named, the same file grades 32/32
+      killed, 0 undetected (quality A, 20m55s).
     -->
-    <command group="test" expected-return="0" working-directory="." timeout="1800">dart test -j 2 test/parser/bare_identifier_test.dart test/parser/polymorphic_ir_test.dart test/emission/issue_823_const_constructor_test.dart</command>
+    <command group="test" expected-return="0" working-directory="." timeout="1800">dart test -j 2 test/parser/bare_identifier_test.dart test/parser/polymorphic_ir_test.dart test/emission/issue_823_const_constructor_test.dart test/runtime/intent_emitter_evaluated_test.dart</command>
   </commands>
 </mutations>

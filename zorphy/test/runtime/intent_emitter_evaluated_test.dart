@@ -205,6 +205,64 @@ void main() {
     ]);
   });
 
+  test('an intent whose payload claims both registry names emits no '
+      'descriptor field', () async {
+    // `_descriptorFieldName` answers null when both candidate names are taken
+    // by instance members: a static field cannot share either. A mutant of that
+    // guard emits a field with no name, which is invalid Dart.
+    final ir = await _resolve("""
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$CrowdedIntent {
+  String get descriptor;
+  String get intentDescriptor;
+}
+""");
+    final emitted = IntentEmitter().emitIntents(ir);
+    final block = _block(emitted, 'CrowdedIntent');
+    expect(
+      block,
+      isNot(contains('ZorphyIntentDescriptor')),
+      reason:
+          'neither `descriptor` nor `intentDescriptor` is free for a static '
+          'field, so no descriptor registry entry is emitted',
+    );
+    expect(block, contains('final String descriptor;'));
+  });
+
+  test('a computed getter that overrides an inherited member carries '
+      '@override', () async {
+    // The narrowed #972 rule makes a body-carrying getter computed only when it
+    // overrides an inherited name, so `inheritedNames` is what decides the
+    // annotation. Dropping it leaves valid Dart that no longer states the
+    // relationship.
+    final ir = await _resolve("""
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$BaseIntent {
+  String get label;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$DerivedIntent implements \$BaseIntent {
+  @override
+  String get label => 'fixed';
+}
+""");
+    final emitted = IntentEmitter().emitIntents(ir);
+    final block = _block(emitted, 'DerivedIntent');
+    expect(
+      block,
+      contains('@override'),
+      reason: 'the getter overrides the ancestor the class implements',
+    );
+    expect(block, contains("get label => 'fixed'"));
+  });
+
   test('the boundary codec threads the maxDepth bound into every class', () {
     // Every `maxDepth` the fragment names - the fromWire/toWire defaults and
     // the nested codec calls - carries the same 64 bound, never its negation.
