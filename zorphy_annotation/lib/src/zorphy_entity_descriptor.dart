@@ -137,3 +137,40 @@ abstract interface class ZorphySingleKeyDescriptor<T extends ZorphyEntityBase>
   /// The principal-key value of [entity], read through [principalKeyField].
   Object principalKeyOf(T entity);
 }
+
+/// Source-compatibility shim for the scalar accessors 3.3.3 moved off the base
+/// interface (issue #955).
+///
+/// [ZorphyEntityDescriptor] used to declare [principalKeyField] /
+/// [principalKeyOf]; 3.3.3 moved them onto [ZorphySingleKeyDescriptor] as a
+/// source-breaking change in a PATCH release, so every generic caller typed on
+/// the base broke at compile time (a published kernel among them). The
+/// extension restores those call sites without re-widening the base interface:
+/// on a scalar descriptor it answers exactly as the old members did, and on a
+/// composite one it throws a named [UnsupportedError] instead of silently
+/// reading half an identity. New code should use [principalKeyFields],
+/// [encodeKey] or [keyDigest].
+extension ZorphyScalarKeyAccess<T extends ZorphyEntityBase>
+    on ZorphyEntityDescriptor<T> {
+  /// The single identity field, for a scalar identity.
+  ///
+  /// Throws [UnsupportedError] when [principalKeyFields] is composite.
+  Field<T, Object?> get principalKeyField {
+    final keyFields = principalKeyFields;
+    if (keyFields.length != 1) {
+      throw UnsupportedError(
+        '$typeName has a composite principal key '
+        '(${keyFields.map((field) => field.name).join(', ')}); use '
+        'principalKeyFields / encodeKey / keyDigest instead of '
+        'principalKeyField.',
+      );
+    }
+    return keyFields.single;
+  }
+
+  /// The principal-key value of [entity], read through [principalKeyField].
+  ///
+  /// Throws [UnsupportedError] when the identity is composite.
+  Object principalKeyOf(T entity) =>
+      principalKeyField.getValue!(entity) as Object;
+}

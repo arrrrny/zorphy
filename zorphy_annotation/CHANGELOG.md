@@ -2,6 +2,15 @@
 
 ### Fixed
 
+- **The base descriptor's scalar accessors are source-compatible again
+  (#955).** 3.3.3 moved `principalKeyField` / `principalKeyOf` off
+  `ZorphyEntityDescriptor<T>` onto `ZorphySingleKeyDescriptor<T>` in a PATCH
+  release, so every generic caller typed on the base stopped compiling (a
+  published kernel among them). The `ZorphyScalarKeyAccess` extension restores
+  both call sites on the base type: a scalar identity answers exactly as
+  before, and a composite one throws a named `UnsupportedError` instead of
+  reading half an identity. New code should use `principalKeyFields` /
+  `encodeKey` / `keyDigest`.
 - `_setEquals` reported a false positive when a `Set` held one nested collection
   and an identity-distinct copy of its contents: the `==` fast path satisfied the
   shared member without consuming it, the copy then deep-matched the same member,
