@@ -1,0 +1,117 @@
+import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+/// The base-typed scalar surface a fresh consumer compiles against (issue
+/// #955). 3.3.3 moved these members onto [ZorphySingleKeyDescriptor] in a
+/// PATCH release; this suite is the mutation gate's kill set for the
+/// `ZorphyScalarKeyAccess` shim in `zorphy_annotation`.
+void main() {
+  const entity = _Entity(id: 'a-1', sku: 's-9');
+
+  test('a scalar identity answers through the base type', () {
+    final id = Field<_Entity, Object?>('id', (entity) => entity.id);
+    final ZorphyEntityDescriptor<_Entity> descriptor = _Descriptor([id]);
+
+    expect(descriptor.principalKeyField, same(id));
+    expect(descriptor.principalKeyOf(entity), 'a-1');
+  });
+
+  test('a composite identity is refused by name', () {
+    final id = Field<_Entity, Object?>('id', (entity) => entity.id);
+    final sku = Field<_Entity, Object?>('sku', (entity) => entity.sku);
+    final ZorphyEntityDescriptor<_Entity> descriptor = _Descriptor([id, sku]);
+
+    expect(
+      () => descriptor.principalKeyField,
+      throwsA(
+        isA<UnsupportedError>()
+            .having((error) => error.message, 'message', contains('composite'))
+            .having((error) => error.message, 'message', contains('id, sku'))
+            .having((error) => error.message, 'message', contains('_Entity'))
+            .having(
+              (error) => error.message,
+              'message',
+              contains('principalKeyFields / encodeKey / keyDigest'),
+            ),
+      ),
+    );
+    expect(
+      () => descriptor.principalKeyOf(entity),
+      throwsA(isA<UnsupportedError>()),
+    );
+  });
+}
+
+final class _Entity implements ZorphyEntityBase<Object> {
+  const _Entity({required this.id, required this.sku});
+
+  final String id;
+  final String sku;
+}
+
+/// A descriptor whose identity is whatever [_keyFields] holds, so one fixture
+/// covers both the scalar and the composite branch.
+final class _Descriptor implements ZorphyEntityDescriptor<_Entity> {
+  _Descriptor(this._keyFields);
+
+  final List<Field<_Entity, Object?>> _keyFields;
+
+  @override
+  List<Field<_Entity, Object?>> get principalKeyFields => _keyFields;
+
+  @override
+  String get typeName => '_Entity';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
+  get migrateWire => null;
+
+  @override
+  List<Field<_Entity, Object?>> get fields => _keyFields;
+
+  @override
+  ZorphyPatch<_Entity> diff(_Entity previous, _Entity next) =>
+      throw UnimplementedError();
+
+  @override
+  _Entity applyPatch(_Entity entity, ZorphyPatch<_Entity> patch) =>
+      throw UnimplementedError();
+
+  @override
+  Map<String, Object?> toWire(_Entity entity) => throw UnimplementedError();
+
+  @override
+  ZorphyBoundaryResult<_Entity> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+
+  @override
+  Field<_Entity, Object?>? fieldByPath(String jsonPointer) => null;
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<_Entity> a,
+    ZorphyPatch<_Entity> b,
+  ) => const {};
+
+  @override
+  ZorphyPatch<_Entity> composePatches(
+    ZorphyPatch<_Entity> a,
+    ZorphyPatch<_Entity> b,
+  ) => throw UnimplementedError();
+
+  @override
+  Map<String, Object?> encodeKey(_Entity entity) => {'id': entity.id};
+
+  @override
+  ZorphyBoundaryResult<void> validateKey(_Entity entity) =>
+      const BoundaryOk<void>(null);
+
+  @override
+  String keyDigest(_Entity entity) => entity.id;
+
+  @override
+  Object? keyComponent(_Entity entity, String field) => null;
+}

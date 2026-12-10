@@ -1,3 +1,17 @@
+## [Unreleased]
+
+### Fixed
+
+- **The base descriptor's scalar accessors are source-compatible again
+  (#955).** 3.3.3 moved `principalKeyField` / `principalKeyOf` off
+  `ZorphyEntityDescriptor<T>` onto `ZorphySingleKeyDescriptor<T>` in a PATCH
+  release, so every generic caller typed on the base stopped compiling (a
+  published kernel among them). The `ZorphyScalarKeyAccess` extension restores
+  both call sites on the base type: a scalar identity answers exactly as
+  before, and a composite one throws a named `UnsupportedError` instead of
+  reading half an identity. New code should use `principalKeyFields` /
+  `encodeKey` / `keyDigest`.
+
 ## [3.3.3] - 2026-12-10
 
 ### Added
