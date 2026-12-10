@@ -5,7 +5,9 @@
 ///
 ///  - every v2 `preset:` and `generate*` boolean argument is dropped;
 ///  - `@Zorphy` / `@Zorphy2` on an `id`-bearing class becomes
-///    `@ZorphyEntity(principalKey: #id)`, on an `id`-less class `@ZorphyValue()`;
+///    `@ZorphyEntity(principalKey: #id)`, on an `id`-less class `@ZorphyValue()`
+///    (or `@ZorphyUnion()` when it is a v2 union base carrying
+///    `explicitSubTypes:`);
 ///  - `@ZorphySealed` becomes `@ZorphyUnion`;
 ///  - `.fromJson(map)` becomes `.fromWire(map)` with a `// TODO(trust-boundary)`
 ///    marker, and `.toJson()` becomes `.toWire()`. A `fromWire` result that is
@@ -217,11 +219,16 @@ class V3Codemod {
   /// Whether [declaration] declares a USABLE `id` field or getter DIRECTLY
   /// (not inherited). Used to build the whole-tree entity-root set.
   ///
-  /// A field/getter named `id` whose declared type is one of the class's own
-  /// type parameters (`class DeleteParams<I> { final I id; }`) is NOT a usable
-  /// identity: the v3 generator requires a `String` or `int` principal key
-  /// (`HierarchyResolver._principalKeyProblem`), so such a class must migrate
-  /// to `@ZorphyValue()`, not `@ZorphyEntity(principalKey: #id)` (zorphy #274).
+  /// A field/getter named `id` is NOT a usable identity when:
+  ///  - its declared type is one of the class's own type parameters
+  ///    (`class DeleteParams<I> { final I id; }`) — the v3 generator requires
+  ///    a `String` or `int` principal key
+  ///    (`HierarchyResolver._principalKeyProblem`), so such a class must
+  ///    migrate to `@ZorphyValue()`, not
+  ///    `@ZorphyEntity(principalKey: #id)` (zorphy #274); or
+  ///  - its declared type is NULLABLE (`String? id`) — a principal key must be
+  ///    non-nullable, so assigning one fails the next build with ZORPHY_E001
+  ///    (zorphy #961).
   static bool _declaresId(ClassDeclaration declaration) {
     final typeParameters = <String>{
       for (final parameter
@@ -235,20 +242,25 @@ class V3Codemod {
           if (variable.name.lexeme != 'id') {
             continue;
           }
-          if (_isTypeParameter(member.fields.type, typeParameters)) {
-            return false;
-          }
+          final type = member.fields.type;
+          if (_isTypeParameter(type, typeParameters)) return false;
+          if (_isNullable(type)) return false;
           return true;
         }
       } else if (member is MethodDeclaration &&
           member.isGetter &&
           member.name.lexeme == 'id') {
-        if (_isTypeParameter(member.returnType, typeParameters)) return false;
+        final type = member.returnType;
+        if (_isTypeParameter(type, typeParameters)) return false;
+        if (_isNullable(type)) return false;
         return true;
       }
     }
     return false;
   }
+
+  /// Whether [type] annotates a NULLABLE type (it carries a `?`).
+  static bool _isNullable(TypeAnnotation? type) => type?.question != null;
 
   /// Whether [type] is a BARE reference to one of [typeParameters] (e.g. `I`
   /// in `class Foo<I>`), as opposed to a concrete type such as `String` or a
@@ -303,15 +315,21 @@ class V3Codemod {
         final name = meta.name.name;
         String? replacement;
         if (name == 'Zorphy' || name == 'Zorphy2') {
-          replacement =
-              _classHasId(
-                declaration,
-                classes,
-                knownEntityRoots,
-                inheritanceEdges,
-              )
-              ? '@ZorphyEntity(principalKey: #id)'
-              : '@ZorphyValue()';
+          final hasId = _classHasId(
+            declaration,
+            classes,
+            knownEntityRoots,
+            inheritanceEdges,
+          );
+          if (hasId) {
+            replacement = '@ZorphyEntity(principalKey: #id)';
+          } else if (_hasExplicitSubTypes(meta)) {
+            // A v2 union base declares its variants through `explicitSubTypes:`
+            // (#961). Without a usable identity it is a union, not a value.
+            replacement = '@ZorphyUnion()';
+          } else {
+            replacement = '@ZorphyValue()';
+          }
         } else if (name == 'ZorphySealed') {
           replacement = '@ZorphyUnion()';
         }
@@ -320,6 +338,22 @@ class V3Codemod {
         }
       }
     }
+  }
+
+  /// Whether [meta] carries an `explicitSubTypes:` argument.
+  ///
+  /// v2 expressed a sealed union base by listing its variants this way; v3
+  /// names the base `@ZorphyUnion()` instead.
+  static bool _hasExplicitSubTypes(Annotation meta) {
+    final arguments = meta.arguments?.arguments;
+    if (arguments == null) return false;
+    for (final argument in arguments) {
+      if (argument is NamedArgument &&
+          argument.name.lexeme == 'explicitSubTypes') {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Whether [declaration] has a field (or getter) named `id`, declared
