@@ -137,7 +137,8 @@ jobs:
     #
     # The job used to carry 200 (60 in zuraffa_codegen) on the reasoning that the
     # heaviest slice is one indivisible file — `zorphy_annotation/lib/src/patch_wire.dart`,
-    # 260 mutants at the ~32 s/mutant this repo measures, so ~140 minutes — and
+    # 260 mutants at the ~32 s/mutant this repo measures, so ~140 minutes; #838
+    # partitioned that family, so the heaviest slice is now far smaller — and
     # that 360 was therefore too generous. It was the wrong knob in both
     # directions: the 200 killed shards that were still sweeping, and it killed
     # ones that had genuinely hung even later, because a job-level cap cannot

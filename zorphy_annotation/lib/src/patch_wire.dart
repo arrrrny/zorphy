@@ -34,15 +34,36 @@
 /// a patch that quietly loses an operation is data loss nobody sees — so a
 /// single bad step fails the whole field, and [ListPatchDelta] / [MapPatchDelta]
 /// are only built once every step has been read.
+///
+/// ## Why the stages are `part` files (#838)
+///
+/// The sharded mutation gate partitions mutant mass by FILE, so a shard can
+/// never finish faster than the heaviest file it owns. This file once carried
+/// every stage — 736 lines, 260 mutants against an ideal slice of 160 — which
+/// pinned its shard at 1.6x the ideal however many shards were added. The
+/// stages now live in the four `part` files below, each under the slice, and
+/// [ZorphyPatchWire] is the delegating facade the generated code already calls:
+/// its members and signatures are unchanged, so no emitted call site moved.
 library;
 
 import 'boundary.dart';
 import 'patch.dart';
 
+part 'patch_wire/wire_value.dart';
+part 'patch_wire/wire_member.dart';
+part 'patch_wire/patch_decode.dart';
+part 'patch_wire/op_decode.dart';
+
 /// The field-level decode primitives a generated patch `fromWire` calls.
 ///
 /// Every member is total: a value of the wrong shape appends a
 /// [FieldViolation] and answers `null`, never a thrown cast.
+///
+/// The members are delegations: [ZorphyPatchWire] is the facade the emitted
+/// code and the public surface are written against, and each stage's body sits
+/// in the `part` file that owns it (`wire_value`, `wire_member`,
+/// `patch_decode`, `op_decode`) so the mutation sweep's shards partition the
+/// mass instead of one file setting the floor (#838).
 abstract final class ZorphyPatchWire {
   /// The envelope key naming the entity (or hierarchy root) type.
   static const String entityTypeKey = 'entityType';
@@ -76,12 +97,7 @@ abstract final class ZorphyPatchWire {
   static const String sharedPatchKind = 'shared';
 
   /// A short, bounded description of [value] for a violation's `actual`.
-  static String describe(Object? value) {
-    if (value == null) return 'null';
-    final text = value.toString();
-    final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
-    return '${value.runtimeType} ("$clipped")';
-  }
+  static String describe(Object? value) => _describe(value);
 
   /// [value] as a [T], or a violation at [path].
   ///
@@ -98,20 +114,7 @@ abstract final class ZorphyPatchWire {
     String path,
     List<FieldViolation> violations, {
     bool nullable = false,
-  }) {
-    if (value == null && !nullable) {
-      violations.add(
-        FieldViolation(path: path, expected: '$T', actual: 'null'),
-      );
-      return null;
-    }
-    if (value is T) return value;
-    if (value == null) return null;
-    violations.add(
-      FieldViolation(path: path, expected: '$T', actual: describe(value)),
-    );
-    return null;
-  }
+  }) => _as<T>(value, path, violations, nullable: nullable);
 
   /// [value] as a [num], preserving an integer rather than rounding it.
   ///
@@ -122,27 +125,14 @@ abstract final class ZorphyPatchWire {
     Object? value,
     String path,
     List<FieldViolation> violations,
-  ) {
-    if (value is num) return value;
-    violations.add(
-      FieldViolation(path: path, expected: 'num', actual: describe(value)),
-    );
-    return null;
-  }
+  ) => _asNum(value, path, violations);
 
   /// [value] as a `double`, accepting a JSON integer (`1` is a legal `1.0`).
   static double? asDouble(
     Object? value,
     String path,
     List<FieldViolation> violations,
-  ) {
-    if (value is double) return value;
-    if (value is num) return value.toDouble();
-    violations.add(
-      FieldViolation(path: path, expected: 'double', actual: describe(value)),
-    );
-    return null;
-  }
+  ) => _asDouble(value, path, violations);
 
   /// [value] as a [DateTime], accepting an ISO-8601 string.
   ///
@@ -152,24 +142,7 @@ abstract final class ZorphyPatchWire {
     Object? value,
     String path,
     List<FieldViolation> violations,
-  ) {
-    if (value is DateTime) return value;
-    if (value is String) {
-      final parsed = DateTime.tryParse(value);
-      // DateTime.tryParse NORMALIZES out-of-range components: 2020-01-42
-      // becomes 2020-02-11, 25:00 becomes 01:00 the next day. A corrupt wire
-      // value must be a violation, never a silently different instant (#215).
-      if (parsed != null && _hasValidIsoCalendar(value)) return parsed;
-    }
-    violations.add(
-      FieldViolation(
-        path: path,
-        expected: 'DateTime (ISO-8601 String)',
-        actual: describe(value),
-      ),
-    );
-    return null;
-  }
+  ) => _asDateTime(value, path, violations);
 
   /// [value] as one of [values], matched by NAME rather than by index.
   ///
@@ -182,22 +155,7 @@ abstract final class ZorphyPatchWire {
     Object? value,
     String path,
     List<FieldViolation> violations,
-  ) {
-    if (value is E && values.contains(value)) return value;
-    if (value is String) {
-      for (final candidate in values) {
-        if (candidate.name == value) return candidate;
-      }
-    }
-    violations.add(
-      FieldViolation(
-        path: path,
-        expected: 'one of: ${values.map((e) => e.name).join(', ')}',
-        actual: describe(value),
-      ),
-    );
-    return null;
-  }
+  ) => _enumByName<E>(values, value, path, violations);
 
   /// [value] as a `Map<String, Object?>`.
   ///
@@ -207,39 +165,19 @@ abstract final class ZorphyPatchWire {
     Object? value,
     String path,
     List<FieldViolation> violations,
-  ) {
-    if (value is Map<String, Object?>) return value;
-    violations.add(
-      FieldViolation(
-        path: path,
-        expected: 'Map<String, Object?>',
-        actual: describe(value),
-      ),
-    );
-    return null;
-  }
+  ) => _asObject(value, path, violations);
 
   /// Re-paths [violations] under [path], for a nested decode's result.
   static List<FieldViolation> prefix(
     List<FieldViolation> violations,
     String path,
-  ) => violations
-      .map(
-        (violation) => FieldViolation(
-          path: '$path${violation.path}',
-          expected: violation.expected,
-          actual: violation.actual,
-          code: violation.code,
-        ),
-      )
-      .toList();
+  ) => _prefix(violations, path);
 
   /// Escapes [key] as one RFC 6901 JSON Pointer token.
   ///
   /// Without this, a map key `a/b` appended to `/scores` reads as two segments
   /// and a key `~1` collides with `a/b` (#215).
-  static String pointerToken(Object? key) =>
-      key.toString().replaceAll('~', '~0').replaceAll('/', '~1');
+  static String pointerToken(Object? key) => _pointerToken(key);
 
   /// Declares that [key] must be present in [map], reporting a violation at
   /// `<path>/<key>` when it is absent.
@@ -252,33 +190,17 @@ abstract final class ZorphyPatchWire {
     String key,
     String path,
     List<FieldViolation> violations,
-  ) {
-    if (map.containsKey(key)) return true;
-    violations.add(
-      FieldViolation(
-        path: '$path/$key',
-        expected: 'member $key',
-        actual: 'missing',
-      ),
-    );
-    return false;
-  }
+  ) => _requireMember(map, key, path, violations);
 
   /// The `patchKind` [raw] carries, or `null` when it carries no envelope.
-  static String? patchKindOf(Map<String, Object?> raw) {
-    final kind = raw[patchKindKey];
-    return kind is String ? kind : null;
-  }
+  static String? patchKindOf(Map<String, Object?> raw) => _patchKindOf(raw);
 
   /// The `entityType` [raw] carries, or `null` when it carries no envelope.
-  static String? entityTypeOf(Map<String, Object?> raw) {
-    final type = raw[entityTypeKey];
-    return type is String ? type : null;
-  }
+  static String? entityTypeOf(Map<String, Object?> raw) => _entityTypeOf(raw);
 
   /// The `principalKey` [raw] carries, if any.
   static Object? principalKeyOf(Map<String, Object?> raw) =>
-      raw[principalKeyKey];
+      _principalKeyOf(raw);
 
   /// The patch ops [raw] carries, whether [raw] is an envelope or a bare
   /// `toWire()` map.
@@ -290,22 +212,7 @@ abstract final class ZorphyPatchWire {
     Map<String, Object?> raw,
     String path,
     List<FieldViolation> violations,
-  ) {
-    if (!raw.containsKey(patchKindKey) && !raw.containsKey(opsKey)) {
-      return raw;
-    }
-    if (!raw.containsKey(opsKey)) {
-      violations.add(
-        FieldViolation(
-          path: '$path/$opsKey',
-          expected: 'Map<String, Object?>',
-          actual: describe(null),
-        ),
-      );
-      return null;
-    }
-    return asObject(raw[opsKey], '$path/$opsKey', violations);
-  }
+  ) => _opsOf(raw, path, violations);
 
   /// The path prefix a field read sits under: `/ops` for an envelope, empty
   /// for a bare `toWire()` map.
@@ -313,10 +220,7 @@ abstract final class ZorphyPatchWire {
   /// A violation must name the pointer a caller can see in the payload it
   /// sent, so a field read off an envelope's `ops` reports `/ops/<field>`
   /// rather than a path that only matches the bare form.
-  static String opsPathOf(Map<String, Object?> raw) =>
-      raw.containsKey(patchKindKey) || raw.containsKey(opsKey)
-      ? '/$opsKey'
-      : '';
+  static String opsPathOf(Map<String, Object?> raw) => _opsPathOf(raw);
 
   /// One field's value, unwrapping the explicit-set spelling a peer may send
   /// in place of the bare value (`toWire()` writes the bare value, so both are
@@ -329,7 +233,7 @@ abstract final class ZorphyPatchWire {
     Object? value,
     String path,
     List<FieldViolation> violations,
-  ) => value is PatchWireSet ? value.value : value;
+  ) => _fieldValue(value, path, violations);
 
   /// The delta [raw] carries for a list field, or `null` when it could not be
   /// decoded in full.
@@ -342,113 +246,7 @@ abstract final class ZorphyPatchWire {
     List<FieldViolation> violations,
     E? Function(Object? value, String path, List<FieldViolation> violations)
     decodeElement,
-  ) {
-    final before = violations.length;
-
-    // A raw list (a fluent `with*` builder wrote the collection itself)
-    // becomes one replaceAll: applying it produces the same list.
-    if (raw is List) {
-      final items = <E>[];
-      for (var i = 0; i < raw.length; i++) {
-        final elementBefore = violations.length;
-        final decoded = decodeElement(raw[i], '$path/$i', violations);
-        // A clean read of a nullable element answers null too. Track SUCCESS
-        // with the violation count, never the decoded value (#215).
-        if (violations.length == elementBefore) items.add(decoded as E);
-      }
-      if (violations.length != before) return null;
-      return ListPatchDelta<E>(<ListPatchOp<E>>[
-        ListPatchOp<E>.replaceAll(items),
-      ]);
-    }
-
-    final map = asObject(raw, path, violations);
-    if (map == null) return null;
-    final opsRaw = map[opsKey];
-    if (opsRaw is! List) {
-      violations.add(
-        FieldViolation(
-          path: '$path/$opsKey',
-          expected: 'List<Object?>',
-          actual: describe(opsRaw),
-        ),
-      );
-      return null;
-    }
-
-    final ops = <ListPatchOp<E>>[];
-    // replaceAll fixes the list length for every target; append/removeAt move
-    // it, updateAt leaves it. While the length is known, an index that cannot
-    // ever be valid is a decode violation — applying it would throw RangeError.
-    int? knownLength;
-    for (var i = 0; i < opsRaw.length; i++) {
-      final opPath = '$path/$opsKey/$i';
-      final op = asObject(opsRaw[i], opPath, violations);
-      if (op == null) continue;
-      switch (op['op']) {
-        case 'replaceAll':
-          if (!requireMember(op, 'items', opPath, violations)) continue;
-          final itemsRaw = op['items'];
-          if (itemsRaw is! List) {
-            violations.add(
-              FieldViolation(
-                path: '$opPath/items',
-                expected: 'List<Object?>',
-                actual: describe(itemsRaw),
-              ),
-            );
-            continue;
-          }
-          final items = <E>[];
-          for (var j = 0; j < itemsRaw.length; j++) {
-            final elementBefore = violations.length;
-            final decoded = decodeElement(
-              itemsRaw[j],
-              '$opPath/items/$j',
-              violations,
-            );
-            if (violations.length == elementBefore) items.add(decoded as E);
-          }
-          ops.add(ListPatchOp<E>.replaceAll(items));
-          knownLength = items.length;
-        case 'append':
-          if (!requireMember(op, 'item', opPath, violations)) continue;
-          final elementBefore = violations.length;
-          final decoded = decodeElement(op['item'], '$opPath/item', violations);
-          if (violations.length != elementBefore) continue;
-          ops.add(ListPatchOp<E>.append(decoded as E));
-          if (knownLength != null) knownLength = knownLength + 1;
-        case 'removeAt':
-          final index = _listIndex(op, opPath, knownLength, violations);
-          if (index == null) continue;
-          ops.add(ListPatchOp<E>.removeAt(index));
-          if (knownLength != null) knownLength = knownLength - 1;
-        case 'updateAt':
-          final index = _listIndex(op, opPath, knownLength, violations);
-          if (!requireMember(op, 'item', opPath, violations)) continue;
-          final elementBefore = violations.length;
-          final decoded = decodeElement(op['item'], '$opPath/item', violations);
-          if (violations.length != elementBefore) continue;
-          if (index == null) continue;
-          ops.add(ListPatchOp<E>.updateAt(index, decoded as E));
-        default:
-          // The OP itself is the offending value, so the pointer the caller
-          // must look at is the step, not a member inside it.
-          violations.add(
-            FieldViolation(
-              path: opPath,
-              expected: "one of: replaceAll, append, removeAt, updateAt",
-              actual: describe(op['op']),
-            ),
-          );
-      }
-    }
-
-    // All-or-nothing: a partial delta would silently drop the steps that
-    // failed, and a patch that loses an operation is data loss nobody sees.
-    if (violations.length != before) return null;
-    return ListPatchDelta<E>(ops);
-  }
+  ) => _listDelta<E>(raw, path, violations, decodeElement);
 
   /// The atomic list [raw] carries for a list field, or `null` when it could
   /// not be decoded in full (zorphy#248).
@@ -464,25 +262,7 @@ abstract final class ZorphyPatchWire {
     List<FieldViolation> violations,
     E? Function(Object? value, String path, List<FieldViolation> violations)
     decodeElement,
-  ) {
-    if (raw is! List) {
-      violations.add(
-        FieldViolation(path: path, expected: 'List<$E>', actual: describe(raw)),
-      );
-      return null;
-    }
-    final before = violations.length;
-    final items = <E>[];
-    for (var i = 0; i < raw.length; i++) {
-      final elementBefore = violations.length;
-      final decoded = decodeElement(raw[i], '$path/$i', violations);
-      // A clean read of a nullable element answers null too. Track SUCCESS
-      // with the violation count, never the decoded value (#215).
-      if (violations.length == elementBefore) items.add(decoded as E);
-    }
-    if (violations.length != before) return null;
-    return items;
-  }
+  ) => _listValue<E>(raw, path, violations, decodeElement);
 
   /// The atomic map [raw] carries for a map field, or `null` when it could not
   /// be decoded in full.
@@ -502,56 +282,13 @@ abstract final class ZorphyPatchWire {
       List<FieldViolation> violations,
     )
     decodeValue,
-  }) {
-    if (raw is! Map) {
-      violations.add(
-        FieldViolation(
-          path: path,
-          expected: 'Map<$K, $V>',
-          actual: describe(raw),
-        ),
-      );
-      return null;
-    }
-    final before = violations.length;
-    final out = <K, V>{};
-    for (final entry in raw.entries) {
-      final entryPath = '$path/${pointerToken(entry.key)}';
-      final key = decodeKey(entry.key, entryPath, violations);
-      final value = decodeValue(entry.value, entryPath, violations);
-      if (violations.length == before) {
-        out[key as K] = value as V;
-      }
-    }
-    if (violations.length != before) return null;
-    return out;
-  }
-
-  /// Reads an `index` member for a positional list step, refusing a negative
-  /// index and an index that the tracked length proves out of range (#215).
-  static int? _listIndex(
-    Map<String, Object?> op,
-    String opPath,
-    int? knownLength,
-    List<FieldViolation> violations,
-  ) {
-    if (!requireMember(op, 'index', opPath, violations)) return null;
-    final index = as<int>(op['index'], '$opPath/index', violations);
-    if (index == null) return null;
-    if (index < 0 || (knownLength != null && index >= knownLength)) {
-      violations.add(
-        FieldViolation(
-          path: '$opPath/index',
-          expected: knownLength == null
-              ? 'non-negative int'
-              : 'int in 0..${knownLength - 1}',
-          actual: describe(index),
-        ),
-      );
-      return null;
-    }
-    return index;
-  }
+  }) => _mapValue<K, V>(
+    raw,
+    path,
+    violations,
+    decodeKey: decodeKey,
+    decodeValue: decodeValue,
+  );
 
   /// The delta [raw] carries for a map field, or `null` when it could not be
   /// decoded in full.
@@ -581,98 +318,13 @@ abstract final class ZorphyPatchWire {
       List<FieldViolation> violations,
     )
     decodeValue,
-  }) {
-    final before = violations.length;
-
-    if (raw is Map) {
-      final entries = <K, V>{};
-      for (final entry in raw.entries) {
-        final entryPath = '$path/${pointerToken(entry.key)}';
-        final entryBefore = violations.length;
-        final key = decodeKey(entry.key, entryPath, violations);
-        final value = decodeValue(entry.value, entryPath, violations);
-        if (violations.length == entryBefore) {
-          entries[key as K] = value as V;
-        }
-      }
-      if (violations.length != before) return null;
-      return MapPatchDelta<K, V>(<MapPatchOp<K, V>>[
-        MapPatchOp<K, V>.replaceAll(entries),
-      ]);
-    }
-
-    if (raw is! List) {
-      asObject(raw, path, violations);
-      return null;
-    }
-    final opsRaw = raw;
-
-    final ops = <MapPatchOp<K, V>>[];
-    for (var i = 0; i < opsRaw.length; i++) {
-      final opPath = '$path/$i';
-      final op = asObject(opsRaw[i], opPath, violations);
-      if (op == null) continue;
-      switch (op['op']) {
-        case 'replaceAll':
-          if (!requireMember(op, 'entries', opPath, violations)) continue;
-          final entriesRaw = op['entries'];
-          if (entriesRaw is! Map) {
-            violations.add(
-              FieldViolation(
-                path: '$opPath/entries',
-                expected: 'Map<Object?, Object?>',
-                actual: describe(entriesRaw),
-              ),
-            );
-            continue;
-          }
-          final entries = <K, V>{};
-          for (final entry in entriesRaw.entries) {
-            final entryPath = '$opPath/entries/${pointerToken(entry.key)}';
-            final entryBefore = violations.length;
-            final key = decodeKey(entry.key, entryPath, violations);
-            final value = decodeValue(entry.value, entryPath, violations);
-            if (violations.length == entryBefore) {
-              entries[key as K] = value as V;
-            }
-          }
-          ops.add(MapPatchOp<K, V>.replaceAll(entries));
-        case 'put':
-          if (!requireMember(op, 'key', opPath, violations) ||
-              !requireMember(op, 'value', opPath, violations)) {
-            continue;
-          }
-          final keyBefore = violations.length;
-          final key = decodeKey(op['key'], '$opPath/key', violations);
-          final valueBefore = violations.length;
-          final value = decodeValue(op['value'], '$opPath/value', violations);
-          if (violations.length == keyBefore &&
-              violations.length == valueBefore) {
-            // A nullable V legitimately decodes to null; success is the
-            // violation count, not the value (#215).
-            ops.add(MapPatchOp<K, V>.put(key as K, value as V));
-          }
-        case 'remove':
-          if (!requireMember(op, 'key', opPath, violations)) continue;
-          final keyBefore = violations.length;
-          final key = decodeKey(op['key'], '$opPath/key', violations);
-          if (violations.length == keyBefore && key != null) {
-            ops.add(MapPatchOp<K, V>.remove(key));
-          }
-        default:
-          violations.add(
-            FieldViolation(
-              path: opPath,
-              expected: 'one of: replaceAll, put, remove',
-              actual: describe(op['op']),
-            ),
-          );
-      }
-    }
-
-    if (violations.length != before) return null;
-    return MapPatchDelta<K, V>(ops);
-  }
+  }) => _mapDelta<K, V>(
+    raw,
+    path,
+    violations,
+    decodeKey: decodeKey,
+    decodeValue: decodeValue,
+  );
 
   /// A `String` map key — the JSON spelling every key arrives as.
   ///
@@ -682,7 +334,7 @@ abstract final class ZorphyPatchWire {
     Object? value,
     String path,
     List<FieldViolation> violations,
-  ) => as<String>(value, path, violations);
+  ) => _stringKey(value, path, violations);
 }
 
 /// The unambiguous spelling of an explicit field set on the wire.
@@ -708,29 +360,4 @@ final class PatchWireReplacement {
 
   /// The replacement sub-entity.
   final Object? value;
-}
-
-/// Whether [value]'s ISO-8601 calendar components are in range.
-///
-/// `DateTime.tryParse` normalizes an out-of-range component instead of
-/// rejecting it, so a wire string must be checked before its parse is trusted
-/// (#215). A string whose format `tryParse` accepts but this matcher does not
-/// recognize is left to `tryParse`'s own validation.
-bool _hasValidIsoCalendar(String value) {
-  final match = RegExp(
-    r'^(\d{4})-(\d{2})-(\d{2})'
-    r'(?:[T ](\d{2})(?::(\d{2})(?::(\d{2}))?)?)?',
-  ).firstMatch(value);
-  if (match == null) return true;
-  final year = int.parse(match.group(1)!);
-  final month = int.parse(match.group(2)!);
-  final day = int.parse(match.group(3)!);
-  if (month < 1 || month > 12) return false;
-  final daysInMonth = DateTime(year, month + 1, 0).day;
-  if (day < 1 || day > daysInMonth) return false;
-  final hour = match.group(4) == null ? 0 : int.parse(match.group(4)!);
-  final minute = match.group(5) == null ? 0 : int.parse(match.group(5)!);
-  final second = match.group(6) == null ? 0 : int.parse(match.group(6)!);
-  if (hour > 23 || minute > 59 || second > 59) return false;
-  return true;
 }
