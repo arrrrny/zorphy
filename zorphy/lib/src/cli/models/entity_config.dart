@@ -82,6 +82,11 @@ class EntityConfig {
   /// Only meaningful on the **base** class.
   final String? typeKey;
 
+  /// Custom wire value for this subtype in the base class's polymorphic
+  /// JSON dispatch. When null, the clean class name is used.
+  /// Only meaningful on **subtype** classes.
+  final String? subtypeWireValue;
+
   /// Static class members in "name:type:value" format.
   /// Emitted as `static final TYPE NAME = VALUE;` in the generated class.
   final List<String> staticMembers;
@@ -108,6 +113,7 @@ class EntityConfig {
     this.replaySafe,
     this.variants = const [],
     this.typeKey,
+    this.subtypeWireValue,
     this.staticMembers = const [],
   });
 
@@ -155,6 +161,7 @@ class EntityConfig {
     bool? replaySafe,
     List<UnionVariantDefinition>? variants,
     String? typeKey,
+    String? subtypeWireValue,
     List<String>? staticMembers,
   }) {
     return EntityConfig(
@@ -179,6 +186,7 @@ class EntityConfig {
       replaySafe: replaySafe ?? this.replaySafe,
       variants: variants ?? this.variants,
       typeKey: typeKey ?? this.typeKey,
+      subtypeWireValue: subtypeWireValue ?? this.subtypeWireValue,
       staticMembers: staticMembers ?? this.staticMembers,
     );
   }

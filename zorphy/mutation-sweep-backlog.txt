@@ -25,6 +25,7 @@
 zorphy/lib/builder.dart	all-file rollout backlog: 4 measured mutants, unswept until they are killed (#822)
 zorphy/lib/json_to_entity.dart	all-file rollout backlog: 41 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/canonical_json.dart	all-file rollout backlog: 2 measured mutants, unswept until they are killed (#822)
+zorphy/lib/src/cli/entity_creator.dart	all-file rollout backlog: 123 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/cli/generators/entity_template_generator.dart	all-file rollout backlog: 77 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/cli/services/project_validator.dart	all-file rollout backlog: 70 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/cli/services/version_checker.dart	all-file rollout backlog: 107 measured mutants, unswept until they are killed (#822)

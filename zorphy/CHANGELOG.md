@@ -1,13 +1,16 @@
 ## [Unreleased]
 
-### Changed
+### Tests
 
-- **`EntityConfig.subtypeWireValue` is gone.** Splitting an explicit subtype
-  spelled `name:wireValue` (e.g. `DefaultDisplayMode:DEFAULT_MODE`) still works,
-  but only the name half is used: nothing ever *read* the field — no generator
-  emitted it — so setting it changed no output. The field, its constructor
-  argument and its `copyWith` argument are removed rather than left as an input
-  that does nothing.
+- **`EntityCreator` gains a whole-file suite (951 lines).** The runtime suite
+  only sampled it, so the path normaliser, the field and subtype parsing, the
+  `name:wireValue` split at the first colon, the dollar-prefix cleaning, subtype
+  file emission, `dryRun` forwarding and the subtype import wiring were graded
+  by no assertion. Every branch those mutants live on is now exercised.
+- **`declaration_scanner` forward progress is asserted.** A scan that does not
+  advance — an end equal to, or before, its start, or a repeated cursor — is a
+  state error, and the L136 / L174 / L246 / L350 guards now have tests that fail
+  when the advance is removed.
 
 ### Fixed
 

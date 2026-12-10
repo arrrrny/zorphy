@@ -271,6 +271,7 @@ void main() {
         replaySafe: true,
         variants: const [UnionVariantDefinition(name: 'a_b')],
         typeKey: 'k',
+        subtypeWireValue: 'w',
         staticMembers: const ['a:String:b'],
       );
       expect(n.name, 'Y');
@@ -294,6 +295,7 @@ void main() {
       expect(n.replaySafe, isTrue);
       expect(n.variants.single.name, 'a_b');
       expect(n.typeKey, 'k');
+      expect(n.subtypeWireValue, 'w');
       expect(n.staticMembers, ['a:String:b']);
     });
 

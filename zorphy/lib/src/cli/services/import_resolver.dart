@@ -90,6 +90,7 @@ class ImportResolver {
   /// Resolve imports for subtype fields
   Set<String> resolveSubtypeImports(
     String className,
+    String parentClassName,
     List<FieldDefinition> fields,
   ) {
     final imports = <String>{};
