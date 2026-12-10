@@ -34,7 +34,6 @@ zorphy/lib/src/contract_test/sample_value_ast_builder.dart	all-file rollout back
 zorphy/lib/src/contract_test/zorphy_contract_extractor.dart	all-file rollout backlog: 197 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart	all-file rollout backlog: 1 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/contract_test/zorphy_contract_test_builder.dart	all-file rollout backlog: 24 measured mutants, unswept until they are killed (#822)
-zorphy/lib/src/emitters/intent_emitter.dart	all-file rollout backlog: 30 measured mutants (re-measured 2026-12-09, was 16 at #822), unswept until they are killed (#822); runtime-tagged coverage tracked in #883
 zorphy/lib/src/emitters/mock_fixture_emitter.dart	all-file rollout backlog: 220 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/mcp/zorphy_mcp_server.dart	all-file rollout backlog: 106 measured mutants, unswept until they are killed (#822)
 zorphy/lib/src/merge/ast_diff.dart	all-file rollout backlog: 24 measured mutants, unswept until they are killed (#822)

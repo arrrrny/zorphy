@@ -49,6 +49,8 @@ lib/src/emission/emission_name_helpers.dart 2
 lib/src/emission/emitter.dart 12
 lib/src/emission/polymorphic_patch_emitter.dart 237
 lib/src/emission/wire_kind.dart 5
+lib/src/emitters/intent_emitter.dart 16
+lib/src/lints/no_bool_flags_lint.dart 17
 lib/src/helpers.dart 166
 lib/src/lints/no_bool_flags_lint.dart 17
 lib/src/merge/declaration_scanner.dart 123
