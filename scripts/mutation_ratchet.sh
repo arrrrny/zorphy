@@ -296,7 +296,7 @@ PYEOF
     # and wait guarantees it is gone before the restore.
     set -m
     ( cd "$pkg" && rm -rf mutation-out \
-        && exec dart run mutation_test "$WORK/batch.xml" -f all -o mutation-out >/dev/null 2>&1 ) &
+        && exec dart run mutation_test "$WORK/batch.xml" -f all -o mutation-out ) >"$WORK/sweep.log" 2>&1 &
     SWEEP_PID=$!
     set +m
     sweep_status=0
@@ -305,9 +305,10 @@ PYEOF
     # Every report in the output tree, not the first one: mutation_test may write
     # one file per group, and reading `candidates[0]` hid the survivors of every
     # other file in the batch.
-    python3 - "$pkg/mutation-out" "$REPORT" "$sweep_status" <<'PYEOF'
+    python3 - "$pkg/mutation-out" "$REPORT" "$sweep_status" "$WORK/sweep.log" \
+        "$WORK/batch.xml" <<'PYEOF'
 import glob, html, os, re, sys
-outdir, report, status = sys.argv[1], sys.argv[2], sys.argv[3]
+outdir, report, status, logpath, manifest = sys.argv[1:6]
 candidates = sorted(glob.glob(os.path.join(outdir, '**', '*.xml'), recursive=True))
 rows = []
 for path in candidates:
@@ -320,12 +321,19 @@ for path in candidates:
 if not candidates:
     # No report means nothing was graded. Treating it as zero survivors made a
     # sweep that aborted on unmutated source look like a batch of perfect tests.
+    # The sweep's own words are the only way to tell an aborted run from a clean
+    # one, and they used to go to /dev/null: the report said "no report" and
+    # nothing else, so the next person had to reproduce it by hand to learn why.
+    tail = '\n'.join(open(logpath).read().splitlines()[-40:]) if os.path.exists(logpath) else '(no sweep log)'
+    batch = open(manifest).read() if os.path.exists(manifest) else '(no manifest)'
     rows.append(
         'MISSING REPORT\n'
         'File: %s\n'
         'Line: 0\n'
         'Mutation: the sweep wrote no report, so no mutant was graded\n'
-        'Sweep exit: %s\n' % (outdir, status))
+        'Sweep exit: %s\n'
+        'Batch manifest:\n%s\n'
+        'Sweep output (last 40 lines):\n%s\n' % (outdir, status, batch, tail))
 if rows:
     with open(report, 'a') as handle:
         for row in rows:
