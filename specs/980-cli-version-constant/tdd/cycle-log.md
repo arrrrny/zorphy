@@ -1,9 +1,10 @@
-# Cycle Log — 973: the CLI banner reports the package version
+# Cycle Log — 980: the CLI banner reports the package version
 
 Append-only evidence. One entry per red-green-refactor cycle.
 
-Recorded 2026-12-10. Issue: arrrrny/zorphy (no issue filed; found while auditing
-the v3.3.6 release artifacts).
+Recorded 2026-12-10. Issue: arrrrny/zorphy#980 (found while auditing the v3.3.6
+release artifacts; the directory was renumbered from 973, which belongs to an
+unrelated ratchet change).
 
 ---
 

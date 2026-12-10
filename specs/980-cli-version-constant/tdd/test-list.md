@@ -1,4 +1,4 @@
-# TDD Test List — 973: the CLI banner reports the package version
+# TDD Test List — 980: the CLI banner reports the package version
 
 Feature: `zorphy --version` and the MCP server's `serverInfo` answered `3.0.0`
 while the published package was `3.3.6`. Two private constants carried the same
