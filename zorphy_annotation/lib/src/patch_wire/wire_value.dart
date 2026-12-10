@@ -1,0 +1,218 @@
+/// Value coercion: the scalar and collection reads a patch `fromWire` makes
+/// before a field has a value (#838).
+///
+/// Part of `patch_wire.dart`; see [ZorphyPatchWire] for the facade these
+/// bodies sit behind. Every read is an `is` test on the `Object?` the wire
+/// handed over, so a wrong shape appends a [FieldViolation] instead of throwing.
+part of '../patch_wire.dart';
+
+/// A short, bounded description of [value] for a violation's `actual`.
+String _describe(Object? value) {
+  if (value == null) return 'null';
+  final text = value.toString();
+  final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
+  return '${value.runtimeType} ("$clipped")';
+}
+
+/// [value] as a [T], or a violation at [path]. See [ZorphyPatchWire.as].
+T? _as<T>(
+  Object? value,
+  String path,
+  List<FieldViolation> violations, {
+  bool nullable = false,
+}) {
+  if (value == null && !nullable) {
+    violations.add(FieldViolation(path: path, expected: '$T', actual: 'null'));
+    return null;
+  }
+  if (value is T) return value;
+  if (value == null) return null;
+  violations.add(
+    FieldViolation(path: path, expected: '$T', actual: _describe(value)),
+  );
+  return null;
+}
+
+/// [value] as a [num]. See [ZorphyPatchWire.asNum].
+num? _asNum(Object? value, String path, List<FieldViolation> violations) {
+  if (value is num) return value;
+  violations.add(
+    FieldViolation(path: path, expected: 'num', actual: _describe(value)),
+  );
+  return null;
+}
+
+/// [value] as a `double`. See [ZorphyPatchWire.asDouble].
+double? _asDouble(Object? value, String path, List<FieldViolation> violations) {
+  if (value is double) return value;
+  if (value is num) return value.toDouble();
+  violations.add(
+    FieldViolation(path: path, expected: 'double', actual: _describe(value)),
+  );
+  return null;
+}
+
+/// [value] as a [DateTime]. See [ZorphyPatchWire.asDateTime].
+DateTime? _asDateTime(
+  Object? value,
+  String path,
+  List<FieldViolation> violations,
+) {
+  if (value is DateTime) return value;
+  if (value is String) {
+    final parsed = DateTime.tryParse(value);
+    // DateTime.tryParse NORMALIZES out-of-range components: 2020-01-42
+    // becomes 2020-02-11, 25:00 becomes 01:00 the next day. A corrupt wire
+    // value must be a violation, never a silently different instant (#215).
+    if (parsed != null && _hasValidIsoCalendar(value)) return parsed;
+  }
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'DateTime (ISO-8601 String)',
+      actual: _describe(value),
+    ),
+  );
+  return null;
+}
+
+/// [value] as one of [values] by name. See [ZorphyPatchWire.enumByName].
+E? _enumByName<E extends Enum>(
+  List<E> values,
+  Object? value,
+  String path,
+  List<FieldViolation> violations,
+) {
+  if (value is E && values.contains(value)) return value;
+  if (value is String) {
+    for (final candidate in values) {
+      if (candidate.name == value) return candidate;
+    }
+  }
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'one of: ${values.map((e) => e.name).join(', ')}',
+      actual: _describe(value),
+    ),
+  );
+  return null;
+}
+
+/// [value] as a `Map<String, Object?>`. See [ZorphyPatchWire.asObject].
+Map<String, Object?>? _asObject(
+  Object? value,
+  String path,
+  List<FieldViolation> violations,
+) {
+  if (value is Map<String, Object?>) return value;
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'Map<String, Object?>',
+      actual: _describe(value),
+    ),
+  );
+  return null;
+}
+
+/// A `String` map key. See [ZorphyPatchWire.stringKey].
+String? _stringKey(
+  Object? value,
+  String path,
+  List<FieldViolation> violations,
+) => _as<String>(value, path, violations);
+
+/// The atomic list [raw] carries. See [ZorphyPatchWire.listValue].
+List<E>? _listValue<E>(
+  Object? raw,
+  String path,
+  List<FieldViolation> violations,
+  E? Function(Object? value, String path, List<FieldViolation> violations)
+  decodeElement,
+) {
+  if (raw is! List) {
+    violations.add(
+      FieldViolation(path: path, expected: 'List<$E>', actual: _describe(raw)),
+    );
+    return null;
+  }
+  final before = violations.length;
+  final items = <E>[];
+  for (var i = 0; i < raw.length; i++) {
+    final elementBefore = violations.length;
+    final decoded = decodeElement(raw[i], '$path/$i', violations);
+    // A clean read of a nullable element answers null too. Track SUCCESS
+    // with the violation count, never the decoded value (#215).
+    if (violations.length == elementBefore) items.add(decoded as E);
+  }
+  if (violations.length != before) return null;
+  return items;
+}
+
+/// The atomic map [raw] carries. See [ZorphyPatchWire.mapValue].
+Map<K, V>? _mapValue<K, V>(
+  Object? raw,
+  String path,
+  List<FieldViolation> violations, {
+  required K? Function(
+    Object? value,
+    String path,
+    List<FieldViolation> violations,
+  )
+  decodeKey,
+  required V? Function(
+    Object? value,
+    String path,
+    List<FieldViolation> violations,
+  )
+  decodeValue,
+}) {
+  if (raw is! Map) {
+    violations.add(
+      FieldViolation(
+        path: path,
+        expected: 'Map<$K, $V>',
+        actual: _describe(raw),
+      ),
+    );
+    return null;
+  }
+  final before = violations.length;
+  final out = <K, V>{};
+  for (final entry in raw.entries) {
+    final entryPath = '$path/${_pointerToken(entry.key)}';
+    final key = decodeKey(entry.key, entryPath, violations);
+    final value = decodeValue(entry.value, entryPath, violations);
+    if (violations.length == before) {
+      out[key as K] = value as V;
+    }
+  }
+  if (violations.length != before) return null;
+  return out;
+}
+
+/// Whether [value]'s ISO-8601 calendar components are in range.
+///
+/// `DateTime.tryParse` normalizes an out-of-range component instead of
+/// rejecting it, so a wire string must be checked before its parse is trusted
+/// (#215). A string whose format `tryParse` accepts but this matcher does not
+/// recognize is left to `tryParse`'s own validation.
+bool _hasValidIsoCalendar(String value) {
+  final match = RegExp(
+    r'^(\d{4})-(\d{2})-(\d{2})'
+    r'(?:[T ](\d{2})(?::(\d{2})(?::(\d{2}))?)?)?',
+  ).firstMatch(value);
+  if (match == null) return true;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  if (month < 1 || month > 12) return false;
+  final daysInMonth = DateTime(year, month + 1, 0).day;
+  if (day < 1 || day > daysInMonth) return false;
+  final hour = match.group(4) == null ? 0 : int.parse(match.group(4)!);
+  final minute = match.group(5) == null ? 0 : int.parse(match.group(5)!);
+  final second = match.group(6) == null ? 0 : int.parse(match.group(6)!);
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  return true;
+}

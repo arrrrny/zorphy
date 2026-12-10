@@ -133,19 +133,24 @@ jobs:
     needs: mutation_scope
     if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
-    # 200, not GitHub's implicit 360: the heaviest slice is one file that cannot
-    # be split (`zorphy_annotation/lib/src/patch_wire.dart`, 260 mutants, ~140
-    # minutes at the ~32 s/mutant this repo measures), and every other slice
-    # carries 141. The old serial whole-scope job (2,564 mutants) hit the 360
-    # cap at 6h00m14s and ended cancelled — a ceiling that cancels yields no
-    # verdict at all, so it is sized to the work and stated here.
     # No `timeout-minutes`: a shard inherits GitHub's 360-minute ceiling.
-    # The old 200 (60 in zuraffa_codegen) killed shards that were still
-    # sweeping — and killed ones that had *hung* even later. A job-level cap
-    # cannot tell those apart, and the killed shard loses every mutant it had
-    # already proved. Hangs are bounded where they actually happen now: the
-    # scope's `<command timeout="900">` caps one mutant, and the gate grades a
-    # timeout as "not killed" instead of as a kill.
+    #
+    # The job used to carry 200 (60 in zuraffa_codegen) on the reasoning that the
+    # heaviest slice is one indivisible file — `zorphy_annotation/lib/src/patch_wire.dart`,
+    # 260 mutants at the ~32 s/mutant this repo measures, so ~140 minutes; #838
+    # partitioned that family, so the heaviest slice is now far smaller — and
+    # that 360 was therefore too generous. It was the wrong knob in both
+    # directions: the 200 killed shards that were still sweeping, and it killed
+    # ones that had genuinely hung even later, because a job-level cap cannot
+    # tell those apart — and a killed shard loses every mutant it had already
+    # proved, so the run yields no verdict at all. The old serial whole-scope job
+    # (2,564 mutants) had already demonstrated that at 6h00m14s, cancelled.
+    #
+    # Hangs are bounded where they actually happen: the scope's
+    # `<command timeout="900">` caps one mutant, and the gate grades a timeout as
+    # "not killed" rather than as a kill. A shard that cannot finish inside 360
+    # minutes is a batch that is too wide, which is a SHARD_COUNT question, not a
+    # ceiling question.
     strategy:
       fail-fast: false
       matrix:

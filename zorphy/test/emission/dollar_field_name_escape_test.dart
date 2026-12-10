@@ -184,13 +184,19 @@ void main() {
       // Fields constants, one per `$`-bearing field.
       expect(out, contains(r"name: '\$\$all'"));
       expect(out, contains(r"jsonKey: '\$\$all'"));
-      expect(out, contains(r"pointer: '/\$\$all'"));
       expect(out, contains(r"name: '\$price'"));
-      expect(out, contains(r"pointer: '/\$cost'"));
-      // Lens paths and resolver arms (the resolver is the path a pointer
-      // round-trip dispatches through).
-      expect(out, contains(r"path: '/\$price'"));
-      expect(out, contains(r"'/\$cost' =>"));
+      // Each `$`-bearing field's pointer literal lives ONLY in its escaped
+      // `static const` declaration (the #802 dedup); the descriptor and lens
+      // reference the constant, never a fresh literal.
+      expect(out, contains(r"static const String $$allPointer = '/\$\$all';"));
+      expect(out, contains(r"static const String $costPointer = '/\$cost';"));
+      expect(out, contains(r"static const String $pricePointer = '/\$price';"));
+      expect(out, contains(r"pointer: Packed.$$allPointer,"));
+      expect(out, contains(r"pointer: Packed.$costPointer,"));
+      // Lens paths and resolver arms reference the same constant (the resolver
+      // is the path a pointer round-trip dispatches through).
+      expect(out, contains(r"path: Packed.$pricePointer,"));
+      expect(out, contains(r"$costPointer =>"));
       expect(out, contains(r"pointer.startsWith('/\$cost/')"));
       // Boundary codec keys, patch envelope keys, and the toString label.
       expect(out, contains(r"rawMap['\$price']"));
