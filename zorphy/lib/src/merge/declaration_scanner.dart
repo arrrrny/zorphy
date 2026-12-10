@@ -398,7 +398,7 @@ bool _lineHasAnotherDeclaration(RegExpMatch first, String trimmed) {
 /// because the answer was identical; the parts that cannot change an answer are
 /// not written.
 final _secondDeclPattern = RegExp(
-  r'(?:^|[\s{};])(class|extension|enum|mixin|typedef)\s+\$?\w',
+  r'(?:^|[\s{};])(class|extension|enum|mixin|typedef)\s+\$?[A-Za-z_]',
 );
 
 /// Whether [runes] contains [needle] starting at index [at].
