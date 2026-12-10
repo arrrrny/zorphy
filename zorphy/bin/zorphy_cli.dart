@@ -15,7 +15,6 @@ import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:zorphy/zorphy_cli.dart';
 
-const String _version = '3.0.0';
 
 Future<void> main(List<String> args) async {
   var showVersion = false;
@@ -43,7 +42,7 @@ Future<void> main(List<String> args) async {
 
   try {
     if (showVersion) {
-      print('Zorphy CLI version $_version');
+      print('Zorphy CLI version $packageVersion');
       exit(0);
     }
     await runner.run(args);
@@ -679,7 +678,7 @@ class _SelfUpdateCommand extends Command<void> {
     final checkOnly = argResults!['check'] as bool;
     final asJson = argResults!['json'] as bool;
 
-    final checker = VersionChecker(currentVersion: _version);
+    final checker = VersionChecker(currentVersion: packageVersion);
 
     // Reuse a single checkForUpdate result
     final checkResult = await checker.checkForUpdate();

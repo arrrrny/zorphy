@@ -71,3 +71,4 @@ lib/src/plugin/plugin_context.dart 6
 lib/src/plugin/zorphy_plugin.dart 5
 lib/zorphy.dart 0
 lib/zorphy_cli.dart 0
+lib/src/version.dart 0

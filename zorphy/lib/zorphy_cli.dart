@@ -11,3 +11,4 @@ export 'src/cli/services/project_validator.dart';
 export 'src/cli/services/version_checker.dart';
 export 'src/cli/services/doctor_service.dart';
 export 'src/cli/utils/naming_utils.dart';
+export 'src/version.dart';

@@ -21,8 +21,9 @@ import '../cli/models/entity_config.dart';
 import '../cli/services/doctor_service.dart';
 import '../cli/services/project_validator.dart';
 import '../migration/migrate_v3_runner.dart';
+import '../version.dart';
 
-const String _version = '3.0.0';
+const String _version = packageVersion;
 
 /// Singleton retained for compatibility with the original server lifecycle.
 class SharedResources {
