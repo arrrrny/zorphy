@@ -596,6 +596,28 @@ class \$aB implements \$Root {
         );
       },
     );
+
+    test('ZORPHY_E006: duplicate intent names render as ZORPHY_E006', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, name: 'shared')
+abstract class \$SharedRootIntent {}
+
+@ZorphyIntent(replaySafe: true, name: 'shared')
+abstract class \$SharedLeafIntent implements \$SharedRootIntent {}
+''',
+      });
+
+      final diagnostic = ir.diagnostics.singleWhere(
+        (d) => d.code == ZorphyDiagnosticCode.e006DuplicateIntentName,
+      );
+      expect(diagnostic.codeName, 'ZORPHY_E006');
+      expect(diagnostic.render(), startsWith('ZORPHY_E006: '));
+    });
   });
 
   group('discriminator', () {

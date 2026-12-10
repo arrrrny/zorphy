@@ -65,6 +65,13 @@ enum ZorphyDiagnosticCode {
   /// collide and the intent name would be lost from `toWire()`.
   e005DiscriminatorCollision,
 
+  /// `ZORPHY_E006` — two intent nodes in one hierarchy resolve to the same
+  /// durable intent name, or an intent resolves an empty one. The name is the
+  /// identity a replay is keyed on (`intentDigest()`, descriptor-based
+  /// registration), so an empty or shared name silently makes two intents
+  /// indistinguishable.
+  e006DuplicateIntentName,
+
   /// `ZORPHY_LINT_NO_BOOL_FLAGS` — a behavioral or lifecycle `bool` on a
   /// `@ZorphyState` / `@ZorphyIntent` / polymorphic variant (ISSUE-005, #180).
   ///
@@ -105,6 +112,7 @@ final class ZorphyDiagnostic {
     ZorphyDiagnosticCode.e003DuplicateDiscriminator => 'ZORPHY_E003',
     ZorphyDiagnosticCode.e004FieldNotEncodable => 'ZORPHY_E004',
     ZorphyDiagnosticCode.e005DiscriminatorCollision => 'ZORPHY_E005',
+    ZorphyDiagnosticCode.e006DuplicateIntentName => 'ZORPHY_E006',
     ZorphyDiagnosticCode.lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
   };
 
@@ -471,6 +479,17 @@ final class ZorphyNodeIr {
   /// hierarchy.
   final bool? replaySafe;
 
+  /// The intent's DECLARED wire/identity name (zorphy#844), `null` outside an
+  /// intent hierarchy.
+  ///
+  /// Resolved once, by [HierarchyResolver], from `@ZorphyIntent(name: ...)`
+  /// with the generated class name as the default, so a runtime marker and the
+  /// generated `descriptor.intentName` can never disagree. It is the durable
+  /// identity a replay is keyed on — deliberately NOT
+  /// [discriminatorValue], which is the polymorphic dispatch tag and stays
+  /// snake_case whatever the class is called.
+  final String? intentName;
+
   /// Whether this node was lowered from a `@ZorphyUnion` factory variant.
   final bool isSyntheticLeaf;
 
@@ -549,6 +568,7 @@ final class ZorphyNodeIr {
     this.migrateWire,
     this.migrateWireName,
     this.replaySafe,
+    this.intentName,
     this.isSyntheticLeaf = false,
     this.isUnion = false,
     this.root,
@@ -619,6 +639,7 @@ final class ZorphyNodeIr {
       replaySafe: identical(replaySafe, _unset)
           ? this.replaySafe
           : replaySafe as bool?,
+      intentName: intentName,
       isSyntheticLeaf: isSyntheticLeaf ?? this.isSyntheticLeaf,
       isUnion: isUnion ?? this.isUnion,
       root: root ?? this.root,

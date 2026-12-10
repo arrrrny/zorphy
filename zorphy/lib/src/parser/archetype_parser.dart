@@ -132,6 +132,11 @@ final class ArchetypeDeclaration {
   /// `replaySafe` for a `@ZorphyIntent`, `null` for every other archetype.
   final bool? replaySafe;
 
+  /// `ZorphyIntent.name` — the intent's DECLARED identity name (zorphy#844),
+  /// `null` when the annotation sets none and for every other archetype. The
+  /// class name is the default, applied by [HierarchyResolver].
+  final String? name;
+
   /// The explicit subtypes declared on the annotation (`List<Type>`), lowered
   /// to class elements. These are the subtypes the generator cannot infer from
   /// the same library — the cross-library escape hatch.
@@ -144,6 +149,7 @@ final class ArchetypeDeclaration {
     required this.discriminator,
     required this.replaySafe,
     required this.explicitSubTypes,
+    this.name,
     this.schemaVersion = 1,
     this.migrateWireName,
   });
@@ -215,6 +221,7 @@ final class ArchetypeParser {
       isUnion: identical(archetype, ZorphyArchetype.union),
       discriminator: reader.peek('discriminator')?.stringValue ?? 'kind',
       replaySafe: reader.peek('replaySafe')?.boolValue,
+      name: reader.peek('name')?.stringValue,
       explicitSubTypes: _readExplicitSubTypes(reader),
       schemaVersion: reader.peek('schemaVersion')?.intValue ?? 1,
       migrateWireName: migrateWireName,
