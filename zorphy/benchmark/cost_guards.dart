@@ -22,6 +22,8 @@
 
 import 'dart:io';
 
+import 'package:benchmark_harness/benchmark_harness.dart';
+
 // ---------------------------------------------------------------------------
 // Reliability primitives (arrrrny/zorphy#237).
 //
@@ -36,6 +38,9 @@ import 'dart:io';
 //
 //   * `classifyLoad` — an overload admission check. A host past its per-core
 //     load budget is INCONCLUSIVE (not measured), never a misleading red.
+//   * `CostGuardBenchmark` — the measured body as a `BenchmarkBase` (#809), so
+//     a sample is `package:benchmark_harness`'s warm-up + fixed-window repeated
+//     exercise, never one `Stopwatch` reading on a cold, noisy JIT.
 //   * `summarizeSamples` — robust multi-sample statistics (median + MAD), so a
 //     single noisy sample cannot flip the verdict.
 //   * `decidePerformance` — classifies a measurement as green / red /
@@ -147,6 +152,21 @@ class SampleStats {
   String toString() => 'SampleStats(median=$median, mad=$mad)';
 }
 
+/// The nearest-rank percentile of an ALREADY-SORTED sample set (#809).
+///
+/// The guards report p10/p50/p90 of the harness scores so the spread of a
+/// measurement is visible next to the verdict. [percentile] is a fraction in
+/// `0.0..1.0`; `0.5` over an odd-length set is the median. Out-of-range values
+/// clamp to the first/last sample rather than throwing — a report must never be
+/// what breaks a guard.
+int percentileOf(List<int> sorted, double percentile) {
+  if (sorted.isEmpty) return 0;
+  final double clamped = percentile.clamp(0.0, 1.0).toDouble();
+  final rank = (clamped * sorted.length).ceil();
+  final index = (rank < 1 ? 1 : rank) - 1;
+  return sorted[index < sorted.length ? index : sorted.length - 1];
+}
+
 /// Median and median-absolute-deviation of [samples] (integer nanoseconds/ms).
 SampleStats summarizeSamples(List<int> samples) {
   if (samples.isEmpty) return const SampleStats(0, 0);
@@ -218,6 +238,9 @@ PerformanceVerdict decidePerformance({
   required int maxMadsOverBudget,
 }) {
   final stats = summarizeSamples(samples);
+  final sortedSamples = List<int>.of(samples)..sort();
+  final p10 = percentileOf(sortedSamples, 0.10);
+  final p90 = percentileOf(sortedSamples, 0.90);
   final upperBand = stats.median + maxMadsOverBudget * stats.mad;
   final lowerBand = stats.median - maxMadsOverBudget * stats.mad;
 
@@ -230,8 +253,14 @@ PerformanceVerdict decidePerformance({
     outcome = PerformanceOutcome.inconclusive;
   }
 
+  // #809: the budget is compared against p50 — the median of the harness
+  // samples — and the whole median±MAD band has to clear it, so the verdict is
+  // a distribution decision, never one reading. p10/p90 are printed for the
+  // spread: p90 is deliberately NOT the gated statistic, because over
+  // `sampleCount` samples it is a single-sample read — precisely the noise the
+  // band exists to absorb.
   final band =
-      'median ${stats.median} (MAD ${stats.mad}, band '
+      'p50 ${stats.median} (p10 $p10, p90 $p90, MAD ${stats.mad}, band '
       '${lowerBand}..${upperBand}) vs budget ${budget}';
   final detail = outcome == PerformanceOutcome.inconclusive
       ? 'noisy: $band — straddles budget, INCONCLUSIVE'
@@ -407,19 +436,67 @@ const int sampleCount = 7;
 /// settles on a documented INCONCLUSIVE.
 const int retryBudget = 3;
 
-/// Runs [body] [iterations] times and returns the mean wall-clock cost per call
-/// in nanoseconds.
-int meanNanos(int iterations, void Function(int) body) {
-  // Warm up so the JIT has tiered the hot path before we measure.
-  for (var i = 0; i < 1000; i++) {
-    body(i);
+/// How long one harness sample's timed window runs, in milliseconds (#809).
+///
+/// `BenchmarkBase`'s own `measure()` runs a 2000 ms window after its 100 ms
+/// warm-up. That is right for a standalone `bench` run and too expensive here:
+/// three guards × [sampleCount] samples, with Guard 3 measuring two paths each,
+/// would spend ~56 s of a `dart test` step that also pays a ~60 s build_runner
+/// generation. 500 ms keeps ~8× the harness's own measurement convergence
+/// window while holding the whole suite near 15 s. Every sample still runs
+/// `measureFor`'s repeated exercises, so a sample is a rate over thousands of
+/// calls, not one reading.
+const int defaultSampleWindowMillis = 500;
+
+/// One cost guard's measured body, driven by `package:benchmark_harness`
+/// (#809).
+///
+/// The harness owns the measurement shape: [measure] warms the body up for its
+/// standard 100 ms window and then times [exercise] repeatedly until
+/// [sampleWindowMillis] has elapsed, returning microseconds per exercise call.
+/// The guards collect [sampleCount] of those scores and decide the verdict from
+/// their distribution ([decidePerformance]) instead of from a single
+/// `Stopwatch` reading — which, on a shared host, is dominated by JIT tiering
+/// and machine noise.
+///
+/// [exercise] is overridden to invoke [body] ONCE: the harness default calls
+/// `run()` ten times per exercise, which would report a score ten times the
+/// per-call cost and silently loosen every budget tenfold.
+class CostGuardBenchmark extends BenchmarkBase {
+  CostGuardBenchmark({
+    required String name,
+    required this.body,
+    this.sampleWindowMillis = defaultSampleWindowMillis,
+  }) : super(name);
+
+  /// The guarded operation — exactly one call's worth of work.
+  final void Function() body;
+
+  /// The timed window each [measure] call runs, in milliseconds.
+  final int sampleWindowMillis;
+
+  @override
+  void run() => body();
+
+  @override
+  void exercise() => body();
+
+  @override
+  double measure() {
+    setup();
+    // The harness's own warm-up: repeat `warmup()` (one body call) for 100 ms
+    // so the hot path is tiered before anything is timed.
+    BenchmarkBase.measureFor(warmup, 100);
+    final score = BenchmarkBase.measureFor(exercise, sampleWindowMillis);
+    teardown();
+    return score;
   }
-  final sw = Stopwatch()..start();
-  for (var i = 0; i < iterations; i++) {
-    body(i);
-  }
-  sw.stop();
-  return sw.elapsedMicroseconds * 1000 ~/ iterations;
+
+  /// One harness score as nanoseconds per call (for sub-microsecond bodies).
+  int measureNanos() => (measure() * 1000).round();
+
+  /// One harness score as milliseconds per call (for millisecond-scale bodies).
+  int measureMillis() => (measure() / 1000).round();
 }
 
 /// Measures [measure] [sampleCount] times and decides a verdict, retrying an
