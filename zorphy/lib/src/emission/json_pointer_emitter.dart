@@ -303,22 +303,32 @@ final class JsonPointerEmitter {
     if (node != null && node.isConcreteLeaf) {
       return 'root.copyWith($field: $valueExpr)';
     }
-    final leaves = _concreteLeavesBelow(className);
-    if (leaves.isEmpty) {
+    final allLeaves = _concreteLeavesBelow(className);
+    if (allLeaves.isEmpty) {
       // No concrete leaf to dispatch to (a childless non-leaf should not exist,
       // but fail closed to a no-op rebuild rather than emit a broken switch).
       return 'root';
     }
+    // A leaf that COMPUTES the member as a getter has no `copyWith` parameter
+    // for it (issue #972), so its arm would not compile: leave it to the
+    // no-op fallback.
+    final leaves = [
+      for (final leaf in allLeaves)
+        if (!leaf.isComputedMember(field)) leaf,
+    ];
     final arms = [
       for (final leaf in leaves)
         '${leaf.cleanName} _node => '
             '_node.copyWith($field: $valueExpr),',
     ];
     // A non-generic root also admits generic (type-parameterized) leaves that
-    // [_concreteLeavesBelow] omits, so the switch is not exhaustive without a
-    // fallback; add the no-op arm ONLY when such a subtree was skipped, else it
-    // would be an unreachable case on an already-exhaustive switch.
-    final fallback = (node != null && _omitsGenericLeaf(node))
+    // [_concreteLeavesBelow] omits, and a computed leaf has no arm above, so
+    // the switch is not exhaustive without a fallback; add the no-op arm ONLY
+    // when such a case was skipped, else it would be an unreachable case on an
+    // already-exhaustive switch.
+    final fallback =
+        (node != null && _omitsGenericLeaf(node)) ||
+            leaves.length < allLeaves.length
         ? ' _ => root'
         : '';
     return 'switch (root) { ${arms.join(' ')}$fallback }';
@@ -386,6 +396,7 @@ final class JsonPointerEmitter {
     final result = <String, _Field>{};
     for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
       for (final field in owner.fields) {
+        if (node.isComputedMember(field.name)) continue;
         result.putIfAbsent(
           field.name,
           () => _Field(

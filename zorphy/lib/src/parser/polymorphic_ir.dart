@@ -561,6 +561,36 @@ final class ZorphyNodeIr {
   /// except a union ROOT (issue #271).
   final List<ZorphyUserMemberIr> userMembers;
 
+  /// The getters this declaration COMPUTES (a getter with a body,
+  /// `String? get documentId => null;`) rather than stores, in declaration
+  /// order (issue #972).
+  ///
+  /// A computed getter is not a payload field: it carries no constructor
+  /// parameter, no wire key, and no `copyWith`/lens/descriptor entry. It is
+  /// emitted verbatim on the generated class so the variant's documented
+  /// invariant survives, and [isComputedMember] hides the same name on every
+  /// descendant so an ancestor's abstract declaration is never re-stored
+  /// below it. Each entry is a [ZorphyUserMemberIr] with no parameters and
+  /// `isFactory: false`.
+  final List<ZorphyUserMemberIr> computedGetters;
+
+  /// Whether [name] is computed as a getter by this node or any ancestor.
+  ///
+  /// Emitters that assemble a node's effective payload (own fields first,
+  /// then each ancestor's) use this to skip an ancestor's stored declaration
+  /// of a name this node computes instead.
+  bool isComputedMember(String name) {
+    for (final getter in computedGetters) {
+      if (getter.name == name) return true;
+    }
+    for (final ancestor in superTypes) {
+      for (final getter in ancestor.computedGetters) {
+        if (getter.name == name) return true;
+      }
+    }
+    return false;
+  }
+
   /// The clean names of this union's variants whose SOURCE class declares no
   /// `fromTrusted` (issue #293).
   ///
@@ -616,6 +646,7 @@ final class ZorphyNodeIr {
     this.declaredInterfaces = const [],
     this.variantFactories = const [],
     this.userMembers = const [],
+    this.computedGetters = const [],
     this.variantsWithoutFromTrusted = const {},
     this.constConstructorParams,
   });
@@ -650,6 +681,7 @@ final class ZorphyNodeIr {
     List<String>? declaredInterfaces,
     List<ZorphyVariantFactoryIr>? variantFactories,
     List<ZorphyUserMemberIr>? userMembers,
+    List<ZorphyUserMemberIr>? computedGetters,
     Set<String>? variantsWithoutFromTrusted,
   }) {
     return ZorphyNodeIr(
@@ -690,6 +722,7 @@ final class ZorphyNodeIr {
       declaredInterfaces: declaredInterfaces ?? this.declaredInterfaces,
       variantFactories: variantFactories ?? this.variantFactories,
       userMembers: userMembers ?? this.userMembers,
+      computedGetters: computedGetters ?? this.computedGetters,
       variantsWithoutFromTrusted:
           variantsWithoutFromTrusted ?? this.variantsWithoutFromTrusted,
       // `?? this.` like every neighbour, not a bare forward: this field is

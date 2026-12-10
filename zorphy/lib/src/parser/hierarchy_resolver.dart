@@ -326,11 +326,11 @@ final class HierarchyResolver {
     final variantFactories = declaration.isUnion
         ? ArchetypeParser.unionVariantFactories(element)
         : const <ZorphyVariantFactoryIr>[];
+    // One parse of the declaration's members feeds both readers: the union
+    // root's forwarded user members and every node's computed getters.
+    final memberBodies = ArchetypeParser.classMemberBodies(element);
     final userMembers = declaration.isUnion
-        ? ArchetypeParser.unionUserMembers(
-            element,
-            ArchetypeParser.classMemberBodies(element),
-          )
+        ? ArchetypeParser.unionUserMembers(element, memberBodies)
         : const <ZorphyUserMemberIr>[];
     return ZorphyNodeIr(
       className: className,
@@ -369,6 +369,7 @@ final class HierarchyResolver {
       ),
       variantFactories: variantFactories,
       userMembers: userMembers,
+      computedGetters: _computedGetters(element, memberBodies),
       constConstructorParams: _constConstructorParams(element),
     );
   }
@@ -525,6 +526,53 @@ final class HierarchyResolver {
     r'\$[A-Za-z_]\w*(\s*<[^;]*?>)?\s*[.(]',
   );
 
+  /// Whether [getter] is COMPUTED (declared with a body) rather than a
+  /// payload field (issue #972).
+  ///
+  /// A field's induced getter is synthetic and an archetype's contract
+  /// (`String get id;`) is abstract; only an explicit getter with a body is
+  /// neither. An `external` getter has no body in this library either, so it
+  /// stays payload.
+  static bool _isComputedGetter(GetterElement getter) =>
+      getter.isOriginDeclaration && !getter.isAbstract && !getter.isExternal;
+
+  /// The getters [element] COMPUTES instead of storing, with their original
+  /// body source read from [bodyByName] (issue #972).
+  ///
+  /// These are emitted verbatim on the generated class and never enter the
+  /// field list, so no constructor parameter, wire key, `copyWith`, lens or
+  /// descriptor is generated for them.
+  static List<ZorphyUserMemberIr> _computedGetters(
+    ClassElement element,
+    Map<String, ZorphyMemberBody> bodyByName,
+  ) {
+    final getters = <ZorphyUserMemberIr>[];
+    for (final getter in element.getters) {
+      if (getter.isStatic || !_isComputedGetter(getter)) continue;
+      final name = getter.name ?? '';
+      final body = bodyByName[name];
+      if (name.isEmpty || body == null) continue;
+      // `_typeText` strips the trailing `?` (a field's nullability is re-applied
+      // by the emitters from a separate flag); a getter has no such flag, so
+      // the source `?` is put back here.
+      final type = _typeText(getter.returnType, getter.firstFragment);
+      final isNullable =
+          getter.returnType.nullabilitySuffix == NullabilitySuffix.question;
+      getters.add(
+        ZorphyUserMemberIr(
+          name: name,
+          isFactory: false,
+          returnType: isNullable ? '$type?' : type,
+          typeParameters: const [],
+          parameters: const [],
+          bodySource: body.source,
+          bodyIsLambda: body.isLambda,
+        ),
+      );
+    }
+    return List.unmodifiable(getters);
+  }
+
   /// The fields [element] declares itself, in declaration order.
   ///
   /// Getters are the shape every archetype fixture uses (`String get id;`);
@@ -575,6 +623,12 @@ final class HierarchyResolver {
     };
     for (final getter in element.getters) {
       if (getter.isStatic) continue;
+      // A getter with a body is COMPUTED, not a stored field (issue #972):
+      // `String? get documentId => null;` must stay a getter on the generated
+      // class instead of becoming a constructor parameter and a wire key.
+      // Only a body-less getter (the archetype's `String get id;` contract) or
+      // a field's induced getter is payload.
+      if (_isComputedGetter(getter)) continue;
       final name = getter.name ?? '';
       if (!seen.add(name)) continue;
       final type = getter.returnType;

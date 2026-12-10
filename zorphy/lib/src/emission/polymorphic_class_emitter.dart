@@ -465,16 +465,16 @@ final class PolymorphicClassEmitter {
         c.implements.add(_archetypeBase(node, fields));
       }
 
+      // A member redeclared from an ancestor overrides that ancestor's
+      // abstract declaration; one the node introduces does not, and marking
+      // it `@override` is an analyzer error.
+      final inheritedNames = {
+        for (final ancestor in ancestors)
+          for (final field
+              in fields[ancestor.className] ?? const <PolymorphicField>[])
+            field.name,
+      };
       if (node.isConcreteLeaf) {
-        // A field redeclared from an ancestor overrides that ancestor's
-        // abstract getter; a field the leaf introduces does not, and marking
-        // it `@override` is an analyzer error.
-        final inheritedNames = {
-          for (final ancestor in ancestors)
-            for (final field
-                in fields[ancestor.className] ?? const <PolymorphicField>[])
-              field.name,
-        };
         for (final field in resolvedAllFields) {
           c.fields.add(
             Field((f) {
@@ -503,19 +503,13 @@ final class PolymorphicClassEmitter {
         // getters and supplies the `const` primary constructor subclasses
         // chain to.
         c.constructors.add(_constConstructor());
-        final ancestorNames = {
-          for (final ancestor in ancestors)
-            for (final field
-                in fields[ancestor.className] ?? const <PolymorphicField>[])
-              field.name,
-        };
         for (final field in ownFields) {
           c.methods.add(
             Method((m) {
               m.type = MethodType.getter;
               m.name = field.name;
               m.returns = referType(_lowerType(field.emittedType));
-              if (ancestorNames.contains(field.name)) {
+              if (inheritedNames.contains(field.name)) {
                 m.annotations.add(refer('override'));
               }
             }),
@@ -530,6 +524,28 @@ final class PolymorphicClassEmitter {
           _emitVariantFactories(c, node, fields);
           _emitUserMembers(c, node, fields);
         }
+      }
+
+      // A getter the source COMPUTED (a body, not a stored field) is emitted
+      // verbatim (issue #972): it is the variant's documented invariant and
+      // satisfies an ancestor's abstract declaration without becoming a
+      // constructor parameter or a wire key. No parameters and no generic
+      // parameters exist on a getter, so the body is the whole signature.
+      for (final getter in node.computedGetters) {
+        c.methods.add(
+          Method((m) {
+            m.type = MethodType.getter;
+            m.name = getter.name;
+            if (getter.returnType != null) {
+              m.returns = referType(_lowerType(getter.returnType!));
+            }
+            if (inheritedNames.contains(getter.name)) {
+              m.annotations.add(refer('override'));
+            }
+            m.lambda = getter.bodyIsLambda;
+            m.body = Code(getter.bodySource);
+          }),
+        );
       }
 
       // The principal key is DEFINED on the root and inherited by every
@@ -589,6 +605,10 @@ final class PolymorphicClassEmitter {
       final ancestorParameters = bareParameterNames(ancestor.typeParameters);
       for (final field
           in fields[ancestor.className] ?? const <PolymorphicField>[]) {
+        // A member this leaf (or an ancestor between it and the declaration)
+        // computes as a getter is not stored here (issue #972): the generated
+        // getter satisfies the ancestor's abstract declaration instead.
+        if (node.isComputedMember(field.name)) continue;
         byName[field.name] = substituteFieldScope(
           field,
           ancestorParameters,
