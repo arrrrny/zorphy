@@ -491,6 +491,8 @@ final class PolymorphicClassEmitter {
             }),
           );
         }
+        final specConst = _specConstConstructor(node, resolvedAllFields);
+        if (specConst != null) c.constructors.add(specConst);
         c.constructors.add(_fromTrustedConstructor(node, resolvedAllFields));
         // A no-arg constructor can only exist when every final field has an
         // initializer, i.e. when the leaf declares none.
@@ -761,6 +763,92 @@ final class PolymorphicClassEmitter {
                 : '$name = $snapshot($name)',
           ),
         );
+      }
+    });
+  }
+
+  /// `const ZfaRoute({required this.path, this.middleware = const <Type>[]});`
+  /// — the spec's OWN `const` unnamed constructor, mirrored (issue #823).
+  ///
+  /// `fromTrusted` is the boundary seam: it takes every field, requires every
+  /// non-nullable one, and snapshots each collection, which is what makes it
+  /// non-`const` for a class holding one. An archetype that must live in a
+  /// CONST context — a Dart annotation, a `const` default, a const-evaluated
+  /// field — needs the constructor the spec declared instead, so this mirrors
+  /// that parameter list verbatim: same names, same order, same requiredness,
+  /// same defaults.
+  ///
+  /// The parameters are FIELD FORMALS (`this.middleware`), so nothing is
+  /// snapshotted and `const` survives: a const list literal is immutable
+  /// already, which is why a CONST call site cannot hand this constructor a
+  /// mutable list by accident. A plain, non-`const` call is a different
+  /// matter — it aliases the caller's collection rather than copying it — so
+  /// the emitted constructor carries a doc comment naming `fromTrusted` as
+  /// the snapshotting entry point.
+  ///
+  /// Emitted only when the list can initialize the whole class — every
+  /// parameter names a field and every field has a parameter. A partial list
+  /// would leave an uninitialized `final` (a compile error) and a parameter
+  /// that names no field has no storage to initialize, so either shape keeps
+  /// today's output: the class falls back to `fromTrusted` alone. A fieldless
+  /// class is skipped for the same reason in reverse — `const X();` already
+  /// exists, and mirroring `const $X()` would declare it twice.
+  ///
+  /// The carry is SIGNATURE ONLY. `HierarchyResolver` already refuses a
+  /// declaration whose initializers (asserts included) state an invariant or
+  /// a transform this constructor cannot reproduce, a redirecting factory
+  /// whose target's checks would not travel, a default naming one of the spec
+  /// class's own static members (the generated class does not re-declare
+  /// them), and a default naming a member of another archetype (whether THAT
+  /// class got a mirror is decided per class, not knowable here). A default's
+  /// `$Child` type references lower to the generated `Child` like every other
+  /// spliced fragment: the generated class does not implement `$Child`, so
+  /// `const <$Child>[]` left verbatim would not type-check against the field
+  /// it initializes.
+  Constructor? _specConstConstructor(
+    ZorphyNodeIr node,
+    List<PolymorphicField> fields,
+  ) {
+    final params = node.constConstructorParams;
+    if (params == null || fields.isEmpty) return null;
+    final fieldNames = {for (final field in fields) field.name};
+    if (params.length != fieldNames.length) return null;
+    for (final param in params) {
+      if (!fieldNames.contains(param.name)) return null;
+    }
+    return Constructor((ctor) {
+      ctor.constant = true;
+      ctor.docs.addAll(const [
+        '/// Mirrors the spec constructor, so a caller can build this value',
+        '/// where a constant is required — an annotation, a `const` default.',
+        '///',
+        '/// The parameters are FIELD FORMALS: no collection field is copied, so',
+        "/// a mutable collection handed here becomes this value's contents.",
+        '/// Pass an immutable collection, or use [fromTrusted], which snapshots',
+        '/// every collection it is handed.',
+      ]);
+      for (final param in params) {
+        final parameter = Parameter((spec) {
+          spec.name = param.name;
+          // A field formal MUST NOT carry its own type: `required String
+          // this.path` is not Dart, `required this.path` is.
+          spec.toThis = true;
+          spec.named = param.isNamed;
+          // `required` is a NAMED-parameter keyword; a required POSITIONAL
+          // parameter is expressed by living in `requiredParameters`.
+          spec.required = param.isNamed && param.isRequired;
+          final defaultValue = param.defaultValue;
+          if (defaultValue != null) {
+            // The token-aware `$`-lowering every spliced fragment gets: the
+            // generated class is `Child`, never `$Child` (see the doc above).
+            spec.defaultTo = Code(_rewriteVariants(defaultValue));
+          }
+        });
+        if (param.isNamed || !param.isRequired) {
+          ctor.optionalParameters.add(parameter);
+        } else {
+          ctor.requiredParameters.add(parameter);
+        }
       }
     });
   }

@@ -645,4 +645,204 @@ class \$Leaf implements \$Node {
       expect(root.allConcreteLeaves.single.discriminatorKey, 'variant');
     });
   });
+
+  // Issue #823: the spec's `const` unnamed constructor is carried on the node
+  // so the emitter can mirror it onto the concrete class. `null` is the
+  // "declared none" state every spec before #823 is in, and the field has to
+  // survive `copyWith` — the resolver re-wires nodes through it, and a flag
+  // dropped there would silently disable the mirroring for any tree that gets
+  // copied.
+  group('constConstructorParams (issue #823)', () {
+    test('the spec\'s const unnamed constructor is carried with its '
+        'requiredness and default', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$ZfaRoute {
+  final String path;
+  final String? name;
+  final List<Type> middleware;
+
+  const \$ZfaRoute({
+    required this.path,
+    this.name,
+    this.middleware = const <Type>[],
+  });
+}
+''',
+      });
+
+      final node = ir.nodeFor('\$ZfaRoute')!;
+      final params = node.constConstructorParams!;
+      expect(params.map((p) => p.name), ['path', 'name', 'middleware']);
+      expect(params.map((p) => p.isNamed), everyElement(isTrue));
+      expect(params.map((p) => p.isRequired), [
+        true,
+        false,
+        false,
+      ], reason: '`required this.path` is the only required parameter');
+      expect(params.map((p) => p.defaultValue), [
+        null,
+        null,
+        'const <Type>[]',
+      ], reason: 'the field-formal default travels with the parameter');
+    });
+
+    test('a spec with no const unnamed constructor carries null', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Ticket {
+  String get id;
+  int get seats;
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Ticket')!.constConstructorParams, isNull);
+    });
+
+    test('a const NAMED constructor is not the unnamed one', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Named {
+  final String id;
+
+  const \$Named.fromSpec({required this.id});
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Named')!.constConstructorParams, isNull);
+    });
+
+    test('copyWith preserves the parameter list', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Kept {
+  final String id;
+
+  const \$Kept({required this.id});
+}
+''',
+      });
+
+      final node = ir.nodeFor('\$Kept')!;
+      final copied = node.copyWith(isUnion: true);
+      expect(
+        copied.constConstructorParams,
+        same(node.constConstructorParams),
+        reason: 'a resolver re-wiring pass must not drop the flag',
+      );
+    });
+
+    // The carry is SIGNATURE ONLY: a declaration that also states an
+    // invariant or a transform states something a mirrored field formal
+    // cannot reproduce, so nothing is carried and the concrete class keeps
+    // today's `fromTrusted`-only surface (issue #823 review).
+    test('an assert on the declaration is not carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Money {
+  final int cents;
+
+  const \$Money(this.cents) : assert(cents >= 0);
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Money')!.constConstructorParams, isNull);
+    });
+
+    test('an initializer-list transform is not carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Clamped {
+  final String id;
+  final int seats;
+
+  const \$Clamped({required this.id, required int seats})
+      : seats = seats < 0 ? 0 : seats;
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Clamped')!.constConstructorParams, isNull);
+    });
+
+    test('a default naming an own static member is not carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Example {
+  static const fallback = 'x';
+
+  final String id;
+  final String label;
+
+  const \$Example({required this.id, this.label = fallback});
+}
+''',
+      });
+
+      expect(ir.nodeFor('\$Example')!.constConstructorParams, isNull);
+    });
+
+    test('a default naming another type\'s static is carried', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+class Tier {
+  static const pro = 'pro';
+}
+
+@ZorphyValue()
+final class \$Plan {
+  final String id;
+  final String tier;
+
+  const \$Plan({required this.id, this.tier = Tier.pro});
+}
+''',
+      });
+
+      final params = ir.nodeFor('\$Plan')!.constConstructorParams!;
+      expect(params.map((p) => p.defaultValue), [null, 'Tier.pro']);
+    });
+  });
 }

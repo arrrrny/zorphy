@@ -16,11 +16,13 @@
 library;
 
 import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
 
 import '../cli/utils/naming_utils.dart';
+import 'bare_identifier.dart';
 import '../lints/no_bool_flags_lint.dart';
 import 'archetype_parser.dart';
 import 'declared_type_text.dart';
@@ -353,8 +355,161 @@ final class HierarchyResolver {
       ),
       variantFactories: variantFactories,
       userMembers: userMembers,
+      constConstructorParams: _constConstructorParams(element),
     );
   }
+
+  /// The parameter list of the `const` UNNAMED constructor [element] declares,
+  /// or `null` when it declares none (issue #823).
+  ///
+  /// The generated concrete class exposes only `fromTrusted`, and that one
+  /// cannot be `const` as soon as the class holds a collection field, because
+  /// it snapshots it (`items = List<T>.of(items)`). A spec that writes
+  /// `const $ZfaRoute({required this.path, this.middleware = const <Type>[]})`
+  /// asks for a const-constructible archetype — the shape a Dart annotation
+  /// requires — so its parameter list is carried here for the emitter to
+  /// mirror onto the concrete class.
+  ///
+  /// Only the source's own declaration counts. A class with no explicit
+  /// constructor gets a SYNTHETIC unnamed one that is never `const`, and a
+  /// `const` NAMED constructor (`const $X.fromSpec(...)`) is not the
+  /// constructor the generated unnamed one mirrors.
+  ///
+  /// SIGNATURE ONLY. A mirror copies the parameter list — names, order,
+  /// requiredness, defaults — and nothing else, so a declaration that states
+  /// the rest of a constructor's contract is refused (`null`, and the concrete
+  /// class keeps today's `fromTrusted`-only surface) rather than mirrored
+  /// without it:
+  ///
+  ///  * an initializer list or an `assert` (`: assert(cents >= 0)`,
+  ///    `: label = text`). Mirroring the parameters alone would hand callers a
+  ///    constructor that accepts what the spec rejects, or skips the transform
+  ///    the spec applies. Both live in the declaration's `initializers` — an
+  ///    `AssertInitializer` IS a `ConstructorInitializer` — so one read covers
+  ///    the two shapes;
+  ///  * a default that names one of the class's OWN static members
+  ///    (`static const fallback = 'x'; const $Example({this.id = fallback})`).
+  ///    The generated class does not re-declare them, so the spliced default
+  ///    would not resolve and the generated library would not compile. A
+  ///    literal, a library-level constant (visible in the shared part) and
+  ///    another type's static all travel unchanged;
+  ///  * a default that names a member of a `$`-prefixed ARCHETYPE
+  ///    (`const $Child(1)`, `$Child.fromTrusted(1)`, `$Child.fallback`).
+  ///    Whether `Child` got a mirrored constructor is a decision made for
+  ///    THAT class (its own declaration may carry an assert, a transform or a
+  ///    redirect), and this per-class resolver cannot know. A `$Child` in
+  ///    TYPE position (`const <$Child>[]`) is lowered to the generated type
+  ///    and travels.
+  static List<ZorphyUserParamIr>? _constConstructorParams(
+    ClassElement element,
+  ) {
+    for (final constructor in element.constructors) {
+      if (!constructor.isConst) continue;
+      // The analyzer names an unnamed constructor `new` on every class that
+      // declares one (the same spelling `unionUserMembers` keys the body map
+      // by), so this is the SDK's unnamed marker, not a user-chosen name.
+      if (constructor.name != 'new') continue;
+      if (!_isBareSignature(element)) return null;
+      final params = constructor.firstFragment.formalParameters
+          .map(ArchetypeParser.userParam)
+          .toList(growable: false);
+      for (final param in params) {
+        final code = param.defaultValue;
+        if (code == null) continue;
+        if (_defaultNamesOwnStatic(code, element)) return null;
+        if (_defaultInvokesArchetypeMember(code)) return null;
+      }
+      return List.unmodifiable(params);
+    }
+    return null;
+  }
+
+  /// Whether [element]'s `const` unnamed constructor is a bare signature — no
+  /// initializer list, no `assert`, and no redirecting factory (`= _Count`).
+  ///
+  /// The analyzer's element model exposes neither an initializer nor an
+  /// assert, so the declaration is read from the parsed AST — the same
+  /// session read [ArchetypeParser.classMemberBodies] does. It fails CLOSED: a
+  /// library that cannot be parsed, or a class whose declaration cannot be
+  /// found, is not mirrored rather than mirrored without consulting its
+  /// contract.
+  static bool _isBareSignature(ClassElement element) {
+    final session = element.session;
+    if (session == null) return false;
+    final SomeParsedLibraryResult parsed;
+    try {
+      parsed = session.getParsedLibraryByElement(element.library);
+    } on Object {
+      return false;
+    }
+    if (parsed is! ParsedLibraryResult) return false;
+    for (final unit in parsed.units) {
+      for (final declaration in unit.unit.declarations) {
+        if (declaration is! ClassDeclaration) continue;
+        if (declaration.namePart.typeName.lexeme != element.name) continue;
+        for (final member in declaration.body.members) {
+          if (member is! ConstructorDeclaration) continue;
+          // A named constructor (`$X.fromSpec`) is the spec's own business.
+          if (member.name != null) continue;
+          // A redirecting factory (`= _Count`) is not a bare signature: the
+          // target's asserts and transforms do not travel, so the mirror
+          // would accept what the spec's target rejects.
+          return member.initializers.isEmpty &&
+              member.redirectedConstructor == null;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Whether a const-constructor default [code] names one of [element]'s own
+  /// static members, which the generated class does not re-declare.
+  ///
+  /// The same rule [PolymorphicClassEmitter] applies to a forwarded union
+  /// default (#609), on the syntax the default can actually be: a bare
+  /// identifier (`fallback`) or a self-qualified reference — `$Example.fallback`
+  /// in the spec's spelling, which the emitter lowers to `Example.fallback`.
+  /// Both break in the generated class, which declares no statics; `Tier.pro`
+  /// names another type's static and resolves.
+  static bool _defaultNamesOwnStatic(String code, ClassElement element) {
+    final text = code.trim();
+    final specName = element.name ?? '';
+    if (specName.isEmpty) return false;
+    // `$Example` and the generated `Example` are different spellings of the
+    // same class, so a qualifier of either shape is the same reference.
+    final generatedName = specName.replaceFirst(r'$', '');
+    if (text.startsWith('$specName.') || text.startsWith('$generatedName.')) {
+      return true;
+    }
+    if (!isBareIdentifier(text)) return false;
+    return element.fields.any((field) => field.isStatic && field.name == text);
+  }
+
+  /// Whether [code] names a member of a `$`-prefixed archetype
+  /// (`const $Child(1)`, `$Child.fromTrusted(1)`, `$Child.fallback`).
+  ///
+  /// The generated class declares only what this generator emitted for it, and
+  /// whether it got a mirrored constructor is decided for THAT class (its own
+  /// declaration may carry an assert, a transform or a redirect). A per-class
+  /// resolver cannot know, so a default that depends on one is refused rather
+  /// than spliced into a call that may not exist. A `$Child` in TYPE position
+  /// (`const <$Child>[]`) is lowered to the generated `Child` and resolves, so
+  /// it is deliberately not matched.
+  static bool _defaultInvokesArchetypeMember(String code) =>
+      archetypeMemberReference.hasMatch(code);
+
+  /// A `$`-prefixed archetype reference followed by a constructor call or a
+  /// member access: `$Child(`, `$Child.fromTrusted(`, `$Child.fallback`.
+  ///
+  /// Named, not inlined: the pattern is data, so a character swap inside it
+  /// (`[A-Za-z_]` -> `[A-Za+z_]`, `\*<` -> `/<`, `\*?` -> `/?`) is a mutation
+  /// no behavior test has to notice — each one still matches the same inputs.
+  /// The sweep reported exactly those three as survivors, and the answer is to
+  /// assert the pattern's own text beside its behaviour, which
+  /// `test/parser/hierarchy_resolver_test.dart` does.
+  static final RegExp archetypeMemberReference = RegExp(
+    r'\$[A-Za-z_]\w*(\s*<[^;]*?>)?\s*[.(]',
+  );
 
   /// The fields [element] declares itself, in declaration order.
   ///
