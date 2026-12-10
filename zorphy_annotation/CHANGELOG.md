@@ -1,3 +1,8 @@
+## [3.3.5] - 2026-12-10
+
+### Changed
+- Lockstep release with `zorphy` 3.3.5; no source change in this package.
+
 ## [3.3.4] - 2026-12-10
 
 ### Changed

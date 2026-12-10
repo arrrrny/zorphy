@@ -1,3 +1,21 @@
+## [3.3.5] - 2026-12-10
+
+### Fixed
+
+- **A generated intent keeps the declaration's `implements` clause (#864).** An
+  intent spec that implements a plain marker interface lost it in the emitted
+  class, so the archetype no longer satisfied the contract its author declared.
+  The interface scanner ports the clause verbatim, including a prefixed
+  spelling, and never emits `Object`.
+- **A generic interface that names the intent's OWN parameters is refused with
+  `ZORPHY_E006`, while a marker one is kept.** Binding the parameters is all a
+  marker needs; a member-bearing generic interface would require the emitted
+  class to re-declare it, so it is reported instead of silently dropped.
+- **The scanner's unreachable arms are gone rather than surviving.** Ten
+  undetected mutants in `_declaredInterfaces` came from branches no input could
+  reach; they are deleted, because a mutant that cannot be killed marks code
+  that cannot be reasoned about either.
+
 ## [3.3.4] - 2026-12-10
 
 ### Change

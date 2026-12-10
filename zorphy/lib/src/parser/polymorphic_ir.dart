@@ -72,6 +72,7 @@ enum ZorphyDiagnosticCode {
   /// code that may not compile (#864 review). A marker generic interface is
   /// kept, since binding the type parameters is all it needs.
   e006InterfaceTypeParameter,
+
   /// `ZORPHY_E006` — two intent nodes in one hierarchy resolve to the same
   /// durable intent name, or an intent resolves an empty one. The name is the
   /// identity a replay is keyed on (`intentDigest()`, descriptor-based
