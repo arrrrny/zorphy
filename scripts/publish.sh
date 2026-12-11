@@ -498,6 +498,15 @@ update_package() {
     # Update pubspec version
     safe_sed "s/^version: .*/version: $VERSION/" "$pkg_dir/pubspec.yaml"
 
+    # The package's own version constant. `test/version_test.dart` pins it to the
+    # pubspec, and a release that bumps only the pubspec leaves the CLI banner
+    # answering the previous version — which is how 3.3.8 shipped a constant that
+    # read 3.3.6 and failed CI on master after the release.
+    if [ -f "$pkg_dir/lib/src/version.dart" ]; then
+        safe_sed "s/^const String packageVersion = '[^']*';$/const String packageVersion = '$VERSION';/" \
+            "$pkg_dir/lib/src/version.dart"
+    fi
+
     # Update CHANGELOG
     if [ -f "$pkg_dir/CHANGELOG.md" ]; then
         if grep -q "## \\[Unreleased\\]" "$pkg_dir/CHANGELOG.md"; then
