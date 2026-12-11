@@ -1,3 +1,8 @@
+## [3.3.8] - 2026-12-11
+
+### Change
+- Parity release with `zorphy` 3.3.8 (the enum wire-kind fix in the patch codec).
+
 ## [3.3.7] - 2026-12-11
 
 ### Change

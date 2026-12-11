@@ -1,3 +1,16 @@
+## [3.3.8] - 2026-12-11
+
+### Fixed
+
+- **An enum reaches the patch wire codec as a wire kind (#1002, #1003).**
+  `_encodeValue` / `_readValue` in the polymorphic patch emitter treat an enum
+  the same way they treat every other recursive kind instead of falling through
+  to the raw value path, so a patch field whose type is an enum — and a
+  collection of them — round-trips through `toWire` / `fromWire` instead of
+  emitting an encode the reader cannot decode. The capability matrix and the
+  evaluated patch emitter pin the shape for both the scalar and the collection
+  case.
+
 ## [3.3.7] - 2026-12-11
 
 ### Change
