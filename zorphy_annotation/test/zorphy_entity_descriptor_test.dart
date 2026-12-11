@@ -328,7 +328,17 @@ void main() {
         throwsA(
           isA<UnsupportedError>()
               .having((error) => error.message, 'message', contains('id'))
-              .having((error) => error.message, 'message', contains('null')),
+              .having((error) => error.message, 'message', contains('null'))
+              // Same gap as the no-extractor hint (#991): this message was
+              // compared by its subject only, so the sweep could rewrite the
+              // `validateKey / encodeKey` separator and every test still passed.
+              .having(
+                (error) => error.message,
+                'message',
+                contains(
+                  'use validateKey / encodeKey instead of principalKeyOf',
+                ),
+              ),
         ),
       );
     });
