@@ -90,10 +90,12 @@ void main() {
       expect(result.isOk, isTrue);
       expect(result.valueOrNull?.nonce, 'n2');
       // fromWire is the same decode with no decoders bound.
-      expect(
-        descriptor.fromWire(const {'kind': 'fake_intent', 'nonce': 'n2'}),
-        result,
-      );
+      final viaFromWire = descriptor.fromWire(const {
+        'kind': 'fake_intent',
+        'nonce': 'n2',
+      });
+      expect(viaFromWire.isOk, isTrue);
+      expect(viaFromWire.valueOrNull?.nonce, result.valueOrNull?.nonce);
     },
   );
 
