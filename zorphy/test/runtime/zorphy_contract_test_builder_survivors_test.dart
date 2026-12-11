@@ -1,3 +1,10 @@
+// `build_test` runs a real in-memory build whose wall time tracks machine load,
+// not the code under test: ~3 s on an idle box, but it overran the 30 s default
+// while four mutation shards were running and failed the 3.3.7 release gate.
+// The same annotation the other compilation-driven runtime suites carry.
+@Timeout(Duration(minutes: 2))
+library;
+
 import 'dart:convert';
 
 import 'package:build/build.dart';
