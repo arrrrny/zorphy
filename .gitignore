@@ -38,6 +38,16 @@ zorphy/test_cli_output/
 # "Report survivors" step's failure fallback.
 mutation-ratchet-survivors.md
 
+# The sweep's own reports: `mutation_test -o <dir>` writes a directory per run
+# AND a per-file `<source>.dart.html` beside the graded source, in every package.
+# `zorphy/.gitignore` covers only its own `mutation-out/`, so the migrator's and
+# the beside-the-source HTML were tracked by mistake (#1004).
+mutation-out/
+*.dart.html
+mutation-test-report.*
+mutation-test.junit.xml
+mutation-test.xunit.xml
+
 # Flutter/Dart/Pub related
 **/doc/api/
 **/ios/Flutter/.last_build_id
