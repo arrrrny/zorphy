@@ -496,6 +496,7 @@ void main() {
             'a modified existing test must break the unchanged-test lock and '
             'fail the behaviour-preserving RED:\n$out',
       );
+      expect(out, contains('unchanged-test lock is BROKEN'));
     });
 
     test('a behaviour-preserving RED passes when only the changed source pair moves', () {
