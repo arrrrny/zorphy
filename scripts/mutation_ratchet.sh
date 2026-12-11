@@ -4,6 +4,12 @@
 # The backlog (`zorphy/mutation-sweep-backlog.txt`) is a to-do list, and this
 # script is the thing that works through it without a human watching:
 #
+#   0. UNSWEPT  a scoped file that `zorphy/mutation-swept.txt` does not name has
+#               never been graded — a promotion changes the manifest, not a
+#               source, so the push twin grades nothing for it, and a cancelled
+#               push run loses it for good (issue #981). Those come FIRST: an
+#               ungraded scoped file is a bigger hole than an ungraded backlog
+#               entry. Graded clean -> its ledger row lands in this pass's PR.
 #   1. CENSUS   `--measure-weights` counts each backlog file's mutants, so the
 #               batch is chosen by MASS, not by filename order (a 220-mutant
 #               emitter and a 1-mutant enum cost the same to *list*, not to kill).
@@ -46,6 +52,12 @@ REPO_ROOT="$(cd "$HERE/.." && pwd)"
 cd "$REPO_ROOT"
 
 REGISTRY="zorphy/mutation-sweep-backlog.txt"
+# The scoped files a sweep has already graded clean. Anything in a manifest but
+# not here is this pass's first job — see `mutation_swept_ledger.py` for why a
+# promotion cannot rely on the push twin (issue #981, one merge later).
+LEDGER="zorphy/mutation-swept.txt"
+SCOPES=(zorphy/mutation-scope.xml zorphy_migrator/mutation-scope.xml)
+WEIGHTS_TABLES=(zorphy/mutation-weights.txt zorphy_migrator/mutation-weights.txt)
 BUDGET=60
 MAX_FILES=3
 DRY_RUN=0
@@ -71,69 +83,99 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 cp "$REGISTRY" "$WORK/registry.bak"
 
-# --- 1. CENSUS -----------------------------------------------------------------
-# One weights table per package that still has backlog entries. The census runs a
-# no-op sweep, so it counts mutants without grading any of them.
-declare -a PACKAGES=()
-for pkg in zorphy zorphy_annotation zorphy_migrator; do
-    if grep -qE "^$pkg/" "$REGISTRY"; then PACKAGES+=("$pkg"); fi
+# --- 2. UNSWEPT SCOPE ENTRIES (a promotion the push twin never graded) ---------
+# A scope promotion changes the manifest, not a source, so the push twin that
+# grades one push's changed sources grades nothing for it — and when the next
+# merge cancels that push run, the promoted file is never graded at all while
+# the manifest claims it is (issue #981; #982's `project_validator.dart` is the
+# case that shipped). The ledger names what has been graded clean, so whatever
+# it does not name is this pass's batch, AHEAD of the backlog: a scoped file
+# nobody has graded is a bigger hole than an ungraded backlog entry, and this
+# job is the pass that runs when nobody is watching.
+WEIGHT_ARGS=()
+for table in "${WEIGHTS_TABLES[@]}"; do
+    [ -f "$table" ] && WEIGHT_ARGS+=(--weights "$table")
 done
-[ ${#PACKAGES[@]} -gt 0 ] || { echo "mutation_ratchet: the backlog is empty — nothing to do"; exit 0; }
+python3 "$HERE/mutation_swept_ledger.py" batch \
+    --manifest "${SCOPES[0]}" --manifest "${SCOPES[1]}" \
+    --ledger "$LEDGER" --budget "$BUDGET" --max-files "$MAX_FILES" \
+    ${WEIGHT_ARGS[@]+"${WEIGHT_ARGS[@]}"} > "$WORK/unswept.txt"
 
-# Each package's table is handed to mutation_ratchet_batch.py under the name the
-# REGISTRY spells it: a census run from `zorphy` measures a sibling package's
-# files as `../<pkg>/lib/…`, and keying those by anything but the registry path
-# reads their mass as 0 — which sorts first, and is how a "zero-mutant" batch of
-# 250 mutants outlived the job's timeout on every run (zorphy#836).
-declare -a CENSUS=()
-# Every census runs from `zorphy`, the package that carries `mutation_test` and
-# the gate; the other packages' trees are reached with `../` entries, which
-# mutation_test resolves against the working directory. (The annotation and
-# migrator packages therefore need no dev dependency of their own to be measured.)
-for pkg in "${PACKAGES[@]}"; do
-    # The census writes a mutant into every listed file and restores it, so the
-    # same files are the guard's swept paths: refuse to start on a leftover and
-    # restore whatever the counting sweep leaves behind (issue #820).
-    mapfile -t CENSUS_PATHS < <(grep -oE "^$pkg/[^[:space:]]+" "$REGISTRY")
-    files=$(printf '%s\n' "${CENSUS_PATHS[@]}" | sed "s|^$pkg/||")
-    case "$pkg" in
-        zorphy) prefix="" ;;
-        *)      prefix="../$pkg/" ;;
-    esac
-    xml="$WORK/$pkg-scope.xml"
-    {
-        echo '<?xml version="1.0" encoding="UTF-8"?>'
-        echo '<mutations version="1.2">'
-        echo '  <files>'
-        printf '%s\n' "$files" | sed "s|^|    <file>$prefix|; s|$|</file>|"
-        echo '  </files>'
-        echo '  <commands>'
-        echo '    <command group="test" expected-return="0">true</command>'
-        echo '  </commands>'
-        echo '</mutations>'
-    } > "$xml"
-    bash "$HERE/mutation_tree_guard.sh" --exec "${CENSUS_PATHS[@]}" -- \
-        bash -c 'cd zorphy && exec dart run zuraffa_mutation_gate:zmutation_gate --root . --config "$1" --measure-weights "$2" --out "$3"' \
-        _ "$xml" "$WORK/$pkg-weights.txt" "$WORK/$pkg-census" >/dev/null 2>&1 || {
-            echo "mutation_ratchet: census failed for $pkg" >&2; exit 2; }
-    CENSUS+=("--weights" "$pkg=$WORK/$pkg-weights.txt")
-done
+MODE=promotion
+if [ -s "$WORK/unswept.txt" ]; then
+    MODE=unswept
+    cp "$WORK/unswept.txt" "$WORK/batch.txt"
+    echo "mutation_ratchet: scoped but never graded — the ratchet owns them:"
+    sed 's/^/    /' "$WORK/batch.txt"
+else
+    # --- 1. CENSUS -----------------------------------------------------------------
+    # One weights table per package that still has backlog entries. The census runs a
+    # no-op sweep, so it counts mutants without grading any of them.
+    declare -a PACKAGES=()
+    for pkg in zorphy zorphy_annotation zorphy_migrator; do
+        if grep -qE "^$pkg/" "$REGISTRY"; then PACKAGES+=("$pkg"); fi
+    done
+    # The unswept check above already ran, so an empty backlog here means there is
+    # nothing left to promote this pass — not that there is nothing to do.
+    if [ ${#PACKAGES[@]} -eq 0 ]; then
+        echo "mutation_ratchet: the backlog is empty — no promotion to choose"
+    fi
 
-# --- 2. PROMOTE (choose the cheapest batch) ------------------------------------
-# Ascending mass, zero-mutant files first. A file whose mass we failed to measure
-# is skipped rather than guessed. The decision — the keying of each census row
-# and the selection over it — lives in mutation_ratchet_batch.py so it is covered
-# by `zorphy/test/release/mutation_ratchet_batch_test.dart` instead of only by
-# whichever batch the next scheduled run happened to pick.
-python3 "$HERE/mutation_ratchet_batch.py" --registry "$REGISTRY" \
-    --budget "$BUDGET" --max-files "$MAX_FILES" ${CENSUS[@]+"${CENSUS[@]}"} \
-    > "$WORK/batch.txt"
+    # Each package's table is handed to mutation_ratchet_batch.py under the name the
+    # REGISTRY spells it: a census run from `zorphy` measures a sibling package's
+    # files as `../<pkg>/lib/…`, and keying those by anything but the registry path
+    # reads their mass as 0 — which sorts first, and is how a "zero-mutant" batch of
+    # 250 mutants outlived the job's timeout on every run (zorphy#836).
+    declare -a CENSUS=()
+    # Every census runs from `zorphy`, the package that carries `mutation_test` and
+    # the gate; the other packages' trees are reached with `../` entries, which
+    # mutation_test resolves against the working directory. (The annotation and
+    # migrator packages therefore need no dev dependency of their own to be measured.)
+    for pkg in "${PACKAGES[@]}"; do
+        # The census writes a mutant into every listed file and restores it, so the
+        # same files are the guard's swept paths: refuse to start on a leftover and
+        # restore whatever the counting sweep leaves behind (issue #820).
+        mapfile -t CENSUS_PATHS < <(grep -oE "^$pkg/[^[:space:]]+" "$REGISTRY")
+        files=$(printf '%s\n' "${CENSUS_PATHS[@]}" | sed "s|^$pkg/||")
+        case "$pkg" in
+            zorphy) prefix="" ;;
+            *)      prefix="../$pkg/" ;;
+        esac
+        xml="$WORK/$pkg-scope.xml"
+        {
+            echo '<?xml version="1.0" encoding="UTF-8"?>'
+            echo '<mutations version="1.2">'
+            echo '  <files>'
+            printf '%s\n' "$files" | sed "s|^|    <file>$prefix|; s|$|</file>|"
+            echo '  </files>'
+            echo '  <commands>'
+            echo '    <command group="test" expected-return="0">true</command>'
+            echo '  </commands>'
+            echo '</mutations>'
+        } > "$xml"
+        bash "$HERE/mutation_tree_guard.sh" --exec "${CENSUS_PATHS[@]}" -- \
+            bash -c 'cd zorphy && exec dart run zuraffa_mutation_gate:zmutation_gate --root . --config "$1" --measure-weights "$2" --out "$3"' \
+            _ "$xml" "$WORK/$pkg-weights.txt" "$WORK/$pkg-census" >/dev/null 2>&1 || {
+                echo "mutation_ratchet: census failed for $pkg" >&2; exit 2; }
+        CENSUS+=("--weights" "$pkg=$WORK/$pkg-weights.txt")
+    done
 
-if [ ! -s "$WORK/batch.txt" ]; then
-    echo "mutation_ratchet: no promotable batch within budget $BUDGET"; exit 0
+    # --- 2b. PROMOTE (choose the cheapest backlog batch) ---------------------------
+    # Ascending mass, zero-mutant files first. A file whose mass we failed to measure
+    # is skipped rather than guessed. The decision — the keying of each census row
+    # and the selection over it — lives in mutation_ratchet_batch.py so it is covered
+    # by `zorphy/test/release/mutation_ratchet_batch_test.dart` instead of only by
+    # whichever batch the next scheduled run happened to pick.
+    python3 "$HERE/mutation_ratchet_batch.py" --registry "$REGISTRY" \
+        --budget "$BUDGET" --max-files "$MAX_FILES" ${CENSUS[@]+"${CENSUS[@]}"} \
+        > "$WORK/batch.txt"
+
+    if [ ! -s "$WORK/batch.txt" ]; then
+        echo "mutation_ratchet: no promotable batch within budget $BUDGET"; exit 0
+    fi
+    echo "mutation_ratchet: batch (mutants, file):"
+    sed 's/^/    /' "$WORK/batch.txt"
 fi
-echo "mutation_ratchet: batch (mutants, file):"
-sed 's/^/    /' "$WORK/batch.txt"
 [ "$DRY_RUN" -eq 1 ] && exit 0
 
 # --- 3. SWEEP ------------------------------------------------------------------
@@ -205,13 +247,20 @@ while IFS=$'\t' read -r _count path; do
         zorphy_migrator/*) pkg=zorphy_migrator ;;
         *) pkg=zorphy ;;
     esac
-    promote "$path" && PROMOTED+=("$pkg")
+    if [ "$MODE" = "promotion" ]; then
+        promote "$path" && PROMOTED+=("$pkg")
+    else
+        # An unswept entry is already in a manifest; there is nothing to move
+        # into it and no backlog row to strip. The batch is the package list.
+        PROMOTED+=("$pkg")
+    fi
 done < "$WORK/batch.txt"
 
 fail_verdict() {
     local why="$1"
     cp "$WORK/registry.bak" "$REGISTRY"
     git checkout -- zorphy/mutation-scope.xml zorphy_migrator/mutation-scope.xml 2>/dev/null || true
+    git checkout -- "$LEDGER" 2>/dev/null || true
     [ -f "$WORK/weights.bak" ] && cp "$WORK/weights.bak" "zorphy/mutation-weights.txt"
     echo "mutation_ratchet: $why — batch reverted"
     exit 1
@@ -312,10 +361,24 @@ done
 if [ -s "$REPORT" ]; then
     echo "mutation_ratchet: survivors — the batch cannot land yet:"
     grep -E "^File:|^Line:|^Mutation:" "$REPORT" | sed 's/^/    /'
-    fail_verdict "survivors in the promoted batch"
+    fail_verdict "survivors in the graded batch"
 fi
 
-# --- 4. VERDICT -----------------------------------------------------------------
+if [ "$MODE" = "unswept" ]; then
+    # --- 4a. VERDICT: a scoped file that had never been graded is now graded ---
+    # Nothing moves: the entry is already in the manifest and no backlog row
+    # exists. What this pass contributes is the claim that its mutants are dead,
+    # which is the ledger row — so the next pass stops asking.
+    RECORD=()
+    while IFS=$'\t' read -r _count path; do
+        [ -n "$path" ] && RECORD+=(--row "$path")
+    done < "$WORK/batch.txt"
+    python3 "$HERE/mutation_swept_ledger.py" record --ledger "$LEDGER" "${RECORD[@]}"
+    echo "mutation_ratchet: recorded $(( ${#RECORD[@]} / 2 )) scoped file(s) as graded"
+    exit 0
+fi
+
+# --- 4b. VERDICT: a promoted batch is not landed until the budget moves -------
 python3 - "$REGISTRY" <<'PY'
 import re, sys
 registry = sys.argv[1]
