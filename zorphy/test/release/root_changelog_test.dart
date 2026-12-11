@@ -7,6 +7,7 @@
 
 import 'dart:io';
 
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -30,22 +31,14 @@ List<String> _releaseVersions(String changelog) => [
   for (final match in _releaseHeading.allMatches(changelog)) match.group(1)!,
 ];
 
-/// Compares two release versions: the numeric core first, then a prerelease
-/// before its release (`3.0.0-dev.2` < `3.0.0`), as SemVer orders them.
-int _compareVersions(String a, String b) {
-  List<int> core(String version) =>
-      version.split('-').first.split('.').map(int.parse).toList();
-  final coreA = core(a);
-  final coreB = core(b);
-  for (var i = 0; i < 3; i++) {
-    final order = coreA[i].compareTo(coreB[i]);
-    if (order != 0) return order;
-  }
-  final preA = a.contains('-');
-  final preB = b.contains('-');
-  if (preA != preB) return preA ? -1 : 1;
-  return a.compareTo(b);
-}
+/// Compares two release versions by SemVer precedence: the numeric core first,
+/// then a prerelease before its release (`3.0.0-dev.2` < `3.0.0`), and a
+/// prerelease compared component-wise so `3.0.0-dev.9` sorts before
+/// `3.0.0-dev.10`. `pub_semver` implements the precedence rules exactly;
+/// `Version.parse` throws on a heading that is not a version, so
+/// `## [Unreleased]` fails loudly instead of being silently misordered.
+int _compareVersions(String a, String b) =>
+    Version.parse(a).compareTo(Version.parse(b));
 
 void main() {
   final root = _read('CHANGELOG.md');

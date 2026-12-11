@@ -536,6 +536,47 @@ update_package "zorphy" "zorphy"
 # 3. Update zorphy_migrator
 update_package "zorphy_migrator" "zorphy_migrator"
 
+# 3b. Root CHANGELOG. It is the monorepo release index and
+# `zorphy/test/release/root_changelog_test.dart` gates it: a release that bumps
+# the packages without adding its root line leaves the index lying about what
+# shipped and turns master red until a human edits the file by hand (the drift
+# #999 repaired for 3.3.4-3.3.9). Insert the new entry directly below the
+# intro block, newest first, matching the hand-written entries' shape.
+update_root_changelog() {
+    local root_changelog="$REPO_ROOT/CHANGELOG.md"
+    [ -f "$root_changelog" ] || return 0
+    if grep -q "^## \\[$VERSION\\]" "$root_changelog"; then
+        return 0
+    fi
+    # One trailing period is added by the entry template, so strip one from the
+    # description first instead of printing "..".
+    local description="${DESCRIPTION%.}"
+    local tmp
+    tmp="$(mktemp)"
+    ROOT_VERSION="$VERSION" ROOT_DATE="$DATE" ROOT_DESCRIPTION="$description" \
+        awk '
+            !inserted && /^## \[/ {
+                print "## [" ENVIRON["ROOT_VERSION"] "] - " ENVIRON["ROOT_DATE"]
+                print ""
+                print "- " ENVIRON["ROOT_DESCRIPTION"] ". Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md)."
+                print ""
+                inserted = 1
+            }
+            { print }
+            END {
+                if (!inserted) {
+                    print ""
+                    print "## [" ENVIRON["ROOT_VERSION"] "] - " ENVIRON["ROOT_DATE"]
+                    print ""
+                    print "- " ENVIRON["ROOT_DESCRIPTION"] ". Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md)."
+                }
+            }
+        ' "$root_changelog" > "$tmp"
+    run mv "$tmp" "$root_changelog"
+}
+
+update_root_changelog
+
 # 4. README (and docs-site) install snippets advertise the version being
 #    released and move with this commit. The internal `zorphy_annotation`
 #    constraint bump to ^$VERSION is intentionally NOT rewritten here: per
