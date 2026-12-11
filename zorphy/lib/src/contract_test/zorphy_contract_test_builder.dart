@@ -27,12 +27,15 @@ Builder zorphyContractTestBuilder(BuilderOptions options) {
     );
   }
   return ZorphyContractTestBuilder(
-    typeOverrides: _readTypeOverrides(options.config['type_overrides']),
+    typeOverrides: readTypeOverrides(options.config['type_overrides']),
   );
 }
 
 /// Reads the `type_overrides:` map from a builder's options.
-Map<String, String> _readTypeOverrides(Object? raw) {
+///
+/// Only non-empty string pairs are kept. Public so the filter is assertable
+/// directly instead of being hidden behind the builder factory.
+Map<String, String> readTypeOverrides(Object? raw) {
   if (raw is! Map) return const <String, String>{};
   final overrides = <String, String>{};
   raw.forEach((Object? key, Object? value) {
