@@ -1,0 +1,93 @@
+// Mirrored pair for `lib/src/emission/entity_descriptor_generator.dart`
+// (AGENTS.md rule 9): the generated `decodeKey` body must not let a
+// principal-key component shadow its own locals.
+//
+// Review finding on arrrrny/zorphy#1006: naming each local after its
+// component emits `final key = key['key'];` (`referenced_before_declaration`)
+// and a component named `violations` collides with the violations list
+// (`duplicate_definition`) — a descriptor that does not compile. The locals
+// are index-based instead, while the JSON pointer and the record labels keep
+// the real field name.
+
+import 'package:test/test.dart';
+import 'package:zorphy/src/emission/emission_name_helpers.dart';
+import 'package:zorphy/src/emission/emitter.dart';
+import 'package:zorphy/src/emission/entity_descriptor_generator.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+ZorphyFieldIr _fld(String name, String type) =>
+    ZorphyFieldIr(name: name, type: type);
+
+ZorphyNodeIr _node(
+  String className, {
+  required List<ZorphyFieldIr> fields,
+  List<String> principalKeyFields = const ['id'],
+}) => ZorphyNodeIr(
+  className: className,
+  qualifiedName: 'test.dart#$className',
+  cleanName: concreteTypeName(className),
+  archetype: ArchetypeKind.entity,
+  isSealedRoot: false,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: true,
+  superTypes: const [],
+  directSubTypes: const [],
+  allConcreteLeaves: const [],
+  discriminatorKey: 'discriminator',
+  discriminatorValue: concreteTypeName(className).toLowerCase(),
+  principalKeyFields: principalKeyFields,
+  fields: fields,
+);
+
+String _render(ZorphyNodeIr node) => ZorphyEmitter().emitSpecs(
+  EntityDescriptorGenerator(
+    PolymorphicIr(
+      nodes: {node.qualifiedName: node},
+      roots: [node],
+      diagnostics: const [],
+    ),
+  ).descriptorClasses(),
+);
+
+void main() {
+  group('EntityDescriptorGenerator.decodeKey local naming', () {
+    test('a component named key or violations never shadows a local', () {
+      final code = _render(
+        _node(
+          r'$Listing',
+          principalKeyFields: ['key', 'violations'],
+          fields: [_fld('key', 'String'), _fld('violations', 'int')],
+        ),
+      );
+
+      expect(code, contains("final c0 = key['key'];"));
+      expect(code, contains("final c1 = key['violations'];"));
+      // The pointer still names the component, not the local.
+      expect(code, contains("path: '/key'"));
+      expect(code, contains("path: '/violations'"));
+      expect(
+        code,
+        contains(
+          'return BoundaryOk((key: c0 as String, violations: c1 as int));',
+        ),
+      );
+      // The collisions the old component-named locals produced must be gone
+      // (`final key = key['key'];`, `final violations = key['violations'];`).
+      expect(code, isNot(contains("final key = key['key'];")));
+      expect(code, isNot(contains("final violations = key['violations'];")));
+    });
+
+    test('a scalar identity answers its single local', () {
+      final code = _render(
+        _node(
+          r'$Product',
+          principalKeyFields: ['id'],
+          fields: [_fld('id', 'String')],
+        ),
+      );
+
+      expect(code, contains("final c0 = key['id'];"));
+      expect(code, contains('return BoundaryOk(c0 as String);'));
+    });
+  });
+}

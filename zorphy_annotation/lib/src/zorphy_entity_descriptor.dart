@@ -165,8 +165,8 @@ abstract interface class ZorphyCompositeKeyDescriptor<
     implements ZorphyEntityDescriptor<T> {
   /// Decodes [key] into the typed identity [K].
   ///
-  /// `encodeKey(decodeKey(map).valueOrNull!)` round-trips for a complete,
-  /// well-typed map.
+  /// `decodeKey(encodeKey(entity))` round-trips for a complete,
+  /// well-typed entity.
   @override
   ZorphyBoundaryResult<K> decodeKey(Map<String, Object?> key);
 }

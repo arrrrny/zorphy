@@ -177,13 +177,22 @@ final class EntityDescriptorGenerator {
   /// after every check passed, so `BoundaryOk` always carries a complete,
   /// well-typed identity.
   String _decodeKeyBody(String name, List<_DescriptorField> keyDescriptors) {
+    // Locals are INDEX-based (`c0`, `c1`, …), never named after the component:
+    // a component named `key` would emit `final key = key['key'];`
+    // (`referenced_before_declaration`) and one named `violations` would
+    // collide with the violations list (`duplicate_definition`), leaving a
+    // generated descriptor that does not compile. The JSON pointer and the
+    // record labels keep the real field name.
     final lines = <String>['final violations = <FieldViolation>[];'];
-    for (final field in keyDescriptors) {
-      final local = field.name;
+    final locals = <String>[];
+    for (final (index, field) in keyDescriptors.indexed) {
+      final local = 'c$index';
+      locals.add(local);
+      final component = field.name;
       final type = field.type;
       final nullable = type.endsWith('?');
       final present = nullable ? type.substring(0, type.length - 1) : type;
-      lines.add('final $local = key[${dartStringLiteral(local)}];');
+      lines.add('final $local = key[${dartStringLiteral(component)}];');
       if (nullable) {
         // A nullable component accepts `null` (absence and null are the same
         // wire value), so only a PRESENT, ill-typed value violates — the
@@ -192,7 +201,7 @@ final class EntityDescriptorGenerator {
           ..add('if ($local != null && $local is! $present) {')
           ..add(
             '  violations.add(FieldViolation('
-            'path: ${dartStringLiteral('/$local')}, '
+            'path: ${dartStringLiteral('/$component')}, '
             'expected: ${dartStringLiteral(type)}, '
             'actual: $local.runtimeType.toString(), '
             "code: 'invalid_principal_key'));",
@@ -203,7 +212,7 @@ final class EntityDescriptorGenerator {
           ..add('if ($local is! $type) {')
           ..add(
             '  violations.add(FieldViolation('
-            'path: ${dartStringLiteral('/$local')}, '
+            'path: ${dartStringLiteral('/$component')}, '
             'expected: ${dartStringLiteral(type)}, '
             "actual: $local == null ? 'null' : $local.runtimeType.toString(), "
             "code: $local == null ? 'missing_principal_key' "
@@ -221,11 +230,11 @@ final class EntityDescriptorGenerator {
       ..add('}');
     if (keyDescriptors.length == 1) {
       final field = keyDescriptors.single;
-      lines.add('return BoundaryOk(${field.name} as ${field.type});');
+      lines.add('return BoundaryOk(${locals.single} as ${field.type});');
     } else {
       final components = [
-        for (final field in keyDescriptors)
-          '${field.name}: ${field.name} as ${field.type}',
+        for (final (index, field) in keyDescriptors.indexed)
+          '${field.name}: ${locals[index]} as ${field.type}',
       ];
       lines.add('return BoundaryOk((${components.join(', ')}));');
     }
