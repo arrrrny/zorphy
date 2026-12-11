@@ -273,8 +273,13 @@ fail_verdict() {
 # of the `dart test` the sweep grades every mutant by, so a promoted file without a
 # row fails the suite on unmutated source and mutation_test aborts with "Running
 # the test commands failed with unmodified code!" before grading a single mutant.
+#
+# Only a PROMOTION changes the manifest. An unswept pass moves nothing, so a
+# census there would rewrite the weights table into the ledger PR for no reason
+# and its failure would exit before the file it was meant to grade (review on
+# #986). The table is left exactly as it is in that mode.
 WEIGHTS_TABLE="zorphy/mutation-weights.txt"
-if [ -f "$WEIGHTS_TABLE" ]; then
+if [ "$MODE" = "promotion" ] && [ -f "$WEIGHTS_TABLE" ]; then
     cp "$WEIGHTS_TABLE" "$WORK/weights.bak"
     # The re-measure is a census as well: it writes a mutant into every scoped
     # file and restores it, so it runs behind the same guard.
@@ -300,6 +305,10 @@ if [ -f "$WEIGHTS_TABLE" ]; then
 fi
 
 : > "$REPORT"
+# A sweep that exits nonzero has not graded its batch, whatever the XML says: a
+# crash can leave a report with no failures, and recording that batch would put
+# survivors behind a ledger row that claims they are dead (review on #986).
+SWEEP_FAILED=0
 for pkg in $(printf '%s\n' "${PROMOTED[@]}" | sort -u); do
     echo "mutation_ratchet: sweeping $pkg"
     manifest="$pkg/mutation-scope.xml"
@@ -351,6 +360,7 @@ PYEOF
     sweep_status=0
     wait "$SWEEP_PID" || sweep_status=$?
     SWEEP_PID=""
+    [ "$sweep_status" -eq 0 ] || SWEEP_FAILED=1
     # The report reader lives in mutation_ratchet_report.py so its MISSING
     # REPORT branch is covered by `zorphy/test/release/mutation_ratchet_report_test.dart`
     # instead of only by a crashed sweep.
@@ -364,17 +374,27 @@ if [ -s "$REPORT" ]; then
     fail_verdict "survivors in the graded batch"
 fi
 
+if [ "$SWEEP_FAILED" -ne 0 ]; then
+    fail_verdict "a package sweep exited nonzero"
+fi
+
+# --- 4. VERDICT: a clean batch is recorded in BOTH modes -----------------------
+# The ledger row is what stops the next pass from treating this batch as
+# unswept. Recording it only in `unswept` mode leaves every promoted file in the
+# manifest but not in the ledger, so the next run sweeps them again instead of
+# working the backlog (review on #986).
+RECORD=()
+while IFS=$'\t' read -r _count path; do
+    [ -n "$path" ] && RECORD+=(--row "$path")
+done < "$WORK/batch.txt"
+python3 "$HERE/mutation_swept_ledger.py" record --ledger "$LEDGER" "${RECORD[@]}"
+echo "mutation_ratchet: recorded $(( ${#RECORD[@]} / 2 )) scoped file(s) as graded"
+
 if [ "$MODE" = "unswept" ]; then
     # --- 4a. VERDICT: a scoped file that had never been graded is now graded ---
     # Nothing moves: the entry is already in the manifest and no backlog row
     # exists. What this pass contributes is the claim that its mutants are dead,
-    # which is the ledger row — so the next pass stops asking.
-    RECORD=()
-    while IFS=$'\t' read -r _count path; do
-        [ -n "$path" ] && RECORD+=(--row "$path")
-    done < "$WORK/batch.txt"
-    python3 "$HERE/mutation_swept_ledger.py" record --ledger "$LEDGER" "${RECORD[@]}"
-    echo "mutation_ratchet: recorded $(( ${#RECORD[@]} / 2 )) scoped file(s) as graded"
+    # which is the ledger row just written — so the next pass stops asking.
     exit 0
 fi
 
