@@ -246,6 +246,27 @@ final class ArchetypeComposer {
         );
       }
     }
+    // The `<Entity>Indexes` registry (issue #996) is a top-level class emitted
+    // once per indexed entity root. A model class of the same name in this
+    // library would be a `duplicate_definition` in the generated output.
+    for (final node in topLevelIr.nodes.values) {
+      if (node.archetype != ArchetypeKind.entity) continue;
+      if (node.superTypes.isNotEmpty || node.typeParameters.isNotEmpty) {
+        continue;
+      }
+      if (node.indexes.isEmpty) continue;
+      final registryName = '${node.cleanName}Indexes';
+      if (localModelNames.contains(registryName)) {
+        throw ArgumentError.value(
+          node.cleanName,
+          'indexes registry',
+          'the generated `$registryName` class collides with a model class '
+              'of the same name in this library, so the library would not '
+              'compile (duplicate_definition). Rename the model so no class '
+              'is named `<OtherClass>Indexes`.',
+        );
+      }
+    }
     // The lens + JSON-Pointer surfaces (ISSUE-0230) are IR-native: they read
     // the whole graph, not one hierarchy, because a node's resolver dispatches
     // into its subtypes and nested types. Compute them once per library.
@@ -448,6 +469,14 @@ final class ArchetypeComposer {
     final descriptorClasses = descriptorGenerator.descriptorClasses();
     if (descriptorClasses.isNotEmpty) {
       fragments.add(ZorphyEmitter.shared.emitSpecs(descriptorClasses));
+    }
+
+    // The `<Entity>Indexes` registries (issue #996) are top-level too, and
+    // follow the descriptors that return them: each holds the declared
+    // `ZorphyIndex` constants and the erased component fields they reference.
+    final indexesClasses = descriptorGenerator.indexesClasses();
+    if (indexesClasses.isNotEmpty) {
+      fragments.add(ZorphyEmitter.shared.emitSpecs(indexesClasses));
     }
 
     // Intent hierarchies emit their own class surface (see the library doc) —

@@ -346,6 +346,7 @@ final class HierarchyResolver {
       discriminatorKey: declaration.discriminator,
       discriminatorValue: snakeCaseName(cleanName),
       principalKeyFields: declaration.principalKeyFields,
+      indexes: declaration.indexes,
       schemaVersion: declaration.schemaVersion,
       migrateWireName: declaration.migrateWireName,
       replaySafe: declaration.replaySafe,
@@ -1135,6 +1136,86 @@ final class HierarchyResolver {
       }
     }
 
+    // ZORPHY_E007 (issue #996) — an index component must name a declared
+    // instance field, and one index may not list a component twice (the tuple
+    // would be ambiguous while `fields` listed it twice).
+    if (node.archetype == ArchetypeKind.entity) {
+      for (final index in node.indexes) {
+        final name = index.effectiveName.isEmpty
+            ? 'index'
+            : index.effectiveName;
+        // The descriptor and `<Entity>Indexes` registry are emitted for the
+        // entity ROOT only, so a subtype declaration would be honored by mock
+        // seeding yet never reach a descriptor. Reject it at the declaration
+        // instead of dropping it silently.
+        if (node.superTypes.isNotEmpty) {
+          diagnostics.add(
+            ZorphyDiagnostic(
+              code: ZorphyDiagnosticCode.e007InvalidIndex,
+              nodeName: node.className,
+              message:
+                  '${node.cleanName} index "$name" is declared on a subtype; '
+                  '@ZorphyIndex is only supported on the entity root '
+                  '--> fix: move the index to the root entity',
+            ),
+          );
+          continue;
+        }
+        if (index.malformed) {
+          diagnostics.add(
+            ZorphyDiagnostic(
+              code: ZorphyDiagnosticCode.e007InvalidIndex,
+              nodeName: node.className,
+              message:
+                  '${node.cleanName} index "$name" lists a component that is '
+                  'not a Symbol; a component must be a #field or an ordered '
+                  '[#a, #b] list of them',
+            ),
+          );
+        }
+        if (index.fields.isEmpty) {
+          diagnostics.add(
+            ZorphyDiagnostic(
+              code: ZorphyDiagnosticCode.e007InvalidIndex,
+              nodeName: node.className,
+              message:
+                  '${node.cleanName} index "$name" declares no components '
+                  '--> fix: name at least one #field in @ZorphyIndex',
+            ),
+          );
+          continue;
+        }
+        final seen = <String>{};
+        for (final component in index.fields) {
+          if (!seen.add(component)) {
+            diagnostics.add(
+              ZorphyDiagnostic(
+                code: ZorphyDiagnosticCode.e007InvalidIndex,
+                nodeName: node.className,
+                message:
+                    '${node.cleanName} index "$name" lists '
+                    '"$component" more than once; declare each component once',
+              ),
+            );
+            continue;
+          }
+          if (_instanceFieldType(declaration.element, component) == null) {
+            diagnostics.add(
+              ZorphyDiagnostic(
+                code: ZorphyDiagnosticCode.e007InvalidIndex,
+                nodeName: node.className,
+                message:
+                    '${node.cleanName} index "$name" names '
+                    '"$component", which the entity does not declare as an '
+                    'instance field '
+                    '--> fix: add the field or remove it from @ZorphyIndex',
+              ),
+            );
+          }
+        }
+      }
+    }
+
     // Resolve each child first (bottom-up), from its wired declaration — the
     // element is already in hand, so a subtype in another library is found
     // without a name scan (finding: cross-library children never resolved).
@@ -1300,6 +1381,20 @@ final class HierarchyResolver {
     final getter = element.getGetter(key);
     if (getter != null) return getter.returnType;
     return element.getField(key)?.type;
+  }
+
+  /// Like [_fieldType], but only an INSTANCE member counts.
+  ///
+  /// Payload extraction skips static getters, so an index component that
+  /// resolves only to a `static` member would pass validation and fail during
+  /// emission with a `StateError`. Treating it as undeclared here reports
+  /// ZORPHY_E007 with its fix hint instead (issue #996).
+  static DartType? _instanceFieldType(ClassElement element, String key) {
+    final getter = element.getGetter(key);
+    if (getter != null && !getter.isStatic) return getter.returnType;
+    final field = element.getField(key);
+    if (field != null && !field.isStatic) return field.type;
+    return null;
   }
 
   /// ZORPHY_E003 — two nodes in one hierarchy share a discriminator value.

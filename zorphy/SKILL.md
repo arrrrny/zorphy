@@ -15,7 +15,7 @@ author: zorphy
 ## Inputs
 
 - Class name and `archetype` (`entity`, `value`, `union`, `state`, `intent`)
-- Entity `principalKey` and repeatable `field` inputs
+- Entity `principalKey`, repeatable `field`, and repeatable `index` inputs
 - Union `variant` inputs such as `CreditCard:cardNumber:String`
 - Explicit `replaySafe` decision for intents
 - Target output directory
@@ -576,6 +576,46 @@ names, hierarchy links and the principal key but no fields.
 `ZorphyEntityBase<Id>` and its siblings are MARKERS: they declare no members.
 A generated `principalKey` getter is therefore the archetype's documented
 contract, not an `@override`.
+
+### Declared indexes: `@ZorphyIndex` (#996)
+
+`@ZorphyIndex` is a repeatable CLASS annotation on an `@ZorphyEntity`. Its
+positional argument is one field (`#price`) or an ordered component list
+(`[#sellerId, #sku]`); `unique:` defaults to `false` and `name:` overrides the
+default member name (the camel-joined component names).
+
+```dart
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+@ZorphyIndex([#sellerId, #channel])
+@ZorphyIndex([#sellerId, #sku], unique: true, name: 'identity')
+abstract class $Listing {
+  String get sellerId;
+  String get sku;
+  String get channel;
+}
+```
+
+The scaffold emits the annotations from `--index` (`--index sellerId,channel`,
+repeatable; append `:unique`), auto-declaring any component the `--field` list
+does not name. Generation then emits:
+
+- `ListingIndexes` (`abstract final class`) with one `static const
+  ZorphyIndex<Listing>` per index, in declaration order, plus `all`; each entry
+  carries the ordered `ZorphyField` components and the `unique` flag.
+- `Listing.descriptor.indexes`, returning `ListingIndexes.all` (an empty const
+  list when the entity declares none).
+
+`zorphy validate` reports an index component the entity does not declare as a
+`ZORPHY_E007` error, and an `equals` query on a field no index covers as a
+`ZORPHY_W001` warning carrying the `--> fix:` hint. `ZORPHY_E007` also covers an
+empty index, a repeated component, and an index declared on a subtype (indexes
+are root-only). An identity component counts as covered, and a composite index
+covers only its leading component. Indexes are declarations,
+not data: nothing on the wire changes. A `unique` index seeds its `int`, `num`
+and `double` components linearly in the mock seed, so distinct seeds do not
+collide on those; a `bool` or enum component keeps its natural cycle (and a
+hint on a unique component is ignored), and a `String` component already
+interpolates the seed.
 
 ### `ZORPHY_LINT_NO_BOOL_FLAGS` and `@ZorphyDomainBool()` (3.0.0+)
 

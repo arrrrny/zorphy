@@ -89,6 +89,14 @@ class _CreateCommand extends Command<void> {
     argParser.addFlag('filter', help: 'Enable type-safe filters');
     argParser.addMultiOption('field', help: 'Add field: "name:type"');
     argParser.addMultiOption(
+      'index',
+      splitCommas: false,
+      help:
+          'Declare @ZorphyIndex on an entity: "field[,field...]" with an '
+          'optional ":unique" suffix (e.g. --index sellerId,channel or '
+          '--index sellerId,sku:unique); repeatable',
+    );
+    argParser.addMultiOption(
       'variant',
       splitCommas: false,
       help: 'Add union variant: "Variant:field:type"',
@@ -121,6 +129,10 @@ class _CreateCommand extends Command<void> {
           ? argResults!['replay-safe'] as bool
           : null,
       variants: _parseVariants(argResults!['variant'] as List<String>),
+      indexes: [
+        for (final raw in argResults!['index'] as List<String>)
+          IndexDefinition.parse(raw),
+      ],
       generateFilter: argResults!['filter'] as bool,
       extendsInterface: argResults!['extends'] as String?,
       explicitSubtypes: argResults!['subtypes'] as List<String>,

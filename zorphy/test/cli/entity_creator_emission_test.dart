@@ -78,6 +78,90 @@ abstract class \$Todo {
       },
     );
 
+    test('--index emits repeatable @ZorphyIndex annotations', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).create(
+        EntityConfig(
+          name: 'Listing',
+          outputDir: tmp.path,
+          principalKey: 'sellerId,sku',
+          indexes: const [
+            IndexDefinition(['sellerId', 'channel']),
+            IndexDefinition(['sellerId', 'sku'], unique: true),
+            IndexDefinition(['price']),
+          ],
+          fields: const [
+            FieldDefinition(name: 'sellerId', type: 'String'),
+            FieldDefinition(name: 'sku', type: 'String'),
+            FieldDefinition(name: 'channel', type: 'String'),
+            FieldDefinition(name: 'price', type: 'double'),
+          ],
+        ),
+      );
+
+      expect(result.isSuccess, isTrue, reason: result.error);
+      expect(result.content, contains('@ZorphyIndex([#sellerId, #channel])'));
+      expect(
+        result.content,
+        contains('@ZorphyIndex([#sellerId, #sku], unique: true)'),
+      );
+      expect(result.content, contains('@ZorphyIndex(#price)'));
+      // Declaration order is preserved: the annotation list is the index list.
+      expect(
+        result.content.indexOf('@ZorphyIndex([#sellerId, #channel])'),
+        lessThan(result.content.indexOf('@ZorphyIndex([#sellerId, #sku]')),
+      );
+      expect(parseString(content: result.content).errors, isEmpty);
+    });
+
+    test(
+      '--index parses a ":unique" suffix and rejects an empty field list',
+      () {
+        final unique = IndexDefinition.parse('sellerId,sku:unique');
+        expect(unique.fields, ['sellerId', 'sku']);
+        expect(unique.unique, isTrue);
+        final plain = IndexDefinition.parse('price');
+        expect(plain.fields, ['price']);
+        expect(plain.unique, isFalse);
+        expect(() => IndexDefinition.parse(' :unique'), throwsArgumentError);
+        expect(() => IndexDefinition.parse('a,a'), throwsArgumentError);
+      },
+    );
+
+    test('--index on a non-entity archetype is rejected', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).create(
+        EntityConfig(
+          name: 'Marker',
+          outputDir: tmp.path,
+          archetype: ZorphyArchetype.value,
+          indexes: const [
+            IndexDefinition(['sku']),
+          ],
+          fields: const [FieldDefinition(name: 'sku', type: 'String')],
+        ),
+      );
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('only supported for entity'));
+    });
+
+    test('a non-identifier index component is rejected', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).create(
+        EntityConfig(
+          name: 'Listing',
+          outputDir: tmp.path,
+          principalKey: 'id',
+          indexes: const [
+            IndexDefinition(['sku:uniq']),
+          ],
+          fields: const [
+            FieldDefinition(name: 'id', type: 'String'),
+            FieldDefinition(name: 'sku', type: 'String'),
+          ],
+        ),
+      );
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Invalid index component'));
+    });
+
     test('a COMPOSITE --principal-key emits the ordered symbol list', () async {
       final result = await EntityCreator(baseOutputDir: tmp.path).create(
         EntityConfig(

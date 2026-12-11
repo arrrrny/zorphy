@@ -80,6 +80,10 @@ enum ZorphyDiagnosticCode {
   /// indistinguishable.
   e006DuplicateIntentName,
 
+  /// `ZORPHY_E007` — an `@ZorphyIndex` names a field the entity does not
+  /// declare, or lists one component twice (issue #996).
+  e007InvalidIndex,
+
   /// `ZORPHY_LINT_NO_BOOL_FLAGS` — a behavioral or lifecycle `bool` on a
   /// `@ZorphyState` / `@ZorphyIntent` / polymorphic variant (ISSUE-005, #180).
   ///
@@ -122,6 +126,7 @@ final class ZorphyDiagnostic {
     ZorphyDiagnosticCode.e005DiscriminatorCollision => 'ZORPHY_E005',
     ZorphyDiagnosticCode.e006InterfaceTypeParameter => 'ZORPHY_E006',
     ZorphyDiagnosticCode.e006DuplicateIntentName => 'ZORPHY_E006',
+    ZorphyDiagnosticCode.e007InvalidIndex => 'ZORPHY_E007',
     ZorphyDiagnosticCode.lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
   };
 
@@ -414,6 +419,52 @@ final class ZorphyUserParamIr {
   });
 }
 
+/// One index DECLARED on an entity with `@ZorphyIndex` (issue #996).
+///
+/// [fields] is the ordered component list the annotation declared; [name] is
+/// the declared override, `null` when the generator derives the joined field
+/// names. [unique] is the annotation's tuple-uniqueness flag.
+final class ZorphyIndexIr {
+  /// The declared index name, or `null` for the joined-field-name default.
+  final String? name;
+
+  /// The ordered component field names.
+  final List<String> fields;
+
+  /// Whether the index enforces tuple uniqueness.
+  final bool unique;
+
+  /// Whether the annotation declared a component that is not a `Symbol`.
+  ///
+  /// The parser keeps the valid components and flags the rest here instead of
+  /// dropping them silently: an index that narrowed to a subset of what the
+  /// user wrote (or to nothing at all) would otherwise emit a tuple that is
+  /// not the declared one, with no diagnostic (issue #996).
+  final bool malformed;
+
+  const ZorphyIndexIr({
+    this.name,
+    required this.fields,
+    this.unique = false,
+    this.malformed = false,
+  });
+
+  /// The effective Dart member name: the declared name, or the camel-joined
+  /// component names (`sellerId` + `channel` -> `sellerIdChannel`).
+  String get effectiveName {
+    final declared = name;
+    if (declared != null && declared.isNotEmpty) return declared;
+    if (fields.isEmpty) return '';
+    final buffer = StringBuffer(fields.first);
+    for (final field in fields.skip(1)) {
+      buffer
+        ..write(field.isEmpty ? '' : field[0].toUpperCase())
+        ..write(field.isEmpty ? '' : field.substring(1));
+    }
+    return buffer.toString();
+  }
+}
+
 /// One node of a polymorphic hierarchy.
 ///
 /// A node keeps BOTH names: [className] is the declared identifier
@@ -478,6 +529,13 @@ final class ZorphyNodeIr {
   /// that must work for both forms reads [principalKeyFields].
   String? get principalKey =>
       principalKeyFields.length == 1 ? principalKeyFields.single : null;
+
+  /// The indexes DECLARED on this entity, in declaration order (issue #996).
+  ///
+  /// Empty outside an entity or for an entity that declares none. Each entry
+  /// names ordered component fields; the descriptor exposes the resolved
+  /// [ZorphyIndex] list and `<Entity>Indexes` emits one constant per entry.
+  final List<ZorphyIndexIr> indexes;
 
   /// The current schema version of the entity's wire envelope (default `1`).
   final int schemaVersion;
@@ -642,6 +700,7 @@ final class ZorphyNodeIr {
     required this.discriminatorValue,
     this.qualifiedName = '',
     this.principalKeyFields = const [],
+    this.indexes = const [],
     this.schemaVersion = 1,
     this.migrateWire,
     this.migrateWireName,
@@ -675,6 +734,7 @@ final class ZorphyNodeIr {
     List<ZorphyNodeIr>? allConcreteLeaves,
     String? discriminatorKey,
     List<String>? principalKeyFields,
+    List<ZorphyIndexIr>? indexes,
     int? schemaVersion,
     Object? migrateWire = _unset,
     Object? migrateWireName = _unset,
@@ -708,6 +768,7 @@ final class ZorphyNodeIr {
       discriminatorKey: discriminatorKey ?? this.discriminatorKey,
       discriminatorValue: discriminatorValue,
       principalKeyFields: principalKeyFields ?? this.principalKeyFields,
+      indexes: indexes ?? this.indexes,
       schemaVersion: schemaVersion ?? this.schemaVersion,
       migrateWire: identical(migrateWire, _unset)
           ? this.migrateWire
