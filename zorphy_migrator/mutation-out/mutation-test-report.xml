@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<undetected-mutations>
+<program-version>mutation-test version: 1.8.1</program-version>
+<elapsed>0:25:05.378393</elapsed>
+<result rating="A" success="true"/>
+<rules>
+<ruleset document="/tmp/tmp.QnyMERyqSP/batch.xml"/><ruleset document="Builtin Rules"/></rules>
+<file name="lib/src/freezed_detector.dart">
+</file>
+</undetected-mutations>
