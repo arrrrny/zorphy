@@ -939,6 +939,132 @@ void main() {
       expect(badBase.exitCode, 2);
     });
 
+    test('--emit-changed-config sweeps a file promoted into the manifest', () {
+      // A promotion changes the manifest, not a source. `--emit-changed-config`
+      // answers "which changed SOURCES are scoped", so a merge that only
+      // re-admits a file emitted nothing and the push twin skipped the sweep
+      // (issue #981). The first sweep of a newly scoped file decides whether
+      // its assertions exist at all, so it must be in the slice.
+      const scope =
+          '<mutations version="1.2">\n'
+          '<files>\n'
+          '<file>lib/src/aaa.dart</file>\n'
+          '</files>\n'
+          '<commands>\n'
+          '<command group="test">bash ../scripts/mutation_test_command.sh'
+          '</command>\n'
+          '</commands>\n'
+          '</mutations>\n';
+      final base = commit({
+        'zorphy/mutation-scope.xml': scope,
+        'zorphy/lib/src/aaa.dart': '// aaa\n',
+        // Present from the start, scoped only by the promotion below, so the
+        // range touches no SOURCE and the engine's slice is empty.
+        'zorphy/lib/src/promoted.dart': '// promoted later\n',
+      }, 'scope with one file');
+      final head = commit({
+        'zorphy/mutation-scope.xml': scope.replaceFirst(
+          '<file>lib/src/aaa.dart</file>',
+          '<file>lib/src/aaa.dart</file>\n<file>lib/src/promoted.dart</file>',
+        ),
+      }, 'promote a file into the scope');
+
+      final out = 'zorphy/promoted-scope.xml';
+      final result = Process.runSync('bash', [
+        gateScript,
+        '--emit-changed-config',
+        out,
+        '--base',
+        base,
+        '--head',
+        head,
+      ], workingDirectory: root.path);
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      final text = File('${root.path}/$out').readAsStringSync();
+      expect(
+        text,
+        contains('<file>lib/src/promoted.dart</file>'),
+        reason: 'the promoted file must be swept, not skipped (#981)',
+      );
+      expect(
+        text,
+        isNot(contains('<file>lib/src/aaa.dart</file>')),
+        reason: 'only what the range changed is swept',
+      );
+      expect(
+        text,
+        contains('mutation_test_command.sh'),
+        reason: 'the slice is swept by the scope\'s own command',
+      );
+
+      // A manifest edit that judges the same files (a reorder) emits nothing:
+      // the file SET, not the manifest's text, is the promotion signal.
+      final reordered = commit({
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/promoted.dart</file>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '</files>\n'
+            '<commands>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh'
+            '</command>\n'
+            '</commands>\n'
+            '</mutations>\n',
+      }, 'reorder only');
+      final reorderedOut = 'zorphy/reordered-scope.xml';
+      final reorderedResult = Process.runSync('bash', [
+        gateScript,
+        '--emit-changed-config',
+        reorderedOut,
+        '--base',
+        head,
+        '--head',
+        reordered,
+      ], workingDirectory: root.path);
+      expect(
+        reorderedResult.exitCode,
+        0,
+        reason: reorderedResult.stderr.toString(),
+      );
+      expect(
+        File('${root.path}/$reorderedOut').existsSync(),
+        isFalse,
+        reason: 'a reorder judges the same files and must not schedule a sweep',
+      );
+
+      // The promotion is filtered to the trees this gate owns: a manifest entry
+      // outside them is the other gate's sweep, not this one's.
+      final outside = commit({
+        'zorphy/mutation-scope.xml': scope.replaceFirst(
+          '<file>lib/src/aaa.dart</file>',
+          '<file>lib/src/aaa.dart</file>\n'
+              '<file>../zuraffa/lib/src/other.dart</file>',
+        ),
+      }, 'promote a file outside this gate');
+      final outsideOut = 'zorphy/outside-scope.xml';
+      final outsideResult = Process.runSync('bash', [
+        gateScript,
+        '--emit-changed-config',
+        outsideOut,
+        '--base',
+        reordered,
+        '--head',
+        outside,
+      ], workingDirectory: root.path);
+      expect(
+        outsideResult.exitCode,
+        0,
+        reason: outsideResult.stderr.toString(),
+      );
+      expect(
+        File('${root.path}/$outsideOut').existsSync(),
+        isFalse,
+        reason: 'a promotion outside the gate\'s trees is not this sweep\'s',
+      );
+    });
+
     test('shard manifests union to exactly the scope manifest', () {
       // Regression for the aggregate-evidence bug: the per-shard
       // `mutation-shard-files` manifest and the scope manifest must be

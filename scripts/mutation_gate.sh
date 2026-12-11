@@ -86,18 +86,28 @@ args=()
 have_scope=0
 have_lib=0
 report=""
+# The emit-changed-config half is post-processed (see append_promoted_entries),
+# so its inputs are kept by name instead of only inside `args`.
+base_ref=""
+head_ref=""
+emit_changed=""
+scope_path=""
 # The diff-namespace trees a sweep writes into, collected here because the
 # tree guard needs the same list on its own command line (issue #820).
 LIB_PATHS=()
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --base|--head|--run|--weights|--measure-weights|--emit-shard-plan)
+        --base)
+            base_ref="$2"; args+=("$1" "$2"); shift 2 ;;
+        --head)
+            head_ref="$2"; args+=("$1" "$2"); shift 2 ;;
+        --run|--weights|--measure-weights|--emit-shard-plan)
             args+=("$1" "$2"); shift 2 ;;
         --report)
             report="$2"; args+=(--report "$2"); shift 2 ;;
         --scope)
-            args+=(--config "$2"); have_scope=1; shift 2 ;;
+            scope_path="$2"; args+=(--config "$2"); have_scope=1; shift 2 ;;
         --lib-path)
             LIB_PATHS+=("$2"); args+=(--lib-path "$2"); have_lib=1; shift 2 ;;
         --require-report|--list-scope)
@@ -113,7 +123,7 @@ while [ $# -gt 0 ]; do
         # the whole scope. The path is the caller's (CI writes it beside the
         # manifest the sweep will then be handed).
         --emit-changed-config)
-            args+=(--emit-changed-config "$2"); shift 2 ;;
+            emit_changed="$2"; args+=(--emit-changed-config "$2"); shift 2 ;;
         --command-timeout)
             # Bound each mutant's test command in the manifest this run emits, so a
             # machine sweeping several shards at once does not turn verdicts into
@@ -125,6 +135,9 @@ while [ $# -gt 0 ]; do
 done
 
 [ "$have_scope" -eq 0 ] && args+=(--config "$PKG/mutation-scope.xml")
+# The manifest the engine reads, in the caller's namespace: a promotion is
+# computed per manifest, and this is the one this invocation judges.
+MANIFEST="${scope_path:-$PKG/mutation-scope.xml}"
 if [ "$have_lib" -eq 0 ]; then
     if [ "$PKG" = "zorphy" ]; then
         # The `zorphy` sweep owns both trees: the test command reads the
@@ -177,6 +190,111 @@ TARGET="$(pwd)"
 # swept paths on the way out, interrupted or not. Grading an existing report
 # sweeps nothing and must never touch the tree, so only `--run` and the
 # `--measure-weights` census go through it.
+# `--emit-changed-config` answers "which changed SOURCES are scoped", and a
+# scope promotion changes the manifest, not a source: the merge that re-admits
+# a file emits nothing and the push twin skips the sweep (issue #981). The
+# first sweep of a newly scoped file is the one that decides whether its
+# assertions exist at all, so the slice is widened with the entries the head
+# manifest adds over the base's. It is computed per manifest, and only for the
+# trees this gate owns (`--lib-path`, the diff namespace LIB_PATHS already
+# speaks): an entry outside them belongs to the other gate's sweep.
+#
+# Only ADDED entries: a removal creates no unswept mutant, and re-sweeping the
+# whole scope on every promotion would re-buy the 6-hour sweep the pushed slice
+# exists to avoid. A reordered or re-commented manifest adds nothing and stays
+# a no-op, the same rule `scripts/mutation_scope_delta.sh` applies.
+#
+# A promoted file with zero mutants is not special-cased here: the slice is
+# emitted, the sweep runs, and the gate's existing `--allow-zero-mutants` +
+# zero-mutant-evidence path answers it (a quietly emptied slice would not).
+append_promoted_entries() {
+    local out manifest="$TARGET/$MANIFEST"
+    case "$emit_changed" in
+        /*) out="$emit_changed" ;;
+        *) out="$TARGET/$emit_changed" ;;
+    esac
+    [ -f "$manifest" ] || return 0
+    local before after added
+    before="$(git -C "$TARGET" show "$base_ref:$MANIFEST" 2>/dev/null \
+        | grep -o '<file>[^<]*</file>' || true)"
+    after="$(grep -o '<file>[^<]*</file>' "$manifest" || true)"
+    added="$(comm -13 <(printf '%s\n' "$before" | LC_ALL=C sort -u) \
+        <(printf '%s\n' "$after" | LC_ALL=C sort -u) || true)"
+    [ -n "$added" ] || return 0
+
+    local entry normalized path kept=()
+    while IFS= read -r entry; do
+        [ -n "$entry" ] || continue
+        entry="${entry#<file>}"
+        entry="${entry%</file>}"
+        case "$entry" in
+            ../*) normalized="${entry#../}" ;;
+            *) normalized="$PKG/$entry" ;;
+        esac
+        for path in "${LIB_PATHS[@]}"; do
+            case "$normalized" in
+                "$path"/*) kept+=("$entry"); break ;;
+            esac
+        done
+    done <<< "$added"
+    [ ${#kept[@]} -gt 0 ] || return 0
+
+    # Union with whatever the engine emitted, deduplicated: a source change and
+    # a promotion in one push must sweep each file once. Indexed-array dedupe,
+    # not an associative array: this script also runs under macOS's bash 3.2.
+    local files=()
+    local entry f dup
+    if [ -f "$out" ]; then
+        while IFS= read -r entry; do
+            [ -n "$entry" ] || continue
+            entry="${entry#<file>}"
+            entry="${entry%</file>}"
+            dup=0
+            if [ ${#files[@]} -gt 0 ]; then
+                for f in "${files[@]}"; do
+                    if [ "$f" = "$entry" ]; then dup=1; break; fi
+                done
+            fi
+            if [ "$dup" -eq 0 ]; then files+=("$entry"); fi
+        done < <(grep -o '<file>[^<]*</file>' "$out" || true)
+    fi
+    for entry in "${kept[@]}"; do
+        dup=0
+        if [ ${#files[@]} -gt 0 ]; then
+            for f in "${files[@]}"; do
+                if [ "$f" = "$entry" ]; then dup=1; break; fi
+            done
+        fi
+        if [ "$dup" -eq 0 ]; then files+=("$entry"); fi
+    done
+
+    # The command travels with the subset: a slice is swept by the scope's own
+    # test command, never a re-derived one. The engine's slice already carries
+    # it; a promotion-only slice borrows it from the manifest.
+    local commands=""
+    if [ -f "$out" ]; then
+        commands="$(sed -n '/<commands>/,/<\/commands>/p' "$out")"
+    fi
+    if [ -z "$commands" ]; then
+        commands="$(sed -n '/<commands>/,/<\/commands>/p' "$manifest")"
+    fi
+
+    {
+        echo '<mutations version="1.2">'
+        echo '<files>'
+        if [ ${#files[@]} -gt 0 ]; then
+            printf '<file>%s</file>\n' "${files[@]}"
+        fi
+        echo '</files>'
+        if [ -n "$commands" ]; then
+            printf '%s\n' "$commands"
+        fi
+        echo '</mutations>'
+    } > "$out.tmp"
+    mv "$out.tmp" "$out"
+    echo "mutation_gate: the range promotes ${#kept[@]} file(s) into $MANIFEST; widening the slice" >&2
+}
+
 if [ "$sweeps" -eq 1 ]; then
     GUARD_ROOT="$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null \
         || printf '%s' "$TARGET")"
@@ -186,4 +304,11 @@ if [ "$sweeps" -eq 1 ]; then
         dart run zuraffa_mutation_gate:zmutation_gate --root "$TARGET" "${args[@]}"
 fi
 cd "$REPO_ROOT/$PKG"
+if [ -n "$emit_changed" ] && [ -n "$base_ref" ] && [ -n "$head_ref" ]; then
+    # Not `exec`: the emitted slice is widened with any scope promotion before
+    # the caller reads it (append_promoted_entries).
+    dart run zuraffa_mutation_gate:zmutation_gate --root "$TARGET" "${args[@]}"
+    append_promoted_entries
+    exit 0
+fi
 exec dart run zuraffa_mutation_gate:zmutation_gate --root "$TARGET" "${args[@]}"
