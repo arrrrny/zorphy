@@ -26,9 +26,12 @@ name: Mutation ratchet
 
 on:
   schedule:
-    # Every four hours at :17 — off the hour so it does not pile onto the push
+    # Every EIGHT hours at :17 — off the hour so it does not pile onto the push
     # queues, and 30 minutes before codegen's :47 so the two censuses never run
-    # their weight measurements at the same time.
+    # their weight measurements at the same time. The cadence moved from four to
+    # eight in 25e2a069 (janitor and self-heal twice a day, the ratchet every
+    # eight hours) and this comment kept claiming four, which is the one place
+    # the schedule is documented beside the expression that implements it.
     - cron: '17 */8 * * *'
   workflow_dispatch:
     inputs:
