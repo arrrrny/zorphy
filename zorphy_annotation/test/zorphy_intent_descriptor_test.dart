@@ -29,7 +29,14 @@ final class _FakeDescriptor implements ZorphyIntentDescriptor<_FakeIntent> {
   String get discriminator => 'kind';
 
   @override
-  ZorphyBoundaryResult<_FakeIntent> fromWire(Map<String, Object?> raw) {
+  ZorphyBoundaryResult<_FakeIntent> fromWire(Map<String, Object?> raw) =>
+      fromWireWith(raw, const <Type, Object? Function(Object?)>{});
+
+  @override
+  ZorphyBoundaryResult<_FakeIntent> fromWireWith(
+    Map<String, Object?> raw,
+    Map<Type, Object? Function(Object?)> decoders,
+  ) {
     if (raw['kind'] != intentName) {
       return const BoundaryErr<_FakeIntent>(
         targetType: '_FakeIntent',
@@ -69,6 +76,28 @@ void main() {
     expect(result.isOk, isTrue);
     expect(result.valueOrNull?.nonce, 'n1');
   });
+
+  test(
+    'fromWireWith carries the decoders map and decodes the same payload',
+    () {
+      // The map is the generic seam's only handle on a type parameter
+      // (zorphy#998): a descriptor that ignored it could not decode a generic
+      // intent at all.
+      final result = descriptor.fromWireWith(
+        const {'kind': 'fake_intent', 'nonce': 'n2'},
+        {String: (value) => value},
+      );
+      expect(result.isOk, isTrue);
+      expect(result.valueOrNull?.nonce, 'n2');
+      // fromWire is the same decode with no decoders bound.
+      final viaFromWire = descriptor.fromWire(const {
+        'kind': 'fake_intent',
+        'nonce': 'n2',
+      });
+      expect(viaFromWire.isOk, isTrue);
+      expect(viaFromWire.valueOrNull?.nonce, result.valueOrNull?.nonce);
+    },
+  );
 
   test('an unknown discriminator is a BoundaryErr, never a throw', () {
     final result = descriptor.fromWire(const {'kind': 'nope'});

@@ -146,27 +146,70 @@ final class IntentEmitter {
     return null;
   }
 
+  /// The decoders map every descriptor's `fromWireWith` carries (zorphy#998):
+  /// keyed by the type parameter's [Type], one plain `Object? Function(Object?)`
+  /// per parameter.
+  static const String _decodersType = 'Map<Type, Object? Function(Object?)>';
+
   /// The top-level `_<Intent>Descriptor` class behind [node]'s registry field
   /// (zorphy#844).
   ///
   /// It reads the three decisions straight off the IR — the declared name, the
-  /// resolved replay-safety and the hierarchy's discriminator key — and forwards
-  /// `fromWire` to the node's own generated static, so the descriptor and the
-  /// class it describes cannot disagree. Reflection-free and `const`, so a
-  /// generic consumer can hold one under AOT.
+  /// resolved replay-safety and the hierarchy's discriminator key — and decodes
+  /// through the node's own generated static, so the descriptor and the class
+  /// it describes cannot disagree. Reflection-free and `const`, so a generic
+  /// consumer can hold one under AOT.
+  ///
+  /// A descriptor over a generic leaf (or over a subtree that contains one) is
+  /// itself generic over those type parameters (zorphy#998): its decoders map
+  /// is keyed by each parameter's [Type], which is the only handle a
+  /// `fromWireWith` call has on a type parameter. A leaf binds them once in
+  /// `descriptorFor<T>(decodeT: ...)`; a dispatch node uses them to route a
+  /// generic leaf by its discriminator.
   Class _descriptorClass(ZorphyNodeIr node) {
     final name = node.cleanName;
+    final generics = _subtreeTypeParameters(node);
+    final ownNames = [
+      for (final parameter in node.typeParameters) _bareTypeName(parameter),
+    ];
+    final nodeType = ownNames.isEmpty ? name : '$name<${ownNames.join(', ')}>';
+    final generic = generics.isNotEmpty;
     return Class((c) {
       c
         ..name = '_${name}Descriptor'
-        ..implements.add(refer('ZorphyIntentDescriptor<$name>'));
+        ..implements.add(refer('ZorphyIntentDescriptor<$nodeType>'));
+      if (generic) {
+        for (final parameter in generics) {
+          c.types.add(PolymorphicClassEmitter.genericParameterSpec(parameter));
+        }
+      }
       c.constructors.add(
         Constructor((k) {
           k
             ..name = '_'
             ..constant = true;
+          if (generic) {
+            k.requiredParameters.add(
+              Parameter((p) {
+                p
+                  ..name = '_decoders'
+                  ..toThis = true
+                  ..type = refer(_decodersType);
+              }),
+            );
+          }
         }),
       );
+      if (generic) {
+        c.fields.add(
+          Field((f) {
+            f
+              ..name = '_decoders'
+              ..modifier = FieldModifier.final$
+              ..type = refer(_decodersType);
+          }),
+        );
+      }
       c.methods.addAll([
         _descriptorGetter(
           name: 'intentName',
@@ -188,39 +231,283 @@ final class IntentEmitter {
         Method((m) {
           m
             ..name = 'fromWire'
-            ..returns = refer('ZorphyBoundaryResult<$name>')
-            ..requiredParameters.add(
+            ..returns = refer('ZorphyBoundaryResult<$nodeType>')
+            ..requiredParameters.add(_rawParameter())
+            ..body = Code(
+              generic
+                  ? 'return fromWireWith(raw, _decoders);'
+                  : 'return fromWireWith(raw, '
+                        'const <Type, Object? Function(Object?)>{});',
+            );
+        }),
+        Method((m) {
+          m
+            ..name = 'fromWireWith'
+            ..returns = refer('ZorphyBoundaryResult<$nodeType>')
+            ..requiredParameters.addAll([
+              _rawParameter(),
               Parameter((p) {
                 p
-                  ..name = 'raw'
-                  ..type = refer('Map<String, Object?>');
+                  ..name = 'decoders'
+                  ..type = refer(_decodersType);
               }),
-            )
-            ..body = node.typeParameters.isEmpty
-                ? refer(name).property('fromWire').call([refer('raw')]).code
-                : Code(_genericFromWireFailure(name));
+            ]);
+          if (node.isConcreteLeaf) {
+            m.body = Code(
+              ownNames.isEmpty
+                  ? 'return $name.fromWire(raw);'
+                  : _genericLeafDecodeBody(node, nodeType),
+            );
+          } else {
+            m.body = Code(_dispatchDecodeBody(node, nodeType));
+          }
         }),
       ]);
     });
   }
 
-  /// The `fromWire` body of a GENERIC intent leaf's descriptor.
+  /// The `raw` parameter every decode entry point carries.
+  Parameter _rawParameter() => Parameter((p) {
+    p
+      ..name = 'raw'
+      ..type = refer('Map<String, Object?>');
+  });
+
+  /// `static ZorphyIntentDescriptor<Load<T>> descriptorFor<T>({required T
+  /// Function(Object?) decodeT})` (zorphy#998).
+  ///
+  /// The factory binds the decoders ONCE into the descriptor's map, keyed by
+  /// each type parameter's [Type]. It is emitted on every node whose subtree
+  /// declares a type parameter: on the generic leaf that decodes, and on a
+  /// dispatch ancestor that routes to it.
+  Method _descriptorFactory(ZorphyNodeIr node, List<String> generics) {
+    final name = node.cleanName;
+    final ownNames = [
+      for (final parameter in node.typeParameters) _bareTypeName(parameter),
+    ];
+    final nodeType = ownNames.isEmpty ? name : '$name<${ownNames.join(', ')}>';
+    final names = [for (final generic in generics) _bareTypeName(generic)];
+    return Method((m) {
+      m
+        ..name = 'descriptorFor'
+        ..static = true
+        ..returns = refer('ZorphyIntentDescriptor<$nodeType>');
+      for (final generic in generics) {
+        m.types.add(PolymorphicClassEmitter.genericParameterSpec(generic));
+      }
+      for (final parameter in names) {
+        m.optionalParameters.add(
+          Parameter((p) {
+            p
+              ..name = 'decode$parameter'
+              ..named = true
+              ..required = true
+              ..type = TypeReference(
+                (t) => t..symbol = '$parameter Function(Object?)',
+              );
+          }),
+        );
+      }
+      m.body = Code(
+        'return _${name}Descriptor<${names.join(', ')}>._('
+        '<Type, Object? Function(Object?)>{'
+        '${names.map((p) => '$p: decode$p').join(', ')}});',
+      );
+    });
+  }
+
+  /// The `fromWireWith` body of a GENERIC intent leaf's descriptor.
   ///
   /// A generic leaf's generated static takes one decoder per type parameter
-  /// (ZRP-009, #272), e.g. `fromWire<T>(Map<String, Object?> raw, ...)`, while
-  /// `ZorphyIntentDescriptor.fromWire(Map<String, Object?>)` has no slot to pass
-  /// one. Forwarding `raw` alone therefore emitted a call the compiler rejects
-  /// ("Too few positional arguments: 2 required, 1 given"), which is why the
-  /// descriptor fails closed and names the reason instead: the interface is
-  /// satisfied, the emitted program compiles, and the caller is told exactly
-  /// what to call.
-  String _genericFromWireFailure(String name) {
-    return "throw UnsupportedError(\n"
-        "'_${name}Descriptor.fromWire: $name is generic, and a descriptor "
-        "cannot supply a decoder for a type parameter. Call "
-        "$name.fromWire(raw, <decoder>) with the decoder for each parameter.',\n"
-        ");";
+  /// (ZRP-009, #272): a `ZorphyBoundaryResult<T> Function(Map<String, Object?>
+  /// raw, {mode, depth, maxDepth})`. The descriptor's decoders map holds plain
+  /// `Object? Function(Object?)` decoders, so each one is checked for presence
+  /// (a missing one is a [BoundaryErr] naming the parameter, never a throw) and
+  /// adapted to the codec's contract before the static is called.
+  String _genericLeafDecodeBody(ZorphyNodeIr node, String nodeType) {
+    final name = node.cleanName;
+    final parameters = [
+      for (final parameter in node.typeParameters) _bareTypeName(parameter),
+    ];
+    final lines = <String>[];
+    for (final parameter in parameters) {
+      lines.addAll(_boundDecoderLines(parameter, nodeType, path: '/'));
+    }
+    lines.add(
+      'return $name.fromWire<${parameters.join(', ')}>('
+      'raw, ${parameters.map((p) => 'bound$p').join(', ')});',
+    );
+    return lines.join('\n');
   }
+
+  /// The declaration and presence check of one type parameter's decoder, plus
+  /// the adapter that lifts a plain `Object? Function(Object?)` into the
+  /// codec-parameterized decoder the generated static expects.
+  List<String> _boundDecoderLines(
+    String parameter,
+    String targetType, {
+    required String path,
+  }) => [
+    'final decode$parameter = decoders[$parameter];',
+    'if (decode$parameter == null) {',
+    '  return BoundaryErr<$targetType>(',
+    "    targetType: '$parameter',",
+    '    violations: <FieldViolation>[',
+    "      FieldViolation(path: '$path', expected: 'a decoder for "
+        "$parameter', actual: 'none'),",
+    '    ],',
+    '  );',
+    '}',
+    'ZorphyBoundaryResult<$parameter> bound$parameter(',
+    '  Map<String, Object?> wire, {',
+    '  ZorphyWireMode mode = ZorphyWireMode.tolerant,',
+    '  int depth = 0,',
+    '  int maxDepth = 64,',
+    '}) {',
+    '  try {',
+    '    final value = decode$parameter(wire);',
+    '    if (value is $parameter) return BoundaryOk<$parameter>(value);',
+    '    return BoundaryErr<$parameter>(',
+    "      targetType: '$parameter',",
+    '      violations: <FieldViolation>[',
+    "        FieldViolation(path: '/', expected: '$parameter', "
+        'actual: _boundaryDescribe(value)),',
+    '      ],',
+    '    );',
+    '  } on Object catch (error) {',
+    '    return BoundaryErr<$parameter>(',
+    "      targetType: '$parameter',",
+    '      violations: <FieldViolation>[',
+    "        FieldViolation(path: '/', expected: '$parameter', "
+        'actual: _boundaryDescribe(error)),',
+    '      ],',
+    '    );',
+    '  }',
+    '}',
+  ];
+
+  /// The `fromWireWith` body of a dispatch node (a sealed root or an abstract
+  /// intermediate).
+  ///
+  /// The generated static dispatch prunes every generic leaf
+  /// ([BoundaryCodecEmitter.leavesOf]), so a generic leaf is reached here
+  /// instead: the discriminator selects it and each of its type parameters is
+  /// bound from the decoders map (the factory generated on the leaf is what
+  /// knows the parameter names). A non-generic node then falls back to its
+  /// static
+  /// dispatch for every other leaf; a generic dispatch node has no static
+  /// dispatch at all, so it answers the error directly.
+  String _dispatchDecodeBody(ZorphyNodeIr node, String nodeType) {
+    final name = node.cleanName;
+    final key = node.discriminatorKey;
+    final lines = <String>['final Object? tag = raw[${_literalString(key)}];'];
+    if (node.typeParameters.isNotEmpty) {
+      // A generic dispatch node's static `fromWire` is fail-closed (it cannot
+      // forward decoders to a leaf) and its result type is the raw class, so
+      // it cannot be returned as `ZorphyBoundaryResult<$nodeType>`.
+      lines.add(
+        'return BoundaryErr<$nodeType>('
+        "targetType: '$name',"
+        ' violations: <FieldViolation>[FieldViolation('
+        "path: '/$key', expected: 'String (one of: ${_dispatchTags(node)})',"
+        ' actual: _boundaryDescribe(tag))]);',
+      );
+      return lines.join('\n');
+    }
+    for (final leaf in _walk(node)) {
+      if (!leaf.isConcreteLeaf || leaf.typeParameters.isEmpty) continue;
+      final parameters = [
+        for (final parameter in leaf.typeParameters) _bareTypeName(parameter),
+      ];
+      lines
+        ..add('if (tag == ${_literalString(leaf.discriminatorValue)}) {')
+        ..addAll(
+          parameters.expand(
+            (p) => _boundDecoderLines(p, nodeType, path: '/$key'),
+          ),
+        )
+        ..add(
+          // A leaf that occupies both registry names has no descriptor (and no
+          // factory), so it is decoded through its own static instead.
+          _descriptorFieldName(leaf) != null
+              ? '  return ${leaf.cleanName}.descriptorFor<'
+                    '${parameters.join(', ')}>('
+                    '${parameters.map((p) => 'decode$p: (wire) => decode$p(wire) as $p').join(', ')}).'
+                    'fromWire(raw).fold<ZorphyBoundaryResult<$nodeType>>('
+              : '  return ${leaf.cleanName}.fromWire<'
+                    '${parameters.join(', ')}>('
+                    'raw, ${parameters.map((p) => 'bound$p').join(', ')}).'
+                    'fold<ZorphyBoundaryResult<$nodeType>>(',
+        )
+        ..add('    (value) => BoundaryOk<$nodeType>(value),')
+        ..add(
+          '    (error) => BoundaryErr<$nodeType>('
+          'targetType: error.targetType, violations: error.violations),',
+        )
+        ..add('  );')
+        ..add('}');
+    }
+    lines.add('return $name.fromWire(raw);');
+    return lines.join('\n');
+  }
+
+  /// Every discriminator tag a dispatch node can receive, for the error text.
+  String _dispatchTags(ZorphyNodeIr node) => [
+    for (final leaf in _walk(node))
+      if (leaf.isConcreteLeaf) leaf.discriminatorValue,
+  ].join(', ');
+
+  /// The type parameters of [node] and every node below it, in walk order,
+  /// deduplicated by bare name.
+  ///
+  /// A descriptor routes a generic leaf, so it must name that leaf's type
+  /// parameters too; the first declaration of a name wins.
+  List<String> _subtreeTypeParameters(ZorphyNodeIr node) {
+    final seen = <String>{};
+    final parameters = <String>[];
+    for (final current in _walk(node)) {
+      for (final parameter in current.typeParameters) {
+        if (seen.add(_bareTypeName(parameter))) parameters.add(parameter);
+      }
+    }
+    return parameters;
+  }
+
+  /// A type parameter declaration's bare name (`T extends num` -> `T`).
+  static String _bareTypeName(String declaration) {
+    final separator = declaration.indexOf(' extends ');
+    return (separator == -1 ? declaration : declaration.substring(0, separator))
+        .trim();
+  }
+
+  /// A type parameter declaration's bound, `Object?` when it declares none.
+  static String _typeParameterBound(String declaration) {
+    final separator = declaration.indexOf(' extends ');
+    return separator == -1
+        ? 'Object?'
+        : declaration.substring(separator + ' extends '.length).trim();
+  }
+
+  /// The type arguments a const registry field instantiates a generic
+  /// descriptor with: each parameter's bound (a bound naming another parameter
+  /// is replaced by `Object?`, since that parameter is not in scope there).
+  String _registryTypeArguments(List<String> generics) {
+    final names = {for (final generic in generics) _bareTypeName(generic)};
+    return [
+      for (final generic in generics)
+        names.any(
+              (name) =>
+                  RegExp('\\b${RegExp.escape(name)}\\b')
+                      .hasMatch(_typeParameterBound(generic)),
+            )
+            ? 'Object?'
+            : _typeParameterBound(generic),
+    ].join(', ');
+  }
+
+  /// A plain Dart string literal for [value].
+  static String _literalString(String value) =>
+      "'${value.replaceAll(r'\', r'\\').replaceAll("'", r"\'")}'";
 
   /// One expression-bodied getter of a `_<Intent>Descriptor`.
   Method _descriptorGetter({
@@ -307,17 +594,38 @@ final class IntentEmitter {
       }
 
       final descriptorFieldName = _descriptorFieldName(node);
+      final descriptorGenerics = _subtreeTypeParameters(node);
       if (descriptorFieldName != null) {
+        final typeArguments = _registryTypeArguments(descriptorGenerics);
+        // A static field cannot name the class's type parameters, but it must
+        // not erase them either (zorphy#998): its type is the intent
+        // parameterized at each own parameter's bound, exactly the instantiation
+        // the descriptor field below assigns.
+        final ownTypeArguments = _registryTypeArguments(node.typeParameters);
+        final fieldType = ownTypeArguments.isEmpty
+            ? 'ZorphyIntentDescriptor<${node.cleanName}>'
+            : 'ZorphyIntentDescriptor<${node.cleanName}<$ownTypeArguments>>';
         c.fields.add(
           Field((f) {
             f
               ..name = descriptorFieldName
               ..static = true
               ..modifier = FieldModifier.constant
-              ..type = refer('ZorphyIntentDescriptor<${node.cleanName}>')
-              ..assignment = Code('_${node.cleanName}Descriptor._()');
+              ..type = refer(fieldType)
+              ..assignment = Code(
+                typeArguments.isEmpty
+                    ? '_${node.cleanName}Descriptor._()'
+                    : '_${node.cleanName}Descriptor<$typeArguments>._('
+                          'const <Type, Object? Function(Object?)>{})',
+              );
           }),
         );
+        // A generic leaf binds its decoders once here (zorphy#998): the
+        // returned descriptor carries the map, so `fromWire` can decode the
+        // type parameters without the caller repeating them.
+        if (descriptorGenerics.isNotEmpty) {
+          c.methods.add(_descriptorFactory(node, descriptorGenerics));
+        }
       }
 
       c.constructors.add(_constructor(payload));

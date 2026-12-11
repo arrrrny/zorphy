@@ -114,6 +114,15 @@ abstract class $RemoveFromCartIntent implements $CartIntent {
   String get reason;
 }
 
+// ── @ZorphyIntent — a generic leaf under the sealed root (#998) ──────────────
+// The leaf's descriptor binds `T` from its decoder map, and the root's
+// `fromWireWith` routes to it by discriminator: the wire tag selects it even
+// though the static dispatch prunes every generic leaf.
+@ZorphyIntent(replaySafe: true)
+abstract class $BulkAddToCartIntent<T> implements $CartIntent {
+  int get count;
+}
+
 // ── @ZorphyEntity — carries an intent-valued field (#232) ───────────────────
 // The entity codec must decode `pending` through `$CartIntent`'s own
 // `fromWire` instead of treating it as an unvalidated raw wire value.

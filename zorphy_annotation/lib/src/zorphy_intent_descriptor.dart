@@ -42,4 +42,21 @@ abstract interface class ZorphyIntentDescriptor<I extends ZorphyIntentBase> {
   /// Decodes [raw] at the trust boundary — the generic seam over the generated
   /// static `fromWire`, which never leaks a raw [TypeError]/[CastError].
   ZorphyBoundaryResult<I> fromWire(Map<String, Object?> raw);
+
+  /// Decodes [raw] carrying one decoder per type parameter of a generic intent
+  /// (zorphy#998).
+  ///
+  /// A generic leaf's generated static `fromWire` takes one decoder per type
+  /// parameter (ZRP-009, #272), which a descriptor's zero-argument [fromWire]
+  /// cannot supply. [decoders] is keyed by the type parameter's [Type] (the key
+  /// a `descriptorFor<T>(decodeT: ...)` factory binds), so a consumer binds the
+  /// decoders once and hands the bound descriptor to the kernel.
+  ///
+  /// [fromWire] delegates to this method with an empty map. A type parameter
+  /// with no entry in [decoders] is a [BoundaryErr] naming that parameter,
+  /// never a throw.
+  ZorphyBoundaryResult<I> fromWireWith(
+    Map<String, Object?> raw,
+    Map<Type, Object? Function(Object?)> decoders,
+  );
 }
