@@ -56,3 +56,51 @@ root's `fromWireWith`.
   → `00:13 +17: All tests passed!`
 - `cd zorphy_annotation && dart test test/zorphy_intent_descriptor_test.dart`
   → `+5: All tests passed!`
+
+---
+
+## Cycle 2 — the registry field keeps the type argument, and the payload shapes
+
+**Test-first step.** Added failing assertions BEFORE the emitter change in
+`zorphy/test/runtime/intent_descriptor_generic_test.dart`:
+
+- the static registry field of a generic leaf must be typed at the bound
+  (`ZorphyIntentDescriptor<BoxIntent<Object?>>`), never the raw
+  `ZorphyIntentDescriptor<BoxIntent>` (the issue's gap-audit correction);
+- a bounded parameter (`T extends num`) must read its bound from the
+  declaration (`_NumBoxIntentDescriptor<num>`, `descriptorFor<T extends num>`);
+- the adapted decoder's whole signature is pinned
+  (`int maxDepth = 64` in the ADAPTER, not only in the intent's own static).
+
+**RED evidence:**
+
+- `cd zorphy && dart test test/runtime/intent_descriptor_generic_test.dart`
+  → `00:00 +7 -2: Some tests failed.`
+  - `a generic leaf descriptor binds its decoder and the root routes`:
+    expected `static const ZorphyIntentDescriptor<BoxIntent<Object?>> descriptor
+    = _BoxIntentDescriptor<Object?>._(`; actual field type
+    `ZorphyIntentDescriptor<BoxIntent>`.
+  - `a bounded type parameter is read from the declaration`: expected
+    `ZorphyIntentDescriptor<NumBoxIntent<num>>`; actual
+    `ZorphyIntentDescriptor<NumBoxIntent>`.
+
+**GREEN step.** `intent_emitter.dart`: the static registry field's declared
+type now uses the node's OWN type parameters instantiated at their bounds
+(`_registryTypeArguments(node.typeParameters)`), matching the descriptor
+instantiation it assigns.
+
+**GREEN evidence:**
+
+- `cd zorphy && dart test test/runtime/intent_descriptor_generic_test.dart`
+  → `00:00 +9: All tests passed!`
+- The executed generic leaf now carries `T? get maybe;` and
+  `List<T> get items;` (issue correction, #272 shapes):
+  `cd zorphy && dart test test/emitters/intent_emitter_test.dart`
+  → `00:49 +10: All tests passed!` (null passes through without calling the
+  decoder; the list decodes element-wise through the bound decoder;
+  `toWire` round-trips and re-decodes both).
+- `cd zorphy && dart test -j 2 test/emission/intent_descriptor_test.dart
+  test/runtime/intent_emitter_evaluated_test.dart
+  test/release/wire_capability_matrix_test.dart`
+  → `01:02 +26: All tests passed!`
+- `dart analyze` on the touched files → No issues found.

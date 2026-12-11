@@ -107,6 +107,15 @@ void main() {
         'const <Type, Object? Function(Object?)>{}, );',
       ),
     );
+    // The static field cannot name `T`, but it must not erase it either: its
+    // type is the leaf parameterized at the bound the descriptor instantiates.
+    expect(
+      flat,
+      contains(
+        'static const ZorphyIntentDescriptor<BoxIntent<Object?>> descriptor = '
+        '_BoxIntentDescriptor<Object?>._(',
+      ),
+    );
     expect(
       flat,
       contains(
@@ -193,7 +202,17 @@ void main() {
   test('a payload type parameter is adapted to the codec decoder contract', () {
     final flat = _emit(_genericLeafRoot());
     expect(flat, contains('final decodeT = decoders[T];'));
-    expect(flat, contains('int maxDepth = 64,'));
+    // The whole adapter signature is pinned: the intent's own static carries
+    // the same `64` default, so asserting the bare default proves nothing
+    // about the adapter's copy.
+    expect(
+      flat,
+      contains(
+        'ZorphyBoundaryResult<T> boundT( Map<String, Object?> wire, { '
+        'ZorphyWireMode mode = ZorphyWireMode.tolerant, int depth = 0, '
+        'int maxDepth = 64, }) {',
+      ),
+    );
     expect(flat, contains('if (value is T) return BoundaryOk<T>(value);'));
     expect(flat, contains('on Object catch (error)'));
     // A wrong value and a thrown decoder both answer a T-violation, never an
@@ -254,6 +273,47 @@ void main() {
       expect(flat, isNot(contains('CrowdedIntent.descriptorFor')));
     },
   );
+
+  test('a bounded type parameter is read from the declaration', () {
+    final box = _node(
+      className: r'$NumBoxIntent',
+      cleanName: 'NumBoxIntent',
+      discriminatorValue: 'num_box_intent',
+      isConcreteLeaf: true,
+      typeParameters: const ['T extends num'],
+    );
+    final root = _node(
+      className: r'$NumProductIntent',
+      cleanName: 'NumProductIntent',
+      discriminatorValue: 'num_product_intent',
+      isSealedRoot: true,
+      directSubTypes: [box],
+    );
+    final flat = _emit(root);
+    // A wrong offset into `' extends '` yields a nonsense bound (or throws),
+    // never `num`; the registry and the factory both prove the split.
+    expect(
+      flat,
+      contains(
+        'static const ZorphyIntentDescriptor<NumBoxIntent<num>> descriptor = '
+        '_NumBoxIntentDescriptor<num>._(',
+      ),
+    );
+    expect(
+      flat,
+      contains(
+        'static ZorphyIntentDescriptor<NumBoxIntent<T>> '
+        'descriptorFor<T extends num>({ required T Function(Object?) decodeT, })',
+      ),
+    );
+    expect(
+      flat,
+      contains(
+        'return _NumBoxIntentDescriptor<T>._('
+        '<Type, Object? Function(Object?)>{ T: decodeT, });',
+      ),
+    );
+  });
 
   test('a generic dispatch node answers the error it cannot route', () {
     final load = _node(

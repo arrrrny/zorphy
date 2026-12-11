@@ -597,13 +597,21 @@ final class IntentEmitter {
       final descriptorGenerics = _subtreeTypeParameters(node);
       if (descriptorFieldName != null) {
         final typeArguments = _registryTypeArguments(descriptorGenerics);
+        // A static field cannot name the class's type parameters, but it must
+        // not erase them either (zorphy#998): its type is the intent
+        // parameterized at each own parameter's bound, exactly the instantiation
+        // the descriptor field below assigns.
+        final ownTypeArguments = _registryTypeArguments(node.typeParameters);
+        final fieldType = ownTypeArguments.isEmpty
+            ? 'ZorphyIntentDescriptor<${node.cleanName}>'
+            : 'ZorphyIntentDescriptor<${node.cleanName}<$ownTypeArguments>>';
         c.fields.add(
           Field((f) {
             f
               ..name = descriptorFieldName
               ..static = true
               ..modifier = FieldModifier.constant
-              ..type = refer('ZorphyIntentDescriptor<${node.cleanName}>')
+              ..type = refer(fieldType)
               ..assignment = Code(
                 typeArguments.isEmpty
                     ? '_${node.cleanName}Descriptor._()'

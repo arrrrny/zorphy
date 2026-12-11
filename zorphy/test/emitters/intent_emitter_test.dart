@@ -167,7 +167,9 @@ abstract class \$BoxIntent<T> implements Holder<T> {}
 /// The type argument is `Map<String, Object?>` because a type-parameter field
 /// is decoded from a JSON object (the codec's `_boundaryObject`) and the intent
 /// surface's `toWire` writes the value as-is: a map is the one type whose wire
-/// form and decoded form coincide, so `toWire` really round-trips.
+/// form and decoded form coincide, so `toWire` really round-trips. The
+/// nullable and list payloads are the #272 shapes: `T?` passes null through
+/// without calling the decoder, `List<T>` decodes element-wise.
 const _genericLeafHierarchy =
     '''
 $_annotationImport
@@ -184,6 +186,8 @@ abstract class \$InspectProductIntent implements \$ProductIntent {}
 @ZorphyIntent(replaySafe: true)
 abstract class \$BoxIntent<T> implements \$ProductIntent {
   T get item;
+  T? get maybe;
+  List<T> get items;
 }
 ''';
 
@@ -486,16 +490,33 @@ void main() {
     'kind': 'box_intent',
     'productId': 'p-1',
     'item': <String, Object?>{'cents': 7},
+    'maybe': null,
+    'items': [<String, Object?>{'cents': 8}, <String, Object?>{'cents': 9}],
   };
   final decoded = bound.fromWire(payload);
   stdout.writeln('leafOk=' + decoded.isOk.toString());
   final box = decoded.valueOrNull;
   stdout.writeln('item=' + (box?.item['cents'] ?? -1).toString());
+  stdout.writeln('maybe=' + (box?.maybe?['cents']?.toString() ?? 'null'));
+  stdout.writeln('items=' + (box?.items.map((e) => e['cents']).join(',') ?? 'none'));
   final wire = box!.toWire();
   stdout.writeln('roundtrip=' + ((wire['item'] as Map)['cents']).toString());
+  stdout.writeln('wireMaybe=' + (wire['maybe']?.toString() ?? 'null'));
+  stdout.writeln('wireItems=' +
+      ((wire['items'] as List).map((e) => (e as Map)['cents']).join(',')));
   final again = BoxIntent.descriptorFor<Map<String, Object?>>(
       decodeT: decode).fromWire(wire);
   stdout.writeln('redecode=' + (again.valueOrNull?.item['cents'] ?? -1).toString());
+  stdout.writeln('redecodeMaybe=' +
+      (again.valueOrNull?.maybe?['cents']?.toString() ?? 'null'));
+  stdout.writeln('redecodeItems=' +
+      (again.valueOrNull?.items.map((e) => e['cents']).join(',') ?? 'none'));
+  final present = bound.fromWire(<String, Object?>{
+    ...payload,
+    'maybe': <String, Object?>{'cents': 11},
+  });
+  stdout.writeln('maybePresent=' +
+      (present.valueOrNull?.maybe?['cents']?.toString() ?? 'none'));
 
   final missing = bound.fromWireWith(
       payload, <Type, Object? Function(Object?)>{});
@@ -521,8 +542,15 @@ void main() {
       );
       expect(out, contains('leafOk=true'));
       expect(out, contains('item=7'));
+      expect(out, contains('maybe=null'));
+      expect(out, contains('items=8,9'));
       expect(out, contains('roundtrip=7'));
+      expect(out, contains('wireMaybe=null'));
+      expect(out, contains('wireItems=8,9'));
       expect(out, contains('redecode=7'));
+      expect(out, contains('redecodeMaybe=null'));
+      expect(out, contains('redecodeItems=8,9'));
+      expect(out, contains('maybePresent=11'));
       expect(out, contains('missingErr=true'));
       expect(out, contains('missingTarget=T'));
       expect(out, contains('routedOk=true'));
