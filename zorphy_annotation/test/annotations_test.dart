@@ -135,7 +135,12 @@ void main() {
         // `name` is the declared identity name (zorphy#844), not a codegen
         // toggle: it changes the wire NAME a replay is keyed on, never whether
         // a surface is generated.
-        'ZorphyIntent': {'replaySafe', 'name', 'discriminator', 'explicitSubTypes'},
+        'ZorphyIntent': {
+          'replaySafe',
+          'name',
+          'discriminator',
+          'explicitSubTypes',
+        },
         'ZorphyValue': {'discriminator', 'explicitSubTypes'},
         'ZorphyMock': {'preset', 'example'},
       };

@@ -1,3 +1,10 @@
+## [3.4.0] - 2026-12-11
+
+### Added
+
+- **`@ZorphyIndex` (#996).** Declared indexes on the descriptor: an index over an undeclared field is `ZORPHY_E007`, and an equality query no index covers is `ZORPHY_W001`.
+- **Typed composite principal keys (#997).** `principalKey` accepts an ordered list, so the identity is ONE record rather than a map of loose components; a hierarchy still based on the untyped key map is flagged as `ZORPHY_E007`.
+
 ## [3.3.9] - 2026-12-11
 
 ### Change

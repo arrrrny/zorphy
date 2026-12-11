@@ -1,3 +1,9 @@
+## [3.4.0] - 2026-12-11
+
+### Added
+
+- Follows `zorphy_annotation ^3.4.0`.
+
 ## [3.3.9] - 2026-12-11
 
 ### Change

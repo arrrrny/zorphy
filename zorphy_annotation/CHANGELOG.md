@@ -1,3 +1,9 @@
+## [3.4.0] - 2026-12-11
+
+### Added
+
+- **`@ZorphyIndex` (#996)** and the typed composite principal key record (#997).
+
 ## [3.3.9] - 2026-12-11
 
 ### Change

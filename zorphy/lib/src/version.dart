@@ -8,4 +8,4 @@
 /// lies (`zorphy --version` answered `3.0.0` while the package was `3.3.6`).
 library;
 
-const String packageVersion = '3.3.9';
+const String packageVersion = '3.4.0';
