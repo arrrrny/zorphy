@@ -42,6 +42,12 @@ List<NameTypeClassComment> _patchProbeFields() => [
     '',
     enumElementTypes: {'PatchProbeStatus'},
   ),
+  NameTypeClassComment(
+    'statusKeys',
+    'Map<PatchProbeStatus, String>',
+    '',
+    enumElementTypes: {'PatchProbeStatus'},
+  ),
 ];
 
 String _fixturePatchRegion() {

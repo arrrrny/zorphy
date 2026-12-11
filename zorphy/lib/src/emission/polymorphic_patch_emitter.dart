@@ -1325,7 +1325,15 @@ class PolymorphicPatchEmitter {
     // The field's own enum type only describes a TOP-LEVEL enum; collection
     // elements arrive as `enumElementTypes` (issue #1002). `value` is
     // `valueOrNull`, hence always nullable, so the scalar arm keeps `?.`.
-    if (field.isEnum) return '$value?.name';
+    // Name an enum by its IDENTIFIER, never the instance `name` member: an
+    // enhanced enum may declare its own `name` field, which shadows the
+    // `EnumName` extension for the concrete type while the decoder (an
+    // `E extends Enum` type variable) resolves the extension. `EnumName`
+    // explicit keeps both sides on the identifier (#1003). `$value` is a
+    // getter expression, so it cannot be promoted by the null check.
+    if (field.isEnum) {
+      return '$value == null ? null : EnumName($value!).name';
+    }
     // `value` is `valueOrNull`, so the top-level value is nullable even when
     // the field's declared type is not.
     return _encodeValue(
@@ -1377,7 +1385,11 @@ class PolymorphicPatchEmitter {
       return '$value$bang.map((key, value) => MapEntry($key, $entry))';
     }
     if (enumTypes.contains(bare)) {
-      return '$value$bang.name';
+      // Same identifier-not-member rule as the scalar arm (#1003); `$value`
+      // is a closure parameter here, so the null check promotes it.
+      return nullable
+          ? '$value == null ? null : EnumName($value).name'
+          : 'EnumName($value).name';
     }
     if (bare == 'DateTime') return '$value$bang.toIso8601String()';
     return value;

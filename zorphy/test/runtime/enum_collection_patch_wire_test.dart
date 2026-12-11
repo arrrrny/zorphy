@@ -39,7 +39,7 @@ void main() {
         final wire = PatchProbePatch().withStatuses(<PatchProbeStatus>[
           member,
         ]).toWire();
-        expect(wire['statuses'], <Object?>[member.name]);
+        expect(wire['statuses'], <Object?>[EnumName(member).name]);
         expect(_decode(wire).statuses, <PatchProbeStatus>[member]);
       }
     });
@@ -49,7 +49,9 @@ void main() {
         final wire = PatchProbePatch().withStatusLabels(
           <String, PatchProbeStatus>{'primary': member},
         ).toWire();
-        expect(wire['statusLabels'], <String, Object?>{'primary': member.name});
+        expect(wire['statusLabels'], <String, Object?>{
+          'primary': EnumName(member).name,
+        });
         expect(_decode(wire).statusLabels, <String, PatchProbeStatus>{
           'primary': member,
         });
@@ -61,21 +63,40 @@ void main() {
         final wire = PatchProbePatch().withStatusSet(<PatchProbeStatus>{
           member,
         }).toWire();
-        expect(wire['statusSet'], <Object?>[member.name]);
+        expect(wire['statusSet'], <Object?>[EnumName(member).name]);
         expect(_decode(wire).statusSet, <PatchProbeStatus>{member});
+      }
+    });
+
+    test('Map<enum, V> KEY position round-trips every member', () {
+      for (final member in PatchProbeStatus.values) {
+        final wire = PatchProbePatch().withStatusKeys(
+          <PatchProbeStatus, String>{member: 'v'},
+        ).toWire();
+        expect(wire['statusKeys'], <String, Object?>{
+          EnumName(member).name: 'v',
+        });
+        expect(_decode(wire).statusKeys, <PatchProbeStatus, String>{
+          member: 'v',
+        });
       }
     });
 
     test('Enum? round-trips every member and a deliberate clear', () {
       for (final member in PatchProbeStatus.values) {
         final wire = PatchProbePatch().withOptionalStatus(member).toWire();
-        expect(wire['optionalStatus'], member.name);
+        expect(wire['optionalStatus'], EnumName(member).name);
         expect(_decode(wire).optionalStatus, member);
       }
       final clearWire = PatchProbePatch().withOptionalStatus(null).toWire();
       expect(clearWire.containsKey('optionalStatus'), isTrue);
       expect(clearWire['optionalStatus'], isNull);
-      expect(_decode(clearWire).optionalStatus, isNull);
+      // Apply the clear to a NON-null value: asserting it on `_base()` (which
+      // is already null) would pass even if the decode dropped the clear.
+      final cleared = PatchProbePatch.fromWire(_throughJson(clearWire))
+          .getOrThrow()
+          .apply(_base().copyWith(optionalStatus: PatchProbeStatus.active));
+      expect(cleared.optionalStatus, isNull);
     });
 
     test('nested one level deep round-trips every member', () {
@@ -86,7 +107,10 @@ void main() {
           },
         ).toWire();
         expect(wire['nestedStatuses'], <String, Object?>{
-          'all': <Object?>[member.name, PatchProbeStatus.active.name],
+          'all': <Object?>[
+            EnumName(member).name,
+            EnumName(PatchProbeStatus.active).name,
+          ],
         });
         expect(_decode(wire).nestedStatuses, <String, List<PatchProbeStatus>>{
           'all': <PatchProbeStatus>[member, PatchProbeStatus.active],

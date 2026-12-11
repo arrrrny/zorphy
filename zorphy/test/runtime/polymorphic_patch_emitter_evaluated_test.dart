@@ -304,14 +304,17 @@ void main() {
       },
     );
 
-    test('DateTime encodes as ISO string, enum as .name', () {
+    test('DateTime encodes as ISO string, enum as its EnumName identifier', () {
       final src = standaloneAllKinds();
       expect(
         has(src, "wire['when'] = this.when.valueOrNull?.toIso8601String();"),
         isTrue,
       );
       expect(
-        has(src, "wire['status'] = this.status.valueOrNull?.name;"),
+        has(
+          src,
+          "wire['status'] = this.status.valueOrNull == null ? null : EnumName(this.status.valueOrNull!).name;",
+        ),
         isTrue,
       );
     });
@@ -342,6 +345,7 @@ void main() {
     List<NameTypeClassComment> enumFields() => [
       field('statuses', 'List<Status>', enumElementTypes: {'Status'}),
       field('labels', 'Map<String, Status>', enumElementTypes: {'Status'}),
+      field('byStatus', 'Map<Status, String>', enumElementTypes: {'Status'}),
       field('statusSet', 'Set<Status>', enumElementTypes: {'Status'}),
       field('optionalStatus', 'Status?', isEnum: true),
     ];
@@ -351,14 +355,14 @@ void main() {
       expect(
         has(
           src,
-          "wire['statuses'] = this.statuses.valueOrNull ?.map((element) => element.name) .toList();",
+          "wire['statuses'] = this.statuses.valueOrNull ?.map((element) => EnumName(element).name) .toList();",
         ),
         isTrue,
       );
       expect(
         has(
           src,
-          "wire['statusSet'] = this.statusSet.valueOrNull ?.map((element) => element.name) .toList();",
+          "wire['statusSet'] = this.statusSet.valueOrNull ?.map((element) => EnumName(element).name) .toList();",
         ),
         isTrue,
       );
@@ -369,7 +373,7 @@ void main() {
       expect(
         has(
           src,
-          "wire['labels'] = this.labels.valueOrNull?.map( (key, value) => MapEntry(key, value.name), );",
+          "wire['labels'] = this.labels.valueOrNull?.map( (key, value) => MapEntry(key, EnumName(value).name), );",
         ),
         isTrue,
       );
@@ -393,6 +397,27 @@ void main() {
         has(
           src,
           'ZorphyPatchWire.enumByName<Status>( Status.values, entry, entryPath, violations,',
+        ),
+        isTrue,
+      );
+    });
+
+    test('Map keys take the enum arm on BOTH encode and decode', () {
+      final src = _emitter.emitStandalone(name: 'Doc', fields: enumFields());
+      // The key position shares `_encodeValue`/`_readValue` with the value
+      // position, but a split between `key` and `value` would regress it
+      // silently: pin both arms for a `Map<Status, String>` (#1003 review).
+      expect(
+        has(
+          src,
+          "wire['byStatus'] = this.byStatus.valueOrNull?.map( (key, value) => MapEntry(EnumName(key).name, value), );",
+        ),
+        isTrue,
+      );
+      expect(
+        has(
+          src,
+          'ZorphyPatchWire.enumByName<Status>( Status.values, key, keyPath, violations,',
         ),
         isTrue,
       );
@@ -424,14 +449,14 @@ void main() {
       expect(
         has(
           src,
-          "wire['matrix'] = this.matrix.valueOrNull ?.map((element) => element.map((element) => element.name).toList()) .toList();",
+          "wire['matrix'] = this.matrix.valueOrNull ?.map( (element) => element.map((element) => EnumName(element).name).toList(), ) .toList();",
         ),
         isTrue,
       );
       expect(
         has(
           src,
-          "wire['nestedMap'] = this.nestedMap.valueOrNull?.map( (key, value) => MapEntry(key, value.map((element) => element.name).toList()), );",
+          "wire['nestedMap'] = this.nestedMap.valueOrNull?.map( (key, value) => MapEntry( key, value.map((element) => EnumName(element).name).toList(), ), );",
         ),
         isTrue,
       );

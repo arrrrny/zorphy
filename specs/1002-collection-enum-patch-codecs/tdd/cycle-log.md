@@ -73,3 +73,35 @@ including the unknown-name `BoundaryErr`.
 
 - `cd zorphy && dart test -j 2 test/release/wire_capability_matrix_test.dart`
   → `00:27 +9: All tests passed!`
+
+## Cycle 4 — an enhanced enum's own `name` member (#1003 review)
+
+`PatchProbeStatus` now declares its own `name` member (`active('A')`,
+`paused('P')`), so the fixture is exactly the trap: the generated encode used
+the instance member (`element.name`, static type = the concrete enum) while
+`ZorphyPatchWire.enumByName` decodes through `candidate.name` on an
+`E extends Enum` type variable, which resolves the `EnumName` extension to
+the identifier.
+
+**RED evidence (command run, output excerpted):**
+
+- `cd zorphy && dart test -j 2 test/runtime/enum_collection_patch_wire_test.dart`
+  → `+0 -5: Some tests failed.`; excerpt
+  `Expected: {'all': ['active', 'active']} Actual: {'all': ['A', 'A']}`
+  (List, Set, Map-value, Enum? and nested round-trips failed the same way).
+
+**GREEN step.** `_wireEncodeExpression` / `_encodeValue` name an enum through
+`EnumName(...).name` explicitly (null-aware where the value expression can be
+null), never the instance `.name` member.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test -j 2 test/runtime/enum_collection_patch_wire_test.dart test/runtime/polymorphic_patch_emitter_evaluated_test.dart test/golden/patch_golden_test.dart`
+  → `+131: All tests passed!`
+- `cd zorphy && dart test -j 2 test/release/wire_capability_matrix_test.dart test/runtime/patch_wire_evaluated_test.dart test/runtime/polymorphic_patch_wire_test.dart test/runtime/nested_and_collection_patch_test.dart test/runtime/patch_algebra_property_test.dart test/emission/patch_three_way_merge_test.dart`
+  → `+88: All tests passed!`
+
+The `Map<enum, V>` KEY position is pinned by the same fixture now: a
+`Map<PatchProbeStatus, String> statusKeys` field with a runtime round-trip per
+member and evaluated assertions for both the encode (`EnumName(key).name`) and
+decode (`enumByName<Status>(..., key, keyPath, ...)`) arms.
