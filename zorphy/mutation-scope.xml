@@ -87,6 +87,7 @@
     <file>lib/src/cli/services/doctor_service.dart</file>
     <file>lib/src/cli/services/field_normalizer.dart</file>
     <file>lib/src/cli/services/import_resolver.dart</file>
+    <file>lib/src/cli/services/project_validator.dart</file>
     <file>lib/src/cli/generators/index.dart</file>
     <file>lib/src/cli/index.dart</file>
     <file>lib/src/cli/models/index.dart</file>

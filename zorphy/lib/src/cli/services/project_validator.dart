@@ -61,9 +61,9 @@ class ProjectValidator {
     try {
       final parsed = parseString(content: content);
       return (unit: parsed.unit, lineInfo: parsed.lineInfo);
-    } on ArgumentError catch (_) {
-      return null;
     } catch (_) {
+      // Invalid source throws out of the analyzer (ArgumentError today); the
+      // exact type is not part of the contract, so every failure is `null`.
       return null;
     }
   }
@@ -372,6 +372,9 @@ class ProjectValidator {
 
   /// Check that zorphy and zorphy_annotation are in pubspec.yaml.
   ///
+  /// Accepts packages declared in EITHER `dependencies` OR `dev_dependencies`
+  /// (issue #979: the generator is dev-time, so `dev_dependencies` is correct).
+  ///
   /// Uses simple line-based scanning rather than a YAML parser to avoid
   /// adding a dependency on the `yaml` package.
   List<ValidationFinding> _checkPubDependencies() {
@@ -396,7 +399,7 @@ class ProjectValidator {
       final depsSection = _yamlSectionLines(lines, 'dependencies');
       final devDepsSection = _yamlSectionLines(lines, 'dev_dependencies');
 
-      if (depsSection == null) {
+      if (depsSection == null && devDepsSection == null) {
         findings.add(
           ValidationFinding(
             message: 'No dependencies section found in pubspec.yaml',
@@ -407,30 +410,30 @@ class ProjectValidator {
         return findings;
       }
 
-      final depsText = depsSection.join('\n');
+      final depsText = depsSection?.join('\n') ?? '';
       final devDepsText = devDepsSection?.join('\n') ?? '';
+      final bothSections = '$depsText\n$devDepsText';
 
       // Check zorphy
-      if (!_yamlKeyExists(depsText, 'zorphy')) {
+      if (!_yamlKeyExists(bothSections, 'zorphy')) {
         findings.add(
           ValidationFinding(
-            message: "'zorphy' not found in dependencies",
+            message: "'zorphy' not found in dependencies or dev_dependencies",
             severity: ValidationSeverity.error,
             filePath: pubspecPath,
-            fixSuggestion:
-                "Add 'zorphy: ^2.0.0' to dependencies in pubspec.yaml",
+            fixSuggestion: "Add 'zorphy' to dependencies or dev_dependencies in pubspec.yaml",
           ),
         );
       }
 
       // Check zorphy_annotation
-      if (!_yamlKeyExists(depsText, 'zorphy_annotation')) {
+      if (!_yamlKeyExists(bothSections, 'zorphy_annotation')) {
         findings.add(
           ValidationFinding(
-            message: "'zorphy_annotation' not found in dependencies",
+            message: "'zorphy_annotation' not found in dependencies or dev_dependencies",
             severity: ValidationSeverity.error,
             filePath: pubspecPath,
-            fixSuggestion: "Add 'zorphy_annotation: ^2.0.0' to dependencies in pubspec.yaml",
+            fixSuggestion: "Add 'zorphy_annotation' to dependencies or dev_dependencies in pubspec.yaml",
           ),
         );
       }
@@ -454,14 +457,6 @@ class ProjectValidator {
           filePath: pubspecPath,
         ),
       );
-    } catch (e, st) {
-      findings.add(
-        ValidationFinding(
-          message: 'Failed to parse pubspec.yaml: $e\n$st',
-          severity: ValidationSeverity.error,
-          filePath: pubspecPath,
-        ),
-      );
     }
 
     return findings;
@@ -480,10 +475,9 @@ class ProjectValidator {
 
     for (var i = headerIdx + 1; i < allLines.length; i++) {
       final line = allLines[i];
-      if (line.trim().isEmpty) {
-        result.add(line);
-        continue;
-      }
+      // Blank lines neither belong to a key nor end the section; skipping them
+      // keeps the joined text the same for the key scan below.
+      if (line.trim().isEmpty) continue;
       final indent = _leadingSpaces(line);
       // A line at the same or lesser indentation ends the section
       if (indent <= headerIndent) break;
@@ -517,8 +511,13 @@ class ProjectValidator {
     return pattern.hasMatch(yamlText);
   }
 
-  /// Verify that a source file annotated with @Zorphy has the correct
-  /// part directives for its expected generated outputs.
+  /// Verify that a source file annotated with @Zorphy has a part directive for
+  /// one of its expected generated outputs.
+  ///
+  /// `zorphy create` emits `part '<name>.g.dart';` and the builder writes that
+  /// file; the colocated shared-part flow instead writes `<name>.zorphy.dart`.
+  /// Both spellings are valid (issue #979), so the check accepts either and
+  /// only complains when neither part is declared AND neither file exists.
   List<ValidationFinding> _checkPartDirectives(
     String filePath,
     String content,
@@ -545,7 +544,7 @@ class ProjectValidator {
           }
         }
       }
-    } on ArgumentError catch (_) {
+    } catch (_) {
       // Fall back to string search if parsing fails
       hasZorphyPart =
           content.contains("part '$zorphyPart'") ||
@@ -553,37 +552,19 @@ class ProjectValidator {
       hasGPart =
           content.contains("part '$gPart'") ||
           content.contains('part "$gPart"');
-      // ignore: unused_catch_stack
-    } catch (e, st) {
-      // Unexpected parse failure — fall back to string search. The stack
-      // trace is captured (not swallowed) but a bool return cannot carry it
-      // (issue #383).
-      hasZorphyPart =
-          content.contains("part '$zorphyPart'") ||
-          content.contains('part "$zorphyPart"');
-      hasGPart =
-          content.contains("part '$gPart'") ||
-          content.contains('part "$gPart"');
     }
 
-    if (!hasZorphyPart) {
-      findings.add(
-        ValidationFinding(
-          message: "Missing part directive for '$zorphyPart'",
-          severity: ValidationSeverity.error,
-          filePath: filePath,
-          fixSuggestion: "Add: part '$zorphyPart';",
-        ),
-      );
-    }
+    final dir = p.dirname(filePath);
+    final hasZorphyFile = File(p.join(dir, zorphyPart)).existsSync();
+    final hasGFile = File(p.join(dir, gPart)).existsSync();
 
-    if (!hasGPart) {
+    if (!hasZorphyPart && !hasGPart && !hasZorphyFile && !hasGFile) {
       findings.add(
         ValidationFinding(
-          message: "Missing part directive for '$gPart'",
+          message: "Missing part directive for '$zorphyPart' or '$gPart'",
           severity: ValidationSeverity.error,
           filePath: filePath,
-          fixSuggestion: "Add: part '$gPart';",
+          fixSuggestion: "Add: part '$gPart'; or part '$zorphyPart';",
         ),
       );
     }
@@ -593,6 +574,12 @@ class ProjectValidator {
 
   /// Check that generated files (.zorphy.dart and .g.dart) exist and are
   /// not stale relative to the source file.
+  ///
+  /// The two names are two spellings of the same generated output (issue
+  /// #979): a source whose `.g.dart` exists is not reported as missing its
+  /// `.zorphy.dart`, and the reverse. Only a source with NEITHER output is
+  /// reported, and then for both, so the message still names everything the
+  /// build should have produced.
   List<ValidationFinding> _checkGeneratedFiles(String sourcePath) {
     final findings = <ValidationFinding>[];
     final dir = p.dirname(sourcePath);
@@ -600,19 +587,27 @@ class ProjectValidator {
     final sourceFile = File(sourcePath);
     final sourceModTime = sourceFile.lastModifiedSync();
 
-    // Check .zorphy.dart
     final zorphyPath = p.join(dir, '$base.zorphy.dart');
     final zorphyFile = File(zorphyPath);
-    if (!zorphyFile.existsSync()) {
-      findings.add(
-        ValidationFinding(
-          message: "Generated file '$base.zorphy.dart' does not exist",
-          severity: ValidationSeverity.error,
-          filePath: sourcePath,
-          fixSuggestion:
-              'Run: dart run build_runner build --delete-conflicting-outputs',
-        ),
-      );
+    final gPath = p.join(dir, '$base.g.dart');
+    final gFile = File(gPath);
+    final hasZorphyFile = zorphyFile.existsSync();
+    final hasGFile = gFile.existsSync();
+    final hasAnyGenerated = hasZorphyFile || hasGFile;
+
+    // Check .zorphy.dart
+    if (!hasZorphyFile) {
+      if (!hasAnyGenerated) {
+        findings.add(
+          ValidationFinding(
+            message: "Generated file '$base.zorphy.dart' does not exist",
+            severity: ValidationSeverity.error,
+            filePath: sourcePath,
+            fixSuggestion:
+                'Run: dart run build_runner build --delete-conflicting-outputs',
+          ),
+        );
+      }
     } else {
       final zorphyMod = zorphyFile.lastModifiedSync();
       if (sourceModTime.isAfter(zorphyMod)) {
@@ -629,18 +624,18 @@ class ProjectValidator {
     }
 
     // Check .g.dart
-    final gPath = p.join(dir, '$base.g.dart');
-    final gFile = File(gPath);
-    if (!gFile.existsSync()) {
-      findings.add(
-        ValidationFinding(
-          message: "Generated file '$base.g.dart' does not exist",
-          severity: ValidationSeverity.error,
-          filePath: sourcePath,
-          fixSuggestion:
-              'Run: dart run build_runner build --delete-conflicting-outputs',
-        ),
-      );
+    if (!hasGFile) {
+      if (!hasAnyGenerated) {
+        findings.add(
+          ValidationFinding(
+            message: "Generated file '$base.g.dart' does not exist",
+            severity: ValidationSeverity.error,
+            filePath: sourcePath,
+            fixSuggestion:
+                'Run: dart run build_runner build --delete-conflicting-outputs',
+          ),
+        );
+      }
     } else {
       final gMod = gFile.lastModifiedSync();
       if (sourceModTime.isAfter(gMod)) {
