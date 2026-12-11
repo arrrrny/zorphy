@@ -19,12 +19,14 @@ NameTypeClassComment field(
   String type, {
   bool isEnum = false,
   List<String> enumValues = const [],
+  Set<String> enumElementTypes = const {},
 }) => NameTypeClassComment(
   name,
   type,
   '',
   isEnum: isEnum,
   enumValues: enumValues,
+  enumElementTypes: enumElementTypes,
 );
 
 const _emitter = PolymorphicPatchEmitter();
@@ -295,7 +297,7 @@ void main() {
         expect(
           has(
             src,
-            "wire['matrix'] = this.matrix.valueOrNull?.map( (key, value) => MapEntry(key, value?.map((element) => element).toList()), )",
+            "wire['matrix'] = this.matrix.valueOrNull?.map( (key, value) => MapEntry(key, value.map((element) => element).toList()), )",
           ),
           isTrue,
         );
@@ -319,8 +321,120 @@ void main() {
       expect(has(src, "wire['ratio'] = this.ratio.valueOrNull;"), isTrue);
       expect(has(src, "wire['n'] = this.n.valueOrNull;"), isTrue);
       expect(has(src, "wire['opt'] = this.opt.valueOrNull;"), isTrue);
-      expect(has(src, "wire['set'] = this.set.valueOrNull;"), isTrue);
+      // A Set is not JSON-encodable as an instance: it goes element-wise to a
+      // List, so the transport hop survives (#1002).
+      expect(
+        has(
+          src,
+          "wire['set'] = this.set.valueOrNull?.map((element) => element).toList();",
+        ),
+        isTrue,
+      );
       expect(has(src, "wire['dollar'] = this.dollar.valueOrNull;"), isTrue);
+    });
+  });
+
+  // Issue #1002: an enum inside a collection is a first-class recursive wire
+  // kind. The field's own enum metadata (`isEnum`) only describes a top-level
+  // enum, so collection elements arrive as `enumElementTypes` and must encode
+  // `.name` / decode `enumByName` exactly like a scalar enum.
+  group('collection enum wire (#1002)', () {
+    List<NameTypeClassComment> enumFields() => [
+      field('statuses', 'List<Status>', enumElementTypes: {'Status'}),
+      field('labels', 'Map<String, Status>', enumElementTypes: {'Status'}),
+      field('statusSet', 'Set<Status>', enumElementTypes: {'Status'}),
+      field('optionalStatus', 'Status?', isEnum: true),
+    ];
+
+    test('List and Set elements encode by name', () {
+      final src = _emitter.emitStandalone(name: 'Doc', fields: enumFields());
+      expect(
+        has(
+          src,
+          "wire['statuses'] = this.statuses.valueOrNull ?.map((element) => element.name) .toList();",
+        ),
+        isTrue,
+      );
+      expect(
+        has(
+          src,
+          "wire['statusSet'] = this.statusSet.valueOrNull ?.map((element) => element.name) .toList();",
+        ),
+        isTrue,
+      );
+    });
+
+    test('Map values encode by name', () {
+      final src = _emitter.emitStandalone(name: 'Doc', fields: enumFields());
+      expect(
+        has(
+          src,
+          "wire['labels'] = this.labels.valueOrNull?.map( (key, value) => MapEntry(key, value.name), );",
+        ),
+        isTrue,
+      );
+    });
+
+    test('List and Set elements decode through enumByName', () {
+      final src = _emitter.emitStandalone(name: 'Doc', fields: enumFields());
+      expect(has(src, 'ZorphyPatchWire.listValue<Status>( rawValue,'), isTrue);
+      expect(
+        has(
+          src,
+          'ZorphyPatchWire.enumByName<Status>( Status.values, element, elementPath, violations,',
+        ),
+        isTrue,
+      );
+    });
+
+    test('Map values decode through enumByName', () {
+      final src = _emitter.emitStandalone(name: 'Doc', fields: enumFields());
+      expect(
+        has(
+          src,
+          'ZorphyPatchWire.enumByName<Status>( Status.values, entry, entryPath, violations,',
+        ),
+        isTrue,
+      );
+    });
+
+    test('a nullable enum field decodes by name behind the null branch', () {
+      final src = _emitter.emitStandalone(name: 'Doc', fields: enumFields());
+      expect(
+        has(
+          src,
+          'ZorphyPatchWire.enumByName<Status>( Status.values, rawValue,',
+        ),
+        isTrue,
+      );
+    });
+
+    test('nested one level deep still reaches the enum', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [
+          field('matrix', 'List<List<Status>>', enumElementTypes: {'Status'}),
+          field(
+            'nestedMap',
+            'Map<String, List<Status>>',
+            enumElementTypes: {'Status'},
+          ),
+        ],
+      );
+      expect(
+        has(
+          src,
+          "wire['matrix'] = this.matrix.valueOrNull ?.map((element) => element.map((element) => element.name).toList()) .toList();",
+        ),
+        isTrue,
+      );
+      expect(
+        has(
+          src,
+          "wire['nestedMap'] = this.nestedMap.valueOrNull?.map( (key, value) => MapEntry(key, value.map((element) => element.name).toList()), );",
+        ),
+        isTrue,
+      );
     });
   });
 

@@ -34,6 +34,16 @@ class NameTypeClassComment {
   final List<String> enumValues;
   final bool isGetterOnly;
 
+  /// The names of enum types used as an element/value of this field's
+  /// collection type (`{'Status'}` for a `List<Status>` or a
+  /// `Map<String, Status>`), or the empty set otherwise.
+  ///
+  /// [isEnum] describes only a field typed directly by an enum. A collection
+  /// element is a different type from the field itself, so the IR records the
+  /// enum names separately and the patch wire codec uses them to classify a
+  /// collection element as an enum (issue #1002).
+  final Set<String> enumElementTypes;
+
   /// Creates a name/type pair with optional class and annotation metadata.
   NameTypeClassComment(
     this.name,
@@ -45,6 +55,7 @@ class NameTypeClassComment {
     this.isEnum = false,
     this.enumValues = const [],
     this.isGetterOnly = false,
+    this.enumElementTypes = const {},
   });
 
   @override

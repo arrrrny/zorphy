@@ -1322,23 +1322,64 @@ class PolymorphicPatchEmitter {
   });
 
   String _wireEncodeExpression(NameTypeClassComment field, String value) {
+    // The field's own enum type only describes a TOP-LEVEL enum; collection
+    // elements arrive as `enumElementTypes` (issue #1002). `value` is
+    // `valueOrNull`, hence always nullable, so the scalar arm keeps `?.`.
     if (field.isEnum) return '$value?.name';
-    return _encodeValue(_concreteType(field.type), value);
+    // `value` is `valueOrNull`, so the top-level value is nullable even when
+    // the field's declared type is not.
+    return _encodeValue(
+      _concreteType(field.type),
+      value,
+      field.enumElementTypes,
+      valueNullable: true,
+    );
   }
 
-  String _encodeValue(String type, String value) {
-    final bare = type.replaceAll('?', '').trim();
+  /// The encode expression for one wire value of [type].
+  ///
+  /// [enumTypes] names every enum type reachable as this field's own type or
+  /// as a collection element/value: an enum is a first-class recursive kind, so
+  /// a `List<Status>` element encodes as its `.name` exactly like a scalar
+  /// `Status` field does (issue #1002).
+  ///
+  /// [valueNullable] says the [value] expression itself is nullable
+  /// (`valueOrNull` at the top level); nested values follow only their own
+  /// declared type, so a non-nullable `List<int>` element is never handed a
+  /// null-aware operator the analyzer would reject
+  /// (`invalid_null_aware_operator`).
+  String _encodeValue(
+    String type,
+    String value,
+    Set<String> enumTypes, {
+    bool valueNullable = false,
+  }) {
+    final trimmed = type.trim();
+    final typeNullable = trimmed.endsWith('?');
+    final nullable = valueNullable || typeNullable;
+    final bang = nullable ? '?' : '';
+    final bare = typeNullable
+        ? trimmed.substring(0, trimmed.length - 1).trim()
+        : trimmed;
     final args = _typeArguments(bare);
     if (args != null && bare.startsWith('List<') && args.length == 1) {
-      final encoded = _encodeValue(args.single, 'element');
-      return '$value?.map((element) => $encoded).toList()';
+      final encoded = _encodeValue(args.single, 'element', enumTypes);
+      return '$value$bang.map((element) => $encoded).toList()';
+    }
+    if (args != null && bare.startsWith('Set<') && args.length == 1) {
+      final encoded = _encodeValue(args.single, 'element', enumTypes);
+      // JSON has no Set: it travels as a List and the decode rebuilds it.
+      return '$value$bang.map((element) => $encoded).toList()';
     }
     if (args != null && bare.startsWith('Map<') && args.length == 2) {
-      final key = _encodeValue(args[0], 'key');
-      final entry = _encodeValue(args[1], 'value');
-      return '$value?.map((key, value) => MapEntry($key, $entry))';
+      final key = _encodeValue(args[0], 'key', enumTypes);
+      final entry = _encodeValue(args[1], 'value', enumTypes);
+      return '$value$bang.map((key, value) => MapEntry($key, $entry))';
     }
-    if (bare == 'DateTime') return '$value?.toIso8601String()';
+    if (enumTypes.contains(bare)) {
+      return '$value$bang.name';
+    }
+    if (bare == 'DateTime') return '$value$bang.toIso8601String()';
     return value;
   }
 
@@ -1387,7 +1428,14 @@ class PolymorphicPatchEmitter {
     // segment is escaped so a `$`-bearing field does not open a second one
     // (zorphy#534). `_literal` would re-escape the backslash.
     final path = "'\$prefix/${dartStringContents(field.name)}'";
-    final read = _readValue(field, bare, value, path);
+    // The field's own enum type (top-level) plus every enum reachable as a
+    // collection element/value (issue #1002) is what makes an enum a
+    // first-class recursive wire kind on the decode path too.
+    final enumTypes = <String>{
+      if (field.isEnum) _concreteType(field.type).replaceAll('?', '').trim(),
+      ...field.enumElementTypes,
+    };
+    final read = _readValue(bare, value, path, enumTypes);
     // A local is what promotes: `switch` over a nullable result does not
     // narrow the binder itself, and `PatchValue.set` needs the non-null value.
     // A nullable declared type with an explicit null is a CLEAR, not a failed
@@ -1411,29 +1459,46 @@ class PolymorphicPatchEmitter {
   }
 
   String _readValue(
-    NameTypeClassComment field,
     String type,
     String value,
     String path,
+    Set<String> enumTypes,
   ) {
     if (type.endsWith('?')) {
       final bare = type.substring(0, type.length - 1).trim();
-      return '($value == null ? null : ${_readValue(field, bare, value, path)})';
+      return '($value == null ? null : '
+          '${_readValue(bare, value, path, enumTypes)})';
     }
-    if (field.isEnum) {
+    if (enumTypes.contains(type)) {
       return 'ZorphyPatchWire.enumByName<$type>('
           '$type.values, $value, $path, violations)';
     }
     final args = _typeArguments(type);
     if (args != null && type.startsWith('List<') && args.length == 1) {
-      final element = _readValue(field, args.single, 'element', 'elementPath');
+      final element = _readValue(
+        args.single,
+        'element',
+        'elementPath',
+        enumTypes,
+      );
       return 'ZorphyPatchWire.listValue<${args.single}>('
           '$value, $path, violations, '
           '(element, elementPath, violations) => $element)';
     }
+    if (args != null && type.startsWith('Set<') && args.length == 1) {
+      final element = _readValue(
+        args.single,
+        'element',
+        'elementPath',
+        enumTypes,
+      );
+      return 'ZorphyPatchWire.listValue<${args.single}>('
+          '$value, $path, violations, '
+          '(element, elementPath, violations) => $element)?.toSet()';
+    }
     if (args != null && type.startsWith('Map<') && args.length == 2) {
-      final key = _readValue(field, args[0], 'key', 'keyPath');
-      final entry = _readValue(field, args[1], 'entry', 'entryPath');
+      final key = _readValue(args[0], 'key', 'keyPath', enumTypes);
+      final entry = _readValue(args[1], 'entry', 'entryPath', enumTypes);
       return 'ZorphyPatchWire.mapValue<${args[0]}, ${args[1]}>('
           '$value, $path, violations, '
           'decodeKey: (key, keyPath, violations) => $key, '
