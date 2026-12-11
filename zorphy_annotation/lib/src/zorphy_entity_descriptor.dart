@@ -137,6 +137,46 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
   /// The value of the single identity component named [field], or `null` when
   /// [field] is not a principal-key component.
   Object? keyComponent(T entity, String field);
+
+  /// Decodes an encoded identity ([encodeKey]'s map) back into the entity's
+  /// typed key.
+  ///
+  /// The inverse of [encodeKey]: a SCALAR identity answers its field's value
+  /// type, a COMPOSITE one answers the entity's generated key type (a record,
+  /// zorphy#997). A component that is missing or ill-typed is a [BoundaryErr]
+  /// naming its JSON pointer (`/sellerId`) instead of a cast error, so a
+  /// store can reject a partial key at the boundary.
+  ///
+  /// The base interface can only name `Object?`; a generated composite
+  /// descriptor narrows the return covariantly through
+  /// [ZorphyCompositeKeyDescriptor], so `Listing.descriptor.decodeKey(...)` is
+  /// statically `ZorphyBoundaryResult<ListingKey>`.
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key);
+}
+
+/// A descriptor whose identity is a COMPOSITE key of type [K] (zorphy#997).
+///
+/// [K] is the entity's generated key type (`typedef ListingKey =
+/// ({String sellerId, String? sku});`), a record in the annotation's declared
+/// component order. A record brings structural equality, a stable `hashCode`
+/// and `const` construction for free, so a key works in a `Set` or a `Map`
+/// unaided while [ZorphyEntityDescriptor.keyDigest] stays the wire-stable
+/// digest.
+///
+/// The descriptor narrows [decodeKey] to [K]: a caller holding the generated
+/// descriptor decodes a wire key straight into the typed identity, and a
+/// partial map is a [BoundaryErr] naming the missing component.
+abstract interface class ZorphyCompositeKeyDescriptor<
+  T extends ZorphyEntityBase,
+  K extends Object?
+>
+    implements ZorphyEntityDescriptor<T> {
+  /// Decodes [key] into the typed identity [K].
+  ///
+  /// `decodeKey(encodeKey(entity))` round-trips for a complete,
+  /// well-typed entity.
+  @override
+  ZorphyBoundaryResult<K> decodeKey(Map<String, Object?> key);
 }
 
 /// A descriptor whose identity is a SINGLE field — the `principalKey: #id`

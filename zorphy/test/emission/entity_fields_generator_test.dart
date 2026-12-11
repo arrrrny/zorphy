@@ -30,6 +30,7 @@ ZorphyNodeIr _node(
   List<ZorphyNodeIr> superTypes = const [],
   List<ZorphyNodeIr> subTypes = const [],
   List<String> typeParameters = const [],
+  List<String> principalKeyFields = const [],
 }) {
   return ZorphyNodeIr(
     className: className,
@@ -46,6 +47,7 @@ ZorphyNodeIr _node(
     discriminatorValue: concreteTypeName(className).toLowerCase(),
     fields: fields,
     typeParameters: typeParameters,
+    principalKeyFields: principalKeyFields,
   );
 }
 
@@ -294,6 +296,74 @@ void main() {
           contains('static final List<ZorphyField<Colliding, Object?>> all ='),
         ),
       );
+    });
+
+    test('emits the composite KeyField registry and its typed class', () {
+      // A composite identity gets one `<Entity>KeyField` beside the
+      // `<Entity>Fields` registry, and `equals` takes one REQUIRED named
+      // parameter per component in declared order (zorphy#997).
+      final listing = _node(
+        r'$Listing',
+        archetype: ArchetypeKind.entity,
+        principalKeyFields: ['sellerId', 'sku'],
+        fields: [
+          _field('sellerId', 'String'),
+          _field('sku', 'String', nullable: true),
+        ],
+      );
+      final ir = PolymorphicIr(
+        nodes: {listing.qualifiedName: listing},
+        roots: [listing],
+        diagnostics: const [],
+      );
+      final code = ZorphyEmitter().emitSpecs(
+        const EntityFieldsGenerator().fieldsClasses(ir),
+      );
+      expect(
+        code,
+        contains('static const ListingKeyField key = ListingKeyField();'),
+      );
+      expect(code, contains('final class ListingKeyField'));
+      expect(code, contains('required String sellerId'));
+      expect(code, contains('required String? sku'));
+      expect(code, contains('ZorphyKeySort<Listing> asc('));
+    });
+
+    test('a payload field named key moves the KeyField registry aside', () {
+      // The registry renames instead of colliding with a payload field that
+      // already owns the name: `key` -> `compositeKey` -> `$$key`.
+      final oneTaken = _node(
+        r'$Weird',
+        archetype: ArchetypeKind.entity,
+        principalKeyFields: ['key', 'id'],
+        fields: [_field('key', 'String'), _field('id', 'int')],
+      );
+      final bothTaken = _node(
+        r'$Weirder',
+        archetype: ArchetypeKind.entity,
+        principalKeyFields: ['key', 'compositeKey'],
+        fields: [_field('key', 'String'), _field('compositeKey', 'int')],
+      );
+      final ir = PolymorphicIr(
+        nodes: {
+          oneTaken.qualifiedName: oneTaken,
+          bothTaken.qualifiedName: bothTaken,
+        },
+        roots: [oneTaken, bothTaken],
+        diagnostics: const [],
+      );
+      final code = ZorphyEmitter().emitSpecs(
+        const EntityFieldsGenerator().fieldsClasses(ir),
+      );
+      expect(
+        code,
+        contains('static const WeirdKeyField compositeKey = WeirdKeyField();'),
+      );
+      expect(
+        code,
+        contains(r'static const WeirderKeyField $$key = WeirderKeyField();'),
+      );
+      expect(code, isNot(contains('static const WeirdKeyField key =')));
     });
 
     test(r'escapes $ in emitted field literals (compile-safe)', () async {

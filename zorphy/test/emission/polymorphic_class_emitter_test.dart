@@ -70,6 +70,19 @@ abstract class $PublicRecord {
 }
 ''';
 
+/// A COMPOSITE principal key (#997): the root declares one key record, and
+/// `sku` is nullable so the record component carries the source `?`.
+const _compositeSource = r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+abstract class $CatalogItem {
+  String get sellerId;
+
+  String? get sku;
+}
+''';
+
 void main() {
   group('zorphy#969 — a @ZorphyRedacted() field is never printed', () {
     late String out;
@@ -143,4 +156,34 @@ void main() {
       });
     },
   );
+
+  group('zorphy#997 — a composite identity is one typed key record', () {
+    late String out;
+
+    setUpAll(() async {
+      out = await _compose(_annotationImport + _compositeSource);
+    });
+
+    test('the root declares the key typedef in component order', () {
+      expect(
+        out,
+        contains('typedef CatalogItemKey = ({String sellerId, String? sku});'),
+      );
+    });
+
+    test('the archetype base takes the typed key, never the map', () {
+      expect(out, contains('ZorphyEntityBase<CatalogItemKey>'));
+      expect(out, isNot(contains('ZorphyEntityBase<Map<String, Object?>>')));
+    });
+
+    test('principalKey answers the record literal', () {
+      expect(
+        out,
+        contains(
+          'CatalogItemKey get principalKey => '
+          '(sellerId: sellerId, sku: sku);',
+        ),
+      );
+    });
+  });
 }

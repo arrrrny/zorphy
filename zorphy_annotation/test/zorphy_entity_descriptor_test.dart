@@ -64,6 +64,17 @@ final class _SingleDescriptor implements ZorphySingleKeyDescriptor<_Entity> {
   Map<String, Object?> encodeKey(_Entity entity) => {'id': entity.id};
 
   @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) =>
+      key['id'] is String
+      ? BoundaryOk<Object?>(key['id'])
+      : const BoundaryErr<Object?>(
+          targetType: '_Entity',
+          violations: [
+            FieldViolation(path: '/id', expected: 'String', actual: 'null'),
+          ],
+        );
+
+  @override
   ZorphyBoundaryResult<void> validateKey(_Entity entity) =>
       const BoundaryOk<void>(null);
 
@@ -135,6 +146,10 @@ final class _CompositeDescriptor implements ZorphyEntityDescriptor<_Entity> {
     'id': entity.id,
     'sku': entity.sku,
   };
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) =>
+      BoundaryOk<Object?>(key);
 
   @override
   ZorphyBoundaryResult<void> validateKey(_Entity entity) =>
@@ -212,6 +227,10 @@ final class _RawDescriptor implements ZorphyEntityDescriptor<_Entity> {
 
   @override
   Map<String, Object?> encodeKey(_Entity entity) => {'id': entity.id};
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) =>
+      BoundaryOk<Object?>(key['id']);
 
   @override
   ZorphyBoundaryResult<void> validateKey(_Entity entity) =>

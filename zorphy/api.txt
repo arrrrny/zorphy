@@ -738,6 +738,8 @@ package:zorphy/zorphy.dart:
   ZorphyCollections (class extends Object, abstract, final):
     equals (static method: bool Function(Object?, Object?))
     hash (static method: int Function(Object?))
+  ZorphyCompositeKeyDescriptor (class<T extends ZorphyEntityBase<dynamic>, K extends Object?> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
+    decodeKey (method: ZorphyBoundaryResult<K> Function(Map<String, Object?>))
   ZorphyContains (class<T> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyContains<T> Function(ZorphyField<T, Object?>, String, {bool caseSensitive = true}))
     caseSensitive (getter: bool)
@@ -767,6 +769,7 @@ package:zorphy/zorphy.dart:
     applyPatch (method: T Function(T, ZorphyPatch<T>))
     composePatches (method: ZorphyPatch<T> Function(ZorphyPatch<T>, ZorphyPatch<T>))
     conflictingPaths (method: Set<String> Function(ZorphyPatch<T>, ZorphyPatch<T>))
+    decodeKey (method: ZorphyBoundaryResult<Object?> Function(Map<String, Object?>))
     diff (method: ZorphyPatch<T> Function(T, T))
     encodeKey (method: Map<String, Object?> Function(T))
     fieldByPath (method: Field@1<T, Object?>? Function(String))
@@ -859,6 +862,13 @@ package:zorphy/zorphy.dart:
     field (getter: ZorphyField<T, Object?>)
     matches (method: bool Function(T))
     toWire (method: Map<String, dynamic> Function())
+  ZorphyKeySort (class<T> extends Object, final):
+    new (const constructor: ZorphyKeySort<T> Function({required List<ZorphyField<T, Object?>> components, bool descending = false, bool nullsFirst = false}))
+    components (getter: List<ZorphyField<T, Object?>>)
+    descending (getter: bool)
+    nullsFirst (getter: bool)
+    compare (method: int Function(T, T))
+    sort (method: List<T> Function(Iterable<T>))
   ZorphyKind (enum):
     entity (enum constant: ZorphyKind)
     valueObject (enum constant: ZorphyKind)
@@ -1392,6 +1402,7 @@ package:zorphy_annotation/src/query/sort.dart (^3.3.9):
   Sort (see above)
   FieldSortOps (see above)
 package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.3.9):
+  ZorphyCompositeKeyDescriptor (see above)
   ZorphyEntityDescriptor (see above)
   ZorphySingleKeyDescriptor (see above)
   ZorphyScalarKeyAccess (see above)
@@ -1415,6 +1426,7 @@ package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.3.9):
   ZorphyIn (see above)
   ZorphyIsNotNull (see above)
   ZorphyIsNull (see above)
+  ZorphyKeySort (see above)
   ZorphyLessThan (see above)
   ZorphyLessThanOrEqual (see above)
   ZorphyNested (see above)

@@ -38,16 +38,40 @@ void main() {
     );
     expect(
       body,
+      contains('typedef CatalogItemKey = ({String sellerId, String? sku});'),
+      reason: 'the key type is a record in declared component order',
+    );
+    expect(
+      body,
+      contains(
+        'final class CatalogItem implements ZorphyEntityBase<CatalogItemKey>',
+      ),
+      reason: 'the hierarchy is parameterized with its typed key, not a map',
+    );
+    expect(
+      body,
+      contains(
+        'CatalogItemKey get principalKey => '
+        '(sellerId: sellerId, sku: sku);',
+      ),
+      reason: 'the principal key getter answers the typed record',
+    );
+    expect(
+      body,
       contains(
         'final class _CatalogItemDescriptor\n'
-        '    implements ZorphyEntityDescriptor<CatalogItem> {',
+        '    implements '
+        'ZorphyCompositeKeyDescriptor<CatalogItem, CatalogItemKey> {',
       ),
       reason: 'a composite descriptor is NOT a ZorphySingleKeyDescriptor',
     );
     expect(
       body,
-      contains('static const ZorphyEntityDescriptor<CatalogItem> descriptor'),
-      reason: 'the registry field is typed with the composite interface',
+      contains(
+        'static const '
+        'ZorphyCompositeKeyDescriptor<CatalogItem, CatalogItemKey>',
+      ),
+      reason: 'the registry field carries the typed key parameter',
     );
     // Every composite member is emitted.
     for (final member in const [
@@ -56,6 +80,7 @@ void main() {
       'ZorphyBoundaryResult<void> validateKey(CatalogItem entity)',
       'String keyDigest(CatalogItem entity)',
       'Object? keyComponent(CatalogItem entity, String field)',
+      'ZorphyBoundaryResult<CatalogItemKey> decodeKey(Map<String, Object?> key)',
     ]) {
       expect(
         body,
@@ -83,6 +108,48 @@ void main() {
       compositeClass,
       isNot(contains('principalKeyOf')),
       reason: 'a composite identity has no scalar principalKeyOf',
+    );
+    // The typed field family is emitted beside the fields registry.
+    expect(
+      body,
+      contains('static const CatalogItemKeyField key = CatalogItemKeyField();'),
+      reason: 'Fields.key addresses the whole identity',
+    );
+    expect(
+      body,
+      contains(
+        'ZorphyFilter<CatalogItem> equals({\n'
+        '    required String sellerId,\n'
+        '    required String? sku,\n'
+        '  })',
+      ),
+      reason: 'every component is a required named parameter',
+    );
+    expect(
+      body,
+      contains('ZorphyFilter<CatalogItem> isIn(Iterable<CatalogItemKey> keys)'),
+      reason: 'isIn takes whole keys',
+    );
+    expect(
+      body,
+      contains('ZorphyKeySort<CatalogItem> asc('),
+      reason: 'asc orders by the declared component order',
+    );
+    expect(
+      body,
+      contains('ZorphyKeySort<CatalogItem> desc('),
+      reason: 'desc orders by the declared component order',
+    );
+    expect(
+      body,
+      contains(
+        'static CatalogItem single({\n'
+        '    int seed = 0,\n'
+        '    int depth = 0,\n'
+        '    CatalogItemKey? key,\n'
+        '  })',
+      ),
+      reason: 'MockData.single can pin the whole key',
     );
     // The digest is canonical and hash-free: names and values only.
     expect(compositeClass, contains('_keySegment('));
@@ -137,6 +204,33 @@ void main() {
       reason:
           'the generated composite surface must analyze cleanly:\n'
           '${analyze.stdout}\n${analyze.stderr}',
+    );
+
+    // The negative half of the typed-predicate contract: a PARTIAL key is a
+    // compile error, not a silently widened query. Asserting it needs an
+    // analyzer run on source that calls `equals` with one component missing.
+    File('${probe.path}/lib/partial_key.dart').writeAsStringSync(
+      "import 'package:issue_843_probe/generated.dart';\n\n"
+      "void check() {\n"
+      "  CatalogItemFields.key.equals(sku: 'k');\n"
+      "}\n",
+    );
+    final partial = Process.runSync('dart', [
+      'analyze',
+      '--no-fatal-warnings',
+      'lib/partial_key.dart',
+    ], workingDirectory: probe.path);
+    expect(
+      partial.exitCode,
+      isNot(0),
+      reason:
+          'a partial key must not compile:\n'
+          '${partial.stdout}\n${partial.stderr}',
+    );
+    expect(
+      '${partial.stdout}${partial.stderr}',
+      contains('sellerId'),
+      reason: 'the missing required parameter is named',
     );
 
     final compile = Process.runSync('dart', [
@@ -271,6 +365,100 @@ void main() {
   _check(decoded.isOk, 'the composite-key envelope decodes');
   final ops = decoded.valueOrNull!;
   _check(ops.apply(item).sku == partial.sku, 'the decoded patch applies');
+
+  // 6. The typed key: record equality, a Set membership, and the getter.
+  const keyA = (sellerId: 's', sku: 'k');
+  const keyB = (sellerId: 's', sku: 'k');
+  _check(keyA == keyB, 'equal components are equal keys');
+  _check(keyA.hashCode == keyB.hashCode, 'equal keys hash alike');
+  _check(<CatalogItemKey>{keyA, keyB}.length == 1, 'a key works in a Set');
+  _check(
+    item.principalKey == (sellerId: 'seller-1', sku: 'sku-1'),
+    'principalKey is the typed record',
+  );
+
+  // 7. decodeKey is the typed inverse of encodeKey.
+  final decodedKey = descriptor.decodeKey(descriptor.encodeKey(item));
+  _check(
+    decodedKey is BoundaryOk<CatalogItemKey> &&
+        decodedKey.value == (sellerId: 'seller-1', sku: 'sku-1'),
+    'decodeKey(encodeKey(e)) round-trips',
+  );
+  final missing = descriptor.decodeKey({'sku': 'x'});
+  _check(missing is BoundaryErr<CatalogItemKey>, 'a partial key is an error');
+  _check(
+    (missing as BoundaryErr<CatalogItemKey>).violations.single.path ==
+        '/sellerId',
+    'the error names the missing component',
+  );
+  final illTyped = descriptor.decodeKey({'sellerId': 7, 'sku': 'x'});
+  _check(
+    illTyped is BoundaryErr<CatalogItemKey> &&
+        illTyped.violations.single.code == 'invalid_principal_key',
+    'an ill-typed component is invalid_principal_key',
+  );
+
+  // 8. Fields.key: exact named predicates, membership, and ordering.
+  final predicate = CatalogItemFields.key.equals(
+    sellerId: 'seller-1',
+    sku: 'sku-1',
+  );
+  _check(predicate.matches(item), 'Fields.key.equals matches the exact key');
+  _check(
+    !predicate.matches(
+      CatalogItem.fromTrusted(
+        sellerId: 'seller-1',
+        sku: 'other',
+        title: 'x',
+      ),
+    ),
+    'Fields.key.equals requires every component',
+  );
+  final membership = CatalogItemFields.key.isIn([
+    (sellerId: 'seller-1', sku: 'sku-1'),
+    (sellerId: 'other', sku: 'x'),
+  ]);
+  _check(membership.matches(item), 'Fields.key.isIn matches a listed key');
+  _check(
+    !membership.matches(
+      CatalogItem.fromTrusted(sellerId: 'nope', sku: 'sku-1', title: 'x'),
+    ),
+    'Fields.key.isIn rejects an unlisted key',
+  );
+
+  final asc = CatalogItemFields.key.asc();
+  final desc = CatalogItemFields.key.desc();
+  final low = CatalogItem.fromTrusted(sellerId: 'a', sku: 'z', title: '');
+  final high = CatalogItem.fromTrusted(sellerId: 'b', sku: 'a', title: '');
+  _check(asc.compare(low, high) < 0, 'asc compares the first component first');
+  _check(desc.compare(low, high) > 0, 'desc reverses the order');
+  _check(asc.sort([high, low]).first == low, 'sort orders the list');
+  final nullSkuKey = CatalogItem.fromTrusted(sellerId: 'a', title: '');
+  final nonNullSkuKey = CatalogItem.fromTrusted(
+    sellerId: 'a',
+    sku: 'a',
+    title: '',
+  );
+  _check(
+    asc.compare(nullSkuKey, nonNullSkuKey) > 0,
+    'a null component sorts last by default',
+  );
+  _check(
+    CatalogItemFields.key
+            .asc(nullsFirst: true)
+            .compare(nullSkuKey, nonNullSkuKey) <
+        0,
+    'nullsFirst puts a null component first',
+  );
+
+  // 9. A mock can pin the whole identity.
+  final pinned = CatalogItemMockData.single(
+    key: (sellerId: 'pinned', sku: 'pinned-sku'),
+  );
+  _check(
+    pinned.sellerId == 'pinned' && pinned.sku == 'pinned-sku',
+    'MockData.single pins the whole key',
+  );
 
   print('ALL CHECKS PASSED');
 }

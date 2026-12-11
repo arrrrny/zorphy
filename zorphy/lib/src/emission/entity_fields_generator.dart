@@ -49,9 +49,29 @@ final class EntityFieldsGenerator {
       if (!_emittable(node)) continue;
       final fields = _payloadFields(node);
       if (fields.isEmpty) continue;
-      specs.add(_buildFieldsClass(node.cleanName, fields));
+      final keyField = _compositeKeyField(node, fields);
+      specs.add(_buildFieldsClass(node.cleanName, fields, keyField: keyField));
+      if (keyField != null) specs.add(_buildKeyFieldClass(node, keyField));
     }
     return specs;
+  }
+
+  /// The composite identity of [node] as its ordered component fields, or
+  /// `null` when the entity has a scalar identity (or a component is a
+  /// computed getter, which has no `ZorphyField` constant to address it by).
+  List<ZorphyFieldIr>? _compositeKeyField(
+    ZorphyNodeIr node,
+    List<ZorphyFieldIr> payload,
+  ) {
+    if (node.principalKeyFields.length < 2) return null;
+    final byName = {for (final field in payload) field.name: field};
+    final components = <ZorphyFieldIr>[];
+    for (final key in node.principalKeyFields) {
+      final field = byName[key];
+      if (field == null) return null;
+      components.add(field);
+    }
+    return components;
   }
 
   /// Only the archetypes the issue names (`@ZorphyEntity`, `@ZorphyValue`),
@@ -79,7 +99,11 @@ final class EntityFieldsGenerator {
     return fields;
   }
 
-  Class _buildFieldsClass(String className, List<ZorphyFieldIr> fields) {
+  Class _buildFieldsClass(
+    String className,
+    List<ZorphyFieldIr> fields, {
+    List<ZorphyFieldIr>? keyField,
+  }) {
     // Member names already taken — by the payload fields themselves and by
     // every helper and registry allocated below — so the `all` list and the
     // `_get` / `_set` tear-offs never collide with a field sharing their
@@ -120,6 +144,19 @@ final class EntityFieldsGenerator {
     }
 
     final fieldNames = [for (final field in fields) field.name];
+
+    // The composite identity's typed field descriptor, renamed instead of
+    // colliding when a payload field already owns `key` (zorphy#997).
+    String? keyName;
+    if (keyField != null) {
+      for (final candidate in const ['key', 'compositeKey', r'$$key']) {
+        if (!usedNames.contains(candidate)) {
+          keyName = candidate;
+          usedNames.add(candidate);
+          break;
+        }
+      }
+    }
 
     return Class((c) {
       c.name = '${className}Fields';
@@ -180,6 +217,18 @@ final class EntityFieldsGenerator {
         );
       }
 
+      if (keyName != null) {
+        c.fields.add(
+          Field((f) {
+            f.name = keyName;
+            f.static = true;
+            f.modifier = FieldModifier.constant;
+            f.type = referType('${className}KeyField');
+            f.assignment = Code('${className}KeyField()');
+          }),
+        );
+      }
+
       for (final field in fields) {
         final fieldType = _emittedType(field);
         final (getter, setter) = helpers[field.name]!;
@@ -219,6 +268,102 @@ final class EntityFieldsGenerator {
             );
             m.lambda = true;
             m.body = Code('root.copyWith(${field.name}: value)');
+          }),
+        );
+      }
+    });
+  }
+
+  /// The `<Entity>KeyField` class: the typed predicate/sort surface of a
+  /// COMPOSITE principal key (zorphy#997).
+  ///
+  /// `equals` takes one REQUIRED named parameter per component, so a partial
+  /// key does not compile; `isIn` is the disjunction of those predicates, so
+  /// it keeps the ordinary `or`/`and`/`eq` wire form; `asc`/`desc` order
+  /// lexicographically by the declared component order.
+  Class _buildKeyFieldClass(ZorphyNodeIr node, List<ZorphyFieldIr> keyFields) {
+    final className = node.cleanName;
+    final keyType = '${(node.root ?? node).cleanName}Key';
+
+    final fieldsClass = '${node.cleanName}Fields';
+    String components(String Function(ZorphyFieldIr) render) =>
+        keyFields.map(render).join(', ');
+
+    return Class((c) {
+      c.name = '${className}KeyField';
+      c.modifier = ClassModifier.final$;
+      c.docs.add('/// The composite principal-key field of [$className]');
+      c.docs.add('/// (zorphy#997).');
+      c.constructors.add(Constructor((ctor) => ctor.constant = true));
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'equals'
+            ..returns = referType('ZorphyFilter<$className>')
+            ..optionalParameters.addAll([
+              for (final field in keyFields)
+                Parameter((p) {
+                  p
+                    ..name = field.name
+                    ..named = true
+                    ..required = true
+                    ..type = referType(_emittedType(field));
+                }),
+            ])
+            ..body = Code(
+              'return ZorphyAnd<$className>(<ZorphyFilter<$className>>['
+              '${components((field) => '$fieldsClass.${field.name}.equals(${field.name})')}'
+              ']);',
+            );
+        }),
+      );
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'isIn'
+            ..returns = referType('ZorphyFilter<$className>')
+            ..requiredParameters.add(
+              Parameter((p) {
+                p
+                  ..name = 'keys'
+                  ..type = referType('Iterable<$keyType>');
+              }),
+            )
+            ..body = Code(
+              'return ZorphyOr<$className>(['
+              'for (final key in keys) '
+              'equals(${components((field) => '${field.name}: key.${field.name}')}),'
+              ']);',
+            );
+        }),
+      );
+
+      for (final descending in const [false, true]) {
+        final method = descending ? 'desc' : 'asc';
+        c.methods.add(
+          Method((m) {
+            m
+              ..name = method
+              ..returns = referType('ZorphyKeySort<$className>')
+              ..optionalParameters.add(
+                Parameter((p) {
+                  p
+                    ..name = 'nullsFirst'
+                    ..named = true
+                    ..type = referType('bool')
+                    ..defaultTo = const Code('false');
+                }),
+              )
+              ..body = Code(
+                'return ZorphyKeySort<$className>('
+                'components: ['
+                '${components((field) => '$fieldsClass.${field.name}.asObject')}'
+                '], '
+                '${descending ? 'descending: true, ' : ''}'
+                'nullsFirst: nullsFirst);',
+              );
           }),
         );
       }

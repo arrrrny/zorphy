@@ -496,3 +496,54 @@ int? _cmp(Object? a, Object? b) {
   if (a is Comparable && b is Comparable) return a.compareTo(b);
   return null;
 }
+
+/// A typed ordering over an entity's COMPOSITE principal key (zorphy#997).
+///
+/// A composite identity is several [components] in declaration order, so the
+/// ordering is lexicographic: the first component that differs decides, and a
+/// tie on every component is a tie on the key. The per-component comparison is
+/// exactly [ZorphySort]'s (natural order for [Comparable], `false` before
+/// `true` for a `bool`, declaration order for an `enum`), and a `null` lands
+/// where [nullsFirst] says in EITHER direction.
+final class ZorphyKeySort<T> {
+  /// The key components, in the identity's declaration order.
+  final List<ZorphyField<T, Object?>> components;
+
+  /// Whether the whole ordering is reversed.
+  final bool descending;
+
+  /// Where a `null` component sorts: after every present value by default.
+  final bool nullsFirst;
+
+  const ZorphyKeySort({
+    required this.components,
+    this.descending = false,
+    this.nullsFirst = false,
+  });
+
+  /// Orders [a] against [b] by the components, first difference wins.
+  int compare(T a, T b) {
+    for (final component in components) {
+      final valA = component.get(a);
+      final valB = component.get(b);
+      if (valA == null && valB == null) continue;
+      // Null placement is stated, not implied: it does not flip with
+      // [descending], exactly as in [ZorphySort].
+      if (valA == null) return nullsFirst ? -1 : 1;
+      if (valB == null) return nullsFirst ? 1 : -1;
+      var result = 0;
+      if (valA is Comparable && valB is Comparable) {
+        result = valA.compareTo(valB);
+      } else if (valA is bool && valB is bool) {
+        result = valA == valB ? 0 : (valA ? 1 : -1);
+      } else if (valA is Enum && valB is Enum) {
+        result = valA.index.compareTo(valB.index);
+      }
+      if (result != 0) return descending ? -result : result;
+    }
+    return 0;
+  }
+
+  /// A new list of [items] ordered by this key sort.
+  List<T> sort(Iterable<T> items) => items.toList()..sort(compare);
+}

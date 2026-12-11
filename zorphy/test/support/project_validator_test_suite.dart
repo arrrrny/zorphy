@@ -1464,5 +1464,58 @@ abstract class \$Child implements \$Root {
         );
       });
     });
+
+    // Legacy composite-key base (ZORPHY_E007).
+    // ---------------------------------------------------------------------
+    group('legacy composite-key base', () {
+      void scaffold(String source) {
+        writePubspec(validPubspec);
+        writeFile('lib/catalog_item.dart', source);
+        File('$tempPath/lib/catalog_item.zorphy.dart').createSync();
+      }
+
+      test('flags a hierarchy still based on the untyped key map', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'catalog_item.zorphy.dart';
+
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+abstract class \$CatalogItem implements ZorphyEntityBase<Map<String, Object?>> {
+  String get sellerId;
+  String get sku;
+}
+''');
+
+        final finding = validate().findings.singleWhere(
+          (f) => f.message.contains('ZORPHY_E007'),
+        );
+
+        expect(finding.severity, ValidationSeverity.warning);
+        expect(finding.message, contains('Map<String, Object?>'));
+        expect(finding.fixSuggestion, contains('<Entity>Key'));
+      });
+
+      test('a hierarchy based on its typed key record is not flagged', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'catalog_item.zorphy.dart';
+
+typedef CatalogItemKey = ({String sellerId, String sku});
+
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+abstract class \$CatalogItem implements ZorphyEntityBase<CatalogItemKey> {
+  String get sellerId;
+  String get sku;
+}
+''');
+
+        expect(
+          validate().findings.where((f) => f.message.contains('ZORPHY_E007')),
+          isEmpty,
+        );
+      });
+    });
   });
 }

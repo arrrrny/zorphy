@@ -286,12 +286,17 @@ final class MockFixtureEmitter {
     required bool isDispatch,
     required Map<String, ZorphyMock> mockSeeds,
   }) {
+    final keyType = _compositeKeyType(node);
     return Method((m) {
       m
         ..name = 'single'
         ..static = true
         ..returns = referType(node.cleanName)
-        ..optionalParameters.addAll([_seedParameter(), _depthParameter()]);
+        ..optionalParameters.addAll([
+          _seedParameter(),
+          _depthParameter(),
+          if (keyType != null) _keyParameter(keyType),
+        ]);
 
       final guard = _seedsNested(node) ? _depthGuard(node) : null;
       void body(Code inner) =>
@@ -301,7 +306,8 @@ final class MockFixtureEmitter {
         final arms = [
           for (var index = 0; index < leaves.length; index++)
             '$index => ${mockDataName(leaves[index])}'
-                '.single(seed: seed, depth: depth),',
+                '.single(seed: seed, depth: depth'
+                '${keyType == null ? '' : ', key: key'}),',
         ];
         body(
           Code(
@@ -349,7 +355,15 @@ final class MockFixtureEmitter {
           unique: uniqueFields.contains(field.name),
         );
         if (value != null) {
-          arguments[field.name] = value;
+          // A composite identity component is pinned from the caller's key
+          // when one was supplied, and seeded as usual otherwise (zorphy#997):
+          // `key != null ? key.sku : <seed>` promotes `key` in the true arm.
+          arguments[field.name] =
+              keyType != null && node.principalKeyFields.contains(field.name)
+              ? CodeExpression(
+                  Code('key != null ? key.${field.name} : ${_render(value)}'),
+                )
+              : value;
           continue;
         }
         if (!field.isNullable) blockedBy ??= field;
@@ -937,6 +951,23 @@ final class MockFixtureEmitter {
       ..named = true
       ..type = referType('int')
       ..defaultTo = const Code('0');
+  });
+
+  /// The generated composite key type of [node]'s hierarchy, or `null` for a
+  /// scalar identity (zorphy#997).
+  static String? _compositeKeyType(ZorphyNodeIr node) =>
+      node.principalKeyFields.length > 1
+      ? '${(node.root ?? node).cleanName}Key'
+      : null;
+
+  /// `{ListingKey? key}` — pins the whole identity of a seeded composite-key
+  /// entity, so a test can construct one with an exact key instead of
+  /// guessing which seed produced it.
+  static Parameter _keyParameter(String keyType) => Parameter((p) {
+    p
+      ..name = 'key'
+      ..named = true
+      ..type = referType('$keyType?');
   });
 
   /// How many nested `<Clean>MockData.single` calls one seed may chain.

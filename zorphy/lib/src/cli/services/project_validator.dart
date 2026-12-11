@@ -237,6 +237,60 @@ class ProjectValidator {
     return findings;
   }
 
+  /// ZORPHY_E007 — a hierarchy still parameterized with the UNTYPED composite
+  /// key map (zorphy#997).
+  ///
+  /// Before the typed key existed, a composite identity made
+  /// `ZorphyEntityBase<Map<String, Object?>>`, so every `K`-keyed API accepted
+  /// any map and a read with one component missing compiled. The generated key
+  /// is now a record (`ZorphyEntityBase<ListingKey>`); a source still naming
+  /// the map is stale (a hand-written base, or output from an old generator)
+  /// and is reported with the regeneration as its fix.
+  List<ValidationFinding> _checkLegacyCompositeKeyBase(
+    String filePath,
+    String content, {
+    ({CompilationUnit unit, LineInfo lineInfo})? parsed,
+  }) {
+    final findings = <ValidationFinding>[];
+    final AST = parsed ?? _parse(content);
+    if (AST == null) return findings;
+    final info = AST.lineInfo;
+
+    for (final declaration in AST.unit.declarations) {
+      if (declaration is! ClassDeclaration) continue;
+      final types = <NamedType>[
+        if (declaration.extendsClause case final clause?) clause.superclass,
+        if (declaration.implementsClause case final clause?)
+          ...clause.interfaces,
+        if (declaration.withClause case final clause?) ...clause.mixinTypes,
+      ];
+      for (final type in types) {
+        final source = type.toSource().replaceAll(RegExp(r'\s+'), '');
+        if (source != 'ZorphyEntityBase<Map<String,Object?>>') continue;
+        final location = info.getLocation(type.offset);
+        findings.add(
+          ValidationFinding(
+            message:
+                '[ZORPHY_E007] '
+                '${declaration.namePart.typeName.lexeme} still parameterizes '
+                'its archetype base with the untyped composite key '
+                '`Map<String, Object?>` at '
+                '$filePath:${location.lineNumber}:${location.columnNumber}.\n'
+                '  --> fix: regenerate with `zorphy build` and use the '
+                'generated `<Entity>Key` record.',
+            severity: ValidationSeverity.warning,
+            filePath: filePath,
+            lineNumber: location.lineNumber,
+            fixSuggestion:
+                'regenerate with `zorphy build` and use the generated '
+                '`<Entity>Key` record',
+          ),
+        );
+      }
+    }
+    return findings;
+  }
+
   /// The SCALAR `principalKey` a class's `@ZorphyEntity` names, or `null`.
   ///
   /// The annotation argument is read as SOURCE, so both the bare (`#id`) and the
@@ -353,6 +407,11 @@ class ProjectValidator {
           // String (issue #843)
           findings.addAll(
             _checkConcatenatedPrincipalKey(file.path, content, parsed: parsed),
+          );
+          // Check no hierarchy still declares the untyped composite key map
+          // as its base type argument (zorphy#997)
+          findings.addAll(
+            _checkLegacyCompositeKeyBase(file.path, content, parsed: parsed),
           );
           // Check declared indexes (issue #996): an index over an undeclared
           // field is an error, an equality query no index covers is a warning.
