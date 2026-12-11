@@ -110,6 +110,20 @@ void main() {
       expect(zorphyContractTestBuilder(BuilderOptions.empty), isNotNull);
     });
 
+    test('keeps only non-empty string type overrides', () {
+      expect(
+        readTypeOverrides(<Object?, Object?>{
+          1: 'x',
+          'a': 2,
+          '': 'b',
+          'c': '',
+          'd': 'e',
+        }),
+        equals(const <String, String>{'d': 'e'}),
+      );
+      expect(readTypeOverrides(null), isEmpty);
+    });
+
     test('emits a formatted contract test for @ZorphyValue', () async {
       String? captured;
       await testBuilder(
