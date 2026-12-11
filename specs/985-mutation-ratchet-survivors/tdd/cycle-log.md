@@ -28,7 +28,7 @@ dart run mutation_test /tmp/issue-985-57e5067e-06d2-4c4f-a369-8f85f7065e38-red-c
 dart run mutation_test /tmp/issue-985-57e5067e-06d2-4c4f-a369-8f85f7065e38-red-astdiff.xml -f all -o <out>   # dart test -j 2 test/runtime/merge_orchestrator_test.dart
 ```
 
-**RED evidence:**
+**RED evidence (behaviour-preserving):**
 
 ```text
 lib/builder.dart : 4 mutations
