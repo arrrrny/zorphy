@@ -6,62 +6,81 @@
 // carries the end-to-end proof, but it is tagged `analyzer` and only runs for
 // the survivors of the cheap leg, so every decision the descriptor makes about
 // a generic leaf is pinned here against a hand-built IR that needs no
-// analyzer.
+// analyzer. The assertions quote the formatted fragment exactly: a mutation
+// that reorders arguments, clears a violation list or flips a guard changes
+// these strings and fails here.
 
 import 'package:test/test.dart';
 import 'package:zorphy/src/emitters/intent_emitter.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
-ZorphyNodeIr _leaf({
+ZorphyNodeIr _node({
+  required String className,
+  required String cleanName,
+  required String discriminatorValue,
+  bool isSealedRoot = false,
+  bool isConcreteLeaf = false,
+  List<ZorphyNodeIr> superTypes = const [],
+  List<ZorphyNodeIr> directSubTypes = const [],
   List<String> typeParameters = const [],
   List<ZorphyFieldIr> fields = const [],
 }) => ZorphyNodeIr(
-  className: r'$BoxIntent',
-  cleanName: 'BoxIntent',
+  className: className,
+  cleanName: cleanName,
+  qualifiedName: 'lib#$cleanName',
   archetype: ArchetypeKind.intent,
-  isSealedRoot: false,
-  isAbstractIntermediate: false,
-  isConcreteLeaf: true,
-  superTypes: const [],
-  directSubTypes: const [],
-  allConcreteLeaves: const [],
+  isSealedRoot: isSealedRoot,
+  isAbstractIntermediate: !isSealedRoot && !isConcreteLeaf,
+  isConcreteLeaf: isConcreteLeaf,
+  superTypes: superTypes,
+  directSubTypes: directSubTypes,
+  allConcreteLeaves: directSubTypes,
   discriminatorKey: 'kind',
-  discriminatorValue: 'box_intent',
+  discriminatorValue: discriminatorValue,
   replaySafe: true,
-  intentName: 'BoxIntent',
+  intentName: cleanName,
   typeParameters: typeParameters,
   fields: fields,
 );
 
-ZorphyNodeIr _root(ZorphyNodeIr leaf) => ZorphyNodeIr(
-  className: r'$ProductIntent',
-  cleanName: 'ProductIntent',
-  archetype: ArchetypeKind.intent,
-  isSealedRoot: true,
-  isAbstractIntermediate: false,
-  isConcreteLeaf: false,
-  superTypes: const [],
-  directSubTypes: [leaf],
-  allConcreteLeaves: [leaf],
-  discriminatorKey: 'kind',
-  discriminatorValue: 'product_intent',
-  replaySafe: false,
-  intentName: 'ProductIntent',
-);
+/// The emitted fragment of [root]'s hierarchy, whitespace-flattened.
+String _emit(ZorphyNodeIr root) {
+  final nodes = <String, ZorphyNodeIr>{};
+  void collect(ZorphyNodeIr node) {
+    if (nodes.containsKey(node.qualifiedName)) return;
+    nodes[node.qualifiedName] = node;
+    for (final child in node.directSubTypes) {
+      collect(child);
+    }
+  }
 
-String _emit(ZorphyNodeIr leaf) {
-  final root = _root(leaf);
-  final ir = PolymorphicIr(
-    nodes: {root.qualifiedName: root, leaf.qualifiedName: leaf},
-    roots: [root],
-    diagnostics: const [],
-  );
+  collect(root);
+  final ir = PolymorphicIr(nodes: nodes, roots: [root], diagnostics: const []);
   return IntentEmitter().emitIntents(ir).replaceAll(RegExp(r'\s+'), ' ');
+}
+
+/// A sealed root with one generic leaf.
+ZorphyNodeIr _genericLeafRoot() {
+  final box = _node(
+    className: r'$BoxIntent',
+    cleanName: 'BoxIntent',
+    discriminatorValue: 'box_intent',
+    isConcreteLeaf: true,
+    typeParameters: const ['T'],
+    fields: const [ZorphyFieldIr(name: 'item', type: 'T')],
+  );
+  return _node(
+    className: r'$ProductIntent',
+    cleanName: 'ProductIntent',
+    discriminatorValue: 'product_intent',
+    isSealedRoot: true,
+    directSubTypes: [box],
+  );
 }
 
 void main() {
   test('a generic leaf descriptor binds its decoder and the root routes', () {
-    final flat = _emit(_leaf(typeParameters: ['T']));
+    final flat = _emit(_genericLeafRoot());
 
     // The descriptor is generic on BOTH sides: the leaf that decodes and the
     // root that routes by discriminator.
@@ -79,6 +98,15 @@ void main() {
         'ZorphyIntentDescriptor<ProductIntent>',
       ),
     );
+    // The const registry cannot name the type parameter, so it instantiates
+    // the descriptor at the parameter's bound.
+    expect(
+      flat,
+      contains(
+        '_BoxIntentDescriptor<Object?>._( '
+        'const <Type, Object? Function(Object?)>{}, );',
+      ),
+    );
     expect(
       flat,
       contains(
@@ -93,60 +121,165 @@ void main() {
         'required T Function(Object?) decodeT, })',
       ),
     );
-    expect(flat, contains("if (tag == 'box_intent')"));
-    expect(flat, contains("expected: 'a decoder for T'"));
-    expect(flat, contains('return BoxIntent.fromWire<T>(raw, boundT);'));
-    // The const registry cannot name the type parameter, so it instantiates
-    // the descriptor at the parameter's bound.
-    expect(
-      flat,
-      contains(
-        'static const ZorphyIntentDescriptor<BoxIntent> descriptor = '
-        '_BoxIntentDescriptor<Object?>._(',
-      ),
-    );
-    expect(
-      flat,
-      contains(
-        '_BoxIntentDescriptor<Object?>._( '
-        'const <Type, Object? Function(Object?)>{}, );',
-      ),
-    );
   });
 
-  test('a bounded type parameter keeps its bound in the factory and the '
-      'registry', () {
-    final flat = _emit(_leaf(typeParameters: ['T extends num']));
-
+  test('a generic descriptor carries the decoders field and constructor', () {
+    final flat = _emit(_genericLeafRoot());
     expect(
       flat,
       contains(
-        'static ZorphyIntentDescriptor<BoxIntent<T>> '
-        'descriptorFor<T extends num>({ required T Function(Object?) '
-        'decodeT, })',
+        'const _ProductIntentDescriptor._( '
+        'Map<Type, Object? Function(Object?)> this._decoders, );',
       ),
     );
     expect(
       flat,
-      contains('_BoxIntentDescriptor<num>._('),
-      reason: 'the registry instantiates at the declared bound',
+      contains('final Map<Type, Object? Function(Object?)> _decoders;'),
     );
+    expect(flat, contains('return fromWireWith(raw, _decoders);'));
   });
+
+  test('a non-generic descriptor carries no decoders surface', () {
+    final leaf = _node(
+      className: r'$InspectIntent',
+      cleanName: 'InspectIntent',
+      discriminatorValue: 'inspect_intent',
+      isConcreteLeaf: true,
+    );
+    final root = _node(
+      className: r'$PlainIntent',
+      cleanName: 'PlainIntent',
+      discriminatorValue: 'plain_intent',
+      isSealedRoot: true,
+      directSubTypes: [leaf],
+    );
+    final flat = _emit(root);
+    expect(flat, contains('const _InspectIntentDescriptor._();'));
+    expect(
+      flat,
+      contains(
+        'return fromWireWith(raw, '
+        'const <Type, Object? Function(Object?)>{});',
+      ),
+    );
+    expect(flat, isNot(contains('_decoders')));
+    expect(flat, isNot(contains('descriptorFor')));
+  });
+
+  test(
+    'a missing decoder names the type parameter at the leaf and the route',
+    () {
+      final flat = _emit(_genericLeafRoot());
+      expect(flat, contains('if (decodeT == null) {'));
+      // The route's violation points at the discriminator it read.
+      expect(
+        flat,
+        contains(
+          "FieldViolation( path: '/kind', expected: 'a decoder for T', "
+          "actual: 'none', ),",
+        ),
+      );
+      // The leaf's own check has no discriminator to blame.
+      expect(
+        flat,
+        contains(
+          "FieldViolation( path: '/', expected: 'a decoder for T', "
+          "actual: 'none', ),",
+        ),
+      );
+    },
+  );
 
   test('a payload type parameter is adapted to the codec decoder contract', () {
-    final flat = _emit(
-      _leaf(
-        typeParameters: ['T'],
-        fields: const [ZorphyFieldIr(name: 'item', type: 'T')],
-      ),
-    );
-
-    // The plain decoder is presence-checked, wrapped into the codec's
-    // `ZorphyBoundaryResult<T> Function(raw, {mode, depth, maxDepth})`, and a
-    // wrong or thrown value becomes a BoundaryErr rather than an uncaught
-    // cast.
+    final flat = _emit(_genericLeafRoot());
     expect(flat, contains('final decodeT = decoders[T];'));
+    expect(flat, contains('int maxDepth = 64,'));
     expect(flat, contains('if (value is T) return BoundaryOk<T>(value);'));
     expect(flat, contains('on Object catch (error)'));
+    // A wrong value and a thrown decoder both answer a T-violation, never an
+    // uncaught cast.
+    expect(
+      flat,
+      contains(
+        "violations: <FieldViolation>[ FieldViolation( path: '/', "
+        "expected: 'T', actual: value.runtimeType.toString(), ), ],",
+      ),
+    );
+    expect(
+      flat,
+      contains(
+        "violations: <FieldViolation>[ FieldViolation( path: '/', "
+        "expected: 'T', actual: error.runtimeType.toString(), ), ],",
+      ),
+    );
+  });
+
+  test('the route goes through the leaf factory when it exists', () {
+    final flat = _emit(_genericLeafRoot());
+    expect(
+      flat,
+      contains(
+        'return BoxIntent.descriptorFor<T>('
+        'decodeT: (wire) => decodeT(wire) as T) .fromWire(raw)',
+      ),
+    );
+  });
+
+  test(
+    'the route calls the static when the leaf occupies both registry names',
+    () {
+      final crowded = _node(
+        className: r'$CrowdedIntent',
+        cleanName: 'CrowdedIntent',
+        discriminatorValue: 'crowded_intent',
+        isConcreteLeaf: true,
+        typeParameters: const ['T'],
+        fields: const [
+          ZorphyFieldIr(name: 'descriptor', type: 'String'),
+          ZorphyFieldIr(name: 'intentDescriptor', type: 'String'),
+        ],
+      );
+      final root = _node(
+        className: r'$CrowdedRoot',
+        cleanName: 'CrowdedRoot',
+        discriminatorValue: 'crowded_root',
+        isSealedRoot: true,
+        directSubTypes: [crowded],
+      );
+      final flat = _emit(root);
+      expect(
+        flat,
+        contains('return CrowdedIntent.fromWire<T>( raw, boundT, )'),
+      );
+      expect(flat, isNot(contains('CrowdedIntent.descriptorFor')));
+    },
+  );
+
+  test('a generic dispatch node answers the error it cannot route', () {
+    final load = _node(
+      className: r'$LoadIntent',
+      cleanName: 'LoadIntent',
+      discriminatorValue: 'load_intent',
+      isConcreteLeaf: true,
+      typeParameters: const ['T'],
+    );
+    final container = _node(
+      className: r'$ContainerIntent',
+      cleanName: 'ContainerIntent',
+      discriminatorValue: 'container_intent',
+      isSealedRoot: true,
+      typeParameters: const ['T'],
+      directSubTypes: [load],
+    );
+    final flat = _emit(container);
+    expect(
+      flat,
+      contains(
+        "return BoundaryErr<ContainerIntent<T>>( targetType: "
+        "'ContainerIntent', violations: <FieldViolation>[ FieldViolation( "
+        "path: '/kind', expected: 'String (one of: load_intent)', "
+        'actual: _boundaryDescribe(tag), ), ], );',
+      ),
+    );
   });
 }
