@@ -79,6 +79,21 @@ void main() {
       expect(out.trim().split('\n'), ['zorphy/lib/src/b.dart']);
     });
 
+    test('a manifest that does not exist is a configuration error', () {
+      // Reading it as an empty manifest would silently report no unswept work
+      // and send the ratchet back to backlog promotion.
+      final (code, _, err) = run([
+        'missing',
+        '--manifest',
+        '${work.path}/zorphy/mutation-scope.xml',
+        '--ledger',
+        ledger(const []),
+      ]);
+
+      expect(code, 2);
+      expect(err, contains('no manifest'));
+    });
+
     test('resolves a sibling package reached with a ../ entry', () {
       // The `zorphy` manifest owns the annotation tree through `../` entries,
       // and the ledger spells every row repository-relative. A row written as
@@ -179,6 +194,23 @@ void main() {
 
       expect(out.trim().split('\n'), hasLength(2));
     });
+
+    test('a manifest that does not exist is a configuration error', () {
+      final (code, _, err) = run([
+        'batch',
+        '--manifest',
+        '${work.path}/zorphy/mutation-scope.xml',
+        '--ledger',
+        ledger(const []),
+        '--budget',
+        '60',
+        '--max-files',
+        '3',
+      ]);
+
+      expect(code, 2);
+      expect(err, contains('no manifest'));
+    });
   });
 
   group('record', () {
@@ -201,6 +233,30 @@ void main() {
       expect(written.where((line) => !line.startsWith('#')).toList(), [
         'zorphy/lib/src/a.dart',
         'zorphy/lib/src/c.dart',
+      ]);
+    });
+
+    test('keeps a comment a human added to the ledger', () {
+      // A rewrite from the constant header would silently drop it.
+      final record = ledger(['zorphy/lib/src/a.dart']);
+      File(record).writeAsStringSync(
+        '# a comment\n# a human note\nzorphy/lib/src/a.dart\n',
+      );
+
+      final (code, _, _) = run([
+        'record',
+        '--ledger',
+        record,
+        '--row',
+        'zorphy/lib/src/b.dart',
+      ]);
+
+      expect(code, 0);
+      final written = File(record).readAsLinesSync();
+      expect(written, contains('# a human note'));
+      expect(written.where((line) => !line.startsWith('#')).toList(), [
+        'zorphy/lib/src/a.dart',
+        'zorphy/lib/src/b.dart',
       ]);
     });
   });

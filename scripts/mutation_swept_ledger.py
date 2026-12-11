@@ -88,6 +88,19 @@ def manifest_entries(manifest):
     return rows
 
 
+def require_manifests(manifests):
+    """A requested manifest that does not exist is a configuration error.
+
+    Reading it as an empty manifest would silently report no unswept work and
+    send the ratchet back to backlog promotion, so a mistyped or moved scope
+    path must fail loudly instead (review on #986).
+    """
+    missing = [path for path in manifests if not os.path.exists(path)]
+    for path in missing:
+        sys.stderr.write('mutation_swept_ledger: no manifest at %s\n' % path)
+    return bool(missing)
+
+
 def ledger_rows(path):
     """The ledger's rows: comments and blank lines dropped."""
     if not os.path.exists(path):
@@ -103,6 +116,8 @@ def ledger_rows(path):
 
 
 def cmd_missing(manifests, ledger):
+    if require_manifests(manifests):
+        return 2
     known = set(ledger_rows(ledger))
     seen = set()
     for manifest in manifests:
@@ -177,6 +192,8 @@ def select(unswept, mass, budget, max_files):
 
 
 def cmd_batch(manifests, ledger, weights, budget, max_files):
+    if require_manifests(manifests):
+        return 2
     unswept = []
     known = set(ledger_rows(ledger))
     for manifest in manifests:
@@ -191,9 +208,20 @@ def cmd_batch(manifests, ledger, weights, budget, max_files):
 def cmd_record(ledger, new_rows):
     rows = set(ledger_rows(ledger))
     rows.update(new_rows)
+    # Rewriting from the constant HEADER would silently drop any comment a
+    # human added to the ledger, so every existing comment line is kept, in
+    # file order (review on #986).
+    comments = []
+    if os.path.exists(ledger):
+        with open(ledger, errors='replace') as handle:
+            comments = [line.rstrip('\n') for line in handle
+                        if line.lstrip().startswith('#')]
     os.makedirs(os.path.dirname(ledger) or '.', exist_ok=True)
     with open(ledger, 'w') as handle:
-        handle.write(HEADER)
+        if comments:
+            handle.write(''.join(line + '\n' for line in comments))
+        else:
+            handle.write(HEADER)
         for row in sorted(rows):
             handle.write(row + '\n')
     return 0
