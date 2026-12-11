@@ -655,7 +655,7 @@ packages:
       path: "../zorphy_annotation"
       relative: true
     source: path
-    version: "3.3.8"
+    version: "3.3.9"
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:
