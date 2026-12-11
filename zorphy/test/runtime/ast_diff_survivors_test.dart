@@ -19,7 +19,14 @@ void main() {
         existingSource: 'class Foo {}\n\nextension FooX on Foo {}\n',
         generatedSource: 'class Foo {}\n',
       );
-      expect(entries.any((entry) => entry.type == DiffType.removed), isTrue);
+      expect(
+        entries.any(
+          (entry) =>
+              entry.type == DiffType.removed &&
+              entry.description.contains('FooX'),
+        ),
+        isTrue,
+      );
     });
 
     test('reports an added declaration', () {
@@ -27,7 +34,14 @@ void main() {
         existingSource: 'class Foo {}\n',
         generatedSource: 'class Foo {}\n\nextension FooX on Foo {}\n',
       );
-      expect(entries.any((entry) => entry.type == DiffType.added), isTrue);
+      expect(
+        entries.any(
+          (entry) =>
+              entry.type == DiffType.added &&
+              entry.description.contains('FooX'),
+        ),
+        isTrue,
+      );
     });
   });
 
