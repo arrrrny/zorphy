@@ -676,9 +676,38 @@ final class ArchetypeComposer {
     final element = type.substring(open + 1, type.length - 1).trim();
     if (element.endsWith('?')) return null;
     final node = ir.nodeFor(element.replaceAll(r'$', ''));
-    if (node == null || node.principalKeyFields.isEmpty) return null;
+    // A composite principal key is a freshly built map on every access, and
+    // Dart Map equality is identity, so `diffKeyed` could never match an
+    // element across `previous`/`next` (#1009 review). Only a scalar identity
+    // is a stable key.
+    if (node == null || node.principalKeyFields.length != 1) return null;
+    // The list delta's `key` is transport metadata carried raw on the wire
+    // (`ListUpsert.toWire`), and the patch field metadata does not carry the
+    // key's declared type for a decoder to restore it. A non-JSON-native key
+    // (DateTime, enum, a value object) would therefore fail `jsonEncode` or
+    // round-trip as a different type, so those lists keep the wholesale
+    // replacement (#1009 review).
+    ZorphyFieldIr? keyField;
+    for (final field in node.fields) {
+      if (field.name == node.principalKeyFields.single) {
+        keyField = field;
+        break;
+      }
+    }
+    final keyType = keyField?.type.replaceAll('?', '').trim();
+    if (keyType == null || !_jsonNativeKeyTypes.contains(keyType)) return null;
     return 'principalKey';
   }
+
+  /// The principal-key types whose runtime value is already a JSON-native
+  /// scalar, so the list delta's raw `key` metadata survives the wire.
+  static const Set<String> _jsonNativeKeyTypes = {
+    'String',
+    'int',
+    'double',
+    'num',
+    'bool',
+  };
 
   /// Every emittable node of [root]'s hierarchy, depth-first pre-order.
   ///

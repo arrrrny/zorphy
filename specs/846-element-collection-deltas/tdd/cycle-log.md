@@ -209,3 +209,48 @@ from the composer.
   → `00:27 +9: All tests passed!`
 - `cd zorphy && dart test -j 2 test/api/api_summary_golden_test.dart`
   → `00:55 +3: All tests passed!`
+
+## Cycle 4 — #1009 review fixes
+
+The automated review of #1009 found the delta algebra correct but the
+emitted-patch text pins stale, a composite principal key unusable as a
+`diffKeyed` identity, a whole-list cast on a narrowed leaf field, and two
+stale doc comments. The existing evaluated-emitter suite was the RED: it
+pins the emitted fragments, and the PR changed them without updating it.
+
+**RED evidence (command run, output excerpted):**
+
+- `cd zorphy && dart test test/runtime/polymorphic_patch_emitter_evaluated_test.dart`
+  → `Some tests failed.` with 11 failures, among them:
+  - `diff identical fast path returns the canonical empty patch`:
+    `Expected: true Actual: <false>` (expected `var changes = DocPatch();`)
+  - `scalar fields compare with !=, collections with content equality`
+  - `diff changed fields rebuild through the fluent builder`
+  - `fromWire (concrete) Map fields decode with mapValue + decodeKey/decodeValue`
+  - `root diff builds the SHARED patch with per-field change locals`
+  - `root diff method itself carries every field arg`: `Expected: <2> Actual: <1>`
+- Guard RED (the guard reverted, the new composer tests run):
+  - `composite-key element list keeps the wholesale replacement`
+    → `Expected: contains 'PatchValue<List<Item>>.set(next.items)'`
+  - `non-JSON-native principal key keeps the wholesale replacement` → same.
+- Narrowed-cast RED (the emitter fix reverted):
+  - `narrowed delta-capable field converts element-wise, not by a whole-list cast`
+    → `Expected: true Actual: <false>` (the emitted `as List<PuppyLeg>`).
+
+**GREEN step.** The evaluated assertions pin the new shape
+(`final patch_<member> = … ? PatchValue… : const PatchValue….unchanged();`,
+`return <Patch>(…: patch_<member>);`, the delta decode IIFE);
+`ArchetypeComposer._elementKeyFor` returns `principalKey` only for a single
+JSON-native key field; a narrowed collection delta is converted with
+`List<Sub>.from(…)` / `Map<K2, V2>.from(…)` instead of a whole-collection
+cast; and the two stale emitter docs describe the delta paths.
+
+**GREEN evidence:**
+
+- `cd zorphy && dart test -j 2 test/runtime/polymorphic_patch_emitter_evaluated_test.dart test/emission/archetype_composer_test.dart`
+  → `00:15 +127: All tests passed!`
+- `cd zorphy && dart test -j 2 test/golden/patch_golden_test.dart test/golden/polymorphic_patch_golden_test.dart test/runtime/patch_collection_delta_test.dart test/runtime/nested_and_collection_patch_test.dart`
+  → `00:12 +183: All tests passed!`
+- `cd zorphy_annotation && dart test -j 2 test/patch_collections_test.dart test/patch_primitives_test.dart`
+  → `00:00 +65: All tests passed!`
+- `dart analyze lib` → `No issues found!` in both packages.

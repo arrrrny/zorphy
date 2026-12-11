@@ -1,3 +1,21 @@
+## [Unreleased]
+
+### Changed
+
+- **`ZorphyPatch.changedPaths` is now an interface member (#1009).** It used
+  to be supplied by the `ZorphyPatchAlgebra` extension, so a class that merely
+  implemented `ZorphyPatch` got it for free. It is declared on the interface
+  now because extensions are statically bound: a patch carrying a collection
+  delta must report its ELEMENT pointers (`/offers/offer-42`) through virtual
+  dispatch, not the field root `/offers`. This is **source-breaking only for a
+  class that `implements ZorphyPatch` directly** — `implements` inherits no
+  body, so add `Set<String> get changedPaths` (a field-root set is the simple
+  answer) or extend `PatchBase`, which keeps the field-keyed default.
+  Generated patches are unaffected: they extend `PatchBase`.
+  Version policy: documented as a source-breaking change in the release notes
+  of the next 3.x release (the 3.3.4 `fromWire` wire-mode change set the
+  precedent), not deferred to a major bump.
+
 ## [3.3.9] - 2026-12-11
 
 ### Change

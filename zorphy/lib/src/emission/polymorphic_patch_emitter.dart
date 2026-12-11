@@ -50,11 +50,13 @@ import 'emission_name_helpers.dart';
 /// ## The `copyWith` contract a patch relies on
 ///
 /// Every emitted `apply` rebuilds its target through the entity's own
-/// `copyWith`, passing `field.isUnchanged ? target.field : field.valueOrNull`.
-/// That is the correct call for a patch — `valueOrNull` is `null` only for a
-/// deliberate [PatchValue.set(null)] — but the guarantee "a nullable field can
-/// be cleared" holds only when that `copyWith` can tell an explicit `null`
-/// apart from an omitted argument. A `copyWith` written as
+/// `copyWith`, passing `field.isUnchanged ? target.field : …`: a set field
+/// writes `field.valueOrNull` (null only for a deliberate
+/// [PatchValue.set(null)]), while a field carrying a collection delta writes
+/// `field.deltaOrNull!.apply(target.field)`, so only the touched elements
+/// change. That is the correct call for a patch, but the guarantee "a nullable
+/// field can be cleared" holds only when that `copyWith` can tell an explicit
+/// `null` apart from an omitted argument. A `copyWith` written as
 /// `readAt: readAt ?? this.readAt` cannot: it treats a deliberate clear as
 /// "keep the current value" and the update is silently dropped.
 ///
@@ -696,12 +698,30 @@ class PolymorphicPatchEmitter {
       return '$name: this.$name.isUnchanged ? target.$name : $value,';
     }
     final delta = 'this.$name.deltaOrNull!.apply(target.$name)';
-    final written = narrowedType == null ? delta : '$delta as $narrowedType';
+    final written = narrowedType == null
+        ? delta
+        : _narrowedCast(delta, narrowedType);
     return '$name: this.$name.isUnchanged '
         '? target.$name '
         ': this.$name.isDelta '
         '? $written '
         ': this.$name.valueOrNull,';
+  }
+
+  /// Assigns a delta's whole-collection result into a narrowed leaf type.
+  ///
+  /// Dart collections are invariant: `List<Base> as List<Sub>` throws even
+  /// when every element is a `Sub`, and `ListPatchDelta.apply` returns the
+  /// patch's element type. A narrowed collection is therefore converted
+  /// element-wise (`.from`), never cast as a whole (#1009 review).
+  static String _narrowedCast(String expression, String narrowedType) {
+    final bare = narrowedType.endsWith('?')
+        ? narrowedType.substring(0, narrowedType.length - 1)
+        : narrowedType;
+    if (bare.startsWith('List<') || bare.startsWith('Map<')) {
+      return '$bare.from($expression)';
+    }
+    return '$expression as $narrowedType';
   }
 
   /// One argument `compose` passes to the new patch for [field].
@@ -1063,10 +1083,10 @@ class PolymorphicPatchEmitter {
   /// An O(1) `identical` fast path returns the canonical empty patch, then
   /// each field is recorded only when it changed, so unchanged fields stay
   /// [PatchValue.unchanged] and never reach the wire. Every field is compared
-  /// by value and the whole new value is set: the polymorphic patch carries a
-  /// typed [PatchValue] per field, so a nested node, a list or a map is
-  /// replaced wholesale rather than as a delta — the granular delta algebra
-  /// lives on the legacy legacy patch emitter surface, whose field map is untyped.
+  /// by value: a scalar sets the whole new value, a non-nullable `List` of
+  /// keyed entities is diffed with `ListPatchDelta.diffKeyed` and every `Map`
+  /// with `MapPatchDelta.diff`, and a nested node or a primitive/unkeyed list
+  /// is replaced wholesale.
   Method _diffMethod(String entityName, List<NameTypeClassComment> fields) =>
       Method((m) {
         final patchName = '${_clean(entityName)}Patch';

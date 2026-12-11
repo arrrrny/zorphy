@@ -16,6 +16,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
@@ -76,6 +77,79 @@ class $ChildRecord implements $BaseRecord {
 
     test('an inherited ordinary field keeps its interpolation', () {
       expect(out, contains(r'id: ${id}'));
+    });
+  });
+
+  group('zorphy#1009 review — composite principal keys are not keyed-diff '
+      'identities', () {
+    ZorphyFieldIr fld(String name, String type) =>
+        ZorphyFieldIr(name: name, type: type);
+
+    ZorphyNodeIr entity(
+      String className, {
+      List<ZorphyFieldIr> fields = const [],
+      List<String> principalKeyFields = const ['id'],
+    }) => ZorphyNodeIr(
+      className: className,
+      qualifiedName: 'test.dart#$className',
+      cleanName: className,
+      archetype: ArchetypeKind.entity,
+      isSealedRoot: true,
+      isAbstractIntermediate: false,
+      isConcreteLeaf: true,
+      superTypes: const [],
+      directSubTypes: const [],
+      allConcreteLeaves: const [],
+      discriminatorKey: 'discriminator',
+      discriminatorValue: className.toLowerCase(),
+      principalKeyFields: principalKeyFields,
+      fields: fields,
+      typeParameters: const [],
+    );
+
+    String composeTwo(ZorphyNodeIr item) {
+      final cart = entity(
+        'Cart',
+        fields: [fld('id', 'String'), fld('items', 'List<Item>')],
+      );
+      return const ArchetypeComposer().compose(
+        PolymorphicIr(
+          nodes: {
+            for (final node in [item, cart]) node.qualifiedName: node,
+          },
+          roots: [item, cart],
+          diagnostics: const [],
+        ),
+      );
+    }
+
+    test('a composite-key element list keeps the wholesale replacement', () {
+      final out = composeTwo(
+        entity(
+          'Item',
+          fields: [fld('sellerId', 'String'), fld('sku', 'String')],
+          principalKeyFields: const ['sellerId', 'sku'],
+        ),
+      );
+      expect(out, contains(r'PatchValue<List<Item>>.set(next.items)'));
+      expect(out, isNot(contains('ListPatchDelta.diffKeyed')));
+    });
+
+    test('a JSON-native scalar key keeps the keyed diff', () {
+      final out = composeTwo(entity('Item', fields: [fld('id', 'String')]));
+      expect(out, contains('ListPatchDelta.diffKeyed'));
+    });
+
+    test('a non-JSON-native principal key keeps the wholesale replacement', () {
+      final out = composeTwo(
+        entity(
+          'Item',
+          fields: [fld('at', 'DateTime')],
+          principalKeyFields: const ['at'],
+        ),
+      );
+      expect(out, contains(r'PatchValue<List<Item>>.set(next.items)'));
+      expect(out, isNot(contains('ListPatchDelta.diffKeyed')));
     });
   });
 }

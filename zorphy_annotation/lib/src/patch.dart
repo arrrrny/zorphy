@@ -93,6 +93,11 @@ abstract interface class ZorphyPatch<T> {
   /// (`/offers/offer-42`), so two deltas that touch different elements are
   /// disjoint and compose without a conflict; a whole-value replacement
   /// reports the field itself (#846, #1001).
+  ///
+  /// This is an INTERFACE member (it used to be supplied by the
+  /// [ZorphyPatchAlgebra] extension): a class that `implements ZorphyPatch`
+  /// directly must provide it, because `implements` inherits no body. Extend
+  /// `PatchBase` to keep the default field-keyed implementation.
   Set<String> get changedPaths;
 }
 
