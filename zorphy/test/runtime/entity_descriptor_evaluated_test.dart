@@ -14,11 +14,11 @@ void main() {
 
     final applied = descriptor.applyPatch(previous, patch);
     expect(applied, same(next));
-    expect(descriptor.principalKeyOf(applied), 'a');
+    expect(descriptor.encodeKey(applied), <String, Object?>{'id': 'a'});
     expect(descriptor.typeName, '_Entity');
     expect(descriptor.schemaVersion, 2);
     expect(descriptor.migrateWire, isNotNull);
-    expect(descriptor.principalKeyField, same(id));
+    expect(descriptor.principalKeyFields, [same(id)]);
     expect(descriptor.fields, [id, value]);
     expect(descriptor.fieldByPath('/id'), same(id));
     expect(descriptor.fieldByPath('value'), same(value));

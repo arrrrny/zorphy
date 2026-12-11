@@ -4,7 +4,6 @@ import 'package:build/build.dart';
 import 'package:build_test/build_test.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:test/test.dart';
-import 'package:zorphy/builder.dart';
 import 'package:zorphy/src/contract_test/zorphy_contract_test_builder.dart';
 
 /// Minimal `package:zorphy_annotation` stub so `build_test` resolves the
