@@ -107,6 +107,23 @@ const _baseOnlyRed = '''
   → `Undetected Mutations: 3 (2.63%)` on the base.
 ''';
 
+/// Behaviour-preserving evidence under the PLAIN marker. The parenthetical
+/// selects the shape, so this matches neither branch — the base count and the
+/// HEAD `0` are there, but no `dart test` failure exists to satisfy shape 1.
+/// The gate must reject it AND say that the marker spelling is what selected
+/// the shape (#993 was rejected as "no RED record was added" while carrying
+/// exactly this evidence, which reads as a gate bug rather than a one-word fix).
+const _mutationUnderPlainMarker = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — equivalent-mutant removal
+
+**RED evidence:**
+
+- `dart run mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → `Undetected Mutations: 3 (2.63%)` on the base; `0 (0.00%)` on HEAD.
+''';
+
 void main() {
   group('TDD artifact gate (issue #392)', () {
     late Directory root;
@@ -417,6 +434,42 @@ void main() {
         0,
         reason:
             'a behaviour-preserving RED with no modified test must pass:\n$out',
+      );
+    });
+
+    test('mutation_test evidence under the plain marker FAILS, and the verdict '
+        'names the marker that selects the shape', () {
+      // #993: the record carried base survivors AND the HEAD `0 (0.00%)`, and
+      // the gate reported "no RED record was added" because shape 2 requires the
+      // `(behaviour-preserving)` parenthetical. The verdict must teach that,
+      // instead of reporting an honest record as absent.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// simplified, no test touched\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _mutationUnderPlainMarker,
+      }, 'refactor: equivalent-mutant removal, unparenthesised marker');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(result.exitCode, isNot(0), reason: out);
+      expect(
+        out,
+        contains('parenthetical SELECTS the shape'),
+        reason:
+            'the verdict must explain that the marker spelling selects the '
+            'shape, not report the record as missing:\n$out',
+      );
+      expect(
+        out,
+        contains('behaviour-preserving'),
+        reason: 'the verdict must name the marker shape 2 requires:\n$out',
+      );
+      expect(
+        out,
+        contains('unchanged-test lock holds'),
+        reason:
+            'the verdict must report the lock state that gates shape 2:\n$out',
       );
     });
 
