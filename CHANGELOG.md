@@ -1,3 +1,45 @@
+# Changelog
+
+All notable changes to the **zorphy** monorepo (`zorphy_annotation`, `zorphy`,
+`zorphy_migrator`) are recorded here. The three packages are version-locked and
+ship in lockstep. Per-package detail lives in each package's own
+`CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
+`zorphy_migrator/CHANGELOG.md`).
+
+## [3.3.9] - 2026-12-11
+
+- The version banner follows the pubspec again: `packageVersion` is bumped with
+  the manifest (#1005). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
+## [3.3.8] - 2026-12-11
+
+- An enum reaches the patch wire codec as a wire kind, so a patch field whose
+  type is an enum round-trips through `toWire` / `fromWire` (#1002, #1003).
+  Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
+## [3.3.7] - 2026-12-11
+
+- Mutation-ratchet survivors, annotation hint pins and the CLI version banner.
+  Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
+## [3.3.6] - 2026-12-10
+
+- Generic intent descriptors fail closed, union computed getters stay getters,
+  `@ZorphyRedacted()` fields stay redacted in `toString()`, and the v3 codemod
+  resolves nullable id aliases (#272, #972, #969, #966). Detail:
+  [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
+## [3.3.5] - 2026-12-10
+
+- A generated intent keeps the declaration's `implements` clause, and a marker
+  generic interface is kept while a member-bearing one is refused with
+  `ZORPHY_E006` (#864). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
+## [3.3.4] - 2026-12-10
+
+- The base-descriptor shim (#955), the mutation gates, and the parser spread.
+  Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.3.3] - 2026-12-10
 
 ### Changed
@@ -29,14 +71,6 @@
   constraint names `^3.3.2`, the previously published base line: a release must
   not depend on itself, so the constraint names what is already on the registry
   and the new version satisfies it.
-
-# Changelog
-
-All notable changes to the **zorphy** monorepo (`zorphy_annotation`, `zorphy`,
-`zorphy_migrator`) are recorded here. The three packages are version-locked and
-ship in lockstep. Per-package detail lives in each package's own
-`CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
-`zorphy_migrator/CHANGELOG.md`).
 
 ## [3.2.0] - 2026-12-07
 
