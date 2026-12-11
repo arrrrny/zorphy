@@ -50,11 +50,15 @@ HEADER = """\
 #
 # The baseline is the scope as it stood when this file was introduced: a file
 # promoted before that moment was graded by the PR shards or a ratchet pass, and
-# re-deriving each one is not possible from the tree. Two promoted files are
-# deliberately absent because neither was graded by the gate's own command —
-# `lib/src/cli/services/project_validator.dart` (its push run was cancelled by
-# the next merge, issue #981) and `lib/src/freezed_detector.dart` (graded by its
-# own unit file only, which left survivors). The ratchet sweeps them first.
+# re-deriving each one is not possible from the tree. Three files are withheld
+# because no sweep has graded them clean: `lib/src/cli/services/project_validator.dart`
+# (its push run was cancelled by the next merge, issue #981),
+# `lib/src/freezed_detector.dart` (graded by its own unit file only, which left
+# survivors) and `zorphy_annotation/lib/src/zorphy_entity_descriptor.dart` (2 of
+# 16 mutants survived because the ladder ran no annotation test, #989). The
+# ratchet sweeps them before it touches the backlog. A row is WITHDRAWN, never
+# kept, when a later sweep finds a survivor: the ledger records evidence, not
+# ambition.
 """
 
 
