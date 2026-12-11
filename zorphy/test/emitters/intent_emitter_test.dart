@@ -160,6 +160,33 @@ abstract class Holder<T> {
 abstract class \$BoxIntent<T> implements Holder<T> {}
 ''';
 
+/// A generic leaf under a sealed root (#998): the descriptor must bind the
+/// leaf's type parameter from a decoder map, and the root's `fromWireWith` must
+/// route to it by discriminator.
+///
+/// The type argument is `Map<String, Object?>` because a type-parameter field
+/// is decoded from a JSON object (the codec's `_boundaryObject`) and the intent
+/// surface's `toWire` writes the value as-is: a map is the one type whose wire
+/// form and decoded form coincide, so `toWire` really round-trips.
+const _genericLeafHierarchy =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProductIntent {
+  String get productId;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$InspectProductIntent implements \$ProductIntent {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$BoxIntent<T> implements \$ProductIntent {
+  T get item;
+}
+''';
+
 /// A variant that COMPUTES a member its ancestor declares (#972): the
 /// generated leaf `implements` the ancestor, so it must emit the getter or it
 /// has no concrete implementation of `carrier`.
@@ -416,8 +443,8 @@ void main() {
       expect(out, contains('name=BoxIntent'));
     });
 
-    test('the descriptor forwards for a plain leaf and fails closed for a '
-        'generic one', () async {
+    test('the descriptor forwards for a plain leaf and binds a generic one '
+        '(#998)', () async {
       // A plain leaf's descriptor body type-checks: it forwards `raw` to the
       // intent's own generated static.
       final plain = IntentEmitter().emitIntents(
@@ -434,21 +461,75 @@ void main() {
         reason: 'nothing about a plain leaf is unsupported',
       );
 
-      // A generic leaf's static takes one decoder per type parameter, and a
-      // descriptor has no slot to pass one (#272 / ZRP-009): the body fails
-      // closed and names the call to make instead of emitting a mis-arity call
-      // the compiler rejects.
-      final generic = IntentEmitter().emitIntents(
-        await _resolve({'intents.dart': _ownTypeParameterMarker}),
-      );
-      expect(generic, contains('UnsupportedError'));
-      expect(generic, contains('BoxIntent is generic'));
-      expect(generic, contains('BoxIntent.fromWire(raw, <decoder>)'));
+      // A generic leaf's static takes one decoder per type parameter
+      // (#272 / ZRP-009). The descriptor now carries them: `descriptorFor<T>`
+      // binds the map and `fromWireWith` adapts each plain decoder.
+      final ir = await _resolve({'intents.dart': _genericLeafHierarchy});
+      final generic = IntentEmitter().emitIntents(ir);
       expect(
         generic,
-        isNot(contains('BoxIntent.fromWire(raw);')),
-        reason: 'the mis-arity call is exactly what must not be emitted',
+        isNot(contains('UnsupportedError')),
+        reason: 'the fail-closed body is replaced by the delegating one',
       );
+      expect(generic, contains('descriptorFor<T>'));
+      expect(generic, contains('T Function(Object?) decodeT'));
+
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _genericLeafHierarchy},
+        '''
+  Map<String, Object?> decode(Object? raw) =>
+      Map<String, Object?>.from(raw as Map);
+  final bound = BoxIntent.descriptorFor<Map<String, Object?>>(
+      decodeT: decode);
+  final payload = <String, Object?>{
+    'kind': 'box_intent',
+    'productId': 'p-1',
+    'item': <String, Object?>{'cents': 7},
+  };
+  final decoded = bound.fromWire(payload);
+  stdout.writeln('leafOk=' + decoded.isOk.toString());
+  final box = decoded.valueOrNull;
+  stdout.writeln('item=' + (box?.item['cents'] ?? -1).toString());
+  final wire = box!.toWire();
+  stdout.writeln('roundtrip=' + ((wire['item'] as Map)['cents']).toString());
+  final again = BoxIntent.descriptorFor<Map<String, Object?>>(
+      decodeT: decode).fromWire(wire);
+  stdout.writeln('redecode=' + (again.valueOrNull?.item['cents'] ?? -1).toString());
+
+  final missing = bound.fromWireWith(
+      payload, <Type, Object? Function(Object?)>{});
+  stdout.writeln('missingErr=' + (!missing.isOk).toString());
+  stdout.writeln('missingTarget=' +
+      missing.fold((value) => 'ok', (error) => error.targetType));
+
+  final routed = ProductIntent.descriptorFor<Map<String, Object?>>(
+      decodeT: decode).fromWire(payload);
+  stdout.writeln('routedOk=' + routed.isOk.toString());
+  final routedBox = routed.valueOrNull as BoxIntent<Map<String, Object?>>?;
+  stdout.writeln('routedItem=' + (routedBox?.item['cents'] ?? -1).toString());
+  stdout.writeln('routedProduct=' + (routedBox?.productId ?? 'none'));
+
+  final routedMissing = ProductIntent.descriptorFor<Map<String, Object?>>(
+      decodeT: decode).fromWireWith(
+      payload, <Type, Object? Function(Object?)>{});
+  stdout.writeln('routedMissingErr=' +
+      (!routedMissing.isOk).toString());
+  stdout.writeln('routedMissingTarget=' +
+      routedMissing.fold((value) => 'ok', (error) => error.targetType));
+''',
+      );
+      expect(out, contains('leafOk=true'));
+      expect(out, contains('item=7'));
+      expect(out, contains('roundtrip=7'));
+      expect(out, contains('redecode=7'));
+      expect(out, contains('missingErr=true'));
+      expect(out, contains('missingTarget=T'));
+      expect(out, contains('routedOk=true'));
+      expect(out, contains('routedItem=7'));
+      expect(out, contains('routedProduct=p-1'));
+      expect(out, contains('routedMissingErr=true'));
+      expect(out, contains('routedMissingTarget=T'));
     });
   });
 

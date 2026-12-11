@@ -829,6 +829,7 @@ package:zorphy/zorphy.dart:
     intentName (getter: String)
     replaySafe (getter: bool)
     fromWire (method: ZorphyBoundaryResult<I> Function(Map<String, Object?>))
+    fromWireWith (method: ZorphyBoundaryResult<I> Function(Map<String, Object?>, Map<Type, Object? Function(Object?)>))
   ZorphyIntentDigest (class extends Object, abstract, final):
     canonicalJson (static method: String Function(String, Map<String, Object?>))
     compute (static method: String Function(String, Map<String, Object?>))

@@ -263,6 +263,60 @@ abstract class \$DerivedIntent implements \$BaseIntent {
     expect(block, contains("get label => 'fixed'"));
   });
 
+  test('a generic leaf binds its decoder and its sealed root routes to it '
+      '(#998)', () async {
+    final ir = await _resolve("""
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProductIntent {
+  String get productId;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$BoxIntent<T> implements \$ProductIntent {
+  T get item;
+}
+""");
+    final flat = _flat(IntentEmitter().emitIntents(ir));
+    // The descriptor is generic over the subtree's type parameters on BOTH
+    // sides: the leaf that decodes and the root that routes.
+    expect(
+      flat,
+      contains(
+        'class _BoxIntentDescriptor<T> implements '
+        'ZorphyIntentDescriptor<BoxIntent<T>>',
+      ),
+    );
+    expect(
+      flat,
+      contains(
+        'class _ProductIntentDescriptor<T> implements '
+        'ZorphyIntentDescriptor<ProductIntent>',
+      ),
+    );
+    expect(
+      flat,
+      contains(
+        'static ZorphyIntentDescriptor<BoxIntent<T>> descriptorFor<T>({ '
+        'required T Function(Object?) decodeT, })',
+      ),
+    );
+    expect(
+      flat,
+      contains(
+        'static ZorphyIntentDescriptor<ProductIntent> descriptorFor<T>({ '
+        'required T Function(Object?) decodeT, })',
+      ),
+    );
+    // The root's route is discriminator-aware and binds the leaf's decoder
+    // from the map; the leaf adapts a plain decoder to the codec contract.
+    expect(flat, contains("if (tag == 'box_intent')"));
+    expect(flat, contains("expected: 'a decoder for T'"));
+    expect(flat, contains('return BoxIntent.fromWire<T>(raw, boundT);'));
+  });
+
   test('the boundary codec threads the maxDepth bound into every class', () {
     // Every `maxDepth` the fragment names - the fromWire/toWire defaults and
     // the nested codec calls - carries the same 64 bound, never its negation.

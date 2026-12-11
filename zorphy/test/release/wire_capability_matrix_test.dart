@@ -682,6 +682,14 @@ void main() {
           'ALL INTENT DESCRIPTOR CHECKS PASSED',
           'boundary/intent descriptor',
         );
+        // The generic-intent row (#998): the program proves the sealed root
+        // routes to a generic leaf, its bound decoder decodes, the payload
+        // round-trips and a missing decoder is a named BoundaryErr.
+        expect(
+          _coverage(output, 'boundary'),
+          containsAll(<String>{'intent', 'generic intent'}),
+          reason: 'the descriptor probe covers both intent rows',
+        );
       },
     );
   });
@@ -1260,6 +1268,16 @@ abstract class $DeleteProductIntent implements $ProductIntent {
   String get reason;
 }
 
+// A generic leaf under the sealed root (#998): the static dispatch prunes it,
+// so only the root descriptor's `fromWireWith` can route to it. The payload
+// stays non-generic on purpose: this probe is about the descriptor's binding
+// and routing, while the type-parameter payload is proven end-to-end by
+// `test/emitters/intent_emitter_test.dart`.
+@ZorphyIntent(replaySafe: true)
+abstract class $BoxIntent<T> implements $ProductIntent {
+  String get label;
+}
+
 @ZorphyIntent(replaySafe: true, name: 'refreshListings')
 abstract class $RefreshListingsIntent {
   String get query;
@@ -1360,7 +1378,46 @@ void main() {
     'descriptor: descriptor.fromWire answers BoundaryErr on an unknown tag',
   );
 
+  // ── Generic intent row (#998) ───────────────────────────────────────
+  // A generic leaf's descriptor binds one decoder per type parameter, and the
+  // sealed root's `fromWireWith` routes to it by discriminator.
+  final boxWire = <String, Object?>{
+    'kind': 'box_intent',
+    'productId': 'p-2',
+    'label': 'l-2',
+  };
+  final boxBound = ProductIntent.descriptorFor<String>(
+    decodeT: (raw) => raw as String,
+  );
+  final box = boxBound.fromWire(boxWire);
+  check(
+    box.isOk,
+    'generic intent: the sealed root routes to the generic leaf',
+  );
+  final boxValue = box.valueOrNull as BoxIntent<String>;
+  check(
+    boxValue.label == 'l-2',
+    'generic intent: the routed leaf decoded its payload',
+  );
+  check(
+    boxValue.toWire()['label'] == 'l-2',
+    'generic intent: toWire round-trips the payload',
+  );
+  final boxMissing = boxBound.fromWireWith(
+    boxWire,
+    <Type, Object? Function(Object?)>{},
+  );
+  check(
+    boxMissing is BoundaryErr,
+    'generic intent: a missing decoder is a BoundaryErr',
+  );
+  check(
+    (boxMissing as BoundaryErr).targetType == 'T',
+    'generic intent: the BoundaryErr names the type parameter',
+  );
+
   coverage('intent');
+  coverage('generic intent');
   print('ALL INTENT DESCRIPTOR CHECKS PASSED');
 }
 ''';
