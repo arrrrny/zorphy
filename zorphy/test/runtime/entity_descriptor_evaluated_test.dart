@@ -145,6 +145,10 @@ final class _Descriptor implements ZorphySingleKeyDescriptor<_Entity> {
   Map<String, Object?> encodeKey(_Entity entity) => {'id': entity.id};
 
   @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) =>
+      BoundaryOk<Object?>(key['id']);
+
+  @override
   ZorphyBoundaryResult<void> validateKey(_Entity entity) =>
       const BoundaryOk<void>(null);
 

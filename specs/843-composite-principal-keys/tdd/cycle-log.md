@@ -257,3 +257,41 @@ $ dart test -j 2 test/validate_test.dart test/runtime/entity_config_test.dart \
     test/cli/entity_creator_emission_test.dart
 00:25 +126: All tests passed!
 ```
+
+---
+
+## Cycle 9 (zorphy#997) — the composite identity is a TYPED record, not a map
+
+`ZorphyEntityBase<Id>` was parameterized with `Map<String, Object?>`, so every
+`K`-keyed API accepted a partial key. The contract test now asserts the
+generated `typedef CatalogItemKey = ({String sellerId, String? sku});`, the
+`ZorphyEntityBase<CatalogItemKey>` base, the typed `decodeKey`, the
+`CatalogItemFields.key` predicates (required named `equals`), and the
+`MockData.single(key:)` pin. The key typedef's components are emitted as NAMED
+record fields, so the first emission (a bare `(String sellerId, String? sku)`
+tuple) is a real RED: the record is positional, the literal is named.
+
+**RED evidence (commands run):**
+
+```
+$ dart test test/emission/entity_descriptor_test.dart
+00:01 +17 -1: a generic algorithm over ZorphyEntityDescriptor<T> round-trips under AOT [E]
+  error - generated.dart:1322:35 - The getter 'sellerId' isn't defined for the type 'CatalogItemKey'. - undefined_getter
+  error - generated.dart:9286:52 - The getter 'sellerId' isn't defined for the type 'CatalogItemKey'. - undefined_getter
+  error - generated.dart:9960:23 - The argument type '({String sellerId, String? sku})' can't be assigned to the parameter type 'CatalogItemKey'. Expected 2 positional arguments, but got 0 instead. - argument_type_not_assignable
+dart test test/emission/entity_descriptor_test.dart → 01:02 +17 -1: Some tests failed.
+```
+
+The RED is only visible to the AOT/analyzer probe: a text `contains` of the
+typedef line would have accepted the positional tuple.
+
+**GREEN:** `_keyTypeDef` emits `({<type> <name>, …})` through a verbatim
+`TypeReference`, and the nullable component's decode check is spelled
+`x != null && x is! T` (an `is! T?` branch makes the `x == null` arm dead code,
+which `--fatal-infos` rejects).
+
+```
+$ dart test test/emission/composite_principal_key_test.dart
+00:00 +1: the composite descriptor emits the key surface, not the scalar one
+00:06 +2: All tests passed!
+```

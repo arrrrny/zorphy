@@ -76,7 +76,7 @@ final class EntityDescriptorGenerator {
         // static type; a composite one deliberately does NOT have them, so a
         // caller that assumes a single key fails to compile instead of reading
         // half an identity (issue #843).
-        f.type = referType('${_descriptorInterface(node)}<$name>');
+        f.type = referType(_descriptorType(node));
         f.assignment = Code('_${name}Descriptor._()');
       });
     }
@@ -120,7 +120,21 @@ final class EntityDescriptorGenerator {
   String _descriptorInterface(ZorphyNodeIr node) =>
       node.principalKeyFields.length == 1
       ? 'ZorphySingleKeyDescriptor'
-      : 'ZorphyEntityDescriptor';
+      : 'ZorphyCompositeKeyDescriptor';
+
+  /// The descriptor interface a node's generated class implements, type
+  /// arguments included.
+  ///
+  /// A SCALAR identity stays `ZorphySingleKeyDescriptor<Name>`; a composite
+  /// one names its generated key record (`ZorphyCompositeKeyDescriptor<Name,
+  /// NameKey>`), which is what narrows `decodeKey` to the typed identity
+  /// (zorphy#997).
+  String _descriptorType(ZorphyNodeIr node) {
+    final name = node.cleanName;
+    return node.principalKeyFields.length == 1
+        ? '${_descriptorInterface(node)}<$name>'
+        : '${_descriptorInterface(node)}<$name, ${name}Key>';
+  }
 
   /// The body of the generated `validateKey` (issue #843).
   ///
@@ -151,6 +165,71 @@ final class EntityDescriptorGenerator {
         'if (violations.isEmpty) return const BoundaryOk<void>(null);\n'
         'return BoundaryErr<void>(targetType: ${dartStringLiteral(name)}, '
         'violations: List<FieldViolation>.unmodifiable(violations));';
+  }
+
+  /// The body of the generated `decodeKey` (zorphy#997).
+  ///
+  /// The inverse of `encodeKey`: each component is read from the wire map and
+  /// checked against its DECLARED type, so a missing or ill-typed component is
+  /// a [FieldViolation] at its own pointer instead of a cast error. A nullable
+  /// component accepts `null` (absence and `null` are the same wire value); a
+  /// non-nullable one reports `missing_principal_key`. The record is built only
+  /// after every check passed, so `BoundaryOk` always carries a complete,
+  /// well-typed identity.
+  String _decodeKeyBody(String name, List<_DescriptorField> keyDescriptors) {
+    final lines = <String>['final violations = <FieldViolation>[];'];
+    for (final field in keyDescriptors) {
+      final local = field.name;
+      final type = field.type;
+      final nullable = type.endsWith('?');
+      final present = nullable ? type.substring(0, type.length - 1) : type;
+      lines.add('final $local = key[${dartStringLiteral(local)}];');
+      if (nullable) {
+        // A nullable component accepts `null` (absence and null are the same
+        // wire value), so only a PRESENT, ill-typed value violates — the
+        // `== null` test below would be dead code inside an `is! T?` branch.
+        lines
+          ..add('if ($local != null && $local is! $present) {')
+          ..add(
+            '  violations.add(FieldViolation('
+            'path: ${dartStringLiteral('/$local')}, '
+            'expected: ${dartStringLiteral(type)}, '
+            'actual: $local.runtimeType.toString(), '
+            "code: 'invalid_principal_key'));",
+          )
+          ..add('}');
+      } else {
+        lines
+          ..add('if ($local is! $type) {')
+          ..add(
+            '  violations.add(FieldViolation('
+            'path: ${dartStringLiteral('/$local')}, '
+            'expected: ${dartStringLiteral(type)}, '
+            "actual: $local == null ? 'null' : $local.runtimeType.toString(), "
+            "code: $local == null ? 'missing_principal_key' "
+            ": 'invalid_principal_key'));",
+          )
+          ..add('}');
+      }
+    }
+    lines
+      ..add('if (violations.isNotEmpty) {')
+      ..add(
+        '  return BoundaryErr(targetType: ${dartStringLiteral(name)}, '
+        'violations: List<FieldViolation>.unmodifiable(violations));',
+      )
+      ..add('}');
+    if (keyDescriptors.length == 1) {
+      final field = keyDescriptors.single;
+      lines.add('return BoundaryOk(${field.name} as ${field.type});');
+    } else {
+      final components = [
+        for (final field in keyDescriptors)
+          '${field.name}: ${field.name} as ${field.type}',
+      ];
+      lines.add('return BoundaryOk((${components.join(', ')}));');
+    }
+    return lines.join('\n');
   }
 
   /// The body of the generated canonical key segment — `name^@tag value|`
@@ -355,7 +434,7 @@ final class EntityDescriptorGenerator {
     return Class((c) {
       c.name = '_${name}Descriptor';
       c.modifier = ClassModifier.final$;
-      c.implements.add(referType('${_descriptorInterface(node)}<$name>'));
+      c.implements.add(referType(_descriptorType(node)));
       c.docs.add(
         '/// The reflection-free descriptor for [$name] (issue #251).',
       );
@@ -530,6 +609,26 @@ final class EntityDescriptorGenerator {
               '}\n'
               'return null;',
             );
+        }),
+      );
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'decodeKey'
+            ..returns = referType(
+              singleKey
+                  ? 'ZorphyBoundaryResult<${keyDescriptors.single.type}>'
+                  : 'ZorphyBoundaryResult<${name}Key>',
+            )
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'key'
+                  ..type = referType('Map<String, Object?>'),
+              ),
+            )
+            ..body = Code(_decodeKeyBody(name, keyDescriptors));
         }),
       );
 

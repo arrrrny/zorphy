@@ -348,6 +348,15 @@ final class PolymorphicClassEmitter {
     // root has empty `superTypes`, so this seed is empty there and the
     // traversal stays the sole authority for every descendant.
     void walk(ZorphyNodeIr node, List<ZorphyNodeIr> ancestors) {
+      // A composite identity's key TYPE is declared once, on the hierarchy
+      // root, as a record typedef in component order (zorphy#997). Every node
+      // below the root parameterizes `ZorphyEntityBase` with the same name, so
+      // the record is the hierarchy's single identity type.
+      if (node.isSealedRoot &&
+          node.archetype == ArchetypeKind.entity &&
+          node.principalKeyFields.length > 1) {
+        specs.add(_keyTypeDef(node, fields));
+      }
       // A concrete leaf's inherited-field union is needed by BOTH the class
       // spec and its carrier pair, so compute it once here and hand it to each
       // (review finding on #436: the union was built twice per leaf).
@@ -412,10 +421,40 @@ final class PolymorphicClassEmitter {
   }) {
     return _emitter.emitSpecs([
       ..._sentinelDeclarations(),
+      if (node.isSealedRoot &&
+          node.archetype == ArchetypeKind.entity &&
+          node.principalKeyFields.length > 1)
+        _keyTypeDef(node, {node.className: fields}),
       _classSpec(node, {node.className: fields}, const []),
       if (node.isConcreteLeaf)
         ...copyWithCarrierSpecs(node, fields, includeSuperInterface: false),
     ]);
+  }
+
+  /// The `typedef <Root>Key = (…);` of a composite identity (zorphy#997).
+  ///
+  /// A Dart record is the whole key type: structural equality, a stable
+  /// `hashCode`, `const` construction and canonical encoding come with it, so
+  /// no generated key class is needed. Fields are named and ordered exactly as
+  /// the annotation declared the key, and each carries its declared type
+  /// (nullability included) so a partial or ill-typed key is a compile error.
+  TypeDef _keyTypeDef(
+    ZorphyNodeIr node,
+    Map<String, List<PolymorphicField>> fields,
+  ) {
+    final components = [
+      for (final key in node.principalKeyFields)
+        '${_keyComponentType(node, fields, key, includeNullability: true)} $key',
+    ];
+    return TypeDef((t) {
+      t.name = '${node.cleanName}Key';
+      // A record type is not a `TypeReference` code_builder can decompose: its
+      // `symbol` is emitted verbatim, so the parentheses and commas survive
+      // even when a component is generic (`List<String>`).
+      t.definition = TypeReference(
+        (r) => r.symbol = '({${components.join(', ')}})',
+      );
+    });
   }
   // ── Class shape ───────────────────────────────────────────────────
 
@@ -670,23 +709,21 @@ final class PolymorphicClassEmitter {
 
   /// The `principalKey` getter's body for [keyFields].
   ///
-  /// One component reads itself; several compose the ordered
-  /// `Map<String, Object?>` that IS a composite identity — never a
+  /// One component reads itself; several compose the KEY RECORD that IS a
+  /// composite identity (`(sellerId: sellerId, sku: sku)`) — never a
   /// `'$seller|$sku'` concatenation, which is untyped and opaque on the wire
-  /// (issue #843).
+  /// (issue #843), and since zorphy#997 never the loose component map either.
   ///
-  /// The map literal is NOT `const`: its values are instance getters, so a
+  /// The record literal is NOT `const`: its values are instance getters, so a
   /// `const` literal is a compile error (`non_constant_map_value`) — caught by
   /// the AOT probe, not by a text assertion.
   static String _principalKeyBody(List<String> keyFields) {
     if (keyFields.length == 1) return keyFields.single;
-    // The map key is a STRING literal, so a component named `$price` must be
-    // escaped (`'\$price'`) or it interpolates an undefined identifier
-    // (zorphy#534); the value slot stays a real getter interpolation.
-    final entries = keyFields
-        .map((key) => '${dartStringLiteral(key)}: $key')
-        .join(', ');
-    return '<String, Object?>{$entries}';
+    // A composite identity is the KEY RECORD in declaration order (zorphy#997):
+    // `(sellerId: sellerId, sku: sku)`. The record literal is not `const` (its
+    // values are instance getters), and the key TYPE is the root's generated
+    // typedef, so the getter and `ZorphyEntityBase<Id>` can never disagree.
+    return '(${keyFields.map((key) => '$key: $key').join(', ')})';
   }
 
   /// The declared type of the principal-key field, defaulting to `String`.
@@ -697,26 +734,50 @@ final class PolymorphicClassEmitter {
     ZorphyNodeIr node,
     Map<String, List<PolymorphicField>> fields,
   ) {
-    // A composite identity is the ordered component map, so the hierarchy's
-    // `ZorphyEntityBase<Id>` is parameterized with that map — the identity is
-    // still ONE value, just not one field (issue #843).
-    if (node.principalKeyFields.length > 1) return 'Map<String, Object?>';
+    // A composite identity is the hierarchy's generated KEY RECORD, so
+    // `ZorphyEntityBase<Id>` is parameterized with that one type (zorphy#997):
+    // the identity is still ONE value, just not one field.
+    if (node.principalKeyFields.length > 1) return _keyTypeName(node);
     final key = node.principalKey;
     if (key == null) return 'String';
-    // The key is a MEMBER of the hierarchy, nearest declaration first: a
-    // stored field or a COMPUTED getter (issue #972, which keeps the getter
-    // out of [fields]). A subtype resolves it from an ancestor, so the whole
-    // transitive chain is searched nearest-first instead of only the node's
-    // own list.
+    return _keyComponentType(node, fields, key);
+  }
+
+  /// The generated key-type name of [node]'s hierarchy: the ROOT's
+  /// `<Root>Key` typedef, declared once and shared by every subtype.
+  static String _keyTypeName(ZorphyNodeIr node) =>
+      '${(node.root ?? node).cleanName}Key';
+
+  /// The declared type of ONE principal-key component.
+  ///
+  /// The key is a MEMBER of the hierarchy, nearest declaration first: a stored
+  /// field or a COMPUTED getter (issue #972, which keeps the getter out of
+  /// [fields]). A subtype resolves it from an ancestor, so the whole transitive
+  /// chain is searched nearest-first instead of only the node's own list.
+  ///
+  /// [includeNullability] is on for the KEY TYPEDEF, whose component types must
+  /// spell the source `?` (a record field is exactly as nullable as its
+  /// getter); the scalar `principalKey` type keeps its historical non-nullable
+  /// spelling.
+  String _keyComponentType(
+    ZorphyNodeIr node,
+    Map<String, List<PolymorphicField>> fields,
+    String key, {
+    bool includeNullability = false,
+  }) {
     for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
       for (final field
           in fields[owner.className] ?? const <PolymorphicField>[]) {
-        if (field.name == key) return _lowerType(field.type);
+        if (field.name == key) {
+          return _lowerType(
+            includeNullability ? field.emittedType : field.type,
+          );
+        }
       }
       for (final getter in owner.computedGetters) {
         if (getter.name != key) continue;
         // An inferred getter type carries no source text; the canonical
-        // identity type is the honest default, exactly as below.
+        // identity type is the honest default.
         return getter.returnType == null
             ? 'String'
             : _lowerType(getter.returnType!);

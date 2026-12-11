@@ -577,6 +577,42 @@ names, hierarchy links and the principal key but no fields.
 A generated `principalKey` getter is therefore the archetype's documented
 contract, not an `@override`.
 
+### Composite principal keys (zorphy#997)
+
+`principalKey` accepts an ORDERED list. The identity is then ONE typed value,
+a record, not a map of loose components:
+
+```dart
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+abstract class $Listing {
+  String get sellerId;
+  String? get sku;
+}
+```
+
+The generated surface is:
+
+- `typedef ListingKey = ({String sellerId, String? sku});` in declaration
+  order, and `Listing extends ZorphyEntityBase<ListingKey>` — a record has
+  structural equality and a stable `hashCode`, so a key works in a `Set` or a
+  `Map` unaided.
+- `Listing.descriptor.encodeKey(entity)` → the component map
+  (`{'sellerId': …, 'sku': …}`), the wire form; `decodeKey(map)` → the typed
+  `ZorphyBoundaryResult<ListingKey>`, a `BoundaryErr` naming
+  `FieldViolation(path: '/sellerId', …)` when a component is missing or
+  ill-typed.
+- `ListingFields.key`:
+  - `equals(sellerId: 's', sku: 'k')` — every component is a REQUIRED named
+    parameter, so a partial key is a compile error, never a widened query;
+  - `isIn([(sellerId: 's', sku: 'k')])`;
+  - `asc()` / `desc()` — a `ZorphyKeySort` ordered lexicographically by the
+    declared component order.
+- `ListingMockData.single(key: (sellerId: 's', sku: 'k'))` pins the whole
+  identity instead of guessing which seed produced it.
+
+A single-field `principalKey: #id` keeps its scalar `Id` type and
+`ZorphySingleKeyDescriptor`; nothing above applies to it.
+
 ### `ZORPHY_LINT_NO_BOOL_FLAGS` and `@ZorphyDomainBool()` (3.0.0+)
 
 The Chord no-boolean-flags rule flags behavioral mode switches and lifecycle

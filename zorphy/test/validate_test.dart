@@ -238,6 +238,40 @@ class \$CatalogItemImpl implements \$CatalogItem {
       );
     });
 
+    test('flags a hierarchy still based on the untyped key map', () async {
+      final libPath = '$tempPath/lib';
+      Directory(libPath).createSync();
+      await File('$tempPath/pubspec.yaml').writeAsString('''
+name: test_project
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  zorphy: ^3.0.0
+  zorphy_annotation: ^3.0.0
+''');
+      File('$libPath/catalog_item.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'catalog_item.zorphy.dart';
+
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+abstract class \$CatalogItem implements ZorphyEntityBase<Map<String, Object?>> {
+  String get sellerId;
+  String get sku;
+}
+''');
+      File('$libPath/catalog_item.zorphy.dart').createSync();
+
+      final result = ProjectValidator(projectDir: tempPath).validate();
+      final finding = result.findings.singleWhere(
+        (f) => f.message.contains('ZORPHY_E007'),
+      );
+
+      expect(finding.severity.name, 'warning');
+      expect(finding.message, contains('Map<String, Object?>'));
+      expect(finding.fixSuggestion, contains('<Entity>Key'));
+    });
+
     test('a composite principalKey list is not flagged', () async {
       final libPath = '$tempPath/lib';
       Directory(libPath).createSync();
