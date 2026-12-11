@@ -392,8 +392,9 @@ final class IntentEmitter {
   /// The generated static dispatch prunes every generic leaf
   /// ([BoundaryCodecEmitter.leavesOf]), so a generic leaf is reached here
   /// instead: the discriminator selects it and each of its type parameters is
-  /// bound from [decodersMap] (the factory generated on the leaf is what knows
-  /// the parameter names). A non-generic node then falls back to its static
+  /// bound from the decoders map (the factory generated on the leaf is what
+  /// knows the parameter names). A non-generic node then falls back to its
+  /// static
   /// dispatch for every other leaf; a generic dispatch node has no static
   /// dispatch at all, so it answers the error directly.
   String _dispatchDecodeBody(ZorphyNodeIr node, String nodeType) {
