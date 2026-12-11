@@ -1077,7 +1077,7 @@ package:zorphy/validator.dart:
     values (static const getter: List<ZorphyDiagnosticSeverity>)
     warning (enum constant: ZorphyDiagnosticSeverity)
 package:zorphy/zorphy_cli.dart:
-  packageVersion (static const getter: String = '3.3.6')
+  packageVersion (static const getter: String = '3.3.8')
   DoctorHealth (enum):
     healthy (enum constant: DoctorHealth)
     unhealthy (enum constant: DoctorHealth)
