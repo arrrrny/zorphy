@@ -1,3 +1,7 @@
+## [3.3.9] - 2026-12-11
+
+### Change
+- The version banner follows the pubspec again: packageVersion is bumped with the manifest (#1005)
 ## [3.3.8] - 2026-12-11
 
 ### Change
