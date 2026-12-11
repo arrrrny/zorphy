@@ -1,3 +1,15 @@
+## [3.6.0] - 2026-12-11
+
+### Added
+
+- **A generic `@ZorphyIntent` leaf decodes through its descriptor (#1011).** The
+  generated descriptor answers `fromWire` for the leaf's own type parameters
+  instead of forwarding a raw map the compiler rejected.
+
+### Changed
+
+- The mutation scope records the two files the push twin never graded (#1010).
+
 ## [3.5.0] - 2026-12-11
 
 ### Added

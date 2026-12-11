@@ -1,3 +1,9 @@
+## [3.6.0] - 2026-12-11
+
+### Changed
+
+- Lockstep release with `zorphy` 3.6.0; no API change in this package.
+
 ## [3.5.0] - 2026-12-11
 
 ### Added
