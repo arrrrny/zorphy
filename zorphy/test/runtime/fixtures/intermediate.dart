@@ -141,6 +141,21 @@ class SystemEventPatch extends EventPatch {
   }
 
   @override
+  Set<String> get changedPaths {
+    final paths = <String>{};
+    for (final pointer in this.id.changedPaths) {
+      paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
+    }
+    for (final pointer in this.source.changedPaths) {
+      paths.add(pointer.isEmpty ? '/source' : '/source$pointer');
+    }
+    for (final pointer in this.payload.changedPaths) {
+      paths.add(pointer.isEmpty ? '/payload' : '/payload$pointer');
+    }
+    return paths;
+  }
+
+  @override
   SystemEvent apply(covariant SystemEvent target) {
     if (isEmpty) return target;
     if (target is DeployEvent) {
@@ -305,13 +320,20 @@ class SystemEventPatch extends EventPatch {
 
   static SystemEventPatch diff(SystemEvent previous, SystemEvent next) {
     if (identical(previous, next)) return SystemEventPatch();
-    var changes = SystemEventPatch();
-    if (previous.id != next.id) changes = changes.withId(next.id);
-    if (previous.source != next.source)
-      changes = changes.withSource(next.source);
-    if (previous.payload != next.payload)
-      changes = changes.withPayload(next.payload);
-    return changes;
+    final patch_id = previous.id != next.id
+        ? PatchValue<String>.set(next.id)
+        : const PatchValue<String>.unchanged();
+    final patch_source = previous.source != next.source
+        ? PatchValue<String>.set(next.source)
+        : const PatchValue<String>.unchanged();
+    final patch_payload = previous.payload != next.payload
+        ? PatchValue<Object>.set(next.payload)
+        : const PatchValue<Object>.unchanged();
+    return SystemEventPatch(
+      id: patch_id,
+      source: patch_source,
+      payload: patch_payload,
+    );
   }
 }
 // GOLDEN-POLY-INTERMEDIATE-END

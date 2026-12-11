@@ -31,6 +31,29 @@ final class ProbeAddress {
   int get hashCode => Object.hash(street, city);
 }
 
+/// A keyed element: [principalKey] is the identity a keyed list delta uses, so
+/// a one-price change is one element operation instead of a whole-list
+/// replacement (#1001).
+final class ProbeOffer {
+  const ProbeOffer({required this.id, required this.price});
+
+  final String id;
+  final int price;
+
+  String get principalKey => id;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProbeOffer && other.id == id && other.price == price;
+
+  @override
+  int get hashCode => Object.hash(id, price);
+
+  @override
+  String toString() => 'ProbeOffer($id, $price)';
+}
+
 final class PatchProbe {
   const PatchProbe({
     required this.id,
@@ -47,6 +70,7 @@ final class PatchProbe {
     this.optionalStatus,
     this.nestedStatuses = const <String, List<PatchProbeStatus>>{},
     this.statusKeys = const <PatchProbeStatus, String>{},
+    this.offers = const <ProbeOffer>[],
   });
 
   final String id;
@@ -63,6 +87,7 @@ final class PatchProbe {
   final PatchProbeStatus? optionalStatus;
   final Map<String, List<PatchProbeStatus>> nestedStatuses;
   final Map<PatchProbeStatus, String> statusKeys;
+  final List<ProbeOffer> offers;
 
   PatchProbe copyWith({
     String? id,
@@ -79,6 +104,7 @@ final class PatchProbe {
     Object? optionalStatus = _unset,
     Map<String, List<PatchProbeStatus>>? nestedStatuses,
     Map<PatchProbeStatus, String>? statusKeys,
+    List<ProbeOffer>? offers,
   }) {
     return PatchProbe(
       id: id ?? this.id,
@@ -99,6 +125,7 @@ final class PatchProbe {
           : optionalStatus as PatchProbeStatus?,
       nestedStatuses: nestedStatuses ?? this.nestedStatuses,
       statusKeys: statusKeys ?? this.statusKeys,
+      offers: offers ?? this.offers,
     );
   }
 
@@ -119,7 +146,8 @@ final class PatchProbe {
           zorphyCollectionEquals(other.statusSet, statusSet) &&
           other.optionalStatus == optionalStatus &&
           ZorphyCollections.equals(other.nestedStatuses, nestedStatuses) &&
-          zorphyCollectionEquals(other.statusKeys, statusKeys);
+          zorphyCollectionEquals(other.statusKeys, statusKeys) &&
+          zorphyCollectionEquals(other.offers, offers);
 
   @override
   int get hashCode => Object.hashAll([
@@ -137,6 +165,7 @@ final class PatchProbe {
     optionalStatus,
     ZorphyCollections.hash(nestedStatuses),
     zorphyCollectionHash(statusKeys),
+    zorphyCollectionHash(offers),
   ]);
 }
 
@@ -160,6 +189,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         const PatchValue.unchanged(),
     PatchValue<Map<PatchProbeStatus, String>> statusKeys =
         const PatchValue.unchanged(),
+    PatchValue<List<ProbeOffer>> offers = const PatchValue.unchanged(),
   }) : id = id,
        title = title,
        tags = tags,
@@ -173,7 +203,8 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
        statusSet = statusSet,
        optionalStatus = optionalStatus,
        nestedStatuses = nestedStatuses,
-       statusKeys = statusKeys;
+       statusKeys = statusKeys,
+       offers = offers;
 
   final PatchValue<String> id;
 
@@ -203,6 +234,8 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
 
   final PatchValue<Map<PatchProbeStatus, String>> statusKeys;
 
+  final PatchValue<List<ProbeOffer>> offers;
+
   PatchProbePatch withId(String value) {
     return PatchProbePatch(
       id: PatchValue.set(value),
@@ -219,6 +252,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -238,6 +272,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -257,6 +292,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -276,6 +312,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -295,6 +332,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -314,6 +352,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -333,6 +372,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -352,6 +392,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -371,6 +412,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -390,6 +432,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -409,6 +452,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -428,6 +472,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: PatchValue.set(value),
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -449,6 +494,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: PatchValue.set(value),
       statusKeys: this.statusKeys,
+      offers: this.offers,
     );
   }
 
@@ -468,6 +514,27 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       optionalStatus: this.optionalStatus,
       nestedStatuses: this.nestedStatuses,
       statusKeys: PatchValue.set(value),
+      offers: this.offers,
+    );
+  }
+
+  PatchProbePatch withOffers(List<ProbeOffer> value) {
+    return PatchProbePatch(
+      id: this.id,
+      title: this.title,
+      tags: this.tags,
+      scores: this.scores,
+      counts: this.counts,
+      status: this.status,
+      address: this.address,
+      previousAddress: this.previousAddress,
+      statuses: this.statuses,
+      statusLabels: this.statusLabels,
+      statusSet: this.statusSet,
+      optionalStatus: this.optionalStatus,
+      nestedStatuses: this.nestedStatuses,
+      statusKeys: this.statusKeys,
+      offers: PatchValue.set(value),
     );
   }
 
@@ -486,12 +553,70 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         statusSet.isUnchanged &&
         optionalStatus.isUnchanged &&
         nestedStatuses.isUnchanged &&
-        statusKeys.isUnchanged;
+        statusKeys.isUnchanged &&
+        offers.isUnchanged;
   }
 
   @override
   bool get isNotEmpty {
     return !isEmpty;
+  }
+
+  @override
+  Set<String> get changedPaths {
+    final paths = <String>{};
+    for (final pointer in this.id.changedPaths) {
+      paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
+    }
+    for (final pointer in this.title.changedPaths) {
+      paths.add(pointer.isEmpty ? '/title' : '/title$pointer');
+    }
+    for (final pointer in this.tags.changedPaths) {
+      paths.add(pointer.isEmpty ? '/tags' : '/tags$pointer');
+    }
+    for (final pointer in this.scores.changedPaths) {
+      paths.add(pointer.isEmpty ? '/scores' : '/scores$pointer');
+    }
+    for (final pointer in this.counts.changedPaths) {
+      paths.add(pointer.isEmpty ? '/counts' : '/counts$pointer');
+    }
+    for (final pointer in this.status.changedPaths) {
+      paths.add(pointer.isEmpty ? '/status' : '/status$pointer');
+    }
+    for (final pointer in this.address.changedPaths) {
+      paths.add(pointer.isEmpty ? '/address' : '/address$pointer');
+    }
+    for (final pointer in this.previousAddress.changedPaths) {
+      paths.add(
+        pointer.isEmpty ? '/previousAddress' : '/previousAddress$pointer',
+      );
+    }
+    for (final pointer in this.statuses.changedPaths) {
+      paths.add(pointer.isEmpty ? '/statuses' : '/statuses$pointer');
+    }
+    for (final pointer in this.statusLabels.changedPaths) {
+      paths.add(pointer.isEmpty ? '/statusLabels' : '/statusLabels$pointer');
+    }
+    for (final pointer in this.statusSet.changedPaths) {
+      paths.add(pointer.isEmpty ? '/statusSet' : '/statusSet$pointer');
+    }
+    for (final pointer in this.optionalStatus.changedPaths) {
+      paths.add(
+        pointer.isEmpty ? '/optionalStatus' : '/optionalStatus$pointer',
+      );
+    }
+    for (final pointer in this.nestedStatuses.changedPaths) {
+      paths.add(
+        pointer.isEmpty ? '/nestedStatuses' : '/nestedStatuses$pointer',
+      );
+    }
+    for (final pointer in this.statusKeys.changedPaths) {
+      paths.add(pointer.isEmpty ? '/statusKeys' : '/statusKeys$pointer');
+    }
+    for (final pointer in this.offers.changedPaths) {
+      paths.add(pointer.isEmpty ? '/offers' : '/offers$pointer');
+    }
+    return paths;
   }
 
   @override
@@ -501,8 +626,16 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       id: this.id.isUnchanged ? target.id : this.id.valueOrNull,
       title: this.title.isUnchanged ? target.title : this.title.valueOrNull,
       tags: this.tags.isUnchanged ? target.tags : this.tags.valueOrNull,
-      scores: this.scores.isUnchanged ? target.scores : this.scores.valueOrNull,
-      counts: this.counts.isUnchanged ? target.counts : this.counts.valueOrNull,
+      scores: this.scores.isUnchanged
+          ? target.scores
+          : this.scores.isDelta
+          ? this.scores.deltaOrNull!.apply(target.scores)
+          : this.scores.valueOrNull,
+      counts: this.counts.isUnchanged
+          ? target.counts
+          : this.counts.isDelta
+          ? this.counts.deltaOrNull!.apply(target.counts)
+          : this.counts.valueOrNull,
       status: this.status.isUnchanged ? target.status : this.status.valueOrNull,
       address: this.address.isUnchanged
           ? target.address
@@ -515,6 +648,8 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           : this.statuses.valueOrNull,
       statusLabels: this.statusLabels.isUnchanged
           ? target.statusLabels
+          : this.statusLabels.isDelta
+          ? this.statusLabels.deltaOrNull!.apply(target.statusLabels)
           : this.statusLabels.valueOrNull,
       statusSet: this.statusSet.isUnchanged
           ? target.statusSet
@@ -524,10 +659,19 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           : this.optionalStatus.valueOrNull,
       nestedStatuses: this.nestedStatuses.isUnchanged
           ? target.nestedStatuses
+          : this.nestedStatuses.isDelta
+          ? this.nestedStatuses.deltaOrNull!.apply(target.nestedStatuses)
           : this.nestedStatuses.valueOrNull,
       statusKeys: this.statusKeys.isUnchanged
           ? target.statusKeys
+          : this.statusKeys.isDelta
+          ? this.statusKeys.deltaOrNull!.apply(target.statusKeys)
           : this.statusKeys.valueOrNull,
+      offers: this.offers.isUnchanged
+          ? target.offers
+          : this.offers.isDelta
+          ? this.offers.deltaOrNull!.apply(target.offers)
+          : this.offers.valueOrNull,
     );
   }
 
@@ -546,8 +690,32 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       id: next.id.isUnchanged ? this.id : next.id,
       title: next.title.isUnchanged ? this.title : next.title,
       tags: next.tags.isUnchanged ? this.tags : next.tags,
-      scores: next.scores.isUnchanged ? this.scores : next.scores,
-      counts: next.counts.isUnchanged ? this.counts : next.counts,
+      scores: next.scores.isUnchanged
+          ? this.scores
+          : next.scores.isSet
+          ? next.scores
+          : this.scores.isUnchanged
+          ? next.scores
+          : this.scores.isDelta
+          ? PatchValue.delta(
+              this.scores.deltaOrNull!.compose(next.scores.deltaOrNull!),
+            )
+          : PatchValue.set(
+              next.scores.deltaOrNull!.apply(this.scores.valueOrNull!),
+            ),
+      counts: next.counts.isUnchanged
+          ? this.counts
+          : next.counts.isSet
+          ? next.counts
+          : this.counts.isUnchanged
+          ? next.counts
+          : this.counts.isDelta
+          ? PatchValue.delta(
+              this.counts.deltaOrNull!.compose(next.counts.deltaOrNull!),
+            )
+          : PatchValue.set(
+              next.counts.deltaOrNull!.apply(this.counts.valueOrNull!),
+            ),
       status: next.status.isUnchanged ? this.status : next.status,
       address: next.address.isUnchanged ? this.address : next.address,
       previousAddress: next.previousAddress.isUnchanged
@@ -556,17 +724,70 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       statuses: next.statuses.isUnchanged ? this.statuses : next.statuses,
       statusLabels: next.statusLabels.isUnchanged
           ? this.statusLabels
-          : next.statusLabels,
+          : next.statusLabels.isSet
+          ? next.statusLabels
+          : this.statusLabels.isUnchanged
+          ? next.statusLabels
+          : this.statusLabels.isDelta
+          ? PatchValue.delta(
+              this.statusLabels.deltaOrNull!.compose(
+                next.statusLabels.deltaOrNull!,
+              ),
+            )
+          : PatchValue.set(
+              next.statusLabels.deltaOrNull!.apply(
+                this.statusLabels.valueOrNull!,
+              ),
+            ),
       statusSet: next.statusSet.isUnchanged ? this.statusSet : next.statusSet,
       optionalStatus: next.optionalStatus.isUnchanged
           ? this.optionalStatus
           : next.optionalStatus,
       nestedStatuses: next.nestedStatuses.isUnchanged
           ? this.nestedStatuses
-          : next.nestedStatuses,
+          : next.nestedStatuses.isSet
+          ? next.nestedStatuses
+          : this.nestedStatuses.isUnchanged
+          ? next.nestedStatuses
+          : this.nestedStatuses.isDelta
+          ? PatchValue.delta(
+              this.nestedStatuses.deltaOrNull!.compose(
+                next.nestedStatuses.deltaOrNull!,
+              ),
+            )
+          : PatchValue.set(
+              next.nestedStatuses.deltaOrNull!.apply(
+                this.nestedStatuses.valueOrNull!,
+              ),
+            ),
       statusKeys: next.statusKeys.isUnchanged
           ? this.statusKeys
-          : next.statusKeys,
+          : next.statusKeys.isSet
+          ? next.statusKeys
+          : this.statusKeys.isUnchanged
+          ? next.statusKeys
+          : this.statusKeys.isDelta
+          ? PatchValue.delta(
+              this.statusKeys.deltaOrNull!.compose(
+                next.statusKeys.deltaOrNull!,
+              ),
+            )
+          : PatchValue.set(
+              next.statusKeys.deltaOrNull!.apply(this.statusKeys.valueOrNull!),
+            ),
+      offers: next.offers.isUnchanged
+          ? this.offers
+          : next.offers.isSet
+          ? next.offers
+          : this.offers.isUnchanged
+          ? next.offers
+          : this.offers.isDelta
+          ? PatchValue.delta(
+              this.offers.deltaOrNull!.compose(next.offers.deltaOrNull!),
+            )
+          : PatchValue.set(
+              next.offers.deltaOrNull!.apply(this.offers.valueOrNull!),
+            ),
     );
   }
 
@@ -584,9 +805,13 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           : PatchValue.set(before.tags),
       scores: this.scores.isUnchanged
           ? const PatchValue.unchanged()
+          : this.scores.isDelta
+          ? PatchValue.delta(this.scores.deltaOrNull!.invert(before.scores))
           : PatchValue.set(before.scores),
       counts: this.counts.isUnchanged
           ? const PatchValue.unchanged()
+          : this.counts.isDelta
+          ? PatchValue.delta(this.counts.deltaOrNull!.invert(before.counts))
           : PatchValue.set(before.counts),
       status: this.status.isUnchanged
           ? const PatchValue.unchanged()
@@ -602,6 +827,10 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           : PatchValue.set(before.statuses),
       statusLabels: this.statusLabels.isUnchanged
           ? const PatchValue.unchanged()
+          : this.statusLabels.isDelta
+          ? PatchValue.delta(
+              this.statusLabels.deltaOrNull!.invert(before.statusLabels),
+            )
           : PatchValue.set(before.statusLabels),
       statusSet: this.statusSet.isUnchanged
           ? const PatchValue.unchanged()
@@ -611,10 +840,23 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           : PatchValue.set(before.optionalStatus),
       nestedStatuses: this.nestedStatuses.isUnchanged
           ? const PatchValue.unchanged()
+          : this.nestedStatuses.isDelta
+          ? PatchValue.delta(
+              this.nestedStatuses.deltaOrNull!.invert(before.nestedStatuses),
+            )
           : PatchValue.set(before.nestedStatuses),
       statusKeys: this.statusKeys.isUnchanged
           ? const PatchValue.unchanged()
+          : this.statusKeys.isDelta
+          ? PatchValue.delta(
+              this.statusKeys.deltaOrNull!.invert(before.statusKeys),
+            )
           : PatchValue.set(before.statusKeys),
+      offers: this.offers.isUnchanged
+          ? const PatchValue.unchanged()
+          : this.offers.isDelta
+          ? PatchValue.delta(this.offers.deltaOrNull!.invert(before.offers))
+          : PatchValue.set(before.offers),
     );
   }
 
@@ -629,10 +871,18 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       wire['scores'] = this.scores.valueOrNull?.map(
         (key, value) => MapEntry(key, value),
       );
+    if (this.scores.isDelta)
+      wire['scores'] = (this.scores.deltaOrNull! as MapPatchDelta<String, int>)
+          .mapEntries(key: (key) => key, value: (value) => value)
+          .toWireSteps();
     if (this.counts.isSet)
       wire['counts'] = this.counts.valueOrNull?.map(
         (key, value) => MapEntry(key, value),
       );
+    if (this.counts.isDelta)
+      wire['counts'] = (this.counts.deltaOrNull! as MapPatchDelta<int, int>)
+          .mapEntries(key: (key) => key, value: (value) => value)
+          .toWireSteps();
     if (this.status.isSet)
       wire['status'] = this.status.valueOrNull == null
           ? null
@@ -648,6 +898,15 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       wire['statusLabels'] = this.statusLabels.valueOrNull?.map(
         (key, value) => MapEntry(key, EnumName(value).name),
       );
+    if (this.statusLabels.isDelta)
+      wire['statusLabels'] =
+          (this.statusLabels.deltaOrNull!
+                  as MapPatchDelta<String, PatchProbeStatus>)
+              .mapEntries(
+                key: (key) => key,
+                value: (value) => EnumName(value).name,
+              )
+              .toWireSteps();
     if (this.statusSet.isSet)
       wire['statusSet'] = this.statusSet.valueOrNull
           ?.map((element) => EnumName(element).name)
@@ -663,10 +922,37 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           value.map((element) => EnumName(element).name).toList(),
         ),
       );
+    if (this.nestedStatuses.isDelta)
+      wire['nestedStatuses'] =
+          (this.nestedStatuses.deltaOrNull!
+                  as MapPatchDelta<String, List<PatchProbeStatus>>)
+              .mapEntries(
+                key: (key) => key,
+                value: (value) =>
+                    value.map((element) => EnumName(element).name).toList(),
+              )
+              .toWireSteps();
     if (this.statusKeys.isSet)
       wire['statusKeys'] = this.statusKeys.valueOrNull?.map(
         (key, value) => MapEntry(EnumName(key).name, value),
       );
+    if (this.statusKeys.isDelta)
+      wire['statusKeys'] =
+          (this.statusKeys.deltaOrNull!
+                  as MapPatchDelta<PatchProbeStatus, String>)
+              .mapEntries(
+                key: (key) => EnumName(key).name,
+                value: (value) => value,
+              )
+              .toWireSteps();
+    if (this.offers.isSet)
+      wire['offers'] = this.offers.valueOrNull
+          ?.map((element) => element)
+          .toList();
+    if (this.offers.isDelta)
+      wire['offers'] = (this.offers.deltaOrNull! as ListPatchDelta<ProbeOffer>)
+          .mapElements((element) => element)
+          .toWire();
     return wire;
   }
 
@@ -681,34 +967,90 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
 
   static PatchProbePatch diff(PatchProbe previous, PatchProbe next) {
     if (identical(previous, next)) return PatchProbePatch();
-    var changes = PatchProbePatch();
-    if (previous.id != next.id) changes = changes.withId(next.id);
-    if (previous.title != next.title) changes = changes.withTitle(next.title);
-    if (!zorphyCollectionEquals(previous.tags, next.tags))
-      changes = changes.withTags(next.tags);
-    if (!zorphyCollectionEquals(previous.scores, next.scores))
-      changes = changes.withScores(next.scores);
-    if (!zorphyCollectionEquals(previous.counts, next.counts))
-      changes = changes.withCounts(next.counts);
-    if (previous.status != next.status)
-      changes = changes.withStatus(next.status);
-    if (previous.address != next.address)
-      changes = changes.withAddress(next.address);
-    if (previous.previousAddress != next.previousAddress)
-      changes = changes.withPreviousAddress(next.previousAddress);
-    if (!zorphyCollectionEquals(previous.statuses, next.statuses))
-      changes = changes.withStatuses(next.statuses);
-    if (!zorphyCollectionEquals(previous.statusLabels, next.statusLabels))
-      changes = changes.withStatusLabels(next.statusLabels);
-    if (!zorphyCollectionEquals(previous.statusSet, next.statusSet))
-      changes = changes.withStatusSet(next.statusSet);
-    if (previous.optionalStatus != next.optionalStatus)
-      changes = changes.withOptionalStatus(next.optionalStatus);
-    if (!zorphyCollectionEquals(previous.nestedStatuses, next.nestedStatuses))
-      changes = changes.withNestedStatuses(next.nestedStatuses);
-    if (!zorphyCollectionEquals(previous.statusKeys, next.statusKeys))
-      changes = changes.withStatusKeys(next.statusKeys);
-    return changes;
+    final patch_id = previous.id != next.id
+        ? PatchValue<String>.set(next.id)
+        : const PatchValue<String>.unchanged();
+    final patch_title = previous.title != next.title
+        ? PatchValue<String>.set(next.title)
+        : const PatchValue<String>.unchanged();
+    final patch_tags = !zorphyCollectionEquals(previous.tags, next.tags)
+        ? PatchValue<List<String>>.set(next.tags)
+        : const PatchValue<List<String>>.unchanged();
+    final patch_scores = !zorphyCollectionEquals(previous.scores, next.scores)
+        ? PatchValue<Map<String, int>>.delta(
+            MapPatchDelta.diff(previous.scores, next.scores),
+          )
+        : const PatchValue<Map<String, int>>.unchanged();
+    final patch_counts = !zorphyCollectionEquals(previous.counts, next.counts)
+        ? PatchValue<Map<int, int>>.delta(
+            MapPatchDelta.diff(previous.counts, next.counts),
+          )
+        : const PatchValue<Map<int, int>>.unchanged();
+    final patch_status = previous.status != next.status
+        ? PatchValue<PatchProbeStatus>.set(next.status)
+        : const PatchValue<PatchProbeStatus>.unchanged();
+    final patch_address = previous.address != next.address
+        ? PatchValue<ProbeAddress>.set(next.address)
+        : const PatchValue<ProbeAddress>.unchanged();
+    final patch_previousAddress =
+        previous.previousAddress != next.previousAddress
+        ? PatchValue<ProbeAddress?>.set(next.previousAddress)
+        : const PatchValue<ProbeAddress?>.unchanged();
+    final patch_statuses =
+        !zorphyCollectionEquals(previous.statuses, next.statuses)
+        ? PatchValue<List<PatchProbeStatus>>.set(next.statuses)
+        : const PatchValue<List<PatchProbeStatus>>.unchanged();
+    final patch_statusLabels =
+        !zorphyCollectionEquals(previous.statusLabels, next.statusLabels)
+        ? PatchValue<Map<String, PatchProbeStatus>>.delta(
+            MapPatchDelta.diff(previous.statusLabels, next.statusLabels),
+          )
+        : const PatchValue<Map<String, PatchProbeStatus>>.unchanged();
+    final patch_statusSet =
+        !zorphyCollectionEquals(previous.statusSet, next.statusSet)
+        ? PatchValue<Set<PatchProbeStatus>>.set(next.statusSet)
+        : const PatchValue<Set<PatchProbeStatus>>.unchanged();
+    final patch_optionalStatus = previous.optionalStatus != next.optionalStatus
+        ? PatchValue<PatchProbeStatus?>.set(next.optionalStatus)
+        : const PatchValue<PatchProbeStatus?>.unchanged();
+    final patch_nestedStatuses =
+        !zorphyCollectionEquals(previous.nestedStatuses, next.nestedStatuses)
+        ? PatchValue<Map<String, List<PatchProbeStatus>>>.delta(
+            MapPatchDelta.diff(previous.nestedStatuses, next.nestedStatuses),
+          )
+        : const PatchValue<Map<String, List<PatchProbeStatus>>>.unchanged();
+    final patch_statusKeys =
+        !zorphyCollectionEquals(previous.statusKeys, next.statusKeys)
+        ? PatchValue<Map<PatchProbeStatus, String>>.delta(
+            MapPatchDelta.diff(previous.statusKeys, next.statusKeys),
+          )
+        : const PatchValue<Map<PatchProbeStatus, String>>.unchanged();
+    final patch_offers = !zorphyCollectionEquals(previous.offers, next.offers)
+        ? PatchValue<List<ProbeOffer>>.delta(
+            ListPatchDelta.diffKeyed(
+              previous.offers,
+              next.offers,
+              keyOf: (element) => element.principalKey,
+            ),
+          )
+        : const PatchValue<List<ProbeOffer>>.unchanged();
+    return PatchProbePatch(
+      id: patch_id,
+      title: patch_title,
+      tags: patch_tags,
+      scores: patch_scores,
+      counts: patch_counts,
+      status: patch_status,
+      address: patch_address,
+      previousAddress: patch_previousAddress,
+      statuses: patch_statuses,
+      statusLabels: patch_statusLabels,
+      statusSet: patch_statusSet,
+      optionalStatus: patch_optionalStatus,
+      nestedStatuses: patch_nestedStatuses,
+      statusKeys: patch_statusKeys,
+      offers: patch_offers,
+    );
   }
 
   static ZorphyBoundaryResult<PatchProbePatch> fromWire(
@@ -779,18 +1121,42 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         violations,
       );
       scoresValue = (() {
-        final scoresDecoded = ZorphyPatchWire.mapValue<String, int>(
-          rawValue,
-          '$prefix/scores',
-          violations,
-          decodeKey: (key, keyPath, violations) =>
-              ZorphyPatchWire.as<String>(key, keyPath, violations),
-          decodeValue: (entry, entryPath, violations) =>
-              ZorphyPatchWire.as<int>(entry, entryPath, violations),
+        if (rawValue is Map) {
+          final decoded = ZorphyPatchWire.mapValue<String, int>(
+            rawValue,
+            '$prefix/scores',
+            violations,
+            decodeKey: (key, keyPath, violations) =>
+                ZorphyPatchWire.as<String>(key, keyPath, violations),
+            decodeValue: (entry, entryPath, violations) =>
+                ZorphyPatchWire.as<int>(entry, entryPath, violations),
+          );
+          return decoded == null
+              ? null
+              : PatchValue<Map<String, int>>.set(decoded);
+        }
+        if (rawValue is List) {
+          final decoded = ZorphyPatchWire.mapDelta<String, int>(
+            rawValue,
+            '$prefix/scores',
+            violations,
+            decodeKey: (key, keyPath, violations) =>
+                ZorphyPatchWire.as<String>(key, keyPath, violations),
+            decodeValue: (entry, entryPath, violations) =>
+                ZorphyPatchWire.as<int>(entry, entryPath, violations),
+          );
+          return decoded == null
+              ? null
+              : PatchValue<Map<String, int>>.delta(decoded);
+        }
+        violations.add(
+          FieldViolation(
+            path: '$prefix/scores',
+            expected: 'Map<Object?, Object?> or a map delta',
+            actual: ZorphyPatchWire.describe(rawValue),
+          ),
         );
-        return scoresDecoded == null
-            ? null
-            : PatchValue<Map<String, int>>.set(scoresDecoded);
+        return null;
       })();
     }
     PatchValue<Map<int, int>>? countsValue;
@@ -801,18 +1167,42 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         violations,
       );
       countsValue = (() {
-        final countsDecoded = ZorphyPatchWire.mapValue<int, int>(
-          rawValue,
-          '$prefix/counts',
-          violations,
-          decodeKey: (key, keyPath, violations) =>
-              ZorphyPatchWire.as<int>(key, keyPath, violations),
-          decodeValue: (entry, entryPath, violations) =>
-              ZorphyPatchWire.as<int>(entry, entryPath, violations),
+        if (rawValue is Map) {
+          final decoded = ZorphyPatchWire.mapValue<int, int>(
+            rawValue,
+            '$prefix/counts',
+            violations,
+            decodeKey: (key, keyPath, violations) =>
+                ZorphyPatchWire.as<int>(key, keyPath, violations),
+            decodeValue: (entry, entryPath, violations) =>
+                ZorphyPatchWire.as<int>(entry, entryPath, violations),
+          );
+          return decoded == null
+              ? null
+              : PatchValue<Map<int, int>>.set(decoded);
+        }
+        if (rawValue is List) {
+          final decoded = ZorphyPatchWire.mapDelta<int, int>(
+            rawValue,
+            '$prefix/counts',
+            violations,
+            decodeKey: (key, keyPath, violations) =>
+                ZorphyPatchWire.as<int>(key, keyPath, violations),
+            decodeValue: (entry, entryPath, violations) =>
+                ZorphyPatchWire.as<int>(entry, entryPath, violations),
+          );
+          return decoded == null
+              ? null
+              : PatchValue<Map<int, int>>.delta(decoded);
+        }
+        violations.add(
+          FieldViolation(
+            path: '$prefix/counts',
+            expected: 'Map<Object?, Object?> or a map delta',
+            actual: ZorphyPatchWire.describe(rawValue),
+          ),
         );
-        return countsDecoded == null
-            ? null
-            : PatchValue<Map<int, int>>.set(countsDecoded);
+        return null;
       })();
     }
     PatchValue<PatchProbeStatus>? statusValue;
@@ -904,26 +1294,52 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         violations,
       );
       statusLabelsValue = (() {
-        final statusLabelsDecoded =
-            ZorphyPatchWire.mapValue<String, PatchProbeStatus>(
-              rawValue,
-              '$prefix/statusLabels',
-              violations,
-              decodeKey: (key, keyPath, violations) =>
-                  ZorphyPatchWire.as<String>(key, keyPath, violations),
-              decodeValue: (entry, entryPath, violations) =>
-                  ZorphyPatchWire.enumByName<PatchProbeStatus>(
-                    PatchProbeStatus.values,
-                    entry,
-                    entryPath,
-                    violations,
-                  ),
-            );
-        return statusLabelsDecoded == null
-            ? null
-            : PatchValue<Map<String, PatchProbeStatus>>.set(
-                statusLabelsDecoded,
-              );
+        if (rawValue is Map) {
+          final decoded = ZorphyPatchWire.mapValue<String, PatchProbeStatus>(
+            rawValue,
+            '$prefix/statusLabels',
+            violations,
+            decodeKey: (key, keyPath, violations) =>
+                ZorphyPatchWire.as<String>(key, keyPath, violations),
+            decodeValue: (entry, entryPath, violations) =>
+                ZorphyPatchWire.enumByName<PatchProbeStatus>(
+                  PatchProbeStatus.values,
+                  entry,
+                  entryPath,
+                  violations,
+                ),
+          );
+          return decoded == null
+              ? null
+              : PatchValue<Map<String, PatchProbeStatus>>.set(decoded);
+        }
+        if (rawValue is List) {
+          final decoded = ZorphyPatchWire.mapDelta<String, PatchProbeStatus>(
+            rawValue,
+            '$prefix/statusLabels',
+            violations,
+            decodeKey: (key, keyPath, violations) =>
+                ZorphyPatchWire.as<String>(key, keyPath, violations),
+            decodeValue: (entry, entryPath, violations) =>
+                ZorphyPatchWire.enumByName<PatchProbeStatus>(
+                  PatchProbeStatus.values,
+                  entry,
+                  entryPath,
+                  violations,
+                ),
+          );
+          return decoded == null
+              ? null
+              : PatchValue<Map<String, PatchProbeStatus>>.delta(decoded);
+        }
+        violations.add(
+          FieldViolation(
+            path: '$prefix/statusLabels',
+            expected: 'Map<Object?, Object?> or a map delta',
+            actual: ZorphyPatchWire.describe(rawValue),
+          ),
+        );
+        return null;
       })();
     }
     PatchValue<Set<PatchProbeStatus>>? statusSetValue;
@@ -980,32 +1396,66 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         violations,
       );
       nestedStatusesValue = (() {
-        final nestedStatusesDecoded =
-            ZorphyPatchWire.mapValue<String, List<PatchProbeStatus>>(
-              rawValue,
-              '$prefix/nestedStatuses',
-              violations,
-              decodeKey: (key, keyPath, violations) =>
-                  ZorphyPatchWire.as<String>(key, keyPath, violations),
-              decodeValue: (entry, entryPath, violations) =>
-                  ZorphyPatchWire.listValue<PatchProbeStatus>(
-                    entry,
-                    entryPath,
-                    violations,
-                    (element, elementPath, violations) =>
-                        ZorphyPatchWire.enumByName<PatchProbeStatus>(
-                          PatchProbeStatus.values,
-                          element,
-                          elementPath,
-                          violations,
-                        ),
-                  ),
-            );
-        return nestedStatusesDecoded == null
-            ? null
-            : PatchValue<Map<String, List<PatchProbeStatus>>>.set(
-                nestedStatusesDecoded,
+        if (rawValue is Map) {
+          final decoded =
+              ZorphyPatchWire.mapValue<String, List<PatchProbeStatus>>(
+                rawValue,
+                '$prefix/nestedStatuses',
+                violations,
+                decodeKey: (key, keyPath, violations) =>
+                    ZorphyPatchWire.as<String>(key, keyPath, violations),
+                decodeValue: (entry, entryPath, violations) =>
+                    ZorphyPatchWire.listValue<PatchProbeStatus>(
+                      entry,
+                      entryPath,
+                      violations,
+                      (element, elementPath, violations) =>
+                          ZorphyPatchWire.enumByName<PatchProbeStatus>(
+                            PatchProbeStatus.values,
+                            element,
+                            elementPath,
+                            violations,
+                          ),
+                    ),
               );
+          return decoded == null
+              ? null
+              : PatchValue<Map<String, List<PatchProbeStatus>>>.set(decoded);
+        }
+        if (rawValue is List) {
+          final decoded =
+              ZorphyPatchWire.mapDelta<String, List<PatchProbeStatus>>(
+                rawValue,
+                '$prefix/nestedStatuses',
+                violations,
+                decodeKey: (key, keyPath, violations) =>
+                    ZorphyPatchWire.as<String>(key, keyPath, violations),
+                decodeValue: (entry, entryPath, violations) =>
+                    ZorphyPatchWire.listValue<PatchProbeStatus>(
+                      entry,
+                      entryPath,
+                      violations,
+                      (element, elementPath, violations) =>
+                          ZorphyPatchWire.enumByName<PatchProbeStatus>(
+                            PatchProbeStatus.values,
+                            element,
+                            elementPath,
+                            violations,
+                          ),
+                    ),
+              );
+          return decoded == null
+              ? null
+              : PatchValue<Map<String, List<PatchProbeStatus>>>.delta(decoded);
+        }
+        violations.add(
+          FieldViolation(
+            path: '$prefix/nestedStatuses',
+            expected: 'Map<Object?, Object?> or a map delta',
+            actual: ZorphyPatchWire.describe(rawValue),
+          ),
+        );
+        return null;
       })();
     }
     PatchValue<Map<PatchProbeStatus, String>>? statusKeysValue;
@@ -1016,24 +1466,102 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         violations,
       );
       statusKeysValue = (() {
-        final statusKeysDecoded =
-            ZorphyPatchWire.mapValue<PatchProbeStatus, String>(
-              rawValue,
-              '$prefix/statusKeys',
-              violations,
-              decodeKey: (key, keyPath, violations) =>
-                  ZorphyPatchWire.enumByName<PatchProbeStatus>(
-                    PatchProbeStatus.values,
-                    key,
-                    keyPath,
-                    violations,
-                  ),
-              decodeValue: (entry, entryPath, violations) =>
-                  ZorphyPatchWire.as<String>(entry, entryPath, violations),
-            );
-        return statusKeysDecoded == null
-            ? null
-            : PatchValue<Map<PatchProbeStatus, String>>.set(statusKeysDecoded);
+        if (rawValue is Map) {
+          final decoded = ZorphyPatchWire.mapValue<PatchProbeStatus, String>(
+            rawValue,
+            '$prefix/statusKeys',
+            violations,
+            decodeKey: (key, keyPath, violations) =>
+                ZorphyPatchWire.enumByName<PatchProbeStatus>(
+                  PatchProbeStatus.values,
+                  key,
+                  keyPath,
+                  violations,
+                ),
+            decodeValue: (entry, entryPath, violations) =>
+                ZorphyPatchWire.as<String>(entry, entryPath, violations),
+          );
+          return decoded == null
+              ? null
+              : PatchValue<Map<PatchProbeStatus, String>>.set(decoded);
+        }
+        if (rawValue is List) {
+          final decoded = ZorphyPatchWire.mapDelta<PatchProbeStatus, String>(
+            rawValue,
+            '$prefix/statusKeys',
+            violations,
+            decodeKey: (key, keyPath, violations) =>
+                ZorphyPatchWire.enumByName<PatchProbeStatus>(
+                  PatchProbeStatus.values,
+                  key,
+                  keyPath,
+                  violations,
+                ),
+            decodeValue: (entry, entryPath, violations) =>
+                ZorphyPatchWire.as<String>(entry, entryPath, violations),
+          );
+          return decoded == null
+              ? null
+              : PatchValue<Map<PatchProbeStatus, String>>.delta(decoded);
+        }
+        violations.add(
+          FieldViolation(
+            path: '$prefix/statusKeys',
+            expected: 'Map<Object?, Object?> or a map delta',
+            actual: ZorphyPatchWire.describe(rawValue),
+          ),
+        );
+        return null;
+      })();
+    }
+    PatchValue<List<ProbeOffer>>? offersValue;
+    if (ops != null && ops.containsKey('offers')) {
+      final Object? rawValue = ZorphyPatchWire.fieldValue(
+        ops['offers'],
+        '$prefix/offers',
+        violations,
+      );
+      offersValue = (() {
+        if (rawValue is List) {
+          final decoded = ZorphyPatchWire.listValue<ProbeOffer>(
+            rawValue,
+            '$prefix/offers',
+            violations,
+            (element, elementPath, violations) =>
+                ZorphyPatchWire.as<ProbeOffer>(
+                  element,
+                  elementPath,
+                  violations,
+                ),
+          );
+          return decoded == null
+              ? null
+              : PatchValue<List<ProbeOffer>>.set(decoded);
+        }
+        if (rawValue is Map) {
+          final decoded = ZorphyPatchWire.listDelta<ProbeOffer>(
+            rawValue,
+            '$prefix/offers',
+            violations,
+            (element, elementPath, violations) =>
+                ZorphyPatchWire.as<ProbeOffer>(
+                  element,
+                  elementPath,
+                  violations,
+                ),
+          );
+          return decoded == null
+              ? null
+              : PatchValue<List<ProbeOffer>>.delta(decoded);
+        }
+        violations.add(
+          FieldViolation(
+            path: '$prefix/offers',
+            expected: 'List<Object?> or a list delta',
+            actual: ZorphyPatchWire.describe(rawValue),
+          ),
+        );
+        return null;
       })();
     }
     if (violations.isNotEmpty) {
@@ -1071,6 +1599,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         statusKeys:
             statusKeysValue ??
             const PatchValue<Map<PatchProbeStatus, String>>.unchanged(),
+        offers: offersValue ?? const PatchValue<List<ProbeOffer>>.unchanged(),
       ),
     );
   }

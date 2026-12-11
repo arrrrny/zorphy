@@ -406,7 +406,7 @@ final class ArchetypeComposer {
       if (root.typeParameters.isEmpty) {
         if (root.archetype == ArchetypeKind.entity ||
             root.archetype == ArchetypeKind.state) {
-          fragments.add(_emitEntityPatches(root));
+          fragments.add(_emitEntityPatches(root, ir));
         }
         fragments.add(MockFixtureEmitter().emit(root));
       }
@@ -525,7 +525,7 @@ final class ArchetypeComposer {
   ///   so the intermediate gets a `typedef` alias to the root patch — which
   ///   every leaf patch already is. A first-class intermediate patch (its own
   ///   fields patchable through it) is follow-up work.
-  String _emitEntityPatches(ZorphyNodeIr root) {
+  String _emitEntityPatches(ZorphyNodeIr root, PolymorphicIr ir) {
     const emitter = PolymorphicPatchEmitter();
     // A generic entity has no compilable patch surface: `T` would be an
     // unbound type parameter in `BoxPatch` and in `ZorphyPatch<Box>`. Fail
@@ -540,7 +540,7 @@ final class ArchetypeComposer {
     if (root.isConcreteLeaf) {
       return emitter.emitStandalone(
         name: root.cleanName,
-        fields: _patchFields(root.fields),
+        fields: _patchFields(root.fields, ir),
       );
     }
     final leaves = _concreteLeaves(root);
@@ -549,7 +549,7 @@ final class ArchetypeComposer {
     final fragments = <String>[
       emitter.emitRoot(
         rootName: root.cleanName,
-        fields: _patchFields(root.fields),
+        fields: _patchFields(root.fields, ir),
         subtypeNames: [for (final leaf in leaves) leaf.cleanName],
         subtypeFieldTypes: {
           for (final leaf in leaves)
@@ -592,7 +592,7 @@ final class ArchetypeComposer {
             emitter.emitSubtypePatch(
               subtypeName: child.cleanName,
               rootName: root.cleanName,
-              fields: _patchFields(_payloadFields(child)),
+              fields: _patchFields(_payloadFields(child), ir),
               sharedFields: inheritedFieldNames,
               basePatchName: basePatchName,
             ),
@@ -607,7 +607,7 @@ final class ArchetypeComposer {
               name: child.cleanName,
               rootName: root.cleanName,
               basePatchName: basePatchName,
-              fields: _patchFields(_payloadFields(child)),
+              fields: _patchFields(_payloadFields(child), ir),
               sharedFields: inheritedFieldNames,
               leafNames: [for (final leaf in leaves) leaf.cleanName],
               leafFieldTypes: {
@@ -675,7 +675,10 @@ final class ArchetypeComposer {
 
   /// IR fields as the `NameTypeClassComment` shape the patch emitter takes,
   /// nullability folded into the type spelling.
-  List<NameTypeClassComment> _patchFields(List<ZorphyFieldIr> fields) => [
+  List<NameTypeClassComment> _patchFields(
+    List<ZorphyFieldIr> fields,
+    PolymorphicIr ir,
+  ) => [
     for (final field in fields)
       NameTypeClassComment(
         field.name,
@@ -683,8 +686,28 @@ final class ArchetypeComposer {
         '',
         isEnum: field.isEnum,
         enumElementTypes: field.enumElementTypes,
+        elementKey: _elementKeyFor(field, ir),
       ),
   ];
+
+  /// The identity member a `List<E>` field's element type exposes, or `null`
+  /// when the element has no stable identity.
+  ///
+  /// A Zorphy entity with a principal key answers `principalKey`, so the
+  /// emitted patch diffs the list with `ListPatchDelta.diffKeyed` instead of
+  /// replacing it wholesale (#1001). A list of primitives or an unkeyed
+  /// element type keeps the wholesale replacement.
+  static String? _elementKeyFor(ZorphyFieldIr field, PolymorphicIr ir) {
+    final type = field.type;
+    if (!type.startsWith('List<') || !type.endsWith('>')) return null;
+    final open = type.indexOf('<');
+    if (open < 0) return null;
+    final element = type.substring(open + 1, type.length - 1).trim();
+    if (element.endsWith('?')) return null;
+    final node = ir.nodeFor(element.replaceAll(r'$', ''));
+    if (node == null || node.principalKeyFields.isEmpty) return null;
+    return 'principalKey';
+  }
 
   /// Every emittable node of [root]'s hierarchy, depth-first pre-order.
   ///

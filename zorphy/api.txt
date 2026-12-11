@@ -44,6 +44,7 @@ package:zorphy/zorphy.dart:
   $enumDecodeNullable (function: K? Function<K extends Enum, V>(Map<K, V>, Object?, {Enum? unknownValue}))
   zorphyCollectionEquals (function: bool Function(Object?, Object?))
   zorphyCollectionHash (function: int Function(Object?))
+  zorphyConflictPath (function: String? Function(String, String))
   AlwaysMatch (class<TEntity> extends Filter<TEntity>):
     new (const constructor: AlwaysMatch<TEntity> Function())
     matches (method: bool Function(TEntity))
@@ -333,6 +334,7 @@ package:zorphy/zorphy.dart:
     applyTo (method: List<E> Function(List<E>))
     compose (method: ListPatchDelta<E> Function(ListPatchDelta<E>))
     invert (method: ListPatchDelta<E> Function(List<E>))
+    mapElements (method: ListPatchDelta<F> Function<F>(F Function(E)))
     toString (method: String Function())
     toWire (method: Map<String, Object?> Function())
   ListPatchOp (class<E> extends Object, sealed (immediate subtypes: ListAppend, ListRemove, ListRemoveAt, ListReplaceAll, ListUpdateAt, ListUpsert)):
@@ -442,6 +444,7 @@ package:zorphy/zorphy.dart:
     applyTo (method: Map<K, V> Function(Map<K, V>))
     compose (method: MapPatchDelta<K, V> Function(MapPatchDelta<K, V>))
     invert (method: MapPatchDelta<K, V> Function(Map<K, V>))
+    mapEntries (method: MapPatchDelta<K2, V2> Function<K2, V2>({required K2 Function(K) key, required V2 Function(V) value}))
     toString (method: String Function())
     toWire (method: Map<String, Object?> Function())
     toWireSteps (method: List<Object?> Function())
@@ -562,8 +565,15 @@ package:zorphy/zorphy.dart:
     toJson (method: Map<String, dynamic> Function())
     toPatch (method: Map<TEnum, dynamic> Function())
     wireNameFor (method: String Function(TEnum))
+  PatchDelta (class<V> extends PatchValue<V>, final):
+    new (const constructor: PatchDelta<V> Function(ZorphyPatch<V>))
+    delta (getter: ZorphyPatch<V>)
+    hashCode (getter: int)
+    == (method: bool Function(Object))
+    toString (method: String Function())
   PatchNested (class<Sub, SubPatch extends ZorphyPatch<Sub>> extends Object implements ZorphyPatch<Sub>, Patch<Sub>, final):
     new (const constructor: PatchNested<Sub, SubPatch> Function(SubPatch))
+    changedPaths (getter: Set<String>)
     hashCode (getter: int)
     isEmpty (getter: bool)
     isNotEmpty (getter: bool)
@@ -588,13 +598,18 @@ package:zorphy/zorphy.dart:
     hashCode (getter: int)
     == (method: bool Function(Object))
     toString (method: String Function())
-  PatchValue (class<V> extends Object, sealed (immediate subtypes: PatchSet, PatchUnchanged)):
+  PatchValue (class<V> extends Object, sealed (immediate subtypes: PatchDelta, PatchSet, PatchUnchanged)):
+    delta (const constructor: PatchValue<V> Function(ZorphyPatch<V>))
     set (const constructor: PatchValue<V> Function(V))
     unchanged (const constructor: PatchValue<V> Function())
+    changedPaths (getter: Set<String>)
+    deltaOrNull (getter: ZorphyPatch<V>?)
+    isDelta (getter: bool)
     isSet (getter: bool)
     isUnchanged (getter: bool)
     valueOrNull (getter: V?)
-    fold (method: R Function<R>(R Function(), R Function(V)))
+    compose (method: PatchValue<V> Function(PatchValue<V>))
+    fold (method: R Function<R>(R Function(), R Function(V), {R Function(ZorphyPatch<V>)? onDelta}))
   PatchWireReplacement (class extends Object, final):
     new (const constructor: PatchWireReplacement Function(Object?))
     value (getter: Object?)
@@ -924,6 +939,7 @@ package:zorphy/zorphy.dart:
     matches (method: bool Function(T))
     toWire (method: Map<String, dynamic> Function())
   ZorphyPatch (class<T> extends Object, abstract, interface):
+    changedPaths (getter: Set<String>)
     isEmpty (getter: bool)
     isNotEmpty (getter: bool)
     apply (method: T Function(T))
@@ -1048,7 +1064,6 @@ package:zorphy/zorphy.dart:
     lessThan (method: ZorphyFilter<T> Function(V))
     lessThanOrEqual (method: ZorphyFilter<T> Function(V))
   ZorphyPatchAlgebra (extension on ZorphyPatch<T>):
-    changedPaths (getter: Set<String>)
     applyIfPresent (method: T Function(T))
     composePatches (method: ZorphyPatch<T> Function(ZorphyPatch<T>))
     conflictingPaths (method: Set<String> Function(ZorphyPatch<T>))
@@ -1347,6 +1362,7 @@ package:zorphy_annotation/src/opt.dart (^3.3.9):
   Opt (see above)
   OptExtension (see above)
 package:zorphy_annotation/src/patch.dart (^3.3.9):
+  zorphyConflictPath (see above)
   ListAppend (see above)
   ListPatchDelta (see above)
   ListPatchOp (see above)
@@ -1361,6 +1377,7 @@ package:zorphy_annotation/src/patch.dart (^3.3.9):
   MapRemove (see above)
   MapReplaceAll (see above)
   Patch (see above)
+  PatchDelta (see above)
   PatchNested (see above)
   PatchSet (see above)
   PatchUnchanged (see above)

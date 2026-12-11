@@ -30,6 +30,9 @@ final class _Assign implements ZorphyPatch<String> {
 
   @override
   Map<String, Object?> toWire() => <String, Object?>{'assign': value};
+
+  @override
+  Set<String> get changedPaths => const <String>{'/assign'};
 }
 
 /// The identity element of the patch monoid: it changes nothing and composes
@@ -55,6 +58,9 @@ final class _Empty implements ZorphyPatch<String> {
 
   @override
   Map<String, Object?> toWire() => const <String, Object?>{};
+
+  @override
+  Set<String> get changedPaths => const <String>{};
 }
 
 /// A reference patch that narrows [compose] to its own type, the way a
@@ -83,6 +89,9 @@ final class _Narrow implements ZorphyPatch<String> {
 
   @override
   Map<String, Object?> toWire() => <String, Object?>{'narrow': value};
+
+  @override
+  Set<String> get changedPaths => const <String>{'/narrow'};
 }
 
 /// A [ZorphyPatch] over [Object], used to compare a [PatchNested] against a
@@ -110,6 +119,9 @@ final class _ObjectPatch implements ZorphyPatch<Object> {
 
   @override
   Map<String, Object?> toWire() => <String, Object?>{'object': value};
+
+  @override
+  Set<String> get changedPaths => const <String>{'/object'};
 }
 
 void main() {

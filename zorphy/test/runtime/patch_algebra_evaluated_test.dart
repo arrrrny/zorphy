@@ -432,6 +432,9 @@ final class _ValuePatch implements ZorphyPatch<int> {
   ZorphyPatch<int> invert(int before) => _ValuePatch(before);
   @override
   Map<String, Object?> toWire() => value == null ? {} : {'value': value};
+  @override
+  Set<String> get changedPaths =>
+      value == null ? const <String>{} : const <String>{'/value'};
 }
 
 final class _StringPatch implements ZorphyPatch<String> {
@@ -452,6 +455,9 @@ final class _StringPatch implements ZorphyPatch<String> {
   ZorphyPatch<String> invert(String before) => _StringPatch(before);
   @override
   Map<String, Object?> toWire() => value == null ? {} : {'value': value};
+  @override
+  Set<String> get changedPaths =>
+      value == null ? const <String>{} : const <String>{'/value'};
   @override
   String toString() => value == null
       ? 'PatchValue<String>.unchanged()'

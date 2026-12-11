@@ -40,6 +40,9 @@ final class _NamePatch implements ZorphyPatch<String> {
 
   @override
   Map<String, Object?> toWire() => <String, Object?>{'name': value};
+
+  @override
+  Set<String> get changedPaths => const <String>{'/name'};
 }
 
 void main() {
@@ -213,6 +216,154 @@ void main() {
           <String, Object?>{'op': 'remove', 'key': 'b'},
         ],
       });
+    });
+  });
+
+  group('ListPatchDelta.mapElements', () {
+    test('transforms every carried element and keeps positions and keys', () {
+      final delta = ListPatchDelta<int>(<ListPatchOp<int>>[
+        ListPatchOp<int>.replaceAll(<int>[1, 2]),
+        const ListPatchOp<int>.append(3),
+        const ListPatchOp<int>.updateAt(0, 4),
+        const ListPatchOp<int>.upsert(1, 5, key: 'k'),
+        const ListPatchOp<int>.removeAt(0),
+        const ListPatchOp<int>.remove(1, key: 'k'),
+      ]);
+      final mapped = delta.mapElements((element) => element * 10);
+      expect(mapped.ops, <ListPatchOp<int>>[
+        ListPatchOp<int>.replaceAll(<int>[10, 20]),
+        const ListPatchOp<int>.append(30),
+        const ListPatchOp<int>.updateAt(0, 40),
+        const ListPatchOp<int>.upsert(1, 50, key: 'k'),
+        const ListPatchOp<int>.removeAt(0),
+        const ListPatchOp<int>.remove(1, key: 'k'),
+      ]);
+    });
+
+    test('may change the element type', () {
+      final delta = ListPatchDelta<int>(<ListPatchOp<int>>[
+        const ListPatchOp<int>.append(7),
+      ]);
+      final mapped = delta.mapElements((element) => element.toString());
+      expect(mapped, isA<ListPatchDelta<String>>());
+      expect(mapped.ops, <ListPatchOp<String>>[
+        const ListPatchOp<String>.append('7'),
+      ]);
+    });
+  });
+
+  group('MapPatchDelta.mapEntries', () {
+    test('transforms keys and values across every op', () {
+      final delta = MapPatchDelta<String, int>(<MapPatchOp<String, int>>[
+        MapPatchOp<String, int>.replaceAll(<String, int>{'a': 1}),
+        const MapPatchOp<String, int>.put('b', 2),
+        const MapPatchOp<String, int>.remove('c'),
+      ]);
+      final mapped = delta.mapEntries(
+        key: (key) => key.toUpperCase(),
+        value: (value) => value * 10,
+      );
+      expect(mapped.ops, <MapPatchOp<String, int>>[
+        MapPatchOp<String, int>.replaceAll(<String, int>{'A': 10}),
+        const MapPatchOp<String, int>.put('B', 20),
+        const MapPatchOp<String, int>.remove('C'),
+      ]);
+    });
+
+    test('the mapped wire steps carry the transformed entries', () {
+      final delta = MapPatchDelta<String, int>(<MapPatchOp<String, int>>[
+        const MapPatchOp<String, int>.put('a', 1),
+      ]);
+      expect(
+        delta
+            .mapEntries(key: (k) => k.toUpperCase(), value: (v) => v + 1)
+            .toWireSteps(),
+        <Object?>[
+          <String, Object?>{'op': 'put', 'key': 'A', 'value': 2},
+        ],
+      );
+    });
+  });
+
+  group('PatchValue.delta', () {
+    PatchValue<List<int>> listDelta(List<ListPatchOp<int>> ops) =>
+        PatchValue<List<int>>.delta(ListPatchDelta<int>(ops));
+
+    test('carries a delta and is neither set nor unchanged', () {
+      final delta = ListPatchDelta<int>(<ListPatchOp<int>>[
+        const ListPatchOp<int>.upsert(0, 1, key: 'a'),
+      ]);
+      final value = PatchValue<List<int>>.delta(delta);
+      expect(value.isDelta, isTrue);
+      expect(value.isSet, isFalse);
+      expect(value.isUnchanged, isFalse);
+      expect(value.deltaOrNull, same(delta));
+      expect(value.valueOrNull, isNull);
+      expect(value.changedPaths, <String>{'/a'});
+      expect(value, PatchValue<List<int>>.delta(delta));
+      expect(value.hashCode, PatchValue<List<int>>.delta(delta).hashCode);
+    });
+
+    test('set reports the collection root, unchanged reports nothing', () {
+      expect(const PatchValue<int>.unchanged().changedPaths, isEmpty);
+      expect(const PatchValue<int>.set(1).changedPaths, <String>{''});
+    });
+
+    test('a map delta exposes its entry pointers', () {
+      final value = PatchValue<Map<String, int>>.delta(
+        MapPatchDelta<String, int>(<MapPatchOp<String, int>>[
+          const MapPatchOp<String, int>.put('a', 1),
+        ]),
+      );
+      expect(value.changedPaths, <String>{'/a'});
+    });
+
+    test('compose concatenates two deltas', () {
+      final a = listDelta(<ListPatchOp<int>>[
+        const ListPatchOp<int>.upsert(0, 1, key: 'a'),
+      ]);
+      final b = listDelta(<ListPatchOp<int>>[
+        const ListPatchOp<int>.upsert(1, 2, key: 'b'),
+      ]);
+      final composed = a.compose(b);
+      expect(composed.isDelta, isTrue);
+      expect(composed.changedPaths, <String>{'/a', '/b'});
+      expect(composed.deltaOrNull!.apply(<int>[0]), <int>[1, 2]);
+    });
+
+    test('compose applies a delta after a set eagerly', () {
+      const set = PatchValue<List<int>>.set(<int>[1]);
+      final composed = set.compose(
+        listDelta(<ListPatchOp<int>>[const ListPatchOp<int>.append(2)]),
+      );
+      expect(composed.isSet, isTrue);
+      expect(composed.valueOrNull, <int>[1, 2]);
+    });
+
+    test('compose keeps a later set over an earlier delta', () {
+      final delta = listDelta(<ListPatchOp<int>>[
+        const ListPatchOp<int>.append(2),
+      ]);
+      const set = PatchValue<List<int>>.set(<int>[9]);
+      expect(delta.compose(set), set);
+    });
+
+    test('compose keeps this value when next is unchanged', () {
+      final delta = listDelta(<ListPatchOp<int>>[
+        const ListPatchOp<int>.append(2),
+      ]);
+      expect(
+        delta.compose(const PatchValue<List<int>>.unchanged()),
+        same(delta),
+      );
+    });
+
+    test('fold refuses a delta without an onDelta arm', () {
+      final delta = listDelta(<ListPatchOp<int>>[
+        const ListPatchOp<int>.append(2),
+      ]);
+      expect(() => delta.fold(() => 0, (value) => 1), throwsUnsupportedError);
+      expect(delta.fold(() => 0, (value) => 1, onDelta: (d) => 2), 2);
     });
   });
 

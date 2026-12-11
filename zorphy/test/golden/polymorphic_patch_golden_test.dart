@@ -762,8 +762,8 @@ void main() {
         reason: 'the O(1) fast path returns the canonical empty patch',
       );
       // Unchanged-field omission: a field equal on both sides is not recorded.
-      expect(emitted, contains('if (previous.id != next.id)'));
-      expect(emitted, contains('if (previous.name != next.name)'));
+      expect(emitted, contains('previous.id != next.id'));
+      expect(emitted, contains('previous.name != next.name'));
 
       final result = _analyzeEmitted(emitted, _standaloneFixture);
       expect(result.exitCode, 0, reason: result.output);
@@ -785,7 +785,7 @@ void main() {
       expect(emitted, contains('OrderNotification previous,'));
       expect(emitted, contains('OrderNotification next,'));
       // The subtype's own field is diffed; the identical fast path is present.
-      expect(emitted, contains('if (previous.itemCount != next.itemCount)'));
+      expect(emitted, contains('previous.itemCount != next.itemCount'));
       expect(emitted, contains('if (identical(previous, next)) return'));
     });
   });

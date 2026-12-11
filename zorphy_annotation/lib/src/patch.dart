@@ -86,15 +86,35 @@ abstract interface class ZorphyPatch<T> {
   /// The wire form of this patch: the field changes it carries, keyed by the
   /// field name they belong to.
   Map<String, Object?> toWire();
+
+  /// The JSON pointers this patch changes, e.g. `{'/price', '/title'}`.
+  ///
+  /// A field carrying a collection delta expands to its ELEMENT pointers
+  /// (`/offers/offer-42`), so two deltas that touch different elements are
+  /// disjoint and compose without a conflict; a whole-value replacement
+  /// reports the field itself (#846, #1001).
+  Set<String> get changedPaths;
 }
 
 extension ZorphyPatchAlgebra<T> on ZorphyPatch<T> {
-  /// Top-level JSON pointers changed by this patch.
-  Set<String> get changedPaths => toWire().keys.map((key) => '/$key').toSet();
-
   /// The exact intersection of this patch's and [other]'s changed paths.
-  Set<String> conflictingPaths(ZorphyPatch<T> other) =>
-      changedPaths.intersection(other.changedPaths);
+  ///
+  /// Comparison is at JSON-pointer token boundaries: a whole-value
+  /// replacement (`/offers`) conflicts with an element edit beneath it
+  /// (`/offers/offer-42`), while two edits of different elements are disjoint
+  /// (#1001).
+  Set<String> conflictingPaths(ZorphyPatch<T> other) {
+    final mine = changedPaths;
+    final theirs = other.changedPaths;
+    final conflicts = <String>{};
+    for (final a in mine) {
+      for (final b in theirs) {
+        final path = zorphyConflictPath(a, b);
+        if (path != null) conflicts.add(path);
+      }
+    }
+    return conflicts;
+  }
 
   /// Three-way name for [compose], with the same left-to-right semantics.
   ZorphyPatch<T> composePatches(ZorphyPatch<T> next) => compose(next);
@@ -135,28 +155,85 @@ sealed class PatchValue<V> {
   /// The field is set to [value] by this patch.
   const factory PatchValue.set(V value) = PatchSet<V>;
 
+  /// The field is edited operationally by [delta] instead of being replaced.
+  ///
+  /// The delta is the field's own collection delta ([ListPatchDelta] for a
+  /// list, [MapPatchDelta] for a map), so a 200-element listing where one
+  /// element changed travels as one element operation instead of the whole
+  /// collection (#846, #1001).
+  const factory PatchValue.delta(ZorphyPatch<V> delta) = PatchDelta<V>;
+
   /// Whether this value leaves the field alone.
   bool get isUnchanged => this is PatchUnchanged<V>;
 
   /// Whether this value sets the field.
   bool get isSet => this is PatchSet<V>;
 
-  /// The value this patch sets, or `null` when [isUnchanged].
+  /// Whether this value edits the field through a [PatchDelta].
+  bool get isDelta => this is PatchDelta<V>;
+
+  /// The value this patch sets, or `null` when [isUnchanged] or [isDelta].
   ///
   /// A set value is allowed to be `null` itself — [isSet] is what tells the
   /// two cases apart.
   V? get valueOrNull => switch (this) {
     PatchUnchanged<V>() => null,
     PatchSet<V>(:final value) => value,
+    PatchDelta<V>() => null,
   };
 
+  /// The delta this value carries, or `null` when it is not a [PatchDelta].
+  ZorphyPatch<V>? get deltaOrNull => switch (this) {
+    PatchUnchanged<V>() || PatchSet<V>() => null,
+    PatchDelta<V>(:final delta) => delta,
+  };
+
+  /// The JSON pointers this field-level value touches, relative to its field.
+  ///
+  /// An empty pointer is the field itself (a whole-value set), while a delta
+  /// contributes its element-level pointers (`/offer-42`) so two deltas that
+  /// touch different elements stay disjoint (#846, #1001).
+  Set<String> get changedPaths => switch (this) {
+    PatchUnchanged<V>() => const <String>{},
+    PatchSet<V>() => const <String>{''},
+    PatchDelta<V>(:final delta) => _deltaChangedPaths(delta),
+  };
+
+  /// Composes [next] over this field value.
+  ///
+  /// The result satisfies
+  /// `apply(x) == next.apply(compose(next).apply(x))` for the field: two
+  /// deltas concatenate, a delta after a set is folded eagerly, and a later
+  /// set wins over an earlier delta.
+  PatchValue<V> compose(PatchValue<V> next) {
+    if (next.isUnchanged) return this;
+    if (next.isSet) return next;
+    final nextDelta = next.deltaOrNull!;
+    if (isUnchanged) return next;
+    if (isDelta) return PatchValue<V>.delta(deltaOrNull!.compose(nextDelta));
+    return PatchValue<V>.set(nextDelta.apply(valueOrNull as V));
+  }
+
   /// Bridges both shapes to a result of type [R]: [onUnchanged] for
-  /// [PatchUnchanged], [onSet] with the value for [PatchSet].
-  R fold<R>(R Function() onUnchanged, R Function(V value) onSet) =>
-      switch (this) {
-        PatchUnchanged<V>() => onUnchanged(),
-        PatchSet<V>(:final value) => onSet(value),
-      };
+  /// [PatchUnchanged], [onSet] with the value for [PatchSet], and [onDelta]
+  /// with the delta for [PatchDelta].
+  ///
+  /// [onDelta] is optional so the two-arm call sites keep working; folding a
+  /// delta without it is a loud [UnsupportedError], never a silent drop.
+  R fold<R>(
+    R Function() onUnchanged,
+    R Function(V value) onSet, {
+    R Function(ZorphyPatch<V> delta)? onDelta,
+  }) => switch (this) {
+    PatchUnchanged<V>() => onUnchanged(),
+    PatchSet<V>(:final value) => onSet(value),
+    PatchDelta<V>(:final delta) =>
+      onDelta == null
+          ? throw UnsupportedError(
+              'fold() without an onDelta arm cannot fold a delta: $delta',
+            )
+          : onDelta(delta),
+  };
 }
 
 /// The `unchanged` [PatchValue]: the field is left as it is.
@@ -194,6 +271,56 @@ final class PatchSet<V> extends PatchValue<V> {
 
   @override
   String toString() => 'PatchValue<$V>.set($value)';
+}
+
+/// The `delta` [PatchValue]: the field is edited by [delta] instead of being
+/// replaced.
+///
+/// The delta is a [ZorphyPatch] of the field's own type, so a list field holds
+/// a [ListPatchDelta] and a map field a [MapPatchDelta].
+final class PatchDelta<V> extends PatchValue<V> {
+  const PatchDelta(this.delta);
+
+  /// The element-level delta this patch applies to the field.
+  final ZorphyPatch<V> delta;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PatchDelta<V> &&
+          runtimeType == other.runtimeType &&
+          other.delta == delta;
+
+  @override
+  int get hashCode => delta.hashCode;
+
+  @override
+  String toString() => 'PatchValue<$V>.delta($delta)';
+}
+
+/// The element-level pointers a delta touches, relative to its field.
+///
+/// A delta of a known collection kind answers its own `changedPaths`; any
+/// other [ZorphyPatch] is treated as a whole-value replacement, whose pointer
+/// is the field itself.
+Set<String> _deltaChangedPaths(ZorphyPatch<Object?> delta) {
+  if (delta is ListPatchDelta<Object?>) return delta.changedPaths;
+  if (delta is MapPatchDelta<Object?, Object?>) return delta.changedPaths;
+  return const <String>{''};
+}
+
+/// The conflicting JSON pointer of two changed paths, or `null` when they are
+/// disjoint.
+///
+/// Comparison is at JSON-pointer token boundaries: `/a` and `/a/b` conflict
+/// (a replacement of `/a` discards the edit beneath it), but `/a/b` and `/a/c`
+/// do not. When one path is an ancestor of the other, the ancestor is returned
+/// — it names the whole value whose replacement loses the edit.
+String? zorphyConflictPath(String a, String b) {
+  if (a == b) return a;
+  if (a.startsWith('$b/')) return b;
+  if (b.startsWith('$a/')) return a;
+  return null;
 }
 
 /// A patch for one nested field of a parent patch: it carries the patch that
@@ -266,6 +393,9 @@ final class PatchNested<Sub, SubPatch extends ZorphyPatch<Sub>>
 
   @override
   Map<String, Object?> toWire() => patch.toWire();
+
+  @override
+  Set<String> get changedPaths => patch.changedPaths;
 
   @override
   bool operator ==(Object other) =>
@@ -756,6 +886,34 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>>, Patch<List<E>> {
     return ops.isEmpty ? empty : ListPatchDelta<E>(ops);
   }
 
+  /// A delta over the same steps with every carried element transformed by
+  /// [transform].
+  ///
+  /// Positions, keys and step kinds are preserved, so a wire encoder can map
+  /// each element to its wire spelling and still emit the same delta shape
+  /// (#1001).
+  ListPatchDelta<F> mapElements<F>(F Function(E element) transform) =>
+      ListPatchDelta<F>(<ListPatchOp<F>>[
+        for (final op in ops)
+          switch (op) {
+            ListReplaceAll<E>(:final items) => ListPatchOp<F>.replaceAll(<F>[
+              for (final item in items) transform(item),
+            ]),
+            ListAppend<E>(:final item) => ListPatchOp<F>.append(
+              transform(item),
+            ),
+            ListRemoveAt<E>(:final index) => ListPatchOp<F>.removeAt(index),
+            ListUpdateAt<E>(:final index, :final item) =>
+              ListPatchOp<F>.updateAt(index, transform(item)),
+            ListUpsert<E>(:final index, :final key, :final value) =>
+              ListPatchOp<F>.upsert(index, transform(value), key: key),
+            ListRemove<E>(:final index, :final key) => ListPatchOp<F>.remove(
+              index,
+              key: key,
+            ),
+          },
+      ]);
+
   @override
   bool get isEmpty => ops.isEmpty;
 
@@ -780,9 +938,9 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>>, Patch<List<E>> {
   /// same base are only guaranteed to merge while neither changes the list
   /// length; an appending upsert is positional at the tail.
   ///
-  /// An instance member shadows the [ZorphyPatchAlgebra.changedPaths] extension
-  /// for a delta's own static type, which is what makes the element paths
-  /// reachable from a patch that carries it.
+  /// Part of the [ZorphyPatch] contract, so a patch that carries this delta
+  /// reports the element paths instead of the collection root.
+  @override
   Set<String> get changedPaths {
     final paths = <String>{};
     for (final op in ops) {
@@ -927,6 +1085,31 @@ final class MapPatchDelta<K, V>
     return ops.isEmpty ? empty : MapPatchDelta<K, V>(ops);
   }
 
+  /// A delta over the same steps with every key and value transformed by the
+  /// given functions.
+  ///
+  /// Step kinds are preserved, so a wire encoder can map a key and a value to
+  /// their wire spelling and still emit the same delta shape (#1001).
+  MapPatchDelta<K2, V2> mapEntries<K2, V2>({
+    required K2 Function(K key) key,
+    required V2 Function(V value) value,
+  }) => MapPatchDelta<K2, V2>(<MapPatchOp<K2, V2>>[
+    for (final op in ops)
+      switch (op) {
+        MapReplaceAll<K, V>(:final entries) => MapPatchOp<K2, V2>.replaceAll(
+          <K2, V2>{
+            for (final entry in entries.entries)
+              key(entry.key): value(entry.value),
+          },
+        ),
+        MapPut<K, V>(key: final k, value: final v) => MapPatchOp<K2, V2>.put(
+          key(k),
+          value(v),
+        ),
+        MapRemove<K, V>(key: final k) => MapPatchOp<K2, V2>.remove(key(k)),
+      },
+  ]);
+
   @override
   bool get isEmpty => ops.isEmpty;
 
@@ -942,9 +1125,8 @@ final class MapPatchDelta<K, V>
   /// without a conflict. A [MapReplaceAll] contributes the empty pointer: the
   /// map itself, which then subsumes every entry path beneath it.
   ///
-  /// As on [ListPatchDelta], the instance member shadows the
-  /// [ZorphyPatchAlgebra.changedPaths] extension for the delta's own static
-  /// type.
+  /// As on [ListPatchDelta], part of the [ZorphyPatch] contract.
+  @override
   Set<String> get changedPaths {
     final paths = <String>{};
     for (final op in ops) {

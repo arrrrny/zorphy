@@ -48,6 +48,12 @@ List<NameTypeClassComment> _patchProbeFields() => [
     '',
     enumElementTypes: {'PatchProbeStatus'},
   ),
+  NameTypeClassComment(
+    'offers',
+    'List<ProbeOffer>',
+    '',
+    elementKey: 'principalKey',
+  ),
 ];
 
 String _fixturePatchRegion() {
@@ -96,7 +102,20 @@ void main() {
       expect(emitted, contains('PatchProbePatch withTags(List<String> value)'));
       expect(emitted, isNot(contains('PatchBase')));
       expect(emitted, isNot(contains('PatchNested')));
-      expect(emitted, isNot(contains('MapPatchDelta')));
+      // Both collection shapes are pinned: a keyed list and every map carry an
+      // element delta, while an unkeyed primitive list keeps the wholesale
+      // replacement (#1001).
+      expect(emitted, contains('MapPatchDelta.diff(previous.scores'));
+      expect(
+        RegExp(r'ListPatchDelta\.diffKeyed').allMatches(emitted).length,
+        1,
+        reason: 'only the keyed offers list is element-diffed',
+      );
+      expect(
+        emitted,
+        contains('PatchValue<List<String>>.set(next.tags)'),
+        reason: 'a list of primitives keeps the wholesale replacement',
+      );
       expect(emitted, isNot(contains('StringBuffer')));
       expect(emitted, isNot(contains('generatePatch')));
     });

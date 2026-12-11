@@ -165,18 +165,21 @@ void main() {
       expect(patch.apply(previous).tags, replacement);
     });
 
-    test('a changed map is carried as the whole value, including removals', () {
-      final previous = _base();
-      const replacement = {'a': 9};
-      final patch = PatchProbePatch.diff(
-        previous,
-        previous.copyWith(scores: replacement),
-      );
+    test(
+      'a changed map is carried as an element delta, including removals',
+      () {
+        final previous = _base();
+        const replacement = {'a': 9};
+        final patch = PatchProbePatch.diff(
+          previous,
+          previous.copyWith(scores: replacement),
+        );
 
-      expect(patch.scores.isSet, isTrue);
-      expect(patch.scores.valueOrNull, replacement);
-      expect(patch.apply(previous).scores, replacement);
-    });
+        expect(patch.scores.isDelta, isTrue);
+        expect(patch.scores.changedPaths, {'/a', '/b'});
+        expect(patch.apply(previous).scores, replacement);
+      },
+    );
 
     test(
       'unchanged collections and content-equal nested values carry no change',
@@ -209,7 +212,7 @@ void main() {
       },
     );
 
-    test('list and map wire values are bare replacement values', () {
+    test('unkeyed lists stay bare; map deltas render as step lists', () {
       final patch = PatchProbePatch.diff(
         _base(),
         _base().copyWith(tags: const ['x', 'y'], scores: const {'x': 3}),
@@ -217,7 +220,11 @@ void main() {
       final wire = patch.toWire();
 
       expect(wire['tags'], ['x', 'y']);
-      expect(wire['scores'], {'x': 3});
+      expect(wire['scores'], <Object?>[
+        <String, Object?>{'op': 'put', 'key': 'x', 'value': 3},
+        <String, Object?>{'op': 'remove', 'key': 'a'},
+        <String, Object?>{'op': 'remove', 'key': 'b'},
+      ]);
     });
 
     test('composition keeps only the later list and map replacements', () {

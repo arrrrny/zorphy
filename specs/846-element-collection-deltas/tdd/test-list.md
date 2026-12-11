@@ -41,3 +41,21 @@ element-pointer behaviors; the patch slice owns the regressions.
 | M2 | Two removals at the same index with different keys are not equal, and a keyed removal differs from an unkeyed one | same file (`same index, different key is not a match`) | green |
 | M3 | Index, value and key each reach `ListUpsert.hashCode`, and equal ops hash equally | same file (`index, key and value each reach the hash`) | green |
 | M4 | An appending upsert grows the bound a later index is checked against, so the following `removeAt` stays in range | same file (`an appending upsert grows the bound a later index is checked against`) | green |
+
+## #1001 round — typed entity patches carry the deltas
+
+| # | Behavior | Kind | File |
+|---|---|---|---|
+| 27 | One changed price on 200 keyed offers encodes exactly one `ListUpsert` | outer (AC 1) | `zorphy/test/runtime/patch_collection_delta_test.dart` |
+| 28 | `apply` reproduces the next entity exactly | outer (AC 2) | same |
+| 29 | `fromWire(toWire())` round-trips the delta | outer (AC 2) | same |
+| 30 | `invert` restores the previous entity | inner | same |
+| 31 | `changedPaths` names `/offers/offer-42`, not `/offers` | outer (AC 3) | same |
+| 32 | Two cross-element deltas compose with no conflict | outer (AC 4) | same |
+| 33 | Two deltas on the same element conflict on `/offers/offer-42` | outer (AC 4) | same |
+| 34 | A whole-list replacement conflicts with an edit beneath it | outer (AC 4) | same |
+| 35 | Map deltas on different keys compose; the same key conflicts | outer (AC 4) | same |
+| 36 | The golden pins a keyed-list delta and an unkeyed-list replacement | outer (AC 5) | `zorphy/test/golden/patch_golden_test.dart` |
+| 37 | `PatchValue.delta` carries, reports and composes a delta | inner | `zorphy_annotation/test/patch_collections_test.dart` |
+| 38 | `mapElements` / `mapEntries` preserve steps while transforming values | inner | same |
+| 39 | The patch matrix covers both collection wire shapes | inner | `zorphy/test/release/wire_capability_matrix_test.dart` |

@@ -229,4 +229,8 @@ final class _Patch implements ZorphyPatch<_Entity> {
 
   @override
   Map<String, Object?> toWire() => next == null ? {} : {key: next!.value};
+
+  @override
+  Set<String> get changedPaths =>
+      next == null ? const <String>{} : <String>{'/$key'};
 }

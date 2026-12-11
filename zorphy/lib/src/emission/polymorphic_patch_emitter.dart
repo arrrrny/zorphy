@@ -247,6 +247,7 @@ class PolymorphicPatchEmitter {
 
       c.methods.add(_isEmptyGetter(fields));
       c.methods.add(_isNotEmptyGetter());
+      c.methods.add(_changedPathsGetter(fields, overridesRoot: true));
       c.methods.add(
         _intermediateApplyMethod(
           intermediate,
@@ -307,14 +308,9 @@ class PolymorphicPatchEmitter {
         lines.add('if (target is $leaf) {');
         lines.add('return target.copyWith(');
         for (final f in fields) {
-          final name = _memberName(f.name);
           final narrowed = leafFieldTypes[leaf]?[f.name];
-          final value = 'this.$name.valueOrNull';
-          final written = narrowed == null
-              ? value
-              : '$value as ${_concreteType(narrowed)}';
           lines.add(
-            '  $name: this.$name.isUnchanged ? target.$name : $written,',
+            '  ${_applyArgument(f, narrowedType: narrowed == null ? null : _concreteType(narrowed))}',
           );
         }
         lines.add(');');
@@ -395,6 +391,7 @@ class PolymorphicPatchEmitter {
 
       c.methods.add(_isEmptyGetter(fields));
       c.methods.add(_isNotEmptyGetter());
+      c.methods.add(_changedPathsDeclaration());
       c.methods.add(_rootApplyMethod(root));
       c.methods.add(_rootComposeMethod(root));
       c.methods.add(_rootInvertMethod(root));
@@ -443,6 +440,7 @@ class PolymorphicPatchEmitter {
 
       c.methods.add(_isEmptyGetter(fields));
       c.methods.add(_isNotEmptyGetter());
+      c.methods.add(_changedPathsGetter(fields, overridesRoot: true));
       c.methods.add(
         _sharedApplyMethod(root, fields, subtypeNames, subtypeFieldTypes),
       );
@@ -531,6 +529,7 @@ class PolymorphicPatchEmitter {
 
       c.methods.add(_isEmptyGetter(fields));
       c.methods.add(_isNotEmptyGetter());
+      c.methods.add(_changedPathsGetter(fields, overridesRoot: true));
       c.methods.add(_subtypeApplyMethod(subtype, fields));
       c.methods.add(
         _concreteComposeMethod(
@@ -625,6 +624,192 @@ class PolymorphicPatchEmitter {
         bare.startsWith('Map<') ||
         bare.startsWith('Set<');
   }
+
+  /// Whether [field] is a non-nullable `List<E>` whose element type carries a
+  /// stable identity, so its diff can be element-level (#1001).
+  static bool _carriesListDelta(NameTypeClassComment field) {
+    final type = _concreteType(field.type).trim();
+    if (type.endsWith('?') || field.elementKey == null) return false;
+    return _listElementType(type) != null;
+  }
+
+  /// Whether [field] is a non-nullable `Map<K, V>` (#1001).
+  static bool _carriesMapDelta(NameTypeClassComment field) {
+    final type = _concreteType(field.type).trim();
+    if (type.endsWith('?') || !type.startsWith('Map<')) return false;
+    final args = _typeArguments(type);
+    return args != null && args.length == 2;
+  }
+
+  static bool _carriesDelta(NameTypeClassComment field) =>
+      _carriesListDelta(field) || _carriesMapDelta(field);
+
+  /// The non-nullable element type of a non-nullable `List<E>`, or `null`.
+  static String? _listElementType(String type) {
+    final trimmed = type.trim();
+    if (trimmed.endsWith('?') || !trimmed.startsWith('List<')) return null;
+    final args = _typeArguments(trimmed);
+    if (args == null || args.length != 1) return null;
+    return args.single.endsWith('?') ? null : args.single;
+  }
+
+  /// The `final <member> = …` line a `diff` emits for [field].
+  ///
+  /// A delta-capable field is diffed into a [PatchValue.delta]: a keyed list
+  /// through [ListPatchDelta.diffKeyed], a map through [MapPatchDelta.diff].
+  /// Everything else keeps the wholesale [PatchValue.set] (#1001).
+  String _diffLine(NameTypeClassComment field) {
+    final member = _memberName(field.name);
+    final type = _concreteType(field.type);
+    final changed = _isCollectionType(type)
+        ? '!zorphyCollectionEquals(previous.$member, next.$member)'
+        : 'previous.$member != next.$member';
+    final String value;
+    if (_carriesListDelta(field)) {
+      value =
+          'PatchValue<$type>.delta(ListPatchDelta.diffKeyed('
+          'previous.$member, next.$member, '
+          'keyOf: (element) => element.${field.elementKey}))';
+    } else if (_carriesMapDelta(field)) {
+      value =
+          'PatchValue<$type>.delta('
+          'MapPatchDelta.diff(previous.$member, next.$member))';
+    } else {
+      value = 'PatchValue<$type>.set(next.$member)';
+    }
+    return 'final patch_$member = $changed '
+        '? $value '
+        ': const PatchValue<$type>.unchanged();';
+  }
+
+  /// One `copyWith` argument an `apply` writes for [field].
+  ///
+  /// [narrowedType] is the leaf's declared type when a shared/intermediate arm
+  /// dispatches to a subtype that narrows the field: the delta's result is
+  /// cast to it exactly like the set value is.
+  String _applyArgument(NameTypeClassComment field, {String? narrowedType}) {
+    final name = _memberName(field.name);
+    if (!_carriesDelta(field)) {
+      final value = narrowedType == null
+          ? 'this.$name.valueOrNull'
+          : 'this.$name.valueOrNull as $narrowedType';
+      return '$name: this.$name.isUnchanged ? target.$name : $value,';
+    }
+    final delta = 'this.$name.deltaOrNull!.apply(target.$name)';
+    final written = narrowedType == null ? delta : '$delta as $narrowedType';
+    return '$name: this.$name.isUnchanged '
+        '? target.$name '
+        ': this.$name.isDelta '
+        '? $written '
+        ': this.$name.valueOrNull,';
+  }
+
+  /// One argument `compose` passes to the new patch for [field].
+  String _composeArgument(NameTypeClassComment field) {
+    final name = _memberName(field.name);
+    if (!_carriesDelta(field)) {
+      return '$name: next.$name.isUnchanged ? this.$name : next.$name';
+    }
+    return '$name: next.$name.isUnchanged '
+        '? this.$name '
+        ': next.$name.isSet '
+        '? next.$name '
+        ': this.$name.isUnchanged '
+        '? next.$name '
+        ': this.$name.isDelta '
+        '? PatchValue.delta('
+        'this.$name.deltaOrNull!.compose(next.$name.deltaOrNull!)) '
+        ': PatchValue.set('
+        'next.$name.deltaOrNull!.apply(this.$name.valueOrNull!))';
+  }
+
+  /// One argument `invert` passes to the new patch for [field].
+  String _invertArgument(NameTypeClassComment field) {
+    final name = _memberName(field.name);
+    if (!_carriesDelta(field)) {
+      return '$name: this.$name.isUnchanged '
+          '? const PatchValue.unchanged() '
+          ': PatchValue.set(before.$name)';
+    }
+    return '$name: this.$name.isUnchanged '
+        '? const PatchValue.unchanged() '
+        ': this.$name.isDelta '
+        '? PatchValue.delta('
+        'this.$name.deltaOrNull!.invert(before.$name)) '
+        ': PatchValue.set(before.$name)';
+  }
+
+  /// The `toWire` lines for [field]: a whole-value set encodes as before, a
+  /// delta encodes its ops with every element in its wire spelling (#1001).
+  String _wireLines(NameTypeClassComment field) {
+    final name = _memberName(field.name);
+    final literal = dartStringLiteral(field.name);
+    final set =
+        'if (this.$name.isSet) '
+        'wire[$literal] = '
+        '${_wireEncodeExpression(field, 'this.$name.valueOrNull')};';
+    if (_carriesListDelta(field)) {
+      final element = _listElementType(_concreteType(field.type))!;
+      final encoded = _encodeValue(element, 'element', field.enumElementTypes);
+      return '$set '
+          'if (this.$name.isDelta) wire[$literal] = '
+          '(this.$name.deltaOrNull! as ListPatchDelta<$element>)'
+          '.mapElements((element) => $encoded).toWire();';
+    }
+    if (_carriesMapDelta(field)) {
+      final args = _typeArguments(_concreteType(field.type))!;
+      final encodedKey = _encodeValue(args[0], 'key', field.enumElementTypes);
+      final encodedValue = _encodeValue(
+        args[1],
+        'value',
+        field.enumElementTypes,
+      );
+      return '$set '
+          'if (this.$name.isDelta) wire[$literal] = '
+          '(this.$name.deltaOrNull! as MapPatchDelta<${args[0]}, ${args[1]}>)'
+          '.mapEntries('
+          'key: (key) => $encodedKey, '
+          'value: (value) => $encodedValue)'
+          '.toWireSteps();';
+    }
+    return set;
+  }
+
+  /// The abstract `changedPaths` the sealed root declares, so a root-typed
+  /// patch still reaches the element-level pointers (#1001).
+  Method _changedPathsDeclaration() => Method((m) {
+    m
+      ..name = 'changedPaths'
+      ..type = MethodType.getter
+      ..returns = referType('Set<String>');
+    m.annotations.add(refer('override'));
+  });
+
+  /// The `changedPaths` getter: each field's element pointers folded under
+  /// its wire name, so a delta reports `/offers/offer-42` while a whole-value
+  /// set reports `/offers` (#846, #1001).
+  Method _changedPathsGetter(
+    List<NameTypeClassComment> fields, {
+    required bool overridesRoot,
+  }) => Method((m) {
+    m
+      ..name = 'changedPaths'
+      ..type = MethodType.getter
+      ..returns = referType('Set<String>');
+    if (overridesRoot) m.annotations.add(refer('override'));
+    final lines = <String>['final paths = <String>{};'];
+    for (final field in fields) {
+      final name = _memberName(field.name);
+      final head = dartStringLiteral('/${field.name}');
+      final tail = "'/${dartStringContents(field.name)}\$pointer'";
+      lines
+        ..add('for (final pointer in this.$name.changedPaths) {')
+        ..add('  paths.add(pointer.isEmpty ? $head : $tail);')
+        ..add('}');
+    }
+    lines.add('return paths;');
+    m.body = Code(lines.join('\n'));
+  });
 
   Method _patchValueGetter(NameTypeClassComment field) => Method((m) {
     m
@@ -786,15 +971,12 @@ class PolymorphicPatchEmitter {
       // what the write must cast to.
       lines.add('return target.copyWith(');
       for (final f in fields) {
-        final name = _memberName(f.name);
         final narrowed = subtypeFieldTypes[subtype]?[f.name];
         // The entity parameter is named `target`: qualify the PATCH field
         // with `this` so a field named `target` is not shadowed by it.
-        final value = 'this.${name}.valueOrNull';
-        final written = narrowed == null
-            ? value
-            : '$value as ${_concreteType(narrowed)}';
-        lines.add('  $name: this.$name.isUnchanged ? target.$name : $written,');
+        lines.add(
+          '  ${_applyArgument(f, narrowedType: narrowed == null ? null : _concreteType(narrowed))}',
+        );
       }
       lines.add(');');
       lines.add('}');
@@ -829,12 +1011,7 @@ class PolymorphicPatchEmitter {
       'return target.copyWith(',
     ];
     for (final field in fields) {
-      final name = _memberName(field.name);
-      // `target` is the entity parameter; qualify the patch field with `this`
-      // so a field named `target` reads the patch, not the parameter.
-      lines.add(
-        '  $name: this.$name.isUnchanged ? target.$name : this.$name.valueOrNull,',
-      );
+      lines.add('  ${_applyArgument(field)}');
     }
     lines.add(');');
     m.body = Code(lines.join('\n'));
@@ -872,17 +1049,9 @@ class PolymorphicPatchEmitter {
         ];
         final args = <String>[];
         for (final field in fields) {
+          lines.add(_diffLine(field));
           final member = _memberName(field.name);
-          final type = _concreteType(field.type);
-          final changed = _isCollectionType(type)
-              ? '!zorphyCollectionEquals(previous.$member, next.$member)'
-              : 'previous.$member != next.$member';
-          lines.add(
-            'final $member = $changed '
-            '? PatchValue<$type>.set(next.$member) '
-            ': const PatchValue<$type>.unchanged();',
-          );
-          args.add('$member: $member');
+          args.add('$member: patch_$member');
         }
         lines.add('return $sharedName(${args.join(', ')});');
         m.body = Code(lines.join('\n'));
@@ -919,25 +1088,16 @@ class PolymorphicPatchEmitter {
         ]);
         final lines = <String>[
           'if (identical(previous, next)) return $patchName();',
-          'var changes = $patchName();',
         ];
+        final args = <String>[];
         for (final field in fields) {
+          lines.add(_diffLine(field));
           final member = _memberName(field.name);
-          final type = _concreteType(field.type);
-          final changed = _isCollectionType(type)
-              ? '!zorphyCollectionEquals(previous.$member, next.$member)'
-              : 'previous.$member != next.$member';
-          lines.add(
-            'if ($changed) '
-            'changes = changes.with${_capitalize(member)}(next.$member);',
-          );
+          args.add('$member: patch_$member');
         }
-        lines.add('return changes;');
+        lines.add('return $patchName(${args.join(', ')});');
         m.body = Code(lines.join('\n'));
       });
-
-  static String _capitalize(String member) =>
-      member.substring(0, 1).toUpperCase() + member.substring(1);
 
   /// `compose` for a concrete patch: `next`'s set fields win, this one's fill
   /// the rest. Kinds must match — merging a sibling subtype's patch, or a
@@ -991,15 +1151,7 @@ class PolymorphicPatchEmitter {
     if (fields.isEmpty) {
       lines.add('return this;');
     } else {
-      final args = fields
-          .map((f) {
-            final name = _memberName(f.name);
-            // `next` is the compose parameter: qualify the patch field with
-            // `this` so a field named `next` reads the patch, not the
-            // parameter.
-            return '$name: next.$name.isUnchanged ? this.$name : next.$name';
-          })
-          .join(', ');
+      final args = fields.map(_composeArgument).join(', ');
       lines.add('return $selfName($args);');
     }
     m.body = Code(lines.join('\n'));
@@ -1048,49 +1200,30 @@ class PolymorphicPatchEmitter {
       );
       shared.add('}');
     }
-    final args = fields
-        .map((f) {
-          final name = _memberName(f.name);
-          // `before` is the invert parameter: qualify the patch field with
-          // `this` so a field named `before` reads the patch, not the
-          // parameter. `before.$name` stays the prior entity value.
-          return '$name: this.$name.isUnchanged '
-              '? const PatchValue.unchanged() '
-              ': PatchValue.set(before.$name)';
-        })
-        .join(', ');
+    final args = fields.map(_invertArgument).join(', ');
     m.body = Code([...shared, 'return $selfName($args);'].join('\n'));
   });
 
   /// `toWire` for a concrete patch: only the fields it actually sets.
-  Method _concreteToWireMethod(List<NameTypeClassComment> fields) => Method((
-    m,
-  ) {
-    m
-      ..name = 'toWire'
-      ..returns = referType('Map<String, Object?>');
-    m.annotations.add(refer('override'));
+  Method _concreteToWireMethod(List<NameTypeClassComment> fields) =>
+      Method((m) {
+        m
+          ..name = 'toWire'
+          ..returns = referType('Map<String, Object?>');
+        m.annotations.add(refer('override'));
 
-    if (fields.isEmpty) {
-      m.body = const Code('return const {};');
-      return;
-    }
+        if (fields.isEmpty) {
+          m.body = const Code('return const {};');
+          return;
+        }
 
-    final lines = <String>['final wire = <String, Object?>{};'];
-    for (final field in fields) {
-      final name = _memberName(field.name);
-      // `wire` is the output map: qualify the patch field with `this` so
-      // a field named `wire` reads the patch, not the map. `wire[…]`
-      // stays the map write.
-      final encoded = _wireEncodeExpression(field, 'this.$name.valueOrNull');
-      lines.add(
-        'if (this.$name.isSet) '
-        'wire[${dartStringLiteral(field.name)}] = $encoded;',
-      );
-    }
-    lines.add('return wire;');
-    m.body = Code(lines.join('\n'));
-  });
+        final lines = <String>['final wire = <String, Object?>{};'];
+        for (final field in fields) {
+          lines.add(_wireLines(field));
+        }
+        lines.add('return wire;');
+        m.body = Code(lines.join('\n'));
+      });
 
   Parameter _covariantTarget(String type) => Parameter((p) {
     p
@@ -1395,7 +1528,7 @@ class PolymorphicPatchEmitter {
     return value;
   }
 
-  List<String>? _typeArguments(String type) {
+  static List<String>? _typeArguments(String type) {
     final open = type.indexOf('<');
     if (open < 0) return null;
     if (!type.endsWith('>')) return null;
@@ -1447,6 +1580,63 @@ class PolymorphicPatchEmitter {
       if (field.isEnum) _concreteType(field.type).replaceAll('?', '').trim(),
       ...field.enumElementTypes,
     };
+    // A delta-capable field is shape-discriminated: a list travels as a bare
+    // array (whole value) or an `{'ops': [...]}` map (delta), a map as a map
+    // (whole value) or a bare step list (delta). Both shapes decode through
+    // the same codecs the standalone deltas use (#1001).
+    if (_carriesListDelta(field)) {
+      final element = _listElementType(declared)!;
+      final read = _readValue(element, 'element', 'elementPath', enumTypes);
+      return '(() { '
+          'if ($value is List) { '
+          'final decoded = ZorphyPatchWire.listValue<$element>('
+          '$value, $path, violations, '
+          '(element, elementPath, violations) => $read); '
+          'return decoded == null '
+          '? null '
+          ': PatchValue<$declared>.set(decoded); '
+          '} '
+          'if ($value is Map) { '
+          'final decoded = ZorphyPatchWire.listDelta<$element>('
+          '$value, $path, violations, '
+          '(element, elementPath, violations) => $read); '
+          'return decoded == null '
+          '? null '
+          ': PatchValue<$declared>.delta(decoded); '
+          '} '
+          'violations.add(FieldViolation(path: $path, '
+          "expected: 'List<Object?> or a list delta', "
+          'actual: ZorphyPatchWire.describe($value))); '
+          'return null; })()';
+    }
+    if (_carriesMapDelta(field)) {
+      final args = _typeArguments(declared)!;
+      final readKey = _readValue(args[0], 'key', 'keyPath', enumTypes);
+      final readValue = _readValue(args[1], 'entry', 'entryPath', enumTypes);
+      return '(() { '
+          'if ($value is Map) { '
+          'final decoded = ZorphyPatchWire.mapValue<${args[0]}, ${args[1]}>('
+          '$value, $path, violations, '
+          'decodeKey: (key, keyPath, violations) => $readKey, '
+          'decodeValue: (entry, entryPath, violations) => $readValue); '
+          'return decoded == null '
+          '? null '
+          ': PatchValue<$declared>.set(decoded); '
+          '} '
+          'if ($value is List) { '
+          'final decoded = ZorphyPatchWire.mapDelta<${args[0]}, ${args[1]}>('
+          '$value, $path, violations, '
+          'decodeKey: (key, keyPath, violations) => $readKey, '
+          'decodeValue: (entry, entryPath, violations) => $readValue); '
+          'return decoded == null '
+          '? null '
+          ': PatchValue<$declared>.delta(decoded); '
+          '} '
+          'violations.add(FieldViolation(path: $path, '
+          "expected: 'Map<Object?, Object?> or a map delta', "
+          'actual: ZorphyPatchWire.describe($value))); '
+          'return null; })()';
+    }
     final read = _readValue(bare, value, path, enumTypes);
     // A local is what promotes: `switch` over a nullable result does not
     // narrow the binder itself, and `PatchValue.set` needs the non-null value.
