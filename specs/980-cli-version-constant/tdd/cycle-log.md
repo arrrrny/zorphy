@@ -62,3 +62,37 @@ and the MCP server handed `3.0.0` to every client in `serverInfo`.
   forgets this file cannot ship.
 - `cd zorphy && dart analyze lib/src/version.dart test/version_test.dart lib/zorphy_cli.dart lib/src/mcp/zorphy_mcp_server.dart bin/zorphy_cli.dart`
   → `No issues found!`
+
+---
+
+## Cycle 2 — RED: the 3.3.8 release bumped the pubspec and left the constant
+
+**Red step.** The release tooling moved `version:` and nothing else, so the
+published 3.3.8 carries `const String packageVersion = '3.3.6';`. The pair the
+first cycle introduced is what caught it, on master, minutes after the publish.
+
+**RED evidence (CI run 48773158607, `Dart CI` → `analyze_and_test`, and again in
+`analyzer_compat (14)`), on the release commit `667d2d0`:**
+
+```
+❌ test/version_test.dart: the package version constant matches pubspec.yaml (failed)
+  Expected: '3.3.8'
+    Actual: '3.3.6'
+```
+
+**GREEN step.** Bump the constant with the manifest, in the one place a release
+bumps the manifest:
+
+- `zorphy/lib/src/version.dart` — `const String packageVersion = '3.3.8';`
+- `scripts/publish.sh` — `update_package` rewrites
+  `^const String packageVersion = '<v>';$` in `<pkg>/lib/src/version.dart` right
+  after it rewrites `version:` in `<pkg>/pubspec.yaml`, so the next release
+  cannot ship a banner that answers the previous version.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test test/version_test.dart`
+  → `00:00 +2: All tests passed!`
+- `bash -n scripts/publish.sh` → `publish.sh syntax OK`
+- the release path itself: `update_package` runs the same `safe_sed` on both
+  files, and `zorphy/test/version_test.dart` fails a divergence.
