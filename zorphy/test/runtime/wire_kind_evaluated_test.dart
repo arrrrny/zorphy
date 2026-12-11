@@ -60,7 +60,9 @@ void main() {
       WireKind.typeParam,
       WireKind.patch,
     });
-    expect(patchClassifiedKinds, common);
+    // The patch path carries a Set element-wise (#1002); the boundary
+    // classifier still has no Set bucket.
+    expect(patchClassifiedKinds, {...common, WireKind.set});
   });
 
   test('seed classifier set preserves its exact members', () {

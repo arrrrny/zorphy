@@ -18,11 +18,11 @@
 //     exact wire form, the `jsonEncode` round-trip outcome, the decode
 //     resolution / violation-not-throw / pointer-path behavior, and the seed.
 //   * `Omitted(issue, reason)` — a KNOWN divergence, documented here and not
-//     yet enforced. The #313 enum gaps are the first omissions; they migrate
-//     INTO `Enforced` rows in the PR that lands #313 (the issue's own words:
-//     "the #313 fixes become the first rows migrated INTO the matrix once it
-//     exists"). An omission MUST name a reason, and a tracking issue when one
-//     exists, so a gap can never be silent.
+//     yet enforced. The #313 enum gaps were the first omissions; the
+//     collection-enum rows have since migrated INTO `Enforced` on both codec
+//     paths (#1002), and every remaining omission still names its reason. An
+//     omission MUST name a reason, and a tracking issue when one exists, so a
+//     gap can never be silent.
 //
 // The `matrix is complete` test fails when a kind is recognized by an emitter
 // but has no row — that is the drift gate that forces a new field kind to add
@@ -155,7 +155,7 @@ String _contractChecks(Enforced cell, String expr, String label) {
 
 /// A KNOWN divergence, documented and not yet enforced.
 final class Omitted extends Cell {
-  /// The tracking issue, when one exists (the #313 enum gaps).
+  /// The tracking issue, when one exists.
   final String? issue;
 
   /// Why the cell is not enforced yet.
@@ -410,10 +410,10 @@ const _matrix = <WireRow>[
     kind: 'Map<String, V>',
     responsible:
         'BoundaryCodecEmitter / PolymorphicPatchEmitter / MockFixtureEmitter',
-    // The entry-wise claim holds for the element kinds the emitters actually
-    // recurse into (scalars, DateTime, nested nodes, type params). Enum VALUES
-    // are NOT converted recursively by either path — see the dedicated
-    // `List<enum>` / `Map<String, enum>` omission rows below (tracked #313).
+    // Enum values are covered by the dedicated `List<enum>` /
+    // `Map<String, enum>` rows below: both codec paths encode a constant by
+    // name and decode it through `enumByName` (the patch path recurses into
+    // collection elements since #1002).
     boundary: Enforced(
       encode: 'entry-wise',
       jsonSurvives: true,
@@ -432,16 +432,21 @@ const _matrix = <WireRow>[
   // new branch would slip past the old hand-written `_recognizedKinds` literal.
   WireRow(
     kind: 'Set<T>',
-    responsible: 'MockFixtureEmitter',
-    // The mock seeder explicitly seeds `Set<T>` with one element; the boundary
-    // classifier has no `Set` bucket and falls through to its scalar is-test,
-    // and the patch emitter has no set delta. Seed is the only enforced cell.
+    responsible: 'PolymorphicPatchEmitter / MockFixtureEmitter',
+    // The patch path carries a Set element-wise through a List on the wire
+    // (#1002), so it survives the JSON transport hop and decodes back to a
+    // Set. The boundary classifier has no `Set` bucket and falls through to
+    // its scalar is-test, and the mock seeder explicitly seeds `Set<T>`.
     boundary: Omitted(
       reason:
           'boundary `_Shape` classifier has no Set bucket; a Set<T> field '
           'falls through to the scalar is-test bucket',
     ),
-    patch: Omitted(reason: 'no set-valued patch delta; scalar is-test bucket'),
+    patch: Enforced(
+      encode: 'element-wise',
+      jsonSurvives: true,
+      decode: 'element-wise (re-pathed violations)',
+    ),
     seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
   WireRow(
@@ -495,11 +500,10 @@ const _matrix = <WireRow>[
       jsonSurvives: true,
       decode: 'element-wise (re-pathed violations)',
     ),
-    patch: Omitted(
-      issue: '#313',
-      reason:
-          'patch element-wise conversion does not recurse into enum elements; '
-          'List<PatchProbeStatus> still contains raw enums and jsonEncode throws',
+    patch: Enforced(
+      encode: 'element-wise',
+      jsonSurvives: true,
+      decode: 'element-wise (re-pathed violations)',
     ),
     seed: Omitted(reason: 'an enum collection element is not seeded'),
   ),
@@ -511,11 +515,10 @@ const _matrix = <WireRow>[
       jsonSurvives: true,
       decode: 'entry-wise (re-pathed violations)',
     ),
-    patch: Omitted(
-      issue: '#313',
-      reason:
-          'patch entry-wise conversion does not recurse into enum values; '
-          'Map<String, PatchProbeStatus> still contains raw enums and jsonEncode throws',
+    patch: Enforced(
+      encode: 'entry-wise',
+      jsonSurvives: true,
+      decode: 'entry-wise (re-pathed violations)',
     ),
     seed: Omitted(reason: 'an enum map value is not seeded'),
   ),
@@ -647,11 +650,12 @@ void main() {
             }
           }
         }
-        // The patch path still does not recurse into enum collection elements;
-        // those omissions keep their tracking issue until that path converges.
-        for (final kind in ['List<enum>', 'Map<String, enum>']) {
-          final row = _matrix.firstWhere((r) => r.kind == kind);
-          expect((row.patch as Omitted).issue, '#313');
+        // Every omission must say why; the collection-enum rows no longer
+        // omit the patch path (#1002), so no #313 issue remains here.
+        for (final row in _matrix) {
+          if (row.patch is Omitted) {
+            expect((row.patch as Omitted).reason.trim(), isNotEmpty);
+          }
         }
       },
     );
@@ -1622,6 +1626,76 @@ String _checkPatchMatrix() {
   );
   coverage('List<T>');
   coverage('Map<String, V>');
+
+  // Collection enums recurse into the enum kind on the patch path (#1002):
+  // a raw enum inside a List/Set/Map would break the JSON transport hop, and
+  // an unknown name must answer a violation instead of a cast error.
+  final enumCollectionPatch = PatchProbePatch()
+      .withStatuses(<PatchProbeStatus>[
+        PatchProbeStatus.paused,
+        PatchProbeStatus.active,
+      ])
+      .withStatusLabels(<String, PatchProbeStatus>{
+        'primary': PatchProbeStatus.paused,
+      })
+      .withStatusSet(<PatchProbeStatus>{PatchProbeStatus.active})
+      .withOptionalStatus(PatchProbeStatus.paused)
+      .withNestedStatuses(<String, List<PatchProbeStatus>>{
+        'all': <PatchProbeStatus>[
+          PatchProbeStatus.active,
+          PatchProbeStatus.paused,
+        ],
+      });
+  final enumCollectionWire = enumCollectionPatch.toWire();
+  expect(() => jsonEncode(enumCollectionWire), returnsNormally);
+  final enumCollectionAfterTransport =
+      jsonDecode(jsonEncode(enumCollectionWire)) as Map<String, Object?>;
+  final decodedEnumCollection = PatchProbePatch.fromWire(
+    enumCollectionAfterTransport,
+  ).getOrThrow().apply(_emptyProbe());
+  expect(decodedEnumCollection.statuses, <PatchProbeStatus>[
+    PatchProbeStatus.paused,
+    PatchProbeStatus.active,
+  ]);
+  expect(decodedEnumCollection.statusLabels, <String, PatchProbeStatus>{
+    'primary': PatchProbeStatus.paused,
+  });
+  expect(decodedEnumCollection.statusSet, <PatchProbeStatus>{
+    PatchProbeStatus.active,
+  });
+  expect(decodedEnumCollection.optionalStatus, PatchProbeStatus.paused);
+  expect(decodedEnumCollection.nestedStatuses, <String, List<PatchProbeStatus>>{
+    'all': <PatchProbeStatus>[PatchProbeStatus.active, PatchProbeStatus.paused],
+  });
+  _expectEnforcedCell(
+    _cellFor('List<enum>', (r) => r.patch),
+    enumCollectionWire['statuses'],
+    'patch/List<enum>',
+  );
+  _expectEnforcedCell(
+    _cellFor('Map<String, enum>', (r) => r.patch),
+    enumCollectionWire['statusLabels'],
+    'patch/Map<String, enum>',
+  );
+  _expectEnforcedCell(
+    _cellFor('Set<T>', (r) => r.patch),
+    enumCollectionWire['statusSet'],
+    'patch/Set<T>',
+  );
+  coverage('List<enum>');
+  coverage('Map<String, enum>');
+  coverage('Set<T>');
+
+  // An unknown wire name is a typed decode answer, never a cast error: the
+  // enum's constants and the offending value both appear in the violation.
+  final unknownEnum = PatchProbePatch.fromWire(<String, Object?>{
+    'statuses': <Object?>['paused', 'nope'],
+  });
+  expect(unknownEnum, isA<BoundaryErr<PatchProbePatch>>());
+  final unknownViolation =
+      (unknownEnum as BoundaryErr<PatchProbePatch>).violations.single;
+  expect(unknownViolation.expected, 'one of: active, paused');
+  expect(unknownViolation.actual, contains('nope'));
 
   final nestedPatch = PatchProbePatch().withAddress(
     const ProbeAddress(street: 'Elm', city: 'oslo'),

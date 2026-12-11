@@ -17,6 +17,37 @@ List<NameTypeClassComment> _patchProbeFields() => [
   NameTypeClassComment('status', 'PatchProbeStatus', '', isEnum: true),
   NameTypeClassComment('address', 'ProbeAddress', ''),
   NameTypeClassComment('previousAddress', 'ProbeAddress?', ''),
+  NameTypeClassComment(
+    'statuses',
+    'List<PatchProbeStatus>',
+    '',
+    enumElementTypes: {'PatchProbeStatus'},
+  ),
+  NameTypeClassComment(
+    'statusLabels',
+    'Map<String, PatchProbeStatus>',
+    '',
+    enumElementTypes: {'PatchProbeStatus'},
+  ),
+  NameTypeClassComment(
+    'statusSet',
+    'Set<PatchProbeStatus>',
+    '',
+    enumElementTypes: {'PatchProbeStatus'},
+  ),
+  NameTypeClassComment('optionalStatus', 'PatchProbeStatus?', '', isEnum: true),
+  NameTypeClassComment(
+    'nestedStatuses',
+    'Map<String, List<PatchProbeStatus>>',
+    '',
+    enumElementTypes: {'PatchProbeStatus'},
+  ),
+  NameTypeClassComment(
+    'statusKeys',
+    'Map<PatchProbeStatus, String>',
+    '',
+    enumElementTypes: {'PatchProbeStatus'},
+  ),
 ];
 
 String _fixturePatchRegion() {

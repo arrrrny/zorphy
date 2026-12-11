@@ -86,6 +86,7 @@ const Set<WireKind> patchClassifiedKinds = <WireKind>{
   WireKind.uri,
   WireKind.nestedEntity,
   WireKind.list,
+  WireKind.set,
   WireKind.stringKeyMap,
   WireKind.nonStringKeyMap,
   WireKind.scalarCatchAll,

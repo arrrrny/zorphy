@@ -652,6 +652,8 @@ final class ArchetypeComposer {
         field.name,
         field.emitsQuestionMark ? '${field.type}?' : field.type,
         '',
+        isEnum: field.isEnum,
+        enumElementTypes: field.enumElementTypes,
       ),
   ];
 
