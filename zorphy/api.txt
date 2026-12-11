@@ -106,7 +106,7 @@ package:zorphy/zorphy.dart:
     keysWithNullValues (getter: List<String>)
     message (getter: String)
   EntityConfig (class extends Object):
-    new (const constructor: EntityConfig Function({ZorphyArchetype? archetype, bool dryRun = false, List<String> explicitSubtypes = [], String? extendsInterface, List<FieldDefinition> fields = [], bool generateCompareTo = true, bool generateCopyWithFn = false, bool generateFilter = false, bool generateJson = true, bool generateSubtypes = false, bool isNonSealed = false, bool isSealed = false, ZorphyKind kind = ZorphyKind.entity, required String name, String? outputDir, String? packageName, bool prefixNested = true, String principalKey = 'id', bool? replaySafe, List<String> staticMembers = [], String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition> variants = []}))
+    new (const constructor: EntityConfig Function({ZorphyArchetype? archetype, bool dryRun = false, List<String> explicitSubtypes = [], String? extendsInterface, List<FieldDefinition> fields = [], bool generateCompareTo = true, bool generateCopyWithFn = false, bool generateFilter = false, bool generateJson = true, bool generateSubtypes = false, List<IndexDefinition> indexes = [], bool isNonSealed = false, bool isSealed = false, ZorphyKind kind = ZorphyKind.entity, required String name, String? outputDir, String? packageName, bool prefixNested = true, String principalKey = 'id', bool? replaySafe, List<String> staticMembers = [], String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition> variants = []}))
     archetype (getter: ZorphyArchetype?)
     className (getter: String)
     defaultOutputDir (getter: String)
@@ -120,6 +120,7 @@ package:zorphy/zorphy.dart:
     generateFilter (getter: bool)
     generateJson (getter: bool)
     generateSubtypes (getter: bool)
+    indexes (getter: List<IndexDefinition>)
     isNonSealed (getter: bool)
     isSealed (getter: bool)
     kind (getter: ZorphyKind)
@@ -135,7 +136,7 @@ package:zorphy/zorphy.dart:
     subtypeWireValue (getter: String?)
     typeKey (getter: String?)
     variants (getter: List<UnionVariantDefinition>)
-    copyWith (method: EntityConfig Function({ZorphyArchetype? archetype, bool? dryRun, List<String>? explicitSubtypes, String? extendsInterface, List<FieldDefinition>? fields, bool? generateCompareTo, bool? generateCopyWithFn, bool? generateFilter, bool? generateJson, bool? generateSubtypes, bool? isNonSealed, bool? isSealed, ZorphyKind? kind, String? name, String? outputDir, String? packageName, bool? prefixNested, String? principalKey, bool? replaySafe, List<String>? staticMembers, String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition>? variants}))
+    copyWith (method: EntityConfig Function({ZorphyArchetype? archetype, bool? dryRun, List<String>? explicitSubtypes, String? extendsInterface, List<FieldDefinition>? fields, bool? generateCompareTo, bool? generateCopyWithFn, bool? generateFilter, bool? generateJson, bool? generateSubtypes, List<IndexDefinition>? indexes, bool? isNonSealed, bool? isSealed, ZorphyKind? kind, String? name, String? outputDir, String? packageName, bool? prefixNested, String? principalKey, bool? replaySafe, List<String>? staticMembers, String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition>? variants}))
   EntityCreator (class extends Object):
     packageRelativeOutputDir (static method: String Function(String?))
     new (constructor: EntityCreator Function({String? baseOutputDir}))
@@ -243,6 +244,12 @@ package:zorphy/zorphy.dart:
     value (getter: List<TValue>)
     matches (method: bool Function(TEntity))
     toJson (method: Map<String, dynamic> Function())
+  IndexDefinition (class extends Object):
+    parse (static method: IndexDefinition Function(String))
+    new (const constructor: IndexDefinition Function(List<String>, {bool unique = false}))
+    fields (getter: List<String>)
+    unique (getter: bool)
+    toString (method: String Function())
   JsonConverter (class<T, S> extends Object, abstract):
     new (const constructor: JsonConverter<T, S> Function())
     fromJson (method: T Function(S))
@@ -754,6 +761,7 @@ package:zorphy/zorphy.dart:
   ZorphyEntityBase (class<Id> extends Object implements ZorphyPolymorphicBase, abstract, interface)
   ZorphyEntityDescriptor (class<T extends ZorphyEntityBase<dynamic>> extends Object, abstract, interface):
     fields (getter: List<Field@1<T, Object?>>)
+    indexes (getter: List<ZorphyIndex<T>>)
     migrateWire (getter: Map<String, Object?> Function(Map<String, Object?>, int)?)
     principalKeyFields (getter: List<Field@1<T, Object?>>)
     schemaVersion (getter: int)
@@ -820,6 +828,15 @@ package:zorphy/zorphy.dart:
     values (getter: List<V>)
     matches (method: bool Function(T))
     toWire (method: Map<String, dynamic> Function())
+  ZorphyIndex (class<T> extends Object, final):
+    new (const constructor: ZorphyIndex<T> Function(Object?, {String? name, bool unique = false}))
+    define (const constructor: ZorphyIndex<T> Function({required List<ZorphyField<T, Object?>> fields, required String name, bool unique = false}))
+    componentSymbols (getter: List<Symbol>)
+    declared (getter: Object?)
+    fields (getter: List<ZorphyField<T, Object?>>)
+    name (getter: String)
+    unique (getter: bool)
+    toString (method: String Function())
   ZorphyIntent (class extends Object, final):
     new (const constructor: ZorphyIntent Function({String discriminator = 'kind', List<Type> explicitSubTypes = [], String? name, required bool replaySafe}))
     discriminator (getter: String)
@@ -1122,6 +1139,7 @@ package:zorphy/zorphy_cli.dart:
   EnumConfig (see above)
   EnumResult (see above)
   FieldDefinition (see above)
+  IndexDefinition (see above)
   NamingUtils (see above)
   ProjectValidator (class extends Object):
     new (constructor: ProjectValidator Function({required String projectDir, List<String>? sourceDirs}))
@@ -1390,6 +1408,7 @@ package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.3.9):
   ZorphyScalarKeyAccess (see above)
 package:zorphy_annotation/src/zorphy_field.dart (^3.3.9):
   ZorphyField (see above)
+  ZorphyIndex (see above)
   ZorphyBoolFieldX (see above)
   ZorphyComparableFieldX (see above)
   ZorphyFieldListX (see above)

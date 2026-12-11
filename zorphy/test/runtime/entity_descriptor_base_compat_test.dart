@@ -93,6 +93,9 @@ final class _Entity implements ZorphyEntityBase<Object> {
 /// A descriptor whose identity is whatever [_keyFields] holds, so one fixture
 /// covers both the scalar and the composite branch.
 final class _Descriptor implements ZorphyEntityDescriptor<_Entity> {
+  @override
+  List<ZorphyIndex<_Entity>> get indexes => const <ZorphyIndex<_Entity>>[];
+
   _Descriptor(this._keyFields);
 
   final List<Field<_Entity, Object?>> _keyFields;

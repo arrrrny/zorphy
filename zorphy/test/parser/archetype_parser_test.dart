@@ -81,4 +81,61 @@ abstract class \$PlainRecord {
       expect(zorphyRedactedChecker.hasAnnotationOf(getter), isFalse);
     });
   });
+
+  group('@ZorphyIndex component reading (zorphy#996)', () {
+    late LibraryElement library;
+
+    setUpAll(() async {
+      library = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([#sellerId, 'sku'])
+abstract class \$Mixed {
+  String get id;
+  String get sellerId;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(42)
+abstract class \$Numeric {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#sellerId)
+abstract class \$Plain {
+  String get id;
+  String get sellerId;
+}
+''',
+      );
+    });
+
+    test('keeps valid components and flags a non-Symbol entry', () {
+      final index = ArchetypeParser.parse(_class(library, r'$Mixed'))!
+          .indexes
+          .single;
+      expect(index.fields, ['sellerId']);
+      expect(index.malformed, isTrue);
+    });
+
+    test('flags a scalar non-Symbol value with no components', () {
+      final index = ArchetypeParser.parse(_class(library, r'$Numeric'))!
+          .indexes
+          .single;
+      expect(index.fields, isEmpty);
+      expect(index.malformed, isTrue);
+    });
+
+    test('a well-formed index is neither malformed nor empty', () {
+      final index = ArchetypeParser.parse(_class(library, r'$Plain'))!
+          .indexes
+          .single;
+      expect(index.fields, ['sellerId']);
+      expect(index.malformed, isFalse);
+    });
+  });
 }

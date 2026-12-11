@@ -2,6 +2,7 @@ import 'archetype_bases.dart';
 import 'boundary.dart';
 import 'patch.dart';
 import 'query/field.dart';
+import 'zorphy_field.dart';
 import 'zorphy_wire_mode.dart';
 
 /// A reflection-free, generic runtime seam over a generated `@ZorphyEntity`.
@@ -47,6 +48,13 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
   /// Every field visible on [T], in declaration order (own fields first, then
   /// each ancestor's), each widened to [Object] on read.
   List<Field<T, Object?>> get fields;
+
+  /// The indexes DECLARED over [T], in declaration order (issue #996).
+  ///
+  /// Each entry is a [ZorphyIndex] naming its ordered component fields and
+  /// whether the tuple is unique. The generated `<Entity>Indexes` class owns
+  /// the constants; a descriptor with no declared index answers an empty list.
+  List<ZorphyIndex<T>> get indexes;
 
   /// The patch that turns `previous` into `next` — the generic name for the
   /// generated `<Entity>Patch.diff`.

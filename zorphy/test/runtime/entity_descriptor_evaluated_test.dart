@@ -81,6 +81,9 @@ final class _Entity implements ZorphyEntityBase<String> {
 }
 
 final class _Descriptor implements ZorphySingleKeyDescriptor<_Entity> {
+  @override
+  List<ZorphyIndex<_Entity>> get indexes => const <ZorphyIndex<_Entity>>[];
+
   final Field<_Entity, Object?> _id;
   final Field<_Entity, Object?> _value;
 

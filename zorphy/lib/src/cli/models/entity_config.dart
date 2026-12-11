@@ -33,6 +33,51 @@ class UnionVariantDefinition {
   }
 }
 
+/// One `@ZorphyIndex` the create command was asked to scaffold (issue #996).
+///
+/// [fields] is the ORDERED component list; [unique] is the annotation's
+/// tuple-uniqueness flag.
+class IndexDefinition {
+  final List<String> fields;
+  final bool unique;
+
+  const IndexDefinition(this.fields, {this.unique = false});
+
+  /// Parses `field[,field...][:unique]` — the `--index` value.
+  static IndexDefinition parse(String raw) {
+    var text = raw.trim();
+    var unique = false;
+    final marker = text.lastIndexOf(':');
+    if (marker >= 0 && text.substring(marker + 1).trim() == 'unique') {
+      unique = true;
+      text = text.substring(0, marker);
+    }
+    final fields = <String>[
+      for (final part in text.split(','))
+        if (part.trim().isNotEmpty) part.trim(),
+    ];
+    if (fields.isEmpty) {
+      throw ArgumentError(
+        'Invalid --index "$raw": name at least one field '
+        '(e.g. --index sellerId,channel or --index sellerId,sku:unique).',
+      );
+    }
+    final seen = <String>{};
+    for (final field in fields) {
+      if (!seen.add(field)) {
+        throw ArgumentError(
+          'Duplicate --index component "$field" in "$raw" — declare each '
+          'component once.',
+        );
+      }
+    }
+    return IndexDefinition(fields, unique: unique);
+  }
+
+  @override
+  String toString() => '${fields.join(',')}${unique ? ':unique' : ''}';
+}
+
 /// Configuration for entity creation
 class EntityConfig {
   final String name;
@@ -102,6 +147,10 @@ class EntityConfig {
   /// Inline variants emitted for a union archetype.
   final List<UnionVariantDefinition> variants;
 
+  /// The indexes to declare with `@ZorphyIndex` on an entity scaffold, in
+  /// declaration order (issue #996).
+  final List<IndexDefinition> indexes;
+
   ZorphyArchetype get effectiveArchetype {
     if (archetype != null) return archetype!;
     if (isSealed) return ZorphyArchetype.union;
@@ -145,6 +194,7 @@ class EntityConfig {
     this.principalKey = 'id',
     this.replaySafe,
     this.variants = const [],
+    this.indexes = const [],
     this.typeKey,
     this.subtypeWireValue,
     this.staticMembers = const [],
@@ -193,6 +243,7 @@ class EntityConfig {
     String? principalKey,
     bool? replaySafe,
     List<UnionVariantDefinition>? variants,
+    List<IndexDefinition>? indexes,
     String? typeKey,
     String? subtypeWireValue,
     List<String>? staticMembers,
@@ -218,6 +269,7 @@ class EntityConfig {
       principalKey: principalKey ?? this.principalKey,
       replaySafe: replaySafe ?? this.replaySafe,
       variants: variants ?? this.variants,
+      indexes: indexes ?? this.indexes,
       typeKey: typeKey ?? this.typeKey,
       subtypeWireValue: subtypeWireValue ?? this.subtypeWireValue,
       staticMembers: staticMembers ?? this.staticMembers,

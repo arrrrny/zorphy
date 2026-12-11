@@ -345,12 +345,14 @@ final class MockFixtureEmitter {
       }
 
       final arguments = <String, Expression>{};
+      final uniqueFields = _uniqueIndexFields(node);
       ZorphyFieldIr? blockedBy;
       for (final field in payload) {
         final value = _seedValue(
           field: field,
           seedExpression: refer('seed'),
           hint: mockSeeds[field.name],
+          unique: uniqueFields.contains(field.name),
         );
         if (value != null) {
           // A composite identity component is pinned from the caller's key
@@ -504,6 +506,23 @@ final class MockFixtureEmitter {
     });
   }
 
+  /// The field names a UNIQUE index covers on [node] or an ancestor.
+  ///
+  /// A unique tuple must stay distinct across seeds, so these components seed
+  /// linearly in the seed instead of cycling (`seed % 97` repeats every 97).
+  /// Only `int`/`num`/`double` components are seeded linearly: a `bool`/enum
+  /// component keeps its natural cycle (it cannot be made unique), and a
+  /// String already interpolates the seed.
+  static Set<String> _uniqueIndexFields(ZorphyNodeIr node) {
+    final fields = <String>{};
+    for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
+      for (final index in owner.indexes) {
+        if (index.unique) fields.addAll(index.fields);
+      }
+    }
+    return fields;
+  }
+
   /// The seed [Expression] for one field, or `null` when the field's type is
   /// outside the surface this emitter can seed.
   ///
@@ -516,15 +535,23 @@ final class MockFixtureEmitter {
   /// ([_presetFitsType] / [_exampleFitsType]): a `price` on an `int` field, an
   /// `email` on a `bool`, or an example of the wrong shape falls through to the
   /// type default rather than emitting a literal the parameter would reject.
+  ///
+  /// [unique] components IGNORE hints: a constant hint would repeat the tuple
+  /// across seeds, defeating the uniqueness the index exists to enforce.
   Expression? _seedValue({
     required ZorphyFieldIr field,
     required Expression seedExpression,
     ZorphyMock? hint,
+    bool unique = false,
   }) {
-    final defaultSeed = _defaultSeedValue(field, seedExpression);
+    final defaultSeed = _defaultSeedValue(
+      field,
+      seedExpression,
+      unique: unique,
+    );
     if (defaultSeed == null) return null;
 
-    if (hint != null) {
+    if (hint != null && !unique) {
       final example = hint.example;
       if (example != null && _exampleFitsType(example, field.type)) {
         return _exampleLiteral(example);
@@ -684,7 +711,11 @@ final class MockFixtureEmitter {
   /// throw. A REQUIRED carrier cannot omit the field, so it calls `single()`
   /// and lets the refusal through; that is the one shape where a nested node's
   /// unseedability is the caller's problem.
-  Expression? _defaultSeedValue(ZorphyFieldIr field, Expression seed) {
+  Expression? _defaultSeedValue(
+    ZorphyFieldIr field,
+    Expression seed, {
+    bool unique = false,
+  }) {
     final bare = _bareType(field.type);
 
     // A field typed as another `$`-declared contract seeds by RECURSION into
@@ -714,12 +745,20 @@ final class MockFixtureEmitter {
 
     return switch (bare) {
       'String' => _stringSeed(field.name, seed),
-      'int' ||
-      'num' => _code('${_render(seed)} % 97 + ${_stableOffset(field.name)}'),
-      'double' => _code(
-        '(${_render(seed)} % 97 + ${_stableOffset(field.name)}).toDouble()'
-        ' + 0.5',
-      ),
+      'int' || 'num' =>
+        unique
+            ? _code('${_render(seed)} + ${_stableOffset(field.name)}')
+            : _code('${_render(seed)} % 97 + ${_stableOffset(field.name)}'),
+      'double' =>
+        unique
+            ? _code(
+                '(${_render(seed)} + ${_stableOffset(field.name)}).toDouble()'
+                ' + 0.5',
+              )
+            : _code(
+                '(${_render(seed)} % 97 + ${_stableOffset(field.name)}).toDouble()'
+                ' + 0.5',
+              ),
       'bool' => _boolSeed(field.name, seed),
       'DateTime' => _code(
         'DateTime.utc(2026, 1, 1).add'
@@ -728,7 +767,7 @@ final class MockFixtureEmitter {
       'Duration' => _code(
         'Duration(hours: ${_render(seed)} + ${_stableOffset(field.name)})',
       ),
-      _ => _structuredSeed(bare, field, seed),
+      _ => _structuredSeed(bare, field, seed, unique: unique),
     };
   }
 
@@ -772,14 +811,15 @@ final class MockFixtureEmitter {
   Expression? _structuredSeed(
     String type,
     ZorphyFieldIr field,
-    Expression seed,
-  ) {
+    Expression seed, {
+    bool unique = false,
+  }) {
     if (type.startsWith('List<') && type.endsWith('>')) {
       final element = type.substring('List<'.length, type.length - 1);
       if (_isNestedContract(element)) {
         return _code('[?${_nestedMaybeCall(element, seed)}]');
       }
-      final seeded = _elementSeed(element, field, seed);
+      final seeded = _elementSeed(element, field, seed, unique: unique);
       // An unseedable element type seeds an EMPTY list rather than blocking
       // the node: an empty list is a valid value, so a variant whose only
       // unseedable field is a `List<...>` stays in the mock rotation instead
@@ -791,7 +831,7 @@ final class MockFixtureEmitter {
       if (_isNestedContract(element)) {
         return _code('{?${_nestedMaybeCall(element, seed)}}');
       }
-      final seeded = _elementSeed(element, field, seed);
+      final seeded = _elementSeed(element, field, seed, unique: unique);
       return seeded == null ? literalSet(const []) : literalSet([seeded]);
     }
     if (type.startsWith('Map<') && type.endsWith('>')) {
@@ -806,13 +846,14 @@ final class MockFixtureEmitter {
         final key = _defaultSeedValue(
           ZorphyFieldIr(name: field.name, type: keyType),
           seed,
+          unique: unique,
         );
         if (_isNestedContract(valueType) && key != null) {
           return _code(
             '{${_render(key)}: ?${_nestedMaybeCall(valueType, seed)}}',
           );
         }
-        final seeded = _elementSeed(valueType, field, seed);
+        final seeded = _elementSeed(valueType, field, seed, unique: unique);
         // A map with an unseedable value type seeds EMPTY (a valid map) so the
         // variant stays in rotation (#284).
         if (seeded == null) return literalMap(const {});
@@ -824,8 +865,16 @@ final class MockFixtureEmitter {
   }
 
   /// A seed for one collection element of [type], or `null` when it has none.
-  Expression? _elementSeed(String type, ZorphyFieldIr field, Expression seed) =>
-      _defaultSeedValue(ZorphyFieldIr(name: field.name, type: type), seed);
+  Expression? _elementSeed(
+    String type,
+    ZorphyFieldIr field,
+    Expression seed, {
+    bool unique = false,
+  }) => _defaultSeedValue(
+    ZorphyFieldIr(name: field.name, type: type),
+    seed,
+    unique: unique,
+  );
 
   /// Whether [type] is a BARE `$`-declared contract reference — the one shape
   /// that seeds by recursion into a sibling `MockData` class.

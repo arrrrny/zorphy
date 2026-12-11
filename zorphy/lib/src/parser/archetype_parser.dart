@@ -106,6 +106,16 @@ const TypeChecker zorphyRedactedChecker = TypeChecker.fromUrl(
   'package:zorphy_annotation/src/archetypes.dart#ZorphyRedacted',
 );
 
+/// The repeatable `@ZorphyIndex` class annotation (issue #996).
+///
+/// It lives beside the runtime contract it doubles as, in
+/// `zorphy_annotation/lib/src/zorphy_field.dart`, because Dart has one
+/// namespace per library and the annotation and the generic runtime
+/// `ZorphyIndex<T>` cannot be two classes with one exported name.
+const TypeChecker zorphyIndexChecker = TypeChecker.fromUrl(
+  'package:zorphy_annotation/src/zorphy_field.dart#ZorphyIndex',
+);
+
 /// The parsed annotation values of one archetype-annotated class.
 final class ArchetypeDeclaration {
   /// The archetype annotation found on the class.
@@ -152,6 +162,10 @@ final class ArchetypeDeclaration {
   /// the same library — the cross-library escape hatch.
   final List<ClassElement> explicitSubTypes;
 
+  /// The indexes declared with repeatable `@ZorphyIndex` annotations, in
+  /// declaration order (issue #996).
+  final List<ZorphyIndexIr> indexes;
+
   const ArchetypeDeclaration({
     required this.archetype,
     this.principalKeyFields = const [],
@@ -159,6 +173,7 @@ final class ArchetypeDeclaration {
     required this.discriminator,
     required this.replaySafe,
     required this.explicitSubTypes,
+    this.indexes = const [],
     this.name,
     this.schemaVersion = 1,
     this.migrateWireName,
@@ -186,7 +201,7 @@ final class ArchetypeParser {
     for (final archetype in ZorphyArchetype.all) {
       final annotation = archetype.checker.firstAnnotationOf(element);
       if (annotation == null) continue;
-      return _read(annotation, archetype);
+      return _read(element, annotation, archetype);
     }
     return null;
   }
@@ -212,6 +227,7 @@ final class ArchetypeParser {
   }
 
   static ArchetypeDeclaration _read(
+    ClassElement element,
     DartObject annotation,
     ZorphyArchetype archetype,
   ) {
@@ -233,6 +249,7 @@ final class ArchetypeParser {
       replaySafe: reader.peek('replaySafe')?.boolValue,
       name: reader.peek('name')?.stringValue,
       explicitSubTypes: _readExplicitSubTypes(reader),
+      indexes: _readIndexes(element),
       schemaVersion: reader.peek('schemaVersion')?.intValue ?? 1,
       migrateWireName: migrateWireName,
     );
@@ -259,6 +276,64 @@ final class ArchetypeParser {
     }
     if (!(value.type?.isDartCoreSymbol ?? false)) return const [];
     return List.unmodifiable([value.toSymbolValue()]);
+  }
+
+  /// Reads every repeatable `@ZorphyIndex` on [element], in declaration
+  /// order, into the IR the resolver carries (issue #996).
+  ///
+  /// Unlike `principalKey`, a malformed component is NOT silently dropped: the
+  /// valid components are kept and the index is flagged [ZorphyIndexIr.malformed]
+  /// so the resolver reports it as ZORPHY_E007, and an index with no valid
+  /// component is kept (with an empty list) for the same reason.
+  static List<ZorphyIndexIr> _readIndexes(ClassElement element) {
+    final indexes = <ZorphyIndexIr>[];
+    for (final annotation in zorphyIndexChecker.annotationsOf(element)) {
+      final reader = ConstantReader(annotation);
+      final declaredName = reader.peek('name')?.stringValue;
+      final (fields, malformed) = _readIndexComponents(reader.peek('declared'));
+      indexes.add(
+        ZorphyIndexIr(
+          name: declaredName == null || declaredName.isEmpty
+              ? null
+              : declaredName,
+          fields: fields,
+          unique: reader.peek('unique')?.boolValue ?? false,
+          malformed: malformed,
+        ),
+      );
+    }
+    return List<ZorphyIndexIr>.unmodifiable(indexes);
+  }
+
+  /// Reads a `@ZorphyIndex` component value in BOTH legal shapes — a `Symbol`
+  /// (`#price`) and an ordered `List<Symbol>` (`[#sellerId, #sku]`) — and
+  /// reports whether any entry was NOT a symbol.
+  ///
+  /// [ZorphyIndex.componentSymbols] rejects the malformed shape at runtime;
+  /// the generator's constant reader cannot throw, so it keeps the valid
+  /// entries and lets the resolver diagnose the invalid ones instead of
+  /// narrowing the index silently.
+  static (List<String>, bool) _readIndexComponents(ConstantReader? reader) {
+    if (reader == null || reader.isNull) return (const [], false);
+    final value = reader.objectValue;
+    bool isSymbol(DartObject entry) =>
+        !entry.isNull && (entry.type?.isDartCoreSymbol ?? false);
+    final entries = value.toListValue();
+    if (entries != null) {
+      final fields = <String>[];
+      var malformed = false;
+      for (final entry in entries) {
+        final symbol = entry.toSymbolValue();
+        if (isSymbol(entry) && symbol != null) {
+          fields.add(symbol);
+        } else {
+          malformed = true;
+        }
+      }
+      return (List.unmodifiable(fields), malformed);
+    }
+    if (!isSymbol(value)) return (const [], true);
+    return (List.unmodifiable([value.toSymbolValue()!]), false);
   }
 
   /// Reads the `explicitSubTypes` (`List<Type>`) of an annotation into class

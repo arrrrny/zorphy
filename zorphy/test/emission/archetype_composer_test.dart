@@ -78,4 +78,30 @@ class $ChildRecord implements $BaseRecord {
       expect(out, contains(r'id: ${id}'));
     });
   });
+
+  group('zorphy#996 — the <Entity>Indexes registry name is reserved', () {
+    test('a model class named like the registry is refused', () async {
+      await expectLater(
+        _compose(
+          '$_annotationImport'
+          r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#price)
+abstract class $Listing {
+  String get id;
+  int get price;
+}
+
+@ZorphyValue()
+abstract class $ListingIndexes {
+  String get name;
+}
+''',
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
 }

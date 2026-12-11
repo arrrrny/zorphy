@@ -1332,6 +1332,139 @@ class Other {
     });
 
     // ---------------------------------------------------------------------
+    // @ZorphyIndex (issue #996): E007 on bad declarations, W001 on an
+    // equality query no index can serve.
+    // ---------------------------------------------------------------------
+    group('indexes (issue #996)', () {
+      void scaffold(String body) {
+        writePubspec(validPubspec);
+        writeFile('lib/listing.dart', body);
+      }
+
+      test('an index over an undeclared field is E007', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#missing)
+abstract class \$Listing {
+  String get id;
+}
+''');
+        final finding = validate().findings.singleWhere(
+          (f) => f.message.contains('ZORPHY_E007'),
+        );
+        expect(finding.severity, ValidationSeverity.error);
+        expect(finding.message, contains('missing'));
+      });
+
+      test('a principal-key component is inherently covered', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Listing {
+  String get id;
+}
+
+void query() {
+  ListingFields.id.equals('x');
+}
+''');
+        expect(
+          validate().findings.where((f) => f.message.contains('ZORPHY_W001')),
+          isEmpty,
+        );
+      });
+
+      test('only a leading composite component is covered', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([#sellerId, #sku])
+abstract class \$Listing {
+  String get id;
+  String get sellerId;
+  String get sku;
+}
+
+void query() {
+  ListingFields.sku.equals('x');
+}
+''');
+        final warning = validate().findings.singleWhere(
+          (f) => f.message.contains('ZORPHY_W001'),
+        );
+        expect(warning.message, contains('sku'));
+      });
+
+      test('a bare receiver bound to a local is not an entity field', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Listing {
+  String get id;
+  int get price;
+}
+
+void helper(Object price) {
+  price.equals(10);
+}
+''');
+        expect(
+          validate().findings.where((f) => f.message.contains('ZORPHY_W001')),
+          isEmpty,
+        );
+      });
+
+      test('a repeated component is E007', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([#id, #id])
+abstract class \$Listing {
+  String get id;
+}
+''');
+        expect(
+          validate().findings.where(
+            (f) =>
+                f.message.contains('ZORPHY_E007') &&
+                f.message.contains('more than once'),
+          ),
+          isNotEmpty,
+        );
+      });
+
+      test('an index on a subtype is E007', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Root {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#name)
+abstract class \$Child implements \$Root {
+  String get name;
+}
+''');
+        expect(
+          validate().findings.where(
+            (f) =>
+                f.message.contains('ZORPHY_E007') &&
+                f.message.contains('entity root'),
+          ),
+          isNotEmpty,
+        );
+      });
+    });
+
     // Legacy composite-key base (ZORPHY_E007).
     // ---------------------------------------------------------------------
     group('legacy composite-key base', () {

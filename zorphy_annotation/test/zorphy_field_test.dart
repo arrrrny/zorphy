@@ -883,4 +883,224 @@ void main() {
       });
     });
   });
+
+  // Issue #1000: one contract row per scalar kind of the `Listing` matrix.
+  // The #845 group above proves each family member individually; this group
+  // asserts the kind × filter × sort surface in one place, so a kind that
+  // loses an operation (or a new kind added without a row) is a single
+  // failing contract instead of a silently missing test. Rows are
+  // representative, not exhaustive: the plain `int` row covers the shared
+  // runtime kind's complete filter/sort surface, while the `int millis`,
+  // `int?`, `String?` and enum rows assert the members specific to their
+  // kind (nullable matching, null ordering, enum ordering).
+  group('issue #1000 — field-kind × filter × sort contract', () {
+    Listing item({
+      String sellerId = 's1',
+      int sku = 7,
+      double price = 15.0,
+      bool active = true,
+      ListingStatus status = ListingStatus.live,
+      int lastRefreshedAtMillis = 1000,
+      String? note,
+      int? rank,
+    }) => Listing(
+      sellerId: sellerId,
+      sku: sku,
+      price: price,
+      active: active,
+      status: status,
+      lastRefreshedAtMillis: lastRefreshedAtMillis,
+      note: note,
+      rank: rank,
+    );
+
+    final contract = <String, void Function()>{
+      'String': () {
+        final base = item();
+        expect(ListingFields.sellerId.equals('s1').matches(base), isTrue);
+        expect(ListingFields.sellerId.notEquals('s1').matches(base), isFalse);
+        expect(ListingFields.sellerId.isIn({'s1'}).matches(base), isTrue);
+        expect(ListingFields.sellerId.oneOf({'s1'}).matches(base), isTrue);
+        expect(ListingFields.sellerId.isNull().matches(base), isFalse);
+        expect(ListingFields.sellerId.isNotNull().matches(base), isTrue);
+        expect(ListingFields.sellerId.contains('s').matches(base), isTrue);
+        expect(ListingFields.sellerId.startsWith('s').matches(base), isTrue);
+        expect(
+          ListingFields.sellerId.asc().compare(base, item(sellerId: 's2')),
+          isNegative,
+        );
+        expect(
+          ListingFields.sellerId.desc().compare(base, item(sellerId: 's2')),
+          isPositive,
+        );
+      },
+      'int': () {
+        final base = item(sku: 7);
+        expect(ListingFields.sku.equals(7).matches(base), isTrue);
+        expect(ListingFields.sku.notEquals(7).matches(base), isFalse);
+        expect(ListingFields.sku.isIn({7, 8}).matches(base), isTrue);
+        expect(ListingFields.sku.oneOf({7}).matches(base), isTrue);
+        expect(ListingFields.sku.isNull().matches(base), isFalse);
+        expect(ListingFields.sku.isNotNull().matches(base), isTrue);
+        expect(ListingFields.sku.lessThan(8).matches(base), isTrue);
+        expect(ListingFields.sku.lessThanOrEqual(7).matches(base), isTrue);
+        expect(ListingFields.sku.greaterThan(6).matches(base), isTrue);
+        expect(ListingFields.sku.greaterThanOrEqual(7).matches(base), isTrue);
+        expect(ListingFields.sku.lessOrEqual(7).matches(base), isTrue);
+        expect(ListingFields.sku.greaterOrEqual(7).matches(base), isTrue);
+        expect(ListingFields.sku.inRange(6, 8).matches(base), isTrue);
+        expect(ListingFields.sku.inRange(8, 9).matches(base), isFalse);
+        expect(ListingFields.sku.asc().compare(base, item(sku: 8)), isNegative);
+        expect(
+          ListingFields.sku.desc().compare(base, item(sku: 8)),
+          isPositive,
+        );
+      },
+      'double': () {
+        final base = item(price: 15.0);
+        expect(ListingFields.price.equals(15.0).matches(base), isTrue);
+        expect(ListingFields.price.notEquals(15.0).matches(base), isFalse);
+        expect(ListingFields.price.isIn({15.0, 16.0}).matches(base), isTrue);
+        expect(ListingFields.price.oneOf({15.0}).matches(base), isTrue);
+        expect(ListingFields.price.isNull().matches(base), isFalse);
+        expect(ListingFields.price.isNotNull().matches(base), isTrue);
+        expect(ListingFields.price.lessThan(16.0).matches(base), isTrue);
+        expect(ListingFields.price.lessThanOrEqual(15.0).matches(base), isTrue);
+        expect(ListingFields.price.greaterThan(14.0).matches(base), isTrue);
+        expect(
+          ListingFields.price.greaterThanOrEqual(15.0).matches(base),
+          isTrue,
+        );
+        expect(ListingFields.price.lessOrEqual(15.0).matches(base), isTrue);
+        expect(ListingFields.price.greaterOrEqual(15.0).matches(base), isTrue);
+        expect(ListingFields.price.inRange(10.0, 20.0).matches(base), isTrue);
+        expect(ListingFields.price.inRange(16.0, 20.0).matches(base), isFalse);
+        expect(
+          ListingFields.price.asc().compare(base, item(price: 16.0)),
+          isNegative,
+        );
+        expect(
+          ListingFields.price.desc().compare(base, item(price: 16.0)),
+          isPositive,
+        );
+      },
+      'bool': () {
+        final on = item(active: true);
+        final off = item(active: false);
+        expect(ListingFields.active.equals(true).matches(on), isTrue);
+        expect(ListingFields.active.notEquals(true).matches(on), isFalse);
+        expect(ListingFields.active.isIn({true}).matches(on), isTrue);
+        expect(ListingFields.active.only(true).matches(on), isTrue);
+        expect(ListingFields.active.only(false).matches(on), isFalse);
+        expect(ListingFields.active.only(false).matches(off), isTrue);
+        expect(ListingFields.active.isNull().matches(on), isFalse);
+        expect(ListingFields.active.isNotNull().matches(on), isTrue);
+        expect(ListingFields.active.asc().compare(off, on), isNegative);
+        expect(ListingFields.active.desc().compare(off, on), isPositive);
+      },
+      'enum': () {
+        final base = item(status: ListingStatus.live);
+        expect(
+          ListingFields.status.equals(ListingStatus.live).matches(base),
+          isTrue,
+        );
+        expect(
+          ListingFields.status
+              .oneOf({ListingStatus.live, ListingStatus.archived})
+              .matches(base),
+          isTrue,
+        );
+        expect(
+          ListingFields.status.oneOf({ListingStatus.draft}).matches(base),
+          isFalse,
+        );
+        expect(ListingFields.status.isNull().matches(base), isFalse);
+        expect(ListingFields.status.isNotNull().matches(base), isTrue);
+        // Enums order by declaration index: draft < live < archived.
+        expect(
+          ListingFields.status.asc().compare(
+            item(status: ListingStatus.live),
+            item(status: ListingStatus.archived),
+          ),
+          isNegative,
+        );
+        expect(
+          ListingFields.status.desc().compare(
+            item(status: ListingStatus.live),
+            item(status: ListingStatus.archived),
+          ),
+          isPositive,
+        );
+      },
+      'int millis': () {
+        final base = item(lastRefreshedAtMillis: 1000);
+        expect(
+          ListingFields.lastRefreshedAtMillis.inRange(0, 2000).matches(base),
+          isTrue,
+        );
+        expect(
+          ListingFields.lastRefreshedAtMillis.lessThan(1001).matches(base),
+          isTrue,
+        );
+        expect(
+          ListingFields.lastRefreshedAtMillis.greaterThan(999).matches(base),
+          isTrue,
+        );
+        expect(
+          ListingFields.lastRefreshedAtMillis.asc().compare(
+            base,
+            item(lastRefreshedAtMillis: 2000),
+          ),
+          isNegative,
+        );
+      },
+      'String?': () {
+        final absent = item();
+        final present = item(note: 'n1');
+        expect(ListingFields.note.isNull().matches(absent), isTrue);
+        expect(ListingFields.note.isNull().matches(present), isFalse);
+        expect(ListingFields.note.isNotNull().matches(present), isTrue);
+        expect(ListingFields.note.equals('n1').matches(present), isTrue);
+        expect(ListingFields.note.notEquals('n1').matches(present), isFalse);
+        expect(ListingFields.note.isIn({'n1'}).matches(present), isTrue);
+        expect(ListingFields.note.oneOf({'n1'}).matches(present), isTrue);
+        // Nulls sort last by default, in both directions.
+        expect(ListingFields.note.asc().compare(present, absent), isNegative);
+        expect(ListingFields.note.desc().compare(present, absent), isNegative);
+        expect(
+          ListingFields.note.asc(nullsFirst: true).compare(absent, present),
+          isNegative,
+        );
+      },
+      'int?': () {
+        final absent = item();
+        final present = item(rank: 5);
+        expect(ListingFields.rank.isNull().matches(absent), isTrue);
+        expect(ListingFields.rank.isNotNull().matches(present), isTrue);
+        expect(ListingFields.rank.equals(5).matches(present), isTrue);
+        expect(ListingFields.rank.lessThan(6).matches(present), isTrue);
+        expect(ListingFields.rank.lessThanOrEqual(5).matches(present), isTrue);
+        expect(ListingFields.rank.greaterThan(4).matches(present), isTrue);
+        expect(
+          ListingFields.rank.greaterThanOrEqual(5).matches(present),
+          isTrue,
+        );
+        expect(ListingFields.rank.inRange(4, 6).matches(present), isTrue);
+        // An ordering predicate never matches a null value (issue #845 A7).
+        expect(ListingFields.rank.lessThan(6).matches(absent), isFalse);
+        expect(
+          ListingFields.rank.asc().compare(present, item(rank: 6)),
+          isNegative,
+        );
+        expect(
+          ListingFields.rank.asc(nullsFirst: true).compare(absent, present),
+          isNegative,
+        );
+      },
+    };
+
+    for (final row in contract.entries) {
+      test('${row.key} offers its full filter and sort surface', row.value);
+    }
+  });
 }
