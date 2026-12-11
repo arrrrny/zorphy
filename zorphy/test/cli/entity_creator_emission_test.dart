@@ -127,6 +127,41 @@ abstract class \$Todo {
       },
     );
 
+    test('--index on a non-entity archetype is rejected', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).create(
+        EntityConfig(
+          name: 'Marker',
+          outputDir: tmp.path,
+          archetype: ZorphyArchetype.value,
+          indexes: const [
+            IndexDefinition(['sku']),
+          ],
+          fields: const [FieldDefinition(name: 'sku', type: 'String')],
+        ),
+      );
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('only supported for entity'));
+    });
+
+    test('a non-identifier index component is rejected', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).create(
+        EntityConfig(
+          name: 'Listing',
+          outputDir: tmp.path,
+          principalKey: 'id',
+          indexes: const [
+            IndexDefinition(['sku:uniq']),
+          ],
+          fields: const [
+            FieldDefinition(name: 'id', type: 'String'),
+            FieldDefinition(name: 'sku', type: 'String'),
+          ],
+        ),
+      );
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Invalid index component'));
+    });
+
     test('a COMPOSITE --principal-key emits the ordered symbol list', () async {
       final result = await EntityCreator(baseOutputDir: tmp.path).create(
         EntityConfig(

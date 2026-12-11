@@ -616,7 +616,7 @@ void query() {
       });
 
       test(
-        'an index component declared on a sibling impl class is not an error',
+        'an index component declared only on a sibling impl class is an error',
         () async {
           await write('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -633,10 +633,14 @@ abstract class _ListingImpl implements \$Listing {
 ''');
 
           final result = ProjectValidator(projectDir: tempPath).validate();
-          expect(
-            result.findings.where((f) => f.message.contains('ZORPHY_E007')),
-            isEmpty,
+          // `_ListingImpl` is an implementation detail, not the entity's field
+          // contract: the generator resolves `sellerId` against `$Listing`
+          // and rejects the index, so the validator must not accept it.
+          final finding = result.findings.singleWhere(
+            (f) => f.message.contains('ZORPHY_E007'),
           );
+          expect(finding.severity, ValidationSeverity.error);
+          expect(finding.message, contains('sellerId'));
         },
       );
     });

@@ -212,6 +212,45 @@ void main() {
       expect(emitted, isNot(contains('sellerId: seed % 97')));
       expect(emitted, isNot(contains('channel: seed % 97')));
     });
+
+    test('a mock hint on a unique component is ignored', () {
+      final emitted = MockFixtureEmitter().emitForNode(
+        _node(
+          className: r'$Listing',
+          principalKey: 'id',
+          fields: const [
+            ZorphyFieldIr(name: 'id', type: 'String'),
+            ZorphyFieldIr(name: 'sellerId', type: 'int'),
+          ],
+          indexes: const [
+            ZorphyIndexIr(fields: ['sellerId'], unique: true),
+          ],
+        ),
+        mockSeeds: const {'sellerId': ZorphyMock(example: 7)},
+      );
+      // A constant hint would repeat the tuple across seeds, defeating the
+      // uniqueness the index declares.
+      expect(emitted, contains('sellerId: seed + '));
+      expect(emitted, isNot(contains('sellerId: 7')));
+    });
+
+    test('a unique numeric collection element also drops the modulo', () {
+      final emitted = MockFixtureEmitter().emitForNode(
+        _node(
+          className: r'$Listing',
+          principalKey: 'id',
+          fields: const [
+            ZorphyFieldIr(name: 'id', type: 'String'),
+            ZorphyFieldIr(name: 'codes', type: 'List<int>'),
+          ],
+          indexes: const [
+            ZorphyIndexIr(fields: ['codes'], unique: true),
+          ],
+        ),
+      );
+      expect(emitted, contains('codes: [seed + '));
+      expect(emitted, isNot(contains('codes: [seed % 97')));
+    });
   });
 
   group('ISSUE-015 MockFixtureEmitter — polymorphic root', () {

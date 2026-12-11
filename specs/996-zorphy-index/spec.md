@@ -17,10 +17,15 @@ can maintain them and a query planner can choose one.
 3. **Emission.** One `<Entity>Indexes` class with a constant per declared
    index, plus the descriptor's `indexes` getter, in declaration order.
 4. **Validation.** `zorphy validate` errors on an index naming an undeclared
-   field (`ZORPHY_E007`) and warns, with a fix hint, on an `equals` query no
-   index covers (`ZORPHY_W001`).
-5. **Mocks.** A `unique` index seeds its components linearly in the seed so
-   distinct seeds yield distinct tuples.
+   field, on an empty index, on a repeated component, and on an index declared
+   below the entity root (`ZORPHY_E007`), and warns, with a fix hint, on an
+   `equals` query no index covers (`ZORPHY_W001`). An identity component is
+   covered by definition, and a composite index covers only its leading
+   component.
+5. **Mocks.** A `unique` index seeds its `int`/`num`/`double` components
+   linearly in the seed so distinct seeds yield distinct tuples; a `bool` or
+   enum component keeps its natural cycle, a `String` component interpolates
+   the seed, and a mock hint on a unique component is ignored.
 6. **Wire.** Unchanged: indexes are declarations, not data.
 
 ## Design notes

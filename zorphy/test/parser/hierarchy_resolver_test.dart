@@ -158,4 +158,117 @@ class \$TokenRecord {
       );
     });
   });
+
+  group('@ZorphyIndex placement and components (zorphy#996)', () {
+    Future<PolymorphicIr> resolve(String source) async {
+      final root = Directory('test/.resolver_index_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final fixture = Directory(root).createTempSync('fixture_');
+      addTearDown(() => fixture.deleteSync(recursive: true));
+      final path = '${fixture.path}/nodes.dart';
+      File(path).writeAsStringSync(source);
+      final collection = AnalysisContextCollection(
+        includedPaths: [fixture.path],
+      );
+      final resolved =
+          await collection
+                  .contextFor(path)
+                  .currentSession
+                  .getResolvedLibrary(path)
+              as ResolvedLibraryResult;
+      final ir = HierarchyResolver.resolveLibrary(resolved.element);
+      await collection.dispose();
+      return ir;
+    }
+
+    List<ZorphyDiagnosticCode> codes(PolymorphicIr ir) => [
+      for (final d in ir.diagnostics) d.code,
+    ];
+
+    test('an index with no valid component is ZORPHY_E007', () async {
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([])
+abstract class \$Listing {
+  String get id;
+}
+''',
+      );
+      expect(codes(ir), contains(ZorphyDiagnosticCode.e007InvalidIndex));
+    });
+
+    test('a non-Symbol component is ZORPHY_E007', () async {
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([#id, 'sku'])
+abstract class \$Listing {
+  String get id;
+}
+''',
+      );
+      expect(codes(ir), contains(ZorphyDiagnosticCode.e007InvalidIndex));
+    });
+
+    test('a static-only component is ZORPHY_E007', () async {
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#sku)
+abstract class \$Listing {
+  String get id;
+  static String get sku => '';
+}
+''',
+      );
+      expect(codes(ir), contains(ZorphyDiagnosticCode.e007InvalidIndex));
+    });
+
+    test('an index declared on a subtype is ZORPHY_E007', () async {
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Root {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#id)
+abstract class \$Child implements \$Root {
+  String get name;
+}
+''',
+      );
+      expect(codes(ir), contains(ZorphyDiagnosticCode.e007InvalidIndex));
+    });
+
+    test('a repeated component is ZORPHY_E007', () async {
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([#id, #id])
+abstract class \$Listing {
+  String get id;
+}
+''',
+      );
+      expect(codes(ir), contains(ZorphyDiagnosticCode.e007InvalidIndex));
+    });
+  });
 }

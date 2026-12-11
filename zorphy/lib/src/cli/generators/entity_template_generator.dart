@@ -166,7 +166,9 @@ class EntityTemplateGenerator {
         config.fields,
         prependAutoId: _ownsIdentity(config),
         principalKeys: config.principalKeyFields,
-        indexFields: [for (final index in config.indexes) ...index.fields],
+        indexFields: config.effectiveArchetype == ZorphyArchetype.entity
+            ? [for (final index in config.indexes) ...index.fields]
+            : const [],
       );
       if (config.effectiveArchetype == ZorphyArchetype.union) {
         _addUnionVariantFactories(c, config);

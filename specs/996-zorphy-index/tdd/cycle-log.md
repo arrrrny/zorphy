@@ -123,3 +123,46 @@ $ dart analyze <touched paths>                          # both packages → No i
 
 The full suite is deferred to the merge gate; the slices above cover every
 changed behavior.
+
+---
+
+## Cycle 5 — the review findings on #1005 (fixes round)
+
+The automated review found the index surface narrowing or mis-validating a
+declaration in several places: non-Symbol components dropped silently, an
+empty index never diagnosed, principal-key names counted as declarations,
+repeated components accepted by the validator, reserved-word index names
+emitted verbatim, unique-index hints repeating tuples, and subtype indexes
+honored by mock seeding but never emitted.
+
+**RED evidence (commands run, with the fix reverted):**
+
+```
+$ dart test test/parser/archetype_parser_test.dart --plain-name "ZorphyIndex component reading"
+test/parser/archetype_parser_test.dart:138:20: Error: The getter 'malformed' isn't defined for the type 'ZorphyIndexIr'.
+  - 'ZorphyIndexIr' is from 'package:zorphy/src/parser/polymorphic_ir.dart'
+dart test … → 00:00 +0 -1: Some tests failed.
+```
+
+**GREEN:** the parser flags a malformed component instead of dropping it, the
+resolver reports E007 for it (and for an empty index, a static-only component,
+a repeated component and a subtype declaration), the validator matches only
+the entity's `$<Name>` contract and treats identity/leftmost components as
+covered, the composer reserves `<Entity>Indexes`, a reserved-word index name is
+prefixed, and a unique index ignores hints and propagates through collection
+seeds.
+
+```
+$ dart test -j 2 test/parser/archetype_parser_test.dart test/parser/hierarchy_resolver_test.dart
+    → +17: All tests passed!
+$ dart test -j 2 test/emission/zorphy_index_emission_test.dart test/cli/entity_creator_emission_test.dart test/golden/mock_data_golden_test.dart
+    → +32: All tests passed!
+$ dart test -j 2 test/validate_test.dart test/cli/services/project_validator_test.dart
+    → +101: All tests passed!
+$ dart test -j 2 test/emission/archetype_composer_test.dart
+    → +3: All tests passed!
+$ dart test -j 2 test/runtime/archetype_parser_evaluated_test.dart test/runtime/entity_descriptor_evaluated_test.dart \
+    test/runtime/entity_descriptor_base_compat_test.dart test/runtime/polymorphic_ir_evaluated_test.dart test/emission/entity_descriptor_test.dart
+    → +48: All tests passed!
+$ dart analyze <touched paths>   # both packages → No issues found!
+```

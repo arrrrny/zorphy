@@ -443,6 +443,7 @@ class ProjectValidator {
     String entityName,
   ) {
     final found = <(String, int)>[];
+    final localNames = _localNames(unit);
     String? fieldOf(Expression target) {
       if (target is PrefixedIdentifier) {
         return target.prefix.name == '${entityName}Fields'
@@ -457,7 +458,13 @@ class ProjectValidator {
         }
         return null;
       }
-      if (target is SimpleIdentifier) return target.name;
+      if (target is SimpleIdentifier) {
+        // A local (parameter or local variable) shadows a same-named entity
+        // field: `helper(Comparator price) { price.equals(10); }` is not a
+        // query on `Listing.price`. Over-approximating the local set only
+        // ever drops a warning, never invents one.
+        return localNames.contains(target.name) ? null : target.name;
+      }
       return null;
     }
 
@@ -477,13 +484,46 @@ class ProjectValidator {
     return found;
   }
 
+  /// Every name bound locally in [unit] — function/method parameters and local
+  /// variables (not fields). Used to keep a bare `x.equals(...)` receiver from
+  /// being mistaken for an entity field `x`.
+  static Set<String> _localNames(CompilationUnit unit) {
+    final names = <String>{};
+    void walk(AstNode node) {
+      if (node is VariableDeclaration) {
+        final list = node.parent;
+        final owner = list?.parent;
+        if (list is VariableDeclarationList &&
+            owner is! FieldDeclaration &&
+            owner is! TopLevelVariableDeclaration) {
+          names.add(node.name.lexeme);
+        }
+      } else if (node is FormalParameterList) {
+        for (final parameter in node.parameters) {
+          final name = parameter.name;
+          if (name != null) names.add(name.lexeme);
+        }
+      } else if (node is CatchClause) {
+        final parameter = node.exceptionParameter;
+        if (parameter != null) names.add(parameter.name.lexeme);
+      }
+      for (final child in node.childEntities) {
+        if (child is AstNode) walk(child);
+      }
+    }
+
+    walk(unit);
+    return names;
+  }
+
   /// ZORPHY_E007 / ZORPHY_W001 (issue #996) over one source file.
   ///
-  /// An `@ZorphyIndex` component must name a field the entity declares (its
-  /// own class, a sibling implementation class, or a principal-key component
-  /// the annotation implies), and a field compared with `equals` and covered by
-  /// no declared index is a warning carrying the `fixHint`. AST-only, like the
-  /// concatenated-key check beside it.
+  /// An `@ZorphyIndex` component must name a field the entity's `$<Name>`
+  /// contract declares, an index may not repeat a component or be empty, and
+  /// an index may only be declared on the entity root. A field compared with
+  /// `equals` and covered by no declared index (an identity component, or the
+  /// leading component of an index) is a warning carrying the `fixHint`.
+  /// AST-only, like the concatenated-key check beside it.
   List<ValidationFinding> _checkIndexes(
     String filePath,
     String content, {
@@ -502,7 +542,13 @@ class ProjectValidator {
     Set<String> declaredFieldsOf(String entityName) {
       final names = <String>{};
       for (final owner in classes) {
-        if (!owner.namePart.typeName.lexeme.contains(entityName)) continue;
+        // The entity's field contract is the `$<Name>` interface (and the
+        // concrete `<Name>` class) itself. A loose `contains(entityName)`
+        // match also accepts `$<Name>Item`, `<Name>Query`, `_<Name>Impl`, …
+        // whose members are NOT the entity's contract, which both silences a
+        // real E007 and accepts a field the generator rejects (issue #996).
+        final className = owner.namePart.typeName.lexeme;
+        if (className != entityName && className != '\$$entityName') continue;
         for (final member in owner.body.members) {
           if (member is FieldDeclaration) {
             for (final variable in member.fields.variables) {
@@ -516,6 +562,23 @@ class ProjectValidator {
       return names;
     }
 
+    /// Whether [declaration] is a SUBTYPE of another Zorphy entity.
+    ///
+    /// The descriptor and `<Entity>Indexes` registry are emitted for the root
+    /// only, so an index declared below it would never reach a descriptor;
+    /// the generator rejects that placement, and the validator reports the
+    /// same thing instead of a misleading "declares no field".
+    bool isEntitySubtype(ClassDeclaration declaration) {
+      final supertypes = <String>[
+        if (declaration.extendsClause != null)
+          declaration.extendsClause!.superclass.name.lexeme,
+        if (declaration.implementsClause != null)
+          for (final type in declaration.implementsClause!.interfaces)
+            type.name.lexeme,
+      ];
+      return supertypes.any((name) => name.startsWith(r'$'));
+    }
+
     for (final declaration in classes) {
       final indexes = _indexComponentsOf(declaration);
       if (indexes == null) continue;
@@ -523,13 +586,70 @@ class ProjectValidator {
         r'$',
         '',
       );
-      final declared = declaredFieldsOf(entityName)
-        ..addAll(_principalKeyComponentsOf(declaration));
-      final indexed = <String>{for (final index in indexes) ...index};
       final location = info.getLocation(declaration.offset);
+      if (isEntitySubtype(declaration)) {
+        for (var i = 0; i < indexes.length; i++) {
+          findings.add(
+            ValidationFinding(
+              message:
+                  '[ZORPHY_E007] $entityName declares @ZorphyIndex at '
+                  '$filePath:${location.lineNumber}:${location.columnNumber}, '
+                  'but indexes are only supported on the entity root.\n'
+                  '  --> fix: move the index to the root entity.',
+              severity: ValidationSeverity.error,
+              filePath: filePath,
+              lineNumber: location.lineNumber,
+              fixSuggestion: 'move the index to the root entity',
+            ),
+          );
+        }
+        continue;
+      }
+      final declared = declaredFieldsOf(entityName);
+      final principalKeys = _principalKeyComponentsOf(declaration);
+      // An identity field is inherently indexed, and a store can only use a
+      // composite index for a LEFT-MOST prefix query, so a field is covered
+      // when it is a principal-key component or leads an index (issue #996).
+      final indexed = <String>{
+        ...principalKeys,
+        for (final index in indexes)
+          if (index.isNotEmpty) index.first,
+      };
 
       for (final index in indexes) {
+        if (index.isEmpty) {
+          findings.add(
+            ValidationFinding(
+              message:
+                  '[ZORPHY_E007] $entityName declares an empty @ZorphyIndex '
+                  'at $filePath:${location.lineNumber}:${location.columnNumber}.\n'
+                  '  --> fix: name at least one #field in @ZorphyIndex.',
+              severity: ValidationSeverity.error,
+              filePath: filePath,
+              lineNumber: location.lineNumber,
+              fixSuggestion: 'name at least one #field in @ZorphyIndex',
+            ),
+          );
+          continue;
+        }
+        final seen = <String>{};
         for (final component in index) {
+          if (!seen.add(component)) {
+            findings.add(
+              ValidationFinding(
+                message:
+                    '[ZORPHY_E007] $entityName index lists "$component" more '
+                    'than once at '
+                    '$filePath:${location.lineNumber}:${location.columnNumber}.\n'
+                    '  --> fix: declare each component once per index.',
+                severity: ValidationSeverity.error,
+                filePath: filePath,
+                lineNumber: location.lineNumber,
+                fixSuggestion: 'declare each component once per index',
+              ),
+            );
+            continue;
+          }
           if (declared.contains(component)) continue;
           findings.add(
             ValidationFinding(

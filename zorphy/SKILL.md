@@ -607,9 +607,15 @@ does not name. Generation then emits:
 
 `zorphy validate` reports an index component the entity does not declare as a
 `ZORPHY_E007` error, and an `equals` query on a field no index covers as a
-`ZORPHY_W001` warning carrying the `--> fix:` hint. Indexes are declarations,
-not data: nothing on the wire changes. A `unique` index seeds its components
-linearly in the mock seed so distinct seeds never collide.
+`ZORPHY_W001` warning carrying the `--> fix:` hint. `ZORPHY_E007` also covers an
+empty index, a repeated component, and an index declared on a subtype (indexes
+are root-only). An identity component counts as covered, and a composite index
+covers only its leading component. Indexes are declarations,
+not data: nothing on the wire changes. A `unique` index seeds its `int`, `num`
+and `double` components linearly in the mock seed, so distinct seeds do not
+collide on those; a `bool` or enum component keeps its natural cycle (and a
+hint on a unique component is ignored), and a `String` component already
+interpolates the seed.
 
 ### `ZORPHY_LINT_NO_BOOL_FLAGS` and `@ZorphyDomainBool()` (3.0.0+)
 

@@ -434,7 +434,20 @@ final class ZorphyIndexIr {
   /// Whether the index enforces tuple uniqueness.
   final bool unique;
 
-  const ZorphyIndexIr({this.name, required this.fields, this.unique = false});
+  /// Whether the annotation declared a component that is not a `Symbol`.
+  ///
+  /// The parser keeps the valid components and flags the rest here instead of
+  /// dropping them silently: an index that narrowed to a subset of what the
+  /// user wrote (or to nothing at all) would otherwise emit a tuple that is
+  /// not the declared one, with no diagnostic (issue #996).
+  final bool malformed;
+
+  const ZorphyIndexIr({
+    this.name,
+    required this.fields,
+    this.unique = false,
+    this.malformed = false,
+  });
 
   /// The effective Dart member name: the declared name, or the camel-joined
   /// component names (`sellerId` + `channel` -> `sellerIdChannel`).

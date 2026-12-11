@@ -162,6 +162,26 @@ class EntityCreator {
         }
       }
     }
+    // `--index` only means something on an entity: the annotation is emitted
+    // for that archetype alone, so accepting it elsewhere would scaffold the
+    // index fields with no `@ZorphyIndex` and lose the declaration silently.
+    // Each component is an emitted field name too, so it must be a valid Dart
+    // identifier (issue #996).
+    if (config.indexes.isNotEmpty) {
+      if (config.effectiveArchetype != ZorphyArchetype.entity) {
+        throw ArgumentError(
+          '--index is only supported for entity archetypes '
+          '(got ${config.effectiveArchetype.name}).',
+        );
+      }
+      for (final index in config.indexes) {
+        for (final component in index.fields) {
+          if (!_isValidDartIdentifier(component)) {
+            throw ArgumentError('Invalid index component: $component');
+          }
+        }
+      }
+    }
     if (config.effectiveArchetype == ZorphyArchetype.union &&
         config.variants.isEmpty) {
       throw ArgumentError('Union scaffolds require at least one --variant.');

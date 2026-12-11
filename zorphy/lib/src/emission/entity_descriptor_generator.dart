@@ -30,6 +30,7 @@
 /// contract lives in one place.
 library;
 
+import 'package:analyzer/dart/ast/token.dart' show Keyword;
 import 'package:code_builder/code_builder.dart';
 
 import '../ast/type_ref.dart';
@@ -277,7 +278,12 @@ final class EntityDescriptorGenerator {
   }
 
   /// A Dart member identifier for [raw]: non-alphanumerics split camel words,
-  /// and a leading digit is prefixed with `_`.
+  /// and a leading digit or a Dart keyword is prefixed with `_`.
+  ///
+  /// The keyword guard matters: a declared index name (`@ZorphyIndex(#x,
+  /// name: 'class')`) would otherwise emit `static const ZorphyIndex<T> class
+  /// = …`, which is invalid Dart and fails in the GENERATED file rather than
+  /// at the annotation (issue #996).
   static String _indexIdentifier(String raw) {
     final words = raw
         .split(RegExp(r'[^A-Za-z0-9]+'))
@@ -290,8 +296,12 @@ final class EntityDescriptorGenerator {
         ..write(word[0].toUpperCase())
         ..write(word.substring(1));
     }
-    final identifier = buffer.toString();
-    return RegExp(r'^[0-9]').hasMatch(identifier) ? '_$identifier' : identifier;
+    var identifier = buffer.toString();
+    if (RegExp(r'^[0-9]').hasMatch(identifier) ||
+        Keyword.keywords.containsKey(identifier)) {
+      identifier = '_$identifier';
+    }
+    return identifier;
   }
 
   static String _pascal(String value) =>

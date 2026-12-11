@@ -103,6 +103,21 @@ void main() {
     expect(emitted, contains('static const ZorphyIndex<Listing> byChannel ='));
   });
 
+  test('a reserved-word index name is prefixed so the member compiles', () {
+    final emitted = _compose(
+      _listing(
+        indexes: const [
+          ZorphyIndexIr(name: 'class', fields: ['channel']),
+        ],
+      ),
+    );
+    expect(emitted, contains('static const ZorphyIndex<Listing> _class ='));
+    expect(
+      emitted,
+      isNot(contains('static const ZorphyIndex<Listing> class =')),
+    );
+  });
+
   test('an entity with no declared index answers an empty list', () {
     final emitted = _compose(_listing());
     expect(
