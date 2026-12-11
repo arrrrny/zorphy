@@ -1,3 +1,7 @@
+## [3.3.7] - 2026-12-11
+
+### Change
+- mutation-ratchet survivors, annotation hint pins and the CLI version banner
 ## [3.3.6] - 2026-12-10
 
 ### Fixed
