@@ -1627,6 +1627,21 @@ String _checkPatchMatrix() {
   coverage('List<T>');
   coverage('Map<String, V>');
 
+  // The SECOND patch wire shape for a collection kind (#1001): a diffed
+  // collection travels as a delta — `{'ops': [...]}` for a list, a bare step
+  // list for a map — and decodes back to the same patch. Both shapes belong to
+  // the same kind's contract, so the row stays Enforced.
+  final previousProbe = _emptyProbe();
+  final nextProbe = previousProbe.copyWith(
+    offers: const <ProbeOffer>[ProbeOffer(id: 'offer-1', price: 10)],
+    scores: const <String, int>{'k': 2},
+  );
+  final deltaWire = PatchProbePatch.diff(previousProbe, nextProbe).toWire();
+  expect(deltaWire['offers'], isA<Map<String, Object?>>());
+  expect(deltaWire['scores'], isA<List<Object?>>());
+  final decodedDelta = PatchProbePatch.fromWire(deltaWire).getOrThrow();
+  expect(decodedDelta.apply(previousProbe), nextProbe);
+
   // Collection enums recurse into the enum kind on the patch path (#1002):
   // a raw enum inside a List/Set/Map would break the JSON transport hop, and
   // an unknown name must answer a violation instead of a cast error.

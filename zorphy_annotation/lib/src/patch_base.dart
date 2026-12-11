@@ -54,6 +54,7 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
   /// touch different elements are disjoint and compose without a conflict; a
   /// delta that replaces the collection wholesale reports the field itself
   /// (#846).
+  @override
   Set<String> get changedPaths {
     final paths = <String>{};
     patchMap.forEach((key, value) {
@@ -113,7 +114,7 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
     final conflicts = <String>{};
     for (final a in mine) {
       for (final b in theirs) {
-        final path = _conflictPath(a, b);
+        final path = zorphyConflictPath(a, b);
         if (path != null) conflicts.add(path);
       }
     }
@@ -164,17 +165,4 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
     } catch (_) {}
     return value.toString();
   }
-}
-
-/// The pointer both paths fight over, or `null` when they are disjoint.
-///
-/// Comparison is at JSON-pointer token boundaries: `/a` and `/a/b` conflict
-/// (a replacement of `/a` discards the edit beneath it), but `/a/b` and
-/// `/a/c` do not. When one path is an ancestor of the other, the ancestor is
-/// returned — it names the whole value whose replacement loses the edit.
-String? _conflictPath(String a, String b) {
-  if (a == b) return a;
-  if (a.startsWith('$b/')) return b;
-  if (b.startsWith('$a/')) return a;
-  return null;
 }

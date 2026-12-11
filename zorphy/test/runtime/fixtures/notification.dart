@@ -91,6 +91,8 @@ sealed class NotificationPatch implements ZorphyPatch<Notification> {
   }
 
   @override
+  Set<String> get changedPaths;
+  @override
   Notification apply(covariant Notification target);
   @override
   NotificationPatch compose(covariant NotificationPatch next);
@@ -101,13 +103,13 @@ sealed class NotificationPatch implements ZorphyPatch<Notification> {
   Map<String, Object?> toEnvelope({Object? principalKey});
   static NotificationPatch diff(Notification previous, Notification next) {
     if (identical(previous, next)) return NotificationSharedPatch();
-    final id = previous.id != next.id
+    final patch_id = previous.id != next.id
         ? PatchValue<String>.set(next.id)
         : const PatchValue<String>.unchanged();
-    final readAt = previous.readAt != next.readAt
+    final patch_readAt = previous.readAt != next.readAt
         ? PatchValue<DateTime?>.set(next.readAt)
         : const PatchValue<DateTime?>.unchanged();
-    return NotificationSharedPatch(id: id, readAt: readAt);
+    return NotificationSharedPatch(id: patch_id, readAt: patch_readAt);
   }
 
   static ZorphyBoundaryResult<NotificationPatch> fromWire(
@@ -227,6 +229,18 @@ final class NotificationSharedPatch extends NotificationPatch {
   @override
   bool get isNotEmpty {
     return !isEmpty;
+  }
+
+  @override
+  Set<String> get changedPaths {
+    final paths = <String>{};
+    for (final pointer in this.id.changedPaths) {
+      paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
+    }
+    for (final pointer in this.readAt.changedPaths) {
+      paths.add(pointer.isEmpty ? '/readAt' : '/readAt$pointer');
+    }
+    return paths;
   }
 
   @override
@@ -413,6 +427,21 @@ final class OrderNotificationPatch extends NotificationPatch {
   }
 
   @override
+  Set<String> get changedPaths {
+    final paths = <String>{};
+    for (final pointer in this.id.changedPaths) {
+      paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
+    }
+    for (final pointer in this.readAt.changedPaths) {
+      paths.add(pointer.isEmpty ? '/readAt' : '/readAt$pointer');
+    }
+    for (final pointer in this.itemCount.changedPaths) {
+      paths.add(pointer.isEmpty ? '/itemCount' : '/itemCount$pointer');
+    }
+    return paths;
+  }
+
+  @override
   OrderNotification apply(covariant OrderNotification target) {
     if (isEmpty) return target;
     return target.copyWith(
@@ -488,13 +517,20 @@ final class OrderNotificationPatch extends NotificationPatch {
     OrderNotification next,
   ) {
     if (identical(previous, next)) return OrderNotificationPatch();
-    var changes = OrderNotificationPatch();
-    if (previous.id != next.id) changes = changes.withId(next.id);
-    if (previous.readAt != next.readAt)
-      changes = changes.withReadAt(next.readAt);
-    if (previous.itemCount != next.itemCount)
-      changes = changes.withItemCount(next.itemCount);
-    return changes;
+    final patch_id = previous.id != next.id
+        ? PatchValue<String>.set(next.id)
+        : const PatchValue<String>.unchanged();
+    final patch_readAt = previous.readAt != next.readAt
+        ? PatchValue<DateTime?>.set(next.readAt)
+        : const PatchValue<DateTime?>.unchanged();
+    final patch_itemCount = previous.itemCount != next.itemCount
+        ? PatchValue<int>.set(next.itemCount)
+        : const PatchValue<int>.unchanged();
+    return OrderNotificationPatch(
+      id: patch_id,
+      readAt: patch_readAt,
+      itemCount: patch_itemCount,
+    );
   }
 
   static ZorphyBoundaryResult<OrderNotificationPatch> fromWire(
@@ -626,6 +662,21 @@ final class PriceDropNotificationPatch extends NotificationPatch {
   }
 
   @override
+  Set<String> get changedPaths {
+    final paths = <String>{};
+    for (final pointer in this.id.changedPaths) {
+      paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
+    }
+    for (final pointer in this.readAt.changedPaths) {
+      paths.add(pointer.isEmpty ? '/readAt' : '/readAt$pointer');
+    }
+    for (final pointer in this.newPrice.changedPaths) {
+      paths.add(pointer.isEmpty ? '/newPrice' : '/newPrice$pointer');
+    }
+    return paths;
+  }
+
+  @override
   PriceDropNotification apply(covariant PriceDropNotification target) {
     if (isEmpty) return target;
     return target.copyWith(
@@ -701,13 +752,20 @@ final class PriceDropNotificationPatch extends NotificationPatch {
     PriceDropNotification next,
   ) {
     if (identical(previous, next)) return PriceDropNotificationPatch();
-    var changes = PriceDropNotificationPatch();
-    if (previous.id != next.id) changes = changes.withId(next.id);
-    if (previous.readAt != next.readAt)
-      changes = changes.withReadAt(next.readAt);
-    if (previous.newPrice != next.newPrice)
-      changes = changes.withNewPrice(next.newPrice);
-    return changes;
+    final patch_id = previous.id != next.id
+        ? PatchValue<String>.set(next.id)
+        : const PatchValue<String>.unchanged();
+    final patch_readAt = previous.readAt != next.readAt
+        ? PatchValue<DateTime?>.set(next.readAt)
+        : const PatchValue<DateTime?>.unchanged();
+    final patch_newPrice = previous.newPrice != next.newPrice
+        ? PatchValue<double>.set(next.newPrice)
+        : const PatchValue<double>.unchanged();
+    return PriceDropNotificationPatch(
+      id: patch_id,
+      readAt: patch_readAt,
+      newPrice: patch_newPrice,
+    );
   }
 
   static ZorphyBoundaryResult<PriceDropNotificationPatch> fromWire(

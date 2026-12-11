@@ -165,3 +165,47 @@ $ dart test -j 2 test/runtime/list_patch_op_survivors_test.dart \
     test/runtime/patch_wire_evaluated_test.dart
 00:00 +48: All tests passed!
 ```
+
+## Cycle 3 — #1001: the TYPED polymorphic patch carries collection deltas
+
+The Deltas exist (cycle 2) but `PolymorphicPatchEmitter` still carried every
+collection as one `PatchValue.set`, so an entity patch for one changed offer of
+200 re-sent all 200. The tests were written first: the annotation round
+(`PatchValue.delta`, `mapElements`/`mapEntries`) and the emitted-patch round
+(200 offers, one price changed).
+
+**RED evidence (command run, output excerpted):**
+
+- `cd zorphy_annotation && dart test test/patch_collections_test.dart`
+  → `00:00 +0 -1: Some tests failed.`; excerpt:
+  - `Error: The method 'compose' isn't defined for the type 'PatchValue<List<int>>'.`
+  - `Error: No named parameter with the name 'onDelta'.`
+- Regenerating the golden contract from the emitter produced invalid Dart:
+  `line 292, column 475 ... Expected an identifier.` (a join added a second
+  comma) and `The class 'ListPatchDelta' doesn't have a constructor named
+  'diffKeyed'` (a static method is not a named constructor).
+- `cd zorphy && dart test test/golden/polymorphic_patch_golden_test.dart`
+  → analyzing the emitted collision fixture failed:
+  `Local variable 'next' can't be referenced before it is declared.` (the new
+  diff local shadowed the `next` parameter for a field named `next`).
+- `cd zorphy && dart test test/runtime/patch_collection_delta_test.dart`
+  → `Expected: empty Actual: Set:['/offers']`: `conflictingPaths` read the
+  `changedPaths` EXTENSION, which is statically bound inside the extension and
+  never saw the patch's element-level instance member.
+
+**GREEN step.** `changedPaths` moved onto the `ZorphyPatch` interface (so
+dispatch is virtual), `PatchValue.delta` folds through `diff`/`apply`/`compose`/
+`invert`/`toWire`/`fromWire`, the two delta `map*` helpers encode elements, and
+`NameTypeClassComment.elementKey` carries the element's principal-key member
+from the composer.
+
+**GREEN evidence:**
+
+- `cd zorphy_annotation && dart test -j 2 test/patch_collections_test.dart test/patch_primitives_test.dart test/patch_wire_review_fixes_test.dart`
+  → `00:01 +76: All tests passed!`
+- `cd zorphy && dart test -j 2 test/golden/patch_golden_test.dart test/golden/polymorphic_patch_golden_test.dart test/runtime/patch_collection_delta_test.dart test/runtime/nested_and_collection_patch_test.dart test/runtime/patch_algebra_property_test.dart test/runtime/polymorphic_patch_wire_test.dart test/runtime/patch_wire_evaluated_test.dart test/runtime/enum_collection_patch_wire_test.dart test/emission/patch_three_way_merge_test.dart`
+  → `00:18 +126: All tests passed!`
+- `cd zorphy && dart test -j 2 test/release/wire_capability_matrix_test.dart`
+  → `00:27 +9: All tests passed!`
+- `cd zorphy && dart test -j 2 test/api/api_summary_golden_test.dart`
+  → `00:55 +3: All tests passed!`

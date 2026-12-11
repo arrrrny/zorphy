@@ -44,6 +44,15 @@ class NameTypeClassComment {
   /// collection element as an enum (issue #1002).
   final Set<String> enumElementTypes;
 
+  /// The member that names a collection element's identity, or `null` when
+  /// the element type has no stable identity.
+  ///
+  /// `'principalKey'` for a Zorphy entity element: the emitted patch diffs a
+  /// `List<T>` through `ListPatchDelta.diffKeyed` with
+  /// `keyOf: (element) => element.principalKey` (#1001). A list of primitives
+  /// or an unkeyed element keeps the wholesale replacement.
+  final String? elementKey;
+
   /// Creates a name/type pair with optional class and annotation metadata.
   NameTypeClassComment(
     this.name,
@@ -56,6 +65,7 @@ class NameTypeClassComment {
     this.enumValues = const [],
     this.isGetterOnly = false,
     this.enumElementTypes = const {},
+    this.elementKey,
   });
 
   @override
