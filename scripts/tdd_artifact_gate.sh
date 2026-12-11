@@ -295,27 +295,8 @@ while IFS= read -r log; do
 done <<< "$CHANGED_LOGS"
 
 if [ "$RED_FOUND" -ne 1 ]; then
-    # Name BOTH accepted shapes, because the marker's parenthetical silently
-    # selects one: a record whose evidence is `mutation_test` survivors but whose
-    # marker is plain matches neither branch, and this message used to report
-    # that as "no RED record was added" — a reader who had just written one read
-    # the verdict as a bug in the gate rather than a one-word fix (#993).
-    if [ "$TESTS_LOCKED" -eq 1 ]; then
-        LOCK_STATE="holds (no existing test was modified)"
-    else
-        LOCK_STATE="is BROKEN (an existing test was modified), so shape 2 is unavailable"
-    fi
     echo "tdd_artifact_gate: FAIL — lib/ changed and a cycle-log was touched, but no" >&2
-    echo "  acceptable RED record was added to it. A record is one of two shapes:" >&2
-    echo "    1. a test failure — the **RED evidence** marker, a 'dart test' or" >&2
-    echo "       'flutter test' command, and a line showing it fail: '→ +0 -1'," >&2
-    echo "       'Some tests failed', 'FAIL', or 'Error:'." >&2
-    echo "    2. a behaviour-preserving RED — the **RED evidence" >&2
-    echo "       (behaviour-preserving)** marker, a 'dart run mutation_test'" >&2
-    echo "       command, a base 'Undetected Mutations: <N>' with N > 0, and a" >&2
-    echo "       HEAD '0 (0.00%)'. The unchanged-test lock $LOCK_STATE." >&2
-    echo "  The marker's parenthetical SELECTS the shape: mutation_test evidence" >&2
-    echo "  under the plain marker matches neither shape and reads here as absent." >&2
+    echo "  RED record (**RED evidence** + the failing command/output) was added." >&2
     echo "  Touched logs:" >&2
     printf '%s\n' "$CHANGED_LOGS" | sed 's/^/    /' >&2
     exit 1
