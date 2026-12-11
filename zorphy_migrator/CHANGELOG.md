@@ -1,3 +1,10 @@
+## [3.5.0] - 2026-12-11
+
+### Changed
+
+- Lockstep release with `zorphy` 3.5.0 and `zorphy_annotation` 3.5.0; no API
+  change in this package.
+
 ## [3.4.0] - 2026-12-11
 
 ### Added

@@ -164,9 +164,11 @@ final _uncompilable = <String>[
   r"'\$price: ",
   // Finding 1: the descriptor's principalKeyField name.
   r"'$price',",
-  // Review follow-up: the composite principalKey map's KEY slot is a string
-  // literal, so an unescaped component interpolates an undefined identifier.
-  r"'$price': $price",
+  // Review follow-up: the composite key map's KEY slot is a string literal,
+  // so an unescaped component interpolates an undefined identifier. The map is
+  // the DESCRIPTOR's `encodeKey` since #997 made `principalKey` a typed record
+  // (a record LABEL is an identifier, so it needs no escaping).
+  r"'$price': entity.$price",
   // Finding 2: the intent toWire payload / digest map key.
   r", '$price': ",
   r"{'$price': ",
@@ -207,8 +209,10 @@ void main() {
       // Finding 1: the descriptor's principalKeyField name is escaped.
       expect(out, contains(r"'\$price',"));
       // Review follow-up: the composite map's string-literal key is escaped
-      // while its value stays the getter.
-      expect(out, contains(r"'\$price': $price"));
+      // while its value stays the getter. Since #997 the composite identity is
+      // a typed record, so the string-literal KEY lives on the descriptor's
+      // `encodeKey` map rather than on `principalKey`.
+      expect(out, contains(r"'\$price': entity.$price"));
       // Finding 2: the intent toWire payload / digest map key is escaped.
       expect(out, contains(r", '\$price': "));
       expect(out, contains(r"{'\$price': "));

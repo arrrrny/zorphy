@@ -42,10 +42,26 @@ final class EntityDescriptorGenerator {
   /// Creates a descriptor generator over [ir], the whole library graph — a
   /// node's visible payload walks its ancestors, so the emitter needs every
   /// node, not just the one it is emitting.
-  const EntityDescriptorGenerator(this.ir, {this.migrateWire});
+  ///
+  /// [pointerConstNames] is the field-name -> JSON-Pointer-constant allocation
+  /// the owning entity class DECLARES (see
+  /// `JsonPointerEmitter.pointerConstNames`), keyed by `className`. A key
+  /// violation reports its component's pointer through that constant instead of
+  /// re-emitting the `'/field'` literal, so one field carries exactly ONE
+  /// pointer literal in the generated library (arrrrny/zorphy#802, #803). An
+  /// absent entry (an emitter driven without an allocation) keeps the literal.
+  const EntityDescriptorGenerator(
+    this.ir, {
+    this.migrateWire,
+    this.pointerConstNames = const {},
+  });
 
   /// The whole resolved library graph.
   final PolymorphicIr ir;
+
+  /// field name -> `static const String <name>Pointer` member name, per
+  /// `className` — the allocation the entity class declares.
+  final Map<String, Map<String, String>> pointerConstNames;
 
   /// Optional fallback upcaster when a node does not carry its own
   /// `node.migrateWire`.
@@ -290,13 +306,15 @@ final class EntityDescriptorGenerator {
         .where((word) => word.isNotEmpty)
         .toList();
     if (words.isEmpty) return 'index';
-    final buffer = StringBuffer(words.first);
-    for (final word in words.skip(1)) {
-      buffer
-        ..write(word[0].toUpperCase())
-        ..write(word.substring(1));
-    }
-    var identifier = buffer.toString();
+    // Camel-case by folding a LIST of words, never by assembling the
+    // identifier into a `StringBuffer`: `lib/src/emission/**` is gated
+    // zero-`StringBuffer` by `test/audit/source_emitter_stringbuffer_audit_test`
+    // (AGENTS.md §3.1), and the emitted bytes are identical either way.
+    var identifier = <String>[
+      words.first,
+      for (final word in words.skip(1))
+        '${word[0].toUpperCase()}${word.substring(1)}',
+    ].join();
     if (RegExp(r'^[0-9]').hasMatch(identifier) ||
         Keyword.keywords.containsKey(identifier)) {
       identifier = '_$identifier';
@@ -348,6 +366,25 @@ final class EntityDescriptorGenerator {
         : '${_descriptorInterface(node)}<$name, ${name}Key>';
   }
 
+  /// The JSON-Pointer expression a key violation reports for [field]: the
+  /// `static const String <field>Pointer` the entity class declares when the
+  /// allocation names one, else the `'/field'` literal.
+  ///
+  /// Both spellings are compile-time constants, so the `const FieldViolation(…)`
+  /// `validateKey` emits stays const either way (arrrrny/zorphy#802, #803: one
+  /// pointer literal per field, and a `$`-bearing name is escaped once, in the
+  /// declaration).
+  String _pointerOf(
+    Map<String, String> pointerConsts,
+    String name,
+    _DescriptorField field,
+  ) {
+    final constant = pointerConsts[field.name];
+    return constant == null
+        ? dartStringLiteral('/${field.name}')
+        : '$name.$constant';
+  }
+
   /// The body of the generated `validateKey` (issue #843).
   ///
   /// A component whose declared type is NON-nullable cannot violate — the
@@ -356,7 +393,11 @@ final class EntityDescriptorGenerator {
   /// getter is an `unnecessary_null_comparison`, which rule 2 of the
   /// constitution turns red under `dart analyze --fatal-infos`. The nullable
   /// component of a composite identity is exactly what this guard exists for.
-  String _validateKeyBody(String name, List<_DescriptorField> keyDescriptors) {
+  String _validateKeyBody(
+    String name,
+    List<_DescriptorField> keyDescriptors, {
+    Map<String, String> pointerConsts = const {},
+  }) {
     final checks = <String>[];
     for (final field in keyDescriptors) {
       if (!field.type.endsWith('?')) continue;
@@ -364,7 +405,7 @@ final class EntityDescriptorGenerator {
       checks.add(
         'if (entity.${field.name} == null) {\n'
         '  violations.add(const FieldViolation('
-        'path: ${dartStringLiteral('/${field.name}')}, '
+        'path: ${_pointerOf(pointerConsts, name, field)}, '
         'expected: ${dartStringLiteral(expected)}, '
         "actual: 'null', "
         "code: 'missing_principal_key'));\n"
@@ -388,7 +429,11 @@ final class EntityDescriptorGenerator {
   /// non-nullable one reports `missing_principal_key`. The record is built only
   /// after every check passed, so `BoundaryOk` always carries a complete,
   /// well-typed identity.
-  String _decodeKeyBody(String name, List<_DescriptorField> keyDescriptors) {
+  String _decodeKeyBody(
+    String name,
+    List<_DescriptorField> keyDescriptors, {
+    Map<String, String> pointerConsts = const {},
+  }) {
     // Locals are INDEX-based (`c0`, `c1`, …), never named after the component:
     // a component named `key` would emit `final key = key['key'];`
     // (`referenced_before_declaration`) and one named `violations` would
@@ -413,7 +458,7 @@ final class EntityDescriptorGenerator {
           ..add('if ($local != null && $local is! $present) {')
           ..add(
             '  violations.add(FieldViolation('
-            'path: ${dartStringLiteral('/$component')}, '
+            'path: ${_pointerOf(pointerConsts, name, field)}, '
             'expected: ${dartStringLiteral(type)}, '
             'actual: $local.runtimeType.toString(), '
             "code: 'invalid_principal_key'));",
@@ -424,7 +469,7 @@ final class EntityDescriptorGenerator {
           ..add('if ($local is! $type) {')
           ..add(
             '  violations.add(FieldViolation('
-            'path: ${dartStringLiteral('/$component')}, '
+            'path: ${_pointerOf(pointerConsts, name, field)}, '
             'expected: ${dartStringLiteral(type)}, '
             "actual: $local == null ? 'null' : $local.runtimeType.toString(), "
             "code: $local == null ? 'missing_principal_key' "
@@ -609,6 +654,9 @@ final class EntityDescriptorGenerator {
 
   Class _buildDescriptorClass(ZorphyNodeIr node) {
     final name = node.cleanName;
+    // The pointer constants the ENTITY class declares for this node, keyed by
+    // field name (empty when the emitter was driven without an allocation).
+    final pointerConsts = pointerConstNames[node.className] ?? const {};
     final keyFields = node.principalKeyFields;
     final singleKey = keyFields.length == 1;
     final fields = _visibleFields(node);
@@ -763,7 +811,13 @@ final class EntityDescriptorGenerator {
                   ..type = referType(name),
               ),
             )
-            ..body = Code(_validateKeyBody(name, keyDescriptors));
+            ..body = Code(
+              _validateKeyBody(
+                name,
+                keyDescriptors,
+                pointerConsts: pointerConsts,
+              ),
+            );
         }),
       );
 
@@ -849,7 +903,13 @@ final class EntityDescriptorGenerator {
                   ..type = referType('Map<String, Object?>'),
               ),
             )
-            ..body = Code(_decodeKeyBody(name, keyDescriptors));
+            ..body = Code(
+              _decodeKeyBody(
+                name,
+                keyDescriptors,
+                pointerConsts: pointerConsts,
+              ),
+            );
         }),
       );
 

@@ -38,11 +38,13 @@ void main() {
       );
 
       final expectedZorphyDeps = <String, String>{
-        // ^3.3.2 is the previously published base line, which is what the driver's
-        // admission check requires of an internal constraint: a release must not
-        // depend on itself. It admits every release on this line, so the record
-        // moves with the pin rather than blocking it.
-        'zorphy_annotation': '^3.3.9',
+        // The internal constraint is `^<this release>` once the release commit
+        // lands it (publish.sh's post-publish phase writes it, and
+        // `scripts/check_version_sync.sh` requires exactly this form for the
+        // version-locked trio). `3.5.0` is published, so the caret admits it
+        // and every release above it; the record moves with the pin rather
+        // than blocking it.
+        'zorphy_annotation': '^3.5.0',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',

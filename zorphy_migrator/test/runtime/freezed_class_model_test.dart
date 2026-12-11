@@ -80,18 +80,16 @@ void main() {
 
     test('id with a non-String type does not count', () {
       expect(
-        _model(
-          fields: [_field('id', 'int'), _field('name', 'String')],
-        ).hasStringId,
+        _model(fields: [_field('id', 'int'), _field('name', 'String')])
+            .hasStringId,
         isFalse,
       );
     });
 
     test('a String field that is not named id does not count', () {
       expect(
-        _model(
-          fields: [_field('name', 'String'), _field('label', 'String')],
-        ).hasStringId,
+        _model(fields: [_field('name', 'String'), _field('label', 'String')])
+            .hasStringId,
         isFalse,
       );
     });

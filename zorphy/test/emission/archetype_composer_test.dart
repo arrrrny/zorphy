@@ -104,4 +104,38 @@ abstract class $ListingIndexes {
       );
     });
   });
+
+  group('arrrrny/zorphy#802/#803 — one pointer literal per composed field', () {
+    test(
+      'the patch and the descriptor read the entity pointer constant',
+      () async {
+        // The composer is what makes the allocation available to the two
+        // consumers that are NOT the entity class: the patch's `changedPaths`
+        // (#1001) and the descriptor's key violations (#997). Both are sibling
+        // declarations, so both must reference `<Entity>.<field>Pointer` — a
+        // fresh `'/id'` there is the duplicate literal #803 forbids.
+        final out = await _compose(
+          '${_annotationImport}'
+          r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class $Product {
+  String get id;
+  double get price;
+}
+''',
+        );
+
+        expect(out, contains("static const String idPointer = '/id';"));
+        expect(out, contains("static const String pricePointer = '/price';"));
+        // The synthesised patch and descriptor never re-emit the literal: the
+        // composed library carries it exactly once, in the declaration.
+        expect("'/id'".allMatches(out).length, 1);
+        expect("'/price'".allMatches(out).length, 1);
+        expect(out, contains('Product.idPointer'));
+        expect(out, contains('Product.pricePointer'));
+      },
+    );
+  });
 }

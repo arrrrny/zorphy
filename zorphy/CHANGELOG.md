@@ -1,3 +1,27 @@
+## [3.5.0] - 2026-12-11
+
+### Added
+
+- **`@ZorphyIndex` (#996).** Declared indexes on the descriptor: an index over an
+  undeclared field is `ZORPHY_E007`, and an equality query no index covers is
+  `ZORPHY_W001`. The generated `<Entity>Descriptor.indexes` answers the
+  declaration, and an entity that declares none answers an empty list.
+- **Typed composite principal keys (#997).** `principalKey` accepts an ordered
+  list, so the identity is ONE record rather than a map of loose components; a
+  hierarchy still based on the untyped key map is flagged as `ZORPHY_E007`.
+
+### Changed
+
+- **Entity patches emit element-level collection deltas (#1001).** A patch over a
+  collection field carries the field's own delta (`ListPatchDelta` /
+  `MapPatchDelta`), and `PatchValue.changedPaths` reports ELEMENT pointers, so a
+  200-element listing with one change travels as one element operation.
+  `conflictingPaths` compares at JSON-pointer token boundaries (#846): a
+  whole-value replacement conflicts with an element edit beneath it, two edits of
+  different elements do not.
+- Requires `zorphy_annotation ^3.5.0`, which publishes the patch API the emitted
+  code calls.
+
 ## [3.4.0] - 2026-12-11
 
 ### Added

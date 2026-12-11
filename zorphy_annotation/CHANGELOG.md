@@ -1,3 +1,25 @@
+## [3.5.0] - 2026-12-11
+
+### Added
+
+- **Element-level collection deltas in a patch (#1001).** A `ZorphyPatch` field of
+  a collection kind carries the field's own delta instead of a whole new value,
+  and `PatchValue.changedPaths` reports the ELEMENT pointers a delta touches.
+
+### Changed
+
+- **`ZorphyPatch.conflictingPaths` compares at JSON-pointer token boundaries
+  (#846).** A whole-value replacement (`/offers`) conflicts with an element edit
+  beneath it (`/offers/offer-42`); two edits of different elements are disjoint
+  and compose without a conflict.
+
+### Note
+
+- `3.4.0` shipped `@ZorphyIndex` (#996) and the typed composite principal key
+  record (#997) but predates the patch-delta API the current generator emits
+  against; `3.5.0` publishes it, so a resolver can never pair the new emitter
+  with an annotation that lacks the members its output calls.
+
 ## [3.4.0] - 2026-12-11
 
 ### Added

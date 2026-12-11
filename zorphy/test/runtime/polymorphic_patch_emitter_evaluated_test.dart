@@ -482,54 +482,76 @@ void main() {
         name: 'Doc',
         fields: [field('a', 'String')],
       );
+      // The emitter returns the CANONICAL empty patch on the identity fast
+      // path and otherwise builds one patch from per-field change locals
+      // (#1001/#1009 replaced the `var changes` accumulator so a collection
+      // field can carry a delta instead of a whole new value).
       expect(
         has(src, 'if (identical(previous, next)) return DocPatch();'),
         isTrue,
       );
-      expect(has(src, 'var changes = DocPatch();'), isTrue);
-      expect(has(src, 'return changes;'), isTrue);
+      expect(has(src, 'final patch_a = previous.a != next.a'), isTrue);
+      expect(has(src, 'return DocPatch(a: patch_a);'), isTrue);
+      expect(has(src, 'var changes'), isFalse);
     });
 
     test(
       'scalar fields compare with !=, collections with content equality',
       () {
+        // Each field's change test is the condition of its `patch_<field>`
+        // local (#1001/#1009); the comparison OPERATOR and the collection
+        // branch are what the mutants flip, so both stay pinned.
         final src = standaloneAllKinds();
-        expect(has(src, 'if (previous.when != next.when)'), isTrue);
-        expect(has(src, 'if (previous.status != next.status)'), isTrue);
-        expect(has(src, 'if (previous.ratio != next.ratio)'), isTrue);
-        expect(has(src, 'if (previous.opt != next.opt)'), isTrue);
+        expect(has(src, 'patch_when = previous.when != next.when'), isTrue);
         expect(
-          has(src, 'if (!zorphyCollectionEquals(previous.tags, next.tags))'),
+          has(src, 'patch_status = previous.status != next.status'),
           isTrue,
         );
+        expect(has(src, 'patch_ratio = previous.ratio != next.ratio'), isTrue);
+        expect(has(src, 'patch_opt = previous.opt != next.opt'), isTrue);
         expect(
           has(
             src,
-            'if (!zorphyCollectionEquals(previous.matrix, next.matrix))',
+            'patch_tags = !zorphyCollectionEquals(previous.tags, next.tags)',
           ),
           isTrue,
         );
         expect(
           has(
             src,
-            'if (!zorphyCollectionEquals(previous.optList, next.optList))',
+            'patch_matrix = !zorphyCollectionEquals(previous.matrix, next.matrix)',
           ),
           isTrue,
         );
         expect(
-          has(src, 'if (!zorphyCollectionEquals(previous.set, next.set))'),
+          has(
+            src,
+            'patch_optList = !zorphyCollectionEquals(previous.optList, next.optList)',
+          ),
+          isTrue,
+        );
+        expect(
+          has(
+            src,
+            'patch_set = !zorphyCollectionEquals(previous.set, next.set)',
+          ),
           isTrue,
         );
       },
     );
 
-    test('changed fields rebuild through the fluent builder', () {
+    test('a changed field carries the new value as a SET', () {
       final src = _emitter.emitStandalone(
         name: 'Doc',
         fields: [field('a', 'String')],
       );
       expect(
-        has(src, 'if (previous.a != next.a) changes = changes.withA(next.a);'),
+        has(
+          src,
+          'final patch_a = previous.a != next.a '
+          '? PatchValue<String>.set(next.a) '
+          ': const PatchValue<String>.unchanged();',
+        ),
         isTrue,
       );
     });
@@ -605,11 +627,23 @@ void main() {
     });
 
     test('Map fields decode with mapValue + decodeKey/decodeValue', () {
+      // A map field decodes BOTH wire shapes since #1001: a whole map through
+      // `mapValue` and an element-level delta through `mapDelta`, each branch
+      // guarded by the runtime shape of the raw value.
       final src = standaloneAllKinds();
       expect(
         has(
           src,
-          'final matrixDecoded = ZorphyPatchWire.mapValue<String, List<int>>(',
+          'if (rawValue is Map) { final decoded = '
+          'ZorphyPatchWire.mapValue<String, List<int>>(',
+        ),
+        isTrue,
+      );
+      expect(
+        has(
+          src,
+          'if (rawValue is List) { final decoded = '
+          'ZorphyPatchWire.mapDelta<String, List<int>>(',
         ),
         isTrue,
       );
@@ -742,21 +776,27 @@ void main() {
         has(src, 'if (identical(previous, next)) return NoteSharedPatch();'),
         isTrue,
       );
+      // The change locals are `patch_<member>` since #1001/#1009: the prefix
+      // keeps a field named `previous`/`next` from shadowing `diff`'s
+      // parameters, and each local now carries the field's own delta shape.
       expect(
         has(
           src,
-          'final id = previous.id != next.id ? PatchValue<String>.set(next.id) : const PatchValue<String>.unchanged();',
+          'final patch_id = previous.id != next.id ? PatchValue<String>.set(next.id) : const PatchValue<String>.unchanged();',
         ),
         isTrue,
       );
       expect(
         has(
           src,
-          'final tags = !zorphyCollectionEquals(previous.tags, next.tags) ? PatchValue<List<String>>.set(next.tags) : const PatchValue<List<String>>.unchanged();',
+          'final patch_tags = !zorphyCollectionEquals(previous.tags, next.tags) ? PatchValue<List<String>>.set(next.tags) : const PatchValue<List<String>>.unchanged();',
         ),
         isTrue,
       );
-      expect(has(src, 'return NoteSharedPatch(id: id, tags: tags);'), isTrue);
+      expect(
+        has(src, 'return NoteSharedPatch(id: patch_id, tags: patch_tags);'),
+        isTrue,
+      );
     });
   });
 
@@ -1334,22 +1374,22 @@ void main() {
         ],
       );
       expect(
-        has(src, 'if (!zorphyCollectionEquals(previous.a, next.a))'),
+        has(src, 'patch_a = !zorphyCollectionEquals(previous.a, next.a)'),
         isTrue,
       );
       expect(
-        has(src, 'if (!zorphyCollectionEquals(previous.b, next.b))'),
+        has(src, 'patch_b = !zorphyCollectionEquals(previous.b, next.b)'),
         isTrue,
       );
       expect(
-        has(src, 'if (!zorphyCollectionEquals(previous.c, next.c))'),
+        has(src, 'patch_c = !zorphyCollectionEquals(previous.c, next.c)'),
         isTrue,
       );
       expect(
-        has(src, 'if (!zorphyCollectionEquals(previous.d, next.d))'),
+        has(src, 'patch_d = !zorphyCollectionEquals(previous.d, next.d)'),
         isTrue,
       );
-      expect(has(src, 'if (previous.e != next.e)'), isTrue);
+      expect(has(src, 'patch_e = previous.e != next.e'), isTrue);
     });
 
     test('type arguments split on top-level commas only', () {
@@ -1631,15 +1671,15 @@ void main() {
         ],
       );
       expect(
-        has(src, 'if (!zorphyCollectionEquals(previous.l, next.l))'),
+        has(src, 'patch_l = !zorphyCollectionEquals(previous.l, next.l)'),
         isTrue,
       );
       expect(
-        has(src, 'if (!zorphyCollectionEquals(previous.m, next.m))'),
+        has(src, 'patch_m = !zorphyCollectionEquals(previous.m, next.m)'),
         isTrue,
       );
       expect(
-        has(src, 'if (!zorphyCollectionEquals(previous.s, next.s))'),
+        has(src, 'patch_s = !zorphyCollectionEquals(previous.s, next.s)'),
         isTrue,
       );
     });
@@ -1653,7 +1693,7 @@ void main() {
       expect(
         has(
           root,
-          'final id = previous.id != next.id ? PatchValue<String>.set(next.id) : const PatchValue<String>.unchanged();',
+          'final patch_id = previous.id != next.id ? PatchValue<String>.set(next.id) : const PatchValue<String>.unchanged();',
         ),
         isTrue,
       );
@@ -1661,10 +1701,7 @@ void main() {
         name: 'Doc',
         fields: [field('a', 'String')],
       );
-      expect(
-        has(sa, 'if (previous.a != next.a) changes = changes.withA(next.a);'),
-        isTrue,
-      );
+      expect(has(sa, 'final patch_a = previous.a != next.a'), isTrue);
     });
   });
 
@@ -1869,8 +1906,8 @@ void main() {
         fields: [field('id', 'String'), field('t', 'String')],
         subtypeNames: const ['Leaf'],
       );
-      expect(has(src, 'final id = previous.id != next.id'), isTrue);
-      expect(has(src, 'final t = previous.t != next.t'), isTrue);
+      expect(has(src, 'final patch_id = previous.id != next.id'), isTrue);
+      expect(has(src, 'final patch_t = previous.t != next.t'), isTrue);
     });
 
     test('root fromWire emits the /patchKind path literal on BOTH error paths '
@@ -2048,8 +2085,11 @@ void main() {
       final diffStart = src.indexOf('static NotePatch diff(');
       expect(diffStart, greaterThanOrEqualTo(0));
       final diffBlock = src.substring(diffStart);
-      expect(has(diffBlock, 'return NoteSharedPatch(id: id, t: t);'), isTrue);
-      expect(has(diffBlock, 'return NoteSharedPatch(id: id);'), isFalse);
+      expect(
+        has(diffBlock, 'return NoteSharedPatch(id: patch_id, t: patch_t);'),
+        isTrue,
+      );
+      expect(has(diffBlock, 'return NoteSharedPatch(id: patch_id);'), isFalse);
     });
 
     test('emitRoot runs the subtype guard BEFORE the reserved-field guard '
@@ -2141,8 +2181,19 @@ void main() {
         subtypeNames: const ['Leaf'],
       );
       // All three args in declaration order; the mutant drops the last add.
-      expect(has(src, 'return NoteSharedPatch(id: id, t: t, x: x);'), isTrue);
-      expect(has(src, 'return NoteSharedPatch(id: id, t: t);'), isFalse);
+      // The root `diff` passes each field's change local (#1001/#1009), so the
+      // args are the `patch_<member>` locals, not bare members.
+      expect(
+        has(
+          src,
+          'return NoteSharedPatch(id: patch_id, t: patch_t, x: patch_x);',
+        ),
+        isTrue,
+      );
+      expect(
+        has(src, 'return NoteSharedPatch(id: patch_id, t: patch_t);'),
+        isFalse,
+      );
     });
 
     test(
@@ -2159,12 +2210,24 @@ void main() {
           ],
           subtypeNames: const ['Leaf'],
         );
-        // `return NoteSharedPatch(id: id, t: t, x: x);` is emitted by BOTH the
-        // `.shared` factory (line 380) and the abstract root's `diff` (line
-        // 886). The removeVoidCall2 mutant drops only the diff's args.add, so
-        // the full-arg return appears once instead of twice.
-        final full = 'return NoteSharedPatch(id: id, t: t, x: x);';
-        expect(src.split(full).length - 1, 2);
+        // The `.shared` factory (line 380) forwards its own parameters while
+        // the abstract root's `diff` (line 886) forwards the change locals
+        // (#1001/#1009), so the two returns are distinct strings. The
+        // removeVoidCall2 mutant drops only the diff's args.add: pin BOTH full
+        // returns, so losing either one still fails.
+        expect(
+          src.split('return NoteSharedPatch(id: id, t: t, x: x);').length - 1,
+          1,
+        );
+        expect(
+          src
+                  .split(
+                    'return NoteSharedPatch(id: patch_id, t: patch_t, x: patch_x);',
+                  )
+                  .length -
+              1,
+          1,
+        );
       },
     );
 

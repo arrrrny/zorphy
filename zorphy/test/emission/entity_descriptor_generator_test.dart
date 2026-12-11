@@ -39,13 +39,17 @@ ZorphyNodeIr _node(
   fields: fields,
 );
 
-String _render(ZorphyNodeIr node) => ZorphyEmitter().emitSpecs(
+String _render(
+  ZorphyNodeIr node, {
+  Map<String, Map<String, String>> pointerConstNames = const {},
+}) => ZorphyEmitter().emitSpecs(
   EntityDescriptorGenerator(
     PolymorphicIr(
       nodes: {node.qualifiedName: node},
       roots: [node],
       diagnostics: const [],
     ),
+    pointerConstNames: pointerConstNames,
   ).descriptorClasses(),
 );
 
@@ -75,6 +79,49 @@ void main() {
       // (`final key = key['key'];`, `final violations = key['violations'];`).
       expect(code, isNot(contains("final key = key['key'];")));
       expect(code, isNot(contains("final violations = key['violations'];")));
+    });
+
+    test('a key violation reads the declared pointer constant (#802, #803)', () {
+      // The entity class declares `static const String <field>Pointer`, and the
+      // descriptor is a SIBLING declaration, so a violation that re-emitted
+      // `'/id'` would leave the composed library with two literals for one
+      // field (the #803 finding `test/runtime/json_pointer_emitter_test.dart`
+      // pins). Given the allocation, the descriptor references the constant —
+      // qualified, because it lives on the entity — and the `const
+      // FieldViolation(…)` `validateKey` emits stays a const expression.
+      final node = _node(
+        r'$Product',
+        principalKeyFields: ['id', 'sku'],
+        fields: [_fld('id', 'String'), _fld('sku', 'String')],
+      );
+      final code = _render(
+        node,
+        pointerConstNames: {
+          node.className: const {'id': 'idPointer', 'sku': 'skuPointer'},
+        },
+      );
+
+      expect(code, contains('path: Product.idPointer,'));
+      expect(code, contains('path: Product.skuPointer,'));
+      expect(code, isNot(contains("path: '/id'")));
+      expect(code, isNot(contains("path: '/sku'")));
+    });
+
+    test('without an allocation the literal stays (direct-emitter callers)', () {
+      // The allocation is an optional input: an emitter driven directly — the
+      // golden suites build specs without one — must keep emitting the literal
+      // rather than an undeclared `<Entity>.<field>Pointer` name.
+      final code = _render(
+        _node(
+          r'$Product',
+          principalKeyFields: ['id', 'sku'],
+          fields: [_fld('id', 'String'), _fld('sku', 'String')],
+        ),
+      );
+
+      expect(code, contains("path: '/id'"));
+      expect(code, contains("path: '/sku'"));
+      expect(code, isNot(contains('Product.idPointer')));
     });
 
     test('a scalar identity answers its single local', () {

@@ -99,6 +99,7 @@ class PolymorphicPatchEmitter {
     required List<NameTypeClassComment> fields,
     required List<String> subtypeNames,
     Map<String, Map<String, String>> subtypeFieldTypes = const {},
+    Map<String, String> pointerConstNames = const {},
   }) {
     _requireSubtypes(subtypeNames);
     _requireNoReservedFields(fields);
@@ -113,6 +114,7 @@ class PolymorphicPatchEmitter {
         fields: fields,
         subtypeNames: subtypeNames,
         subtypeFieldTypes: subtypeFieldTypes,
+        pointerConstNames: pointerConstNames,
       ),
     ]);
   }
@@ -128,6 +130,7 @@ class PolymorphicPatchEmitter {
     required List<NameTypeClassComment> fields,
     required List<String> sharedFields,
     String? basePatchName,
+    Map<String, String> pointerConstNames = const {},
   }) {
     _requireNoReservedFields(fields);
     return _emit([
@@ -137,6 +140,7 @@ class PolymorphicPatchEmitter {
         fields: fields,
         sharedFields: sharedFields,
         basePatchName: basePatchName,
+        pointerConstNames: pointerConstNames,
       ),
     ]);
   }
@@ -152,6 +156,7 @@ class PolymorphicPatchEmitter {
   String emitStandalone({
     required String name,
     required List<NameTypeClassComment> fields,
+    Map<String, String> pointerConstNames = const {},
   }) {
     _requireNoReservedFields(fields);
     return _emit([
@@ -161,6 +166,7 @@ class PolymorphicPatchEmitter {
         fields: fields,
         sharedFields: const [],
         standalone: true,
+        pointerConstNames: pointerConstNames,
       ),
     ]);
   }
@@ -188,6 +194,7 @@ class PolymorphicPatchEmitter {
     required List<String> sharedFields,
     required List<String> leafNames,
     Map<String, Map<String, String>> leafFieldTypes = const {},
+    Map<String, String> pointerConstNames = const {},
   }) {
     _requireNoReservedFields(fields);
     return _emit([
@@ -199,6 +206,7 @@ class PolymorphicPatchEmitter {
         sharedFields: sharedFields,
         leafNames: leafNames,
         leafFieldTypes: leafFieldTypes,
+        pointerConstNames: pointerConstNames,
       ),
     ]);
   }
@@ -212,6 +220,7 @@ class PolymorphicPatchEmitter {
     required List<String> sharedFields,
     required List<String> leafNames,
     Map<String, Map<String, String>> leafFieldTypes = const {},
+    Map<String, String> pointerConstNames = const {},
   }) {
     final intermediate = _clean(name);
     final root = _clean(rootName);
@@ -247,7 +256,14 @@ class PolymorphicPatchEmitter {
 
       c.methods.add(_isEmptyGetter(fields));
       c.methods.add(_isNotEmptyGetter());
-      c.methods.add(_changedPathsGetter(fields, overridesRoot: true));
+      c.methods.add(
+        _changedPathsGetter(
+          fields,
+          entityName: intermediate,
+          overridesRoot: true,
+          pointerConstNames: pointerConstNames,
+        ),
+      );
       c.methods.add(
         _intermediateApplyMethod(
           intermediate,
@@ -414,6 +430,7 @@ class PolymorphicPatchEmitter {
     required List<NameTypeClassComment> fields,
     required List<String> subtypeNames,
     Map<String, Map<String, String>> subtypeFieldTypes = const {},
+    Map<String, String> pointerConstNames = const {},
   }) {
     _requireSubtypes(subtypeNames);
     final root = _clean(rootName);
@@ -440,7 +457,14 @@ class PolymorphicPatchEmitter {
 
       c.methods.add(_isEmptyGetter(fields));
       c.methods.add(_isNotEmptyGetter());
-      c.methods.add(_changedPathsGetter(fields, overridesRoot: true));
+      c.methods.add(
+        _changedPathsGetter(
+          fields,
+          entityName: root,
+          overridesRoot: true,
+          pointerConstNames: pointerConstNames,
+        ),
+      );
       c.methods.add(
         _sharedApplyMethod(root, fields, subtypeNames, subtypeFieldTypes),
       );
@@ -483,6 +507,7 @@ class PolymorphicPatchEmitter {
     required List<String> sharedFields,
     bool standalone = false,
     String? basePatchName,
+    Map<String, String> pointerConstNames = const {},
   }) {
     final subtype = _clean(subtypeName);
     final root = _clean(rootName);
@@ -529,7 +554,14 @@ class PolymorphicPatchEmitter {
 
       c.methods.add(_isEmptyGetter(fields));
       c.methods.add(_isNotEmptyGetter());
-      c.methods.add(_changedPathsGetter(fields, overridesRoot: true));
+      c.methods.add(
+        _changedPathsGetter(
+          fields,
+          entityName: subtype,
+          overridesRoot: true,
+          pointerConstNames: pointerConstNames,
+        ),
+      );
       c.methods.add(_subtypeApplyMethod(subtype, fields));
       c.methods.add(
         _concreteComposeMethod(
@@ -788,9 +820,20 @@ class PolymorphicPatchEmitter {
   /// The `changedPaths` getter: each field's element pointers folded under
   /// its wire name, so a delta reports `/offers/offer-42` while a whole-value
   /// set reports `/offers` (#846, #1001).
+  ///
+  /// The field's head pointer is the `static const String <field>Pointer` the
+  /// owning ENTITY declares — [pointerConstNames] is that allocation, published
+  /// by `JsonPointerEmitter.pointerConstNames` — so a field carries exactly ONE
+  /// `'/field'` literal in the generated library: the patch class reads the
+  /// constant instead of re-emitting it (the `#802`/`#803` dedup, extended to
+  /// the element pointers `#1001` added). A field the allocation does not name
+  /// (an emitter driven without one) keeps the literal, which is why this
+  /// stays byte-identical for a direct `emitStandalone`/`emitRoot` caller.
   Method _changedPathsGetter(
     List<NameTypeClassComment> fields, {
+    required String entityName,
     required bool overridesRoot,
+    Map<String, String> pointerConstNames = const {},
   }) => Method((m) {
     m
       ..name = 'changedPaths'
@@ -800,8 +843,13 @@ class PolymorphicPatchEmitter {
     final lines = <String>['final paths = <String>{};'];
     for (final field in fields) {
       final name = _memberName(field.name);
-      final head = dartStringLiteral('/${field.name}');
-      final tail = "'/${dartStringContents(field.name)}\$pointer'";
+      final constant = pointerConstNames[field.name];
+      final head = constant == null
+          ? dartStringLiteral('/${field.name}')
+          : '$entityName.$constant';
+      final tail = constant == null
+          ? "'/${dartStringContents(field.name)}\$pointer'"
+          : "'\${$entityName.$constant}\$pointer'";
       lines
         ..add('for (final pointer in this.$name.changedPaths) {')
         ..add('  paths.add(pointer.isEmpty ? $head : $tail);')

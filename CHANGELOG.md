@@ -6,6 +6,21 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.5.0] - 2026-12-11
+
+- Entity patches emit element-level collection deltas (#1001): a patch over a
+  collection field carries the field's own delta, `PatchValue.changedPaths`
+  reports ELEMENT pointers, and `ZorphyPatch.conflictingPaths` compares at
+  JSON-pointer token boundaries (#846). Requires
+  `zorphy_annotation ^3.5.0`, which publishes the patch API the emitted code
+  calls. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md),
+  [zorphy_annotation/CHANGELOG.md](zorphy_annotation/CHANGELOG.md).
+
+## [3.4.0] - 2026-12-11
+
+- Declared indexes on the descriptor (`@ZorphyIndex`, #996) and typed composite
+  principal keys (#997). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.3.9] - 2026-12-11
 
 - The version banner follows the pubspec again: `packageVersion` is bumped with

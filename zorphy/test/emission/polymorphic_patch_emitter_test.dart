@@ -1,0 +1,163 @@
+// Mirrored pair for `lib/src/emission/polymorphic_patch_emitter.dart`
+// (AGENTS.md rule 9) covering the pointer-constant plumbing.
+//
+// `changedPaths` folds each field's ELEMENT pointers under its wire name
+// (#846, #1001), so `/offers/offer-42` and `/offers` both reach the merge
+// algebra. The head pointer is the `static const String <field>Pointer` the
+// owning ENTITY declares, so the patch class reads the constant instead of
+// re-emitting `'/offers'` — the #802/#803 dedup "a composed field owns exactly
+// ONE pointer literal", which #1001's element pointers reopened by adding this
+// second site.
+//
+// The allocation is an OPTIONAL input on every `emit*` path: a caller driving
+// the emitter directly (the golden suites do) has no entity class to read the
+// constant from, so it must keep the literal rather than emit an undeclared
+// name. Both halves are pinned here, on all four emit paths a patch class takes.
+
+import 'package:test/test.dart';
+import 'package:zorphy/src/common/name_type.dart';
+import 'package:zorphy/src/emission/polymorphic_patch_emitter.dart';
+
+const _emitter = PolymorphicPatchEmitter();
+
+NameTypeClassComment _field(String name, String type) =>
+    NameTypeClassComment(name, type, '');
+
+List<NameTypeClassComment> _fields() => [
+  _field('id', 'String'),
+  _field('offers', 'List<String>'),
+];
+
+/// The `static const String <field>Pointer` allocation the entity class
+/// declares, in the shape `JsonPointerEmitter.pointerConstNames` publishes for
+/// a node: field name -> constant member name.
+const _allocation = <String, String>{
+  'id': 'idPointer',
+  'offers': 'offersPointer',
+};
+
+/// Collapses formatting whitespace (line wrapping) so an assertion pins the
+/// TOKENS the emitter chooses rather than the shape `dart_style` happens to
+/// produce for a long line. Every mutation rule these assertions guard flips a
+/// token, never whitespace.
+String _tokens(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
+
+/// The `changedPaths` body of [source], so an assertion cannot be satisfied by
+/// an unrelated member that happens to carry the same tokens.
+String _changedPathsOf(String source) {
+  final start = source.indexOf('Set<String> get changedPaths');
+  expect(start, isNonNegative, reason: 'the class declares changedPaths');
+  final end = source.indexOf('}', source.indexOf('return paths;', start));
+  return _tokens(source.substring(start, end));
+}
+
+void main() {
+  group('changedPaths reads the declared pointer constants (#802, #803)', () {
+    test('a standalone patch folds deltas under the entity constant', () {
+      final source = _emitter.emitStandalone(
+        name: 'Product',
+        fields: _fields(),
+        pointerConstNames: _allocation,
+      );
+      final changedPaths = _changedPathsOf(source);
+
+      // One arm per field: an EMPTY element pointer is the field itself (a
+      // whole-value set), anything longer is an element beneath it (a delta).
+      expect(
+        changedPaths,
+        contains(
+          "pointer.isEmpty ? Product.idPointer : "
+          "'\${Product.idPointer}\$pointer'",
+        ),
+      );
+      expect(
+        changedPaths,
+        contains(
+          "pointer.isEmpty ? Product.offersPointer : "
+          "'\${Product.offersPointer}\$pointer'",
+        ),
+      );
+      // The literal is what the constant replaced: it must not reappear here.
+      expect(changedPaths, isNot(contains("'/id'")));
+      expect(changedPaths, isNot(contains("'/offers'")));
+    });
+
+    test('a subtype patch uses the SUBTYPE entity constant', () {
+      final source = _emitter.emitSubtypePatch(
+        subtypeName: 'Offer',
+        rootName: 'Product',
+        fields: _fields(),
+        sharedFields: const ['id'],
+        pointerConstNames: _allocation,
+      );
+
+      expect(
+        _changedPathsOf(source),
+        contains('Offer.idPointer'),
+        reason: 'the constant lives on the class the patch patches',
+      );
+      expect(_changedPathsOf(source), isNot(contains('Product.idPointer')));
+    });
+
+    test('the root shared patch and an intermediate patch use their own '
+        'entity constant', () {
+      final root = _emitter.emitRoot(
+        rootName: 'Note',
+        fields: _fields(),
+        subtypeNames: const ['Leaf'],
+        pointerConstNames: _allocation,
+      );
+      expect(root, contains('Note.idPointer'));
+      expect(root, contains('Note.offersPointer'));
+
+      final intermediate = _emitter.emitIntermediatePatch(
+        name: 'Sys',
+        rootName: 'Event',
+        basePatchName: 'EventPatch',
+        fields: _fields(),
+        sharedFields: const ['id'],
+        leafNames: const ['Leaf'],
+        pointerConstNames: _allocation,
+      );
+      expect(intermediate, contains('Sys.idPointer'));
+      expect(intermediate, contains('Sys.offersPointer'));
+    });
+
+    test('without an allocation the field literal stays', () {
+      final changedPaths = _changedPathsOf(
+        _emitter.emitStandalone(name: 'Product', fields: _fields()),
+      );
+
+      expect(
+        changedPaths,
+        contains(r"pointer.isEmpty ? '/id' : '/id$pointer'"),
+      );
+      expect(
+        changedPaths,
+        contains(r"pointer.isEmpty ? '/offers' : '/offers$pointer'"),
+      );
+      expect(changedPaths, isNot(contains('idPointer')));
+    });
+
+    test('a field the allocation does not name keeps the literal', () {
+      // A computed member is not part of the entity's pointer allocation, and a
+      // half-populated map must degrade per FIELD rather than emit an
+      // undeclared constant for the one it does not name.
+      final changedPaths = _changedPathsOf(
+        _emitter.emitStandalone(
+          name: 'Product',
+          fields: _fields(),
+          pointerConstNames: const {'id': 'idPointer'},
+        ),
+      );
+
+      expect(changedPaths, contains('Product.idPointer'));
+      expect(
+        changedPaths,
+        contains(
+          r"paths.add(pointer.isEmpty ? '/offers' : '/offers$pointer');",
+        ),
+      );
+    });
+  });
+}

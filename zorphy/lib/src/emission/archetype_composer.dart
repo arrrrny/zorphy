@@ -280,7 +280,14 @@ final class ArchetypeComposer {
     // field spliced into each emittable entity, plus the top-level
     // `_<Entity>Descriptor` classes appended after the entities that own the
     // field. IR-native like the lens pair above.
-    final descriptorGenerator = EntityDescriptorGenerator(topLevelIr);
+    //
+    // The descriptor takes the same per-field JSON-Pointer allocation the
+    // entity class declares (#802/#803): a key violation reports its component
+    // through `static const <field>Pointer` instead of re-emitting the literal.
+    final descriptorGenerator = EntityDescriptorGenerator(
+      topLevelIr,
+      pointerConstNames: pointerEmitter.pointerConstNames(),
+    );
     final descriptorFields = descriptorGenerator.descriptorFields();
     // `_sentinel` backs the leaf `copyWith` clear-a-nullable-field path. It
     // is a library-level declaration, so it is emitted only when some
@@ -406,7 +413,13 @@ final class ArchetypeComposer {
       if (root.typeParameters.isEmpty) {
         if (root.archetype == ArchetypeKind.entity ||
             root.archetype == ArchetypeKind.state) {
-          fragments.add(_emitEntityPatches(root, ir));
+          fragments.add(
+            _emitEntityPatches(
+              root,
+              ir,
+              pointerConstNames: pointerEmitter.pointerConstNames(),
+            ),
+          );
         }
         fragments.add(MockFixtureEmitter().emit(root));
       }
@@ -525,7 +538,11 @@ final class ArchetypeComposer {
   ///   so the intermediate gets a `typedef` alias to the root patch — which
   ///   every leaf patch already is. A first-class intermediate patch (its own
   ///   fields patchable through it) is follow-up work.
-  String _emitEntityPatches(ZorphyNodeIr root, PolymorphicIr ir) {
+  String _emitEntityPatches(
+    ZorphyNodeIr root,
+    PolymorphicIr ir, {
+    Map<String, Map<String, String>> pointerConstNames = const {},
+  }) {
     const emitter = PolymorphicPatchEmitter();
     // A generic entity has no compilable patch surface: `T` would be an
     // unbound type parameter in `BoxPatch` and in `ZorphyPatch<Box>`. Fail
@@ -541,6 +558,7 @@ final class ArchetypeComposer {
       return emitter.emitStandalone(
         name: root.cleanName,
         fields: _patchFields(root.fields, ir),
+        pointerConstNames: pointerConstNames[root.className] ?? const {},
       );
     }
     final leaves = _concreteLeaves(root);
@@ -550,6 +568,7 @@ final class ArchetypeComposer {
       emitter.emitRoot(
         rootName: root.cleanName,
         fields: _patchFields(root.fields, ir),
+        pointerConstNames: pointerConstNames[root.className] ?? const {},
         subtypeNames: [for (final leaf in leaves) leaf.cleanName],
         subtypeFieldTypes: {
           for (final leaf in leaves)
@@ -595,6 +614,7 @@ final class ArchetypeComposer {
               fields: _patchFields(_payloadFields(child), ir),
               sharedFields: inheritedFieldNames,
               basePatchName: basePatchName,
+              pointerConstNames: pointerConstNames[child.className] ?? const {},
             ),
           );
         } else {
@@ -609,6 +629,7 @@ final class ArchetypeComposer {
               basePatchName: basePatchName,
               fields: _patchFields(_payloadFields(child), ir),
               sharedFields: inheritedFieldNames,
+              pointerConstNames: pointerConstNames[child.className] ?? const {},
               leafNames: [for (final leaf in leaves) leaf.cleanName],
               leafFieldTypes: {
                 for (final leaf in leaves)
