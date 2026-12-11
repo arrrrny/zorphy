@@ -341,11 +341,20 @@ void main() {
       expect(
         () => descriptor.principalKeyOf(entity),
         throwsA(
-          isA<UnsupportedError>().having(
-            (error) => error.message,
-            'message',
-            contains('extractor'),
-          ),
+          isA<UnsupportedError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('extractor'),
+              )
+              // The remedy, pinned as the whole sentence: the sweep mutated the
+              // `/` in `encodeKey / keyDigest` to `*` and nothing noticed,
+              // because this hint's text was compared only by its subject.
+              .having(
+                (error) => error.message,
+                'message',
+                contains('use encodeKey / keyDigest instead of principalKeyOf'),
+              ),
         ),
       );
     });
