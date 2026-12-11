@@ -323,7 +323,7 @@ class ProjectValidator {
     findings.addAll(_checkPubDependencies());
 
     // 2. Scan source files for @Zorphy annotations
-    final annotatedFiles = <String>[];
+    final annotatedFiles = <String, String>{};
     for (final dir in sourceDirs) {
       final absDir = p.join(projectDir, dir);
       final dirEntity = Directory(absDir);
@@ -342,7 +342,7 @@ class ProjectValidator {
         final content = file.readAsStringSync();
         final parsed = _parse(content);
         if (_hasZorphyAnnotation(content, parsed?.unit)) {
-          annotatedFiles.add(file.path);
+          annotatedFiles[file.path] = content;
           // Check part directives
           findings.addAll(_checkPartDirectives(file.path, content));
           // Check archetype declarations carry the `$` prefix (issue #599)
@@ -359,8 +359,9 @@ class ProjectValidator {
     }
 
     // 3. Check generated files for each annotated source
-    for (final sourcePath in annotatedFiles) {
-      findings.addAll(_checkGeneratedFiles(sourcePath));
+    for (final MapEntry(key: sourcePath, value: content)
+        in annotatedFiles.entries) {
+      findings.addAll(_checkGeneratedFiles(sourcePath, content));
     }
 
     return ValidationResult(
@@ -526,39 +527,16 @@ class ProjectValidator {
     final base = p.basenameWithoutExtension(filePath);
     final zorphyPart = "$base.zorphy.dart";
     final gPart = "$base.g.dart";
-
-    bool hasZorphyPart = false;
-    bool hasGPart = false;
-
-    try {
-      final parsed = parseString(content: content);
-      final unit = parsed.unit;
-
-      for (final directive in unit.directives) {
-        if (directive is PartDirective) {
-          final uri = directive.uri.stringValue;
-          if (uri == zorphyPart) {
-            hasZorphyPart = true;
-          } else if (uri == gPart) {
-            hasGPart = true;
-          }
-        }
-      }
-    } catch (_) {
-      // Fall back to string search if parsing fails
-      hasZorphyPart =
-          content.contains("part '$zorphyPart'") ||
-          content.contains('part "$zorphyPart"');
-      hasGPart =
-          content.contains("part '$gPart'") ||
-          content.contains('part "$gPart"');
-    }
+    final parts = _declaredParts(content, base);
 
     final dir = p.dirname(filePath);
     final hasZorphyFile = File(p.join(dir, zorphyPart)).existsSync();
     final hasGFile = File(p.join(dir, gPart)).existsSync();
 
-    if (!hasZorphyPart && !hasGPart && !hasZorphyFile && !hasGFile) {
+    if (!parts.hasZorphyPart &&
+        !parts.hasGPart &&
+        !hasZorphyFile &&
+        !hasGFile) {
       findings.add(
         ValidationFinding(
           message: "Missing part directive for '$zorphyPart' or '$gPart'",
@@ -572,20 +550,61 @@ class ProjectValidator {
     return findings;
   }
 
+  /// The generated part files [content] declares for [base].
+  ///
+  /// Parsed from the AST, with a string-search fallback for unparseable
+  /// source.
+  static ({bool hasZorphyPart, bool hasGPart}) _declaredParts(
+    String content,
+    String base,
+  ) {
+    final zorphyPart = '$base.zorphy.dart';
+    final gPart = '$base.g.dart';
+    var hasZorphyPart = false;
+    var hasGPart = false;
+
+    try {
+      final unit = parseString(content: content).unit;
+      for (final directive in unit.directives) {
+        if (directive is! PartDirective) continue;
+        final uri = directive.uri.stringValue;
+        if (uri == zorphyPart) {
+          hasZorphyPart = true;
+        } else if (uri == gPart) {
+          hasGPart = true;
+        }
+      }
+    } catch (_) {
+      // Fall back to string search if parsing fails
+      hasZorphyPart =
+          content.contains("part '$zorphyPart'") ||
+          content.contains('part "$zorphyPart"');
+      hasGPart =
+          content.contains("part '$gPart'") ||
+          content.contains('part "$gPart"');
+    }
+
+    return (hasZorphyPart: hasZorphyPart, hasGPart: hasGPart);
+  }
+
   /// Check that generated files (.zorphy.dart and .g.dart) exist and are
   /// not stale relative to the source file.
   ///
   /// The two names are two spellings of the same generated output (issue
   /// #979): a source whose `.g.dart` exists is not reported as missing its
-  /// `.zorphy.dart`, and the reverse. Only a source with NEITHER output is
-  /// reported, and then for both, so the message still names everything the
-  /// build should have produced.
-  List<ValidationFinding> _checkGeneratedFiles(String sourcePath) {
+  /// `.zorphy.dart`, and the reverse. That substitution only holds for an
+  /// UNDECLARED spelling: a source that declares BOTH parts needs BOTH files
+  /// to compile, so a declared part's missing file is always reported.
+  List<ValidationFinding> _checkGeneratedFiles(
+    String sourcePath,
+    String content,
+  ) {
     final findings = <ValidationFinding>[];
     final dir = p.dirname(sourcePath);
     final base = p.basenameWithoutExtension(sourcePath);
     final sourceFile = File(sourcePath);
     final sourceModTime = sourceFile.lastModifiedSync();
+    final parts = _declaredParts(content, base);
 
     final zorphyPath = p.join(dir, '$base.zorphy.dart');
     final zorphyFile = File(zorphyPath);
@@ -593,11 +612,12 @@ class ProjectValidator {
     final gFile = File(gPath);
     final hasZorphyFile = zorphyFile.existsSync();
     final hasGFile = gFile.existsSync();
-    final hasAnyGenerated = hasZorphyFile || hasGFile;
 
     // Check .zorphy.dart
     if (!hasZorphyFile) {
-      if (!hasAnyGenerated) {
+      // The other file stands in only for an UNDECLARED spelling; a declared
+      // part's file is always required.
+      if (!hasGFile || parts.hasZorphyPart) {
         findings.add(
           ValidationFinding(
             message: "Generated file '$base.zorphy.dart' does not exist",
@@ -625,7 +645,7 @@ class ProjectValidator {
 
     // Check .g.dart
     if (!hasGFile) {
-      if (!hasAnyGenerated) {
+      if (!hasZorphyFile || parts.hasGPart) {
         findings.add(
           ValidationFinding(
             message: "Generated file '$base.g.dart' does not exist",

@@ -275,6 +275,53 @@ $body
         },
       );
 
+      test('a declared part is required even when the sibling file exists', () {
+        writePubspec(validPubspec);
+        writeFile(
+          'lib/order.dart',
+          entitySource(
+            'Order',
+            parts: "part 'order.zorphy.dart';\npart 'order.g.dart';",
+          ),
+        );
+        File('$tempPath/lib/order.zorphy.dart').createSync();
+
+        final missing = validate().findings
+            .where((f) => f.message.contains('does not exist'))
+            .toList();
+
+        expect(missing, hasLength(1));
+        expect(
+          missing.single.message,
+          "Generated file 'order.g.dart' does not exist",
+        );
+      });
+
+      test(
+        'a declared part is required in reverse when the sibling file exists',
+        () {
+          writePubspec(validPubspec);
+          writeFile(
+            'lib/order.dart',
+            entitySource(
+              'Order',
+              parts: "part 'order.zorphy.dart';\npart 'order.g.dart';",
+            ),
+          );
+          File('$tempPath/lib/order.g.dart').createSync();
+
+          final missing = validate().findings
+              .where((f) => f.message.contains('does not exist'))
+              .toList();
+
+          expect(missing, hasLength(1));
+          expect(
+            missing.single.message,
+            "Generated file 'order.zorphy.dart' does not exist",
+          );
+        },
+      );
+
       test('warns for each stale generated file, with exact messages', () {
         writePubspec(validPubspec);
         final sourcePath = writeFile(
@@ -669,7 +716,16 @@ dev_dependencies:
       test('an unreadable pubspec is reported, not thrown', () {
         if (Platform.isWindows) return;
         final file = File(pubspecPath())..writeAsStringSync('name: x\n');
-        Process.runSync('chmod', ['000', file.path]);
+        final chmod = Process.runSync('chmod', ['000', file.path]);
+        if (chmod.exitCode != 0) return;
+        try {
+          file.readAsStringSync();
+          // A DAC-bypass process (root, CAP_DAC_OVERRIDE) can still read the
+          // file, so the unreadable path cannot be exercised here.
+          return;
+        } on FileSystemException {
+          // Expected: the file is genuinely unreadable.
+        }
 
         final finding = validate().findings.singleWhere(
           (f) => f.message.startsWith('Failed to read pubspec.yaml'),
@@ -895,6 +951,9 @@ dev_dependencies:
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'model.zorphy.dart';
+
+@ZorphyEntity()
+abstract class \$Ok {}
 
 @ZorphyEntity()
 enum Model { a }

@@ -71,3 +71,39 @@ cd zorphy && bash ../scripts/mutation_gate.sh \
 
 → `Mutations 121, Undetected 0 (0.00%), Timeouts 0, Not covered by tests 0,
 Quality Rating A, Success true`
+
+## Cycle 4 — RED then GREEN: a declared part's file is always required
+
+Review follow-up on PR #982: `hasAnyGenerated` gated both missing-file
+findings, so a source declaring BOTH parts with only one file on disk was
+reported clean although it cannot compile. The two regression tests
+(`a declared part is required even when the sibling file exists`, and its
+reverse) were added to the shared suite first and run against the unfixed
+source.
+
+**RED evidence:**
+
+```bash
+cd zorphy && dart test -j 2 test/runtime/project_validator_test.dart
+```
+
+→ `00:00 +76 -2: Some tests failed.` (exactly the two new cases)
+
+**GREEN after threading the declared-part flags into `_checkGeneratedFiles`:**
+
+```bash
+cd zorphy && dart test -j 2 test/runtime/project_validator_test.dart test/cli/services/project_validator_test.dart
+```
+
+→ `00:00 +156: All tests passed!`
+
+```bash
+cd zorphy && dart test -j 2 test/validate_test.dart test/cli/typed_exception_handling_test.dart
+```
+
+→ `00:02 +28: All tests passed!`
+
+Two test-only findings rode along: the unreadable-pubspec test now verifies
+the read actually fails (and skips under a DAC-bypass process), and the
+non-class fixture carries a `$`-prefixed annotated class beside its enum so
+the prefix check is genuinely exercised.
