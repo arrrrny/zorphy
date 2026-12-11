@@ -450,6 +450,14 @@ final class ArchetypeComposer {
       fragments.add(ZorphyEmitter.shared.emitSpecs(descriptorClasses));
     }
 
+    // The `<Entity>Indexes` registries (issue #996) are top-level too, and
+    // follow the descriptors that return them: each holds the declared
+    // `ZorphyIndex` constants and the erased component fields they reference.
+    final indexesClasses = descriptorGenerator.indexesClasses();
+    if (indexesClasses.isNotEmpty) {
+      fragments.add(ZorphyEmitter.shared.emitSpecs(indexesClasses));
+    }
+
     // Intent hierarchies emit their own class surface (see the library doc) —
     // now WITH the validated `fromWire` (#232) — plus their mock-first
     // fixtures: deterministic `<Intent>MockData` seeds across every concrete

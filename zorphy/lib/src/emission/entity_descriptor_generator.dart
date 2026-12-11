@@ -95,6 +95,208 @@ final class EntityDescriptorGenerator {
     return specs;
   }
 
+  /// The top-level `<Entity>Indexes` class for every emittable entity that
+  /// declares at least one index (issue #996), as specs the composer appends
+  /// after the descriptor classes.
+  ///
+  /// Each declared index becomes one `static const ZorphyIndex<Entity>`; the
+  /// component `ZorphyField<Entity, Object?>` constants are emitted with
+  /// static tear-off helpers, so the whole registry is a compile-time constant
+  /// (an inline closure would not be) and `descriptor.indexes` can return
+  /// `<Entity>Indexes.all` without allocating.
+  List<Spec> indexesClasses() {
+    final specs = <Spec>[];
+    for (final node in ir.nodes.values) {
+      if (!_emittable(node)) continue;
+      if (node.indexes.isEmpty) continue;
+      if (_descriptorFieldName(node) == null) continue;
+      specs.add(_buildIndexesClass(node));
+    }
+    return specs;
+  }
+
+  Class _buildIndexesClass(ZorphyNodeIr node) {
+    final name = node.cleanName;
+    final byName = {
+      for (final field in _visibleFields(node)) field.name: field,
+    };
+    final computedByName = <String, _DescriptorField>{
+      for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
+        for (final getter in owner.computedGetters)
+          getter.name: _DescriptorField(
+            name: getter.name,
+            type: concreteTypeName(getter.returnType ?? 'Object?'),
+          ),
+    };
+    // `all` is the registry member; every later candidate yields to it and to
+    // each name already claimed (`_` prefixed until free) so a declared index
+    // or field can never collide with a helper or the registry.
+    final used = <String>{'all', '${name}Indexes'};
+    String allocate(String candidate) {
+      var current = candidate;
+      while (!used.add(current)) {
+        current = '_$current';
+      }
+      return current;
+    }
+
+    final indexMembers = <String>[];
+    for (final index in node.indexes) {
+      indexMembers.add(allocate(_indexIdentifier(index.effectiveName)));
+    }
+    final componentMembers = <String, String>{};
+    final componentHelpers = <String, (String, String)>{};
+    for (final index in node.indexes) {
+      for (final component in index.fields) {
+        componentMembers.putIfAbsent(component, () => allocate(component));
+        componentHelpers.putIfAbsent(component, () {
+          final pascal = _pascal(component);
+          return (allocate('_get$pascal'), allocate('_set$pascal'));
+        });
+      }
+    }
+
+    return Class((c) {
+      c
+        ..name = '${name}Indexes'
+        ..modifier = ClassModifier.final$
+        ..abstract = true
+        ..docs.add('/// The declared indexes over [$name] (issue #996).')
+        ..docs.add('///')
+        ..docs.add('/// One `ZorphyIndex` constant per `@ZorphyIndex` on the')
+        ..docs.add('/// entity, in declaration order; the descriptor returns')
+        ..docs.add('/// [all].');
+
+      for (final entry in componentMembers.entries) {
+        final component = entry.key;
+        final member = entry.value;
+        final stored = byName[component];
+        final field = stored ?? computedByName[component];
+        if (field == null) {
+          throw StateError(
+            '$name index names "$component", which is not a visible field; '
+            'the resolver reports ZORPHY_E007 before emission',
+          );
+        }
+        final (getter, setter) = componentHelpers[component]!;
+        c.fields.add(
+          Field((f) {
+            f
+              ..name = member
+              ..static = true
+              ..modifier = FieldModifier.constant
+              ..type = referType('ZorphyField<$name, Object?>')
+              ..assignment = Code(
+                'ZorphyField<$name, Object?>('
+                'name: ${dartStringLiteral(component)}, '
+                'jsonKey: ${dartStringLiteral(component)}, '
+                'pointer: ${dartStringLiteral('/$component')}, '
+                'get: $getter, set: $setter)',
+              );
+          }),
+        );
+        c.methods.add(
+          Method((m) {
+            m
+              ..name = getter
+              ..static = true
+              ..returns = referType(field.type)
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'entity'
+                    ..type = referType(name),
+                ),
+              )
+              ..lambda = true
+              ..body = Code('entity.$component');
+          }),
+        );
+        c.methods.add(
+          Method((m) {
+            m
+              ..name = setter
+              ..static = true
+              ..returns = referType(name)
+              ..requiredParameters.addAll([
+                Parameter(
+                  (p) => p
+                    ..name = 'entity'
+                    ..type = referType(name),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'value'
+                    ..type = referType('Object?'),
+                ),
+              ])
+              ..lambda = true
+              ..body = Code(
+                stored == null
+                    ? 'entity'
+                    : _rebuild(node, component, field.type),
+              );
+          }),
+        );
+      }
+
+      for (var i = 0; i < node.indexes.length; i++) {
+        final index = node.indexes[i];
+        final member = indexMembers[i];
+        final fields = [
+          for (final component in index.fields) componentMembers[component]!,
+        ];
+        c.fields.add(
+          Field((f) {
+            f
+              ..name = member
+              ..static = true
+              ..modifier = FieldModifier.constant
+              ..type = referType('ZorphyIndex<$name>')
+              ..assignment = Code(
+                'ZorphyIndex<$name>.define('
+                'name: ${dartStringLiteral(index.effectiveName)}, '
+                'fields: [${fields.join(', ')}]'
+                '${index.unique ? ', unique: true' : ''})',
+              );
+          }),
+        );
+      }
+
+      c.fields.add(
+        Field((f) {
+          f
+            ..name = 'all'
+            ..static = true
+            ..modifier = FieldModifier.constant
+            ..type = referType('List<ZorphyIndex<$name>>')
+            ..assignment = Code('[${indexMembers.join(', ')}]');
+        }),
+      );
+    });
+  }
+
+  /// A Dart member identifier for [raw]: non-alphanumerics split camel words,
+  /// and a leading digit is prefixed with `_`.
+  static String _indexIdentifier(String raw) {
+    final words = raw
+        .split(RegExp(r'[^A-Za-z0-9]+'))
+        .where((word) => word.isNotEmpty)
+        .toList();
+    if (words.isEmpty) return 'index';
+    final buffer = StringBuffer(words.first);
+    for (final word in words.skip(1)) {
+      buffer
+        ..write(word[0].toUpperCase())
+        ..write(word.substring(1));
+    }
+    final identifier = buffer.toString();
+    return RegExp(r'^[0-9]').hasMatch(identifier) ? '_$identifier' : identifier;
+  }
+
+  static String _pascal(String value) =>
+      value.isEmpty ? value : '${value[0].toUpperCase()}${value.substring(1)}';
+
   /// A node is emittable when it is a non-generic, non-intent entity ROOT — a
   /// standalone entity or a sealed hierarchy root — with a principal key.
   ///
@@ -540,6 +742,18 @@ final class EntityDescriptorGenerator {
             ..type = MethodType.getter
             ..returns = referType('List<Field<$name, Object?>>')
             ..body = Code('return $fieldsList;');
+        }),
+      );
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'indexes'
+            ..type = MethodType.getter
+            ..returns = referType('List<ZorphyIndex<$name>>')
+            ..body = node.indexes.isEmpty
+                ? Code('return const <ZorphyIndex<$name>>[];')
+                : Code('return ${name}Indexes.all;');
         }),
       );
 

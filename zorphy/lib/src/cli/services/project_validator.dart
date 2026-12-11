@@ -354,6 +354,9 @@ class ProjectValidator {
           findings.addAll(
             _checkConcatenatedPrincipalKey(file.path, content, parsed: parsed),
           );
+          // Check declared indexes (issue #996): an index over an undeclared
+          // field is an error, an equality query no index covers is a warning.
+          findings.addAll(_checkIndexes(file.path, content, parsed: parsed));
         }
       }
     }
@@ -368,6 +371,202 @@ class ProjectValidator {
       validatedDir: projectDir,
       filesScanned: filesScanned,
     );
+  }
+
+  /// `@ZorphyIndex` declarations of [declaration], or `null` when the class
+  /// is not an `@ZorphyEntity` (the only archetype that carries indexes).
+  ///
+  /// Each entry is the ordered component list of one annotation; a malformed
+  /// component is dropped rather than stringified, exactly as the generator's
+  /// own annotation reader lowers it (issue #996).
+  static List<List<String>>? _indexComponentsOf(ClassDeclaration declaration) {
+    var isEntity = false;
+    final indexes = <List<String>>[];
+    for (final metadata in declaration.metadata) {
+      final decorator = metadata.name;
+      final typeName = decorator is PrefixedIdentifier
+          ? decorator.identifier.name
+          : decorator.name;
+      if (typeName == 'ZorphyEntity') isEntity = true;
+      if (typeName != 'ZorphyIndex') continue;
+      final arguments = metadata.arguments?.arguments ?? const <Argument>[];
+      if (arguments.isEmpty) continue;
+      final first = arguments.first;
+      if (first is! Expression) continue;
+      indexes.add(_symbolComponents(first));
+    }
+    return isEntity ? indexes : null;
+  }
+
+  /// The principal-key components a `@ZorphyEntity` declares, both shapes.
+  static List<String> _principalKeyComponentsOf(ClassDeclaration declaration) {
+    for (final metadata in declaration.metadata) {
+      final decorator = metadata.name;
+      final typeName = decorator is PrefixedIdentifier
+          ? decorator.identifier.name
+          : decorator.name;
+      if (typeName != 'ZorphyEntity') continue;
+      for (final argument
+          in metadata.arguments?.arguments ?? const <Expression>[]) {
+        if (argument is! NamedArgument) continue;
+        if (argument.name.lexeme != 'principalKey') continue;
+        return _symbolComponents(argument.argumentExpression);
+      }
+    }
+    return const [];
+  }
+
+  /// A `#field` symbol or an ordered `[#a, #b]` list as component names.
+  static List<String> _symbolComponents(Expression expression) {
+    String? nameOf(Expression node) {
+      if (node is! SymbolLiteral) return null;
+      final source = node.toSource().trim();
+      return source.startsWith('#') ? source.substring(1) : source;
+    }
+
+    if (expression is ListLiteral) {
+      return [
+        for (final element in expression.elements)
+          if (element is Expression)
+            if (nameOf(element) case final name?) name,
+      ];
+    }
+    final single = nameOf(expression);
+    return single == null ? const [] : [single];
+  }
+
+  /// Fields compared with `equals` in [unit], as `(field, offset)` records,
+  /// scoped to [entityName]: either through `<Entity>Fields.<field>` or a bare
+  /// field identifier the entity declares.
+  static List<(String, int)> _equalityQueries(
+    CompilationUnit unit,
+    String entityName,
+  ) {
+    final found = <(String, int)>[];
+    String? fieldOf(Expression target) {
+      if (target is PrefixedIdentifier) {
+        return target.prefix.name == '${entityName}Fields'
+            ? target.identifier.name
+            : null;
+      }
+      if (target is PropertyAccess) {
+        final inner = target.target;
+        if (inner is PrefixedIdentifier &&
+            inner.prefix.name == '${entityName}Fields') {
+          return target.propertyName.name;
+        }
+        return null;
+      }
+      if (target is SimpleIdentifier) return target.name;
+      return null;
+    }
+
+    void walk(AstNode node) {
+      if (node is MethodInvocation &&
+          node.methodName.name == 'equals' &&
+          node.target != null) {
+        final field = fieldOf(node.target!);
+        if (field != null) found.add((field, node.offset));
+      }
+      for (final child in node.childEntities) {
+        if (child is AstNode) walk(child);
+      }
+    }
+
+    walk(unit);
+    return found;
+  }
+
+  /// ZORPHY_E007 / ZORPHY_W001 (issue #996) over one source file.
+  ///
+  /// An `@ZorphyIndex` component must name a field the entity declares (its
+  /// own class, a sibling implementation class, or a principal-key component
+  /// the annotation implies), and a field compared with `equals` and covered by
+  /// no declared index is a warning carrying the `fixHint`. AST-only, like the
+  /// concatenated-key check beside it.
+  List<ValidationFinding> _checkIndexes(
+    String filePath,
+    String content, {
+    ({CompilationUnit unit, LineInfo lineInfo})? parsed,
+  }) {
+    final findings = <ValidationFinding>[];
+    final AST = parsed ?? _parse(content);
+    if (AST == null) return findings;
+    final unit = AST.unit;
+    final info = AST.lineInfo;
+    final classes = [
+      for (final declaration in unit.declarations)
+        if (declaration is ClassDeclaration) declaration,
+    ];
+
+    Set<String> declaredFieldsOf(String entityName) {
+      final names = <String>{};
+      for (final owner in classes) {
+        if (!owner.namePart.typeName.lexeme.contains(entityName)) continue;
+        for (final member in owner.body.members) {
+          if (member is FieldDeclaration) {
+            for (final variable in member.fields.variables) {
+              names.add(variable.name.lexeme);
+            }
+          } else if (member is MethodDeclaration && member.isGetter) {
+            names.add(member.name.lexeme);
+          }
+        }
+      }
+      return names;
+    }
+
+    for (final declaration in classes) {
+      final indexes = _indexComponentsOf(declaration);
+      if (indexes == null) continue;
+      final entityName = declaration.namePart.typeName.lexeme.replaceAll(
+        r'$',
+        '',
+      );
+      final declared = declaredFieldsOf(entityName)
+        ..addAll(_principalKeyComponentsOf(declaration));
+      final indexed = <String>{for (final index in indexes) ...index};
+      final location = info.getLocation(declaration.offset);
+
+      for (final index in indexes) {
+        for (final component in index) {
+          if (declared.contains(component)) continue;
+          findings.add(
+            ValidationFinding(
+              message:
+                  '[ZORPHY_E007] $entityName declares @ZorphyIndex(#$component) '
+                  'at $filePath:${location.lineNumber}:${location.columnNumber}, '
+                  'but the entity declares no field "$component".\n'
+                  '  --> fix: add the field or remove it from @ZorphyIndex.',
+              severity: ValidationSeverity.error,
+              filePath: filePath,
+              lineNumber: location.lineNumber,
+              fixSuggestion:
+                  'declare `$component` or remove it from @ZorphyIndex',
+            ),
+          );
+        }
+      }
+
+      for (final (field, offset) in _equalityQueries(unit, entityName)) {
+        if (!declared.contains(field) || indexed.contains(field)) continue;
+        final at = info.getLocation(offset);
+        findings.add(
+          ValidationFinding(
+            message:
+                '[ZORPHY_W001] $entityName compares "$field" with equals at '
+                '$filePath:${at.lineNumber}:${at.columnNumber}, but no index '
+                'covers it.\n'
+                '  --> fix: declare `@ZorphyIndex(#$field)` on $entityName.',
+            severity: ValidationSeverity.warning,
+            filePath: filePath,
+            lineNumber: at.lineNumber,
+            fixSuggestion: 'declare `@ZorphyIndex(#$field)` on $entityName',
+          ),
+        );
+      }
+    }
+    return findings;
   }
 
   /// Check that zorphy and zorphy_annotation are in pubspec.yaml.

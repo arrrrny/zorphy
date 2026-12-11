@@ -220,3 +220,70 @@ extension ZorphyFieldListX<T> on List<ZorphyField<T, Object?>> {
     return null;
   }
 }
+
+/// One index over an entity [T].
+///
+/// Also the repeatable class annotation that DECLARES an index: the positional
+/// argument is a `Symbol` (`#price`) or an ordered `List<Symbol>`
+/// (`[#sellerId, #sku]`), and [unique] defaults to `false`. A declared name
+/// overrides the default (the joined component names).
+final class ZorphyIndex<T> {
+  /// The runtime index name.
+  ///
+  /// In the annotation form this is the DECLARED name, or `''` when the
+  /// annotation sets none (the generator then derives the joined component
+  /// names). In the runtime form it is always non-empty.
+  final String name;
+
+  /// The ordered component fields of the index, in declaration order.
+  ///
+  /// Empty in the annotation form, where the components are declared symbols
+  /// ([componentSymbols]) resolved against the entity at generation time.
+  final List<ZorphyField<T, Object?>> fields;
+
+  /// Whether the index enforces tuple uniqueness.
+  final bool unique;
+
+  /// The annotation form's raw declared value: a `Symbol` or `List<Symbol>`.
+  ///
+  /// `null` in the runtime form.
+  final Object? declared;
+
+  /// Declares an index: `@ZorphyIndex(#price)` or
+  /// `@ZorphyIndex([#sellerId, #sku], unique: true)`.
+  const ZorphyIndex(Object? components, {String? name, this.unique = false})
+    : declared = components,
+      name = name ?? '',
+      fields = const [];
+
+  /// The runtime form emitted by `<Entity>Indexes`.
+  const ZorphyIndex.define({
+    required this.name,
+    required this.fields,
+    this.unique = false,
+  }) : declared = null;
+
+  /// The declared component symbols, normalized to an ordered list.
+  ///
+  /// `#id` is `[#id]` and `[#sellerId, #sku]` is itself; anything else is
+  /// rejected rather than silently ignored, mirroring
+  /// `ZorphyEntity.principalKeyComponents`.
+  List<Symbol> get componentSymbols {
+    final value = declared;
+    if (value == null) return const <Symbol>[];
+    if (value is Symbol) return <Symbol>[value];
+    if (value is List<Symbol>) return List<Symbol>.unmodifiable(value);
+    throw ArgumentError.value(
+      value,
+      'components',
+      'must be a Symbol (#price) or an ordered List<Symbol> '
+          '([#sellerId, #sku])',
+    );
+  }
+
+  @override
+  String toString() => fields.isEmpty
+      ? 'ZorphyIndex(declared: $declared, unique: $unique)'
+      : 'ZorphyIndex($name: ${[for (final field in fields) field.name]}, '
+            'unique: $unique)';
+}

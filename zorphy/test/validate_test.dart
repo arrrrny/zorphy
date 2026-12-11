@@ -523,6 +523,124 @@ abstract class Product {
       },
     );
 
+    group('indexes (issue #996)', () {
+      const pubspec = '''
+name: test_project
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  zorphy: ^3.0.3
+  zorphy_annotation: ^3.0.3
+dev_dependencies:
+  build_runner: ^2.0.0
+''';
+
+      Future<File> write(String content) async {
+        await File('$tempPath/pubspec.yaml').writeAsString(pubspec);
+        final file = File('$tempPath/lib/listing.dart');
+        file.parent.createSync(recursive: true);
+        await file.writeAsString(content);
+        return file;
+      }
+
+      test('an index naming an undeclared field is an error', () async {
+        final file = await write('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#missing)
+abstract class \$Listing {
+  String get id;
+  String get sellerId;
+}
+''');
+
+        final result = ProjectValidator(projectDir: tempPath).validate();
+        final finding = result.findings.singleWhere(
+          (f) => f.message.contains('ZORPHY_E007'),
+        );
+        expect(finding.severity, ValidationSeverity.error);
+        expect(finding.message, contains('missing'));
+        expect(finding.filePath, file.path);
+        expect(finding.fixSuggestion, isNotNull);
+      });
+
+      test(
+        'an equality query with no covering index warns with a fix',
+        () async {
+          await write('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Listing {
+  String get id;
+  int get price;
+}
+
+void query() {
+  ListingFields.price.equals(10);
+}
+''');
+
+          final result = ProjectValidator(projectDir: tempPath).validate();
+          final finding = result.findings.singleWhere(
+            (f) => f.message.contains('no index covers'),
+          );
+          expect(finding.severity, ValidationSeverity.warning);
+          expect(finding.message, contains('price'));
+          expect(finding.fixSuggestion, contains('@ZorphyIndex'));
+        },
+      );
+
+      test('a covering index silences the equality warning', () async {
+        await write('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#price)
+abstract class \$Listing {
+  String get id;
+  int get price;
+}
+
+void query() {
+  ListingFields.price.equals(10);
+}
+''');
+
+        final result = ProjectValidator(projectDir: tempPath).validate();
+        expect(
+          result.findings.where((f) => f.message.contains('no index covers')),
+          isEmpty,
+        );
+      });
+
+      test(
+        'an index component declared on a sibling impl class is not an error',
+        () async {
+          await write('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#sellerId)
+abstract class \$Listing {
+  String get id;
+}
+
+abstract class _ListingImpl implements \$Listing {
+  String get sellerId;
+}
+''');
+
+          final result = ProjectValidator(projectDir: tempPath).validate();
+          expect(
+            result.findings.where((f) => f.message.contains('ZORPHY_E007')),
+            isEmpty,
+          );
+        },
+      );
+    });
+
     test('ValidationResult.toString() formats correctly', () {
       final result = ValidationResult(
         findings: [

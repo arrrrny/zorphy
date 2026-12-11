@@ -30,6 +30,9 @@ Field<_Entity, Object?> _field(String name, Object? Function(_Entity) read) =>
     Field<_Entity, Object?>(name, read);
 
 final class _SingleDescriptor implements ZorphySingleKeyDescriptor<_Entity> {
+  @override
+  List<ZorphyIndex<_Entity>> get indexes => const <ZorphyIndex<_Entity>>[];
+
   final Field<_Entity, Object?> _id = _field('id', (entity) => entity.id);
 
   @override
@@ -105,6 +108,9 @@ final class _SingleDescriptor implements ZorphySingleKeyDescriptor<_Entity> {
 }
 
 final class _CompositeDescriptor implements ZorphyEntityDescriptor<_Entity> {
+  @override
+  List<ZorphyIndex<_Entity>> get indexes => const <ZorphyIndex<_Entity>>[];
+
   final Field<_Entity, Object?> _id = _field('id', (entity) => entity.id);
   final Field<_Entity, Object?> _sku = _field('sku', (entity) => entity.sku);
 
@@ -181,6 +187,9 @@ final class _CompositeDescriptor implements ZorphyEntityDescriptor<_Entity> {
 /// covers the empty-identity and null-value failure modes the shim names
 /// (issue #962).
 final class _RawDescriptor implements ZorphyEntityDescriptor<_Entity> {
+  @override
+  List<ZorphyIndex<_Entity>> get indexes => const <ZorphyIndex<_Entity>>[];
+
   _RawDescriptor(this._keyFields);
 
   final List<Field<_Entity, Object?>> _keyFields;

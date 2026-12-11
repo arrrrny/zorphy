@@ -339,12 +339,14 @@ final class MockFixtureEmitter {
       }
 
       final arguments = <String, Expression>{};
+      final uniqueFields = _uniqueIndexFields(node);
       ZorphyFieldIr? blockedBy;
       for (final field in payload) {
         final value = _seedValue(
           field: field,
           seedExpression: refer('seed'),
           hint: mockSeeds[field.name],
+          unique: uniqueFields.contains(field.name),
         );
         if (value != null) {
           arguments[field.name] = value;
@@ -493,6 +495,22 @@ final class MockFixtureEmitter {
   /// The seed [Expression] for one field, or `null` when the field's type is
   /// outside the surface this emitter can seed.
   ///
+  /// The field names a UNIQUE index covers on [node] or an ancestor.
+  ///
+  /// A unique tuple must stay distinct across seeds, so these components seed
+  /// linearly in the seed instead of cycling (`seed % 97` repeats every 97).
+  /// A `bool`/enum component cannot be made unique and keeps its natural
+  /// cycle; a String already interpolates the seed.
+  static Set<String> _uniqueIndexFields(ZorphyNodeIr node) {
+    final fields = <String>{};
+    for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
+      for (final index in owner.indexes) {
+        if (index.unique) fields.addAll(index.fields);
+      }
+    }
+    return fields;
+  }
+
   /// Precedence: a `@ZorphyMock(example: …)` literal, then a reserved
   /// `@ZorphyMock(preset: …)`, then the type-derived default. [seedExpression]
   /// is spliced into the default so the value varies with the caller's seed,
@@ -506,8 +524,13 @@ final class MockFixtureEmitter {
     required ZorphyFieldIr field,
     required Expression seedExpression,
     ZorphyMock? hint,
+    bool unique = false,
   }) {
-    final defaultSeed = _defaultSeedValue(field, seedExpression);
+    final defaultSeed = _defaultSeedValue(
+      field,
+      seedExpression,
+      unique: unique,
+    );
     if (defaultSeed == null) return null;
 
     if (hint != null) {
@@ -670,7 +693,11 @@ final class MockFixtureEmitter {
   /// throw. A REQUIRED carrier cannot omit the field, so it calls `single()`
   /// and lets the refusal through; that is the one shape where a nested node's
   /// unseedability is the caller's problem.
-  Expression? _defaultSeedValue(ZorphyFieldIr field, Expression seed) {
+  Expression? _defaultSeedValue(
+    ZorphyFieldIr field,
+    Expression seed, {
+    bool unique = false,
+  }) {
     final bare = _bareType(field.type);
 
     // A field typed as another `$`-declared contract seeds by RECURSION into
@@ -700,12 +727,20 @@ final class MockFixtureEmitter {
 
     return switch (bare) {
       'String' => _stringSeed(field.name, seed),
-      'int' ||
-      'num' => _code('${_render(seed)} % 97 + ${_stableOffset(field.name)}'),
-      'double' => _code(
-        '(${_render(seed)} % 97 + ${_stableOffset(field.name)}).toDouble()'
-        ' + 0.5',
-      ),
+      'int' || 'num' =>
+        unique
+            ? _code('${_render(seed)} + ${_stableOffset(field.name)}')
+            : _code('${_render(seed)} % 97 + ${_stableOffset(field.name)}'),
+      'double' =>
+        unique
+            ? _code(
+                '(${_render(seed)} + ${_stableOffset(field.name)}).toDouble()'
+                ' + 0.5',
+              )
+            : _code(
+                '(${_render(seed)} % 97 + ${_stableOffset(field.name)}).toDouble()'
+                ' + 0.5',
+              ),
       'bool' => _boolSeed(field.name, seed),
       'DateTime' => _code(
         'DateTime.utc(2026, 1, 1).add'

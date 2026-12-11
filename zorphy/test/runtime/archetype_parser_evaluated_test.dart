@@ -197,6 +197,38 @@ class Plain {}
       });
     });
 
+    test(
+      'reads repeated @ZorphyIndex annotations in declaration order',
+      () async {
+        const source =
+            '''
+$_annotationImport
+@ZorphyEntity(principalKey: [#sellerId, #sku])
+@ZorphyIndex(#price)
+@ZorphyIndex([#sellerId, #sku], unique: true, name: 'identity')
+abstract class \$Listing {
+  String get sellerId;
+  String get sku;
+  double get price;
+}
+''';
+        await _withLibrary({'nodes.dart': source}, (library) async {
+          final listing = ArchetypeParser.parse(
+            _classNamed(library, r'$Listing'),
+          )!;
+          expect(listing.indexes.map((index) => index.fields), [
+            ['price'],
+            ['sellerId', 'sku'],
+          ]);
+          expect(listing.indexes[0].unique, isFalse);
+          expect(listing.indexes[0].effectiveName, 'price');
+          expect(listing.indexes[1].unique, isTrue);
+          expect(listing.indexes[1].name, 'identity');
+          expect(listing.indexes[1].effectiveName, 'identity');
+        });
+      },
+    );
+
     test('uses defaults and preserves false replay safety', () async {
       const source =
           '''

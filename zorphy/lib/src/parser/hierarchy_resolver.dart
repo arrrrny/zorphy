@@ -346,6 +346,7 @@ final class HierarchyResolver {
       discriminatorKey: declaration.discriminator,
       discriminatorValue: snakeCaseName(cleanName),
       principalKeyFields: declaration.principalKeyFields,
+      indexes: declaration.indexes,
       schemaVersion: declaration.schemaVersion,
       migrateWireName: declaration.migrateWireName,
       replaySafe: declaration.replaySafe,
@@ -1128,6 +1129,41 @@ final class HierarchyResolver {
                 code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
                 nodeName: node.className,
                 message: '${node.cleanName} principalKey "$key" $problem',
+              ),
+            );
+          }
+        }
+      }
+    }
+
+    // ZORPHY_E007 (issue #996) — an index component must name a declared
+    // field, and one index may not list a component twice (the tuple would be
+    // ambiguous while `fields` listed it twice).
+    if (node.archetype == ArchetypeKind.entity && node.superTypes.isEmpty) {
+      for (final index in node.indexes) {
+        final seen = <String>{};
+        for (final component in index.fields) {
+          if (!seen.add(component)) {
+            diagnostics.add(
+              ZorphyDiagnostic(
+                code: ZorphyDiagnosticCode.e007InvalidIndex,
+                nodeName: node.className,
+                message:
+                    '${node.cleanName} index "${index.effectiveName}" lists '
+                    '"$component" more than once; declare each component once',
+              ),
+            );
+            continue;
+          }
+          if (_fieldType(declaration.element, component) == null) {
+            diagnostics.add(
+              ZorphyDiagnostic(
+                code: ZorphyDiagnosticCode.e007InvalidIndex,
+                nodeName: node.className,
+                message:
+                    '${node.cleanName} index "${index.effectiveName}" names '
+                    '"$component", which the entity does not declare '
+                    '--> fix: add the field or remove it from @ZorphyIndex',
               ),
             );
           }

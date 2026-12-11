@@ -155,7 +155,7 @@ class EntityTemplateGenerator {
         ..name = _abstractClassName(config)
         ..abstract = true
         ..docs.add('/// ${config.className} entity')
-        ..annotations.add(_annotationSpec(config));
+        ..annotations.addAll(_annotationSpecs(config));
       if (config.extendsInterface != null) {
         c.implements.add(
           refer(_normalizeExtendsInterface(config.extendsInterface!)),
@@ -166,6 +166,7 @@ class EntityTemplateGenerator {
         config.fields,
         prependAutoId: _ownsIdentity(config),
         principalKeys: config.principalKeyFields,
+        indexFields: [for (final index in config.indexes) ...index.fields],
       );
       if (config.effectiveArchetype == ZorphyArchetype.union) {
         _addUnionVariantFactories(c, config);
@@ -214,6 +215,25 @@ class EntityTemplateGenerator {
   /// same single-`$` source convention as every other archetype.
   static String _abstractClassName(EntityConfig config) =>
       '\$${config.className}';
+
+  /// The class annotations for [config]: the archetype, then one
+  /// `@ZorphyIndex` per declared index (issue #996).
+  static List<Expression> _annotationSpecs(EntityConfig config) => [
+    _annotationSpec(config),
+    if (config.effectiveArchetype == ZorphyArchetype.entity)
+      for (final index in config.indexes)
+        refer('ZorphyIndex').call(
+          [CodeExpression(Code(_indexComponentsExpression(index.fields)))],
+          {if (index.unique) 'unique': literal(true)},
+        ),
+  ];
+
+  /// The `@ZorphyIndex(...)` component argument: `#price` for one field,
+  /// `[#sellerId, #sku]` for an ordered composite (issue #996).
+  static String _indexComponentsExpression(List<String> fields) {
+    if (fields.length == 1) return '#${fields.single}';
+    return '[${fields.map((field) => '#$field').join(', ')}]';
+  }
 
   /// Builds the v3 archetype annotation for [config].
   ///
@@ -378,6 +398,7 @@ class EntityTemplateGenerator {
     List<FieldDefinition> fields, {
     bool prependAutoId = false,
     List<String> principalKeys = const [],
+    List<String> indexFields = const [],
   }) {
     // EVERY missing component is declared, not just a scalar `id`: the resolver
     // rejects a key component that names no field (ZORPHY_E001), so a composite
@@ -394,6 +415,21 @@ class EntityTemplateGenerator {
           ),
         );
       }
+    }
+    // An index component is an emitted field name too: declare every missing
+    // one as `String`, exactly like a principal-key component, so the
+    // scaffold's `@ZorphyIndex` never names an undeclared field (issue #996).
+    for (final indexed in indexFields) {
+      if (fields.any((f) => f.name == indexed)) continue;
+      if (c.methods.build().any((m) => m.name == indexed)) continue;
+      c.methods.add(
+        Method(
+          (m) => m
+            ..name = indexed
+            ..type = MethodType.getter
+            ..returns = refer('String'),
+        ),
+      );
     }
     for (final field in fields) {
       c.methods.add(

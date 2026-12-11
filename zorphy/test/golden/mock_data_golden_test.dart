@@ -30,6 +30,7 @@ ZorphyNodeIr _node({
   String? principalKey,
   String discriminatorValue = '',
   List<ZorphyFieldIr> fields = const [],
+  List<ZorphyIndexIr> indexes = const [],
   List<String> typeParameters = const [],
 }) => ZorphyNodeIr(
   className: className,
@@ -46,6 +47,7 @@ ZorphyNodeIr _node({
   principalKeyFields: principalKey == null
       ? const []
       : List<String>.unmodifiable([principalKey]),
+  indexes: indexes,
   replaySafe: archetype == ArchetypeKind.intent ? false : null,
   isSyntheticLeaf: false,
   fields: fields,
@@ -184,6 +186,31 @@ void main() {
       expect(emitted, isNot(contains('generatePatch')));
       expect(emitted, isNot(contains('generateJson')));
       expect(emitted, isNot(contains('generateField')));
+    });
+  });
+
+  group('@ZorphyIndex unique seeding (issue #996)', () {
+    test('a unique index seeds its components linearly in the seed', () {
+      final emitted = MockFixtureEmitter().emit(
+        _node(
+          className: r'$Listing',
+          principalKey: 'id',
+          fields: const [
+            ZorphyFieldIr(name: 'id', type: 'String'),
+            ZorphyFieldIr(name: 'sellerId', type: 'int'),
+            ZorphyFieldIr(name: 'channel', type: 'int'),
+          ],
+          indexes: const [
+            ZorphyIndexIr(fields: ['sellerId', 'channel'], unique: true),
+          ],
+        ),
+      );
+      // `seed % 97` repeats every 97 seeds, so a tuple over two such fields
+      // would collide; a unique index drops the modulo in the seed builder.
+      expect(emitted, contains('sellerId: seed + '));
+      expect(emitted, contains('channel: seed + '));
+      expect(emitted, isNot(contains('sellerId: seed % 97')));
+      expect(emitted, isNot(contains('channel: seed % 97')));
     });
   });
 
