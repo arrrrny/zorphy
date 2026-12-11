@@ -1,0 +1,90 @@
+# Files graded by a mutation sweep with zero survivors, one repo-relative path
+# per line. `scripts/mutation_ratchet.sh` sweeps every scoped file this list
+# does not name; see `scripts/mutation_swept_ledger.py` for why the list exists.
+#
+# The baseline is the scope as it stood when this file was introduced: a file
+# promoted before that moment was graded by the PR shards or a ratchet pass, and
+# re-deriving each one is not possible from the tree. Three files are withheld
+# because no sweep has graded them clean: `lib/src/cli/services/project_validator.dart`
+# (its push run was cancelled by the next merge, issue #981),
+# `lib/src/freezed_detector.dart` (graded by its own unit file only, which left
+# survivors) and `zorphy_annotation/lib/src/zorphy_entity_descriptor.dart` (2 of
+# 16 mutants survived because the ladder ran no annotation test, #989). The
+# ratchet sweeps them before it touches the backlog. A row is WITHDRAWN, never
+# kept, when a later sweep finds a survivor: the ledger records evidence, not
+# ambition.
+zorphy/lib/src/analysis/cross_entity_import_detector.dart
+zorphy/lib/src/archetype.dart
+zorphy/lib/src/ast/type_ref.dart
+zorphy/lib/src/canonical_json.dart
+zorphy/lib/src/cli/generators/index.dart
+zorphy/lib/src/cli/index.dart
+zorphy/lib/src/cli/models/doctor_result.dart
+zorphy/lib/src/cli/models/entity_config.dart
+zorphy/lib/src/cli/models/index.dart
+zorphy/lib/src/cli/models/update_result.dart
+zorphy/lib/src/cli/models/validation_result.dart
+zorphy/lib/src/cli/services/doctor_service.dart
+zorphy/lib/src/cli/services/field_normalizer.dart
+zorphy/lib/src/cli/services/import_resolver.dart
+zorphy/lib/src/cli/services/index.dart
+zorphy/lib/src/cli/utils/index.dart
+zorphy/lib/src/cli/utils/naming_utils.dart
+zorphy/lib/src/common/classes.dart
+zorphy/lib/src/common/name_type.dart
+zorphy/lib/src/contract_test/zorphy_contract_spec.dart
+zorphy/lib/src/emission/emission_name_helpers.dart
+zorphy/lib/src/emission/emitter.dart
+zorphy/lib/src/emission/polymorphic_patch_emitter.dart
+zorphy/lib/src/emission/wire_kind.dart
+zorphy/lib/src/emitters/intent_emitter.dart
+zorphy/lib/src/helpers.dart
+zorphy/lib/src/lints/no_bool_flags_lint.dart
+zorphy/lib/src/merge/declaration_scanner.dart
+zorphy/lib/src/merge/merge.dart
+zorphy/lib/src/merge/merge_orchestrator.dart
+zorphy/lib/src/merge/merge_strategy.dart
+zorphy/lib/src/merge/merge_types.dart
+zorphy/lib/src/merge/region_parser.dart
+zorphy/lib/src/migration/migrate_v3_runner.dart
+zorphy/lib/src/migration/v3_codemod.dart
+zorphy/lib/src/parser/archetype_parser.dart
+zorphy/lib/src/parser/bare_identifier.dart
+zorphy/lib/src/parser/declared_type_text.dart
+zorphy/lib/src/parser/hierarchy_resolver.dart
+zorphy/lib/src/parser/polymorphic_ir.dart
+zorphy/lib/src/plugin/plugin_context.dart
+zorphy/lib/src/plugin/zorphy_plugin.dart
+zorphy/lib/src/version.dart
+zorphy/lib/zorphy.dart
+zorphy/lib/zorphy_cli.dart
+zorphy_annotation/lib/src/List_E.dart
+zorphy_annotation/lib/src/archetype_bases.dart
+zorphy_annotation/lib/src/archetypes.dart
+zorphy_annotation/lib/src/boundary.dart
+zorphy_annotation/lib/src/equality.dart
+zorphy_annotation/lib/src/intent.dart
+zorphy_annotation/lib/src/lens.dart
+zorphy_annotation/lib/src/merge_mode.dart
+zorphy_annotation/lib/src/opt.dart
+zorphy_annotation/lib/src/patch.dart
+zorphy_annotation/lib/src/patch_base.dart
+zorphy_annotation/lib/src/patch_wire.dart
+zorphy_annotation/lib/src/patch_wire/op_decode.dart
+zorphy_annotation/lib/src/patch_wire/patch_decode.dart
+zorphy_annotation/lib/src/patch_wire/wire_member.dart
+zorphy_annotation/lib/src/patch_wire/wire_value.dart
+zorphy_annotation/lib/src/query/field.dart
+zorphy_annotation/lib/src/query/filter.dart
+zorphy_annotation/lib/src/query/query_iterables.dart
+zorphy_annotation/lib/src/query/sort.dart
+zorphy_annotation/lib/src/zorphy_field.dart
+zorphy_annotation/lib/src/zorphy_intent_descriptor.dart
+zorphy_annotation/lib/src/zorphy_query_predicates.dart
+zorphy_annotation/lib/src/zorphy_wire_mode.dart
+zorphy_annotation/lib/zorphy.dart
+zorphy_annotation/lib/zorphy_annotation.dart
+zorphy_migrator/lib/src/mapping.dart
+zorphy_migrator/lib/src/model.dart
+zorphy_migrator/lib/src/report.dart
+zorphy_migrator/lib/zorphy_migrator.dart
