@@ -130,5 +130,14 @@
       killed, 0 undetected (quality A, 20m55s).
     -->
     <command group="test" expected-return="0" working-directory="." timeout="1800">dart test -j 2 test/parser/bare_identifier_test.dart test/parser/polymorphic_ir_test.dart test/emission/issue_823_const_constructor_test.dart test/runtime/intent_emitter_evaluated_test.dart</command>
+    <!-- The annotation package's own suite, last: the two rungs above run `dart
+         test` in `zorphy`, so an annotation file is graded only through zorphy's
+         runtime tests — and an extension the ANNOTATION tests assert is graded
+         by tests that never call it. Two mutants of
+         `../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart` survived
+         the whole runtime suite for exactly that reason. `mutation_test` stops
+         at the first command that detects a mutant, so only its survivors pay
+         for this rung, and the suite is 202 tests in ~15 s. -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_annotation_suite.sh</command>
   </commands>
 </mutations>
