@@ -31,6 +31,7 @@ zorphy/lib/src/cli/services/doctor_service.dart
 zorphy/lib/src/cli/services/field_normalizer.dart
 zorphy/lib/src/cli/services/import_resolver.dart
 zorphy/lib/src/cli/services/index.dart
+zorphy/lib/src/cli/services/project_validator.dart
 zorphy/lib/src/cli/utils/index.dart
 zorphy/lib/src/cli/utils/naming_utils.dart
 zorphy/lib/src/common/classes.dart
