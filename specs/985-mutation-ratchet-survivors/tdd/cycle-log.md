@@ -99,4 +99,30 @@ cd zorphy
 dart run mutation_test /tmp/issue-985-57e5067e-06d2-4c4f-a369-8f85f7065e38-red-scope.xml -f all -o <out>
 ```
 
-GREEN-PLACEHOLDER
+```text
+Found 53 mutations in 3 source files!
+lib/builder.dart : 4 mutations
+OK: 0/4 (0.00%) mutations were not detected!
+lib/src/contract_test/zorphy_contract_test_builder.dart : 25 mutations
+OK: 0/25 (0.00%) mutations were not detected!
+lib/src/merge/ast_diff.dart : 24 mutations
+OK: 0/24 (0.00%) mutations were not detected!
+  --- Results ---
+Test group statistics:
+  Group : test, Found mutations: 53
+
+Total tests: 53
+Undetected Mutations: 0 (0.00%)
+Timeouts: 0
+Not covered by tests: 0
+Elapsed: 1:05:02.758374
+Success: true, Quality rating: A
+```
+
+(The batch measures 53 mutants after the `readTypeOverrides` seam rather than
+the 52 the ratchet reported: the reshaped line carries one more mutation site.
+Both sweeps grade the same three files.)
+
+The ratchet's next pass re-promotes this batch with these assertions in place;
+the promotion itself is the ratchet's job, so `mutation-scope.xml` and the
+backlog are untouched by this change.
