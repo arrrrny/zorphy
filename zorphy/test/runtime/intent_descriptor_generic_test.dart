@@ -221,14 +221,14 @@ void main() {
       flat,
       contains(
         "violations: <FieldViolation>[ FieldViolation( path: '/', "
-        "expected: 'T', actual: value.runtimeType.toString(), ), ],",
+        "expected: 'T', actual: _boundaryDescribe(value), ), ],",
       ),
     );
     expect(
       flat,
       contains(
         "violations: <FieldViolation>[ FieldViolation( path: '/', "
-        "expected: 'T', actual: error.runtimeType.toString(), ), ],",
+        "expected: 'T', actual: _boundaryDescribe(error), ), ],",
       ),
     );
   });

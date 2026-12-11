@@ -371,7 +371,7 @@ final class IntentEmitter {
     "      targetType: '$parameter',",
     '      violations: <FieldViolation>[',
     "        FieldViolation(path: '/', expected: '$parameter', "
-        'actual: value.runtimeType.toString()),',
+        'actual: _boundaryDescribe(value)),',
     '      ],',
     '    );',
     '  } on Object catch (error) {',
@@ -379,7 +379,7 @@ final class IntentEmitter {
     "      targetType: '$parameter',",
     '      violations: <FieldViolation>[',
     "        FieldViolation(path: '/', expected: '$parameter', "
-        'actual: error.runtimeType.toString()),',
+        'actual: _boundaryDescribe(error)),',
     '      ],',
     '    );',
     '  }',

@@ -104,3 +104,30 @@ instantiation it assigns.
   test/release/wire_capability_matrix_test.dart`
   → `01:02 +26: All tests passed!`
 - `dart analyze` on the touched files → No issues found.
+
+---
+
+## Cycle 3 — the decode adapter stays runtimeType-free
+
+**RED evidence (the full suite's release guard, before the fix):**
+
+- `cd zorphy && dart test test/release/intent_identity_runtime_type_test.dart`
+  → `00:00 +1 -1: Some tests failed.`
+  - `lib/src/emitters/intent_emitter.dart must read the declared name
+    (IR/descriptor) instead of asking the runtime for the type name`.
+- `cd zorphy && dart test test/release/tdd_backfill_completeness_test.dart`
+  → failed: `specs/998-generic-intent-descriptor` carried no
+  `tdd/test-list.md`.
+
+**GREEN step.** The adapted decoder's violations now describe the offending
+value with `_boundaryDescribe(...)` (the helper the dispatch error already
+uses) instead of `runtimeType.toString()`; `tdd/test-list.md` was added.
+
+**GREEN evidence:**
+
+- `cd zorphy && dart test test/runtime/intent_descriptor_generic_test.dart
+  test/release/intent_identity_runtime_type_test.dart`
+  → `00:00 +11: All tests passed!`
+- `cd zorphy && dart test test/release/tdd_backfill_completeness_test.dart
+  test/release/intent_identity_runtime_type_test.dart`
+  → `00:00 +6: All tests passed!`
