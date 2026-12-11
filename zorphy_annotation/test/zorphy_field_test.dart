@@ -886,9 +886,13 @@ void main() {
 
   // Issue #1000: one contract row per scalar kind of the `Listing` matrix.
   // The #845 group above proves each family member individually; this group
-  // asserts the COMPLETE kind × filter × sort surface in one place, so a kind
-  // that loses an operation (or a new kind added without a row) is a single
-  // failing contract instead of a silently missing test.
+  // asserts the kind × filter × sort surface in one place, so a kind that
+  // loses an operation (or a new kind added without a row) is a single
+  // failing contract instead of a silently missing test. Rows are
+  // representative, not exhaustive: the plain `int` row covers the shared
+  // runtime kind's complete filter/sort surface, while the `int millis`,
+  // `int?`, `String?` and enum rows assert the members specific to their
+  // kind (nullable matching, null ordering, enum ordering).
   group('issue #1000 — field-kind × filter × sort contract', () {
     Listing item({
       String sellerId = 's1',
