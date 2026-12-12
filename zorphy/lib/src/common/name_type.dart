@@ -44,6 +44,14 @@ class NameTypeClassComment {
   /// collection element as an enum (issue #1002).
   final Set<String> enumElementTypes;
 
+  /// The declared WIRE key (`@ZorphyField(wireName: …)` / `@JsonKey(name: …)`),
+  /// or `null` when the wire key is [name] (zorphy#1025).
+  final String? wireName;
+
+  /// Whether the field is excluded from the wire surface
+  /// (`@ZorphyField(ignore: true)`, zorphy#1025).
+  final bool ignore;
+
   /// The member that names a collection element's identity, or `null` when
   /// the element type has no stable identity.
   ///
@@ -66,6 +74,8 @@ class NameTypeClassComment {
     this.isGetterOnly = false,
     this.enumElementTypes = const {},
     this.elementKey,
+    this.wireName,
+    this.ignore = false,
   });
 
   @override

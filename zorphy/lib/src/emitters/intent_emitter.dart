@@ -710,6 +710,8 @@ final class IntentEmitter {
     isEnum: field.isEnum,
     enumElementTypes: field.enumElementTypes,
     wireElementTypes: field.wireElementTypes,
+    wireName: field.wireName,
+    ignore: field.isIgnored,
   );
 
   /// `InspectProductIntent({required this.productId, this.note});`

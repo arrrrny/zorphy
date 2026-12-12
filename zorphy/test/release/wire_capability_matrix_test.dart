@@ -505,7 +505,8 @@ const _matrix = <WireRow>[
   ),
   WireRow(
     kind: 'List<enum>',
-    responsible: 'BoundaryCodecEmitter / PolymorphicPatchEmitter',
+    responsible:
+        'BoundaryCodecEmitter / PolymorphicPatchEmitter / MockFixtureEmitter',
     boundary: Enforced(
       encode: 'element-wise',
       jsonSurvives: true,
@@ -516,11 +517,12 @@ const _matrix = <WireRow>[
       jsonSurvives: true,
       decode: 'element-wise (re-pathed violations)',
     ),
-    seed: Omitted(reason: 'an enum collection element is not seeded'),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
   WireRow(
     kind: 'Map<String, enum>',
-    responsible: 'BoundaryCodecEmitter / PolymorphicPatchEmitter',
+    responsible:
+        'BoundaryCodecEmitter / PolymorphicPatchEmitter / MockFixtureEmitter',
     boundary: Enforced(
       encode: 'entry-wise',
       jsonSurvives: true,
@@ -531,7 +533,7 @@ const _matrix = <WireRow>[
       jsonSurvives: true,
       decode: 'entry-wise (re-pathed violations)',
     ),
-    seed: Omitted(reason: 'an enum map value is not seeded'),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
 ];
 
@@ -1689,6 +1691,14 @@ void main() {
   check(w.labels is Set<String>, 'Set<String> seeded');
   check(w.counts is Map<int, int>, 'Map<int,int> (non-String key) seeded');
   check(
+    w.tiers is List<AccountTier> && w.tiers.isNotEmpty,
+    'List<enum> seeded from the enum values',
+  );
+  check(
+    w.tierLabels is Map<String, AccountTier> && w.tierLabels.isNotEmpty,
+    'Map<String, enum> seeded from the enum values',
+  );
+  check(
     w.child.sku == 'sku-0',
     'nested entity seeded through its own MockData',
   );
@@ -1704,6 +1714,8 @@ void main() {
   coverage('Map<String, V>');
   coverage('Set<T>');
   coverage('Map<K, V> (non-String key)');
+  coverage('List<enum>');
+  coverage('Map<String, enum>');
   coverage('nested entity');
 
   final many = WidgetMockData.list(count: 3);
@@ -1734,6 +1746,16 @@ String _buildSeedProgram() {
       ZorphyFieldIr(name: 'scores', type: 'Map<String, int>'),
       ZorphyFieldIr(name: 'labels', type: 'Set<String>'),
       ZorphyFieldIr(name: 'counts', type: 'Map<int, int>'),
+      ZorphyFieldIr(
+        name: 'tiers',
+        type: 'List<AccountTier>',
+        enumElementTypes: {'AccountTier'},
+      ),
+      ZorphyFieldIr(
+        name: 'tierLabels',
+        type: 'Map<String, AccountTier>',
+        enumElementTypes: {'AccountTier'},
+      ),
       ZorphyFieldIr(name: 'child', type: r'$Child'),
     ],
   );
@@ -1767,6 +1789,8 @@ final class Widget {
   final Map<String, int> scores;
   final Set<String> labels;
   final Map<int, int> counts;
+  final List<AccountTier> tiers;
+  final Map<String, AccountTier> tierLabels;
   final \$Child child;
   const Widget.fromTrusted({
     required this.s,
@@ -1781,6 +1805,8 @@ final class Widget {
     required this.scores,
     required this.labels,
     required this.counts,
+    required this.tiers,
+    required this.tierLabels,
     required this.child,
   });
 }

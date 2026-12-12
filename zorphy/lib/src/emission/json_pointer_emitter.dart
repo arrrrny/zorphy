@@ -97,6 +97,10 @@ final class JsonPointerEmitter {
       // field — the constants do not.
       final constNames = allocations[node.className];
       if (constNames == null) continue;
+      final fields = <String, _Field>{
+        ..._visibleFields(node),
+        ..._subtypeOnlyFields(node),
+      };
       result[node.className] = <Field>[
         for (final entry in constNames.entries)
           Field((f) {
@@ -105,7 +109,11 @@ final class JsonPointerEmitter {
               ..static = true
               ..modifier = FieldModifier.constant
               ..type = refer('String')
-              ..assignment = Code(dartStringLiteral('/${entry.key}'));
+              ..assignment = Code(
+                dartStringLiteral(
+                  '/${fields[entry.key]?.wireName ?? entry.key}',
+                ),
+              );
           }),
       ];
     }
@@ -401,6 +409,7 @@ final class JsonPointerEmitter {
           field.name,
           () => _Field(
             name: field.name,
+            wireName: field.wireName,
             type: concreteTypeName(
               field.emitsQuestionMark ? '${field.type}?' : field.type,
             ),
@@ -427,7 +436,11 @@ final class JsonPointerEmitter {
         // leaf being pruned from the composed library anyway).
         result.putIfAbsent(
           field.key,
-          () => _Field(name: field.key, type: type),
+          () => _Field(
+            name: field.key,
+            wireName: field.value.wireName,
+            type: type,
+          ),
         );
         result[field.key]!.subtypes[leaf.cleanName] = type;
       }
@@ -487,7 +500,12 @@ final class JsonPointerEmitter {
 final class _Field {
   final String name;
   final String type;
+
+  /// The declared wire key (`@ZorphyField(wireName: …)`), or [name]
+  /// (zorphy#1025).
+  final String wireName;
   final Map<String, String> subtypes = {};
 
-  _Field({required this.name, required this.type});
+  _Field({required this.name, required this.type, String? wireName})
+    : wireName = wireName ?? name;
 }

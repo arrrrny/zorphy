@@ -865,16 +865,28 @@ final class MockFixtureEmitter {
   }
 
   /// A seed for one collection element of [type], or `null` when it has none.
+  ///
+  /// An enum element is seeded by INDEX through its declared type's `values`
+  /// (`WireKind.listEnum` / `WireKind.stringKeyEnumMap`, #1025): the element
+  /// type came from the collection's type argument, so [ZorphyFieldIr.isEnum]
+  /// is false on the synthesized IR and [ZorphyFieldIr.enumElementTypes] is
+  /// the only place that fact is recorded. `values[seed % length]` needs no
+  /// member list and cycles through every case across `list(count:)`.
   Expression? _elementSeed(
     String type,
     ZorphyFieldIr field,
     Expression seed, {
     bool unique = false,
-  }) => _defaultSeedValue(
-    ZorphyFieldIr(name: field.name, type: type),
-    seed,
-    unique: unique,
-  );
+  }) {
+    if (field.enumElementTypes.contains(type)) {
+      return _code('$type.values[${_render(seed)} % $type.values.length]');
+    }
+    return _defaultSeedValue(
+      ZorphyFieldIr(name: field.name, type: type),
+      seed,
+      unique: unique,
+    );
+  }
 
   /// Whether [type] is a BARE `$`-declared contract reference — the one shape
   /// that seeds by recursion into a sibling `MockData` class.
