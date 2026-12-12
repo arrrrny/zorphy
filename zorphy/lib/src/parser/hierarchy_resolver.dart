@@ -881,18 +881,27 @@ final class HierarchyResolver {
   }
 
   /// The names of types appearing in [type] (itself or as a type argument)
-  /// that declare a static `fromWire`, i.e. are Zorphy wire types of their own.
+  /// that declare the Zorphy wire contract — a static `fromWire` returning
+  /// `ZorphyBoundaryResult<…>`.
   ///
   /// The boundary codec must decode these through their own codec; a reified
   /// `is` test can never succeed for a nested wire value (arrrrny/zorphy#1035).
+  /// Generic types are excluded: a generic leaf's `fromWire` needs per-type-
+  /// parameter codecs the node paths cannot forward, and `Box<T>.fromWire` is
+  /// not valid Dart anyway (fail closed, mirroring `_known`). A type with an
+  /// unrelated `static fromWire` (e.g. `ZorphyFilter<T>`) is not a wire type.
   static Set<String> _wireElementTypes(DartType type) {
     final names = <String>{};
     void walk(DartType current) {
       final element = current.element;
       if (element is InterfaceElement &&
-          element.methods.any(
-            (method) => method.isStatic && method.name == 'fromWire',
-          )) {
+          element.typeParameters.isEmpty &&
+          element.methods.any((method) {
+            if (!method.isStatic || method.name != 'fromWire') return false;
+            final returnType = method.returnType;
+            return returnType is InterfaceType &&
+                returnType.element.name == 'ZorphyBoundaryResult';
+          })) {
         final name = _typeText(current);
         if (name.isNotEmpty) names.add(name);
       }

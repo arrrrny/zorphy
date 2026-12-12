@@ -285,6 +285,37 @@ void main() {
     });
   });
 
+  group('golden: a nullable nested wire element decodes through its codec', () {
+    final node = _node(className: r'$Order');
+    const fields = {
+      r'$Order': [
+        BoundaryField(
+          name: 'statuses',
+          type: 'List<TaskStatus?>',
+          wireElementTypes: {'TaskStatus'},
+        ),
+      ],
+    };
+
+    test('fromWire names the codec without the nullable suffix', () {
+      final compact = _compact(
+        _emit([const BoundaryCodecEmitter().fromWire(node, fields)]),
+      );
+      // The resolver records the `?`-stripped name; the element spelling
+      // keeps `?`, so the lookup normalizes it and the static call drops it.
+      expect(compact, contains('TaskStatus.fromWire(element_statuses,'));
+      expect(compact, isNot(contains('TaskStatus?.fromWire')));
+      expect(compact, isNot(contains('_boundaryAs<TaskStatus?>')));
+      // A null entry is a genuine null, kept rather than dropped.
+      expect(
+        compact,
+        contains(
+          'if(list_statuses[i]==null){decoded_statuses.add(null);}else{',
+        ),
+      );
+    });
+  });
+
   group('golden: a nested Zorphy field decodes through its own codec', () {
     final node = _node(className: r'$Order');
     const fields = {

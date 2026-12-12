@@ -1277,6 +1277,13 @@ class BoundaryCodecEmitter {
     Set<String> enumTypes = const {},
   }) {
     final variable = 'element_$suffix';
+    // A nullable element (`List<T?>`) is a genuine `null` OR a `T`: the static
+    // codec is named without the suffix (`T.fromWire`, never `T?.fromWire`,
+    // which is not valid Dart), and the null branch below handles the null.
+    final trimmedElement = elementType.trim();
+    final staticElementType = trimmedElement.endsWith('?')
+        ? trimmedElement.substring(0, trimmedElement.length - 1).trim()
+        : trimmedElement;
     final List<Code> body;
     switch (elementShape) {
       case _Shape.typeParam:
@@ -1321,7 +1328,7 @@ class BoundaryCodecEmitter {
           ),
           Code('    if ($variable != null) {'),
           Code(
-            '      $elementType.fromWire($variable, '
+            '      $staticElementType.fromWire($variable, '
             'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold'
             '((value) => $nodeAssign, '
             '(error) => violations.addAll('
@@ -1953,8 +1960,13 @@ class BoundaryCodecEmitter {
     if (base.startsWith('Map<')) return _Shape.map;
     if (base.startsWith('Set<')) return _Shape.set;
     // A nested wire type decodes through its own codec even when it is not a
-    // node of this hierarchy (arrrrny/zorphy#1035).
-    if (wireTypes.contains(base)) return _Shape.node;
+    // node of this hierarchy (arrrrny/zorphy#1035). The resolver records the
+    // `?`-stripped name, while `_strip` keeps `?` on collection elements
+    // (`List<TaskStatus?>`), so normalize the suffix before the lookup.
+    final wireBase = base.endsWith('?')
+        ? base.substring(0, base.length - 1)
+        : base;
+    if (wireTypes.contains(wireBase)) return _Shape.node;
     if (known != null && known.contains(base)) return _Shape.node;
     return _Shape.scalar;
   }
