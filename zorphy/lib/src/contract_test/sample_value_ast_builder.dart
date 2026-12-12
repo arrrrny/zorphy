@@ -184,9 +184,7 @@ final class SampleValueAstBuilder {
       variant.fields.where((f) => !f.isNullable).every(canSynthesize);
 
   static bool _isObjectLike(String source) {
-    final type = source.endsWith('?')
-        ? source.substring(0, source.length - 1)
-        : source;
+    final type = _nonNullable(source);
     return type == 'Object' || type == 'dynamic';
   }
 
@@ -214,9 +212,7 @@ final class SampleValueAstBuilder {
       name: field.name,
       wireKey: field.wireKey,
       pointerPath: field.pointerPath,
-      dartTypeSource: field.dartTypeSource.endsWith('?')
-          ? field.dartTypeSource.substring(0, field.dartTypeSource.length - 1)
-          : field.dartTypeSource,
+      dartTypeSource: _nonNullable(field.dartTypeSource),
       typeKind: field.typeKind,
       enumValues: field.enumValues,
       elementType: field.elementType,
@@ -232,10 +228,7 @@ final class SampleValueAstBuilder {
     // nullable reference renders `.property` as a null-aware access on the
     // type literal (`Reason?.tls`), which the analyzer rejects as
     // `invalid_null_aware_operator` (zorphy#1023).
-    final source = field.dartTypeSource.trim();
-    final type = _referType(
-      source.endsWith('?') ? source.substring(0, source.length - 1) : source,
-    );
+    final type = _referType(_nonNullable(field.dartTypeSource));
     final values = field.enumValues;
     final first = type.property(values.isNotEmpty ? values.first : 'values');
     final second = type.property(
@@ -363,6 +356,14 @@ final class SampleValueAstBuilder {
         activeTypes: next,
       ),
     );
+  }
+
+  /// [source] without its trailing nullable marker (`Reason?` → `Reason`).
+  static String _nonNullable(String source) {
+    final trimmed = source.trim();
+    return trimmed.endsWith('?')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
   }
 
   static Reference _referType(String source) {

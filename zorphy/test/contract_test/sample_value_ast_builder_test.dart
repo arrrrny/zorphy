@@ -25,6 +25,18 @@ void main() {
     isNullable: true,
     enumValues: <String>['tls', 'dns'],
   );
+  const nonNullableEnum = ZorphyContractFieldSpec(
+    name: 'reason',
+    dartTypeSource: 'NetworkFailureReason',
+    typeKind: ContractFieldTypeKind.enumType,
+    enumValues: <String>['tls', 'dns'],
+  );
+  const nullableEnumList = ZorphyContractFieldSpec(
+    name: 'reasons',
+    dartTypeSource: 'List<NetworkFailureReason?>',
+    typeKind: ContractFieldTypeKind.list,
+    elementType: nullableEnum,
+  );
 
   group('SampleValueAstBuilder', () {
     test(
@@ -44,6 +56,25 @@ void main() {
         _source(builder.nullableSample(nullableEnum)),
         equals('NetworkFailureReason.tls'),
       );
+    });
+
+    test('a non-nullable enum samples its members unchanged', () {
+      final pair = builder.buildPair(nonNullableEnum);
+
+      expect(_source(pair.baseline), equals('NetworkFailureReason.tls'));
+      expect(_source(pair.mutated), equals('NetworkFailureReason.dns'));
+    });
+
+    test('a nullable enum collection element samples a plain member', () {
+      final pair = builder.buildPair(nullableEnumList);
+
+      expect(
+        _source(pair.baseline),
+        equals('<NetworkFailureReason?>[NetworkFailureReason.tls]'),
+      );
+      expect(_source(pair.mutated), contains('NetworkFailureReason.dns'));
+      expect(_source(pair.baseline), isNot(contains('?.')));
+      expect(_source(pair.mutated), isNot(contains('?.')));
     });
   });
 }
