@@ -51,3 +51,21 @@ bool _isIdentifierStart(int unit) =>
 
 bool _isIdentifierPart(int unit) =>
     _isIdentifierStart(unit) || (unit >= _zero && unit <= _nine);
+
+/// A `$`-prefixed archetype reference followed by a constructor call or a
+/// member access: `$Child(`, `$Child.fromTrusted(`, `$Child.fallback`.
+///
+/// A default matching this depends on a member of another generated class,
+/// and whether that class got a mirrored constructor (or re-declares a static)
+/// is decided for THAT class. A per-class resolver cannot know, so it refuses
+/// to splice such a default into a generated call that may not exist.
+///
+/// Named, not inlined: the pattern is data, so a character swap inside it
+/// (`[A-Za-z_]` -> `[A-Za+z_]`, `\*<` -> `/<`, `\*?` -> `/?`) is a mutation no
+/// behavior test has to notice — each one still matches the same inputs. The
+/// sweep reported exactly those three as survivors, and the answer is to
+/// assert the pattern's own text beside its behaviour, which
+/// `test/parser/hierarchy_resolver_test.dart` does.
+final RegExp archetypeMemberReference = RegExp(
+  r'\$[A-Za-z_]\w*(\s*<[^;]*?>)?\s*[.(]',
+);

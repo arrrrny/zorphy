@@ -514,19 +514,6 @@ final class HierarchyResolver {
   static bool _defaultInvokesArchetypeMember(String code) =>
       archetypeMemberReference.hasMatch(code);
 
-  /// A `$`-prefixed archetype reference followed by a constructor call or a
-  /// member access: `$Child(`, `$Child.fromTrusted(`, `$Child.fallback`.
-  ///
-  /// Named, not inlined: the pattern is data, so a character swap inside it
-  /// (`[A-Za-z_]` -> `[A-Za+z_]`, `\*<` -> `/<`, `\*?` -> `/?`) is a mutation
-  /// no behavior test has to notice — each one still matches the same inputs.
-  /// The sweep reported exactly those three as survivors, and the answer is to
-  /// assert the pattern's own text beside its behaviour, which
-  /// `test/parser/hierarchy_resolver_test.dart` does.
-  static final RegExp archetypeMemberReference = RegExp(
-    r'\$[A-Za-z_]\w*(\s*<[^;]*?>)?\s*[.(]',
-  );
-
   /// Whether [getter] is COMPUTED (declared with a body) rather than a
   /// payload field (issue #972).
   ///

@@ -27,6 +27,13 @@
 // The `matrix is complete` test fails when a kind is recognized by an emitter
 // but has no row — that is the drift gate that forces a new field kind to add
 // its full row before the emitter that uses it merges.
+//
+// The #1018 dimension extends the same table with CONSTRUCTOR-DEFAULT behavior:
+// every kind that can declare a default proves that an omitted wire key decodes
+// to it, and every kind that cannot states why (`_unDefaultableKinds`). The
+// patch envelope and the mock seeder are unaffected by a constructor default —
+// a patch never re-runs constructor defaults and the seeder supplies every
+// field — so their existing cells remain the contract.
 
 @Timeout(Duration(minutes: 5))
 library;
@@ -733,6 +740,55 @@ void main() {
     );
   });
 
+  group('constructor defaults honor the matrix (#1018)', () {
+    test('every Enforced boundary kind proves a default or names why not', () {
+      final probed = _defaultProbes.keys.toSet();
+      final unDefaultable = _unDefaultableKinds.keys.toSet();
+      expect(
+        probed.intersection(unDefaultable),
+        isEmpty,
+        reason: 'a kind cannot be both probed and declared un-defaultable',
+      );
+      expect(
+        probed.union(unDefaultable),
+        _enforcedKinds((r) => r.boundary),
+        reason:
+            'a boundary kind with neither an omitted-key probe nor a stated '
+            'reason would leave the #1018 dimension silently uncovered',
+      );
+    });
+
+    test('the probe class declares exactly the probed defaults', () {
+      final program = _buildBoundaryProgram();
+      for (final probe in _defaultProbes.values) {
+        expect(
+          program,
+          contains('this.${probe.key} = ${probe.defaultValue}'),
+          reason:
+              'the hand-written probe class must carry the same default the '
+              'matrix declares, or the omitted-key check proves nothing',
+        );
+      }
+    });
+
+    test('every defaulted kind decodes with its key omitted', () {
+      final program = _buildBoundaryProgram();
+      final output = _runProgram(program, 'zorphy_316_defaults');
+      _preCheckProgramCompleted(
+        output,
+        'ALL BOUNDARY CHECKS PASSED',
+        'boundary/defaults',
+      );
+      expect(
+        _coverage(output, 'default'),
+        _defaultProbes.keys.toSet(),
+        reason:
+            'each declared default must be exercised, and the marker is only '
+            'printed after its real assertion ran',
+      );
+    });
+  });
+
   group('patch envelope honors the matrix', () {
     test('every Enforced patch kind resolves/encodes per the contract', () {
       // Coverage is derived from checks ACTUALLY executed, not a second
@@ -896,32 +952,123 @@ String _codecFor(
   ),
 );
 
-const _boundaryFields = <String, List<BoundaryField>>{
+/// The constructor defaults the #1018 probe declares, keyed by matrix kind.
+///
+/// Each entry names the wire key omitted from the payload, the default the
+/// generated `fromTrusted` carries for it, and the assertion the decoded value
+/// must satisfy. A kind absent from this map is either un-defaultable
+/// ([_unDefaultableKinds]) or a gap the completeness test fails on.
+const _defaultProbes =
+    <String, ({String key, String defaultValue, String check})>{
+      'String': (key: 's', defaultValue: "'def-s'", check: "v.s == 'def-s'"),
+      'int': (key: 'i', defaultValue: '11', check: 'v.i == 11'),
+      'bool': (key: 'b', defaultValue: 'true', check: 'v.b'),
+      'double': (key: 'd', defaultValue: '2.5', check: 'v.d == 2.5'),
+      'enum': (
+        key: 'tier',
+        defaultValue: 'AccountTier.free',
+        check: 'v.tier == AccountTier.free',
+      ),
+      'List<T>': (
+        key: 'tags',
+        defaultValue: 'const <String>[]',
+        check: 'v.tags.isEmpty',
+      ),
+      'List<enum>': (
+        key: 'tiers',
+        defaultValue: 'const <AccountTier>[]',
+        check: 'v.tiers.isEmpty',
+      ),
+      'Map<String, V>': (
+        key: 'scores',
+        defaultValue: 'const <String, int>{}',
+        check: 'v.scores.isEmpty',
+      ),
+      'Map<String, enum>': (
+        key: 'labels',
+        defaultValue: 'const <String, AccountTier>{}',
+        check: 'v.labels.isEmpty',
+      ),
+      'nested entity': (
+        key: 'child',
+        defaultValue: "const Child.fromTrusted(sku: 'def', price: 0)",
+        check: "v.child.sku == 'def'",
+      ),
+    };
+
+/// Kinds with no possible constructor default, and why.
+///
+/// The completeness test requires every Enforced boundary kind to be either
+/// probed or listed here, so a new kind cannot silently skip the #1018 row.
+const _unDefaultableKinds = <String, String>{
+  'DateTime': 'Dart has no const DateTime expression',
+  'generic type param (T)': 'a type parameter has no writable default',
+  'ZorphyPatch<T>':
+      'intent-surface only; a patch default is not a payload default and '
+      'this issue does not change the intent surface',
+};
+
+final _boundaryFields = <String, List<BoundaryField>>{
   r'$Child': [
     BoundaryField(name: 'sku', type: 'String'),
     BoundaryField(name: 'price', type: 'double'),
   ],
   r'$Scalars': [
-    BoundaryField(name: 's', type: 'String'),
-    BoundaryField(name: 'i', type: 'int'),
-    BoundaryField(name: 'b', type: 'bool'),
-    BoundaryField(name: 'd', type: 'double'),
+    BoundaryField(
+      name: 's',
+      type: 'String',
+      defaultValue: _defaultProbes['String']!.defaultValue,
+    ),
+    BoundaryField(
+      name: 'i',
+      type: 'int',
+      defaultValue: _defaultProbes['int']!.defaultValue,
+    ),
+    BoundaryField(
+      name: 'b',
+      type: 'bool',
+      defaultValue: _defaultProbes['bool']!.defaultValue,
+    ),
+    BoundaryField(
+      name: 'd',
+      type: 'double',
+      defaultValue: _defaultProbes['double']!.defaultValue,
+    ),
     BoundaryField(name: 't', type: 'DateTime'),
-    BoundaryField(name: 'tier', type: 'AccountTier', isEnum: true),
-    BoundaryField(name: 'tags', type: 'List<String>'),
+    BoundaryField(
+      name: 'tier',
+      type: 'AccountTier',
+      isEnum: true,
+      defaultValue: _defaultProbes['enum']!.defaultValue,
+    ),
+    BoundaryField(
+      name: 'tags',
+      type: 'List<String>',
+      defaultValue: _defaultProbes['List<T>']!.defaultValue,
+    ),
     BoundaryField(name: 'stamps', type: 'List<DateTime>'),
     BoundaryField(
       name: 'tiers',
       type: 'List<AccountTier>',
       enumElementTypes: {'AccountTier'},
+      defaultValue: _defaultProbes['List<enum>']!.defaultValue,
     ),
-    BoundaryField(name: 'scores', type: 'Map<String, int>'),
+    BoundaryField(
+      name: 'scores',
+      type: 'Map<String, int>',
+      defaultValue: _defaultProbes['Map<String, V>']!.defaultValue,
+    ),
     BoundaryField(
       name: 'labels',
       type: 'Map<String, AccountTier>',
       enumElementTypes: {'AccountTier'},
+      defaultValue: _defaultProbes['Map<String, enum>']!.defaultValue,
     ),
-    BoundaryField(name: 'child', type: 'Child'),
+    BoundaryField(
+      name: 'child',
+      type: 'Child',
+      defaultValue: _defaultProbes['nested entity']!.defaultValue,
+    ),
   ],
   r'$Box': [BoundaryField(name: 'item', type: 'T')],
 };
@@ -932,6 +1079,10 @@ void check(bool condition, String message) {
 }
 
 void coverage(String kind) => print('COVERAGE:boundary:' + kind);
+
+// The #1018 dimension: an ABSENT key decodes to the declared default. Its
+// marker is separate so the per-kind boundary set above stays exact.
+void defaultCoverage(String kind) => print('COVERAGE:default:' + kind);
 
 void main() {
   final wire = <String, Object?>{
@@ -1070,6 +1221,30 @@ void main() {
   // appended by _buildBoundaryProgram so the matrix cell drives real checks.
 ''';
 
+/// Omitted-key default probes for every kind that can declare one (#1018).
+///
+/// Each probe removes exactly one key from the well-formed payload and asserts
+/// the decoded value carries the declared default, so a kind's fallback is
+/// proven by the emitter's real output rather than by the table's intention.
+String _defaultChecks() {
+  final lines = <String>[];
+  var i = 0;
+  for (final entry in _defaultProbes.entries) {
+    final probe = entry.value;
+    final n = i++;
+    final check = probe.check.replaceAll('v.', 'decoded_$n.');
+    lines.add('''
+  // ${entry.key}: an absent key falls back to the declared default.
+  {
+    final omitted_$n = Map<String, Object?>.of(wire)..remove('${probe.key}');
+    final decoded_$n = Scalars.fromWire(omitted_$n).getOrThrow();
+    check($check, '${entry.key}: absent key did not apply the default');
+    defaultCoverage('${entry.key}');
+  }''');
+  }
+  return lines.join('\n');
+}
+
 String _buildBoundaryProgram() {
   final child = _valueNode(r'$Child');
   final scalars = _valueNode(r'$Scalars');
@@ -1108,18 +1283,18 @@ final class Scalars {
   final Map<String, AccountTier> labels;
   final Child child;
   const Scalars.fromTrusted({
-    required this.s,
-    required this.i,
-    required this.b,
-    required this.d,
+    this.s = 'def-s',
+    this.i = 11,
+    this.b = true,
+    this.d = 2.5,
     required this.t,
-    required this.tier,
-    required this.tags,
+    this.tier = AccountTier.free,
+    this.tags = const <String>[],
     required this.stamps,
-    required this.tiers,
-    required this.scores,
-    required this.labels,
-    required this.child,
+    this.tiers = const <AccountTier>[],
+    this.scores = const <String, int>{},
+    this.labels = const <String, AccountTier>{},
+    this.child = const Child.fromTrusted(sku: 'def', price: 0),
   });
 
 ${_indent(_codecFor(scalars, _boundaryFields, additionalNodes: {'Child'}))}
@@ -1138,6 +1313,9 @@ $_boundaryChecks
   // Cell-driven contract assertions (encode/decode/jsonSurvives) generated
   // from the matrix — mutating a cell changes the code that actually runs.
 ${_boundaryContractChecks()}
+
+  // #1018: an omitted key resolves to the declared constructor default.
+${_defaultChecks()}
 
   print('ALL BOUNDARY CHECKS PASSED');
 }

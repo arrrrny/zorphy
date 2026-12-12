@@ -820,6 +820,12 @@ final class ArchetypeComposer {
                 type: field.emitsQuestionMark ? '${field.type}?' : field.type,
                 isEnum: field.isEnum,
                 enumElementTypes: field.enumElementTypes,
+                defaultValue:
+                    PolymorphicClassEmitter.portableConstructorDefault(
+                      field.constructorDefault,
+                      selfLowered: node.cleanName,
+                      staticMemberNames: field.staticMemberNames,
+                    ),
               ),
             );
           }

@@ -151,9 +151,12 @@ void main() {
             tight,
             contains(
               'ZfaRoute.fromTrusted({requiredthis.path,this.name,'
-              'requiredList<Type>middleware})',
+              'List<Type>middleware=const<Type>[]})',
             ),
-            reason: 'the boundary decoder still takes every field, required',
+            reason:
+                'the boundary decoder still takes every field, and since '
+                '#1018 the declared default rides on it (a defaulted field is '
+                'optional, not required)',
           );
           expect(
             tight,

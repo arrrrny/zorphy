@@ -69,4 +69,66 @@ void main() {
       expect(isBareIdentifier('ab'), isTrue);
     });
   });
+
+  // The pattern moved here from the resolver with the pattern itself: a
+  // `$`-prefixed archetype reference in CALL or member position is a default
+  // the generated class cannot prove resolves.
+  group('archetypeMemberReference', () {
+    // Two kinds of assertion, both load-bearing:
+    //
+    // * the **pattern's own text**, because a character swap inside a regex is
+    //   invisible to a behaviour test — `[A-Za-z_]` -> `[A-Za+z_]`, `\*<` ->
+    //   `/<` and `\*?` -> `/?` all still match the same inputs, so the sweep
+    //   reported them as three survivors of `mutation_gate_shards (1)` on
+    //   #826. Pinning the text kills them without excluding the file (AGENTS
+    //   rule 8);
+    // * the **behaviour** the emitters rely on, so the pattern cannot be
+    //   retyped into something that matches the wrong shape.
+    test('the pattern text is pinned character for character', () {
+      expect(
+        archetypeMemberReference.pattern,
+        r'\$[A-Za-z_]\w*(\s*<[^;]*?>)?\s*[.(]',
+      );
+    });
+
+    test(r'matches a $-prefixed archetype followed by a call or a member', () {
+      for (final code in <String>[
+        r'$Child(1)',
+        r'$Child.fromTrusted(1)',
+        r'$Child.fallback',
+        r'$Child<int>(1)',
+        r'  $Child(1)  ',
+      ]) {
+        expect(
+          archetypeMemberReference.hasMatch(code),
+          isTrue,
+          reason: 'the emitter must refuse to splice `$code` as a default',
+        );
+      }
+    });
+
+    test('does not match a type position, a bare identifier or another '
+        "type's static", () {
+      for (final code in <String>[
+        r'const <$Child>[]',
+        'fallback',
+        'Tier.pro',
+        r'Child(1)',
+      ]) {
+        expect(
+          archetypeMemberReference.hasMatch(code),
+          isFalse,
+          reason: '`$code` resolves in the generated class, so it is allowed',
+        );
+      }
+    });
+
+    test(
+      r'a $-prefixed type name must be followed by a member, not a space',
+      () {
+        expect(archetypeMemberReference.hasMatch(r'$Child []'), isFalse);
+        expect(archetypeMemberReference.hasMatch(r'$Child[]'), isFalse);
+      },
+    );
+  });
 }

@@ -83,11 +83,22 @@ final class BoundaryField {
   /// consults this set when classifying collection elements.
   final Set<String> enumElementTypes;
 
+  /// The declared constructor default for this field, already lowered into
+  /// generated-library scope, or `null` when the spec declares none (or the
+  /// generated class cannot resolve it).
+  ///
+  /// An ABSENT wire key decodes to this value instead of a violation; a key
+  /// that is present but ill-typed still records its [FieldViolation]. The
+  /// trusted constructor carries the same default, so the fallback and the
+  /// constructor agree by construction.
+  final String? defaultValue;
+
   const BoundaryField({
     required this.name,
     required this.type,
     this.isEnum = false,
     this.enumElementTypes = const {},
+    this.defaultValue,
   });
 
   /// Whether the declaration is nullable (`String?`).
@@ -863,6 +874,13 @@ class BoundaryCodecEmitter {
     final arguments = own
         .map((field) {
           final local = _local(field);
+          final defaultValue = field.defaultValue;
+          if (defaultValue != null) {
+            // The key is absent (its decode was skipped) or null: both mean
+            // "no value on the wire", so the declared default applies. A
+            // wrong-typed key recorded a violation and returned early above.
+            return '${field.name}: $local ?? $defaultValue';
+          }
           return '${field.name}: ${field.isNullable ? local : '$local!'}';
         })
         .join(', ');
@@ -903,7 +921,8 @@ class BoundaryCodecEmitter {
       Code('final Object? $rawVar = rawMap[${_literal(field.name)}];'),
     ];
     final type = _classify(field, known, typeParams);
-    if (!field.isNullable && _isSimpleShape(type.shape)) {
+    final hasDefault = field.defaultValue != null;
+    if (!field.isNullable && _isSimpleShape(type.shape) && !hasDefault) {
       // A non-nullable scalar/number/dateTime/enum field decodes in a single
       // unconditional assignment. Emit it as a `final` local with the decode
       // inlined so no analyzer version flags `prefer_final_locals` on the
@@ -919,9 +938,12 @@ class BoundaryCodecEmitter {
     }
     out.add(Code('${field.baseType}? $local;'));
     final decode = _decode(field, known, typeParams, rawVar, local, path);
-    if (field.isNullable) {
+    if (field.isNullable || hasDefault) {
       // An ABSENT nullable field is legal: decode only when the key is there,
-      // so a null never manufactures a violation.
+      // so a null never manufactures a violation. A defaulted field is the
+      // same shape for one more reason: absence resolves to the declared
+      // default at the argument site, while a PRESENT wrong-typed value must
+      // still record its violation.
       out
         ..add(Code('if ($rawVar != null) {'))
         ..addAll(decode)
