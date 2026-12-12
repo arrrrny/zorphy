@@ -13,6 +13,8 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
+import '../support/wire_override.dart';
+
 ZorphyNodeIr _node({
   required String className,
   bool isSealedRoot = false,
@@ -59,6 +61,7 @@ void main() {
           _field('tags', 'Set<String>'),
         ],
       },
+      extraMethods: wireOverridesFor(root),
     );
 
     final program =

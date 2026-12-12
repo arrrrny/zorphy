@@ -19,6 +19,8 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
+import '../support/wire_override.dart';
+
 ZorphyNodeIr _node({
   required String className,
   required bool isSealedRoot,
@@ -64,6 +66,7 @@ void main() {
     final emitted = const PolymorphicClassEmitter().emit(
       root: root,
       fields: {},
+      extraMethods: wireOverridesFor(root),
     );
 
     final program =
@@ -149,6 +152,7 @@ void main() {
     final emitted = const PolymorphicClassEmitter().emit(
       root: root,
       fields: {},
+      extraMethods: wireOverridesFor(root),
     );
 
     final program =

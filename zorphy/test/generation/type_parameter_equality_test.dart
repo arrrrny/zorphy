@@ -15,6 +15,8 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
+import '../support/wire_override.dart';
+
 ZorphyNodeIr _node({
   required String className,
   bool isSealedRoot = false,
@@ -57,6 +59,7 @@ void main() {
       fields: {
         r'$Box': [_field('payload', 'T'), _field('id', 'String')],
       },
+      extraMethods: wireOverridesFor(box),
     );
 
     final program =
