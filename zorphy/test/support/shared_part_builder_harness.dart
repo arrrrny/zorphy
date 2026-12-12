@@ -1,0 +1,154 @@
+// Shared harness for driving the REAL `zorphySharedPartBuilder` in unit tests
+// without build_runner: an analyzer-resolved fixture library plus a fake
+// [BuildStep] that captures every written asset.
+//
+// The fixture directory MUST live under the zorphy package's test tree so the
+// analyzer resolves `package:zorphy_annotation` through the package's own
+// `.dart_tool/package_config.json` by walking up the directory chain.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/element/element.dart';
+import 'package:build/build.dart';
+import 'package:crypto/crypto.dart';
+import 'package:glob/glob.dart';
+import 'package:package_config/package_config.dart';
+
+/// A fresh temp fixture directory under [parent], inside the zorphy package.
+Directory makeSharedPartFixtureDir(String parent) {
+  final root = Directory(parent).absolute;
+  root.createSync(recursive: true);
+  return root.createTempSync('fixture_');
+}
+
+/// Resolves [fileName] inside [dirPath] to its analyzer [LibraryElement].
+Future<LibraryElement> resolveSharedPartRoot(
+  String dirPath,
+  String fileName,
+) async {
+  final libraryPath = '$dirPath/$fileName';
+  final collection = AnalysisContextCollection(includedPaths: [dirPath]);
+  final resolved =
+      await collection
+              .contextFor(libraryPath)
+              .currentSession
+              .getResolvedLibrary(libraryPath)
+          as ResolvedLibraryResult;
+  return resolved.element;
+}
+
+/// A [BuildStep] that records what the builder writes, so a test can assert
+/// on the exact output asset ids and bytes handed to `writeAsString`.
+class CapturingBuildStep implements BuildStep {
+  CapturingBuildStep(this._resolver, Map<String, String> initialDigests)
+    : digests = {...initialDigests};
+
+  final Resolver _resolver;
+  final Map<String, String> digests;
+  final Map<String, String> written = {};
+
+  @override
+  Resolver get resolver => _resolver;
+
+  @override
+  AssetId get inputId => AssetId('test_pkg', 'lib/nodes.dart');
+
+  @override
+  Future<LibraryElement> get inputLibrary async => resolver.libraryFor(inputId);
+
+  @override
+  Iterable<AssetId> get allowedOutputs => const [];
+
+  @override
+  Future<bool> canRead(AssetId id) async => true;
+
+  @override
+  Future<Digest> digest(AssetId id, {bool track = true}) async =>
+      Digest(utf8.encode(digests[id.path] ?? ''));
+
+  @override
+  Stream<AssetId> findAssets(Glob glob) => const Stream.empty();
+
+  @override
+  Future<T> fetchResource<T>(Resource<T> resource) async {
+    throw UnsupportedError('No resource manager in unit test');
+  }
+
+  @override
+  Future<String> readAsString(AssetId id, {Encoding encoding = utf8}) async =>
+      '';
+
+  @override
+  Future<List<int>> readAsBytes(AssetId id) async => const [];
+
+  @override
+  void reportUnusedAssets(Iterable<AssetId> ids) {}
+
+  @override
+  T trackStage<T>(
+    String label,
+    T Function() action, {
+    bool isExternal = false,
+  }) => action();
+
+  @override
+  Future<void> writeAsBytes(AssetId id, FutureOr<List<int>> bytes) async {}
+
+  @override
+  Future<void> writeAsString(
+    AssetId id,
+    FutureOr<String> contents, {
+    Encoding encoding = utf8,
+  }) async {
+    written[id.path] = await contents;
+  }
+
+  @override
+  Future<PackageConfig> get packageConfig async =>
+      PackageConfig(const <Package>[]);
+
+  @override
+  Future<LibrarySourceSink?> get librarySourceSink async => null;
+}
+
+/// A [Resolver] over one already-resolved root library.
+class SingleLibraryResolver implements Resolver {
+  SingleLibraryResolver(this.root);
+  final LibraryElement root;
+
+  @override
+  Future<bool> isLibrary(AssetId assetId) async => true;
+
+  @override
+  Stream<LibraryElement> get libraries => Stream.value(root);
+
+  @override
+  Future<AstNode?> astNodeFor(
+    Fragment fragment, {
+    bool resolve = false,
+  }) async => null;
+
+  @override
+  Future<CompilationUnit> compilationUnitFor(
+    AssetId assetId, {
+    bool allowSyntaxErrors = false,
+  }) => throw UnimplementedError('compilationUnitFor');
+
+  @override
+  Future<LibraryElement> libraryFor(
+    AssetId assetId, {
+    bool allowSyntaxErrors = false,
+  }) async => root;
+
+  @override
+  Future<LibraryElement?> findLibraryByName(String libraryName) async => null;
+
+  @override
+  Future<AssetId> assetIdForElement(Element element) async =>
+      AssetId('test_pkg', 'lib/nodes.dart');
+}

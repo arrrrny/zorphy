@@ -31,18 +31,14 @@ library zorphy_annotation;
 // The v3 archetype surface is the only class annotation API (issue #233
 // removed the legacy `@Zorphy` / `@Zorphy2` / `ZorphyPreset` /
 // `generate*` surface after the v3 migration gate).
+// `zorphy.dart` already exports the core v3 surface (archetypes, archetype
+// bases, the v3 patch contract and wire helpers, lenses, descriptors and the
+// query types). Re-exporting those libraries here was redundant and made the
+// barrel list drift from the real surface (#1024), so only the libraries NOT
+// reachable through `zorphy.dart` are exported directly.
 export 'zorphy.dart';
-export 'src/archetype_bases.dart';
-export 'src/archetypes.dart';
 export 'src/intent.dart';
 export 'src/merge_mode.dart';
-export 'src/patch_base.dart';
-
-export 'src/boundary.dart';
 export 'src/zorphy_wire_mode.dart';
-export 'src/patch_wire.dart';
-export 'src/lens.dart';
 export 'src/zorphy_field.dart';
 export 'src/zorphy_query_predicates.dart';
-export 'src/zorphy_entity_descriptor.dart';
-export 'src/zorphy_intent_descriptor.dart';

@@ -28,7 +28,21 @@ void main() {
     test('the exact allowlisted source text matches', () {
       expect(hasCanonicalJsonForm('Map<String, Object?>'), isTrue);
       expect(hasCanonicalJsonForm('String'), isTrue);
-      expect(hasCanonicalJsonForm('Object?'), isTrue);
+      // `Object?` is the JSON VALUE type: legal as a type argument, rejected
+      // as the intent field's own type (it constrains nothing, exactly like
+      // `dynamic`).
+      expect(hasCanonicalJsonForm('List<Object?>'), isTrue);
+      expect(hasCanonicalJsonForm('Object?'), isFalse);
+    });
+
+    test('the check recurses into type arguments (#1032 review)', () {
+      expect(hasCanonicalJsonForm('List<dynamic>'), isFalse);
+      expect(hasCanonicalJsonForm('Map<String, dynamic>'), isFalse);
+      expect(hasCanonicalJsonForm('Map<int, String>'), isFalse);
+      expect(hasCanonicalJsonForm('List<Map<String, Object?>>'), isTrue);
+      expect(hasCanonicalJsonForm('Iterable<List<int>>'), isTrue);
+      expect(hasCanonicalJsonForm('List'), isFalse);
+      expect(hasCanonicalJsonForm('Map'), isFalse);
     });
 
     test('whitespace and generic arguments are normalized before matching', () {
@@ -42,6 +56,10 @@ void main() {
       expect(hasCanonicalJsonForm('DateTime'), isFalse);
       expect(hasCanonicalJsonForm('void'), isFalse);
       expect(hasCanonicalJsonForm(''), isFalse);
+      // `dynamic` has no canonical JSON form: its value can be anything,
+      // including a non-encodable instance, so an intent payload typed
+      // `dynamic` cannot be hashed deterministically (#1024, fleet ZFA011).
+      expect(hasCanonicalJsonForm('dynamic'), isFalse);
     });
   });
 }

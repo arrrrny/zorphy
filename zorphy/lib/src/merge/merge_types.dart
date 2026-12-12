@@ -5,6 +5,8 @@ library;
 
 // Re-export canonical MergeMode from zorphy_annotation to ensure
 // type identity between annotation consumers and the merge engine.
+// The merge engine keeps consuming the v2 mode until 3.9.0 removes it.
+// ignore: deprecated_member_use
 export 'package:zorphy_annotation/src/merge_mode.dart' show MergeMode;
 
 /// The kind of change a [DiffEntry] represents.

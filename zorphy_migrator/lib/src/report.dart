@@ -54,15 +54,13 @@ class MigrationReport {
         '1. Remove `freezed` and `freezed_annotation` from pubspec.yaml '
         'and add `zorphy` (dev) + `zorphy_annotation`.',
       )
+      ..writeln('2. Delete all `*.freezed.dart` files.')
       ..writeln(
-        '2. Delete all `*.freezed.dart` files '
-        '(and stale `*.g.dart` for converted classes).',
-      )
-      ..writeln(
-        '3. Update `part` directives: drop `.freezed.dart`. The v3 builder '
-        'inserts the shared-part directive itself — no `.g.dart` part is '
-        'needed, because the wire codecs (`fromWire`/`toWire`) are generated '
-        'unconditionally.',
+        '3. Update `part` directives: drop `.freezed.dart`, and declare '
+        "`part '<library>.zorphy.dart';`. Zorphy never claims `.g.dart` "
+        '(zorphy#1019): keep `part \'<library>.g.dart\';` only when '
+        'json_serializable / riverpod / freezed still generate it for this '
+        'library, and declare both parts when they do.',
       )
       ..writeln(
         '4. Replace `when`/`map` calls with Dart 3 `switch` '
@@ -79,14 +77,14 @@ class MigrationReport {
         )
         ..writeln(
           '6. Swap the internal-annotations import for '
-          '`package:zorphy_annotation/zorphy_annotation.dart`. The v3 builder '
-          'inserts the shared-part directive itself — no per-file part is '
-          'hand-written.',
+          '`package:zorphy_annotation/zorphy_annotation.dart`, and declare '
+          "`part '<library>.zorphy.dart';` in the library. The v3 builder "
+          'writes the shared part file but not the directive.',
         )
         ..writeln(
-          '7. Delete the stale codegen `.g.dart` and move the file into the '
-          'package\'s zorphy builder scope if the build.yaml scopes entity '
-          'generation.',
+          '7. Move the file into the package\'s zorphy builder scope if the '
+          'build.yaml scopes entity generation; keep its `.g.dart` only if '
+          'another generator still owns it (zorphy#1019).',
         )
         ..writeln(
           '8. Update barrels to re-export the entity under the '

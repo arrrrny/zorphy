@@ -79,23 +79,27 @@ class EntityTemplateGenerator {
   /// The `part` URI of the colocated generated file for [config]'s library
   /// (issue #309).
   ///
-  /// The generated file is `<library>.g.dart`, sitting BESIDE the source
-  /// library it extends (`lib/a/b.dart` gets `lib/a/b.g.dart`, and a
-  /// library outside `lib/` gets `<name>.g.dart` beside it at the same
+  /// The generated file is `<library>.zorphy.dart`, sitting BESIDE the source
+  /// library it extends (`lib/a/b.dart` gets `lib/a/b.zorphy.dart`, and a
+  /// library outside `lib/` gets `<name>.zorphy.dart` beside it at the same
   /// path). This restores the v2-lineage colocated convention: the v3
   /// `lib/_br_/` mirror tree (`<library>.part.dart` under a parallel `_br_/`
   /// directory) is retired — `_br_` is not a recognized community convention,
   /// a committed mirror tree skews from its generator, and the deep
   /// `part of '../../../src/...'` chains break on any directory move.
   ///
+  /// Zorphy claims `.zorphy.dart` exclusively (arrrrny/zorphy#1019): it never
+  /// emits `.g.dart`, so a library that also runs json_serializable /
+  /// riverpod / freezed keeps `part '<library>.g.dart';` for those generators
+  /// beside its Zorphy part.
+  ///
   /// The path is fixed by the builder, NOT by this `part` directive:
   /// `zorphySharedPartBuilder` is a plain `build_to: source` output builder
-  /// that selects `.g.dart` for CLI/MCP scaffolds and retains `.zorphy.dart`
-  /// for existing libraries. It deliberately does not use build_runner's
-  /// `adds_to_library` / `BuildStep.librarySourceSink`, which forces the
-  /// shared part under build_runner's reserved `_br_/` tree regardless of the
-  /// consumer's directive. Changing a `part` directive alone therefore does
-  /// not relocate the generated output.
+  /// writing `<library>.zorphy.dart`. It deliberately does not use
+  /// build_runner's `adds_to_library` / `BuildStep.librarySourceSink`, which
+  /// forces the shared part under build_runner's reserved `_br_/` tree
+  /// regardless of the consumer's directive. Changing a `part` directive
+  /// alone therefore does not relocate the generated output.
   ///
   /// Because the generated file is colocated with the library, the `part` URI
   /// is always just the file name — it never embeds [EntityConfig.outputDir],
@@ -103,7 +107,7 @@ class EntityTemplateGenerator {
   /// could carry a quote into the single-quoted literal. The method stays a
   /// pure function of its inputs and never touches the filesystem.
   static String sharedPartUri(EntityConfig config) =>
-      '${config.snakeName}.g.dart';
+      '${config.snakeName}.zorphy.dart';
 
   // --- emission helpers -----------------------------------------------------
 

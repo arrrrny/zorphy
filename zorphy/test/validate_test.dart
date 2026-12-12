@@ -109,10 +109,16 @@ abstract class \$User {}
       final result = validator.validate();
 
       expect(result.filesScanned, equals(1));
-      final missingFindings = result.findings.where(
-        (f) => f.message.contains('does not exist'),
+      final missingFindings = result.findings
+          .where((f) => f.message.contains('does not exist'))
+          .toList();
+      // `.g.dart` is not a Zorphy output (#1019): only the zorphy part is
+      // reported missing.
+      expect(missingFindings, hasLength(1));
+      expect(
+        missingFindings.single.message,
+        "Generated file 'user.zorphy.dart' does not exist",
       );
-      expect(missingFindings.length, equals(2));
     });
 
     test('detects missing part directives', () async {
@@ -393,12 +399,19 @@ abstract class \$Item {}
       final validator = ProjectValidator(projectDir: tempPath);
       final result = validator.validate();
 
-      final staleFindings = result.findings.where(
-        (f) =>
-            f.severity == ValidationSeverity.warning &&
-            f.message.contains('stale'),
+      final staleFindings = result.findings
+          .where(
+            (f) =>
+                f.severity == ValidationSeverity.warning &&
+                f.message.contains('stale'),
+          )
+          .toList();
+      // `.g.dart` is not a Zorphy output (#1019): only the zorphy part warns.
+      expect(staleFindings, hasLength(1));
+      expect(
+        staleFindings.single.message,
+        "'item.zorphy.dart' is stale (source is newer than generated)",
       );
-      expect(staleFindings.length, equals(2));
     });
 
     test(

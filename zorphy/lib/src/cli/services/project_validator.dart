@@ -1,7 +1,7 @@
 /// Project validation service for zorphy.
 ///
 /// Scans a Dart project for common Zorphy-related issues:
-/// - Missing generated files (.zorphy.dart, .g.dart)
+/// - Missing generated files (.zorphy.dart)
 /// - Source files newer than generated counterparts (stale output)
 /// - Missing part directives in source files
 /// - Pub dependencies presence check
@@ -889,13 +889,14 @@ class ProjectValidator {
     return pattern.hasMatch(yamlText);
   }
 
-  /// Verify that a source file annotated with @Zorphy has a part directive for
-  /// one of its expected generated outputs.
+  /// Verify that a source file annotated with @Zorphy declares its
+  /// `.zorphy.dart` part directive (or has the generated file).
   ///
-  /// `zorphy create` emits `part '<name>.g.dart';` and the builder writes that
-  /// file; the colocated shared-part flow instead writes `<name>.zorphy.dart`.
-  /// Both spellings are valid (issue #979), so the check accepts either and
-  /// only complains when neither part is declared AND neither file exists.
+  /// `zorphy create` emits `part '<name>.zorphy.dart';` and the builder writes
+  /// that file; it is the sole Zorphy generated part (arrrrny/zorphy#1019). A
+  /// `.g.dart` part belongs to source_gen's combining builder and the
+  /// generators behind it (json_serializable, riverpod, freezed, …): it
+  /// neither satisfies this check nor is reported by it.
   List<ValidationFinding> _checkPartDirectives(
     String filePath,
     String content,
@@ -903,23 +904,17 @@ class ProjectValidator {
     final findings = <ValidationFinding>[];
     final base = p.basenameWithoutExtension(filePath);
     final zorphyPart = "$base.zorphy.dart";
-    final gPart = "$base.g.dart";
 
     bool hasZorphyPart = false;
-    bool hasGPart = false;
 
     try {
       final parsed = parseString(content: content);
       final unit = parsed.unit;
 
       for (final directive in unit.directives) {
-        if (directive is PartDirective) {
-          final uri = directive.uri.stringValue;
-          if (uri == zorphyPart) {
-            hasZorphyPart = true;
-          } else if (uri == gPart) {
-            hasGPart = true;
-          }
+        if (directive is PartDirective &&
+            directive.uri.stringValue == zorphyPart) {
+          hasZorphyPart = true;
         }
       }
     } catch (_) {
@@ -927,22 +922,18 @@ class ProjectValidator {
       hasZorphyPart =
           content.contains("part '$zorphyPart'") ||
           content.contains('part "$zorphyPart"');
-      hasGPart =
-          content.contains("part '$gPart'") ||
-          content.contains('part "$gPart"');
     }
 
     final dir = p.dirname(filePath);
     final hasZorphyFile = File(p.join(dir, zorphyPart)).existsSync();
-    final hasGFile = File(p.join(dir, gPart)).existsSync();
 
-    if (!hasZorphyPart && !hasGPart && !hasZorphyFile && !hasGFile) {
+    if (!hasZorphyPart && !hasZorphyFile) {
       findings.add(
         ValidationFinding(
-          message: "Missing part directive for '$zorphyPart' or '$gPart'",
+          message: "Missing part directive for '$zorphyPart'",
           severity: ValidationSeverity.error,
           filePath: filePath,
-          fixSuggestion: "Add: part '$gPart'; or part '$zorphyPart';",
+          fixSuggestion: "Add: part '$zorphyPart';",
         ),
       );
     }
@@ -950,14 +941,12 @@ class ProjectValidator {
     return findings;
   }
 
-  /// Check that generated files (.zorphy.dart and .g.dart) exist and are
-  /// not stale relative to the source file.
+  /// Check that the Zorphy generated file (`.zorphy.dart`) exists and is not
+  /// stale relative to the source file.
   ///
-  /// The two names are two spellings of the same generated output (issue
-  /// #979): a source whose `.g.dart` exists is not reported as missing its
-  /// `.zorphy.dart`, and the reverse. Only a source with NEITHER output is
-  /// reported, and then for both, so the message still names everything the
-  /// build should have produced.
+  /// `.g.dart` is NOT a Zorphy output (arrrrny/zorphy#1019): it belongs to
+  /// source_gen's combining builder and the generators behind it, so this
+  /// check neither requires it nor warns about its staleness.
   List<ValidationFinding> _checkGeneratedFiles(String sourcePath) {
     final findings = <ValidationFinding>[];
     final dir = p.dirname(sourcePath);
@@ -967,25 +956,17 @@ class ProjectValidator {
 
     final zorphyPath = p.join(dir, '$base.zorphy.dart');
     final zorphyFile = File(zorphyPath);
-    final gPath = p.join(dir, '$base.g.dart');
-    final gFile = File(gPath);
-    final hasZorphyFile = zorphyFile.existsSync();
-    final hasGFile = gFile.existsSync();
-    final hasAnyGenerated = hasZorphyFile || hasGFile;
 
-    // Check .zorphy.dart
-    if (!hasZorphyFile) {
-      if (!hasAnyGenerated) {
-        findings.add(
-          ValidationFinding(
-            message: "Generated file '$base.zorphy.dart' does not exist",
-            severity: ValidationSeverity.error,
-            filePath: sourcePath,
-            fixSuggestion:
-                'Run: dart run build_runner build --delete-conflicting-outputs',
-          ),
-        );
-      }
+    if (!zorphyFile.existsSync()) {
+      findings.add(
+        ValidationFinding(
+          message: "Generated file '$base.zorphy.dart' does not exist",
+          severity: ValidationSeverity.error,
+          filePath: sourcePath,
+          fixSuggestion:
+              'Run: dart run build_runner build --delete-conflicting-outputs',
+        ),
+      );
     } else {
       final zorphyMod = zorphyFile.lastModifiedSync();
       if (sourceModTime.isAfter(zorphyMod)) {
@@ -993,33 +974,6 @@ class ProjectValidator {
           ValidationFinding(
             message:
                 "'$base.zorphy.dart' is stale (source is newer than generated)",
-            severity: ValidationSeverity.warning,
-            filePath: sourcePath,
-            fixSuggestion: 'Run: dart run build_runner build',
-          ),
-        );
-      }
-    }
-
-    // Check .g.dart
-    if (!hasGFile) {
-      if (!hasAnyGenerated) {
-        findings.add(
-          ValidationFinding(
-            message: "Generated file '$base.g.dart' does not exist",
-            severity: ValidationSeverity.error,
-            filePath: sourcePath,
-            fixSuggestion:
-                'Run: dart run build_runner build --delete-conflicting-outputs',
-          ),
-        );
-      }
-    } else {
-      final gMod = gFile.lastModifiedSync();
-      if (sourceModTime.isAfter(gMod)) {
-        findings.add(
-          ValidationFinding(
-            message: "'$base.g.dart' is stale (source is newer than generated)",
             severity: ValidationSeverity.warning,
             filePath: sourcePath,
             fixSuggestion: 'Run: dart run build_runner build',

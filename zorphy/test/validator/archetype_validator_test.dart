@@ -181,6 +181,27 @@ class $Charge {
         },
       );
 
+      test(
+        'flags a dynamic-typed @ZorphyIntent field as non-canonical (#1024)',
+        () {
+          const validator = ZorphyArchetypeValidator();
+          final diagnostics = validator.validateSource(
+            _annotationImport +
+                r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+class $Charge {
+  dynamic get payload;
+}
+''',
+            filePath: 'nodes.dart',
+          );
+
+          expect(diagnostics.any((d) => d.code == 'ZORPHY_E004'), isTrue);
+        },
+      );
+
       test('accepts an @ZorphyIntent whose fields are all canonical JSON', () {
         const validator = ZorphyArchetypeValidator();
         final diagnostics = validator.validateSource(

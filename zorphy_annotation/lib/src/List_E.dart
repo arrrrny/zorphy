@@ -1,4 +1,5 @@
 /// Enhanced List type for Zorphy with additional functionality
+@Deprecated('Use a plain List, the Zorphy v3 way. Will be removed in 3.9.0.')
 class List_E<E> {
   final List<E> _list;
 

@@ -439,15 +439,19 @@ const _matrix = <WireRow>[
   // new branch would slip past the old hand-written `_recognizedKinds` literal.
   WireRow(
     kind: 'Set<T>',
-    responsible: 'PolymorphicPatchEmitter / MockFixtureEmitter',
-    // The patch path carries a Set element-wise through a List on the wire
-    // (#1002), so it survives the JSON transport hop and decodes back to a
-    // Set. The boundary classifier has no `Set` bucket and falls through to
-    // its scalar is-test, and the mock seeder explicitly seeds `Set<T>`.
-    boundary: Omitted(
-      reason:
-          'boundary `_Shape` classifier has no Set bucket; a Set<T> field '
-          'falls through to the scalar is-test bucket',
+    responsible:
+        'BoundaryCodecEmitter / PolymorphicPatchEmitter / MockFixtureEmitter',
+    // Every path carries a Set element-wise through a List on the wire
+    // (#1002 patch, #1024 boundary), so it survives the JSON transport hop
+    // and decodes back to a Set. The boundary decoder additionally rejects a
+    // duplicate wire element in strict mode with a `duplicateElement`
+    // violation and dedups it in tolerant mode, and its `toWire()` emits a
+    // non-growable `List<Object?>` whose primitive/enum elements are sorted
+    // so the canonical JSON digest is stable across hosts and runs.
+    boundary: Enforced(
+      encode: 'element-wise',
+      jsonSurvives: true,
+      decode: 'element-wise (re-pathed violations)',
     ),
     patch: Enforced(
       encode: 'element-wise',
@@ -890,6 +894,7 @@ String _boundaryContractChecks() {
     'nested entity': "encoded['child']",
     'generic type param (T)': "boxEncoded['item']",
     'List<T>': 'v.tags',
+    'Set<T>': "encoded['names']",
     'List<enum>': "encoded['tiers']",
     'Map<String, V>': 'v.scores',
     'Map<String, enum>': "encoded['labels']",
@@ -974,6 +979,11 @@ const _defaultProbes =
         defaultValue: 'const <String>[]',
         check: 'v.tags.isEmpty',
       ),
+      'Set<T>': (
+        key: 'names',
+        defaultValue: 'const <String>{}',
+        check: 'v.names.isEmpty',
+      ),
       'List<enum>': (
         key: 'tiers',
         defaultValue: 'const <AccountTier>[]',
@@ -1046,6 +1056,16 @@ final _boundaryFields = <String, List<BoundaryField>>{
       type: 'List<String>',
       defaultValue: _defaultProbes['List<T>']!.defaultValue,
     ),
+    BoundaryField(
+      name: 'names',
+      type: 'Set<String>',
+      defaultValue: _defaultProbes['Set<T>']!.defaultValue,
+    ),
+    BoundaryField(
+      name: 'tierSet',
+      type: 'Set<AccountTier>',
+      enumElementTypes: {'AccountTier'},
+    ),
     BoundaryField(name: 'stamps', type: 'List<DateTime>'),
     BoundaryField(
       name: 'tiers',
@@ -1093,6 +1113,8 @@ void main() {
     't': '2026-11-23T00:00:00.000Z',
     'tier': 'pro',
     'tags': <Object?>['a', 'b'],
+    'names': <Object?>['b', 'a', 'b'],
+    'tierSet': <Object?>['pro', 'free', 'pro'],
     'stamps': <Object?>['2026-11-23T00:00:00.000Z'],
     'tiers': <Object?>['free', 'enterprise'],
     'scores': <String, Object?>{'x': 1, 'y': 2},
@@ -1110,6 +1132,8 @@ void main() {
   check(v.t.isUtc, 'DateTime decoded from ISO-8601');
   check(v.tier == AccountTier.pro, 'enum decoded by name');
   check(v.tags.length == 2, 'List<String> decoded');
+  check(v.names.length == 2, 'Set<String> decoded (tolerant dedup)');
+  check(v.tierSet.length == 2, 'Set<enum> decoded (tolerant dedup)');
   check(v.stamps.single.isUtc, 'List<DateTime> decoded element-wise');
   check(v.tiers[1] == AccountTier.enterprise, 'enum list decoded by name');
   check(v.scores['x'] == 1, 'Map<String,int> decoded');
@@ -1122,6 +1146,7 @@ void main() {
   coverage('DateTime');
   coverage('enum');
   coverage('List<T>');
+  coverage('Set<T>');
   coverage('List<enum>');
   coverage('Map<String, V>');
   coverage('Map<String, enum>');
@@ -1144,8 +1169,38 @@ void main() {
     (encoded['stamps'] as List).single is String,
     'List<DateTime> encodes element-wise to ISO strings',
   );
+  final namesWire = encoded['names'] as List;
+  check(
+    namesWire.join(',') == 'a,b',
+    'Set<String> encodes as a sorted List (a,b)',
+  );
+  check(
+    (encoded['tierSet'] as List).join(',') == 'free,pro',
+    'Set<enum> encodes as a sorted List of names',
+  );
+  var namesGrowable = true;
+  try {
+    namesWire.add('x');
+  } on UnsupportedError {
+    namesGrowable = false;
+  }
+  check(!namesGrowable, 'Set<T> toWire() emits a non-growable List');
   final json = jsonEncode(encoded);
   check(json.contains('2026-11-23'), 'jsonEncode(toWire()) survives');
+
+  // strict mode rejects a duplicate wire element instead of silently losing
+  // cardinality; tolerant mode (the default above) dedups it.
+  final duplicate = Scalars.fromWire(
+    <String, Object?>{...wire, 'names': <Object?>['a', 'a']},
+    mode: ZorphyWireMode.strict,
+  );
+  check(!duplicate.isOk, 'a strict duplicate Set element is an error');
+  final duplicateViolation = (duplicate as BoundaryErr<Scalars>).violations
+      .firstWhere((v) => v.path == '/names[1]');
+  check(
+    duplicateViolation.code == 'duplicateElement',
+    'the duplicate element carries code duplicateElement',
+  );
 
   // decode violations: a mismatch is a FieldViolation at the pointer, never a
   // throw, and every bad field is collected.
@@ -1157,6 +1212,7 @@ void main() {
     't': 'not-a-date',
     'tier': 'nope',
     'tags': <Object?>[1],
+    'names': <Object?>[1],
     'stamps': <Object?>[123],
     'tiers': <Object?>['free', 'nope'],
     'scores': <String, Object?>{'x': 'y'},
@@ -1175,6 +1231,7 @@ void main() {
     '/t',
     '/tier',
     '/tags[0]',
+    '/names[0]',
     '/stamps[0]',
     '/tiers[1]',
     '/scores/x',
@@ -1277,6 +1334,8 @@ final class Scalars {
   final DateTime t;
   final AccountTier tier;
   final List<String> tags;
+  final Set<String> names;
+  final Set<AccountTier> tierSet;
   final List<DateTime> stamps;
   final List<AccountTier> tiers;
   final Map<String, int> scores;
@@ -1290,6 +1349,8 @@ final class Scalars {
     required this.t,
     this.tier = AccountTier.free,
     this.tags = const <String>[],
+    this.names = const <String>{},
+    this.tierSet = const <AccountTier>{},
     required this.stamps,
     this.tiers = const <AccountTier>[],
     this.scores = const <String, int>{},
