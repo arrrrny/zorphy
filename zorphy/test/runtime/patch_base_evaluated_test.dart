@@ -127,18 +127,11 @@ void main() {
     });
   });
 
-  group('PatchBase toJson conversion', () {
-    test(
-      'omits null raw values but invokes functions and keeps null results',
-      () {
-        final patch = _TestPatch({
-          _Field.name_: null,
-          _Field.age: () => 7,
-          _Field.address: () => null,
-        });
-        expect(patch.toJson(), {'age': 7, 'address': null});
-      },
-    );
+  group('PatchBase toWire conversion', () {
+    test('omits null raw values', () {
+      final patch = _TestPatch({_Field.name_: null, _Field.age: 7});
+      expect(patch.toWire(), {'age': 7});
+    });
 
     test('converts dates, enums, lists, maps, and primitives', () {
       final patch = _TestPatch({
@@ -148,42 +141,139 @@ void main() {
           1,
           true,
           'text',
-          {2: DateTime.utc(2026, 2, 3)},
+          {'when': DateTime.utc(2026, 2, 3)},
         ],
         _Field.other: 2.5,
       });
-      expect(patch.toJson(), {
+      expect(patch.toWire(), {
         'name': '2026-01-02T03:04:05.000Z',
         'age': 'blue',
         'address': [
           1,
           true,
           'text',
-          {'2': '2026-02-03T00:00:00.000Z'},
+          {'when': '2026-02-03T00:00:00.000Z'},
         ],
         'other': 2.5,
       });
     });
 
-    test('prefers toJsonLean and falls back to toJson', () {
+    test('round-trips a local DateTime without changing its offset', () {
+      final local = DateTime(2026, 1, 2, 3, 4, 5);
+      final wire = _TestPatch({_Field.name_: local}).toWire();
+      expect(wire, {'name': local.toIso8601String()});
+      // `DateTime.parse` reads a string with no `Z` back as the same local
+      // instant, and `DateTime.==` compares `isUtc` too, so a UTC normalisation
+      // would make this fail.
+      expect(DateTime.parse(wire['name']! as String), local);
+    });
+
+    test('converts Uri and BigInt to their string form', () {
       final patch = _TestPatch({
-        _Field.name_: _LeanJson(),
-        _Field.other: _PlainJson(),
-        _Field.address: _ThrowingLeanJson(),
+        _Field.name_: Uri.parse('https://example.com/a?b=1'),
+        _Field.age: BigInt.from(42),
       });
-      expect(patch.toJson(), {
-        'name': {'lean': true},
-        'other': {'plain': true},
-        'address': {'fallback': true},
+      expect(patch.toWire(), {
+        'name': 'https://example.com/a?b=1',
+        'age': '42',
       });
     });
 
-    test('uses toString when JSON methods throw or are absent', () {
-      final patch = _TestPatch({
-        _Field.name_: _ThrowingJson(),
-        _Field.age: _NoJson(),
+    test('encodes a polymorphic model through its own toWire', () {
+      final patch = _TestPatch({_Field.address: const _WireModel()});
+      expect(patch.toWire(), {
+        'address': {'kind': 'model'},
       });
-      expect(patch.toJson(), {'name': 'throwing-json', 'age': 'no-json'});
+    });
+
+    test('encodes a nested PatchBase through its own toWire', () {
+      final patch = _TestPatch({
+        _Field.address: _TestPatch({_Field.name_: 'street'}),
+      });
+      expect(patch.toWire(), {
+        'address': {'name': 'street'},
+      });
+    });
+
+    test('encodes a collection delta through its own wire form', () {
+      final patch = _TestPatch({
+        _Field.address: ListPatchDelta<int>([ListPatchOp<int>.append(1)]),
+        _Field.other: MapPatchDelta<String, int>([
+          MapPatchOp<String, int>.put('k', 2),
+        ]),
+      });
+      expect(patch.toWire(), {
+        'address': {
+          'ops': [
+            {'op': 'append', 'item': 1},
+          ],
+        },
+        'other': {
+          'ops': [
+            {'op': 'put', 'key': 'k', 'value': 2},
+          ],
+        },
+      });
+    });
+
+    test('invokes a Function value and encodes its result', () {
+      expect(_TestPatch({_Field.name_: () => 'lazy'}).toWire(), {
+        'name': 'lazy',
+      });
+    });
+
+    test('stringifies non-String map keys', () {
+      expect(
+        _TestPatch({
+          _Field.address: {1: 'a'},
+        }).toWire(),
+        {
+          'address': {'1': 'a'},
+        },
+      );
+    });
+
+    test('encodes a non-List iterable as a fixed-length List', () {
+      final encoded = _TestPatch({
+        _Field.address: {1, 2},
+      }).toWire();
+      expect(encoded, {
+        'address': [1, 2],
+      });
+      expect((encoded['address'] as List), [1, 2]);
+      expect(() => (encoded['address'] as List).add(3), throwsUnsupportedError);
+    });
+
+    test('recursively encodes a String-keyed map', () {
+      final patch = _TestPatch({
+        _Field.address: {
+          'when': DateTime.utc(2026, 2, 3),
+          'nested': {'color': _Color.blue},
+        },
+      });
+      expect(patch.toWire(), {
+        'address': {
+          'when': '2026-02-03T00:00:00.000Z',
+          'nested': {'color': 'blue'},
+        },
+      });
+    });
+
+    test('rejects a non-finite double', () {
+      for (final value in [double.nan, double.infinity, -double.infinity]) {
+        expect(
+          () => _TestPatch({_Field.other: value}).toWire(),
+          throwsA(isA<ArgumentError>()),
+          reason: '$value has no wire form',
+        );
+      }
+    });
+
+    test('rejects an unsupported wire type', () {
+      expect(
+        () => _TestPatch({_Field.address: Object()}).toWire(),
+        throwsA(isA<ArgumentError>()),
+      );
     });
   });
 
@@ -194,7 +284,7 @@ void main() {
     expect(patch.applyTo(original), const _Entity(7));
     expect(patch.invert(original).apply(patch.apply(original)), original);
     expect(const _TestPatch.empty().apply(original), same(original));
-    expect(patch.toWire(), patch.toJson());
+    expect(patch.toWire(), {'age': 7});
   });
 }
 
@@ -238,35 +328,14 @@ final class _TestPatch extends PatchBase<_Entity, _Field> {
 
   @override
   _TestPatch invert(_Entity before) => _TestPatch({_Field.age: before.value});
-
-  @override
-  Map<String, Object?> toWire() => toJson();
 }
 
 enum _Color { blue }
 
-final class _LeanJson {
-  Map<String, Object?> toJsonLean() => {'lean': true};
-  Map<String, Object?> toJson() => {'plain': true};
-}
+final class _WireModel implements ZorphyPolymorphicBase {
+  const _WireModel();
 
-final class _PlainJson {
-  Map<String, Object?> toJson() => {'plain': true};
-}
-
-final class _ThrowingLeanJson {
-  Map<String, Object?> toJsonLean() => throw StateError('lean');
-  Map<String, Object?> toJson() => {'fallback': true};
-}
-
-final class _ThrowingJson {
-  Map<String, Object?> toJsonLean() => throw StateError('lean');
-  Map<String, Object?> toJson() => throw StateError('json');
-  @override
-  String toString() => 'throwing-json';
-}
-
-final class _NoJson {
-  @override
-  String toString() => 'no-json';
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'kind': 'model',
+  };
 }

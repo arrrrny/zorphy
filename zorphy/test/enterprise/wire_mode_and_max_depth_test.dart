@@ -301,8 +301,57 @@ void main() {
     'the encode guard message names the RUNTIME maxDepth (2), not 64',
   );
 
+  // ── a GENERIC HOP cannot reset the depth count ─────────────────────
+  // `GMBox<T>` encodes its `T item` through the runtime archetype guard. If
+  // that hop called `item.toWire()` bare, every nested box would restart at
+  // depth 0 and a cyclic chain would recurse without a bound. It forwards
+  // `depth + 1` (and the bound), so the count is cumulative.
+  GMBox<Object> nested(int levels) {
+    GMBox<Object> box = const GMBox<Object>.fromTrusted(item: 1);
+    for (var i = 0; i < levels; i++) {
+      box = GMBox<Object>.fromTrusted(item: box);
+    }
+    return box;
+  }
+
+  Object? hopFailure;
+  try {
+    nested(3).toWire(maxDepth: 2);
+  } on StateError catch (error) {
+    hopFailure = error;
+  }
+  check(hopFailure != null, 'a three-hop generic chain trips maxDepth 2');
+  check(
+    hopFailure.toString().contains('max_depth_exceeded'),
+    'the generic hop names max_depth_exceeded',
+  );
+  check(
+    nested(2).toWire(maxDepth: 2)['item'] != null,
+    'a generic chain within maxDepth still encodes',
+  );
+
+  // Control: the explicit encoder path already forwarded the policy.
+  Object? encoderFailure;
+  try {
+    nested(3).toWire(encodeT: encodeForward, maxDepth: 2);
+  } on StateError catch (error) {
+    encoderFailure = error;
+  }
+  check(
+    encoderFailure != null,
+    'the explicit encoder path is bounded the same way',
+  );
+
   print('ALL WIRE MODE DEPTH CHECKS PASSED');
 }
+
+/// Forwards the recursion policy it is handed, like a real type argument's
+/// encoder.
+Map<String, Object?> encodeForward(
+  Object value, {
+  int depth = 0,
+  int maxDepth = 64,
+}) => (value as ZorphyPolymorphicBase).toWire(depth: depth, maxDepth: maxDepth);
 
 /// The type argument's own codec: a recursive `Box<int>` decode that forwards
 /// the policy it was handed instead of restarting at depth 0.
@@ -400,6 +449,14 @@ final class Box<T> {
   final T item;
 
   const Box.fromTrusted({required this.item});
+
+${_indent(_codecFor(box.node, box.known, maxDepth: 64))}
+}
+
+final class GMBox<T> implements ZorphyPolymorphicBase {
+  final T item;
+
+  const GMBox.fromTrusted({required this.item});
 
 ${_indent(_codecFor(box.node, box.known, maxDepth: 64))}
 }

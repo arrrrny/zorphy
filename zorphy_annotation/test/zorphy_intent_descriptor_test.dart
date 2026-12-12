@@ -7,11 +7,21 @@
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-/// The minimum an intent node carries: `ZorphyIntentBase` is a marker.
+/// The minimum an intent node carries: `ZorphyIntentBase` declares its own
+/// wire form and its replay identity.
 final class _FakeIntent implements ZorphyIntentBase {
   const _FakeIntent(this.nonce);
 
   final String nonce;
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'kind': 'fake_intent',
+    'nonce': nonce,
+  };
+
+  @override
+  String intentDigest() => 'fake_intent:$nonce';
 }
 
 /// A descriptor shaped exactly like the generated `_<Intent>Descriptor`: a

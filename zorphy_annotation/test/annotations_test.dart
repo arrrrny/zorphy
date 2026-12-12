@@ -113,6 +113,12 @@ void main() {
       expect(_FakeUnion(), isA<ZorphyUnionBase>());
       expect(_FakeIntent(), isA<ZorphyIntentBase>());
       expect(_FakeValue(), isA<ZorphyValueBase>());
+      // The base carries the wire surface: both calls typecheck without a
+      // `dynamic` cast on the interface.
+      final ZorphyPolymorphicBase poly = entity;
+      expect(poly.toWire(), {'id': 1});
+      final ZorphyIntentBase intent = _FakeIntent();
+      expect(intent.intentDigest(), 'digest');
     });
 
     // Guards the property this PR exists for: the archetypes must never grow a
@@ -173,12 +179,38 @@ void main() {
 /// canonical design has these interfaces carried by the emitted types (and by
 /// consumer types), not by the annotation instances.
 // Test doubles use the _Fake prefix to name their role.
-class _FakeEntity implements ZorphyEntityBase<Object> {}
+class _FakeEntity implements ZorphyEntityBase<Object> {
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {'id': 1};
+}
 
-class _FakeState implements ZorphyStateBase {}
+class _FakeState implements ZorphyStateBase {
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'state': 1,
+  };
+}
 
-class _FakeUnion implements ZorphyUnionBase {}
+class _FakeUnion implements ZorphyUnionBase {
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'union': 1,
+  };
+}
 
-class _FakeIntent implements ZorphyIntentBase {}
+class _FakeIntent implements ZorphyIntentBase {
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'intent': 1,
+  };
 
-class _FakeValue implements ZorphyValueBase {}
+  @override
+  String intentDigest() => 'digest';
+}
+
+class _FakeValue implements ZorphyValueBase {
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'value': 1,
+  };
+}

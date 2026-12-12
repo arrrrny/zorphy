@@ -139,18 +139,50 @@ void main() {
         expect(u, isA<ZorphyPolymorphicBase>());
         expect(i, isA<ZorphyPolymorphicBase>());
         expect(v, isA<ZorphyPolymorphicBase>());
+        // The common marker carries the wire surface, so any archetype is
+        // encodable through its base without a `dynamic` cast.
+        expect(asPoly.toWire(), {'id': 1});
+        expect(v.toWire(), {'value': 1});
+        // An intent's identity is callable through its base, no `dynamic`.
+        expect(i.intentDigest(), 'digest');
       },
     );
   });
 }
 
 // Test doubles use the _Fake prefix to name their role.
-class _FakeEntity implements ZorphyEntityBase<Object> {}
+class _FakeEntity implements ZorphyEntityBase<Object> {
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {'id': 1};
+}
 
-class _FakeState implements ZorphyStateBase {}
+class _FakeState implements ZorphyStateBase {
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'state': 1,
+  };
+}
 
-class _FakeUnion implements ZorphyUnionBase {}
+class _FakeUnion implements ZorphyUnionBase {
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'union': 1,
+  };
+}
 
-class _FakeIntent implements ZorphyIntentBase {}
+class _FakeIntent implements ZorphyIntentBase {
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'intent': 1,
+  };
 
-class _FakeValue implements ZorphyValueBase {}
+  @override
+  String intentDigest() => 'digest';
+}
+
+class _FakeValue implements ZorphyValueBase {
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'value': 1,
+  };
+}

@@ -1,3 +1,4 @@
+import 'archetype_bases.dart';
 import 'patch.dart';
 
 /// The base every generated `<Name>Patch` extends (ISSUE-007).
@@ -18,8 +19,8 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
   /// allocates per instance. A patch that is meant to be constant — the empty
   /// patch, which must be the O(1) neutral element of `compose` — is built
   /// through [PatchBase.empty] instead.
-  PatchBase([Map<TEnum, dynamic>? patchMap])
-    : patchMap = patchMap ?? <TEnum, dynamic>{};
+  PatchBase([Map<TEnum, Object?>? patchMap])
+    : patchMap = patchMap ?? <TEnum, Object?>{};
 
   /// Creates a patch over a shared `const` empty map.
   ///
@@ -30,7 +31,7 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
   const PatchBase.empty() : patchMap = const <Never, Never>{};
 
   /// The field-keyed changes this patch carries.
-  final Map<TEnum, dynamic> patchMap;
+  final Map<TEnum, Object?> patchMap;
 
   /// Whether this patch carries at least one change.
   ///
@@ -94,9 +95,9 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
   ///
   /// Generated patches override this with the enum-member → original-field-name
   /// mapping: reserved names are escaped in the field enum (`name` becomes
-  /// `name_`), but [toJson]/`toWire()` write the original name, so a pointer
-  /// built from `key.name` alone would not address the wire field. The default
-  /// keeps hand-written patches working when a key is not escaped.
+  /// `name_`), but [toWire] writes the original name, so a pointer built from
+  /// `key.name` alone would not address the wire field. The default keeps
+  /// hand-written patches working when a key is not escaped.
   String wireNameFor(TEnum key) => key.name;
 
   /// The exact set of paths BOTH this patch and [other] change — the conflict
@@ -131,38 +132,66 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
   ZorphyPatch<TEntity> composePatches(covariant ZorphyPatch<TEntity> next) =>
       compose(next);
 
-  Map<TEnum, dynamic> toPatch() => Map.from(patchMap);
+  Map<TEnum, Object?> toPatch() => Map.of(patchMap);
 
-  Map<String, dynamic> toJson() {
-    final json = <String, dynamic>{};
+  /// The wire form of this patch: every non-null carried change, keyed by its
+  /// wire field name and encoded by [_encodeWireValue].
+  ///
+  /// A field explicitly set to `null` is a *clear* the patch's own generated
+  /// `toWire` may record; this base map keeps the historical behaviour of
+  /// omitting it (a null entry is the absence of a change here).
+  @override
+  Map<String, Object?> toWire() {
+    final wire = <String, Object?>{};
     patchMap.forEach((key, value) {
-      if (value != null) {
-        if (value is Function) {
-          final result = value();
-          json[wireNameFor(key)] = _convertToJson(result);
-        } else {
-          json[wireNameFor(key)] = _convertToJson(value);
-        }
-      }
+      if (value != null) wire[wireNameFor(key)] = _encodeWireValue(value);
     });
-    return json;
+    return wire;
   }
 
-  dynamic _convertToJson(dynamic value) {
-    if (value == null) return null;
-    if (value is DateTime) return value.toIso8601String();
-    if (value is Enum) return value.name;
-    if (value is List) return value.map((e) => _convertToJson(e)).toList();
-    if (value is Map)
-      return value.map((k, v) => MapEntry(k.toString(), _convertToJson(v)));
-    if (value is num || value is bool || value is String) return value;
-    try {
-      if ((value as dynamic).toJsonLean != null)
-        return (value as dynamic).toJsonLean();
-    } catch (_) {}
-    try {
-      if ((value as dynamic).toJson != null) return (value as dynamic).toJson();
-    } catch (_) {}
-    return value.toString();
-  }
+  /// Encodes one patch value into its JSON-compatible wire form.
+  ///
+  /// Exhaustive by construction: every kind a patch can carry is named, and
+  /// anything else is a programming error in the patch, so the fallback throws
+  /// [ArgumentError] instead of silently stringifying the value.
+  ///
+  /// [ZorphyWireEncodable] covers the archetype families AND the patch algebra
+  /// in one arm (a `ListPatchDelta`/`MapPatchDelta`/`PatchNested` is a
+  /// [ZorphyPatch], so its own wire form is used instead of falling through).
+  /// A [Function] value is invoked and its result encoded, and a map with
+  /// non-String keys stringifies them, both preserving what the removed
+  /// `toJson` did. A [DateTime] keeps its own offset: `toIso8601String` on a
+  /// local value carries no `Z`, and `DateTime.parse` reads it back as the same
+  /// local instant, so a patch round-trips equal.
+  static Object? _encodeWireValue(Object? value) => switch (value) {
+    null || bool() || int() || String() => value,
+    double() =>
+      value.isFinite
+          ? value
+          : throw ArgumentError.value(
+              value,
+              'value',
+              'a non-finite double has no wire form',
+            ),
+    Enum() => value.name,
+    DateTime() => value.toIso8601String(),
+    Uri() => value.toString(),
+    BigInt() => value.toString(),
+    ZorphyWireEncodable() => value.toWire(),
+    Function() => _encodeWireValue(value()),
+    Iterable<Object?>() => value.map(_encodeWireValue).toList(growable: false),
+    Map<String, Object?>() => <String, Object?>{
+      for (final entry in value.entries)
+        entry.key: _encodeWireValue(entry.value),
+    },
+    Map<Object?, Object?>() => <String, Object?>{
+      for (final entry in value.entries)
+        entry.key.toString(): _encodeWireValue(entry.value),
+    },
+    _ => throw ArgumentError.value(
+      value,
+      'value',
+      'Unsupported wire value type: ${value.runtimeType}',
+    ),
+  };
 }

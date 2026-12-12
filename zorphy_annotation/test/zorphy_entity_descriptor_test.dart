@@ -24,6 +24,12 @@ final class _Entity implements ZorphyEntityBase<Object> {
 
   final String id;
   final String sku;
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'id': id,
+    'sku': sku,
+  };
 }
 
 Field<_Entity, Object?> _field(String name, Object? Function(_Entity) read) =>

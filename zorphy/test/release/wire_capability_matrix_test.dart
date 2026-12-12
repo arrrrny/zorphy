@@ -1258,7 +1258,10 @@ void main() {
   check(boxOk.getOrThrow().item == 41, 'the wrapped T decoded');
   final boxEncoded = boxOk
       .getOrThrow()
-      .toWire((i, {depth = 0, maxDepth = 64}) => <String, Object?>{'n': i});
+      .toWire(
+        encodeT: (i, {depth = 0, maxDepth = 64}) =>
+            <String, Object?>{'n': i},
+      );
   check((boxEncoded['item'] as Map)['n'] == 41, 'the wrapped T encoded via encodeT');
   final boxBad = Box.fromWire<int>(
     <String, Object?>{'item': <String, Object?>{'n': 'x'}},

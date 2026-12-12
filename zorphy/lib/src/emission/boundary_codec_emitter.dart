@@ -385,11 +385,20 @@ class BoundaryCodecEmitter {
     Map<String, List<BoundaryField>> fields, {
     Set<String> additionalNodes = const {},
     int? maxDepth,
+    List<String>? encoderParameters,
   }) {
     // Mirror `fromWire`: only a generic concrete LEAF gets the codec-
     // parameterized surface; a generic dispatch node stays fail-closed.
     final generic = node.typeParameters.isNotEmpty && node.isConcreteLeaf;
     final typeParams = generic ? _bareNames(node.typeParameters) : <String>[];
+    // `encoderParameters: const []` emits the same body WITHOUT the
+    // per-type-parameter encoder parameters. It exists for a generic node
+    // whose hierarchy has no codec at all (its root is a generic dispatch
+    // node): the class still implements `ZorphyPolymorphicBase`, so it must
+    // declare `toWire()`, and with no encoder to forward a `T` value falls
+    // back to the runtime `ZorphyPolymorphicBase` guard. `null` (the default)
+    // declares one encoder per type parameter.
+    final encoders = encoderParameters ?? typeParams;
     return Method((m) {
       m
         ..name = 'toWire'
@@ -414,11 +423,20 @@ class BoundaryCodecEmitter {
           }),
       ]);
       // One encoder per type parameter, in declaration order.
-      for (final parameter in typeParams) {
-        m.requiredParameters.add(
+      //
+      // NAMED and OPTIONAL, not required positional: the generated class
+      // implements `ZorphyPolymorphicBase`, whose `toWire()` takes no
+      // arguments, so every added parameter must be optional or the override
+      // is invalid (`GMBox.toWire has more required arguments than those of
+      // overridden method`). A caller that needs an exact codec for `T` still
+      // passes it; the no-argument interface call falls back to the runtime
+      // guard in `_encodeTypeParameter`.
+      for (final parameter in encoders) {
+        m.optionalParameters.add(
           Parameter((p) {
             p
               ..name = _encoderName(parameter)
+              ..named = true
               // Stored verbatim in the symbol for the same reason as the
               // decoder: a function type carries its parameter name `value`.
               // The recursion knobs are part of the contract, exactly as on
@@ -427,7 +445,7 @@ class BoundaryCodecEmitter {
               ..type = TypeReference(
                 (t) => t
                   ..symbol =
-                      'Map<String, Object?> Function($parameter value, {int depth, int maxDepth})',
+                      'Map<String, Object?> Function($parameter value, {int depth, int maxDepth})?',
               );
           }),
         );
@@ -448,6 +466,7 @@ class BoundaryCodecEmitter {
                   fields,
                   _known(node, additionalNodes),
                   typeParams,
+                  encoders: encoders,
                 )
               : _dispatchToWireBody(node),
         );
@@ -1506,8 +1525,9 @@ class BoundaryCodecEmitter {
     ZorphyNodeIr node,
     Map<String, List<BoundaryField>> fields,
     Set<String> known,
-    List<String> typeParams,
-  ) {
+    List<String> typeParams, {
+    List<String> encoders = const [],
+  }) {
     final own = fields[node.className] ?? const <BoundaryField>[];
     final paramSet = typeParams.toSet();
     final clean = node.cleanName;
@@ -1556,7 +1576,12 @@ class BoundaryCodecEmitter {
         // `toDouble`) would stay a call on the nullable type and fail to
         // compile. Bind it to a local, guard the local, encode the local.
         final local = _local(field);
-        final value = _wireExpression(field, type, source: local);
+        final value = _wireExpression(
+          field,
+          type,
+          source: local,
+          encoders: encoders,
+        );
         // Read through `this`: a field named `map` would otherwise bind the
         // output `map` local declared above, feeding the map into itself and
         // losing the field's value.
@@ -1579,7 +1604,7 @@ class BoundaryCodecEmitter {
           );
         }
       } else {
-        final value = _wireExpression(field, type);
+        final value = _wireExpression(field, type, encoders: encoders);
         body.add(Code('map[${_literal(field.name)}] = $value;'));
       }
     }
@@ -1631,6 +1656,7 @@ class BoundaryCodecEmitter {
     _FieldType type, {
     String? source,
     String? recursion,
+    List<String> encoders = const [],
   }) {
     // An unqualified field name can be shadowed by the output `map` local in
     // `toWire` (e.g. a non-nullable field named `map`). Nullable fields arrive
@@ -1639,9 +1665,7 @@ class BoundaryCodecEmitter {
     final args = recursion ?? _encodeRecursionArgs();
     switch (type.shape) {
       case _Shape.typeParam:
-        return args.isEmpty
-            ? '${_encoderName(type.inner)}($name)'
-            : '${_encoderName(type.inner)}($name, $args)';
+        return _encodeTypeParameter(name, type.inner, args, encoders: encoders);
       case _Shape.node:
         return '$name.toWire($args)';
       case _Shape.patch:
@@ -1657,6 +1681,7 @@ class BoundaryCodecEmitter {
           type.inner,
           recursion: recursion,
           enumTypes: field.enumElementTypes,
+          encoders: encoders,
         );
         return element == null ? name : '$name.map((e) => $element).toList()';
       case _Shape.map:
@@ -1665,6 +1690,7 @@ class BoundaryCodecEmitter {
           type.inner,
           recursion: recursion,
           enumTypes: field.enumElementTypes,
+          encoders: encoders,
         );
         return value == null
             ? name
@@ -1732,13 +1758,12 @@ class BoundaryCodecEmitter {
     String inner, {
     String? recursion,
     Set<String> enumTypes = const {},
+    List<String> encoders = const [],
   }) {
     final args = recursion ?? _encodeRecursionArgs();
     switch (shape) {
       case _Shape.typeParam:
-        return args.isEmpty
-            ? '${_encoderName(inner)}(e)'
-            : '${_encoderName(inner)}(e, $args)';
+        return _encodeTypeParameter('e', inner, args, encoders: encoders);
       case _Shape.node:
         return 'e.toWire($args)';
       case _Shape.patch:
@@ -1809,6 +1834,66 @@ class BoundaryCodecEmitter {
         }.contains(base)
         ? ''
         : null;
+  }
+
+  /// Encodes one value of type parameter [parameter] held in [value].
+  ///
+  /// The generated `toWire` overrides the `ZorphyPolymorphicBase.toWire()`
+  /// contract, so its encoder parameter is optional. When the caller supplied
+  /// one it is the authority; otherwise the value's own wire form is used when
+  /// it is a Zorphy archetype, a known scalar is encoded, and anything else
+  /// throws [ArgumentError]. The `is` check is what makes an UNBOUNDED `T`
+  /// usable: `T` is not known to implement `toWire`, so `item.toWire()` alone
+  /// does not compile.
+  String _encodeTypeParameter(
+    String value,
+    String parameter,
+    String args, {
+    List<String> encoders = const [],
+  }) {
+    final hasEncoder = encoders.contains(parameter);
+    final encoder = _encoderName(parameter);
+    final forwarded = args.isEmpty ? '' : ', $args';
+    // A generic hop must CONTINUE the parent's recursion count, not restart it
+    // at zero: the nested archetype's own guard would otherwise never see the
+    // enclosing chain, and a cyclic generic graph would recurse unbounded.
+    //
+    // The check runs on a widened `Object?` local: a type variable with a
+    // non-null bound (`T extends num`) is not promotable to an unrelated
+    // interface, so `item is ZorphyPolymorphicBase` on `T` would leave
+    // `item.toWire` undefined. A fresh `Object?` local promotes normally.
+    final bound = maxDepth == null ? '' : ', maxDepth: maxDepth';
+    final guard =
+        'final Object? plain = item; '
+        'if (plain is ZorphyPolymorphicBase) '
+        'return plain.toWire(depth: depth + 1$bound);';
+    // What a value with no encoder (and no archetype wire form) may become on
+    // the wire: the known scalar kinds, encoded; anything else is a
+    // programming error, never a non-JSON value silently placed in the map.
+    // The closure's `Object?` parameter is deliberate: a direct
+    // `if (item == null)` on a NON-nullable `T` is an
+    // `unnecessary_null_comparison` + dead code that `--fatal-infos` rejects,
+    // while inside a function the analyzer cannot prove the argument is never
+    // null, so a nullable element still encodes as `null`.
+    const fallback =
+        'return ((Object? v) { '
+        'if (v == null) return null; '
+        'if (v is DateTime) return v.toIso8601String(); '
+        'if (v is Enum) return v.name; '
+        'if (v is BigInt || v is Uri) return v.toString(); '
+        'if (v is num || v is bool || v is String) return v; '
+        'throw ArgumentError.value(v, "value", "Unsupported wire value type"); '
+        '})(plain);';
+    if (!hasEncoder) {
+      // No encoder was emitted (a generic node whose whole hierarchy is
+      // fail-closed on codecs): the runtime type is the only information
+      // available, so an archetype encodes through its own wire form and a
+      // scalar is encoded explicitly.
+      return '(() { final item = $value; $guard $fallback })()';
+    }
+    return '(() { final item = $value; final encoder = $encoder; '
+        'if (encoder != null) return encoder(item$forwarded); '
+        '$guard $fallback })()';
   }
 
   // ── Type classification ──────────────────────────────────────────
