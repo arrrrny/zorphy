@@ -7,6 +7,10 @@ import 'package:zorphy/src/migration/v3_codemod.dart';
 /// helpers' `==`/`!=`/`&&`/`||`/`if` boundaries. Each test below pins one
 /// branch so the mutant that flips it is killed by a behavioural assertion,
 /// not by an allowlist.
+///
+/// The round-6 group covers the 24 mutants the full runtime ladder left in
+/// the alias-depth guards, `_hasExplicitSubTypes`, `_entityClasses`' node
+/// predicate and BFS, the two `link` call sites, and `_hasV2Annotation`.
 void main() {
   group('zorphyTypesIn / _zorphyTypes (L110, L272)', () {
     test('a null parse contributes no types (L110 == null arm)', () {
@@ -511,5 +515,179 @@ void f() {
         expect(out, contains('fromWire'));
       },
     );
+  });
+
+  group('round 6: full-ladder survivor kill set', () {
+    String transform(
+      String src, {
+      Set<String>? knownTypes,
+      Set<String>? knownEntityRoots,
+      Map<String, List<String>>? inheritanceEdges,
+    }) => V3Codemod(
+      knownTypes: knownTypes ?? V3Codemod.zorphyTypesIn(src),
+      knownEntityRoots: knownEntityRoots ?? const <String>{},
+      inheritanceEdges: inheritanceEdges ?? const <String, List<String>>{},
+    ).transform(src);
+
+    test(
+      'typedef nullability resolves with a positive maxAliasDepth (L301)',
+      () {
+        const src = '''
+typedef Id = String?;
+@Zorphy
+class \$U { final Id id; }
+''';
+        expect(transform(src), contains('@ZorphyValue()'));
+      },
+    );
+
+    test('a cyclic parameterized alias stops at maxAliasDepth (L337)', () {
+      const src = '''
+typedef A<T> = B<T>;
+typedef B<U> = A<U>;
+@Zorphy
+class \$U { final A<int> id; }
+''';
+      expect(transform(src), contains('@ZorphyEntity(principalKey: #id)'));
+    });
+
+    test('a bare alias argument resolves through the environment (L355)', () {
+      const src = '''
+typedef Outer<T> = Inner<T>;
+typedef Inner<T> = T;
+@Zorphy
+class \$U { final Outer<String?> id; }
+''';
+      expect(transform(src), contains('@ZorphyValue()'));
+    });
+
+    test(
+      'a self-referential alias resolution stops at maxAliasDepth (L357)',
+      () {
+        const src = '''
+typedef A<T> = B<T>;
+typedef B<U> = U;
+@Zorphy
+class \$U<T> { final A<T> id; }
+''';
+        expect(transform(src), contains('@ZorphyEntity(principalKey: #id)'));
+      },
+    );
+
+    test('an explicitSubTypes argument makes a union base (L475/L476)', () {
+      const src = '''
+@Zorphy(explicitSubTypes: [A])
+class \$U {}
+''';
+      expect(transform(src), contains('@ZorphyUnion()'));
+    });
+
+    test('@Zorphy2 local class is an entity node (L607 Zorphy2 arm)', () {
+      const src = '@Zorphy2\nclass \$A { final String id; }\n';
+      expect(transform(src), contains('@ZorphyEntity(principalKey: #id)'));
+    });
+
+    test('a non-zorphy annotation is not a v2 node (L607 or-chain)', () {
+      const src = '''
+@JsonSerializable
+class J { final String name; }
+@Zorphy
+class \$Child extends J { final String id; }
+''';
+      final out = transform(src);
+      final lines = out.split('\n');
+      final idx = lines.indexWhere((l) => l.startsWith('class \$Child '));
+      expect(idx, greaterThan(0));
+      expect(lines[idx - 1], '@ZorphyEntity(principalKey: #id)');
+    });
+
+    test('a linked no-id member demotes the whole component (L590/L591)', () {
+      // The sealed member has an `id` but `_isSealed` forces `hasId` false:
+      // only a BFS that walks past the direct neighbour reaches it and
+      // demotes the component.
+      const src = '''
+@Zorphy
+class \$A { final String id; }
+@Zorphy
+class \$B extends \$A { final String id; }
+@ZorphySealed
+class \$C extends \$B { final String id; }
+''';
+      final out = transform(src);
+      final lines = out.split('\n');
+      final idx = lines.indexWhere((l) => l.startsWith('class \$A '));
+      expect(idx, greaterThan(0));
+      expect(lines[idx - 1], '@ZorphyValue()');
+    });
+
+    test('a class-loop link follows the parent chain (L558)', () {
+      const src = '@Zorphy\nclass \$Child extends Mid { final String id; }\n';
+      final out = transform(
+        src,
+        knownTypes: {'Child', 'Base'},
+        inheritanceEdges: {
+          'Mid': ['Base'],
+        },
+      );
+      final lines = out.split('\n');
+      final idx = lines.indexWhere((l) => l.startsWith('class \$Child '));
+      expect(idx, greaterThan(0));
+      expect(lines[idx - 1], '@ZorphyValue()');
+    });
+
+    test('an inheritance-edge link follows the parent chain (L563)', () {
+      const src = '@Zorphy\nclass \$Child { final String id; }\n';
+      final out = transform(
+        src,
+        knownTypes: {'Child', 'Base'},
+        inheritanceEdges: {
+          '\$Child': ['Mid'],
+          'Mid': ['Base'],
+        },
+      );
+      final lines = out.split('\n');
+      final idx = lines.indexWhere((l) => l.startsWith('class \$Child '));
+      expect(idx, greaterThan(0));
+      expect(lines[idx - 1], '@ZorphyValue()');
+    });
+
+    test('a known-type parent without id demotes its child (L509 or)', () {
+      const src = '@Zorphy\nclass \$Child extends Base { final String id; }\n';
+      final out = transform(
+        src,
+        knownTypes: {'Child', 'Base'},
+        inheritanceEdges: {
+          'Child': ['Base'],
+        },
+      );
+      final lines = out.split('\n');
+      final idx = lines.indexWhere((l) => l.startsWith('class \$Child '));
+      expect(idx, greaterThan(0));
+      expect(lines[idx - 1], '@ZorphyValue()');
+    });
+
+    test('an unknown parent is not a node (L509 if.end)', () {
+      const src = '@Zorphy\nclass \$Child extends Ghost { final String id; }\n';
+      final out = transform(src);
+      final lines = out.split('\n');
+      final idx = lines.indexWhere((l) => l.startsWith('class \$Child '));
+      expect(idx, greaterThan(0));
+      expect(lines[idx - 1], '@ZorphyEntity(principalKey: #id)');
+    });
+
+    test('a raw-\$ parent with no generated type is not a node (L514 and)', () {
+      const src =
+          '@Zorphy\nclass \$Child extends \$Ghost { final String id; }\n';
+      final out = transform(
+        src,
+        inheritanceEdges: {
+          'Child': ['\$Ghost'],
+        },
+      );
+      final lines = out.split('\n');
+      final idx = lines.indexWhere((l) => l.startsWith('class \$Child '));
+      expect(idx, greaterThan(0));
+      expect(lines[idx - 1], '@ZorphyEntity(principalKey: #id)');
+    });
   });
 }
