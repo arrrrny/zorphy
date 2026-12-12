@@ -1,3 +1,11 @@
+# Changelog
+
+All notable changes to the **zorphy** monorepo (`zorphy_annotation`, `zorphy`,
+`zorphy_migrator`) are recorded here. The three packages are version-locked and
+ship in lockstep. Per-package detail lives in each package's own
+`CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
+`zorphy_migrator/CHANGELOG.md`).
+
 ## [3.6.2] - 2026-12-13
 
 ### Fixed
@@ -22,14 +30,6 @@
 - **The 3.6.0 release artifacts are synced.** `api.txt`, the install snippets,
   the dependency-pin record and the workspace locks all move to the line this
   release actually ships (#1017).
-
-# Changelog
-
-All notable changes to the **zorphy** monorepo (`zorphy_annotation`, `zorphy`,
-`zorphy_migrator`) are recorded here. The three packages are version-locked and
-ship in lockstep. Per-package detail lives in each package's own
-`CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
-`zorphy_migrator/CHANGELOG.md`).
 
 ## [3.6.0] - 2026-12-11
 
