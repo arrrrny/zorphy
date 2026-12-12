@@ -248,4 +248,89 @@ void main() {
       expect(lines['reason'], 'stale');
     });
   });
+
+  group('#1032 review — nested Set round-trip, bool/Uri ordering', () {
+    const fixtures =
+        '''
+$_annotationImport
+part 'sets.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Bag {
+  List<Set<String>> get groups;
+  List<Set<String>?> get maybeGroups;
+  Set<bool> get flags;
+  Set<Uri> get links;
+  Set<ZorphyWireMode> get tiers;
+  List<Set<ZorphyWireMode>> get tierGroups;
+}
+''';
+
+    test('nested Set elements round-trip and bool/Uri stay safe', () async {
+      final setIr = await _resolve({'intents.dart': fixtures});
+      expect(
+        setIr.diagnostics.map((d) => d.codeName),
+        isEmpty,
+        reason: 'the Set fixture must resolve clean',
+      );
+      final out = await _runComposed(
+        setIr,
+        {'intents.dart': fixtures},
+        '''
+  final bag = Bag.fromTrusted(
+    groups: [{'a', 'b'}, <String>{}],
+    maybeGroups: [{'x'}, null],
+    flags: {true, false},
+    links: {Uri.parse('https://b.example'), Uri.parse('https://a.example')},
+    tiers: {ZorphyWireMode.strict, ZorphyWireMode.tolerant},
+    tierGroups: [<ZorphyWireMode>{ZorphyWireMode.strict}],
+  );
+  final back = Bag.fromWire(bag.toWire());
+  if (back is BoundaryOk<Bag>) {
+    final v = back.value;
+    stdout.writeln('groups=' + (v.groups.map((s) => s.join('|')).join(';')));
+    stdout.writeln('maybe=' +
+        v.maybeGroups.map((s) => s == null ? 'null' : s.join('|')).join(';'));
+    stdout.writeln('flags=' + v.flags.length.toString());
+    stdout.writeln('links=' + v.links.length.toString());
+    stdout.writeln('tiers=' + (v.tiers.map((t) => t.name).toList()..sort()).join(','));
+    stdout.writeln('tierGroups=' +
+        v.tierGroups.map((s) => s.map((t) => t.name).join('|')).join(';'));
+  } else {
+    stdout.writeln('err=' +
+        (back as BoundaryErr<Bag>).violations.map((v) => v.path).join(','));
+  }
+  final a = Bag.fromTrusted(
+    groups: [], maybeGroups: [], flags: {true, false}, links: {},
+    tiers: {}, tierGroups: [],
+  ).toWire();
+  final b = Bag.fromTrusted(
+    groups: [], maybeGroups: [], flags: {false, true}, links: {},
+    tiers: {}, tierGroups: [],
+  ).toWire();
+  stdout.writeln('boolOrder=' + (a['flags'].toString() == b['flags'].toString()).toString());
+  stdout.writeln('uriWire=' + (a['links'] is List).toString());
+''',
+      );
+
+      final lines = _lines(out);
+      expect(lines['err'], isNull);
+      expect(lines['groups'], 'a|b;');
+      expect(lines['maybe'], 'x;null');
+      expect(lines['flags'], '2');
+      expect(lines['links'], '2');
+      expect(lines['tiers'], 'strict,tolerant');
+      expect(lines['tierGroups'], 'strict');
+      expect(
+        lines['boolOrder'],
+        'true',
+        reason: 'a bool Set has no Comparable order; it needs a comparator',
+      );
+      expect(
+        lines['uriWire'],
+        'true',
+        reason: 'Uri is not Comparable: sorting it would throw in toWire()',
+      );
+    });
+  });
 }

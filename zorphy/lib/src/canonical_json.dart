@@ -8,35 +8,84 @@
 /// drifting the moment either side edits.
 library;
 
-/// The canonical JSON scalar/container type names an `@ZorphyIntent` field may
-/// carry. A deliberately conservative allowlist: anything not provably canonical
-/// is rejected at generation rather than trusted.
+/// The canonical JSON scalar type names an `@ZorphyIntent` field may carry.
+///
+/// Containers are decided structurally by [hasCanonicalJsonForm] (a `Map` must
+/// have a `String` key, a `List`/`Iterable` exactly one argument), and
+/// `Object?` is the JSON value type: legal as a type argument, never as the
+/// field's own type.
 const canonicalJsonTypeNames = <String>{
   'bool',
   'int',
   'double',
   'num',
   'String',
-  'Object',
-  'Object?',
-  'Map',
-  'Map<String, Object?>',
-  'List',
-  'Iterable',
 };
 
-/// Whether [type] (source text) names one of the canonical JSON forms an intent
-/// field can be hashed as: a core scalar, `Object`, or a
-/// `Map`/`List`/`Iterable` (whose *contents* are checked recursively at
-/// runtime).
+/// Whether [type] (source text) has a canonical JSON form an intent field can
+/// be hashed as: a core scalar, or a `Map<String, V>` / `List<E>` / `Iterable<E>`
+/// whose ARGUMENTS are canonical in turn.
 ///
-/// `dynamic` is deliberately NOT canonical (#1024): it admits any value,
-/// including instances with no JSON form, so an intent field typed `dynamic`
-/// cannot be hashed deterministically. It is rejected at generation time
-/// (fleet rule ZFA011) instead of failing at digest time.
-bool hasCanonicalJsonForm(String type) {
-  final trimmed = type.trim();
-  final base = trimmed.split('<').first.trim();
-  return canonicalJsonTypeNames.contains(base) ||
-      canonicalJsonTypeNames.contains(trimmed);
+/// The check recurses into type arguments (review finding on #1032): matching
+/// only the base name accepted `List<dynamic>` and `Map<String, dynamic>` even
+/// though `dynamic` admits any value, including instances with no JSON form.
+/// `Object`/`Object?` is decided explicitly: it is the JSON value type in a
+/// value position, but an intent field typed `Object?` is exactly as
+/// unconstrained as `dynamic`, so it is rejected at the top level.
+///
+/// `dynamic` is deliberately NOT canonical anywhere (#1024): it admits any
+/// value, including instances with no JSON form, so an intent field typed
+/// `dynamic` cannot be hashed deterministically. It is rejected at generation
+/// time (fleet rule ZFA011) instead of failing at digest time.
+bool hasCanonicalJsonForm(String type) =>
+    _hasCanonicalJsonForm(type.trim(), topLevel: true);
+
+bool _hasCanonicalJsonForm(String type, {required bool topLevel}) {
+  var text = type;
+  if (text.endsWith('?')) text = text.substring(0, text.length - 1).trim();
+  if (text == 'dynamic') return false;
+  final open = text.indexOf('<');
+  final name = (open < 0 ? text : text.substring(0, open)).trim();
+  final arguments = open < 0
+      ? const <String>[]
+      : _splitTypeArguments(
+          text.substring(
+            open + 1,
+            text.endsWith('>') ? text.length - 1 : text.length,
+          ),
+        );
+  if (canonicalJsonTypeNames.contains(name)) return arguments.isEmpty;
+  switch (name) {
+    case 'Object':
+      // The JSON value type: legal in a value position (`Map<String, Object?>`,
+      // `List<Object?>`), never as the intent field's own type.
+      return arguments.isEmpty && !topLevel;
+    case 'Map':
+      return arguments.length == 2 &&
+          arguments[0].trim() == 'String' &&
+          _hasCanonicalJsonForm(arguments[1], topLevel: false);
+    case 'List':
+    case 'Iterable':
+      return arguments.length == 1 &&
+          _hasCanonicalJsonForm(arguments[0], topLevel: false);
+  }
+  return false;
+}
+
+/// Splits `A, B<C, D>` into `['A', 'B<C, D>']` on top-level commas.
+List<String> _splitTypeArguments(String input) {
+  final out = <String>[];
+  var depth = 0;
+  var start = 0;
+  for (var i = 0; i < input.length; i++) {
+    final char = input[i];
+    if (char == '<' || char == '(' || char == '[') depth++;
+    if (char == '>' || char == ')' || char == ']') depth--;
+    if (char == ',' && depth == 0) {
+      out.add(input.substring(start, i));
+      start = i + 1;
+    }
+  }
+  if (start < input.length) out.add(input.substring(start));
+  return out;
 }

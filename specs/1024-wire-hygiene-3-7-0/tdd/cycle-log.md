@@ -126,3 +126,37 @@ silence the analyzer.
 
 - `dart analyze --fatal-infos` (touched paths) → `No issues found!`
 - `dart test -j 2 test/runtime/list_e_evaluated_test.dart test/runtime/opt_evaluated_test.dart test/runtime/patch_algebra_evaluated_test.dart test/runtime/merge_orchestrator_test.dart test/merge_test.dart test/merge_public_api_test.dart` → all passed.
+
+## Cycle 7 — review fixes: nested `Set` symmetry, `bool`/`Uri` ordering, canonical-JSON depth
+
+The #1032 review found that a nested `Set` element was converted to a list on
+encode but decoded with `_boundaryAs<Set<T>>` (a JSON array is never a `Set`),
+that a nullable `Set` element emitted `List.of(e)` on a nullable `e` (a
+compile error), that `bool` was missing from the deterministic sort (and is
+not `Comparable`), that `Uri` reached the default `..sort()` although it is not
+`Comparable`, and that `hasCanonicalJsonForm` only checked the outer type name
+(`List<dynamic>` was accepted).
+
+**RED evidence:**
+
+- `dart test -j 1 -n "nested Set elements round-trip" test/emission/boundary_codec_emitter_test.dart` → `00:08 +0 -1: ... [E]` / `main.dart:304:38: Error: The argument type 'Set<String>?' can't be assigned to the parameter type 'Iterable<Object?>'.` / `Some tests failed.`
+
+## Cycle 8 — GREEN: nested `Set` decode/encode, sort allowlist, recursive canonical JSON
+
+- `_nestedSetDecode` reuses the field-level loop: normalize the element to a
+  list (accepting an in-memory `Set` too), decode each entry to `T`, add
+  through `_boundarySetAdd` (tolerant dedup, strict `duplicateElement`), and
+  re-point the enclosing assignment at the decoded set.
+- `_encodeElement` maps a nested `Set` element through the same conversion a
+  field uses (enum name, ISO DateTime, widened `num`) and guards a nullable
+  `Set` with `e == null ? null : …`.
+- `_setSortComparator` returns an explicit comparator for `bool`, keeps the
+  default sort for the `Comparable` primitives, and no longer sorts raw `Uri`.
+- `hasCanonicalJsonForm` recurses into type arguments, rejects `dynamic`
+  anywhere, requires a `String` `Map` key, and decides `Object` explicitly
+  (a JSON value in a value position, rejected as the field's own type).
+
+**GREEN evidence:**
+
+- `dart test -j 2 test/emission/boundary_codec_emitter_test.dart test/runtime/canonical_json_survivors_test.dart test/release/wire_capability_matrix_test.dart` → `00:20 +21: All tests passed!`
+- `dart test -j 2 test/validator/archetype_validator_test.dart test/generation/polymorphic_intent_digest_test.dart test/runtime/intent_digest_evaluated_test.dart` → `00:15 +45: All tests passed!`
