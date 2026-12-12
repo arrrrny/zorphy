@@ -131,6 +131,59 @@ dependency_overrides:
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test(
+    'create and add-field keep generic types intact across --field commas',
+    () async {
+      final dir = p.join(fixture.path, 'lib', 'src', 'domain', 'entities');
+      expectSuccess(
+        await runCli([
+          'create',
+          '-n',
+          'GenericHolder',
+          '--archetype',
+          'entity',
+          '--principal-key',
+          'id',
+          '--field',
+          'id:String',
+          '--field',
+          'metadata:Map<String, Object?>',
+          '--field',
+          'matrix:Map<String, Map<String, List<int?>>>',
+          '-o',
+          dir,
+        ], workingDirectory: fixture.path),
+        'zorphy create --field generic',
+      );
+
+      final entity = File(p.join(dir, 'generic_holder', 'generic_holder.dart'));
+      final source = entity.readAsStringSync();
+      expect(source, contains('Map<String, Object?> get metadata;'));
+      expect(
+        source,
+        contains('Map<String, Map<String, List<int?>>> get matrix;'),
+      );
+
+      expectSuccess(
+        await runCli([
+          'add-field',
+          '-n',
+          'GenericHolder',
+          '--field',
+          'payload:Map<String, Object?>',
+          '-o',
+          dir,
+        ], workingDirectory: fixture.path),
+        'zorphy add-field --field generic',
+      );
+      expect(
+        entity.readAsStringSync(),
+        contains('Map<String, Object?> get payload;'),
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
     'CLI and MCP scaffold v3 source that builds and analyzes cleanly',
     () async {
       for (final command in [

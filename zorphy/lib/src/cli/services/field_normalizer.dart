@@ -61,7 +61,14 @@ class FieldNormalizer {
       return field;
     }
     final normalizedType = normalize(field.type);
-    return field.copyWith(type: normalizedType.replaceAll('?', ''));
+    // [FieldDefinition.fullType] re-adds the field's own nullable marker from
+    // [FieldDefinition.nullable], so only a TRAILING `?` is dropped here.
+    // Stripping every `?` also erased nullability INSIDE generics:
+    // `Map<String, Object?>` became `Map<String, Object>`.
+    final type = normalizedType.endsWith('?')
+        ? normalizedType.substring(0, normalizedType.length - 1)
+        : normalizedType;
+    return field.copyWith(type: type);
   }
 
   String _normalizeGenerics(String generics) {

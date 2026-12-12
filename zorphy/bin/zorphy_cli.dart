@@ -87,7 +87,11 @@ class _CreateCommand extends Command<void> {
       help: 'Replay-safety decision for an intent (use --no-replay-safe for false)',
     );
     argParser.addFlag('filter', help: 'Enable type-safe filters');
-    argParser.addMultiOption('field', help: 'Add field: "name:type"');
+    argParser.addMultiOption(
+      'field',
+      splitCommas: false,
+      help: 'Add field: "name:type"',
+    );
     argParser.addMultiOption(
       'index',
       splitCommas: false,
@@ -292,7 +296,11 @@ class _AddFieldCommand extends Command<void> {
       help: 'Entity name',
     );
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
-    argParser.addMultiOption('field', help: 'Field: "name:type"');
+    argParser.addMultiOption(
+      'field',
+      splitCommas: false,
+      help: 'Field: "name:type"',
+    );
     argParser.addFlag('dry-run', help: 'Preview without writing');
   }
 

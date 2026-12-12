@@ -25,7 +25,7 @@ import 'package:zorphy/src/common/name_type.dart';
 import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
 import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/emission/polymorphic_patch_emitter.dart';
-import 'package:zorphy/src/emitters/mock_fixture_emitter.dart';
+import 'package:zorphy/src/emission/mock_fixture_emitter.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
 const _annotationImport =

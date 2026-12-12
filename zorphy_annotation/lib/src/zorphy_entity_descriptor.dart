@@ -209,6 +209,10 @@ abstract interface class ZorphySingleKeyDescriptor<T extends ZorphyEntityBase>
 /// composite one it throws a named [UnsupportedError] instead of silently
 /// reading half an identity. New code should use [principalKeyFields],
 /// [encodeKey] or [keyDigest].
+///
+/// Scheduled for removal in `3.8.0`: it is kept through `3.7.0` so a
+/// repository migrating off `2.5.1` compiles at every step of a step-by-step
+/// codemod. Do not add new uses of the deprecated members.
 extension ZorphyScalarKeyAccess<T extends ZorphyEntityBase>
     on ZorphyEntityDescriptor<T> {
   /// The single identity field, for a scalar identity.

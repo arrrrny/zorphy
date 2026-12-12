@@ -1,0 +1,30 @@
+name: Version Sync
+
+# The lockstep version check, in its own workflow so it can never be
+# cancelled by the master sweep.
+#
+# `dart.yml` and `ci.yaml` already run `scripts/check_version_sync.sh`, but
+# both live inside concurrency groups with `cancel-in-progress: true` (the
+# sweep must cancel itself so a rapid merge train does not queue duplicate
+# expensive runs). A cancelled run is not a green one: `chore(release): 3.6.2`
+# (Dart CI run 48998418967) was cancelled by the next master push, and master
+# was left at zorphy 3.6.2 / zorphy_annotation 3.6.0 / zorphy_migrator 3.6.0
+# with nobody red. This check is seconds long, so it simply never cancels.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+concurrency:
+  group: version-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version_sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check version sync (all 3 packages lockstep)
+        run: bash scripts/check_version_sync.sh

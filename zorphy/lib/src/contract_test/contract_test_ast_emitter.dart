@@ -960,15 +960,11 @@ final class ContractTestAstEmitter {
   /// trip `non_constant_identifier_names` in any consumer that includes
   /// `package:lints/recommended.yaml` under `--fatal-infos`.
   static String _lensVar(String pointer) {
-    final buffer = StringBuffer('lens');
-    for (final part in pointer.split(RegExp('[^A-Za-z0-9]+'))) {
-      if (part.isEmpty) {
-        continue;
-      }
-      buffer
-        ..write(part[0].toUpperCase())
-        ..write(part.substring(1));
-    }
-    return buffer.toString();
+    final pascal = pointer
+        .split(RegExp('[^A-Za-z0-9]+'))
+        .where((part) => part.isNotEmpty)
+        .map((part) => part[0].toUpperCase() + part.substring(1))
+        .join();
+    return 'lens$pascal';
   }
 }

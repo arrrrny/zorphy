@@ -1,3 +1,9 @@
+## [3.7.0] - 2026-12-12
+
+### Changed
+
+- Lockstep release with `zorphy` 3.7.0; no API change in this package.
+
 ## [3.6.2] - 2026-12-13
 
 ### Changed
@@ -33,6 +39,7 @@
 
 ### Change
 - The version banner follows the pubspec again: packageVersion is bumped with the manifest (#1005)
+
 ## [3.3.8] - 2026-12-11
 
 ### Change
@@ -42,6 +49,7 @@
 
 ### Change
 - mutation-ratchet survivors, annotation hint pins and the CLI version banner
+
 ## [3.3.6] - 2026-12-10
 
 ### Changed
@@ -56,14 +64,17 @@
 
 ### Change
 - zorphy 3.3.4 — the base-descriptor shim (#955), the mutation gates, and the parser spread
+
 ## [3.3.3] - 2026-12-10
 
 ### Change
 - zorphy 3.3.3 — gate 0.10.0 and the local runner
+
 ## [3.3.1] - 2026-12-07
 
 ### Change
 - gate adapter gains the census and shard-plan passthrough (--measure-weights, --weights, --emit-shard-plan, --list-scope), matching the zuraffa_core adapter; zuraffa_mutation_gate ^0.5.0
+
 ## [3.3.0] - 2026-12-07
 
 Released in lockstep with `zorphy` 3.3.0. No API change in this package.

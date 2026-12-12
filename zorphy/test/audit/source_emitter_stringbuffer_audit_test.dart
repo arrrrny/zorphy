@@ -3,7 +3,7 @@
 //
 // The v3 constitution (AGENTS.md §3.1) is "100% package:code_builder
 // Emission — ZERO StringBuffer". This audit covers every Dart-source emitter:
-// the whole `lib/src/emission/` and `lib/src/emitters/` directories (derived
+// the whole `lib/src/emission/` directory (derived
 // from the tree, so a new emitter is gated the day it lands), plus the CLI/MCP
 // emitters that live outside them — the archetype template
 // (`lib/src/cli/generators/entity_template_generator.dart`), the
@@ -57,7 +57,7 @@ void main() {
     // the named CLI/MCP emitters stay covered explicitly because they live
     // outside those directories.
     final targets = <String, File>{
-      for (final dir in const ['lib/src/emission', 'lib/src/emitters'])
+      for (final dir in const ['lib/src/emission'])
         for (final file in _dartFilesIn('${root.path}/$dir')) file.path: file,
       for (final path in const [
         'lib/src/cli/generators/entity_template_generator.dart',
@@ -72,12 +72,12 @@ void main() {
       // here rather than silently shrink coverage to zero. `_dartFilesIn`
       // returns an empty list for a missing directory, and the named CLI/MCP
       // emitters above are always present, so without the explicit source-dir
-      // existence check a renamed/moved `lib/src/emission`/`lib/src/emitters`
+      // existence check a renamed/moved `lib/src/emission`
       // would leave `targets` non-empty and every path resolvable — the guard
       // would pass while coverage silently collapsed to the 3 named emitters.
       // That is the exact anti-drift failure this audit exists to prevent
       // (#425 review).
-      const srcDirs = ['lib/src/emission', 'lib/src/emitters'];
+      const srcDirs = ['lib/src/emission'];
       for (final dir in srcDirs) {
         expect(
           Directory('${root.path}/$dir').existsSync(),
