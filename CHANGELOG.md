@@ -6,6 +6,14 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.6.0] - 2026-12-11
+
+- A generic `@ZorphyIntent` leaf decodes through its descriptor (#1011): the
+  generated descriptor answers `fromWire` for the leaf's own type parameters.
+  The mutation scope also records the two files the push twin never graded
+  (#1010). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md),
+  [zorphy_annotation/CHANGELOG.md](zorphy_annotation/CHANGELOG.md).
+
 ## [3.5.0] - 2026-12-11
 
 - Entity patches emit element-level collection deltas (#1001): a patch over a
