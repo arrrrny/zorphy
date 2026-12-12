@@ -1813,34 +1813,32 @@ final class PolymorphicClassEmitter {
   /// resolves). The offsets are preserved, so a token scan over the result
   /// indexes the original expression's identifiers exactly.
   static String _codeOnly(String source) {
-    final result = StringBuffer();
+    // Blanked in place in the code-unit buffer rather than appended to a
+    // `StringBuffer`: this emitter's zero-`StringBuffer` gate is what keeps the
+    // class body on `code_builder`, and a scanner is no exception to it.
+    final units = source.codeUnits.toList();
     var i = 0;
     while (i < source.length) {
+      int? blankEnd;
       if (source.codeUnitAt(i) == 0x2f /* / */ && i + 1 < source.length) {
         final next = source.codeUnitAt(i + 1);
         if (next == 0x2f) {
-          final end = _endOfLineComment(source, i + 2);
-          result.write(' ' * (end - i));
-          i = end;
-          continue;
-        }
-        if (next == 0x2a) {
-          final end = _endOfBlockComment(source, i + 2);
-          result.write(' ' * (end - i));
-          i = end;
-          continue;
+          blankEnd = _endOfLineComment(source, i + 2);
+        } else if (next == 0x2a) {
+          blankEnd = _endOfBlockComment(source, i + 2);
         }
       }
-      final stringEnd = _stringLiteralEnd(source, i);
-      if (stringEnd != null) {
-        result.write(' ' * (stringEnd - i));
-        i = stringEnd;
+      blankEnd ??= _stringLiteralEnd(source, i);
+      if (blankEnd == null) {
+        i++;
         continue;
       }
-      result.write(source[i]);
-      i++;
+      for (var j = i; j < blankEnd; j++) {
+        units[j] = 0x20 /* space */;
+      }
+      i = blankEnd;
     }
-    return result.toString();
+    return String.fromCharCodes(units);
   }
 
   /// Returns [code] unchanged when the union factory can resolve it, or
