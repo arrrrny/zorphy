@@ -186,4 +186,47 @@ void main() {
       );
     });
   });
+
+  group('zorphy#1022 — a default is judged on CODE tokens, never prose', () {
+    test('an archetype-looking default inside a string is kept', () {
+      expect(
+        PolymorphicClassEmitter.portableConstructorDefault(
+          r"r'$Tier.'",
+          selfLowered: 'Labeled',
+          staticMemberNames: const {},
+        ),
+        r"r'$Tier.'",
+      );
+    });
+
+    test('an own static anywhere in a compound default is refused', () {
+      expect(
+        PolymorphicClassEmitter.portableConstructorDefault(
+          'fallback + 1',
+          selfLowered: 'Compound',
+          staticMemberNames: const {'fallback'},
+        ),
+        isNull,
+      );
+      expect(
+        PolymorphicClassEmitter.portableConstructorDefault(
+          'Compound.fallback + 1',
+          selfLowered: 'Compound',
+          staticMemberNames: const {'fallback'},
+        ),
+        isNull,
+      );
+    });
+
+    test('another type qualified member is kept', () {
+      expect(
+        PolymorphicClassEmitter.portableConstructorDefault(
+          'Tier.pro',
+          selfLowered: 'Plan',
+          staticMemberNames: const {'pro'},
+        ),
+        'Tier.pro',
+      );
+    });
+  });
 }

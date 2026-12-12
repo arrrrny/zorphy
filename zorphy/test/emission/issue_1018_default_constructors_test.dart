@@ -184,29 +184,49 @@ void main() {
       final tight = _tight(out);
       expect(
         tight,
-        contains('timeout:_timeout??constDuration(seconds:30)'),
+        contains(
+          'timeout:rawMap.containsKey(\'timeout\')?_timeout!'
+          ':_zorphyDefault_timeout()',
+        ),
         reason: 'a missing scalar key resolves to the declared default',
       );
       expect(
         tight,
-        contains('maxRedirects:_maxRedirects??5'),
+        contains(
+          'maxRedirects:rawMap.containsKey(\'maxRedirects\')?_maxRedirects!'
+          ':_zorphyDefault_maxRedirects()',
+        ),
         reason: 'the fallback is per field, not a class-wide policy',
       );
       expect(
         tight,
-        contains('headers:_headers??const<String,String>{}'),
+        contains(
+          'headers:rawMap.containsKey(\'headers\')?_headers!'
+          ':_zorphyDefault_headers()',
+        ),
         reason: 'a missing collection key resolves to the declared default',
+      );
+      // The default is evaluated by a zero-argument static, outside the
+      // decoder's own parameter scope: `depth`/`mode`/`i` and the per-field
+      // locals there can shadow a library-level name the default references.
+      expect(
+        tight,
+        contains(
+          'staticDuration_zorphyDefault_timeout()'
+          '{returnconstDuration(seconds:30);}',
+        ),
+        reason: 'each carried default gets its own collision-free binding',
       );
     });
 
     test('a present but corrupt key is still a violation', () async {
       final (_, out) = await _compose({'nodes.dart': _configShape});
-      // The decode guard keys on the raw value being present, so a wrong-typed
-      // key still runs the decoder and records its FieldViolation; only an
-      // absent key skips it.
+      // The decode guard keys on the KEY being present, so a present null on a
+      // non-nullable defaulted field still runs the decoder and records its
+      // FieldViolation; only an absent key skips it.
       expect(
         _tight(out),
-        contains('if(raw_timeout!=null){'),
+        contains('if(rawMap.containsKey(\'timeout\')){'),
         reason:
             'the default is a fallback for absence, not a swallower of '
             'type violations',
@@ -304,6 +324,184 @@ final class $Parent {
         _tight(out),
         contains('Parent.fromTrusted({List<Child>children=const<Child>[]})'),
         reason: r'the generated class is `Child`, never `$Child`',
+      );
+    });
+  });
+
+  group('#1018 an explicit null stays distinct from an absent key', () {
+    const probeShape =
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Probe {
+  final String? note;
+  final int count;
+
+  const $Probe({this.note = 'fallback', this.count = 7});
+}
+''';
+
+    test('the fallback is keyed on presence, and a null round-trips', () async {
+      final (_, out) = await _compose({'nodes.dart': probeShape});
+      final tight = _tight(out);
+      expect(
+        tight,
+        contains(
+          'note:rawMap.containsKey(\'note\')?_note:_zorphyDefault_note()',
+        ),
+        reason: 'a present null is the field value; only absence defaults',
+      );
+      expect(
+        tight,
+        contains(
+          'count:rawMap.containsKey(\'count\')?_count!'
+          ':_zorphyDefault_count()',
+        ),
+      );
+      expect(
+        tight,
+        contains('map[\'note\']=_note==null?null:_note;'),
+        reason:
+            'a nullable defaulted field writes its null, or null would decode '
+            'back as the default',
+      );
+    });
+
+    test('present null and absent key decode differently at runtime', () async {
+      final (_, body) = await _compose({'nodes.dart': probeShape});
+      final fixture = _probe({
+        'emitted.dart': "$_annotationImport\n$body",
+        'caller.dart':
+            "import 'emitted.dart';\n"
+            'void main() {\n'
+            '  final absent = Probe.fromWire(<String, Object?>{\'count\': 1});\n'
+            '  if (!absent.isOk || absent.getOrThrow().note != \'fallback\') {\n'
+            "    throw StateError('an absent nullable key must take the default');\n"
+            '  }\n'
+            '  final present = Probe.fromWire('
+            '<String, Object?>{\'note\': null, \'count\': 1});\n'
+            '  if (!present.isOk || present.getOrThrow().note != null) {\n'
+            "    throw StateError('an explicit null must stay null');\n"
+            '  }\n'
+            '  final encoded = present.getOrThrow().toWire();\n'
+            '  if (!encoded.containsKey(\'note\') || encoded[\'note\'] != null) {\n'
+            "    throw StateError('a null must round-trip as a present null');\n"
+            '  }\n'
+            '  final bad = Probe.fromWire('
+            '<String, Object?>{\'note\': null, \'count\': null});\n'
+            '  if (bad.isOk) {\n'
+            "    throw StateError('a present null is a violation for int');\n"
+            '  }\n'
+            '}\n',
+      });
+      final analyze = Process.runSync('dart', [
+        'analyze',
+        '--fatal-infos',
+        'lib',
+      ], workingDirectory: fixture.path);
+      expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
+      final run = Process.runSync('dart', [
+        'run',
+        'lib/caller.dart',
+      ], workingDirectory: fixture.path);
+      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+    }, timeout: const Timeout(Duration(minutes: 6)));
+  });
+
+  group('#1018 a default is evaluated where the spec wrote it', () {
+    test('a decoder parameter cannot capture a library constant', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+const int depth = 5;
+
+@ZorphyValue()
+final class $Shadowed {
+  final int count;
+
+  const $Shadowed({this.count = depth});
+}
+''',
+      });
+      expect(
+        _tight(out),
+        contains('staticint_zorphyDefault_count(){returndepth;}'),
+        reason: 'the default runs in a scope with no decoder parameters',
+      );
+      final fixture = _probe({
+        'emitted.dart': '$_annotationImport\nconst int depth = 5;\n$out',
+        'caller.dart':
+            "import 'emitted.dart';\n"
+            'void main() {\n'
+            '  final value = Shadowed.fromWire(<String, Object?>{});\n'
+            '  if (!value.isOk || value.getOrThrow().count != 5) {\n'
+            "    throw StateError('the decoder parameter shadowed depth');\n"
+            '  }\n'
+            '}\n',
+      });
+      final analyze = Process.runSync('dart', [
+        'analyze',
+        '--fatal-infos',
+        'lib',
+      ], workingDirectory: fixture.path);
+      expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
+      final run = Process.runSync('dart', [
+        'run',
+        'lib/caller.dart',
+      ], workingDirectory: fixture.path);
+      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+    }, timeout: const Timeout(Duration(minutes: 6)));
+
+    test('an archetype-looking default inside a string is kept', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Labeled {
+  final String label;
+
+  const $Labeled({this.label = r'$Tier.'});
+}
+''',
+      });
+      expect(
+        _tight(out),
+        contains(r"Labeled.fromTrusted({this.label=r'$Tier.'})"),
+        reason: r'the `$Tier.` sits inside a raw string, not a reference',
+      );
+    });
+
+    test('a compound default naming an own static is refused', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Compound {
+  static const fallback = 9;
+
+  final int count;
+
+  const $Compound({this.count = fallback + 1});
+}
+''',
+      });
+      expect(
+        _tight(out),
+        contains('Compound.fromTrusted({requiredthis.count})'),
+        reason:
+            'the generated class does not re-declare `fallback`, so the '
+            'compound default would not resolve',
       );
     });
   });
