@@ -73,7 +73,10 @@ final class _Entity implements ZorphyEntityBase<String> {
   const _Entity({required this.id, required this.value});
 
   @override
-  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {'id': id, 'value': value};
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'id': id,
+    'value': value,
+  };
 
   @override
   bool operator ==(Object other) =>

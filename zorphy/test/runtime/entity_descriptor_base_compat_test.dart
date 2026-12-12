@@ -90,7 +90,10 @@ final class _Entity implements ZorphyEntityBase<Object> {
   final String sku;
 
   @override
-  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {'id': id, 'sku': sku};
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'id': id,
+    'sku': sku,
+  };
 }
 
 /// A descriptor whose identity is whatever [_keyFields] holds, so one fixture
