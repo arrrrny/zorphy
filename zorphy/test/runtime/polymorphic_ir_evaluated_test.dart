@@ -520,4 +520,30 @@ void main() {
       expect(ir.nodeFor('missing'), isNull);
     });
   });
+
+  group('ZorphyNodeIr.isComputedMember', () {
+    const label = ZorphyUserMemberIr(
+      name: 'label',
+      isFactory: false,
+      returnType: 'String',
+      typeParameters: [],
+      parameters: [],
+      bodySource: "'label'",
+      bodyIsLambda: true,
+    );
+
+    test('finds a computed getter on the node itself', () {
+      final node = _node().copyWith(computedGetters: const [label]);
+      expect(node.isComputedMember('label'), isTrue);
+      expect(node.isComputedMember('other'), isFalse);
+    });
+
+    test('finds a computed getter inherited from an ancestor', () {
+      final root = _node(cleanName: 'Root')
+          .copyWith(computedGetters: const [label]);
+      final node = _node(cleanName: 'Child').copyWith(superTypes: [root]);
+      expect(node.isComputedMember('label'), isTrue);
+      expect(node.isComputedMember('other'), isFalse);
+    });
+  });
 }

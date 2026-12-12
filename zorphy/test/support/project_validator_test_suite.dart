@@ -1463,6 +1463,108 @@ abstract class \$Child implements \$Root {
           isNotEmpty,
         );
       });
+
+      test('an index on a class that is not an entity is ignored', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyIndex(#missing)
+abstract class Plain {
+  String get id;
+}
+''');
+        expect(
+          validate().findings.where((f) => f.message.contains('ZORPHY_E007')),
+          isEmpty,
+        );
+      });
+
+      test('a nested access on <Entity>Fields is still an equality query', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Listing {
+  String get id;
+  String get city;
+}
+
+void query() {
+  ListingFields.address.city.equals('x');
+}
+''');
+        final warning = validate().findings.singleWhere(
+          (f) => f.message.contains('ZORPHY_W001'),
+        );
+        expect(warning.message, contains('city'));
+      });
+
+      test('a local variable shadows a same-named entity field', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Listing {
+  String get id;
+  int get price;
+}
+
+void helper() {
+  final price = 10;
+  price.equals(10);
+}
+''');
+        expect(
+          validate().findings.where((f) => f.message.contains('ZORPHY_W001')),
+          isEmpty,
+        );
+      });
+
+      test('a field declared on the concrete entity class is a declared '
+          'field', () {
+        // The field contract is BOTH the `$<Name>` interface and the concrete
+        // `<Name>` class: a component the concrete class declares is not an
+        // unknown field.
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#label)
+abstract class \$Listing {
+  String get id;
+}
+
+class Listing extends \$Listing {
+  @override
+  final String id = 'x';
+  final String label = 'y';
+}
+''');
+        expect(
+          validate().findings.where((f) => f.message.contains('ZORPHY_E007')),
+          isEmpty,
+        );
+      });
+
+      test('a single-component index is not a duplicate', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#id)
+abstract class \$Listing {
+  String get id;
+}
+''');
+        expect(
+          validate().findings.where(
+            (f) =>
+                f.message.contains('ZORPHY_E007') &&
+                f.message.contains('more than once'),
+          ),
+          isEmpty,
+        );
+      });
     });
 
     // Legacy composite-key base (ZORPHY_E007).

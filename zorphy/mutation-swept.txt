@@ -16,6 +16,7 @@
 #
 # A row is WITHDRAWN, never kept, when a later sweep finds a survivor: the ledger
 # records evidence, not ambition.
+zorphy/lib/builder.dart
 zorphy/lib/src/analysis/cross_entity_import_detector.dart
 zorphy/lib/src/archetype.dart
 zorphy/lib/src/ast/type_ref.dart
@@ -37,6 +38,7 @@ zorphy/lib/src/cli/utils/naming_utils.dart
 zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart
+zorphy/lib/src/contract_test/zorphy_contract_test_builder.dart
 zorphy/lib/src/emission/emission_name_helpers.dart
 zorphy/lib/src/emission/emitter.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter.dart
@@ -44,6 +46,7 @@ zorphy/lib/src/emission/wire_kind.dart
 zorphy/lib/src/emitters/intent_emitter.dart
 zorphy/lib/src/helpers.dart
 zorphy/lib/src/lints/no_bool_flags_lint.dart
+zorphy/lib/src/merge/ast_diff.dart
 zorphy/lib/src/merge/declaration_scanner.dart
 zorphy/lib/src/merge/merge.dart
 zorphy/lib/src/merge/merge_orchestrator.dart

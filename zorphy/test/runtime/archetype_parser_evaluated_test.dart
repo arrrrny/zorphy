@@ -229,6 +229,28 @@ abstract class \$Listing {
       },
     );
 
+    test(
+      'a non-symbol @ZorphyIndex component is malformed, never thrown',
+      () async {
+        const source =
+            '''
+$_annotationImport
+@ZorphyEntity()
+@ZorphyIndex(42)
+abstract class \$Numeric {
+  String get id;
+}
+''';
+        await _withLibrary({'nodes.dart': source}, (library) async {
+          final numeric = ArchetypeParser.parse(
+            _classNamed(library, r'$Numeric'),
+          )!;
+          expect(numeric.indexes.single.fields, isEmpty);
+          expect(numeric.indexes.single.malformed, isTrue);
+        });
+      },
+    );
+
     test('uses defaults and preserves false replay safety', () async {
       const source =
           '''

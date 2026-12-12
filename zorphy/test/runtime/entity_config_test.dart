@@ -368,4 +368,32 @@ void main() {
       expect(r.isSuccess, isFalse);
     });
   });
+
+  group('IndexDefinition.parse (issue #996)', () {
+    test('a trailing :unique marker is stripped and flagged', () {
+      final index = IndexDefinition.parse('sellerId,sku:unique');
+      expect(index.fields, ['sellerId', 'sku']);
+      expect(index.unique, isTrue);
+    });
+
+    test('a colon that does not end in unique stays in the component', () {
+      final index = IndexDefinition.parse('a:uniq');
+      expect(index.fields, ['a:uniq']);
+      expect(index.unique, isFalse);
+    });
+
+    test('a leading :unique leaves no components and is rejected', () {
+      // The marker is only a marker when it is not the whole text: stripping
+      // `:unique` at offset 0 leaves nothing to index, which is an error.
+      expect(() => IndexDefinition.parse(':unique'), throwsArgumentError);
+    });
+
+    test('a repeated component is rejected', () {
+      expect(() => IndexDefinition.parse('a,a'), throwsArgumentError);
+    });
+
+    test('distinct components are accepted', () {
+      expect(IndexDefinition.parse('a,b').fields, ['a', 'b']);
+    });
+  });
 }

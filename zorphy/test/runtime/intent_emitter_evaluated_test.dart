@@ -263,6 +263,40 @@ abstract class \$DerivedIntent implements \$BaseIntent {
     expect(block, contains("get label => 'fixed'"));
   });
 
+  test('a computed getter keeps its source nullability in the IR', () async {
+    // `_typeText` strips a trailing `?` (a field re-applies nullability from a
+    // separate flag); a getter has no such flag, so the IR puts the source `?`
+    // back. Both suffixes must round-trip: a non-nullable getter must not gain
+    // a `?` and a nullable one must not lose it.
+    final ir = await _resolve("""
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$NullBaseIntent {
+  String get label;
+  String? get note;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$NullDerivedIntent implements \$NullBaseIntent {
+  @override
+  String get label => 'fixed';
+  @override
+  String? get note => null;
+}
+""");
+    final derived = ir.nodes.values.singleWhere(
+      (node) => node.cleanName == 'NullDerivedIntent',
+    );
+    final byName = {
+      for (final getter in derived.computedGetters)
+        getter.name: getter.returnType,
+    };
+    expect(byName['label'], 'String');
+    expect(byName['note'], 'String?');
+  });
+
   test('a generic leaf binds its decoder and its sealed root routes to it '
       '(#998)', () async {
     final ir = await _resolve("""
