@@ -160,3 +160,26 @@ not `Comparable`), that `Uri` reached the default `..sort()` although it is not
 
 - `dart test -j 2 test/emission/boundary_codec_emitter_test.dart test/runtime/canonical_json_survivors_test.dart test/release/wire_capability_matrix_test.dart` → `00:20 +21: All tests passed!`
 - `dart test -j 2 test/validator/archetype_validator_test.dart test/generation/polymorphic_intent_digest_test.dart test/runtime/intent_digest_evaluated_test.dart` → `00:15 +45: All tests passed!`
+
+## Cycle 9 — review fixes: nested wire-type classification (#1035 / PR #1036)
+
+The #1036 review found four gaps in the nested-wire fix. A generic wire type
+(`Box<TaskStatus>`) was recorded with its type arguments and classified as a
+node even though the node paths cannot forward the per-type-parameter codecs a
+generic leaf needs (`Box<T>.fromWire` is not valid Dart). A nullable element
+(`List<TaskStatus?>`) missed the lookup because the resolver records the
+`?`-stripped name while the element spelling keeps it. A name-only `fromWire`
+match accepted non-wire types (`ZorphyFilter<T>` declares a static `fromWire`
+with a different signature). And the golden test pre-filled
+`wireElementTypes`, bypassing the parser logic it protects.
+
+**RED evidence:**
+
+- `dart test -j 2 test/emission/generic_boundary_codec_test.dart test/parser/hierarchy_resolver_test.dart` → `00:17 +20 -2: Some tests failed.`
+  - `Expected: not contains 'Box<TaskStatus>'` / `Actual: Set:['Box<TaskStatus>', 'TaskStatus']` (`hierarchy_resolver_test.dart 394:9`)
+  - `golden: a nullable nested wire element decodes through its codec fromWire names the codec without the nullable suffix [E]`
+
+**GREEN evidence:**
+
+- `dart test -j 2 test/emission/generic_boundary_codec_test.dart test/parser/hierarchy_resolver_test.dart` → `00:16 +22: All tests passed!`
+- `dart analyze lib/src/parser/hierarchy_resolver.dart lib/src/emission/boundary_codec_emitter.dart test/emission/generic_boundary_codec_test.dart test/parser/hierarchy_resolver_test.dart` → `No issues found!`

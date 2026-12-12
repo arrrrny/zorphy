@@ -324,4 +324,77 @@ abstract class \$ClientConfig {
       expect(many.isNullable, isTrue);
     });
   });
+
+  group('nested wire types (zorphy#1035)', () {
+    Future<PolymorphicIr> resolve(String source) async {
+      final root = Directory('test/.resolver_1035_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final fixture = Directory(root).createTempSync('fixture_');
+      addTearDown(() => fixture.deleteSync(recursive: true));
+      final path = '${fixture.path}/nodes.dart';
+      File(path).writeAsStringSync(source);
+      final collection = AnalysisContextCollection(
+        includedPaths: [fixture.path],
+      );
+      final resolved =
+          await collection
+                  .contextFor(path)
+                  .currentSession
+                  .getResolvedLibrary(path)
+              as ResolvedLibraryResult;
+      final ir = HierarchyResolver.resolveLibrary(resolved.element);
+      await collection.dispose();
+      return ir;
+    }
+
+    test(
+      'a wire type is recorded, a generic or non-wire fromWire is not',
+      () async {
+        final ir = await resolve(
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          '''
+part 'nodes.zorphy.dart';
+
+class TaskStatus {
+  static ZorphyBoundaryResult<TaskStatus> fromWire(Map<String, dynamic> raw) =>
+      throw UnimplementedError();
+}
+
+class Box<T> {
+  static ZorphyBoundaryResult<Box<T>> fromWire<T>(Map<String, dynamic> raw) =>
+      throw UnimplementedError();
+}
+
+class Filter<T> {
+  static Filter<T> fromWire<T>(Map<String, dynamic> wire) =>
+      throw UnimplementedError();
+}
+
+@ZorphyValue()
+abstract class \$Order {
+  TaskStatus get status;
+  List<TaskStatus?> get statuses;
+  Box<TaskStatus> get box;
+  Filter<int> get filter;
+}
+''',
+        );
+
+        final order = ir.nodeFor(r'$Order')!;
+        Set<String> wireOf(String name) =>
+            order.fields.singleWhere((f) => f.name == name).wireElementTypes;
+        expect(wireOf('status'), {'TaskStatus'});
+        // A nullable element records its `?`-stripped name.
+        expect(wireOf('statuses'), {'TaskStatus'});
+        // A generic wire type is fail-closed: its codec needs per-parameter
+        // codecs the node paths cannot forward, and `Box<T>.fromWire` is not
+        // valid Dart. The nested `TaskStatus` argument is still walked (it is a
+        // wire type of its own), but the generic `Box<TaskStatus>` is not
+        // recorded as the field's codec.
+        expect(wireOf('box'), isNot(contains('Box<TaskStatus>')));
+        // A `fromWire` that is not the Zorphy wire contract is not a wire type.
+        expect(wireOf('filter'), isEmpty);
+      },
+    );
+  });
 }
