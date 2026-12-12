@@ -669,6 +669,7 @@ final class HierarchyResolver {
       final name = getter.name ?? '';
       if (!seen.add(name)) continue;
       final type = getter.returnType;
+      final declared = _declaredFieldType(type, getter.firstFragment);
       final enumValues = _enumValues(type);
       final encodability = _intentEncodability(
         type,
@@ -677,8 +678,8 @@ final class HierarchyResolver {
       fields.add(
         ZorphyFieldIr(
           name: name,
-          type: _typeText(type, getter.firstFragment),
-          isNullable: type.nullabilitySuffix == NullabilitySuffix.question,
+          type: declared.type,
+          isNullable: declared.isNullable,
           isDomainBool:
               _isDomainBool(getter) ||
               _isDomainBool(_declaringField(declaredByName, name)),
@@ -934,6 +935,33 @@ final class HierarchyResolver {
         ? type.getDisplayString()
         : declaredTypeText(type, fragment);
     return text.endsWith('?') ? text.substring(0, text.length - 1) : text;
+  }
+
+  /// A field's declared type text (without the trailing `?`) AND whether the
+  /// source declared it nullable.
+  ///
+  /// The two must be derived together: the emitters re-apply the `?` from
+  /// [ZorphyFieldIr.isNullable]. Nullability is read from the SOURCE text as
+  /// well as from [DartType.nullabilitySuffix], because an unresolved type
+  /// (`InvalidType` — a generated archetype whose part this build has not
+  /// written yet, a missing import) reports suffix `none` even when the author
+  /// wrote `RetryStrategy?`, while [declaredTypeText] recovers the written
+  /// text. Reading only the suffix dropped the `?` and turned the field into a
+  /// required non-null constructor parameter (zorphy#1013).
+  static ({String type, bool isNullable}) _declaredFieldType(
+    DartType type,
+    Fragment? fragment,
+  ) {
+    final text = fragment == null
+        ? type.getDisplayString()
+        : declaredTypeText(type, fragment);
+    final hasQuestionMark = text.endsWith('?');
+    return (
+      type: hasQuestionMark ? text.substring(0, text.length - 1) : text,
+      isNullable:
+          hasQuestionMark ||
+          type.nullabilitySuffix == NullabilitySuffix.question,
+    );
   }
 
   /// The `$Parent` an [element] implements, as a declared class, or `null`.

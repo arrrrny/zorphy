@@ -271,4 +271,61 @@ abstract class \$Listing {
       expect(codes(ir), contains(ZorphyDiagnosticCode.e007InvalidIndex));
     });
   });
+
+  group('an unresolved type keeps the source ? (zorphy#1013)', () {
+    /// Resolves [source] the way the generator sees it.
+    Future<PolymorphicIr> resolve(String source) async {
+      final root = Directory('test/.resolver_1013_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final fixture = Directory(root).createTempSync('fixture_');
+      addTearDown(() => fixture.deleteSync(recursive: true));
+      final path = '${fixture.path}/nodes.dart';
+      File(path).writeAsStringSync(source);
+      final collection = AnalysisContextCollection(
+        includedPaths: [fixture.path],
+      );
+      final resolved =
+          await collection
+                  .contextFor(path)
+                  .currentSession
+                  .getResolvedLibrary(path)
+              as ResolvedLibraryResult;
+      final ir = HierarchyResolver.resolveLibrary(resolved.element);
+      await collection.dispose();
+      return ir;
+    }
+
+    test('a nullable field typed by a not-yet-generated archetype stays '
+        'nullable', () async {
+      // On the first build after a v2 -> v3 migration the part that declares
+      // `RetryStrategy` does not exist yet, so the analyzer resolves the type
+      // as InvalidType (nullability suffix `none`). The author still wrote
+      // `?`, and v2 kept it nullable.
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$RetryStrategy {
+  int get attempts;
+}
+
+@ZorphyValue()
+abstract class \$ClientConfig {
+  RetryStrategy? get retry => null;
+  String get host;
+}
+''',
+      );
+
+      final config = ir.nodeFor(r'$ClientConfig')!;
+      final retry = config.fields.singleWhere((f) => f.name == 'retry');
+      expect(retry.type, 'RetryStrategy');
+      expect(retry.isNullable, isTrue);
+      expect(retry.emitsQuestionMark, isTrue);
+      final host = config.fields.singleWhere((f) => f.name == 'host');
+      expect(host.isNullable, isFalse);
+    });
+  });
 }
