@@ -31,14 +31,18 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 /// The Zorphy archetype annotations that make a library a Zorphy library: the
-/// v3 zero-preset set plus the legacy `@ZorphyModel` spelling.
-const _zorphyAnnotations = <String>{
+/// v2 spellings a migrated tree may still carry plus the v3 zero-preset set.
+/// `V3Codemod.archetypeAnnotations` derives from this same set, so the
+/// cleaner and the codemod cannot drift apart (arrrrny/zorphy#1031).
+const zorphyArchetypeAnnotations = <String>{
+  'Zorphy',
+  'Zorphy2',
+  'ZorphySealed',
   'ZorphyEntity',
   'ZorphyValue',
   'ZorphyUnion',
-  'ZorphyIntent',
   'ZorphyState',
-  'ZorphyModel',
+  'ZorphyIntent',
 };
 
 /// Annotations that make ANOTHER generator claim the library's `.g.dart`
@@ -69,7 +73,7 @@ class _DeclaredAnnotations extends RecursiveAstVisitor<void> {
   @override
   void visitAnnotation(Annotation node) {
     final name = node.name.name;
-    if (_zorphyAnnotations.contains(name)) zorphy.add(name);
+    if (zorphyArchetypeAnnotations.contains(name)) zorphy.add(name);
     if (_nonZorphyCodegenAnnotations.contains(name)) otherCodegen.add(name);
     super.visitAnnotation(node);
   }
@@ -163,11 +167,13 @@ class PartDirectiveCleaner {
     final zorphyParts = <String>[];
     final jsonParts = <String>[];
     String? keptZorphyPart;
+    var declaredZorphyPart = false;
     for (final directive in unit.directives) {
       if (directive is! PartDirective) continue;
       final uri = directive.uri.stringValue;
       if (uri == null) continue;
       if (uri.endsWith('.zorphy.dart')) {
+        declaredZorphyPart = true;
         if (zorphyName != null && uri == zorphyName) {
           keptZorphyPart = uri;
         } else if (zorphyName != null) {
@@ -187,7 +193,8 @@ class PartDirectiveCleaner {
     }
 
     final annotations = _declaredAnnotations(unit);
-    final hasZorphyPart = keptZorphyPart != null || zorphyParts.isNotEmpty;
+    final hasZorphyPart =
+        declaredZorphyPart || keptZorphyPart != null || zorphyParts.isNotEmpty;
     final zorphyTarget =
         zorphyName ?? _zorphyUriFromJsonPart(jsonParts.firstOrNull);
     final ownsJsonPart =

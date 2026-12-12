@@ -33,11 +33,15 @@
 /// `PartDirectiveCleaner` KEEPS the library's own `part '*.zorphy.dart';`
 /// directive (v3 requires it — the builder writes a `part of`-headed file but
 /// does not add the directive itself), drops only a directive pointing at a
-/// stale differently-named file, drops the migrated file's `part '*.g.dart';`
-/// unless it declares its own `@JsonSerializable` classes (which get exactly
-/// one clean directive back), and reports the removed (stale) URIs so the CLI
-/// can delete the stale `.zorphy.dart` files under `--apply`. A file with no
-/// v2 construct and no stale part is returned byte-for-byte unchanged.
+/// stale differently-named file, and decides `.g.dart` ownership from the AST
+/// (Trap 11, #1019): a pure-Zorphy file's `.g.dart` is rewritten to
+/// `.zorphy.dart`, a file that also declares another codegen annotation
+/// (`@JsonSerializable`, `@riverpod`, `@freezed`, `@RealmModel`) keeps its
+/// `.g.dart` and gains `.zorphy.dart` beside it, and a file with no Zorphy
+/// archetype keeps every `.g.dart` untouched. It reports the removed (stale)
+/// URIs so the CLI can delete the stale `.zorphy.dart` files under `--apply`.
+/// A file with no v2 construct and no stale part is returned byte-for-byte
+/// unchanged.
 library;
 
 import 'package:analyzer/dart/analysis/utilities.dart';
@@ -144,17 +148,10 @@ class V3Codemod {
   final Map<String, List<String>> inheritanceEdges;
 
   /// Every zorphy archetype annotation: the v2 spellings the codemod rewrites
-  /// and the v3 spellings an already-migrated tree carries.
-  static const Set<String> archetypeAnnotations = {
-    'Zorphy',
-    'Zorphy2',
-    'ZorphySealed',
-    'ZorphyEntity',
-    'ZorphyValue',
-    'ZorphyUnion',
-    'ZorphyState',
-    'ZorphyIntent',
-  };
+  /// and the v3 spellings an already-migrated tree carries. Shared with the
+  /// part-directive cleaner so the two definitions cannot drift
+  /// (arrrrny/zorphy#1031).
+  static const Set<String> archetypeAnnotations = zorphyArchetypeAnnotations;
 
   const V3Codemod({
     this.knownTypes = const <String>{},
@@ -383,8 +380,9 @@ class V3Codemod {
   /// v2 part directives stripped (#249).
   ///
   /// [fileName] is the library file's own name (`user.dart`); it names the
-  /// clean `part '<name>.g.dart';` restored for a file that declares its own
-  /// `@JsonSerializable` classes.
+  /// clean `part '<name>.zorphy.dart';` (and the `part '<name>.g.dart';` kept
+  /// beside it when another codegen annotation owns that output) restored for
+  /// a Zorphy file whose directives were rewritten (Trap 11, #1019).
   String transform(String source, {String? fileName}) {
     final unit = _parse(source);
     if (unit == null) return source;

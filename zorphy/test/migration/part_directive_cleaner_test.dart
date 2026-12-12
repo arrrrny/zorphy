@@ -32,6 +32,11 @@ class Dto {
 int _parts(String source) =>
     RegExp(r'^part ', multiLine: true).allMatches(source).length;
 
+int _zorphyParts(String source) =>
+    RegExp(r"^part '[^']*\.zorphy\.dart';", multiLine: true)
+        .allMatches(source)
+        .length;
+
 void main() {
   group('Zorphy claims .zorphy.dart only (#1019, Trap 11)', () {
     test('a file with no Zorphy archetype keeps its .g.dart part', () {
@@ -84,6 +89,23 @@ void main() {
       final result = clean(source, libraryFileName: 'product.dart');
       expect(result.source, source);
       expect(result.changed, isFalse);
+    });
+
+    test('a declared .zorphy.dart part blocks the rewrite without a name', () {
+      const source =
+          "part 'product.zorphy.dart';\npart 'product.g.dart';\n"
+          '$_zorphyEntity';
+      final result = clean(source);
+      expect(result.source, source);
+      expect(result.changed, isFalse);
+      expect(_zorphyParts(result.source), 1);
+    });
+
+    test('a legacy @Zorphy() .g.dart part is rewritten to .zorphy.dart', () {
+      const source = "part 'product.g.dart';\n@Zorphy()\nclass Product {}";
+      final result = clean(source, libraryFileName: 'product.dart');
+      expect(result.source, contains("part 'product.zorphy.dart';"));
+      expect(result.source, isNot(contains('.g.dart')));
     });
 
     test('a stale zorphy part is renamed without duplicating .g.dart', () {

@@ -77,9 +77,9 @@ class MigrationReport {
         )
         ..writeln(
           '6. Swap the internal-annotations import for '
-          '`package:zorphy_annotation/zorphy_annotation.dart`. The v3 builder '
-          'inserts the shared-part directive itself — no per-file part is '
-          'hand-written.',
+          '`package:zorphy_annotation/zorphy_annotation.dart`, and declare '
+          "`part '<library>.zorphy.dart';` in the library. The v3 builder "
+          'writes the shared part file but not the directive.',
         )
         ..writeln(
           '7. Move the file into the package\'s zorphy builder scope if the '
