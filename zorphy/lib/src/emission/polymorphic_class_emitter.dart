@@ -826,11 +826,17 @@ final class PolymorphicClassEmitter {
     if (_referencesOwnStatic(code, selfLowered, staticMemberNames)) {
       return null;
     }
-    if (archetypeMemberReference.hasMatch(code)) return null;
+    // The pattern is checked over CODE only: `$Tier.` inside `r'$Tier.'` is a
+    // string's contents, not an archetype reference (review finding on #1022).
+    if (archetypeMemberReference.hasMatch(_codeOnly(code))) return null;
     return _rewriteVariants(code);
   }
 
-  /// `const OrderNotification.fromTrusted({required this.id, ...});`
+  /// `OrderNotification.fromTrusted({required this.id, this.priority = 3, ...});`
+  ///
+  /// A defaulted field is OPTIONAL here and carries the spec's declared
+  /// default; only a field with neither a default nor nullability stays
+  /// `required` (issue #1018).
   ///
   /// A collection field (`List`/`Set`/`Map`) is DEFENSIVELY COPIED at
   /// construction, so a caller that keeps and later mutates the list/map it
@@ -909,8 +915,8 @@ final class PolymorphicClassEmitter {
   /// — the spec's OWN `const` unnamed constructor, mirrored (issue #823).
   ///
   /// `fromTrusted` is the boundary seam: it takes every field, requires every
-  /// non-nullable one, and snapshots each collection, which is what makes it
-  /// non-`const` for a class holding one. An archetype that must live in a
+  /// non-nullable field that carries no default, and snapshots each
+  /// collection, which is what makes it non-`const` for a class holding one. An archetype that must live in a
   /// CONST context — a Dart annotation, a `const` default, a const-evaluated
   /// field — needs the constructor the spec declared instead, so this mirrors
   /// that parameter list verbatim: same names, same order, same requiredness,
@@ -1740,17 +1746,6 @@ final class PolymorphicClassEmitter {
       code == 0x5f || // _
       code == 0x24; // $
 
-  /// Whether [code] is a single bare identifier (`defaultP`, not `'bp'`, `1`,
-  /// `B.x`, or `const []`).
-  static bool _isBareIdentifier(String code) {
-    final text = code.trim();
-    if (text.isEmpty || !_isIdentifierStart(text.codeUnitAt(0))) return false;
-    for (var i = 1; i < text.length; i++) {
-      if (!_isIdentifierPart(text.codeUnitAt(i))) return false;
-    }
-    return true;
-  }
-
   static bool _isIdentifierStart(int code) =>
       (code >= 0x41 && code <= 0x5a) || // A-Z
       (code >= 0x61 && code <= 0x7a) || // a-z
@@ -1770,10 +1765,82 @@ final class PolymorphicClassEmitter {
     String selfLowered,
     Set<String> staticNames,
   ) {
-    final text = code.trim();
-    if (text == 'true' || text == 'false' || text == 'null') return false;
-    if (_isBareIdentifier(text)) return staticNames.contains(text);
-    return text.startsWith('$selfLowered.');
+    if (staticNames.isEmpty) return false;
+    final text = _codeOnly(code);
+    var i = 0;
+    while (i < text.length) {
+      if (!_isIdentifierStart(text.codeUnitAt(i))) {
+        i++;
+        continue;
+      }
+      final start = i;
+      while (i < text.length && _isIdentifierPart(text.codeUnitAt(i))) {
+        i++;
+      }
+      final token = text.substring(start, i);
+      if (!staticNames.contains(token)) continue;
+      // A qualified reference (`Other.token`) is another type's member; only
+      // this class's own name makes it OURS. A bare token is always a
+      // reference to the static. Scanning every token (not just a bare or
+      // leading-qualified whole expression) is what catches a compound
+      // default like `fallback + 1` (review finding on #1022).
+      var j = start - 1;
+      while (j >= 0 && _isSpace(text.codeUnitAt(j))) {
+        j--;
+      }
+      if (j < 0 || text.codeUnitAt(j) != 0x2e /* . */ ) return true;
+      var k = j - 1;
+      while (k >= 0 && _isSpace(text.codeUnitAt(k))) {
+        k--;
+      }
+      final qualifierEnd = k + 1;
+      while (k >= 0 && _isIdentifierPart(text.codeUnitAt(k))) {
+        k--;
+      }
+      if (text.substring(k + 1, qualifierEnd) == selfLowered) return true;
+    }
+    return false;
+  }
+
+  static bool _isSpace(int code) =>
+      code == 0x20 || code == 0x09 || code == 0x0a || code == 0x0d;
+
+  /// [source] with string-literal contents and comments blanked to spaces, so
+  /// the identifier detectors see CODE only.
+  ///
+  /// `$Tier.` inside `r'$Tier.'` and a `fallback` inside a comment are prose;
+  /// treating them as references dropped a valid default (or refused one that
+  /// resolves). The offsets are preserved, so a token scan over the result
+  /// indexes the original expression's identifiers exactly.
+  static String _codeOnly(String source) {
+    final result = StringBuffer();
+    var i = 0;
+    while (i < source.length) {
+      if (source.codeUnitAt(i) == 0x2f /* / */ && i + 1 < source.length) {
+        final next = source.codeUnitAt(i + 1);
+        if (next == 0x2f) {
+          final end = _endOfLineComment(source, i + 2);
+          result.write(' ' * (end - i));
+          i = end;
+          continue;
+        }
+        if (next == 0x2a) {
+          final end = _endOfBlockComment(source, i + 2);
+          result.write(' ' * (end - i));
+          i = end;
+          continue;
+        }
+      }
+      final stringEnd = _stringLiteralEnd(source, i);
+      if (stringEnd != null) {
+        result.write(' ' * (stringEnd - i));
+        i = stringEnd;
+        continue;
+      }
+      result.write(source[i]);
+      i++;
+    }
+    return result.toString();
   }
 
   /// Returns [code] unchanged when the union factory can resolve it, or

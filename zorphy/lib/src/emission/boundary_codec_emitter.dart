@@ -456,6 +456,7 @@ class BoundaryCodecEmitter {
   }) => [
     fromWire(node, fields, additionalNodes: additionalNodes),
     toWire(node, fields, additionalNodes: additionalNodes, maxDepth: maxDepth),
+    ..._defaultMethods(node, fields[node.className] ?? const <BoundaryField>[]),
   ];
 
   /// The `dart:convert` / ecosystem-compat `toJson` alias over [toWire] (#310).
@@ -871,15 +872,29 @@ class BoundaryCodecEmitter {
         'targetType: ${_literal(clean)}, violations: violations); }',
       ),
     );
+    // The declared default is evaluated by a zero-argument static, never
+    // spliced here: this body's parameters and locals (`depth`, `mode`, `i`,
+    // `_<field>`, …) shadow a library-level name the default may reference, so
+    // `this.count = depth` (library `const depth = 5`) decoded to the
+    // decoder's `depth` (0) (review finding on #1022).
+    final defaultMethods = _defaultMethodNames(own);
     final arguments = own
         .map((field) {
           final local = _local(field);
-          final defaultValue = field.defaultValue;
-          if (defaultValue != null) {
-            // The key is absent (its decode was skipped) or null: both mean
-            // "no value on the wire", so the declared default applies. A
-            // wrong-typed key recorded a violation and returned early above.
-            return '${field.name}: $local ?? $defaultValue';
+          if (field.defaultValue != null) {
+            // Presence, not decoded nullness: a PRESENT null is a value (legal
+            // for a nullable field, a violation for a non-nullable one, which
+            // bailed above), while only an ABSENT key takes the default.
+            final helper = defaultMethods[field.name]!;
+            final typeArgs = [
+              for (final parameter in typeParams)
+                if (_mentionsName(field.baseType, parameter)) parameter,
+            ];
+            final call =
+                '$helper${typeArgs.isEmpty ? '' : '<${typeArgs.join(', ')}>'}()';
+            final value = field.isNullable ? local : '$local!';
+            return '${field.name}: '
+                'rawMap.containsKey(${_literal(field.name)}) ? $value : $call';
           }
           return '${field.name}: ${field.isNullable ? local : '$local!'}';
         })
@@ -938,12 +953,19 @@ class BoundaryCodecEmitter {
     }
     out.add(Code('${field.baseType}? $local;'));
     final decode = _decode(field, known, typeParams, rawVar, local, path);
-    if (field.isNullable || hasDefault) {
-      // An ABSENT nullable field is legal: decode only when the key is there,
-      // so a null never manufactures a violation. A defaulted field is the
-      // same shape for one more reason: absence resolves to the declared
-      // default at the argument site, while a PRESENT wrong-typed value must
-      // still record its violation.
+    if (hasDefault && !field.isNullable) {
+      // A present null on a non-nullable defaulted field is still invalid:
+      // guard on the KEY, not the decoded value, so it runs the decoder and
+      // records its violation (review finding on #1022).
+      out
+        ..add(Code('if (rawMap.containsKey(${_literal(field.name)})) {'))
+        ..addAll(decode)
+        ..add(const Code('}'));
+    } else if (field.isNullable) {
+      // An ABSENT (or null) nullable field is legal: decode only when the raw
+      // value is there, so a null never manufactures a violation. A defaulted
+      // nullable field keeps its explicit null: the argument site decides the
+      // default on key presence.
       out
         ..add(Code('if ($rawVar != null) {'))
         ..addAll(decode)
@@ -1378,14 +1400,24 @@ class BoundaryCodecEmitter {
         // Read through `this`: a field named `map` would otherwise bind the
         // output `map` local declared above, feeding the map into itself and
         // losing the field's value.
-        body
-          ..add(Code('final $local = this.${field.name};'))
-          ..add(
+        body.add(Code('final $local = this.${field.name};'));
+        if (field.defaultValue != null) {
+          // A nullable defaulted field must write its null: omission decodes
+          // back to the default, so a null would not survive the round trip.
+          body.add(
+            Code(
+              'map[${_literal(field.name)}] = '
+              '$local == null ? null : $value;',
+            ),
+          );
+        } else {
+          body.add(
             Code(
               'if ($local != null) { '
               'map[${_literal(field.name)}] = $value; }',
             ),
           );
+        }
       } else {
         final value = _wireExpression(field, type);
         body.add(Code('map[${_literal(field.name)}] = $value;'));
@@ -1663,6 +1695,64 @@ class BoundaryCodecEmitter {
       '<String>{${values.map(_literal).join(', ')}}';
 
   static String _local(BoundaryField field) => '_${field.name}';
+
+  /// The zero-argument static that evaluates each declared default of [own].
+  ///
+  /// Splitting the default out of `fromWire`'s body is what makes it
+  /// collision-free: a static method has no decoder parameters and no decode
+  /// locals, so an identifier in the default resolves exactly as the spec's
+  /// library resolved it (review finding on #1022). The method is generic
+  /// exactly over the field type's type parameters, so a `List<T>` default
+  /// keeps its element type without a static referencing the class's `T`.
+  List<Method> _defaultMethods(ZorphyNodeIr node, List<BoundaryField> own) {
+    if (!node.isConcreteLeaf) return const [];
+    final typeParams = node.typeParameters.isNotEmpty
+        ? _bareNames(node.typeParameters)
+        : const <String>[];
+    final names = _defaultMethodNames(own);
+    return [
+      for (final field in own)
+        if (field.defaultValue != null)
+          Method((m) {
+            m
+              ..name = names[field.name]!
+              ..static = true
+              ..returns = referType(
+                field.isNullable ? '${field.baseType}?' : field.baseType,
+              )
+              ..body = Code('return ${field.defaultValue};');
+            for (final parameter in typeParams) {
+              if (_mentionsName(field.baseType, parameter)) {
+                m.types.add(refer(parameter));
+              }
+            }
+          }),
+    ];
+  }
+
+  /// The helper name per defaulted field of [own], unique among the class's
+  /// generated names and never spelled inside a default expression (a
+  /// self-reference would not resolve).
+  static Map<String, String> _defaultMethodNames(List<BoundaryField> own) {
+    final taken = <String>{for (final field in own) field.name};
+    final names = <String, String>{};
+    for (final field in own) {
+      final defaultValue = field.defaultValue;
+      if (defaultValue == null) continue;
+      var name = '_zorphyDefault_${field.name}';
+      while (taken.contains(name) || _mentionsName(defaultValue, name)) {
+        name = '${name}_';
+      }
+      taken.add(name);
+      names[field.name] = name;
+    }
+    return names;
+  }
+
+  /// Whether [source] spells [name] as one identifier token.
+  static bool _mentionsName(String source, String name) =>
+      RegExp('(^|[^A-Za-z0-9_\$])${RegExp.escape(name)}([^A-Za-z0-9_\$]|\$)')
+          .hasMatch(source);
 
   /// The bare names of [typeParameters] (`T extends num` -> `T`), in order.
   static List<String> _bareNames(List<String> typeParameters) => [

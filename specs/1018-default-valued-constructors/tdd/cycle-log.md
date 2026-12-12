@@ -94,3 +94,53 @@ that can carry a default (`constructor defaults honor the matrix (#1018)`, 3
 tests), and the two pins that asserted the old all-required seam (#607 and
 #823) now assert the #1018 contract: the default rides on `fromTrusted`, and a
 defaulted collection is still snapshotted.
+
+## Cycle 3 — RED→GREEN: review findings on #1022
+
+Scope: `boundary_codec_emitter.dart` (apply a default on KEY PRESENCE, not
+decoded nullness; evaluate the default outside the decoder's parameter scope;
+keep a nullable defaulted field's explicit null on the wire; still validate a
+present null on a non-nullable defaulted field) and
+`polymorphic_class_emitter.dart` (default-reference detection reads CODE
+tokens only, so a `$Tier.` inside a string is prose, and a compound default is
+scanned whole).
+
+The contract gains four cases in
+`zorphy/test/emission/issue_1018_default_constructors_test.dart` (present null
+vs absent key at runtime, decoder-scope capture, string default kept,
+compound own-static refused) and three direct cases in
+`zorphy/test/emission/polymorphic_class_emitter_test.dart` for the shared
+`portableConstructorDefault` helper.
+
+**RED evidence (command run, output excerpted):**
+
+```bash
+$ dart test -j 2 test/emission/issue_1018_default_constructors_test.dart
+00:30 +7 -7: Some tests failed.
+
+Failing tests:
+  ... an omitted key decodes to the declared default
+  ... a present but corrupt key is still a violation
+  ... an explicit null stays distinct from an absent key the fallback is keyed on presence, and a null round-trips
+  ... an explicit null stays distinct from an absent key present null and absent key decode differently at runtime
+  ... a decoder parameter cannot capture a library constant
+  ... an archetype-looking default inside a string is kept
+  ... a compound default naming an own static is refused
+```
+
+**GREEN evidence (command run, output excerpted):**
+
+```bash
+$ dart test -j 2 test/emission/issue_1018_default_constructors_test.dart
+00:27 +14: All tests passed!
+```
+
+The related slice stayed green with the change:
+`issue_607_union_leaf_constructor_defaults_test`, `issue_823_const_constructor_test`,
+`boundary_codec_emitter_test`, `polymorphic_class_emitter_test`,
+`bare_identifier_test` and `boundary_codec_golden_test` → `+113: All tests
+passed!`; the wire-capability matrix (the boundary/patch/seed oracle) →
+`+12: All tests passed!`.
+
+The full suite is deferred to the merge gate (forklift#1184): this task
+re-ran only the findings-named tests and their touched mirrors.
