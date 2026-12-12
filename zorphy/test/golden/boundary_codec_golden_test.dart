@@ -654,6 +654,26 @@ void main() {
       expect(names, isNot(contains('_boundaryPrefix')));
     });
 
+    test('a Set field pulls in the list + setAdd helpers (#1024)', () {
+      final fixture = _notification();
+      final helpers = BoundaryCodecEmitter.usedHelperSpecs(
+        [fixture.order],
+        const {
+          r'$OrderNotification': [
+            BoundaryField(name: 'labels', type: 'Set<String>'),
+          ],
+        },
+      );
+      final names = helpers.map((m) => m.name).toList();
+
+      // The Set wire is a JSON array, so decode reuses `_boundaryList`; the
+      // add goes through `_boundarySetAdd` for strict duplicate rejection.
+      expect(names, contains('_boundaryList'));
+      expect(names, contains('_boundarySetAdd'));
+      expect(names, contains('_boundaryAs'));
+      expect(names, isNot(contains('_boundaryObject')));
+    });
+
     test('a collection of nodes recurses: object + prefix helpers', () {
       final fixture = _notification();
       final helpers = BoundaryCodecEmitter.usedHelperSpecs(

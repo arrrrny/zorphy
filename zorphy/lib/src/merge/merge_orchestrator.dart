@@ -15,6 +15,10 @@ import 'merge_strategy.dart';
 import 'merge_types.dart';
 import 'region_parser.dart';
 
+@Deprecated(
+  'Use the Zorphy v3 shared-part builder instead of region merging. '
+  'Will be removed in 3.9.0.',
+)
 class MergeOrchestrator {
   static final DartFormatter _formatter = DartFormatter(
     languageVersion: DartFormatter.latestLanguageVersion,

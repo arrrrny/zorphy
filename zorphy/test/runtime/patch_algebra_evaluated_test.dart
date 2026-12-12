@@ -1,3 +1,5 @@
+// Pins the legacy `Patch` entry point on purpose until 3.9.0 removes it.
+// ignore_for_file: deprecated_member_use
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 

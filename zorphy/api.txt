@@ -8,7 +8,7 @@ package:zorphy/zorphy.dart:
   allWireKindKeys (static getter: Set<String>)
   alwaysThrows (static const getter: Object, deprecated)
   awaitNotRequired (static const getter: Object)
-  boundaryClassifiedKinds (static const getter: Set<WireKind> = {WireKind.string, WireKind.integer, WireKind.boolean, WireKind.doubleKind, WireKind.numKind, WireKind.dateTime, WireKind.duration, WireKind.enumeration, WireKind.uint8List, WireKind.uri, WireKind.nestedEntity, WireKind.patch, WireKind.typeParam, WireKind.list, WireKind.stringKeyMap, WireKind.nonStringKeyMap, WireKind.scalarCatchAll, WireKind.listEnum, WireKind.stringKeyEnumMap})
+  boundaryClassifiedKinds (static const getter: Set<WireKind> = {WireKind.string, WireKind.integer, WireKind.boolean, WireKind.doubleKind, WireKind.numKind, WireKind.dateTime, WireKind.duration, WireKind.enumeration, WireKind.uint8List, WireKind.uri, WireKind.nestedEntity, WireKind.patch, WireKind.typeParam, WireKind.list, WireKind.set, WireKind.stringKeyMap, WireKind.nonStringKeyMap, WireKind.scalarCatchAll, WireKind.listEnum, WireKind.stringKeyEnumMap})
   checked (static const getter: Object, deprecated)
   doNotStore (static const getter: Object)
   doNotSubmit (static const getter: Object)
@@ -392,7 +392,7 @@ package:zorphy/zorphy.dart:
     == (method: bool Function(Object))
     apply (method: List<E> Function(List<E>))
     toString (method: String Function())
-  List_E (class<E> extends Object):
+  List_E (class<E> extends Object, deprecated):
     new (const constructor: List_E<E> Function(List<E>))
     empty (constructor: List_E<E> Function())
     filled (constructor: List_E<E> Function(int, E))
@@ -491,16 +491,16 @@ package:zorphy/zorphy.dart:
     message (getter: String)
     suggestion (getter: String)
     toString (method: String Function())
-  MergeMode (enum):
+  MergeMode (enum, deprecated):
     force (enum constant: MergeMode)
     smart (enum constant: MergeMode)
-    values (static const getter: List<MergeMode>)
-  MergeOrchestrator (class extends Object):
+    values (static const getter: List<MergeMode>, deprecated)
+  MergeOrchestrator (class extends Object, deprecated):
     merge (static method: MergeResult Function({required String existingContent, String? filePath, required String generatedContent, MergeMode mode = MergeMode.smart}))
     safeFormat (static method: String Function(String))
     simpleDiff (static method: String Function(String, String))
     structuralMerge (static method: MergeResult Function({required List<DiffEntry> diffEntries, required String existingContent, required String generatedContent}))
-    new (constructor: MergeOrchestrator Function())
+    new (constructor: MergeOrchestrator Function(), deprecated)
   MergeResult (class extends Object):
     new (const constructor: MergeResult Function({required List<MergeConflict> conflicts, required String content, required String diffSummary, required bool hasChanges}))
     unchanged (constructor: MergeResult Function(String))
@@ -542,7 +542,7 @@ package:zorphy/zorphy.dart:
     filter (getter: Filter<TEntity>)
     matches (method: bool Function(TEntity))
     toJson (method: Map<String, dynamic> Function())
-  Opt (class<T> extends Object):
+  Opt (class<T> extends Object, deprecated):
     empty (static method: Opt<T> Function<T>())
     of (static method: Opt<T> Function<T>(T))
     ofNullable (static method: Opt<T> Function<T>(T?))
@@ -558,9 +558,9 @@ package:zorphy/zorphy.dart:
     filters (getter: List<Filter<TEntity>>)
     matches (method: bool Function(TEntity))
     toJson (method: Map<String, dynamic> Function())
-  Patch (class<T> extends Object, abstract):
+  Patch (class<T> extends Object, abstract, deprecated):
     fromJson (static method: Patch<T> Function<T>(Map<String, dynamic>))
-    new (constructor: Patch<T> Function())
+    new (constructor: Patch<T> Function(), deprecated)
     applyTo (method: T Function(T))
   PatchBase (class<TEntity, TEnum extends Enum> extends Object implements Patch<TEntity>, ZorphyPatch<TEntity>, abstract):
     new (constructor: PatchBase<TEntity, TEnum> Function([Map<TEnum, dynamic>?]))
@@ -1052,7 +1052,7 @@ package:zorphy/zorphy.dart:
     not (method: Not<TEntity> Function())
   NullableStringFieldOps (extension on Field@1<TEntity, String?>):
     contains (method: Contains<TEntity, String?> Function(String))
-  OptExtension (extension on T):
+  OptExtension (extension on T, deprecated):
     opt (method: Opt<T> Function())
   StringFieldOps (extension on Field@1<TEntity, String>):
     contains (method: Contains<TEntity, String> Function(String))

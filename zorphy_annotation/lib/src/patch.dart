@@ -12,6 +12,10 @@ final _mapEquality = const MapEquality<Object?, Object?>();
 ///
 /// This is used by generated Patch classes to provide a common interface
 /// for partial updates to objects.
+@Deprecated(
+  'Use ZorphyPatch<T>, the Zorphy v3 patch contract. '
+  'Will be removed in 3.9.0.',
+)
 abstract class Patch<T> {
   /// Applies this patch to the given entity
   T applyTo(T entity);

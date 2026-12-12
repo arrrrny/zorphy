@@ -48,8 +48,6 @@ void main() {
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',
-        'dartx': '^1.2.0',
-        'quiver': '^3.2.2',
         'path': '^1.9.1',
         'collection': '^1.19.1',
         'code_builder': '^4.10.0',

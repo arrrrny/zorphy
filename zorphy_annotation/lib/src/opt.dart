@@ -1,4 +1,5 @@
 /// Optional type wrapper for Zorphy
+@Deprecated('Use nullable values, the Zorphy v3 way. Will be removed in 3.9.0.')
 class Opt<T> {
   final T? _value;
 
@@ -46,6 +47,7 @@ class Opt<T> {
 }
 
 /// Extension to allow calling opt() on any value
+@Deprecated('Use nullable values, the Zorphy v3 way. Will be removed in 3.9.0.')
 extension OptExtension<T> on T {
   /// Wraps this value in an Opt.
   Opt<T> opt() => Opt.ofNullable(this);

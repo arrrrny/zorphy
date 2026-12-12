@@ -55,13 +55,14 @@ void main() {
       WireKind.stringKeyEnumMap,
     };
 
+    // `Set<T>` crossed the boundary in #1024: both classifiers carry the set
+    // bucket now, the boundary one element-wise and the patch one as well.
     expect(boundaryClassifiedKinds, {
       ...common,
       WireKind.typeParam,
       WireKind.patch,
+      WireKind.set,
     });
-    // The patch path carries a Set element-wise (#1002); the boundary
-    // classifier still has no Set bucket.
     expect(patchClassifiedKinds, {...common, WireKind.set});
   });
 

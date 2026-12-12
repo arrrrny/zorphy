@@ -1,3 +1,5 @@
+// Pins the still-exported v2 merge surface on purpose until 3.9.0 removes it.
+// ignore_for_file: deprecated_member_use
 import 'package:test/test.dart';
 
 // Public-API import ONLY — no `package:zorphy/src/...` reach-in.

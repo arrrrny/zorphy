@@ -133,6 +133,13 @@ enum _Shape {
   /// A `Map<String, V>` — decoded entry-wise for the same reason.
   map,
 
+  /// A `Set<T>` (issue #1024) — decoded element-wise from its wire `List`,
+  /// rejecting a duplicate element in [ZorphyWireMode.strict] and dedup'ing it
+  /// in [ZorphyWireMode.tolerant]; encoded back as a non-growable
+  /// `List<Object?>` (a raw `Set` is not JSON-encodable), sorted for
+  /// primitive/enum elements so the canonical digest is host-independent.
+  set,
+
   /// Another node of the hierarchy: recurse through its own
   /// `fromWire`/`toWire` and re-path its violations.
   node,
@@ -541,6 +548,7 @@ class BoundaryCodecEmitter {
     _asHelper(),
     _objectHelper(),
     _listHelper(),
+    _setAddHelper(),
     _doubleHelper(),
     _dateTimeHelper(),
   ];
@@ -595,8 +603,10 @@ class BoundaryCodecEmitter {
         final type = activeEmitter._classify(field, known, typeParams);
         shapes.add(type.shape);
         // `elementShape` defaults to scalar for a non-collection field, so it
-        // only names a real decode path for a list/map.
-        if (type.shape == _Shape.list || type.shape == _Shape.map) {
+        // only names a real decode path for a list/map/set.
+        if (type.shape == _Shape.list ||
+            type.shape == _Shape.map ||
+            type.shape == _Shape.set) {
           elementShapes.add(type.elementShape);
         }
       }
@@ -621,14 +631,17 @@ class BoundaryCodecEmitter {
       // exactly like a scalar field.
       if (uses(_Shape.scalar) ||
           elementShapes.contains(_Shape.list) ||
-          elementShapes.contains(_Shape.map))
+          elementShapes.contains(_Shape.map) ||
+          elementShapes.contains(_Shape.set))
         _asHelper(),
       if (shapes.contains(_Shape.map) ||
           uses(_Shape.node) ||
           uses(_Shape.patch) ||
           usesTypeParam)
         _objectHelper(),
-      if (shapes.contains(_Shape.list)) _listHelper(),
+      if (shapes.contains(_Shape.list) || shapes.contains(_Shape.set))
+        _listHelper(),
+      if (shapes.contains(_Shape.set)) _setAddHelper(),
       if (uses(_Shape.number)) _doubleHelper(),
       if (uses(_Shape.dateTime)) _dateTimeHelper(),
     ];
@@ -989,7 +1002,8 @@ class BoundaryCodecEmitter {
     _Shape.node ||
     _Shape.patch ||
     _Shape.list ||
-    _Shape.map => false,
+    _Shape.map ||
+    _Shape.set => false,
   };
 
   /// The decode expression (no trailing `;`) for a simple-shape field.
@@ -1017,6 +1031,7 @@ class BoundaryCodecEmitter {
       case _Shape.patch:
       case _Shape.list:
       case _Shape.map:
+      case _Shape.set:
         throw StateError('not a simple shape: ${type.shape}');
     }
   }
@@ -1108,6 +1123,9 @@ class BoundaryCodecEmitter {
 
       case _Shape.map:
         return _decodeMap(field, type, rawVar, local, path, known, typeParams);
+
+      case _Shape.set:
+        return _decodeSet(field, type, rawVar, local, path, known, typeParams);
     }
   }
 
@@ -1140,6 +1158,52 @@ class BoundaryCodecEmitter {
         pathVar: 'path_$suffix',
         assign: 'decoded_$suffix.add(element_$suffix);',
         typeParams: typeParams,
+        enumTypes: field.enumElementTypes,
+      ),
+    );
+    body
+      ..add(const Code('  }'))
+      ..add(Code('  $local = decoded_$suffix;'))
+      ..add(const Code('}'));
+    return body;
+  }
+
+  /// The `Set<T>` decode: the wire is the same JSON array a `List<T>` uses, so
+  /// the element loop is shared; the difference is the target literal
+  /// (`<T>{}`) and the add, which goes through `_boundarySetAdd` so a duplicate
+  /// wire element is a named `duplicateElement` violation under strict mode
+  /// instead of a silent cardinality loss (issue #1024).
+  List<Code> _decodeSet(
+    BoundaryField field,
+    _FieldType type,
+    String rawVar,
+    String local,
+    String path,
+    Set<String> known,
+    Set<String> typeParams,
+  ) {
+    final elementType = type.inner;
+    final suffix = field.name;
+    final body = <Code>[
+      Code('final list_$suffix = _boundaryList($rawVar, $path, violations);'),
+      Code('if (list_$suffix != null) {'),
+      Code('  final decoded_$suffix = <$elementType>{};'),
+      Code('  for (var i = 0; i < list_$suffix.length; i++) {'),
+      Code("    final path_$suffix = $path + '[\$i]';"),
+    ];
+    body.addAll(
+      _elementDecode(
+        elementType: elementType,
+        elementShape: type.elementShape,
+        element: 'list_$suffix[i]',
+        target: 'decoded_$suffix',
+        suffix: suffix,
+        pathVar: 'path_$suffix',
+        assign:
+            '_boundarySetAdd(decoded_$suffix, element_$suffix, '
+            'path_$suffix, violations, mode == ZorphyWireMode.strict);',
+        typeParams: typeParams,
+        enumTypes: field.enumElementTypes,
       ),
     );
     body
@@ -1180,6 +1244,7 @@ class BoundaryCodecEmitter {
         pathVar: 'path_$suffix',
         assign: 'decoded_$suffix[entry.key] = element_$suffix;',
         typeParams: typeParams,
+        enumTypes: field.enumElementTypes,
       ),
     );
     body
@@ -1203,6 +1268,7 @@ class BoundaryCodecEmitter {
     required String pathVar,
     required String assign,
     required Set<String> typeParams,
+    Set<String> enumTypes = const {},
   }) {
     final variable = 'element_$suffix';
     final List<Code> body;
@@ -1293,6 +1359,23 @@ class BoundaryCodecEmitter {
           ),
           Code('    if ($variable != null) { $assign }'),
         ];
+      case _Shape.set:
+        // A nested Set element decodes through the SAME loop the field-level
+        // Set decode uses: accept the wire list (or an in-memory Set), build a
+        // typed `Set`, and report a duplicate through `_boundarySetAdd` under
+        // strict mode. `_boundaryAs<Set<T>>` could never succeed on a JSON
+        // array, so `List<Set<T>>` and friends did not round-trip (review
+        // findings on #1032).
+        body = _nestedSetDecode(
+          elementType: elementType,
+          element: element,
+          pathVar: pathVar,
+          suffix: suffix,
+          assign: assign,
+          variable: variable,
+          typeParams: typeParams,
+          enumTypes: enumTypes,
+        );
       case _Shape.list:
       case _Shape.map:
       case _Shape.scalar:
@@ -1338,6 +1421,83 @@ class BoundaryCodecEmitter {
         '    if ($element == null) { ${assign.replaceAll(variable, 'null')} } else {',
       ),
       ...body,
+      const Code('    }'),
+    ];
+  }
+
+  /// The nested `Set<T>` element decode: the shared loop of [_decodeSet],
+  /// applied to an element instead of a field.
+  ///
+  /// The wire carries a JSON array (or an in-memory `Set`), so the element is
+  /// normalized to a list, each entry decoded to `T`, and added through
+  /// `_boundarySetAdd` (tolerant dedup, strict `duplicateElement`). The
+  /// enclosing [assign] is re-pointed at the decoded set.
+  List<Code> _nestedSetDecode({
+    required String elementType,
+    required String element,
+    required String pathVar,
+    required String suffix,
+    required String assign,
+    required String variable,
+    required Set<String> typeParams,
+    required Set<String> enumTypes,
+  }) {
+    final trimmed = _strip(elementType);
+    final bare = trimmed.endsWith('?')
+        ? trimmed.substring(0, trimmed.length - 1).trim()
+        : trimmed;
+    final inner = bare.startsWith('Set<') && bare.endsWith('>')
+        ? _strip(bare.substring(4, bare.length - 1))
+        : 'Object?';
+    final nullable = inner.endsWith('?');
+    final shape = _shapeOfType(
+      inner,
+      typeParams: typeParams,
+      enumTypes: enumTypes,
+    );
+    final listVar = 'nestedList_$suffix';
+    final sourceVar = 'nestedSource_$suffix';
+    final setVar = 'nestedSet_$suffix';
+    final indexVar = 'nestedIndex_$suffix';
+    final pathVarI = 'nestedPath_$suffix';
+    final valueVar = 'nestedValue_$suffix';
+    final raw = '$listVar[$indexVar]';
+    final decode = switch (shape) {
+      _Shape.enumValue when !nullable =>
+        'ZorphyPatchWire.enumByName<$inner>('
+            '$inner.values, $raw, $pathVarI, violations)',
+      _Shape.dateTime => '_boundaryDateTime($raw, $pathVarI, violations)',
+      _Shape.number => '_boundaryDouble($raw, $pathVarI, violations)',
+      _ => '_boundaryAs<$inner>($raw, $pathVarI, violations)',
+    };
+    final add =
+        '_boundarySetAdd($setVar, $valueVar, $pathVarI, violations, '
+        'mode == ZorphyWireMode.strict);';
+    return [
+      // An in-memory Set is accepted too: `fromWire` may be handed an
+      // already-decoded value, and the field-level loop only ever sees lists.
+      // The source is bound to a local first: `element` is an arbitrary
+      // expression (a list index), and `is Set` does not promote one.
+      Code('    final $sourceVar = $element;'),
+      Code(
+        '    final $listVar = $sourceVar is Set '
+        '? List<Object?>.of($sourceVar, growable: false) '
+        ': _boundaryList($sourceVar, $pathVar, violations);',
+      ),
+      Code('    if ($listVar != null) {'),
+      Code('      final $setVar = <$inner>{};'),
+      Code(
+        '      for (var $indexVar = 0; '
+        '$indexVar < $listVar.length; $indexVar++) {',
+      ),
+      Code("        final $pathVarI = $pathVar + '[\$$indexVar]';"),
+      Code('        final $valueVar = $decode;'),
+      if (nullable)
+        Code('        if ($raw == null || $valueVar != null) { $add }')
+      else
+        Code('        if ($valueVar != null) { $add }'),
+      const Code('      }'),
+      Code('      ${assign.replaceAll(variable, setVar)}'),
       const Code('    }'),
     ];
   }
@@ -1496,6 +1656,7 @@ class BoundaryCodecEmitter {
           type.elementShape,
           type.inner,
           recursion: recursion,
+          enumTypes: field.enumElementTypes,
         );
         return element == null ? name : '$name.map((e) => $element).toList()';
       case _Shape.map:
@@ -1503,10 +1664,41 @@ class BoundaryCodecEmitter {
           type.elementShape,
           type.inner,
           recursion: recursion,
+          enumTypes: field.enumElementTypes,
         );
         return value == null
             ? name
             : '$name.map((key, e) => MapEntry(key, $value))';
+      case _Shape.set:
+        // A raw `Set` is not JSON-encodable (`JsonUnsupportedObjectError` in
+        // `dart:convert` and `ZfaCanonicalJson`), so the wire form is always a
+        // non-growable `List<Object?>`. A primitive/enum element has a total
+        // order on its wire form, so the list is sorted: two hosts holding the
+        // same set then produce the same canonical JSON digest (issue #1024).
+        final element = _encodeElement(
+          type.elementShape,
+          type.inner,
+          recursion: recursion,
+          enumTypes: field.enumElementTypes,
+        );
+        final mapped = element == null ? name : '$name.map((e) => $element)';
+        final wire = 'List<Object?>.of($mapped, growable: false)';
+        final comparator = _setSortComparator(type.inner, type.elementShape);
+        // Parenthesized: a cascade binds looser than the conditional that
+        // wraps a nullable field, so an unparenthesized `..sort()` would sort
+        // the nullable result instead of the encoded list.
+        final sorted = comparator == null
+            ? wire
+            : comparator.isEmpty
+            ? '($wire..sort())'
+            : '($wire..sort($comparator))';
+        // A nullable Set element (`List<Set<String>?>`) is kept as a null
+        // wire entry: `List.of` requires a non-nullable Iterable, so the
+        // conversion must be guarded or the generated library does not
+        // compile (review finding on #1032).
+        return _strip(type.inner).endsWith('?')
+            ? '$name == null ? null : $sorted'
+            : sorted;
       case _Shape.dateTime:
         return '$name.toIso8601String()';
       case _Shape.number:
@@ -1535,7 +1727,12 @@ class BoundaryCodecEmitter {
 
   /// The per-element encode expression for a `List`/`Map` value of [shape],
   /// or `null` when the element needs no conversion.
-  String? _encodeElement(_Shape shape, String inner, {String? recursion}) {
+  String? _encodeElement(
+    _Shape shape,
+    String inner, {
+    String? recursion,
+    Set<String> enumTypes = const {},
+  }) {
     final args = recursion ?? _encodeRecursionArgs();
     switch (shape) {
       case _Shape.typeParam:
@@ -1550,6 +1747,32 @@ class BoundaryCodecEmitter {
         return 'e.toIso8601String()';
       case _Shape.enumValue:
         return 'e.name';
+      case _Shape.set:
+        // A nested Set element still must not reach the wire as a raw Set:
+        // its wire form is the same non-growable `List<Object?>` a Set field
+        // uses, with the inner element converted (an enum to its name, a
+        // DateTime to its ISO string, a `num` widened) so a nested set
+        // round-trips and stays JSON-encodable (review findings on #1032).
+        final setType = _strip(inner);
+        final setNullable = setType.endsWith('?');
+        final bareSet = setNullable
+            ? setType.substring(0, setType.length - 1).trim()
+            : setType;
+        final nestedInner = bareSet.startsWith('Set<') && bareSet.endsWith('>')
+            ? _strip(bareSet.substring(4, bareSet.length - 1))
+            : 'Object?';
+        final nullable = nestedInner.endsWith('?');
+        final nestedShape = _shapeOfType(nestedInner, enumTypes: enumTypes);
+        final conversion = switch (nestedShape) {
+          _Shape.enumValue => nullable ? 'v?.name' : 'v.name',
+          _Shape.dateTime =>
+            nullable ? 'v?.toIso8601String()' : 'v.toIso8601String()',
+          _Shape.number => nullable ? 'v?.toDouble()' : 'v.toDouble()',
+          _ => null,
+        };
+        final source = conversion == null ? 'e' : 'e.map((v) => $conversion)';
+        final list = 'List<Object?>.of($source, growable: false)';
+        return setNullable ? 'e == null ? null : $list' : list;
       case _Shape.list:
       case _Shape.map:
       case _Shape.number:
@@ -1559,6 +1782,33 @@ class BoundaryCodecEmitter {
         // recursion guard, which used the same `_ => name` fallback.
         return null;
     }
+  }
+
+  /// The sort to apply to a `Set` field's wire list, or null when it keeps
+  /// insertion order. A primitive has a total order on its wire form; an
+  /// enum's wire form is its name, also ordered. `bool` is not `Comparable`,
+  /// so it needs an explicit comparator. A nested node, a type parameter, a
+  /// nullable element or any other scalar keeps insertion order (sorting it
+  /// could throw or change the value) — `Uri` in particular is NOT
+  /// `Comparable`, so it must never reach the default `..sort()` (review
+  /// finding on #1032).
+  String? _setSortComparator(String element, _Shape shape) {
+    final base = _strip(element);
+    if (base.endsWith('?')) return null;
+    if (shape == _Shape.enumValue) return '';
+    if (base == 'bool') {
+      return '(a, b) => (a == true ? 1 : 0) - (b == true ? 1 : 0)';
+    }
+    return const {
+          'String',
+          'int',
+          'double',
+          'num',
+          'DateTime',
+          'Duration',
+        }.contains(base)
+        ? ''
+        : null;
   }
 
   // ── Type classification ──────────────────────────────────────────
@@ -1601,6 +1851,19 @@ class BoundaryCodecEmitter {
       final element = _strip(base.substring(5, base.length - 1));
       return _FieldType(
         _Shape.list,
+        inner: element,
+        elementShape: _shapeOfType(
+          element,
+          known: known,
+          typeParams: typeParams,
+          enumTypes: field.enumElementTypes,
+        ),
+      );
+    }
+    if (base.startsWith('Set<') && base.endsWith('>')) {
+      final element = _strip(base.substring(4, base.length - 1));
+      return _FieldType(
+        _Shape.set,
         inner: element,
         elementShape: _shapeOfType(
           element,
@@ -1674,6 +1937,7 @@ class BoundaryCodecEmitter {
     }
     if (base.startsWith('List<')) return _Shape.list;
     if (base.startsWith('Map<')) return _Shape.map;
+    if (base.startsWith('Set<')) return _Shape.set;
     if (known != null && known.contains(base)) return _Shape.node;
     return _Shape.scalar;
   }
@@ -1904,6 +2168,37 @@ violations.add(
   ),
 );
 return null;''');
+  });
+
+  /// Adds one decoded element to a `Set`, making a duplicate a NAMED violation
+  /// under strict mode (issue #1024) instead of a silent cardinality loss.
+  ///
+  /// `Set.add` returns `false` exactly when the value was already present, so
+  /// the check needs no second lookup. Tolerant mode keeps the dedup
+  /// semantics the wire always had: the duplicate is dropped, not an error.
+  static Method _setAddHelper() => Method((m) {
+    m
+      ..name = '_boundarySetAdd'
+      ..types.add(refer('T'))
+      ..returns = refer('void')
+      ..requiredParameters.addAll([
+        _param('target', 'Set<T>'),
+        _param('value', 'T'),
+        _param('path', 'String'),
+        _param('violations', 'List<FieldViolation>'),
+        _param('strict', 'bool'),
+      ])
+      ..body = Code('''
+if (target.add(value)) return;
+if (!strict) return;
+violations.add(
+  FieldViolation(
+    path: path,
+    expected: 'unique Set<T> element',
+    actual: _boundaryDescribe(value),
+    code: 'duplicateElement',
+  ),
+);''');
   });
 
   static Method _doubleHelper() => Method((m) {
