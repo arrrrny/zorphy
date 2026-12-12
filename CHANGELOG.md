@@ -1,3 +1,19 @@
+## [3.6.1] - 2026-12-13
+
+### Fixed
+
+- **An unresolved nullable field keeps its source `?` (#1013).** On the first
+  build after a v2 -> v3 migration the part that declares a not-yet-generated
+  archetype does not exist, so the analyzer reports no nullability suffix; the
+  author's `?` is now recovered from the source text instead of being dropped.
+- **`zorphy migrate` warns when a class subtypes a generated archetype
+  (#1014).** The warning names the subtype and the archetype it moves under,
+  fires on `apply` as well as the dry run, stays silent for an annotated or a
+  same-library subtype, and does not fire on an unrelated same-named class.
+- **The 3.6.0 release artifacts are synced.** `api.txt`, the install snippets,
+  the dependency-pin record and the workspace locks all move to the line this
+  release actually ships (#1017).
+
 # Changelog
 
 All notable changes to the **zorphy** monorepo (`zorphy_annotation`, `zorphy`,
