@@ -284,4 +284,34 @@ void main() {
       expect(fromWire, contains('intmaxDepth=64'));
     });
   });
+
+  group('golden: a nested Zorphy field decodes through its own codec', () {
+    final node = _node(className: r'$Order');
+    const fields = {
+      r'$Order': [
+        BoundaryField(
+          name: 'status',
+          type: 'TaskStatus',
+          wireElementTypes: {'TaskStatus'},
+        ),
+        BoundaryField(name: 'title', type: 'String'),
+      ],
+    };
+
+    test('fromWire calls the nested fromWire, not a reified cast', () {
+      final compact = _compact(
+        _emit([const BoundaryCodecEmitter().fromWire(node, fields)]),
+      );
+      expect(
+        compact,
+        contains(
+          'TaskStatus.fromWire(map_status,mode:mode,depth:depth+1,'
+          'maxDepth:maxDepth)',
+        ),
+      );
+      expect(compact, isNot(contains('_boundaryAs<TaskStatus>')));
+      // The plain scalar keeps its reified shape.
+      expect(compact, contains('_boundaryAs<String>'));
+    });
+  });
 }

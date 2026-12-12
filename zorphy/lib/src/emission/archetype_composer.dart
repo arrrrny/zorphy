@@ -820,6 +820,7 @@ final class ArchetypeComposer {
                 type: field.emitsQuestionMark ? '${field.type}?' : field.type,
                 isEnum: field.isEnum,
                 enumElementTypes: field.enumElementTypes,
+                wireElementTypes: field.wireElementTypes,
                 defaultValue:
                     PolymorphicClassEmitter.portableConstructorDefault(
                       field.constructorDefault,

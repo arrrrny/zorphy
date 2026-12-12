@@ -683,6 +683,7 @@ final class HierarchyResolver {
           isEnum: enumValues.isNotEmpty,
           enumValues: enumValues,
           enumElementTypes: _enumElementTypes(type),
+          wireElementTypes: _wireElementTypes(type),
           hasCanonicalCommandForm: encodability.encodable,
           isEntityTyped: encodability.entity,
         ),
@@ -870,6 +871,33 @@ final class HierarchyResolver {
           final name = _typeText(argument);
           if (name.isNotEmpty) names.add(name);
         } else {
+          walk(argument);
+        }
+      }
+    }
+
+    walk(type);
+    return Set.unmodifiable(names);
+  }
+
+  /// The names of types appearing in [type] (itself or as a type argument)
+  /// that declare a static `fromWire`, i.e. are Zorphy wire types of their own.
+  ///
+  /// The boundary codec must decode these through their own codec; a reified
+  /// `is` test can never succeed for a nested wire value (arrrrny/zorphy#1035).
+  static Set<String> _wireElementTypes(DartType type) {
+    final names = <String>{};
+    void walk(DartType current) {
+      final element = current.element;
+      if (element is InterfaceElement &&
+          element.methods.any(
+            (method) => method.isStatic && method.name == 'fromWire',
+          )) {
+        final name = _typeText(current);
+        if (name.isNotEmpty) names.add(name);
+      }
+      if (current is InterfaceType) {
+        for (final argument in current.typeArguments) {
           walk(argument);
         }
       }
