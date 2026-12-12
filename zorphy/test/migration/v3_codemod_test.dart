@@ -144,20 +144,32 @@ abstract class $Child extends Mid {
   group('V3Codemod.generatedArchetypeTypesIn', () {
     test('a v2 annotation yields its generated concrete name', () {
       expect(
-        V3Codemod.generatedArchetypeTypesIn(r'''
+        V3Codemod.generatedArchetypeTypesIn(r"""
 @Zorphy()
 abstract class $Response {}
-'''),
+"""),
         {'Response'},
       );
     });
 
     test('a v3 archetype annotation is recognised too', () {
       expect(
-        V3Codemod.generatedArchetypeTypesIn(r'''
+        V3Codemod.generatedArchetypeTypesIn(r"""
 @ZorphyValue()
 abstract class $Response {}
-'''),
+"""),
+        {'Response'},
+      );
+    });
+
+    test('a prefixed archetype annotation is recognised', () {
+      expect(
+        V3Codemod.generatedArchetypeTypesIn(r"""
+import 'package:zorphy/zorphy.dart' as z;
+
+@z.ZorphyValue()
+abstract class $Response {}
+"""),
         {'Response'},
       );
     });
@@ -171,20 +183,20 @@ abstract class $Response {}
     test('extends, implements and with are all reported', () {
       expect(
         V3Codemod.subtypeWarningsIn(
-          r'''
+          r"""
 class A extends Response {}
 class B implements Response {}
 class C with Response {}
-''',
+""",
           {'Response'},
         ),
         [
           'A is a subtype of generated archetype Response '
-              '(v3 emits it as a final class)',
+              '(v3 emits it as a final or sealed class)',
           'B is a subtype of generated archetype Response '
-              '(v3 emits it as a final class)',
+              '(v3 emits it as a final or sealed class)',
           'C is a subtype of generated archetype Response '
-              '(v3 emits it as a final class)',
+              '(v3 emits it as a final or sealed class)',
         ],
       );
     });
@@ -192,10 +204,86 @@ class C with Response {}
     test('an annotated class is a zorphy hierarchy member, not a warning', () {
       expect(
         V3Codemod.subtypeWarningsIn(
-          r'''
+          r"""
 @Zorphy()
 class Child extends Response {}
-''',
+""",
+          {'Response'},
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a prefixed annotation marks a hierarchy member', () {
+      expect(
+        V3Codemod.subtypeWarningsIn(
+          r"""
+import 'package:zorphy/zorphy.dart' as z;
+
+@z.Zorphy()
+class Child extends Response {}
+""",
+          {'Response'},
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a class type alias is reported', () {
+      expect(
+        V3Codemod.subtypeWarningsIn(
+          'abstract class Streamed = Object with M implements Response;',
+          {'Response'},
+        ),
+        [
+          'Streamed is a subtype of generated archetype Response '
+              '(v3 emits it as a final or sealed class)',
+        ],
+      );
+    });
+
+    test('an enum and a mixin are reported', () {
+      expect(
+        V3Codemod.subtypeWarningsIn(
+          r"""
+enum E implements Response { a }
+mixin M implements Response {}
+""",
+          {'Response'},
+        ),
+        [
+          'E is a subtype of generated archetype Response '
+              '(v3 emits it as a final or sealed class)',
+          'M is a subtype of generated archetype Response '
+              '(v3 emits it as a final or sealed class)',
+        ],
+      );
+    });
+
+    test('a typedef alias of a generated supertype is reported', () {
+      expect(
+        V3Codemod.subtypeWarningsIn(
+          r"""
+typedef ResponseAlias = Response;
+class Streamed extends ResponseAlias {}
+""",
+          {'Response'},
+        ),
+        [
+          'Streamed is a subtype of generated archetype Response '
+              '(v3 emits it as a final or sealed class)',
+        ],
+      );
+    });
+
+    test('a typedef cycle terminates without a warning', () {
+      expect(
+        V3Codemod.subtypeWarningsIn(
+          r"""
+typedef A = B;
+typedef B = A;
+class X extends A {}
+""",
           {'Response'},
         ),
         isEmpty,
@@ -213,6 +301,43 @@ class Child extends Response {}
 
     test('an unparseable file contributes no warnings', () {
       expect(V3Codemod.subtypeWarningsIn('class {', {'Response'}), isEmpty);
+    });
+  });
+
+  group('V3Codemod.archetypeFactsIn', () {
+    test('records generated, intent and annotated supertype facts', () {
+      final facts = V3Codemod.archetypeFactsIn(r"""
+import 'response.dart';
+
+@ZorphyValue()
+abstract class $Response {}
+
+@ZorphyIntent()
+class $InspectIntent extends $Response {}
+""");
+      expect(facts.generatedTypes, {'Response', 'InspectIntent'});
+      expect(facts.intentTypes, {'InspectIntent'});
+      expect(facts.annotatedSuperTypes, {'Response'});
+      expect(facts.importedUris, ['response.dart']);
+    });
+
+    test('records part links and ordinary declarations', () {
+      final facts = V3Codemod.archetypeFactsIn(r"""
+part 'streamed.dart';
+
+class Response {}
+""");
+      expect(facts.partUris, ['streamed.dart']);
+      expect(facts.declaredTypes, contains('Response'));
+      expect(facts.generatedTypes, isEmpty);
+      expect(facts.annotatedSuperTypes, isEmpty);
+    });
+
+    test('an unparseable file contributes empty facts', () {
+      final facts = V3Codemod.archetypeFactsIn('class {');
+      expect(facts.generatedTypes, isEmpty);
+      expect(facts.importedUris, isEmpty);
+      expect(facts.partUris, isEmpty);
     });
   });
 }

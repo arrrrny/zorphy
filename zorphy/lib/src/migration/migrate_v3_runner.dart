@@ -45,15 +45,18 @@ class MigrateV3Runner {
     final knownTypes = <String>{};
     final knownEntityRoots = <String>{};
     final inheritanceEdges = <String, List<String>>{};
-    final generatedTypes = <String>{};
+    final archetypeFacts = <String, ArchetypeFacts>{};
     for (final file in files) {
       final source = await File(file).readAsString();
       sources[file] = source;
       knownTypes.addAll(V3Codemod.zorphyTypesIn(source));
       knownEntityRoots.addAll(V3Codemod.entityRootsIn(source));
       inheritanceEdges.addAll(V3Codemod.inheritanceEdgesIn(source));
-      generatedTypes.addAll(V3Codemod.generatedArchetypeTypesIn(source));
+      archetypeFacts[file] = V3Codemod.archetypeFactsIn(source);
     }
+    final visibleGeneratedTypes = _visibleGeneratedArchetypeTypes(
+      archetypeFacts,
+    );
     final codemod = V3Codemod(
       knownTypes: knownTypes,
       knownEntityRoots: knownEntityRoots,
@@ -68,7 +71,7 @@ class MigrateV3Runner {
       final source = sources[file]!;
       for (final warning in V3Codemod.subtypeWarningsIn(
         source,
-        generatedTypes,
+        visibleGeneratedTypes[file] ?? const <String>{},
       )) {
         warnings.add('Warning: ${p.relative(file)}: $warning');
       }
@@ -123,6 +126,148 @@ class MigrateV3Runner {
       exitCode: errors.isEmpty ? 0 : 2,
       output: [...output, ...warnings, ...errors].join('\n'),
     );
+  }
+}
+
+/// Generated archetype names each file can actually reference, keyed by the
+/// absolute path keys of [facts].
+///
+/// The bare-name union of `V3Codemod.generatedArchetypeTypesIn` cannot tell
+/// two same-named classes apart, so it warns on a subtype of an unrelated
+/// `Response` (zorphy #1015 review). A file can only reference an archetype
+/// declared in itself, in its library's parts, or in a file it reaches
+/// through imports/exports; a local declaration shadows an imported name.
+///
+/// The emitted shape narrows it further:
+/// * an archetype with an annotated subtype is emitted `sealed` at its root
+///   and intermediates, so a subtype in the SAME library is legal;
+/// * a `@ZorphyIntent` leaf is a plain concrete class, so any subtype of it
+///   is legal.
+/// A final polymorphic leaf still warns everywhere: `final` forbids even a
+/// same-library subtype. Import prefixes, `show`/`hide` and `package:` URIs
+/// are not modelled; within one library a bare name is a single binding.
+Map<String, Set<String>> _visibleGeneratedArchetypeTypes(
+  Map<String, ArchetypeFacts> facts,
+) {
+  final libraries = _LibraryGroups(facts.keys);
+  for (final entry in facts.entries) {
+    for (final uri in entry.value.partUris) {
+      final target = _resolveDirectiveUri(entry.key, uri);
+      if (target != null && facts.containsKey(target)) {
+        libraries.union(entry.key, target);
+      }
+    }
+  }
+
+  final declaredByLibrary = <String, Set<String>>{};
+  final generatedByLibrary = <String, Set<String>>{};
+  for (final entry in facts.entries) {
+    final library = libraries.find(entry.key);
+    declaredByLibrary
+        .putIfAbsent(library, () => <String>{})
+        .addAll(entry.value.declaredTypes);
+    generatedByLibrary
+        .putIfAbsent(library, () => <String>{})
+        .addAll(entry.value.generatedTypes);
+  }
+  final intentTypes = <String>{
+    for (final value in facts.values) ...value.intentTypes,
+  };
+  final annotatedSupers = <String>{
+    for (final value in facts.values) ...value.annotatedSuperTypes,
+  };
+
+  final visible = <String, Set<String>>{};
+  for (final file in facts.keys) {
+    final library = libraries.find(file);
+    final local = declaredByLibrary[library] ?? const <String>{};
+    final localGenerated = generatedByLibrary[library] ?? const <String>{};
+    final names = <String>{};
+    for (final other in _reachableFiles(file, facts, libraries)) {
+      final otherFacts = facts[other]!;
+      final sameLibrary = libraries.find(other) == library;
+      for (final name in otherFacts.generatedTypes) {
+        // An ordinary local declaration of the same name shadows the import.
+        if (local.contains(name) && !localGenerated.contains(name)) continue;
+        if (intentTypes.contains(name) && !annotatedSupers.contains(name)) {
+          continue;
+        }
+        if (annotatedSupers.contains(name) && sameLibrary) continue;
+        names.add(name);
+      }
+    }
+    visible[file] = names;
+  }
+  return visible;
+}
+
+/// The files [file] can see: its library's files plus everything reachable
+/// through their `import`/`export` directives (transitively).
+Set<String> _reachableFiles(
+  String file,
+  Map<String, ArchetypeFacts> facts,
+  _LibraryGroups libraries,
+) {
+  final reached = <String>{...libraries.membersOf(file)};
+  final queue = <String>[...reached];
+  while (queue.isNotEmpty) {
+    final current = queue.removeLast();
+    for (final uri in facts[current]!.importedUris) {
+      final target = _resolveDirectiveUri(current, uri);
+      if (target == null || !facts.containsKey(target)) continue;
+      for (final candidate in <String>{
+        target,
+        ...libraries.membersOf(target),
+      }) {
+        if (reached.add(candidate)) queue.add(candidate);
+      }
+    }
+  }
+  return reached;
+}
+
+/// Resolves a directive URI against the directory of [fromFile].
+///
+/// Returns null for a URI with a scheme (`dart:`, `package:`): its target is
+/// not a file of this tree.
+String? _resolveDirectiveUri(String fromFile, String uri) {
+  if (uri.contains(':')) return null;
+  return p.normalize(p.join(p.dirname(fromFile), uri));
+}
+
+/// Union-find over the files of a migration tree: a library is one root.
+class _LibraryGroups {
+  final Map<String, String> _parent;
+
+  _LibraryGroups(Iterable<String> files)
+    : _parent = {for (final file in files) file: file};
+
+  String find(String file) {
+    var root = file;
+    while (_parent[root] != root) {
+      root = _parent[root]!;
+    }
+    var current = file;
+    while (_parent[current] != current) {
+      final next = _parent[current]!;
+      _parent[current] = root;
+      current = next;
+    }
+    return root;
+  }
+
+  void union(String a, String b) {
+    final rootA = find(a);
+    final rootB = find(b);
+    if (rootA != rootB) _parent[rootB] = rootA;
+  }
+
+  Set<String> membersOf(String file) {
+    final root = find(file);
+    return {
+      for (final candidate in _parent.keys)
+        if (find(candidate) == root) candidate,
+    };
   }
 }
 

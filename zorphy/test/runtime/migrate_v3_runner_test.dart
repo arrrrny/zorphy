@@ -355,7 +355,7 @@ class StreamedResponse extends Response {}
         result.output,
         contains(
           'StreamedResponse is a subtype of generated archetype Response '
-          '(v3 emits it as a final class)',
+          '(v3 emits it as a final or sealed class)',
         ),
       );
     });
@@ -378,6 +378,8 @@ class StreamedResponse extends Response {}
       });
       addTearDown(() => dir.deleteSync(recursive: true));
       final result = await runner.run(target: dir.path);
+      expect(result.exitCode, 0);
+      expect(result.output, contains('streamed.dart'));
       expect(
         result.output,
         contains('StreamedResponse is a subtype of generated archetype'),
@@ -460,5 +462,119 @@ class Leaf extends Middle {}
       expect(count(migrated, '@ZorphyEntity(principalKey: #id)'), 2);
       expect(migrated, isNot(contains('@ZorphyValue()')));
     });
+
+    test('an unrelated same-named class does not warn', () async {
+      final dir = makeTree({
+        'response.dart': r"""
+import 'package:zorphy/zorphy.dart';
+
+@Zorphy()
+abstract class $Response {}
+""",
+        'other.dart': r"""
+class Response {}
+class Local extends Response {}
+""",
+      });
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final result = await runner.run(target: dir.path);
+      expect(result.exitCode, 0);
+      expect(result.output, isNot(contains('Warning: ')));
+    });
+
+    test('a local declaration shadows an imported generated name', () async {
+      final dir = makeTree({
+        'response.dart': r"""
+import 'package:zorphy/zorphy.dart';
+
+@Zorphy()
+abstract class $Response {}
+""",
+        'other.dart': r"""
+import 'response.dart';
+
+class Response {}
+class Local extends Response {}
+""",
+      });
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final result = await runner.run(target: dir.path);
+      expect(result.exitCode, 0);
+      expect(result.output, isNot(contains('Warning: ')));
+    });
+
+    test('a same-library subtype of a sealed root does not warn', () async {
+      final dir = makeTree({
+        'response.dart': r"""
+import 'package:zorphy/zorphy.dart';
+
+part 'streamed.dart';
+
+@ZorphyValue()
+abstract class $Response {}
+
+@ZorphyValue()
+class $Child extends $Response {}
+""",
+        'streamed.dart': r"""
+part of 'response.dart';
+
+class StreamedResponse extends Response {}
+""",
+      });
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final result = await runner.run(target: dir.path);
+      expect(result.exitCode, 0);
+      expect(result.output, isNot(contains('Warning: ')));
+    });
+
+    test('an intent leaf does not warn', () async {
+      final dir = makeTree({
+        'intent.dart': r"""
+import 'package:zorphy/zorphy.dart';
+
+@ZorphyIntent()
+class $InspectIntent {}
+""",
+        'user.dart': r"""
+import 'intent.dart';
+
+class Inspect extends InspectIntent {}
+""",
+      });
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final result = await runner.run(target: dir.path);
+      expect(result.exitCode, 0);
+      expect(result.output, isNot(contains('Warning: ')));
+    });
+
+    test(
+      'an intent root with a subtype still warns across libraries',
+      () async {
+        final dir = makeTree({
+          'intent.dart': r"""
+import 'package:zorphy/zorphy.dart';
+
+@ZorphyIntent()
+class $RootIntent {}
+
+@ZorphyIntent()
+class $ChildIntent extends $RootIntent {}
+""",
+          'user.dart': r"""
+import 'intent.dart';
+
+class Custom extends RootIntent {}
+""",
+        });
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final result = await runner.run(target: dir.path);
+        expect(result.exitCode, 0);
+        expect(
+          result.output,
+          contains('Custom is a subtype of generated archetype RootIntent'),
+        );
+      },
+    );
   });
 }

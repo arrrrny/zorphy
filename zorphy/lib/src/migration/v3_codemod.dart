@@ -67,6 +67,45 @@ class _Span {
   const _Span(this.start, this.end, this.text);
 }
 
+/// What one file contributes to the tree-wide subtype-warning scan.
+///
+/// [V3Codemod.archetypeFactsIn] returns it and `MigrateV3Runner` unions the
+/// facts of a whole tree to scope the bare generated names to the files a
+/// file can actually see, and to drop the archetypes whose emitted shape
+/// permits the subtype anyway (zorphy #1015 review).
+class ArchetypeFacts {
+  /// Generated concrete names declared here (`$Response` -> `Response`).
+  final Set<String> generatedTypes;
+
+  /// The [generatedTypes] subset whose declaration carries `@ZorphyIntent`:
+  /// an intent leaf is emitted as a plain concrete class, never `final`.
+  final Set<String> intentTypes;
+
+  /// Every top-level type name declared here, generated concrete names
+  /// included, so an importer can recognise a shadowing local declaration.
+  final Set<String> declaredTypes;
+
+  /// Supertype names named by declarations carrying an archetype annotation
+  /// (generated hierarchy members): these archetypes are not leaves, so v3
+  /// emits them `sealed` / `abstract`, not `final`.
+  final Set<String> annotatedSuperTypes;
+
+  /// `import` / `export` URIs of this file.
+  final List<String> importedUris;
+
+  /// `part` / `part of` URIs of this file: the other files of its library.
+  final List<String> partUris;
+
+  const ArchetypeFacts({
+    this.generatedTypes = const <String>{},
+    this.intentTypes = const <String>{},
+    this.declaredTypes = const <String>{},
+    this.annotatedSuperTypes = const <String>{},
+    this.importedUris = const <String>[],
+    this.partUris = const <String>[],
+  });
+}
+
 /// The v2 -> v3 rewriter.
 class V3Codemod {
   /// Zorphy type names discovered in OTHER files of the tree being migrated.
@@ -182,58 +221,162 @@ class V3Codemod {
   /// archetype (`@ZorphyValue()` on `$Response` -> `Response`), so a tree
   /// that was already migrated is still covered (zorphy #1014).
   ///
+  /// Bare names only: the caller unions the sets tree-wide, so an unrelated
+  /// same-named class in another library is not distinguished here.
+  /// `MigrateV3Runner` scopes the union with [archetypeFactsIn] before it
+  /// warns; [inheritanceEdgesIn] carries the same bare-name caveat.
+  ///
   /// An unparseable file contributes no types.
   static Set<String> generatedArchetypeTypesIn(String source) {
     final unit = _parse(source);
     if (unit == null) return <String>{};
     final types = <String>{};
     for (final declaration in unit.declarations) {
-      if (declaration is! ClassDeclaration) continue;
+      final name = _typeNameOf(declaration);
+      if (name == null) continue;
       if (!_hasArchetypeAnnotation(declaration)) continue;
-      types.add(_generatedName(declaration.namePart.typeName.lexeme));
+      types.add(_generatedName(name));
     }
     return types;
   }
 
-  /// Warnings for every class in [source] that subtypes one of
+  /// The tree-wide facts of [source] that subtype-warning scoping needs.
+  ///
+  /// An unparseable file contributes empty facts.
+  static ArchetypeFacts archetypeFactsIn(String source) {
+    final unit = _parse(source);
+    if (unit == null) return const ArchetypeFacts();
+    final typedefs = _typedefsIn(unit);
+    final generated = <String>{};
+    final intents = <String>{};
+    final declared = <String>{};
+    final annotatedSupers = <String>{};
+    for (final declaration in unit.declarations) {
+      final name = _typeNameOf(declaration);
+      if (name == null) continue;
+      declared.add(name);
+      if (!_hasArchetypeAnnotation(declaration)) continue;
+      final generatedName = _generatedName(name);
+      generated.add(generatedName);
+      declared.add(generatedName);
+      if (_hasAnnotation(declaration, 'ZorphyIntent')) {
+        intents.add(generatedName);
+      }
+      annotatedSupers.addAll(
+        _resolvedSuperTypeNames(declaration, typedefs).map(_generatedName),
+      );
+    }
+    return ArchetypeFacts(
+      generatedTypes: generated,
+      intentTypes: intents,
+      declaredTypes: declared,
+      annotatedSuperTypes: annotatedSupers,
+      importedUris: _importedUris(unit),
+      partUris: _partUris(unit),
+    );
+  }
+
+  /// Warnings for every type in [source] that subtypes one of
   /// [generatedTypes] without carrying an archetype of its own.
   ///
-  /// v3 emits a generated archetype as a `final class`, so a v2-legal
-  /// `class StreamedResponse extends Response` no longer compiles after
-  /// migration (`subtype_of_base_or_final_is_not_base_final_or_sealed`). The
-  /// migration cannot rewrite the subtype safely, so it must at least name it
-  /// instead of leaving a silent compile error (zorphy #1014).
+  /// v3 emits a generated archetype as a `final` leaf or a `sealed` root /
+  /// intermediate, so a v2-legal `class StreamedResponse extends Response` may
+  /// no longer compile after migration
+  /// (`subtype_of_base_or_final_is_not_base_final_or_sealed`). The migration
+  /// cannot rewrite the subtype safely, so it must at least name it instead of
+  /// leaving a silent compile error (zorphy #1014).
   ///
   /// A subtype that carries an archetype annotation is a zorphy hierarchy
   /// member (the v3 generator links annotated hierarchies), not a warning.
+  /// Class type aliases, enums and mixins are inspected as well as classes,
+  /// and a supertype written through a typedef alias is resolved to its
+  /// target. [generatedTypes] is the caller's scoped set (see
+  /// [archetypeFactsIn]).
   static List<String> subtypeWarningsIn(
     String source,
     Set<String> generatedTypes,
   ) {
     final unit = _parse(source);
     if (unit == null) return const <String>[];
+    final typedefs = _typedefsIn(unit);
     final warnings = <String>[];
     for (final declaration in unit.declarations) {
-      if (declaration is! ClassDeclaration) continue;
+      final name = _typeNameOf(declaration);
+      if (name == null) continue;
       if (_hasArchetypeAnnotation(declaration)) continue;
-      final name = declaration.namePart.typeName.lexeme;
-      for (final supertype in _superTypeNames(declaration)) {
+      for (final supertype in _resolvedSuperTypeNames(declaration, typedefs)) {
         if (!generatedTypes.contains(supertype)) continue;
         warnings.add(
           '$name is a subtype of generated archetype $supertype '
-          '(v3 emits it as a final class)',
+          '(v3 emits it as a final or sealed class)',
         );
       }
     }
     return warnings;
   }
 
-  /// Whether [declaration] carries any zorphy archetype annotation, v2 or v3.
-  static bool _hasArchetypeAnnotation(ClassDeclaration declaration) {
+  /// Whether [declaration] carries [name], v2 or v3, prefixed or not.
+  static bool _hasAnnotation(AnnotatedNode declaration, String name) {
     for (final meta in declaration.metadata) {
-      if (archetypeAnnotations.contains(meta.name.name)) return true;
+      if (_annotationName(meta) == name) return true;
     }
     return false;
+  }
+
+  /// Whether [declaration] carries any zorphy archetype annotation, v2 or v3.
+  static bool _hasArchetypeAnnotation(AnnotatedNode declaration) {
+    for (final meta in declaration.metadata) {
+      if (archetypeAnnotations.contains(_annotationName(meta))) return true;
+    }
+    return false;
+  }
+
+  /// The simple annotation name: the analyzer keeps the import prefix in
+  /// `Annotation.name.name` (`@z.ZorphyValue` -> `z.ZorphyValue`), and only
+  /// the last segment names the annotation.
+  static String _annotationName(Annotation meta) =>
+      meta.name.name.split('.').last;
+
+  /// The declared type name of [declaration], or null for a declaration that
+  /// names no type (a function, a variable, a typedef).
+  static String? _typeNameOf(CompilationUnitMember declaration) {
+    if (declaration is ClassDeclaration) {
+      return declaration.namePart.typeName.lexeme;
+    }
+    if (declaration is ClassTypeAlias) return declaration.name.lexeme;
+    if (declaration is EnumDeclaration) {
+      return declaration.namePart.typeName.lexeme;
+    }
+    if (declaration is MixinDeclaration) return declaration.name.lexeme;
+    return null;
+  }
+
+  /// `import` and `export` URIs of [unit].
+  static List<String> _importedUris(CompilationUnit unit) {
+    final uris = <String>[];
+    for (final directive in unit.directives) {
+      if (directive is ImportDirective) {
+        final uri = directive.uri.stringValue;
+        if (uri != null) uris.add(uri);
+      } else if (directive is ExportDirective) {
+        final uri = directive.uri.stringValue;
+        if (uri != null) uris.add(uri);
+      }
+    }
+    return uris;
+  }
+
+  /// `part` and `part of` URIs of [unit].
+  static List<String> _partUris(CompilationUnit unit) {
+    final uris = <String>[];
+    for (final directive in unit.directives) {
+      StringLiteral? literal;
+      if (directive is PartDirective) literal = directive.uri;
+      if (directive is PartOfDirective) literal = directive.uri;
+      final uri = literal?.stringValue;
+      if (uri != null) uris.add(uri);
+    }
+    return uris;
   }
 
   /// Returns [source] with every v2 construct migrated to v3 and the stale
@@ -747,23 +890,74 @@ class V3Codemod {
     return false;
   }
 
-  static List<String> _superTypeNames(ClassDeclaration declaration) {
+  /// Direct superclass / mixin / interface names of [declaration].
+  ///
+  /// Covers every declaration that can subtype something: a class, a class
+  /// type alias (`class C = Base with M implements I;`), an enum and a mixin.
+  /// A mixin's `on` constraint is not a supertype edge and is not listed.
+  static List<String> _superTypeNames(CompilationUnitMember declaration) {
     final names = <String>[];
-    final extendsClause = declaration.extendsClause;
-    if (extendsClause != null) names.add(extendsClause.superclass.name.lexeme);
-    final withClause = declaration.withClause;
-    if (withClause != null) {
-      for (final mixin in withClause.mixinTypes) {
-        names.add(mixin.name.lexeme);
-      }
-    }
-    final implementsClause = declaration.implementsClause;
-    if (implementsClause != null) {
-      for (final type in implementsClause.interfaces) {
+    void addAll(Iterable<NamedType> types) {
+      for (final type in types) {
         names.add(type.name.lexeme);
       }
     }
+
+    if (declaration is ClassDeclaration) {
+      final extendsClause = declaration.extendsClause;
+      if (extendsClause != null) {
+        names.add(extendsClause.superclass.name.lexeme);
+      }
+      final withClause = declaration.withClause;
+      if (withClause != null) addAll(withClause.mixinTypes);
+      final implementsClause = declaration.implementsClause;
+      if (implementsClause != null) addAll(implementsClause.interfaces);
+    } else if (declaration is ClassTypeAlias) {
+      names.add(declaration.superclass.name.lexeme);
+      addAll(declaration.withClause.mixinTypes);
+      final implementsClause = declaration.implementsClause;
+      if (implementsClause != null) addAll(implementsClause.interfaces);
+    } else if (declaration is EnumDeclaration) {
+      final withClause = declaration.withClause;
+      if (withClause != null) addAll(withClause.mixinTypes);
+      final implementsClause = declaration.implementsClause;
+      if (implementsClause != null) addAll(implementsClause.interfaces);
+    } else if (declaration is MixinDeclaration) {
+      final implementsClause = declaration.implementsClause;
+      if (implementsClause != null) addAll(implementsClause.interfaces);
+    }
     return names;
+  }
+
+  /// [_superTypeNames] with every name expanded through the file's typedef
+  /// aliases, so `typedef ResponseAlias = Response; ... extends ResponseAlias`
+  /// matches `Response` (zorphy #1015 review).
+  static List<String> _resolvedSuperTypeNames(
+    CompilationUnitMember declaration,
+    Map<String, _TypedefAlias> typedefs,
+  ) {
+    return [
+      for (final name in _superTypeNames(declaration))
+        ..._typedefTargets(name, typedefs, <String>{}),
+    ];
+  }
+
+  /// The final target of [name]'s typedef alias chain, guarding cycles.
+  ///
+  /// A generic alias (`typedef Alias<T> = ...`) is not expanded: substituting
+  /// its argument safely is out of scope, so the alias name itself is kept.
+  static List<String> _typedefTargets(
+    String name,
+    Map<String, _TypedefAlias> typedefs,
+    Set<String> seen,
+  ) {
+    if (!seen.add(name)) return const <String>[];
+    final alias = typedefs[name];
+    final body = alias?.body;
+    if (alias == null || alias.parameters.isNotEmpty || body is! NamedType) {
+      return [name];
+    }
+    return _typedefTargets(body.name.lexeme, typedefs, seen);
   }
 
   /// Rewrites zorphy `.fromJson(...)` / `.toJson()` call sites to wire codecs.
