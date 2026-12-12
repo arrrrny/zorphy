@@ -260,6 +260,15 @@ final class ZorphyFieldIr {
   /// unreachable and a `List<Enum>` reproduced the top-level Gap-1 bug).
   final Set<String> enumElementTypes;
 
+  /// The names of types appearing in this field's type (itself or as a type
+  /// argument) that declare a static `fromWire` - i.e. are Zorphy wire types of
+  /// their own.
+  ///
+  /// The boundary codec decodes such a value through its own `fromWire` instead
+  /// of a reified `is` test, which a nested entity/value could never satisfy
+  /// (arrrrny/zorphy#1035).
+  final Set<String> wireElementTypes;
+
   const ZorphyFieldIr({
     required this.name,
     required this.type,
@@ -272,6 +281,7 @@ final class ZorphyFieldIr {
     this.isEnum = false,
     this.enumValues = const [],
     this.enumElementTypes = const {},
+    this.wireElementTypes = const {},
     this.hasCanonicalCommandForm = true,
     this.isEntityTyped = false,
   });

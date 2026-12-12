@@ -93,11 +93,17 @@ final class BoundaryField {
   /// constructor agree by construction.
   final String? defaultValue;
 
+  /// The names of types appearing in this field's type (itself or as a type
+  /// argument) that are Zorphy wire types of their own: decoded through their
+  /// own `fromWire`, never a reified `is` test (arrrrny/zorphy#1035).
+  final Set<String> wireElementTypes;
+
   const BoundaryField({
     required this.name,
     required this.type,
     this.isEnum = false,
     this.enumElementTypes = const {},
+    this.wireElementTypes = const {},
     this.defaultValue,
   });
 
@@ -1942,6 +1948,7 @@ class BoundaryCodecEmitter {
           known: known,
           typeParams: typeParams,
           enumTypes: field.enumElementTypes,
+          wireTypes: field.wireElementTypes,
         ),
       );
     }
@@ -1969,6 +1976,7 @@ class BoundaryCodecEmitter {
           known: known,
           typeParams: typeParams,
           enumTypes: field.enumElementTypes,
+          wireTypes: field.wireElementTypes,
         ),
       );
     }
@@ -1989,7 +1997,12 @@ class BoundaryCodecEmitter {
       return _FieldType(_Shape.patch, inner: '${arg}Patch');
     }
     return _FieldType(
-      _shapeOfType(base, known: known, typeParams: typeParams),
+      _shapeOfType(
+        base,
+        known: known,
+        typeParams: typeParams,
+        wireTypes: field.wireElementTypes,
+      ),
       inner: base,
     );
   }
@@ -1999,6 +2012,7 @@ class BoundaryCodecEmitter {
     Set<String>? known,
     Set<String> typeParams = const {},
     Set<String> enumTypes = const {},
+    Set<String> wireTypes = const {},
   }) {
     final base = _strip(type);
     // A type parameter is checked FIRST: a bare `T`, a nullable `T?` FIELD
@@ -2023,6 +2037,9 @@ class BoundaryCodecEmitter {
     if (base.startsWith('List<')) return _Shape.list;
     if (base.startsWith('Map<')) return _Shape.map;
     if (base.startsWith('Set<')) return _Shape.set;
+    // A nested wire type decodes through its own codec even when it is not a
+    // node of this hierarchy (arrrrny/zorphy#1035).
+    if (wireTypes.contains(base)) return _Shape.node;
     if (known != null && known.contains(base)) return _Shape.node;
     return _Shape.scalar;
   }
