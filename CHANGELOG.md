@@ -20,7 +20,7 @@ ship in lockstep. Per-package detail lives in each package's own
   `lib/src/emitters/` directory is gone; its two emitters moved. Consumers
   reaching them through `implementation_imports` use the `emission` path.
 
-## [3.6.2] - 2026-12-13
+## [3.6.2] - 2026-12-12
 
 ### Fixed
 
@@ -29,7 +29,7 @@ ship in lockstep. Per-package detail lives in each package's own
   wire decode, so a payload that omits the field no longer decodes to `null`
   where the source promised a value.
 
-## [3.6.1] - 2026-12-13
+## [3.6.1] - 2026-12-12
 
 ### Fixed
 

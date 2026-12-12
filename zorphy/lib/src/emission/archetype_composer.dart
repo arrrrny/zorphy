@@ -65,9 +65,9 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../common/name_type.dart';
+import '../parser/polymorphic_ir.dart';
 import 'intent_emitter.dart';
 import 'mock_fixture_emitter.dart';
-import '../parser/polymorphic_ir.dart';
 import 'boundary_codec_emitter.dart';
 import 'entity_fields_generator.dart';
 import 'emitter.dart';

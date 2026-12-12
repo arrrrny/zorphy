@@ -19,7 +19,7 @@
 - `contract_test_ast_emitter.dart` builds its lens local without a
   `StringBuffer` (#1021).
 
-## [3.6.2] - 2026-12-13
+## [3.6.2] - 2026-12-12
 
 ### Fixed
 
@@ -28,7 +28,7 @@
   wire decode, so a payload that omits the field no longer decodes to `null`
   where the source promised a value.
 
-## [3.6.1] - 2026-12-13
+## [3.6.1] - 2026-12-12
 
 ### Fixed
 

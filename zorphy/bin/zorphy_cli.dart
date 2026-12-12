@@ -159,29 +159,6 @@ class _CreateCommand extends Command<void> {
     }
   }
 
-  List<String> _parseFields(String input) {
-    var depth = 0;
-    final fields = <String>[];
-    var current = '';
-
-    for (final char in input.split('')) {
-      if (char == '<') depth++;
-      if (char == '>') depth--;
-      if (char == ',' && depth == 0) {
-        if (current.trim().isNotEmpty) {
-          fields.add(current.trim());
-        }
-        current = '';
-      } else {
-        current += char;
-      }
-    }
-    if (current.trim().isNotEmpty) {
-      fields.add(current.trim());
-    }
-    return fields;
-  }
-
   List<UnionVariantDefinition> _parseVariants(List<String> inputs) {
     return inputs.map((input) {
       final separator = input.indexOf(':');
@@ -200,6 +177,31 @@ class _CreateCommand extends Command<void> {
       );
     }).toList();
   }
+}
+
+/// Splits a comma-separated field list, keeping commas nested in a generic
+/// type argument (`Map<String, int>`) inside the field they belong to.
+List<String> _parseFields(String input) {
+  var depth = 0;
+  final fields = <String>[];
+  var current = '';
+
+  for (final char in input.split('')) {
+    if (char == '<') depth++;
+    if (char == '>') depth--;
+    if (char == ',' && depth == 0) {
+      if (current.trim().isNotEmpty) {
+        fields.add(current.trim());
+      }
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  if (current.trim().isNotEmpty) {
+    fields.add(current.trim());
+  }
+  return fields;
 }
 
 class _NewCommand extends Command<void> {
@@ -307,6 +309,7 @@ class _AddFieldCommand extends Command<void> {
   @override
   Future<void> run() async {
     final fields = (argResults!['field'] as List<String>)
+        .expand((f) => _parseFields(f))
         .map((f) => FieldDefinition.parse(f))
         .toList();
 

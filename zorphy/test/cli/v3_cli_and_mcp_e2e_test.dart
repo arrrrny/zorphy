@@ -179,6 +179,22 @@ dependency_overrides:
         entity.readAsStringSync(),
         contains('Map<String, Object?> get payload;'),
       );
+
+      expectSuccess(
+        await runCli([
+          'add-field',
+          '-n',
+          'GenericHolder',
+          '--field',
+          'label:String,count:int',
+          '-o',
+          dir,
+        ], workingDirectory: fixture.path),
+        'zorphy add-field --field comma list',
+      );
+      final updated = entity.readAsStringSync();
+      expect(updated, contains('String get label;'));
+      expect(updated, contains('int get count;'));
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );
