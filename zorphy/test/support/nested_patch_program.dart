@@ -1,0 +1,179 @@
+// Shared program builder for the nested-Zorphy-field patch proof
+// (zorphy#1035).
+//
+// Both `test/runtime/nested_patch_wire_evaluated_test.dart` and the
+// wire-capability matrix's patch path run this program: it composes the REAL
+// emitter output (`BoundaryCodecEmitter` for both nodes,
+// `PolymorphicPatchEmitter` for the patch) into hand-shaped classes and
+// asserts the nested field round-trips as a wire map.
+
+import 'package:zorphy/src/common/name_type.dart';
+import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
+import 'package:zorphy/src/emission/emitter.dart';
+import 'package:zorphy/src/emission/polymorphic_patch_emitter.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+/// The marker the generated program prints after every check ran.
+const String nestedPatchMarker = 'NESTED PATCH CHECKS PASSED';
+
+ZorphyNodeIr _node(String className, {required ArchetypeKind archetype}) =>
+    ZorphyNodeIr(
+      className: className,
+      cleanName: className.replaceAll(r'$', ''),
+      archetype: archetype,
+      isSealedRoot: true,
+      isAbstractIntermediate: false,
+      isConcreteLeaf: true,
+      superTypes: const [],
+      directSubTypes: const [],
+      allConcreteLeaves: const [],
+      discriminatorKey: 'kind',
+      discriminatorValue: className.replaceAll(r'$', ''),
+      principalKeyFields: const [],
+      replaySafe: null,
+      isSyntheticLeaf: false,
+    );
+
+const _known = {'Child', 'Parent'};
+
+const _fields = <String, List<BoundaryField>>{
+  r'$Child': [
+    BoundaryField(name: 'sku', type: 'String'),
+    BoundaryField(name: 'price', type: 'double'),
+  ],
+  r'$Parent': [
+    BoundaryField(name: 'id', type: 'String'),
+    BoundaryField(name: 'child', type: 'Child'),
+    BoundaryField(name: 'children', type: 'List<Child>'),
+  ],
+};
+
+String _codecFor(String className, ArchetypeKind archetype) =>
+    ZorphyEmitter().emitSpecs(
+      const BoundaryCodecEmitter().emitJsonAliases(
+        _node(className, archetype: archetype),
+        _fields,
+        additionalNodes: _known,
+      ),
+    );
+
+String _patchFor() =>
+    const PolymorphicPatchEmitter(nodeTypes: _known).emitStandalone(
+      name: 'Parent',
+      fields: [
+        NameTypeClassComment('id', 'String', ''),
+        NameTypeClassComment('child', 'Child', ''),
+        NameTypeClassComment('children', 'List<Child>', ''),
+      ],
+    );
+
+String _indent(String text) => text
+    .split('\n')
+    .map((line) => line.trimRight().isEmpty ? '' : '  $line')
+    .join('\n');
+
+const _checks = r'''
+void check(bool condition, String message) {
+  if (!condition) throw StateError('FAILED: $message');
+}
+
+void main() {
+  final child = Child.fromTrusted(sku: 'a', price: 1.5);
+  final parent = Parent.fromTrusted(
+    id: 'p1',
+    child: child,
+    children: <Child>[child],
+  );
+
+  // The issue's exact repro: the patch decodes an ENTITY wire map, whose
+  // nested field is a map, not a live instance.
+  final fromEntity = ParentPatch.fromWire(parent.toWire());
+  check(fromEntity.isOk, 'a patch decodes an entity wire map');
+  final decodedEntity = fromEntity.getOrThrow();
+  check(
+    decodedEntity.child.valueOrNull?.sku == 'a',
+    'the nested field decoded through Child.fromWire',
+  );
+  check(
+    decodedEntity.children.valueOrNull?.single.sku == 'a',
+    'a nested collection element decoded through Child.fromWire',
+  );
+
+  // Patch encode -> JSON transport hop -> patch decode -> apply.
+  final patch = ParentPatch(
+    child: PatchValue.set(Child.fromTrusted(sku: 'b', price: 2)),
+    children: PatchValue.set(<Child>[
+      Child.fromTrusted(sku: 'c', price: 3),
+    ]),
+  );
+  final wire = patch.toWire();
+  check(wire['child'] is Map, 'a nested patch field encodes as its wire map');
+  final afterJson = jsonDecode(jsonEncode(wire)) as Map<String, Object?>;
+  final applied = ParentPatch.fromWire(afterJson).getOrThrow().apply(parent);
+  check(applied.child.sku == 'b', 'the nested patch round-trips');
+  check(applied.children.single.sku == 'c', 'a nested element round-trips');
+
+  // A corrupt nested map is a re-pathed violation, never a cast error.
+  final bad = ParentPatch.fromWire(<String, Object?>{
+    'child': <String, Object?>{'sku': 7, 'price': 1},
+  });
+  check(!bad.isOk, 'a corrupt nested map is a violation');
+  final violation = (bad as BoundaryErr<ParentPatch>).violations.single;
+  check(
+    violation.path == '/child/sku',
+    'the nested violation is re-pathed (got ${violation.path})',
+  );
+
+  // A non-map nested value is a typed answer, not a throw.
+  final notMap = ParentPatch.fromWire(<String, Object?>{'child': 'x'});
+  check(!notMap.isOk, 'a non-map nested value is a violation');
+
+  print('NESTED PATCH CHECKS PASSED');
+}
+''';
+
+/// A complete, runnable Dart program proving the nested patch wire contract.
+String nestedPatchProgram() {
+  final helpers = ZorphyEmitter().emitSpecs(BoundaryCodecEmitter.helperSpecs());
+  return '''
+// GENERATED BY test/support/nested_patch_program.dart.
+import 'dart:convert';
+
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+final class Child {
+  const Child.fromTrusted({required this.sku, required this.price});
+
+  final String sku;
+  final double price;
+
+${_indent(_codecFor(r'$Child', ArchetypeKind.value))}
+}
+
+final class Parent {
+  const Parent.fromTrusted({
+    required this.id,
+    required this.child,
+    required this.children,
+  });
+
+  final String id;
+  final Child child;
+  final List<Child> children;
+
+  Parent copyWith({String? id, Child? child, List<Child>? children}) =>
+      Parent.fromTrusted(
+        id: id ?? this.id,
+        child: child ?? this.child,
+        children: children ?? this.children,
+      );
+
+${_indent(_codecFor(r'$Parent', ArchetypeKind.entity))}
+}
+
+${_indent(_patchFor())}
+
+$helpers
+$_checks
+''';
+}

@@ -55,6 +55,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../runtime/fixtures/notification.dart';
 import '../runtime/fixtures/patch_contract.dart';
+import '../support/nested_patch_program.dart';
 
 // ── The contract table ────────────────────────────────────────────────
 
@@ -352,10 +353,10 @@ const _matrix = <WireRow>[
       jsonSurvives: true,
       decode: 'recursive fromWire (re-pathed violations)',
     ),
-    patch: Omitted(
-      reason:
-          'v3 patch carries an atomic live nested instance; nested toWire/'
-          'fromWire transport is not implemented yet',
+    patch: Enforced(
+      encode: 'nested toWire()',
+      jsonSurvives: true,
+      decode: 'recursive fromWire (re-pathed violations)',
     ),
     // A nested `$`-declared contract seeds by recursion into that contract's
     // own `<Clean>MockData.single(seed:)` (#821), bare or as a collection
@@ -2047,6 +2048,21 @@ String _checkPatchMatrix() {
   expect(jsonDecode(jsonEncode(<num>[1, 2.5])), [1, 2.5]);
   expect(ZorphyPatchWire.asDouble(1, '/n', v()), 1.0);
   expect(ZorphyPatchWire.asNum(1, '/n', v()), isA<int>());
+
+  // A nested Zorphy field travels as its own wire map and decodes through that
+  // node's `fromWire` (zorphy#1035). The program is composed from the real
+  // emitters by the shared builder, so the coverage marker below follows a
+  // round-trip that actually ran.
+  final nestedOutput = _runProgram(
+    nestedPatchProgram(),
+    'zorphy_316_nested_patch',
+  );
+  _preCheckProgramCompleted(
+    nestedOutput,
+    nestedPatchMarker,
+    'patch/nested entity',
+  );
+  coverage('nested entity');
 
   return covered.toString();
 }
