@@ -51,6 +51,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../ast/type_ref.dart';
+import '../parser/bare_identifier.dart';
 import '../parser/polymorphic_ir.dart';
 import 'emission_name_helpers.dart';
 import 'emitter.dart';
@@ -799,6 +800,36 @@ final class PolymorphicClassEmitter {
     });
   }
 
+  /// The spec's declared default [code], lowered into generated-library
+  /// scope, or `null` when the generated class cannot resolve it.
+  ///
+  /// [code] is raw source from the spec's constructor (`const <$Child>[]`,
+  /// `fallback`, `Tier.pro`). It is spliced into the generated class, which:
+  ///  * does not re-declare the spec's own static members, so a bare
+  ///    identifier naming one ([staticMemberNames]) is refused;
+  ///  * generates `Child`, never `$Child`, so a `$`-prefixed reference in TYPE
+  ///    position is lowered by the same token-aware rewrite every spliced
+  ///    fragment gets;
+  ///  * cannot prove that a `$`-prefixed reference in CALL or member position
+  ///    ([archetypeMemberReference]) resolves — whether the other class got a
+  ///    mirrored constructor is a decision for that class — so it is refused.
+  ///
+  /// Refusing is the conservative outcome: the parameter keeps the shape it
+  /// has without a default (required, or nullable-optional), never a default
+  /// that fails to compile.
+  static String? portableConstructorDefault(
+    String? code, {
+    required String selfLowered,
+    required Set<String> staticMemberNames,
+  }) {
+    if (code == null) return null;
+    if (_referencesOwnStatic(code, selfLowered, staticMemberNames)) {
+      return null;
+    }
+    if (archetypeMemberReference.hasMatch(code)) return null;
+    return _rewriteVariants(code);
+  }
+
   /// `const OrderNotification.fromTrusted({required this.id, ...});`
   ///
   /// A collection field (`List`/`Set`/`Map`) is DEFENSIVELY COPIED at
@@ -822,18 +853,27 @@ final class PolymorphicClassEmitter {
       ctor.name = 'fromTrusted';
       ctor.constant = !hasCollection;
       for (final field in fields) {
+        final defaultValue = portableConstructorDefault(
+          field.constructorDefault,
+          selfLowered: node.cleanName,
+          staticMemberNames: field.staticMemberNames,
+        );
         final snapshot = _collectionSnapshot(field.emittedType);
         if (snapshot == null) {
           // A field-formal parameter must NOT carry its own type:
           // `required String this.id` is not Dart, `required this.id` is.
           // A NULLABLE field is optional: `required this.note` on a
           // `String?` field would reject the null it exists to allow.
+          // A DEFAULTED field is optional too, carrying the spec's own
+          // default: the seam still takes it explicitly when a caller has
+          // one, but a config archetype instantiates with no boilerplate.
           ctor.optionalParameters.add(
             Parameter((p) {
               p.name = field.name;
               p.named = true;
-              p.required = !field.isNullable;
+              p.required = defaultValue == null && !field.isNullable;
               p.toThis = true;
+              if (defaultValue != null) p.defaultTo = Code(defaultValue);
             }),
           );
           continue;
@@ -845,11 +885,12 @@ final class PolymorphicClassEmitter {
           Parameter((p) {
             p.name = field.name;
             p.named = true;
-            p.required = !field.isNullable;
+            p.required = defaultValue == null && !field.isNullable;
             // Lower `$` here exactly as the storage field, `copyWith` and the
             // variant factories do: a `$`-prefixed element type would emit a
             // parameter the generated library cannot resolve (#285 review).
             p.type = referType(_lowerType(field.emittedType));
+            if (defaultValue != null) p.defaultTo = Code(defaultValue);
           }),
         );
         final name = field.name;

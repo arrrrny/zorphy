@@ -178,14 +178,15 @@ void main() {
       );
     });
 
-    test('fromTrusted keeps its all-supplied contract (defaults NOT moved)', () async {
+    test('fromTrusted carries the declared defaults (#1018 supersedes #607)', () async {
       final (_, out) = await _compose({'nodes.dart': _sqliteShape});
       expect(
         _tight(out),
-        contains('constB.fromTrusted({requiredthis.p,requiredthis.q});'),
+        contains("constB.fromTrusted({this.p='bp',this.q='bq'});"),
         reason:
-            '`fromTrusted` is the trusted every-field-supplied seam pinned by '
-            'the release wire/mock suites; the fix must not reshape it',
+            'issue #1018 asks the trusted seam to carry the spec defaults too: '
+            'it still takes every field explicitly when a caller has one, but '
+            'a config archetype instantiates with no boilerplate',
       );
     });
 
