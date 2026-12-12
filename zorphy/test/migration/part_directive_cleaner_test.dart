@@ -32,10 +32,10 @@ class Dto {
 int _parts(String source) =>
     RegExp(r'^part ', multiLine: true).allMatches(source).length;
 
-int _zorphyParts(String source) =>
-    RegExp(r"^part '[^']*\.zorphy\.dart';", multiLine: true)
-        .allMatches(source)
-        .length;
+int _zorphyParts(String source) => RegExp(
+  r"^part '[^']*\.zorphy\.dart';",
+  multiLine: true,
+).allMatches(source).length;
 
 void main() {
   group('Zorphy claims .zorphy.dart only (#1019, Trap 11)', () {
