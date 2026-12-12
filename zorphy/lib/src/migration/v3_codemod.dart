@@ -104,6 +104,19 @@ class V3Codemod {
   /// walked then.
   final Map<String, List<String>> inheritanceEdges;
 
+  /// Every zorphy archetype annotation: the v2 spellings the codemod rewrites
+  /// and the v3 spellings an already-migrated tree carries.
+  static const Set<String> archetypeAnnotations = {
+    'Zorphy',
+    'Zorphy2',
+    'ZorphySealed',
+    'ZorphyEntity',
+    'ZorphyValue',
+    'ZorphyUnion',
+    'ZorphyState',
+    'ZorphyIntent',
+  };
+
   const V3Codemod({
     this.knownTypes = const <String>{},
     this.knownEntityRoots = const <String>{},
@@ -162,6 +175,65 @@ class V3Codemod {
       }
     }
     return edges;
+  }
+
+  /// The zorphy-generated type names declared in [source], for subtype
+  /// detection: a v2 annotation (`$Response` -> `Response`) AND a v3
+  /// archetype (`@ZorphyValue()` on `$Response` -> `Response`), so a tree
+  /// that was already migrated is still covered (zorphy #1014).
+  ///
+  /// An unparseable file contributes no types.
+  static Set<String> generatedArchetypeTypesIn(String source) {
+    final unit = _parse(source);
+    if (unit == null) return <String>{};
+    final types = <String>{};
+    for (final declaration in unit.declarations) {
+      if (declaration is! ClassDeclaration) continue;
+      if (!_hasArchetypeAnnotation(declaration)) continue;
+      types.add(_generatedName(declaration.namePart.typeName.lexeme));
+    }
+    return types;
+  }
+
+  /// Warnings for every class in [source] that subtypes one of
+  /// [generatedTypes] without carrying an archetype of its own.
+  ///
+  /// v3 emits a generated archetype as a `final class`, so a v2-legal
+  /// `class StreamedResponse extends Response` no longer compiles after
+  /// migration (`subtype_of_base_or_final_is_not_base_final_or_sealed`). The
+  /// migration cannot rewrite the subtype safely, so it must at least name it
+  /// instead of leaving a silent compile error (zorphy #1014).
+  ///
+  /// A subtype that carries an archetype annotation is a zorphy hierarchy
+  /// member (the v3 generator links annotated hierarchies), not a warning.
+  static List<String> subtypeWarningsIn(
+    String source,
+    Set<String> generatedTypes,
+  ) {
+    final unit = _parse(source);
+    if (unit == null) return const <String>[];
+    final warnings = <String>[];
+    for (final declaration in unit.declarations) {
+      if (declaration is! ClassDeclaration) continue;
+      if (_hasArchetypeAnnotation(declaration)) continue;
+      final name = declaration.namePart.typeName.lexeme;
+      for (final supertype in _superTypeNames(declaration)) {
+        if (!generatedTypes.contains(supertype)) continue;
+        warnings.add(
+          '$name is a subtype of generated archetype $supertype '
+          '(v3 emits it as a final class)',
+        );
+      }
+    }
+    return warnings;
+  }
+
+  /// Whether [declaration] carries any zorphy archetype annotation, v2 or v3.
+  static bool _hasArchetypeAnnotation(ClassDeclaration declaration) {
+    for (final meta in declaration.metadata) {
+      if (archetypeAnnotations.contains(meta.name.name)) return true;
+    }
+    return false;
   }
 
   /// Returns [source] with every v2 construct migrated to v3 and the stale

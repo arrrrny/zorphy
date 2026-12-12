@@ -45,12 +45,14 @@ class MigrateV3Runner {
     final knownTypes = <String>{};
     final knownEntityRoots = <String>{};
     final inheritanceEdges = <String, List<String>>{};
+    final generatedTypes = <String>{};
     for (final file in files) {
       final source = await File(file).readAsString();
       sources[file] = source;
       knownTypes.addAll(V3Codemod.zorphyTypesIn(source));
       knownEntityRoots.addAll(V3Codemod.entityRootsIn(source));
       inheritanceEdges.addAll(V3Codemod.inheritanceEdgesIn(source));
+      generatedTypes.addAll(V3Codemod.generatedArchetypeTypesIn(source));
     }
     final codemod = V3Codemod(
       knownTypes: knownTypes,
@@ -59,10 +61,17 @@ class MigrateV3Runner {
     );
 
     final output = <String>[];
+    final warnings = <String>[];
     final errors = <String>[];
     var changed = 0;
     for (final file in files) {
       final source = sources[file]!;
+      for (final warning in V3Codemod.subtypeWarningsIn(
+        source,
+        generatedTypes,
+      )) {
+        warnings.add('Warning: ${p.relative(file)}: $warning');
+      }
       final migrated = codemod.transform(source, fileName: p.basename(file));
       if (migrated == source) continue;
       changed++;
@@ -112,7 +121,7 @@ class MigrateV3Runner {
 
     return MigrateV3RunResult(
       exitCode: errors.isEmpty ? 0 : 2,
-      output: [...output, ...errors].join('\n'),
+      output: [...output, ...warnings, ...errors].join('\n'),
     );
   }
 }

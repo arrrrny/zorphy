@@ -140,4 +140,79 @@ abstract class $Child extends Mid {
       expect('@ZorphyValue()'.allMatches(out), hasLength(2));
     });
   });
+
+  group('V3Codemod.generatedArchetypeTypesIn', () {
+    test('a v2 annotation yields its generated concrete name', () {
+      expect(
+        V3Codemod.generatedArchetypeTypesIn(r'''
+@Zorphy()
+abstract class $Response {}
+'''),
+        {'Response'},
+      );
+    });
+
+    test('a v3 archetype annotation is recognised too', () {
+      expect(
+        V3Codemod.generatedArchetypeTypesIn(r'''
+@ZorphyValue()
+abstract class $Response {}
+'''),
+        {'Response'},
+      );
+    });
+
+    test('an unannotated class contributes nothing', () {
+      expect(V3Codemod.generatedArchetypeTypesIn('class Plain {}'), isEmpty);
+    });
+  });
+
+  group('V3Codemod.subtypeWarningsIn', () {
+    test('extends, implements and with are all reported', () {
+      expect(
+        V3Codemod.subtypeWarningsIn(
+          r'''
+class A extends Response {}
+class B implements Response {}
+class C with Response {}
+''',
+          {'Response'},
+        ),
+        [
+          'A is a subtype of generated archetype Response '
+              '(v3 emits it as a final class)',
+          'B is a subtype of generated archetype Response '
+              '(v3 emits it as a final class)',
+          'C is a subtype of generated archetype Response '
+              '(v3 emits it as a final class)',
+        ],
+      );
+    });
+
+    test('an annotated class is a zorphy hierarchy member, not a warning', () {
+      expect(
+        V3Codemod.subtypeWarningsIn(
+          r'''
+@Zorphy()
+class Child extends Response {}
+''',
+          {'Response'},
+        ),
+        isEmpty,
+      );
+    });
+
+    test('an unrelated supertype is not reported', () {
+      expect(
+        V3Codemod.subtypeWarningsIn('class Plain extends Object {}', {
+          'Response',
+        }),
+        isEmpty,
+      );
+    });
+
+    test('an unparseable file contributes no warnings', () {
+      expect(V3Codemod.subtypeWarningsIn('class {', {'Response'}), isEmpty);
+    });
+  });
 }

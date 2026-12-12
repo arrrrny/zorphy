@@ -330,6 +330,105 @@ final u = User.fromJson(<String, Object?>{});
       );
     });
 
+    test('cross-file subtype of a generated archetype warns', () async {
+      final dir = makeTree({
+        'response.dart': r'''
+import 'package:zorphy/zorphy.dart';
+
+@Zorphy()
+abstract class $Response {
+  String get body;
+}
+''',
+        'streamed.dart': r'''
+import 'response.dart';
+
+class StreamedResponse extends Response {}
+''',
+      });
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final result = await runner.run(target: dir.path);
+      expect(result.exitCode, 0);
+      expect(result.output, contains('Warning: '));
+      expect(result.output, contains('streamed.dart'));
+      expect(
+        result.output,
+        contains(
+          'StreamedResponse is a subtype of generated archetype Response '
+          '(v3 emits it as a final class)',
+        ),
+      );
+    });
+
+    test('an already-migrated v3 archetype is detected too', () async {
+      final dir = makeTree({
+        'response.dart': r'''
+import 'package:zorphy/zorphy.dart';
+
+@ZorphyValue()
+abstract class $Response {
+  String get body;
+}
+''',
+        'streamed.dart': r'''
+import 'response.dart';
+
+class StreamedResponse extends Response {}
+''',
+      });
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final result = await runner.run(target: dir.path);
+      expect(
+        result.output,
+        contains('StreamedResponse is a subtype of generated archetype'),
+      );
+    });
+
+    test('an annotated subtype is not warned', () async {
+      final dir = makeTree({
+        'response.dart': r'''
+import 'package:zorphy/zorphy.dart';
+
+@Zorphy()
+abstract class $Response {}
+''',
+        'child.dart': r'''
+import 'package:zorphy/zorphy.dart';
+import 'response.dart';
+
+@Zorphy()
+class Child extends Response {}
+''',
+      });
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final result = await runner.run(target: dir.path);
+      expect(result.output, isNot(contains('Warning: ')));
+      expect(result.output, isNot(contains('Child is a subtype')));
+    });
+
+    test('apply warns as well', () async {
+      final dir = makeTree({
+        'response.dart': r'''
+import 'package:zorphy/zorphy.dart';
+
+@Zorphy()
+abstract class $Response {}
+''',
+        'streamed.dart': r'''
+import 'response.dart';
+
+class StreamedResponse extends Response {}
+''',
+      });
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final result = await runner.run(target: dir.path, apply: true);
+      expect(result.exitCode, 0);
+      expect(
+        result.output,
+        contains('StreamedResponse is a subtype of generated archetype'),
+      );
+    });
+
     test('cross-file roots and inheritance edges classify as entity', () async {
       final dir = makeTree({
         'base.dart': '''
