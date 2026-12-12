@@ -271,4 +271,124 @@ abstract class \$Listing {
       expect(codes(ir), contains(ZorphyDiagnosticCode.e007InvalidIndex));
     });
   });
+
+  group('an unresolved type keeps the source ? (zorphy#1013)', () {
+    /// Resolves [source] the way the generator sees it.
+    Future<PolymorphicIr> resolve(String source) async {
+      final root = Directory('test/.resolver_1013_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final fixture = Directory(root).createTempSync('fixture_');
+      addTearDown(() => fixture.deleteSync(recursive: true));
+      final path = '${fixture.path}/nodes.dart';
+      File(path).writeAsStringSync(source);
+      final collection = AnalysisContextCollection(
+        includedPaths: [fixture.path],
+      );
+      final resolved =
+          await collection
+                  .contextFor(path)
+                  .currentSession
+                  .getResolvedLibrary(path)
+              as ResolvedLibraryResult;
+      final ir = HierarchyResolver.resolveLibrary(resolved.element);
+      await collection.dispose();
+      return ir;
+    }
+
+    test('a nullable field typed by a not-yet-generated archetype stays '
+        'nullable', () async {
+      // On the first build after a v2 -> v3 migration the part that declares
+      // `RetryStrategy` does not exist yet, so the analyzer resolves the type
+      // as InvalidType (nullability suffix `none`). The author still wrote
+      // `?`, and v2 kept it nullable.
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$RetryStrategy {
+  int get attempts;
+}
+
+@ZorphyValue()
+abstract class \$ClientConfig {
+  RetryStrategy? get retry => null;
+  String get host;
+}
+''',
+      );
+
+      final config = ir.nodeFor(r'$ClientConfig')!;
+      final retry = config.fields.singleWhere((f) => f.name == 'retry');
+      expect(retry.type, 'RetryStrategy');
+      expect(retry.isNullable, isTrue);
+      expect(retry.emitsQuestionMark, isTrue);
+      final host = config.fields.singleWhere((f) => f.name == 'host');
+      expect(host.isNullable, isFalse);
+    });
+
+    test('a computed getter typed by a not-yet-generated archetype keeps '
+        'its nullable return type', () async {
+      // A computed getter (an override of an inherited getter with a body) is
+      // emitted verbatim, so it has no separate nullability flag downstream:
+      // the `?` must already be on the return type text. An unresolved type
+      // reports suffix `none`, exactly like a field's, so reading only the
+      // suffix declared `RetryStrategy get retry` over a body returning null.
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+abstract class ConfigBase {
+  RetryStrategy? get retry;
+}
+
+@ZorphyValue()
+abstract class \$ClientConfig implements ConfigBase {
+  @override
+  RetryStrategy? get retry => null;
+  String get host;
+}
+''',
+      );
+
+      final config = ir.nodeFor(r'$ClientConfig')!;
+      final retry = config.computedGetters.singleWhere(
+        (g) => g.name == 'retry',
+      );
+      expect(retry.returnType, 'RetryStrategy?');
+    });
+
+    test('the source-text recovery also covers a field-form declaration and '
+        'a nested type argument', () async {
+      // `declaredTypeText` recovers an unresolved type from the source through
+      // three shapes: a getter form (the test above), a FIELD declaration
+      // (`_typeAt` -> FieldDeclaration) and an invalid type nested in a type
+      // argument (`_containsInvalidType` descends into `List<...>`). The last
+      // two behave correctly today; pin them so a change to the recovery
+      // cannot regress them silently.
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$ClientConfig {
+  RetryStrategy? stored;
+  List<RetryStrategy>? many;
+  String get host;
+}
+''',
+      );
+
+      final config = ir.nodeFor(r'$ClientConfig')!;
+      final stored = config.fields.singleWhere((f) => f.name == 'stored');
+      expect(stored.type, 'RetryStrategy');
+      expect(stored.isNullable, isTrue);
+      final many = config.fields.singleWhere((f) => f.name == 'many');
+      expect(many.type, 'List<RetryStrategy>');
+      expect(many.isNullable, isTrue);
+    });
+  });
 }

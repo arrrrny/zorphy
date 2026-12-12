@@ -578,17 +578,21 @@ final class HierarchyResolver {
       final name = getter.name ?? '';
       final body = bodyByName[name];
       if (name.isEmpty || body == null) continue;
-      // `_typeText` strips the trailing `?` (a field's nullability is re-applied
-      // by the emitters from a separate flag); a getter has no such flag, so
-      // the source `?` is put back here.
-      final type = _typeText(getter.returnType, getter.firstFragment);
-      final isNullable =
-          getter.returnType.nullabilitySuffix == NullabilitySuffix.question;
+      // A getter has no separate nullability flag downstream (the emitters
+      // re-apply a FIELD's `?` from `isNullable`), so the source `?` must
+      // already be on the return type text here. `_declaredFieldType` recovers
+      // it from the written text when the type is unresolved (#1013): reading
+      // only `_typeText` + the suffix declared `RetryStrategy get retry` over a
+      // body that returns null.
+      final declared = _declaredFieldType(
+        getter.returnType,
+        getter.firstFragment,
+      );
       getters.add(
         ZorphyUserMemberIr(
           name: name,
           isFactory: false,
-          returnType: isNullable ? '$type?' : type,
+          returnType: declared.isNullable ? '${declared.type}?' : declared.type,
           typeParameters: const [],
           parameters: const [],
           bodySource: body.source,
@@ -669,6 +673,7 @@ final class HierarchyResolver {
       final name = getter.name ?? '';
       if (!seen.add(name)) continue;
       final type = getter.returnType;
+      final declared = _declaredFieldType(type, getter.firstFragment);
       final enumValues = _enumValues(type);
       final encodability = _intentEncodability(
         type,
@@ -677,8 +682,8 @@ final class HierarchyResolver {
       fields.add(
         ZorphyFieldIr(
           name: name,
-          type: _typeText(type, getter.firstFragment),
-          isNullable: type.nullabilitySuffix == NullabilitySuffix.question,
+          type: declared.type,
+          isNullable: declared.isNullable,
           isDomainBool:
               _isDomainBool(getter) ||
               _isDomainBool(_declaringField(declaredByName, name)),
@@ -934,6 +939,33 @@ final class HierarchyResolver {
         ? type.getDisplayString()
         : declaredTypeText(type, fragment);
     return text.endsWith('?') ? text.substring(0, text.length - 1) : text;
+  }
+
+  /// A field's declared type text (without the trailing `?`) AND whether the
+  /// source declared it nullable.
+  ///
+  /// The two must be derived together: the emitters re-apply the `?` from
+  /// [ZorphyFieldIr.isNullable]. Nullability is read from the SOURCE text as
+  /// well as from [DartType.nullabilitySuffix], because an unresolved type
+  /// (`InvalidType` — a generated archetype whose part this build has not
+  /// written yet, a missing import) reports suffix `none` even when the author
+  /// wrote `RetryStrategy?`, while [declaredTypeText] recovers the written
+  /// text. Reading only the suffix dropped the `?` and turned the field into a
+  /// required non-null constructor parameter (zorphy#1013).
+  static ({String type, bool isNullable}) _declaredFieldType(
+    DartType type,
+    Fragment? fragment,
+  ) {
+    final text = fragment == null
+        ? type.getDisplayString()
+        : declaredTypeText(type, fragment);
+    final hasQuestionMark = text.endsWith('?');
+    return (
+      type: hasQuestionMark ? text.substring(0, text.length - 1) : text,
+      isNullable:
+          hasQuestionMark ||
+          type.nullabilitySuffix == NullabilitySuffix.question,
+    );
   }
 
   /// The `$Parent` an [element] implements, as a declared class, or `null`.
