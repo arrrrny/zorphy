@@ -419,6 +419,92 @@ class \$OneImpl implements \$PlainU {
 }
 ''';
 
+/// One entity root per index guard the resolver owns (issue #996): a valid
+/// index, an undeclared component, a repeated component, an empty index, a
+/// non-symbol component, and an index declared below the entity root.
+const _indexSource =
+    '''
+$_annotationImport
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#id)
+abstract class \$CleanRoot {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#missing)
+abstract class \$UnknownFieldRoot {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([#id, #id])
+abstract class \$DuplicateRoot {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([])
+abstract class \$EmptyIndexRoot {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(42)
+abstract class \$MalformedRoot {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$IndexBase {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#id)
+abstract class \$IndexChild implements \$IndexBase {}
+''';
+
+/// The generic-interface intent guard (ZORPHY_E006): an interface that names
+/// the intent's OWN type parameter is dropped only when it declares members;
+/// a marker interface is safe, and the parameter is found through nested type
+/// arguments too.
+const _interfaceSource =
+    '''
+$_annotationImport
+
+abstract class Holder<T> {
+  T get value;
+}
+
+abstract class Marker<T> {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$HolderIntent<T> implements Holder<T> {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$MarkerIntent<T> implements Marker<T> {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$NestedIntent<T> implements Holder<List<T>> {}
+''';
+
+/// A prefixed interface: the emitted clause must keep `k.Contract`, the only
+/// spelling in scope in the declaration library (the analyzer displays it as
+/// the bare `Contract`).
+const _contractSource = '''
+abstract class Contract {}
+''';
+
+const _prefixedIntentSource = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart' as k;
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$PrefixedIntent implements k.Contract {}
+''';
+
 final _fixtureCache = <String, _LibraryFixture>{};
 
 class _LibraryFixture {
@@ -1398,6 +1484,103 @@ class \$Dup {}
           isEmpty,
         );
       });
+    });
+  });
+
+  group('indexes (issue #996)', () {
+    test(
+      'each index shape reports its own E007 and a valid one is silent',
+      () async {
+        await _withLibrary({'indexes.dart': _indexSource}, (library) async {
+          final ir = HierarchyResolver.resolveLibrary(library);
+          final e007 = _diags(ir, ZorphyDiagnosticCode.e007InvalidIndex);
+          String messagesOf(String node) => e007
+              .where((diagnostic) => diagnostic.nodeName == node)
+              .map((diagnostic) => diagnostic.message)
+              .join('\n');
+
+          // A valid index on a root names a declared field exactly once.
+          expect(messagesOf(r'$CleanRoot'), isEmpty);
+          // An undeclared component.
+          expect(
+            messagesOf(r'$UnknownFieldRoot'),
+            contains('does not declare'),
+          );
+          // A repeated component.
+          expect(messagesOf(r'$DuplicateRoot'), contains('more than once'));
+          // An index with no components.
+          expect(
+            messagesOf(r'$EmptyIndexRoot'),
+            contains('declares no components'),
+          );
+          // A non-symbol component.
+          expect(messagesOf(r'$MalformedRoot'), contains('not a Symbol'));
+          // An index below the entity root.
+          expect(messagesOf(r'$IndexChild'), contains('subtype'));
+        });
+      },
+    );
+  });
+
+  group('generic interfaces on intents (ZORPHY_E006)', () {
+    test('only an interface naming the own parameter with members is dropped', () async {
+      await _withLibrary({'interfaces.dart': _interfaceSource}, (
+        library,
+      ) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final e006 = _diags(
+          ir,
+          ZorphyDiagnosticCode.e006InterfaceTypeParameter,
+        );
+        String messagesOf(String node) => e006
+            .where((diagnostic) => diagnostic.nodeName == node)
+            .map((diagnostic) => diagnostic.message)
+            .join('\n');
+
+        // `Holder<T>` names the intent's own T and declares a member: dropped.
+        expect(messagesOf(r'$HolderIntent'), contains('Holder'));
+        // The same T through a nested type argument is still found.
+        expect(messagesOf(r'$NestedIntent'), contains('Holder'));
+        // A marker interface has no members: nothing is proven unsafe.
+        expect(messagesOf(r'$MarkerIntent'), isEmpty);
+      });
+    });
+  });
+
+  group('the archetype member reference pattern', () {
+    test('its text is pinned beside its behaviour', () {
+      expect(
+        HierarchyResolver.archetypeMemberReference.pattern,
+        r'\$[A-Za-z_]\w*(\s*<[^;]*?>)?\s*[.(]',
+      );
+      expect(
+        HierarchyResolver.archetypeMemberReference.hasMatch(r'$Child(1)'),
+        isTrue,
+      );
+      expect(
+        HierarchyResolver.archetypeMemberReference.hasMatch(
+          r'const <$Child>[]',
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('implements clause text', () {
+    test('a prefixed interface keeps the spelling that resolves', () async {
+      await _withLibraries(
+        {
+          'contract.dart': _contractSource,
+          'intent.dart': _prefixedIntentSource,
+        },
+        (libraries) async {
+          final ir = HierarchyResolver.resolveLibrary(
+            libraries['intent.dart']!,
+          );
+          final node = _root(ir, 'PrefixedIntent');
+          expect(node.declaredInterfaces, ['k.Contract']);
+        },
+      );
     });
   });
 

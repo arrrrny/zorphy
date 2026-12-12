@@ -59,6 +59,15 @@ void main() {
         isNot(ListUpsert<int>(0, 1, key: 'j').hashCode),
         reason: 'a different key is a different operation',
       );
+      // The arguments are hashed in a FIXED order. A permutation of
+      // index/key/value is invisible to the assertions above (both sides of a
+      // comparison are permuted together), so the composition itself is
+      // pinned: `Object.hash` is deterministic for these inputs.
+      expect(
+        base.hashCode,
+        Object.hash(0, 'k', 1),
+        reason: 'index, key, value are hashed in that order',
+      );
       // Equal operations hash equally, so the three assertions above are about
       // the arguments rather than about hash instability.
       expect(base.hashCode, ListUpsert<int>(0, 1, key: 'k').hashCode);

@@ -2282,4 +2282,147 @@ void main() {
       },
     );
   });
+
+  group('round-5 survivor kills (issue #420)', () {
+    test('changedPaths composes the field name into the pointer '
+        '(lines 848 / 851 arith.div)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('tags', 'List<String>')],
+      );
+      expect(
+        has(src, r"paths.add(pointer.isEmpty ? '/tags' : '/tags$pointer');"),
+        isTrue,
+      );
+    });
+
+    test('a keyed list is element-level: diffKeyed, listDelta and a delta '
+        'wrapper (lines 665 / 677 / 684)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [
+          NameTypeClassComment('tags', 'List<DraftA>', '', elementKey: 'id'),
+        ],
+      );
+      expect(has(src, 'ListPatchDelta.diffKeyed('), isTrue);
+      expect(has(src, 'keyOf: (element) => element.id'), isTrue);
+      expect(has(src, 'ZorphyPatchWire.listDelta<DraftA>('), isTrue);
+      expect(
+        has(
+          src,
+          'return decoded == null '
+          '? null '
+          ': PatchValue<List<DraftA>>.delta(decoded);',
+        ),
+        isTrue,
+      );
+      expect(
+        has(
+          src,
+          'return decoded == null '
+          '? null '
+          ': PatchValue<List<DraftA>>.set(decoded);',
+        ),
+        isTrue,
+      );
+      // `_carriesDelta` decides the apply/compose/invert arms too: a keyed
+      // list must keep the delta branch there, not fall back to a set value.
+      expect(
+        has(
+          src,
+          'this.tags.isDelta ? this.tags.deltaOrNull!.apply(target.tags)',
+        ),
+        isTrue,
+      );
+    });
+
+    test('the list-delta classifier keys on the List type, not elementKey '
+        'alone (line 682 || guard)', () {
+      // `_elementKeyFor` only ever sets elementKey on a `List<E>`, but the
+      // classifier itself must still reject a non-List type: otherwise a
+      // 1-argument generic that is not a list is diffed as a keyed list.
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [
+          NameTypeClassComment('tags', 'Set<int>', '', elementKey: 'id'),
+        ],
+      );
+      expect(has(src, 'ListPatchDelta.diffKeyed('), isFalse);
+      expect(has(src, 'PatchValue<Set<int>>.set(next.tags)'), isTrue);
+    });
+
+    test('a non-Map 2-argument generic is not a map delta '
+        '(line 671 || guard)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('pair', 'Pair<String, int>')],
+      );
+      expect(has(src, 'ZorphyPatchWire.mapDelta<'), isFalse);
+      expect(has(src, 'MapPatchDelta.diff('), isFalse);
+      expect(has(src, 'ZorphyPatchWire.as<Pair<String, int>>'), isTrue);
+    });
+
+    test('a nullable map is not a map delta (line 671 || guard)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('optMap', 'Map<String, int>?')],
+      );
+      expect(has(src, 'ZorphyPatchWire.mapValue<String, int>('), isTrue);
+      expect(has(src, 'ZorphyPatchWire.mapDelta<'), isFalse);
+    });
+
+    test('a map decode keeps both null guards (lines 1670 / 1679)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('matrix', 'Map<String, List<int>>')],
+      );
+      expect(
+        has(
+          src,
+          'return decoded == null '
+          '? null '
+          ': PatchValue<Map<String, List<int>>>.set(decoded);',
+        ),
+        isTrue,
+      );
+      expect(
+        has(
+          src,
+          'return decoded == null '
+          '? null '
+          ': PatchValue<Map<String, List<int>>>.delta(decoded);',
+        ),
+        isTrue,
+      );
+    });
+
+    test('a nullable enum ELEMENT encodes its null guard (line 1572)', () {
+      // The scalar arm has its own guard (line 1516); the element arm is a
+      // different line, so it needs a collection whose element is nullable.
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [
+          field(
+            'statuses',
+            'List<Status?>',
+            enumElementTypes: const {'Status'},
+          ),
+        ],
+      );
+      expect(
+        has(src, 'element == null ? null : EnumName(element).name'),
+        isTrue,
+      );
+    });
+
+    test('a Set decodes through listValue and rebuilds the set '
+        '(line 1738 == guard)', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('set', 'Set<String>')],
+      );
+      expect(has(src, 'ZorphyPatchWire.listValue<String>('), isTrue);
+      expect(has(src, ')?.toSet();'), isTrue);
+    });
+  });
 }
