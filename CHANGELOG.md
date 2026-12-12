@@ -1,3 +1,12 @@
+## [3.6.2] - 2026-12-13
+
+### Fixed
+
+- **Declared constructor defaults survive the boundary (#1018/#1022).** A field
+  with a default in the archetype spec keeps it on `fromTrusted` and on the
+  wire decode, so a payload that omits the field no longer decodes to `null`
+  where the source promised a value.
+
 ## [3.6.1] - 2026-12-13
 
 ### Fixed
