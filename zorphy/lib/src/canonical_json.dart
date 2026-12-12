@@ -19,7 +19,6 @@ const canonicalJsonTypeNames = <String>{
   'String',
   'Object',
   'Object?',
-  'dynamic',
   'Map',
   'Map<String, Object?>',
   'List',
@@ -27,9 +26,14 @@ const canonicalJsonTypeNames = <String>{
 };
 
 /// Whether [type] (source text) names one of the canonical JSON forms an intent
-/// field can be hashed as: a core scalar, `Object`/`dynamic`, or a
+/// field can be hashed as: a core scalar, `Object`, or a
 /// `Map`/`List`/`Iterable` (whose *contents* are checked recursively at
 /// runtime).
+///
+/// `dynamic` is deliberately NOT canonical (#1024): it admits any value,
+/// including instances with no JSON form, so an intent field typed `dynamic`
+/// cannot be hashed deterministically. It is rejected at generation time
+/// (fleet rule ZFA011) instead of failing at digest time.
 bool hasCanonicalJsonForm(String type) {
   final trimmed = type.trim();
   final base = trimmed.split('<').first.trim();

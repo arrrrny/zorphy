@@ -42,6 +42,10 @@ void main() {
       expect(hasCanonicalJsonForm('DateTime'), isFalse);
       expect(hasCanonicalJsonForm('void'), isFalse);
       expect(hasCanonicalJsonForm(''), isFalse);
+      // `dynamic` has no canonical JSON form: its value can be anything,
+      // including a non-encodable instance, so an intent payload typed
+      // `dynamic` cannot be hashed deterministically (#1024, fleet ZFA011).
+      expect(hasCanonicalJsonForm('dynamic'), isFalse);
     });
   });
 }

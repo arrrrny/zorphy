@@ -47,9 +47,9 @@ Set<String> get allWireKindKeys =>
 ///
 /// `_Shape.scalar` is the open-ended catch-all: `String`, `int`, `bool`,
 /// enums, `Duration`, `Uint8List`, `Uri` and non-String-key `Map<K,V>` all
-/// land there. `_Shape.list` covers `List<T>`; `Set<T>` is NOT special-cased
-/// by the boundary classifier and currently falls through to scalar — the
-/// matrix row for `Set<T>` is therefore an omission on the boundary side.
+/// land there. `_Shape.list` covers `List<T>` and `_Shape.set` covers `Set<T>`
+/// (issue #1024: element-wise decode with strict duplicate rejection and a
+/// sorted non-growable wire list on encode).
 const Set<WireKind> boundaryClassifiedKinds = <WireKind>{
   WireKind.string,
   WireKind.integer,
@@ -65,6 +65,7 @@ const Set<WireKind> boundaryClassifiedKinds = <WireKind>{
   WireKind.patch,
   WireKind.typeParam,
   WireKind.list,
+  WireKind.set,
   WireKind.stringKeyMap,
   WireKind.nonStringKeyMap,
   WireKind.scalarCatchAll,

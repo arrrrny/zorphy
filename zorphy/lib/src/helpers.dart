@@ -1,4 +1,3 @@
-import 'package:dartx/dartx.dart';
 import 'package:zorphy/src/common/name_type.dart';
 import 'package:zorphy/src/common/classes.dart';
 
@@ -17,7 +16,13 @@ List<NameTypeClassComment> getDistinctFields(
         continue;
       }
 
-      final field = allFields.firstOrNullWhere((x) => x.name == f.name);
+      NameTypeClassComment? field;
+      for (final candidate in allFields) {
+        if (candidate.name == f.name) {
+          field = candidate;
+          break;
+        }
+      }
       if (field != null) {
         allFieldsDistinct.add(field);
       } else {
