@@ -418,7 +418,7 @@ final class ArchetypeComposer {
               // or the depth guard would read a parameter the signature
               // does not declare.
               maxDepth: codec.maxDepth,
-              codecParameters: false,
+              encoderParameters: const [],
             )
           else
             Method((m) {

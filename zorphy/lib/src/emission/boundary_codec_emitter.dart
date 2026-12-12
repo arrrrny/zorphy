@@ -385,19 +385,20 @@ class BoundaryCodecEmitter {
     Map<String, List<BoundaryField>> fields, {
     Set<String> additionalNodes = const {},
     int? maxDepth,
-    bool codecParameters = true,
+    List<String>? encoderParameters,
   }) {
     // Mirror `fromWire`: only a generic concrete LEAF gets the codec-
     // parameterized surface; a generic dispatch node stays fail-closed.
     final generic = node.typeParameters.isNotEmpty && node.isConcreteLeaf;
     final typeParams = generic ? _bareNames(node.typeParameters) : <String>[];
-    // `codecParameters: false` emits the same body WITHOUT the per-type-parameter
-    // encoder parameters. It exists for a generic node whose hierarchy has no
-    // codec at all (its root is a generic dispatch node): the class still
-    // implements `ZorphyPolymorphicBase`, so it must declare `toWire()`, and
-    // with no encoder to forward a `T` value falls back to the runtime
-    // `ZorphyPolymorphicBase` guard.
-    final emitsEncoders = generic && codecParameters;
+    // `encoderParameters: const []` emits the same body WITHOUT the
+    // per-type-parameter encoder parameters. It exists for a generic node
+    // whose hierarchy has no codec at all (its root is a generic dispatch
+    // node): the class still implements `ZorphyPolymorphicBase`, so it must
+    // declare `toWire()`, and with no encoder to forward a `T` value falls
+    // back to the runtime `ZorphyPolymorphicBase` guard. `null` (the default)
+    // declares one encoder per type parameter.
+    final encoders = encoderParameters ?? typeParams;
     return Method((m) {
       m
         ..name = 'toWire'
@@ -430,26 +431,24 @@ class BoundaryCodecEmitter {
       // overridden method`). A caller that needs an exact codec for `T` still
       // passes it; the no-argument interface call falls back to the runtime
       // guard in `_encodeTypeParameter`.
-      if (emitsEncoders) {
-        for (final parameter in typeParams) {
-          m.optionalParameters.add(
-            Parameter((p) {
-              p
-                ..name = _encoderName(parameter)
-                ..named = true
-                // Stored verbatim in the symbol for the same reason as the
-                // decoder: a function type carries its parameter name `value`.
-                // The recursion knobs are part of the contract, exactly as on
-                // the decode side, so a recursive generic encode cannot reset
-                // the bound.
-                ..type = TypeReference(
-                  (t) => t
-                    ..symbol =
-                        'Map<String, Object?> Function($parameter value, {int depth, int maxDepth})?',
-                );
-            }),
-          );
-        }
+      for (final parameter in encoders) {
+        m.optionalParameters.add(
+          Parameter((p) {
+            p
+              ..name = _encoderName(parameter)
+              ..named = true
+              // Stored verbatim in the symbol for the same reason as the
+              // decoder: a function type carries its parameter name `value`.
+              // The recursion knobs are part of the contract, exactly as on
+              // the decode side, so a recursive generic encode cannot reset
+              // the bound.
+              ..type = TypeReference(
+                (t) => t
+                  ..symbol =
+                      'Map<String, Object?> Function($parameter value, {int depth, int maxDepth})?',
+              );
+          }),
+        );
       }
       // A sealed union root's dispatch body is unreachable dead code (#560):
       // the union is `sealed` and every concrete leaf overrides `toWire`, so
@@ -467,7 +466,7 @@ class BoundaryCodecEmitter {
                   fields,
                   _known(node, additionalNodes),
                   typeParams,
-                  hasEncoders: emitsEncoders,
+                  encoders: encoders,
                 )
               : _dispatchToWireBody(node),
         );
@@ -1527,7 +1526,7 @@ class BoundaryCodecEmitter {
     Map<String, List<BoundaryField>> fields,
     Set<String> known,
     List<String> typeParams, {
-    bool hasEncoders = true,
+    List<String> encoders = const [],
   }) {
     final own = fields[node.className] ?? const <BoundaryField>[];
     final paramSet = typeParams.toSet();
@@ -1581,7 +1580,7 @@ class BoundaryCodecEmitter {
           field,
           type,
           source: local,
-          hasEncoder: hasEncoders,
+          encoders: encoders,
         );
         // Read through `this`: a field named `map` would otherwise bind the
         // output `map` local declared above, feeding the map into itself and
@@ -1605,7 +1604,7 @@ class BoundaryCodecEmitter {
           );
         }
       } else {
-        final value = _wireExpression(field, type, hasEncoder: hasEncoders);
+        final value = _wireExpression(field, type, encoders: encoders);
         body.add(Code('map[${_literal(field.name)}] = $value;'));
       }
     }
@@ -1657,7 +1656,7 @@ class BoundaryCodecEmitter {
     _FieldType type, {
     String? source,
     String? recursion,
-    bool hasEncoder = true,
+    List<String> encoders = const [],
   }) {
     // An unqualified field name can be shadowed by the output `map` local in
     // `toWire` (e.g. a non-nullable field named `map`). Nullable fields arrive
@@ -1666,12 +1665,7 @@ class BoundaryCodecEmitter {
     final args = recursion ?? _encodeRecursionArgs();
     switch (type.shape) {
       case _Shape.typeParam:
-        return _encodeTypeParameter(
-          name,
-          type.inner,
-          args,
-          hasEncoder: hasEncoder,
-        );
+        return _encodeTypeParameter(name, type.inner, args, encoders: encoders);
       case _Shape.node:
         return '$name.toWire($args)';
       case _Shape.patch:
@@ -1687,7 +1681,7 @@ class BoundaryCodecEmitter {
           type.inner,
           recursion: recursion,
           enumTypes: field.enumElementTypes,
-          hasEncoder: hasEncoder,
+          encoders: encoders,
         );
         return element == null ? name : '$name.map((e) => $element).toList()';
       case _Shape.map:
@@ -1696,7 +1690,7 @@ class BoundaryCodecEmitter {
           type.inner,
           recursion: recursion,
           enumTypes: field.enumElementTypes,
-          hasEncoder: hasEncoder,
+          encoders: encoders,
         );
         return value == null
             ? name
@@ -1764,12 +1758,12 @@ class BoundaryCodecEmitter {
     String inner, {
     String? recursion,
     Set<String> enumTypes = const {},
-    bool hasEncoder = true,
+    List<String> encoders = const [],
   }) {
     final args = recursion ?? _encodeRecursionArgs();
     switch (shape) {
       case _Shape.typeParam:
-        return _encodeTypeParameter('e', inner, args, hasEncoder: hasEncoder);
+        return _encodeTypeParameter('e', inner, args, encoders: encoders);
       case _Shape.node:
         return 'e.toWire($args)';
       case _Shape.patch:
@@ -1855,8 +1849,9 @@ class BoundaryCodecEmitter {
     String value,
     String parameter,
     String args, {
-    required bool hasEncoder,
+    List<String> encoders = const [],
   }) {
+    final hasEncoder = encoders.contains(parameter);
     final encoder = _encoderName(parameter);
     final forwarded = args.isEmpty ? '' : ', $args';
     // A generic hop must CONTINUE the parent's recursion count, not restart it

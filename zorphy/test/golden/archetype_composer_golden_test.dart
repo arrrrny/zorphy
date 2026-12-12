@@ -224,7 +224,7 @@ void main() {
       // The pruned dispatch node declares the interface member abstractly...
       expect(
         emitted,
-        contains('Map<String, Object?> toWire();'),
+        contains('Map<String, Object?> toWire({'),
         reason: 'the generic dispatch node declares toWire abstractly',
       );
       // ...and its concrete leaf still gets an implementation, or the emitted

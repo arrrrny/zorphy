@@ -92,6 +92,11 @@ PolymorphicField _field(String name, String type, {bool nullable = false}) =>
   Directory('${probe.path}/lib').createSync();
   File('${probe.path}/lib/emitted.dart').writeAsStringSync(
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n"
+    // The class emitter does not own the wire surface: `toWire` is spliced
+    // in by the boundary codec emitter (the composer does it in production).
+    // A class-only fragment is analyzed for everything else, and the full
+    // wire surface is compiled by the composer's own golden tests.
+    '// ignore_for_file: non_abstract_class_inherits_abstract_member\n\n'
     '$emitted',
   );
 
