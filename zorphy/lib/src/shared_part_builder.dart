@@ -23,9 +23,11 @@ final class _CachedIr {
 /// A [Builder] that emits generated source into a single colocated part file
 /// per library, rather than one output file per annotated class.
 ///
-/// Existing libraries keep `<library>.zorphy.dart`; CLI/MCP v3 scaffolds that
-/// declare `part '<library>.g.dart';` receive that extension. Both are plain
-/// `build_to: source` outputs, and all classes in a library still share one
+/// The output is always `<library>.zorphy.dart` (arrrrny/zorphy#1019): Zorphy
+/// never claims `.g.dart`, so `source_gen`'s combining builder and the part
+/// generators behind it (json_serializable, riverpod, freezed, …) can own that
+/// extension in the same library without conflicting outputs. It is a plain
+/// `build_to: source` output, and all classes in a library still share one
 /// compilation unit.
 ///
 /// This is deliberately NOT build_runner's `adds_to_library` /
@@ -40,8 +42,8 @@ Builder zorphySharedPartBuilder(BuilderOptions options) {
 
 class _ZorphySharedPartBuilder extends Builder {
   @override
-  Map<String, List<String>> get buildExtensions => {
-    '.dart': ['.zorphy.dart', '.g.dart'],
+  Map<String, List<String>> get buildExtensions => const {
+    '.dart': ['.zorphy.dart'],
   };
 
   @override
@@ -111,34 +113,13 @@ class _ZorphySharedPartBuilder extends Builder {
     );
     if (output.isEmpty) return;
 
-    // Emit one colocated part beside the input library. A source that declares
-    // the CLI/MCP `.g.dart` part gets that name; every existing `.zorphy.dart`
-    // library keeps its established output. This remains a plain
-    // `build_to: source` output, never an `_br_/` mirror tree.
-    //
-    // Select the output from the PARSED part directives, not raw source text:
-    // a regex over the source matches a commented-out directive and misses a
-    // double-quoted one, either of which would pick the wrong extension. The
-    // directive URI is compared against this library's own colocated basename,
-    // so a mismatched part name never selects an extension the library did not
-    // ask for.
+    // Emit one colocated part beside the input library, always named
+    // `<library>.zorphy.dart` (arrrrny/zorphy#1019): Zorphy claims that
+    // extension exclusively and leaves `.g.dart` to source_gen's combining
+    // builder. This remains a plain `build_to: source` output, never an
+    // `_br_/` mirror tree.
     final libraryFileName = buildStep.inputId.pathSegments.last;
-    final baseName = libraryFileName.endsWith('.dart')
-        ? libraryFileName.substring(0, libraryFileName.length - '.dart'.length)
-        : libraryFileName;
-    var hasGPart = false;
-    var hasZorphyPart = false;
-    for (final fragment in inputLibrary.fragments) {
-      for (final part in fragment.partIncludes) {
-        final uri = part.uri;
-        if (uri is! DirectiveUriWithRelativeUriString) continue;
-        final name = uri.relativeUriString;
-        if (name == '$baseName.g.dart') hasGPart = true;
-        if (name == '$baseName.zorphy.dart') hasZorphyPart = true;
-      }
-    }
-    final extension = hasGPart && !hasZorphyPart ? '.g.dart' : '.zorphy.dart';
-    final outputId = buildStep.inputId.changeExtension(extension);
+    final outputId = buildStep.inputId.changeExtension('.zorphy.dart');
     // Pin the format width in the emitted file itself (#585). The builder
     // formats at the default width (80); a consumer whose formatter config
     // sets `page_width: 120` would otherwise re-wrap generated signatures on

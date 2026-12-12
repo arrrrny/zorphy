@@ -78,24 +78,6 @@ $body
     // ---------------------------------------------------------------------
     group('part directives and generated files', () {
       test(
-        'a scaffolded entity with only the .g.dart part and file is clean',
-        () {
-          writePubspec(validPubspec);
-          writeFile(
-            'lib/product.dart',
-            entitySource('Product', parts: "part 'product.g.dart';"),
-          );
-          File('$tempPath/lib/product.g.dart').createSync();
-
-          final result = validate();
-
-          expect(findingsOf(result), isEmpty);
-          expect(result.errorCount, 0);
-          expect(result.warningCount, 0);
-        },
-      );
-
-      test(
         'a scaffolded entity with only the .zorphy.dart part and file is clean',
         () {
           writePubspec(validPubspec);
@@ -108,6 +90,25 @@ $body
           expect(findingsOf(validate()), isEmpty);
         },
       );
+
+      test('a .g.dart part alone is not a Zorphy part', () {
+        writePubspec(validPubspec);
+        writeFile(
+          'lib/product.dart',
+          entitySource('Product', parts: "part 'product.g.dart';"),
+        );
+        File('$tempPath/lib/product.g.dart').createSync();
+
+        final findings = findingsOf(validate());
+        expect(
+          findings.where((f) => f.message.contains('Missing part directive')),
+          hasLength(1),
+        );
+        expect(
+          findings.where((f) => f.message.contains('does not exist')),
+          hasLength(1),
+        );
+      });
 
       test('both parts and both files stay clean', () {
         writePubspec(validPubspec);
@@ -135,16 +136,16 @@ $body
         expect(missingParts, hasLength(1));
         expect(
           missingParts.single.message,
-          "Missing part directive for 'product.zorphy.dart' or 'product.g.dart'",
+          "Missing part directive for 'product.zorphy.dart'",
         );
         expect(
           missingParts.single.fixSuggestion,
-          "Add: part 'product.g.dart'; or part 'product.zorphy.dart';",
+          "Add: part 'product.zorphy.dart';",
         );
         expect(missingParts.single.severity, ValidationSeverity.error);
       });
 
-      test('no missing-part finding when only the .g.dart file exists', () {
+      test('a .g.dart file does not satisfy the missing-part check', () {
         writePubspec(validPubspec);
         writeFile('lib/product.dart', entitySource('Product'));
         File('$tempPath/lib/product.g.dart').createSync();
@@ -153,7 +154,7 @@ $body
           validate().findings.where(
             (f) => f.message.contains('Missing part directive'),
           ),
-          isEmpty,
+          hasLength(1),
         );
       });
 
@@ -173,28 +174,13 @@ $body
         },
       );
 
-      test('a declared part alone is not reported as a missing directive', () {
-        writePubspec(validPubspec);
-        writeFile(
-          'lib/product.dart',
-          entitySource('Product', parts: "part 'product.g.dart';"),
-        );
-
-        expect(
-          validate().findings.where(
-            (f) => f.message.contains('Missing part directive'),
-          ),
-          isEmpty,
-        );
-      });
-
       test(
-        'a part for another library does not satisfy the directive check',
+        'a declared .g.dart part alone is reported as a missing directive',
         () {
           writePubspec(validPubspec);
           writeFile(
             'lib/product.dart',
-            entitySource('Product', parts: "part 'other.g.dart';"),
+            entitySource('Product', parts: "part 'product.g.dart';"),
           );
 
           expect(
@@ -206,39 +192,55 @@ $body
         },
       );
 
-      test('reports both generated files when neither exists', () {
-        writePubspec(validPubspec);
-        writeFile(
-          'lib/order.dart',
-          entitySource(
-            'Order',
-            parts: "part 'order.zorphy.dart';\npart 'order.g.dart';",
-          ),
-        );
-
-        final missing = validate().findings
-            .where((f) => f.message.contains('does not exist'))
-            .toList();
-
-        expect(missing, hasLength(2));
-        expect(
-          missing.map((f) => f.message),
-          containsAll(<String>[
-            "Generated file 'order.zorphy.dart' does not exist",
-            "Generated file 'order.g.dart' does not exist",
-          ]),
-        );
-        for (final finding in missing) {
-          expect(finding.severity, ValidationSeverity.error);
-          expect(
-            finding.fixSuggestion,
-            'Run: dart run build_runner build --delete-conflicting-outputs',
+      test(
+        'a part for another library does not satisfy the directive check',
+        () {
+          writePubspec(validPubspec);
+          writeFile(
+            'lib/product.dart',
+            entitySource('Product', parts: "part 'other.zorphy.dart';"),
           );
-        }
-      });
+
+          expect(
+            validate().findings.where(
+              (f) => f.message.contains('Missing part directive'),
+            ),
+            hasLength(1),
+          );
+        },
+      );
 
       test(
-        'does not report the .zorphy.dart file missing when .g.dart exists',
+        'reports the generated .zorphy.dart file when it does not exist',
+        () {
+          writePubspec(validPubspec);
+          writeFile(
+            'lib/order.dart',
+            entitySource(
+              'Order',
+              parts: "part 'order.zorphy.dart';\npart 'order.g.dart';",
+            ),
+          );
+
+          final missing = validate().findings
+              .where((f) => f.message.contains('does not exist'))
+              .toList();
+
+          expect(missing, hasLength(1));
+          expect(
+            missing.single.message,
+            "Generated file 'order.zorphy.dart' does not exist",
+          );
+          expect(missing.single.severity, ValidationSeverity.error);
+          expect(
+            missing.single.fixSuggestion,
+            'Run: dart run build_runner build --delete-conflicting-outputs',
+          );
+        },
+      );
+
+      test(
+        'reports the .zorphy.dart file missing when only .g.dart exists',
         () {
           writePubspec(validPubspec);
           writeFile(
@@ -251,31 +253,28 @@ $body
             validate().findings.where(
               (f) => f.message.contains('does not exist'),
             ),
-            isEmpty,
+            hasLength(1),
           );
         },
       );
 
-      test(
-        'does not report the .g.dart file missing when .zorphy.dart exists',
-        () {
-          writePubspec(validPubspec);
-          writeFile(
-            'lib/product.dart',
-            entitySource('Product', parts: "part 'product.zorphy.dart';"),
-          );
-          File('$tempPath/lib/product.zorphy.dart').createSync();
+      test('does not report a missing .g.dart: it is not a Zorphy output', () {
+        writePubspec(validPubspec);
+        writeFile(
+          'lib/product.dart',
+          entitySource('Product', parts: "part 'product.zorphy.dart';"),
+        );
+        File('$tempPath/lib/product.zorphy.dart').createSync();
 
-          expect(
-            validate().findings.where(
-              (f) => f.message.contains('does not exist'),
-            ),
-            isEmpty,
-          );
-        },
-      );
+        expect(
+          validate().findings.where(
+            (f) => f.message.contains('does not exist'),
+          ),
+          isEmpty,
+        );
+      });
 
-      test('warns for each stale generated file, with exact messages', () {
+      test('warns for a stale .zorphy.dart and never for a .g.dart', () {
         writePubspec(validPubspec);
         final sourcePath = writeFile(
           'lib/item.dart',
@@ -294,40 +293,13 @@ $body
             .where((f) => f.message.contains('stale'))
             .toList();
 
-        expect(stale, hasLength(2));
-        expect(
-          stale.map((f) => f.message),
-          containsAll(<String>[
-            "'item.zorphy.dart' is stale (source is newer than generated)",
-            "'item.g.dart' is stale (source is newer than generated)",
-          ]),
-        );
-        for (final finding in stale) {
-          expect(finding.severity, ValidationSeverity.warning);
-          expect(finding.fixSuggestion, 'Run: dart run build_runner build');
-        }
-      });
-
-      test('warns only for the existing stale file', () {
-        writePubspec(validPubspec);
-        final sourcePath = writeFile(
-          'lib/item.dart',
-          entitySource('Item', parts: "part 'item.g.dart';"),
-        );
-        File('$tempPath/lib/item.g.dart').createSync();
-        File(
-          sourcePath,
-        ).setLastModifiedSync(DateTime.now().add(const Duration(minutes: 1)));
-
-        final stale = validate().findings
-            .where((f) => f.severity == ValidationSeverity.warning)
-            .toList();
-
         expect(stale, hasLength(1));
         expect(
           stale.single.message,
-          "'item.g.dart' is stale (source is newer than generated)",
+          "'item.zorphy.dart' is stale (source is newer than generated)",
         );
+        expect(stale.single.severity, ValidationSeverity.warning);
+        expect(stale.single.fixSuggestion, 'Run: dart run build_runner build');
       });
 
       test('is quiet when generated files are newer than the source', () {
@@ -354,9 +326,9 @@ $body
           writePubspec(validPubspec);
           writeFile(
             'lib/product.dart',
-            "@ZorphyEntity class {\npart 'product.g.dart';",
+            "@ZorphyEntity class {\npart 'product.zorphy.dart';",
           );
-          File('$tempPath/lib/product.g.dart').createSync();
+          File('$tempPath/lib/product.zorphy.dart').createSync();
 
           expect(findingsOf(validate()), isEmpty);
         },
@@ -368,23 +340,29 @@ $body
           writePubspec(validPubspec);
           writeFile(
             'lib/product.dart',
-            '@ZorphyEntity class {\npart "product.g.dart";',
+            '@ZorphyEntity class {\npart "product.zorphy.dart";',
           );
-          File('$tempPath/lib/product.g.dart').createSync();
+          File('$tempPath/lib/product.zorphy.dart').createSync();
 
           expect(findingsOf(validate()), isEmpty);
         },
       );
 
-      test('an unparseable source still finds the .zorphy.dart part', () {
+      test('an unparseable source with only a .g.dart part is missing its '
+          'Zorphy part', () {
         writePubspec(validPubspec);
         writeFile(
           'lib/product.dart',
-          "@ZorphyEntity class {\npart 'product.zorphy.dart';",
+          "@ZorphyEntity class {\npart 'product.g.dart';",
         );
-        File('$tempPath/lib/product.zorphy.dart').createSync();
+        File('$tempPath/lib/product.g.dart').createSync();
 
-        expect(findingsOf(validate()), isEmpty);
+        expect(
+          validate().findings.where(
+            (f) => f.message.contains('Missing part directive'),
+          ),
+          hasLength(1),
+        );
       });
     });
 

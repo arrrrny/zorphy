@@ -186,8 +186,8 @@ dependency_overrides:
 
       for (final source in [product, address, paymentMethod]) {
         expect(source, contains("part '"));
-        expect(source, contains(".g.dart';"));
-        expect(source, isNot(contains('.zorphy.dart')));
+        expect(source, contains(".zorphy.dart';"));
+        expect(source, isNot(contains('.g.dart')));
         expect(source, isNot(contains('@Zorphy(')));
         expect(source, isNot(contains(r'$$')));
       }
@@ -311,7 +311,7 @@ abstract class \$Legacy {
         'mcp_product/mcp_product',
       ]) {
         expect(
-          File(p.join(entitiesDir, '$name.g.dart')).existsSync(),
+          File(p.join(entitiesDir, '$name.zorphy.dart')).existsSync(),
           isTrue,
           reason: 'missing generated v3 part for $name',
         );

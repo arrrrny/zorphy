@@ -84,11 +84,12 @@ the freezed dependencies is a documented manual step.
 
 1. Remove `freezed` / `freezed_annotation` from pubspec; add `zorphy`
    (dev) + `zorphy_annotation`.
-2. Delete `*.freezed.dart` (and any stale `*.g.dart`).
-3. Update `part` directives: drop `.freezed.dart`. Add no zorphy directive —
-   as of 3.0 `build_runner` inserts the shared-part `part` line itself, and no
-   `.g.dart` part is needed because the wire codecs are generated
-   unconditionally.
+2. Delete `*.freezed.dart`.
+3. Update `part` directives: drop `.freezed.dart`, and declare
+   `part '<library>.zorphy.dart';`. Zorphy never claims `.g.dart`
+   (zorphy#1019): keep `part '<library>.g.dart';` only when json_serializable
+   / riverpod / freezed still generate it for this library, and declare both
+   parts when they do.
 4. Replace `when`/`map` calls with Dart 3 `switch` expressions on the
    sealed base.
 5. `dart run build_runner build`, then `dart analyze`. build_runner 2.17
@@ -98,11 +99,13 @@ the freezed dependencies is a documented manual step.
 ### `@ExchangeableObject` / `@ExchangeableEnum` sources
 
 1. Swap the internal-annotations import for
-   `package:zorphy_annotation/zorphy_annotation.dart`. No zorphy `part` line is
-   needed: `build_runner` writes the shared-part directive for you.
-2. Delete the stale codegen `.g.dart`. If the package's `build.yaml` scopes
-   entity generation to a specific directory (e.g.
-   `lib/src/domain/entities/**`), move the converted files there first.
+   `package:zorphy_annotation/zorphy_annotation.dart`, and declare
+   `part '<library>.zorphy.dart';` (the builder writes the part file, not the
+   directive).
+2. Keep the codegen `.g.dart` only if another generator still owns it
+   (zorphy#1019). If the package's `build.yaml` scopes entity generation to a
+   specific directory (e.g. `lib/src/domain/entities/**`), move the converted
+   files there first.
 3. Update barrels to re-export the entity under the `_`-stripped public
    name, and glue platform controllers (`fromMap`→`fromWire`,
    `toMap`→`toWire`, enum wire `_value`→`.index`/name, plus any
