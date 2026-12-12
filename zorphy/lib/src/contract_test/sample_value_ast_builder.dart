@@ -227,7 +227,15 @@ final class SampleValueAstBuilder {
   }
 
   SampleExpressionPair _enumPair(ZorphyContractFieldSpec field) {
-    final type = _referType(field.dartTypeSource);
+    // The sample is a non-null member (`Reason.tls`), so the field's `?` must
+    // not reach the type reference: under the emitter's null-safety syntax a
+    // nullable reference renders `.property` as a null-aware access on the
+    // type literal (`Reason?.tls`), which the analyzer rejects as
+    // `invalid_null_aware_operator` (zorphy#1023).
+    final source = field.dartTypeSource.trim();
+    final type = _referType(
+      source.endsWith('?') ? source.substring(0, source.length - 1) : source,
+    );
     final values = field.enumValues;
     final first = type.property(values.isNotEmpty ? values.first : 'values');
     final second = type.property(
