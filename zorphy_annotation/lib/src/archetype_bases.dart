@@ -23,7 +23,15 @@ abstract interface class ZorphyStateBase implements ZorphyPolymorphicBase {}
 abstract interface class ZorphyUnionBase implements ZorphyPolymorphicBase {}
 
 /// Base marker implemented by every class in a `@ZorphyIntent` hierarchy.
-abstract interface class ZorphyIntentBase implements ZorphyPolymorphicBase {}
+abstract interface class ZorphyIntentBase implements ZorphyPolymorphicBase {
+  /// The canonical digest of this intent's meaning.
+  ///
+  /// Generated intents compute it over their own intent name and payload, so
+  /// two intents carrying the same name and field values produce the same
+  /// digest on every host and every run. Declared here so a replay receiver
+  /// can verify an intent through the base type instead of a `dynamic` call.
+  String intentDigest();
+}
 
 /// Base marker implemented by every class in a `@ZorphyValue` hierarchy.
 abstract interface class ZorphyValueBase implements ZorphyPolymorphicBase {}
@@ -33,4 +41,14 @@ abstract interface class ZorphyValueBase implements ZorphyPolymorphicBase {}
 /// A type parameter bounded by `ZorphyPolymorphicBase` accepts a subtype from
 /// any archetype family, which is what generic patch/lens/codec helpers bound
 /// themselves to.
-abstract interface class ZorphyPolymorphicBase {}
+abstract interface class ZorphyPolymorphicBase {
+  /// The wire form of this value: its fields keyed by their wire names.
+  ///
+  /// Every generated archetype implements it (entities and values through
+  /// their boundary codec, intents through their own payload, patches through
+  /// their patch map), so a consumer holding only the base type can encode a
+  /// value without a `dynamic` cast. A generic archetype's implementation may
+  /// take optional codec parameters for its type arguments; they are all
+  /// optional, so the no-argument call still typechecks.
+  Map<String, Object?> toWire();
+}

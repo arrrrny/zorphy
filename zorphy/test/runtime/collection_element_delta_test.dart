@@ -843,7 +843,4 @@ final class _OffersPatch extends PatchBase<_Offers, _OffersField> {
       },
     });
   }
-
-  @override
-  Map<String, Object?> toWire() => toJson();
 }

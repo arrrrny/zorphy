@@ -67,23 +67,30 @@ void main() {
       };
     });
 
-    test('toWire takes one encoder per type parameter', () {
+    test('toWire takes one optional encoder per type parameter', () {
       final compact = _compact(
         _emit([const BoundaryCodecEmitter().toWire(node, fields)]),
       );
       expect(compact, contains('Map<String,Object?>toWire('));
       // The encoder's contract carries the recursion knobs, so a recursive
-      // generic encode cannot reset the bound (issue #384).
+      // generic encode cannot reset the bound (issue #384). It is OPTIONAL:
+      // the method overrides the no-argument `ZorphyPolymorphicBase.toWire()`.
       expect(
         compact,
         contains(
-          'Map<String,Object?>Function(Tvalue,{intdepth,intmaxDepth})encodeT',
+          'Map<String,Object?>Function(Tvalue,{intdepth,intmaxDepth})?encodeT',
         ),
       );
-      // The `T` field routes through the encoder; the scalar is unchanged.
+      // The `T` field prefers the encoder and falls back to the value's own
+      // wire form when it is an archetype (an unbounded `T` is not known to
+      // implement `toWire`); the scalar is unchanged.
       expect(
         compact,
-        contains("map['data']=encodeT(this.data,depth:depth+1);"),
+        contains(
+          "map['data']=((){finalitem=this.data;finalencoder=encodeT;"
+          'if(encoder!=null)returnencoder(item,depth:depth+1);'
+          'if(itemisZorphyPolymorphicBase)returnitem.toWire();returnitem;})();',
+        ),
       );
       expect(compact, contains("map['idempotencyKey']=_idempotencyKey;"));
     });
@@ -131,7 +138,10 @@ void main() {
       expect(
         compact,
         contains(
-          'if(_value!=null){map[\'value\']=encodeT(_value,depth:depth+1);}',
+          "if(_value!=null){map['value']=((){finalitem=_value;"
+          'finalencoder=encodeT;'
+          'if(encoder!=null)returnencoder(item,depth:depth+1);'
+          'if(itemisZorphyPolymorphicBase)returnitem.toWire();returnitem;})();}',
         ),
       );
     });
@@ -170,17 +180,25 @@ void main() {
       expect(
         toWire,
         contains(
-          'Map<String,Object?>Function(Avalue,{intdepth,intmaxDepth})encodeA,'
-          'Map<String,Object?>Function(Bvalue,{intdepth,intmaxDepth})encodeB',
+          'Map<String,Object?>Function(Avalue,{intdepth,intmaxDepth})?encodeA,'
+          'Map<String,Object?>Function(Bvalue,{intdepth,intmaxDepth})?encodeB',
         ),
       );
       expect(
         toWire,
-        contains("map['first']=encodeA(this.first,depth:depth+1);"),
+        contains(
+          "map['first']=((){finalitem=this.first;finalencoder=encodeA;"
+          'if(encoder!=null)returnencoder(item,depth:depth+1);'
+          'if(itemisZorphyPolymorphicBase)returnitem.toWire();returnitem;})();',
+        ),
       );
       expect(
         toWire,
-        contains("map['second']=encodeB(this.second,depth:depth+1);"),
+        contains(
+          "map['second']=((){finalitem=this.second;finalencoder=encodeB;"
+          'if(encoder!=null)returnencoder(item,depth:depth+1);'
+          'if(itemisZorphyPolymorphicBase)returnitem.toWire();returnitem;})();',
+        ),
       );
 
       final fromWire = _compact(
@@ -214,8 +232,11 @@ void main() {
       expect(
         toWire,
         contains(
-          "map['items']=this.items.map((e)=>encodeT(e,depth:depth+1))"
-          '.toList();',
+          "map['items']=this.items.map((e)=>((){finalitem=e;"
+          'finalencoder=encodeT;'
+          'if(encoder!=null)returnencoder(item,depth:depth+1);'
+          'if(itemisZorphyPolymorphicBase)returnitem.toWire();returnitem;})()'
+          ',).toList();',
         ),
       );
 
@@ -234,31 +255,29 @@ void main() {
     });
   });
 
-  group(
-    'golden: generic value — unbounded codec is required, not optional',
-    () {
-      test('an unbounded T encoder/decoder parameter is required', () {
-        final node = _node(className: r'$Box', typeParameters: ['T']);
-        const fields = {
-          r'$Box': [BoundaryField(name: 'value', type: 'T')],
-        };
-        final toWire = _compact(
-          _emit([const BoundaryCodecEmitter().toWire(node, fields)]),
-        );
-        // No `?` after the function type: the parameter is required.
-        expect(
-          toWire,
-          contains(
-            'Function(Tvalue,{intdepth,intmaxDepth})encodeT,{intdepth=0,})',
-          ),
-        );
-        expect(
-          toWire,
-          isNot(contains('Function(Tvalue,{intdepth,intmaxDepth})encodeT?')),
-        );
-      });
-    },
-  );
+  group('golden: generic value — unbounded codec is optional', () {
+    test('an unbounded T encoder falls back to the archetype wire form', () {
+      final node = _node(className: r'$Box', typeParameters: ['T']);
+      const fields = {
+        r'$Box': [BoundaryField(name: 'value', type: 'T')],
+      };
+      final toWire = _compact(
+        _emit([const BoundaryCodecEmitter().toWire(node, fields)]),
+      );
+      // A `?` after the function type: the parameter is optional, because the
+      // method overrides `ZorphyPolymorphicBase.toWire()`.
+      expect(
+        toWire,
+        contains('Function(Tvalue,{intdepth,intmaxDepth})?encodeT'),
+      );
+      // An unbounded `T` is not known to implement `toWire`, so the fallback
+      // tests the runtime type before calling it.
+      expect(
+        toWire,
+        contains('if(itemisZorphyPolymorphicBase)returnitem.toWire();'),
+      );
+    });
+  });
 
   group('the configured recursion bound reaches fromWire', () {
     ZorphyNodeIr node() => _node(className: r'$Bounded');

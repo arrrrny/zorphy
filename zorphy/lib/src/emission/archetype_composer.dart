@@ -395,6 +395,45 @@ final class ArchetypeComposer {
           ];
         }
       }
+      // A generic dispatch root receives no codec at all (_walkCodec prunes
+      // its subtree), yet every emitted class implements
+      // `ZorphyPolymorphicBase`, which now declares `toWire()`. Satisfy it:
+      // a sealed/abstract node declares it abstractly, and a concrete leaf
+      // gets the codec body WITHOUT encoder parameters, so a `T` value falls
+      // back to the runtime archetype guard instead of assuming `T` has
+      // `toWire`.
+      if (root.typeParameters.isNotEmpty && !root.isConcreteLeaf) {
+        void satisfyWire(ZorphyNodeIr node) {
+          extraMethods[node.className] = [
+            if (node.isConcreteLeaf)
+              codec.toWire(
+                node,
+                payloads,
+                additionalNodes: knownNodes,
+                // `toWire`'s `maxDepth` parameter shadows the emitter field
+                // of the same name, so the bound must be forwarded explicitly
+                // or the depth guard would read a parameter the signature
+                // does not declare.
+                maxDepth: codec.maxDepth,
+                codecParameters: false,
+              )
+            else
+              Method((m) {
+                m
+                  ..name = 'toWire'
+                  ..returns = refer('Map<String, Object?>');
+              }),
+          ];
+          for (final child in node.directSubTypes) {
+            if (!PolymorphicClassEmitter.isEmittableChild(child, node)) {
+              continue;
+            }
+            satisfyWire(child);
+          }
+        }
+
+        satisfyWire(root);
+      }
       fragments.add(
         const PolymorphicClassEmitter().emit(
           root: root,

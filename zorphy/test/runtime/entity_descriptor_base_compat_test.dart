@@ -88,6 +88,9 @@ final class _Entity implements ZorphyEntityBase<Object> {
 
   final String id;
   final String sku;
+
+  @override
+  Map<String, Object?> toWire() => {'id': id, 'sku': sku};
 }
 
 /// A descriptor whose identity is whatever [_keyFields] holds, so one fixture

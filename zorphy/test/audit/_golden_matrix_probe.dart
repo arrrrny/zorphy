@@ -135,7 +135,7 @@ void main() {
   stdout.writeln('Generics: GMBox<T>');
   final box = GMBox<int>.fromTrusted(item: 7);
   final boxBack = GMBox.fromWire<int>(
-    box.toWire(_encodeInt),
+    box.toWire(encodeT: _encodeInt),
     _decodeInt,
   ).getOrThrow();
   check(
@@ -149,7 +149,7 @@ void main() {
   stdout.writeln('Nullable generics: GMNullableBounded<T> (nullable field)');
   final bounded = GMNullableBounded<int>.fromTrusted(value: 5);
   final boundedBack = GMNullableBounded.fromWire<int>(
-    bounded.toWire(_encodeInt),
+    bounded.toWire(encodeT: _encodeInt),
     _decodeInt,
   ).getOrThrow();
   check(
@@ -159,7 +159,7 @@ void main() {
   );
   final boundedNull = GMNullableBounded<int>.fromTrusted();
   final boundedNullBack = GMNullableBounded.fromWire<int>(
-    boundedNull.toWire(_encodeInt),
+    boundedNull.toWire(encodeT: _encodeInt),
     _decodeInt,
   ).getOrThrow();
   check(
