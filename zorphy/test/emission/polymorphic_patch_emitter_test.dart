@@ -160,4 +160,68 @@ void main() {
       );
     });
   });
+
+  group('nested Zorphy node fields travel as wire maps (#1035)', () {
+    // The node set is the library's codec surface: a field of one of these
+    // types is a nested wire map, exactly like the entity boundary codec.
+    const emitter = PolymorphicPatchEmitter(nodeTypes: {'Address', 'Tag'});
+
+    List<NameTypeClassComment> nodeFields() => [
+      _field('address', 'Address'),
+      _field('optAddress', 'Address?'),
+      _field('tags', 'List<Tag>'),
+    ];
+
+    test('fromWire decodes a node field through its own fromWire', () {
+      final source = _tokens(
+        emitter.emitStandalone(name: 'Doc', fields: nodeFields()),
+      );
+
+      expect(source, contains('final map = ZorphyPatchWire.asObject('));
+      expect(source, contains('Address.fromWire(map).fold<Address?>('));
+      // The nested decode's violations are re-pathed under the field pointer.
+      expect(source, contains('ZorphyPatchWire.prefix(error.violations, '));
+      // The atomic-instance read it replaces must be gone for node fields.
+      expect(source, isNot(contains('ZorphyPatchWire.as<Address>(')));
+    });
+
+    test('toWire encodes a node field through its own toWire', () {
+      final source = _tokens(
+        emitter.emitStandalone(name: 'Doc', fields: nodeFields()),
+      );
+
+      expect(
+        source,
+        contains("wire['address'] = this.address.valueOrNull?.toWire();"),
+      );
+      expect(
+        source,
+        contains('?.map((element) => element.toWire())'),
+        reason: 'a node element inside a collection encodes through toWire',
+      );
+    });
+
+    test('a collection of nodes decodes element-wise', () {
+      final source = _tokens(
+        emitter.emitStandalone(name: 'Doc', fields: nodeFields()),
+      );
+
+      expect(source, contains('ZorphyPatchWire.listValue<Tag>('));
+      expect(source, contains('Tag.fromWire(map).fold<Tag?>('));
+    });
+
+    test('without a node set the scalar is-test read stays', () {
+      // The default emitter has no hierarchy to consult, so a type it cannot
+      // prove is a node keeps the atomic-instance behavior.
+      final source = _tokens(
+        _emitter.emitStandalone(
+          name: 'Doc',
+          fields: [_field('address', 'Address')],
+        ),
+      );
+
+      expect(source, contains('ZorphyPatchWire.as<Address>('));
+      expect(source, isNot(contains('Address.fromWire(')));
+    });
+  });
 }

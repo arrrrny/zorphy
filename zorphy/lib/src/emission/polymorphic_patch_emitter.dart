@@ -71,8 +71,19 @@ import 'emission_name_helpers.dart';
 /// Everything is assembled as [Spec] objects and formatted by [ZorphyEmitter]:
 /// no source text is concatenated here, matching legacy emitter.
 class PolymorphicPatchEmitter {
-  /// Creates an emitter. Stateless: one instance serves every hierarchy.
-  const PolymorphicPatchEmitter();
+  /// Creates an emitter.
+  ///
+  /// [nodeTypes] names every Zorphy node the generated library declares a
+  /// codec for (`<Name>.fromWire` / `<Name>.toWire`). A field of one of those
+  /// types travels as its own wire map, exactly like the entity boundary
+  /// codec, so the patch decodes it through `fromWire` and encodes it through
+  /// `toWire` instead of treating it as an atomic live instance (zorphy#1035).
+  /// The default is empty: a caller with no hierarchy (the golden suites)
+  /// keeps the scalar `is`-test behavior.
+  const PolymorphicPatchEmitter({this.nodeTypes = const {}});
+
+  /// The Zorphy node type names that carry a boundary codec in this library.
+  final Set<String> nodeTypes;
 
   /// The name of the `apply` member — narrowed on subtypes.
   static const String applyMethodName = 'apply';
@@ -1572,6 +1583,10 @@ class PolymorphicPatchEmitter {
           ? '$value == null ? null : EnumName($value).name'
           : 'EnumName($value).name';
     }
+    // A nested Zorphy node travels as its own wire map, not as a live
+    // instance: the patch's wire is the same transport the entity codec
+    // writes, so a patch round-trips through `fromWire` (zorphy#1035).
+    if (nodeTypes.contains(bare)) return '$value$bang.toWire()';
     if (bare == 'DateTime') return '$value$bang.toIso8601String()';
     return value;
   }
@@ -1753,6 +1768,21 @@ class PolymorphicPatchEmitter {
           '$value, $path, violations, '
           'decodeKey: (key, keyPath, violations) => $key, '
           'decodeValue: (entry, entryPath, violations) => $entry)';
+    }
+    // A nested Zorphy node decodes through ITS OWN boundary codec, exactly
+    // like the entity decoder: the wire carries a map, never a live instance,
+    // so `as<T>` would always be a violation (zorphy#1035). The nested
+    // decode's violations are re-pathed under this field's pointer.
+    if (nodeTypes.contains(type)) {
+      return '(() { '
+          'final map = ZorphyPatchWire.asObject($value, $path, violations); '
+          'return map == null '
+          '? null '
+          ': $type.fromWire(map).fold<$type?>('
+          '(decoded) => decoded, '
+          '(error) { violations.addAll('
+          'ZorphyPatchWire.prefix(error.violations, $path)); '
+          'return null; }); })()';
     }
     if (type == 'DateTime') {
       return 'ZorphyPatchWire.asDateTime($value, $path, violations)';

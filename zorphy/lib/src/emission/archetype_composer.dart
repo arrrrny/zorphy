@@ -489,6 +489,7 @@ final class ArchetypeComposer {
             _emitEntityPatches(
               root,
               ir,
+              nodeTypes: knownNodes,
               pointerConstNames: pointerEmitter.pointerConstNames(),
             ),
           );
@@ -613,9 +614,10 @@ final class ArchetypeComposer {
   String _emitEntityPatches(
     ZorphyNodeIr root,
     PolymorphicIr ir, {
+    Set<String> nodeTypes = const {},
     Map<String, Map<String, String>> pointerConstNames = const {},
   }) {
-    const emitter = PolymorphicPatchEmitter();
+    final emitter = PolymorphicPatchEmitter(nodeTypes: nodeTypes);
     // A generic entity has no compilable patch surface: `T` would be an
     // unbound type parameter in `BoxPatch` and in `ZorphyPatch<Box>`. Fail
     // closed the same way `MockFixtureEmitter` does for generic nodes — that
