@@ -93,11 +93,17 @@ final class BoundaryField {
   /// constructor agree by construction.
   final String? defaultValue;
 
+  /// The names of types appearing in this field's type (itself or as a type
+  /// argument) that are Zorphy wire types of their own: decoded through their
+  /// own `fromWire`, never a reified `is` test (arrrrny/zorphy#1035).
+  final Set<String> wireElementTypes;
+
   const BoundaryField({
     required this.name,
     required this.type,
     this.isEnum = false,
     this.enumElementTypes = const {},
+    this.wireElementTypes = const {},
     this.defaultValue,
   });
 
@@ -1290,6 +1296,13 @@ class BoundaryCodecEmitter {
     Set<String> enumTypes = const {},
   }) {
     final variable = 'element_$suffix';
+    // A nullable element (`List<T?>`) is a genuine `null` OR a `T`: the static
+    // codec is named without the suffix (`T.fromWire`, never `T?.fromWire`,
+    // which is not valid Dart), and the null branch below handles the null.
+    final trimmedElement = elementType.trim();
+    final staticElementType = trimmedElement.endsWith('?')
+        ? trimmedElement.substring(0, trimmedElement.length - 1).trim()
+        : trimmedElement;
     final List<Code> body;
     switch (elementShape) {
       case _Shape.typeParam:
@@ -1334,7 +1347,7 @@ class BoundaryCodecEmitter {
           ),
           Code('    if ($variable != null) {'),
           Code(
-            '      $elementType.fromWire($variable, '
+            '      $staticElementType.fromWire($variable, '
             'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold'
             '((value) => $nodeAssign, '
             '(error) => violations.addAll('
@@ -1942,6 +1955,7 @@ class BoundaryCodecEmitter {
           known: known,
           typeParams: typeParams,
           enumTypes: field.enumElementTypes,
+          wireTypes: field.wireElementTypes,
         ),
       );
     }
@@ -1969,6 +1983,7 @@ class BoundaryCodecEmitter {
           known: known,
           typeParams: typeParams,
           enumTypes: field.enumElementTypes,
+          wireTypes: field.wireElementTypes,
         ),
       );
     }
@@ -1989,7 +2004,12 @@ class BoundaryCodecEmitter {
       return _FieldType(_Shape.patch, inner: '${arg}Patch');
     }
     return _FieldType(
-      _shapeOfType(base, known: known, typeParams: typeParams),
+      _shapeOfType(
+        base,
+        known: known,
+        typeParams: typeParams,
+        wireTypes: field.wireElementTypes,
+      ),
       inner: base,
     );
   }
@@ -1999,6 +2019,7 @@ class BoundaryCodecEmitter {
     Set<String>? known,
     Set<String> typeParams = const {},
     Set<String> enumTypes = const {},
+    Set<String> wireTypes = const {},
   }) {
     final base = _strip(type);
     // A type parameter is checked FIRST: a bare `T`, a nullable `T?` FIELD
@@ -2023,6 +2044,14 @@ class BoundaryCodecEmitter {
     if (base.startsWith('List<')) return _Shape.list;
     if (base.startsWith('Map<')) return _Shape.map;
     if (base.startsWith('Set<')) return _Shape.set;
+    // A nested wire type decodes through its own codec even when it is not a
+    // node of this hierarchy (arrrrny/zorphy#1035). The resolver records the
+    // `?`-stripped name, while `_strip` keeps `?` on collection elements
+    // (`List<TaskStatus?>`), so normalize the suffix before the lookup.
+    final wireBase = base.endsWith('?')
+        ? base.substring(0, base.length - 1)
+        : base;
+    if (wireTypes.contains(wireBase)) return _Shape.node;
     if (known != null && known.contains(base)) return _Shape.node;
     return _Shape.scalar;
   }

@@ -709,6 +709,7 @@ final class IntentEmitter {
     type: field.emitsQuestionMark ? '${field.type}?' : field.type,
     isEnum: field.isEnum,
     enumElementTypes: field.enumElementTypes,
+    wireElementTypes: field.wireElementTypes,
   );
 
   /// `InspectProductIntent({required this.productId, this.note});`
