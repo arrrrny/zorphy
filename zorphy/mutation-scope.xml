@@ -55,7 +55,7 @@
     <file>lib/src/parser/declared_type_text.dart</file>
     <file>lib/src/common/classes.dart</file>
     <file>lib/src/emission/wire_kind.dart</file>
-    <file>lib/src/emitters/intent_emitter.dart</file>
+    <file>lib/src/emission/intent_emitter.dart</file>
     <file>lib/src/plugin/plugin_context.dart</file>
     <file>lib/src/plugin/zorphy_plugin.dart</file>
     <file>lib/src/analysis/cross_entity_import_detector.dart</file>
@@ -119,7 +119,7 @@
       scope is green.
 
       `test/runtime/intent_emitter_evaluated_test.dart` was WRITTEN to grade
-      `lib/src/emitters/intent_emitter.dart` from the runtime suite (#883) but
+      `lib/src/emission/intent_emitter.dart` from the runtime suite (#883) but
       carries `@Tags(['analyzer'])`, because it resolves fixtures with the real
       analyzer. The cheap leg runs `--exclude-tags analyzer`, so that file never
       ran in either leg and six of the emitter's thirty-five mutants survived

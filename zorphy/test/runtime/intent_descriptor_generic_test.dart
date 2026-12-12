@@ -1,7 +1,7 @@
 // Fast runtime coverage for the generic descriptor surface of `IntentEmitter`
 // (arrrrny/zorphy#998).
 //
-// The mutation sweep grades `lib/src/emitters/intent_emitter.dart` through
+// The mutation sweep grades `lib/src/emission/intent_emitter.dart` through
 // `test/runtime`, cheapest suite first. The analyzer-backed evaluated suite
 // carries the end-to-end proof, but it is tagged `analyzer` and only runs for
 // the survivors of the cheap leg, so every decision the descriptor makes about
@@ -11,7 +11,7 @@
 // these strings and fails here.
 
 import 'package:test/test.dart';
-import 'package:zorphy/src/emitters/intent_emitter.dart';
+import 'package:zorphy/src/emission/intent_emitter.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
 ZorphyNodeIr _node({

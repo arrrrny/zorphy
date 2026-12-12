@@ -22,7 +22,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
 import 'package:zorphy/src/emission/emitter.dart';
-import 'package:zorphy/src/emitters/mock_fixture_emitter.dart';
+import 'package:zorphy/src/emission/mock_fixture_emitter.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
 ZorphyNodeIr _leaf({

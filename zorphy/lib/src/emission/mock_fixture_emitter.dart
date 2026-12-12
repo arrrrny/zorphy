@@ -142,10 +142,10 @@ import 'package:code_builder/code_builder.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../ast/type_ref.dart';
-import '../emission/emission_name_helpers.dart';
-import '../emission/emitter.dart';
-import '../emission/wire_kind.dart';
 import '../parser/polymorphic_ir.dart';
+import 'emission_name_helpers.dart';
+import 'emitter.dart';
+import 'wire_kind.dart';
 
 /// Emits `<Name>MockData` classes for the nodes of a resolved hierarchy.
 final class MockFixtureEmitter {

@@ -18,7 +18,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
 import 'package:zorphy/src/emission/emitter.dart';
-import 'package:zorphy/src/emitters/intent_emitter.dart';
+import 'package:zorphy/src/emission/intent_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 

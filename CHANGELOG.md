@@ -6,7 +6,21 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
-## [3.6.2] - 2026-12-13
+## [3.7.0] - 2026-12-12
+
+### Fixed
+
+- **Generic field types stay intact through the CLI (#1021).** `create --field`
+  and `add-field --field` no longer split a type on its inner comma, and
+  normalization no longer erases nullability inside type arguments.
+
+### Changed
+
+- **The emitter directory is one: `lib/src/emission/` (#1021).** The
+  `lib/src/emitters/` directory is gone; its two emitters moved. Consumers
+  reaching them through `implementation_imports` use the `emission` path.
+
+## [3.6.2] - 2026-12-12
 
 ### Fixed
 
@@ -15,7 +29,7 @@ ship in lockstep. Per-package detail lives in each package's own
   wire decode, so a payload that omits the field no longer decodes to `null`
   where the source promised a value.
 
-## [3.6.1] - 2026-12-13
+## [3.6.1] - 2026-12-12
 
 ### Fixed
 

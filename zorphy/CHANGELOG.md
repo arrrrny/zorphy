@@ -1,4 +1,25 @@
-## [3.6.2] - 2026-12-13
+## [3.7.0] - 2026-12-12
+
+### Fixed
+
+- **Generic field types stay intact through the CLI.** `zorphy create --field`
+  and `zorphy add-field --field` no longer split a type on its inner comma
+  (`Map<String, Object?>` arrived as two fields), and normalization no longer
+  erases nullability inside type arguments (`Map<String, Object>` instead of
+  `Map<String, Object?>`) (#1021).
+
+### Changed
+
+- **The emitter directory is one: `lib/src/emission/`.** `intent_emitter.dart`
+  and `mock_fixture_emitter.dart` moved out of `lib/src/emitters/`, which is
+  removed. A consumer reaching the old paths through `implementation_imports`
+  imports `package:zorphy/src/emission/<name>.dart` instead; the symbols are
+  unchanged. The release acknowledges the `lib/src/emitters/` deletion with
+  `ZORPHY_ALLOW_LIB_SRC_DELETIONS=1` (#1021, #358).
+- `contract_test_ast_emitter.dart` builds its lens local without a
+  `StringBuffer` (#1021).
+
+## [3.6.2] - 2026-12-12
 
 ### Fixed
 
@@ -7,7 +28,7 @@
   wire decode, so a payload that omits the field no longer decodes to `null`
   where the source promised a value.
 
-## [3.6.1] - 2026-12-13
+## [3.6.1] - 2026-12-12
 
 ### Fixed
 
@@ -70,6 +91,7 @@
 
 ### Change
 - The version banner follows the pubspec again: packageVersion is bumped with the manifest (#1005)
+
 ## [3.3.8] - 2026-12-11
 
 ### Fixed
@@ -87,6 +109,7 @@
 
 ### Change
 - mutation-ratchet survivors, annotation hint pins and the CLI version banner
+
 ## [3.3.6] - 2026-12-10
 
 ### Fixed
@@ -137,6 +160,7 @@
 
 ### Change
 - zorphy 3.3.4 — the base-descriptor shim (#955), the mutation gates, and the parser spread
+
 ## [3.3.3] - 2026-12-10
 
 ### Added
@@ -214,6 +238,7 @@
 
 ### Change
 - gate adapter gains the census and shard-plan passthrough (--measure-weights, --weights, --emit-shard-plan, --list-scope), matching the zuraffa_core adapter; zuraffa_mutation_gate ^0.5.0
+
 ## [3.3.0] - 2026-12-07
 
 The mutation gate is no longer a 395-line bash script that three repos copy:

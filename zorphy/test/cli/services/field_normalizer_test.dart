@@ -219,6 +219,26 @@ abstract class \$\$BaseEntity {
             'the `\$` prefix — that is the #315 fix.',
       );
     });
+
+    test('nullability inside generics survives normalization', () async {
+      final map = await createEntityReferencing(
+        'Holder',
+        'Map<String, Object?>',
+      );
+      expect(
+        map,
+        contains('Map<String, Object?> get ref;'),
+        reason:
+            'Only the field\'s own trailing `?` may be re-added by '
+            'fullType; a `?` inside a type argument is part of the type.',
+      );
+
+      final nested = await createEntityReferencing(
+        'NestedHolder',
+        'Map<String, Map<String, List<int?>>>',
+      );
+      expect(nested, contains('Map<String, Map<String, List<int?>>> get ref;'));
+    });
   });
 }
 

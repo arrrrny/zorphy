@@ -26,7 +26,7 @@ import 'package:test/test.dart';
 /// - `intent.dart` folds the name into the canonical digest.
 /// - `hierarchy_resolver.dart` resolves the declared name into the IR.
 const List<String> identitySources = <String>[
-  'lib/src/emitters/intent_emitter.dart',
+  'lib/src/emission/intent_emitter.dart',
   '../zorphy_annotation/lib/src/intent.dart',
   'lib/src/parser/hierarchy_resolver.dart',
 ];
@@ -82,7 +82,7 @@ void main() {
     test('the emitter writes intentName as a literal', () {
       // A literal is what makes the name AOT-stable: the getter body must be a
       // `literalString`, never an expression over the instance.
-      final source = File('lib/src/emitters/intent_emitter.dart')
+      final source = File('lib/src/emission/intent_emitter.dart')
           .readAsStringSync();
       final getter = RegExp(
         r'Method _intentNameGetter\(ZorphyNodeIr node\) \{[\s\S]*?\n  \}',

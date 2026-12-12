@@ -52,7 +52,7 @@ REPO_ROOT="$(cd "$HERE/.." && pwd)"
 # that cannot run inside a sweep at all; a file that sweeps slowly is backlog,
 # not an exclusion, and a file that sweeps fine is swept.
 #
-# The nine below are the emission layer's process-spawning emitters: they drive
+# The ten below are the emission layer's process-spawning emitters: they drive
 # `dart compile exe` / `build_runner` while emitting, so a sweep runs one mutant
 # then never returns. Their deliberate-mutant procedure is recorded in
 # specs/142-v3-0-0-refactor/tdd/verification.md.
@@ -72,6 +72,7 @@ EXCLUDES=(
     'zorphy/lib/src/emission/entity_fields_generator.dart'
     'zorphy/lib/src/emission/json_pointer_emitter.dart'
     'zorphy/lib/src/emission/lens_emitter.dart'
+    'zorphy/lib/src/emission/mock_fixture_emitter.dart'
     'zorphy/lib/src/emission/polymorphic_class_emitter.dart'
     'zorphy/lib/src/emission/polymorphic_matcher_emitter.dart'
     'zorphy/lib/src/emission/polymorphic_morphing_emitter.dart'

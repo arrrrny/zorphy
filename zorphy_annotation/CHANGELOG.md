@@ -1,10 +1,18 @@
-## [3.6.2] - 2026-12-13
+## [3.7.0] - 2026-12-12
+
+### Changed
+
+- `ZorphyScalarKeyAccess` is kept through `3.7.0` (so a `2.5.1` repository
+  compiles at every step of a step-by-step codemod) and is scheduled for
+  removal in `3.8.0`; its doc now records that schedule (#1021).
+
+## [3.6.2] - 2026-12-12
 
 ### Changed
 
 - Lockstep release with `zorphy` 3.6.2; no API change in this package.
 
-## [3.6.1] - 2026-12-13
+## [3.6.1] - 2026-12-12
 
 ### Changed
 
@@ -48,6 +56,7 @@
 
 ### Change
 - The version banner follows the pubspec again: packageVersion is bumped with the manifest (#1005)
+
 ## [3.3.8] - 2026-12-11
 
 ### Change
@@ -57,6 +66,7 @@
 
 ### Change
 - mutation-ratchet survivors, annotation hint pins and the CLI version banner
+
 ## [3.3.6] - 2026-12-10
 
 ### Changed
@@ -143,11 +153,11 @@
   compiling, and a generic caller of `principalKeyOf` on the base type breaks.
   This needs a MAJOR version bump, not a minor one.
 
-
 ## [3.3.1] - 2026-12-07
 
 ### Change
 - gate adapter gains the census and shard-plan passthrough (--measure-weights, --weights, --emit-shard-plan, --list-scope), matching the zuraffa_core adapter; zuraffa_mutation_gate ^0.5.0
+
 ## [3.3.0] - 2026-12-07
 
 Released in lockstep with `zorphy` 3.3.0. No API change in this package.
@@ -617,18 +627,22 @@ record.
 
 ### Change
 - Release 1.7.1
+
 ## [1.7.0] - 2026-04-30
 
 ### Change
 - Upgrade to analyzer 13 and update dependencies
+
 ## [1.6.9] - 2026-04-27
 
 ### Change
 - Revert property helper generation to ownFields and fix automated publishing flow
+
 ## [1.6.8] - 2026-04-27
 
 ### Change
 - Streamline release process and fix PropertyHelpers extension generation for inherited fields
+
 ## [1.6.7] - 2026-04-06
 
 ### 
