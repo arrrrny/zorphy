@@ -1844,11 +1844,11 @@ class BoundaryCodecEmitter {
 
   /// Encodes one value of type parameter [parameter] held in [value].
   ///
-  /// The generated `toWire` overrides the no-argument
-  /// `ZorphyPolymorphicBase.toWire()`, so its encoder parameter is optional.
-  /// When the caller supplied one it is the authority; otherwise the value's
-  /// own wire form is used when it is a Zorphy archetype, and a plain value is
-  /// passed through unchanged. The `is` check is what makes an UNBOUNDED `T`
+  /// The generated `toWire` overrides the `ZorphyPolymorphicBase.toWire()`
+  /// contract, so its encoder parameter is optional. When the caller supplied
+  /// one it is the authority; otherwise the value's own wire form is used when
+  /// it is a Zorphy archetype, a known scalar is encoded, and anything else
+  /// throws [ArgumentError]. The `is` check is what makes an UNBOUNDED `T`
   /// usable: `T` is not known to implement `toWire`, so `item.toWire()` alone
   /// does not compile.
   String _encodeTypeParameter(
@@ -1862,21 +1862,33 @@ class BoundaryCodecEmitter {
     // A generic hop must CONTINUE the parent's recursion count, not restart it
     // at zero: the nested archetype's own guard would otherwise never see the
     // enclosing chain, and a cyclic generic graph would recurse unbounded.
+    //
+    // The check runs on a widened `Object?` local: a type variable with a
+    // non-null bound (`T extends num`) is not promotable to an unrelated
+    // interface, so `item is ZorphyPolymorphicBase` on `T` would leave
+    // `item.toWire` undefined. A fresh `Object?` local promotes normally.
     final bound = maxDepth == null ? '' : ', maxDepth: maxDepth';
     final guard =
-        'if (item is ZorphyPolymorphicBase) '
-        'return item.toWire(depth: depth + 1$bound);';
+        'final Object? plain = item; '
+        'if (plain is ZorphyPolymorphicBase) '
+        'return plain.toWire(depth: depth + 1$bound);';
     // What a value with no encoder (and no archetype wire form) may become on
     // the wire: the known scalar kinds, encoded; anything else is a
     // programming error, never a non-JSON value silently placed in the map.
+    // The closure's `Object?` parameter is deliberate: a direct
+    // `if (item == null)` on a NON-nullable `T` is an
+    // `unnecessary_null_comparison` + dead code that `--fatal-infos` rejects,
+    // while inside a function the analyzer cannot prove the argument is never
+    // null, so a nullable element still encodes as `null`.
     const fallback =
-        'if (item == null) return null; '
-        'if (item is DateTime) return item.toIso8601String(); '
-        'if (item is Enum) return item.name; '
-        'if (item is BigInt || item is Uri) return item.toString(); '
-        'if (item is num || item is bool || item is String) return item; '
-        'throw ArgumentError.value('
-        'item, "value", "Unsupported wire value type");';
+        'return ((Object? v) { '
+        'if (v == null) return null; '
+        'if (v is DateTime) return v.toIso8601String(); '
+        'if (v is Enum) return v.name; '
+        'if (v is BigInt || v is Uri) return v.toString(); '
+        'if (v is num || v is bool || v is String) return v; '
+        'throw ArgumentError.value(v, "value", "Unsupported wire value type"); '
+        '})(plain);';
     if (!hasEncoder) {
       // No encoder was emitted (a generic node whose whole hierarchy is
       // fail-closed on codecs): the runtime type is the only information

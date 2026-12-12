@@ -89,7 +89,7 @@ void main() {
         contains(
           "map['data']=((){finalitem=this.data;finalencoder=encodeT;"
           'if(encoder!=null)returnencoder(item,depth:depth+1);'
-          'if(itemisZorphyPolymorphicBase)returnitem.toWire(depth:depth+1);',
+          'finalObject?plain=item;if(plainisZorphyPolymorphicBase)returnplain.toWire(depth:depth+1);',
         ),
       );
       expect(compact, contains("map['idempotencyKey']=_idempotencyKey;"));
@@ -141,7 +141,7 @@ void main() {
           "if(_value!=null){map['value']=((){finalitem=_value;"
           'finalencoder=encodeT;'
           'if(encoder!=null)returnencoder(item,depth:depth+1);'
-          'if(itemisZorphyPolymorphicBase)returnitem.toWire(depth:depth+1);',
+          'finalObject?plain=item;if(plainisZorphyPolymorphicBase)returnplain.toWire(depth:depth+1);',
         ),
       );
     });
@@ -189,7 +189,7 @@ void main() {
         contains(
           "map['first']=((){finalitem=this.first;finalencoder=encodeA;"
           'if(encoder!=null)returnencoder(item,depth:depth+1);'
-          'if(itemisZorphyPolymorphicBase)returnitem.toWire(depth:depth+1);',
+          'finalObject?plain=item;if(plainisZorphyPolymorphicBase)returnplain.toWire(depth:depth+1);',
         ),
       );
       expect(
@@ -197,7 +197,7 @@ void main() {
         contains(
           "map['second']=((){finalitem=this.second;finalencoder=encodeB;"
           'if(encoder!=null)returnencoder(item,depth:depth+1);'
-          'if(itemisZorphyPolymorphicBase)returnitem.toWire(depth:depth+1);',
+          'finalObject?plain=item;if(plainisZorphyPolymorphicBase)returnplain.toWire(depth:depth+1);',
         ),
       );
 
@@ -235,7 +235,7 @@ void main() {
           "map['items']=this.items.map((e)=>((){finalitem=e;"
           'finalencoder=encodeT;'
           'if(encoder!=null)returnencoder(item,depth:depth+1);'
-          'if(itemisZorphyPolymorphicBase)returnitem.toWire(depth:depth+1);',
+          'finalObject?plain=item;if(plainisZorphyPolymorphicBase)returnplain.toWire(depth:depth+1);',
         ),
       );
 
@@ -274,7 +274,7 @@ void main() {
       expect(
         toWire,
         contains(
-          'if(itemisZorphyPolymorphicBase)returnitem.toWire(depth:depth+1);',
+          'finalObject?plain=item;if(plainisZorphyPolymorphicBase)returnplain.toWire(depth:depth+1);',
         ),
       );
     });
