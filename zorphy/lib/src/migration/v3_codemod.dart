@@ -407,16 +407,12 @@ class V3Codemod {
     _collectCodecs(unit, source, types, variables, spans);
 
     // Spans apply to the ORIGINAL source; the cleaner then re-parses the
-    // rewritten text, so its directive offsets stay valid. The json part is
-    // stripped only from a file the codemod actually migrated — an unrelated
+    // rewritten text, so its directive offsets stay valid. It decides
+    // `.g.dart` ownership from the migrated AST (Trap 11): an unrelated
     // json_serializable file passes through untouched.
     final migrated = spans.isEmpty ? source : _apply(source, spans);
     final cleaned = PartDirectiveCleaner.clean(
-      PartDirectiveCleanArg(
-        source: migrated,
-        libraryFileName: fileName,
-        stripJsonParts: spans.isNotEmpty,
-      ),
+      PartDirectiveCleanArg(source: migrated, libraryFileName: fileName),
     );
     return cleaned.source;
   }

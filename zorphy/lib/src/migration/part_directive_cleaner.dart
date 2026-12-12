@@ -1,31 +1,57 @@
-/// Strips a v2 file's stale part directives for the v3 shared-part layout
-/// (#249).
+/// Manages a library's part directives for the v3 shared-part layout
+/// (#249, #538, #1019).
 ///
 /// v3 emits its generated code as a colocated `<library>.zorphy.dart` part
 /// (`shared_part_builder.dart`): the builder writes `part of
 /// '<library>.dart';` inside the generated file but does NOT add a matching
 /// `part` directive to the library — the directive is the consumer's to
 /// declare (`project_validator.dart` treats `part '<library>.zorphy.dart';` as
-/// the correct end state). A migrated file therefore KEEPS its
-/// `part '<library>.zorphy.dart';` directive (named from
-/// [PartDirectiveCleanArg.libraryFileName]); only a directive pointing at a
-/// stale, differently-named file is dropped, and the correct name is
-/// re-inserted in its place (#538). The v2 json_serializable
-/// `part '<name>.g.dart';` belongs only to files that declare their own
-/// `@JsonSerializable` classes.
+/// the correct end state). A migrated file therefore keeps (or gains) exactly
+/// one `part '<library>.zorphy.dart';`; a directive pointing at a stale,
+/// differently-named file is replaced with the correct name (#538).
 ///
-/// [PartDirectiveCleaner.clean] keeps the correctly-named `.zorphy.dart`
-/// directive (re-inserting it when every existing one was stale), and — when
-/// [PartDirectiveCleanArg.stripJsonParts] is set — removes every `.g.dart`
-/// directive, re-inserting exactly one clean `part '<name>.g.dart';` when the
-/// library declares `@JsonSerializable` classes. The removed (stale)
-/// `.zorphy.dart` URIs are reported so the CLI can delete the stale files
-/// under `--apply`. Unparseable source is returned unchanged — never edit
-/// blind.
+/// `.g.dart` is NOT a Zorphy output (arrrrny/zorphy#1019): it belongs to
+/// source_gen's combining builder and the generators behind it
+/// (json_serializable, riverpod, freezed, realm, …). [clean] inspects the
+/// file's AST and only touches a `.g.dart` directive when the file declares a
+/// Zorphy archetype AND has no `.zorphy.dart` directive yet (Trap 11):
+///
+///  - no other codegen annotation in the file -> the `.g.dart` directive is
+///    REWRITTEN to the `.zorphy.dart` one (Zorphy owned that part);
+///  - another codegen annotation present (`@JsonSerializable`, `@riverpod`,
+///    `@freezed`, `@RealmModel`) -> `.zorphy.dart` is INSERTED beside the kept
+///    `.g.dart`, so both generators keep their output (arrrrny/zuraffa#2433).
+///
+/// A file with no Zorphy archetype keeps every `.g.dart` directive untouched.
+/// Unparseable source is returned unchanged — never edit blind.
 library;
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
+
+/// The Zorphy archetype annotations that make a library a Zorphy library: the
+/// v3 zero-preset set plus the legacy `@ZorphyModel` spelling.
+const _zorphyAnnotations = <String>{
+  'ZorphyEntity',
+  'ZorphyValue',
+  'ZorphyUnion',
+  'ZorphyIntent',
+  'ZorphyState',
+  'ZorphyModel',
+};
+
+/// Annotations that make ANOTHER generator claim the library's `.g.dart`
+/// (source_gen's combining builder combines their outputs into it). Both the
+/// lower-case and capitalized spellings of the ones that vary are listed.
+const _nonZorphyCodegenAnnotations = <String>{
+  'JsonSerializable',
+  'riverpod',
+  'Riverpod',
+  'freezed',
+  'Freezed',
+  'RealmModel',
+};
 
 /// One source-span removal (`[start, end)` deleted from the source).
 class _Removal {
@@ -33,6 +59,20 @@ class _Removal {
   final int end;
 
   const _Removal(this.start, this.end);
+}
+
+/// The annotations a compilation unit declares anywhere in its tree.
+class _DeclaredAnnotations extends RecursiveAstVisitor<void> {
+  final zorphy = <String>{};
+  final otherCodegen = <String>{};
+
+  @override
+  void visitAnnotation(Annotation node) {
+    final name = node.name.name;
+    if (_zorphyAnnotations.contains(name)) zorphy.add(name);
+    if (_nonZorphyCodegenAnnotations.contains(name)) otherCodegen.add(name);
+    super.visitAnnotation(node);
+  }
 }
 
 /// The outcome of cleaning one source file.
@@ -49,13 +89,14 @@ class PartDirectiveCleanResult {
   /// URIs of the removed `part '*.g.dart';` directives.
   final List<String> removedJsonParts;
 
-  /// The clean `part '<name>.g.dart';` re-inserted for a file that declares
-  /// its own `@JsonSerializable` classes; null when nothing was restored.
+  /// The clean `part '<name>.g.dart';` re-inserted for a file that keeps a
+  /// non-Zorphy codegen annotation; null when nothing was restored.
   final String? restoredJsonPart;
 
   /// The `part '<library>.zorphy.dart';` re-inserted when every existing
-  /// zorphy part was stale (differently named); null when a correctly-named
-  /// directive was kept or none existed (#538).
+  /// zorphy part was stale (differently named), or inserted beside a kept
+  /// `.g.dart`; null when a correctly-named directive was kept or none
+  /// existed (#538).
   final String? restoredZorphyPart;
 
   const PartDirectiveCleanResult(
@@ -84,39 +125,30 @@ class PartDirectiveCleanArg {
   final String source;
 
   /// The library file's own name (`user.dart`), used to name the clean
-  /// `part '<name>.g.dart';` when one must be restored. Without it the first
-  /// removed `.g.dart` URI is reused.
+  /// `part '<name>.zorphy.dart';` / `part '<name>.g.dart';` when one must be
+  /// restored. Without it the first removed URI is reused for its extension.
   final String? libraryFileName;
 
-  /// Whether the `.g.dart` directives may be stripped. The caller sets this
-  /// only for files the codemod actually migrates (a v2 construct is
-  /// present), so an unrelated json_serializable file passes through
-  /// untouched.
-  final bool stripJsonParts;
-
-  const PartDirectiveCleanArg({
-    required this.source,
-    this.libraryFileName,
-    this.stripJsonParts = false,
-  });
+  const PartDirectiveCleanArg({required this.source, this.libraryFileName});
 }
 
-/// The v2 part-directive cleaner (#249).
+/// The v2 part-directive cleaner (#249, #538, #1019).
 class PartDirectiveCleaner {
   const PartDirectiveCleaner._();
 
   /// Returns [source] with the stale part directives cleaned.
   ///
   /// A `part '<library>.zorphy.dart';` directive whose URI matches the
-  /// library's own name (from [arg.libraryFileName]) is KEPT — v3 requires it
-  /// (#538). A directive pointing at a stale, differently-named file is
-  /// removed and the correct name re-inserted in its place; a file with no
-  /// known library name keeps its zorphy directive untouched (never strip
-  /// blind). `part '*.g.dart';` directives are removed only when
-  /// [arg.stripJsonParts] is set; a file that declares its own
-  /// `@JsonSerializable` classes then gets exactly one clean
-  /// `part '<name>.g.dart';` back (named from [arg.libraryFileName]). An
-  /// unparseable file is returned unchanged.
+  /// library's own name (from [arg.libraryFileName]) is KEPT. A directive
+  /// pointing at a stale, differently-named file is removed and the correct
+  /// name re-inserted in its place; a file with no known library name keeps
+  /// its zorphy directive untouched (never strip blind).
+  ///
+  /// `.g.dart` directives are handled per the AST rule in this library's doc
+  /// comment: untouched without a Zorphy archetype or with an existing
+  /// `.zorphy.dart` part, rewritten for a pure-Zorphy file, and kept (one
+  /// clean directive) beside an inserted `.zorphy.dart` when another codegen
+  /// annotation owns it. An unparseable file is returned unchanged.
   static PartDirectiveCleanResult clean(PartDirectiveCleanArg arg) {
     final source = arg.source;
     CompilationUnit unit;
@@ -148,32 +180,58 @@ class PartDirectiveCleaner {
           zorphyParts.add(uri);
         }
         // No known library name: keep the directive — never strip blindly.
-      } else if (arg.stripJsonParts && uri.endsWith('.g.dart')) {
+      } else if (uri.endsWith('.g.dart')) {
+        jsonParts.add(uri);
+        // The removal itself is decided below, once the AST is known.
+      }
+    }
+
+    final annotations = _declaredAnnotations(unit);
+    final hasZorphyPart = keptZorphyPart != null || zorphyParts.isNotEmpty;
+    final zorphyTarget =
+        zorphyName ?? _zorphyUriFromJsonPart(jsonParts.firstOrNull);
+    final ownsJsonPart =
+        annotations.zorphy.isNotEmpty &&
+        !hasZorphyPart &&
+        zorphyTarget != null &&
+        jsonParts.isNotEmpty;
+    final hasOtherCodegen = annotations.otherCodegen.isNotEmpty;
+
+    String? restoredJson;
+    if (ownsJsonPart && hasOtherCodegen) {
+      restoredJson = _cleanJsonUri(arg.libraryFileName, jsonParts);
+    }
+
+    if (ownsJsonPart) {
+      for (final directive in unit.directives) {
+        if (directive is! PartDirective) continue;
+        final uri = directive.uri.stringValue;
+        if (uri == null || !uri.endsWith('.g.dart')) continue;
         removals.add(
           _Removal(
             directive.offset,
             _pastTrailingNewline(source, directive.end),
           ),
         );
-        jsonParts.add(uri);
       }
+    } else {
+      // Not ours to touch: report nothing and remove nothing.
+      jsonParts.clear();
     }
-    if (removals.isEmpty) return PartDirectiveCleanResult.unchanged(source);
 
-    String? restored;
-    if (arg.stripJsonParts &&
-        jsonParts.isNotEmpty &&
-        _declaresJsonSerializable(unit)) {
-      restored = _cleanJsonUri(arg.libraryFileName, jsonParts);
-    }
-    // Every zorphy part was stale and none was kept: re-insert the correct
-    // name so the migrated library still includes its generated part (#538).
     String? restoredZorphy;
     if (zorphyName != null &&
         zorphyParts.isNotEmpty &&
         keptZorphyPart == null) {
+      // Every zorphy part was stale and none was kept: re-insert the correct
+      // name so the migrated library still includes its generated part
+      // (#538).
       restoredZorphy = zorphyName;
+    } else if (ownsJsonPart && keptZorphyPart == null) {
+      restoredZorphy = zorphyTarget;
     }
+
+    if (removals.isEmpty) return PartDirectiveCleanResult.unchanged(source);
 
     var result = source;
     final sorted = [...removals]..sort((a, b) => b.start.compareTo(a.start));
@@ -182,7 +240,7 @@ class PartDirectiveCleaner {
     }
     final toInsert = <String>[
       if (restoredZorphy != null) "part '$restoredZorphy';",
-      if (restored != null) "part '$restored';",
+      if (restoredJson != null) "part '$restoredJson';",
     ];
     if (toInsert.isNotEmpty) {
       final at = _insertionOffset(unit, removals);
@@ -192,9 +250,16 @@ class PartDirectiveCleaner {
       result,
       zorphyParts,
       jsonParts,
-      restored,
+      restoredJson,
       restoredZorphy,
     );
+  }
+
+  /// The declared annotations of [unit].
+  static _DeclaredAnnotations _declaredAnnotations(CompilationUnit unit) {
+    final collector = _DeclaredAnnotations();
+    unit.accept(collector);
+    return collector;
   }
 
   /// A `PartDirective`'s `end` is its `;`, not the end of the line. Consume the
@@ -218,21 +283,9 @@ class PartDirectiveCleaner {
     return i;
   }
 
-  /// Whether any class in [unit] carries `@JsonSerializable` — such a file
-  /// keeps a (clean) `.g.dart` part for its own DTOs.
-  static bool _declaresJsonSerializable(CompilationUnit unit) {
-    for (final declaration in unit.declarations) {
-      if (declaration is! ClassDeclaration) continue;
-      for (final meta in declaration.metadata) {
-        if (meta.name.name == 'JsonSerializable') return true;
-      }
-    }
-    return false;
-  }
-
   /// Strips a trailing `.dart` from [name], returning null when [name] is null
-  /// or does not end in `.dart`. The shared guard behind both the zorphy and
-  /// json part-name derivations, so the two stay in sync.
+  /// or does not end in `.dart`. The shared guard behind the zorphy and json
+  /// part-name derivations, so the two stay in sync.
   static String? _stripDartSuffix(String? name) =>
       name != null && name.endsWith('.dart')
       ? name.substring(0, name.length - '.dart'.length)
@@ -244,6 +297,14 @@ class PartDirectiveCleaner {
   static String? _zorphyUri(String? libraryFileName) {
     final base = _stripDartSuffix(libraryFileName);
     return base == null ? null : '$base.zorphy.dart';
+  }
+
+  /// The zorphy URI derived from an existing `.g.dart` part when the library
+  /// file name is unknown (`legacy.g.dart` -> `legacy.zorphy.dart`).
+  static String? _zorphyUriFromJsonPart(String? jsonPart) {
+    if (jsonPart == null || !jsonPart.endsWith('.g.dart')) return null;
+    return '${jsonPart.substring(0, jsonPart.length - '.g.dart'.length)}'
+        '.zorphy.dart';
   }
 
   /// The URI of the restored json part: named after the library file when

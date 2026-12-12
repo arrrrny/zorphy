@@ -357,10 +357,12 @@ lib/
   task.zorphy.dart        // Task, TaskPatch, TaskFields, Task.descriptor
 ```
 
-Libraries scaffolded by the CLI declare `part '<library>.g.dart';` and receive
-that extension instead. Both are plain `build_to: source` outputs written next
-to the input: there is no mirror tree, no generated directory, and no
-`part of '../../../…'` chain to break when a file moves.
+Every library declares `part '<library>.zorphy.dart';` and receives that single
+extension. It is a plain `build_to: source` output written next to the input:
+there is no mirror tree, no generated directory, and no `part of '../../../…'`
+chain to break when a file moves. Zorphy never claims `.g.dart`, so a library
+that also runs `json_serializable`, `riverpod` or `freezed` keeps their
+`part '<library>.g.dart';` beside the Zorphy part.
 
 The `part` directive is **yours to declare and it is required**: the builder
 writes the `part of '<library>.dart';` line inside the generated file, but it
@@ -375,15 +377,13 @@ targets:
     builders:
       zorphy:zorphy:
         enabled: true
-      # Zorphy owns colocated .g.dart outputs for v3 scaffolds; source_gen's
-      # auto-applied combiner would claim the same files.
-      source_gen|combining_builder:
-        enabled: false
 ```
 
-Because `.g.dart` is claimed, a Zorphy-scaffolded library must not also run
-`json_serializable` or `built_value`. Keep the two builders in separate
-libraries.
+Zorphy claims `.zorphy.dart` exclusively, so `source_gen|combining_builder`
+(and `json_serializable`, `built_value`, `riverpod`, `freezed` behind it) owns
+`.g.dart` in the same library with no conflicting outputs. A library that
+declares both Zorphy archetypes and `@JsonSerializable` classes declares both
+part directives.
 
 Names generated per archetype:
 
@@ -435,12 +435,12 @@ plus the `fromWire` / `toWire` codecs. Afterwards:
 
 1. Delete the stale 2.x `<file>.zorphy.dart` files.
 2. Make sure each migrated library declares the `part` directive for its 3.0
-   colocated part, named after the library: `part '<library>.zorphy.dart';`
-   (or `part '<library>.g.dart';` for a CLI scaffold). The builder writes the
-   `part of` line inside the generated file but does **not** add the `part`
-   directive to your library — without it the generated declarations are not
-   part of the library and analysis fails, so add it back if the codemod
-   removed it.
+   colocated part, named after the library: `part '<library>.zorphy.dart';`.
+   The builder writes the `part of` line inside the generated file but does
+   **not** add the `part` directive to your library — without it the generated
+   declarations are not part of the library and analysis fails, so add it back
+   if the codemod removed it. Keep `part '<library>.g.dart';` only when another
+   generator still owns it (json_serializable, riverpod, freezed).
 3. Run `dart run build_runner build`.
 
 ### From freezed
@@ -469,8 +469,9 @@ done), because the migrator reads the analyzer's resolved AST.
 1. Run `dart run build_runner build` (or `zorphy build`) so the colocated part
    is regenerated. Note that build_runner 2.17 removed
    `--delete-conflicting-outputs`; passing it only warns.
-2. Check the `part` directive names the right file: `part 'task.zorphy.dart';`
-   for a hand-written library, `part 'task.g.dart';` for a CLI scaffold.
+2. Check the `part` directive names the right file: `part 'task.zorphy.dart';`.
+   A `part 'task.g.dart';` belongs to another generator (json_serializable,
+   riverpod, freezed), never to Zorphy.
 3. Confirm the import is
    `package:zorphy_annotation/zorphy_annotation.dart`, not the generator
    package.
