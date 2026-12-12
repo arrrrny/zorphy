@@ -395,45 +395,78 @@ final class ArchetypeComposer {
           ];
         }
       }
-      // A generic dispatch root receives no codec at all (_walkCodec prunes
+      // A generic DISPATCH node receives no codec at all (_walkCodec prunes
       // its subtree), yet every emitted class implements
-      // `ZorphyPolymorphicBase`, which now declares `toWire()`. Satisfy it:
-      // a sealed/abstract node declares it abstractly, and a concrete leaf
-      // gets the codec body WITHOUT encoder parameters, so a `T` value falls
-      // back to the runtime archetype guard instead of assuming `T` has
-      // `toWire`.
-      if (root.typeParameters.isNotEmpty && !root.isConcreteLeaf) {
-        void satisfyWire(ZorphyNodeIr node) {
-          extraMethods[node.className] = [
-            if (node.isConcreteLeaf)
-              codec.toWire(
-                node,
-                payloads,
-                additionalNodes: knownNodes,
-                // `toWire`'s `maxDepth` parameter shadows the emitter field
-                // of the same name, so the bound must be forwarded explicitly
-                // or the depth guard would read a parameter the signature
-                // does not declare.
-                maxDepth: codec.maxDepth,
-                codecParameters: false,
-              )
-            else
-              Method((m) {
-                m
-                  ..name = 'toWire'
-                  ..returns = refer('Map<String, Object?>');
-              }),
-          ];
-          for (final child in node.directSubTypes) {
-            if (!PolymorphicClassEmitter.isEmittableChild(child, node)) {
-              continue;
-            }
-            satisfyWire(child);
+      // `ZorphyPolymorphicBase`, which now declares `toWire()`. Satisfy it for
+      // EVERY pruned dispatch node, not only a generic ROOT: a generic
+      // dispatch child of a non-generic root (e.g. `Node` -> `sealed class
+      // Box<T>` -> `final class Filled<T>`) is pruned the same way, and its
+      // concrete leaves are still emitted. A sealed/abstract node declares
+      // `toWire` abstractly, and a concrete leaf gets the codec body WITHOUT
+      // encoder parameters (its hierarchy has no codec to forward one from),
+      // so a `T` value falls back to the runtime archetype guard instead of
+      // assuming `T` has `toWire`.
+      void satisfyWire(ZorphyNodeIr node) {
+        extraMethods[node.className] = [
+          if (node.isConcreteLeaf)
+            codec.toWire(
+              node,
+              payloads,
+              additionalNodes: knownNodes,
+              // `toWire`'s `maxDepth` parameter shadows the emitter field
+              // of the same name, so the bound must be forwarded explicitly
+              // or the depth guard would read a parameter the signature
+              // does not declare.
+              maxDepth: codec.maxDepth,
+              codecParameters: false,
+            )
+          else
+            Method((m) {
+              m
+                ..name = 'toWire'
+                ..returns = refer('Map<String, Object?>')
+                // The exact interface signature: a bare `toWire()` would be
+                // an invalid override of the bounded one.
+                ..optionalParameters.addAll([
+                  Parameter((p) {
+                    p
+                      ..name = 'depth'
+                      ..named = true
+                      ..type = refer('int')
+                      ..defaultTo = const Code('0');
+                  }),
+                  Parameter((p) {
+                    p
+                      ..name = 'maxDepth'
+                      ..named = true
+                      ..type = refer('int')
+                      ..defaultTo = Code('${codec.maxDepth ?? 64}');
+                  }),
+                ]);
+            }),
+        ];
+        for (final child in node.directSubTypes) {
+          if (!PolymorphicClassEmitter.isEmittableChild(child, node)) {
+            continue;
           }
+          satisfyWire(child);
         }
-
-        satisfyWire(root);
       }
+
+      void satisfyPrunedGenerics(ZorphyNodeIr node) {
+        if (node.typeParameters.isNotEmpty && !node.isConcreteLeaf) {
+          satisfyWire(node);
+          return;
+        }
+        for (final child in node.directSubTypes) {
+          if (!PolymorphicClassEmitter.isEmittableChild(child, node)) {
+            continue;
+          }
+          satisfyPrunedGenerics(child);
+        }
+      }
+
+      satisfyPrunedGenerics(root);
       fragments.add(
         const PolymorphicClassEmitter().emit(
           root: root,

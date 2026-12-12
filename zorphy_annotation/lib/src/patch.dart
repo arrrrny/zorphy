@@ -1,3 +1,4 @@
+import 'archetype_bases.dart';
 import 'equality.dart';
 
 /// Deep structural equality for lists of patch items, used by
@@ -60,7 +61,7 @@ abstract class Patch<T> {
 /// [compose] takes its argument covariantly so an implementation may narrow it
 /// to its own patch type — a generated `ProductPatch` composes
 /// `ProductPatch`s and keeps its static type through the chain.
-abstract interface class ZorphyPatch<T> {
+abstract interface class ZorphyPatch<T> implements ZorphyWireEncodable {
   /// Whether this patch carries no change at all.
   ///
   /// An empty patch must be a zero-copy no-op: [apply] returns the target
@@ -89,6 +90,7 @@ abstract interface class ZorphyPatch<T> {
 
   /// The wire form of this patch: the field changes it carries, keyed by the
   /// field name they belong to.
+  @override
   Map<String, Object?> toWire();
 
   /// The JSON pointers this patch changes, e.g. `{'/price', '/title'}`.

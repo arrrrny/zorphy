@@ -184,6 +184,71 @@ void main() {
       expect(emitted, isNot(contains('BoxMockData')));
     });
 
+    test('a generic dispatch child under a non-generic root still satisfies '
+        'toWire on its concrete leaves', () {
+      final node = _node(
+        name: 'Node',
+        isRoot: true,
+        fields: const [ZorphyFieldIr(name: 'id', type: 'String')],
+      );
+      final box = _node(
+        name: 'Box',
+        typeParameters: const ['T'],
+        fields: const [ZorphyFieldIr(name: 'value', type: 'T')],
+        superTypes: [node],
+      );
+      final filled = _node(
+        name: 'Filled',
+        typeParameters: const ['T'],
+        fields: const [ZorphyFieldIr(name: 'extra', type: 'T')],
+        superTypes: [box],
+      );
+      final wiredBox = box.copyWith(
+        directSubTypes: [filled],
+        isConcreteLeaf: false,
+      );
+      final wiredNode = node.copyWith(
+        directSubTypes: [wiredBox],
+        isConcreteLeaf: false,
+      );
+      final ir = PolymorphicIr(
+        nodes: {'\$Node': wiredNode, '\$Box': wiredBox, '\$Filled': filled},
+        roots: [wiredNode],
+        diagnostics: const [],
+      );
+
+      final emitted = const ArchetypeComposer().compose(ir);
+
+      expect(emitted, contains('class Box<T> extends Node'));
+      expect(emitted, contains('final class Filled<T> extends Box<T>'));
+      // The pruned dispatch node declares the interface member abstractly...
+      expect(
+        emitted,
+        contains('Map<String, Object?> toWire();'),
+        reason: 'the generic dispatch node declares toWire abstractly',
+      );
+      // ...and its concrete leaf still gets an implementation, or the emitted
+      // class is `Missing concrete implementation of
+      // ZorphyPolymorphicBase.toWire`.
+      final filledSurface = emitted.substring(
+        emitted.indexOf('final class Filled<T>'),
+      );
+      expect(
+        filledSurface,
+        contains('Map<String, Object?> toWire('),
+        reason:
+            'the concrete leaf under a pruned generic dispatch child '
+            'must still implement ZorphyPolymorphicBase.toWire',
+      );
+      // The codec itself stays withheld for the generic dispatch subtree: no
+      // wire surface is emitted for either generic node, only the root's own.
+      expect(emitted, isNot(contains('static ZorphyBoundaryResult<Box<T>>')));
+      expect(
+        emitted,
+        isNot(contains('static ZorphyBoundaryResult<Filled<T>>')),
+      );
+    });
+
     test('a generic CONCRETE LEAF root emits a codec-parameterized wire '
         'surface (ZRP-009, #272)', () {
       final params = _node(
@@ -216,7 +281,7 @@ void main() {
         emitted,
         matches(
           RegExp(
-            r'encodeT\(this\.data,\s*depth: depth \+ 1,\s*maxDepth: maxDepth\)',
+            r'final encoder = encodeT;\s*if \(encoder != null\)\s*return encoder\(item,\s*depth: depth \+ 1,\s*maxDepth: maxDepth\)',
           ),
         ),
       );
@@ -344,7 +409,7 @@ void main() {
         emitted,
         matches(
           RegExp(
-            r'encodeT\(this\.value,\s*depth: depth \+ 1,\s*maxDepth: maxDepth\)',
+            r'final encoder = encodeT;\s*if \(encoder != null\)\s*return encoder\(item,\s*depth: depth \+ 1,\s*maxDepth: maxDepth\)',
           ),
         ),
       );

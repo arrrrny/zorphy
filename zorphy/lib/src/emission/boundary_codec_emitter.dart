@@ -1859,17 +1859,34 @@ class BoundaryCodecEmitter {
   }) {
     final encoder = _encoderName(parameter);
     final forwarded = args.isEmpty ? '' : ', $args';
-    final guard = 'if (item is ZorphyPolymorphicBase) return item.toWire();';
+    // A generic hop must CONTINUE the parent's recursion count, not restart it
+    // at zero: the nested archetype's own guard would otherwise never see the
+    // enclosing chain, and a cyclic generic graph would recurse unbounded.
+    final bound = maxDepth == null ? '' : ', maxDepth: maxDepth';
+    final guard =
+        'if (item is ZorphyPolymorphicBase) '
+        'return item.toWire(depth: depth + 1$bound);';
+    // What a value with no encoder (and no archetype wire form) may become on
+    // the wire: the known scalar kinds, encoded; anything else is a
+    // programming error, never a non-JSON value silently placed in the map.
+    const fallback =
+        'if (item == null) return null; '
+        'if (item is DateTime) return item.toIso8601String(); '
+        'if (item is Enum) return item.name; '
+        'if (item is BigInt || item is Uri) return item.toString(); '
+        'if (item is num || item is bool || item is String) return item; '
+        'throw ArgumentError.value('
+        'item, "value", "Unsupported wire value type");';
     if (!hasEncoder) {
       // No encoder was emitted (a generic node whose whole hierarchy is
       // fail-closed on codecs): the runtime type is the only information
-      // available, so an archetype encodes through its own wire form and
-      // anything else passes through as the raw value.
-      return '(() { final item = $value; $guard return item; })()';
+      // available, so an archetype encodes through its own wire form and a
+      // scalar is encoded explicitly.
+      return '(() { final item = $value; $guard $fallback })()';
     }
     return '(() { final item = $value; final encoder = $encoder; '
         'if (encoder != null) return encoder(item$forwarded); '
-        '$guard return item; })()';
+        '$guard $fallback })()';
   }
 
   // ── Type classification ──────────────────────────────────────────

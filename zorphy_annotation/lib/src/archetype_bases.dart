@@ -36,12 +36,23 @@ abstract interface class ZorphyIntentBase implements ZorphyPolymorphicBase {
 /// Base marker implemented by every class in a `@ZorphyValue` hierarchy.
 abstract interface class ZorphyValueBase implements ZorphyPolymorphicBase {}
 
+/// The shared wire capability: a value that can render itself as a
+/// JSON-compatible map keyed by wire field name.
+///
+/// It is the common type of the archetype families and the patch algebra
+/// ([ZorphyPatch] implements it too), so a consumer can encode either through
+/// one interface instead of a `dynamic` cast.
+abstract interface class ZorphyWireEncodable {
+  /// The wire form of this value: its fields keyed by their wire names.
+  Map<String, Object?> toWire();
+}
+
 /// Common super-marker shared by all five archetype families.
 ///
 /// A type parameter bounded by `ZorphyPolymorphicBase` accepts a subtype from
 /// any archetype family, which is what generic patch/lens/codec helpers bound
 /// themselves to.
-abstract interface class ZorphyPolymorphicBase {
+abstract interface class ZorphyPolymorphicBase implements ZorphyWireEncodable {
   /// The wire form of this value: its fields keyed by their wire names.
   ///
   /// Every generated archetype implements it (entities and values through
@@ -50,5 +61,13 @@ abstract interface class ZorphyPolymorphicBase {
   /// value without a `dynamic` cast. A generic archetype's implementation may
   /// take optional codec parameters for its type arguments; they are all
   /// optional, so the no-argument call still typechecks.
-  Map<String, Object?> toWire();
+  ///
+  /// [depth] and [maxDepth] carry the recursion policy across a generic hop:
+  /// a value reached through an unbounded type parameter restarts its own
+  /// encode, so the hop must forward the parent's count and bound or the
+  /// depth guard never sees the enclosing chain (a cyclic generic graph would
+  /// then recurse without a bound). An implementation that does not bound its
+  /// recursion may ignore them.
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
 }

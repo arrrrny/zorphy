@@ -154,6 +154,15 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
   /// Exhaustive by construction: every kind a patch can carry is named, and
   /// anything else is a programming error in the patch, so the fallback throws
   /// [ArgumentError] instead of silently stringifying the value.
+  ///
+  /// [ZorphyWireEncodable] covers the archetype families AND the patch algebra
+  /// in one arm (a `ListPatchDelta`/`MapPatchDelta`/`PatchNested` is a
+  /// [ZorphyPatch], so its own wire form is used instead of falling through).
+  /// A [Function] value is invoked and its result encoded, and a map with
+  /// non-String keys stringifies them, both preserving what the removed
+  /// `toJson` did. A [DateTime] keeps its own offset: `toIso8601String` on a
+  /// local value carries no `Z`, and `DateTime.parse` reads it back as the same
+  /// local instant, so a patch round-trips equal.
   static Object? _encodeWireValue(Object? value) => switch (value) {
     null || bool() || int() || String() => value,
     double() =>
@@ -165,15 +174,19 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
               'a non-finite double has no wire form',
             ),
     Enum() => value.name,
-    DateTime() => value.toUtc().toIso8601String(),
+    DateTime() => value.toIso8601String(),
     Uri() => value.toString(),
     BigInt() => value.toString(),
-    ZorphyPolymorphicBase() => value.toWire(),
-    PatchBase() => value.toWire(),
+    ZorphyWireEncodable() => value.toWire(),
+    Function() => _encodeWireValue(value()),
     Iterable<Object?>() => value.map(_encodeWireValue).toList(growable: false),
     Map<String, Object?>() => <String, Object?>{
       for (final entry in value.entries)
         entry.key: _encodeWireValue(entry.value),
+    },
+    Map<Object?, Object?>() => <String, Object?>{
+      for (final entry in value.entries)
+        entry.key.toString(): _encodeWireValue(entry.value),
     },
     _ => throw ArgumentError.value(
       value,

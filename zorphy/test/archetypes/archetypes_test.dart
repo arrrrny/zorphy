@@ -153,22 +153,28 @@ void main() {
 // Test doubles use the _Fake prefix to name their role.
 class _FakeEntity implements ZorphyEntityBase<Object> {
   @override
-  Map<String, Object?> toWire() => {'id': 1};
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {'id': 1};
 }
 
 class _FakeState implements ZorphyStateBase {
   @override
-  Map<String, Object?> toWire() => {'state': 1};
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'state': 1,
+  };
 }
 
 class _FakeUnion implements ZorphyUnionBase {
   @override
-  Map<String, Object?> toWire() => {'union': 1};
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'union': 1,
+  };
 }
 
 class _FakeIntent implements ZorphyIntentBase {
   @override
-  Map<String, Object?> toWire() => {'intent': 1};
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'intent': 1,
+  };
 
   @override
   String intentDigest() => 'digest';
@@ -176,5 +182,7 @@ class _FakeIntent implements ZorphyIntentBase {
 
 class _FakeValue implements ZorphyValueBase {
   @override
-  Map<String, Object?> toWire() => {'value': 1};
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'value': 1,
+  };
 }

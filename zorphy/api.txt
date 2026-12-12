@@ -563,15 +563,15 @@ package:zorphy/zorphy.dart:
     new (constructor: Patch<T> Function(), deprecated)
     applyTo (method: T Function(T))
   PatchBase (class<TEntity, TEnum extends Enum> extends Object implements Patch<TEntity>, ZorphyPatch<TEntity>, abstract):
-    new (constructor: PatchBase<TEntity, TEnum> Function([Map<TEnum, dynamic>?]))
+    new (constructor: PatchBase<TEntity, TEnum> Function([Map<TEnum, Object?>?]))
     empty (const constructor: PatchBase<TEntity, TEnum> Function())
     changedPaths (getter: Set<String>)
     isNotEmpty (getter: bool)
-    patchMap (getter: Map<TEnum, dynamic>)
+    patchMap (getter: Map<TEnum, Object?>)
     composePatches (method: ZorphyPatch<TEntity> Function(ZorphyPatch<TEntity>))
     conflictingPaths (method: Set<String> Function(PatchBase<TEntity, TEnum>))
-    toJson (method: Map<String, dynamic> Function())
-    toPatch (method: Map<TEnum, dynamic> Function())
+    toPatch (method: Map<TEnum, Object?> Function())
+    toWire (method: Map<String, Object?> Function())
     wireNameFor (method: String Function(TEnum))
   PatchDelta (class<V> extends PatchValue<V>, final):
     new (const constructor: PatchDelta<V> Function(ZorphyPatch<V>))
@@ -870,7 +870,8 @@ package:zorphy/zorphy.dart:
     explicitSubTypes (getter: List<Type>)
     name (getter: String?)
     replaySafe (getter: bool)
-  ZorphyIntentBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
+  ZorphyIntentBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface):
+    intentDigest (method: String Function())
   ZorphyIntentDescriptor (class<I extends ZorphyIntentBase> extends Object, abstract, interface):
     discriminator (getter: String)
     intentName (getter: String)
@@ -951,7 +952,7 @@ package:zorphy/zorphy.dart:
     filters (getter: List<ZorphyFilter<T>>)
     matches (method: bool Function(T))
     toWire (method: Map<String, dynamic> Function())
-  ZorphyPatch (class<T> extends Object, abstract, interface):
+  ZorphyPatch (class<T> extends Object implements ZorphyWireEncodable, abstract, interface):
     changedPaths (getter: Set<String>)
     isEmpty (getter: bool)
     isNotEmpty (getter: bool)
@@ -994,7 +995,8 @@ package:zorphy/zorphy.dart:
     transformDescriptor (method: Class Function(Class, PluginContext))
     transformPatch (method: Class Function(Class, PluginContext))
     transformUnionRoot (method: Class Function(Class, PluginContext))
-  ZorphyPolymorphicBase (class extends Object, abstract, interface)
+  ZorphyPolymorphicBase (class extends Object implements ZorphyWireEncodable, abstract, interface):
+    toWire (method: Map<String, Object?> Function({int depth = 0, int maxDepth = 64}))
   ZorphyRedacted (class extends Object, final):
     new (const constructor: ZorphyRedacted Function())
   ZorphySingleKeyDescriptor (class<T extends ZorphyEntityBase<dynamic>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
@@ -1029,6 +1031,8 @@ package:zorphy/zorphy.dart:
     discriminator (getter: String)
     explicitSubTypes (getter: List<Type>)
   ZorphyValueBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
+  ZorphyWireEncodable (class extends Object, abstract, interface):
+    toWire (method: Map<String, Object?> Function())
   ZorphyWireMode (enum):
     strict (enum constant: ZorphyWireMode)
     tolerant (enum constant: ZorphyWireMode)
@@ -1344,6 +1348,7 @@ package:zorphy_annotation/src/archetype_bases.dart (^3.6.2):
   ZorphyStateBase (see above)
   ZorphyUnionBase (see above)
   ZorphyValueBase (see above)
+  ZorphyWireEncodable (see above)
 package:zorphy_annotation/src/archetypes.dart (^3.6.2):
   ZorphyDomainBool (see above)
   ZorphyEntity (see above)

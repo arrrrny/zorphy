@@ -158,11 +158,14 @@ void main() {
       });
     });
 
-    test('converts a local DateTime through UTC', () {
+    test('round-trips a local DateTime without changing its offset', () {
       final local = DateTime(2026, 1, 2, 3, 4, 5);
-      expect(_TestPatch({_Field.name_: local}).toWire(), {
-        'name': local.toUtc().toIso8601String(),
-      });
+      final wire = _TestPatch({_Field.name_: local}).toWire();
+      expect(wire, {'name': local.toIso8601String()});
+      // `DateTime.parse` reads a string with no `Z` back as the same local
+      // instant, and `DateTime.==` compares `isUtc` too, so a UTC normalisation
+      // would make this fail.
+      expect(DateTime.parse(wire['name']! as String), local);
     });
 
     test('converts Uri and BigInt to their string form', () {
@@ -190,6 +193,44 @@ void main() {
       expect(patch.toWire(), {
         'address': {'name': 'street'},
       });
+    });
+
+    test('encodes a collection delta through its own wire form', () {
+      final patch = _TestPatch({
+        _Field.address: ListPatchDelta<int>([ListPatchOp<int>.append(1)]),
+        _Field.other: MapPatchDelta<String, int>([
+          MapPatchOp<String, int>.put('k', 2),
+        ]),
+      });
+      expect(patch.toWire(), {
+        'address': {
+          'ops': [
+            {'op': 'append', 'item': 1},
+          ],
+        },
+        'other': {
+          'ops': [
+            {'op': 'put', 'key': 'k', 'value': 2},
+          ],
+        },
+      });
+    });
+
+    test('invokes a Function value and encodes its result', () {
+      expect(_TestPatch({_Field.name_: () => 'lazy'}).toWire(), {
+        'name': 'lazy',
+      });
+    });
+
+    test('stringifies non-String map keys', () {
+      expect(
+        _TestPatch({
+          _Field.address: {1: 'a'},
+        }).toWire(),
+        {
+          'address': {'1': 'a'},
+        },
+      );
     });
 
     test('encodes a non-List iterable as a fixed-length List', () {
@@ -294,5 +335,7 @@ enum _Color { blue }
 final class _WireModel implements ZorphyPolymorphicBase {
   const _WireModel();
 
-  Map<String, Object?> toWire() => {'kind': 'model'};
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'kind': 'model',
+  };
 }

@@ -15,7 +15,10 @@ final class _FakeIntent implements ZorphyIntentBase {
   final String nonce;
 
   @override
-  Map<String, Object?> toWire() => {'kind': 'fake_intent', 'nonce': nonce};
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'kind': 'fake_intent',
+    'nonce': nonce,
+  };
 
   @override
   String intentDigest() => 'fake_intent:$nonce';
