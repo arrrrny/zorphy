@@ -74,3 +74,48 @@ first-build state (all `*.zorphy.dart` parts deleted, build cache cleared)
 against the fixed zorphy: `client_config.zorphy.dart` now carries
 `this.retry,` and `final RetryStrategy? retry;`, and `response.zorphy.dart`
 carries `this.request,` and `final Request? request;`.
+
+## Cycle 2 — the same `?` loss in a computed getter (PR #1016 review)
+
+**Behavior.** A computed getter (an override of an inherited getter with a
+body) typed by a not-yet-generated archetype keeps its nullable return type.
+`_computedGetters` read nullability only from
+`getter.returnType.nullabilitySuffix`; an `InvalidType` reports `none`, so
+`RetryStrategy? get retry => null;` over an inherited `RetryStrategy? get
+retry;` emitted a non-null `RetryStrategy get retry` that does not compile.
+
+Fixture: a plain `ConfigBase` declaring `RetryStrategy? get retry;` and a
+`@ZorphyValue() abstract class $ClientConfig implements ConfigBase` overriding
+it with `@override RetryStrategy? get retry => null;`.
+
+**RED evidence (command run, output excerpted):**
+
+- `cd zorphy && dart test -j 2 test/parser/hierarchy_resolver_test.dart --name "computed getter"`
+  → `00:08 +0 -1: Some tests failed.`
+  - `Expected: 'RetryStrategy?'`
+  - `Actual: 'RetryStrategy'`
+
+**GREEN step.** `zorphy/lib/src/parser/hierarchy_resolver.dart`:
+`_computedGetters` now derives the text and the nullability together through
+`_declaredFieldType` (the helper added for fields in cycle 1) instead of
+`_typeText` plus the suffix alone, then re-applies the `?` to the return type.
+
+**GREEN evidence (same command):**
+
+- `cd zorphy && dart test -j 2 test/parser/hierarchy_resolver_test.dart --name "computed getter"`
+  → `00:08 +1: All tests passed!`
+
+**Regression guards added (review finding, both already correct).**
+`declaredTypeText` also recovers from a field-form declaration and from an
+invalid type nested in a type argument; a second test pins
+`RetryStrategy? stored;` (`type == 'RetryStrategy'`, nullable) and
+`List<RetryStrategy>? many;` (`type == 'List<RetryStrategy>'`, nullable).
+
+**Slice runs (full suite deferred to the merge gate):**
+
+- `dart analyze lib/src/parser/hierarchy_resolver.dart test/parser/hierarchy_resolver_test.dart`
+  → `No issues found!`
+- `dart format --set-exit-if-changed lib/src/parser/hierarchy_resolver.dart test/parser/hierarchy_resolver_test.dart`
+  → `Formatted 2 files (0 changed)`
+- `dart test -j 2 test/parser test/runtime/hierarchy_resolver_evaluated_test.dart test/runtime/declared_type_text_evaluated_test.dart`
+  → `02:48 +144: All tests passed!`

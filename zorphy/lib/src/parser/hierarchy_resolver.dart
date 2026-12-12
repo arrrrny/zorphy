@@ -578,17 +578,21 @@ final class HierarchyResolver {
       final name = getter.name ?? '';
       final body = bodyByName[name];
       if (name.isEmpty || body == null) continue;
-      // `_typeText` strips the trailing `?` (a field's nullability is re-applied
-      // by the emitters from a separate flag); a getter has no such flag, so
-      // the source `?` is put back here.
-      final type = _typeText(getter.returnType, getter.firstFragment);
-      final isNullable =
-          getter.returnType.nullabilitySuffix == NullabilitySuffix.question;
+      // A getter has no separate nullability flag downstream (the emitters
+      // re-apply a FIELD's `?` from `isNullable`), so the source `?` must
+      // already be on the return type text here. `_declaredFieldType` recovers
+      // it from the written text when the type is unresolved (#1013): reading
+      // only `_typeText` + the suffix declared `RetryStrategy get retry` over a
+      // body that returns null.
+      final declared = _declaredFieldType(
+        getter.returnType,
+        getter.firstFragment,
+      );
       getters.add(
         ZorphyUserMemberIr(
           name: name,
           isFactory: false,
-          returnType: isNullable ? '$type?' : type,
+          returnType: declared.isNullable ? '${declared.type}?' : declared.type,
           typeParameters: const [],
           parameters: const [],
           bodySource: body.source,
