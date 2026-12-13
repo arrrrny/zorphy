@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zorphy/src/mcp/zorphy_mcp_server.dart';
 import 'package:zorphy/src/version.dart';
 
 import '../support/mcp_harness.dart';
@@ -148,6 +149,102 @@ void main() {
       expect(line, contains('"id":9'));
       process.kill();
       await process.exitCode;
+    });
+  });
+
+  group('field and variant decoding', () {
+    test('splits on depth-0 commas only', () {
+      expect(
+        splitFieldList('a:String,b:Map<String, int>,c:List<Map<String, int>>'),
+        <String>['a:String', 'b:Map<String, int>', 'c:List<Map<String, int>>'],
+      );
+      expect(splitFieldList(' , a:String , '), <String>['a:String']);
+      expect(splitFieldList(''), isEmpty);
+      expect(splitFieldList('only:String'), <String>['only:String']);
+    });
+
+    test('decodes object-form fields and strips a nullable marker', () {
+      final nullable = decodeField({'name': 'note', 'type': 'String?'});
+      expect(nullable.name, 'note');
+      expect(nullable.type, 'String');
+      expect(nullable.nullable, isTrue);
+
+      final plain = decodeField({'name': 'count', 'type': 'int'});
+      expect(plain.name, 'count');
+      expect(plain.type, 'int');
+      expect(plain.nullable, isFalse);
+    });
+
+    test('a null field list is empty, a list is decoded in order', () {
+      expect(fieldDefinitions(null), isEmpty);
+      final fields = fieldDefinitions(<Map<String, dynamic>>[
+        {'name': 'a', 'type': 'String'},
+        {'name': 'b', 'type': 'int'},
+      ]);
+      expect(fields.map((field) => field.name), <String>['a', 'b']);
+      expect(fields.map((field) => field.type), <String>['String', 'int']);
+    });
+
+    test('variant strings parse the name and the field list', () {
+      final variants = variantDefinitions(<String>[
+        'Circle:radius:double,center:Point',
+      ]);
+      expect(variants.single.name, 'Circle');
+      expect(variants.single.fields.map((field) => field.name), <String>[
+        'radius',
+        'center',
+      ]);
+
+      final bare = variantDefinitions(<String>['Empty:']);
+      expect(bare.single.name, 'Empty');
+      expect(bare.single.fields, isEmpty);
+    });
+
+    test('a variant string without a name separator is rejected', () {
+      expect(() => variantDefinitions(<String>[':x']), throwsArgumentError);
+      expect(
+        () => variantDefinitions(<String>['noColon']),
+        throwsArgumentError,
+      );
+    });
+
+    test('variant objects decode their fields', () {
+      final variants = variantDefinitions(<Map<String, dynamic>>[
+        {
+          'name': 'Square',
+          'fields': <Map<String, dynamic>>[
+            {'name': 'side', 'type': 'double'},
+          ],
+        },
+      ]);
+      expect(variants.single.name, 'Square');
+      expect(variants.single.fields.single.name, 'side');
+      expect(variants.single.fields.single.type, 'double');
+    });
+
+    test('the tool catalog lists each tool once', () {
+      final tools = getTools();
+      final names = <String>[for (final tool in tools) tool['name'] as String];
+      expect(names.toSet(), hasLength(names.length));
+      expect(
+        names,
+        containsAll(<String>[
+          'create_entity',
+          'create_enum',
+          'add_field',
+          'list_entities',
+          'migrate_v3',
+          'new_entity',
+          'create_entity_from_json',
+          'build',
+          'validate',
+          'doctor',
+        ]),
+      );
+      for (final tool in tools) {
+        expect(tool['description'], isA<String>());
+        expect(tool['inputSchema'], isA<Map<String, dynamic>>());
+      }
     });
   });
 }

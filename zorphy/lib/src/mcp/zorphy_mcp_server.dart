@@ -15,6 +15,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:meta/meta.dart';
 
 import '../cli/entity_creator.dart';
 import '../cli/models/entity_config.dart';
@@ -108,7 +109,7 @@ Future<Map<String, dynamic>> _handleRequest(
     case 'notifications/initialized':
       return <String, dynamic>{};
     case 'tools/list':
-      return _success(id, {'tools': _getTools()});
+      return _success(id, {'tools': getTools()});
     case 'tools/call':
       final toolName = params?['name'] as String?;
       final arguments = params?['arguments'] as Map<String, dynamic>?;
@@ -118,7 +119,8 @@ Future<Map<String, dynamic>> _handleRequest(
   }
 }
 
-List<Map<String, dynamic>> _getTools() {
+@visibleForTesting
+List<Map<String, dynamic>> getTools() {
   const fieldSchema = {
     'type': 'object',
     'properties': {
@@ -339,8 +341,8 @@ Future<String> _createEntity(Map<String, dynamic> arguments) async {
     arguments['archetype'] as String,
   );
   final outputDir = arguments['outputDir'] as String?;
-  final fields = _fieldDefinitions(arguments['fields']);
-  final variants = _variantDefinitions(arguments['variants']);
+  final fields = fieldDefinitions(arguments['fields']);
+  final variants = variantDefinitions(arguments['variants']);
   final dryRun = arguments['dryRun'] as bool? ?? false;
   final result = await EntityCreator(baseOutputDir: outputDir).create(
     EntityConfig(
@@ -380,7 +382,7 @@ Future<String> _createEnum(Map<String, dynamic> arguments) async {
 
 Future<String> _addField(Map<String, dynamic> arguments) async {
   final name = arguments['name'] as String;
-  final fields = _fieldDefinitions(arguments['fields']);
+  final fields = fieldDefinitions(arguments['fields']);
   final outputDir = arguments['outputDir'] as String?;
   final result = await EntityCreator(baseOutputDir: outputDir)
       .addFields(name, fields, outputDir: outputDir);
@@ -457,7 +459,8 @@ Future<String> _migrateV3(Map<String, dynamic> arguments) async {
 /// type argument (`Map<String, int>`) stays intact. Mirrors the CLI
 /// `_CreateCommand._parseFields` so `V:a:String,b:Int` yields two fields here
 /// exactly as it does on the CLI (string-variant asymmetry finding).
-List<String> _splitFields(String input) {
+@visibleForTesting
+List<String> splitFieldList(String input) {
   var depth = 0;
   final fields = <String>[];
   var current = '';
@@ -475,11 +478,12 @@ List<String> _splitFields(String input) {
   return fields;
 }
 
-List<FieldDefinition> _fieldDefinitions(dynamic rawFields) {
+@visibleForTesting
+List<FieldDefinition> fieldDefinitions(dynamic rawFields) {
   if (rawFields == null) return const [];
   return (rawFields as List)
       .cast<Map<String, dynamic>>()
-      .map((field) => _decodeField(field))
+      .map((field) => decodeField(field))
       .toList();
 }
 
@@ -488,7 +492,8 @@ List<FieldDefinition> _fieldDefinitions(dynamic rawFields) {
 /// object-form and string-form (`Selected:note:String?`) variants produce the
 /// same optional parameter. `FieldNormalizer` strips the `?` from [type] but
 /// never sets `nullable`, so the flag must be detected here.
-FieldDefinition _decodeField(Map<String, dynamic> field) {
+@visibleForTesting
+FieldDefinition decodeField(Map<String, dynamic> field) {
   final name = field['name'] as String;
   final rawType = field['type'] as String;
   final isNullable = rawType.endsWith('?');
@@ -496,7 +501,8 @@ FieldDefinition _decodeField(Map<String, dynamic> field) {
   return FieldDefinition(name: name, type: type, nullable: isNullable);
 }
 
-List<UnionVariantDefinition> _variantDefinitions(dynamic rawVariants) {
+@visibleForTesting
+List<UnionVariantDefinition> variantDefinitions(dynamic rawVariants) {
   if (rawVariants == null) return const [];
   return (rawVariants as List).map((raw) {
     if (raw is String) {
@@ -511,13 +517,13 @@ List<UnionVariantDefinition> _variantDefinitions(dynamic rawVariants) {
         name: raw.substring(0, separator).trim(),
         fields: fieldSource.isEmpty
             ? const []
-            : _splitFields(fieldSource).map(FieldDefinition.parse).toList(),
+            : splitFieldList(fieldSource).map(FieldDefinition.parse).toList(),
       );
     }
     final variant = raw as Map<String, dynamic>;
     return UnionVariantDefinition(
       name: variant['name'] as String,
-      fields: _fieldDefinitions(variant['fields']),
+      fields: fieldDefinitions(variant['fields']),
     );
   }).toList();
 }
@@ -543,14 +549,14 @@ Map<String, dynamic> _error(dynamic id, int code, String message) => {
 Future<String> _newEntity(Map<String, dynamic> arguments) async {
   final name = arguments['name'] as String;
   final outputDir = arguments['outputDir'] as String?;
-  final fields = _fieldDefinitions(
+  final fields = fieldDefinitions(
     (arguments['fields'] as List?)?.cast<Map<String, dynamic>>() ??
         const <Map<String, dynamic>>[],
   );
   // `new` is the quick path: no fields given means a single identity field, so
   // the scaffold is a usable entity rather than an empty one.
   final effective = fields.isEmpty
-      ? _fieldDefinitions(const <Map<String, dynamic>>[
+      ? fieldDefinitions(const <Map<String, dynamic>>[
           {'name': 'id', 'type': 'String'},
         ])
       : fields;

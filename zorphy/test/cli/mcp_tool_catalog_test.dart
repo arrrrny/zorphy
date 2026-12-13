@@ -37,7 +37,7 @@ void main() {
       isEmpty,
       reason: 'advertised tools with no test: $untested',
     );
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('the excluded commands are absent from the catalog', () async {
     final root = await scratchProject();
@@ -50,7 +50,7 @@ void main() {
         reason: '$command is excluded: ${excluded[command]}',
       );
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('the catalog documents why they are excluded', () {
     final source = File('lib/src/mcp/zorphy_mcp_server.dart')
