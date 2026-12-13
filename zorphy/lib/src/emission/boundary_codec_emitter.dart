@@ -275,12 +275,12 @@ class BoundaryCodecEmitter {
     Map<String, List<BoundaryField>> fields, {
     Set<String> additionalNodes = const {},
   }) {
-    // A generic node emits a codec-parameterized `fromWire` ONLY when it is a
-    // concrete leaf (ZRP-009, #272). A generic DISPATCH node still has no wire
-    // surface: its `fromWire` would have to forward the decoders to a leaf's
-    // own re-declared static, which the IR cannot express — so it stays
-    // fail-closed, exactly as before #272.
-    final generic = node.typeParameters.isNotEmpty && node.isConcreteLeaf;
+    // Every generic node emits a codec-parameterized `fromWire` (ZRP-009,
+    // #272; generalized to dispatch nodes by #1060): a static member cannot
+    // see the class type parameters, so they are RE-DECLARED on the method and
+    // one decoder is taken per parameter. A dispatch node forwards those
+    // decoders positionally to the generic leaf it routes to.
+    final generic = node.typeParameters.isNotEmpty;
     final typeParams = generic ? _bareNames(node.typeParameters) : <String>[];
     return Method((m) {
       m
@@ -382,7 +382,7 @@ class BoundaryCodecEmitter {
                 _known(node, additionalNodes),
                 typeParams,
               )
-            : _dispatchFromWireBody(node),
+            : _dispatchFromWireBody(node, typeParams),
       );
     });
   }
@@ -407,9 +407,9 @@ class BoundaryCodecEmitter {
     int? maxDepth,
     List<String>? encoderParameters,
   }) {
-    // Mirror `fromWire`: only a generic concrete LEAF gets the codec-
-    // parameterized surface; a generic dispatch node stays fail-closed.
-    final generic = node.typeParameters.isNotEmpty && node.isConcreteLeaf;
+    // Mirror `fromWire`: every generic node gets the codec-parameterized
+    // surface (ZRP-009, #272; generalized to dispatch nodes by #1060).
+    final generic = node.typeParameters.isNotEmpty;
     final typeParams = generic ? _bareNames(node.typeParameters) : <String>[];
     // `encoderParameters: const []` emits the same body WITHOUT the
     // per-type-parameter encoder parameters. It exists for a generic node
@@ -489,7 +489,7 @@ class BoundaryCodecEmitter {
                   typeParams,
                   encoders: encoders,
                 )
-              : _dispatchToWireBody(node),
+              : _dispatchToWireBody(node, encoders),
         );
       }
     });
@@ -698,7 +698,6 @@ class BoundaryCodecEmitter {
   static List<ZorphyNodeIr> leavesOf(ZorphyNodeIr node) {
     final out = <ZorphyNodeIr>[];
     void walk(ZorphyNodeIr current) {
-      if (current.typeParameters.isNotEmpty) return;
       if (current.isConcreteLeaf) {
         out.add(current);
         return;
@@ -714,7 +713,7 @@ class BoundaryCodecEmitter {
 
   // ── Dispatch nodes ────────────────────────────────────────────────
 
-  List<Code> _dispatchFromWireBody(ZorphyNodeIr node) {
+  List<Code> _dispatchFromWireBody(ZorphyNodeIr node, List<String> typeParams) {
     // ASSUMPTION (explicit, by design): the dispatch switches over
     // `leavesOf(node)` — the CONCRETE leaves only. An abstract intermediate
     // node between [node] and a leaf carries no discriminator of its own in
@@ -724,9 +723,16 @@ class BoundaryCodecEmitter {
     // gives intermediates their own tags, this dispatch must recurse into the
     // intermediate's own dispatch rather than enumerating only leaves.
     final key = node.discriminatorKey;
-    final leaves = leavesOf(node);
+    // A generic leaf is routed only when this dispatch is itself generic: a
+    // non-generic root's static has no decoders to forward to the leaf's
+    // re-declared `fromWire<T>` (#1060), so it is left to the descriptor path
+    // exactly as before.
+    final leaves = [
+      for (final leaf in leavesOf(node))
+        if (leaf.typeParameters.isEmpty || typeParams.isNotEmpty) leaf,
+    ];
     final tags = leaves.map((leaf) => leaf.discriminatorValue).join(', ');
-    final clean = node.cleanName;
+    final resultType = _resultType(node, typeParams);
     final body = <Code>[
       Code('final Object? tag = raw[${_literal(key)}];'),
       Code('if (tag is String) {'),
@@ -745,15 +751,23 @@ class BoundaryCodecEmitter {
             // consume structural depth. Charging it a level halved the usable
             // budget (a 40-edge tree failed `maxDepth: 64`) and made a flat
             // polymorphic payload fail `maxDepth: 0` outright.
-            '      return ${leaf.cleanName}.fromWire(raw, '
+            //
+            // A generic leaf re-declares the type parameters on its static
+            // `fromWire` (#1060), so the root's own decoders are forwarded
+            // POSITIONALLY as its type arguments and decoder arguments. The
+            // instantiated decoder type then matches exactly, with no cast.
+            '      return ${leaf.cleanName}.fromWire'
+            '${typeParams.isEmpty || leaf.typeParameters.isEmpty ? '' : '<${typeParams.join(', ')}>'}'
+            '(raw, '
+            '${typeParams.isEmpty || leaf.typeParameters.isEmpty ? '' : '${typeParams.map(_decoderName).join(', ')}, '}'
             'mode: mode, depth: depth, maxDepth: maxDepth).fold'
-            '<ZorphyBoundaryResult<$clean>>(',
+            '<ZorphyBoundaryResult<$resultType>>(',
           ),
         )
-        ..add(Code('        (value) => BoundaryOk<$clean>(value),'))
+        ..add(Code('        (value) => BoundaryOk<$resultType>(value),'))
         ..add(
           Code(
-            '        (error) => BoundaryErr<$clean>('
+            '        (error) => BoundaryErr<$resultType>('
             'targetType: error.targetType, violations: error.violations),',
           ),
         )
@@ -767,8 +781,8 @@ class BoundaryCodecEmitter {
       ..add(const Code('}'))
       ..add(
         Code(
-          'return BoundaryErr<$clean>('
-          'targetType: ${_literal(clean)},'
+          'return BoundaryErr<$resultType>('
+          'targetType: ${_literal(node.cleanName)},'
           ' violations: <FieldViolation>[FieldViolation('
           'path: ${_literal('/$key')},'
           ' expected: ${_literal('String (one of: $tags)')},'
@@ -778,8 +792,11 @@ class BoundaryCodecEmitter {
     return body;
   }
 
-  List<Code> _dispatchToWireBody(ZorphyNodeIr node) {
-    final leaves = leavesOf(node);
+  List<Code> _dispatchToWireBody(ZorphyNodeIr node, List<String> encoders) {
+    final leaves = [
+      for (final leaf in leavesOf(node))
+        if (leaf.typeParameters.isEmpty || encoders.isNotEmpty) leaf,
+    ];
     final key = node.discriminatorKey;
     final body = <Code>[const Code('final value = this;')];
     // `is` promotion, not an `as` cast: the dispatch is total and the
@@ -792,10 +809,22 @@ class BoundaryCodecEmitter {
         ? 'depth: depth'
         : 'depth: depth, maxDepth: maxDepth';
     for (final leaf in leaves) {
+      // A generic leaf is tested at the ROOT's instantiation and handed the
+      // root's encoders positionally (#1060): the encoder parameter is named
+      // after the LEAF's type parameter, the value it receives after the
+      // root's.
+      final leafParams = _bareNames(leaf.typeParameters);
+      final genericLeaf = encoders.isNotEmpty && leafParams.isNotEmpty;
+      final typeTest = genericLeaf
+          ? '${leaf.cleanName}<${encoders.join(', ')}>'
+          : leaf.cleanName;
+      final encoderArgs = genericLeaf
+          ? ', ${[for (var i = 0; i < leafParams.length; i++) '${_encoderName(leafParams[i])}: ${_encoderName(encoders[i])}'].join(', ')}'
+          : '';
       body.add(
         Code(
-          'if (value is ${leaf.cleanName}) '
-          'return value.toWire($recursion);',
+          'if (value is $typeTest) '
+          'return value.toWire($recursion$encoderArgs);',
         ),
       );
     }
