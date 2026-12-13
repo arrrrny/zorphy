@@ -64,8 +64,10 @@ void main() {
     test('@ZorphyState: sealed state root + final leaf', () {
       expect(
         _unwrapped(v3),
-        contains('sealed class UiState implements ZorphyStateBase, '
-            'ZorphyBoundedWireEncodable'),
+        contains(
+          'sealed class UiState implements ZorphyStateBase, '
+          'ZorphyBoundedWireEncodable',
+        ),
       );
       expect(v3, contains('final class ReadyState extends UiState'));
     });
@@ -129,8 +131,10 @@ void main() {
     test("@ZorphyValue: the issue's \$Greeting repro generates", () {
       expect(
         _unwrapped(v3),
-        contains('final class Greeting implements ZorphyValueBase, '
-            'ZorphyBoundedWireEncodable'),
+        contains(
+          'final class Greeting implements ZorphyValueBase, '
+          'ZorphyBoundedWireEncodable',
+        ),
       );
       expect(v3, contains('const Greeting.fromTrusted({'));
       // #432: copyWith is a getter returning the typed CopyWith interface.
