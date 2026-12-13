@@ -98,6 +98,95 @@ void main() {
       expect(identical(first, second), isFalse);
       nextDir.deleteSync(recursive: true);
     });
+
+    test('cache validity is keyed by session, falling back to root', () {
+      final session = root.session;
+      expect(SharedPartCacheDebug.validFor(null, root, root), isTrue);
+      expect(SharedPartCacheDebug.validFor(null, root, Object()), isFalse);
+      expect(SharedPartCacheDebug.validFor(session, root, session), isTrue);
+      expect(SharedPartCacheDebug.validFor(session, root, Object()), isFalse);
+    });
+
+    test('retains the production cache bounds by default', () {
+      expect(SharedPartCacheDebug.irLimit, 128);
+      expect(SharedPartCacheDebug.libraryIrLimit, 512);
+    });
+
+    test('keys the retained entries on the analysis session', () async {
+      SharedPartCacheDebug.reset();
+      buildStep.digests['lib/nodes.dart'] = 's1';
+      await resolveSharedPartIrWithCacheForTest(buildStep, [root], root);
+      expect(identical(SharedPartCacheDebug.key, root.session), isTrue);
+      SharedPartCacheDebug.reset();
+    });
+
+    test('stores one parsed library entry per resolved closure', () async {
+      SharedPartCacheDebug.reset();
+      buildStep.digests['lib/nodes.dart'] = 'p1';
+      await resolveSharedPartIrWithCacheForTest(buildStep, [root], root);
+      expect(SharedPartCacheDebug.libraryIrLength, 1);
+      SharedPartCacheDebug.reset();
+    });
+
+    test('evicts the IR cache at the bound, not past it', () async {
+      final saved = SharedPartCacheDebug.irLimit;
+      addTearDown(() {
+        SharedPartCacheDebug.irLimit = saved;
+        SharedPartCacheDebug.reset();
+      });
+      SharedPartCacheDebug.reset();
+      SharedPartCacheDebug.irLimit = 2;
+
+      Future<void> resolveWithDigest(String digest) {
+        buildStep.digests['lib/nodes.dart'] = digest;
+        return resolveSharedPartIrWithCacheForTest(buildStep, [root], root);
+      }
+
+      await resolveWithDigest('k1');
+      await resolveWithDigest('k2');
+      expect(SharedPartCacheDebug.irLength, 2);
+
+      // A third key meets the bound exactly: `>=` clears, `>` does not.
+      await resolveWithDigest('k3');
+      expect(SharedPartCacheDebug.irLength, 1);
+
+      await resolveWithDigest('k4');
+      expect(SharedPartCacheDebug.irLength, 2);
+
+      // Lowered under the retained length: `>=` still clears, `==` does not.
+      SharedPartCacheDebug.irLimit = 1;
+      await resolveWithDigest('k5');
+      expect(SharedPartCacheDebug.irLength, 1);
+    });
+
+    test('evicts the parsed-library cache at the bound, not past it', () async {
+      final saved = SharedPartCacheDebug.libraryIrLimit;
+      addTearDown(() {
+        SharedPartCacheDebug.libraryIrLimit = saved;
+        SharedPartCacheDebug.reset();
+      });
+      SharedPartCacheDebug.reset();
+      SharedPartCacheDebug.libraryIrLimit = 2;
+
+      Future<void> resolveWithDigest(String digest) {
+        buildStep.digests['lib/nodes.dart'] = digest;
+        return resolveSharedPartIrWithCacheForTest(buildStep, [root], root);
+      }
+
+      await resolveWithDigest('l1');
+      await resolveWithDigest('l2');
+      expect(SharedPartCacheDebug.libraryIrLength, 2);
+
+      await resolveWithDigest('l3');
+      expect(SharedPartCacheDebug.libraryIrLength, 1);
+
+      await resolveWithDigest('l4');
+      expect(SharedPartCacheDebug.libraryIrLength, 2);
+
+      SharedPartCacheDebug.libraryIrLimit = 1;
+      await resolveWithDigest('l5');
+      expect(SharedPartCacheDebug.libraryIrLength, 1);
+    });
   });
 }
 

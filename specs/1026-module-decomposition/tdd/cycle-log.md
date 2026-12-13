@@ -317,3 +317,32 @@ zorphy/lib/src/migration/v3_codemod.dart: 578
 dart analyze lib/src/migration lib/src/emission/mock_fixture_emitter*
 No issues found!
 ```
+
+## Cycle 16 — shared_part_builder cache: reshape until observable
+
+**RED evidence** (mutation sweep of `zorphy/lib/src/shared_part_builder.dart`,
+45 mutants): 9 undetected, every one in the IR / parsed-library cache
+bookkeeping:
+
+```
+FAILED: 9/45 (20.00%) mutations were not detected!
+line 201: if (session == null)                    -> if (session != null)
+line 202: if (!identical(root, _irCacheRoot))     -> if (!(!identical(...)))
+line 207: else if (!identical(session, _irCacheSession)) -> negated
+line 223: key == null ? null : _parsedLibraries() -> key != null ? null : ...
+line 229: _irCache.length >= _irCacheLimit        -> == and >
+line 255: _libraryIrCache.length >= _libraryIrCacheLimit -> ==, > and negated
+```
+
+**GREEN evidence** (`dart test -j 2 test/parser/shared_part_builder_cache_test.dart`):
+
+```
+00:23 +9: All tests passed!
+```
+
+The invalidation runs through one pure `_cacheValidFor(session, root, previous)`
+predicate keyed by the analysis session (or by the root when sessionless), and
+the cache bounds are test-visible through `SharedPartCacheDebug`, so each
+survivor's boundary (`==` vs `>=` vs `>`, the null-key parse branch, the
+negated identity and the session-key ternary) is asserted directly instead of
+being an unobservable equivalent.
