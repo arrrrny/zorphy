@@ -107,11 +107,22 @@ extension _MockTypeFit on MockFixtureEmitter {
 
   Expression _scalarLiteral(Object? value) {
     if (value == null) return literalNull;
-    if (value is String) return literalString(value);
+    if (value is String) return _stringLiteral(value);
     if (value is num) return literalNum(value);
     if (value is bool) return literalBool(value);
-    return literalString(value.toString());
+    return _stringLiteral(value.toString());
   }
+
+  /// A string literal that evaluates back to exactly [value].
+  ///
+  /// `literalString` escapes quotes and newlines only, so an unescaped `$`
+  /// reads back as an interpolation and a `\` escapes its neighbour
+  /// (arrrrny/zorphy#1077 review). `raw: true` asks code_builder for its full
+  /// escaping, which picks a raw literal wherever it can; it is requested
+  /// only for the characters plain escaping gets wrong, so an ordinary
+  /// string stays a plain literal.
+  static Expression _stringLiteral(String value) =>
+      literalString(value, raw: value.contains(r'$') || value.contains(r'\'));
 
   /// The reserved preset's literal for [field].
   ///

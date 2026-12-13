@@ -98,6 +98,9 @@ List<ZorphyFieldIr> _declaredFields(ClassElement element) {
         isIgnored:
             _isIgnored(getter) ||
             _isIgnored(_declaringField(declaredByName, name)),
+        mockHint:
+            _mockHint(getter) ??
+            _mockHint(_declaringField(declaredByName, name)),
         constructorDefault: constructorDefaults[name],
         staticMemberNames: staticMemberNames,
         isEnum: enumValues.isNotEmpty,

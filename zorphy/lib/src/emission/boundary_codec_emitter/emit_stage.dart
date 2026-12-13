@@ -15,12 +15,12 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
     Map<String, List<BoundaryField>> fields, {
     Set<String> additionalNodes = const {},
   }) {
-    // A generic node emits a codec-parameterized `fromWire` ONLY when it is a
-    // concrete leaf (ZRP-009, #272). A generic DISPATCH node still has no wire
-    // surface: its `fromWire` would have to forward the decoders to a leaf's
-    // own re-declared static, which the IR cannot express — so it stays
-    // fail-closed, exactly as before #272.
-    final generic = node.typeParameters.isNotEmpty && node.isConcreteLeaf;
+    // Every generic node emits a codec-parameterized `fromWire` (ZRP-009,
+    // #272; generalized to dispatch nodes by #1060): a static member cannot
+    // see the class type parameters, so they are RE-DECLARED on the method and
+    // one decoder is taken per parameter. A dispatch node forwards those
+    // decoders positionally to the generic leaf it routes to.
+    final generic = node.typeParameters.isNotEmpty;
     final typeParams = generic ? _bareNames(node.typeParameters) : <String>[];
     return Method((m) {
       m
@@ -122,7 +122,7 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
                 _known(node, additionalNodes),
                 typeParams,
               )
-            : _dispatchFromWireBody(node),
+            : _dispatchFromWireBody(node, typeParams),
       );
     });
   }
@@ -147,9 +147,9 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
     int? maxDepth,
     List<String>? encoderParameters,
   }) {
-    // Mirror `fromWire`: only a generic concrete LEAF gets the codec-
-    // parameterized surface; a generic dispatch node stays fail-closed.
-    final generic = node.typeParameters.isNotEmpty && node.isConcreteLeaf;
+    // Mirror `fromWire`: every generic node gets the codec-parameterized
+    // surface (ZRP-009, #272; generalized to dispatch nodes by #1060).
+    final generic = node.typeParameters.isNotEmpty;
     final typeParams = generic ? _bareNames(node.typeParameters) : <String>[];
     // `encoderParameters: const []` emits the same body WITHOUT the
     // per-type-parameter encoder parameters. It exists for a generic node
@@ -229,7 +229,7 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
                   typeParams,
                   encoders: encoders,
                 )
-              : _dispatchToWireBody(node),
+              : _dispatchToWireBody(node, encoders),
         );
       }
     });

@@ -166,6 +166,16 @@ final class MockFixtureEmitter {
   /// owned in ONE place ([ZorphyEmitter]).
   final ZorphyEmitter _emitter;
 
+  /// The CONCRETE class names of the nodes whose `<Name>MockData` this run
+  /// emits, set by [emit]/[emitForNode] before any spec is built.
+  ///
+  /// A field typed as one of these (a union root's concrete sealed class, a
+  /// leaf's class) seeds by recursion into its MockData exactly like a
+  /// `$`-contract reference (zorphy#1073): the class is generated beside the
+  /// `$` declaration and its MockData is emitted by the same call, so naming
+  /// it always compiles.
+  Set<String> _knownContracts = const {};
+
   /// Creates an emitter that formats through [ZorphyEmitter] at [pageWidth]
   /// (the shared `defaultPageWidth` by default).
   MockFixtureEmitter({int pageWidth = ZorphyEmitter.defaultPageWidth})
@@ -187,8 +197,26 @@ final class MockFixtureEmitter {
   String emit(
     ZorphyNodeIr root, {
     Map<String, ZorphyMock> mockSeeds = const {},
+    Set<String> knownContracts = const {},
   }) {
     final specs = <Spec>[];
+    // Collect the CONCRETE names first: a field may reference a leaf that a
+    // depth-first walk has not reached yet, and the seed classifier must know
+    // every MockData this call emits before it decides a field is seedable.
+    // [knownContracts] carries the names emitted by the OTHER roots of the
+    // same library (a union root referenced from an entity), whose MockData
+    // classes land in the same shared part.
+    final contracts = <String>{...knownContracts};
+    void collect(ZorphyNodeIr node) {
+      if (node.typeParameters.isNotEmpty) return;
+      contracts.add(node.cleanName);
+      for (final child in node.directSubTypes) {
+        collect(child);
+      }
+    }
+
+    collect(root);
+    _knownContracts = contracts;
     void walk(ZorphyNodeIr node) {
       if (node.typeParameters.isNotEmpty) return;
       specs.add(_classSpec(node, mockSeeds));
@@ -219,6 +247,10 @@ final class MockFixtureEmitter {
     Map<String, ZorphyMock> mockSeeds = const {},
   }) {
     if (node.typeParameters.isNotEmpty) return '';
+    // Only this node's MockData is emitted, so a field may recurse into this
+    // node alone (a self-reference is depth-guarded); a child's MockData is
+    // not in this output and must not be named.
+    _knownContracts = {node.cleanName};
     final specs = <Spec>[_classSpec(node, mockSeeds)];
     if (_supportsWireFixtures(node)) {
       specs.add(_wireFixturesClassSpec(node));

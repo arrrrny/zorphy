@@ -58,6 +58,33 @@ class ArchetypeFacts {
   });
 }
 
+/// Records whether any `@JsonKey` annotation survives in a unit, so the
+/// import bridger knows when the explicit `json_annotation` import is owed.
+class _JsonKeyVisitor extends RecursiveAstVisitor<void> {
+  bool found = false;
+
+  // Deliberately does not descend into the annotation: an annotation's
+  // children are argument expressions, and an annotation can never appear
+  // inside one, so there is nothing nested to find.
+  @override
+  void visitAnnotation(Annotation node) {
+    if (_annotationName(node) == 'JsonKey') found = true;
+  }
+}
+
+/// Records whether a unit still references a symbol `json_annotation` provides,
+/// so the bridger never removes an import another declaration needs.
+class _JsonAnnotationSymbolVisitor extends RecursiveAstVisitor<void> {
+  bool found = false;
+
+  // An identifier has no child nodes worth descending into, so the traversal
+  // driven by the parents' `visitChildren` already reaches every one.
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (V3Codemod._jsonAnnotationSymbols.contains(node.name)) found = true;
+  }
+}
+
 /// The v2 -> v3 rewriter.
 class _CodecVisitor extends RecursiveAstVisitor<void> {
   final List<MethodInvocation> calls = [];

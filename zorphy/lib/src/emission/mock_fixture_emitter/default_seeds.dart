@@ -26,6 +26,7 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
     ZorphyFieldIr field,
     Expression seed, {
     bool unique = false,
+    String depthExpression = 'depth + 1',
   }) {
     final bare = _bareType(field.type);
 
@@ -36,11 +37,11 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
     // is assignable to the `$X`-typed field. A type ARGUMENT on the contract
     // (`$Box<int>`) stays unseedable: a generic node is skipped by this
     // emitter, so there is no `BoxMockData` to call.
-    if (_isNestedContract(bare)) {
+    if (_isSeedableContract(bare)) {
       return _code(
         field.isNullable
-            ? _nestedMaybeCall(bare, seed)
-            : _nestedSingleCall(bare, seed),
+            ? _nestedMaybeCall(bare, seed, depthExpression)
+            : _nestedSingleCall(bare, seed, depthExpression),
       );
     }
 
@@ -78,7 +79,13 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
       'Duration' => _code(
         'Duration(hours: ${_render(seed)} + ${_stableOffset(field.name)})',
       ),
-      _ => _structuredSeed(bare, field, seed, unique: unique),
+      _ => _structuredSeed(
+        bare,
+        field,
+        seed,
+        unique: unique,
+        depthExpression: depthExpression,
+      ),
     };
   }
 
@@ -124,13 +131,20 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
     ZorphyFieldIr field,
     Expression seed, {
     bool unique = false,
+    String depthExpression = 'depth + 1',
   }) {
     if (type.startsWith('List<') && type.endsWith('>')) {
       final element = type.substring('List<'.length, type.length - 1);
-      if (_isNestedContract(element)) {
-        return _code('[?${_nestedMaybeCall(element, seed)}]');
+      if (_isSeedableContract(element)) {
+        return _code('[?${_nestedMaybeCall(element, seed, depthExpression)}]');
       }
-      final seeded = _elementSeed(element, field, seed, unique: unique);
+      final seeded = _elementSeed(
+        element,
+        field,
+        seed,
+        unique: unique,
+        depthExpression: depthExpression,
+      );
       // An unseedable element type seeds an EMPTY list rather than blocking
       // the node: an empty list is a valid value, so a variant whose only
       // unseedable field is a `List<...>` stays in the mock rotation instead
@@ -139,10 +153,16 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
     }
     if (type.startsWith('Set<') && type.endsWith('>')) {
       final element = type.substring('Set<'.length, type.length - 1);
-      if (_isNestedContract(element)) {
-        return _code('{?${_nestedMaybeCall(element, seed)}}');
+      if (_isSeedableContract(element)) {
+        return _code('{?${_nestedMaybeCall(element, seed, depthExpression)}}');
       }
-      final seeded = _elementSeed(element, field, seed, unique: unique);
+      final seeded = _elementSeed(
+        element,
+        field,
+        seed,
+        unique: unique,
+        depthExpression: depthExpression,
+      );
       return seeded == null ? literalSet(const []) : literalSet([seeded]);
     }
     if (type.startsWith('Map<') && type.endsWith('>')) {
@@ -158,13 +178,20 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
           ZorphyFieldIr(name: field.name, type: keyType),
           seed,
           unique: unique,
+          depthExpression: depthExpression,
         );
-        if (_isNestedContract(valueType) && key != null) {
+        if (_isSeedableContract(valueType) && key != null) {
           return _code(
-            '{${_render(key)}: ?${_nestedMaybeCall(valueType, seed)}}',
+            '{${_render(key)}: ?${_nestedMaybeCall(valueType, seed, depthExpression)}}',
           );
         }
-        final seeded = _elementSeed(valueType, field, seed, unique: unique);
+        final seeded = _elementSeed(
+          valueType,
+          field,
+          seed,
+          unique: unique,
+          depthExpression: depthExpression,
+        );
         // A map with an unseedable value type seeds EMPTY (a valid map) so the
         // variant stays in rotation (#284).
         if (seeded == null) return literalMap(const {});
@@ -188,6 +215,7 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
     ZorphyFieldIr field,
     Expression seed, {
     bool unique = false,
+    String depthExpression = 'depth + 1',
   }) {
     if (field.enumElementTypes.contains(type)) {
       return _code('$type.values[${_render(seed)} % $type.values.length]');
@@ -196,6 +224,7 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
       ZorphyFieldIr(name: field.name, type: type),
       seed,
       unique: unique,
+      depthExpression: depthExpression,
     );
   }
 }

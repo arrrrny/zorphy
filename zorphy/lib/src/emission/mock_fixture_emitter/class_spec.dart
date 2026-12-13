@@ -96,7 +96,7 @@ extension _MockClassSpec on MockFixtureEmitter {
           if (keyType != null) _keyParameter(keyType),
         ]);
 
-      final guard = _seedsNested(node) ? _depthGuard(node) : null;
+      final guard = _seedsNested(this, node) ? _depthGuard(node) : null;
       void body(Code inner) =>
           m.body = Block.of([if (guard != null) guard, inner]);
 

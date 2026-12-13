@@ -87,6 +87,8 @@ extension _MockCollectionSeeds on MockFixtureEmitter {
           field: field,
           seedExpression: literalNum(0),
           hint: mockSeeds[field.name],
+          // `samplePatch()` has no `depth` parameter of its own.
+          depthExpression: '1',
         );
         // A field whose type has no seed is skipped on the patch side too: its
         // builder takes a value, and there is none to give it.
@@ -123,28 +125,34 @@ extension _MockCollectionSeeds on MockFixtureEmitter {
     required Expression seedExpression,
     ZorphyMock? hint,
     bool unique = false,
+    String depthExpression = 'depth + 1',
   }) {
-    final defaultSeed = _defaultSeedValue(
-      field,
-      seedExpression,
-      unique: unique,
-    );
-    if (defaultSeed == null) return null;
-
-    if (hint != null && !unique) {
-      final example = hint.example;
+    // The hint is consulted FIRST and independently of the type-derived seed
+    // (zorphy#1073): a type this emitter cannot seed on its own (a concrete
+    // union root, a `Uri`, a type variable) is exactly the case a
+    // `@ZorphyMock` hint exists for, so a `null` default must not veto it.
+    final effectiveHint = hint ?? field.mockHint;
+    if (effectiveHint != null && !unique) {
+      final example = effectiveHint.example;
       if (example != null && _exampleFitsType(example, field.type)) {
         return _exampleLiteral(example);
       }
-      final preset = hint.preset;
+      final preset = effectiveHint.preset;
       if (preset != null &&
           ZorphyMockPresets.all.contains(preset) &&
           _presetFitsType(preset, field.type)) {
         return _presetLiteral(preset, field);
       }
       // An unrecognized preset is a consumer-defined seed, and a recognized
-      // one that does not fit the field is unusable: both fall through.
+      // one that does not fit the field is unusable: both fall through to the
+      // type-derived default.
     }
-    return defaultSeed;
+
+    return _defaultSeedValue(
+      field,
+      seedExpression,
+      unique: unique,
+      depthExpression: depthExpression,
+    );
   }
 }

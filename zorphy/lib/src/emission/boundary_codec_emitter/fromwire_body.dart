@@ -4,9 +4,9 @@
 part of '../boundary_codec_emitter.dart';
 
 extension _BoundaryFromWireBody on BoundaryCodecEmitter {
-  List<Code> _dispatchFromWireBody(ZorphyNodeIr node) {
+  List<Code> _dispatchFromWireBody(ZorphyNodeIr node, List<String> typeParams) {
     // ASSUMPTION (explicit, by design): the dispatch switches over
-    // `BoundaryCodecEmitter.leavesOf(node)` — the CONCRETE leaves only. An abstract intermediate
+    // `leavesOf(node)` — the CONCRETE leaves only. An abstract intermediate
     // node between [node] and a leaf carries no discriminator of its own in
     // the current IR, so it is never a `case`; a wire tag that would match an
     // intermediate's value falls through to the `BoundaryErr` below. This is
@@ -14,9 +14,16 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
     // gives intermediates their own tags, this dispatch must recurse into the
     // intermediate's own dispatch rather than enumerating only leaves.
     final key = node.discriminatorKey;
-    final leaves = BoundaryCodecEmitter.leavesOf(node);
+    // A generic leaf is routed only when this dispatch is itself generic: a
+    // non-generic root's static has no decoders to forward to the leaf's
+    // re-declared `fromWire<T>` (#1060), so it is left to the descriptor path
+    // exactly as before.
+    final leaves = [
+      for (final leaf in BoundaryCodecEmitter.leavesOf(node))
+        if (leaf.typeParameters.isEmpty || typeParams.isNotEmpty) leaf,
+    ];
     final tags = leaves.map((leaf) => leaf.discriminatorValue).join(', ');
-    final clean = node.cleanName;
+    final resultType = _resultType(node, typeParams);
     final body = <Code>[
       Code('final Object? tag = raw[${_literal(key)}];'),
       Code('if (tag is String) {'),
@@ -35,15 +42,23 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
             // consume structural depth. Charging it a level halved the usable
             // budget (a 40-edge tree failed `maxDepth: 64`) and made a flat
             // polymorphic payload fail `maxDepth: 0` outright.
-            '      return ${leaf.cleanName}.fromWire(raw, '
+            //
+            // A generic leaf re-declares the type parameters on its static
+            // `fromWire` (#1060), so the root's own decoders are forwarded
+            // POSITIONALLY as its type arguments and decoder arguments. The
+            // instantiated decoder type then matches exactly, with no cast.
+            '      return ${leaf.cleanName}.fromWire'
+            '${typeParams.isEmpty || leaf.typeParameters.isEmpty ? '' : '<${typeParams.join(', ')}>'}'
+            '(raw, '
+            '${typeParams.isEmpty || leaf.typeParameters.isEmpty ? '' : '${typeParams.map(_decoderName).join(', ')}, '}'
             'mode: mode, depth: depth, maxDepth: maxDepth).fold'
-            '<ZorphyBoundaryResult<$clean>>(',
+            '<ZorphyBoundaryResult<$resultType>>(',
           ),
         )
-        ..add(Code('        (value) => BoundaryOk<$clean>(value),'))
+        ..add(Code('        (value) => BoundaryOk<$resultType>(value),'))
         ..add(
           Code(
-            '        (error) => BoundaryErr<$clean>('
+            '        (error) => BoundaryErr<$resultType>('
             'targetType: error.targetType, violations: error.violations),',
           ),
         )
@@ -57,8 +72,8 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
       ..add(const Code('}'))
       ..add(
         Code(
-          'return BoundaryErr<$clean>('
-          'targetType: ${_literal(clean)},'
+          'return BoundaryErr<$resultType>('
+          'targetType: ${_literal(node.cleanName)},'
           ' violations: <FieldViolation>[FieldViolation('
           'path: ${_literal('/$key')},'
           ' expected: ${_literal('String (one of: $tags)')},'
@@ -68,8 +83,11 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
     return body;
   }
 
-  List<Code> _dispatchToWireBody(ZorphyNodeIr node) {
-    final leaves = BoundaryCodecEmitter.leavesOf(node);
+  List<Code> _dispatchToWireBody(ZorphyNodeIr node, List<String> encoders) {
+    final leaves = [
+      for (final leaf in BoundaryCodecEmitter.leavesOf(node))
+        if (leaf.typeParameters.isEmpty || encoders.isNotEmpty) leaf,
+    ];
     final key = node.discriminatorKey;
     final body = <Code>[const Code('final value = this;')];
     // `is` promotion, not an `as` cast: the dispatch is total and the
@@ -82,10 +100,22 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
         ? 'depth: depth'
         : 'depth: depth, maxDepth: maxDepth';
     for (final leaf in leaves) {
+      // A generic leaf is tested at the ROOT's instantiation and handed the
+      // root's encoders positionally (#1060): the encoder parameter is named
+      // after the LEAF's type parameter, the value it receives after the
+      // root's.
+      final leafParams = _bareNames(leaf.typeParameters);
+      final genericLeaf = encoders.isNotEmpty && leafParams.isNotEmpty;
+      final typeTest = genericLeaf
+          ? '${leaf.cleanName}<${encoders.join(', ')}>'
+          : leaf.cleanName;
+      final encoderArgs = genericLeaf
+          ? ', ${[for (var i = 0; i < leafParams.length; i++) '${_encoderName(leafParams[i])}: ${_encoderName(encoders[i])}'].join(', ')}'
+          : '';
       body.add(
         Code(
-          'if (value is ${leaf.cleanName}) '
-          'return value.toWire($recursion);',
+          'if (value is $typeTest) '
+          'return value.toWire($recursion$encoderArgs);',
         ),
       );
     }
