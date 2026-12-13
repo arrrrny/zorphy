@@ -22,12 +22,10 @@ import 'package:zorphy/src/emission/intent_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
+import '../support/flat_source.dart';
+
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
-
-/// The emitted source with every whitespace run collapsed to one space, so an
-/// assertion pins the DECLARATION and not the formatter's line wrapping.
-String _flat(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
 
 /// Every fixture and emitted program is written under here; a single
 /// `tearDownAll` removes it so repeated runs do not accumulate directories.
@@ -288,7 +286,7 @@ void main() {
       final ir = await _resolve({'intents.dart': _declaredInterface});
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        _flat(emitted),
+        flatSource(emitted),
         contains(
           'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
           'ZorphyIntentDigestible, KernelContract',
@@ -326,7 +324,7 @@ void main() {
         final ir = await _resolve({'intents.dart': _hierarchyWithInterface});
         final emitted = IntentEmitter().emitIntents(ir);
         expect(
-          _flat(emitted),
+          flatSource(emitted),
           contains(
             'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
             'ZorphyIntentDigestible, ProductIntent, Auditable',
@@ -369,7 +367,7 @@ void main() {
       final ir = await _resolve(sources);
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        _flat(emitted),
+        flatSource(emitted),
         contains(
           'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
           'ZorphyIntentDigestible, k.KernelContract',
@@ -389,7 +387,7 @@ void main() {
       final ir = await _resolve({'intents.dart': _genericArgumentInterface});
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        _flat(emitted),
+        flatSource(emitted),
         contains(
           'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
           'ZorphyIntentDigestible, Container<String>',
@@ -419,7 +417,7 @@ void main() {
       );
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        _flat(emitted),
+        flatSource(emitted),
         contains(
           'class BoxIntent<T> implements ZorphyIntentBase, '
           'ZorphyBoundedWireEncodable, ZorphyIntentDigestible, Marker<T>',

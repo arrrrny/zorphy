@@ -69,15 +69,21 @@ extension ZorphyIntentDigestCall on ZorphyIntentBase {
     // carried it, so it has `intentDigest` without the capability interface.
     // Reach that instance method dynamically rather than reporting a 3.7.0
     // value as older than it is.
+    //
+    // Only the member LOOKUP is guarded: once it resolves, a
+    // `NoSuchMethodError` from inside the digest is that digest's own failure
+    // and must propagate, not be reported as a stale part.
+    final dynamic dispatched = self;
+    final dynamic digest;
     try {
-      final dynamic dispatched = self;
-      return dispatched.intentDigest() as String;
+      digest = dispatched.intentDigest;
     } on NoSuchMethodError {
       throw UnsupportedError(
         '${self.runtimeType} was generated before zorphy 3.7.0 and has no '
         'intent digest; regenerate its .zorphy.dart part.',
       );
     }
+    return Function.apply(digest, const <Object?>[]) as String;
   }
 }
 
@@ -190,15 +196,23 @@ extension ZorphyPolymorphicWire on ZorphyPolymorphicBase {
     // clause no longer reaches [ZorphyWireEncodable]. Reach that instance
     // method dynamically rather than reporting a 3.7.0 value as older than it
     // is (issue #1059).
+    //
+    // Only the member LOOKUP is guarded: once it resolves, a
+    // `NoSuchMethodError` from inside the encoder is that encoder's own
+    // failure and must propagate, not be reported as a stale part.
+    final dynamic dispatched = self;
+    final dynamic encode;
     try {
-      final dynamic dispatched = self;
-      return dispatched.toWire(depth: depth, maxDepth: maxDepth)
-          as Map<String, Object?>;
+      encode = dispatched.toWire;
     } on NoSuchMethodError {
       throw UnsupportedError(
         '${self.runtimeType} was generated before zorphy 3.7.0 and has no '
         'wire form; regenerate its .zorphy.dart part.',
       );
     }
+    return Function.apply(encode, const <Object?>[], <Symbol, Object?>{
+      #depth: depth,
+      #maxDepth: maxDepth,
+    }) as Map<String, Object?>;
   }
 }

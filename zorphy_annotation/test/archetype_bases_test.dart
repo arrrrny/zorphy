@@ -83,6 +83,28 @@ final class _IntentFrom370 implements ZorphyIntentBase {
   String intentDigest() => 'digest-370';
 }
 
+/// A 3.7.0 intent whose digest fails internally: the `NoSuchMethodError` is
+/// the digest's own failure, not evidence the part is stale.
+final class _FailingIntent implements ZorphyIntentBase {
+  const _FailingIntent();
+
+  String intentDigest() => throw NoSuchMethodError.withInvocation(
+    this,
+    Invocation.method(#computeDigest, const <Object?>[]),
+  );
+}
+
+/// A 3.7.0 state slice whose encoder fails internally, for the same reason.
+final class _FailingWireFrom370 implements ZorphyStateBase {
+  const _FailingWireFrom370();
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      throw NoSuchMethodError.withInvocation(
+        this,
+        Invocation.method(#encodeField, const <Object?>[]),
+      );
+}
+
 /// A pre-3.7.0 intent: no digest member at all (the 3.6.0 emitter).
 final class _LegacyIntent implements ZorphyIntentBase {
   const _LegacyIntent();
@@ -171,6 +193,22 @@ void main() {
       const ZorphyPolymorphicBase part = _WireFrom370();
       expect(part.toWire(depth: 2), <String, Object?>{'depth': 2});
     });
+
+    test('a NoSuchMethodError from inside a 3.7.0 wire form propagates', () {
+      // The member exists, so its internal failure is not a staleness
+      // verdict: converting it would send the user to regenerate a fine part.
+      const ZorphyPolymorphicBase part = _FailingWireFrom370();
+      expect(
+        () => part.toWire(),
+        throwsA(
+          isA<NoSuchMethodError>().having(
+            (error) => error.toString(),
+            'message',
+            contains('encodeField'),
+          ),
+        ),
+      );
+    });
   });
 
   group('ZorphyIntentDigestCall', () {
@@ -182,6 +220,20 @@ void main() {
     test('a 3.7.0 intent keeps its base-typed digest', () {
       const ZorphyIntentBase intent = _IntentFrom370();
       expect(intent.intentDigest(), 'digest-370');
+    });
+
+    test('a NoSuchMethodError from inside a 3.7.0 digest propagates', () {
+      const ZorphyIntentBase intent = _FailingIntent();
+      expect(
+        () => intent.intentDigest(),
+        throwsA(
+          isA<NoSuchMethodError>().having(
+            (error) => error.toString(),
+            'message',
+            contains('computeDigest'),
+          ),
+        ),
+      );
     });
 
     test('a pre-3.7.0 intent compiles and names its missing digest', () {

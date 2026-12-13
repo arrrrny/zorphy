@@ -28,6 +28,8 @@ import 'package:zorphy/src/emission/intent_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
+import '../support/flat_source.dart';
+
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
@@ -102,10 +104,6 @@ Future<PolymorphicIr> _resolve(String source) async {
   }
 }
 
-/// [source] with every run of whitespace collapsed to one space, so an
-/// assertion is about the emitted tokens, not the formatter's line wrapping.
-String _flat(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
-
 /// The emitted block of one class: from its class declaration to the next
 /// class declaration (or the end of the fragment).
 String _block(String emitted, String className) {
@@ -136,7 +134,7 @@ void main() {
 
   test('every emitted class carries its archetype modifier and parents', () {
     final headers = RegExp(r'(?:sealed |abstract )?class \w+ implements [^{]+')
-        .allMatches(_flat(emitted))
+        .allMatches(flatSource(emitted))
         .map((match) => match.group(0)!.trim())
         .toList();
 
@@ -184,7 +182,7 @@ void main() {
       'PingIntent': 'PingIntent({required this.nonce});',
     }.entries) {
       expect(
-        _flat(_block(emitted, entry.key)),
+        flatSource(_block(emitted, entry.key)),
         contains(entry.value),
         reason: 'constructor of ${entry.key}',
       );
@@ -318,7 +316,7 @@ abstract class \$BoxIntent<T> implements \$ProductIntent {
   T get item;
 }
 """);
-    final flat = _flat(IntentEmitter().emitIntents(ir));
+    final flat = flatSource(IntentEmitter().emitIntents(ir));
     // The descriptor is generic over the subtree's type parameters on BOTH
     // sides: the leaf that decodes and the root that routes.
     expect(

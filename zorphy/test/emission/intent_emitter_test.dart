@@ -16,12 +16,10 @@ import 'package:zorphy/src/emission/intent_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
+import '../support/flat_source.dart';
+
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
-
-/// The emitted source with every whitespace run collapsed to one space, so an
-/// assertion pins the DECLARATION and not the formatter's line wrapping.
-String _flat(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
 
 /// Every fixture is written under here; one `tearDownAll` removes it.
 final _tmpRoot = Directory('test/.intent_emitter_wire_tmp');
@@ -72,7 +70,7 @@ abstract class \$InspectIntent {
 
     // The capability is declared beside the family marker...
     expect(
-      _flat(emitted),
+      flatSource(emitted),
       contains(
         'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
         'ZorphyIntentDigestible',
