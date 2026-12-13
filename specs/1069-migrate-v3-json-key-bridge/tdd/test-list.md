@@ -22,7 +22,7 @@ archetypes to the first-party `@ZorphyField`, bridges the explicit
 | 10 | The import anchors correctly with a library directive, with no directives, and across `dart:`/`package:`/relative imports | same file | COMPLETE |
 | 11 | The three packages are version-locked at 3.8.2 with matching annotation constraints | `scripts/check_version_sync.sh` + `zorphy/test/release/version_sync_test.dart` | COMPLETE |
 | 12 | The public-API golden reflects `packageVersion` 3.8.2 and the `^3.8.2` annotation constraint | `zorphy/test/api/api_summary_golden_test.dart` | COMPLETE |
-| 13 | The scoped mutation sweep of `v3_codemod.dart` reports 100% killed | `zorphy/mutation-scope.xml` sweep | PENDING (sweep in the PR) |
+| 13 | The scoped mutation sweep of `v3_codemod.dart` reports 100% killed | `zorphy/mutation-scope.xml` sweep | COMPLETE (280/280 killed, quality A) |
 
 ## Not in this PR (named, not silently dropped)
 

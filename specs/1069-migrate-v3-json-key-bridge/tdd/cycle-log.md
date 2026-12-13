@@ -47,4 +47,21 @@ regenerated from the new tree.
   → `OK: all 3 packages at version 3.8.2, with matching zorphy_annotation dependency constraints`
 - `cd zorphy && bash tool/api_summary_regenerate.sh --check`
   → exit 0 (the committed `api.txt` is the API this tree generates)
+- `cd zorphy_annotation && dart pub publish --dry-run` → `Package has 0 warnings.` (exit 0)
+- `cd zorphy_migrator && dart pub publish --dry-run` → `Package has 0 warnings.` (exit 0)
+- `cd zorphy && dart pub publish --dry-run` → exit 65 on 4 pre-existing warnings
+  (checked-in files ignored by `.gitignore`, the `docs`→`doc` rename hint, and two
+  undeclared `crypto` imports in old tests) that name no file this change touches
+- `cd zorphy && dart test -j 2 test/release/ test/version_test.dart test/api/api_summary_golden_test.dart`
+  → all passed (the `tdd_backfill_completeness` gate was red on master for the
+  missing 1025 test list, backfilled in this PR)
+
+**Mutation evidence.** The scoped sweep of `lib/src/migration/v3_codemod.dart`
+(280 mutants) runs the migration oracle for this file — the runtime survivor
+kill set, the paired migration tests, the migrate_v3 corpus, then the
+non-writing format check the release ladder uses:
+
+- `cd zorphy && bash ../scripts/mutation_gate.sh --scope <one-file config> --run <one-file config> --out <dir>`
+  → `Undetected Mutations: 0 (0.00%)`, `Success: true, Quality rating: A`
+  → `mutation_gate: pass — 100% of 280 mutants killed in the mutation scope`
 
