@@ -10,6 +10,18 @@ import 'model.dart';
 import 'report.dart';
 import 'rewriter.dart';
 
+/// Model detection for [MigratorCli.run], replaceable in tests: a failure in
+/// here is what the CLI reports as an analysis error, and no portable input
+/// makes the real detectors throw.
+Future<List<FreezedClassModel>> Function(List<String> files) detectModels =
+    _detectModels;
+
+Future<List<FreezedClassModel>> _detectModels(List<String> files) async {
+  final freezedModels = await FreezedDetector().detect(files);
+  final exchangeableModels = await ExchangeableDetector().detect(files);
+  return [...freezedModels, ...exchangeableModels];
+}
+
 /// Exit codes: 0 = clean, 1 = manual items present, 2 = analysis error.
 class MigratorCli {
   static const exitClean = 0;
@@ -81,9 +93,7 @@ class MigratorCli {
 
     List<FreezedClassModel> models;
     try {
-      final freezedModels = await FreezedDetector().detect(files);
-      final exchangeableModels = await ExchangeableDetector().detect(files);
-      models = [...freezedModels, ...exchangeableModels];
+      models = await detectModels(files);
     } catch (e) {
       stderr.writeln('Analysis error: $e');
       return exitAnalysisError;

@@ -831,6 +831,18 @@ class EmptyBody_ {
       expect(text, isNot(contains(') — @Exchangeable')));
       expect(text, isNot(contains('fork codegen')));
     });
+
+    test('an analysis failure is reported and exits 2', () async {
+      final dir = stageFixture('simple_class');
+      final original = detectModels;
+      detectModels = (_) => throw StateError('boom');
+      addTearDown(() => detectModels = original);
+
+      final (code, _, err) = await runCli(['migrate', dir]);
+
+      expect(code, MigratorCli.exitAnalysisError);
+      expect(err, contains('Analysis error: Bad state: boom'));
+    });
   });
 
   group('report model', () {
