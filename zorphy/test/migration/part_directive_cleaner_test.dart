@@ -159,4 +159,66 @@ void main() {
       expect(result.source, source);
     });
   });
+
+  group('directive-span edges', () {
+    test('an LF newline is consumed with the removed directive', () {
+      const source = "part 'a.g.dart';\n$_zorphyEntity";
+      final result = clean(source, libraryFileName: 'a.dart');
+      expect(result.source, "\npart 'a.zorphy.dart';$_zorphyEntity");
+    });
+
+    test('a lone CR newline is consumed as one unit', () {
+      const source = "part 'a.g.dart';\r$_zorphyEntity";
+      final result = clean(source, libraryFileName: 'a.dart');
+      expect(result.source, "\npart 'a.zorphy.dart';$_zorphyEntity");
+      expect(result.source, isNot(contains('\r')));
+    });
+
+    test('a trailing comment stops the removal at the semicolon', () {
+      const source = "part 'a.g.dart'; // keep me\n$_zorphyEntity";
+      final result = clean(source, libraryFileName: 'a.dart');
+      expect(result.source, contains('// keep me'));
+      expect(result.source, isNot(contains("part 'a.g.dart';")));
+    });
+
+
+
+    test('a library name without .dart leaves stale zorphy parts alone', () {
+      const source = "part 'legacy.zorphy.dart';\n$_zorphyEntity";
+      final result = clean(source, libraryFileName: 'product');
+      expect(result.source, source);
+      expect(result.changed, isFalse);
+      expect(result.removedZorphyParts, isEmpty);
+    });
+
+    test('without a library name the first removed json part is restored', () {
+      const source = "part 'legacy.g.dart';\n$_zorphyEntity\n$_jsonDto";
+      final result = clean(source);
+      expect(result.restoredJsonPart, 'legacy.g.dart');
+      expect(result.source, contains("part 'legacy.g.dart';"));
+    });
+
+    test('every directive removed restores at the first directive offset', () {
+      const source = "part 'legacy.zorphy.dart';\n$_zorphyEntity";
+      final result = clean(source, libraryFileName: 'product.dart');
+      expect(result.source, "\npart 'product.zorphy.dart';$_zorphyEntity");
+    });
+
+    test('changed is true when only a stale zorphy part was removed', () {
+      const source =
+          "part 'legacy.zorphy.dart';\npart 'legacy.g.dart';\n$_zorphyEntity";
+      final result = clean(source, libraryFileName: 'product.dart');
+      expect(result.removedZorphyParts, ['legacy.zorphy.dart']);
+      expect(result.changed, isTrue);
+    });
+
+    test('changed is false for an unchanged result', () {
+      const result = PartDirectiveCleanResult.unchanged('x');
+      expect(result.changed, isFalse);
+      expect(result.removedZorphyParts, isEmpty);
+      expect(result.removedJsonParts, isEmpty);
+      expect(result.restoredJsonPart, isNull);
+      expect(result.restoredZorphyPart, isNull);
+    });
+  });
 }
