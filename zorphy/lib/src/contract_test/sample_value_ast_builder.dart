@@ -50,12 +50,12 @@ final class SampleValueAstBuilder {
       baseline: refer('DateTime').newInstanceNamed('utc', <Expression>[
         literalNum(2026),
         literalNum(1),
-        literalNum(salt % 27 + 1),
+        literalNum(1 + salt),
       ]),
       mutated: refer('DateTime').newInstanceNamed('utc', <Expression>[
         literalNum(2026),
         literalNum(6),
-        literalNum(salt % 27 + 2),
+        literalNum(2 + salt),
       ]),
     ),
     // `Duration` has no positional constructor: `Duration(45)` does not compile.

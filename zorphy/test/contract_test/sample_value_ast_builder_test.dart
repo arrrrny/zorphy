@@ -152,12 +152,12 @@ void main() {
       expect(_source(pair.mutated), 'false');
     });
 
-    test('dateTime wraps the day at 27 and pins the month', () {
+    test('dateTime offsets the day and pins the month', () {
       final field = spec(ContractFieldTypeKind.dateTime);
       expect(baseline(field), 'DateTime.utc(2026, 1, 1, )');
       expect(mutated(field), 'DateTime.utc(2026, 6, 2, )');
-      expect(baseline(field, salt: 28), 'DateTime.utc(2026, 1, 2, )');
-      expect(mutated(field, salt: 28), 'DateTime.utc(2026, 6, 3, )');
+      expect(baseline(field, salt: 28), 'DateTime.utc(2026, 1, 29, )');
+      expect(mutated(field, salt: 28), 'DateTime.utc(2026, 6, 30, )');
     });
 
     test('duration uses the named seconds constructor', () {
@@ -530,6 +530,48 @@ void main() {
         elementType: objectField,
       );
       expect(builder.canSynthesize(badValue), isFalse);
+
+      const typed = ZorphyContractFieldSpec(
+        name: 'm',
+        dartTypeSource: 'Map<String, int>',
+        typeKind: ContractFieldTypeKind.map,
+        keyType: ZorphyContractFieldSpec(
+          name: 'key',
+          dartTypeSource: 'String',
+          typeKind: ContractFieldTypeKind.string,
+        ),
+        elementType: ZorphyContractFieldSpec(
+          name: 'value',
+          dartTypeSource: 'int',
+          typeKind: ContractFieldTypeKind.int,
+        ),
+      );
+      expect(builder.canSynthesize(typed), isTrue);
+
+      const cyclicBadValue = ZorphyContractFieldSpec(
+        name: 'm',
+        dartTypeSource: 'Map<String, Node>',
+        typeKind: ContractFieldTypeKind.map,
+        keyType: ZorphyContractFieldSpec(
+          name: 'key',
+          dartTypeSource: 'String',
+          typeKind: ContractFieldTypeKind.string,
+        ),
+        elementType: ZorphyContractFieldSpec(
+          name: 'node',
+          dartTypeSource: 'Node',
+          typeKind: ContractFieldTypeKind.nestedZorphy,
+          nestedVariant: ZorphyContractVariantSpec(
+            concreteClassName: 'Node',
+            fields: <ZorphyContractFieldSpec>[objectField],
+            pointerPaths: <String>[],
+          ),
+        ),
+      );
+      expect(
+        builder.canSynthesize(cyclicBadValue, activeTypes: const {'Node'}),
+        isTrue,
+      );
 
       const cyclicValue = ZorphyContractFieldSpec(
         name: 'm',
