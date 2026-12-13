@@ -48,9 +48,16 @@ final class _UnionBaseProbe implements ZorphyUnionBase {
   const _UnionBaseProbe();
 }
 
-/// `ZorphyIntentBase` declares exactly `String intentDigest()`.
+/// `ZorphyIntentBase` is a marker: 3.7.0 moved `intentDigest()` off it onto the
+/// opt-in [ZorphyIntentDigestible] capability, so that a part generated before
+/// the capability existed is not abstract-by-missing-member on a fresh resolve.
 final class _IntentBaseProbe implements ZorphyIntentBase {
   const _IntentBaseProbe();
+}
+
+/// `ZorphyIntentDigestible` declares exactly `String intentDigest()`.
+final class _IntentDigestibleProbe implements ZorphyIntentDigestible {
+  const _IntentDigestibleProbe();
 
   @override
   String intentDigest() => 'probe';
@@ -123,6 +130,7 @@ void main() {
       expect(const _UnionBaseProbe(), isA<ZorphyPolymorphicBase>());
       expect(const _IntentBaseProbe(), isA<ZorphyIntentBase>());
       expect(const _IntentBaseProbe(), isA<ZorphyPolymorphicBase>());
+      expect(const _IntentDigestibleProbe(), isA<ZorphyIntentDigestible>());
       expect(const _WireEncodableProbe(), isA<ZorphyWireEncodable>());
       expect(
         const _BoundedWireEncodableProbe(),
@@ -134,7 +142,7 @@ void main() {
     });
 
     test('intent digest and wire encode keep their exact signatures', () {
-      expect(const _IntentBaseProbe().intentDigest(), isA<String>());
+      expect(const _IntentDigestibleProbe().intentDigest(), isA<String>());
       expect(const _WireEncodableProbe().toWire(), isA<Map<String, Object?>>());
       expect(
         const _BoundedWireEncodableProbe().toWire(depth: 1, maxDepth: 2),
