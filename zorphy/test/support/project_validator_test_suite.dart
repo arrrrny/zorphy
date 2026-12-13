@@ -1441,6 +1441,127 @@ abstract class \$Child implements \$Root {
           isNotEmpty,
         );
       });
+
+      // ---- mutation survivors, batch 2 -------------------------------------
+      // One case per mutant in this file's index checks. Each pins the arm the
+      // mutant breaks, so a `==`/`!=` flip or a negated guard names its own
+      // failure instead of hiding behind a sibling assertion.
+
+      test('only an @ZorphyEntity\'s indexes are checked', () {
+        // `_indexComponentsOf` gates on `typeName == 'ZorphyEntity'` and
+        // returns null otherwise. Negated, ANY annotation makes the class an
+        // entity, so an index on a plain class starts reporting.
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyIndex(#ghost)
+class Plain {
+  String get name;
+}
+''');
+        expect(
+          validate().findings.where(
+            (f) => f.message.contains('declares no field'),
+          ),
+          isEmpty,
+        );
+      });
+
+      test('a field on the concrete entity class covers an index', () {
+        // `declaredFieldsOf` accepts `<Name>` AND `$<Name>`. Flipping the first
+        // comparison skips the concrete class and loses its fields.
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#nickname)
+abstract class \$Listing {
+  String get id;
+}
+
+class Listing {
+  String get nickname => '';
+}
+''');
+        expect(
+          validate().findings.where(
+            (f) => f.message.contains('declares no field'),
+          ),
+          isEmpty,
+        );
+      });
+
+      test('a distinct component list is not reported as repeated', () {
+        // The dedupe arm is `if (!seen.add(component))`. Double-negated it
+        // fires on the FIRST component, so every index reads as a duplicate.
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#sellerId)
+abstract class \$Listing {
+  String get id;
+  String get sellerId;
+}
+''');
+        expect(
+          validate().findings.where(
+            (f) => f.message.contains('more than once'),
+          ),
+          isEmpty,
+        );
+      });
+
+      test('a local variable shadows a same-named entity field', () {
+        // `_localNames` collects LOCAL variable declarations only: its guard
+        // excludes fields and top-level variables. Negated, a real local stops
+        // shadowing and a bare `price.equals(...)` becomes an entity query.
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Listing {
+  String get id;
+  int get price;
+}
+
+void helper() {
+  final price = 10;
+  price.equals(10);
+}
+''');
+        expect(
+          validate().findings.where((f) => f.message.contains('ZORPHY_W001')),
+          isEmpty,
+        );
+      });
+
+      test('a two-dot receiver resolves through its <Entity>Fields prefix', () {
+        // `<Entity>Fields.<field>.<field>` is a PropertyAccess whose inner
+        // PrefixedIdentifier carries the entity prefix; the check keeps it and
+        // drops a receiver that only LOOKS similar. A negated guard or a
+        // `==`/`!=` flip swaps the two, so both polarities are asserted here.
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Listing {
+  String get id;
+  String get zone;
+  String get city;
+}
+
+void query(Object other) {
+  ListingFields.address.zone.equals('x');
+  other.company.city.equals('x');
+}
+''');
+        final warnings = validate().findings.where(
+          (f) => f.message.contains('ZORPHY_W001'),
+        );
+        expect(warnings.where((f) => f.message.contains('zone')), hasLength(1));
+        expect(warnings.where((f) => f.message.contains('city')), isEmpty);
+      });
     });
 
     // Legacy composite-key base (ZORPHY_E007).

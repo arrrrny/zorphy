@@ -48,7 +48,7 @@ bool _hasCanonicalJsonForm(String type, {required bool topLevel}) {
   final name = (open < 0 ? text : text.substring(0, open)).trim();
   final arguments = open < 0
       ? const <String>[]
-      : _splitTypeArguments(
+      : splitTypeArguments(
           text.substring(
             open + 1,
             text.endsWith('>') ? text.length - 1 : text.length,
@@ -73,7 +73,16 @@ bool _hasCanonicalJsonForm(String type, {required bool topLevel}) {
 }
 
 /// Splits `A, B<C, D>` into `['A', 'B<C, D>']` on top-level commas.
-List<String> _splitTypeArguments(String input) {
+///
+/// Public on purpose: it is the depth-tracking seam [hasCanonicalJsonForm]
+/// cannot observe. Every input that contains a `(` or `[` makes some argument
+/// non-canonical, so a wrong depth count on those characters never changes the
+/// predicate's answer from `true` to `false` — the mutation gate measured 3,316
+/// fuzzed inputs over the depth alphabet with no difference at all. Rather than
+/// exclude the file, the contract is stated here and asserted directly
+/// (AGENTS.md rule 8, the same answer as the emitter's `callArguments(spec)`
+/// seam).
+List<String> splitTypeArguments(String input) {
   final out = <String>[];
   var depth = 0;
   var start = 0;

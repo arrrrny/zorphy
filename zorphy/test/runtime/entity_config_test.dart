@@ -2,6 +2,85 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/cli/models/entity_config.dart';
 
 void main() {
+  // `IndexDefinition.parse` reads the `--index` value: `field[,field...]`
+  // optionally suffixed `:unique`. Every branch of the marker test on
+  // `text.lastIndexOf(':')` is observable only through an input that starts,
+  // ends or omits the marker, so each case below pins ONE arm (mutation
+  // survivors, batch 2; AGENTS.md rule 8).
+  group('IndexDefinition.parse --index', () {
+    test('a bare component list sets no uniqueness flag', () {
+      final index = IndexDefinition.parse('sellerId,sku');
+      expect(index.fields, ['sellerId', 'sku']);
+      expect(index.unique, isFalse);
+    });
+
+    test('a trailing `:unique` suffix is a flag, not a component', () {
+      final index = IndexDefinition.parse('sellerId,sku:unique');
+      expect(index.fields, ['sellerId', 'sku']);
+      expect(index.unique, isTrue);
+    });
+
+    test('the suffix is matched on its trimmed text only', () {
+      // `: unique ` is still the flag: the marker arm compares the trimmed
+      // tail, so a `!=` mutant both accepts `:desc` and rejects the untrimmed
+      // spelling.
+      final index = IndexDefinition.parse('sellerId: unique ');
+      expect(index.fields, ['sellerId']);
+      expect(index.unique, isTrue);
+    });
+
+    test('a non-`unique` suffix stays a literal component', () {
+      // The marker is only consumed when the tail IS `unique`; a `!=` mutant
+      // strips any colon suffix and drops the component.
+      final index = IndexDefinition.parse('sellerId:desc');
+      expect(index.fields, ['sellerId:desc']);
+      expect(index.unique, isFalse);
+    });
+
+    test('the word `unique` with no colon is an ordinary component', () {
+      // `lastIndexOf(':')` is -1 here: the marker arm must not fire, and it
+      // must not slice with a negative index (`||` and a whole-condition
+      // negation both do).
+      final index = IndexDefinition.parse('unique');
+      expect(index.fields, ['unique']);
+      expect(index.unique, isFalse);
+    });
+
+    test('a marker at index 0 consumes the empty component list', () {
+      // `:unique` puts the marker at index 0. The arm is `>= 0`, so the flag is
+      // consumed and nothing is left — an empty list, which is rejected. A
+      // `marker > 0` mutant skips the arm and ships `:unique` as a field name.
+      expect(() => IndexDefinition.parse(':unique'), throwsArgumentError);
+    });
+
+    test('components are trimmed and blanks are dropped', () {
+      final index = IndexDefinition.parse(' sellerId , sku , ');
+      expect(index.fields, ['sellerId', 'sku']);
+      expect(index.unique, isFalse);
+    });
+
+    test('an empty list is rejected', () {
+      // A double-negated `!seen.add` mutant rejects the FIRST component, so
+      // this case is not the one that pins it; it pins the emptiness guard.
+      expect(() => IndexDefinition.parse(' , '), throwsArgumentError);
+    });
+
+    test('a repeated component is rejected', () {
+      expect(
+        () => IndexDefinition.parse('sellerId,sku,sellerId'),
+        throwsArgumentError,
+      );
+    });
+
+    test('a list of distinct components is accepted by the dedupe guard', () {
+      // The dedupe arm is `if (!seen.add(field))`: negated twice it throws on
+      // the first component, so a non-duplicate list must survive both.
+      final index = IndexDefinition.parse('a,b,c:unique');
+      expect(index.fields, ['a', 'b', 'c']);
+      expect(index.unique, isTrue);
+    });
+  });
+
   group('UnionVariantDefinition.className', () {
     test('pascal-cases a snake name', () {
       const v = UnionVariantDefinition(name: 'admin_user');
