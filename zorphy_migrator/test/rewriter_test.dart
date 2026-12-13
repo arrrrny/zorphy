@@ -291,6 +291,28 @@ void main() {
         ]),
       );
     });
+
+    test('an LCS tie that prefers a deletion keeps the matched line', () {
+      // `table[i + 1][j] > table[i][j + 1]` here: the tie-break must delete
+      // `X` so the following `A` can match, not insert `A` first.
+      final diff = Rewriter().unifiedDiff('X\nA', 'A\nY', 'lib/x.dart');
+
+      expect(diff, contains('-X\n A\n+Y'));
+      expect(diff, isNot(contains('+A')));
+      expect(diff, isNot(contains('-A')));
+    });
+
+    test('a hunk keeps three lines of trailing context', () {
+      final original = [for (var i = 0; i < 12; i++) 'line$i'].join('\n');
+      final revised = original.replaceFirst('line4', 'changed');
+
+      final diff = Rewriter().unifiedDiff(original, revised, 'lib/x.dart');
+
+      expect(diff, contains(' line5'));
+      expect(diff, contains(' line6'));
+      expect(diff, contains(' line7'));
+      expect(diff, isNot(contains(' line8')));
+    });
   });
 
   group('replacementsFor', () {
