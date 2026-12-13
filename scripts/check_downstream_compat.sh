@@ -12,11 +12,16 @@
 #
 # This gate is the missing consumer: a throwaway package that depends on the
 # latest published `zuraffa_core` from pub.dev, with `zorphy_annotation`
-# overridden to THIS checkout's candidate. `dart pub get` proves the lower
-# bound still admits the candidate and `dart analyze --fatal-infos` plus a
-# kernel compile of a minimal probe prove the published downstream still
-# compiles against it. It fails CLOSED: a base-interface break aborts the
-# release, with the incompatible member/signature quoted from the compiler.
+# overridden to THIS checkout's candidate. Because a path override bypasses the
+# downstream's version constraint, admission is checked separately: the
+# resolved downstream's `zorphy_annotation` constraint is evaluated against the
+# candidate version, so a same-major range that excludes it is caught too.
+# `dart analyze --fatal-infos` plus a kernel compile of a minimal probe prove
+# the published downstream still compiles against it. It fails CLOSED: a
+# base-interface break aborts the release, with the incompatible
+# member/signature quoted from the compiler, and an out-of-date probe or an
+# SDK-constraint mismatch is reported as its own cause rather than blamed on
+# the base interfaces.
 #
 # Escape hatch: `ZORPHY_ALLOW_DOWNSTREAM_BREAK=1` is for an intentional,
 # coordinated bump only. It also requires a documented
@@ -111,6 +116,11 @@ EOF
 
 if ! (cd "$WORK_DIR" && "$DART" pub get > "$WORK_DIR/pub-get.log" 2>&1); then
     cat "$WORK_DIR/pub-get.log" >&2
+    if grep -qiE 'sdk version|requires sdk|sdk constraint|language version' "$WORK_DIR/pub-get.log"; then
+        fail "the probe consumer could not resolve $DOWNSTREAM_LABEL because of an SDK-constraint mismatch, not a zorphy_annotation break"
+        fail "the probe inherits zorphy_annotation's environment.sdk ($SDK_CONSTRAINT); align it with the SDK $DOWNSTREAM_LABEL requires"
+        exit 1
+    fi
     fail "the probe consumer did not resolve $DOWNSTREAM_LABEL against candidate zorphy_annotation $CANDIDATE_VERSION"
     exit 1
 fi
@@ -139,7 +149,7 @@ if [ -z "$CORE_ROOT" ] || [ ! -f "$CORE_ROOT/pubspec.yaml" ]; then
     exit 1
 fi
 
-DOWNSTREAM_CONSTRAINT="$(awk '/^[[:space:]]*zorphy_annotation:/ {print $2; exit}' "$CORE_ROOT/pubspec.yaml")"
+DOWNSTREAM_CONSTRAINT="$(awk '/^[[:space:]]*zorphy_annotation:/ {sub(/^[[:space:]]*zorphy_annotation:[[:space:]]*/, ""); print; exit}' "$CORE_ROOT/pubspec.yaml" | sed -E 's/[[:space:]]*#.*$//' | tr -d '"'"'")"
 DOWNSTREAM_MAJOR="$(printf '%s' "$DOWNSTREAM_CONSTRAINT" | sed -E 's/^[^0-9]+//' | cut -d. -f1)"
 if [ -n "$DOWNSTREAM_MAJOR" ] && [ "$DOWNSTREAM_MAJOR" != "$CANDIDATE_MAJOR" ]; then
     echo "check_downstream_compat: $DOWNSTREAM_LABEL requires zorphy_annotation $DOWNSTREAM_CONSTRAINT (major $DOWNSTREAM_MAJOR), candidate is $CANDIDATE_VERSION (major $CANDIDATE_MAJOR) — different caret major line, gate does not apply"
@@ -147,6 +157,122 @@ if [ -n "$DOWNSTREAM_MAJOR" ] && [ "$DOWNSTREAM_MAJOR" != "$CANDIDATE_MAJOR" ]; 
 fi
 
 echo "check_downstream_compat: candidate zorphy_annotation $CANDIDATE_VERSION vs $DOWNSTREAM_LABEL"
+
+# `dart pub get` cannot prove admission: a path `dependency_overrides` entry
+# bypasses the version constraint entirely (a consumer requiring `^1.0.0`
+# resolves an overridden path `2.0.0` without complaint). Evaluate the
+# resolved downstream's constraint against the candidate directly, so a
+# same-major range that excludes it is caught, not reported as OK.
+ADMISSION="$(python3 - "$DOWNSTREAM_CONSTRAINT" "$CANDIDATE_VERSION" <<'PY'
+import re
+import sys
+
+constraint = sys.argv[1].strip()
+candidate = sys.argv[2].strip()
+
+
+def parse(text):
+    match = re.fullmatch(
+        r'(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?',
+        text.strip(),
+    )
+    if not match:
+        return None
+    return (
+        int(match.group(1)),
+        int(match.group(2)),
+        int(match.group(3)),
+        match.group(4),
+    )
+
+
+def compare(a, b):
+    for x, y in zip(a[:3], b[:3]):
+        if x != y:
+            return -1 if x < y else 1
+    if a[3] == b[3]:
+        return 0
+    if a[3] is None:
+        return 1
+    if b[3] is None:
+        return -1
+    ai, bi = a[3].split('.'), b[3].split('.')
+    for x, y in zip(ai, bi):
+        if x == y:
+            continue
+        xn, yn = x.isdigit(), y.isdigit()
+        if xn and yn:
+            return -1 if int(x) < int(y) else 1
+        if xn != yn:
+            return -1 if xn else 1
+        return -1 if x < y else 1
+    return (len(ai) > len(bi)) - (len(ai) < len(bi))
+
+
+version = parse(candidate)
+if version is None:
+    print('unknown')
+    sys.exit(0)
+if not constraint or constraint == 'any':
+    print('admits')
+    sys.exit(0)
+
+for token in constraint.split():
+    if token.startswith('^'):
+        base = parse(token[1:])
+        if base is None:
+            print('unknown')
+            sys.exit(0)
+        if base[0] > 0:
+            upper = (base[0] + 1, 0, 0, None)
+        elif base[1] > 0:
+            upper = (0, base[1] + 1, 0, None)
+        else:
+            upper = (0, 0, base[2] + 1, None)
+        if not (compare(version, base) >= 0 and compare(version, upper) < 0):
+            print('excludes')
+            sys.exit(0)
+        continue
+    for op in ('>=', '<=', '>', '<', '=='):
+        if token.startswith(op):
+            bound = parse(token[len(op):])
+            if bound is None:
+                print('unknown')
+                sys.exit(0)
+            result = compare(version, bound)
+            ok = {
+                '>=': result >= 0,
+                '<=': result <= 0,
+                '>': result > 0,
+                '<': result < 0,
+                '==': result == 0,
+            }[op]
+            if not ok:
+                print('excludes')
+                sys.exit(0)
+            break
+    else:
+        exact = parse(token)
+        if exact is None:
+            print('unknown')
+            sys.exit(0)
+        if compare(version, exact) != 0:
+            print('excludes')
+            sys.exit(0)
+print('admits')
+PY
+)"
+
+case "$ADMISSION" in
+    excludes)
+        fail "candidate zorphy_annotation $CANDIDATE_VERSION is NOT admitted by $DOWNSTREAM_LABEL's constraint '$DOWNSTREAM_CONSTRAINT'"
+        fail "a clean consumer could not resolve this pair; raise the downstream's lower bound or lower the candidate version"
+        exit 1
+        ;;
+    unknown)
+        echo "check_downstream_compat: WARNING: could not evaluate '$DOWNSTREAM_CONSTRAINT' against $CANDIDATE_VERSION; admission not verified" >&2
+        ;;
+esac
 
 STATUS=0
 (cd "$WORK_DIR" && "$DART" analyze --fatal-infos .) > "$WORK_DIR/analyze.log" 2>&1 || STATUS=1
@@ -157,6 +283,25 @@ STATUS=0
     > "$WORK_DIR/compile.log" 2>&1 || STATUS=1
 
 if [ "$STATUS" -ne 0 ]; then
+    # Classify the failure by origin before blaming the base interfaces: an
+    # out-of-date probe or an SDK-constraint mismatch is a different break with
+    # a different fix, and mislabelling either aborts a release on a wrong
+    # diagnosis.
+    SDK_ERRORS="$(grep -hiE 'sdk version|sdk constraint|language version' "$WORK_DIR/analyze.log" "$WORK_DIR/compile.log" || true)"
+    if [ -n "$SDK_ERRORS" ]; then
+        fail "candidate zorphy_annotation $CANDIDATE_VERSION could not be checked against $DOWNSTREAM_LABEL: SDK-constraint mismatch"
+        printf '%s\n' "$SDK_ERRORS" | head -n 10 >&2
+        fail "the probe inherits zorphy_annotation's environment.sdk ($SDK_CONSTRAINT); align it with the SDK $DOWNSTREAM_LABEL requires"
+        exit 1
+    fi
+    PROBE_ERRORS="$(grep -hiE 'bin/main\.dart' "$WORK_DIR/analyze.log" "$WORK_DIR/compile.log" | grep -iE 'error' || true)"
+    if [ -n "$PROBE_ERRORS" ]; then
+        fail "the probe (bin/main.dart) no longer matches $DOWNSTREAM_LABEL's public surface"
+        printf '%s\n' "$PROBE_ERRORS" | head -n 10 >&2
+        fail "this is NOT a base-interface break: update the probe's use of Result/AppFailure"
+        exit 1
+    fi
+
     if [ "$ALLOW_BREAK" = "1" ]; then
         if [ -z "${ZORPHY_DOWNSTREAM_BREAK_REASON:-}" ]; then
             fail "ZORPHY_ALLOW_DOWNSTREAM_BREAK=1 requires ZORPHY_DOWNSTREAM_BREAK_REASON to document the coordinated downstream release"

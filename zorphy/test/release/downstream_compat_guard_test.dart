@@ -12,10 +12,31 @@ import 'package:test/test.dart';
 /// against a fixture downstream, so the guard's failure path is proven, not
 /// assumed: a guard that only ever runs green is no guard.
 
-/// The repository root: this test runs with the `zorphy` package as cwd (the
-/// documented `dart test` invocation) and the package sits directly under it.
-final String _repoRoot = Directory('${Directory.current.path}/..')
-    .resolveSymbolicLinksSync();
+/// The repository root, found by walking UP from the process cwd to the
+/// directory that holds the gate script.
+///
+/// Resolving from cwd alone assumes the test runs with the `zorphy` package as
+/// cwd: `dart test zorphy/test/release/...` from the repo root would resolve
+/// the root to the repo root's parent and fail the wiring group on a missing
+/// `../scripts/publish.sh` that has nothing to do with the guard.
+final String _repoRoot = _findRepoRoot();
+
+String _findRepoRoot() {
+  var directory = Directory.current.absolute;
+  while (true) {
+    if (File('${directory.path}/scripts/check_downstream_compat.sh')
+        .existsSync()) {
+      return directory.resolveSymbolicLinksSync();
+    }
+    final parent = directory.parent;
+    if (parent.path == directory.path) {
+      throw StateError(
+        'could not find the zorphy repo root above ${Directory.current.path}',
+      );
+    }
+    directory = parent;
+  }
+}
 
 String _read(String relative) =>
     File('$_repoRoot/$relative').readAsStringSync();
@@ -60,6 +81,16 @@ Future<ProcessResult> _runGuard({
 }
 
 String _output(ProcessResult result) => '${result.stdout}\n${result.stderr}';
+
+/// The candidate `zorphy_annotation` version, as the gate reads it.
+String _candidateVersion() {
+  final pubspec = _read('zorphy_annotation/pubspec.yaml');
+  final match = RegExp(
+    r'^version:\s*(\S+)',
+    multiLine: true,
+  ).firstMatch(pubspec);
+  return match!.group(1)!.replaceAll('"', '');
+}
 
 void main() {
   group('check_downstream_compat.sh (issue #1045)', () {
@@ -185,6 +216,60 @@ final class DownstreamPart implements ZorphyPolymorphicBase {
         _output(result),
         contains('ALLOWED by ZORPHY_ALLOW_DOWNSTREAM_BREAK'),
       );
+    });
+
+    test('refuses a downstream range that excludes the candidate', () async {
+      // A path override bypasses the constraint, so `dart pub get` succeeds
+      // even when the downstream's range excludes the candidate. The gate must
+      // catch that pair itself instead of printing OK.
+      final version = _candidateVersion().split('.');
+      final major = version[0];
+      final nextMinor = '${int.parse(version[1]) + 1}';
+      final following = '${int.parse(version[1]) + 2}';
+      File('${downstream.path}/pubspec.yaml').writeAsStringSync('''
+name: zuraffa_core
+publish_to: none
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  zorphy_annotation: ">=$major.$nextMinor.0 <$major.$following.0"
+''');
+
+      final result = await _runGuard(downstream: downstream);
+
+      expect(result.exitCode, 1, reason: _output(result));
+      expect(_output(result), contains('is NOT admitted'));
+    });
+
+    test('classifies an out-of-date probe apart from a base break', () async {
+      // The downstream renamed Result: the probe's own source no longer
+      // matches, which is not a base-interface break and must not be reported
+      // as one.
+      File('${downstream.path}/lib/zuraffa_core.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class AppFailure {
+  const AppFailure();
+}
+
+class Outcome<T, F extends AppFailure> {
+  const Outcome();
+  factory Outcome.ok(T value) => Outcome<T, F>();
+}
+
+final class DownstreamPart implements ZorphyPolymorphicBase {
+  const DownstreamPart();
+}
+''');
+
+      final result = await _runGuard(downstream: downstream);
+
+      expect(result.exitCode, 1, reason: _output(result));
+      final out = _output(result);
+      expect(out, contains('no longer matches'));
+      expect(out, contains('NOT a base-interface break'));
     });
   });
 

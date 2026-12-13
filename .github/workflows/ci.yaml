@@ -124,17 +124,24 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: stable
-      - name: Does the diff touch zorphy_annotation/lib?
+      - name: Does the diff touch the annotation sources or the gate?
         id: scope
         run: |
           set -euo pipefail
           base="origin/${{ github.base_ref }}"
           if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
-          if git diff --name-only "$base...HEAD" -- zorphy_annotation/lib | grep -q .; then
+          # The gate itself must exercise the real-downstream path when it (or
+          # its version, or its own guard test) changes, not only when the
+          # annotation sources move.
+          if git diff --name-only "$base...HEAD" -- \
+               zorphy_annotation/lib \
+               zorphy_annotation/pubspec.yaml \
+               scripts/check_downstream_compat.sh \
+               zorphy/test/release/downstream_compat_guard_test.dart | grep -q .; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "downstream compat: the diff does not touch zorphy_annotation/lib"
+            echo "downstream compat: the diff does not touch the annotation sources or the gate"
           fi
       - name: Downstream compatibility (candidate annotation vs published zuraffa_core)
         if: steps.scope.outputs.run == 'true'
