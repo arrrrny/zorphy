@@ -34,6 +34,11 @@
     <file>../zorphy_annotation/lib/src/opt.dart</file>
     <file>../zorphy_annotation/lib/src/List_E.dart</file>
     <file>../zorphy_annotation/lib/src/patch.dart</file>
+    <file>../zorphy_annotation/lib/src/patch_values.dart</file>
+    <file>../zorphy_annotation/lib/src/list_patch_op.dart</file>
+    <file>../zorphy_annotation/lib/src/map_patch_op.dart</file>
+    <file>../zorphy_annotation/lib/src/list_patch_delta.dart</file>
+    <file>../zorphy_annotation/lib/src/map_patch_delta.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_value.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_member.dart</file>
