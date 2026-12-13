@@ -7,7 +7,8 @@
 // below are the older emitter's own output shape, reduced to what the base
 // interfaces force: a union variant and a state slice with NO wire member at
 // all (zuraffa_core 8.0.0-dev.34's `async_slice.zorphy.dart`), a value with the
-// bounded `toWire` it already emitted, and an intent with `intentDigest()`.
+// bounded `toWire` it already emitted, and an intent with NO digest member at
+// all (the 3.6.0 emitter never emitted `intentDigest()`, issue #1059).
 //
 // There is no assertion to weaken here: if a base grows a required member, this
 // FILE stops compiling, which is the regression this test exists to catch.
@@ -37,8 +38,6 @@ final class LegacyValue implements ZorphyValueBase {
 final class LegacyIntent implements ZorphyIntentBase {
   const LegacyIntent();
 
-  String intentDigest() => 'legacy';
-
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
       const <String, Object?>{'intent': 'legacy'};
 }
@@ -49,6 +48,5 @@ void main() {
     expect(const LegacyStateIdle(), isA<ZorphyStateBase>());
     expect(const LegacyValue(), isA<ZorphyValueBase>());
     expect(const LegacyIntent(), isA<ZorphyIntentBase>());
-    expect(const LegacyIntent().intentDigest(), 'legacy');
   });
 }

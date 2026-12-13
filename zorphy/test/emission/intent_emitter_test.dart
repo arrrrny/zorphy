@@ -16,6 +16,8 @@ import 'package:zorphy/src/emission/intent_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
+import '../support/flat_source.dart';
+
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
@@ -68,8 +70,11 @@ abstract class \$InspectIntent {
 
     // The capability is declared beside the family marker...
     expect(
-      emitted,
-      contains('implements ZorphyIntentBase, ZorphyBoundedWireEncodable'),
+      flatSource(emitted),
+      contains(
+        'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
+        'ZorphyIntentDigestible',
+      ),
       reason:
           'the marker carries no wire member (#1041); the generated intent '
           'opts in to the bounded capability instead',

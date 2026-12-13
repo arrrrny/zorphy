@@ -171,7 +171,11 @@ class _FakeUnion implements ZorphyBoundedWireEncodable, ZorphyUnionBase {
   };
 }
 
-class _FakeIntent implements ZorphyBoundedWireEncodable, ZorphyIntentBase {
+class _FakeIntent
+    implements
+        ZorphyBoundedWireEncodable,
+        ZorphyIntentBase,
+        ZorphyIntentDigestible {
   @override
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
     'intent': 1,
