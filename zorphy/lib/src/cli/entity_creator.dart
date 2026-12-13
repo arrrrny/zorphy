@@ -241,7 +241,7 @@ class EntityCreator {
         pairs.add((member, wire));
       }
 
-      final needsJsonValue = pairs.any((p) => p.$1 != p.$2) && pairs.isNotEmpty;
+      final needsJsonValue = pairs.any((p) => p.$1 != p.$2);
       if (needsJsonValue) {
         specs.add(
           Directive.import('package:json_annotation/json_annotation.dart'),

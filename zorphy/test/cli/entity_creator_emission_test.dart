@@ -212,5 +212,293 @@ abstract class \$Todo {
       expect(result.isSuccess, isFalse);
       expect(result.error, contains('at least one principal key field'));
     });
+
+    test('a dry run reports the path without writing the file', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).create(
+        EntityConfig(name: 'Preview', outputDir: tmp.path, dryRun: true),
+      );
+
+      expect(result.isSuccess, isTrue, reason: result.error);
+      expect(result.created, isTrue);
+      expect(result.filePath, p.join(tmp.path, 'preview', 'preview.dart'));
+      expect(File(result.filePath).existsSync(), isFalse);
+    });
+
+    test('create writes the scaffold and its subtype files', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).create(
+        EntityConfig(
+          name: 'Shape',
+          outputDir: tmp.path,
+          isSealed: true,
+          generateSubtypes: true,
+          explicitSubtypes: const ['Circle', 'Square'],
+          variants: const [UnionVariantDefinition(name: 'Circle')],
+          fields: const [FieldDefinition(name: 'kind', type: 'String')],
+        ),
+      );
+
+      expect(result.isSuccess, isTrue, reason: result.error);
+      expect(File(result.filePath).existsSync(), isTrue);
+      final circle = File(p.join(tmp.path, 'circle', 'circle.dart'));
+      expect(circle.existsSync(), isTrue);
+      expect(await circle.readAsString(), contains(r'implements $Shape'));
+      expect(
+        File(p.join(tmp.path, 'square', 'square.dart')).existsSync(),
+        isTrue,
+      );
+    });
+
+    test('a union needs a variant, a unique name and a real factory', () async {
+      Future<String?> errorFor(EntityConfig config) async {
+        final result = await EntityCreator(baseOutputDir: tmp.path)
+            .create(config.copyWith(outputDir: tmp.path));
+        return result.isSuccess ? null : result.error;
+      }
+
+      expect(
+        await errorFor(
+          const EntityConfig(name: 'Shape', archetype: ZorphyArchetype.union),
+        ),
+        contains('at least one --variant'),
+      );
+      expect(
+        await errorFor(
+          const EntityConfig(
+            name: 'Shape',
+            archetype: ZorphyArchetype.union,
+            variants: [
+              UnionVariantDefinition(name: 'Circle'),
+              UnionVariantDefinition(name: 'Circle'),
+            ],
+          ),
+        ),
+        contains('Duplicate union variant: Circle'),
+      );
+      expect(
+        await errorFor(
+          const EntityConfig(
+            name: 'Shape',
+            archetype: ZorphyArchetype.union,
+            variants: [UnionVariantDefinition(name: 'default')],
+          ),
+        ),
+        contains('Invalid union variant factory name: default'),
+      );
+      expect(
+        await errorFor(
+          const EntityConfig(
+            name: 'Shape',
+            archetype: ZorphyArchetype.union,
+            variants: [UnionVariantDefinition(name: '1bad')],
+          ),
+        ),
+        contains('Invalid union variant name'),
+      );
+    });
+
+    test('an intent without replaySafe and a bad key are rejected', () async {
+      final intent = await EntityCreator(baseOutputDir: tmp.path).create(
+        const EntityConfig(name: 'Click', archetype: ZorphyArchetype.intent),
+      );
+      expect(intent.isSuccess, isFalse);
+      expect(intent.error, contains('replaySafe'));
+
+      final key = await EntityCreator(baseOutputDir: tmp.path)
+          .create(const EntityConfig(name: 'Bad', principalKey: '1bad'));
+      expect(key.isSuccess, isFalse);
+      expect(key.error, contains('Invalid principal key: 1bad'));
+    });
+
+    test('createEnum handles wire values, reserved words and blanks', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).createEnum(
+        EnumConfig(
+          name: 'Status',
+          outputDir: tmp.path,
+          values: const ['active', 'inactive:INACTIVE', ' as ', ''],
+        ),
+      );
+
+      expect(result.isSuccess, isTrue, reason: result.error);
+      expect(
+        result.content,
+        contains("import 'package:json_annotation/json_annotation.dart';"),
+      );
+      expect(result.content, contains('enum Status {'));
+      expect(result.content, contains("@JsonValue('INACTIVE')"));
+      // A reserved word is escaped as a member but keeps its wire name.
+      expect(result.content, contains('as_'));
+      expect(result.content, contains("@JsonValue('as')"));
+      expect(result.content, isNot(contains('@JsonValue(\'active\')')));
+
+      final index = await File(p.join(tmp.path, 'enums', 'index.dart'))
+          .readAsString();
+      expect(index, contains("export 'status.dart';"));
+      expect(index, isNot(contains("export 'index.dart';")));
+    });
+
+    test(
+      'a plain enum without wire values imports no json annotation',
+      () async {
+        final result = await EntityCreator(baseOutputDir: tmp.path).createEnum(
+          const EnumConfig(
+            name: 'Plain',
+            outputDir: 'lib/enums',
+            values: ['a', 'b'],
+            dryRun: true,
+          ),
+        );
+
+        expect(result.isSuccess, isTrue, reason: result.error);
+        expect(result.content, isNot(contains('json_annotation')));
+        expect(result.content, isNot(contains('@JsonValue')));
+      },
+    );
+
+    test('createEnum dry run writes nothing', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).createEnum(
+        EnumConfig(
+          name: 'Quiet',
+          outputDir: tmp.path,
+          values: const ['only'],
+          dryRun: true,
+        ),
+      );
+
+      expect(result.isSuccess, isTrue, reason: result.error);
+      expect(Directory(p.join(tmp.path, 'enums')).existsSync(), isFalse);
+    });
+
+    test('addFields reports a missing entity and honors dry run', () async {
+      final creator = EntityCreator(baseOutputDir: tmp.path);
+      final missing = await creator.addFields(
+        'Nope',
+        const [],
+        outputDir: tmp.path,
+      );
+      expect(missing.isSuccess, isFalse);
+      expect(missing.error, contains('Entity not found at'));
+
+      final dir = Directory(p.join(tmp.path, 'todo'))
+        ..createSync(recursive: true);
+      final file = File(p.join(dir.path, 'todo.dart'))
+        ..writeAsStringSync('abstract class \$Todo {\n  String get id;\n}\n');
+      final dry = await creator.addFields(
+        'Todo',
+        const [FieldDefinition(name: 'title', type: 'String')],
+        outputDir: tmp.path,
+        dryRun: true,
+      );
+      expect(dry.isSuccess, isTrue, reason: dry.error);
+      expect(dry.content, contains('String get title;'));
+      expect(await file.readAsString(), isNot(contains('title')));
+    });
+
+    test('addFields normalizes the entity name to its file', () async {
+      final dir = Directory(p.join(tmp.path, 'my_item'))
+        ..createSync(recursive: true);
+      File(
+        p.join(dir.path, 'my_item.dart'),
+      ).writeAsStringSync('abstract class \$MyItem {\n  String get id;\n}\n');
+
+      final result = await EntityCreator(
+        baseOutputDir: tmp.path,
+      ).addFields(r'$my_item', const [FieldDefinition(name: 'n', type: 'int')]);
+      expect(result.isSuccess, isTrue, reason: result.error);
+      expect(result.className, 'MyItem');
+    });
+
+    test('addFields accepts an extends clause and an empty class', () async {
+      final creator = EntityCreator(baseOutputDir: tmp.path);
+      final adminDir = Directory(p.join(tmp.path, 'admin'))
+        ..createSync(recursive: true);
+      File(p.join(adminDir.path, 'admin.dart')).writeAsStringSync(
+        'abstract class \$Admin implements \$User {\n  String get id;\n}\n',
+      );
+      final admin = await creator.addFields('Admin', const [
+        FieldDefinition(name: 'level', type: 'int'),
+      ]);
+      expect(admin.isSuccess, isTrue, reason: admin.error);
+      expect(admin.content, contains('int get level;'));
+
+      final emptyDir = Directory(p.join(tmp.path, 'empty'))
+        ..createSync(recursive: true);
+      File(p.join(emptyDir.path, 'empty.dart'))
+          .writeAsStringSync('abstract class \$Empty {\n}\n');
+      final empty = await creator.addFields('Empty', const [
+        FieldDefinition(name: 'first', type: 'String'),
+      ]);
+      expect(empty.isSuccess, isTrue, reason: empty.error);
+      expect(empty.content, contains('String get first;'));
+    });
+
+    test('addFields fails when the class declaration is missing', () async {
+      final dir = Directory(p.join(tmp.path, 'broken'))
+        ..createSync(recursive: true);
+      File(p.join(dir.path, 'broken.dart'))
+          .writeAsStringSync('// no class here\n');
+
+      final result = await EntityCreator(baseOutputDir: tmp.path)
+          .addFields('Broken', const [FieldDefinition(name: 'x', type: 'int')]);
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Could not find class definition'));
+    });
+
+    test('generateSubtypeFiles looks fields up by raw name', () async {
+      final results = await EntityCreator(baseOutputDir: tmp.path)
+          .generateSubtypeFiles(
+            const EntityConfig(
+              name: 'Shape',
+              outputDir: 'lib/src/shape',
+              isSealed: true,
+              explicitSubtypes: ['Square:SHAPE_SQUARE'],
+            ),
+            {
+              'Square': const [FieldDefinition(name: 'side', type: 'double')],
+            },
+          );
+
+      expect(results.single.className, 'Square');
+      expect(results.single.content, contains('double get side;'));
+      expect(results.single.content, contains("import '../shape/shape.dart';"));
+    });
+
+    test('generateSubtypeFiles honors the parent dry run', () async {
+      final results = await EntityCreator(baseOutputDir: tmp.path)
+          .generateSubtypeFiles(
+            EntityConfig(
+              name: 'Shape',
+              outputDir: tmp.path,
+              isSealed: true,
+              explicitSubtypes: const ['Circle'],
+              dryRun: true,
+            ),
+            const {},
+          );
+
+      expect(results.single.className, 'Circle');
+      expect(File(results.single.filePath).existsSync(), isFalse);
+    });
+
+    test('generateInlineSubtypes formats each explicit subtype', () async {
+      final results = await EntityCreator(baseOutputDir: tmp.path)
+          .generateInlineSubtypes(
+            const EntityConfig(
+              name: 'Shape',
+              isSealed: true,
+              explicitSubtypes: [r'$Circle', 'Square'],
+            ),
+            {
+              r'$Circle': const [
+                FieldDefinition(name: 'radius', type: 'double'),
+              ],
+            },
+          );
+
+      expect(results.map((r) => r.className), ['Circle', 'Square']);
+      expect(results.first.content, contains(r'class $Circle'));
+      expect(results.first.content, contains('double get radius;'));
+      expect(results.last.content, isNot(contains('radius')));
+      expect(results.first.filePath, isEmpty);
+    });
   });
 }
