@@ -36,6 +36,7 @@ package:zorphy/zorphy.dart:
   virtual (static const getter: Object, deprecated)
   visibleForOverriding (static const getter: Object)
   visibleForTesting (static const getter: Object)
+  zorphyWireMaxDepth (static const getter: int = 64)
   $checkKeys (function: void Function(Map<dynamic, dynamic>, {List<String>? allowedKeys, List<String>? disallowNullValues, List<String>? requiredKeys}))
   $checkedConvert (function: T Function<T>(Map<dynamic, dynamic>, String, T Function(dynamic), {Object? Function(Map<dynamic, dynamic>, String)? readValue}))
   $checkedCreate (function: T Function<T>(String, Map<dynamic, dynamic>, T Function(S Function<S>(String, S Function(Object?), {Object? Function(Map<dynamic, dynamic>, String)? readValue})), {Map<String, String> fieldKeyMap = {}}))
@@ -1342,6 +1343,7 @@ package:meta/meta.dart (^1.17.0):
 package:zorphy_annotation/src/List_E.dart (^3.7.0):
   List_E (see above)
 package:zorphy_annotation/src/archetype_bases.dart (^3.7.0):
+  zorphyWireMaxDepth (see above)
   ZorphyEntityBase (see above)
   ZorphyIntentBase (see above)
   ZorphyPolymorphicBase (see above)
