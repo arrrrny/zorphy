@@ -94,7 +94,10 @@ void main() {
       final parent = const EntityConfig(name: 'Shape', isSealed: true);
       final subtype = EntityTemplateGenerator.generateSubtype(
         parent,
-        const EntityConfig(name: 'Circle'),
+        const EntityConfig(
+          name: 'Circle',
+          fields: [FieldDefinition(name: 'radius', type: 'double')],
+        ),
         'Shape',
         true,
         const [],
@@ -109,6 +112,7 @@ void main() {
 
       expect(idDeclarations(subtype), 0);
       expect(subtype, contains(r'implements $Shape'));
+      expect(subtype, contains('double get radius;'));
       expect(idDeclarations(inline), 0);
     });
   });
