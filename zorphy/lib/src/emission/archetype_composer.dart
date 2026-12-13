@@ -396,18 +396,16 @@ final class ArchetypeComposer {
           ];
         }
       }
-      // A generic DISPATCH node receives no codec at all (_walkCodec prunes
-      // its subtree), yet every emitted class declares
+      // The codec walk covers every emittable node since #1060 (a generic
+      // DISPATCH node included), yet every emitted class declares
       // `ZorphyBoundedWireEncodable` (#1041: the capability is an opt-in
-      // interface, never a member of the marker). Satisfy it for
-      // EVERY pruned dispatch node, not only a generic ROOT: a generic
-      // dispatch child of a non-generic root (e.g. `Node` -> `sealed class
-      // Box<T>` -> `final class Filled<T>`) is pruned the same way, and its
-      // concrete leaves are still emitted. A sealed/abstract node declares
-      // `toWire` abstractly, and a concrete leaf gets the codec body WITHOUT
-      // encoder parameters (its hierarchy has no codec to forward one from),
-      // so a `T` value falls back to the runtime archetype guard instead of
-      // assuming `T` has `toWire`.
+      // interface, never a member of the marker). This net satisfies it for
+      // any node the walk skipped: it never clobbers a node that already has
+      // a codec, and for a skipped generic dispatch node it declares the wire
+      // member without encoder parameters (its hierarchy has no codec to
+      // forward one from), so a `T` value falls back to the runtime archetype
+      // guard instead of assuming `T` has `toWire`. It recurses because a
+      // skipped dispatch node's concrete leaves are still emitted.
       void satisfyWire(ZorphyNodeIr node) {
         extraMethods[node.className] = [
           if (node.isConcreteLeaf)
@@ -875,16 +873,15 @@ final class ArchetypeComposer {
   }
 
   /// Every node of [root]'s hierarchy that RECEIVES a codec, depth-first
-  /// pre-order — a generic concrete LEAF included (ZRP-009, #272).
+  /// pre-order (ZRP-009, #272; #1060).
   ///
-  /// This is [_walk] relaxed for the codec surface only: a generic concrete
-  /// leaf now emits a codec-parameterized `fromWire`/`toWire`, so it is no
-  /// longer pruned. A generic DISPATCH node (a sealed/abstract generic root)
-  /// still has no wire surface — its `fromWire` would have to forward the
-  /// decoders to a leaf's own re-declared static, which the IR cannot express
-  /// — so it is pruned WITH its subtree, exactly as before #272. A child the
-  /// class emitter cannot declare under its parent
-  /// ([PolymorphicClassEmitter.isEmittableChild]) is pruned too. The lens /
+  /// This is [_walk] relaxed for the codec surface only: every emittable node
+  /// now emits a codec-parameterized `fromWire`/`toWire` — the generic
+  /// concrete LEAF since ZRP-009 (#272), and the generic DISPATCH node since
+  /// #1060 (it re-declares the type parameters on the static and forwards the
+  /// decoders positionally to the leaf it routes to). A child the class
+  /// emitter cannot declare under its parent
+  /// ([PolymorphicClassEmitter.isEmittableChild]) is pruned. The lens /
   /// resolver / descriptor surfaces keep using [_walk] and stay fail-closed on
   /// every generic node.
   Iterable<ZorphyNodeIr> _walkCodec(ZorphyNodeIr root) sync* {

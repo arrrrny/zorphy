@@ -818,9 +818,16 @@ class BoundaryCodecEmitter {
   /// `type_argument_not_matching_bounds` — and the matcher and morphing
   /// emitters already WITHHOLD their dependent surface for exactly this shape
   /// ([PolymorphicClassEmitter.typeParameterSatisfies]). The codec applies the
-  /// same rule to its dispatch arms: the tag then falls through to the
-  /// `BoundaryErr` naming the tags that WOULD have been accepted, instead of
-  /// the generated library not compiling at all.
+  /// same rule to its dispatch arms instead of emitting an arm that does not
+  /// compile. The two directions then end differently:
+  ///
+  /// - DECODE: the withheld tag falls through to the `BoundaryErr` naming the
+  ///   tags that WOULD have been accepted.
+  /// - ENCODE: `_dispatchToWireBody` has no error arm — it returns the
+  ///   runtime-type map (`{<key>: '$runtimeType'}`), the most informative map
+  ///   a codec can produce for a value it cannot dispatch. That map does NOT
+  ///   round-trip: the decode side has no arm for it. The #1085 round-trip
+  ///   test pins this (`Narrow<int>` held as `Measure<num>`).
   static bool _canNameAt(ZorphyNodeIr node, ZorphyNodeIr leaf) {
     if (leaf.typeParameters.isEmpty) return true;
     if (node.typeParameters.length != leaf.typeParameters.length) {
@@ -1861,6 +1868,7 @@ class BoundaryCodecEmitter {
           type.inner,
           recursion: recursion,
           enumTypes: field.enumElementTypes,
+          encoders: encoders,
           encoderNames: encoderNames,
         );
         final mapped = element == null ? name : '$name.map((e) => $element)';
