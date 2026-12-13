@@ -1,0 +1,164 @@
+# 1026 — module decomposition: TDD cycle log
+
+Feature: decompose the nine > 1,000-LOC sources named by #1026 into modules of
+at most 350 LOC, keeping every existing suite green.
+
+These cycles are behaviour-preserving moves: no source semantics change, so the
+falsifiable claim is "the module ceiling is now enforced and the suites still
+pass". The release test `zorphy/test/release/module_size_test.dart` is the
+executable form of the ceiling; it was run against the base tree first (RED) and
+this branch second (GREEN).
+
+---
+
+## Cycle 1 — `zorphy_annotation/lib/src/patch.dart` (1,257 -> 144 + 5 parts)
+
+Moved `PatchValue`/`PatchNested`, the list/map ops and the list/map deltas into
+`part` files of one library (`patch.dart` keeps `Patch`, the algebra and the
+shared equality helpers).
+
+An intermediate attempt moved `Patch` itself into a part, which the deprecation
+release guard reads by source path:
+
+**RED evidence** (commands run):
+
+```
+$ cd zorphy_annotation && dart test -j 2 test
+00:01 +261 -1: Some tests failed.
+Failing tests:
+  test/deprecation_notices_test.dart: deprecation notices Patch names its replacement and its removal version
+```
+
+`Patch` stayed in `lib/src/patch.dart`; the same command then reported green:
+
+```
+$ cd zorphy_annotation && dart test -j 2 test
+00:01 +262: All tests passed!
+```
+
+## Cycle 2 — `zorphy/lib/src/parser/hierarchy_resolver.dart` (831 + parts)
+
+Split the main file and its two parts into seven parts of 122-337 LOC. Private
+static helpers became top-level functions in parts; the eight qualified
+`HierarchyResolver._x` call sites in the existing parts were rewritten to the
+bare names.
+
+```
+$ cd zorphy && dart test -j 2 test/parser test/runtime/hierarchy_resolver_evaluated_test.dart
+01:39 +148: All tests passed!
+```
+
+## Cycle 3 — `zorphy/lib/src/emission/polymorphic_patch_emitter.dart` (648 + 770 + 510)
+
+Split each file into parts of 87-308 LOC. Public stages (`emitRoot`,
+`buildSubtypeClass`, …) live in public extensions because a private extension
+is not applicable outside the library; statics referenced from extensions were
+qualified.
+
+```
+$ cd zorphy && dart test -j 2 test/emission/polymorphic_patch_emitter_test.dart test/runtime/polymorphic_patch_test.dart test/runtime/patch_wire_generation_guard_test.dart
+00:01 +33: All tests passed!
+```
+
+## Cycle 4 — `zorphy/lib/src/emission/polymorphic_class_emitter.dart` (2,392)
+
+Split into 15 modules of 53-316 LOC (main keeps the class shell, fields and the
+public static API; instance stages are extensions; private statics are
+top-level functions in parts).
+
+```
+$ cd zorphy && dart test -j 2 test/emission/polymorphic_class_emitter_test.dart test/emission/archetype_composer_test.dart ...
+00:33 +68 -1: Some tests failed.
+Failing tests:
+  test/golden/entity_and_value_golden_test.dart: @ZorphyEntity — single level the root is a sealed class implementing the entity archetype base
+```
+
+This failure reproduces on unmodified `origin/master` (`git stash` then the
+same command), so it pre-dates this change; every other test in the slice
+passed.
+
+## Cycle 5 — `zorphy/lib/src/emission/boundary_codec_emitter.dart` (2,449)
+
+Split into 12 modules of 92-319 LOC plus a 300-LOC facade.
+
+```
+$ cd zorphy && dart test -j 2 test/release/wire_capability_matrix_test.dart test/golden/boundary_codec_golden_test.dart ... 
+00:16 +74: All tests passed!
+```
+
+## Cycle 6 — `zorphy/lib/src/emission/mock_fixture_emitter.dart` (1,289)
+
+Split into seven modules of 132-340 LOC.
+
+```
+$ cd zorphy && dart test -j 2 test/golden/mock_data_golden_test.dart test/golden/mock_data_compile_test.dart test/generation/polymorphic_mock_data_test.dart test/archetypes/zorphy_mock_edge_cases_test.dart test/golden/polymorphic_patch_golden_test.dart
+00:09 +63: All tests passed!
+```
+
+## Cycle 7 — `zorphy/lib/src/migration/v3_codemod.dart` (1,165)
+
+Split into seven modules of 68-301 LOC; the AST carriers and the two visitors
+moved to `codemod_ast.dart`.
+
+```
+$ cd zorphy && dart test -j 2 test/migration/v3_codemod_test.dart test/migration/migrate_v3_test.dart test/migration/applied_multi_entity_migration_test.dart test/runtime/v3_codemod_survivors_test.dart test/runtime/migrate_v3_runner_test.dart
+01:20 +162 -7: Some tests failed.
+```
+
+All seven failures (`migrate_v3_test.dart` codec cases and three
+`v3_codemod_survivors_test.dart` `_lineStart` cases) reproduce on unmodified
+`origin/master`; the split introduced none.
+
+## Cycle 8 — `zorphy/lib/src/cli/services/project_validator.dart` (987)
+
+Split into eight modules of 61-180 LOC.
+
+```
+$ cd zorphy && dart test -j 2 test/validate_test.dart test/cli/typed_exception_handling_test.dart
+00:02 +33: All tests passed!
+```
+
+## Cycle 9 — `zorphy/lib/src/emission/entity_descriptor_generator.dart` (1,125)
+
+Split into ten modules of 36-278 LOC. The 459-LOC `_buildDescriptorClass`
+cascade was cut at `c.methods.add(` statement boundaries into three extracted
+sections that take the locals they close over as named parameters.
+
+```
+$ cd zorphy && dart test -j 2 test/emission/entity_descriptor_generator_test.dart test/emission/entity_descriptor_test.dart test/runtime/entity_descriptor_generator_test.dart test/runtime/entity_descriptor_evaluated_test.dart
+01:14 +25: All tests passed!
+```
+
+## Cycle 10 — the ceiling itself
+
+`zorphy/test/release/module_size_test.dart` asserts every module of the nine is
+at most 350 lines. Run against a worktree of `origin/master` it fails on 13
+oversized files:
+
+**RED evidence** (commands run):
+
+```
+$ git worktree add /tmp/...-red origin/master && cp zorphy/test/release/module_size_test.dart /tmp/...-red/zorphy/test/release/
+$ cd /tmp/...-red/zorphy && dart pub get && dart test test/release/module_size_test.dart
+  zorphy/lib/src/emission/polymorphic_class_emitter.dart: 2392
+  zorphy/lib/src/emission/boundary_codec_emitter.dart: 2449
+  zorphy/lib/src/emission/polymorphic_patch_emitter.dart: 648
+  zorphy/lib/src/emission/polymorphic_patch_emitter/wire_stage.dart: 510
+  zorphy/lib/src/emission/polymorphic_patch_emitter/member_stage.dart: 770
+  zorphy/lib/src/parser/hierarchy_resolver.dart: 831
+  zorphy/lib/src/parser/hierarchy_resolver/resolve_phases.dart: 452
+  zorphy/lib/src/parser/hierarchy_resolver/node_reader.dart: 685
+  zorphy/lib/src/emission/mock_fixture_emitter.dart: 1289
+  zorphy/lib/src/migration/v3_codemod.dart: 1165
+  zorphy/lib/src/emission/entity_descriptor_generator.dart: 1125
+  zorphy/lib/src/cli/services/project_validator.dart: 987
+  zorphy_annotation/lib/src/patch.dart: 1257
+00:00 +0 -1: Some tests failed.
+```
+
+On this branch the same test passes:
+
+```
+$ cd zorphy && dart test -j 2 test/release/module_size_test.dart
+00:00 +1: All tests passed!
+```
