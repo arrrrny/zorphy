@@ -99,5 +99,4 @@ class ProjectValidator {
       filesScanned: filesScanned,
     );
   }
-
 }

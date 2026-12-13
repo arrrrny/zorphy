@@ -20,8 +20,7 @@ String? _scalarPrincipalKeyOf(ClassDeclaration declaration) {
       if (argument is! NamedArgument) continue;
       if (argument.name.lexeme != 'principalKey') continue;
       final source = argument.argumentExpression.toSource().trim();
-      final match = RegExp(r'^#([A-Za-z_$][A-Za-z0-9_$]*)$')
-          .firstMatch(source);
+      final match = RegExp(r'^#([A-Za-z_$][A-Za-z0-9_$]*)$').firstMatch(source);
       return match?.group(1);
     }
   }
@@ -134,5 +133,4 @@ extension _ProjectValidatorLegacyKey on ProjectValidator {
     }
     return findings;
   }
-
 }

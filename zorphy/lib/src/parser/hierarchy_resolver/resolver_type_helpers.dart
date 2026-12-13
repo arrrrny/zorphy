@@ -183,9 +183,7 @@ String _cleanName(String? name) => (name ?? '').replaceAll(r'$', '');
 /// The `path`, 1-based line and 1-based column of [element]'s declared
 /// name, or `null` when the analyzer cannot supply a parsed unit for its
 /// library (issue #599).
-({String path, int line, int column})? _nameLocation(
-  ClassElement element,
-) {
+({String path, int line, int column})? _nameLocation(ClassElement element) {
   final offset = element.firstFragment.nameOffset;
   if (offset == null) return null;
   final session = element.session;

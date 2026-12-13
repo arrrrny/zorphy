@@ -140,10 +140,7 @@ void _checkDuplicateWireKeys(
 /// name, or one resolves an empty name. The name is the identity a replay is
 /// keyed on (`intentDigest()`, descriptor-based registration), so it needs
 /// the same uniqueness check E003 gives the wire tag.
-void _checkIntentNames(
-  ZorphyNodeIr root,
-  List<ZorphyDiagnostic> diagnostics,
-) {
+void _checkIntentNames(ZorphyNodeIr root, List<ZorphyDiagnostic> diagnostics) {
   final seen = <String, String>{};
   void walk(ZorphyNodeIr node) {
     if (node.archetype == ArchetypeKind.intent) {

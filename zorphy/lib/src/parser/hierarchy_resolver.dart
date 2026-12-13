@@ -329,7 +329,6 @@ final class HierarchyResolver {
   }
 }
 
-
 /// PascalCase / camelCase to snake_case, delegating to
 /// `NamingUtils.toSnakeCase` so the resolver and the CLI share ONE source of
 /// truth for the wire value (`ZfaButtonNode` -> `zfa_button_node`,

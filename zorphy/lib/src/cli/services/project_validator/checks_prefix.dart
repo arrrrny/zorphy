@@ -158,5 +158,4 @@ extension _ProjectValidatorPrefix on ProjectValidator {
     }
     return findings;
   }
-
 }

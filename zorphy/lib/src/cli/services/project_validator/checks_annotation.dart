@@ -57,5 +57,4 @@ extension _ProjectValidatorAnnotation on ProjectValidator {
     }
     return false;
   }
-
 }

@@ -68,10 +68,7 @@ List<String> _symbolComponents(Expression expression) {
 /// Fields compared with `equals` in [unit], as `(field, offset)` records,
 /// scoped to [entityName]: either through `<Entity>Fields.<field>` or a bare
 /// field identifier the entity declares.
-List<(String, int)> _equalityQueries(
-  CompilationUnit unit,
-  String entityName,
-) {
+List<(String, int)> _equalityQueries(CompilationUnit unit, String entityName) {
   final found = <(String, int)>[];
   final localNames = _localNames(unit);
   String? fieldOf(Expression target) {

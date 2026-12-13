@@ -144,5 +144,4 @@ extension _ProjectValidatorPubspec on ProjectValidator {
     );
     return pattern.hasMatch(yamlText);
   }
-
 }

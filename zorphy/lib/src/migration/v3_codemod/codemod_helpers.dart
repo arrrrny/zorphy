@@ -14,7 +14,8 @@ bool _hasAnnotation(AnnotatedNode declaration, String name) {
 /// Whether [declaration] carries any zorphy archetype annotation, v2 or v3.
 bool _hasArchetypeAnnotation(AnnotatedNode declaration) {
   for (final meta in declaration.metadata) {
-    if (V3Codemod.archetypeAnnotations.contains(_annotationName(meta))) return true;
+    if (V3Codemod.archetypeAnnotations.contains(_annotationName(meta)))
+      return true;
   }
   return false;
 }

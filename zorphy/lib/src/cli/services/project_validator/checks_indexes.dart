@@ -176,5 +176,4 @@ extension _ProjectValidatorIndexes on ProjectValidator {
     }
     return findings;
   }
-
 }

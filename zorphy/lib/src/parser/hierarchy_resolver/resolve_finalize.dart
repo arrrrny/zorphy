@@ -15,10 +15,7 @@ void _finalizeNode(
 
   // Rewrite `superTypes` from the resolved ancestor nodes.
   final resolvedSuperTypes = <ZorphyNodeIr>[
-    for (final superElement in _transitiveSupertypeElements(
-      element,
-      parents,
-    ))
+    for (final superElement in _transitiveSupertypeElements(element, parents))
       if (resolved[superElement] != null) resolved[superElement]!.node,
   ];
 
