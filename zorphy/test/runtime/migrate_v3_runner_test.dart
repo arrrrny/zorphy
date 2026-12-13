@@ -408,6 +408,41 @@ class Child extends Response {}
       expect(result.output, isNot(contains('Child is a subtype')));
     });
 
+    // A `part`/`part of` pair is ONE library: `_LibraryGroups.union` is what
+    // makes it so, and a union that only fires when the roots already match is
+    // a silent no-op. The archetype here is declared in the PART, so the
+    // importer can only see it through the union — mutate the union away and
+    // the subtype warning disappears.
+    test('an archetype declared in a part is visible to an importer', () async {
+      final dir = makeTree({
+        'library.dart': r'''
+import 'package:zorphy/zorphy.dart';
+
+part 'library_part.dart';
+''',
+        'library_part.dart': r'''
+part of 'library.dart';
+
+@Zorphy()
+abstract class $Response {
+  String get body;
+}
+''',
+        'streamed.dart': r'''
+import 'library.dart';
+
+class StreamedResponse extends Response {}
+''',
+      });
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final result = await runner.run(target: dir.path);
+      expect(result.exitCode, 0);
+      expect(
+        result.output,
+        contains('StreamedResponse is a subtype of generated archetype'),
+      );
+    });
+
     test('apply warns as well', () async {
       final dir = makeTree({
         'response.dart': r'''

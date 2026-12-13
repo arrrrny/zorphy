@@ -104,6 +104,34 @@
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>
     <!--
+      Leg 1 (`test/runtime`) is ALSO the ladder's home for the four sources of
+      the batch-2 survivors (specs/1049), so no extra rung is declared for them:
+
+        lib/src/cli/services/project_validator.dart
+            -> test/runtime/project_validator_test.dart
+               (the shared body its AGENTS.md rule 9 pair,
+                test/cli/services/project_validator_test.dart, also runs)
+        lib/src/cli/models/entity_config.dart
+            -> test/runtime/entity_config_test.dart
+        lib/src/canonical_json.dart
+            -> test/runtime/canonical_json_survivors_test.dart
+               (shared body with the mirror test/canonical_json_test.dart)
+        lib/src/migration/migrate_v3_runner.dart
+            -> test/runtime/migrate_v3_runner_test.dart
+
+      Seventeen mutants of those four files survived CI run 49064739574 with
+      every one of those suites ALREADY inside this leg: the gap was a missing
+      assertion, never a missing rung. Measured, not assumed — with the mutant
+      applied, this exact leg reports `+1439 -2: Some tests failed`.
+
+      A fourth rung naming `test/cli/services/project_validator_test.dart`
+      would re-run that shared body for ZERO new coverage (it is the same
+      support suite) and would charge every survivor of legs 1-3 for it:
+      ~8 s per mutant warm, ~32 s cold. AGENTS.md rule 13 wants the exact files
+      a scoped file is graded by — and rule 6's point is that the command this
+      manifest declares is what grades it. That command already exists here.
+    -->
+    <!--
       The ladder's second leg: the suites that reach the const-constructor
       mirroring (#823). The first leg runs `test/runtime` only, so every mutant in
       `hierarchy_resolver.dart`'s new `_constConstructorParams` /
