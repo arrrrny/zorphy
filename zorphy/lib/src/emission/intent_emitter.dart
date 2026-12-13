@@ -401,7 +401,18 @@ final class IntentEmitter {
   String _dispatchDecodeBody(ZorphyNodeIr node, String nodeType) {
     final name = node.cleanName;
     final key = node.discriminatorKey;
-    final lines = <String>['final Object? tag = raw[${_literalString(key)}];'];
+    // The tag is read only where it routes a generic leaf or reports the
+    // expected tags on a generic dispatch node. Declaring it unconditionally
+    // left an unused local in every plain dispatch descriptor, failing
+    // `dart analyze --fatal-infos` on the generated part (#1093).
+    final genericLeaves = [
+      for (final leaf in _walk(node))
+        if (leaf.isConcreteLeaf && leaf.typeParameters.isNotEmpty) leaf,
+    ];
+    final readsTag = node.typeParameters.isNotEmpty || genericLeaves.isNotEmpty;
+    final lines = <String>[
+      if (readsTag) 'final Object? tag = raw[${_literalString(key)}];',
+    ];
     if (node.typeParameters.isNotEmpty) {
       // A generic dispatch node's static `fromWire` is fail-closed (it cannot
       // forward decoders to a leaf) and its result type is the raw class, so
@@ -415,8 +426,7 @@ final class IntentEmitter {
       );
       return lines.join('\n');
     }
-    for (final leaf in _walk(node)) {
-      if (!leaf.isConcreteLeaf || leaf.typeParameters.isEmpty) continue;
+    for (final leaf in genericLeaves) {
       final parameters = [
         for (final parameter in leaf.typeParameters) _bareTypeName(parameter),
       ];

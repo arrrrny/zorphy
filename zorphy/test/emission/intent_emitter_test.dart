@@ -87,4 +87,78 @@ abstract class \$InspectIntent {
       reason: 'the bounded signature keeps the recursion policy explicit',
     );
   });
+
+  test('a dispatch descriptor with nothing to route declares no tag local '
+      '(#1093)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false, name: 'agent_session')
+abstract class \$AgentSessionIntent {
+  String get sessionId;
+}
+
+@ZorphyIntent(replaySafe: false, name: 'start_session')
+abstract class \$StartSessionIntent implements \$AgentSessionIntent {
+  String get workingDirectory;
+}
+''',
+    });
+
+    final block = _descriptorBlock(
+      IntentEmitter().emitIntents(ir),
+      'AgentSessionIntent',
+    );
+
+    // The discriminator is only ever read to route a GENERIC leaf (or to
+    // report it on a generic dispatch node). With neither, the local was
+    // declared and never read, so `dart analyze --fatal-infos` failed the
+    // generated part on `unused_local_variable`.
+    expect(block, isNot(contains('final Object? tag')));
+    expect(block, contains('return AgentSessionIntent.fromWire(raw);'));
+  });
+
+  test('a dispatch descriptor that routes a generic leaf still reads the '
+      'tag (#1093)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProductIntent {
+  String get productId;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$BoxIntent<T> implements \$ProductIntent {
+  String get label;
+}
+''',
+    });
+
+    final block = _descriptorBlock(
+      IntentEmitter().emitIntents(ir),
+      'ProductIntent',
+    );
+
+    expect(block, contains("final Object? tag = raw['kind'];"));
+    expect(block, contains("if (tag == 'box_intent')"));
+  });
+}
+
+/// The emitted block of descriptor `_<name>Descriptor`: from its class
+/// declaration to the next class declaration (or the end of the fragment).
+String _descriptorBlock(String emitted, String name) {
+  final start = emitted.indexOf('class _${name}Descriptor');
+  expect(start, greaterThanOrEqualTo(0), reason: 'no descriptor for $name');
+  final next = RegExp(r'\n(?:sealed |abstract )?class ')
+      .firstMatch(emitted.substring(start + 1));
+  return next == null
+      ? emitted.substring(start)
+      : emitted.substring(start, start + 1 + next.start);
 }
