@@ -43,11 +43,44 @@ value/entity classes).
 declare `implements Exception`, only the sealed root carries the clause; the
 leaf inherits it through `extends BaseError`.
 
-**RED/GREEN:** the ancestor dedupe landed with Cycle 1's code; the test was
-added afterwards to pin it.
+**RED waiver (2026-12-13):** the ancestor dedupe landed with Cycle 1's code;
+the test was added afterwards to pin it, so this cycle has no separate red
+phase. The dedupe SEED (Cycle 3) is red→green recorded.
 
 **GREEN evidence:**
 
 - `cd zorphy && dart test test/emission/polymorphic_class_emitter_test.dart
   --plain-name "a leaf does not repeat an interface its root already declares"`
   → `00:15 +1: All tests passed!`
+
+## Cycle 3 — the dedupe set is seeded with the interfaces the emitter adds
+
+**Behavior.** A spec that declares an interface the emitter already adds
+(`ZorphyBoundedWireEncodable`) emits it ONCE, and a generic declared interface
+(`Comparable<int>`) is re-declared verbatim. Before the fix the class head was
+`implements ZorphyValueBase, ZorphyBoundedWireEncodable, Exception,
+ZorphyBoundedWireEncodable, Comparable<int>` and Dart rejects it with
+`implements_repeated`.
+
+**RED evidence:**
+
+- `cd zorphy && dart test -j 2
+  test/emission/polymorphic_class_emitter_test.dart --plain-name "an interface
+  the emitter already adds is not repeated"`
+  → `00:12 +0 -1: ... [E]`
+  - expected clause
+    `implementsZorphyValueBase,ZorphyBoundedWireEncodable,Exception,Comparable<int>{`;
+    actual head was
+    `finalclassDuplicateFailureimplementsZorphyValueBase,ZorphyBoundedWireEncodable,Exception,ZorphyBoundedWireEncodable,Comparable<int>{`
+    (the wire capability repeated).
+
+**GREEN step.** `polymorphic_class_emitter.dart` `_classSpec`: seed
+`takenInterfaces` with `_archetypeBase(node, fields).symbol!` and
+`ZorphyBoundedWireEncodable` beside the ancestors' `declaredInterfaces` — the
+same seed the intent emitter takes from `parents` (#864).
+
+**GREEN evidence:**
+
+- `cd zorphy && dart test -j 2
+  test/emission/polymorphic_class_emitter_test.dart`
+  → `00:44 +17: All tests passed!`

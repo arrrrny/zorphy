@@ -144,6 +144,24 @@ final class $ChildError extends $BaseError implements Exception {
 }
 ''';
 
+/// A spec that declares interfaces the emitter ALREADY adds (the wire
+/// capability) beside a generic one (`Tagged<int>`). The generated class
+/// must carry each exactly once, or Dart rejects it with
+/// `implements_repeated`.
+const _declaredInterfaceDuplicateSource = r'''
+part 'nodes.zorphy.dart';
+
+abstract interface class Tagged<T> {}
+
+@ZorphyValue()
+final class $DuplicateFailure
+    implements Exception, ZorphyBoundedWireEncodable, Tagged<int> {
+  final String message;
+
+  const $DuplicateFailure({required this.message});
+}
+''';
+
 /// Creates a probe package depending on this checkout's annotations, writes
 /// [files] under `lib/`, and returns the fixture path.
 Directory _probe(Map<String, String> files) {
@@ -396,6 +414,38 @@ void main() {
         'lib/caller.dart',
       ], workingDirectory: fixture.path);
       expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+    }, timeout: const Timeout(Duration(minutes: 6)));
+
+    test('an interface the emitter already adds is not repeated', () async {
+      final out = await _compose(
+        _annotationImport + _declaredInterfaceDuplicateSource,
+      );
+      final tight = out.replaceAll(RegExp(r'\s+'), '');
+      // `ZorphyBoundedWireEncodable` is added by the emitter itself, so the
+      // spec's declaration must be deduped rather than emitted twice; the
+      // generic `Tagged<int>` clause is re-declared verbatim.
+      expect(
+        tight,
+        contains(
+          'implementsZorphyValueBase,ZorphyBoundedWireEncodable,Exception,Tagged<int>{',
+        ),
+      );
+      // The text assertion cannot see a compile error (`implements_repeated`
+      // included), so analyze the emitted library too. `Tagged` is declared in
+      // the parent library the generated part belongs to, so the probe carries
+      // it beside the generated output exactly as a consumer's library would.
+      final fixture = _probe({
+        'emitted.dart':
+            '$_annotationImport\n'
+            'abstract interface class Tagged<T> {}\n'
+            '$out',
+      });
+      final analyze = Process.runSync('dart', [
+        'analyze',
+        '--fatal-infos',
+        'lib',
+      ], workingDirectory: fixture.path);
+      expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
     }, timeout: const Timeout(Duration(minutes: 6)));
 
     test(
