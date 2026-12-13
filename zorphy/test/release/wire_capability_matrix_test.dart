@@ -1309,8 +1309,12 @@ void main() {
   check((boxEncoded['item'] as Map)['n'] == 41, 'the wrapped T encoded via encodeT');
   // A type parameter that is a Set ELEMENT is still a type parameter: it
   // must use the caller's encoder, never the runtime-guard fallback (#1085).
+  final encodedSets = (boxEncoded['sets'] as List)
+      .map((e) => (e as Map)['n'])
+      .toList();
+  check(encodedSets.length == 2, 'the Set<T> encoded both elements');
   check(
-    (boxEncoded['sets'] as List).every((e) => e is Map && (e as Map)['n'] is int),
+    encodedSets.toSet().containsAll(<int>{1, 2}),
     'Set<T> elements encoded via encodeT',
   );
   final boxBad = Box.fromWire<int>(

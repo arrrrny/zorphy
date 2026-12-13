@@ -513,6 +513,11 @@ abstract class \$Wide<T extends num> implements \$Measure<T> {}
 
       final lines = _lines(out);
       expect(
+        lines['tag'],
+        'narrow',
+        reason: 'the value encodes the tag of its concrete arm',
+      );
+      expect(
         lines['back'],
         '/kind',
         reason:
