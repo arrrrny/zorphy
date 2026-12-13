@@ -8,6 +8,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/parser/archetype_parser.dart';
+import 'package:zorphy/src/parser/bare_identifier.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
@@ -1550,19 +1551,11 @@ class \$Dup {}
   group('the archetype member reference pattern', () {
     test('its text is pinned beside its behaviour', () {
       expect(
-        HierarchyResolver.archetypeMemberReference.pattern,
+        archetypeMemberReference.pattern,
         r'\$[A-Za-z_]\w*(\s*<[^;]*?>)?\s*[.(]',
       );
-      expect(
-        HierarchyResolver.archetypeMemberReference.hasMatch(r'$Child(1)'),
-        isTrue,
-      );
-      expect(
-        HierarchyResolver.archetypeMemberReference.hasMatch(
-          r'const <$Child>[]',
-        ),
-        isFalse,
-      );
+      expect(archetypeMemberReference.hasMatch(r'$Child(1)'), isTrue);
+      expect(archetypeMemberReference.hasMatch(r'const <$Child>[]'), isFalse);
     });
   });
 
