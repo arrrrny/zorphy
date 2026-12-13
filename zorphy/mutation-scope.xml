@@ -99,10 +99,12 @@
     <file>lib/src/emission/polymorphic_class_emitter/class_spec_stage.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter/class_value_members.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter/polymorphic_field.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/variant_code_helpers.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter/variant_factories.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter/variant_fields.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter/variant_rewriter.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter/variant_scanner.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/variant_source_scan.dart</file>
     <file>lib/src/emission/boundary_codec_emitter/boundary_field.dart</file>
     <file>lib/src/emission/boundary_codec_emitter/classify.dart</file>
     <file>lib/src/emission/boundary_codec_emitter/decode.dart</file>

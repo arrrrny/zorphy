@@ -203,3 +203,50 @@ branch: `applied_multi_entity_migration_test.dart` shells out to `dart pub get`
 in a fixture, and pub.dev answered `Saved credential … requires environment
 variable named "DART_PUB_TOKEN" but not defined` (exit 65). The same failure
 reproduces without any branch change.
+
+## Cycle 12 — zorphy_migrator/lib/src/cli.dart: 41 survivors -> 0
+
+**RED evidence** (one-file sweep, 90 mutants, judge `dart test -j 2
+test/migration_test.dart --plain-name CLI`):
+
+```
+Mutations 90 | Undetected 41 | Undetected% 45.56% | Quality Rating D
+```
+
+The survivors were argument-parsing branches, usage/help text, the
+generated/shared-part skip predicates, the dot-directory skip, the report
+notes, and the diff-printing guard.
+
+**Killing tests** (`zorphy_migrator/test/migration_test.dart`, CLI group now 25
+tests, with a `_CapturedStdout` installed through `IOOverrides` so the CLI's own
+`stdout`/`stderr` writes are asserted):
+
+- exact `--help` block and the exact usage line for a missing/unknown
+  subcommand, plus the parser message on an unknown flag;
+- "No migratable Dart files" for an empty target, a non-Dart target, a
+  `.g.dart` source, a source under a dot directory, and a shared `part of`
+  file;
+- single-file targets migrate; the no-models warning text is pinned;
+- dry-run prints the unified diff, `--apply` prints none;
+- report rows: converted count, `@ExchangeableObject` / `@ExchangeableEnum`
+  notes, fork-codegen next steps only for exchangeable sources, and the
+  manual-summary ternary with and without `--report`.
+
+Three survivors were equivalent mutants, simplified out instead of
+allowlisted: the package-root `test/`/`integration_test/` roots were already
+inside the recursive walk, and `!apply` was implied by `diffs` being filled
+only on the dry-run path. The analysis-error arm had no portable trigger, so
+the detection call is now a replaceable `detectModels` seam (the same fix
+`specs/440` recorded for `migrate_v3_runner.dart`), and a throwing override pins
+the message and exit code.
+
+**GREEN evidence** (same one-file sweep, final tree):
+
+```
+Mutations 81 | Undetected 0 | Undetected% 0.00% | Quality Rating A
+Success: true
+```
+
+The file is promoted into `zorphy_migrator/mutation-scope.xml`,
+`mutationBacklogBudget` drops 14 -> 13, and its row is in
+`zorphy/mutation-swept.txt`.

@@ -41,9 +41,9 @@ zorphy/lib/src/contract_test/zorphy_contract_spec.dart
 zorphy/lib/src/contract_test/zorphy_contract_test_builder.dart
 zorphy/lib/src/emission/emission_name_helpers.dart
 zorphy/lib/src/emission/emitter.dart
+zorphy/lib/src/emission/intent_emitter.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter.dart
 zorphy/lib/src/emission/wire_kind.dart
-zorphy/lib/src/emission/intent_emitter.dart
 zorphy/lib/src/helpers.dart
 zorphy/lib/src/lints/no_bool_flags_lint.dart
 zorphy/lib/src/merge/ast_diff.dart
@@ -92,6 +92,7 @@ zorphy_annotation/lib/src/zorphy_query_predicates.dart
 zorphy_annotation/lib/src/zorphy_wire_mode.dart
 zorphy_annotation/lib/zorphy.dart
 zorphy_annotation/lib/zorphy_annotation.dart
+zorphy_migrator/lib/src/cli.dart
 zorphy_migrator/lib/src/freezed_detector.dart
 zorphy_migrator/lib/src/mapping.dart
 zorphy_migrator/lib/src/model.dart

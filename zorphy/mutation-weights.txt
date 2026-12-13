@@ -101,10 +101,12 @@ lib/src/emission/polymorphic_class_emitter/class_spec_keys.dart	14
 lib/src/emission/polymorphic_class_emitter/class_spec_stage.dart	36
 lib/src/emission/polymorphic_class_emitter/class_value_members.dart	20
 lib/src/emission/polymorphic_class_emitter/polymorphic_field.dart	5
+lib/src/emission/polymorphic_class_emitter/variant_code_helpers.dart	27
 lib/src/emission/polymorphic_class_emitter/variant_factories.dart	37
 lib/src/emission/polymorphic_class_emitter/variant_fields.dart	21
 lib/src/emission/polymorphic_class_emitter/variant_rewriter.dart	61
 lib/src/emission/polymorphic_class_emitter/variant_scanner.dart	49
+lib/src/emission/polymorphic_class_emitter/variant_source_scan.dart	120
 lib/src/emission/polymorphic_patch_emitter.dart	0
 lib/src/emission/polymorphic_patch_emitter/class_builders.dart	15
 lib/src/emission/polymorphic_patch_emitter/emit_stage.dart	14
