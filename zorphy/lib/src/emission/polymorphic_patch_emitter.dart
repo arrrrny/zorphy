@@ -8,6 +8,7 @@ import '../helpers.dart' as helpers;
 import 'emission_name_helpers.dart';
 
 part 'polymorphic_patch_emitter/member_stage.dart';
+part 'polymorphic_patch_emitter/wire_stage.dart';
 
 /// Emits the polymorphic patch surface for a sealed hierarchy (ISSUE-009).
 ///
