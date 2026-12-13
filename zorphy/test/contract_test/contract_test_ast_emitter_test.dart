@@ -1,3 +1,4 @@
+import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/contract_test/contract_test_ast_emitter.dart';
@@ -399,6 +400,338 @@ void main() {
 
       expect(withObjectKey, isNot(contains('/flagged/entry')));
       expect(withObjectKey, contains(".path == '/buckets/entry'"));
+    });
+  });
+
+  group('ContractTestAstEmitter pinned surface', () {
+    String render(Spec spec) => spec
+        .accept(DartEmitter.scoped(orderDirectives: true, useNullSafetySyntax: true))
+        .toString();
+
+    const unionSpec = ZorphyContractSpec(
+      archetypeName: r'$CachePolicy',
+      kind: ZorphyArchetypeKind.union,
+      sourceLibraryUri: 'package:sample_pkg/cache.dart',
+      variants: <ZorphyContractVariantSpec>[
+        ZorphyContractVariantSpec(
+          concreteClassName: 'NoCachePolicy',
+          fields: <ZorphyContractFieldSpec>[
+            ZorphyContractFieldSpec(
+              name: 'ttl',
+              dartTypeSource: 'int',
+              typeKind: ContractFieldTypeKind.int,
+            ),
+          ],
+          pointerPaths: <String>['/ttl'],
+        ),
+        ZorphyContractVariantSpec(
+          concreteClassName: 'TtlCachePolicy',
+          fields: <ZorphyContractFieldSpec>[
+            ZorphyContractFieldSpec(
+              name: 'seconds',
+              dartTypeSource: 'int',
+              typeKind: ContractFieldTypeKind.int,
+            ),
+          ],
+          pointerPaths: <String>['/seconds'],
+        ),
+      ],
+    );
+
+    const unbuildableUnion = ZorphyContractSpec(
+      archetypeName: r'$CachePolicy',
+      kind: ZorphyArchetypeKind.union,
+      sourceLibraryUri: 'package:sample_pkg/cache.dart',
+      variants: <ZorphyContractVariantSpec>[
+        ZorphyContractVariantSpec(
+          concreteClassName: 'NoCachePolicy',
+          fields: <ZorphyContractFieldSpec>[
+            ZorphyContractFieldSpec(
+              name: 'cause',
+              dartTypeSource: 'AppFailure',
+              typeKind: ContractFieldTypeKind.nestedZorphy,
+            ),
+          ],
+          pointerPaths: <String>['/cause'],
+        ),
+        ZorphyContractVariantSpec(
+          concreteClassName: 'TtlCachePolicy',
+          fields: <ZorphyContractFieldSpec>[
+            ZorphyContractFieldSpec(
+              name: 'cause',
+              dartTypeSource: 'AppFailure',
+              typeKind: ContractFieldTypeKind.nestedZorphy,
+            ),
+          ],
+          pointerPaths: <String>['/cause'],
+        ),
+      ],
+    );
+
+    const twoVariantUnion = ZorphyContractSpec(
+      archetypeName: r'$Shape',
+      kind: ZorphyArchetypeKind.union,
+      sourceLibraryUri: 'package:sample_pkg/shape.dart',
+      variants: <ZorphyContractVariantSpec>[
+        ZorphyContractVariantSpec(
+          concreteClassName: 'Circle',
+          fields: <ZorphyContractFieldSpec>[
+            ZorphyContractFieldSpec(
+              name: 'radius',
+              dartTypeSource: 'double',
+              typeKind: ContractFieldTypeKind.double,
+            ),
+          ],
+          pointerPaths: <String>['/radius'],
+        ),
+        ZorphyContractVariantSpec(
+          concreteClassName: 'Square',
+          fields: <ZorphyContractFieldSpec>[
+            ZorphyContractFieldSpec(
+              name: 'side',
+              dartTypeSource: 'double',
+              typeKind: ContractFieldTypeKind.double,
+            ),
+          ],
+          pointerPaths: <String>['/side'],
+        ),
+      ],
+    );
+
+    const mockAllKinds = ZorphyContractSpec(
+      archetypeName: 'Widget',
+      kind: ZorphyArchetypeKind.value,
+      sourceLibraryUri: 'package:sample_pkg/widget.dart',
+      variants: <ZorphyContractVariantSpec>[
+        ZorphyContractVariantSpec(
+          concreteClassName: 'Widget',
+          fields: <ZorphyContractFieldSpec>[
+            ZorphyContractFieldSpec(
+              name: 's',
+              dartTypeSource: 'String',
+              typeKind: ContractFieldTypeKind.string,
+            ),
+            ZorphyContractFieldSpec(
+              name: 'i',
+              dartTypeSource: 'int',
+              typeKind: ContractFieldTypeKind.int,
+            ),
+            ZorphyContractFieldSpec(
+              name: 'd',
+              dartTypeSource: 'double',
+              typeKind: ContractFieldTypeKind.double,
+            ),
+            ZorphyContractFieldSpec(
+              name: 'n',
+              dartTypeSource: 'num',
+              typeKind: ContractFieldTypeKind.num,
+            ),
+            ZorphyContractFieldSpec(
+              name: 'e',
+              dartTypeSource: 'E',
+              typeKind: ContractFieldTypeKind.enumType,
+              enumValues: <String>['a', 'b'],
+            ),
+          ],
+          pointerPaths: <String>['/s'],
+        ),
+      ],
+    );
+
+    const mockNoKinds = ZorphyContractSpec(
+      archetypeName: 'Widget',
+      kind: ZorphyArchetypeKind.value,
+      sourceLibraryUri: 'package:sample_pkg/widget.dart',
+      variants: <ZorphyContractVariantSpec>[
+        ZorphyContractVariantSpec(
+          concreteClassName: 'Widget',
+          fields: <ZorphyContractFieldSpec>[
+            ZorphyContractFieldSpec(
+              name: 'flag',
+              dartTypeSource: 'bool',
+              typeKind: ContractFieldTypeKind.bool,
+            ),
+            ZorphyContractFieldSpec(
+              name: 'mode',
+              dartTypeSource: 'Mode',
+              typeKind: ContractFieldTypeKind.enumType,
+              enumValues: <String>['only'],
+            ),
+          ],
+          pointerPaths: <String>['/flag'],
+        ),
+      ],
+    );
+
+    const lensSpec = ZorphyContractSpec(
+      archetypeName: 'Pointer',
+      kind: ZorphyArchetypeKind.value,
+      sourceLibraryUri: 'package:sample_pkg/pointer.dart',
+      variants: <ZorphyContractVariantSpec>[
+        ZorphyContractVariantSpec(
+          concreteClassName: 'Pointer',
+          fields: <ZorphyContractFieldSpec>[
+            ZorphyContractFieldSpec(
+              name: 'v2Count',
+              dartTypeSource: 'int',
+              typeKind: ContractFieldTypeKind.int,
+            ),
+            ZorphyContractFieldSpec(
+              name: 'traceId',
+              dartTypeSource: 'String',
+              typeKind: ContractFieldTypeKind.string,
+            ),
+          ],
+          pointerPaths: <String>['/v2Count', '/traceId'],
+        ),
+      ],
+    );
+
+    const nonNullableVariant = ZorphyContractSpec(
+      archetypeName: 'Plain',
+      kind: ZorphyArchetypeKind.value,
+      sourceLibraryUri: 'package:sample_pkg/plain.dart',
+      variants: <ZorphyContractVariantSpec>[
+        ZorphyContractVariantSpec(
+          concreteClassName: 'Plain',
+          fields: <ZorphyContractFieldSpec>[
+            ZorphyContractFieldSpec(
+              name: 'count',
+              dartTypeSource: 'int',
+              typeKind: ContractFieldTypeKind.int,
+            ),
+          ],
+          pointerPaths: <String>['/count'],
+        ),
+      ],
+    );
+
+    const noClearVariant = ZorphyContractSpec(
+      archetypeName: 'Opaque',
+      kind: ZorphyArchetypeKind.value,
+      sourceLibraryUri: 'package:sample_pkg/opaque.dart',
+      variants: <ZorphyContractVariantSpec>[
+        ZorphyContractVariantSpec(
+          concreteClassName: 'Opaque',
+          fields: <ZorphyContractFieldSpec>[
+            ZorphyContractFieldSpec(
+              name: 'note',
+              dartTypeSource: 'String?',
+              typeKind: ContractFieldTypeKind.string,
+              isNullable: true,
+            ),
+          ],
+          pointerPaths: <String>['/note'],
+          supportsNullableClear: false,
+        ),
+      ],
+    );
+
+    test('the emitted suite imports the annotation and test packages', () {
+      final emitted = ContractTestAstEmitter().emit(spec);
+      expect(emitted, contains("import 'package:test/test.dart';"));
+      expect(
+        emitted,
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+      );
+
+      final library = render(ContractTestAstEmitter().buildLibrary(spec));
+      expect(library, contains("import 'package:test/test.dart';"));
+      expect(
+        library,
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+      );
+    });
+
+    test('the unsupported placeholder carries its explanatory comments', () {
+      final placeholder = ContractTestAstEmitter().emitUnsupported(
+        'package:sample_pkg/src/async/async_slice.dart',
+        const <String>['AsyncSlice'],
+      );
+      expect(
+        placeholder,
+        contains('GENERATED CONTRACT TEST - DO NOT MODIFY BY HAND.'),
+      );
+      expect(
+        placeholder,
+        contains('No suite is emitted for a generic archetype'),
+      );
+    });
+
+    test('buildLibrary emits the union group only for a union kind', () {
+      final union = render(ContractTestAstEmitter().buildLibrary(unionSpec));
+      final value = render(ContractTestAstEmitter().buildLibrary(spec));
+      expect(union, contains('union contract'));
+      expect(value, isNot(contains('union contract')));
+    });
+
+    test('discriminator rows pin the discriminator pointer', () {
+      // The spec's default discriminator is `$type`, emitted as an escaped
+      // literal; each branch of the union group pins its pointer.
+      final path = RegExp(
+        RegExp.escape(r"v.path == '/\$type'"),
+      );
+      final buildable = ContractTestAstEmitter().emit(unionSpec);
+      expect(path.allMatches(buildable).length, 2);
+
+      final unbuildable = ContractTestAstEmitter().emit(unbuildableUnion);
+      expect(path.allMatches(unbuildable).length, 1);
+    });
+
+    test('a union variant salt separates every buildable variant', () {
+      final emitted = ContractTestAstEmitter().emit(twoVariantUnion);
+      expect(
+        emitted,
+        contains('variant1 = Square.fromTrusted(side: 11.5)'),
+      );
+    });
+
+    test('mock rows vary by seed only when a field can', () {
+      final allKinds = ContractTestAstEmitter().emit(mockAllKinds);
+      expect(allKinds, contains('WidgetMockData.single(seed: 9)'));
+
+      final noKinds = ContractTestAstEmitter().emit(mockNoKinds);
+      expect(noKinds, isNot(contains('single(seed: 9)')));
+    });
+
+    test('lens locals are lowerCamelCase for digits and capitals', () {
+      final emitted = ContractTestAstEmitter().emit(lensSpec);
+      expect(emitted, contains('lensV2Count'));
+      expect(emitted, contains('lensTraceId'));
+    });
+
+    test('a clear row needs a nullable field on a clearing variant', () {
+      expect(
+        ContractTestAstEmitter().emit(nonNullableVariant),
+        isNot(contains('cleared0')),
+      );
+      expect(
+        ContractTestAstEmitter().emit(noClearVariant),
+        isNot(contains('cleared0')),
+      );
+    });
+
+    test('both nullable-absence shapes are emitted', () {
+      final emitted = ContractTestAstEmitter().emit(spec);
+      expect(emitted, contains('omittedNullable_3'));
+      expect(emitted, contains('nullNullable_3'));
+    });
+
+    test('the isolates group declares its own baseline first', () {
+      final emitted = ContractTestAstEmitter().emit(spec);
+      expect(
+        RegExp('final baseline =').allMatches(emitted).length,
+        4,
+      );
+      expect(
+        emitted,
+        contains('isolates every field in ==, hashCode and copyWith'),
+      );
+    });
+
+    test('wire copies keep the String, Object? map type', () {
+      final emitted = ContractTestAstEmitter().emit(spec);
+      expect(emitted, contains('Map<String, Object?>.of(validWire)'));
     });
   });
 }
