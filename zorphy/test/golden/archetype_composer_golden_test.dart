@@ -131,8 +131,8 @@ void main() {
       );
     });
 
-    test('a generic union DISPATCH root emits its class surface but no codec, '
-        'patch or mock', () {
+    test('a generic union DISPATCH root emits its class surface and a '
+        'codec-parameterized dispatch codec, but no patch or mock', () {
       final box = _node(
         name: 'Box',
         archetype: ArchetypeKind.value,
@@ -168,18 +168,30 @@ void main() {
       // emitter declares the type parameter, so the surface compiles.
       expect(emitted, contains('sealed class Box<T>'));
       expect(emitted, contains('final class Filled<T> extends Box<T>'));
-      // ZRP-009 (#272): a generic DISPATCH hierarchy still has no wire
-      // surface — a dispatch `fromWire` would have to forward the decoders to
-      // a leaf's own re-declared static, which the IR cannot express — so the
-      // codec is withheld for the whole generic dispatch subtree. (A generic
-      // CONCRETE LEAF root, like `CreateParams<T>`, DOES get one; see
-      // `generic_boundary_codec_test.dart`.)
+      // The generic DISPATCH root DOES have a wire surface. This expectation
+      // used to assert the opposite — "a dispatch `fromWire` would have to
+      // forward the decoders to a leaf's own re-declared static, which the IR
+      // cannot express" — but #1060 made the IR express exactly that: the
+      // root re-declares its type parameters and forwards the decoder to the
+      // leaves below it, the same shape `_walkCodec` has always emitted for a
+      // generic CONCRETE LEAF (#272). The claim is not a reading of the
+      // emitter's source: `wire_capability_matrix_test.dart`'s
+      // "a generic union root dispatches fromWire<T>/toWire to its leaves"
+      // row compiles and RUNS this exact output (`generic union` coverage),
+      // which is what the wire-capability matrix rule requires of a behavior
+      // before it may land. So the guard is obsolete, not the emitter.
       expect(
         emitted,
-        isNot(contains('fromWire')),
-        reason: 'a generic dispatch hierarchy still has no wire surface',
+        contains('static ZorphyBoundaryResult<Box<T>> fromWire<T>('),
+        reason: 'the generic dispatch root decodes through a bounded codec',
       );
-      // The patch and mock surfaces stay fail-closed the same way.
+      expect(
+        emitted,
+        contains('Filled.fromWire<T>('),
+        reason: 'the root forwards its decoder to the leaf it routes to',
+      );
+      // The patch and mock surfaces stay fail-closed: neither can name `T`
+      // without a type argument, so a generic node still gets neither.
       expect(emitted, isNot(contains('BoxPatch')));
       expect(emitted, isNot(contains('BoxMockData')));
     });
@@ -240,12 +252,27 @@ void main() {
             'the concrete leaf under a pruned generic dispatch child '
             'must still implement ZorphyBoundedWireEncodable.toWire',
       );
-      // The codec itself stays withheld for the generic dispatch subtree: no
-      // wire surface is emitted for either generic node, only the root's own.
-      expect(emitted, isNot(contains('static ZorphyBoundaryResult<Box<T>>')));
+      // The codec is emitted for the generic dispatch subtree too (#1060):
+      // both the generic dispatch child and its generic leaf re-declare `T`
+      // and forward the decoder down the chain. Every generic node in the
+      // hierarchy has to answer `ZorphyBoundedWireEncodable`, and a forwarded
+      // decoder is what makes an unbounded `T` decodable at all — the
+      // runtime proof lives in `wire_capability_matrix_test.dart`'s generic
+      // union row, which executes this emitted shape.
       expect(
         emitted,
-        isNot(contains('static ZorphyBoundaryResult<Filled<T>>')),
+        contains('static ZorphyBoundaryResult<Box<T>> fromWire<T>('),
+        reason: 'the generic dispatch child decodes through a bounded codec',
+      );
+      expect(
+        emitted,
+        contains('static ZorphyBoundaryResult<Filled<T>> fromWire<T>('),
+        reason: 'the generic leaf decodes through its own bounded codec',
+      );
+      expect(
+        emitted,
+        contains('Filled.fromWire<T>('),
+        reason: 'the generic child forwards its decoder to its leaf',
       );
     });
 
