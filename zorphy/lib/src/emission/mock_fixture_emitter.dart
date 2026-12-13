@@ -1279,12 +1279,12 @@ final class MockFixtureEmitter {
       const Code('final maps = <Map<String, Object?>>[];'),
     ];
 
-    // A node's `fromWire` validates the discriminator IFF it is a dispatch
-    // node (`!node.isConcreteLeaf`) — exactly the split the boundary codec
-    // makes (`_dispatchFromWireBody` vs `_leafFromWireBody`). A concrete
-    // leaf's `fromWire` never reads the tag, so a missing/unknown tag would
-    // still decode and break §5's "100% of corruptMaps return BoundaryErr"
-    // gate; the corruption is emitted only where the decoder checks it.
+    // A dispatch node's `fromWire` validates the discriminator, and a
+    // hierarchy intent leaf validates its own tag (#1095) in
+    // `_leafFromWireBody`. The discriminator corruptions below are emitted
+    // only for a dispatch node: `validMap()` carries a leaf's correct tag, so
+    // a corrupted payload field already makes every leaf map a `BoundaryErr`,
+    // and a tag corruption would only duplicate the same `/kind` path.
     final isPolymorphicRoot = !node.isConcreteLeaf;
 
     if (isPolymorphicRoot && node.discriminatorKey.isNotEmpty) {

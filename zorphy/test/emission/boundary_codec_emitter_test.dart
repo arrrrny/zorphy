@@ -526,4 +526,44 @@ abstract class \$Wide<T extends num> implements \$Measure<T> {}
       );
     });
   });
+
+  group('#1095 — a leaf validates its own discriminator', () {
+    test('a leaf rejects a sibling tag and a missing tag', () async {
+      final out = await _runComposed(
+        ir,
+        {'intents.dart': _fixtures},
+        '''
+  final wire = DeleteProductIntent(productId: 'p-1', reason: 'x').toWire();
+  String probe(Object? result) {
+    if (result is BoundaryErr<DeleteProductIntent>) {
+      return result.violations.map((v) => v.path).join(',');
+    }
+    return 'ok';
+  }
+  stdout.writeln('own=' + probe(DeleteProductIntent.fromWire(wire)));
+  stdout.writeln('sibling=' + probe(DeleteProductIntent.fromWire(
+      Map<String, Object?>.of(wire)..['kind'] = 'inspect_product_intent')));
+  stdout.writeln('missing=' + probe(DeleteProductIntent.fromWire(
+      Map<String, Object?>.of(wire)..remove('kind'))));
+''',
+      );
+
+      final lines = _lines(out);
+      expect(lines['own'], 'ok', reason: 'the leaf accepts its own wire');
+      expect(
+        lines['sibling'],
+        '/kind',
+        reason:
+            'a payload tagged as a sibling variant must not decode into this '
+            'leaf',
+      );
+      expect(
+        lines['missing'],
+        '/kind',
+        reason:
+            'toWire always stamps the tag, so an untagged payload is not '
+            'this leaf',
+      );
+    });
+  });
 }
