@@ -168,6 +168,28 @@ reports a pass. Wired into the `version_sync` CI job, so `scripts/local_ci.sh`
 picks it up from the workflow; its behaviour is covered by
 `zorphy/test/release/cycle_log_structure_check_test.dart`.
 
+### `check_downstream_compat.sh`
+
+**Downstream compatibility gate (issue #1045).**
+
+```bash
+./scripts/check_downstream_compat.sh
+```
+
+Mints a throwaway consumer package that depends on the latest PUBLISHED
+`zuraffa_core` from pub.dev, with `zorphy_annotation` overridden to this
+checkout's candidate, then runs `dart pub get`, `dart analyze --fatal-infos`
+and a kernel compile of a minimal probe. It fails CLOSED when the candidate
+annotation no longer compiles the published downstream, quoting the
+incompatible member/signature from the compiler. Only a downstream on the same
+caret major line (`^3.x`) is judged; a different major line prints a skip.
+
+The escape hatch `ZORPHY_ALLOW_DOWNSTREAM_BREAK=1` is for an intentional
+coordinated bump only and also requires a documented
+`ZORPHY_DOWNSTREAM_BREAK_REASON`. Wired into `publish.sh`'s pre-publish gate
+and the `downstream_compat` CI job (PRs touching `zorphy_annotation/lib/**`);
+its behaviour is covered by `zorphy/test/release/downstream_compat_guard_test.dart`.
+
 ### `check_lockstep_consumer.sh`
 
 **Lockstep consumer gate (issues #955, #1041).**
