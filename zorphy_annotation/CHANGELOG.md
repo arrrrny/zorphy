@@ -1,3 +1,22 @@
+## [Unreleased]
+
+### Added
+
+- **Generic dispatch codecs and the entity-only descriptor** (#1072): the
+  archetype surface can describe and decode a part without naming its concrete
+  type.
+- **`@ZorphyField` wire metadata** (#1061) for per-field wire names and defaults.
+
+### Changed
+
+- **`toWire` lives on the opt-in `ZorphyBoundedWireEncodable`.** A class that
+  carries a wire codec declares it beside its family marker —
+  `implements ZorphyEntityBase<Object>, ZorphyBoundedWireEncodable` — because the
+  archetype bases are deliberately memberless (zorphy #1056), so a bare
+  `@override toWire` no longer overrides anything and fails `--fatal-infos`.
+- **A declared non-`$` interface is preserved on the generated class** (#1067 /
+  #1070), and the base-interface signatures are guarded by a test (#1062).
+
 ## [3.8.1] - 2026-12-13
 
 ### Changed

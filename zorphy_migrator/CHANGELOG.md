@@ -1,3 +1,14 @@
+## [Unreleased]
+
+### Changed
+
+- **The v3 migration marks the opt-in wire capability.** A migrated part that
+  declares a `toWire` now adds `ZorphyBoundedWireEncodable` to its `implements`
+  clause, matching the memberless archetype bases (zorphy #1056 / #1063).
+- **A declared non-`$` interface is preserved** when a class is migrated (#1067 /
+  #1070), and the intent digest is generated only where the opt-in capability is
+  declared.
+
 ## [3.8.1] - 2026-12-13
 
 ### Changed
