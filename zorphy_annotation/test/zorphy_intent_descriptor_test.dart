@@ -9,7 +9,8 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 /// The minimum an intent node carries: `ZorphyIntentBase` declares its own
 /// wire form and its replay identity.
-final class _FakeIntent implements ZorphyIntentBase {
+final class _FakeIntent
+    implements ZorphyIntentBase, ZorphyBoundedWireEncodable {
   const _FakeIntent(this.nonce);
 
   final String nonce;

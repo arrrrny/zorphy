@@ -141,12 +141,16 @@ void main() {
         .toList();
 
     expect(headers, [
-      'sealed class ProductIntent implements ZorphyIntentBase',
-      'abstract class MiddleIntent implements ZorphyIntentBase, ProductIntent',
-      'class DeleteProductIntent implements ZorphyIntentBase, ProductIntent',
+      'sealed class ProductIntent implements ZorphyIntentBase, '
+          'ZorphyBoundedWireEncodable',
+      'abstract class MiddleIntent implements ZorphyIntentBase, '
+          'ZorphyBoundedWireEncodable, ProductIntent',
+      'class DeleteProductIntent implements ZorphyIntentBase, '
+          'ZorphyBoundedWireEncodable, ProductIntent',
       'class InspectProductIntent implements ZorphyIntentBase, '
-          'MiddleIntent, ProductIntent',
-      'class PingIntent implements ZorphyIntentBase',
+          'ZorphyBoundedWireEncodable, MiddleIntent, ProductIntent',
+      'class PingIntent implements ZorphyIntentBase, '
+          'ZorphyBoundedWireEncodable',
       // The descriptor classes are emitted classes too (`intent_emitter.dart`
       // line 155 gives each one `ZorphyIntentDescriptor<Name>`), so "every
       // emitted class" covers them. Listing them keeps the assertion about the

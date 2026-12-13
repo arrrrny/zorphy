@@ -19,7 +19,8 @@ Field<T, Object?> lockstepKeyField<T extends ZorphyEntityBase>(
   ZorphyEntityDescriptor<T> descriptor,
 ) => descriptor.principalKeyField;
 
-final class _Entity implements ZorphyEntityBase<Object> {
+final class _Entity
+    implements ZorphyEntityBase<Object>, ZorphyBoundedWireEncodable {
   const _Entity(this.id, this.sku);
 
   final String id;

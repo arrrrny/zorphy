@@ -396,8 +396,9 @@ final class ArchetypeComposer {
         }
       }
       // A generic DISPATCH node receives no codec at all (_walkCodec prunes
-      // its subtree), yet every emitted class implements
-      // `ZorphyPolymorphicBase`, which now declares `toWire()`. Satisfy it for
+      // its subtree), yet every emitted class declares
+      // `ZorphyBoundedWireEncodable` (#1041: the capability is an opt-in
+      // interface, never a member of the marker). Satisfy it for
       // EVERY pruned dispatch node, not only a generic ROOT: a generic
       // dispatch child of a non-generic root (e.g. `Node` -> `sealed class
       // Box<T>` -> `final class Filled<T>`) is pruned the same way, and its

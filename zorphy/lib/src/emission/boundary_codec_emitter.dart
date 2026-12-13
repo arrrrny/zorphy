@@ -400,9 +400,9 @@ class BoundaryCodecEmitter {
     // `encoderParameters: const []` emits the same body WITHOUT the
     // per-type-parameter encoder parameters. It exists for a generic node
     // whose hierarchy has no codec at all (its root is a generic dispatch
-    // node): the class still implements `ZorphyPolymorphicBase`, so it must
+    // node): the class still declares `ZorphyBoundedWireEncodable`, so it must
     // declare `toWire()`, and with no encoder to forward a `T` value falls
-    // back to the runtime `ZorphyPolymorphicBase` guard. `null` (the default)
+    // back to the runtime capability guard. `null` (the default)
     // declares one encoder per type parameter.
     final encoders = encoderParameters ?? typeParams;
     return Method((m) {
@@ -431,10 +431,11 @@ class BoundaryCodecEmitter {
       // One encoder per type parameter, in declaration order.
       //
       // NAMED and OPTIONAL, not required positional: the generated class
-      // implements `ZorphyPolymorphicBase`, whose `toWire()` takes no
-      // arguments, so every added parameter must be optional or the override
-      // is invalid (`GMBox.toWire has more required arguments than those of
-      // overridden method`). A caller that needs an exact codec for `T` still
+      // implements `ZorphyBoundedWireEncodable`, whose `toWire()` declares the
+      // recursion knobs as optional named parameters, so every added
+      // parameter must be optional or the override is invalid (`GMBox.toWire
+      // has more required arguments than those of overridden method`). A
+      // caller that needs an exact codec for `T` still
       // passes it; the no-argument interface call falls back to the runtime
       // guard in `_encodeTypeParameter`.
       for (final parameter in encoders) {
@@ -1851,8 +1852,9 @@ class BoundaryCodecEmitter {
 
   /// Encodes one value of type parameter [parameter] held in [value].
   ///
-  /// The generated `toWire` overrides the `ZorphyPolymorphicBase.toWire()`
-  /// contract, so its encoder parameter is optional. When the caller supplied
+  /// The generated `toWire` overrides the
+  /// `ZorphyBoundedWireEncodable.toWire()` contract, so its encoder parameter
+  /// is optional. When the caller supplied
   /// one it is the authority; otherwise the value's own wire form is used when
   /// it is a Zorphy archetype, a known scalar is encoded, a collection is
   /// encoded element-wise (issue #1039), and anything else throws
@@ -1877,9 +1879,12 @@ class BoundaryCodecEmitter {
     // interface, so `item is ZorphyPolymorphicBase` on `T` would leave
     // `item.toWire` undefined. A fresh `Object?` local promotes normally.
     final bound = maxDepth == null ? '' : ', maxDepth: maxDepth';
+    // The guard names the CAPABILITY, not the family marker: the marker
+    // carries no wire member (#1041), and a value from an older part must
+    // fall through to the scalar fallback instead of a runtime error.
     final guard =
         'final Object? plain = item; '
-        'if (plain is ZorphyPolymorphicBase) '
+        'if (plain is ZorphyBoundedWireEncodable) '
         'return plain.toWire(depth: depth + 1$bound);';
     // What a value with no encoder (and no archetype wire form) may become on
     // the wire: the known scalar kinds, encoded; a COLLECTION (issue #1039)

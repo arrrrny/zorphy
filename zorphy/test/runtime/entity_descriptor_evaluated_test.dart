@@ -66,7 +66,8 @@ void main() {
   });
 }
 
-final class _Entity implements ZorphyEntityBase<String> {
+final class _Entity
+    implements ZorphyEntityBase<String>, ZorphyBoundedWireEncodable {
   final String id;
   final int value;
 

@@ -502,6 +502,11 @@ final class PolymorphicClassEmitter {
         // consumer bounds a type parameter by; the `$Name` interfaces the v2
         // generator emitted are gone in v3.
         c.implements.add(_archetypeBase(node, fields));
+        // The wire capability is declared HERE, not on the marker: a member
+        // on the marker breaks every part generated before it (#1041). Every
+        // emitted class has a `toWire` (the codec's, or `satisfyWire`'s for a
+        // pruned dispatch node), so the opt-in is always satisfiable.
+        c.implements.add(referType('ZorphyBoundedWireEncodable'));
       } else {
         // Roots and intermediates are `sealed`: Dart 3 forbids a subtype
         // outside the library, which is exactly the closed hierarchy the
@@ -515,6 +520,7 @@ final class PolymorphicClassEmitter {
           c.extend = referType(_superTypeName(ancestors.first, node));
         }
         c.implements.add(_archetypeBase(node, fields));
+        c.implements.add(referType('ZorphyBoundedWireEncodable'));
       }
 
       // A member redeclared from an ancestor overrides that ancestor's

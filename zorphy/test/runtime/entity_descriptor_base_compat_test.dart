@@ -83,7 +83,8 @@ void main() {
   });
 }
 
-final class _Entity implements ZorphyEntityBase<Object> {
+final class _Entity
+    implements ZorphyEntityBase<Object>, ZorphyBoundedWireEncodable {
   const _Entity({required this.id, required this.sku});
 
   final String id;

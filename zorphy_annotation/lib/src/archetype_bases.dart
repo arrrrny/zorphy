@@ -47,9 +47,9 @@ abstract interface class ZorphyWireEncodable {
   Map<String, Object?> toWire();
 }
 
-/// The recursion bound [ZorphyPolymorphicBase.toWire] applies when its caller
-/// names no `maxDepth` — the one number every generated archetype's encoder
-/// bounds itself with.
+/// The recursion bound [ZorphyBoundedWireEncodable.toWire] applies when its
+/// caller names no `maxDepth` — the one number every generated archetype's
+/// encoder bounds itself with.
 ///
 /// It is a named constant rather than a literal in the declaration because the
 /// bound is a PUBLIC contract, not an implementation detail: a consumer that
@@ -65,29 +65,80 @@ const int zorphyWireMaxDepth = 64;
 /// A type parameter bounded by `ZorphyPolymorphicBase` accepts a subtype from
 /// any archetype family, which is what generic patch/lens/codec helpers bound
 /// themselves to.
-abstract interface class ZorphyPolymorphicBase implements ZorphyWireEncodable {
-  /// The wire form of this value: its fields keyed by their wire names.
-  ///
-  /// Every generated archetype implements it (entities and values through
-  /// their boundary codec, intents through their own payload, patches through
-  /// their patch map), so a consumer holding only the base type can encode a
-  /// value without a `dynamic` cast. A generic archetype's implementation may
-  /// take optional codec parameters for its type arguments; they are all
-  /// optional, so the no-argument call still typechecks.
-  ///
-  /// [depth] and [maxDepth] carry the recursion policy across a generic hop:
-  /// a value reached through an unbounded type parameter restarts its own
-  /// encode, so the hop must forward the parent's count and bound or the
-  /// depth guard never sees the enclosing chain (a cyclic generic graph would
-  /// then recurse without a bound). An implementation that does not bound its
-  /// recursion may ignore them.
-  ///
-  /// The bound itself is [zorphyWireMaxDepth], so a caller that omits
-  /// `maxDepth` and an implementation that mirrors the default bound the same
-  /// number.
+///
+/// HARD RULE (#1041): this interface carries NO members. A member added here
+/// (or to any family marker below) is inherited by every class that
+/// `implements` it, so every `.zorphy.dart` part generated before the addition
+/// becomes abstract-by-missing-member and stops compiling on a fresh resolve.
+/// That is a breaking change whatever the version number says. The wire
+/// capability is [ZorphyBoundedWireEncodable] (declared by generated parts)
+/// plus the [ZorphyPolymorphicWire] extension (callable through this type), not
+/// a member of this marker.
+abstract interface class ZorphyPolymorphicBase {}
+
+/// The wire capability of a generated archetype, with the recursion policy
+/// carried explicitly.
+///
+/// A generated archetype implements it alongside its family marker; a part
+/// generated before 3.7.0 does not, which is exactly why the marker above
+/// cannot declare the member: the interface is OPT-IN at the part, not a
+/// requirement of the family.
+///
+/// The no-argument call is part of [ZorphyWireEncodable]; [depth] and
+/// [maxDepth] carry the recursion policy across a generic hop: a value
+/// reached through an unbounded type parameter restarts its own encode, so
+/// the hop must forward the parent's count and bound or the depth guard never
+/// sees the enclosing chain (a cyclic generic graph would then recurse
+/// without a bound). An implementation that does not bound its recursion may
+/// ignore them.
+///
+/// The bound itself is [zorphyWireMaxDepth], so a caller that omits
+/// `maxDepth` and an implementation that mirrors the default bound the same
+/// number.
+abstract interface class ZorphyBoundedWireEncodable
+    implements ZorphyWireEncodable {
   @override
   Map<String, Object?> toWire({
     int depth = 0,
     int maxDepth = zorphyWireMaxDepth,
   });
+}
+
+/// The base-typed wire call, kept as an EXTENSION rather than a member of
+/// [ZorphyPolymorphicBase] (issue #1041).
+///
+/// `3.7.0` declared `toWire()` on the archetype bases; every part generated
+/// before it then failed to compile ("missing implementations for these
+/// members: ZorphyPolymorphicBase.toWire, ZorphyWireEncodable.toWire"). The
+/// extension restores the call site without re-widening the interface: a part
+/// that declares [ZorphyBoundedWireEncodable] (or [ZorphyWireEncodable])
+/// answers exactly as the member did, and an older part throws a named
+/// [UnsupportedError] instead of failing at compile time.
+///
+/// The dispatch widens `this` to [Object] first: inside an extension on
+/// [ZorphyPolymorphicBase], an aliased `this` keeps that static type, and a
+/// promoted call on it can bind back to THIS extension instead of the
+/// instance member (infinite recursion).
+extension ZorphyPolymorphicWire on ZorphyPolymorphicBase {
+  /// The wire form of this value: its fields keyed by their wire names.
+  ///
+  /// Resolves on the STATIC type: through [ZorphyPolymorphicBase] it always
+  /// dispatches at runtime to the value's own bounded encoder; on a concrete
+  /// class that declares one, the instance member wins as usual.
+  Map<String, Object?> toWire({
+    int depth = 0,
+    int maxDepth = zorphyWireMaxDepth,
+  }) {
+    final Object self = this;
+    if (self is ZorphyBoundedWireEncodable) {
+      return self.toWire(depth: depth, maxDepth: maxDepth);
+    }
+    if (self is ZorphyWireEncodable) {
+      return self.toWire();
+    }
+    throw UnsupportedError(
+      '${self.runtimeType} was generated before zorphy 3.7.0 and has no wire '
+      'form; regenerate its .zorphy.dart part.',
+    );
+  }
 }
