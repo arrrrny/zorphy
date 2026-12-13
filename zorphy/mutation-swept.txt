@@ -105,6 +105,7 @@ zorphy_annotation/lib/src/zorphy_wire_mode.dart
 zorphy_annotation/lib/zorphy.dart
 zorphy_annotation/lib/zorphy_annotation.dart
 zorphy_migrator/lib/src/cli.dart
+zorphy_migrator/lib/src/exchangeable_detector.dart
 zorphy_migrator/lib/src/freezed_detector.dart
 zorphy_migrator/lib/src/mapping.dart
 zorphy_migrator/lib/src/model.dart
