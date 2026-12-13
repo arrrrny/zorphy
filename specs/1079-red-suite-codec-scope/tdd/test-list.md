@@ -1,0 +1,15 @@
+# Test List: red-suite codec scope + probe fidelity
+
+Working copy `~/releases/z-1079` is this task's directory label, not zorphy issue
+#1079 (the mock-seed-hint gap).
+
+| # | Behavior | Test | State |
+|---|----------|------|-------|
+| 1 | A generic union DISPATCH root emits its class surface AND a codec-parameterized `fromWire<T>` that forwards its decoder to the leaf it routes to | `zorphy/test/golden/archetype_composer_golden_test.dart` — `a generic union DISPATCH root emits its class surface and a codec-parameterized dispatch codec, but no patch or mock` | DONE |
+| 2 | A generic dispatch child under a non-generic root emits its own `fromWire<T>` and forwards to its generic leaf, while `toWire` stays declared abstractly on the dispatch node and concretely on the leaf | `zorphy/test/golden/archetype_composer_golden_test.dart` — `a generic dispatch child under a non-generic root still satisfies toWire on its concrete leaves` | DONE |
+| 3 | The runtime proof that a generic dispatch codec works: the wire-capability matrix composes the shape, compiles it and runs it | `zorphy/test/release/wire_capability_matrix_test.dart` — `a generic union root dispatches fromWire<T>/toWire to its leaves` | DONE |
+| 4 | A field inherited from a generic ancestor is decoded and encoded in the RECEIVING node's type-parameter scope (`U`, never the ancestor's `T`) | `zorphy/test/generation/issue_231_v3_matchers_morphing_test.dart` — `every composed fixture analyzes clean` (the `renamed.dart` fixture) | DONE |
+| 5 | `toWire`'s encoder parameter keeps an override-stable NAME across a renamed type parameter while its TYPE follows the node's own spelling | `zorphy/test/generation/issue_231_v3_matchers_morphing_test.dart` — `every composed fixture analyzes clean` (the `renamed.dart` fixture, `invalid_override` gone) | DONE |
+| 6 | A dispatch arm whose leaf declares a TIGHTER bound than the dispatcher is withheld: the tag answers a `BoundaryErr` instead of instantiating an illegal type argument | `zorphy/test/generation/issue_231_v3_matchers_morphing_test.dart` — `every composed fixture analyzes clean` (the `tight_bound.dart` fixture) | DONE |
+| 7 | The emitted-fixture probe analyses the composed fragment as the PART of the library that declares the forwarded interfaces, so `implements_non_class` cannot be reported for a name the real build resolves | `zorphy/test/emission/issue_972_computed_getter_test.dart` — `the generated surface analyzes clean and the wire refuses the key` | DONE |
+| 8 | A generated class header is asserted on its CONTENT (whitespace-collapsed) and names the opt-in wire capability, so the formatter's line break is not the contract | `zorphy/test/generation/issue_223_v3_archetypes_e2e_test.dart` — `@ZorphyEntity: sealed root + final leaf + inherited principalKey`, `@ZorphyState: sealed state root + final leaf`, `@ZorphyUnion: union root + synthetic variant leaves`, `@ZorphyIntent: intent envelope with digest and replaySafe`, `@ZorphyValue: the issue's $Greeting repro generates`, `a standalone entity gets a single ZorphyPatch-implementing patch` | DONE |
