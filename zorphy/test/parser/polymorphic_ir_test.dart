@@ -896,4 +896,34 @@ class \$Credential {
       );
     });
   });
+
+  group('ZorphyFieldIr.mockHint (zorphy#1073/#1076)', () {
+    test('defaults to null and carries the lowered hint', () async {
+      expect(const ZorphyFieldIr(name: 'x', type: 'String').mockHint, isNull);
+
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Probe {
+  @ZorphyMock(preset: 'email')
+  String get email;
+
+  @ZorphyMock(example: [7, 8])
+  List<int> get numbers;
+}
+''',
+      });
+
+      final fields = {
+        for (final field in ir.nodeFor(r'$Probe')!.fields) field.name: field,
+      };
+      expect(fields['email']!.mockHint?.preset, 'email');
+      expect(fields['email']!.mockHint?.example, isNull);
+      expect(fields['numbers']!.mockHint?.example, [7, 8]);
+    });
+  });
 }

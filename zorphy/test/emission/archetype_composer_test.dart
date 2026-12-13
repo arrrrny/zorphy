@@ -105,6 +105,67 @@ abstract class $ListingIndexes {
     });
   });
 
+  group('@ZorphyMock hints are lifted into the emitter mockSeeds map', () {
+    /// The composed section for [className].
+    String section(String out, String className) {
+      final start = out.indexOf('class $className {');
+      expect(start, isNot(-1), reason: 'no $className in:\n$out');
+      final end = out.indexOf('\nclass ', start + 1);
+      return out.substring(start, end == -1 ? out.length : end);
+    }
+
+    Future<String> composeVariants(String bAnnotations) => _compose(
+      '$_annotationImport'
+      '''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion(discriminator: 'kind')
+abstract class \$Node {
+  factory \$Node.a(String label) = \$A;
+  factory \$Node.b(String label) = \$B;
+}
+
+class \$A implements \$Node {
+  @ZorphyMock(example: 'from-a')
+  final String label;
+
+  const \$A(this.label);
+}
+
+class \$B implements \$Node {
+$bAnnotations
+  final String label;
+
+  const \$B(this.label);
+}
+''',
+    );
+
+    test(
+      'an unambiguous hint applies wherever that field name is seeded',
+      () async {
+        final out = await composeVariants('');
+        expect(section(out, 'AMockData'), contains("'from-a'"));
+        expect(
+          section(out, 'BMockData'),
+          contains("'from-a'"),
+          reason: 'the hint is name-keyed across the hierarchy',
+        );
+      },
+    );
+
+    test('conflicting hints on two nodes are not lifted', () async {
+      final out = await composeVariants("  @ZorphyMock(example: 'from-b')");
+      expect(section(out, 'AMockData'), contains("'from-a'"));
+      expect(
+        section(out, 'BMockData'),
+        contains("'from-b'"),
+        reason: 'each node keeps its own hint instead of a shared one',
+      );
+      expect(section(out, 'BMockData'), isNot(contains("'from-a'")));
+    });
+  });
+
   group('arrrrny/zorphy#802/#803 — one pointer literal per composed field', () {
     test(
       'the patch and the descriptor read the entity pointer constant',

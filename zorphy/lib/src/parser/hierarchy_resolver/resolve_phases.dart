@@ -422,8 +422,13 @@ String? _wireName(Element? element) {
 
 /// The `@ZorphyMock` hint [element] carries, or `null` (zorphy#1073).
 ///
-/// `example` is read as a literal value; a hint with neither a preset nor an
-/// example is no hint at all and is dropped. The same two declaration forms as
+/// `example` is lowered from its constant representation to a Dart literal,
+/// recursively for collections (zorphy#1076): source_gen returns a
+/// collection's elements, keys and values as constant objects, which the
+/// emitter could never match against a declared type. An example that is not
+/// a literal at all (an enum constant, a symbol) is dropped instead of
+/// failing resolution: a hint with a usable preset keeps it, and otherwise
+/// normal type-derived seeding continues. The same two declaration forms as
 /// [_isDomainBool] are checked by the caller: the getter and the field behind
 /// it.
 ZorphyMock? _mockHint(Element? element) {
@@ -432,13 +437,52 @@ ZorphyMock? _mockHint(Element? element) {
     final reader = ConstantReader(annotation);
     final preset = reader.peek('preset')?.stringValue;
     final example = reader.peek('example');
-    final exampleValue = example == null || example.isNull
-        ? null
-        : example.literalValue;
+    Object? exampleValue;
+    if (example != null && !example.isNull) {
+      try {
+        exampleValue = _lowerConstant(example);
+      } on FormatException {
+        // Not a literal (e.g. `Tier.free`): the preset, if any, still applies.
+        exampleValue = null;
+      }
+    }
     if (preset == null && exampleValue == null) continue;
     return ZorphyMock(preset: preset, example: exampleValue);
   }
   return null;
+}
+
+/// Lowers [reader]'s constant to the Dart literal it represents, recursing
+/// into collection elements, keys and values (zorphy#1076).
+///
+/// Throws [FormatException] when any part is not a literal. The caller drops
+/// the whole example then: a partially lowered collection with holes would
+/// silently seed `null`s.
+Object? _lowerConstant(ConstantReader reader) {
+  if (reader.isNull) return null;
+  if (reader.isBool) return reader.boolValue;
+  if (reader.isString) return reader.stringValue;
+  if (reader.isInt) return reader.intValue;
+  if (reader.isDouble) return reader.doubleValue;
+  if (reader.isList) {
+    return [
+      for (final item in reader.listValue) _lowerConstant(ConstantReader(item)),
+    ];
+  }
+  if (reader.isSet) {
+    return {
+      for (final item in reader.setValue) _lowerConstant(ConstantReader(item)),
+    };
+  }
+  if (reader.isMap) {
+    return {
+      for (final entry in reader.mapValue.entries)
+        _lowerConstant(ConstantReader(entry.key)): _lowerConstant(
+          ConstantReader(entry.value),
+        ),
+    };
+  }
+  throw FormatException('Not a literal constant.', reader.objectValue);
 }
 
 /// Whether [element] carries `@ZorphyField(ignore: true)` (zorphy#1025).
