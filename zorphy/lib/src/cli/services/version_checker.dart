@@ -8,6 +8,8 @@ import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:meta/meta.dart';
+
 import '../models/update_result.dart';
 
 /// Functional type for fetching JSON from a URL.
@@ -369,37 +371,53 @@ class VersionChecker {
     // Default: real HTTP fetch with overall timeout
     final uri = Uri.parse(url);
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
+      ..connectionTimeout = httpDeadline;
     try {
-      return await Future.value(null)
-          .timeout(
-            const Duration(seconds: 10),
-            onTimeout: () async {
-              throw TimeoutException('HTTP request timed out after 10 seconds');
-            },
-          )
-          .then((_) async {
-            final request = await client.getUrl(uri);
-            request.headers.set(
-              'User-Agent',
-              'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.0',
-            );
-            request.headers.set('Accept', 'application/json');
-            final response = await request.close();
+      return await _withDeadline(() async {
+        final request = await client.getUrl(uri);
+        request.headers.set(
+          'User-Agent',
+          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.0',
+        );
+        request.headers.set('Accept', 'application/json');
+        final response = await request.close();
 
-            if (response.statusCode != 200) {
-              throw HttpException(
-                'pub.dev API returned status ${response.statusCode}',
-                uri: uri,
-              );
-            }
+        if (response.statusCode != 200) {
+          throw HttpException(
+            'pub.dev API returned status ${response.statusCode}',
+            uri: uri,
+          );
+        }
 
-            return await response.transform(utf8.decoder).join();
-          });
+        return await response.transform(utf8.decoder).join();
+      });
     } finally {
       client.close(force: true);
+      onClientClosed?.call();
     }
   }
+
+  /// The overall deadline a real HTTP fetch runs under: a connection that
+  /// never answers must not hold the CLI forever.
+  static const Duration httpDeadline = Duration(seconds: 10);
+
+  /// Test seam: runs once the real HTTP client is closed, on success and on
+  /// error alike, so the release of the socket is observable.
+  @visibleForTesting
+  static void Function()? onClientClosed;
+
+  /// Runs [body] under [httpDeadline], turning the expiry into the documented
+  /// [TimeoutException] instead of a bare `TimeoutException` the caller cannot
+  /// read.
+  static Future<T> _withDeadline<T>(Future<T> Function() body) =>
+      body().timeout(
+        httpDeadline,
+        onTimeout: () {
+          throw TimeoutException(
+            'HTTP request timed out after ${httpDeadline.inSeconds} seconds',
+          );
+        },
+      );
 
   /// Run a subprocess.
   Future<ProcessResult> _runProcess(

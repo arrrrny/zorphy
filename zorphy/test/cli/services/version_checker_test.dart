@@ -451,6 +451,70 @@ void main() {
       expect(accept, 'application/json');
     });
 
+    test('a slow but answering server is not timed out', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        request.response.headers.contentType = ContentType.json;
+        request.response.write('{"latest": {"version": "9.9.9"}}');
+        await request.response.close();
+      });
+      final checker = VersionChecker(
+        currentVersion: '1.0.0',
+        apiBaseUrl: 'http://127.0.0.1:${server.port}',
+      );
+
+      final result = await checker.checkForUpdate();
+
+      // A negative deadline would fire before the server answers.
+      expect(result.latestVersion, '9.9.9');
+    });
+
+    test('a server that never answers hits the ten-second deadline', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final held = <HttpRequest>[];
+      server.listen(held.add);
+      final checker = VersionChecker(
+        currentVersion: '1.0.0',
+        apiBaseUrl: 'http://127.0.0.1:${server.port}',
+      );
+
+      final result = await checker.checkForUpdate();
+
+      expect(result.updateAvailable, isFalse);
+      expect(result.message, contains('Request timed out'));
+      expect(result.message, contains('10 seconds'));
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('the HTTP client is closed on success and on error', () async {
+      var closed = 0;
+      VersionChecker.onClientClosed = () => closed++;
+      addTearDown(() => VersionChecker.onClientClosed = null);
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      var fail = false;
+      server.listen((request) async {
+        if (fail) {
+          request.response.statusCode = 500;
+        } else {
+          request.response.write('{"latest": {"version": "9.9.9"}}');
+        }
+        await request.response.close();
+      });
+      final checker = VersionChecker(
+        currentVersion: '1.0.0',
+        apiBaseUrl: 'http://127.0.0.1:${server.port}',
+      );
+
+      await checker.checkForUpdate();
+      fail = true;
+      await checker.checkForUpdate();
+
+      expect(closed, 2);
+    });
+
     test('a non-200 answer is an unexpected error naming the status', () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
