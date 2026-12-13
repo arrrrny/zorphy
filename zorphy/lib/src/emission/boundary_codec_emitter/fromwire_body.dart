@@ -85,40 +85,6 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
     return body;
   }
 
-  /// Whether [node]'s dispatch may name [leaf] at [node]'s OWN type arguments.
-  ///
-  /// A variant may declare a TIGHTER bound than the node that dispatches to it
-  /// (`$Narrow<T extends int>` under a `$Measure<T extends num>` root). The
-  /// dispatch instantiates the leaf at the node's parameters, so that arm is
-  /// `type_argument_not_matching_bounds` — and the matcher and morphing
-  /// emitters already WITHHOLD their dependent surface for exactly this shape
-  /// ([PolymorphicClassEmitter.typeParameterSatisfies]). The codec applies the
-  /// same rule to its dispatch arms instead of emitting an arm that does not
-  /// compile. The two directions then end differently:
-  ///
-  /// - DECODE: the withheld tag falls through to the `BoundaryErr` naming the
-  ///   tags that WOULD have been accepted.
-  /// - ENCODE: `_dispatchToWireBody` has no error arm — it returns the
-  ///   runtime-type map (`{<key>: '$runtimeType'}`), the most informative map
-  ///   a codec can produce for a value it cannot dispatch. That map does NOT
-  ///   round-trip: the decode side has no arm for it. The #1085 round-trip
-  ///   test pins this (`Narrow<int>` held as `Measure<num>`).
-  static bool _canNameAt(ZorphyNodeIr node, ZorphyNodeIr leaf) {
-    if (leaf.typeParameters.isEmpty) return true;
-    if (node.typeParameters.length != leaf.typeParameters.length) {
-      return false;
-    }
-    for (var i = 0; i < leaf.typeParameters.length; i++) {
-      if (!PolymorphicClassEmitter.typeParameterSatisfies(
-        node.typeParameters[i],
-        leaf.typeParameters[i],
-      )) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   List<Code> _dispatchToWireBody(ZorphyNodeIr node, List<String> encoders) {
     final leaves = [
       for (final leaf in BoundaryCodecEmitter.leavesOf(node))
