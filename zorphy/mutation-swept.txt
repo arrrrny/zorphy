@@ -46,6 +46,9 @@ zorphy/lib/src/emission/intent_emitter.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter.dart
 zorphy/lib/src/emission/wire_kind.dart
 zorphy/lib/src/helpers.dart
+zorphy/lib/src/helpers/enum_names.dart
+zorphy/lib/src/helpers/field_cast.dart
+zorphy/lib/src/helpers/type_text.dart
 zorphy/lib/src/lints/no_bool_flags_lint.dart
 zorphy/lib/src/merge/ast_diff.dart
 zorphy/lib/src/merge/declaration_scanner.dart

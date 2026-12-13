@@ -253,6 +253,79 @@ void main() {
       );
     });
 
+    test('a release version bump under lib/ carries no behaviour, so it is '
+        'exempt', () {
+      // Run 49131151416: a push carrying the v3.8.3 release commits turned
+      // master red because `publish.sh` rewrote the `packageVersion` constant
+      // in `zorphy/lib/src/version.dart`. A version string is a release step,
+      // not a behaviour to prove with a failing test.
+      final base = commit({
+        'zorphy/lib/src/version.dart':
+            "const String packageVersion = '3.8.2';\n",
+      }, 'chore: version constant at 3.8.2');
+      final head = commit({
+        'zorphy/lib/src/version.dart':
+            "const String packageVersion = '3.8.3';\n",
+      }, 'chore: release v3.8.3');
+
+      final result = runGateExact(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason: 'a release version bump owes no RED record:\n$out',
+      );
+      expect(
+        out,
+        contains('release version bump'),
+        reason: 'the pass must say what it exempted:\n$out',
+      );
+    });
+
+    test('a version bump bundled with another lib change still owes a record', () {
+      // The exemption is per-file and shape-narrow: the bump cannot smuggle an
+      // unrelated behaviour change past the gate.
+      final base = commit({
+        'zorphy/lib/src/version.dart':
+            "const String packageVersion = '3.8.2';\n",
+      }, 'chore: version constant at 3.8.2');
+      final head = commit({
+        'zorphy/lib/src/version.dart':
+            "const String packageVersion = '3.8.3';\n",
+        'zorphy/lib/src/placeholder.dart': '// changed behaviour\n',
+      }, 'feat: release bump plus a behaviour change');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'the bundled behaviour change still owes a RED record:\n$out',
+      );
+    });
+
+    test('a non-version edit to version.dart still owes a record', () {
+      final base = commit({
+        'zorphy/lib/src/version.dart':
+            "// base\n\nconst String packageVersion = '3.8.2';\n",
+      }, 'chore: version constant at 3.8.2');
+      final head = commit({
+        'zorphy/lib/src/version.dart':
+            "// moved comment\n\nconst String packageVersion = '3.8.3';\n",
+      }, 'chore: release bump plus a comment change');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'only the constant value is exempt:\n$out',
+      );
+    });
+
     test('a test-only change (no lib touch) is exempt', () {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({

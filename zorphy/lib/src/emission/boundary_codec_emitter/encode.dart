@@ -13,6 +13,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
     String? source,
     String? recursion,
     List<String> encoders = const [],
+    Map<String, String> encoderNames = const {},
   }) {
     // An unqualified field name can be shadowed by the output `map` local in
     // `toWire` (e.g. a non-nullable field named `map`). Nullable fields arrive
@@ -21,7 +22,13 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
     final args = recursion ?? _encodeRecursionArgs();
     switch (type.shape) {
       case _Shape.typeParam:
-        return _encodeTypeParameter(name, type.inner, args, encoders: encoders);
+        return _encodeTypeParameter(
+          name,
+          type.inner,
+          args,
+          encoders: encoders,
+          encoderNames: encoderNames,
+        );
       case _Shape.node:
         return '$name.toWire($args)';
       case _Shape.patch:
@@ -38,6 +45,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
           recursion: recursion,
           enumTypes: field.enumElementTypes,
           encoders: encoders,
+          encoderNames: encoderNames,
         );
         return element == null ? name : '$name.map((e) => $element).toList()';
       case _Shape.map:
@@ -47,6 +55,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
           recursion: recursion,
           enumTypes: field.enumElementTypes,
           encoders: encoders,
+          encoderNames: encoderNames,
         );
         return value == null
             ? name
@@ -62,6 +71,8 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
           type.inner,
           recursion: recursion,
           enumTypes: field.enumElementTypes,
+          encoders: encoders,
+          encoderNames: encoderNames,
         );
         final mapped = element == null ? name : '$name.map((e) => $element)';
         final wire = 'List<Object?>.of($mapped, growable: false)';
@@ -115,11 +126,18 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
     String? recursion,
     Set<String> enumTypes = const {},
     List<String> encoders = const [],
+    Map<String, String> encoderNames = const {},
   }) {
     final args = recursion ?? _encodeRecursionArgs();
     switch (shape) {
       case _Shape.typeParam:
-        return _encodeTypeParameter('e', inner, args, encoders: encoders);
+        return _encodeTypeParameter(
+          'e',
+          inner,
+          args,
+          encoders: encoders,
+          encoderNames: encoderNames,
+        );
       case _Shape.node:
         return 'e.toWire($args)';
       case _Shape.patch:

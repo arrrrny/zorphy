@@ -55,6 +55,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../ast/type_ref.dart';
 import '../parser/polymorphic_ir.dart';
+import 'polymorphic_class_emitter.dart';
 import 'wire_kind.dart';
 
 part 'boundary_codec_emitter/boundary_field.dart';

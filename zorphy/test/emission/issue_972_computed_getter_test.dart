@@ -64,6 +64,28 @@ String _tight(String out) => out
     .replaceAll(',]', ']')
     .replaceAll(',}', '}');
 
+/// The two files a real build writes for the fixture declared in [source]: the
+/// author's library, its `part` directive repointed at [name], and the composed
+/// fragment beside it as that library's part.
+///
+/// The composed fragment is NOT a library of its own. Since #1067 it re-declares
+/// the plain interfaces the AUTHOR declared on an archetype — `class $Account
+/// implements RegistryNames` generates `final class Account implements
+/// ZorphyEntityBase<String>, ZorphyBoundedWireEncodable, RegistryNames` — and
+/// those names live in the owning library, never in the fragment. Probing the
+/// fragment as a standalone library therefore reports `implements_non_class`
+/// for every forwarded name (`KeyNames`, `RegistryNames`) and proves nothing
+/// about the generated code: the same fragment is valid the moment it is the
+/// part of the library that declares them, which is how build_runner writes it
+/// (`<library>.zorphy.dart` is a `part of` the library, #309).
+Map<String, String> _library(String name, String source, String body) => {
+  'lib/$name.dart': source.replaceFirst(
+    "part 'nodes.zorphy.dart';",
+    "part '$name.zorphy.dart';",
+  ),
+  'lib/$name.zorphy.dart': "part of '$name.dart';\n\n$body",
+};
+
 /// Creates a probe package depending on this checkout's annotations, writes
 /// [files] under its `lib/` and `bin/`, runs `pub get`, and returns its path.
 Directory _probe(Map<String, String> files) {
@@ -138,6 +160,13 @@ abstract class \$AbstractLeaf implements \$AbstractRoot {
 /// Under the narrowed #972 rule a getter is computed only when it OVERRIDES an
 /// inherited one, so the names come from a plain interface the archetype
 /// implements.
+///
+/// Declared the canonical way — `abstract class` with GETTERS, which is how a
+/// zorphy consumer writes an archetype. Since the probe analyzes the author's
+/// library beside its generated part, the fixture itself must be valid Dart: a
+/// concrete `class $Account { final String id; }` with no constructor is a
+/// `final_not_initialized` error, and it only ever looked fine while the
+/// fragment was probed as a standalone library.
 const _memberCollisionShape =
     '$_annotationImport'
     '''
@@ -149,8 +178,8 @@ abstract class RegistryNames {
 }
 
 @ZorphyEntity(principalKey: #id)
-class \$Account implements RegistryNames {
-  final String id;
+abstract class \$Account implements RegistryNames {
+  String get id;
   @override
   int get lenses => 1;
   @override
@@ -158,8 +187,8 @@ class \$Account implements RegistryNames {
 }
 
 @ZorphyValue()
-class \$Widget implements RegistryNames {
-  final String name;
+abstract class \$Widget implements RegistryNames {
+  String get name;
   @override
   int get lenses => 1;
   @override
@@ -180,8 +209,8 @@ abstract class KeyNames {
 }
 
 @ZorphyEntity(principalKey: #keyId)
-class \$Counter implements KeyNames {
-  final String label;
+abstract class \$Counter implements KeyNames {
+  String get label;
   @override
   int get keyId => 3;
 }
@@ -315,9 +344,9 @@ void main() {
       });
       final (_, keyBody) = await _compose({'nodes.dart': _computedKeyShape});
       final fixture = _probe({
-        'lib/emitted.dart': '$_annotationImport\n$body',
-        'lib/collision.dart': '$_annotationImport\n$collisionBody',
-        'lib/computed_key.dart': '$_annotationImport\n$keyBody',
+        ..._library('emitted', _documentLinkShape, body),
+        ..._library('collision', _memberCollisionShape, collisionBody),
+        ..._library('computed_key', _computedKeyShape, keyBody),
         'bin/check.dart':
             "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
             "import 'package:probe_972/emitted.dart';\n"

@@ -10,6 +10,7 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
     Set<String> known,
     List<String> typeParams, {
     List<String> encoders = const [],
+    Map<String, String> encoderNames = const {},
   }) {
     final own = fields[node.className] ?? const <BoundaryField>[];
     final paramSet = typeParams.toSet();
@@ -65,6 +66,7 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
           type,
           source: local,
           encoders: encoders,
+          encoderNames: encoderNames,
         );
         // Read through `this`: a field named `map` would otherwise bind the
         // output `map` local declared above, feeding the map into itself and
@@ -88,7 +90,12 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
           );
         }
       } else {
-        final value = _wireExpression(field, type, encoders: encoders);
+        final value = _wireExpression(
+          field,
+          type,
+          encoders: encoders,
+          encoderNames: encoderNames,
+        );
         body.add(Code('map[${_literal(field.wireKey)}] = $value;'));
       }
     }

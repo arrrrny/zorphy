@@ -75,6 +75,33 @@ String _resultType(ZorphyNodeIr node, Iterable<String> typeParams) =>
 /// The `toWire` encoder parameter name for type parameter [parameter].
 String _encoderName(String parameter) => 'encode$parameter';
 
+/// The type-parameter names a node's `toWire` ENCODER parameters are named
+/// after, one per entry of `node.typeParameters`.
+///
+/// `toWire` overrides the parent's `toWire`, and Dart requires an overriding
+/// method's NAMED optional parameters to keep the overridden method's names.
+/// A node may RENAME an inherited type parameter — `$Envelope<T>` with a
+/// `$Closed<U>` variant — so naming the encoder after the node's LOCAL
+/// spelling (`encodeU`) makes the override invalid:
+///
+///     'Closed.toWire' (... Function(U ...)? encodeU ...) isn't a valid
+///     override of 'Envelope.toWire' (... Function(U ...)? encodeT ...)
+///
+/// The name is therefore anchored at the hierarchy ROOT's declaration, which
+/// is also what `PolymorphicClassEmitter._superTypeName` reads for the
+/// `extends` clause (`Closed<U> extends Envelope<U>` — the bindings are
+/// positional), while the parameter's TYPE keeps the node's own spelling. A
+/// parameter the root does not declare (a node adding its own) keeps its
+/// local name: an overriding method MAY add optional named parameters.
+List<String> _encoderAnchoredNames(ZorphyNodeIr node) {
+  final own = _bareNames(node.typeParameters);
+  final root = node.superTypes.isEmpty ? node : node.superTypes.last;
+  final anchored = _bareNames(root.typeParameters);
+  return [
+    for (var i = 0; i < own.length; i++) i < anchored.length ? anchored[i] : own[i],
+  ];
+}
+
 /// The `fromWire` decoder parameter name for type parameter [parameter].
 String _decoderName(String parameter) => 'decode$parameter';
 

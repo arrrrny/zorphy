@@ -79,8 +79,8 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
         c.implements.add(base);
         // The wire capability is declared HERE, not on the marker: a member
         // on the marker breaks every part generated before it (#1041). Every
-        // emitted class has a `toWire` (the codec's, or `satisfyWire`'s for a
-        // pruned dispatch node), so the opt-in is always satisfiable.
+        // emitted class has a `toWire` from its codec, so the opt-in is
+        // always satisfiable.
         c.implements.add(referType(wireCapability));
       } else {
         // Roots and intermediates are `sealed`: Dart 3 forbids a subtype

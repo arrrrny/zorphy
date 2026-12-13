@@ -159,6 +159,20 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
     // back to the runtime capability guard. `null` (the default)
     // declares one encoder per type parameter.
     final encoders = encoderParameters ?? typeParams;
+    // The emitted PARAMETER names, anchored at the hierarchy root so an
+    // override keeps them (see [_encoderAnchoredNames]); the TYPE of each one
+    // still carries this node's own spelling.
+    final anchored = _encoderAnchoredNames(node);
+    final encoderNames = <String>[
+      for (var i = 0; i < encoders.length; i++)
+        i < anchored.length ? anchored[i] : encoders[i],
+    ];
+    // Local type-parameter name -> the encoder PARAMETER name it is emitted as,
+    // so the body reads the parameter that actually exists.
+    final encoderNameFor = <String, String>{
+      for (var i = 0; i < encoders.length; i++)
+        encoders[i]: _encoderName(encoderNames[i]),
+    };
     return Method((m) {
       m
         ..name = 'toWire'
@@ -192,11 +206,11 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
       // caller that needs an exact codec for `T` still
       // passes it; the no-argument interface call falls back to the runtime
       // guard in `_encodeTypeParameter`.
-      for (final parameter in encoders) {
+      for (var i = 0; i < encoders.length; i++) {
         m.optionalParameters.add(
           Parameter((p) {
             p
-              ..name = _encoderName(parameter)
+              ..name = _encoderName(encoderNames[i])
               ..named = true
               // Stored verbatim in the symbol for the same reason as the
               // decoder: a function type carries its parameter name `value`.
@@ -206,7 +220,7 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
               ..type = TypeReference(
                 (t) => t
                   ..symbol =
-                      'Map<String, Object?> Function($parameter value, {int depth, int maxDepth})?',
+                      'Map<String, Object?> Function(${encoders[i]} value, {int depth, int maxDepth})?',
               );
           }),
         );
@@ -228,6 +242,7 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
                   _known(node, additionalNodes),
                   typeParams,
                   encoders: encoders,
+                  encoderNames: encoderNameFor,
                 )
               : _dispatchToWireBody(node, encoders),
         );

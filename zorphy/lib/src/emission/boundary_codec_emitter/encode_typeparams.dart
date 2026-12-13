@@ -20,9 +20,13 @@ extension _BoundaryEncodeTypeParameters on BoundaryCodecEmitter {
     String parameter,
     String args, {
     List<String> encoders = const [],
+    Map<String, String> encoderNames = const {},
   }) {
     final hasEncoder = encoders.contains(parameter);
-    final encoder = _encoderName(parameter);
+    // The parameter was NAMED for the hierarchy root, not for this node's
+    // spelling ([_encoderAnchoredNames]), so read the parameter name it was
+    // emitted as (already `encode…`-prefixed by the caller).
+    final encoder = encoderNames[parameter] ?? _encoderName(parameter);
     final forwarded = args.isEmpty ? '' : ', $args';
     // A generic hop must CONTINUE the parent's recursion count, not restart it
     // at zero: the nested archetype's own guard would otherwise never see the

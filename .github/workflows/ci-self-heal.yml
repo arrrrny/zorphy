@@ -66,6 +66,9 @@ jobs:
       MAX_ISSUES: ${{ github.event.inputs.max_issues || '3' }}
     steps:
       - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
 
       - name: Cancel the queued runs that can never be a verdict
         run: |

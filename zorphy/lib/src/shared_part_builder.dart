@@ -110,6 +110,7 @@ class _ZorphySharedPartBuilder extends Builder {
     final output = const ArchetypeComposer().compose(
       localIr,
       onlyNodeQualNames: localNames,
+      visibleMockContracts: visibleMockContracts(inputLibrary, ir),
     );
     if (output.isEmpty) return;
 
@@ -387,4 +388,79 @@ class SharedPartCacheDebug {
     _ZorphySharedPartBuilder._libraryIrCache.clear();
     _ZorphySharedPartBuilder._irCacheKey = null;
   }
+}
+
+/// The CONCRETE node names whose `<Name>MockData` [library] can actually
+/// NAME through its imports.
+///
+/// The mock seeder calls the factory by its unqualified top-level name, so a
+/// contract is only seedable when that name is in scope. An import
+/// combinator can bring the node's class in while hiding its MockData
+/// (`import 'load_phase.dart' show LoadPhase`), and the generated part would
+/// then reference a class the library cannot see. A node declared by
+/// [library] itself is always visible; an imported node must be reachable
+/// through an import directive (and its export chain) whose combinators leave
+/// `<Name>MockData` visible.
+@visibleForTesting
+Set<String> visibleMockContracts(LibraryElement library, PolymorphicIr ir) => {
+  for (final node in ir.nodes.values)
+    if (_mockFactoryVisible(library, node)) node.cleanName,
+};
+
+bool _mockFactoryVisible(LibraryElement library, ZorphyNodeIr node) {
+  final separator = node.qualifiedName.indexOf('#');
+  // A hand-built IR carries no library identity: nothing is known to be
+  // hidden, so the node stays a contract.
+  if (separator < 0) return true;
+  final declaringUri = node.qualifiedName.substring(0, separator);
+  if (declaringUri == library.uri.toString()) return true;
+  final mockName = '${node.cleanName}MockData';
+  for (final fragment in library.fragments) {
+    for (final import in fragment.libraryImports) {
+      final imported = import.importedLibrary;
+      if (imported == null) continue;
+      if (!_combinatorsExpose(import.combinators, mockName)) continue;
+      if (_exportsName(imported, declaringUri, mockName)) return true;
+    }
+  }
+  return false;
+}
+
+/// Whether [combinators] leave the top-level [name] visible: a `hide` of it
+/// wins, and a `show` (when present) has to list it.
+bool _combinatorsExpose(List<NamespaceCombinator> combinators, String name) {
+  var hasShow = false;
+  var shown = false;
+  for (final combinator in combinators) {
+    if (combinator is ShowElementCombinator) {
+      hasShow = true;
+      shown = shown || combinator.shownNames.contains(name);
+    } else if (combinator is HideElementCombinator &&
+        combinator.hiddenNames.contains(name)) {
+      return false;
+    }
+  }
+  return !hasShow || shown;
+}
+
+/// Whether [library]'s exported namespace can carry [name] from
+/// [declaringUri], following export directives (and their combinators).
+bool _exportsName(
+  LibraryElement library,
+  String declaringUri,
+  String name, [
+  Set<String>? seen,
+]) {
+  if (library.uri.toString() == declaringUri) return true;
+  seen ??= <String>{};
+  if (!seen.add(library.uri.toString())) return false;
+  for (final fragment in library.fragments) {
+    for (final export in fragment.libraryExports) {
+      final exported = export.exportedLibrary;
+      if (exported == null) continue;
+      if (!_combinatorsExpose(export.combinators, name)) continue;
+      if (_exportsName(exported, declaringUri, name, seen)) return true;
+    }
+  }
+  return false;
 }

@@ -140,6 +140,18 @@ extension _MockSeedHelpers on MockFixtureEmitter {
   bool _isSeedableContract(String type) =>
       _bareContractReference.hasMatch(type) || _knownContracts.contains(type);
 
+  /// Whether [type] is an enum the resolver recorded as a collection element
+  /// or value of [field].
+  ///
+  /// A collection element's IR is synthesized from the type argument, so
+  /// [ZorphyFieldIr.isEnum] is false there and
+  /// [ZorphyFieldIr.enumElementTypes] is the only place the fact is recorded.
+  /// It must win over name-based contract matching for the same reason the
+  /// field-level enum check does: a shared clean name would otherwise emit
+  /// `<Name>MockData` where `values[...]` is the only correct seed.
+  bool _isEnumElement(ZorphyFieldIr field, String type) =>
+      field.enumElementTypes.contains(_bareType(type));
+
   /// `'<Child>MockData.single(seed: …, depth: depth + 1)'` — the nested seed for
   /// a REQUIRED carrier, which cannot express the refusal as a `null`.
   String _nestedSingleCall(

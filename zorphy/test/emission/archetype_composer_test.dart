@@ -16,6 +16,8 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+import 'package:zorphy/src/shared_part_builder.dart';
 
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
@@ -33,6 +35,104 @@ Future<String> _compose(String source) async {
           as ResolvedLibraryResult;
   final ir = HierarchyResolver.resolveLibrary(resolved.element);
   final out = const ArchetypeComposer().compose(ir);
+  await collection.dispose();
+  return out;
+}
+
+const _loadPhaseSource = r'''
+part 'load_phase.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $LoadPhase {
+  factory $LoadPhase.loading() = $LoadPhaseLoading;
+  factory $LoadPhase.ready(int percent) = $LoadPhaseReady;
+}
+
+class $LoadPhaseLoading implements $LoadPhase {
+  const $LoadPhaseLoading();
+}
+
+class $LoadPhaseReady implements $LoadPhase {
+  final int percent;
+  const $LoadPhaseReady(this.percent);
+}
+''';
+
+const _probeDocSource = r'''
+import 'load_phase.dart';
+
+part 'probe_doc.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class $ProbeDoc {
+  String get id;
+  LoadPhase get loadPhase;
+}
+''';
+
+/// Composes the part body of the ENTITY library in a two-library graph the way
+/// `_ZorphySharedPartBuilder.build` does: re-root at the library's topmost
+/// local node, scope the top-level surfaces to the nodes it declares, and pass
+/// the imported-contract visibility the builder derives from the library's
+/// import combinators.
+///
+/// The union root lives in `load_phase.dart`; `probe_doc.dart` imports it.
+Future<String> _composeEntityOfTwoLibraryGraph({
+  String unionSource = _loadPhaseSource,
+  String entitySource = _probeDocSource,
+}) async {
+  final root = Directory('test/.compose_1084_tmp').absolute;
+  root.createSync(recursive: true);
+  addTearDown(() => root.deleteSync(recursive: true));
+  final fixture = root.createTempSync('fixture_');
+  final unionPath = '${fixture.path}/load_phase.dart';
+  final entityPath = '${fixture.path}/probe_doc.dart';
+  File(unionPath).writeAsStringSync('$_annotationImport$unionSource');
+  File(entityPath).writeAsStringSync('$_annotationImport$entitySource');
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  final union =
+      await collection
+              .contextFor(unionPath)
+              .currentSession
+              .getResolvedLibrary(unionPath)
+          as ResolvedLibraryResult;
+  final entity =
+      await collection
+              .contextFor(entityPath)
+              .currentSession
+              .getResolvedLibrary(entityPath)
+          as ResolvedLibraryResult;
+  final ir = HierarchyResolver.resolveLibraries([
+    union.element,
+    entity.element,
+  ]);
+  final prefix = '${entity.element.uri}#';
+  bool isLocal(ZorphyNodeIr node) => node.qualifiedName.startsWith(prefix);
+  final localRoots = <ZorphyNodeIr>[];
+  for (final root in ir.roots) {
+    void collect(ZorphyNodeIr node, ZorphyNodeIr? parent) {
+      if (isLocal(node) && (parent == null || !isLocal(parent))) {
+        localRoots.add(node);
+      }
+      for (final child in node.directSubTypes) {
+        collect(child, node);
+      }
+    }
+
+    collect(root, null);
+  }
+  final out = const ArchetypeComposer().compose(
+    PolymorphicIr(
+      nodes: ir.nodes,
+      roots: localRoots,
+      diagnostics: ir.diagnostics,
+    ),
+    onlyNodeQualNames: <String>{
+      for (final node in ir.nodes.values)
+        if (isLocal(node)) node.qualifiedName,
+    },
+    visibleMockContracts: visibleMockContracts(entity.element, ir),
+  );
   await collection.dispose();
   return out;
 }
@@ -253,6 +353,106 @@ class $Square implements $Shape {
 
         expect(out, contains("'circle'"));
         expect(out, contains("'square'"));
+      },
+    );
+  });
+
+  group('zorphy#1060/#1085 — every emittable node receives a codec', () {
+    test('a generic dispatch child and its generic leaf both decode', () async {
+      // `_walkCodec` is no longer fail-closed on a generic node (#1060): a
+      // generic DISPATCH child re-declares its type parameters on `fromWire`
+      // and forwards its decoder to the generic leaf it routes to.
+      final out = await _compose(
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $Node {}
+
+@ZorphyValue()
+abstract class $Box<T> implements $Node {}
+
+@ZorphyValue()
+abstract class $Filled<T> implements $Box<T> {}
+''',
+      );
+
+      expect(
+        out,
+        contains('static ZorphyBoundaryResult<Box<T>> fromWire<T>('),
+        reason: 'the generic dispatch child decodes through a bounded codec',
+      );
+      expect(
+        out,
+        contains('static ZorphyBoundaryResult<Filled<T>> fromWire<T>('),
+        reason: 'the generic leaf decodes through its own bounded codec',
+      );
+      expect(
+        out,
+        contains('Filled.fromWire<T>('),
+        reason: 'the generic dispatch child forwards its decoder to its leaf',
+      );
+    });
+  });
+
+  group('arrrrny/zorphy#1084 — an imported union root is a mock contract', () {
+    test(
+      'the entity part seeds a union root declared in another library',
+      () async {
+        final out = await _composeEntityOfTwoLibraryGraph();
+
+        expect(out, contains('LoadPhaseMockData.single'));
+        expect(out, isNot(contains('has no seedable value: loadPhase')));
+      },
+    );
+
+    test(
+      'a show combinator that hides the mock factory keeps the fallback',
+      () async {
+        final out = await _composeEntityOfTwoLibraryGraph(
+          entitySource: _probeDocSource.replaceFirst(
+            "import 'load_phase.dart';",
+            "import 'load_phase.dart' show LoadPhase;",
+          ),
+        );
+
+        expect(out, isNot(contains('LoadPhaseMockData')));
+        expect(out, contains('has no seedable value: loadPhase'));
+      },
+    );
+  });
+
+  group('the mock seeder prefers resolved enum metadata', () {
+    test(
+      'a local enum is not reclassified by an imported clean name',
+      () async {
+        final out = await _composeEntityOfTwoLibraryGraph(
+          unionSource: r'''
+part 'load_phase.zorphy.dart';
+
+@ZorphyValue()
+abstract class $Status {
+  String get code;
+}
+''',
+          entitySource: r'''
+import 'load_phase.dart';
+
+part 'probe_doc.zorphy.dart';
+
+enum Status { ready }
+
+@ZorphyEntity(principalKey: #id)
+abstract class $ProbeDoc {
+  String get id;
+  Status? get status;
+}
+''',
+        );
+
+        expect(out, contains('Status.values[seed % Status.values.length]'));
+        expect(out, isNot(contains('StatusMockData')));
       },
     );
   });
