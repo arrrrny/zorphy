@@ -393,7 +393,7 @@ class VersionChecker {
       });
     } finally {
       client.close(force: true);
-      onClientClosed?.call();
+      onClientClosed?.call(client);
     }
   }
 
@@ -401,10 +401,11 @@ class VersionChecker {
   /// never answers must not hold the CLI forever.
   static const Duration httpDeadline = Duration(seconds: 10);
 
-  /// Test seam: runs once the real HTTP client is closed, on success and on
-  /// error alike, so the release of the socket is observable.
+  /// Test seam: receives the real HTTP client once it is closed, on success
+  /// and on error alike, so the release of the socket is observable (a closed
+  /// client refuses further work with a `StateError`).
   @visibleForTesting
-  static void Function()? onClientClosed;
+  static void Function(HttpClient client)? onClientClosed;
 
   /// Runs [body] under [httpDeadline], turning the expiry into the documented
   /// [TimeoutException] instead of a bare `TimeoutException` the caller cannot

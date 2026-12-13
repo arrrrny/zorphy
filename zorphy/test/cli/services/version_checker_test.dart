@@ -490,7 +490,14 @@ void main() {
 
     test('the HTTP client is closed on success and on error', () async {
       var closed = 0;
-      VersionChecker.onClientClosed = () => closed++;
+      VersionChecker.onClientClosed = (client) {
+        closed++;
+        // A closed client refuses further work; an unclosed one would not.
+        expect(
+          () => client.getUrl(Uri.parse('http://127.0.0.1:1/')),
+          throwsStateError,
+        );
+      };
       addTearDown(() => VersionChecker.onClientClosed = null);
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));

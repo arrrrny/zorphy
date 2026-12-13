@@ -23,6 +23,7 @@ zorphy/lib/src/archetype.dart
 zorphy/lib/src/ast/type_ref.dart
 zorphy/lib/src/canonical_json.dart
 zorphy/lib/src/cli/generators/index.dart
+zorphy/lib/src/cli/services/version_checker.dart
 zorphy/lib/src/cli/index.dart
 zorphy/lib/src/cli/models/doctor_result.dart
 zorphy/lib/src/cli/models/entity_config.dart
