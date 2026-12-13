@@ -30,7 +30,7 @@ open parametric envelope, never a `ZfaStore` aggregate root.
 `EntityDescriptorGenerator._emittable` keeps excluding generic nodes.
 
 Instead the mistake is diagnosed: `ProjectValidator` reports
-`ZORPHY_E009` (a warning with a fix suggestion) for `@ZorphyEntity` on a class
+`ZORPHY_W002` (a warning with a fix suggestion) for `@ZorphyEntity` on a class
 that declares type parameters, directing the author to `@ZorphyValue<T>` or
 `@ZorphyState<T>`.
 
@@ -59,7 +59,7 @@ that declares type parameters, directing the author to `@ZorphyValue<T>` or
 - [x] Generic value/state/union archetypes keep the ZRP-009 signature and
       round-trip `fromWire<T>` / `toWire`.
 - [x] `EntityDescriptorGenerator._emittable` still excludes generic nodes.
-- [x] `@ZorphyEntity` on a generic class reports `ZORPHY_E009` with the
+- [x] `@ZorphyEntity` on a generic class reports `ZORPHY_W002` with the
       `@ZorphyValue<T>` / `@ZorphyState<T>` fix.
 - [x] Gates: format, analyze on the touched paths, the touched suites and the
       wire matrix; the full suite is deferred to the merge gate.

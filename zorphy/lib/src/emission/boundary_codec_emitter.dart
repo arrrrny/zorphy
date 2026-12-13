@@ -405,20 +405,12 @@ class BoundaryCodecEmitter {
     Map<String, List<BoundaryField>> fields, {
     Set<String> additionalNodes = const {},
     int? maxDepth,
-    List<String>? encoderParameters,
   }) {
     // Mirror `fromWire`: every generic node gets the codec-parameterized
     // surface (ZRP-009, #272; generalized to dispatch nodes by #1060).
     final generic = node.typeParameters.isNotEmpty;
     final typeParams = generic ? _bareNames(node.typeParameters) : <String>[];
-    // `encoderParameters: const []` emits the same body WITHOUT the
-    // per-type-parameter encoder parameters. It exists for a generic node
-    // whose hierarchy has no codec at all (its root is a generic dispatch
-    // node): the class still declares `ZorphyBoundedWireEncodable`, so it must
-    // declare `toWire()`, and with no encoder to forward a `T` value falls
-    // back to the runtime capability guard. `null` (the default)
-    // declares one encoder per type parameter.
-    final encoders = encoderParameters ?? typeParams;
+    final encoders = typeParams;
     return Method((m) {
       m
         ..name = 'toWire'
@@ -689,25 +681,41 @@ class BoundaryCodecEmitter {
 
   /// Every emittable concrete leaf at or below [node], depth-first.
   ///
-  /// A generic node (and everything below it) is pruned from the DISPATCH
-  /// enumeration: a dispatch `fromWire` would have to forward the type
-  /// parameters' decoders to the leaf's own re-declared static, which the IR
-  /// cannot express. A generic CONCRETE LEAF still carries its own codec
-  /// (ZRP-009, #272) — it is only the dispatch arm that is withheld. The same
-  /// fail-closed rule the class-emission walk applies.
-  static List<ZorphyNodeIr> leavesOf(ZorphyNodeIr node) {
+  /// A generic node is not pruned any more (zorphy#1060): a generic DISPATCH
+  /// node re-declares its type parameters and forwards its decoders/encoders
+  /// positionally to the generic leaf it routes to, so its leaves are
+  /// enumerable. A generic CONCRETE LEAF still carries its own codec
+  /// (ZRP-009, #272).
+  static List<ZorphyNodeIr> leavesOf(ZorphyNodeIr node) =>
+      _leavesOf(node, _LeafWalk.descend);
+
+  /// [leavesOf], with [_LeafWalk.pruneGenericIntermediates] restoring the
+  /// pre-#1060 fail-closed walk for a NON-generic dispatch: a leaf reached
+  /// only through a generic intermediate cannot be instantiated from the root
+  /// (the intermediate's argument is not the root's), so its subtree is pruned
+  /// exactly as before. The root itself is never pruned, so a generic dispatch
+  /// still enumerates its own leaves.
+  static List<ZorphyNodeIr> _leavesOf(ZorphyNodeIr node, _LeafWalk walk) {
     final out = <ZorphyNodeIr>[];
-    void walk(ZorphyNodeIr current) {
-      if (current.isConcreteLeaf) {
-        out.add(current);
-        return;
-      }
+    void children(ZorphyNodeIr current) {
       for (final child in current.directSubTypes) {
-        walk(child);
+        if (walk == _LeafWalk.pruneGenericIntermediates &&
+            child.typeParameters.isNotEmpty) {
+          continue;
+        }
+        if (child.isConcreteLeaf) {
+          out.add(child);
+        } else {
+          children(child);
+        }
       }
     }
 
-    walk(node);
+    if (node.isConcreteLeaf) {
+      out.add(node);
+    } else {
+      children(node);
+    }
     return out;
   }
 
@@ -723,13 +731,26 @@ class BoundaryCodecEmitter {
     // gives intermediates their own tags, this dispatch must recurse into the
     // intermediate's own dispatch rather than enumerating only leaves.
     final key = node.discriminatorKey;
-    // A generic leaf is routed only when this dispatch is itself generic: a
-    // non-generic root's static has no decoders to forward to the leaf's
-    // re-declared `fromWire<T>` (#1060), so it is left to the descriptor path
-    // exactly as before.
+    // A generic leaf is routed only when this dispatch is itself generic AND
+    // its re-declared parameters are positionally compatible with this node's
+    // (#1060): a non-generic root's static has no decoders to forward, and a
+    // mismatched arity or bound would emit a `RangeError` or uncompilable
+    // arguments. Anything else is left to the descriptor path exactly as
+    // before.
     final leaves = [
-      for (final leaf in leavesOf(node))
-        if (leaf.typeParameters.isEmpty || typeParams.isNotEmpty) leaf,
+      for (final leaf in _leavesOf(
+        node,
+        typeParams.isEmpty
+            ? _LeafWalk.pruneGenericIntermediates
+            : _LeafWalk.descend,
+      ))
+        if (leaf.typeParameters.isEmpty ||
+            (typeParams.isNotEmpty &&
+                _positionallyCompatible(
+                  node.typeParameters,
+                  leaf.typeParameters,
+                )))
+          leaf,
     ];
     final tags = leaves.map((leaf) => leaf.discriminatorValue).join(', ');
     final resultType = _resultType(node, typeParams);
@@ -793,9 +814,23 @@ class BoundaryCodecEmitter {
   }
 
   List<Code> _dispatchToWireBody(ZorphyNodeIr node, List<String> encoders) {
+    // Mirror `_dispatchFromWireBody`: a generic leaf is routed only when the
+    // dispatch has encoders to forward and the leaf's re-declared parameters
+    // are positionally compatible with this node's (#1060).
     final leaves = [
-      for (final leaf in leavesOf(node))
-        if (leaf.typeParameters.isEmpty || encoders.isNotEmpty) leaf,
+      for (final leaf in _leavesOf(
+        node,
+        encoders.isEmpty
+            ? _LeafWalk.pruneGenericIntermediates
+            : _LeafWalk.descend,
+      ))
+        if (leaf.typeParameters.isEmpty ||
+            (encoders.isNotEmpty &&
+                _positionallyCompatible(
+                  node.typeParameters,
+                  leaf.typeParameters,
+                )))
+          leaf,
     ];
     final key = node.discriminatorKey;
     final body = <Code>[const Code('final value = this;')];
@@ -2231,6 +2266,37 @@ class BoundaryCodecEmitter {
       parameter.split(' extends ').first.trim(),
   ];
 
+  /// Whether [leaf]'s re-declared parameters can be instantiated with
+  /// [root]'s arguments, positionally (zorphy#1060 review finding).
+  ///
+  /// The dispatch forwards the root's decoders/encoders as the leaf's type
+  /// arguments, so the lists must have the same length and every leaf bound
+  /// must be absent or exactly the root's bound at that position. A leaf that
+  /// declares more parameters than the root would index past the end of the
+  /// root's list (`RangeError`), and a narrower leaf bound would emit an
+  /// argument that does not satisfy it. Both fall back to the pre-#1060
+  /// fail-closed path: the leaf is simply not routed.
+  static bool _positionallyCompatible(
+    List<String> rootParameters,
+    List<String> leafParameters,
+  ) {
+    if (rootParameters.length != leafParameters.length) return false;
+    for (var i = 0; i < rootParameters.length; i++) {
+      final leafBound = _boundOf(leafParameters[i]);
+      if (leafBound == null) continue;
+      if (_boundOf(rootParameters[i]) != leafBound) return false;
+    }
+    return true;
+  }
+
+  /// The bound of one type parameter (`T extends num` -> `num`), or `null`.
+  static String? _boundOf(String parameter) {
+    final separator = parameter.indexOf(' extends ');
+    return separator == -1
+        ? null
+        : parameter.substring(separator + ' extends '.length).trim();
+  }
+
   /// The [TypeReference] re-declaring one type parameter on a static method,
   /// carrying its bound (`T extends num`) so the re-declaration satisfies the
   /// class's own bound.
@@ -2475,4 +2541,14 @@ final class _FieldType {
     this.inner = '',
     this.elementShape = _Shape.scalar,
   });
+}
+
+/// How [BoundaryCodecEmitter.leavesOf] walks the dispatch subtree.
+enum _LeafWalk {
+  /// Descend every node (a generic dispatch enumerates its own leaves).
+  descend,
+
+  /// Prune a generic intermediate's subtree (a non-generic dispatch cannot
+  /// instantiate the intermediate's argument from the root).
+  pruneGenericIntermediates,
 }

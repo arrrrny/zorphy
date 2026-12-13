@@ -911,7 +911,7 @@ enum Model { a }
     });
 
     // ---------------------------------------------------------------------
-    // Generic entity (ZORPHY_E009, zorphy#1060).
+    // Generic entity (ZORPHY_W002, zorphy#1060).
     // ---------------------------------------------------------------------
     group('generic entity', () {
       void scaffold(String source) {
@@ -934,14 +934,14 @@ abstract class \$Page<T> {
 ''');
 
         final finding = validate().findings.singleWhere(
-          (f) => f.message.contains('ZORPHY_E009'),
+          (f) => f.message.contains('ZORPHY_W002'),
         );
         final path = '$tempPath/lib/page.dart';
 
         expect(
           finding.message,
           contains(
-            '[ZORPHY_E009] Generic entity '
+            '[ZORPHY_W002] Generic entity '
             '"\$Page<T>" at $path:6:16.',
           ),
         );
@@ -975,7 +975,7 @@ abstract class \$Slice<T> {
 ''');
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E009')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W002')),
           isEmpty,
         );
       });

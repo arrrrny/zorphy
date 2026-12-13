@@ -38,6 +38,7 @@ ZorphyNodeIr _node({
   String discriminatorKey = 'kind',
   String? discriminatorValue,
   ZorphyNodeIr? root,
+  List<String> typeParameters = const [],
 }) {
   return ZorphyNodeIr(
     className: className,
@@ -48,6 +49,7 @@ ZorphyNodeIr _node({
     isConcreteLeaf: children.isEmpty,
     superTypes: superTypes,
     directSubTypes: children,
+    typeParameters: typeParameters,
     allConcreteLeaves: const [],
     discriminatorKey: discriminatorKey,
     discriminatorValue: discriminatorValue ?? className.replaceAll(r'$', ''),
@@ -701,6 +703,67 @@ void main() {
 
       expect(names, contains('_boundaryDescribe'));
       expect(names, isNot(contains('_boundaryAs')));
+    });
+  });
+
+  group('golden: generic dispatch compatibility (#1060 review)', () {
+    test('a leaf with a different arity is not routed', () {
+      final leaf = _node(
+        className: r'$PairLeaf',
+        archetype: ArchetypeKind.value,
+        discriminatorValue: 'pair',
+        // Two parameters against the root's one: forwarding the root's
+        // decoder would index past the end of its list.
+        typeParameters: const ['A', 'B'],
+      );
+      final root = _node(
+        className: r'$PairRoot',
+        archetype: ArchetypeKind.value,
+        isSealedRoot: true,
+        typeParameters: const ['T'],
+        children: [leaf],
+      );
+      const emitter = BoundaryCodecEmitter();
+      final fromWire = _compact(_emit([emitter.fromWire(root, const {})]));
+      final toWire = _compact(_emit([emitter.toWire(root, const {})]));
+
+      expect(fromWire, isNot(contains("case'pair':")));
+      expect(fromWire, isNot(contains('PairLeaf.fromWire')));
+      expect(toWire, isNot(contains('valueisPairLeaf<')));
+      expect(toWire, isNot(contains('encodeA:')));
+    });
+
+    test('a non-generic dispatch does not descend a generic intermediate', () {
+      final rootStub = _node(className: r'$Node');
+      final empty = _node(
+        className: r'$Empty',
+        archetype: ArchetypeKind.value,
+        discriminatorValue: 'empty',
+      );
+      final box = _node(
+        className: r'$Box',
+        archetype: ArchetypeKind.value,
+        typeParameters: const ['T'],
+        children: [empty],
+        superTypes: [rootStub],
+      );
+      final root = _node(
+        className: r'$Node',
+        archetype: ArchetypeKind.value,
+        isSealedRoot: true,
+        children: [box],
+      );
+
+      // The leaf is reachable through the generic intermediate ...
+      expect(
+        BoundaryCodecEmitter.leavesOf(root).map((leaf) => leaf.cleanName),
+        ['Empty'],
+      );
+      // ... but a NON-generic dispatch prunes it, exactly as before #1060.
+      final fromWire = _compact(
+        _emit([const BoundaryCodecEmitter().fromWire(root, const {})]),
+      );
+      expect(fromWire, isNot(contains("case'empty':")));
     });
   });
 }

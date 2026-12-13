@@ -137,7 +137,7 @@ class ProjectValidator {
     return findings;
   }
 
-  /// ZORPHY_E009 — `@ZorphyEntity` placed on a class with type parameters
+  /// ZORPHY_W002 — `@ZorphyEntity` placed on a class with type parameters
   /// (zorphy#1060).
   ///
   /// A generic entity is never a persisted aggregate root: `ZfaTypeRegistry`
@@ -180,7 +180,7 @@ class ProjectValidator {
       findings.add(
         ValidationFinding(
           message:
-              '[ZORPHY_E009] Generic entity "$name<$parameters>" at '
+              '[ZORPHY_W002] Generic entity "$name<$parameters>" at '
               '$filePath:${location.lineNumber}:${location.columnNumber}.\n'
               '  --> fix: a generic archetype is a value or a state envelope, '
               'not a persisted entity root — declare it as '
