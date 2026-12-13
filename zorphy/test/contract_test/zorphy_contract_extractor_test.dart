@@ -44,6 +44,16 @@ final class ZorphyUnion {
     this.subTypes = const <Type>[],
   });
 }
+
+final class JsonKey {
+  final String? name;
+  const JsonKey({this.name});
+}
+
+final class Rename {
+  final String name;
+  const Rename(this.name);
+}
 ''';
 
 void main() {
@@ -646,5 +656,366 @@ abstract class $Generic<T> implements $Event {
         );
       },
     );
+
+    Future<void> withExtractor(
+      ZorphyContractExtractor custom,
+      Map<String, String> sources,
+      Future<void> Function(Resolver) body,
+    ) => resolveSources<void>(
+      <String, String>{
+        'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+        ...sources,
+      },
+      body,
+      rootPackage: 'sample_pkg',
+    );
+
+    test('classifies real containers and leaves a foreign generic object',
+        () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class Pair<A, B> {}
+
+@ZorphyValue()
+abstract class $Containers {
+  List<int> get listField;
+  Set<String> get setField;
+  Map<String, int> get mapField;
+  Pair<String, int> get pairField;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/containers.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/containers.dart');
+          final variant = extractor
+              .extractFromLibrary(library)
+              .single
+              .variants
+              .single;
+          expect(
+            variant.fields.map((f) => f.typeKind),
+            equals(<ContractFieldTypeKind>[
+              ContractFieldTypeKind.list,
+              ContractFieldTypeKind.set,
+              ContractFieldTypeKind.map,
+              ContractFieldTypeKind.object,
+            ]),
+          );
+          expect(variant.fields[0].elementType?.typeKind,
+              ContractFieldTypeKind.int);
+          expect(variant.fields[1].elementType?.typeKind,
+              ContractFieldTypeKind.string);
+          expect(variant.fields[2].keyType?.typeKind,
+              ContractFieldTypeKind.string);
+          expect(variant.fields[2].elementType?.typeKind,
+              ContractFieldTypeKind.int);
+        },
+      );
+    });
+
+    test('a shadowed container name keeps its spelled type over an override',
+        () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class List<T> {}
+class Set<T> {}
+class Map<K, V> {}
+
+@ZorphyValue()
+abstract class $Shadowed {
+  List<int> get listLike;
+  Set<int> get setLike;
+  Map<String, int> get mapLike;
+}
+""";
+      final custom = ZorphyContractExtractor(
+        typeOverrides: const <String, String>{
+          'Shadowed.listLike': 'L',
+          'Shadowed.setLike': 'S',
+          'Shadowed.mapLike': 'M',
+        },
+      );
+      await withExtractor(
+        custom,
+        <String, String>{'sample_pkg|lib/src/shadowed.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/shadowed.dart');
+          final variant = custom
+              .extractFromLibrary(library)
+              .single
+              .variants
+              .single;
+          expect(
+            variant.fields.map((f) => f.dartTypeSource),
+            equals(<String>['List<int>', 'Set<int>', 'Map<String, int>']),
+          );
+        },
+      );
+    });
+
+    test('JsonKey renames, and only a non-empty name wins', () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $Keys {
+  @JsonKey(name: 'wire_name') String get renamed;
+  @JsonKey() String get bare;
+  @JsonKey(name: '') String get emptyName;
+  @Rename('custom') String get other;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/keys.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/keys.dart');
+          final variant = extractor
+              .extractFromLibrary(library)
+              .single
+              .variants
+              .single;
+          expect(
+            variant.fields.map((f) => f.wireKey),
+            equals(<String>['wire_name', 'bare', 'emptyName', 'other']),
+          );
+        },
+      );
+    });
+
+    test('a union keeps only its own implementers', () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyUnion()
+abstract class $Event {
+  String get id;
+}
+
+@ZorphyValue()
+abstract class $Started implements $Event {
+  DateTime get at;
+}
+
+@ZorphyValue()
+abstract class $Unrelated {
+  int get n;
+}
+
+@ZorphyValue()
+abstract class $Generic<T> implements $Event {
+  T get value;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/union.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/union.dart');
+          final spec = extractor
+              .extractFromLibrary(library)
+              .firstWhere((s) => s.archetypeName == 'Event');
+          expect(
+            spec.variants.map((v) => v.concreteClassName),
+            equals(<String>['Started']),
+          );
+        },
+      );
+    });
+
+    test('an override resolves an unresolved field type to its archetype',
+        () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $Failure {
+  String get message;
+}
+
+@ZorphyValue()
+abstract class $Holder {
+  Failure get failure;
+}
+""";
+      final custom = ZorphyContractExtractor(
+        typeOverrides: const <String, String>{'Holder.failure': 'Failure'},
+      );
+      await withExtractor(
+        custom,
+        <String, String>{'sample_pkg|lib/src/holder.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/holder.dart');
+          final spec = custom
+              .extractFromLibrary(library)
+              .firstWhere((s) => s.archetypeName == 'Holder');
+          final field = spec.variants.single.fields.single;
+          expect(field.typeKind, ContractFieldTypeKind.nestedZorphy);
+        },
+      );
+    });
+
+    test('same-library fields add no import', () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class Local {}
+
+@ZorphyValue()
+abstract class $Holder {
+  Local get local;
+  String get text;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/imports.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/imports.dart');
+          final spec = extractor
+              .extractFromLibrary(library)
+              .firstWhere((s) => s.archetypeName == 'Holder');
+          expect(spec.extraImports, isEmpty);
+        },
+      );
+    });
+
+    test('a plain class field resolves back to its annotated archetype',
+        () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $Holder {
+  AppFailure get failure;
+}
+
+class AppFailure {
+  final String message = '';
+}
+
+@ZorphyValue()
+abstract class $AppFailure {
+  String get message;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/holder2.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/holder2.dart');
+          final spec = extractor
+              .extractFromLibrary(library)
+              .firstWhere((s) => s.archetypeName == 'Holder');
+          final field = spec.variants.single.fields.single;
+          expect(field.typeKind, ContractFieldTypeKind.nestedZorphy);
+          expect(field.nestedVariant?.concreteClassName, 'AppFailure');
+        },
+      );
+    });
+
+    test('an annotated declaration wins over a same-named archetype',
+        () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class Foo {
+  String get a;
+}
+
+@ZorphyValue()
+abstract class $Foo {
+  int get b;
+}
+
+@ZorphyValue()
+abstract class $Holder {
+  Foo get foo;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/precedence.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/precedence.dart');
+          final spec = extractor
+              .extractFromLibrary(library)
+              .firstWhere((s) => s.archetypeName == 'Holder');
+          final nested = spec.variants.single.fields.single.nestedVariant;
+          expect(
+            nested?.fields.map((f) => f.name),
+            equals(<String>['a']),
+          );
+        },
+      );
+    });
+
+    test('an archetype declared in a part still resolves by name', () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+part 'holder_part.dart';
+
+@ZorphyValue()
+abstract class $Holder {
+  Failure get failure;
+}
+""";
+      const part = r"""
+part of 'holder.dart';
+
+@ZorphyValue()
+abstract class $Failure {
+  String get message;
+}
+""";
+      final custom = ZorphyContractExtractor(
+        typeOverrides: const <String, String>{'Holder.failure': 'Failure'},
+      );
+      await withExtractor(
+        custom,
+        <String, String>{
+          'sample_pkg|lib/src/holder.dart': source,
+          'sample_pkg|lib/src/holder_part.dart': part,
+        },
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/holder.dart');
+          final spec = custom
+              .extractFromLibrary(library)
+              .firstWhere((s) => s.archetypeName == 'Holder');
+          expect(
+            spec.variants.single.fields.single.typeKind,
+            ContractFieldTypeKind.nestedZorphy,
+          );
+        },
+      );
+    });
+
+    test('an override on a collection base name still applies', () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $Holder {
+  int get fooKey;
+}
+""";
+      final custom = ZorphyContractExtractor(
+        typeOverrides: const <String, String>{'Holder.foo': 'Overridden'},
+      );
+      await withExtractor(
+        custom,
+        <String, String>{'sample_pkg|lib/src/override.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/override.dart');
+          final field = custom
+              .extractFromLibrary(library)
+              .single
+              .variants
+              .single
+              .fields
+              .single;
+          expect(field.dartTypeSource, equals('Overridden'));
+        },
+      );
+    });
   });
 }
