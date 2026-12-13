@@ -10,6 +10,29 @@
   carries `@JsonKey` on a non-Zorphy declaration gains the explicit
   `package:json_annotation` import, so the 3.9.0 removal of
   `zorphy_annotation`'s re-export cannot break it (#1027).
+- **Generic dispatch codecs, an entity-only descriptor, and a generic entity
+  diagnostic** (#1072): a `@ZorphyEntity` part can be described and decoded
+  without naming its concrete type, and the diagnostic names the archetype that
+  is missing a required capability.
+- **`@ZorphyField` wire metadata and enum-collection mock seeds** (#1061), so a
+  field's wire name / default is generated, and a mock for a
+  `List<Enum>`/`Map<K, Enum>` field seeds real variants instead of empty values.
+- **A downstream compatibility gate and a base-interface signature guard**
+  (#1062 / #1065): the emitter's public API is pinned, and the emitted class's
+  `implements` clause keeps the interfaces it declares.
+
+### Fixed
+
+- **A non-`$` declared interface survives on the generated class** (#1067), and
+  the declared-interface dedupe is seeded with the emitter-added interfaces
+  (#1070), so `implements Foo, ZorphyEntityBase<..>` is neither dropped nor
+  duplicated.
+- **The intent digest is opt-in and 3.7.0 wire dispatch is kept** (#1063): a part
+  that carries a wire codec declares `ZorphyBoundedWireEncodable` beside its
+  family marker, which is where `toWire` now lives.
+- **The three over-slice sources are partitioned under the ideal mutation slice**
+  (#1066), and two expectations that the opt-in wire capability moved are pinned
+  again (2c06e248).
 
 ## [3.8.1] - 2026-12-13
 

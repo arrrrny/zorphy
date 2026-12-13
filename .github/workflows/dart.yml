@@ -296,7 +296,15 @@ jobs:
       - name: Verify resolved analyzer major
         working-directory: zorphy
         run: |
-          resolved=$(dart pub deps --style=compact | grep -m1 -o 'analyzer [0-9.]*' | awk '{print $2}')
+          # Read pub's whole stdout before matching it. Piping a live
+          # `dart pub deps` into an early-exit `grep -m1` closes the pipe under
+          # pub, which then dies with
+          #   FileSystemException: writeFrom failed, path = ''
+          #   (OS Error: Broken pipe, errno = 32)
+          # and takes the step down with exit 255 — observed on this fleet, and
+          # masked on a runner only while the output fits the pipe buffer.
+          deps=$(dart pub deps --style=compact)
+          resolved=$(printf '%s\n' "$deps" | grep -m1 -o 'analyzer [0-9.]*' | awk '{print $2}')
           echo "resolved analyzer: $resolved"
           case "$resolved" in
             ${{ matrix.analyzer }}.*) echo "OK" ;;
@@ -390,7 +398,15 @@ jobs:
       - name: Log resolved analyzer version
         working-directory: zorphy
         run: |
-          resolved=$(dart pub deps --style=compact | grep -m1 -o 'analyzer [0-9.]*' | awk '{print $2}')
+          # Read pub's whole stdout before matching it. Piping a live
+          # `dart pub deps` into an early-exit `grep -m1` closes the pipe under
+          # pub, which then dies with
+          #   FileSystemException: writeFrom failed, path = ''
+          #   (OS Error: Broken pipe, errno = 32)
+          # and takes the step down with exit 255 — observed on this fleet, and
+          # masked on a runner only while the output fits the pipe buffer.
+          deps=$(dart pub deps --style=compact)
+          resolved=$(printf '%s\n' "$deps" | grep -m1 -o 'analyzer [0-9.]*' | awk '{print $2}')
           echo "resolved analyzer: $resolved (SDK ${{ matrix.sdk }})"
 
       - name: Install dependencies (example)

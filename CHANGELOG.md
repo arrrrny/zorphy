@@ -9,6 +9,7 @@ ship in lockstep. Per-package detail lives in each package's own
 ## [3.8.2] - 2026-12-13
 
 - `migrate_v3` bridges `@JsonKey` wire metadata to `@ZorphyField` and adds the explicit `json_annotation` import where it is still needed (#1069). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+- Zorphy 3.8.2 — Wave 1 boundary contracts, opt-in wire capability, generic dispatch codecs. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
 
 ## [3.8.1] - 2026-12-13
 
