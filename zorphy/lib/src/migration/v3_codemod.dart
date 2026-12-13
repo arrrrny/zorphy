@@ -796,10 +796,26 @@ class V3Codemod {
       while (pending.isNotEmpty) {
         final node = pending.removeLast();
         for (final next in adjacency[node] ?? const <String>{}) {
-          if (seen.add(next)) {
-            component.add(next);
-            pending.add(next);
-          }
+          // `continue` on the ALREADY-SEEN side, not `if (seen.add(...))`:
+          // the walk's only guard has to be a shape whose inversion stops the
+          // loop instead of feeding it. Inverting this one skips every
+          // neighbour, so the component stays at its start; inverting
+          // `if (seen.add(next)) { ... }` re-pushes every visited neighbour
+          // forever, which grew `pending`/`component` until the host ran out
+          // of memory (zorphy#1012: the shard that killed its runner, exit 143,
+          // five attempts in a row).
+          if (!seen.add(next)) continue;
+          component.add(next);
+          pending.add(next);
+        }
+        // A walk cannot legitimately hold more nodes than the graph has. A
+        // guard broken by a mutation, or by input this was never built for,
+        // must fail HERE — fast and with a name — never by consuming the host.
+        if (component.length > nodes.length) {
+          throw StateError(
+            'hierarchy walk expanded to ${component.length} nodes; '
+            'the graph has ${nodes.length}',
+          );
         }
       }
       if (component.every((node) => hasId[node] ?? false)) {

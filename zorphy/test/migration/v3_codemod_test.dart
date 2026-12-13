@@ -139,6 +139,28 @@ abstract class $Child extends Mid {
       expect(out, isNot(contains('@ZorphyEntity')));
       expect('@ZorphyValue()'.allMatches(out), hasLength(2));
     });
+
+    // The hierarchy walk is a worklist over `adjacency`, and its guard has to
+    // be a shape whose INVERSION stops the walk instead of feeding it: the
+    // negated `if (seen.add(next)) { ... }` re-pushed every visited neighbour
+    // forever and grew the walk until the host ran out of memory, which is how
+    // the mutation shard died on the same mutant on five runners (zorphy#1012,
+    // exit 143). `timeout` pins that: a regression fails here in 5 s.
+    test('a cyclic hierarchy terminates instead of growing the walk', () {
+      final out = const V3Codemod().transform(r'''
+@Zorphy()
+abstract class $A extends $B {
+  String get id;
+}
+
+@Zorphy()
+abstract class $B extends $A {
+  String get id;
+}
+''');
+      expect(out, contains('@ZorphyEntity(principalKey: #id)'));
+      expect('@ZorphyEntity(principalKey: #id)'.allMatches(out), hasLength(2));
+    }, timeout: const Timeout(Duration(seconds: 5)));
   });
 
   group('V3Codemod.generatedArchetypeTypesIn', () {
