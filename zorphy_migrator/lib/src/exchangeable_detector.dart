@@ -183,7 +183,7 @@ class ExchangeableDetector {
         );
         continue;
       }
-      if (!(_isAssertOnlyBody(member.body))) {
+      if (_isAssertOnlyBody(member.body)) {
         informational.add(
           ManualItem(
             filePath: unit.path,
