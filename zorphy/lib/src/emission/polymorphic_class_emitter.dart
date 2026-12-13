@@ -531,6 +531,8 @@ final class PolymorphicClassEmitter {
       // are re-declared here. An ancestor that already declared one satisfies
       // it for its subtypes, so it is not repeated on the leaf.
       final takenInterfaces = <String>{
+        _archetypeBase(node, fields).symbol!,
+        'ZorphyBoundedWireEncodable',
         for (final ancestor in ancestors) ...ancestor.declaredInterfaces,
       };
       for (final declared in node.declaredInterfaces) {

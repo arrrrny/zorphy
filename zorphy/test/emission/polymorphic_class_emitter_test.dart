@@ -144,6 +144,25 @@ final class $ChildError extends $BaseError implements Exception {
 }
 ''';
 
+/// A spec that declares interfaces the emitter ALREADY adds (the wire
+/// capability) beside a generic one (`Comparable<int>`). The generated class
+/// must carry each exactly once, or Dart rejects it with
+/// `implements_repeated`.
+const _declaredInterfaceDuplicateSource = r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $DuplicateFailure
+    implements Exception, ZorphyBoundedWireEncodable, Comparable<int> {
+  final String message;
+
+  const $DuplicateFailure({required this.message});
+
+  @override
+  int compareTo(covariant $DuplicateFailure other) => 0;
+}
+''';
+
 /// Creates a probe package depending on this checkout's annotations, writes
 /// [files] under `lib/`, and returns the fixture path.
 Directory _probe(Map<String, String> files) {
@@ -397,6 +416,22 @@ void main() {
       ], workingDirectory: fixture.path);
       expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
     }, timeout: const Timeout(Duration(minutes: 6)));
+
+    test('an interface the emitter already adds is not repeated', () async {
+      final out = await _compose(
+        _annotationImport + _declaredInterfaceDuplicateSource,
+      );
+      final tight = out.replaceAll(RegExp(r'\s+'), '');
+      // `ZorphyBoundedWireEncodable` is added by the emitter itself, so the
+      // spec's declaration must be deduped rather than emitted twice; the
+      // generic `Comparable<int>` clause is re-declared verbatim.
+      expect(
+        tight,
+        contains(
+          'implementsZorphyValueBase,ZorphyBoundedWireEncodable,Exception,Comparable<int>{',
+        ),
+      );
+    });
 
     test(
       'a leaf does not repeat an interface its root already declares',
