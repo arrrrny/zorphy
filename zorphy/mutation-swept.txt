@@ -71,6 +71,7 @@ zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
 zorphy/lib/src/shared_part_builder.dart
 zorphy/lib/src/version.dart
+zorphy/lib/validator.dart
 zorphy/lib/zorphy.dart
 zorphy/lib/zorphy_cli.dart
 zorphy_annotation/lib/src/List_E.dart

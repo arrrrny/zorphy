@@ -152,6 +152,7 @@
     <file>lib/src/helpers/type_text.dart</file>
     <file>lib/src/shared_part_builder.dart</file>
     <file>lib/src/cli/services/version_checker.dart</file>
+    <file>lib/validator.dart</file>
     <file>lib/src/lints/no_bool_flags_lint.dart</file>
     <file>lib/src/merge/declaration_scanner.dart</file>
     <file>lib/src/merge/region_parser.dart</file>

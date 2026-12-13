@@ -179,8 +179,22 @@ void main() {
     test('requirePartDirective with a null filePath throws', () {
       expect(
         () => validator.validateSource(_archetypeSource()),
-        throwsArgumentError,
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('part-directive'),
+          ),
+        ),
       );
+    });
+
+    test('a basename that starts with a dot keeps its whole name', () {
+      final diagnostics = validator.validateSource(
+        _archetypeSource(part: "part '.dart.zorphy.dart';"),
+        filePath: 'lib/.dart',
+      );
+      expect(diagnostics, isEmpty);
     });
 
     test('requirePartDirective false validates in memory', () {
