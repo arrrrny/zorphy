@@ -3,6 +3,9 @@
 // analyzer constant objects, and an example it cannot lower must never abort
 // library resolution (arrrrny/zorphy#1076).
 
+@Timeout(Duration(minutes: 3))
+library;
+
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
@@ -20,7 +23,9 @@ Future<PolymorphicIr> _resolve(String source) async {
   final root = Directory('test/.resolve_phases_1076_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
-  addTearDown(() => fixture.deleteSync(recursive: true));
+  addTearDown(() {
+    if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+  });
   final path = '${fixture.path}/nodes.dart';
   File(path).writeAsStringSync(source);
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
@@ -53,7 +58,72 @@ $fields
   return {for (final field in node.fields) field.name: field.mockHint};
 }
 
+ZorphyFieldIr _field(PolymorphicIr ir, String node, String name) =>
+    ir.nodeFor(node)!.fields.singleWhere((field) => field.name == name);
+
 void main() {
+  group('@ZorphyMock lowering (zorphy#1076)', () {
+    late PolymorphicIr ir;
+
+    setUpAll(() async {
+      ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+enum Tier { free, paid }
+
+@ZorphyValue()
+abstract class \$Doc {
+  @ZorphyMock(example: Tier.free)
+  Tier get tier;
+
+  @ZorphyMock(preset: 'email', example: Tier.free)
+  String get email;
+
+  @ZorphyMock(example: [7, 8])
+  List<int> get numbers;
+
+  @ZorphyMock(example: {7, 8})
+  Set<int> get tags;
+
+  @ZorphyMock(example: {1: 10})
+  Map<int, int> get prices;
+
+  @ZorphyMock(example: 'plain')
+  String get label;
+}
+''',
+      );
+    });
+
+    test('a non-literal example is dropped instead of aborting resolution', () {
+      expect(_field(ir, r'$Doc', 'tier').mockHint, isNull);
+    });
+
+    test('a usable preset survives a non-literal example', () {
+      final hint = _field(ir, r'$Doc', 'email').mockHint!;
+      expect(hint.preset, 'email');
+      expect(hint.example, isNull);
+    });
+
+    test('list elements are lowered to Dart literals', () {
+      expect(_field(ir, r'$Doc', 'numbers').mockHint!.example, [7, 8]);
+    });
+
+    test('set elements are lowered to Dart literals', () {
+      expect(_field(ir, r'$Doc', 'tags').mockHint!.example, {7, 8});
+    });
+
+    test('map keys and values are lowered to Dart literals', () {
+      expect(_field(ir, r'$Doc', 'prices').mockHint!.example, {1: 10});
+    });
+
+    test('a scalar example is unchanged', () {
+      expect(_field(ir, r'$Doc', 'label').mockHint!.example, 'plain');
+    });
+  });
+
   group('@ZorphyMock(example:) lowers to Dart literals', () {
     test('a scalar example is unchanged', () async {
       final hints = await _hints('  @ZorphyMock(example: 7)\n  int get count;');

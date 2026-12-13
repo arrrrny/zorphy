@@ -3,6 +3,13 @@
 // consumes. The field metadata this file reads (wire name, redaction, the
 // `@ZorphyMock` hint on either declaration form, a computed getter's
 // exclusion) is asserted through the resolver's public entry point.
+//
+// zorphy#1073 wired the hint; zorphy#1076 is the follow-up that asks for its
+// mirror. Both declaration forms matter: a getter on an abstract archetype and
+// a real field (including a field-formal constructor parameter).
+
+@Timeout(Duration(minutes: 3))
+library;
 
 import 'dart:io';
 
@@ -19,7 +26,9 @@ Future<PolymorphicIr> _resolve(String source) async {
   final root = Directory('test/.node_reader_1076_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
-  addTearDown(() => fixture.deleteSync(recursive: true));
+  addTearDown(() {
+    if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+  });
   final path = '${fixture.path}/nodes.dart';
   File(path).writeAsStringSync(source);
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
@@ -90,6 +99,47 @@ abstract class \$Probe {
 
     test('an unannotated field carries no mock hint', () {
       expect(_field(ir, r'$Probe', 'id').mockHint, isNull);
+    });
+  });
+
+  group('@ZorphyMock reaches the field IR (zorphy#1073)', () {
+    late PolymorphicIr ir;
+
+    setUpAll(() async {
+      ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$GetterDoc {
+  @ZorphyMock(preset: 'email')
+  String get email;
+
+  String get plain;
+}
+
+@ZorphyValue()
+class \$FieldDoc {
+  @ZorphyMock(example: 7)
+  final int count;
+
+  const \$FieldDoc({this.count = 0});
+}
+''',
+      );
+    });
+
+    test('a getter hint is carried', () {
+      expect(_field(ir, r'$GetterDoc', 'email').mockHint!.preset, 'email');
+    });
+
+    test('an unannotated getter carries no hint', () {
+      expect(_field(ir, r'$GetterDoc', 'plain').mockHint, isNull);
+    });
+
+    test('a field hint is carried', () {
+      expect(_field(ir, r'$FieldDoc', 'count').mockHint!.example, 7);
     });
   });
 
