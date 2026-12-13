@@ -206,9 +206,16 @@ class _ZorphySharedPartBuilder extends Builder {
     Object? session,
     LibraryElement root,
     Object? previous,
-  ) => session == null
-      ? identical(root, previous)
-      : identical(session, previous);
+  ) {
+    // The retained entry is keyed by the analysis SESSION when the root
+    // exposes one, and by the root library itself otherwise. Comparing one
+    // `retained` value keeps the comparison single-sited: `identical(a, b)`'s
+    // argument swap is behaviorally identical (identical is symmetric), an
+    // equivalent mutant no test can kill, so the source is written so that
+    // rule has nothing to rewrite.
+    final Object? retained = session ?? root;
+    return retained == previous;
+  }
 
   @visibleForTesting
   Future<PolymorphicIr> resolveWithCache(
@@ -333,7 +340,7 @@ String _withLintHeader(String output) =>
 String _format(String source, {LanguageVersion? languageVersion}) {
   final version = languageVersion == null
       ? DartFormatter.latestLanguageVersion
-      : Version(languageVersion.major, languageVersion.minor, 0);
+      : Version.parse('${languageVersion.major}.${languageVersion.minor}.0');
   try {
     return DartFormatter(languageVersion: version).format(source);
   } on FormatterException {

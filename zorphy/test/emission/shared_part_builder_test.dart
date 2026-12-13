@@ -13,11 +13,15 @@ library;
 
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:build/build.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zorphy/builder.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+import 'package:zorphy/src/shared_part_builder.dart';
 
 import '../support/shared_part_builder_harness.dart';
 
@@ -154,5 +158,108 @@ void main() {
         );
       },
     );
+  });
+
+  group('visibleMockContracts', () {
+    late Directory tempDir;
+
+    setUp(() {
+      tempDir = makeSharedPartFixtureDir('test/.shared_part_builder_tmp');
+    });
+    tearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+
+    void write(String name, String content) =>
+        File('${tempDir.path}/$name').writeAsStringSync(content);
+
+    void writeModels() {
+      write(
+        'models.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        "part 'models.zorphy.dart';\n\n"
+        '@ZorphyValue()\n'
+        r'abstract class $LoadPhase {'
+        '\n'
+        '  String get name;\n'
+        '}\n',
+      );
+      write('models.zorphy.dart', "part of 'models.dart';\n");
+    }
+
+    Future<PolymorphicIr> irOf(LibraryElement root) async {
+      final buildStep = CapturingBuildStep(SingleLibraryResolver(root), {
+        'lib/nodes.dart': 'd1',
+      });
+      return resolveSharedPartIrWithCacheForTest(buildStep, [root], root);
+    }
+
+    Future<LibraryElement> resolveIn(Directory dir, String fileName) async {
+      final path = '${dir.path}/$fileName';
+      final collection = AnalysisContextCollection(
+        includedPaths: [dir.path],
+      );
+      final resolved =
+          await collection
+                  .contextFor(path)
+                  .currentSession
+                  .getResolvedLibrary(path)
+              as ResolvedLibraryResult;
+      return resolved.element;
+    }
+
+    /// Resolves models.dart once, then each consumer name -> its visibility.
+    Future<Set<String>> visibleFor(String consumerFile) async {
+      writeModels();
+      final root = await resolveIn(tempDir, 'models.dart');
+      final ir = await irOf(root);
+      final consumer = await resolveIn(tempDir, consumerFile);
+      return visibleMockContracts(consumer, ir);
+    }
+
+    test('a plain import keeps the contract visible', () async {
+      write('plain.dart', "import 'models.dart';\n");
+      expect(await visibleFor('plain.dart'), contains('LoadPhase'));
+    });
+
+    test('a show that lists the MockData keeps it visible among several '
+        'shown names', () async {
+      write(
+        'show_mock.dart',
+        "import 'models.dart' show LoadPhase, LoadPhaseMockData;\n",
+      );
+      expect(await visibleFor('show_mock.dart'), contains('LoadPhase'));
+    });
+
+    test('a show that hides the MockData hides the contract', () async {
+      write('show_class.dart', "import 'models.dart' show LoadPhase;\n");
+      expect(await visibleFor('show_class.dart'), isNot(contains('LoadPhase')));
+    });
+
+    test('a hide of the MockData hides the contract', () async {
+      write(
+        'hide_mock.dart',
+        "import 'models.dart' hide LoadPhaseMockData;\n",
+      );
+      expect(await visibleFor('hide_mock.dart'), isNot(contains('LoadPhase')));
+    });
+
+    test('an export chain carries the MockData to the importer', () async {
+      write('reexport.dart', "export 'models.dart';\n");
+      write('reexport_consumer.dart', "import 'reexport.dart';\n");
+      expect(
+        await visibleFor('reexport_consumer.dart'),
+        contains('LoadPhase'),
+      );
+    });
+
+    test('a hide on the export chain hides the contract', () async {
+      write('reexport_hide.dart', "export 'models.dart' hide LoadPhaseMockData;\n");
+      write('reexport_hide_consumer.dart', "import 'reexport_hide.dart';\n");
+      expect(
+        await visibleFor('reexport_hide_consumer.dart'),
+        isNot(contains('LoadPhase')),
+      );
+    });
   });
 }

@@ -68,6 +68,7 @@ zorphy/lib/src/parser/hierarchy_resolver.dart
 zorphy/lib/src/parser/polymorphic_ir.dart
 zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
+zorphy/lib/src/shared_part_builder.dart
 zorphy/lib/src/version.dart
 zorphy/lib/zorphy.dart
 zorphy/lib/zorphy_cli.dart
