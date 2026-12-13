@@ -130,6 +130,15 @@
     <file>lib/src/cli/services/project_validator/checks_parts.dart</file>
     <file>lib/src/cli/services/project_validator/checks_prefix.dart</file>
     <file>lib/src/cli/services/project_validator/checks_pubspec.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/diff_helpers.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/field_helpers.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/indexes_class.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/key_helpers.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/public_api.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/sections_a.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/sections_b.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/statics.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/type_helpers.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_entity_scan.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_helpers.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_nullability.dart</file>
