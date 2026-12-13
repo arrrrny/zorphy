@@ -1,3 +1,4 @@
+import 'package:analyzer/dart/element/element.dart';
 import 'package:build/build.dart';
 import 'package:build_test/build_test.dart';
 import 'package:test/test.dart';
@@ -564,8 +565,12 @@ abstract class $Raw {
               .single
               .fields
               .single;
-          expect(field.typeKind, equals(ContractFieldTypeKind.object));
-          expect(field.dartTypeSource, equals('List'));
+          expect(field.typeKind, equals(ContractFieldTypeKind.list));
+          expect(
+            field.elementType?.typeKind,
+            equals(ContractFieldTypeKind.object),
+          );
+          expect(field.dartTypeSource, equals('List<dynamic>'));
         },
       );
     });
