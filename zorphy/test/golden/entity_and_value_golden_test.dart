@@ -153,6 +153,12 @@ _notification() {
   );
 }
 
+/// Collapses every run of whitespace to one space, so an assertion pins the
+/// declaration rather than the line `dart_style` happened to pick. Widening an
+/// `implements` list by one capability moves where the formatter breaks it, and
+/// a golden that fails on that is measuring the formatter, not the emitter.
+String _folded(String source) => source.replaceAll(RegExp(r'\s+'), ' ').trim();
+
 void main() {
   group('emitter source contract', () {
     test('the emitter uses package:code_builder and no StringBuffer', () {
@@ -190,10 +196,14 @@ void main() {
     test(
       'the root is a sealed class implementing the entity archetype base',
       () {
+        // Whitespace is folded because `dart_style` wraps this declaration once
+        // the wire capability joins the list; the contract is the two
+        // interfaces, not the column they land on.
         expect(
-          source,
+          _folded(source),
           contains(
-            'sealed class Notification implements ZorphyEntityBase<String>',
+            'sealed class Notification '
+            'implements ZorphyEntityBase<String>, ZorphyBoundedWireEncodable',
           ),
         );
       },
