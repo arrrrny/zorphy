@@ -120,6 +120,12 @@
     <file>lib/src/emission/mock_fixture_emitter/fixture_helpers.dart</file>
     <file>lib/src/emission/mock_fixture_emitter/seed_helpers.dart</file>
     <file>lib/src/emission/mock_fixture_emitter/type_fit.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_ast.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_class_scan.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_codecs.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_entity_scan.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_helpers.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_nullability.dart</file>
     <file>lib/src/helpers.dart</file>
     <file>lib/src/helpers/enum_names.dart</file>
     <file>lib/src/helpers/field_cast.dart</file>
