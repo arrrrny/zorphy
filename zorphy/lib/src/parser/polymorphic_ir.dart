@@ -15,6 +15,8 @@
 /// `HierarchyResolver`. Emission lives in the `code_builder` layer.
 library;
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
 /// Sentinel for `copyWith`'s nullable parameters: lets `null` mean "clear to
 /// null" rather than "keep the current value".
 const Object _unset = Object();
@@ -286,6 +288,17 @@ final class ZorphyFieldIr {
   /// (arrrrny/zorphy#1035).
   final Set<String> wireElementTypes;
 
+  /// The field's `@ZorphyMock` hint (`@ZorphyMock(preset: …)` or
+  /// `@ZorphyMock(example: …)`), or `null` when it carries none (zorphy#1073).
+  ///
+  /// Carried on the IR so the mock emitter can consult it for EVERY field it
+  /// seeds, including one whose type has no type-derived seed: the hint is an
+  /// explicit author override, so it is applied before the type default is
+  /// allowed to refuse. The composer also lifts these into the emitter's
+  /// `mockSeeds` map, which stays the programmatic override for callers that
+  /// build IR by hand.
+  final ZorphyMock? mockHint;
+
   const ZorphyFieldIr({
     required this.name,
     required this.type,
@@ -303,6 +316,7 @@ final class ZorphyFieldIr {
     this.wireElementTypes = const {},
     this.hasCanonicalCommandForm = true,
     this.isEntityTyped = false,
+    this.mockHint,
   });
 
   /// Whether the emitted type text carries the source `?`.
