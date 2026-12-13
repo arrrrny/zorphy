@@ -82,6 +82,40 @@ abstract class \$PlainRecord {
     });
   });
 
+  group('@ZorphyMock checker (zorphy#1073)', () {
+    late LibraryElement library;
+
+    setUpAll(() async {
+      library = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Mocked {
+  @ZorphyMock(preset: 'email')
+  String get email;
+}
+
+@ZorphyValue()
+abstract class \$Plain {
+  String get visible;
+}
+''',
+      );
+    });
+
+    test('matches the annotation on a getter', () {
+      final getter = _class(library, r'$Mocked').getters.single;
+      expect(zorphyMockChecker.hasAnnotationOf(getter), isTrue);
+    });
+
+    test('does not match an unannotated declaration', () {
+      final getter = _class(library, r'$Plain').getters.single;
+      expect(zorphyMockChecker.hasAnnotationOf(getter), isFalse);
+    });
+  });
+
   group('@ZorphyIndex component reading (zorphy#996)', () {
     late LibraryElement library;
 

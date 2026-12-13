@@ -1,17 +1,7 @@
-// Paired test for lib/src/parser/hierarchy_resolver/resolve_phases.dart:
-// `@ZorphyMock` lowering is the phase that turns a source annotation constant
-// into the IR hint the mock emitter consumes.
-//
-// Two defects are pinned here (zorphy#1076):
-//
-//   * an example that is not a Dart literal (`Tier.free`) made
-//     `ConstantReader.literalValue` throw `FormatException`, aborting library
-//     resolution. It must lower to "no example" instead, keeping a usable
-//     preset;
-//   * `literalValue` converts only the outermost constant, so a `[7, 8]`
-//     example arrived as `[DartObject, DartObject]` and the emitter's kind
-//     check silently rejected it. Collection elements, keys and values must be
-//     lowered recursively.
+// Paired test for lib/src/parser/hierarchy_resolver/resolve_phases.dart: the
+// `@ZorphyMock(example: …)` lowering must hand the emitter Dart literals, not
+// analyzer constant objects, and an example it cannot lower must never abort
+// library resolution (arrrrny/zorphy#1076).
 
 @Timeout(Duration(minutes: 3))
 library;
@@ -23,12 +13,14 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
+/// Resolves [source] the way the generator sees it and hands back the IR.
 Future<PolymorphicIr> _resolve(String source) async {
-  final root = Directory('test/.resolve_phases_tmp').absolute.path;
+  final root = Directory('test/.resolve_phases_1076_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
   addTearDown(() {
@@ -43,6 +35,27 @@ Future<PolymorphicIr> _resolve(String source) async {
   final ir = HierarchyResolver.resolveLibrary(resolved.element);
   await collection.dispose();
   return ir;
+}
+
+/// The `@ZorphyMock` hint of each field on `$Probe`, keyed by field name.
+Future<Map<String, ZorphyMock?>> _hints(String fields) async {
+  final ir = await _resolve(
+    '$_annotationImport'
+    '''
+part 'nodes.zorphy.dart';
+
+enum Tier { free, pro }
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Probe {
+  String get id;
+
+$fields
+}
+''',
+  );
+  final node = ir.nodeFor(r'$Probe')!;
+  return {for (final field in node.fields) field.name: field.mockHint};
 }
 
 ZorphyFieldIr _field(PolymorphicIr ir, String node, String name) =>
@@ -109,5 +122,98 @@ abstract class \$Doc {
     test('a scalar example is unchanged', () {
       expect(_field(ir, r'$Doc', 'label').mockHint!.example, 'plain');
     });
+  });
+
+  group('@ZorphyMock(example:) lowers to Dart literals', () {
+    test('a scalar example is unchanged', () async {
+      final hints = await _hints('  @ZorphyMock(example: 7)\n  int get count;');
+      expect(hints['count']?.example, 7);
+    });
+
+    test('a list example decodes its elements', () async {
+      final hints = await _hints(
+        '  @ZorphyMock(example: [7, 8])\n  List<int> get numbers;',
+      );
+      expect(hints['numbers']?.example, [7, 8]);
+    });
+
+    test('a set example decodes its elements', () async {
+      final hints = await _hints(
+        '  @ZorphyMock(example: {7, 8})\n  Set<int> get ids;',
+      );
+      expect(hints['ids']?.example, {7, 8});
+    });
+
+    test('a map example decodes keys and values', () async {
+      final hints = await _hints(
+        "  @ZorphyMock(example: {1: 'a', 2: 'b'})\n  Map<int, String> get labels;",
+      );
+      expect(hints['labels']?.example, {1: 'a', 2: 'b'});
+    });
+
+    test('nesting recurses through collections', () async {
+      final hints = await _hints(
+        '  @ZorphyMock(example: [[1], [2, 3]])\n  List<List<int>> get matrix;',
+      );
+      expect(hints['matrix']?.example, [
+        [1],
+        [2, 3],
+      ]);
+    });
+  });
+
+  group('a non-finite double example is a constant, not a literal', () {
+    test('double.nan leaves the example absent', () async {
+      final hints = await _hints(
+        '  @ZorphyMock(example: double.nan)\n  double get ratio;',
+      );
+      // The emitter renders `NaN` as an identifier, which does not exist:
+      // dropping the example keeps the field's normal seeding.
+      expect(hints['ratio']?.example, isNull);
+    });
+
+    test('double.infinity inside a collection drops the whole example', () async {
+      final hints = await _hints(
+        '  @ZorphyMock(example: [double.infinity])\n  List<double> get bounds;',
+      );
+      expect(hints['bounds']?.example, isNull);
+    });
+
+    test('a finite double still lowers', () async {
+      final hints = await _hints(
+        '  @ZorphyMock(example: 1.5)\n  double get ratio;',
+      );
+      expect(hints['ratio']?.example, 1.5);
+    });
+  });
+
+  group('an example that is not a literal never aborts resolution', () {
+    test('an enum constant leaves the example absent', () async {
+      final hints = await _hints(
+        '  @ZorphyMock(example: Tier.free)\n  Tier get tier;',
+      );
+      // An unsupported example with no preset is no hint at all: the field
+      // keeps normal type-derived seeding.
+      expect(hints['tier']?.example, isNull);
+      expect(hints['tier']?.preset, isNull);
+    });
+
+    test('a usable preset survives the unsupported example', () async {
+      final hints = await _hints(
+        "  @ZorphyMock(preset: 'email', example: Tier.free)\n  String get email;",
+      );
+      expect(hints['email']?.preset, 'email');
+      expect(hints['email']?.example, isNull);
+    });
+
+    test(
+      'a collection with one unsupported element drops the example',
+      () async {
+        final hints = await _hints(
+          '  @ZorphyMock(example: [Tier.free])\n  List<Tier> get tiers;',
+        );
+        expect(hints['tiers']?.example, isNull);
+      },
+    );
   });
 }

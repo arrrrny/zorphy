@@ -422,75 +422,75 @@ String? _wireName(Element? element) {
 
 /// The `@ZorphyMock` hint [element] carries, or `null` (zorphy#1073).
 ///
-/// `example` is lowered to a plain Dart literal by [_lowerExample]; a hint
-/// with neither a preset nor a usable example is no hint at all and is
-/// dropped, and an example that is not a literal (an enum value) leaves a
-/// usable preset in place instead of aborting resolution (zorphy#1076). The
-/// same two declaration forms as [_isDomainBool] are checked by the caller:
-/// the getter and the field behind it.
+/// `example` is lowered from its constant representation to a Dart literal,
+/// recursively for collections (zorphy#1076): source_gen returns a
+/// collection's elements, keys and values as constant objects, which the
+/// emitter could never match against a declared type. An example that is not
+/// a literal at all (an enum constant, a symbol) is dropped instead of
+/// failing resolution: a hint with a usable preset keeps it, and otherwise
+/// normal type-derived seeding continues. The same two declaration forms as
+/// [_isDomainBool] are checked by the caller: the getter and the field behind
+/// it.
 ZorphyMock? _mockHint(Element? element) {
   if (element == null) return null;
   for (final annotation in zorphyMockChecker.annotationsOf(element)) {
     final reader = ConstantReader(annotation);
     final preset = reader.peek('preset')?.stringValue;
     final example = reader.peek('example');
-    final lowered = example == null || example.isNull
-        ? null
-        : _lowerExample(example);
-    final exampleValue = lowered == _unlowerable ? null : lowered;
+    Object? exampleValue;
+    if (example != null && !example.isNull) {
+      try {
+        exampleValue = _lowerConstant(example);
+      } on FormatException {
+        // Not a literal (e.g. `Tier.free`): the preset, if any, still applies.
+        exampleValue = null;
+      }
+    }
     if (preset == null && exampleValue == null) continue;
     return ZorphyMock(preset: preset, example: exampleValue);
   }
   return null;
 }
 
-/// Sentinel for a hint component that is not a Dart literal.
-const Object _unlowerable = _Unlowerable();
-
-class _Unlowerable {
-  const _Unlowerable();
-}
-
-/// [reader]'s value as a plain Dart literal, collection elements included.
+/// Lowers [reader]'s constant to the Dart literal it represents, recursing
+/// into collection elements, keys and values (zorphy#1076).
 ///
-/// `ConstantReader.literalValue` lowers only the OUTERMOST constant: the
-/// elements of a `List` come back as analyzer objects, so the mock emitter's
-/// kind check rejects a valid `[7, 8]` example and silently falls back to the
-/// type-derived seed (zorphy#1076). Recurse through lists, sets and maps; a
-/// scalar keeps its literal.
-///
-/// An unsupported constant (an enum value, a type literal) is answered with
-/// [_unlowerable] instead of throwing: the caller drops the example but keeps
-/// a usable preset.
-Object? _lowerExample(ConstantReader reader) {
+/// Throws [FormatException] when any part is not a literal. The caller drops
+/// the whole example then: a partially lowered collection with holes would
+/// silently seed `null`s.
+Object? _lowerConstant(ConstantReader reader) {
   if (reader.isNull) return null;
-  if (reader.isList) return _lowerItems(reader.listValue, asSet: false);
-  if (reader.isSet) return _lowerItems(reader.setValue, asSet: true);
-  if (reader.isMap) {
-    final lowered = <Object?, Object?>{};
-    for (final entry in reader.mapValue.entries) {
-      final key = entry.key == null
-          ? null
-          : _lowerExample(ConstantReader(entry.key!));
-      final value = entry.value == null
-          ? null
-          : _lowerExample(ConstantReader(entry.value!));
-      if (key == _unlowerable || value == _unlowerable) return _unlowerable;
-      lowered[key] = value;
+  if (reader.isBool) return reader.boolValue;
+  if (reader.isString) return reader.stringValue;
+  if (reader.isInt) return reader.intValue;
+  if (reader.isDouble) {
+    final value = reader.doubleValue;
+    // `double.nan` / `double.infinity` are constants, not literals: the
+    // emitter renders them as the undefined identifiers `NaN` / `Infinity`.
+    if (!value.isFinite) {
+      throw FormatException('Not a finite double literal.', value);
     }
-    return lowered;
+    return value;
   }
-  if (!reader.isLiteral) return _unlowerable;
-  return reader.literalValue;
-}
-
-/// [_lowerExample] over one collection's elements.
-Object? _lowerItems(Iterable<DartObject> items, {required bool asSet}) {
-  final lowered = [
-    for (final item in items) _lowerExample(ConstantReader(item)),
-  ];
-  if (lowered.contains(_unlowerable)) return _unlowerable;
-  return asSet ? lowered.toSet() : lowered;
+  if (reader.isList) {
+    return [
+      for (final item in reader.listValue) _lowerConstant(ConstantReader(item)),
+    ];
+  }
+  if (reader.isSet) {
+    return {
+      for (final item in reader.setValue) _lowerConstant(ConstantReader(item)),
+    };
+  }
+  if (reader.isMap) {
+    return {
+      for (final entry in reader.mapValue.entries)
+        _lowerConstant(ConstantReader(entry.key)): _lowerConstant(
+          ConstantReader(entry.value),
+        ),
+    };
+  }
+  throw FormatException('Not a literal constant.', reader.objectValue);
 }
 
 /// Whether [element] carries `@ZorphyField(ignore: true)` (zorphy#1025).
