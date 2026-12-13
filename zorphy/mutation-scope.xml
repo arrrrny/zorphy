@@ -143,6 +143,7 @@
     <file>lib/src/emission/entity_descriptor_generator/type_helpers.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_entity_scan.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_helpers.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_json_key.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_nullability.dart</file>
     <file>lib/src/helpers.dart</file>
     <file>lib/src/helpers/enum_names.dart</file>
@@ -157,6 +158,7 @@
     <file>lib/src/cli/utils/naming_utils.dart</file>
     <file>lib/src/cli/models/update_result.dart</file>
     <file>lib/src/migration/migrate_v3_runner.dart</file>
+    <file>lib/src/migration/part_directive_cleaner.dart</file>
     <file>lib/src/cli/models/validation_result.dart</file>
     <file>lib/src/cli/models/entity_config.dart</file>
     <file>lib/src/migration/v3_codemod.dart</file>

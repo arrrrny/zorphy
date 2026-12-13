@@ -133,12 +133,14 @@ lib/src/merge/merge_strategy.dart	85
 lib/src/merge/merge_types.dart	1
 lib/src/merge/region_parser.dart	105
 lib/src/migration/migrate_v3_runner.dart	98
+lib/src/migration/part_directive_cleaner.dart	108
 lib/src/migration/v3_codemod.dart	30
 lib/src/migration/v3_codemod/codemod_ast.dart	13
 lib/src/migration/v3_codemod/codemod_class_scan.dart	42
 lib/src/migration/v3_codemod/codemod_codecs.dart	34
 lib/src/migration/v3_codemod/codemod_entity_scan.dart	44
 lib/src/migration/v3_codemod/codemod_helpers.dart	12
+lib/src/migration/v3_codemod/codemod_json_key.dart	71
 lib/src/migration/v3_codemod/codemod_nullability.dart	46
 lib/src/parser/archetype_parser.dart	112
 lib/src/parser/bare_identifier.dart	42

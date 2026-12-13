@@ -378,3 +378,31 @@ unobservable); the restore decision is nested under one `keptZorphyPart == null`
 guard; `_pastTrailingNewline` is two bound-checked advances. New tests pin each
 `changed` field alone, the stale-part `.g.dart` block, restore suppression,
 multi-removal insertion offset, and EOF / CR-at-EOF removal.
+
+## Cycle 18 — codemod_json_key: an interpolation bug the sweep caught
+
+**RED evidence** (`dart test test/migration/v3_codemod_test.dart`, before the fix):
+
+```
+V3Codemod.transform @JsonKey bridge (#1069) a remaining non-Zorphy @JsonKey gains the explicit import [E]
+  Expected: contains 'import 'package:json_annotation/json_annotation.dart';'
+  Actual: 'import 'V3Codemod.jsonAnnotationImportUri';'
+```
+
+Six bridge tests failed: `'$V3Codemod.jsonAnnotationImportUri'` interpolates only
+the class and leaves the member literal. Fixed to
+`'${V3Codemod.jsonAnnotationImportUri}'` in both the import insert and the
+part-file TODO.
+
+**GREEN evidence**:
+
+```
+dart test -j 2 test/migration/v3_codemod_test.dart   → 00:00 +50: All tests passed!
+mutation sweep of lib/src/migration/v3_codemod/codemod_json_key.dart
+  → Mutations 71 | Undetected 0 | Quality Rating A
+```
+
+The one survivor the first sweep found was a swap of two identical
+`offset` arguments in `replaceRange(offset, offset, text)`; the insert now
+splices substrings, so the mutation is observable. The file is promoted into
+`zorphy/mutation-scope.xml` with weight 71.

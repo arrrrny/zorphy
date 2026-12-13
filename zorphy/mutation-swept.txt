@@ -55,7 +55,9 @@ zorphy/lib/src/merge/merge_strategy.dart
 zorphy/lib/src/merge/merge_types.dart
 zorphy/lib/src/merge/region_parser.dart
 zorphy/lib/src/migration/migrate_v3_runner.dart
+zorphy/lib/src/migration/part_directive_cleaner.dart
 zorphy/lib/src/migration/v3_codemod.dart
+zorphy/lib/src/migration/v3_codemod/codemod_json_key.dart
 zorphy/lib/src/parser/archetype_parser.dart
 zorphy/lib/src/parser/bare_identifier.dart
 zorphy/lib/src/parser/declared_type_text.dart
