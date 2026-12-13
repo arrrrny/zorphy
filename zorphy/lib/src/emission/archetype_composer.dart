@@ -455,6 +455,10 @@ final class ArchetypeComposer {
       }
 
       void satisfyPrunedGenerics(ZorphyNodeIr node) {
+        // The node already received a codec (#1060 generalized the dispatch
+        // codec to generic nodes): never clobber it with the fail-closed
+        // stub, and its emittable children were walked with it.
+        if (extraMethods.containsKey(node.className)) return;
         if (node.typeParameters.isNotEmpty && !node.isConcreteLeaf) {
           satisfyWire(node);
           return;
@@ -834,7 +838,6 @@ final class ArchetypeComposer {
   /// resolver / descriptor surfaces keep using [_walk] and stay fail-closed on
   /// every generic node.
   Iterable<ZorphyNodeIr> _walkCodec(ZorphyNodeIr root) sync* {
-    if (root.typeParameters.isNotEmpty && !root.isConcreteLeaf) return;
     yield root;
     for (final child in root.directSubTypes) {
       if (!PolymorphicClassEmitter.isEmittableChild(child, root)) continue;

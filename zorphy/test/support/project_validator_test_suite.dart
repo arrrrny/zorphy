@@ -911,6 +911,77 @@ enum Model { a }
     });
 
     // ---------------------------------------------------------------------
+    // Generic entity (ZORPHY_E009, zorphy#1060).
+    // ---------------------------------------------------------------------
+    group('generic entity', () {
+      void scaffold(String source) {
+        writePubspec(validPubspec);
+        writeFile('lib/page.dart', source);
+        File('$tempPath/lib/page.zorphy.dart').createSync();
+      }
+
+      test('reports @ZorphyEntity on a class with type parameters', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'page.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Page<T> {
+  String get id;
+  T get data;
+}
+''');
+
+        final finding = validate().findings.singleWhere(
+          (f) => f.message.contains('ZORPHY_E009'),
+        );
+        final path = '$tempPath/lib/page.dart';
+
+        expect(
+          finding.message,
+          contains(
+            '[ZORPHY_E009] Generic entity '
+            '"\$Page<T>" at $path:6:16.',
+          ),
+        );
+        expect(
+          finding.message,
+          contains('`@ZorphyValue<T>` or `@ZorphyState<T>`'),
+        );
+        expect(finding.severity, ValidationSeverity.warning);
+        expect(finding.filePath, path);
+        expect(
+          finding.fixSuggestion,
+          'use `@ZorphyValue` or `@ZorphyState` for a generic archetype',
+        );
+      });
+
+      test('a generic value or state is not reported', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'page.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Box<T> {
+  T get data;
+}
+
+@ZorphyState()
+abstract class \$Slice<T> {
+  T? get data;
+}
+''');
+
+        expect(
+          validate().findings.where((f) => f.message.contains('ZORPHY_E009')),
+          isEmpty,
+        );
+      });
+    });
+
+    // ---------------------------------------------------------------------
     // Concatenated principal key (ZORPHY_E006).
     // ---------------------------------------------------------------------
     group('concatenated principal key', () {
