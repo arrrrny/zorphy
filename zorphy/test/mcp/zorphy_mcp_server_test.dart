@@ -6,6 +6,11 @@ import 'package:zorphy/src/version.dart';
 
 import '../support/mcp_harness.dart';
 
+/// Each test spawns the real server, and a JIT compile of the analyzer-heavy
+/// entrypoint does not fit the 30 s default under host load.
+void slowTest(String description, Future<void> Function() body) =>
+    test(description, body, timeout: const Timeout(Duration(minutes: 3)));
+
 /// The paired suite for `lib/src/mcp/zorphy_mcp_server.dart` (AGENTS.md rule 9):
 /// it drives the real server over stdio and pins the JSON-RPC envelope, the
 /// error contract (a tool failure is a text result, never a dropped
@@ -18,7 +23,7 @@ void main() {
       workdir = await scratchProject(name: 'mcp_probe');
     });
 
-    test('--version prints the package version and exits', () async {
+    slowTest('--version prints the package version and exits', () async {
       final result = await Process.run('dart', [
         '--packages=$zorphyRoot/.dart_tool/package_config.json',
         'run',
@@ -32,38 +37,44 @@ void main() {
       );
     });
 
-    test('initialize advertises the protocol and server identity', () async {
-      final response = await request(workdir, {
-        'jsonrpc': '2.0',
-        'id': 7,
-        'method': 'initialize',
-      });
-      expect(response['jsonrpc'], '2.0');
-      expect(response['id'], 7);
-      final result = response['result'] as Map<String, dynamic>;
-      expect(result['protocolVersion'], '2024-11-05');
-      expect((result['serverInfo'] as Map)['name'], 'zorphy');
-      expect((result['capabilities'] as Map)['tools'], isEmpty);
-    });
+    slowTest(
+      'initialize advertises the protocol and server identity',
+      () async {
+        final response = await request(workdir, {
+          'jsonrpc': '2.0',
+          'id': 7,
+          'method': 'initialize',
+        });
+        expect(response['jsonrpc'], '2.0');
+        expect(response['id'], 7);
+        final result = response['result'] as Map<String, dynamic>;
+        expect(result['protocolVersion'], '2024-11-05');
+        expect((result['serverInfo'] as Map)['name'], 'zorphy');
+        expect((result['capabilities'] as Map)['tools'], isEmpty);
+      },
+    );
 
-    test('tools/list advertises unique, well-formed tool entries', () async {
-      final response = await request(workdir, {
-        'jsonrpc': '2.0',
-        'id': 1,
-        'method': 'tools/list',
-      });
-      final tools = ((response['result'] as Map)['tools'] as List)
-          .cast<Map<String, dynamic>>();
-      expect(tools, isNotEmpty);
-      final names = [for (final tool in tools) tool['name'] as String];
-      expect(names.toSet(), hasLength(names.length));
-      for (final tool in tools) {
-        expect(tool['description'], isA<String>());
-        expect(tool['inputSchema'], isA<Map<String, dynamic>>());
-      }
-    });
+    slowTest(
+      'tools/list advertises unique, well-formed tool entries',
+      () async {
+        final response = await request(workdir, {
+          'jsonrpc': '2.0',
+          'id': 1,
+          'method': 'tools/list',
+        });
+        final tools = ((response['result'] as Map)['tools'] as List)
+            .cast<Map<String, dynamic>>();
+        expect(tools, isNotEmpty);
+        final names = [for (final tool in tools) tool['name'] as String];
+        expect(names.toSet(), hasLength(names.length));
+        for (final tool in tools) {
+          expect(tool['description'], isA<String>());
+          expect(tool['inputSchema'], isA<Map<String, dynamic>>());
+        }
+      },
+    );
 
-    test('an unknown method answers JSON-RPC method-not-found', () async {
+    slowTest('an unknown method answers JSON-RPC method-not-found', () async {
       final response = await request(workdir, {
         'jsonrpc': '2.0',
         'id': 3,
@@ -74,7 +85,7 @@ void main() {
       expect(error['message'], contains('nope'));
     });
 
-    test('an unknown tool is a text error result, not a drop', () async {
+    slowTest('an unknown tool is a text error result, not a drop', () async {
       final response = await request(workdir, {
         'jsonrpc': '2.0',
         'id': 4,
@@ -89,7 +100,7 @@ void main() {
       );
     });
 
-    test('a tool call with null arguments reports an error text', () async {
+    slowTest('a tool call with null arguments reports an error text', () async {
       final response = await request(workdir, {
         'jsonrpc': '2.0',
         'id': 5,
@@ -104,7 +115,7 @@ void main() {
       );
     });
 
-    test('list_entities is callable without arguments', () async {
+    slowTest('list_entities is callable without arguments', () async {
       final response = await request(workdir, {
         'jsonrpc': '2.0',
         'id': 6,
@@ -115,7 +126,7 @@ void main() {
       expect(result['isError'], isNot(true));
     });
 
-    test('a notification without an id writes no response', () async {
+    slowTest('a notification without an id writes no response', () async {
       final process = await Process.start('dart', [
         '--packages=$zorphyRoot/.dart_tool/package_config.json',
         'run',
