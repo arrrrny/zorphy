@@ -420,6 +420,27 @@ String? _wireName(Element? element) {
   return null;
 }
 
+/// The `@ZorphyMock` hint [element] carries, or `null` (zorphy#1073).
+///
+/// `example` is read as a literal value; a hint with neither a preset nor an
+/// example is no hint at all and is dropped. The same two declaration forms as
+/// [_isDomainBool] are checked by the caller: the getter and the field behind
+/// it.
+ZorphyMock? _mockHint(Element? element) {
+  if (element == null) return null;
+  for (final annotation in zorphyMockChecker.annotationsOf(element)) {
+    final reader = ConstantReader(annotation);
+    final preset = reader.peek('preset')?.stringValue;
+    final example = reader.peek('example');
+    final exampleValue = example == null || example.isNull
+        ? null
+        : example.literalValue;
+    if (preset == null && exampleValue == null) continue;
+    return ZorphyMock(preset: preset, example: exampleValue);
+  }
+  return null;
+}
+
 /// Whether [element] carries `@ZorphyField(ignore: true)` (zorphy#1025).
 ///
 /// `@JsonKey(ignore: true)` is honored too: the first-party annotation wins
