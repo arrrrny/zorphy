@@ -884,9 +884,11 @@ final class PolymorphicClassEmitter {
           );
           continue;
         }
-        // A collection is taken as a plain parameter and copied in the
-        // initializer list: `items = List<String>.of(items)` (null-guarded for
-        // a nullable field, where an explicit null stays null).
+        // A collection is taken as a plain parameter and snapshotted in the
+        // initializer list: `items = List<String>.of(items)` for every
+        // archetype but a value object, whose immutable contract gets
+        // `.unmodifiable` (#1040); null-guarded for a nullable field, where an
+        // explicit null stays null.
         ctor.optionalParameters.add(
           Parameter((p) {
             p.name = field.name;
@@ -997,18 +999,6 @@ final class PolymorphicClassEmitter {
     });
   }
 
-  /// The `Type.of` constructor expression that snapshots a collection field
-  /// of [emittedType] (`List<String>.of`, `Set<int>.of`, `Map<String,
-  /// int>.of`), or `null` when the type is not a `List`/`Set`/`Map`.
-  ///
-  /// The element/value arguments are kept verbatim (`Map<String, int>.of`), so
-  /// the copy types against the declared field. Two normalizations matter:
-  /// * `$`-prefixed generator declarations are lowered, exactly like the
-  ///   storage field, `copyWith` and the `fromTrusted` parameter — otherwise
-  ///   `List<$Address>.of` emits a type that does not exist (#285 review).
-  /// * only the OUTER nullable suffix is removed. Inner `?` markers belong to
-  ///   the element type (`List<String?>`, `Map<String, int?>`) and must survive,
-  ///   or the `.of` copy cannot accept its own declared parameter (#285 review).
   /// Whether [field]'s declared type is one of [node]'s own type parameters
   /// (`P data`, `T value`), optionally nullable.
   ///
@@ -1042,6 +1032,16 @@ final class PolymorphicClassEmitter {
   /// The bare collection type of [emittedType] (`List<String>`,
   /// `Map<String, int>`), outer nullable suffix removed, or `null` when the
   /// type is not a `List`/`Set`/`Map`.
+  ///
+  /// The element/value arguments are kept verbatim (`Map<String, int>`), so a
+  /// snapshot built on this type copies against the declared field. Two
+  /// normalizations matter:
+  /// * `$`-prefixed generator declarations are lowered, exactly like the
+  ///   storage field, `copyWith` and the `fromTrusted` parameter — otherwise
+  ///   `List<$Address>` names a type that does not exist (#285 review).
+  /// * only the OUTER nullable suffix is removed. Inner `?` markers belong to
+  ///   the element type (`List<String?>`, `Map<String, int?>`) and must survive,
+  ///   or the copy cannot accept its own declared parameter (#285 review).
   static String? _collectionType(String emittedType) {
     var bare = _lowerType(emittedType).trim();
     if (bare.endsWith('?')) {
@@ -1053,6 +1053,10 @@ final class PolymorphicClassEmitter {
     return null;
   }
 
+  /// The snapshot expression for a collection field of [emittedType]
+  /// (`List<String>.of`, `Map<String, int>.unmodifiable`, …): the constructor
+  /// [_collectionType] names, suffixed with the archetype's copy policy, or
+  /// `null` when the type is not a `List`/`Set`/`Map`.
   static String? _collectionSnapshot(ZorphyNodeIr node, String emittedType) {
     final bare = _collectionType(emittedType);
     if (bare == null) return null;
