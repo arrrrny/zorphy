@@ -1595,5 +1595,76 @@ class \$Dup {}
       expect(snakeCaseName('Ui_Node'), 'ui_node');
       expect(snakeCaseName(''), '');
     });
+
+    test('resolves @ZorphyField(wireName:, ignore:) and @JsonKey(name:) '
+        'on getters and concrete fields (#1025)', () async {
+      const wireMetaSource =
+          '''
+import 'package:json_annotation/json_annotation.dart';
+$_annotationImport
+@ZorphyValue()
+abstract class \$WireGetterRecord {
+  @ZorphyField(wireName: 'ext_id')
+  String get id;
+
+  @ZorphyField(wireName: '')
+  String get emptyWire;
+
+  @ZorphyField(ignore: true)
+  String get localOnly;
+
+  @JsonKey(name: 'display_name')
+  String get displayName;
+
+  @JsonKey(name: '')
+  String get emptyJsonKey;
+
+  @ZorphyField(wireName: 'zorphy_wins')
+  @JsonKey(name: 'json_loses')
+  String get precedence;
+}
+
+@ZorphyValue()
+class \$WireFieldRecord {
+  @ZorphyField(wireName: 'field_key')
+  final String token = '';
+
+  @ZorphyField(ignore: true)
+  final String scratch = '';
+
+  @JsonKey(name: 'field_json')
+  final String label = '';
+
+  const \$WireFieldRecord();
+}
+''';
+      await _withLibrary({'wire_meta.dart': wireMetaSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final getterNode = _root(ir, 'WireGetterRecord');
+        expect(
+          {
+            for (final f in getterNode.fields)
+              f.name: (f.wireName, f.isIgnored),
+          },
+          {
+            'id': ('ext_id', false),
+            'emptyWire': (null, false),
+            'localOnly': (null, true),
+            'displayName': ('display_name', false),
+            'emptyJsonKey': (null, false),
+            'precedence': ('zorphy_wins', false),
+          },
+        );
+        final fieldNode = _root(ir, 'WireFieldRecord');
+        expect(
+          {for (final f in fieldNode.fields) f.name: (f.wireName, f.isIgnored)},
+          {
+            'token': ('field_key', false),
+            'scratch': (null, true),
+            'label': ('field_json', false),
+          },
+        );
+      });
+    });
   });
 }

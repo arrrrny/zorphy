@@ -98,6 +98,15 @@ final class BoundaryField {
   /// own `fromWire`, never a reified `is` test (arrrrny/zorphy#1035).
   final Set<String> wireElementTypes;
 
+  /// The declared WIRE key (`@ZorphyField(wireName: …)` / `@JsonKey(name: …)`),
+  /// or `null` when the wire key is [name] (zorphy#1025).
+  final String? wireName;
+
+  /// Whether the field is excluded from the wire surface
+  /// (`@ZorphyField(ignore: true)`): `toWire` never writes it and `fromWire`
+  /// never reads it (zorphy#1025).
+  final bool ignore;
+
   const BoundaryField({
     required this.name,
     required this.type,
@@ -105,7 +114,12 @@ final class BoundaryField {
     this.enumElementTypes = const {},
     this.wireElementTypes = const {},
     this.defaultValue,
+    this.wireName,
+    this.ignore = false,
   });
+
+  /// The key this field takes on the wire: the declared override, else [name].
+  String get wireKey => wireName ?? name;
 
   /// Whether the declaration is nullable (`String?`).
   bool get isNullable => type.trim().endsWith('?');
@@ -825,7 +839,7 @@ class BoundaryCodecEmitter {
     // and then delete the key the field decodes from, making a round trip
     // impossible for any value but the version. The declared field wins.
     final declaresSchemaVersionField = own.any(
-      (BoundaryField field) => field.name == 'schemaVersion',
+      (BoundaryField field) => field.wireKey == 'schemaVersion',
     );
     final body = <Code>[
       const Code('final violations = <FieldViolation>[];'),
@@ -874,7 +888,8 @@ class BoundaryCodecEmitter {
     final stampsDiscriminator =
         node.superTypes.isNotEmpty || node.archetype == ArchetypeKind.intent;
     final declaredNames = <String>[
-      for (final field in own) field.name,
+      for (final field in own)
+        if (!field.ignore) field.wireKey,
       if (stampsDiscriminator) node.discriminatorKey,
     ];
     body.add(Code('if (mode == ZorphyWireMode.strict) {'));
@@ -896,6 +911,18 @@ class BoundaryCodecEmitter {
       ..add(const Code('}'));
 
     for (final field in own) {
+      if (field.ignore) {
+        if (field.defaultValue == null && !field.isNullable) {
+          body.add(
+            Code(
+              "violations.add(FieldViolation(path: '/${field.wireKey}', "
+              "expected: 'an ignored field needs a constructor default or a "
+              "nullable type', actual: 'none', code: 'ignored_field'));",
+            ),
+          );
+        }
+        continue;
+      }
       body.addAll(
         _readField(field, known, paramSet, pointerConstNames[node.className]),
       );
@@ -920,20 +947,30 @@ class BoundaryCodecEmitter {
     final arguments = own
         .map((field) {
           final local = _local(field);
-          if (field.defaultValue != null) {
+          final helper = field.defaultValue == null
+              ? null
+              : defaultMethods[field.name]!;
+          final typeArgs = [
+            for (final parameter in typeParams)
+              if (_mentionsName(field.baseType, parameter)) parameter,
+          ];
+          final call = helper == null
+              ? null
+              : '$helper${typeArgs.isEmpty ? '' : '<${typeArgs.join(', ')}>'}()';
+          // An ignored field is never read: it takes its declared default, or
+          // null (with a violation already recorded when it is non-nullable
+          // and has no default).
+          if (field.ignore) {
+            if (call != null) return '${field.name}: $call';
+            return '${field.name}: ${field.isNullable ? 'null' : 'null!'}';
+          }
+          if (call != null) {
             // Presence, not decoded nullness: a PRESENT null is a value (legal
             // for a nullable field, a violation for a non-nullable one, which
             // bailed above), while only an ABSENT key takes the default.
-            final helper = defaultMethods[field.name]!;
-            final typeArgs = [
-              for (final parameter in typeParams)
-                if (_mentionsName(field.baseType, parameter)) parameter,
-            ];
-            final call =
-                '$helper${typeArgs.isEmpty ? '' : '<${typeArgs.join(', ')}>'}()';
             final value = field.isNullable ? local : '$local!';
             return '${field.name}: '
-                'rawMap.containsKey(${_literal(field.name)}) ? $value : $call';
+                'rawMap.containsKey(${_literal(field.wireKey)}) ? $value : $call';
           }
           return '${field.name}: ${field.isNullable ? local : '$local!'}';
         })
@@ -970,9 +1007,9 @@ class BoundaryCodecEmitter {
   ]) {
     final rawVar = 'raw_${field.name}';
     final local = _local(field);
-    final path = pointerConsts?[field.name] ?? _literal('/${field.name}');
+    final path = pointerConsts?[field.name] ?? _literal('/${field.wireKey}');
     final out = <Code>[
-      Code('final Object? $rawVar = rawMap[${_literal(field.name)}];'),
+      Code('final Object? $rawVar = rawMap[${_literal(field.wireKey)}];'),
     ];
     final type = _classify(field, known, typeParams);
     final hasDefault = field.defaultValue != null;
@@ -997,7 +1034,7 @@ class BoundaryCodecEmitter {
       // guard on the KEY, not the decoded value, so it runs the decoder and
       // records its violation (review finding on #1022).
       out
-        ..add(Code('if (rawMap.containsKey(${_literal(field.name)})) {'))
+        ..add(Code('if (rawMap.containsKey(${_literal(field.wireKey)})) {'))
         ..addAll(decode)
         ..add(const Code('}'));
     } else if (field.isNullable) {
@@ -1576,13 +1613,14 @@ class BoundaryCodecEmitter {
     // Same reservation rule as the decode side: a declared `schemaVersion`
     // field owns the key, so the envelope must not overwrite it.
     final declaresSchemaVersionField = own.any(
-      (BoundaryField field) => field.name == 'schemaVersion',
+      (BoundaryField field) => field.wireKey == 'schemaVersion',
     );
     if (node.schemaVersion > 1 && !declaresSchemaVersionField) {
       body.add(Code("map['schemaVersion'] = ${node.schemaVersion};"));
     }
 
     for (final field in own) {
+      if (field.ignore) continue;
       final type = _classify(field, known, paramSet);
       if (field.isNullable) {
         // Dart does not promote a public field after a null check, so an
@@ -1605,7 +1643,7 @@ class BoundaryCodecEmitter {
           // back to the default, so a null would not survive the round trip.
           body.add(
             Code(
-              'map[${_literal(field.name)}] = '
+              'map[${_literal(field.wireKey)}] = '
               '$local == null ? null : $value;',
             ),
           );
@@ -1613,13 +1651,13 @@ class BoundaryCodecEmitter {
           body.add(
             Code(
               'if ($local != null) { '
-              'map[${_literal(field.name)}] = $value; }',
+              'map[${_literal(field.wireKey)}] = $value; }',
             ),
           );
         }
       } else {
         final value = _wireExpression(field, type, encoders: encoders);
-        body.add(Code('map[${_literal(field.name)}] = $value;'));
+        body.add(Code('map[${_literal(field.wireKey)}] = $value;'));
       }
     }
 

@@ -84,6 +84,12 @@ enum ZorphyDiagnosticCode {
   /// declare, or lists one component twice (issue #996).
   e007InvalidIndex,
 
+  /// `ZORPHY_E008` — two fields in one node's wire surface resolve to the
+  /// same wire key (`@ZorphyField(wireName: …)` makes the key user-declared),
+  /// so `toWire` would write one key twice and `fromWire` would read both
+  /// fields from it (zorphy#1025 review).
+  e008DuplicateWireKey,
+
   /// `ZORPHY_LINT_NO_BOOL_FLAGS` — a behavioral or lifecycle `bool` on a
   /// `@ZorphyState` / `@ZorphyIntent` / polymorphic variant (ISSUE-005, #180).
   ///
@@ -127,6 +133,7 @@ final class ZorphyDiagnostic {
     ZorphyDiagnosticCode.e006InterfaceTypeParameter => 'ZORPHY_E006',
     ZorphyDiagnosticCode.e006DuplicateIntentName => 'ZORPHY_E006',
     ZorphyDiagnosticCode.e007InvalidIndex => 'ZORPHY_E007',
+    ZorphyDiagnosticCode.e008DuplicateWireKey => 'ZORPHY_E008',
     ZorphyDiagnosticCode.lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
   };
 
@@ -184,6 +191,16 @@ final class ZorphyFieldIr {
   /// `ZORPHY_LINT_NO_BOOL_FLAGS` skips an exempted field; nothing else reads
   /// the flag, so the escape hatch changes no emitted code.
   final bool isDomainBool;
+
+  /// The declared WIRE key for this field (`@ZorphyField(wireName: 'id')` or a
+  /// recognized `@JsonKey(name: 'id')`), or `null` when the wire key is the
+  /// Dart field name (zorphy#1025).
+  final String? wireName;
+
+  /// Whether the declaration carries `@ZorphyField(ignore: true)`: the field
+  /// stays a constructor/patch member but is excluded from `toWire`/`fromWire`
+  /// (zorphy#1025).
+  final bool isIgnored;
 
   /// Whether the declaration carries `@ZorphyRedacted()` (zorphy#969).
   ///
@@ -276,6 +293,8 @@ final class ZorphyFieldIr {
     this.suppressQuestionMark = false,
     this.isDomainBool = false,
     this.isRedacted = false,
+    this.wireName,
+    this.isIgnored = false,
     this.constructorDefault,
     this.staticMemberNames = const {},
     this.isEnum = false,

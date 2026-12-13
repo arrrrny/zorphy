@@ -687,6 +687,11 @@ class PolymorphicPatchEmitter {
   static bool _carriesDelta(NameTypeClassComment field) =>
       _carriesListDelta(field) || _carriesMapDelta(field);
 
+  /// The key [field] takes on the patch wire: its declared override, else its
+  /// Dart name (zorphy#1025).
+  static String _wireKey(NameTypeClassComment field) =>
+      field.wireName ?? field.name;
+
   /// The non-nullable element type of a non-nullable `List<E>`, or `null`.
   static String? _listElementType(String type) {
     final trimmed = type.trim();
@@ -786,7 +791,7 @@ class PolymorphicPatchEmitter {
   /// delta encodes its ops with every element in its wire spelling (#1001).
   String _wireLines(NameTypeClassComment field) {
     final name = _memberName(field.name);
-    final literal = dartStringLiteral(field.name);
+    final literal = dartStringLiteral(_wireKey(field));
     final set =
         'if (this.$name.isSet) '
         'wire[$literal] = '
@@ -853,13 +858,15 @@ class PolymorphicPatchEmitter {
     if (overridesRoot) m.annotations.add(refer('override'));
     final lines = <String>['final paths = <String>{};'];
     for (final field in fields) {
+      // An ignored field is not on the wire, so it contributes no path.
+      if (field.ignore) continue;
       final name = _memberName(field.name);
       final constant = pointerConstNames[field.name];
       final head = constant == null
-          ? dartStringLiteral('/${field.name}')
+          ? dartStringLiteral('/${_wireKey(field)}')
           : '$entityName.$constant';
       final tail = constant == null
-          ? "'/${dartStringContents(field.name)}\$pointer'"
+          ? "'/${dartStringContents(_wireKey(field))}\$pointer'"
           : "'\${$entityName.$constant}\$pointer'";
       lines
         ..add('for (final pointer in this.$name.changedPaths) {')
@@ -1278,6 +1285,7 @@ class PolymorphicPatchEmitter {
 
         final lines = <String>['final wire = <String, Object?>{};'];
         for (final field in fields) {
+          if (field.ignore) continue;
           lines.add(_wireLines(field));
         }
         lines.add('return wire;');
@@ -1472,21 +1480,22 @@ class PolymorphicPatchEmitter {
       lines.add("final prefix = ZorphyPatchWire.opsPathOf(raw);");
     }
     for (final field in fields) {
+      if (field.ignore) continue;
       final name = _memberName(field.name);
       final declaredType = _concreteType(field.type);
       lines
         ..add('PatchValue<$declaredType>? ${name}Value;')
         ..add(
           'if (ops != null && ops.containsKey('
-          '${dartStringLiteral(field.name)})) {',
+          '${dartStringLiteral(_wireKey(field))})) {',
         )
         ..add(
           '  final Object? rawValue = ZorphyPatchWire.fieldValue('
-          'ops[${dartStringLiteral(field.name)}], '
+          'ops[${dartStringLiteral(_wireKey(field))}], '
           // The path is emitted source with a REAL `\$prefix` interpolation
           // and the escaped name beside it — the prefix is a generated local,
           // not a literal segment.
-          "'\$prefix/${dartStringContents(field.name)}', violations);",
+          "'\$prefix/${dartStringContents(_wireKey(field))}', violations);",
         )
         ..add(
           '  ${name}Value = '
@@ -1498,6 +1507,12 @@ class PolymorphicPatchEmitter {
         .map((f) {
           final name = _memberName(f.name);
           final declaredType = _concreteType(f.type);
+          // An ignored field never declared a `<name>Value` local (the read
+          // loop skips it), so it must not reference one here: it is simply
+          // unchanged.
+          if (f.ignore) {
+            return '$name: const PatchValue<$declaredType>.unchanged()';
+          }
           return '$name: ${name}Value ?? '
               'const PatchValue<$declaredType>.unchanged()';
         })
@@ -1635,7 +1650,7 @@ class PolymorphicPatchEmitter {
     // must stay a REAL interpolation (the generated local), while the name
     // segment is escaped so a `$`-bearing field does not open a second one
     // (zorphy#534). `_literal` would re-escape the backslash.
-    final path = "'\$prefix/${dartStringContents(field.name)}'";
+    final path = "'\$prefix/${dartStringContents(_wireKey(field))}'";
     // The field's own enum type (top-level) plus every enum reachable as a
     // collection element/value (issue #1002) is what makes an enum a
     // first-class recursive wire kind on the decode path too.
@@ -1857,9 +1872,8 @@ class PolymorphicPatchEmitter {
   /// unambiguous instead of failing silently at decode time.
   static void _requireNoReservedFields(List<NameTypeClassComment> fields) {
     for (final field in fields) {
-      final member = field.name.startsWith('_')
-          ? field.name.substring(1)
-          : field.name;
+      final wire = _wireKey(field);
+      final member = wire.startsWith('_') ? wire.substring(1) : wire;
       if (ZorphyPatchWire.reservedEnvelopeKeys.contains(member)) {
         throw ArgumentError.value(
           member,
