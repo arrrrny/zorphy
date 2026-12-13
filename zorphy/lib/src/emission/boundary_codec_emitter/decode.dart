@@ -1,0 +1,254 @@
+/// Decode expressions for scalars and collections.
+///
+/// Part of `boundary_codec_emitter.dart`; see the facade for the emitter.
+part of '../boundary_codec_emitter.dart';
+
+extension _BoundaryDecode on BoundaryCodecEmitter {
+  /// The decode expression (no trailing `;`) for a simple-shape field.
+  String _simpleDecodeExpr(
+    BoundaryField field,
+    _FieldType type,
+    String rawVar,
+    String path,
+  ) {
+    final base = field.baseType;
+    switch (type.shape) {
+      case _Shape.dateTime:
+        return '_boundaryDateTime($rawVar, $path, violations)';
+      case _Shape.number:
+        return '_boundaryDouble($rawVar, $path, violations)';
+      case _Shape.scalar:
+        return '_boundaryAs<$base>($rawVar, $path, violations)';
+      case _Shape.enumValue:
+        // Decode by NAME (mirrors the patch wire path), recording a
+        // `FieldViolation` at the field pointer when no constant matches.
+        return 'ZorphyPatchWire.enumByName<$base>('
+            '$base.values, $rawVar, $path, violations)';
+      case _Shape.typeParam:
+      case _Shape.node:
+      case _Shape.patch:
+      case _Shape.list:
+      case _Shape.map:
+      case _Shape.set:
+        throw StateError('not a simple shape: ${type.shape}');
+    }
+  }
+
+  /// The assignment statements that decode [rawVar] into [local].
+  List<Code> _decode(
+    BoundaryField field,
+    Set<String> known,
+    Set<String> typeParams,
+    String rawVar,
+    String local,
+    String path,
+  ) {
+    final base = field.baseType;
+    final type = _classify(field, known, typeParams);
+
+    switch (type.shape) {
+      case _Shape.dateTime:
+      case _Shape.number:
+      case _Shape.scalar:
+      case _Shape.enumValue:
+        return [
+          Code('$local = ${_simpleDecodeExpr(field, type, rawVar, path)};'),
+        ];
+
+      case _Shape.typeParam:
+        // A field that mentions a type parameter decodes through that
+        // parameter's decoder, which consumes the field's raw map and whose
+        // violations merge under the field pointer. The recursion policy is
+        // FORWARDED, never re-applied: the decoder is the caller's function
+        // and the only place that knows how to reach the type argument's own
+        // `fromWire`, so dropping `mode`/`depth`/`maxDepth` here is what let a
+        // recursive generic codec re-enter at depth 0 in tolerant mode.
+        final decoder = _decoderName(type.inner);
+        return [
+          Code(
+            'final map_${field.name} = '
+            '_boundaryObject($rawVar, $path, violations);',
+          ),
+          Code('if (map_${field.name} != null) {'),
+          Code(
+            '  $decoder(map_${field.name}, '
+            'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold('
+            '(value) { $local = value; }, '
+            '(error) => violations.addAll('
+            '_boundaryPrefix(error.violations, $path)));',
+          ),
+          const Code('}'),
+        ];
+
+      case _Shape.node:
+        return [
+          Code(
+            'final map_${field.name} = '
+            '_boundaryObject($rawVar, $path, violations);',
+          ),
+          Code('if (map_${field.name} != null) {'),
+          Code(
+            '  $base.fromWire(map_${field.name}, '
+            'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold('
+            '(value) { $local = value; }, '
+            '(error) => violations.addAll('
+            '_boundaryPrefix(error.violations, $path)));',
+          ),
+          const Code('}'),
+        ];
+
+      case _Shape.patch:
+        // A patch's `fromWire(raw)` decodes its OWN ops map and takes no
+        // recursion arguments (issue #600); the concrete `<T>Patch` is named
+        // statically so no hierarchy lookup is needed.
+        return [
+          Code(
+            'final map_${field.name} = '
+            '_boundaryObject($rawVar, $path, violations);',
+          ),
+          Code('if (map_${field.name} != null) {'),
+          Code(
+            '  ${type.inner}.fromWire(map_${field.name}).fold('
+            '(value) { $local = value; }, '
+            '(error) => violations.addAll('
+            '_boundaryPrefix(error.violations, $path)));',
+          ),
+          const Code('}'),
+        ];
+
+      case _Shape.list:
+        return _decodeList(field, type, rawVar, local, path, known, typeParams);
+
+      case _Shape.map:
+        return _decodeMap(field, type, rawVar, local, path, known, typeParams);
+
+      case _Shape.set:
+        return _decodeSet(field, type, rawVar, local, path, known, typeParams);
+    }
+  }
+
+  List<Code> _decodeList(
+    BoundaryField field,
+    _FieldType type,
+    String rawVar,
+    String local,
+    String path,
+    Set<String> known,
+    Set<String> typeParams,
+  ) {
+    final elementType = type.inner;
+    final suffix = field.name;
+    final body = <Code>[
+      Code('final list_$suffix = _boundaryList($rawVar, $path, violations);'),
+      Code('if (list_$suffix != null) {'),
+      Code('  final decoded_$suffix = <$elementType>[];'),
+      Code('  for (var i = 0; i < list_$suffix.length; i++) {'),
+      // The pointer the issue's acceptance example pins: `/children[1]/…`.
+      Code("    final path_$suffix = $path + '[\$i]';"),
+    ];
+    body.addAll(
+      _elementDecode(
+        elementType: elementType,
+        elementShape: type.elementShape,
+        element: 'list_$suffix[i]',
+        target: 'decoded_$suffix',
+        suffix: suffix,
+        pathVar: 'path_$suffix',
+        assign: 'decoded_$suffix.add(element_$suffix);',
+        typeParams: typeParams,
+        enumTypes: field.enumElementTypes,
+      ),
+    );
+    body
+      ..add(const Code('  }'))
+      ..add(Code('  $local = decoded_$suffix;'))
+      ..add(const Code('}'));
+    return body;
+  }
+
+  /// The `Set<T>` decode: the wire is the same JSON array a `List<T>` uses, so
+  /// the element loop is shared; the difference is the target literal
+  /// (`<T>{}`) and the add, which goes through `_boundarySetAdd` so a duplicate
+  /// wire element is a named `duplicateElement` violation under strict mode
+  /// instead of a silent cardinality loss (issue #1024).
+  List<Code> _decodeSet(
+    BoundaryField field,
+    _FieldType type,
+    String rawVar,
+    String local,
+    String path,
+    Set<String> known,
+    Set<String> typeParams,
+  ) {
+    final elementType = type.inner;
+    final suffix = field.name;
+    final body = <Code>[
+      Code('final list_$suffix = _boundaryList($rawVar, $path, violations);'),
+      Code('if (list_$suffix != null) {'),
+      Code('  final decoded_$suffix = <$elementType>{};'),
+      Code('  for (var i = 0; i < list_$suffix.length; i++) {'),
+      Code("    final path_$suffix = $path + '[\$i]';"),
+    ];
+    body.addAll(
+      _elementDecode(
+        elementType: elementType,
+        elementShape: type.elementShape,
+        element: 'list_$suffix[i]',
+        target: 'decoded_$suffix',
+        suffix: suffix,
+        pathVar: 'path_$suffix',
+        assign:
+            '_boundarySetAdd(decoded_$suffix, element_$suffix, '
+            'path_$suffix, violations, mode == ZorphyWireMode.strict);',
+        typeParams: typeParams,
+        enumTypes: field.enumElementTypes,
+      ),
+    );
+    body
+      ..add(const Code('  }'))
+      ..add(Code('  $local = decoded_$suffix;'))
+      ..add(const Code('}'));
+    return body;
+  }
+
+  List<Code> _decodeMap(
+    BoundaryField field,
+    _FieldType type,
+    String rawVar,
+    String local,
+    String path,
+    Set<String> known,
+    Set<String> typeParams,
+  ) {
+    final valueType = type.inner;
+    final suffix = field.name;
+    final body = <Code>[
+      Code('final map_$suffix = _boundaryObject($rawVar, $path, violations);'),
+      Code('if (map_$suffix != null) {'),
+      Code('  final decoded_$suffix = <String, $valueType>{};'),
+      Code('  for (final entry in map_$suffix.entries) {'),
+      Code(
+        "    final path_$suffix = $path + '/' + "
+        'ZorphyPatchWire.pointerToken(entry.key);',
+      ),
+    ];
+    body.addAll(
+      _elementDecode(
+        elementType: valueType,
+        elementShape: type.elementShape,
+        element: 'map_$suffix[entry.key]',
+        target: 'decoded_$suffix',
+        suffix: suffix,
+        pathVar: 'path_$suffix',
+        assign: 'decoded_$suffix[entry.key] = element_$suffix;',
+        typeParams: typeParams,
+        enumTypes: field.enumElementTypes,
+      ),
+    );
+    body
+      ..add(const Code('  }'))
+      ..add(Code('  $local = decoded_$suffix;'))
+      ..add(const Code('}'));
+    return body;
+  }
+}

@@ -1,0 +1,194 @@
+/// Encode expressions and element encoders.
+///
+/// Part of `boundary_codec_emitter.dart`; see the facade for the emitter.
+part of '../boundary_codec_emitter.dart';
+
+extension _BoundaryEncode on BoundaryCodecEmitter {
+  /// [source] is the expression to encode — the field itself, or a local a
+  /// nullable field was promoted into by [_leafToWireBody].
+  ///
+  String _wireExpression(
+    BoundaryField field,
+    _FieldType type, {
+    String? source,
+    String? recursion,
+    List<String> encoders = const [],
+  }) {
+    // An unqualified field name can be shadowed by the output `map` local in
+    // `toWire` (e.g. a non-nullable field named `map`). Nullable fields arrive
+    // with an explicit [source] local, so only the direct read is qualified.
+    final name = source ?? 'this.${field.name}';
+    final args = recursion ?? _encodeRecursionArgs();
+    switch (type.shape) {
+      case _Shape.typeParam:
+        return _encodeTypeParameter(name, type.inner, args, encoders: encoders);
+      case _Shape.node:
+        return '$name.toWire($args)';
+      case _Shape.patch:
+        // A patch's `toWire()` takes no recursion arguments (issue #600).
+        return '$name.toWire()';
+      case _Shape.list:
+        // `elementShape` is resolved by `_classify` with the hierarchy's
+        // known node names; re-classifying `type.inner` here would lose that
+        // context and turn a `List<Child>` into a scalar list whose elements
+        // are never converted through `toWire()`.
+        final element = _encodeElement(
+          type.elementShape,
+          type.inner,
+          recursion: recursion,
+          enumTypes: field.enumElementTypes,
+          encoders: encoders,
+        );
+        return element == null ? name : '$name.map((e) => $element).toList()';
+      case _Shape.map:
+        final value = _encodeElement(
+          type.elementShape,
+          type.inner,
+          recursion: recursion,
+          enumTypes: field.enumElementTypes,
+          encoders: encoders,
+        );
+        return value == null
+            ? name
+            : '$name.map((key, e) => MapEntry(key, $value))';
+      case _Shape.set:
+        // A raw `Set` is not JSON-encodable (`JsonUnsupportedObjectError` in
+        // `dart:convert` and `ZfaCanonicalJson`), so the wire form is always a
+        // non-growable `List<Object?>`. A primitive/enum element has a total
+        // order on its wire form, so the list is sorted: two hosts holding the
+        // same set then produce the same canonical JSON digest (issue #1024).
+        final element = _encodeElement(
+          type.elementShape,
+          type.inner,
+          recursion: recursion,
+          enumTypes: field.enumElementTypes,
+        );
+        final mapped = element == null ? name : '$name.map((e) => $element)';
+        final wire = 'List<Object?>.of($mapped, growable: false)';
+        final comparator = _setSortComparator(type.inner, type.elementShape);
+        // Parenthesized: a cascade binds looser than the conditional that
+        // wraps a nullable field, so an unparenthesized `..sort()` would sort
+        // the nullable result instead of the encoded list.
+        final sorted = comparator == null
+            ? wire
+            : comparator.isEmpty
+            ? '($wire..sort())'
+            : '($wire..sort($comparator))';
+        // A nullable Set element (`List<Set<String>?>`) is kept as a null
+        // wire entry: `List.of` requires a non-nullable Iterable, so the
+        // conversion must be guarded or the generated library does not
+        // compile (review finding on #1032).
+        return _strip(type.inner).endsWith('?')
+            ? '$name == null ? null : $sorted'
+            : sorted;
+      case _Shape.dateTime:
+        return '$name.toIso8601String()';
+      case _Shape.number:
+        // A `double` field already carries a double, so identity is correct.
+        // A `num` field may hold an `int` that the decode side ALWAYS widens to
+        // a `double` (`_boundaryDouble`); emitting it raw would silently
+        // truncate on the round-trip, so encode it symmetrically with `.toDouble()`.
+        return _strip(type.inner) == 'num' ? '$name.toDouble()' : name;
+      case _Shape.scalar:
+        return name;
+      case _Shape.enumValue:
+        // This shape is analyzer-proven; dynamic wire values use other paths.
+        return '$name.name';
+    }
+  }
+
+  /// The named arguments a nested encode forwards: the current `depth + 1`
+  /// (a field, list element or map value IS one structural level) and the
+  /// bound, when the emitted signature carries one.
+  ///
+  /// The pre-#384 call shape (no `maxDepth`) when the emitter carries no
+  /// bound; the digest seam overrides this with `''` at the call site.
+  String _encodeRecursionArgs() => maxDepth == null
+      ? 'depth: depth + 1'
+      : 'depth: depth + 1, maxDepth: maxDepth';
+
+  /// The per-element encode expression for a `List`/`Map` value of [shape],
+  /// or `null` when the element needs no conversion.
+  String? _encodeElement(
+    _Shape shape,
+    String inner, {
+    String? recursion,
+    Set<String> enumTypes = const {},
+    List<String> encoders = const [],
+  }) {
+    final args = recursion ?? _encodeRecursionArgs();
+    switch (shape) {
+      case _Shape.typeParam:
+        return _encodeTypeParameter('e', inner, args, encoders: encoders);
+      case _Shape.node:
+        return 'e.toWire($args)';
+      case _Shape.patch:
+        return 'e.toWire()';
+      case _Shape.dateTime:
+        return 'e.toIso8601String()';
+      case _Shape.enumValue:
+        return 'e.name';
+      case _Shape.set:
+        // A nested Set element still must not reach the wire as a raw Set:
+        // its wire form is the same non-growable `List<Object?>` a Set field
+        // uses, with the inner element converted (an enum to its name, a
+        // DateTime to its ISO string, a `num` widened) so a nested set
+        // round-trips and stays JSON-encodable (review findings on #1032).
+        final setType = _strip(inner);
+        final setNullable = setType.endsWith('?');
+        final bareSet = setNullable
+            ? setType.substring(0, setType.length - 1).trim()
+            : setType;
+        final nestedInner = bareSet.startsWith('Set<') && bareSet.endsWith('>')
+            ? _strip(bareSet.substring(4, bareSet.length - 1))
+            : 'Object?';
+        final nullable = nestedInner.endsWith('?');
+        final nestedShape = _shapeOfType(nestedInner, enumTypes: enumTypes);
+        final conversion = switch (nestedShape) {
+          _Shape.enumValue => nullable ? 'v?.name' : 'v.name',
+          _Shape.dateTime =>
+            nullable ? 'v?.toIso8601String()' : 'v.toIso8601String()',
+          _Shape.number => nullable ? 'v?.toDouble()' : 'v.toDouble()',
+          _ => null,
+        };
+        final source = conversion == null ? 'e' : 'e.map((v) => $conversion)';
+        final list = 'List<Object?>.of($source, growable: false)';
+        return setNullable ? 'e == null ? null : $list' : list;
+      case _Shape.list:
+      case _Shape.map:
+      case _Shape.number:
+      case _Shape.scalar:
+        // No conversion: a nested collection, a `num`/`double` element and a
+        // plain scalar are already wire values. Unchanged from before the
+        // recursion guard, which used the same `_ => name` fallback.
+        return null;
+    }
+  }
+
+  /// The sort to apply to a `Set` field's wire list, or null when it keeps
+  /// insertion order. A primitive has a total order on its wire form; an
+  /// enum's wire form is its name, also ordered. `bool` is not `Comparable`,
+  /// so it needs an explicit comparator. A nested node, a type parameter, a
+  /// nullable element or any other scalar keeps insertion order (sorting it
+  /// could throw or change the value) — `Uri` in particular is NOT
+  /// `Comparable`, so it must never reach the default `..sort()` (review
+  /// finding on #1032).
+  String? _setSortComparator(String element, _Shape shape) {
+    final base = _strip(element);
+    if (base.endsWith('?')) return null;
+    if (shape == _Shape.enumValue) return '';
+    if (base == 'bool') {
+      return '(a, b) => (a == true ? 1 : 0) - (b == true ? 1 : 0)';
+    }
+    return const {
+          'String',
+          'int',
+          'double',
+          'num',
+          'DateTime',
+          'Duration',
+        }.contains(base)
+        ? ''
+        : null;
+  }
+}

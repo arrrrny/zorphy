@@ -1,0 +1,125 @@
+/// Classifying a field type into the codec shape it uses.
+///
+/// Part of `boundary_codec_emitter.dart`; see the facade for the emitter.
+part of '../boundary_codec_emitter.dart';
+
+extension _BoundaryClassify on BoundaryCodecEmitter {
+  _FieldType _classify(
+    BoundaryField field,
+    Set<String> known,
+    Set<String> typeParams,
+  ) {
+    final base = field.baseType;
+    if (base.startsWith('List<') && base.endsWith('>')) {
+      final element = _strip(base.substring(5, base.length - 1));
+      return _FieldType(
+        _Shape.list,
+        inner: element,
+        elementShape: _shapeOfType(
+          element,
+          known: known,
+          typeParams: typeParams,
+          enumTypes: field.enumElementTypes,
+          wireTypes: field.wireElementTypes,
+        ),
+      );
+    }
+    if (base.startsWith('Set<') && base.endsWith('>')) {
+      final element = _strip(base.substring(4, base.length - 1));
+      return _FieldType(
+        _Shape.set,
+        inner: element,
+        elementShape: _shapeOfType(
+          element,
+          known: known,
+          typeParams: typeParams,
+          enumTypes: field.enumElementTypes,
+        ),
+      );
+    }
+    if (base.startsWith('Map<') && base.endsWith('>')) {
+      final arguments = _splitArguments(base.substring(4, base.length - 1));
+      final value = arguments.length == 2 ? _strip(arguments[1]) : 'Object?';
+      return _FieldType(
+        _Shape.map,
+        inner: value,
+        elementShape: _shapeOfType(
+          value,
+          known: known,
+          typeParams: typeParams,
+          enumTypes: field.enumElementTypes,
+          wireTypes: field.wireElementTypes,
+        ),
+      );
+    }
+    // A top-level enum field (issue #313) is its own shape: the wire carries
+    // the constant's NAME, so encode writes `.name` and decode resolves by name
+    // through `ZorphyPatchWire.enumByName`. `field.isEnum` is set from the IR's
+    // analyzer `EnumElement` detection, so a non-enum class is never matched.
+    if (field.isEnum) {
+      return _FieldType(_Shape.enumValue, inner: base);
+    }
+    // A `ZorphyPatch<T>` field (issue #600): encode through the patch's own
+    // `toWire()`, decode through the concrete `<T>Patch.fromWire`. The inner
+    // is the concrete patch class name the decoder names statically.
+    if (base.startsWith('ZorphyPatch<') && base.endsWith('>')) {
+      final arg = _strip(
+        base.substring('ZorphyPatch<'.length, base.length - 1),
+      );
+      return _FieldType(_Shape.patch, inner: '${arg}Patch');
+    }
+    return _FieldType(
+      _shapeOfType(
+        base,
+        known: known,
+        typeParams: typeParams,
+        wireTypes: field.wireElementTypes,
+      ),
+      inner: base,
+    );
+  }
+
+  _Shape _shapeOfType(
+    String type, {
+    Set<String>? known,
+    Set<String> typeParams = const {},
+    Set<String> enumTypes = const {},
+    Set<String> wireTypes = const {},
+  }) {
+    final base = _strip(type);
+    // A type parameter is checked FIRST: a bare `T`, a nullable `T?` FIELD
+    // (`baseType` has already lifted its trailing `?`), and a `T` element of a
+    // `List<T>` / `Map<String, T>` all route through the parameter's codec,
+    // never a reified `is` test (which could not name the parameter's bound).
+    // Nullable ELEMENTS (`List<T?>`, `Map<String, T?>`) are deliberately
+    // outside ZRP-009's listed shapes: `_strip` keeps their trailing `?`, so
+    // they fall through to `scalar` and decode via `_boundaryAs` instead of
+    // the parameter's decoder. A bare `T?` field is unaffected — its `?` is
+    // stripped by `baseType` before classification.
+    if (typeParams.contains(base)) return _Shape.typeParam;
+    // An enum ELEMENT is a distinct type from its collection field, so it is
+    // named by the IR's `enumElementTypes` rather than `field.isEnum`. Without
+    // this check `List<Enum>`/`Map<String, Enum>` classify as scalars and the
+    // element-level `enumValue` branches below are dead code (issue #313).
+    if (enumTypes.contains(base)) return _Shape.enumValue;
+    if (base == 'DateTime') return _Shape.dateTime;
+    if (base == 'double' || (widenNumbers && base == 'num')) {
+      return _Shape.number;
+    }
+    if (base.startsWith('List<')) return _Shape.list;
+    if (base.startsWith('Map<')) return _Shape.map;
+    if (base.startsWith('Set<')) return _Shape.set;
+    // A nested wire type decodes through its own codec even when it is not a
+    // node of this hierarchy (arrrrny/zorphy#1035). The resolver records the
+    // `?`-stripped name, while `_strip` keeps `?` on collection elements
+    // (`List<TaskStatus?>`), so normalize the suffix before the lookup.
+    final wireBase = base.endsWith('?')
+        ? base.substring(0, base.length - 1)
+        : base;
+    if (wireTypes.contains(wireBase)) return _Shape.node;
+    if (known != null && known.contains(base)) return _Shape.node;
+    return _Shape.scalar;
+  }
+
+  // ── Formatting helpers ───────────────────────────────────────────
+}
