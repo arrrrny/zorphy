@@ -114,7 +114,6 @@ class V3Codemod {
   static const String trustBoundaryTodo =
       '// TODO(trust-boundary): handle BoundaryErr';
 
-
   /// The zorphy-generated type names declared in [source].
   ///
   /// A v2 annotation on `$Foo` generates the concrete type `Foo`. Used by the
