@@ -64,23 +64,83 @@ final class _WireEncodableProbe implements ZorphyWireEncodable {
   Map<String, Object?> toWire() => const <String, Object?>{};
 }
 
+/// `ZorphyBoundedWireEncodable` is the wire capability generated parts
+/// actually declare: `toWire({depth, maxDepth})` is the contract 3.7.0
+/// changed, so a required member added here breaks every generated part
+/// exactly like #1045.
+final class _BoundedWireEncodableProbe implements ZorphyBoundedWireEncodable {
+  const _BoundedWireEncodableProbe();
+
+  @override
+  Map<String, Object?> toWire({
+    int depth = 0,
+    int maxDepth = zorphyWireMaxDepth,
+  }) => const <String, Object?>{};
+}
+
+/// `ZorphyPatch<T>` is the generated patch contract.
+final class _PatchProbe implements ZorphyPatch<int> {
+  const _PatchProbe();
+
+  @override
+  bool get isEmpty => true;
+
+  @override
+  bool get isNotEmpty => false;
+
+  @override
+  int apply(int target) => target;
+
+  @override
+  ZorphyPatch<int> compose(covariant ZorphyPatch<int> next) => next;
+
+  @override
+  ZorphyPatch<int> invert(int before) => this;
+
+  @override
+  Map<String, Object?> toWire() => const <String, Object?>{};
+
+  @override
+  Set<String> get changedPaths => const <String>{};
+}
+
 void main() {
   group('Layer 0 base-interface signature discipline (issue #1045)', () {
     test('probes still satisfy every base interface exactly', () {
       // The real assertion is the compilation of the probe classes above. The
       // expectations keep them referenced so an analyzer run stays clean.
       expect(const _PolymorphicBaseProbe(), isA<ZorphyPolymorphicBase>());
+      // Every family marker must still extend the shared super-marker: generic
+      // code is bounded on it, so dropping `implements ZorphyPolymorphicBase`
+      // from one would silently narrow the type hierarchy.
       expect(const _EntityBaseProbe(), isA<ZorphyEntityBase<int>>());
+      expect(const _EntityBaseProbe(), isA<ZorphyPolymorphicBase>());
       expect(const _ValueBaseProbe(), isA<ZorphyValueBase>());
+      expect(const _ValueBaseProbe(), isA<ZorphyPolymorphicBase>());
       expect(const _StateBaseProbe(), isA<ZorphyStateBase>());
+      expect(const _StateBaseProbe(), isA<ZorphyPolymorphicBase>());
       expect(const _UnionBaseProbe(), isA<ZorphyUnionBase>());
+      expect(const _UnionBaseProbe(), isA<ZorphyPolymorphicBase>());
       expect(const _IntentBaseProbe(), isA<ZorphyIntentBase>());
+      expect(const _IntentBaseProbe(), isA<ZorphyPolymorphicBase>());
       expect(const _WireEncodableProbe(), isA<ZorphyWireEncodable>());
+      expect(
+        const _BoundedWireEncodableProbe(),
+        isA<ZorphyBoundedWireEncodable>(),
+      );
+      expect(const _BoundedWireEncodableProbe(), isA<ZorphyWireEncodable>());
+      expect(const _PatchProbe(), isA<ZorphyPatch<int>>());
+      expect(const _PatchProbe(), isA<ZorphyWireEncodable>());
     });
 
     test('intent digest and wire encode keep their exact signatures', () {
       expect(const _IntentBaseProbe().intentDigest(), isA<String>());
       expect(const _WireEncodableProbe().toWire(), isA<Map<String, Object?>>());
+      expect(
+        const _BoundedWireEncodableProbe().toWire(depth: 1, maxDepth: 2),
+        isA<Map<String, Object?>>(),
+      );
+      expect(const _PatchProbe().toWire(), isA<Map<String, Object?>>());
     });
   });
 }
