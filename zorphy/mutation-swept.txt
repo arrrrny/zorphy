@@ -40,6 +40,7 @@ zorphy/lib/src/cli/utils/index.dart
 zorphy/lib/src/cli/utils/naming_utils.dart
 zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
+zorphy/lib/src/contract_test/contract_test_ast_emitter.dart
 zorphy/lib/src/contract_test/sample_value_ast_builder.dart
 zorphy/lib/src/contract_test/zorphy_contract_extractor.dart
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart
