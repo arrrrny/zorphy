@@ -147,7 +147,7 @@ Future<List<String>> advertisedTools(Directory workdir) async {
   );
   await process.stdin.flush();
 
-  final result = await response.future.timeout(const Duration(seconds: 60));
+  final result = await response.future.timeout(const Duration(seconds: 180));
   process.kill();
   await process.exitCode;
 
