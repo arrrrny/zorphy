@@ -123,6 +123,13 @@
     <file>lib/src/migration/v3_codemod/codemod_ast.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_class_scan.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_codecs.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_annotation.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_indexes.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_indexes_helpers.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_legacy_key.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_parts.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_prefix.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_pubspec.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_entity_scan.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_helpers.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_nullability.dart</file>
