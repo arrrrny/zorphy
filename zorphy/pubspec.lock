@@ -341,10 +341,10 @@ packages:
     dependency: "direct main"
     description:
       name: package_config
-      sha256: f096c55ebb7deb7e384101542bfba8c52696c1b56fca2eb62827989ef2353bbc
+      sha256: ffcf4cf3d6c0b74ac43708d9f56625506e8a68aa935abe9d267a7330f320eb5d
       url: "https://pub.dev"
     source: hosted
-    version: "2.2.0"
+    version: "3.0.0"
   path:
     dependency: "direct main"
     description:
@@ -612,9 +612,10 @@ packages:
   zorphy_annotation:
     dependency: "direct main"
     description:
-      path: "../zorphy_annotation"
-      relative: true
-    source: path
+      name: zorphy_annotation
+      sha256: "48938118ad1eb679f15b1d7f7add4a436070db935600d9226f06c626aa932904"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.7.0"
   zuraffa_mutation_gate:
     dependency: "direct dev"
