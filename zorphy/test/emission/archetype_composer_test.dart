@@ -138,4 +138,61 @@ abstract class $Product {
       },
     );
   });
+
+  group('@ZorphyMock hints reach the mock emitter (zorphy#1073)', () {
+    test('an unambiguous hint is lifted into the hierarchy seed map', () async {
+      final out = await _compose(
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class $Hinted {
+  @ZorphyMock(example: 'seeded')
+  String get label;
+}
+''',
+      );
+
+      expect(out, contains("'seeded'"));
+    });
+
+    test(
+      'an ambiguous hint is left to each node instead of overwriting it',
+      () async {
+        // Same field name, different hints on two variants: one shared seed
+        // would give both nodes the same literal, so the composer must drop the
+        // ambiguous entry and let each node's own IR hint decide.
+        final out = await _compose(
+          '$_annotationImport'
+          r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion(discriminator: 'kind')
+abstract class $Shape {
+  factory $Shape.circle() = $Circle;
+  factory $Shape.square() = $Square;
+}
+
+class $Circle implements $Shape {
+  @ZorphyMock(example: 'circle')
+  final String value;
+
+  const $Circle({this.value = ''});
+}
+
+class $Square implements $Shape {
+  @ZorphyMock(example: 'square')
+  final String value;
+
+  const $Square({this.value = ''});
+}
+''',
+        );
+
+        expect(out, contains("'circle'"));
+        expect(out, contains("'square'"));
+      },
+    );
+  });
 }

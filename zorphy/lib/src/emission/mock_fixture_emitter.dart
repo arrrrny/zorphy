@@ -889,7 +889,13 @@ final class MockFixtureEmitter {
       if (_isSeedableContract(element)) {
         return _code('{?${_nestedMaybeCall(element, seed, depthExpression)}}');
       }
-      final seeded = _elementSeed(element, field, seed, unique: unique);
+      final seeded = _elementSeed(
+        element,
+        field,
+        seed,
+        unique: unique,
+        depthExpression: depthExpression,
+      );
       return seeded == null ? literalSet(const []) : literalSet([seeded]);
     }
     if (type.startsWith('Map<') && type.endsWith('>')) {
