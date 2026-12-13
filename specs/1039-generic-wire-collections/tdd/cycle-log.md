@@ -63,5 +63,7 @@ answer `ArgumentError`.
   → `Formatted 2 files (0 changed)`
 - `cd zorphy && dart analyze --fatal-infos lib/src/emission/boundary_codec_emitter.dart test/emission/boundary_codec_emitter_test.dart`
   → `No issues found!`
+- `cd zorphy && dart test -j 2 test/emission/generic_boundary_codec_test.dart test/generation/generic_boundary_codec_test.dart test/release/wire_capability_matrix_test.dart test/enterprise/wire_mode_and_max_depth_test.dart`
+  → `02:42 +25: All tests passed!`
 
 Full suite deferred to the merge gate.
