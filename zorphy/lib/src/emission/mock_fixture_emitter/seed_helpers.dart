@@ -1,0 +1,134 @@
+/// Nested-seed helpers: contract detection, argument splitting and parameters.
+///
+/// Part of `mock_fixture_emitter.dart`; see the facade for the emitter.
+part of '../mock_fixture_emitter.dart';
+
+/// Whether [type] is a BARE `$`-declared contract reference — the one shape
+/// that seeds by recursion into a sibling `MockData` class.
+///
+/// `$Box<int>` is excluded on purpose: a node whose declaration carries type
+/// parameters is skipped by [emit]/[emitForNode], so naming `BoxMockData`
+/// would reference a class that does not exist — source that does not
+/// compile, which is exactly what the `null` rule exists to prevent.
+///
+/// `$Child Function()` is excluded for the same reason: it STARTS with `$`
+/// but is a callback type, not a contract reference, and interpolating it
+/// yields `Child Function()MockData` — not Dart. Only an identifier after
+/// the marker is a contract.
+bool _isNestedContract(String type) => _bareContractReference.hasMatch(type);
+
+/// A `$` marker followed by exactly one Dart identifier: `$Child`, `$_Node`.
+final RegExp _bareContractReference = RegExp(r'^\$[A-Za-z_][A-Za-z0-9_]*$');
+
+/// The index of the first top-level comma in a type-argument list, or `-1`.
+int _topLevelComma(String args) {
+  var depth = 0;
+  for (var i = 0; i < args.length; i++) {
+    final char = args[i];
+    if (char == '<') depth++;
+    if (char == '>') depth--;
+    if (char == ',' && depth == 0) return i;
+  }
+  return -1;
+}
+
+/// Wraps already-rendered Dart source as a code_builder expression.
+///
+/// The one seam where this emitter hands pre-rendered text to the pipeline:
+/// an arithmetic seed is an operator tree over both a caller-supplied
+/// [Expression] and a generated constant, and rendering that tree as source
+/// keeps ONE formatting authority (the [ZorphyEmitter] that formats the whole
+/// method body) instead of building a parallel AST per operator.
+Expression _code(String source) => CodeExpression(Code(source));
+
+/// [expression] as Dart source, through code_builder's own emitter.
+String _render(Expression expression) =>
+    expression.accept(DartEmitter()).toString();
+
+/// `{int seed = 0}` — the one parameter `validMap` takes.
+Parameter _seedParameter() => Parameter((p) {
+  p
+    ..name = 'seed'
+    ..named = true
+    ..type = referType('int')
+    ..defaultTo = const Code('0');
+});
+
+/// `{int depth = 0}` — the internal nesting counter `single`/`maybeSingle`
+/// carry so a cyclic contract graph terminates ([_depthGuard]).
+Parameter _depthParameter() => Parameter((p) {
+  p
+    ..name = 'depth'
+    ..named = true
+    ..type = referType('int')
+    ..defaultTo = const Code('0');
+});
+
+/// The generated composite key type of [node]'s hierarchy, or `null` for a
+/// scalar identity (zorphy#997).
+String? _compositeKeyType(ZorphyNodeIr node) =>
+    node.principalKeyFields.length > 1
+    ? '${(node.root ?? node).cleanName}Key'
+    : null;
+
+/// `{ListingKey? key}` — pins the whole identity of a seeded composite-key
+/// entity, so a test can construct one with an exact key instead of
+/// guessing which seed produced it.
+Parameter _keyParameter(String keyType) => Parameter((p) {
+  p
+    ..name = 'key'
+    ..named = true
+    ..type = referType('$keyType?');
+});
+
+/// How many nested `<Clean>MockData.single` calls one seed may chain.
+///
+/// A number, not a graph analysis: the per-field seeder sees a
+/// [ZorphyFieldIr] and nothing else, and the node a field names may live in a
+/// hierarchy [emit] never walked, so a cycle cannot be detected where the
+/// seed is rendered. The cap is the local answer — deep enough that no honest
+/// contract graph (a versioned aggregate of value objects) reaches it, and
+/// reached by every cyclic one.
+const int _maxNestedSeedDepth = 8;
+
+/// The first statement of every `single()` that can recurse: the nesting cap.
+///
+/// Refusing here is what turns a cyclic graph's `StackOverflowError` — which
+/// no assertion can record, and which `list()`, `validMap()` and
+/// `corruptMaps()` all inherit — into a documented [UnsupportedError]. The
+/// wording is deliberately NOT the unseedable-field one: this is a cycle, not
+/// a type outside the surface, and a golden that reads the emitted source for
+/// the latter must not see it here.
+Code _depthGuard(ZorphyNodeIr node) => Code(
+  'if (depth > $_maxNestedSeedDepth) { '
+  "throw UnsupportedError('${MockFixtureEmitter.mockDataName(node)} cannot seed a cyclic "
+  'contract graph: the nested chain is deeper than '
+  "$_maxNestedSeedDepth levels'); }",
+);
+
+/// Whether [node]'s `single()` can recurse into a sibling `MockData`, and so
+/// needs [_depthGuard] at all.
+///
+/// A node with no `$`-contract in its payload constructs a finite value, so a
+/// guard there would be dead code — and it would put the cap's message into
+/// source that can never reach it. Every node ON a cycle has a nested carrier
+/// by definition, so leaving the guard off the others still terminates every
+/// cycle: the chain cannot advance without passing through one.
+bool _seedsNested(ZorphyNodeIr node) =>
+    MockFixtureEmitter.payloadFields(node)
+        .any((field) => _namesZorphyType(field.type));
+
+extension _MockSeedHelpers on MockFixtureEmitter {
+  /// `'<Child>MockData.single(seed: …, depth: depth + 1)'` — the nested seed for
+  /// a REQUIRED carrier, which cannot express the refusal as a `null`.
+  String _nestedSingleCall(String bare, Expression seed) =>
+      '${concreteTypeName(bare)}MockData.single'
+      '(seed: ${_render(seed)}, depth: depth + 1)';
+
+  /// `'<Child>MockData.maybeSingle(seed: …, depth: depth + 1)'` — the nested seed
+  /// for a carrier that can express the refusal as a `null` (a nullable field,
+  /// a collection element or value).
+  String _nestedMaybeCall(String bare, Expression seed) =>
+      '${concreteTypeName(bare)}MockData.maybeSingle'
+      '(seed: ${_render(seed)}, depth: depth + 1)';
+}

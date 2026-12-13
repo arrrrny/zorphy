@@ -114,6 +114,12 @@
     <file>lib/src/emission/boundary_codec_emitter/private_helpers.dart</file>
     <file>lib/src/emission/boundary_codec_emitter/read_field.dart</file>
     <file>lib/src/emission/boundary_codec_emitter/towire_body.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/class_spec.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/collection_seeds.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/default_seeds.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/fixture_helpers.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/seed_helpers.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/type_fit.dart</file>
     <file>lib/src/helpers.dart</file>
     <file>lib/src/helpers/enum_names.dart</file>
     <file>lib/src/helpers/field_cast.dart</file>
