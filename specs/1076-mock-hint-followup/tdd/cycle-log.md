@@ -94,3 +94,14 @@ and `test/emission/archetype_composer_test.dart` mirrors (hint checker,
   test/parser/archetype_parser_test.dart test/parser/polymorphic_ir_test.dart
   test/emission/archetype_composer_test.dart -j 2`
   → `+45: All tests passed!`
+
+## Validation
+
+- `cd zorphy && dart analyze --fatal-infos <changed files>` → `No issues found!`
+- `cd zorphy && dart test -j 2 test/parser test/emission test/release/wire_capability_matrix_test.dart`
+  → `+364 -1`. The one failure is
+  `test/emission/issue_972_computed_getter_test.dart` (`implements_non_class`
+  on generated `collision.dart` / `computed_key.dart`), which fails the same
+  way on unmodified `master` in this checkout and is unrelated to this change.
+- `bash scripts/tdd_artifact_gate.sh --base origin/master --head HEAD`
+  → `tdd_artifact_gate: pass — RED record added with the lib/ change`
