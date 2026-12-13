@@ -93,10 +93,10 @@ to get wrong.
 
 ```yaml
 dependencies:
-  zorphy_annotation: ^3.8.1
+  zorphy_annotation: ^3.8.2
 
 dev_dependencies:
-  zorphy: ^3.8.1
+  zorphy: ^3.8.2
   build_runner: ^2.4.0
 ```
 
