@@ -1103,4 +1103,39 @@ void main() {
       test('${row.key} offers its full filter and sort surface', row.value);
     }
   });
+
+  group('ZorphyField annotation wire metadata (#1025)', () {
+    test('annotation form defaults name/jsonKey/pointer/wireName/ignore', () {
+      const bare = ZorphyField<Object, Object?>();
+      expect(bare.name, '');
+      expect(bare.jsonKey, '');
+      expect(bare.pointer, '');
+      expect(bare.wireName, isNull);
+      expect(bare.ignore, isFalse);
+
+      const meta = ZorphyField<Object, Object?>(
+        wireName: 'external_id',
+        ignore: true,
+      );
+      expect(meta.wireName, 'external_id');
+      expect(meta.ignore, isTrue);
+    });
+
+    test('asObject preserves wireName and ignore alongside accessors', () {
+      const renamed = ZorphyField<Product, String>(
+        name: 'id',
+        jsonKey: 'product_id',
+        pointer: '/product_id',
+        wireName: 'product_id',
+        ignore: true,
+        get: ProductFields._getId,
+        set: ProductFields._setId,
+      );
+      final erased = renamed.asObject;
+      expect(erased.wireName, 'product_id');
+      expect(erased.ignore, isTrue);
+      expect(erased.jsonKey, 'product_id');
+      expect(erased.pointer, '/product_id');
+    });
+  });
 }

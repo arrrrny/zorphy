@@ -106,6 +106,29 @@ const TypeChecker zorphyRedactedChecker = TypeChecker.fromUrl(
   'package:zorphy_annotation/src/archetypes.dart#ZorphyRedacted',
 );
 
+/// `@ZorphyField(wireName:, ignore:)` — the first-party field wire metadata
+/// annotation (zorphy#1025, Decision 3).
+///
+/// It doubles as the runtime field descriptor (`ZorphyField<T, V>`) in the same
+/// library, exactly like [zorphyIndexChecker]'s annotation/runtime pair: Dart
+/// has one namespace per library, so one class serves both forms.
+const TypeChecker zorphyFieldChecker = TypeChecker.fromUrl(
+  'package:zorphy_annotation/src/zorphy_field.dart#ZorphyField',
+);
+
+/// `@JsonKey(name: …, ignore: …)` from `package:json_annotation`.
+///
+/// Recognized by URI (never a compile-time dependency): `zorphy_annotation`
+/// carries no `json_annotation` import, and the generator only needs the
+/// annotation's analyzer element to read its constant arguments (zorphy#1025).
+///
+/// The URL names the DECLARING library (`src/json_key.dart`): a
+/// `TypeChecker` matches the element's own library, not the barrel that
+/// re-exports it.
+const TypeChecker jsonKeyChecker = TypeChecker.fromUrl(
+  'package:json_annotation/src/json_key.dart#JsonKey',
+);
+
 /// The repeatable `@ZorphyIndex` class annotation (issue #996).
 ///
 /// It lives beside the runtime contract it doubles as, in

@@ -32,11 +32,11 @@
 ///   `<Leaf>Patch` surface every `@ZorphyEntity` mock's `samplePatch()`
 ///   builds through: the sealed root patch plus one concrete patch per leaf
 ///   for a hierarchy, a single `ZorphyPatch<T>`-implementing class for a
-///   standalone entity, and a `typedef <Intermediate>Patch = <Root>Patch`
-///   alias for an abstract intermediate (its mock delegates to a leaf patch,
-///   which IS a root patch — a first-class intermediate patch is follow-up
-///   work). State/value/union hierarchies get no patch: nothing in the
-///   composed surface references one.
+///   standalone entity, and a REAL `<Intermediate>Patch` class for an
+///   abstract intermediate (it extends the nearest patch base and carries the
+///   intermediate's reachable fields, so its mock patches through it instead
+///   of a typedef alias to the root). State/value/union hierarchies get no
+///   patch: nothing in the composed surface references one.
 /// - **intent** — [IntentEmitter] alone: it emits its own class declarations
 ///   (a second class emitter would duplicate every intent class) and its own
 ///   `toWire`/`fromWire` — the fromWire through the shared
@@ -607,11 +607,10 @@ final class ArchetypeComposer {
   /// - a standalone entity (no subtypes) emits a single concrete
   ///   `<Name>Patch` implementing `ZorphyPatch<<Name>>` — there is no root
   ///   patch to extend;
-  /// - an abstract intermediate emits no patch of its own: its mock's
-  ///   `samplePatch()` delegates to a leaf patch typed `<Intermediate>Patch`,
-  ///   so the intermediate gets a `typedef` alias to the root patch — which
-  ///   every leaf patch already is. A first-class intermediate patch (its own
-  ///   fields patchable through it) is follow-up work.
+  /// - an abstract intermediate emits its own `<Intermediate>Patch` class:
+  ///   it extends the nearest patch base (root or intermediate) and declares
+  ///   the intermediate's reachable fields, so those fields are patchable
+  ///   through the intermediate surface and leaves below extend IT.
   String _emitEntityPatches(
     ZorphyNodeIr root,
     PolymorphicIr ir, {
@@ -783,6 +782,8 @@ final class ArchetypeComposer {
         isEnum: field.isEnum,
         enumElementTypes: field.enumElementTypes,
         elementKey: _elementKeyFor(field, ir),
+        wireName: field.wireName,
+        ignore: field.isIgnored,
       ),
   ];
 
@@ -896,6 +897,8 @@ final class ArchetypeComposer {
                 isEnum: field.isEnum,
                 enumElementTypes: field.enumElementTypes,
                 wireElementTypes: field.wireElementTypes,
+                wireName: field.wireName,
+                ignore: field.isIgnored,
                 defaultValue:
                     PolymorphicClassEmitter.portableConstructorDefault(
                       field.constructorDefault,

@@ -21,27 +21,56 @@ final class ZorphyField<T, V> {
   /// The field name, exactly as declared on the entity.
   final String name;
 
-  /// The wire key the generated codec reads and writes — the v3 wire key IS
-  /// the field name.
+  /// The wire key the generated codec reads and writes.
+  ///
+  /// Defaults to [name] unless the declaration carries
+  /// `@ZorphyField(wireName: …)` (or a recognized `@JsonKey(name: …)`) —
+  /// [wireName] is the declared override.
   final String jsonKey;
 
   /// The RFC 6901 JSON Pointer addressing the field on the wire
   /// (e.g. `/price`).
   final String pointer;
 
+  /// The declared wire-key override from `@ZorphyField(wireName: …)`, or
+  /// `null` when the field keeps its Dart name on the wire (zorphy#1025).
+  final String? wireName;
+
+  /// Whether the field is excluded from the wire surface
+  /// (`@ZorphyField(ignore: true)`): it stays a constructor field and a patch
+  /// member, but `toWire` never writes it and `fromWire` never reads it.
+  final bool ignore;
+
+  final V Function(T instance)? _get;
+
+  final T Function(T instance, V value)? _set;
+
   /// Reads the field value out of [instance].
-  final V Function(T instance) get;
+  ///
+  /// Non-null on every RUNTIME descriptor the generator emits; an annotation
+  /// usage (`@ZorphyField(wireName: 'id')`) carries no accessors, so reading
+  /// this on one is a programming error.
+  V Function(T instance) get get => _get!;
 
   /// Returns a copy of [instance] with only this field replaced by [value].
-  final T Function(T instance, V value) set;
+  T Function(T instance, V value) get set => _set!;
 
+  /// Creates a field descriptor (runtime form) or declares field wire
+  /// metadata (annotation form).
+  ///
+  /// The runtime form passes [name], [jsonKey], [pointer], [get] and [set];
+  /// the annotation form `@ZorphyField(wireName: 'id', ignore: true)` passes
+  /// only the declared metadata, so the accessor pair is optional.
   const ZorphyField({
-    required this.name,
-    required this.jsonKey,
-    required this.pointer,
-    required this.get,
-    required this.set,
-  });
+    this.name = '',
+    this.jsonKey = '',
+    this.pointer = '',
+    V Function(T instance)? get,
+    T Function(T instance, V value)? set,
+    this.wireName,
+    this.ignore = false,
+  }) : _get = get,
+       _set = set;
 
   /// This field as a lens over the entity — the lens layer's accessor,
   /// unchanged.
@@ -62,6 +91,8 @@ final class ZorphyField<T, V> {
     name: name,
     jsonKey: jsonKey,
     pointer: pointer,
+    wireName: wireName,
+    ignore: ignore,
     get: (instance) => this.get(instance),
     set: (instance, value) => this.set(instance, value as V),
   );

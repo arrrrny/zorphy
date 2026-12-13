@@ -715,6 +715,8 @@ final class IntentEmitter {
     isEnum: field.isEnum,
     enumElementTypes: field.enumElementTypes,
     wireElementTypes: field.wireElementTypes,
+    wireName: field.wireName,
+    ignore: field.isIgnored,
   );
 
   /// `InspectProductIntent({required this.productId, this.note});`
@@ -824,9 +826,10 @@ final class IntentEmitter {
   /// collection of enums maps each element to its name) instead of leaving a
   /// raw `Enum` for `jsonEncode` to choke on.
   String _payloadEntries(List<ZorphyFieldIr> payload) => payload
+      .where((field) => !field.isIgnored)
       .map(
         (field) =>
-            ", ${dartStringLiteral(field.name)}: "
+            ", ${dartStringLiteral(field.wireName ?? field.name)}: "
             '${_codec.wireExpression(_boundaryField(field), known: _knownNodes)}',
       )
       .join();
@@ -835,7 +838,7 @@ final class IntentEmitter {
   /// minus the discriminator, with each key escaped through
   /// [dartStringLiteral] so a `$`-bearing name stays one literal (zorphy#534).
   String _digestEntries(List<ZorphyFieldIr> payload) =>
-      '{${payload.map((field) => '${dartStringLiteral(field.name)}: '
+      '{${payload.where((field) => !field.isIgnored).map((field) => '${dartStringLiteral(field.wireName ?? field.name)}: '
           '${_codec.wireExpression(_boundaryField(field), recursion: '', known: _knownNodes)}').join(', ')}}';
 
   /// The encode-side recursion guard, as emitted source (issue #384).
