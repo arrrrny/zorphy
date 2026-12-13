@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.8.5] - 2026-12-14
+
+- intent discriminator validation and the tag local. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.8.4] - 2026-12-13
 
 - Cross-library union-root mock seeding (#1086). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
