@@ -35,7 +35,13 @@ final class ZorphyEntity {
 
 final class ZorphyUnion {
   final String discriminator;
-  const ZorphyUnion({this.discriminator = 'kind'});
+  final List<Type> explicitSubTypes;
+  final List<Type> subTypes;
+  const ZorphyUnion({
+    this.discriminator = 'kind',
+    this.explicitSubTypes = const <Type>[],
+    this.subTypes = const <Type>[],
+  });
 }
 ''';
 
@@ -438,5 +444,202 @@ final class PlainService {
         rootPackage: 'sample_pkg',
       );
     });
+  });
+
+  group('ZorphyContractExtractor pinned surface', () {
+    Future<void> withLibrary(
+      Map<String, String> sources,
+      Future<void> Function(Resolver) body,
+    ) => resolveSources<void>(
+      <String, String>{
+        'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+        ...sources,
+      },
+      body,
+      rootPackage: 'sample_pkg',
+    );
+
+    Future<LibraryElement> libraryOf(Resolver resolver, String path) => resolver
+        .libraryFor(AssetId('sample_pkg', path), allowSyntaxErrors: true);
+
+    test('skips a generic archetype it cannot call', () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $Box<T> {
+  T get value;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/box.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/box.dart');
+          expect(extractor.extractFromLibrary(library), isEmpty);
+        },
+      );
+    });
+
+    test('reads a custom discriminator', () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyUnion(discriminator: 'type')
+abstract class $Event {
+  String get id;
+}
+
+@ZorphyValue()
+abstract class $Started implements $Event {
+  DateTime get at;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/event.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/event.dart');
+          final spec = extractor
+              .extractFromLibrary(library)
+              .firstWhere((s) => s.archetypeName == 'Event');
+          expect(spec.discriminatorKey, equals('type'));
+        },
+      );
+    });
+
+    test('maps every supported scalar kind', () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $Scalars {
+  double get ratio;
+  num get amount;
+  bool get active;
+  Duration get elapsed;
+  Uri get endpoint;
+  BigInt get total;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/scalars.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/scalars.dart');
+          final variant = extractor
+              .extractFromLibrary(library)
+              .single
+              .variants
+              .single;
+          expect(
+            variant.fields.map((f) => f.typeKind),
+            equals(<ContractFieldTypeKind>[
+              ContractFieldTypeKind.double,
+              ContractFieldTypeKind.num,
+              ContractFieldTypeKind.bool,
+              ContractFieldTypeKind.duration,
+              ContractFieldTypeKind.uri,
+              ContractFieldTypeKind.bigInt,
+            ]),
+          );
+        },
+      );
+    });
+
+    test('a raw collection falls back to object', () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $Raw {
+  List get items;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/raw.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/raw.dart');
+          final field = extractor
+              .extractFromLibrary(library)
+              .single
+              .variants
+              .single
+              .fields
+              .single;
+          expect(field.typeKind, equals(ContractFieldTypeKind.object));
+          expect(field.dartTypeSource, equals('List'));
+        },
+      );
+    });
+
+    test('skips static and private getters', () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $Filtered {
+  static String get shared => 'x';
+  String get _hidden;
+  String get shown;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/filtered.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/filtered.dart');
+          final variant = extractor
+              .extractFromLibrary(library)
+              .single
+              .variants
+              .single;
+          expect(variant.fields.map((f) => f.name), equals(<String>['shown']));
+        },
+      );
+    });
+
+    test(
+      'explicit and legacy subtypes come first, generics are skipped',
+      () async {
+        const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyUnion(explicitSubTypes: [$Remote], subTypes: [$Legacy])
+abstract class $Event {
+  String get id;
+}
+
+@ZorphyValue()
+abstract class $Local implements $Event {
+  int get code;
+}
+
+@ZorphyValue()
+abstract class $Remote implements $Event {
+  bool get ok;
+}
+
+@ZorphyValue()
+abstract class $Legacy implements $Event {
+  String get old;
+}
+
+@ZorphyValue()
+abstract class $Generic<T> implements $Event {
+  T get value;
+}
+""";
+        await withLibrary(
+          <String, String>{'sample_pkg|lib/src/event.dart': source},
+          (resolver) async {
+            final library = await libraryOf(resolver, 'lib/src/event.dart');
+            final spec = extractor
+                .extractFromLibrary(library)
+                .firstWhere((s) => s.archetypeName == 'Event');
+            expect(
+              spec.variants.map((v) => v.concreteClassName),
+              equals(<String>['Remote', 'Legacy', 'Local']),
+            );
+          },
+        );
+      },
+    );
   });
 }
