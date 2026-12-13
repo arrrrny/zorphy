@@ -47,6 +47,19 @@ abstract interface class ZorphyWireEncodable {
   Map<String, Object?> toWire();
 }
 
+/// The recursion bound [ZorphyPolymorphicBase.toWire] applies when its caller
+/// names no `maxDepth` — the one number every generated archetype's encoder
+/// bounds itself with.
+///
+/// It is a named constant rather than a literal in the declaration because the
+/// bound is a PUBLIC contract, not an implementation detail: a consumer that
+/// calls `toWire()` on a base-typed value needs to know how deep the encode may
+/// go before it fails, and a consumer that wants a different bound has to pass
+/// one. The declaration's default and any implementation that mirrors it name
+/// this constant, so the number has exactly one home and an edit to it is a
+/// deliberate contract change with a test behind it.
+const int zorphyWireMaxDepth = 64;
+
 /// Common super-marker shared by all five archetype families.
 ///
 /// A type parameter bounded by `ZorphyPolymorphicBase` accepts a subtype from
@@ -68,6 +81,13 @@ abstract interface class ZorphyPolymorphicBase implements ZorphyWireEncodable {
   /// depth guard never sees the enclosing chain (a cyclic generic graph would
   /// then recurse without a bound). An implementation that does not bound its
   /// recursion may ignore them.
+  ///
+  /// The bound itself is [zorphyWireMaxDepth], so a caller that omits
+  /// `maxDepth` and an implementation that mirrors the default bound the same
+  /// number.
   @override
-  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
+  Map<String, Object?> toWire({
+    int depth = 0,
+    int maxDepth = zorphyWireMaxDepth,
+  });
 }

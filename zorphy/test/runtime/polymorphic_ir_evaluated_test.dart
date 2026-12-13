@@ -11,6 +11,8 @@ ZorphyNodeIr _node({
   bool? replaySafe,
   List<ZorphyFieldIr> fields = const [],
   List<String> typeParameters = const [],
+  List<ZorphyNodeIr> superTypes = const [],
+  List<ZorphyUserMemberIr> computedGetters = const [],
 }) => ZorphyNodeIr(
   className: className,
   cleanName: cleanName,
@@ -18,7 +20,7 @@ ZorphyNodeIr _node({
   isSealedRoot: false,
   isAbstractIntermediate: false,
   isConcreteLeaf: true,
-  superTypes: const [],
+  superTypes: superTypes,
   directSubTypes: const [],
   allConcreteLeaves: const [],
   discriminatorKey: discriminatorKey,
@@ -27,6 +29,18 @@ ZorphyNodeIr _node({
   replaySafe: replaySafe,
   fields: fields,
   typeParameters: typeParameters,
+  computedGetters: computedGetters,
+);
+
+/// A computed getter — `String? get [name] => null;` — as a node records it.
+ZorphyUserMemberIr _computedGetter(String name) => ZorphyUserMemberIr(
+  name: name,
+  isFactory: false,
+  returnType: 'String?',
+  typeParameters: const [],
+  parameters: const [],
+  bodySource: 'null',
+  bodyIsLambda: true,
 );
 
 void main() {
@@ -459,6 +473,101 @@ void main() {
       expect(copy.isConcreteLeaf, isFalse);
       expect(copy.isSyntheticLeaf, isFalse);
       expect(copy.isUnion, isFalse);
+    });
+  });
+
+  group('ZorphyNodeIr.isComputedMember', () {
+    // A computed getter is not a payload field (issue #972): the emitters skip
+    // a stored declaration of that name on the node and on every ancestor, so
+    // the answer has to be "does this name appear", never "did I see a
+    // different one". Each test below asks about a name the node does NOT
+    // compute while the node computes something else — the shape a wrong
+    // comparison answers true for.
+
+    test('true for a name this node computes', () {
+      final node = _node(computedGetters: [_computedGetter('documentId')]);
+      expect(node.isComputedMember('documentId'), isTrue);
+    });
+
+    test('false for a name this node does not compute', () {
+      final node = _node(
+        computedGetters: [
+          _computedGetter('documentId'),
+          _computedGetter('label'),
+        ],
+      );
+      expect(node.isComputedMember('documentId'), isTrue);
+      expect(
+        node.isComputedMember('subtitle'),
+        isFalse,
+        reason: 'the node computes documentId and label, not subtitle',
+      );
+      expect(node.isComputedMember('lab'), isFalse, reason: 'no prefix match');
+    });
+
+    test('false on a node that computes nothing', () {
+      expect(_node().isComputedMember('documentId'), isFalse);
+    });
+
+    test('true for a name an ancestor computes', () {
+      final ancestor = _node(
+        className: r'$Base',
+        cleanName: 'Base',
+        computedGetters: [_computedGetter('documentId')],
+      );
+      final leaf = _node(
+        className: r'$Leaf',
+        cleanName: 'Leaf',
+        superTypes: [ancestor],
+      );
+      expect(leaf.isComputedMember('documentId'), isTrue);
+    });
+
+    test('false for a name only an ancestor does not compute either', () {
+      final grandparent = _node(
+        className: r'$Root',
+        cleanName: 'Root',
+        computedGetters: [_computedGetter('documentId')],
+      );
+      final ancestor = _node(
+        className: r'$Base',
+        cleanName: 'Base',
+        superTypes: [grandparent],
+        computedGetters: [_computedGetter('label')],
+      );
+      final leaf = _node(
+        className: r'$Leaf',
+        cleanName: 'Leaf',
+        superTypes: [ancestor, grandparent],
+      );
+
+      expect(leaf.isComputedMember('documentId'), isTrue);
+      expect(leaf.isComputedMember('label'), isTrue);
+      expect(
+        leaf.isComputedMember('subtitle'),
+        isFalse,
+        reason:
+            'neither the leaf nor either ancestor computes subtitle, so the '
+            'emitters must keep a stored field of that name',
+      );
+    });
+
+    test('a node computes its own name independently of its ancestors', () {
+      final ancestor = _node(
+        className: r'$Base',
+        cleanName: 'Base',
+        computedGetters: [_computedGetter('label')],
+      );
+      final leaf = _node(
+        className: r'$Leaf',
+        cleanName: 'Leaf',
+        superTypes: [ancestor],
+        computedGetters: [_computedGetter('documentId')],
+      );
+
+      expect(leaf.isComputedMember('documentId'), isTrue);
+      expect(leaf.isComputedMember('label'), isTrue);
+      expect(leaf.isComputedMember('unrelated'), isFalse);
     });
   });
 
