@@ -405,7 +405,9 @@ void main() {
 
   group('ContractTestAstEmitter pinned surface', () {
     String render(Spec spec) => spec
-        .accept(DartEmitter.scoped(orderDirectives: true, useNullSafetySyntax: true))
+        .accept(
+          DartEmitter.scoped(orderDirectives: true, useNullSafetySyntax: true),
+        )
         .toString();
 
     const unionSpec = ZorphyContractSpec(
@@ -494,71 +496,6 @@ void main() {
             ),
           ],
           pointerPaths: <String>['/side'],
-        ),
-      ],
-    );
-
-    const mockAllKinds = ZorphyContractSpec(
-      archetypeName: 'Widget',
-      kind: ZorphyArchetypeKind.value,
-      sourceLibraryUri: 'package:sample_pkg/widget.dart',
-      variants: <ZorphyContractVariantSpec>[
-        ZorphyContractVariantSpec(
-          concreteClassName: 'Widget',
-          fields: <ZorphyContractFieldSpec>[
-            ZorphyContractFieldSpec(
-              name: 's',
-              dartTypeSource: 'String',
-              typeKind: ContractFieldTypeKind.string,
-            ),
-            ZorphyContractFieldSpec(
-              name: 'i',
-              dartTypeSource: 'int',
-              typeKind: ContractFieldTypeKind.int,
-            ),
-            ZorphyContractFieldSpec(
-              name: 'd',
-              dartTypeSource: 'double',
-              typeKind: ContractFieldTypeKind.double,
-            ),
-            ZorphyContractFieldSpec(
-              name: 'n',
-              dartTypeSource: 'num',
-              typeKind: ContractFieldTypeKind.num,
-            ),
-            ZorphyContractFieldSpec(
-              name: 'e',
-              dartTypeSource: 'E',
-              typeKind: ContractFieldTypeKind.enumType,
-              enumValues: <String>['a', 'b'],
-            ),
-          ],
-          pointerPaths: <String>['/s'],
-        ),
-      ],
-    );
-
-    const mockNoKinds = ZorphyContractSpec(
-      archetypeName: 'Widget',
-      kind: ZorphyArchetypeKind.value,
-      sourceLibraryUri: 'package:sample_pkg/widget.dart',
-      variants: <ZorphyContractVariantSpec>[
-        ZorphyContractVariantSpec(
-          concreteClassName: 'Widget',
-          fields: <ZorphyContractFieldSpec>[
-            ZorphyContractFieldSpec(
-              name: 'flag',
-              dartTypeSource: 'bool',
-              typeKind: ContractFieldTypeKind.bool,
-            ),
-            ZorphyContractFieldSpec(
-              name: 'mode',
-              dartTypeSource: 'Mode',
-              typeKind: ContractFieldTypeKind.enumType,
-              enumValues: <String>['only'],
-            ),
-          ],
-          pointerPaths: <String>['/flag'],
         ),
       ],
     );
@@ -668,9 +605,7 @@ void main() {
     test('discriminator rows pin the discriminator pointer', () {
       // The spec's default discriminator is `$type`, emitted as an escaped
       // literal; each branch of the union group pins its pointer.
-      final path = RegExp(
-        RegExp.escape(r"v.path == '/\$type'"),
-      );
+      final path = RegExp(RegExp.escape(r"v.path == '/\$type'"));
       final buildable = ContractTestAstEmitter().emit(unionSpec);
       expect(path.allMatches(buildable).length, 2);
 
@@ -680,18 +615,73 @@ void main() {
 
     test('a union variant salt separates every buildable variant', () {
       final emitted = ContractTestAstEmitter().emit(twoVariantUnion);
+      expect(emitted, contains('variant1 = Square.fromTrusted(side: 11.5)'));
+    });
+
+    String mockEmitted(
+      ContractFieldTypeKind kind, {
+      required String name,
+      List<String> enumValues = const <String>[],
+    }) => ContractTestAstEmitter().emit(
+      ZorphyContractSpec(
+        archetypeName: 'Widget',
+        kind: ZorphyArchetypeKind.value,
+        sourceLibraryUri: 'package:sample_pkg/widget.dart',
+        variants: <ZorphyContractVariantSpec>[
+          ZorphyContractVariantSpec(
+            concreteClassName: 'Widget',
+            fields: <ZorphyContractFieldSpec>[
+              ZorphyContractFieldSpec(
+                name: name,
+                dartTypeSource: 'T',
+                typeKind: kind,
+                enumValues: enumValues,
+              ),
+            ],
+            pointerPaths: <String>['/$name'],
+          ),
+        ],
+      ),
+    );
+
+    test('mock rows vary by seed for each seed-varying kind alone', () {
+      // One kind per variant: a later kind in the same variant would keep the
+      // any() true even when an earlier disjunct is mutated to &&.
+      for (final kind in const <ContractFieldTypeKind>[
+        ContractFieldTypeKind.string,
+        ContractFieldTypeKind.int,
+        ContractFieldTypeKind.double,
+        ContractFieldTypeKind.num,
+      ]) {
+        expect(
+          mockEmitted(kind, name: 'f'),
+          contains('single(seed: 9)'),
+          reason: '$kind',
+        );
+      }
       expect(
-        emitted,
-        contains('variant1 = Square.fromTrusted(side: 11.5)'),
+        mockEmitted(
+          ContractFieldTypeKind.enumType,
+          name: 'e',
+          enumValues: const <String>['a', 'b'],
+        ),
+        contains('single(seed: 9)'),
       );
     });
 
-    test('mock rows vary by seed only when a field can', () {
-      final allKinds = ContractTestAstEmitter().emit(mockAllKinds);
-      expect(allKinds, contains('WidgetMockData.single(seed: 9)'));
-
-      final noKinds = ContractTestAstEmitter().emit(mockNoKinds);
-      expect(noKinds, isNot(contains('single(seed: 9)')));
+    test('mock rows do not vary by seed for a bool or a single-case enum', () {
+      expect(
+        mockEmitted(ContractFieldTypeKind.bool, name: 'flag'),
+        isNot(contains('single(seed: 9)')),
+      );
+      expect(
+        mockEmitted(
+          ContractFieldTypeKind.enumType,
+          name: 'mode',
+          enumValues: const <String>['only'],
+        ),
+        isNot(contains('single(seed: 9)')),
+      );
     });
 
     test('lens locals are lowerCamelCase for digits and capitals', () {
@@ -719,10 +709,7 @@ void main() {
 
     test('the isolates group declares its own baseline first', () {
       final emitted = ContractTestAstEmitter().emit(spec);
-      expect(
-        RegExp('final baseline =').allMatches(emitted).length,
-        4,
-      );
+      expect(RegExp('final baseline =').allMatches(emitted).length, 4);
       expect(
         emitted,
         contains('isolates every field in ==, hashCode and copyWith'),
