@@ -82,6 +82,13 @@
     <file>lib/src/emission/polymorphic_patch_emitter.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter/member_stage.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter/wire_stage.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/emit_stage.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/class_builders.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/subtype_stage.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/method_helpers.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/member_stage_apply.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/member_stage_envelope.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart</file>
     <file>lib/src/helpers.dart</file>
     <file>lib/src/helpers/enum_names.dart</file>
     <file>lib/src/helpers/field_cast.dart</file>
