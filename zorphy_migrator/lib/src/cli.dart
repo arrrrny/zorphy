@@ -159,7 +159,8 @@ class MigratorCli {
       }
     }
 
-    if (!apply && diffs.isNotEmpty) {
+    // `diffs` is only filled on the dry-run path, so `!apply` is implied.
+    if (diffs.isNotEmpty) {
       stdout.write(diffs);
     }
 
