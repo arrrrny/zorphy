@@ -46,3 +46,29 @@ always stamps the tag, so the leaf's own wire still round-trips.
   → `No issues found!`
 
 The full suite is deferred to the merge gate (brief §5).
+
+## Cycle 4 — RED: a standalone intent ignored its own tag
+
+**Review follow-up (PR #1096).** The guard added in cycle 2 required
+`superTypes.isNotEmpty`, but `IntentEmitter.toWire` stamps the discriminator on
+EVERY intent, standalone included. `#1095` gains a second test: the standalone
+`PingIntent` is handed its own wire, the wire relabelled
+`kind: inspect_product_intent`, and the wire with `kind` removed.
+
+**RED evidence (command run, output excerpted):**
+
+- `cd zorphy && dart test -j 2 test/emission/boundary_codec_emitter_test.dart -n '#1095'`
+  → `00:06 +1 -1: #1095 ... a standalone intent rejects a foreign tag and a missing tag [E]`
+  → `Expected: '/kind'`
+  → `  Actual: 'ok'`
+
+## Cycle 5 — GREEN
+
+The guard is now `node.archetype == ArchetypeKind.intent` alone: the stamp and
+the comparison read the same `discriminatorValue`, so a leaf's own wire still
+round-trips.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test -j 2 test/emission/boundary_codec_emitter_test.dart -n '#1095'`
+  → `00:07 +2: All tests passed!`

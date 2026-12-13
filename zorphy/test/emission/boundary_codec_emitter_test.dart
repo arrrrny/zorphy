@@ -565,5 +565,43 @@ abstract class \$Wide<T extends num> implements \$Measure<T> {}
             'this leaf',
       );
     });
+
+    test('a standalone intent rejects a foreign tag and a missing tag', () async {
+      final out = await _runComposed(
+        ir,
+        {'intents.dart': _fixtures},
+        '''
+  final wire = PingIntent(nonce: 'n-1').toWire();
+  String probe(Object? result) {
+    if (result is BoundaryErr<PingIntent>) {
+      return result.violations.map((v) => v.path).join(',');
+    }
+    return 'ok';
+  }
+  stdout.writeln('own=' + probe(PingIntent.fromWire(wire)));
+  stdout.writeln('foreign=' + probe(PingIntent.fromWire(
+      Map<String, Object?>.of(wire)..['kind'] = 'inspect_product_intent')));
+  stdout.writeln('missing=' + probe(PingIntent.fromWire(
+      Map<String, Object?>.of(wire)..remove('kind'))));
+''',
+      );
+
+      final lines = _lines(out);
+      expect(lines['own'], 'ok', reason: 'the intent accepts its own wire');
+      expect(
+        lines['foreign'],
+        '/kind',
+        reason:
+            'toWire stamps the tag on every intent, standalone included, so a '
+            'payload tagged as another command must not decode into this one',
+      );
+      expect(
+        lines['missing'],
+        '/kind',
+        reason:
+            'toWire always stamps the tag, so an untagged payload is not '
+            'this intent',
+      );
+    });
   });
 }

@@ -965,12 +965,12 @@ class BoundaryCodecEmitter {
         'FieldViolation(path: \'\', expected: \'depth <= \$maxDepth\', '
         'actual: \'depth \$depth\', code: \'max_depth_exceeded\')]); }',
       ),
-      // A hierarchy intent leaf's `toWire` always stamps its own tag
-      // (IntentEmitter), so a direct `fromWire` must accept only that tag: a
-      // payload labelled as a sibling variant would otherwise decode into the
-      // wrong command (#1095). The dispatch root already validates the tag;
-      // this closes the direct-leaf path.
-      if (node.archetype == ArchetypeKind.intent && node.superTypes.isNotEmpty)
+      // An intent leaf's `toWire` always stamps its own tag (IntentEmitter),
+      // standalone or in a hierarchy, so a direct `fromWire` must accept only
+      // that tag: a payload labelled as another command would otherwise
+      // decode into this one (#1095). The dispatch root already validates the
+      // tag; this closes the direct-leaf path.
+      if (node.archetype == ArchetypeKind.intent)
         Code(
           'final Object? tag = rawMap[${_literal(node.discriminatorKey)}];\n'
           'if (tag != ${_literal(node.discriminatorValue)}) {\n'
