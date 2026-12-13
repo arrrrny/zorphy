@@ -313,6 +313,31 @@ void main() {
       expect(diff, contains(' line7'));
       expect(diff, isNot(contains(' line8')));
     });
+
+    test('a change two lines before the tail stays inside the document', () {
+      // `end - lastChange == 3` here: a stop computed as `lastChange + 4`
+      // would run past the end of the op list.
+      final diff = Rewriter().unifiedDiff(
+        'a\nb\nc\nd\ne',
+        'a\nb\nX\nd\ne',
+        'lib/x.dart',
+      );
+
+      expect(
+        diff,
+        doc([
+          ..._headers,
+          '@@ -1,5 +1,5 @@',
+          ' a',
+          ' b',
+          '-c',
+          '+X',
+          ' d',
+          ' e',
+          '',
+        ]),
+      );
+    });
   });
 
   group('replacementsFor', () {
