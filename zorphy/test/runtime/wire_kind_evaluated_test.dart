@@ -86,6 +86,10 @@ void main() {
       WireKind.stringKeyMap,
       WireKind.nonStringKeyMap,
       WireKind.scalarCatchAll,
+      // Enum collections seed by index through the element type's `values`
+      // (#1025), so the seeder now classifies both collection kinds.
+      WireKind.listEnum,
+      WireKind.stringKeyEnumMap,
     });
   });
 

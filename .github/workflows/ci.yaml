@@ -89,6 +89,64 @@ jobs:
       - name: TDD artifact gate
         run: bash scripts/tdd_artifact_gate.sh --base "origin/${{ github.base_ref }}" --head HEAD
 
+  # Base-interface signature discipline (issue #1045, provenance #1028/#1041):
+  # every generated part inherits the Layer 0 archetype bases, so a member
+  # added or a parameter widened there is a source-breaking change for the
+  # whole downstream ecosystem. The guard pins the exact signatures in
+  # zorphy_annotation/test/base_interface_signature_discipline_test.dart and
+  # runs on every PR.
+  base_interface_signature_guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies (zorphy_annotation)
+        run: dart pub get
+        working-directory: zorphy_annotation
+      - name: Base-interface signature guard
+        run: dart test test/base_interface_signature_discipline_test.dart
+        working-directory: zorphy_annotation
+
+  # Downstream compatibility (issue #1045): the candidate zorphy_annotation
+  # must still compile the latest published zuraffa_core. `zuraffa_core
+  # 8.0.0-dev.34` declared `zorphy_annotation: ^3.6.0` and a clean consumer
+  # resolved the new annotation and failed to build; this gate is that
+  # consumer, and it fails closed. Scoped to PRs touching the annotation
+  # sources, where a base-interface change can land.
+  downstream_compat:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Does the diff touch the annotation sources or the gate?
+        id: scope
+        run: |
+          set -euo pipefail
+          base="origin/${{ github.base_ref }}"
+          if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
+          # The gate itself must exercise the real-downstream path when it (or
+          # its version, or its own guard test) changes, not only when the
+          # annotation sources move.
+          if git diff --name-only "$base...HEAD" -- \
+               zorphy_annotation/lib \
+               zorphy_annotation/pubspec.yaml \
+               scripts/check_downstream_compat.sh \
+               zorphy/test/release/downstream_compat_guard_test.dart | grep -q .; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "downstream compat: the diff does not touch the annotation sources or the gate"
+          fi
+      - name: Downstream compatibility (candidate annotation vs published zuraffa_core)
+        if: steps.scope.outputs.run == 'true'
+        run: bash scripts/check_downstream_compat.sh
+
   # 100% mutation merge gate (issue #423, AC3 of epic #415; shard split per
   # specs/440 runbook §7): a PR that touches the runtime-scope lib sources MUST
   # carry a mutation report that kills 100% of the runtime mutants. The sweep

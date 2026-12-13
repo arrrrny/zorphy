@@ -50,7 +50,8 @@ import 'polymorphic_class_emitter.dart';
 ///
 /// The emitted fragment carries no directives (it is a part-file body), so the
 /// Owning library must import this for the symbols the fragment names —
-/// `ZorphyIntentBase`, `ZorphyIntentDigest` — to resolve.
+/// `ZorphyIntentBase`, `ZorphyIntentDigestible`, `ZorphyIntentDigest` — to
+/// resolve.
 const String annotationImportUrl =
     'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -542,6 +543,10 @@ final class IntentEmitter {
       // before it (#1041). Every intent class emits a bounded `toWire`, so
       // the opt-in is always satisfiable.
       refer('ZorphyBoundedWireEncodable'),
+      // Same rule for the digest (#1059): every intent class emits
+      // `intentDigest()`, so the capability is always satisfiable, and the
+      // marker stays memberless for pre-3.7.0 parts.
+      refer('ZorphyIntentDigestible'),
       for (final superType in node.superTypes) refer(superType.cleanName),
     ];
     // #864: the hand-written declaration's own `implements` clause is part of
@@ -715,6 +720,8 @@ final class IntentEmitter {
     isEnum: field.isEnum,
     enumElementTypes: field.enumElementTypes,
     wireElementTypes: field.wireElementTypes,
+    wireName: field.wireName,
+    ignore: field.isIgnored,
   );
 
   /// `InspectProductIntent({required this.productId, this.note});`
@@ -824,9 +831,10 @@ final class IntentEmitter {
   /// collection of enums maps each element to its name) instead of leaving a
   /// raw `Enum` for `jsonEncode` to choke on.
   String _payloadEntries(List<ZorphyFieldIr> payload) => payload
+      .where((field) => !field.isIgnored)
       .map(
         (field) =>
-            ", ${dartStringLiteral(field.name)}: "
+            ", ${dartStringLiteral(field.wireName ?? field.name)}: "
             '${_codec.wireExpression(_boundaryField(field), known: _knownNodes)}',
       )
       .join();
@@ -835,7 +843,7 @@ final class IntentEmitter {
   /// minus the discriminator, with each key escaped through
   /// [dartStringLiteral] so a `$`-bearing name stays one literal (zorphy#534).
   String _digestEntries(List<ZorphyFieldIr> payload) =>
-      '{${payload.map((field) => '${dartStringLiteral(field.name)}: '
+      '{${payload.where((field) => !field.isIgnored).map((field) => '${dartStringLiteral(field.wireName ?? field.name)}: '
           '${_codec.wireExpression(_boundaryField(field), recursion: '', known: _knownNodes)}').join(', ')}}';
 
   /// The encode-side recursion guard, as emitted source (issue #384).

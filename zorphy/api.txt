@@ -31,7 +31,7 @@ package:zorphy/zorphy.dart:
   reopen (static const getter: Object)
   required (static const getter: Required = Required(), deprecated)
   sealed (static const getter: Object)
-  seedClassifiedKinds (static const getter: Set<WireKind> = {WireKind.string, WireKind.integer, WireKind.boolean, WireKind.doubleKind, WireKind.numKind, WireKind.dateTime, WireKind.duration, WireKind.enumeration, WireKind.uint8List, WireKind.uri, WireKind.nestedEntity, WireKind.list, WireKind.set, WireKind.stringKeyMap, WireKind.nonStringKeyMap, WireKind.scalarCatchAll})
+  seedClassifiedKinds (static const getter: Set<WireKind> = {WireKind.string, WireKind.integer, WireKind.boolean, WireKind.doubleKind, WireKind.numKind, WireKind.dateTime, WireKind.duration, WireKind.enumeration, WireKind.uint8List, WireKind.uri, WireKind.nestedEntity, WireKind.list, WireKind.set, WireKind.stringKeyMap, WireKind.nonStringKeyMap, WireKind.scalarCatchAll, WireKind.listEnum, WireKind.stringKeyEnumMap})
   useResult (static const getter: UseResult = UseResult())
   virtual (static const getter: Object, deprecated)
   visibleForOverriding (static const getter: Object)
@@ -815,14 +815,16 @@ package:zorphy/zorphy.dart:
     matches (method: bool Function(T))
     toWire (method: Map<String, dynamic> Function())
   ZorphyField (class<T, V> extends Object, final):
-    new (const constructor: ZorphyField<T, V> Function({required V Function(T) get, required String jsonKey, required String name, required String pointer, required T Function(T, V) set}))
+    new (const constructor: ZorphyField<T, V> Function({V Function(T)? get, bool ignore = false, String jsonKey = '', String name = '', String pointer = '', T Function(T, V)? set, String? wireName}))
     asObject (getter: ZorphyField<T, Object?>)
     get (getter: V Function(T))
+    ignore (getter: bool)
     jsonKey (getter: String)
     lens (getter: ZorphyLens<T, V>)
     name (getter: String)
     pointer (getter: String)
     set (getter: T Function(T, V))
+    wireName (getter: String?)
     asc (method: ZorphySort<T> Function({bool nullsFirst = false}))
     desc (method: ZorphySort<T> Function({bool nullsFirst = false}))
     equals (method: ZorphyFilter<T> Function(V))
@@ -873,8 +875,7 @@ package:zorphy/zorphy.dart:
     explicitSubTypes (getter: List<Type>)
     name (getter: String?)
     replaySafe (getter: bool)
-  ZorphyIntentBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface):
-    intentDigest (method: String Function())
+  ZorphyIntentBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
   ZorphyIntentDescriptor (class<I extends ZorphyIntentBase> extends Object, abstract, interface):
     discriminator (getter: String)
     intentName (getter: String)
@@ -884,6 +885,8 @@ package:zorphy/zorphy.dart:
   ZorphyIntentDigest (class extends Object, abstract, final):
     canonicalJson (static method: String Function(String, Map<String, Object?>))
     compute (static method: String Function(String, Map<String, Object?>))
+  ZorphyIntentDigestible (class extends Object, abstract, interface):
+    intentDigest (method: String Function())
   ZorphyIsNotNull (class<T> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyIsNotNull<T> Function(ZorphyField<T, Object?>))
     field (getter: ZorphyField<T, Object?>)
@@ -1074,6 +1077,8 @@ package:zorphy/zorphy.dart:
     lessThanOrEqual (method: ZorphyFilter<T> Function(V))
   ZorphyFieldListX (extension on List<ZorphyField<T, Object?>>):
     byPointer (method: ZorphyField<T, Object?>? Function(String))
+  ZorphyIntentDigestCall (extension on ZorphyIntentBase):
+    intentDigest (method: String Function())
   ZorphyNullableComparableFieldX (extension on ZorphyField<T, V?>):
     greaterOrEqual (method: ZorphyFilter<T> Function(V))
     greaterThan (method: ZorphyFilter<T> Function(V))
@@ -1350,11 +1355,13 @@ package:zorphy_annotation/src/archetype_bases.dart (^3.8.1):
   ZorphyBoundedWireEncodable (see above)
   ZorphyEntityBase (see above)
   ZorphyIntentBase (see above)
+  ZorphyIntentDigestible (see above)
   ZorphyPolymorphicBase (see above)
   ZorphyStateBase (see above)
   ZorphyUnionBase (see above)
   ZorphyValueBase (see above)
   ZorphyWireEncodable (see above)
+  ZorphyIntentDigestCall (see above)
   ZorphyPolymorphicWire (see above)
 package:zorphy_annotation/src/archetypes.dart (^3.8.1):
   ZorphyDomainBool (see above)

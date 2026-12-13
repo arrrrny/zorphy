@@ -117,6 +117,8 @@ const Set<WireKind> seedClassifiedKinds = <WireKind>{
   WireKind.stringKeyMap,
   WireKind.nonStringKeyMap,
   WireKind.scalarCatchAll,
+  WireKind.listEnum,
+  WireKind.stringKeyEnumMap,
 };
 
 /// The kinds ANY emitter classifies — the derivation behind the drift gate.

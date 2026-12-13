@@ -22,6 +22,8 @@ import 'package:zorphy/src/emission/intent_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
+import '../support/flat_source.dart';
+
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
@@ -284,10 +286,10 @@ void main() {
       final ir = await _resolve({'intents.dart': _declaredInterface});
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        emitted,
+        flatSource(emitted),
         contains(
           'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
-          'KernelContract',
+          'ZorphyIntentDigestible, KernelContract',
         ),
         reason:
             'the declaration promised KernelContract; the generated class '
@@ -322,10 +324,10 @@ void main() {
         final ir = await _resolve({'intents.dart': _hierarchyWithInterface});
         final emitted = IntentEmitter().emitIntents(ir);
         expect(
-          emitted,
+          flatSource(emitted),
           contains(
             'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
-            'ProductIntent, Auditable',
+            'ZorphyIntentDigestible, ProductIntent, Auditable',
           ),
           reason:
               'the archetype parent is lowered to its generated name and the '
@@ -365,10 +367,10 @@ void main() {
       final ir = await _resolve(sources);
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        emitted,
+        flatSource(emitted),
         contains(
           'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
-          'k.KernelContract',
+          'ZorphyIntentDigestible, k.KernelContract',
         ),
         reason:
             'the part resolves names against the declaration library, where '
@@ -385,10 +387,10 @@ void main() {
       final ir = await _resolve({'intents.dart': _genericArgumentInterface});
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        emitted,
+        flatSource(emitted),
         contains(
           'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
-          'Container<String>',
+          'ZorphyIntentDigestible, Container<String>',
         ),
       );
       final out = await _runEmitted(
@@ -415,10 +417,10 @@ void main() {
       );
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        emitted,
+        flatSource(emitted),
         contains(
           'class BoxIntent<T> implements ZorphyIntentBase, '
-          'ZorphyBoundedWireEncodable, Marker<T>',
+          'ZorphyBoundedWireEncodable, ZorphyIntentDigestible, Marker<T>',
         ),
       );
       final out = await _runEmitted(

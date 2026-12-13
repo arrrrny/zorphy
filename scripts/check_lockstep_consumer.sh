@@ -75,7 +75,8 @@ Field<T, Object?> keyFieldOf<T extends ZorphyEntityBase>(
 // base interfaces force. A union/state variant had NO wire member at all
 // (zuraffa_core 8.0.0-dev.34's async_slice.zorphy.dart), a value had a
 // bounded toWire but no relation to ZorphyWireEncodable (it did not exist),
-// and an intent had intentDigest() without it being declared on the base.
+// and an intent had NO digest member at all (the 3.6.0 emitter never emitted
+// intentDigest(), issue #1059).
 // ---------------------------------------------------------------------------
 
 sealed class LegacySlice<T> implements ZorphyUnionBase {
@@ -101,8 +102,6 @@ final class LegacyValue implements ZorphyValueBase {
 final class LegacyIntent implements ZorphyIntentBase {
   const LegacyIntent();
 
-  String intentDigest() => 'legacy';
-
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
       const <String, Object?>{'intent': 'legacy'};
 }
@@ -120,11 +119,25 @@ final class ModernValue
   }) => <String, Object?>{'depth': depth};
 }
 
+// A generated intent declares the digest capability, and the base-typed call
+// still answers through the marker (issue #1059).
+final class ModernIntent
+    implements ZorphyIntentBase, ZorphyIntentDigestible {
+  const ModernIntent();
+
+  @override
+  String intentDigest() => 'modern';
+}
+
 void main() {
   const ZorphyPolymorphicBase modern = ModernValue();
   final encoded = modern.toWire(depth: 2);
   if (encoded['depth'] != 2) {
     throw StateError('base-typed toWire did not forward depth: $encoded');
+  }
+  const ZorphyIntentBase intent = ModernIntent();
+  if (intent.intentDigest() != 'modern') {
+    throw StateError('base-typed intentDigest did not answer');
   }
 }
 EOF

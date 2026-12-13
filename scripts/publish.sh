@@ -295,6 +295,15 @@ pre_publish_gate() {
     echo "  == dart test test/release/"
     run bash -c "cd '$check_dir/zorphy' && dart test test/release/"
 
+    # 5a. Downstream compatibility (issue #1045): the candidate
+    #     zorphy_annotation must still compile the latest published
+    #     zuraffa_core. A base-interface change that breaks it ships a broken
+    #     kernel to every consumer, so it aborts the release before anything is
+    #     published. The escape hatch (ZORPHY_ALLOW_DOWNSTREAM_BREAK=1 plus a
+    #     documented reason) is for an intentional coordinated bump only.
+    echo "  == check_downstream_compat.sh"
+    run bash -c "cd '$check_dir' && bash scripts/check_downstream_compat.sh"
+
     # 5b. Internal-module deletion guard (issue #358): a release must not
     #     SILENTLY drop a file under any package's lib/src/ tree. dev.6 deleted
     #     zorphy/lib/src/merge/ with no changelog callout and broke
