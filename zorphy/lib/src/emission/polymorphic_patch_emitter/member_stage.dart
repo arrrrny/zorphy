@@ -740,4 +740,25 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
 
   String _memberName(String name) =>
       name.startsWith('_') ? name.substring(1) : name;
+
+  List<String>? _typeArguments(String type) {
+    final open = type.indexOf('<');
+    if (open < 0) return null;
+    if (!type.endsWith('>')) return null;
+    final inner = type.substring(open + 1, type.length - 1);
+    final args = <String>[];
+    var depth = 0;
+    var start = 0;
+    for (var i = 0; i < inner.length; i++) {
+      final char = inner[i];
+      if (char == '<') depth++;
+      if (char == '>') depth--;
+      if (char == ',' && depth == 0) {
+        args.add(inner.substring(start, i).trim());
+        start = i + 1;
+      }
+    }
+    args.add(inner.substring(start).trim());
+    return args;
+  }
 }

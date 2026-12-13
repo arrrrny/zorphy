@@ -310,27 +310,6 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
     return value;
   }
 
-  List<String>? _typeArguments(String type) {
-    final open = type.indexOf('<');
-    if (open < 0) return null;
-    if (!type.endsWith('>')) return null;
-    final inner = type.substring(open + 1, type.length - 1);
-    final args = <String>[];
-    var depth = 0;
-    var start = 0;
-    for (var i = 0; i < inner.length; i++) {
-      final char = inner[i];
-      if (char == '<') depth++;
-      if (char == '>') depth--;
-      if (char == ',' && depth == 0) {
-        args.add(inner.substring(start, i).trim());
-        start = i + 1;
-      }
-    }
-    args.add(inner.substring(start).trim());
-    return args;
-  }
-
   /// The decode expression for one field's wire value.
   ///
   /// Every arm answers a `PatchValue<T>?`: `PatchValue.set(<decoded>)` on a
