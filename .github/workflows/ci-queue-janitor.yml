@@ -30,7 +30,7 @@ on:
         type: boolean
         default: false
       max_age_hours:
-        description: 'Also cancel any run queued longer than this many hours (0 = off)'
+        description: 'Deprecated, no effect: the adapter only warns; age-based cancellation is not performed'
         required: false
         default: '0'
 
@@ -59,6 +59,14 @@ jobs:
       MAX_AGE_HOURS: ${{ github.event.inputs.max_age_hours || '0' }}
     steps:
       - uses: actions/checkout@v4
+
+      # The adapter runs `zuraffa_ci`, a Dart package; the runner has no Dart
+      # without this. `stable` tracks the 3.x line, which satisfies the
+      # engine's ^3.5.0 SDK constraint.
+      - name: Setup Dart
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
 
       - name: Cancel stale queued runs
         run: |
