@@ -1292,10 +1292,12 @@ class V3Codemod {
 class _JsonKeyVisitor extends RecursiveAstVisitor<void> {
   bool found = false;
 
+  // Deliberately does not descend into the annotation: an annotation's
+  // children are argument expressions, and an annotation can never appear
+  // inside one, so there is nothing nested to find.
   @override
   void visitAnnotation(Annotation node) {
     if (V3Codemod._annotationName(node) == 'JsonKey') found = true;
-    super.visitAnnotation(node);
   }
 }
 

@@ -376,6 +376,8 @@ class $User {
 ''');
         expect(out, contains("@ZorphyField(wireName: 'user_name')"));
         expect(out, isNot(contains('@JsonKey')));
+        // No @JsonKey survives, so the json_annotation import is not owed.
+        expect(out, isNot(contains('import ')));
       },
     );
 
@@ -592,6 +594,24 @@ class Plain {
         startsWith(
           "library;\n"
           "import 'package:json_annotation/json_annotation.dart';\n",
+        ),
+      );
+    });
+
+    test('a positional @JsonKey argument is dropped and flagged', () {
+      final out = const V3Codemod().transform(r'''
+@ZorphyValue()
+class $User {
+  @JsonKey(includeIfNull)
+  final String name;
+}
+''');
+      expect(out, contains('@ZorphyField()'));
+      expect(
+        out,
+        contains(
+          '// TODO(zorphy-migrate): @JsonKey option(s) not supported by '
+          '@ZorphyField: includeIfNull',
         ),
       );
     });
