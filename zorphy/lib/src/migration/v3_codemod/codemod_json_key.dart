@@ -127,7 +127,7 @@ String _ensureJsonAnnotationImport(String source) {
     final needsBreak = offset > 0 && source.codeUnitAt(offset - 1) != 0x0a;
     final text =
         "${needsBreak ? '\n' : ''}import '${V3Codemod.jsonAnnotationImportUri}';\n";
-    return source.replaceRange(offset, offset, text);
+    return '${source.substring(0, offset)}$text${source.substring(offset)}';
   }
   // Every `@JsonKey` was bridged. The import is dead unless another
   // `json_annotation` symbol (or a prefixed reference) still needs it.
