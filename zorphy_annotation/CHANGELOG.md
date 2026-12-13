@@ -1,3 +1,7 @@
+## [3.8.5] - 2026-12-14
+
+### Change
+- intent discriminator validation and the tag local
 ## [3.8.4] - 2026-12-13
 
 ### Changed
