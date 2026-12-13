@@ -177,6 +177,10 @@ final class EntityFieldsGenerator {
       for (final field in fields) {
         final fieldType = _emittedType(field);
         final (getter, setter) = helpers[field.name]!;
+        final wireNameArg = field.wireName == null
+            ? ''
+            : 'wireName: ${dartStringLiteral(field.wireName!)}, ';
+        final ignoreArg = field.isIgnored ? 'ignore: true, ' : '';
         c.fields.add(
           Field((f) {
             f.name = field.name;
@@ -188,6 +192,8 @@ final class EntityFieldsGenerator {
               'name: ${dartStringLiteral(field.name)}, '
               'jsonKey: ${dartStringLiteral(field.wireName ?? field.name)}, '
               'pointer: $className.${constNames[field.name]!}, '
+              '$wireNameArg'
+              '$ignoreArg'
               'get: $getter, set: $setter)',
             );
           }),

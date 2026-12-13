@@ -257,6 +257,14 @@ final class HierarchyResolver {
       _checkIntentPayload(root, diagnostics);
     }
 
+    // Phase 4d — duplicate wire keys within one node's wire surface. The wire
+    // key is user-declared now (`@ZorphyField(wireName:)`), so a typo would
+    // silently make two fields share one key: `toWire` writes it twice (last
+    // wins) and `fromWire` reads both fields from it.
+    for (final root in resolvedRoots) {
+      _checkDuplicateWireKeys(root, diagnostics);
+    }
+
     // Phase 4c — `ZORPHY_LINT_NO_BOOL_FLAGS` (ISSUE-005, #180). A behavioral
     // or lifecycle `bool` on a state/intent/union node flattens a polymorphic
     // variant back into a flag, so it is reported here alongside the other
@@ -978,12 +986,18 @@ final class HierarchyResolver {
   }
 
   /// Whether [element] carries `@ZorphyField(ignore: true)` (zorphy#1025).
+  ///
+  /// `@JsonKey(ignore: true)` is honored too: the first-party annotation wins
+  /// when it states a value, matching the `wireName` precedence.
   static bool _isIgnored(Element? element) {
     if (element == null) return false;
     for (final annotation in zorphyFieldChecker.annotationsOf(element)) {
-      if (ConstantReader(annotation).peek('ignore')?.boolValue ?? false) {
-        return true;
-      }
+      final ignore = ConstantReader(annotation).peek('ignore')?.boolValue;
+      if (ignore != null) return ignore;
+    }
+    for (final annotation in jsonKeyChecker.annotationsOf(element)) {
+      final ignore = ConstantReader(annotation).peek('ignore')?.boolValue;
+      if (ignore != null) return ignore;
     }
     return false;
   }
@@ -1627,6 +1641,48 @@ final class HierarchyResolver {
                     '\n  --> fix: $fixLine',
               ),
             );
+          }
+        }
+      }
+      for (final child in node.directSubTypes) {
+        walk(child);
+      }
+    }
+
+    walk(root);
+  }
+
+  /// ZORPHY_E008 — two fields in one node's wire surface share a wire key.
+  ///
+  /// The surface is the node's own fields plus every inherited one
+  /// (nearest-first, shadowed names dropped), exactly the fields the emitted
+  /// `toWire`/`fromWire` iterate. An ignored field never reaches the wire, so
+  /// it cannot collide.
+  static void _checkDuplicateWireKeys(
+    ZorphyNodeIr root,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    void walk(ZorphyNodeIr node) {
+      final seenNames = <String>{};
+      final seenWireKeys = <String, String>{};
+      for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
+        for (final field in owner.fields) {
+          if (!seenNames.add(field.name)) continue;
+          if (field.isIgnored) continue;
+          final wireKey = field.wireName ?? field.name;
+          final existing = seenWireKeys[wireKey];
+          if (existing != null) {
+            diagnostics.add(
+              ZorphyDiagnostic(
+                code: ZorphyDiagnosticCode.e008DuplicateWireKey,
+                nodeName: node.className,
+                message:
+                    'wire key "$wireKey" is used by both "$existing" and '
+                    '"${field.name}"; rename one field or its wireName',
+              ),
+            );
+          } else {
+            seenWireKeys[wireKey] = field.name;
           }
         }
       }

@@ -858,6 +858,8 @@ class PolymorphicPatchEmitter {
     if (overridesRoot) m.annotations.add(refer('override'));
     final lines = <String>['final paths = <String>{};'];
     for (final field in fields) {
+      // An ignored field is not on the wire, so it contributes no path.
+      if (field.ignore) continue;
       final name = _memberName(field.name);
       final constant = pointerConstNames[field.name];
       final head = constant == null
@@ -1505,6 +1507,12 @@ class PolymorphicPatchEmitter {
         .map((f) {
           final name = _memberName(f.name);
           final declaredType = _concreteType(f.type);
+          // An ignored field never declared a `<name>Value` local (the read
+          // loop skips it), so it must not reference one here: it is simply
+          // unchanged.
+          if (f.ignore) {
+            return '$name: const PatchValue<$declaredType>.unchanged()';
+          }
           return '$name: ${name}Value ?? '
               'const PatchValue<$declaredType>.unchanged()';
         })

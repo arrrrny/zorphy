@@ -47,3 +47,36 @@ and resolver coverage (`zorphy/test/runtime/hierarchy_resolver_evaluated_test.da
 removed unreachable `if (field.ignore) return '';` inside
 `PolymorphicPatchEmitter._wireLines`, and ran format, analyze, API golden,
 wire-capability matrix, lockstep consumer, version sync, and TDD gate checks.
+
+## Cycle 3 — Review-fix round on PR #1061
+
+Review findings were resolved after the code above landed (test-after for this
+round; the failing behaviours were reproduced by the reviewer, not re-run red
+here first).
+
+**Fixes.**
+
+- `PolymorphicPatchEmitter._concreteFromWire` no longer references the
+  undeclared `<name>Value` local for an ignored field (it emits
+  `const PatchValue<T>.unchanged()`), and `changedPaths` skips ignored fields.
+- `HierarchyResolver` rejects duplicate wire keys per node (`ZORPHY_E008`) and
+  honors `@JsonKey(ignore: true)` (first-party `@ZorphyField` wins).
+- `EntityFieldsGenerator` forwards `wireName:` / `ignore:` to the runtime
+  `ZorphyField` descriptor, and the descriptor's `jsonKey` doc states the real
+  default (`''` in the annotation form, resolved by the generator at runtime).
+- The parser fixture deletes its `test/.resolver_1025_tmp` parent.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test -j 2 test/emission/issue_1025_field_wire_metadata_test.dart`
+  → the emitted patch with an ignored field analyzes cleanly (`+4: All tests passed!`,
+  `dart analyze --fatal-infos` on the emitted source).
+- `cd zorphy && dart test -j 2 test/parser/issue_1025_field_wire_metadata_test.dart test/runtime/issue_1025_field_wire_metadata_runtime_test.dart`
+  → `+9: All tests passed!`
+- `cd zorphy && dart test -j 2 test/runtime/hierarchy_resolver_evaluated_test.dart`
+  → `+46: All tests passed!`
+- `cd zorphy_annotation && dart analyze && dart test -j 2` → `No issues found!`,
+  `+254: All tests passed!`
+- `cd zorphy && dart test -j 2 test/release/wire_capability_matrix_test.dart test/parser/hierarchy_resolver_test.dart`
+  → `+23: All tests passed!`
+

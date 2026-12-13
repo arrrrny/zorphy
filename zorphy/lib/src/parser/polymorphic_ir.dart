@@ -84,6 +84,12 @@ enum ZorphyDiagnosticCode {
   /// declare, or lists one component twice (issue #996).
   e007InvalidIndex,
 
+  /// `ZORPHY_E008` — two fields in one node's wire surface resolve to the
+  /// same wire key (`@ZorphyField(wireName: …)` makes the key user-declared),
+  /// so `toWire` would write one key twice and `fromWire` would read both
+  /// fields from it (zorphy#1025 review).
+  e008DuplicateWireKey,
+
   /// `ZORPHY_LINT_NO_BOOL_FLAGS` — a behavioral or lifecycle `bool` on a
   /// `@ZorphyState` / `@ZorphyIntent` / polymorphic variant (ISSUE-005, #180).
   ///
@@ -127,6 +133,7 @@ final class ZorphyDiagnostic {
     ZorphyDiagnosticCode.e006InterfaceTypeParameter => 'ZORPHY_E006',
     ZorphyDiagnosticCode.e006DuplicateIntentName => 'ZORPHY_E006',
     ZorphyDiagnosticCode.e007InvalidIndex => 'ZORPHY_E007',
+    ZorphyDiagnosticCode.e008DuplicateWireKey => 'ZORPHY_E008',
     ZorphyDiagnosticCode.lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
   };
 

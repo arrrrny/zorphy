@@ -23,9 +23,10 @@ final class ZorphyField<T, V> {
 
   /// The wire key the generated codec reads and writes.
   ///
-  /// Defaults to [name] unless the declaration carries
+  /// The generator sets this to the field name unless the declaration carries
   /// `@ZorphyField(wireName: …)` (or a recognized `@JsonKey(name: …)`) —
-  /// [wireName] is the declared override.
+  /// [wireName] is the declared override. The annotation form defaults it to
+  /// `''`; only a runtime descriptor gets a resolved key.
   final String jsonKey;
 
   /// The RFC 6901 JSON Pointer addressing the field on the wire

@@ -16,7 +16,13 @@ void main() {
     final root = Directory('test/.resolver_1025_tmp').absolute.path;
     Directory(root).createSync(recursive: true);
     final fixture = Directory(root).createTempSync('fixture_');
-    addTearDown(() => fixture.deleteSync(recursive: true));
+    addTearDown(() {
+      fixture.deleteSync(recursive: true);
+      final parent = Directory(root);
+      if (parent.existsSync() && parent.listSync().isEmpty) {
+        parent.deleteSync();
+      }
+    });
     final path = '${fixture.path}/nodes.dart';
     File(path).writeAsStringSync(source);
     final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
@@ -89,5 +95,46 @@ class \$Credential {
 
     final credential = ir.nodeFor(r'$Credential')!;
     expect(credential.fields.single.wireName, 'token_value');
+  });
+
+  test('honors @JsonKey(ignore: true) too', () async {
+    final ir = await resolve(
+      "import 'package:json_annotation/json_annotation.dart';\n"
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+      '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Hidden {
+  @JsonKey(ignore: true)
+  String get secret;
+}
+''',
+    );
+
+    expect(ir.nodeFor(r'$Hidden')!.fields.single.isIgnored, isTrue);
+  });
+
+  test('reports two fields sharing a wire key as ZORPHY_E008', () async {
+    final ir = await resolve(
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+      '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Pair {
+  @ZorphyField(wireName: 'value')
+  String get first;
+
+  @ZorphyField(wireName: 'value')
+  String get second;
+}
+''',
+    );
+
+    expect(
+      ir.diagnostics.map((diagnostic) => diagnostic.codeName),
+      contains('ZORPHY_E008'),
+    );
   });
 }

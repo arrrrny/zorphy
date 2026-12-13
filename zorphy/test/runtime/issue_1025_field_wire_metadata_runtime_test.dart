@@ -45,6 +45,12 @@ void main() {
       expect(emitted, contains("'/external_id'"));
       expect(emitted, contains(r"'/external_id$pointer'"));
       expect(emitted, contains("'/plain'"));
+
+      // An ignored field is not on the wire: no changed path, and fromWire
+      // constructs it unchanged instead of reading an undeclared local.
+      expect(emitted, isNot(contains('this.cache.changedPaths')));
+      expect(emitted, contains('cache:constPatchValue<String>.unchanged()'));
+      expect(emitted, isNot(contains('cacheValue')));
     });
 
     test('rejects a wireName that collides with a reserved patch key', () {
@@ -136,6 +142,7 @@ void main() {
         isSyntheticLeaf: false,
         fields: const [
           ZorphyFieldIr(name: 'itemId', type: 'String', wireName: 'item_id'),
+          ZorphyFieldIr(name: 'localTrace', type: 'String', isIgnored: true),
         ],
       );
       final ir = PolymorphicIr(
@@ -152,6 +159,8 @@ void main() {
       final fieldsClasses = const EntityFieldsGenerator().fieldsClasses(ir);
       final fieldsText = _compact(ZorphyEmitter().emitSpecs(fieldsClasses));
       expect(fieldsText, contains("jsonKey:'item_id'"));
+      expect(fieldsText, contains("wireName:'item_id'"));
+      expect(fieldsText, contains('ignore:true'));
       expect(fieldsText, contains('pointer:Item.itemIdPointer'));
     });
 
