@@ -263,7 +263,19 @@ void main() {
       for (final value in [double.nan, double.infinity, -double.infinity]) {
         expect(
           () => _TestPatch({_Field.other: value}).toWire(),
-          throwsA(isA<ArgumentError>()),
+          throwsA(
+            isA<ArgumentError>()
+                // The message is what tells a consumer WHY the value has no
+                // wire form; a `NaN` that CAN be encoded would round-trip as
+                // `null` on the receiving side, so the diagnostic is the whole
+                // safety story. Pin it, not just the type.
+                .having(
+                  (error) => error.message,
+                  'message',
+                  'a non-finite double has no wire form',
+                )
+                .having((error) => error.name, 'name', 'value'),
+          ),
           reason: '$value has no wire form',
         );
       }

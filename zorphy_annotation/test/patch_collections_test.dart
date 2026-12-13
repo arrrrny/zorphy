@@ -12,6 +12,8 @@
 //   * invert round-trip — d.invert(x).apply(d.apply(x)) == x
 //   * a delta and a nested patch both resolve through the legacy `Patch`
 //     surface, which is how the generated `patchWith` applies them
+//   * `ListUpsert`'s hash reads its three parts in a fixed order, so the key
+//     stays transport metadata rather than trading places with the value
 
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -282,6 +284,46 @@ void main() {
           <String, Object?>{'op': 'put', 'key': 'A', 'value': 2},
         ],
       );
+    });
+  });
+
+  group('ListUpsert identity', () {
+    // `ListUpsert` carries an index, an element and an optional principal key,
+    // and its `==` compares all three — so its hash must fold all three, in the
+    // same order the fields are declared. A hash that folds the value before the
+    // key is a different function on the same object: two ops that differ only
+    // in `key` can then land in the same bucket, and an op's hash no longer
+    // looks anything like `Object.hash(index, key, value)`.
+
+    test('hashes index, key and value in declaration order', () {
+      const op = ListPatchOp<int>.upsert(1, 50, key: 'k');
+      expect(op.hashCode, Object.hash(1, 'k', 50));
+    });
+
+    test('an unkeyed upsert hashes a null key between index and value', () {
+      const op = ListUpsert<int>(2, 7);
+      expect(op.key, isNull);
+      expect(op.hashCode, Object.hash(2, null, 7));
+    });
+
+    test('swapping key and value swaps the two hashes, never merges them', () {
+      const keyed = ListPatchOp<String>.upsert(0, 'value', key: 'key');
+      const swapped = ListPatchOp<String>.upsert(0, 'key', key: 'value');
+      expect(keyed, isNot(equals(swapped)));
+      expect(keyed.hashCode, Object.hash(0, 'key', 'value'));
+      expect(swapped.hashCode, Object.hash(0, 'value', 'key'));
+      expect(
+        keyed.hashCode,
+        isNot(swapped.hashCode),
+        reason: 'distinct ops keep distinct hashes',
+      );
+    });
+
+    test('equal ops share a hash', () {
+      const a = ListPatchOp<int>.upsert(3, 9, key: 'x');
+      const b = ListPatchOp<int>.upsert(3, 9, key: 'x');
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
     });
   });
 

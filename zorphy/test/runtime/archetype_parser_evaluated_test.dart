@@ -229,6 +229,60 @@ abstract class \$Listing {
       },
     );
 
+    test('flags a scalar index component that is not a Symbol', () async {
+      // `@ZorphyIndex(42)` declares no component at all: a number is neither
+      // `#id` nor `[#id]`. The parser cannot throw (it runs inside a builder),
+      // so it reports the shape as malformed and keeps no component, which the
+      // resolver turns into ZORPHY_E007. Reading it as a component would let
+      // the generator emit an index over a field named after a number.
+      const source =
+          '''
+$_annotationImport
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(42)
+abstract class \$Numeric {
+  String get id;
+}
+''';
+      await _withLibrary({'nodes.dart': source}, (library) async {
+        final numeric = ArchetypeParser.parse(
+          _classNamed(library, r'$Numeric'),
+        )!;
+        final index = numeric.indexes.single;
+        expect(index.fields, isEmpty);
+        expect(
+          index.malformed,
+          isTrue,
+          reason: 'a non-Symbol component is malformed, never a field name',
+        );
+      });
+    });
+
+    test('flags a null entry inside a list of components', () async {
+      // An untyped `null` entry is the entry `isNull` describes: it has no
+      // symbol type, so it is not a component, while its valid siblings still
+      // are — the malformed flag is what makes the resolver reject the index.
+      const source =
+          '''
+$_annotationImport
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([#sellerId, null, #sku])
+abstract class \$NullEntry {
+  String get id;
+  String get sellerId;
+  String get sku;
+}
+''';
+      await _withLibrary({'nodes.dart': source}, (library) async {
+        final node = ArchetypeParser.parse(
+          _classNamed(library, r'$NullEntry'),
+        )!;
+        final index = node.indexes.single;
+        expect(index.fields, ['sellerId', 'sku']);
+        expect(index.malformed, isTrue);
+      });
+    });
+
     test('uses defaults and preserves false replay safety', () async {
       const source =
           '''
