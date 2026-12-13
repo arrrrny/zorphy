@@ -344,7 +344,13 @@ final class _TestPatch extends PatchBase<_Entity, _Field> {
 
 enum _Color { blue }
 
-final class _WireModel implements ZorphyPolymorphicBase {
+// A generated polymorphic model implements its family marker AND the wire
+// capability: `ZorphyPolymorphicBase` is deliberately memberless (issue
+// #1041), so `toWire` comes from `ZorphyBoundedWireEncodable`. Declaring only
+// the marker made this double fall through to the encoder's
+// `Unsupported wire value type` arm.
+final class _WireModel
+    implements ZorphyPolymorphicBase, ZorphyBoundedWireEncodable {
   const _WireModel();
 
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
