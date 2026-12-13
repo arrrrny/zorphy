@@ -137,6 +137,11 @@ final class PolymorphicClassEmitter {
   /// The marker interface for `@ZorphyValue` hierarchies.
   static const String valueBase = 'ZorphyValueBase';
 
+  /// The wire capability every emitted class carries: it is added to
+  /// `implements` HERE and seeded into the declared-interface dedupe set, so
+  /// both must name the exact same interface (#1070).
+  static const String wireCapability = 'ZorphyBoundedWireEncodable';
+
   /// What `toString()` prints in place of a `@ZorphyRedacted()` field's value
   /// (zorphy#969).
   static const String redactedMarker = '<redacted>';
@@ -480,6 +485,9 @@ final class PolymorphicClassEmitter {
             ? _withInheritedFields(node, ownFields, fields)
             : ownFields);
     final isEntity = node.archetype == ArchetypeKind.entity;
+    // Computed once: the same reference is emitted on `implements` and seeded
+    // into the declared-interface dedupe set, so the two can never drift.
+    final base = _archetypeBase(node, fields);
 
     return Class((c) {
       c.name = node.cleanName;
@@ -501,12 +509,12 @@ final class PolymorphicClassEmitter {
         // entity hierarchy, `ZorphyValueBase` for a value one. It is what a
         // consumer bounds a type parameter by; the `$Name` interfaces the v2
         // generator emitted are gone in v3.
-        c.implements.add(_archetypeBase(node, fields));
+        c.implements.add(base);
         // The wire capability is declared HERE, not on the marker: a member
         // on the marker breaks every part generated before it (#1041). Every
         // emitted class has a `toWire` (the codec's, or `satisfyWire`'s for a
         // pruned dispatch node), so the opt-in is always satisfiable.
-        c.implements.add(referType('ZorphyBoundedWireEncodable'));
+        c.implements.add(referType(wireCapability));
       } else {
         // Roots and intermediates are `sealed`: Dart 3 forbids a subtype
         // outside the library, which is exactly the closed hierarchy the
@@ -519,8 +527,8 @@ final class PolymorphicClassEmitter {
         if (ancestors.isNotEmpty) {
           c.extend = referType(_superTypeName(ancestors.first, node));
         }
-        c.implements.add(_archetypeBase(node, fields));
-        c.implements.add(referType('ZorphyBoundedWireEncodable'));
+        c.implements.add(base);
+        c.implements.add(referType(wireCapability));
       }
 
       // A NON-`$` interface the spec declared (`Exception`, `Comparable<int>`)
@@ -531,8 +539,8 @@ final class PolymorphicClassEmitter {
       // are re-declared here. An ancestor that already declared one satisfies
       // it for its subtypes, so it is not repeated on the leaf.
       final takenInterfaces = <String>{
-        _archetypeBase(node, fields).symbol!,
-        'ZorphyBoundedWireEncodable',
+        base.symbol!,
+        wireCapability,
         for (final ancestor in ancestors) ...ancestor.declaredInterfaces,
       };
       for (final declared in node.declaredInterfaces) {

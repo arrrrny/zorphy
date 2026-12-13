@@ -145,21 +145,20 @@ final class $ChildError extends $BaseError implements Exception {
 ''';
 
 /// A spec that declares interfaces the emitter ALREADY adds (the wire
-/// capability) beside a generic one (`Comparable<int>`). The generated class
+/// capability) beside a generic one (`Tagged<int>`). The generated class
 /// must carry each exactly once, or Dart rejects it with
 /// `implements_repeated`.
 const _declaredInterfaceDuplicateSource = r'''
 part 'nodes.zorphy.dart';
 
+abstract interface class Tagged<T> {}
+
 @ZorphyValue()
 final class $DuplicateFailure
-    implements Exception, ZorphyBoundedWireEncodable, Comparable<int> {
+    implements Exception, ZorphyBoundedWireEncodable, Tagged<int> {
   final String message;
 
   const $DuplicateFailure({required this.message});
-
-  @override
-  int compareTo(covariant $DuplicateFailure other) => 0;
 }
 ''';
 
@@ -424,14 +423,30 @@ void main() {
       final tight = out.replaceAll(RegExp(r'\s+'), '');
       // `ZorphyBoundedWireEncodable` is added by the emitter itself, so the
       // spec's declaration must be deduped rather than emitted twice; the
-      // generic `Comparable<int>` clause is re-declared verbatim.
+      // generic `Tagged<int>` clause is re-declared verbatim.
       expect(
         tight,
         contains(
-          'implementsZorphyValueBase,ZorphyBoundedWireEncodable,Exception,Comparable<int>{',
+          'implementsZorphyValueBase,ZorphyBoundedWireEncodable,Exception,Tagged<int>{',
         ),
       );
-    });
+      // The text assertion cannot see a compile error (`implements_repeated`
+      // included), so analyze the emitted library too. `Tagged` is declared in
+      // the parent library the generated part belongs to, so the probe carries
+      // it beside the generated output exactly as a consumer's library would.
+      final fixture = _probe({
+        'emitted.dart':
+            '$_annotationImport\n'
+            'abstract interface class Tagged<T> {}\n'
+            '$out',
+      });
+      final analyze = Process.runSync('dart', [
+        'analyze',
+        '--fatal-infos',
+        'lib',
+      ], workingDirectory: fixture.path);
+      expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
+    }, timeout: const Timeout(Duration(minutes: 6)));
 
     test(
       'a leaf does not repeat an interface its root already declares',
