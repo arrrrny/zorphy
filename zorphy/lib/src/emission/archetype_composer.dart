@@ -101,7 +101,17 @@ final class ArchetypeComposer {
   /// top-level surfaces belong to the base's library and must not be repeated
   /// here. The class/codec/patch/mock surfaces already walk from [ir.roots],
   /// so they are scoped by the roots the caller passes and need no filter.
-  String compose(PolymorphicIr ir, {Set<String>? onlyNodeQualNames}) {
+  ///
+  /// [visibleMockContracts], when non-null, names the CONCRETE nodes whose
+  /// `<Name>MockData` the emitting library can actually NAME (the shared-part
+  /// builder derives it from the library's import combinators): a contract the
+  /// imports hide is not registered, so the mock seeder preserves its
+  /// unseedable fallback instead of emitting a reference that cannot compile.
+  String compose(
+    PolymorphicIr ir, {
+    Set<String>? onlyNodeQualNames,
+    Set<String>? visibleMockContracts,
+  }) {
     if (ir.roots.isEmpty) return '';
 
     final fragments = <String>[];
@@ -493,7 +503,7 @@ final class ArchetypeComposer {
           MockFixtureEmitter().emit(
             root,
             mockSeeds: _mockSeedsFor(root),
-            knownContracts: _mockContracts(ir),
+            knownContracts: _mockContracts(ir, visibleMockContracts),
           ),
         );
       }
@@ -578,7 +588,7 @@ final class ArchetypeComposer {
         MockFixtureEmitter().emit(
           root,
           mockSeeds: _mockSeedsFor(root),
-          knownContracts: _mockContracts(ir),
+          knownContracts: _mockContracts(ir, visibleMockContracts),
         ),
       );
     }
@@ -835,9 +845,17 @@ final class ArchetypeComposer {
   /// [PolymorphicIr.roots] would miss a union root declared in an imported
   /// library (zorphy#1084); the generic-subtree pruning is the same one the
   /// codec applies, so a pruned node is never named.
-  Set<String> _mockContracts(PolymorphicIr ir) => {
+  ///
+  /// [visible] narrows the set to the factories the emitting library can
+  /// actually NAME (see [compose]'s `visibleMockContracts`): importing a
+  /// library with a `show`/`hide` combinator can expose a node's class while
+  /// hiding its MockData, and registering it anyway emits source that cannot
+  /// compile.
+  Set<String> _mockContracts(PolymorphicIr ir, Set<String>? visible) => {
     for (final node in ir.nodes.values)
-      if (!_underGeneric(node)) node.cleanName,
+      if (!_underGeneric(node) &&
+          (visible == null || visible.contains(node.cleanName)))
+        node.cleanName,
   };
 
   /// The `@ZorphyMock` hints of [root]'s hierarchy, keyed by field name

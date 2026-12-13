@@ -17,6 +17,7 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
+import 'package:zorphy/src/shared_part_builder.dart';
 
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
@@ -38,21 +39,7 @@ Future<String> _compose(String source) async {
   return out;
 }
 
-/// Composes the part body of the ENTITY library in a two-library graph the way
-/// `_ZorphySharedPartBuilder.build` does: re-root at the library's topmost
-/// local node and scope the top-level surfaces to the nodes it declares.
-///
-/// The union root lives in `load_phase.dart`; `probe_doc.dart` imports it.
-Future<String> _composeEntityOfTwoLibraryGraph() async {
-  final root = Directory('test/.compose_1084_tmp').absolute.path;
-  Directory(root).createSync(recursive: true);
-  final fixture = Directory(root).createTempSync('fixture_');
-  addTearDown(() => fixture.deleteSync(recursive: true));
-  final unionPath = '${fixture.path}/load_phase.dart';
-  final entityPath = '${fixture.path}/probe_doc.dart';
-  File(unionPath).writeAsStringSync(
-    '$_annotationImport'
-    r'''
+const _loadPhaseSource = r'''
 part 'load_phase.zorphy.dart';
 
 @ZorphyUnion()
@@ -69,11 +56,9 @@ class $LoadPhaseReady implements $LoadPhase {
   final int percent;
   const $LoadPhaseReady(this.percent);
 }
-''',
-  );
-  File(entityPath).writeAsStringSync(
-    '$_annotationImport'
-    r'''
+''';
+
+const _probeDocSource = r'''
 import 'load_phase.dart';
 
 part 'probe_doc.zorphy.dart';
@@ -83,8 +68,27 @@ abstract class $ProbeDoc {
   String get id;
   LoadPhase get loadPhase;
 }
-''',
-  );
+''';
+
+/// Composes the part body of the ENTITY library in a two-library graph the way
+/// `_ZorphySharedPartBuilder.build` does: re-root at the library's topmost
+/// local node, scope the top-level surfaces to the nodes it declares, and pass
+/// the imported-contract visibility the builder derives from the library's
+/// import combinators.
+///
+/// The union root lives in `load_phase.dart`; `probe_doc.dart` imports it.
+Future<String> _composeEntityOfTwoLibraryGraph({
+  String unionSource = _loadPhaseSource,
+  String entitySource = _probeDocSource,
+}) async {
+  final root = Directory('test/.compose_1084_tmp').absolute;
+  root.createSync(recursive: true);
+  addTearDown(() => root.deleteSync(recursive: true));
+  final fixture = root.createTempSync('fixture_');
+  final unionPath = '${fixture.path}/load_phase.dart';
+  final entityPath = '${fixture.path}/probe_doc.dart';
+  File(unionPath).writeAsStringSync('$_annotationImport$unionSource');
+  File(entityPath).writeAsStringSync('$_annotationImport$entitySource');
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
   final union =
       await collection
@@ -127,6 +131,7 @@ abstract class $ProbeDoc {
       for (final node in ir.nodes.values)
         if (isLocal(node)) node.qualifiedName,
     },
+    visibleMockContracts: visibleMockContracts(entity.element, ir),
   );
   await collection.dispose();
   return out;
@@ -360,6 +365,55 @@ class $Square implements $Shape {
 
         expect(out, contains('LoadPhaseMockData.single'));
         expect(out, isNot(contains('has no seedable value: loadPhase')));
+      },
+    );
+
+    test(
+      'a show combinator that hides the mock factory keeps the fallback',
+      () async {
+        final out = await _composeEntityOfTwoLibraryGraph(
+          entitySource: _probeDocSource.replaceFirst(
+            "import 'load_phase.dart';",
+            "import 'load_phase.dart' show LoadPhase;",
+          ),
+        );
+
+        expect(out, isNot(contains('LoadPhaseMockData')));
+        expect(out, contains('has no seedable value: loadPhase'));
+      },
+    );
+  });
+
+  group('the mock seeder prefers resolved enum metadata', () {
+    test(
+      'a local enum is not reclassified by an imported clean name',
+      () async {
+        final out = await _composeEntityOfTwoLibraryGraph(
+          unionSource: r'''
+part 'load_phase.zorphy.dart';
+
+@ZorphyValue()
+abstract class $Status {
+  String get code;
+}
+''',
+          entitySource: r'''
+import 'load_phase.dart';
+
+part 'probe_doc.zorphy.dart';
+
+enum Status { ready }
+
+@ZorphyEntity(principalKey: #id)
+abstract class $ProbeDoc {
+  String get id;
+  Status? get status;
+}
+''',
+        );
+
+        expect(out, contains('Status.values[seed % Status.values.length]'));
+        expect(out, isNot(contains('StatusMockData')));
       },
     );
   });
