@@ -65,3 +65,36 @@ non-writing format check the release ladder uses:
   → `Undetected Mutations: 0 (0.00%)`, `Success: true, Quality rating: A`
   → `mutation_gate: pass — 100% of 280 mutants killed in the mutation scope`
 
+
+## Cycle 3 — review fixes: part-file import TODO, unused-import removal
+
+**RED step.** Extended the bridge group in the paired test
+(`zorphy/test/migration/v3_codemod_test.dart`) with the #1075 review findings:
+a part file that still carries a `@JsonKey` is told which import its library
+needs (and gains no import directive), a part file whose `@JsonKey` was fully
+bridged gains no TODO, an import left unused by the bridge is removed while the
+surrounding import lines survive, a leading header comment stays above an
+inserted import, and the import is kept while another `json_annotation` symbol
+or a prefix is in use.
+
+**RED evidence.**
+
+- `cd zorphy && dart test -j 2 test/migration/v3_codemod_test.dart`
+  → `00:00 +46 -4: Some tests failed.`
+
+**GREEN step.** `V3Codemod._ensureJsonAnnotationImport` now short-circuits
+when the text mentions neither `JsonKey` nor the import; a part file that
+still carries a `@JsonKey` gets a `// TODO(zorphy-migrate):` naming the import
+its library needs; the `json_annotation` import is removed once every
+`@JsonKey` was bridged and no other json_annotation symbol (or prefixed
+reference) remains; and an inserted import is anchored below a leading `//`
+header comment instead of above it.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test -j 2 test/migration/v3_codemod_test.dart`
+  → `00:00 +50: All tests passed!`
+- `cd zorphy && dart test -j 2 test/migration/ test/runtime/migrate_v3_runner_test.dart`
+  → `01:20 +152: All tests passed!`
+- `cd zorphy && dart analyze lib/src/migration/v3_codemod.dart test/migration/v3_codemod_test.dart`
+  → `No issues found!`
