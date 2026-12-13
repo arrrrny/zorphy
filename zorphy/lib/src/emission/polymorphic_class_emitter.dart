@@ -66,6 +66,8 @@ part 'polymorphic_class_emitter/variant_factories.dart';
 part 'polymorphic_class_emitter/variant_fields.dart';
 part 'polymorphic_class_emitter/variant_rewriter.dart';
 part 'polymorphic_class_emitter/variant_scanner.dart';
+part 'polymorphic_class_emitter/variant_code_helpers.dart';
+part 'polymorphic_class_emitter/variant_source_scan.dart';
 part 'polymorphic_class_emitter/class_value_members.dart';
 part 'polymorphic_class_emitter/class_equality_members.dart';
 part 'polymorphic_class_emitter/class_misc_helpers.dart';
