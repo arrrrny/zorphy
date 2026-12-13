@@ -149,18 +149,51 @@ _changed_beyond_whitespace() {
     [ "$before" != "$after" ]
 }
 
+# A release bumps `packageVersion` in `zorphy/lib/src/version.dart` and nothing
+# else under lib/ (`scripts/publish.sh` rewrites exactly that constant). It is a
+# mechanical release step, not a behaviour change: `check_version_sync.sh` in
+# the same job already asserts the three packages agree, and `version_test.dart`
+# pins the constant to the pubspec. Demanding RED evidence for a version string
+# asks for a failing test that cannot exist, so a push carrying only release
+# commits turned master red (run 49131151416, v3.8.3).
+#
+# The exemption is deliberately narrow: exactly that one file, and only when
+# normalizing the constant's value makes the before/after text identical. A
+# change to anything else in the file, or a version bump bundled with another
+# lib change, still owes a record.
+_release_version_bump() {
+    local path="$1" before after
+    [ "$path" = "zorphy/lib/src/version.dart" ] || return 1
+    before="$(git -C "$ROOT_DIR" show "$BASE:$path" 2>/dev/null)" || return 1
+    after="$(git -C "$ROOT_DIR" show "$HEAD:$path" 2>/dev/null)" || return 1
+    before="$(printf '%s\n' "$before" \
+        | sed -E "s/^(const String packageVersion = ).*/\1'<version>';/")"
+    after="$(printf '%s\n' "$after" \
+        | sed -E "s/^(const String packageVersion = ).*/\1'<version>';/")"
+    [ "$before" = "$after" ]
+}
+
 CHANGED_LIB=""
+RELEASE_BUMP=0
 while IFS= read -r touched; do
     [ -n "$touched" ] || continue
-    if _changed_beyond_whitespace "$touched"; then
-        CHANGED_LIB="${CHANGED_LIB}${CHANGED_LIB:+$'\n'}${touched}"
+    _changed_beyond_whitespace "$touched" || continue
+    if _release_version_bump "$touched"; then
+        RELEASE_BUMP=1
+        continue
     fi
+    CHANGED_LIB="${CHANGED_LIB}${CHANGED_LIB:+$'\n'}${touched}"
 done <<< "$LIB_TOUCHED"
 
-# Every lib path was whitespace-only: nothing to gate, said out loud so a reader
-# knows the gate looked and found no behaviour rather than finding no diff.
+# Every lib path was whitespace-only or a release version bump: nothing to gate,
+# said out loud so a reader knows the gate looked and found no behaviour rather
+# than finding no diff.
 if [ -z "$CHANGED_LIB" ] && [ -n "$LIB_TOUCHED" ]; then
-    echo "tdd_artifact_gate: lib/ changed only in whitespace in $BASE..$HEAD — pass"
+    if [ "$RELEASE_BUMP" -eq 1 ]; then
+        echo "tdd_artifact_gate: lib/ changed only by a release version bump in $BASE..$HEAD — pass"
+    else
+        echo "tdd_artifact_gate: lib/ changed only in whitespace in $BASE..$HEAD — pass"
+    fi
     exit 0
 fi
 
