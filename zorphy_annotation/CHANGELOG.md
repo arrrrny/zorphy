@@ -1,3 +1,21 @@
+## [3.8.0] - 2026-12-13
+
+### Added
+
+- **`zorphyWireMaxDepth`** — the recursion bound
+  `ZorphyPolymorphicBase.toWire` applies when its caller names no `maxDepth`,
+  as a named public constant instead of a literal repeated on the declaration.
+  The default on the declaration and any implementation that mirrors it name
+  this constant, so the number has one home and a consumer can narrow it per
+  call. Additive: existing calls are unaffected.
+
+### Changed
+
+- The `@Deprecated` notices on `Patch`, `MergeMode` and `MergeOrchestrator` are
+  now pinned by tests — the replacement they name and the `3.9.0` removal
+  version are a release plan made visible to consumers, and a drift in them is
+  no longer silent. No runtime change.
+
 ## [3.7.0] - 2026-12-12
 
 ### Changed

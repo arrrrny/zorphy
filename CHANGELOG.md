@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.8.0] - 2026-12-13
+
+- value-object collection immutability + generic wire collections. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.7.0] - 2026-12-12
 
 ### Fixed

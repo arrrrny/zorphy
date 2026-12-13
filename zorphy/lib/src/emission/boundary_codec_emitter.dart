@@ -1856,8 +1856,9 @@ class BoundaryCodecEmitter {
   /// `ZorphyBoundedWireEncodable.toWire()` contract, so its encoder parameter
   /// is optional. When the caller supplied
   /// one it is the authority; otherwise the value's own wire form is used when
-  /// it is a Zorphy archetype, a known scalar is encoded, and anything else
-  /// throws [ArgumentError]. The `is` check is what makes an UNBOUNDED `T`
+  /// it is a Zorphy archetype, a known scalar is encoded, a collection is
+  /// encoded element-wise (issue #1039), and anything else throws
+  /// [ArgumentError]. The `is` check is what makes an UNBOUNDED `T`
   /// usable: `T` is not known to implement `toWire`, so `item.toWire()` alone
   /// does not compile.
   String _encodeTypeParameter(
@@ -1886,21 +1887,38 @@ class BoundaryCodecEmitter {
         'if (plain is ZorphyBoundedWireEncodable) '
         'return plain.toWire(depth: depth + 1$bound);';
     // What a value with no encoder (and no archetype wire form) may become on
-    // the wire: the known scalar kinds, encoded; anything else is a
+    // the wire: the known scalar kinds, encoded; a COLLECTION (issue #1039)
+    // recurses element-wise so a `List<int>` / `Map<String, int>` payload under
+    // an unbounded `T` encodes instead of throwing; anything else is a
     // programming error, never a non-JSON value silently placed in the map.
+    // A collection element that is itself an archetype encodes through its own
+    // wire form (the same runtime guard the top-level value uses) and a
+    // collection element that is not encodable still throws, so the recursive
+    // branch never weakens the fail-closed promise.
+    //
     // The closure's `Object?` parameter is deliberate: a direct
     // `if (item == null)` on a NON-nullable `T` is an
     // `unnecessary_null_comparison` + dead code that `--fatal-infos` rejects,
     // while inside a function the analyzer cannot prove the argument is never
     // null, so a nullable element still encodes as `null`.
-    const fallback =
+    final fallback =
         'return ((Object? v) { '
-        'if (v == null) return null; '
-        'if (v is DateTime) return v.toIso8601String(); '
-        'if (v is Enum) return v.name; '
-        'if (v is BigInt || v is Uri) return v.toString(); '
-        'if (v is num || v is bool || v is String) return v; '
-        'throw ArgumentError.value(v, "value", "Unsupported wire value type"); '
+        'Object? encode(Object? e) { '
+        'if (e == null) return null; '
+        'if (e is DateTime) return e.toIso8601String(); '
+        'if (e is Enum) return e.name; '
+        'if (e is BigInt || e is Uri) return e.toString(); '
+        'if (e is num || e is bool || e is String) return e; '
+        'if (e is ZorphyPolymorphicBase) '
+        'return e.toWire(depth: depth + 1$bound); '
+        'if (e is Iterable) return e.map(encode).toList(); '
+        'if (e is Map) return e.map((key, value) { '
+        'if (key is! String) '
+        'throw ArgumentError.value(key, "key", "Unsupported wire map key type"); '
+        'return MapEntry(key, encode(value)); }); '
+        'throw ArgumentError.value(e, "value", "Unsupported wire value type"); '
+        '} '
+        'return encode(v); '
         '})(plain);';
     if (!hasEncoder) {
       // No encoder was emitted (a generic node whose whole hierarchy is

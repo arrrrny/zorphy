@@ -70,6 +70,32 @@ abstract class $PublicRecord {
 }
 ''';
 
+/// A `@ZorphyValue` with every collection kind, and a nullable map (#1040):
+/// a value object is immutable, so each snapshot must be unmodifiable.
+const _valueCollectionSource = r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class $RequestHeaders {
+  Map<String, String> get headers;
+  List<String> get tags;
+  Set<int> get codes;
+  Map<String, int>? get counters;
+}
+''';
+
+/// The same field shape on an entity, which keeps the mutable defensive copy
+/// of #284.
+const _entityCollectionSource = r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class $RequestHeaders {
+  String get id;
+  Map<String, String> get headers;
+}
+''';
+
 /// A COMPOSITE principal key (#997): the root declares one key record, and
 /// `sku` is nullable so the record component carries the source `?`.
 const _compositeSource = r'''
@@ -227,6 +253,35 @@ void main() {
         ),
         'Tier.pro',
       );
+    });
+  });
+
+  group('zorphy#1040 — a value object snapshots collections unmodifiable', () {
+    test('Map/List/Set fields are copied unmodifiable, a nullable one stays '
+        'null', () async {
+      final out = await _compose(_annotationImport + _valueCollectionSource);
+
+      // `Map.of` copies but stays mutable, so `value.headers['x'] = 'y'` used
+      // to mutate an already-built value object (#1040).
+      expect(out, contains('Map<String, String>.unmodifiable(headers)'));
+      expect(out, contains('List<String>.unmodifiable(tags)'));
+      expect(out, contains('Set<int>.unmodifiable(codes)'));
+      // dart_style wraps the nullable guard, so compare with whitespace
+      // collapsed: the null stays null, the non-null is copied unmodifiable.
+      expect(
+        out.replaceAll(RegExp(r'\s+'), ' '),
+        contains(
+          'counters == null ? null : Map<String, int>.unmodifiable(counters);',
+        ),
+      );
+      expect(out, isNot(contains('Map<String, String>.of(headers)')));
+    });
+
+    test('an entity keeps the mutable defensive copy (#284)', () async {
+      final out = await _compose(_annotationImport + _entityCollectionSource);
+
+      expect(out, contains('Map<String, String>.of(headers)'));
+      expect(out, isNot(contains('Map<String, String>.unmodifiable(headers)')));
     });
   });
 }
