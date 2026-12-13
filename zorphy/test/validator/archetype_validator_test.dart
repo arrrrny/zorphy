@@ -316,4 +316,122 @@ void main() {
       expect(diagnostics, isEmpty);
     });
   });
+
+  group('ZorphyArchetypeValidator — path and diagnostic edges', () {
+    const archetype = r'''
+@ZorphyEntity(principalKey: #id)
+class $Invoice {
+  String get id;
+}
+''';
+
+    test('the expected part name is the file basename plus .zorphy.dart', () {
+      const validator = ZorphyArchetypeValidator();
+      final diagnostics = validator.validateSource(
+        _annotationImport + archetype,
+        filePath: '/tmp/dir/user.dart',
+      );
+      final part = diagnostics.firstWhere(
+        (d) => d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+      );
+      expect(part.message, contains("'user.zorphy.dart'"));
+    });
+
+    test('a path with no extension uses the whole basename', () {
+      const validator = ZorphyArchetypeValidator();
+      final diagnostics = validator.validateSource(
+        _annotationImport + archetype,
+        filePath: '/tmp/dir/user',
+      );
+      expect(
+        diagnostics.any(
+          (d) =>
+              d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE' &&
+              d.message.contains("'user.zorphy.dart'"),
+        ),
+        isTrue,
+      );
+    });
+
+    test('a directory-only path skips the part check', () {
+      const validator = ZorphyArchetypeValidator();
+      final diagnostics = validator.validateSource(
+        _annotationImport + archetype,
+        filePath: '/tmp/dir/',
+      );
+      expect(
+        diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        isFalse,
+      );
+    });
+
+    test('an empty path skips the part check', () {
+      const validator = ZorphyArchetypeValidator();
+      final diagnostics = validator.validateSource(
+        _annotationImport + archetype,
+        filePath: '',
+      );
+      expect(
+        diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        isFalse,
+      );
+    });
+
+    test('an intent getter with a non-canonical type is flagged', () {
+      const validator = ZorphyArchetypeValidator();
+      final diagnostics = validator.validateSource(
+        _annotationImport +
+            r'''
+part 'go.zorphy.dart';
+@ZorphyIntent(replaySafe: true)
+class $Go {
+  DateTime get when;
+}
+''',
+        filePath: 'go.dart',
+      );
+      final e004 = diagnostics.firstWhere((d) => d.code == 'ZORPHY_E004');
+      expect(e004.message, contains('"when"'));
+      expect(e004.message, contains('DateTime'));
+    });
+
+    test('a field declaration with no type is skipped', () {
+      const validator = ZorphyArchetypeValidator();
+      final diagnostics = validator.validateSource(
+        _annotationImport +
+            r'''
+part 'go.zorphy.dart';
+@ZorphyIntent(replaySafe: true)
+class $Go {
+  var x = 1;
+}
+''',
+        filePath: 'go.dart',
+      );
+      expect(diagnostics, isEmpty);
+    });
+
+    test('render includes the file path when known and omits it otherwise', () {
+      const withPath = ZorphyDiagnostic(
+        code: 'ZORPHY_E004',
+        severity: ZorphyDiagnosticSeverity.error,
+        message: 'm',
+        fixHint: 'f',
+        filePath: 'a.dart',
+        line: 2,
+        column: 3,
+      );
+      expect(withPath.render(), 'ZORPHY_E004 [error] a.dart:2:3 — m (fix: f)');
+      expect(withPath.toString(), withPath.render());
+      const withoutPath = ZorphyDiagnostic(
+        code: 'X',
+        severity: ZorphyDiagnosticSeverity.warning,
+        message: 'm',
+        fixHint: 'f',
+        line: 1,
+        column: 1,
+      );
+      expect(withoutPath.render(), 'X [warning] 1:1 — m (fix: f)');
+    });
+  });
 }
