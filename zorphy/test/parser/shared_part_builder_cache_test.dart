@@ -99,6 +99,72 @@ void main() {
       nextDir.deleteSync(recursive: true);
     });
 
+    test(
+      'a different library under the same key is never served stale',
+      () async {
+        final dir = _makeFixtureDir();
+        addTearDown(() {
+          if (dir.existsSync()) dir.deleteSync(recursive: true);
+        });
+        File('${dir.path}/nodes.zorphy.dart')
+            .writeAsStringSync("part of 'nodes.dart';\n");
+        File('${dir.path}/nodes.dart').writeAsStringSync(
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          "part 'nodes.zorphy.dart';\n\n"
+          '@ZorphyValue()\n'
+          r'abstract class $Shape {'
+          '\n'
+          '  String get id;\n'
+          '}\n',
+        );
+        File('${dir.path}/widget.zorphy.dart')
+            .writeAsStringSync("part of 'widget.dart';\n");
+        File('${dir.path}/widget.dart').writeAsStringSync(
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          "part 'widget.zorphy.dart';\n\n"
+          '@ZorphyValue()\n'
+          r'abstract class $Widget {'
+          '\n'
+          '  int get count;\n'
+          '}\n',
+        );
+
+        // ONE context collection: both libraries resolve under the SAME
+        // analysis session, so the cache is not invalidated between calls.
+        final collection = AnalysisContextCollection(includedPaths: [dir.path]);
+        Future<LibraryElement> resolve(String fileName) async {
+          final path = '${dir.path}/$fileName';
+          final resolved =
+              await collection
+                      .contextFor(path)
+                      .currentSession
+                      .getResolvedLibrary(path)
+                  as ResolvedLibraryResult;
+          return resolved.element;
+        }
+
+        final shape = await resolve('nodes.dart');
+        final widget = await resolve('widget.dart');
+        expect(identical(shape.session, widget.session), isTrue);
+
+        // The fake resolver answers the same asset id for either element, so
+        // both calls share one library-cache key.
+        final first = await resolveSharedPartIrWithCacheForTest(
+          _FakeBuildStep(_FakeResolver(shape), {'lib/nodes.dart': 'd1'}),
+          [shape],
+          shape,
+        );
+        final second = await resolveSharedPartIrWithCacheForTest(
+          _FakeBuildStep(_FakeResolver(widget), {'lib/nodes.dart': 'd1'}),
+          [widget],
+          widget,
+        );
+
+        expect(first.roots.single.qualifiedName, contains('Shape'));
+        expect(second.roots.single.qualifiedName, contains('Widget'));
+      },
+    );
+
     test('cache validity is keyed by session, falling back to root', () {
       final session = root.session;
       expect(SharedPartCacheDebug.validFor(null, root, root), isTrue);

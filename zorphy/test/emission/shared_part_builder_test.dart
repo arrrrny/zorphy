@@ -108,5 +108,51 @@ void main() {
             'combining_builder (zuraffa#2433)',
       );
     });
+    test(
+      'a local hierarchy emits each class once from its local root',
+      () async {
+        final tempDir = makeSharedPartFixtureDir(
+          'test/.shared_part_builder_tmp',
+        );
+        addTearDown(() {
+          if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+        });
+        File('${tempDir.path}/nodes.dart').writeAsStringSync(
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          "part 'nodes.zorphy.dart';\n\n"
+          '@ZorphyValue()\n'
+          r'abstract class $Base {'
+          '\n'
+          '  String get id;\n'
+          '}\n\n'
+          '@ZorphyValue()\n'
+          r'abstract class $Child extends $Base {'
+          '\n'
+          '  String get extra;\n'
+          '}\n',
+        );
+        final LibraryElement root = await resolveSharedPartRoot(
+          tempDir.path,
+          'nodes.dart',
+        );
+        final buildStep = CapturingBuildStep(SingleLibraryResolver(root), {
+          'lib/nodes.dart': 'd1',
+        });
+
+        await zorphyBuilder(BuilderOptions.empty).build(buildStep);
+
+        final output = buildStep.written.values.single;
+        // The child is reached through the base's graph, never emitted as a
+        // second local root (a swapped parent/child walk recurses forever).
+        expect(
+          RegExp(r'^class ChildMockData\b', multiLine: true).allMatches(output),
+          hasLength(1),
+        );
+        expect(
+          RegExp(r'^class BaseMockData\b', multiLine: true).allMatches(output),
+          hasLength(1),
+        );
+      },
+    );
   });
 }
