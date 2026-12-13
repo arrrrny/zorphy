@@ -101,7 +101,17 @@ final class ArchetypeComposer {
   /// top-level surfaces belong to the base's library and must not be repeated
   /// here. The class/codec/patch/mock surfaces already walk from [ir.roots],
   /// so they are scoped by the roots the caller passes and need no filter.
-  String compose(PolymorphicIr ir, {Set<String>? onlyNodeQualNames}) {
+  ///
+  /// [visibleMockContracts], when non-null, names the CONCRETE nodes whose
+  /// `<Name>MockData` the emitting library can actually NAME (the shared-part
+  /// builder derives it from the library's import combinators): a contract the
+  /// imports hide is not registered, so the mock seeder preserves its
+  /// unseedable fallback instead of emitting a reference that cannot compile.
+  String compose(
+    PolymorphicIr ir, {
+    Set<String>? onlyNodeQualNames,
+    Set<String>? visibleMockContracts,
+  }) {
     if (ir.roots.isEmpty) return '';
 
     final fragments = <String>[];
@@ -123,17 +133,6 @@ final class ArchetypeComposer {
     final payloads = _payloads(ir);
     final knownNodes = <String>{};
     if (codecRoots.isNotEmpty) {
-      // A node under a generic ancestor is pruned WITH that ancestor: the
-      // class emitter and the codec never declare its surface, so a field
-      // naming it must not be classified as a nested node either.
-      bool underGeneric(ZorphyNodeIr node) {
-        if (node.typeParameters.isNotEmpty) return true;
-        for (final ancestor in node.superTypes) {
-          if (underGeneric(ancestor)) return true;
-        }
-        return false;
-      }
-
       // Every emitted class IS a codec node now (#232): the non-intent
       // hierarchies carry the codec's `fromWire`/`toWire`, and the intent
       // hierarchies carry `IntentEmitter`'s own `toWire` plus the `fromWire`
@@ -146,7 +145,7 @@ final class ArchetypeComposer {
       // classify as a nested node either.
       knownNodes.addAll(<String>{
         for (final node in ir.nodes.values)
-          if (!underGeneric(node)) node.cleanName,
+          if (!_underGeneric(node)) node.cleanName,
       });
       // A composed field may not NAME a pruned node: with the name absent
       // from [knownNodes] the codec would classify the field as a scalar and
@@ -155,7 +154,7 @@ final class ArchetypeComposer {
       // surface refuses a root with no concrete subtypes.
       final prunedNames = <String>{
         for (final node in ir.nodes.values)
-          if (underGeneric(node)) node.cleanName,
+          if (_underGeneric(node)) node.cleanName,
       };
       for (final root in codecRoots) {
         for (final node in _walk(root)) {
@@ -504,7 +503,7 @@ final class ArchetypeComposer {
           MockFixtureEmitter().emit(
             root,
             mockSeeds: _mockSeedsFor(root),
-            knownContracts: _mockContracts(ir),
+            knownContracts: _mockContracts(ir, visibleMockContracts),
           ),
         );
       }
@@ -589,7 +588,7 @@ final class ArchetypeComposer {
         MockFixtureEmitter().emit(
           root,
           mockSeeds: _mockSeedsFor(root),
-          knownContracts: _mockContracts(ir),
+          knownContracts: _mockContracts(ir, visibleMockContracts),
         ),
       );
     }
@@ -823,21 +822,40 @@ final class ArchetypeComposer {
     return 'principalKey';
   }
 
-  /// Every emittable node of [root]'s hierarchy, depth-first pre-order.
+  /// Whether [node] sits under a generic ancestor (itself included).
   ///
-  /// A generic node (and everything below it) is pruned: neither the class
-  /// emitter nor the codec declares type parameters, so emitting it would
-  /// leave `T` unbound in the generated library. This is the same fail-closed
-  /// rule the patch and mock surfaces apply.
-  /// Every CONCRETE node name whose `<Name>MockData` this composition emits.
+  /// A node under a generic ancestor is pruned WITH that ancestor: the class
+  /// emitter, the codec and the mock seeder never declare its surface, so a
+  /// field naming it must not be classified as a nested node either.
+  bool _underGeneric(ZorphyNodeIr node) {
+    if (node.typeParameters.isNotEmpty) return true;
+    for (final ancestor in node.superTypes) {
+      if (_underGeneric(ancestor)) return true;
+    }
+    return false;
+  }
+
+  /// Every CONCRETE node name whose `<Name>MockData` this composition can seed
+  /// into.
   ///
   /// A mock seed may recurse into any of them, whichever root owns the field
-  /// and wherever the node sits: the whole library shares one part, so a union
-  /// root referenced from an entity compiles (zorphy#1073). Generic subtrees
-  /// are pruned by [_walk], exactly as the mock emitter prunes them.
-  Set<String> _mockContracts(PolymorphicIr ir) => {
-    for (final root in ir.roots)
-      for (final node in _walk(root)) node.cleanName,
+  /// and wherever the node sits: the whole graph is resolved together, each
+  /// library emits its own nodes' MockData into its own shared part, and a
+  /// library that can name the type can import that part. Reading only
+  /// [PolymorphicIr.roots] would miss a union root declared in an imported
+  /// library (zorphy#1084); the generic-subtree pruning is the same one the
+  /// codec applies, so a pruned node is never named.
+  ///
+  /// [visible] narrows the set to the factories the emitting library can
+  /// actually NAME (see [compose]'s `visibleMockContracts`): importing a
+  /// library with a `show`/`hide` combinator can expose a node's class while
+  /// hiding its MockData, and registering it anyway emits source that cannot
+  /// compile.
+  Set<String> _mockContracts(PolymorphicIr ir, Set<String>? visible) => {
+    for (final node in ir.nodes.values)
+      if (!_underGeneric(node) &&
+          (visible == null || visible.contains(node.cleanName)))
+        node.cleanName,
   };
 
   /// The `@ZorphyMock` hints of [root]'s hierarchy, keyed by field name
@@ -866,6 +884,12 @@ final class ArchetypeComposer {
     return seeds;
   }
 
+  /// Every emittable node of [root]'s hierarchy, depth-first pre-order.
+  ///
+  /// A generic node (and everything below it) is pruned: neither the class
+  /// emitter nor the codec declares type parameters, so emitting it would
+  /// leave `T` unbound in the generated library. This is the same fail-closed
+  /// rule the patch and mock surfaces apply.
   Iterable<ZorphyNodeIr> _walk(ZorphyNodeIr root) sync* {
     if (root.typeParameters.isNotEmpty) return;
     yield root;
