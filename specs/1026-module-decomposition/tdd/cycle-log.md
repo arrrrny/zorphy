@@ -24,7 +24,7 @@ release guard reads by source path:
 
 ```
 $ cd zorphy_annotation && dart test -j 2 test
-00:01 +261 -1: Some tests failed.
+  → `00:01 +261 -1: Some tests failed.`
 Failing tests:
   test/deprecation_notices_test.dart: deprecation notices Patch names its replacement and its removal version
 ```
@@ -153,7 +153,7 @@ $ cd /tmp/...-red/zorphy && dart pub get && dart test test/release/module_size_t
   zorphy/lib/src/emission/entity_descriptor_generator.dart: 1125
   zorphy/lib/src/cli/services/project_validator.dart: 987
   zorphy_annotation/lib/src/patch.dart: 1257
-00:00 +0 -1: Some tests failed.
+  → `00:00 +0 -1: Some tests failed.`
 ```
 
 On this branch the same test passes:
