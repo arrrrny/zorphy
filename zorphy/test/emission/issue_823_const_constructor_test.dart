@@ -160,10 +160,12 @@ void main() {
           );
           expect(
             tight,
-            contains('middleware=List<Type>.of(middleware)'),
+            contains('middleware=List<Type>.unmodifiable(middleware)'),
             reason:
                 'fromTrusted still snapshots the collection it is handed: the '
-                'const ctor is the opt-in, not a replacement',
+                'const ctor is the opt-in, not a replacement. Since #1040 the '
+                'snapshot of a VALUE archetype is unmodifiable, so the copy it '
+                'hands back cannot alias — or mutate — the value either',
           );
         },
       );

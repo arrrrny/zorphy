@@ -150,10 +150,11 @@ void main() {
       final (_, out) = await _compose({'nodes.dart': _configShape});
       expect(
         _tight(out),
-        contains('headers=Map<String,String>.of(headers)'),
+        contains('headers=Map<String,String>.unmodifiable(headers)'),
         reason:
             'carrying the default must not turn the trusted seam into an '
-            'aliasing constructor',
+            'aliasing constructor — and since #1040 the snapshot of a VALUE '
+            'archetype is unmodifiable, not a mutable copy',
       );
     });
 
