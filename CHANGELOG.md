@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.8.3] - 2026-12-13
+
+- Mock seeder fix: @ZorphyMock hint before default, union-root MockData seeding. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.8.2] - 2026-12-13
 
 - `migrate_v3` bridges `@JsonKey` wire metadata to `@ZorphyField` and adds the explicit `json_annotation` import where it is still needed (#1069). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).

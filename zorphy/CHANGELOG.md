@@ -1,3 +1,13 @@
+## [3.8.3] - 2026-12-13
+
+### Fixed
+
+- **The mock fixture seeder honours `@ZorphyMock` before a field default, and
+  seeds a required union root** (#1073 / #1074): an annotated field is seeded
+  from its hint even when it declares a default, a required union root gets
+  `<Union>MockData` instead of `null`, and the annotation is wired through the
+  parser so the emitter sees it on the generated getter.
+
 ## [3.8.2] - 2026-12-13
 
 ### Added
