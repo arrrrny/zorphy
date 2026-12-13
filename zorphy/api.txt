@@ -763,6 +763,8 @@ package:zorphy/zorphy.dart:
     valueOrNull (getter: T?)
     fold (method: R Function<R>(R Function(T), R Function(BoundaryErr<T>)))
     getOrThrow (method: T Function())
+  ZorphyBoundedWireEncodable (class extends Object implements ZorphyWireEncodable, abstract, interface):
+    toWire (method: Map<String, Object?> Function({int depth = 0, int maxDepth = 64}))
   ZorphyCollections (class extends Object, abstract, final):
     equals (static method: bool Function(Object?, Object?))
     hash (static method: int Function(Object?))
@@ -996,8 +998,7 @@ package:zorphy/zorphy.dart:
     transformDescriptor (method: Class Function(Class, PluginContext))
     transformPatch (method: Class Function(Class, PluginContext))
     transformUnionRoot (method: Class Function(Class, PluginContext))
-  ZorphyPolymorphicBase (class extends Object implements ZorphyWireEncodable, abstract, interface):
-    toWire (method: Map<String, Object?> Function({int depth = 0, int maxDepth = 64}))
+  ZorphyPolymorphicBase (class extends Object, abstract, interface)
   ZorphyRedacted (class extends Object, final):
     new (const constructor: ZorphyRedacted Function())
   ZorphySingleKeyDescriptor (class<T extends ZorphyEntityBase<dynamic>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
@@ -1085,6 +1086,8 @@ package:zorphy/zorphy.dart:
     applyIfPresent (method: T Function(T))
     composePatches (method: ZorphyPatch<T> Function(ZorphyPatch<T>))
     conflictingPaths (method: Set<String> Function(ZorphyPatch<T>))
+  ZorphyPolymorphicWire (extension on ZorphyPolymorphicBase):
+    toWire (method: Map<String, Object?> Function({int depth = 0, int maxDepth = 64}))
   ZorphyQueryIterableExt (extension on Iterable<T>):
     filter (method: Iterable<T> Function(Filter<T>?))
     orderBy (method: List<T> Function(Sort<T>?))
@@ -1344,6 +1347,7 @@ package:zorphy_annotation/src/List_E.dart (^3.7.0):
   List_E (see above)
 package:zorphy_annotation/src/archetype_bases.dart (^3.7.0):
   zorphyWireMaxDepth (see above)
+  ZorphyBoundedWireEncodable (see above)
   ZorphyEntityBase (see above)
   ZorphyIntentBase (see above)
   ZorphyPolymorphicBase (see above)
@@ -1351,6 +1355,7 @@ package:zorphy_annotation/src/archetype_bases.dart (^3.7.0):
   ZorphyUnionBase (see above)
   ZorphyValueBase (see above)
   ZorphyWireEncodable (see above)
+  ZorphyPolymorphicWire (see above)
 package:zorphy_annotation/src/archetypes.dart (^3.7.0):
   ZorphyDomainBool (see above)
   ZorphyEntity (see above)

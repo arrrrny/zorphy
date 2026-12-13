@@ -39,8 +39,7 @@ final class _Bounded
 
 /// A value that does not bound its recursion — the base contract says an
 /// implementation may ignore the parameters, so it accepts and drops them.
-final class _Unbounded
-    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+final class _Unbounded implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const _Unbounded();
 
   @override

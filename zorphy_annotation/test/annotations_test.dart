@@ -179,26 +179,27 @@ void main() {
 /// canonical design has these interfaces carried by the emitted types (and by
 /// consumer types), not by the annotation instances.
 // Test doubles use the _Fake prefix to name their role.
-class _FakeEntity implements ZorphyEntityBase<Object> {
+class _FakeEntity
+    implements ZorphyEntityBase<Object>, ZorphyBoundedWireEncodable {
   @override
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {'id': 1};
 }
 
-class _FakeState implements ZorphyStateBase {
+class _FakeState implements ZorphyStateBase, ZorphyBoundedWireEncodable {
   @override
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
     'state': 1,
   };
 }
 
-class _FakeUnion implements ZorphyUnionBase {
+class _FakeUnion implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   @override
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
     'union': 1,
   };
 }
 
-class _FakeIntent implements ZorphyIntentBase {
+class _FakeIntent implements ZorphyIntentBase, ZorphyBoundedWireEncodable {
   @override
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
     'intent': 1,
@@ -208,7 +209,7 @@ class _FakeIntent implements ZorphyIntentBase {
   String intentDigest() => 'digest';
 }
 
-class _FakeValue implements ZorphyValueBase {
+class _FakeValue implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   @override
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
     'value': 1,

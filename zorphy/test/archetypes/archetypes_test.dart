@@ -151,7 +151,8 @@ void main() {
 }
 
 // Test doubles use the _Fake prefix to name their role.
-class _FakeEntity implements ZorphyBoundedWireEncodable, ZorphyEntityBase<Object> {
+class _FakeEntity
+    implements ZorphyBoundedWireEncodable, ZorphyEntityBase<Object> {
   @override
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {'id': 1};
 }
