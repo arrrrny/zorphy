@@ -218,7 +218,11 @@ void main() {
     test('list renders a typed literal and grows the mutation', () {
       final field = spec(
         ContractFieldTypeKind.list,
-        elementType: spec(ContractFieldTypeKind.int, name: 'item', dartTypeSource: 'int'),
+        elementType: spec(
+          ContractFieldTypeKind.int,
+          name: 'item',
+          dartTypeSource: 'int',
+        ),
       );
       expect(baseline(field), '<int>[101]');
       expect(mutated(field), '<int>[101, 201, ]');
@@ -227,16 +231,17 @@ void main() {
     test('list defaults a missing element to String', () {
       final field = spec(ContractFieldTypeKind.list);
       expect(baseline(field), "<String>['item-alpha-1']");
-      expect(
-        mutated(field),
-        "<String>['item-alpha-1', 'item-beta-2', ]",
-      );
+      expect(mutated(field), "<String>['item-alpha-1', 'item-beta-2', ]");
     });
 
     test('set renders a typed literal and swaps the element', () {
       final field = spec(
         ContractFieldTypeKind.set,
-        elementType: spec(ContractFieldTypeKind.int, name: 'item', dartTypeSource: 'int'),
+        elementType: spec(
+          ContractFieldTypeKind.int,
+          name: 'item',
+          dartTypeSource: 'int',
+        ),
       );
       expect(baseline(field), '<int>{101}');
       expect(mutated(field), '<int>{201}');
@@ -246,7 +251,11 @@ void main() {
       final field = spec(
         ContractFieldTypeKind.map,
         keyType: spec(ContractFieldTypeKind.string, name: 'key'),
-        elementType: spec(ContractFieldTypeKind.int, name: 'item', dartTypeSource: 'int'),
+        elementType: spec(
+          ContractFieldTypeKind.int,
+          name: 'item',
+          dartTypeSource: 'int',
+        ),
       );
       expect(baseline(field), "<String, int>{'key-alpha-1': 102}");
       expect(mutated(field), "<String, int>{'key-alpha-1': 202}");
@@ -258,10 +267,7 @@ void main() {
         baseline(field),
         "<String, String>{'key-alpha-1': 'value-alpha-2'}",
       );
-      expect(
-        mutated(field),
-        "<String, String>{'key-alpha-1': 'value-beta-3'}",
-      );
+      expect(mutated(field), "<String, String>{'key-alpha-1': 'value-beta-3'}");
     });
 
     test('a nullable element type reaches the literal type argument', () {

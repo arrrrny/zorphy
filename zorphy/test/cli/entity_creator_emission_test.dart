@@ -446,11 +446,11 @@ abstract class \$Todo {
     test('generateSubtypeFiles looks fields up by raw name', () async {
       final results = await EntityCreator(baseOutputDir: tmp.path)
           .generateSubtypeFiles(
-            const EntityConfig(
+            EntityConfig(
               name: 'Shape',
-              outputDir: 'lib/src/shape',
+              outputDir: p.join(tmp.path, 'shape'),
               isSealed: true,
-              explicitSubtypes: ['Square:SHAPE_SQUARE'],
+              explicitSubtypes: const ['Square:SHAPE_SQUARE'],
             ),
             {
               'Square': const [FieldDefinition(name: 'side', type: 'double')],
