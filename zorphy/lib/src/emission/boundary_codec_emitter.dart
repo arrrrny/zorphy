@@ -818,9 +818,17 @@ class BoundaryCodecEmitter {
   /// `type_argument_not_matching_bounds` — and the matcher and morphing
   /// emitters already WITHHOLD their dependent surface for exactly this shape
   /// ([PolymorphicClassEmitter.typeParameterSatisfies]). The codec applies the
-  /// same rule to its dispatch arms: the tag then falls through to the
-  /// `BoundaryErr` naming the tags that WOULD have been accepted, instead of
-  /// the generated library not compiling at all.
+  /// same rule to its dispatch arms, so the generated library compiles at all.
+  ///
+  /// What happens to the withheld arm differs per direction. On DECODE the tag
+  /// falls through to the `BoundaryErr` naming the tags that WOULD have been
+  /// accepted. On ENCODE ([_dispatchToWireBody]) there is no error arm: a value
+  /// that reaches the dispatch body without a named arm falls through to the
+  /// runtime-type fallback map (`{<key>: '$runtimeType'}`), which `fromWire`
+  /// then rejects as an unknown tag. A withheld variant therefore does NOT
+  /// round-trip (a concrete leaf still encodes its own tag, but the root cannot
+  /// decode it back); that is pinned by the `_canNameAt` round-trip test in
+  /// `test/emission/boundary_codec_emitter_test.dart`.
   static bool _canNameAt(ZorphyNodeIr node, ZorphyNodeIr leaf) {
     if (leaf.typeParameters.isEmpty) return true;
     if (node.typeParameters.length != leaf.typeParameters.length) {
@@ -1861,6 +1869,10 @@ class BoundaryCodecEmitter {
           type.inner,
           recursion: recursion,
           enumTypes: field.enumElementTypes,
+          // The set comparator is null for a type-parameter element, so no
+          // sort ever sees the encoded value: passing the encoder here is safe
+          // and keeps `Set<T>` consistent with `List<T>`/`Map<K, T>`.
+          encoders: encoders,
           encoderNames: encoderNames,
         );
         final mapped = element == null ? name : '$name.map((e) => $element)';

@@ -200,6 +200,45 @@ abstract class $Product {
     );
   });
 
+  group('arrrrny/zorphy#1082 — a renamed variant binds into its own scope', () {
+    test('an inherited payload decodes as the leaf\'s type parameter', () async {
+      // `Envelope<T> { T get payload }` under `Closed<U>`: the leaf redeclares
+      // the field in its OWN scope (`final U payload`), so the codec composed
+      // for Closed must speak `U` — the declaring node's `T` is not a type
+      // there, and `_boundaryAs<T>` inside a method declaring `<U>` is an
+      // `undefined_class` at analysis time.
+      final out = await _compose(
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $Envelope<T> {
+  T get payload;
+}
+
+@ZorphyValue()
+abstract class $Closed<U> implements $Envelope<U> {}
+''',
+      );
+
+      expect(out, contains('final class Closed<U> extends Envelope<U>'));
+      // The codec composed for Closed speaks U in BOTH directions: a leftover
+      // declaring-scope T would be an `undefined_class` inside `<U>`.
+      expect(
+        out,
+        contains('static ZorphyBoundaryResult<Closed<U>> fromWire<U>('),
+      );
+      expect(out, contains('ZorphyBoundaryResult<U> Function('));
+      expect(
+        out,
+        contains(
+          'Map<String, Object?> Function(U value, {int depth, int maxDepth})? encodeT,',
+        ),
+      );
+    });
+  });
+
   group('@ZorphyMock hints reach the mock emitter (zorphy#1073)', () {
     test('an unambiguous hint is lifted into the hierarchy seed map', () async {
       final out = await _compose(

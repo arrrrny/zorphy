@@ -214,3 +214,50 @@ green and stays green.
 - `dart analyze lib/ test/golden/archetype_composer_golden_test.dart
   test/emission/issue_972_computed_getter_test.dart
   test/generation/issue_223_v3_archetypes_e2e_test.dart` → No issues found.
+
+---
+
+## Cycle 6 (follow-up to #1082) — a Set<T> element forwards the caller's encoder
+
+**Behavior.** `_wireExpression`'s `_Shape.set` arm passed `encoderNames` to
+`_encodeElement` without `encoders`, so a `Set<T>` element of a type parameter
+ignored the caller's `encodeT` while the same `T` in a `List<T>` element or a
+`Map` value used it. The set comparator is null for a type-parameter element,
+so no sort ever sees the encoded value; forwarding the encoder is safe and
+makes the three collection shapes agree.
+
+**RED evidence:**
+
+- `cd zorphy && dart test test/emission/boundary_codec_emitter_test.dart -N "Set<T> element honors"`
+  → `00:12 +0 -1: Some tests failed.` — `Expected: [{encoded: 1}] Actual: [1]`
+  (`a Set<T> element must honor the same encoder as a List<T>`).
+
+**GREEN step.** The Set arm now passes `encoders: encoders` beside
+`encoderNames: encoderNames`.
+
+## Cycle 7 (characterization) — a withheld variant does not round-trip
+
+`_canNameAt` withholds a tighter-bound variant's dispatch arm at the
+dispatcher's parameters (`Narrow<T extends int>` under `Measure<T extends num>`).
+On DECODE that is a `BoundaryErr` naming the tags that would have been
+accepted; on ENCODE there is no error arm, so the leaf still stamps its own tag
+while the dispatch body's runtime-type fallback is what a withheld value would
+reach. A test pins `Measure<num>.fromWire(Narrow<int>(5).toWire())` as an error,
+and the `_canNameAt` doc now separates the two directions instead of claiming
+one shared `BoundaryErr` path.
+
+`archetype_composer_test.dart` pins the `_payloads` positional rebinding: an
+`Envelope<T>` payload inherited by `Closed<U>` composes as `U` in both codec
+directions (`fromWire<U>` / `encodeT: Function(U …)`), never the declaring
+scope's `T`.
+
+**GREEN evidence:**
+
+- `cd zorphy && dart test -j 2 test/emission/boundary_codec_emitter_test.dart test/emission/archetype_composer_test.dart`
+  → `00:36 +16: All tests passed!`
+- `cd zorphy && dart test -j 2 test/emission/boundary_codec_emitter_test.dart test/emission/archetype_composer_test.dart test/emission/generic_boundary_codec_test.dart test/golden/archetype_composer_golden_test.dart test/golden/boundary_codec_golden_test.dart`
+  → `00:40 +69: All tests passed!`
+- `cd zorphy && dart test -j 2 test/release/wire_capability_matrix_test.dart`
+  → `00:28 +13: All tests passed!`
+- `cd zorphy && dart analyze lib/src/emission/boundary_codec_emitter.dart lib/src/emission/archetype_composer.dart test/emission/boundary_codec_emitter_test.dart test/emission/archetype_composer_test.dart`
+  → No issues found.

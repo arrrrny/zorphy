@@ -418,4 +418,110 @@ class \$Item {
       );
     });
   });
+
+  group('#1082 follow-up — a Set<T> element honors the caller encoder', () {
+    const fixtures =
+        '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyValue()
+class \$Tags<T> {
+  final List<T> items;
+  final Set<T> tags;
+  const \$Tags({required this.items, required this.tags});
+}
+''';
+
+    late PolymorphicIr ir;
+
+    setUpAll(() async {
+      ir = await _resolve({'intents.dart': fixtures});
+    });
+
+    test('List<T> and Set<T> encode the same element through encodeT', () async {
+      final out = await _runComposed(
+        ir,
+        {'intents.dart': fixtures},
+        '''
+  Map<String, Object?> encode(int value, {int depth = 0, int maxDepth = 64}) =>
+      {'encoded': value};
+  final wire = Tags<int>(items: [1], tags: {1}).toWire(encodeT: encode);
+  stdout.writeln('list=' + wire['items'].toString());
+  stdout.writeln('set=' + wire['tags'].toString());
+''',
+      );
+
+      final lines = _lines(out);
+      expect(lines['list'], '[{encoded: 1}]');
+      expect(
+        lines['set'],
+        '[{encoded: 1}]',
+        reason: 'a Set<T> element must honor the same encoder as a List<T>',
+      );
+    });
+  });
+
+  group('#1082 follow-up — a withheld variant does not round-trip', () {
+    // `$Narrow<T extends int>` declares a TIGHTER bound than `$Measure<T
+    // extends num>`, so `_canNameAt` withholds Narrow's arm at Measure<num>.
+    // The leaf still encodes its own tag (it overrides `toWire`), but
+    // Measure<num>'s DECODE dispatch has no arm for it and answers a
+    // `BoundaryErr`; on the encode side the dispatch body's
+    // runtime-type fallback is what a withheld value would reach. This pins
+    // the asymmetry: a withheld variant does not round-trip.
+    const fixtures =
+        '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Measure<T extends num> {
+  T get value;
+}
+
+@ZorphyValue()
+class \$Narrow<T extends int> implements \$Measure<T> {
+  @override
+  final T value;
+  const \$Narrow(this.value);
+}
+''';
+
+    late PolymorphicIr ir;
+
+    setUpAll(() async {
+      ir = await _resolve({'intents.dart': fixtures});
+    });
+
+    test('encode falls back to the runtime type and decode rejects it', () async {
+      final out = await _runComposed(
+        ir,
+        {'intents.dart': fixtures},
+        '''
+  final Measure<num> measure = Narrow<int>(5);
+  final wire = measure.toWire();
+  stdout.writeln('kind=' + wire['kind'].toString());
+  final back = Measure.fromWire<num>(
+    wire,
+    (raw, {ZorphyWireMode mode = ZorphyWireMode.tolerant, int depth = 0, int maxDepth = 64}) =>
+        BoundaryOk<num>(0),
+  );
+  stdout.writeln('roundtrip=' + (back is BoundaryErr<Measure<num>> ? 'err' : 'ok'));
+''',
+      );
+
+      final lines = _lines(out);
+      expect(
+        lines['kind'],
+        'narrow',
+        reason: 'the leaf encodes its own tag; the root just cannot decode it',
+      );
+      expect(
+        lines['roundtrip'],
+        'err',
+        reason: 'Measure<num> has no dispatch arm for the tighter-bound leaf',
+      );
+    });
+  });
 }
