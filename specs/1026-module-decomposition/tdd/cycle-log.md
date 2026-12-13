@@ -175,3 +175,31 @@ On this branch the same test passes:
 $ cd zorphy && dart test -j 2 test/release/module_size_test.dart
 00:00 +1: All tests passed!
 ```
+
+## Cycle 11 — the mutation ladder is green on this branch
+
+`scripts/mutation_test_command.sh` is the two-command ladder every sweep uses
+(pure-unit suite first, analyzer-tagged suites only for its survivors). It was
+red on this branch while the decomposed `v3_codemod.dart` was missing the
+`trustBoundaryTodo` constant; after restoring it the ladder runs both commands
+to green:
+
+```
+$ cd zorphy && bash ../scripts/mutation_test_command.sh
+01:22 +1479: All tests passed!   # dart test -j 2 --exclude-tags analyzer test/runtime
+00:21 +33: All tests passed!     # dart test -j 2 --tags analyzer test/runtime
+```
+
+The ladder's trailing format check then flagged one file, which is fixed in
+`e7f2ef66`:
+
+```
+$ dart format --output=none --set-exit-if-changed <scoped files>
+Changed lib/src/migration/v3_codemod.dart
+```
+
+One migration test fails in this environment for a reason unrelated to the
+branch: `applied_multi_entity_migration_test.dart` shells out to `dart pub get`
+in a fixture, and pub.dev answered `Saved credential … requires environment
+variable named "DART_PUB_TOKEN" but not defined` (exit 65). The same failure
+reproduces without any branch change.
