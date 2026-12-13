@@ -118,10 +118,10 @@ Add the dependencies to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  zorphy_annotation: ^3.8.3
+  zorphy_annotation: ^3.8.4
 
 dev_dependencies:
-  zorphy: ^3.8.3
+  zorphy: ^3.8.4
   build_runner: ^2.4.0
 ```
 

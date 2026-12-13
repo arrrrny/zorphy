@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.8.4] - 2026-12-13
+
+- Cross-library union-root mock seeding (#1086). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.8.3] - 2026-12-13
 
 - Mock seeder fix: @ZorphyMock hint before default, union-root MockData seeding. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).

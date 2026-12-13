@@ -1,3 +1,14 @@
+## [3.8.4] - 2026-12-13
+
+### Fixed
+
+- **The mock fixture seeder seeds a union root declared in another library**
+  (#1086 / #1084): `_mockContracts` now reads the whole resolved node graph
+  instead of only the roots of the composed hierarchy, so a required union
+  root imported from a sibling library gets its `<Union>MockData` seed
+  instead of `null`. Generic subtrees stay pruned, exactly as the codec
+  prunes them.
+
 ## [3.8.3] - 2026-12-13
 
 ### Fixed
