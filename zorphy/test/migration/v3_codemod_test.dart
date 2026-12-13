@@ -631,8 +631,43 @@ class Plain {
 }
 ''');
       expect(out, contains("part of 'user.dart';"));
-      expect(out, isNot(contains('import ')));
+      expect(out, isNot(matches(RegExp(r'^import ', multiLine: true))));
       expect(out, contains("@JsonKey(name: 'p')"));
+    });
+
+    test('a part file with a surviving @JsonKey names the import its library needs', () {
+      final out = const V3Codemod().transform(r'''
+part of 'user.dart';
+
+class Plain {
+  @JsonKey(name: 'p')
+  final String p;
+}
+''');
+      expect(
+        out,
+        contains(
+          "part of 'user.dart';\n"
+          '// TODO(zorphy-migrate): add '
+          "import 'package:json_annotation/json_annotation.dart'; "
+          'to the library that owns this part (zorphy#1069).\n',
+        ),
+      );
+      expect(out, isNot(matches(RegExp(r'^import ', multiLine: true))));
+    });
+
+    test('a part file whose @JsonKey was fully bridged gains no TODO', () {
+      final out = const V3Codemod().transform(r'''
+part of 'user.dart';
+
+@ZorphyValue()
+class $User {
+  @JsonKey(name: 'user_name')
+  final String name;
+}
+''');
+      expect(out, contains("@ZorphyField(wireName: 'user_name')"));
+      expect(out, isNot(contains('TODO(zorphy-migrate)')));
     });
 
     test('the import is inserted first when the file has no directives', () {
@@ -650,6 +685,104 @@ class Plain {
       expect(
         out,
         startsWith("import 'package:json_annotation/json_annotation.dart';\n"),
+      );
+    });
+
+    test('the import is inserted below a leading header comment', () {
+      final out = const V3Codemod().transform(r'''
+// Copyright 2026, arrrrny.
+// Licensed under the MIT license.
+
+@ZorphyValue()
+class $User {
+  final String name;
+}
+
+class Plain {
+  @JsonKey(name: 'p')
+  final String p;
+}
+''');
+      expect(
+        out,
+        startsWith(
+          '// Copyright 2026, arrrrny.\n'
+          '// Licensed under the MIT license.\n'
+          "import 'package:json_annotation/json_annotation.dart';\n",
+        ),
+      );
+    });
+
+    test('an import left unused by the bridge is removed', () {
+      final out = const V3Codemod().transform(r'''
+import 'package:json_annotation/json_annotation.dart';
+
+@Zorphy2()
+class $User {
+  @JsonKey(name: 'user_name')
+  final String name;
+}
+''');
+      expect(out, isNot(contains('@JsonKey')));
+      expect(out, isNot(contains('json_annotation')));
+    });
+
+    test('removing the import keeps the surrounding import lines', () {
+      final out = const V3Codemod().transform(r'''
+import 'dart:async';
+import 'package:json_annotation/json_annotation.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@Zorphy2()
+class $User {
+  @JsonKey(name: 'user_name')
+  final String name;
+}
+''');
+      expect(
+        out,
+        contains(
+          "import 'dart:async';\n"
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n",
+        ),
+      );
+      expect(out, isNot(contains('json_annotation')));
+    });
+
+    test('the import is kept while another json_annotation symbol is used', () {
+      final out = const V3Codemod().transform(r'''
+import 'package:json_annotation/json_annotation.dart';
+
+@Zorphy2()
+@JsonSerializable()
+class $User {
+  @JsonKey(name: 'user_name')
+  final String name;
+}
+''');
+      expect(out, isNot(contains('@JsonKey')));
+      expect(
+        out,
+        contains("import 'package:json_annotation/json_annotation.dart';"),
+      );
+    });
+
+    test('a prefixed json_annotation import is never removed', () {
+      final out = const V3Codemod().transform(r'''
+import 'package:json_annotation/json_annotation.dart' as json;
+
+@Zorphy2()
+class $User {
+  @JsonKey(name: 'user_name')
+  final String name;
+}
+''');
+      expect(out, isNot(contains('@JsonKey')));
+      expect(
+        out,
+        contains(
+          "import 'package:json_annotation/json_annotation.dart' as json;",
+        ),
       );
     });
   });

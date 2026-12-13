@@ -32,7 +32,10 @@
 /// with a `// TODO(zorphy-migrate):` comment naming it. When a non-Zorphy
 /// declaration in the same Zorphy file still carries `@JsonKey`, the explicit
 /// `package:json_annotation` import is added, because `zorphy_annotation`
-/// stops re-exporting it in 3.9.0 (zorphy#1027).
+/// stops re-exporting it in 3.9.0 (zorphy#1027); when the bridge consumed every
+/// `@JsonKey` and nothing else from `json_annotation` is referenced, the now
+/// unused import is removed. A part file cannot declare imports, so a surviving
+/// `@JsonKey` there leaves a TODO naming the import its library needs.
 ///
 /// The transform is span-based over the analyzer's parse tree (the same
 /// approach `zorphy_migrator` uses): only the matched annotation / method-name
@@ -523,32 +526,118 @@ class V3Codemod {
   }
 
   /// Adds the explicit `json_annotation` import to a Zorphy file that still
-  /// carries a `@JsonKey` after the archetype rewrite (zorphy#1069).
+  /// carries a `@JsonKey` after the archetype rewrite (zorphy#1069), and
+  /// removes it once the bridge consumed every `@JsonKey` and nothing else
+  /// from `json_annotation` is referenced.
   ///
   /// A file without a Zorphy archetype is returned untouched: the codemod
   /// only owns Zorphy libraries, and an unrelated json_serializable file must
   /// stay byte-for-byte unchanged.
   static String _ensureJsonAnnotationImport(String source) {
+    // Cheap pre-check: without a `JsonKey` and without the import in the text
+    // neither the import nor its removal can be owed, so the file is not
+    // parsed a second time.
+    if (!source.contains('JsonKey') &&
+        !source.contains(jsonAnnotationImportUri)) {
+      return source;
+    }
     final unit = _parse(source);
     if (unit == null) return source;
-    // A part file shares its library's imports and cannot declare its own: the
-    // import belongs to the library file, which this per-file transform cannot
-    // see, so the part is left to compile against whatever the library has.
+    PartOfDirective? partOf;
     for (final directive in unit.directives) {
-      if (directive is PartOfDirective) return source;
+      if (directive is PartOfDirective) partOf = directive;
     }
-    if (!_carriesArchetype(unit) || !_carriesJsonKey(unit)) return source;
+    if (partOf != null) {
+      // A part file shares its library's imports and cannot declare its own:
+      // the import belongs to the library, which this per-file transform
+      // cannot see, so the part only gets a TODO naming what its library
+      // needs.
+      if (!_carriesJsonKey(unit)) return source;
+      return _insertPartImportTodo(source, partOf);
+    }
+    if (!_carriesArchetype(unit)) return source;
+    final import = _jsonAnnotationImport(unit);
+    if (_carriesJsonKey(unit)) {
+      if (import != null) return source;
+      final offset = _importInsertionOffset(source, unit);
+      final needsBreak = offset > 0 && source.codeUnitAt(offset - 1) != 0x0a;
+      final text =
+          "${needsBreak ? '\n' : ''}import '$jsonAnnotationImportUri';\n";
+      return source.replaceRange(offset, offset, text);
+    }
+    // Every `@JsonKey` was bridged. The import is dead unless another
+    // `json_annotation` symbol (or a prefixed reference) still needs it.
+    if (import == null || import.prefix != null) return source;
+    if (_referencesJsonAnnotationSymbol(unit)) return source;
+    return _removeImport(source, import);
+  }
+
+  /// The `package:json_annotation` import of [unit], or null when absent.
+  static ImportDirective? _jsonAnnotationImport(CompilationUnit unit) {
     for (final directive in unit.directives) {
       if (directive is ImportDirective &&
           directive.uri.stringValue == jsonAnnotationImportUri) {
-        return source;
+        return directive;
       }
     }
-    final offset = _importInsertionOffset(source, unit);
-    final needsBreak = offset > 0 && source.codeUnitAt(offset - 1) != 0x0a;
-    final text =
-        "${needsBreak ? '\n' : ''}import '$jsonAnnotationImportUri';\n";
-    return source.replaceRange(offset, offset, text);
+    return null;
+  }
+
+  /// Leaves a TODO in a part file that still carries a `@JsonKey`: the part
+  /// cannot declare the import its library needs (zorphy#1069).
+  static String _insertPartImportTodo(
+    String source,
+    PartOfDirective directive,
+  ) {
+    final lineEnd = source.indexOf('\n', directive.end);
+    final offset = lineEnd < 0 ? source.length : lineEnd + 1;
+    final todo =
+        '// TODO(zorphy-migrate): add import '
+        "'$jsonAnnotationImportUri'; to the library that owns this part "
+        '(zorphy#1069).';
+    return source.replaceRange(
+      offset,
+      offset,
+      '${lineEnd < 0 ? '\n' : ''}$todo\n',
+    );
+  }
+
+  /// Removes [directive]'s whole line from [source].
+  static String _removeImport(String source, ImportDirective directive) {
+    final start = _lineStart(source, directive.offset);
+    final lineEnd = source.indexOf('\n', directive.end);
+    final end = lineEnd < 0 ? source.length : lineEnd + 1;
+    return source.replaceRange(start, end, '');
+  }
+
+  /// The public names `package:json_annotation` exposes (4.12.0), so an import
+  /// is only dropped when no other of its symbols is referenced.
+  static const Set<String> _jsonAnnotationSymbols = {
+    'JsonKey',
+    'JsonSerializable',
+    'JsonValue',
+    'JsonEnum',
+    'JsonConverter',
+    'JsonLiteral',
+    'FieldRename',
+    'CheckedFromJsonException',
+    'BadKeyException',
+    'DisallowedNullValueException',
+    'MissingRequiredKeysException',
+    'UnrecognizedKeysException',
+    r'$checkKeys',
+    r'$checkedConvert',
+    r'$checkedCreate',
+    r'$checkedNew',
+    r'$enumDecode',
+    r'$enumDecodeNullable',
+  };
+
+  /// Whether [unit] still references a symbol `json_annotation` provides.
+  static bool _referencesJsonAnnotationSymbol(CompilationUnit unit) {
+    final visitor = _JsonAnnotationSymbolVisitor();
+    unit.visitChildren(visitor);
+    return visitor.found;
   }
 
   /// Whether [unit] declares a class carrying a zorphy archetype annotation.
@@ -585,9 +674,16 @@ class V3Codemod {
       }
     }
     final anchor = imports.isNotEmpty ? imports.last.end : library?.end;
-    if (anchor == null) return 0;
+    if (anchor == null) return _headerEndOffset(source);
     final newline = source.indexOf('\n', anchor);
     return newline < 0 ? source.length : newline + 1;
+  }
+
+  /// Offset just past the leading `//` header comment block, so an import
+  /// inserted into a directive-less file stays below its header comment.
+  static int _headerEndOffset(String source) {
+    final header = RegExp(r'^(?:[ \t]*//[^\n]*\n)*').firstMatch(source);
+    return header?.end ?? 0;
   }
 
   /// Whether [uri] sorts after [target] in Dart's directive order.
@@ -1298,6 +1394,19 @@ class _JsonKeyVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitAnnotation(Annotation node) {
     if (V3Codemod._annotationName(node) == 'JsonKey') found = true;
+  }
+}
+
+/// Records whether a unit still references a symbol `json_annotation` provides,
+/// so the bridger never removes an import another declaration needs.
+class _JsonAnnotationSymbolVisitor extends RecursiveAstVisitor<void> {
+  bool found = false;
+
+  // An identifier has no child nodes worth descending into, so the traversal
+  // driven by the parents' `visitChildren` already reaches every one.
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (V3Codemod._jsonAnnotationSymbols.contains(node.name)) found = true;
   }
 }
 
