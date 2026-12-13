@@ -126,7 +126,7 @@ String _ensureJsonAnnotationImport(String source) {
     final offset = _importInsertionOffset(source, unit);
     final needsBreak = offset > 0 && source.codeUnitAt(offset - 1) != 0x0a;
     final text =
-        "${needsBreak ? '\n' : ''}import '$V3Codemod.jsonAnnotationImportUri';\n";
+        "${needsBreak ? '\n' : ''}import '${V3Codemod.jsonAnnotationImportUri}';\n";
     return source.replaceRange(offset, offset, text);
   }
   // Every `@JsonKey` was bridged. The import is dead unless another
@@ -154,7 +154,7 @@ String _insertPartImportTodo(String source, PartOfDirective directive) {
   final offset = lineEnd < 0 ? source.length : lineEnd + 1;
   final todo =
       '// TODO(zorphy-migrate): add import '
-      "'$V3Codemod.jsonAnnotationImportUri'; to the library that owns this part "
+      "'${V3Codemod.jsonAnnotationImportUri}'; to the library that owns this part "
       '(zorphy#1069).';
   return source.replaceRange(
     offset,
