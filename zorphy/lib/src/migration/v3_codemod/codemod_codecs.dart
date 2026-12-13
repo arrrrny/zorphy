@@ -56,7 +56,7 @@ void _collectCodecs(
           _Span(
             lineStart,
             lineStart,
-            '${_indentOf(source, lineStart)}$V3Codemod.trustBoundaryTodo\n',
+            '${_indentOf(source, lineStart)}${V3Codemod.trustBoundaryTodo}\n',
           ),
         );
       }

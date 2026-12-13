@@ -110,6 +110,11 @@ class V3Codemod {
     this.inheritanceEdges = const <String, List<String>>{},
   });
 
+  /// The trust-boundary marker inserted beside every rewritten `fromWire`.
+  static const String trustBoundaryTodo =
+      '// TODO(trust-boundary): handle BoundaryErr';
+
+
   /// The zorphy-generated type names declared in [source].
   ///
   /// A v2 annotation on `$Foo` generates the concrete type `Foo`. Used by the

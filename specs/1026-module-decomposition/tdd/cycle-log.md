@@ -68,13 +68,13 @@ top-level functions in parts).
 
 ```
 $ cd zorphy && dart test -j 2 test/emission/polymorphic_class_emitter_test.dart test/emission/archetype_composer_test.dart ...
-00:33 +68 -1: Some tests failed.
+  → `00:33 +68 -1: Some tests failed.`
 Failing tests:
   test/golden/entity_and_value_golden_test.dart: @ZorphyEntity — single level the root is a sealed class implementing the entity archetype base
 ```
 
-This failure reproduces on unmodified `origin/master` (`git stash` then the
-same command), so it pre-dates this change; every other test in the slice
+This failure reproduces on a worktree of unmodified `origin/master`
+(`9fd3280a`), so it pre-dates this change; every other test in the slice
 passed.
 
 ## Cycle 5 — `zorphy/lib/src/emission/boundary_codec_emitter.dart` (2,449)
@@ -100,14 +100,27 @@ $ cd zorphy && dart test -j 2 test/golden/mock_data_golden_test.dart test/golden
 Split into seven modules of 68-301 LOC; the AST carriers and the two visitors
 moved to `codemod_ast.dart`.
 
+The first cut of this split dropped the `trustBoundaryTodo` constant (it sat
+between two kept line ranges), so the codemod emitted the literal text
+`V3Codemod.trustBoundaryTodo` instead of the TODO marker:
+
+**RED evidence** (commands run):
+
 ```
 $ cd zorphy && dart test -j 2 test/migration/v3_codemod_test.dart test/migration/migrate_v3_test.dart test/migration/applied_multi_entity_migration_test.dart test/runtime/v3_codemod_survivors_test.dart test/runtime/migrate_v3_runner_test.dart
-01:20 +162 -7: Some tests failed.
+  → `01:20 +162 -7: Some tests failed.`
 ```
 
-All seven failures (`migrate_v3_test.dart` codec cases and three
-`v3_codemod_survivors_test.dart` `_lineStart` cases) reproduce on unmodified
-`origin/master`; the split introduced none.
+The constant was restored to the library file and the same command ran green:
+
+```
+$ cd zorphy && dart test -j 2 test/migration/v3_codemod_test.dart test/migration/migrate_v3_test.dart test/migration/applied_multi_entity_migration_test.dart test/runtime/v3_codemod_survivors_test.dart test/runtime/migrate_v3_runner_test.dart
+  → `01:39 +169: All tests passed!`
+```
+
+Lesson: a line-range move must be checked against the member list, not eyeballed
+— and a "clean master" comparison made with `git stash` is invalid once the
+suspect change is already committed on the branch; use a worktree of the base.
 
 ## Cycle 8 — `zorphy/lib/src/cli/services/project_validator.dart` (987)
 
