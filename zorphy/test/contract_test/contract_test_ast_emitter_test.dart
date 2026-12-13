@@ -721,4 +721,74 @@ void main() {
       expect(emitted, contains('Map<String, Object?>.of(validWire)'));
     });
   });
+
+  group('mock seed-variance row', () {
+    String emitFor(
+      ContractFieldTypeKind kind, {
+      List<String> enumValues = const <String>[],
+      String dartTypeSource = 'String',
+    }) {
+      final spec = ZorphyContractSpec(
+        sourceLibraryUri: 'package:sample/durable/sample_record.dart',
+        archetypeName: 'SampleRecord',
+        kind: ZorphyArchetypeKind.value,
+        variants: <ZorphyContractVariantSpec>[
+          ZorphyContractVariantSpec(
+            concreteClassName: 'SampleRecord',
+            fields: <ZorphyContractFieldSpec>[
+              ZorphyContractFieldSpec(
+                name: 'value',
+                dartTypeSource: dartTypeSource,
+                typeKind: kind,
+                enumValues: enumValues,
+              ),
+            ],
+            pointerPaths: const <String>['/value'],
+          ),
+        ],
+      );
+      return ContractTestAstEmitter().emit(spec);
+    }
+
+    final seedVariance = RegExp(
+      r'isNot\(equals\(SampleRecordMockData\.single\(seed: 9\)\)\)',
+    );
+
+    test('every scalar kind alone makes the seed vary', () {
+      for (final kind in <ContractFieldTypeKind>[
+        ContractFieldTypeKind.string,
+        ContractFieldTypeKind.int,
+        ContractFieldTypeKind.double,
+        ContractFieldTypeKind.num,
+      ]) {
+        expect(emitFor(kind), contains(seedVariance), reason: '$kind');
+      }
+    });
+
+    test('a kind that cannot vary by seed omits the row', () {
+      expect(
+        emitFor(ContractFieldTypeKind.bool),
+        isNot(contains(seedVariance)),
+      );
+    });
+
+    test('an enum varies only when it has more than one value', () {
+      expect(
+        emitFor(
+          ContractFieldTypeKind.enumType,
+          enumValues: const <String>['only'],
+          dartTypeSource: 'Only',
+        ),
+        isNot(contains(seedVariance)),
+      );
+      expect(
+        emitFor(
+          ContractFieldTypeKind.enumType,
+          enumValues: const <String>['left', 'right'],
+          dartTypeSource: 'Side',
+        ),
+        contains(seedVariance),
+      );
+    });
+  });
 }
