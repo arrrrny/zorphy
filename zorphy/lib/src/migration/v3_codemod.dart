@@ -26,6 +26,14 @@
 /// helpers — are left untouched. A receiver whose zorphy type lives outside
 /// the tree being migrated is not detectable and is deliberately left alone.
 ///
+/// `@JsonKey(...)` on a member of a Zorphy archetype is bridged to the
+/// first-party `@ZorphyField(...)` (zorphy#1069): `name:` becomes `wireName:`,
+/// `ignore:` is carried, and an option `@ZorphyField` does not have is dropped
+/// with a `// TODO(zorphy-migrate):` comment naming it. When a non-Zorphy
+/// declaration in the same Zorphy file still carries `@JsonKey`, the explicit
+/// `package:json_annotation` import is added, because `zorphy_annotation`
+/// stops re-exporting it in 3.9.0 (zorphy#1027).
+///
 /// The transform is span-based over the analyzer's parse tree (the same
 /// approach `zorphy_migrator` uses): only the matched annotation / method-name
 /// spans are replaced, so file order, comments and unrelated code survive
@@ -403,16 +411,191 @@ class V3Codemod {
       spans,
     );
     _collectCodecs(unit, source, types, variables, spans);
+    _collectJsonKeys(unit, source, spans);
 
     // Spans apply to the ORIGINAL source; the cleaner then re-parses the
     // rewritten text, so its directive offsets stay valid. It decides
     // `.g.dart` ownership from the migrated AST (Trap 11): an unrelated
     // json_serializable file passes through untouched.
     final migrated = spans.isEmpty ? source : _apply(source, spans);
+    final bridged = _ensureJsonAnnotationImport(migrated);
     final cleaned = PartDirectiveCleaner.clean(
-      PartDirectiveCleanArg(source: migrated, libraryFileName: fileName),
+      PartDirectiveCleanArg(source: bridged, libraryFileName: fileName),
     );
     return cleaned.source;
+  }
+
+  /// The explicit `json_annotation` import a Zorphy file needs once
+  /// `zorphy_annotation` stops re-exporting it in 3.9.0 (zorphy#1027).
+  static const String jsonAnnotationImportUri =
+      'package:json_annotation/json_annotation.dart';
+
+  /// Rewrites `@JsonKey(...)` on the members of Zorphy archetypes to
+  /// `@ZorphyField(...)` (zorphy#1069).
+  ///
+  /// Both the v2 spellings (`@Zorphy`, `@Zorphy2`, `@ZorphySealed`) and the v3
+  /// archetypes count as a Zorphy model, so an already-migrated file is
+  /// bridged too. `name:` becomes `wireName:` and `ignore:` is carried
+  /// unchanged; every other `@JsonKey` option has no `@ZorphyField`
+  /// counterpart, so it is dropped and named in a TODO comment above the
+  /// annotation instead of being silently lost. The replacement is spelled
+  /// with the archetype annotation's own import prefix (`@z.Zorphy2` yields
+  /// `@z.ZorphyField`), since both annotations come from `zorphy_annotation`.
+  static void _collectJsonKeys(
+    CompilationUnit unit,
+    String source,
+    List<_Span> spans,
+  ) {
+    final todoLines = <String>{};
+    for (final declaration in unit.declarations) {
+      if (declaration is! ClassDeclaration) continue;
+      final archetype = _archetypeAnnotation(declaration);
+      if (archetype == null) continue;
+      final prefix = _annotationPrefix(archetype);
+      for (final meta in _memberMetadata(declaration)) {
+        if (_annotationName(meta) != 'JsonKey') continue;
+        final kept = <String>[];
+        final unsupported = <String>[];
+        for (final argument
+            in meta.arguments?.arguments ?? const <Argument>[]) {
+          if (argument is NamedArgument) {
+            final name = argument.name.lexeme;
+            final text = argument.toSource();
+            if (name == 'name') {
+              kept.add('wireName${text.substring(name.length)}');
+            } else if (name == 'ignore') {
+              kept.add(text);
+            } else {
+              unsupported.add(name);
+            }
+          } else if (argument is Expression) {
+            unsupported.add(argument.toSource());
+          }
+        }
+        spans.add(
+          _Span(
+            meta.offset,
+            meta.end,
+            '@${prefix}ZorphyField(${kept.join(', ')})',
+          ),
+        );
+        if (unsupported.isEmpty) continue;
+        final lineStart = _lineStart(source, meta.offset);
+        final todo =
+            '${_indentOf(source, lineStart)}'
+            '// TODO(zorphy-migrate): @JsonKey option(s) not supported by '
+            '@ZorphyField: ${unsupported.join(', ')}';
+        if (todoLines.add('$lineStart:$todo')) {
+          spans.add(_Span(lineStart, lineStart, '$todo\n'));
+        }
+      }
+    }
+  }
+
+  /// Metadata attached to [declaration]'s members, constructor parameters
+  /// included (`$User({@JsonKey(name: 'x') this.x})`).
+  static Iterable<Annotation> _memberMetadata(
+    ClassDeclaration declaration,
+  ) sync* {
+    for (final member in declaration.body.members) {
+      yield* member.metadata;
+      if (member is ConstructorDeclaration) {
+        for (final parameter in member.parameters.parameters) {
+          yield* parameter.metadata;
+        }
+      }
+    }
+  }
+
+  /// The first zorphy archetype annotation on [declaration], v2 or v3.
+  static Annotation? _archetypeAnnotation(AnnotatedNode declaration) {
+    for (final meta in declaration.metadata) {
+      if (archetypeAnnotations.contains(_annotationName(meta))) return meta;
+    }
+    return null;
+  }
+
+  /// The import prefix of [meta]'s annotation (`z.` for `@z.Zorphy2`), or ''.
+  static String _annotationPrefix(Annotation meta) {
+    final name = meta.name.name;
+    final dot = name.lastIndexOf('.');
+    return dot < 0 ? '' : name.substring(0, dot + 1);
+  }
+
+  /// Adds the explicit `json_annotation` import to a Zorphy file that still
+  /// carries a `@JsonKey` after the archetype rewrite (zorphy#1069).
+  ///
+  /// A file without a Zorphy archetype is returned untouched: the codemod
+  /// only owns Zorphy libraries, and an unrelated json_serializable file must
+  /// stay byte-for-byte unchanged.
+  static String _ensureJsonAnnotationImport(String source) {
+    final unit = _parse(source);
+    if (unit == null) return source;
+    if (!_carriesArchetype(unit) || !_carriesJsonKey(unit)) return source;
+    for (final directive in unit.directives) {
+      if (directive is ImportDirective &&
+          directive.uri.stringValue == jsonAnnotationImportUri) {
+        return source;
+      }
+    }
+    final offset = _importInsertionOffset(source, unit);
+    final needsBreak = offset > 0 && source.codeUnitAt(offset - 1) != 0x0a;
+    final text =
+        "${needsBreak ? '\n' : ''}import '$jsonAnnotationImportUri';\n";
+    return source.replaceRange(offset, offset, text);
+  }
+
+  /// Whether [unit] declares a class carrying a zorphy archetype annotation.
+  static bool _carriesArchetype(CompilationUnit unit) {
+    for (final declaration in unit.declarations) {
+      if (_hasArchetypeAnnotation(declaration)) return true;
+    }
+    return false;
+  }
+
+  /// Whether any `@JsonKey` annotation is left anywhere in [unit].
+  static bool _carriesJsonKey(CompilationUnit unit) {
+    final visitor = _JsonKeyVisitor();
+    unit.visitChildren(visitor);
+    return visitor.found;
+  }
+
+  /// Offset at which the `json_annotation` import keeps the file's directive
+  /// order: `dart:` imports, then `package:` imports alphabetically, then
+  /// relative ones.
+  static int _importInsertionOffset(String source, CompilationUnit unit) {
+    final imports = <ImportDirective>[];
+    LibraryDirective? library;
+    for (final directive in unit.directives) {
+      if (directive is ImportDirective) imports.add(directive);
+      if (directive is LibraryDirective) library = directive;
+    }
+    for (final directive in imports) {
+      if (_importSortsAfter(
+        directive.uri.stringValue ?? '',
+        jsonAnnotationImportUri,
+      )) {
+        return _lineStart(source, directive.offset);
+      }
+    }
+    final anchor = imports.isNotEmpty ? imports.last.end : library?.end;
+    if (anchor == null) return 0;
+    final newline = source.indexOf('\n', anchor);
+    return newline < 0 ? source.length : newline + 1;
+  }
+
+  /// Whether [uri] sorts after [target] in Dart's directive order.
+  static bool _importSortsAfter(String uri, String target) {
+    int rank(String value) {
+      if (value.startsWith('dart:')) return 0;
+      if (value.startsWith('package:')) return 1;
+      return 2;
+    }
+
+    final rank0 = rank(uri);
+    final rank1 = rank(target);
+    if (rank0 != rank1) return rank0 > rank1;
+    return uri.compareTo(target) > 0;
   }
 
   static CompilationUnit? _parse(String source) {
@@ -1095,6 +1278,18 @@ class V3Codemod {
       result = result.replaceRange(span.start, span.end, span.text);
     }
     return result;
+  }
+}
+
+/// Records whether any `@JsonKey` annotation survives in a unit, so the
+/// import bridger knows when the explicit `json_annotation` import is owed.
+class _JsonKeyVisitor extends RecursiveAstVisitor<void> {
+  bool found = false;
+
+  @override
+  void visitAnnotation(Annotation node) {
+    if (V3Codemod._annotationName(node) == 'JsonKey') found = true;
+    super.visitAnnotation(node);
   }
 }
 
