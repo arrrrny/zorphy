@@ -84,27 +84,22 @@ void main() {
     });
   });
 
-  // Scoped to the patch-wire family on purpose: three other scoped files are
-  // still above the ideal slice (polymorphic_patch_emitter 237,
-  // hierarchy_resolver 205, helpers 166), so a repo-wide assertion would be red
-  // today. This group is the family's ratchet, not a clean-repo claim.
-  group('the patch-wire family stays under the ideal slice', () {
-    test('every patch-wire source carries less than the ideal slice', () {
-      final family =
+  // The sharded gate partitions mutant mass by FILE, so one heavy file pins
+  // its shard however many shards there are. That is a repo-wide claim now, not
+  // a note about a family of exceptions (#1049): every row of the table is
+  // under the ideal slice.
+  group('every scoped source stays under the ideal slice', () {
+    test('no source carries more than the ideal slice', () {
+      final overSlice =
           readWeightsTable().entries
               .where(
-                (MapEntry<String, int> entry) => inPatchWireFamily(entry.key),
+                // Exactly the ideal slice pins nothing beyond it; only a file
+                // above the slice makes its shard slower than the plan.
+                (MapEntry<String, int> entry) =>
+                    entry.value > idealSliceMutants,
               )
               .toList(growable: false)
             ..sort((a, b) => a.key.compareTo(b.key));
-
-      final overSlice = family
-          .where(
-            // Exactly the ideal slice pins nothing beyond it; only a file
-            // above the slice makes its shard slower than the plan.
-            (MapEntry<String, int> entry) => entry.value > idealSliceMutants,
-          )
-          .toList(growable: false);
       expect(
         overSlice,
         isEmpty,
@@ -115,6 +110,16 @@ void main() {
             '`part` instead of inlining them:\n'
             '${overSlice.map((MapEntry<String, int> entry) => '${entry.key} ${entry.value}').join('\n')}',
       );
+    });
+
+    test('the patch-wire partition keeps its facade plus four stage parts', () {
+      final family =
+          readWeightsTable().entries
+              .where(
+                (MapEntry<String, int> entry) => inPatchWireFamily(entry.key),
+              )
+              .toList(growable: false)
+            ..sort((a, b) => a.key.compareTo(b.key));
 
       expect(
         family.map((MapEntry<String, int> entry) => entry.key),
