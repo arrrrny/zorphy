@@ -73,7 +73,7 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
       '  return BoundaryErr<$patchName>('
           "targetType: '$patchName', violations: <FieldViolation>["
           'FieldViolation('
-          "path: '/$_patchKindKey', "
+          "path: '/${_PolymorphicPatchMemberStage._patchKindKey}', "
           "expected: 'String (one of: $kinds)', "
           'actual: ZorphyPatchWire.describe(null))]);',
       '}',
@@ -83,7 +83,7 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
       '  return BoundaryErr<$patchName>('
           "targetType: '$patchName', violations: <FieldViolation>["
           'FieldViolation('
-          "path: '/$_entityTypeKey', "
+          "path: '/${_PolymorphicPatchMemberStage._entityTypeKey}', "
           "expected: 'one of: \${hierarchy.join(', ')}', "
           'actual: ZorphyPatchWire.describe(entityType))]);',
       '}',
@@ -92,8 +92,8 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
       '  return BoundaryErr<$patchName>('
           "targetType: '$patchName', violations: <FieldViolation>["
           'FieldViolation('
-          "path: '/$_opsKey', expected: 'Map<String, Object?>', "
-          "actual: ZorphyPatchWire.describe(raw['$_opsKey']))]);",
+          "path: '/${_PolymorphicPatchMemberStage._opsKey}', expected: 'Map<String, Object?>', "
+          "actual: ZorphyPatchWire.describe(raw['${_PolymorphicPatchMemberStage._opsKey}']))]);",
       '}',
       "if (kind == 'shared' || $subtypeList.contains(kind)) {",
       // Shared-surface decode: the shared patch IS a root patch, and it is the
@@ -129,7 +129,7 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
       'return BoundaryErr<$patchName>('
           "targetType: '$patchName', violations: <FieldViolation>["
           'FieldViolation('
-          "path: '/$_patchKindKey', "
+          "path: '/${_PolymorphicPatchMemberStage._patchKindKey}', "
           "expected: 'String (one of: $kinds)', "
           'actual: ZorphyPatchWire.describe(kind))]);',
     ];
@@ -521,89 +521,4 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
     }
     return 'ZorphyPatchWire.as<$type>($value, $path, violations)';
   }
-
-  /// `toEnvelope()` — the polymorphic envelope a concrete patch travels in.
-  ///
-  /// `entityType` names the ENTITY the ops belong to and `patchKind` names the
-  /// discriminator a receiver dispatches on: `shared` for the hierarchy-wide
-  /// patch, the subtype name for a narrowing one. The two differ on purpose —
-  /// a subtype patch is still about that subtype's entity, while `shared` is
-  /// the only kind that is not an entity name.
-  Method _concreteToEnvelopeMethod({
-    required String entityType,
-    required List<NameTypeClassComment> fields,
-    required String patchKind,
-  }) => Method((m) {
-    m
-      ..name = 'toEnvelope'
-      ..returns = referType('Map<String, Object?>')
-      ..optionalParameters.add(
-        Parameter((p) {
-          p
-            ..name = 'principalKey'
-            ..named = true
-            ..type = referType('Object?');
-        }),
-      );
-    // The principal key is caller-supplied transport metadata: a name-only
-    // patch cannot know which row it targets, and no ID edit is synthesized
-    // into ops (#215).
-    m.body = Code(
-      'return <String, Object?>{'
-      "'$_entityTypeKey': '$entityType', "
-      "'$_patchKindKey': '$patchKind', "
-      "'$_principalKeyKey': principalKey, "
-      "'$_opsKey': toWire(),"
-      '};',
-    );
-  });
-
-  /// The envelope key naming the entity (or hierarchy root) type.
-  static const String _entityTypeKey = 'entityType';
-
-  /// The envelope key naming which patch class the ops belong to.
-  static const String _patchKindKey = 'patchKind';
-
-  /// The envelope key carrying a patch's own `toWire()` map.
-  static const String _opsKey = 'ops';
-
-  /// The envelope key carrying the principal key of the targeted row.
-  static const String _principalKeyKey = 'principalKey';
-
-  /// Rejects a field whose name is an envelope key: a bare `toWire()` map and
-  /// an envelope share one key namespace, so such a field would be misread as
-  /// metadata (#215). Refusing it at generation time keeps the wire contract
-  /// unambiguous instead of failing silently at decode time.
-  void _requireNoReservedFields(List<NameTypeClassComment> fields) {
-    for (final field in fields) {
-      final member = field.name.startsWith('_')
-          ? field.name.substring(1)
-          : field.name;
-      if (ZorphyPatchWire.reservedEnvelopeKeys.contains(member)) {
-        throw ArgumentError.value(
-          member,
-          'fields',
-          'is a reserved patch envelope key '
-              '(${ZorphyPatchWire.reservedEnvelopeKeys.join(', ')}) '
-              'and cannot be a patch field',
-        );
-      }
-    }
-  }
-
-  void _requireSubtypes(List<String> subtypeNames) {
-    if (subtypeNames.isEmpty) {
-      throw ArgumentError.value(
-        subtypeNames,
-        'subtypeNames',
-        'a polymorphic root patch needs at least one concrete subtype to '
-            'dispatch to — a root with none can never be applied',
-      );
-    }
-  }
-
-  String _clean(String name) => name.replaceAll(r'$', '');
-
-  String _memberName(String name) =>
-      name.startsWith('_') ? name.substring(1) : name;
 }
