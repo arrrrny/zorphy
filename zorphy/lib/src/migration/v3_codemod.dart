@@ -531,6 +531,12 @@ class V3Codemod {
   static String _ensureJsonAnnotationImport(String source) {
     final unit = _parse(source);
     if (unit == null) return source;
+    // A part file shares its library's imports and cannot declare its own: the
+    // import belongs to the library file, which this per-file transform cannot
+    // see, so the part is left to compile against whatever the library has.
+    for (final directive in unit.directives) {
+      if (directive is PartOfDirective) return source;
+    }
     if (!_carriesArchetype(unit) || !_carriesJsonKey(unit)) return source;
     for (final directive in unit.directives) {
       if (directive is ImportDirective &&

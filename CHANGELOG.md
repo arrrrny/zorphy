@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.8.2] - 2026-12-13
+
+- `migrate_v3` bridges `@JsonKey` wire metadata to `@ZorphyField` and adds the explicit `json_annotation` import where it is still needed (#1069). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.8.1] - 2026-12-13
 
 - The migration hierarchy walk is bounded so a mutated guard cannot consume the host (#1058), and the archetype bases stay memberless for pre-3.7.0 parts (#1056). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).

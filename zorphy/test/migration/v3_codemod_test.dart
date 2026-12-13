@@ -596,6 +596,25 @@ class Plain {
       );
     });
 
+    test('a part file never gains an import directive', () {
+      final out = const V3Codemod().transform(r'''
+part of 'user.dart';
+
+@ZorphyValue()
+class $User {
+  final String name;
+}
+
+class Plain {
+  @JsonKey(name: 'p')
+  final String p;
+}
+''');
+      expect(out, contains("part of 'user.dart';"));
+      expect(out, isNot(contains('import ')));
+      expect(out, contains("@JsonKey(name: 'p')"));
+    });
+
     test('the import is inserted first when the file has no directives', () {
       final out = const V3Codemod().transform(r'''
 @ZorphyValue()
