@@ -235,7 +235,9 @@ class VersionChecker {
     // Fallback: scan versions list for highest version
     try {
       final versions = json['versions'];
-      if (versions is List<dynamic> && versions.isNotEmpty) {
+      // An empty list needs no guard: it yields no versions and the
+      // method returns null either way.
+      if (versions is List<dynamic>) {
         final allVersions = <String>[];
         for (final v in versions) {
           if (v is Map<String, dynamic>) {
@@ -311,7 +313,6 @@ class VersionChecker {
     // Numeric bases are equal — the prerelease suffix breaks the tie.
     final currentPre = _prereleaseIdentifiers(current);
     final latestPre = _prereleaseIdentifiers(latest);
-    if (currentPre == null && latestPre == null) return false; // equal
     if (currentPre == null)
       return false; // stable current beats prerelease latest
     if (latestPre == null)

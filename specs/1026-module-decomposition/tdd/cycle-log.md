@@ -406,3 +406,26 @@ The one survivor the first sweep found was a swap of two identical
 `offset` arguments in `replaceRange(offset, offset, text)`; the insert now
 splices substrings, so the mutation is observable. The file is promoted into
 `zorphy/mutation-scope.xml` with weight 71.
+
+## Cycle 19 — version_checker: reachable HTTP path and subsumed guards
+
+**RED evidence** (mutation sweep of
+`zorphy/lib/src/cli/services/version_checker.dart`): 25 undetected, in three
+families: the fallback version scan edges, the prerelease tie-break, and the
+real-HTTP branch (`_doFetchJson`), which every test bypassed through the
+injected `fetchJson`.
+
+**GREEN evidence** (`dart test -j 2 test/cli/services/version_checker_test.dart`):
+
+```
+00:00 +42: All tests passed!
+```
+
+Two guards were provably subsumed and removed (AGENTS.md rule 8): the
+`versions.isNotEmpty` half of the fallback guard (an empty list returns null
+either way) and the both-prerelease-null early return (the next branch already
+answers null null). New tests pin the empty-version-string skip, the
+`+`-suffix classification as prerelease for both filters, whole-string
+prerelease identifiers, the injected fetcher's ten-second budget, and the real
+HTTP path against a loopback server (exact User-Agent/Accept headers, parsed
+body, and a non-200 answer reported with its status).
