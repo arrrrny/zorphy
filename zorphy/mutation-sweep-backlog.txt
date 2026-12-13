@@ -34,4 +34,3 @@ zorphy/lib/src/migration/part_directive_cleaner.dart	all-file rollout backlog: 8
 zorphy/lib/src/shared_part_builder.dart	all-file rollout backlog: 53 measured mutants, unswept until they are killed (#822)
 zorphy/lib/validator.dart	all-file rollout backlog: 73 measured mutants, unswept until they are killed (#822)
 zorphy_migrator/lib/src/exchangeable_detector.dart	unearned scope promotion, reverted: 25 measured survivors in zorphy_migrator — kill them before re-admitting (#840)
-zorphy_migrator/lib/src/rewriter.dart	unearned scope promotion, reverted: 34 measured survivors in zorphy_migrator — kill them before re-admitting (#840)

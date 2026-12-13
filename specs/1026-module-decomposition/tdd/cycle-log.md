@@ -250,3 +250,21 @@ Success: true
 The file is promoted into `zorphy_migrator/mutation-scope.xml`,
 `mutationBacklogBudget` drops 14 -> 13, and its row is in
 `zorphy/mutation-swept.txt`.
+
+## Cycle 13 — zorphy_migrator/lib/src/rewriter.dart: 2 survivors -> 0
+
+**RED evidence** (one-file sweep, 55 mutants, judge
+`dart test -j 2 test/rewriter_test.dart`): `Undetected 2` at
+`table[i + 1][j] >= table[i][j + 1]` (the LCS tie-break) and at the hunk
+`stop` bound.
+
+Two assertions added: a tie that must prefer the deletion (so the matched line
+survives) and a change two lines before the tail, where a smaller stop bound
+runs past the op list. The second reproduces as
+`RangeError (end): Invalid value: Not in inclusive range 0..6: 7`.
+
+**GREEN evidence** (same one-file sweep): `Mutations 55 | Undetected 0 |
+Quality Rating A | Success: true`.
+
+Promoted into `zorphy_migrator/mutation-scope.xml`, budget 13 -> 12, ledger row
+added.
