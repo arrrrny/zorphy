@@ -191,21 +191,22 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
       lines.add("final prefix = ZorphyPatchWire.opsPathOf(raw);");
     }
     for (final field in fields) {
+      if (field.ignore) continue;
       final name = _memberName(field.name);
       final declaredType = _concreteType(field.type);
       lines
         ..add('PatchValue<$declaredType>? ${name}Value;')
         ..add(
           'if (ops != null && ops.containsKey('
-          '${dartStringLiteral(field.name)})) {',
+          '${dartStringLiteral(_wireKey(field))})) {',
         )
         ..add(
           '  final Object? rawValue = ZorphyPatchWire.fieldValue('
-          'ops[${dartStringLiteral(field.name)}], '
+          'ops[${dartStringLiteral(_wireKey(field))}], '
           // The path is emitted source with a REAL `\$prefix` interpolation
           // and the escaped name beside it — the prefix is a generated local,
           // not a literal segment.
-          "'\$prefix/${dartStringContents(field.name)}', violations);",
+          "'\$prefix/${dartStringContents(_wireKey(field))}', violations);",
         )
         ..add(
           '  ${name}Value = '
@@ -217,6 +218,12 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
         .map((f) {
           final name = _memberName(f.name);
           final declaredType = _concreteType(f.type);
+          // An ignored field never declared a `<name>Value` local (the read
+          // loop skips it), so it must not reference one here: it is simply
+          // unchanged.
+          if (f.ignore) {
+            return '$name: const PatchValue<$declaredType>.unchanged()';
+          }
           return '$name: ${name}Value ?? '
               'const PatchValue<$declaredType>.unchanged()';
         })
@@ -333,7 +340,7 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
     // must stay a REAL interpolation (the generated local), while the name
     // segment is escaped so a `$`-bearing field does not open a second one
     // (zorphy#534). `_literal` would re-escape the backslash.
-    final path = "'\$prefix/${dartStringContents(field.name)}'";
+    final path = "'\$prefix/${dartStringContents(_wireKey(field))}'";
     // The field's own enum type (top-level) plus every enum reachable as a
     // collection element/value (issue #1002) is what makes an enum a
     // first-class recursive wire kind on the decode path too.

@@ -20,6 +20,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
+import 'package:source_gen/source_gen.dart';
 
 import '../cli/utils/naming_utils.dart';
 import 'bare_identifier.dart';
@@ -259,6 +260,14 @@ final class HierarchyResolver {
       _checkIntentPayload(root, diagnostics);
     }
 
+    // Phase 4d — duplicate wire keys within one node's wire surface. The wire
+    // key is user-declared now (`@ZorphyField(wireName:)`), so a typo would
+    // silently make two fields share one key: `toWire` writes it twice (last
+    // wins) and `fromWire` reads both fields from it.
+    for (final root in resolvedRoots) {
+      _checkDuplicateWireKeys(root, diagnostics);
+    }
+
     // Phase 4c — `ZORPHY_LINT_NO_BOOL_FLAGS` (ISSUE-005, #180). A behavioral
     // or lifecycle `bool` on a state/intent/union node flattens a polymorphic
     // variant back into a flag, so it is reported here alongside the other
@@ -395,6 +404,48 @@ final class HierarchyResolver {
         );
       } else {
         seen[node.discriminatorValue] = node.className;
+      }
+      for (final child in node.directSubTypes) {
+        walk(child);
+      }
+    }
+
+    walk(root);
+  }
+
+  /// ZORPHY_E008 — two fields in one node's wire surface share a wire key.
+  ///
+  /// The surface is the node's own fields plus every inherited one
+  /// (nearest-first, shadowed names dropped), exactly the fields the emitted
+  /// `toWire`/`fromWire` iterate. An ignored field never reaches the wire, so
+  /// it cannot collide.
+  static void _checkDuplicateWireKeys(
+    ZorphyNodeIr root,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    void walk(ZorphyNodeIr node) {
+      final seenNames = <String>{};
+      final seenWireKeys = <String, String>{};
+      for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
+        for (final field in owner.fields) {
+          if (!seenNames.add(field.name)) continue;
+          if (field.isIgnored) continue;
+          final wireKey = field.wireName ?? field.name;
+          final existing = seenWireKeys[wireKey];
+          if (existing != null) {
+            diagnostics.add(
+              ZorphyDiagnostic(
+                code: ZorphyDiagnosticCode.e008DuplicateWireKey,
+                nodeName: node.className,
+                message:
+                    'wire key "$wireKey" is used by both "$existing" and '
+                    '"${field.name}"; rename one field or its wireName',
+              ),
+            );
+          } else {
+            seenWireKeys[wireKey] = field.name;
+          }
+        }
       }
       for (final child in node.directSubTypes) {
         walk(child);

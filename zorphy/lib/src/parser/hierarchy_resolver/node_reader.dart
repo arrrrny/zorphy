@@ -364,6 +364,14 @@ List<ZorphyFieldIr> _declaredFields(ClassElement element) {
             _isRedacted(getter) ||
             _isRedacted(_declaringField(declaredByName, name)) ||
             redactedParameters.contains(name),
+        wireName:
+            _wireName(getter) ??
+            _wireName(_declaringField(declaredByName, name)) ??
+            _jsonKeyName(getter) ??
+            _jsonKeyName(_declaringField(declaredByName, name)),
+        isIgnored:
+            _isIgnored(getter) ||
+            _isIgnored(_declaringField(declaredByName, name)),
         constructorDefault: constructorDefaults[name],
         staticMemberNames: staticMemberNames,
         isEnum: enumValues.isNotEmpty,
@@ -636,6 +644,52 @@ bool _isDomainBool(Element? element) {
 bool _isRedacted(Element? element) {
   if (element == null) return false;
   return zorphyRedactedChecker.hasAnnotationOf(element);
+}
+
+/// The `wireName` declared by `@ZorphyField(wireName: …)` on [element], or
+/// `null` (zorphy#1025).
+///
+/// Read from the annotation's CONSTANT value, so the generator never needs
+/// `zorphy_annotation` as a compile-time dependency of the analyzed program
+/// beyond the element itself.
+String? _wireName(Element? element) {
+  if (element == null) return null;
+  for (final annotation in zorphyFieldChecker.annotationsOf(element)) {
+    final name = ConstantReader(annotation).peek('wireName')?.stringValue;
+    if (name != null && name.isNotEmpty) return name;
+  }
+  return null;
+}
+
+/// Whether [element] carries `@ZorphyField(ignore: true)` (zorphy#1025).
+///
+/// `@JsonKey(ignore: true)` is honored too: the first-party annotation wins
+/// when it states a value, matching the `wireName` precedence.
+bool _isIgnored(Element? element) {
+  if (element == null) return false;
+  for (final annotation in zorphyFieldChecker.annotationsOf(element)) {
+    final ignore = ConstantReader(annotation).peek('ignore')?.boolValue;
+    if (ignore != null) return ignore;
+  }
+  for (final annotation in jsonKeyChecker.annotationsOf(element)) {
+    final ignore = ConstantReader(annotation).peek('ignore')?.boolValue;
+    if (ignore != null) return ignore;
+  }
+  return false;
+}
+
+/// The `name` declared by `@JsonKey(name: …)` on [element], or `null`.
+///
+/// Recognized by analyzer URI only: `zorphy_annotation` does not depend on
+/// `package:json_annotation`, and this keeps the annotation working until
+/// Layer 0 drops it in 3.9.0 (zorphy#1025, Decision 3).
+String? _jsonKeyName(Element? element) {
+  if (element == null) return null;
+  for (final annotation in jsonKeyChecker.annotationsOf(element)) {
+    final name = ConstantReader(annotation).peek('name')?.stringValue;
+    if (name != null && name.isNotEmpty) return name;
+  }
+  return null;
 }
 
 /// A field type as source text, WITHOUT a trailing `?`.

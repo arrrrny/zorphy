@@ -6,6 +6,10 @@
 /// mutation gate partitions by file (#1049).
 part of '../polymorphic_patch_emitter.dart';
 
+/// The key [field] takes on the patch wire: its declared override, else its
+/// Dart name (zorphy#1025).
+String _wireKey(NameTypeClassComment field) => field.wireName ?? field.name;
+
 extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
   // ── shared member builders ──────────────────────────────────────────────
 
@@ -150,7 +154,7 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
   /// delta encodes its ops with every element in its wire spelling (#1001).
   String _wireLines(NameTypeClassComment field) {
     final name = _memberName(field.name);
-    final literal = dartStringLiteral(field.name);
+    final literal = dartStringLiteral(_wireKey(field));
     final set =
         'if (this.$name.isSet) '
         'wire[$literal] = '
@@ -217,13 +221,15 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
     if (overridesRoot) m.annotations.add(refer('override'));
     final lines = <String>['final paths = <String>{};'];
     for (final field in fields) {
+      // An ignored field is not on the wire, so it contributes no path.
+      if (field.ignore) continue;
       final name = _memberName(field.name);
       final constant = pointerConstNames[field.name];
       final head = constant == null
-          ? dartStringLiteral('/${field.name}')
+          ? dartStringLiteral('/${_wireKey(field)}')
           : '$entityName.$constant';
       final tail = constant == null
-          ? "'/${dartStringContents(field.name)}\$pointer'"
+          ? "'/${dartStringContents(_wireKey(field))}\$pointer'"
           : "'\${$entityName.$constant}\$pointer'";
       lines
         ..add('for (final pointer in this.$name.changedPaths) {')
@@ -643,6 +649,7 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
 
         final lines = <String>['final wire = <String, Object?>{};'];
         for (final field in fields) {
+          if (field.ignore) continue;
           lines.add(_wireLines(field));
         }
         lines.add('return wire;');
@@ -710,9 +717,8 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
   /// unambiguous instead of failing silently at decode time.
   void _requireNoReservedFields(List<NameTypeClassComment> fields) {
     for (final field in fields) {
-      final member = field.name.startsWith('_')
-          ? field.name.substring(1)
-          : field.name;
+      final wire = _wireKey(field);
+      final member = wire.startsWith('_') ? wire.substring(1) : wire;
       if (ZorphyPatchWire.reservedEnvelopeKeys.contains(member)) {
         throw ArgumentError.value(
           member,
