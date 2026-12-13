@@ -357,6 +357,45 @@ class $Square implements $Shape {
     );
   });
 
+  group('zorphy#1060/#1085 — every emittable node receives a codec', () {
+    test('a generic dispatch child and its generic leaf both decode', () async {
+      // `_walkCodec` is no longer fail-closed on a generic node (#1060): a
+      // generic DISPATCH child re-declares its type parameters on `fromWire`
+      // and forwards its decoder to the generic leaf it routes to.
+      final out = await _compose(
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $Node {}
+
+@ZorphyValue()
+abstract class $Box<T> implements $Node {}
+
+@ZorphyValue()
+abstract class $Filled<T> implements $Box<T> {}
+''',
+      );
+
+      expect(
+        out,
+        contains('static ZorphyBoundaryResult<Box<T>> fromWire<T>('),
+        reason: 'the generic dispatch child decodes through a bounded codec',
+      );
+      expect(
+        out,
+        contains('static ZorphyBoundaryResult<Filled<T>> fromWire<T>('),
+        reason: 'the generic leaf decodes through its own bounded codec',
+      );
+      expect(
+        out,
+        contains('Filled.fromWire<T>('),
+        reason: 'the generic dispatch child forwards its decoder to its leaf',
+      );
+    });
+  });
+
   group('arrrrny/zorphy#1084 — an imported union root is a mock contract', () {
     test(
       'the entity part seeds a union root declared in another library',

@@ -418,4 +418,112 @@ class \$Item {
       );
     });
   });
+
+  group('#1085 review — a Set<T> element honors the caller\'s encoder', () {
+    const fixtures =
+        '''
+$_annotationImport
+part 'sets.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Sack<T> {
+  Set<T> get items;
+  List<T> get listed;
+}
+''';
+
+    test('Set<T> encodes through encodeT exactly as List<T> does', () async {
+      final sackIr = await _resolve({'intents.dart': fixtures});
+      expect(
+        sackIr.diagnostics.map((d) => d.codeName),
+        isEmpty,
+        reason: 'the generic Set fixture must resolve clean',
+      );
+      final out = await _runComposed(
+        sackIr,
+        {'intents.dart': fixtures},
+        '''
+  Map<String, Object?> encodeInt(int value, {int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'n': value + 100};
+  final sack = Sack<int>.fromTrusted(items: {1, 2}, listed: [1, 2]);
+  final wire = sack.toWire(encodeT: encodeInt);
+  stdout.writeln('set=' + (wire['items'] as List).join(','));
+  stdout.writeln('list=' + (wire['listed'] as List).join(','));
+''',
+      );
+
+      final lines = _lines(out);
+      expect(lines['list'], '{n: 101},{n: 102}');
+      expect(
+        lines['set'],
+        lines['list'],
+        reason:
+            'a Set<T> element is a type parameter like a List<T> element: '
+            'without the encoder it falls back to the runtime guard and the '
+            'two collections encode the same T differently',
+      );
+    });
+  });
+
+  group('#1085 review — a withheld variant does not round-trip', () {
+    const fixtures =
+        '''
+$_annotationImport
+part 'bounds.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$Measure<T extends num> {
+  T get amount;
+}
+
+@ZorphyValue()
+abstract class \$Narrow<T extends int> implements \$Measure<T> {}
+
+@ZorphyValue()
+abstract class \$Wide<T extends num> implements \$Measure<T> {}
+''';
+
+    test('Narrow held as Measure<num> encodes a tag fromWire rejects', () async {
+      final measureIr = await _resolve({'intents.dart': fixtures});
+      expect(
+        measureIr.diagnostics.map((d) => d.codeName),
+        isEmpty,
+        reason: 'the tight-bound fixture must resolve clean',
+      );
+      final out = await _runComposed(
+        measureIr,
+        {'intents.dart': fixtures},
+        '''
+  ZorphyBoundaryResult<num> decodeNum(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => BoundaryOk<num>(raw['amount'] as num);
+  final Measure<num> measured = Narrow<int>.fromTrusted(amount: 5);
+  final wire = measured.toWire();
+  stdout.writeln('tag=' + wire['kind'].toString());
+  final back = Measure.fromWire<num>(wire, decodeNum);
+  stdout.writeln('back=' +
+      (back is BoundaryErr<Measure<num>>
+          ? back.violations.map((v) => v.path).join(',')
+          : 'ok'));
+''',
+      );
+
+      final lines = _lines(out);
+      expect(
+        lines['tag'],
+        'narrow',
+        reason: 'the value encodes the tag of its concrete arm',
+      );
+      expect(
+        lines['back'],
+        '/kind',
+        reason:
+            'the Narrow arm is withheld at Measure<num>, so the tag the value '
+            'encoded is rejected on decode: the pair round-trips as neither',
+      );
+    });
+  });
 }

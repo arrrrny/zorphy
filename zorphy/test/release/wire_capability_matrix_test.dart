@@ -1122,7 +1122,12 @@ final _boundaryFields = <String, List<BoundaryField>>{
       defaultValue: _defaultProbes['nested entity']!.defaultValue,
     ),
   ],
-  r'$Box': [BoundaryField(name: 'item', type: 'T')],
+  r'$Box': [
+    BoundaryField(name: 'item', type: 'T'),
+    // A type parameter ELEMENT of a Set: the boundary encoder must route it
+    // through the caller's `encodeT` exactly as it does for `List<T>` (#1085).
+    BoundaryField(name: 'sets', type: 'Set<T>'),
+  ],
 };
 
 const _boundaryChecks = r'''
@@ -1279,7 +1284,13 @@ void main() {
   // re-enter at depth 0 in tolerant mode. This cell's `int` argument is a
   // leaf, so the policy is accepted and not forwarded further.
   final boxOk = Box.fromWire<int>(
-    <String, Object?>{'item': <String, Object?>{'n': 41}},
+    <String, Object?>{
+      'item': <String, Object?>{'n': 41},
+      'sets': <Object?>[
+        <String, Object?>{'n': 1},
+        <String, Object?>{'n': 2},
+      ],
+    },
     // The defaults are what makes the closure satisfy the codec-parameter
     // type: an optional named parameter with no default is implicitly
     // nullable and does not type-check against a non-nullable one.
@@ -1288,6 +1299,7 @@ void main() {
   );
   check(boxOk.isOk, 'a generic payload decodes through decodeT');
   check(boxOk.getOrThrow().item == 41, 'the wrapped T decoded');
+  check(boxOk.getOrThrow().sets.length == 2, 'the Set<T> decoded element-wise');
   final boxEncoded = boxOk
       .getOrThrow()
       .toWire(
@@ -1295,8 +1307,18 @@ void main() {
             <String, Object?>{'n': i},
       );
   check((boxEncoded['item'] as Map)['n'] == 41, 'the wrapped T encoded via encodeT');
+  // A type parameter that is a Set ELEMENT is still a type parameter: it
+  // must use the caller's encoder, never the runtime-guard fallback (#1085).
+  final encodedSets = (boxEncoded['sets'] as List)
+      .map((e) => (e as Map)['n'])
+      .toList();
+  check(encodedSets.length == 2, 'the Set<T> encoded both elements');
+  check(
+    encodedSets.toSet().containsAll(<int>{1, 2}),
+    'Set<T> elements encoded via encodeT',
+  );
   final boxBad = Box.fromWire<int>(
-    <String, Object?>{'item': <String, Object?>{'n': 'x'}},
+    <String, Object?>{'item': <String, Object?>{'n': 'x'}, 'sets': <Object?>[]},
     // The defaults are what makes the closure satisfy the codec-parameter
     // type: an optional named parameter with no default is implicitly
     // nullable and does not type-check against a non-nullable one.
@@ -1398,7 +1420,8 @@ ${_indent(_codecFor(scalars, _boundaryFields, additionalNodes: {'Child'}))}
 
 final class Box<T> {
   final T item;
-  const Box.fromTrusted({required this.item});
+  final Set<T> sets;
+  const Box.fromTrusted({required this.item, required this.sets});
 
 ${_indent(_codecFor(box, _boundaryFields))}
 }
