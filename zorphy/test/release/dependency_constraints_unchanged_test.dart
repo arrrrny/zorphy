@@ -60,7 +60,12 @@ void main() {
         // the consumer's formatter language version): a transitive
         // `package_config` and a dev-only `pub_semver` make `dart pub
         // publish` refuse the package, so both are real dependencies now.
-        'package_config': '^2.2.0',
+        // A range, not a caret: `package_config` 3.0.0 is the current major
+        // (#1043) and the only API this package touches is the one
+        // `BuildStep.packageConfig` hands back, so both majors serve
+        // `sharedPartBuilder`'s language-version read. A caret would pin every
+        // consumer to the 2.x line for no reason.
+        'package_config': '>=2.2.0 <4.0.0',
         'pub_semver': '^2.2.0',
       };
 
