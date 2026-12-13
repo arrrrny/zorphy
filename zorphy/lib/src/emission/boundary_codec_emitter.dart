@@ -880,11 +880,8 @@ class BoundaryCodecEmitter {
           ? '${leaf.cleanName}<${encoders.join(', ')}>'
           : leaf.cleanName;
       final encoderArgs = genericLeaf
-          ? ', ${[
-              for (var i = 0; i < leafParams.length; i++)
-                '${_encoderName(i < leafAnchored.length ? leafAnchored[i] : leafParams[i])}'
-                    ': ${_encoderName(i < ownAnchored.length ? ownAnchored[i] : encoders[i])}',
-            ].join(', ')}'
+          ? ', ${[for (var i = 0; i < leafParams.length; i++) '${_encoderName(i < leafAnchored.length ? leafAnchored[i] : leafParams[i])}'
+                  ': ${_encoderName(i < ownAnchored.length ? ownAnchored[i] : encoders[i])}'].join(', ')}'
           : '';
       body.add(
         Code(
