@@ -22,6 +22,8 @@ import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 
+import '../support/probe_analysis_options.dart';
+
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
@@ -108,6 +110,69 @@ abstract class $CatalogItem {
   String? get sku;
 }
 ''';
+
+// A NON-`$` interface declared by the spec (`Exception`) used to be kept on
+// the IR but dropped when the concrete class was shaped. A wire-safe error
+// value that is an `Exception` in the spec must stay catchable as one, or
+// `on Exception` silently misses it.
+const _declaredInterfaceSource = r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $PluginFailure implements Exception {
+  final String message;
+  final List<String> details;
+
+  const $PluginFailure({required this.message, this.details = const <String>[]});
+}
+''';
+
+/// A root that declares the interface and a leaf that repeats it: the leaf
+/// inherits it through `extends`, so it must not re-declare it.
+const _declaredInterfaceHierarchySource = r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class $BaseError implements Exception {
+  String get message;
+}
+
+@ZorphyValue()
+final class $ChildError extends $BaseError implements Exception {
+  @override
+  final String message;
+}
+''';
+
+/// Creates a probe package depending on this checkout's annotations, writes
+/// [files] under `lib/`, and returns the fixture path.
+Directory _probe(Map<String, String> files) {
+  final probe = Directory('test/.declared_interfaces_analyze').absolute.path;
+  Directory(probe).createSync(recursive: true);
+  final fixture = Directory(probe).createTempSync('fixture_');
+  addTearDown(() => fixture.deleteSync(recursive: true));
+  File('${fixture.path}/pubspec.yaml').writeAsStringSync(
+    'name: probe_declared_interfaces\n'
+    'environment:\n'
+    '  sdk: ">=3.11.0 <4.0.0"\n'
+    'dependencies:\n'
+    '  zorphy_annotation:\n'
+    '    path: '
+    '${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}'
+    '\n',
+  );
+  writeProbeAnalysisOptions(fixture.path);
+  Directory('${fixture.path}/lib').createSync();
+  for (final entry in files.entries) {
+    File('${fixture.path}/lib/${entry.key}').writeAsStringSync(entry.value);
+  }
+  final pubGet = Process.runSync('dart', [
+    'pub',
+    'get',
+  ], workingDirectory: fixture.path);
+  expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}${pubGet.stderr}');
+  return fixture;
+}
 
 void main() {
   group('zorphy#969 — a @ZorphyRedacted() field is never printed', () {
@@ -283,5 +348,78 @@ void main() {
       expect(out, contains('Map<String, String>.of(headers)'));
       expect(out, isNot(contains('Map<String, String>.unmodifiable(headers)')));
     });
+  });
+
+  group('a non-\$ declared interface survives on the concrete class', () {
+    test(
+      'the emitted class implements Exception beside the archetype base',
+      () async {
+        final out = await _compose(
+          _annotationImport + _declaredInterfaceSource,
+        );
+        final tight = out.replaceAll(RegExp(r'\s+'), '');
+        expect(
+          tight,
+          contains(
+            'implementsZorphyValueBase,ZorphyBoundedWireEncodable,Exception',
+          ),
+          reason:
+              'the spec declares `implements Exception`; dropping it means '
+              '`on Exception` silently misses this value',
+        );
+      },
+    );
+
+    test('a built value is catchable as Exception', () async {
+      final out = await _compose(_annotationImport + _declaredInterfaceSource);
+      final fixture = _probe({
+        'emitted.dart': '$_annotationImport\n$out',
+        'caller.dart':
+            "import 'emitted.dart';\n"
+            'void main() {\n'
+            "  final value = const PluginFailure(message: 'boom');\n"
+            '  try {\n'
+            '    throw value;\n'
+            '  } on Exception {\n'
+            '    return;\n'
+            '  }\n'
+            '}\n',
+      });
+      final analyze = Process.runSync('dart', [
+        'analyze',
+        '--fatal-infos',
+        'lib',
+      ], workingDirectory: fixture.path);
+      expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
+      final run = Process.runSync('dart', [
+        'run',
+        'lib/caller.dart',
+      ], workingDirectory: fixture.path);
+      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+    }, timeout: const Timeout(Duration(minutes: 6)));
+
+    test(
+      'a leaf does not repeat an interface its root already declares',
+      () async {
+        final out = await _compose(
+          _annotationImport + _declaredInterfaceHierarchySource,
+        );
+        final tight = out.replaceAll(RegExp(r'\s+'), '');
+        // The root declares it once...
+        expect(
+          tight,
+          contains(
+            'sealedclassBaseErrorimplementsZorphyValueBase,ZorphyBoundedWireEncodable,Exception',
+          ),
+        );
+        // ...and the leaf inherits it through `extends BaseError`.
+        expect(
+          tight,
+          contains(
+            'finalclassChildErrorextendsBaseErrorimplementsZorphyValueBase,ZorphyBoundedWireEncodable{',
+          ),
+        );
+      },
+    );
   });
 }

@@ -523,6 +523,20 @@ final class PolymorphicClassEmitter {
         c.implements.add(referType('ZorphyBoundedWireEncodable'));
       }
 
+      // A NON-`$` interface the spec declared (`Exception`, `Comparable<int>`)
+      // is part of the generated class's contract, exactly as it is for an
+      // intent (#864). `HierarchyResolver` carries the clause verbatim on
+      // [ZorphyNodeIr.declaredInterfaces]; the archetype hierarchy interfaces
+      // are already lowered to the generated names, so only the plain ones
+      // are re-declared here. An ancestor that already declared one satisfies
+      // it for its subtypes, so it is not repeated on the leaf.
+      final takenInterfaces = <String>{
+        for (final ancestor in ancestors) ...ancestor.declaredInterfaces,
+      };
+      for (final declared in node.declaredInterfaces) {
+        if (takenInterfaces.add(declared)) c.implements.add(refer(declared));
+      }
+
       // A member redeclared from an ancestor overrides that ancestor's
       // abstract declaration; one the node introduces does not, and marking
       // it `@override` is an analyzer error.
