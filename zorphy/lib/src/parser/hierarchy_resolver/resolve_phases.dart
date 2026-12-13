@@ -463,7 +463,15 @@ Object? _lowerConstant(ConstantReader reader) {
   if (reader.isBool) return reader.boolValue;
   if (reader.isString) return reader.stringValue;
   if (reader.isInt) return reader.intValue;
-  if (reader.isDouble) return reader.doubleValue;
+  if (reader.isDouble) {
+    final value = reader.doubleValue;
+    // `double.nan` / `double.infinity` are constants, not literals: the
+    // emitter renders them as the undefined identifiers `NaN` / `Infinity`.
+    if (!value.isFinite) {
+      throw FormatException('Not a finite double literal.', value);
+    }
+    return value;
+  }
   if (reader.isList) {
     return [
       for (final item in reader.listValue) _lowerConstant(ConstantReader(item)),

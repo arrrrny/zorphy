@@ -91,3 +91,49 @@ source is the one that un-grandfathers it).
 - `cd zorphy && dart test -j 2` over the twelve touched/related mock and parser
   suites
   → `00:45 +100: All tests passed!`
+
+---
+
+## Cycle 4 — review follow-up: non-finite doubles are dropped, string examples keep their value
+
+**Test-first step.** Extended the two mirrored tests BEFORE the fix:
+
+- `zorphy/test/parser/hierarchy_resolver/resolve_phases_test.dart`:
+  `double.nan` and `[double.infinity]` examples leave the example absent, a
+  finite `1.5` still lowers.
+- `zorphy/test/emission/mock_fixture_emitter_test.dart`: a `$` example and a
+  backslash example emit raw literals that read back unchanged, an ordinary
+  string stays a plain literal.
+
+**RED evidence:**
+
+- `cd zorphy && dart test -j 2 test/parser/hierarchy_resolver/resolve_phases_test.dart test/emission/mock_fixture_emitter_test.dart`
+  → `00:13 +14 -4: Some tests failed.`
+  - `double.nan leaves the example absent`: Expected: null, Actual: `<NaN>`
+  - `double.infinity inside a collection drops the whole example`:
+    Expected: null, Actual: `[Infinity]`
+  - `a dollar sign is emitted as text, not an interpolation` and
+    `a backslash is preserved`: emitted `'$missing'` / `'a\nb'` instead of
+    raw literals (the generated library would not compile / would seed a
+    different value).
+
+**GREEN step.**
+
+- `resolve_phases.dart` `_lowerConstant`: a double that is not finite throws
+  `FormatException`, so `_mockHint` drops the example (the preset, if any,
+  still applies) exactly as it does for any other non-literal.
+- `mock_fixture_emitter.dart` `_scalarLiteral`: strings go through
+  `_stringLiteral`, which asks code_builder for `raw: true` escaping when the
+  value contains `$` or `\`; ordinary strings keep plain escaping.
+
+**GREEN evidence:**
+
+- `cd zorphy && dart test -j 2 test/parser/hierarchy_resolver/resolve_phases_test.dart test/emission/mock_fixture_emitter_test.dart`
+  → `00:15 +18: All tests passed!`
+- `cd zorphy && dart test -j 2` over the five related mock/parser suites
+  (`issue_1073_mock_hint_seed`, `issue_821_nested_contract_mock_seed`,
+  `composite_key_mock_seed`, `archetype_composer`, `node_reader`)
+  → `00:45 +19: All tests passed!`
+- `cd zorphy && dart analyze <four touched Dart files>` → `No issues found!`
+- `cd zorphy && dart format --set-exit-if-changed <four touched Dart files>`
+  → `0 changed`

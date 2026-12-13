@@ -10,6 +10,7 @@
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/mock_fixture_emitter.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 ZorphyNodeIr _node({
   required String className,
@@ -114,6 +115,37 @@ void main() {
       final stmt = statement('FromMap');
       expect(stmt, contains('depth: 1'));
       expect(stmt, isNot(contains('depth + 1')));
+    });
+  });
+
+  group('a string example keeps its exact value', () {
+    String emitted(Object? example) => MockFixtureEmitter().emit(
+      _node(
+        className: r'$Parent',
+        fields: [
+          ZorphyFieldIr(
+            name: 'label',
+            type: 'String',
+            mockHint: ZorphyMock(example: example),
+          ),
+        ],
+      ),
+    );
+
+    // `literalString` escapes quotes and newlines only: an unescaped `$` is
+    // read back as an interpolation and a `\` escapes its neighbour, so the
+    // generated library either does not compile or seeds a different value
+    // (arrrrny/zorphy#1077 review).
+    test('a dollar sign is emitted as text, not an interpolation', () {
+      expect(emitted(r'$missing'), contains(r"r'$missing'"));
+    });
+
+    test('a backslash is preserved', () {
+      expect(emitted(r'a\nb'), contains(r"r'a\nb'"));
+    });
+
+    test('an ordinary string stays a plain literal', () {
+      expect(emitted('hello'), contains("'hello'"));
     });
   });
 }

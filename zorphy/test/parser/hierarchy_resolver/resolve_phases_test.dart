@@ -92,6 +92,31 @@ void main() {
     });
   });
 
+  group('a non-finite double example is a constant, not a literal', () {
+    test('double.nan leaves the example absent', () async {
+      final hints = await _hints(
+        '  @ZorphyMock(example: double.nan)\n  double get ratio;',
+      );
+      // The emitter renders `NaN` as an identifier, which does not exist:
+      // dropping the example keeps the field's normal seeding.
+      expect(hints['ratio']?.example, isNull);
+    });
+
+    test('double.infinity inside a collection drops the whole example', () async {
+      final hints = await _hints(
+        '  @ZorphyMock(example: [double.infinity])\n  List<double> get bounds;',
+      );
+      expect(hints['bounds']?.example, isNull);
+    });
+
+    test('a finite double still lowers', () async {
+      final hints = await _hints(
+        '  @ZorphyMock(example: 1.5)\n  double get ratio;',
+      );
+      expect(hints['ratio']?.example, 1.5);
+    });
+  });
+
   group('an example that is not a literal never aborts resolution', () {
     test('an enum constant leaves the example absent', () async {
       final hints = await _hints(
