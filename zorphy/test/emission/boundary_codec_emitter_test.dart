@@ -333,4 +333,89 @@ abstract class \$Bag {
       );
     });
   });
+
+  group('#1039 — a generic T carrying a collection encodes', () {
+    const fixtures =
+        '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$AsyncSlice<T> {
+  factory \$AsyncSlice.ready({required T data}) = \$AsyncSliceReady<T>;
+}
+
+@ZorphyValue()
+class \$AsyncSliceReady<T> implements \$AsyncSlice<T> {
+  @override
+  final T data;
+  const \$AsyncSliceReady({required this.data});
+}
+
+@ZorphyValue()
+class \$Item {
+  final String sku;
+  const \$Item({required this.sku});
+}
+''';
+
+    late PolymorphicIr ir;
+
+    setUpAll(() async {
+      ir = await _resolve({'intents.dart': fixtures});
+    });
+
+    test('List, Set, Map and List<archetype> payloads encode', () async {
+      final out = await _runComposed(
+        ir,
+        {'intents.dart': fixtures},
+        '''
+  String show(Object? Function() f) {
+    try {
+      return f().toString();
+    } catch (e) {
+      return 'threw:' + e.runtimeType.toString();
+    }
+  }
+  stdout.writeln('list=' +
+      show(() => AsyncSliceReady<List<int>>(data: [1, 2]).toWire()));
+  stdout.writeln('nested=' +
+      show(() => AsyncSliceReady<List<List<String>>>(
+          data: [['a'], []]).toWire()));
+  stdout.writeln('set=' +
+      show(() => AsyncSliceReady<Set<String>>(data: {'b', 'a'}).toWire()));
+  stdout.writeln('map=' +
+      show(() => AsyncSliceReady<Map<String, int>>(data: {'a': 1}).toWire()));
+  stdout.writeln('items=' +
+      show(() => AsyncSliceReady<List<Item>>(
+          data: [Item(sku: 's-1')]).toWire()));
+  stdout.writeln('failClosed=' +
+      show(() => AsyncSliceReady<List<Object>>(data: [Object()]).toWire()));
+  stdout.writeln('badKey=' +
+      show(() => AsyncSliceReady<Map<int, int>>(data: {1: 2}).toWire()));
+''',
+      );
+
+      final lines = _lines(out);
+      expect(lines['list'], contains('data: [1, 2]'));
+      expect(lines['nested'], contains('data: [[a], []]'));
+      expect(lines['set'], contains('data: [b, a]'));
+      expect(lines['map'], contains('data: {a: 1}'));
+      expect(
+        lines['items'],
+        contains('data: [{sku: s-1}]'),
+        reason: 'an archetype element encodes through its own toWire()',
+      );
+      expect(
+        lines['failClosed'],
+        'threw:ArgumentError',
+        reason: 'an unencodable element is still a programming error',
+      );
+      expect(
+        lines['badKey'],
+        'threw:ArgumentError',
+        reason: 'a wire map is String-keyed; jsonEncode rejects other keys',
+      );
+    });
+  });
 }
