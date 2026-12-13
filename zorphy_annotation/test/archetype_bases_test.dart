@@ -15,7 +15,8 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 ///
 /// The defaults name [zorphyWireMaxDepth], exactly as the base declaration
 /// does, so the no-argument call is bounded by the same number.
-final class _Bounded implements ZorphyPolymorphicBase {
+final class _Bounded
+    implements ZorphyPolymorphicBase, ZorphyBoundedWireEncodable {
   const _Bounded(this.reached);
 
   /// The depth this value reports it was encoded at.
@@ -38,7 +39,8 @@ final class _Bounded implements ZorphyPolymorphicBase {
 
 /// A value that does not bound its recursion — the base contract says an
 /// implementation may ignore the parameters, so it accepts and drops them.
-final class _Unbounded implements ZorphyValueBase {
+final class _Unbounded
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const _Unbounded();
 
   @override
@@ -46,6 +48,12 @@ final class _Unbounded implements ZorphyValueBase {
     int depth = 0,
     int maxDepth = zorphyWireMaxDepth,
   }) => const <String, Object?>{'kind': 'value'};
+}
+
+/// The shape a part generated before 3.7.0 has: it implements the family
+/// marker and nothing else (#1041).
+final class _LegacyPart implements ZorphyStateBase {
+  const _LegacyPart();
 }
 
 void main() {
@@ -101,8 +109,26 @@ void main() {
     });
 
     test('a no-argument toWire() is callable through the base type', () {
-      const ZorphyWireEncodable encodable = _Bounded(3);
+      const ZorphyPolymorphicBase encodable = _Bounded(3);
       expect(encodable.toWire(), <String, Object?>{'depth': 3});
+    });
+
+    test('a pre-3.7.0 part still compiles and names its missing wire', () {
+      // The marker carries no member, so the legacy class above compiles.
+      // Through the base the extension cannot invent a wire form; it throws
+      // a named error instead of failing the build (#1041).
+      const ZorphyPolymorphicBase legacy = _LegacyPart();
+      expect(legacy, isA<ZorphyStateBase>());
+      expect(
+        () => legacy.toWire(),
+        throwsA(
+          isA<UnsupportedError>().having(
+            (error) => error.message,
+            'message',
+            contains('regenerate its .zorphy.dart part'),
+          ),
+        ),
+      );
     });
   });
 }

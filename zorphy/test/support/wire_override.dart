@@ -3,8 +3,9 @@ import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
 /// `toWire` overrides for every class in [root]'s hierarchy.
 ///
-/// `ZorphyPolymorphicBase` declares `toWire({int depth, int maxDepth})` (#1020)
-/// and `PolymorphicClassEmitter` deliberately does not emit it: the composer's
+/// A generated archetype declares [ZorphyBoundedWireEncodable] (the marker
+/// bases stay memberless, #1041), whose `toWire({int depth, int maxDepth})`
+/// `PolymorphicClassEmitter` deliberately does not emit: the composer's
 /// `satisfyWire` splices the real boundary codec before the class is written.
 /// A fixture that emits one hierarchy on its own — to compile it and exercise
 /// equality, hashing or a collection snapshot — has to supply that member

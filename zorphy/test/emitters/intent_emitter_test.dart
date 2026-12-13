@@ -285,7 +285,8 @@ void main() {
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
         emitted,
-        contains('implements ZorphyIntentBase, KernelContract'),
+        contains('implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
+            'KernelContract'),
         reason:
             'the declaration promised KernelContract; the generated class '
             'must keep that clause',
@@ -360,7 +361,8 @@ void main() {
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
         emitted,
-        contains('implements ZorphyIntentBase, k.KernelContract'),
+        contains('implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
+            'k.KernelContract'),
         reason:
             'the part resolves names against the declaration library, where '
             'KernelContract is only in scope as k.KernelContract',
@@ -377,7 +379,8 @@ void main() {
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
         emitted,
-        contains('implements ZorphyIntentBase, Container<String>'),
+        contains('implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
+            'Container<String>'),
       );
       final out = await _runEmitted(
         ir,
@@ -404,7 +407,8 @@ void main() {
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
         emitted,
-        contains('class BoxIntent<T> implements ZorphyIntentBase, Marker<T>'),
+        contains('class BoxIntent<T> implements ZorphyIntentBase, '
+            'ZorphyBoundedWireEncodable, Marker<T>'),
       );
       final out = await _runEmitted(
         ir,

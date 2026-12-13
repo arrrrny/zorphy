@@ -537,6 +537,11 @@ final class IntentEmitter {
     final hasSubtypes = node.directSubTypes.isNotEmpty;
     final parents = <Reference>[
       refer('ZorphyIntentBase'),
+      // The wire capability is an opt-in interface, never a member of the
+      // marker: a member on ZorphyIntentBase breaks every part generated
+      // before it (#1041). Every intent class emits a bounded `toWire`, so
+      // the opt-in is always satisfiable.
+      refer('ZorphyBoundedWireEncodable'),
       for (final superType in node.superTypes) refer(superType.cleanName),
     ];
     // #864: the hand-written declaration's own `implements` clause is part of

@@ -453,7 +453,8 @@ final class Box<T> {
 ${_indent(_codecFor(box.node, box.known, maxDepth: 64))}
 }
 
-final class GMBox<T> implements ZorphyPolymorphicBase {
+final class GMBox<T>
+    implements ZorphyPolymorphicBase, ZorphyBoundedWireEncodable {
   final T item;
 
   const GMBox.fromTrusted({required this.item});

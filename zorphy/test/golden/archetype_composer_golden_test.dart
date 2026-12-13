@@ -229,7 +229,7 @@ void main() {
       );
       // ...and its concrete leaf still gets an implementation, or the emitted
       // class is `Missing concrete implementation of
-      // ZorphyPolymorphicBase.toWire`.
+      // ZorphyBoundedWireEncodable.toWire`.
       final filledSurface = emitted.substring(
         emitted.indexOf('final class Filled<T>'),
       );
@@ -238,7 +238,7 @@ void main() {
         contains('Map<String, Object?> toWire('),
         reason:
             'the concrete leaf under a pruned generic dispatch child '
-            'must still implement ZorphyPolymorphicBase.toWire',
+            'must still implement ZorphyBoundedWireEncodable.toWire',
       );
       // The codec itself stays withheld for the generic dispatch subtree: no
       // wire surface is emitted for either generic node, only the root's own.
