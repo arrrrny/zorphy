@@ -12,8 +12,10 @@ import 'package:test/test.dart';
 /// last. A table row for a file no longer in the scope is dead weight that makes
 /// the partition look balanced while it is not.
 ///
-/// This is the census check, cheap: it reads two text files. Re-measure with
-/// `bash scripts/mutation_gate.sh --measure-weights mutation-weights.txt`.
+/// This is the census check, cheap: it reads two text files. Re-measure from
+/// `zorphy/` on a clean tree:
+/// `bash ../scripts/mutation_gate.sh --measure-weights mutation-weights.txt
+/// --out <dir> --scope mutation-scope.xml`.
 ///
 /// The second group is the **slice-ceiling** check (issue #838). Sharding
 /// spreads mutant mass by *file*, so a shard can never finish faster than the
@@ -88,6 +90,12 @@ void main() {
   // its shard however many shards there are. That is a repo-wide claim now, not
   // a note about a family of exceptions (#1049): every row of the table is
   // under the ideal slice.
+  //
+  // This guards the table AS COMMITTED, not the live mutant mass. The table is
+  // a measurement, and a source that grows after it was taken can pass the
+  // slice while its stale row still reads under it; the census above is what
+  // answers the current mass, so re-measure and refresh the rows when a source
+  // changes shape.
   group('every scoped source stays under the ideal slice', () {
     test('no source carries more than the ideal slice', () {
       final overSlice =
