@@ -8,6 +8,7 @@
 - **A declared non-`$` interface is preserved** when a class is migrated (#1067 /
   #1070), and the intent digest is generated only where the opt-in capability is
   declared.
+- Lockstep release with `zorphy` 3.8.2; no API change in this package.
 
 ## [3.8.1] - 2026-12-13
 

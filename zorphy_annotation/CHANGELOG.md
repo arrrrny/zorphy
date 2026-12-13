@@ -16,6 +16,7 @@
   `@override toWire` no longer overrides anything and fails `--fatal-infos`.
 - **A declared non-`$` interface is preserved on the generated class** (#1067 /
   #1070), and the base-interface signatures are guarded by a test (#1062).
+- Lockstep release with `zorphy` 3.8.2; no API change in this package.
 
 ## [3.8.1] - 2026-12-13
 

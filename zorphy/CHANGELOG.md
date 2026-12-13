@@ -2,6 +2,14 @@
 
 ### Added
 
+- **`migrate_v3` bridges legacy field wire metadata to `@ZorphyField`
+  (#1069).** `@JsonKey(name: …)` on a member of a Zorphy archetype is
+  rewritten to `@ZorphyField(wireName: …)`, `ignore:` is carried over, and a
+  `@JsonKey` option the first-party annotation does not have is dropped with a
+  `// TODO(zorphy-migrate):` comment naming it. A Zorphy file that still
+  carries `@JsonKey` on a non-Zorphy declaration gains the explicit
+  `package:json_annotation` import, so the 3.9.0 removal of
+  `zorphy_annotation`'s re-export cannot break it (#1027).
 - **Generic dispatch codecs, an entity-only descriptor, and a generic entity
   diagnostic** (#1072): a `@ZorphyEntity` part can be described and decoded
   without naming its concrete type, and the diagnostic names the archetype that

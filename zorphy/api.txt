@@ -710,6 +710,7 @@ package:zorphy/zorphy.dart:
     reason (getter: String)
   V3Codemod (class extends Object):
     archetypeAnnotations (static const getter: Set<String> = {'Zorphy', 'Zorphy2', 'ZorphySealed', 'ZorphyEntity', 'ZorphyValue', 'ZorphyUnion', 'ZorphyState', 'ZorphyIntent'})
+    jsonAnnotationImportUri (static const getter: String = 'package:json_annotation/json_annotation.dart')
     maxAliasDepth (static const getter: int = 32)
     trustBoundaryTodo (static const getter: String = '// TODO(trust-boundary): handle BoundaryErr')
     archetypeFactsIn (static method: ArchetypeFacts Function(String))
