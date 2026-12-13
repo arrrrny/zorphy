@@ -33,6 +33,7 @@
 ../zorphy_annotation/lib/zorphy.dart	0
 ../zorphy_annotation/lib/zorphy_annotation.dart	0
 lib/builder.dart	4
+lib/json_to_entity.dart	41
 lib/src/analysis/cross_entity_import_detector.dart	101
 lib/src/archetype.dart	0
 lib/src/ast/type_ref.dart	30

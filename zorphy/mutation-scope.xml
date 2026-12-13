@@ -181,6 +181,7 @@
     <file>lib/src/canonical_json.dart</file>
     <file>lib/src/version.dart</file>
     <file>lib/builder.dart</file>
+    <file>lib/json_to_entity.dart</file>
     <file>lib/src/merge/ast_diff.dart</file>
     <file>lib/src/contract_test/zorphy_contract_test_builder.dart</file>
   </files>

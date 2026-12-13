@@ -268,3 +268,30 @@ Quality Rating A | Success: true`.
 
 Promoted into `zorphy_migrator/mutation-scope.xml`, budget 13 -> 12, ledger row
 added.
+
+## Cycle 14 — zorphy/lib/json_to_entity.dart: backlog entry -> promoted, 0 survivors
+
+**RED evidence**: the source had no asserting test at all, so it sat in
+`zorphy/mutation-sweep-backlog.txt` with 41 ungraded mutants
+(`zorphy/lib/json_to_entity.dart	all-file rollout backlog: 41 measured mutants,
+unswept until they are killed (#822)`). No sweep could grade it: a mutant in
+an untested file is undetected by definition.
+
+`zorphy/test/json_to_entity_test.dart` (17 tests) now pins `parse` (primitives,
+DateTime inference, nullability from a null value and from a trailing `?`,
+nested objects, `prefixNested: false`, lists of objects and of primitives),
+`_singularize` (ies/es/s/plain), `_toPascal` (separators and empty segments) and
+`Field.fullType`.
+
+**GREEN evidence** (one-file sweep, judge
+`dart test -j 2 test/json_to_entity_test.dart`):
+
+```
+Mutations 41 | Undetected 0 | Undetected% 0.00% | Quality Rating A
+Success: true
+```
+
+Promoted into `zorphy/mutation-scope.xml` (mass 41 in
+`zorphy/mutation-weights.txt`), removed from the backlog,
+`mutationBacklogBudget` drops 12 -> 11, and its row is in
+`zorphy/mutation-swept.txt`.

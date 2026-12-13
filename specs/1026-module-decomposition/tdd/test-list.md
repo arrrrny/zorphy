@@ -18,10 +18,10 @@ The RED evidence for every row lives in `tdd/cycle-log.md`.
 | 5 | `zorphy_migrator/lib/src/cli.dart` has zero survivors | `zorphy_migrator/test/migration_test.dart` (CLI group, 25 tests) under the mutation sweep | IN PROGRESS |
 | 6 | `zorphy_migrator/lib/src/exchangeable_detector.dart` has zero survivors | `zorphy_migrator/test/exchangeable_detector_test.dart` under the mutation sweep | TODO |
 | 7 | `zorphy_migrator/lib/src/rewriter.dart` has zero survivors | `zorphy_migrator/test/rewriter_test.dart` under the mutation sweep | TODO |
-| 8 | The 11 `zorphy` backlog files have zero survivors | one-file sweeps of the ladder (`scripts/mutation_test_command.sh`) | TODO |
+| 8 | The 11 `zorphy` backlog files have zero survivors | one-file sweeps of the ladder (`scripts/mutation_test_command.sh`) | IN PROGRESS (1/11 promoted: `json_to_entity.dart`) |
 | 9 | Every declared exclusion is measured (no `unprobed` rows) | `scripts/probe_exclusion.sh <path>` per row | TODO |
 | 10 | `mutationBacklogBudget` and `mutationUnprobedBudget` are 0 | `zorphy/test/release/mutation_scope_inventory_test.dart` | TODO |
-| 11 | The three packages are version-synced | `scripts/check_version_sync.sh` | TODO (3.8.3 bump) |
+| 11 | The three packages are version-synced | `scripts/check_version_sync.sh` | DONE (3.8.3) |
 | 12 | A fresh consumer resolves and compiles against the candidate annotation | `scripts/check_lockstep_consumer.sh` | DONE |
 | 13 | The candidate annotation compiles the published downstream | `scripts/check_downstream_compat.sh` | DONE |
 | 14 | The release gate passes on a clean checkout | `scripts/publish.sh 3.8.3 --dry-run` on the release lane | TODO |

@@ -17,6 +17,7 @@
 # A row is WITHDRAWN, never kept, when a later sweep finds a survivor: the ledger
 # records evidence, not ambition.
 zorphy/lib/builder.dart
+zorphy/lib/json_to_entity.dart
 zorphy/lib/src/analysis/cross_entity_import_detector.dart
 zorphy/lib/src/archetype.dart
 zorphy/lib/src/ast/type_ref.dart
