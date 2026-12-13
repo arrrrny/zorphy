@@ -50,7 +50,8 @@ import 'polymorphic_class_emitter.dart';
 ///
 /// The emitted fragment carries no directives (it is a part-file body), so the
 /// Owning library must import this for the symbols the fragment names —
-/// `ZorphyIntentBase`, `ZorphyIntentDigest` — to resolve.
+/// `ZorphyIntentBase`, `ZorphyIntentDigestible`, `ZorphyIntentDigest` — to
+/// resolve.
 const String annotationImportUrl =
     'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -542,6 +543,10 @@ final class IntentEmitter {
       // before it (#1041). Every intent class emits a bounded `toWire`, so
       // the opt-in is always satisfiable.
       refer('ZorphyBoundedWireEncodable'),
+      // Same rule for the digest (#1059): every intent class emits
+      // `intentDigest()`, so the capability is always satisfiable, and the
+      // marker stays memberless for pre-3.7.0 parts.
+      refer('ZorphyIntentDigestible'),
       for (final superType in node.superTypes) refer(superType.cleanName),
     ];
     // #864: the hand-written declaration's own `implements` clause is part of

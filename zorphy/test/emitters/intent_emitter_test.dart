@@ -25,6 +25,10 @@ import 'package:zorphy/src/parser/polymorphic_ir.dart';
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
+/// The emitted source with every whitespace run collapsed to one space, so an
+/// assertion pins the DECLARATION and not the formatter's line wrapping.
+String _flat(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
+
 /// Every fixture and emitted program is written under here; a single
 /// `tearDownAll` removes it so repeated runs do not accumulate directories.
 final _tmpRoot = Directory('test/.intent_emitter_interfaces_tmp');
@@ -284,10 +288,10 @@ void main() {
       final ir = await _resolve({'intents.dart': _declaredInterface});
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        emitted,
+        _flat(emitted),
         contains(
           'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
-          'KernelContract',
+          'ZorphyIntentDigestible, KernelContract',
         ),
         reason:
             'the declaration promised KernelContract; the generated class '
@@ -322,10 +326,10 @@ void main() {
         final ir = await _resolve({'intents.dart': _hierarchyWithInterface});
         final emitted = IntentEmitter().emitIntents(ir);
         expect(
-          emitted,
+          _flat(emitted),
           contains(
             'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
-            'ProductIntent, Auditable',
+            'ZorphyIntentDigestible, ProductIntent, Auditable',
           ),
           reason:
               'the archetype parent is lowered to its generated name and the '
@@ -365,10 +369,10 @@ void main() {
       final ir = await _resolve(sources);
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        emitted,
+        _flat(emitted),
         contains(
           'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
-          'k.KernelContract',
+          'ZorphyIntentDigestible, k.KernelContract',
         ),
         reason:
             'the part resolves names against the declaration library, where '
@@ -385,10 +389,10 @@ void main() {
       final ir = await _resolve({'intents.dart': _genericArgumentInterface});
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        emitted,
+        _flat(emitted),
         contains(
           'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
-          'Container<String>',
+          'ZorphyIntentDigestible, Container<String>',
         ),
       );
       final out = await _runEmitted(
@@ -415,10 +419,10 @@ void main() {
       );
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
-        emitted,
+        _flat(emitted),
         contains(
           'class BoxIntent<T> implements ZorphyIntentBase, '
-          'ZorphyBoundedWireEncodable, Marker<T>',
+          'ZorphyBoundedWireEncodable, ZorphyIntentDigestible, Marker<T>',
         ),
       );
       final out = await _runEmitted(

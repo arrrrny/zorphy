@@ -19,6 +19,10 @@ import 'package:zorphy/src/parser/polymorphic_ir.dart';
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
+/// The emitted source with every whitespace run collapsed to one space, so an
+/// assertion pins the DECLARATION and not the formatter's line wrapping.
+String _flat(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
+
 /// Every fixture is written under here; one `tearDownAll` removes it.
 final _tmpRoot = Directory('test/.intent_emitter_wire_tmp');
 
@@ -68,8 +72,11 @@ abstract class \$InspectIntent {
 
     // The capability is declared beside the family marker...
     expect(
-      emitted,
-      contains('implements ZorphyIntentBase, ZorphyBoundedWireEncodable'),
+      _flat(emitted),
+      contains(
+        'implements ZorphyIntentBase, ZorphyBoundedWireEncodable, '
+        'ZorphyIntentDigestible',
+      ),
       reason:
           'the marker carries no wire member (#1041); the generated intent '
           'opts in to the bounded capability instead',

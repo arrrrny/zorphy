@@ -873,8 +873,7 @@ package:zorphy/zorphy.dart:
     explicitSubTypes (getter: List<Type>)
     name (getter: String?)
     replaySafe (getter: bool)
-  ZorphyIntentBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface):
-    intentDigest (method: String Function())
+  ZorphyIntentBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
   ZorphyIntentDescriptor (class<I extends ZorphyIntentBase> extends Object, abstract, interface):
     discriminator (getter: String)
     intentName (getter: String)
@@ -884,6 +883,8 @@ package:zorphy/zorphy.dart:
   ZorphyIntentDigest (class extends Object, abstract, final):
     canonicalJson (static method: String Function(String, Map<String, Object?>))
     compute (static method: String Function(String, Map<String, Object?>))
+  ZorphyIntentDigestible (class extends Object, abstract, interface):
+    intentDigest (method: String Function())
   ZorphyIsNotNull (class<T> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyIsNotNull<T> Function(ZorphyField<T, Object?>))
     field (getter: ZorphyField<T, Object?>)
@@ -1074,6 +1075,8 @@ package:zorphy/zorphy.dart:
     lessThanOrEqual (method: ZorphyFilter<T> Function(V))
   ZorphyFieldListX (extension on List<ZorphyField<T, Object?>>):
     byPointer (method: ZorphyField<T, Object?>? Function(String))
+  ZorphyIntentDigestCall (extension on ZorphyIntentBase):
+    intentDigest (method: String Function())
   ZorphyNullableComparableFieldX (extension on ZorphyField<T, V?>):
     greaterOrEqual (method: ZorphyFilter<T> Function(V))
     greaterThan (method: ZorphyFilter<T> Function(V))
@@ -1140,7 +1143,7 @@ package:zorphy/validator.dart:
     values (static const getter: List<ZorphyDiagnosticSeverity>)
     warning (enum constant: ZorphyDiagnosticSeverity)
 package:zorphy/zorphy_cli.dart:
-  packageVersion (static const getter: String = '3.8.0')
+  packageVersion (static const getter: String = '3.8.1')
   DoctorHealth (enum):
     healthy (enum constant: DoctorHealth)
     unhealthy (enum constant: DoctorHealth)
@@ -1350,11 +1353,13 @@ package:zorphy_annotation/src/archetype_bases.dart (^3.8.0):
   ZorphyBoundedWireEncodable (see above)
   ZorphyEntityBase (see above)
   ZorphyIntentBase (see above)
+  ZorphyIntentDigestible (see above)
   ZorphyPolymorphicBase (see above)
   ZorphyStateBase (see above)
   ZorphyUnionBase (see above)
   ZorphyValueBase (see above)
   ZorphyWireEncodable (see above)
+  ZorphyIntentDigestCall (see above)
   ZorphyPolymorphicWire (see above)
 package:zorphy_annotation/src/archetypes.dart (^3.8.0):
   ZorphyDomainBool (see above)
