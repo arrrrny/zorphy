@@ -181,8 +181,6 @@ void main() {
       expect(result.source, isNot(contains("part 'a.g.dart';")));
     });
 
-
-
     test('a library name without .dart leaves stale zorphy parts alone', () {
       const source = "part 'legacy.zorphy.dart';\n$_zorphyEntity";
       final result = clean(source, libraryFileName: 'product');
@@ -219,6 +217,72 @@ void main() {
       expect(result.removedJsonParts, isEmpty);
       expect(result.restoredJsonPart, isNull);
       expect(result.restoredZorphyPart, isNull);
+    });
+  });
+
+  group('cache-independent edges (mutation survivors)', () {
+    test('changed reflects each field on its own', () {
+      const removedZorphy = PartDirectiveCleanResult(
+        's',
+        ['a'],
+        [],
+        null,
+        null,
+      );
+      const removedJson = PartDirectiveCleanResult('s', [], ['b'], null, null);
+      const restoredJson = PartDirectiveCleanResult('s', [], [], 'c', null);
+      const restoredZorphy = PartDirectiveCleanResult('s', [], [], null, 'd');
+      expect(removedZorphy.changed, isTrue);
+      expect(removedJson.changed, isTrue);
+      expect(restoredJson.changed, isTrue);
+      expect(restoredZorphy.changed, isTrue);
+    });
+
+    test('a stale zorphy part still blocks the .g.dart rewrite', () {
+      const source =
+          "part 'legacy.zorphy.dart';\npart 'legacy.g.dart';\n$_zorphyEntity";
+      final result = clean(source, libraryFileName: 'product.dart');
+      expect(result.removedJsonParts, isEmpty);
+      expect(result.source, contains("part 'legacy.g.dart';"));
+    });
+
+    test('a kept zorphy part suppresses the restore with a stale sibling', () {
+      const source =
+          "part 'product.zorphy.dart';\npart 'legacy.zorphy.dart';\n"
+          '$_zorphyEntity';
+      final result = clean(source, libraryFileName: 'product.dart');
+      expect(result.removedZorphyParts, ['legacy.zorphy.dart']);
+      expect(result.restoredZorphyPart, isNull);
+    });
+
+    test('stale-only zorphy parts restore the library name', () {
+      const source = "part 'legacy.zorphy.dart';\n$_zorphyEntity";
+      final result = clean(source, libraryFileName: 'product.dart');
+      expect(result.restoredZorphyPart, 'product.zorphy.dart');
+    });
+
+    test('the insertion offset subtracts every removal before it', () {
+      const source =
+          "part 'a.zorphy.dart';\npart 'b.zorphy.dart';\n"
+          "part 'product.g.dart';\n$_zorphyEntity";
+      final result = clean(source, libraryFileName: 'product.dart');
+      expect(
+        result.source,
+        "part 'product.g.dart';\npart 'product.zorphy.dart';\n$_zorphyEntity",
+      );
+    });
+
+    test('a directive ending at end of file is removed to EOF', () {
+      const source = "part 'product.zorphy.dart';\npart 'legacy.zorphy.dart';";
+      final result = clean(source, libraryFileName: 'product.dart');
+      expect(result.source, "part 'product.zorphy.dart';\n");
+    });
+
+    test('a CR at end of file is consumed without reading past it', () {
+      const source =
+          "part 'product.zorphy.dart';\npart 'legacy.zorphy.dart';\r";
+      final result = clean(source, libraryFileName: 'product.dart');
+      expect(result.source, "part 'product.zorphy.dart';\n");
     });
   });
 }

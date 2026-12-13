@@ -346,3 +346,35 @@ the cache bounds are test-visible through `SharedPartCacheDebug`, so each
 survivor's boundary (`==` vs `>=` vs `>`, the null-key parse branch, the
 negated identity and the session-key ternary) is asserted directly instead of
 being an unobservable equivalent.
+
+## Cycle 17 — part_directive_cleaner: 13 survivors, each a dead guard or an untested edge
+
+**RED evidence** (mutation sweep of
+`zorphy/lib/src/migration/part_directive_cleaner.dart`, 108 mutants): 13
+undetected.
+
+```
+FAILED: 13/108 (12.04%) mutations were not detected!
+line  77: super.visitAnnotation(node) removed (dead call: Annotation has no
+          nested Annotation child)
+line 120-122: changed's four `||` junctions
+line 197: declaredZorphyPart || keptZorphyPart != null || zorphyParts.isNotEmpty
+line 230: zorphyName != null && zorphyParts.isNotEmpty && keptZorphyPart == null
+line 237: ownsJsonPart && keptZorphyPart == null
+line 282/284/287: _pastTrailingNewline's bounds checks
+line 343/345: _insertionOffset's shift arithmetic
+```
+
+**GREEN evidence** (`dart test -j 2 test/migration/part_directive_cleaner_test.dart`):
+
+```
+00:01 +30: All tests passed!
+```
+
+Reshaped rather than excluded, per AGENTS.md rule 8: the dead
+`super.visitAnnotation` call is deleted; `hasZorphyPart` is the declared flag
+(every `.zorphy.dart` directive sets it, so the other disjuncts were
+unobservable); the restore decision is nested under one `keptZorphyPart == null`
+guard; `_pastTrailingNewline` is two bound-checked advances. New tests pin each
+`changed` field alone, the stale-part `.g.dart` block, restore suppression,
+multi-removal insertion offset, and EOF / CR-at-EOF removal.
