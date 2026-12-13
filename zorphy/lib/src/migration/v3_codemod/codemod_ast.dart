@@ -81,7 +81,7 @@ class _JsonAnnotationSymbolVisitor extends RecursiveAstVisitor<void> {
   // driven by the parents' `visitChildren` already reaches every one.
   @override
   void visitSimpleIdentifier(SimpleIdentifier node) {
-    if (V3Codemod._jsonAnnotationSymbols.contains(node.name)) found = true;
+    if (_jsonAnnotationSymbols.contains(node.name)) found = true;
   }
 }
 

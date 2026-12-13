@@ -165,3 +165,30 @@ extension _MockFixtureHelpers on MockFixtureEmitter {
     });
   }
 }
+
+/// A deterministic identifier for [slug] at [seed].
+///
+/// Shaped like a UUID (8-4-4-4-12) so a consumer that parses ids keeps working,
+/// but derived purely from its inputs — never from `Random`, whose sequence is
+/// not part of this contract.
+///
+/// Every group is a fixed-width slice of the hash rendered in UNSIGNED space:
+/// Dart's `int` is 64-bit SIGNED, so `hash & 0xFFFFFFFFFFFFFFFF` is a no-op
+/// (`0xFFFFFFFFFFFFFFFF == -1`) and `toRadixString(16)` then renders a leading
+/// `-`. Masking with `0x7FFFFFFFFFFFFFFF` keeps the high bit clear, and
+/// `padLeft` per group keeps each slice its declared width — a consumer that
+/// validates ids with the canonical regex depends on both.
+String uuidSeed(String slug, int seed) {
+  var hash = 0xcbf29ce484222325;
+  for (final unit in '$slug-$seed'.codeUnits) {
+    hash = (hash ^ unit) * 0x100000001b3;
+    hash &= 0xFFFFFFFFFFFFFFFF;
+  }
+  final bits = hash & 0x7FFFFFFFFFFFFFFF;
+  final hex = bits.toRadixString(16).padLeft(16, '0');
+  final tail = (bits & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0');
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-4'
+      '${hex.substring(12, 15)}-8'
+      '${((bits >> 12) & 0x3FF).toRadixString(16).padLeft(3, '0')}'
+      '-$tail${hex.substring(0, 4)}';
+}

@@ -295,3 +295,25 @@ Promoted into `zorphy/mutation-scope.xml` (mass 41 in
 `zorphy/mutation-weights.txt`), removed from the backlog,
 `mutationBacklogBudget` drops 12 -> 11, and its row is in
 `zorphy/mutation-swept.txt`.
+
+## Cycle 15 — post-merge re-split: the ceiling still holds
+
+**RED evidence** (`dart test test/release/module_size_test.dart`, after merging
+`origin/master` into the branch and porting its newer code into the split):
+
+```
+#1026 decomposes the nine monoliths to <= 350 LOC per file; these grew back:
+zorphy/lib/src/emission/mock_fixture_emitter.dart: 370
+zorphy/lib/src/migration/v3_codemod.dart: 578
+```
+
+**GREEN evidence**: the `@JsonKey` bridge moved to
+`v3_codemod/codemod_json_key.dart` (top-level members; the public
+`V3Codemod.jsonAnnotationImportUri` stays on the class) and `uuidSeed` moved to
+`mock_fixture_emitter/fixture_helpers.dart`:
+
+```
+00:00 +1: All tests passed!    (module_size_test.dart)
+dart analyze lib/src/migration lib/src/emission/mock_fixture_emitter*
+No issues found!
+```
