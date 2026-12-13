@@ -1,3 +1,24 @@
+## [3.8.0] - 2026-12-13
+
+### Fixed
+
+- **A value object's collection field can no longer be mutated through the
+  value.** `@ZorphyValue`'s `fromTrusted` snapshotted `Map` / `List` / `Set`
+  fields with `<Type>.of(...)`, whose copy stays mutable, so
+  `value.headers['x'] = 'y'` rewrote an already-built value (#1040). The
+  snapshot now takes the archetype into account: a value emits
+  `<Type>.unmodifiable(...)` (null-guarded for a nullable field), and every
+  other archetype keeps #284's mutable defensive copy. Emission changes, so a
+  consumer regenerates to pick it up.
+- **A generic `T` carrying a collection now encodes on the wire.** A union
+  leaf's generated `toWire()` fell through to
+  `ArgumentError: Unsupported wire value type` for a `List<int>`, `Set<String>`,
+  `Map<String, int>` or `List<archetype>` payload reached through an unbounded
+  type parameter (#1039). The no-encoder fallback recurses: scalars encode as
+  before, a `ZorphyPolymorphicBase` element goes through its own `toWire`, an
+  `Iterable` maps element-wise and a `Map` maps value-wise (String keys only).
+  An unencodable element still throws — the fail-closed promise is unchanged.
+
 ## [3.7.0] - 2026-12-12
 
 ### Fixed
