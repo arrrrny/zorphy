@@ -246,7 +246,9 @@ final class $Slice<T> {
         });
         expect(
           _tight(out),
-          contains('finalclassSlice<T>implementsZorphyValueBase{'),
+          contains(
+            'finalclassSlice<T>implementsZorphyValueBase,ZorphyBoundedWireEncodable{',
+          ),
           reason: 'the generated class keeps the spec type parameter',
         );
         expect(
