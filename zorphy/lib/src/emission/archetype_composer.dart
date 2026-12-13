@@ -63,6 +63,7 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart' show ZorphyMock;
 
 import '../common/name_type.dart';
 import '../parser/polymorphic_ir.dart';
@@ -455,6 +456,10 @@ final class ArchetypeComposer {
       }
 
       void satisfyPrunedGenerics(ZorphyNodeIr node) {
+        // The node already received a codec (#1060 generalized the dispatch
+        // codec to generic nodes): never clobber it with the fail-closed
+        // stub, and its emittable children were walked with it.
+        if (extraMethods.containsKey(node.className)) return;
         if (node.typeParameters.isNotEmpty && !node.isConcreteLeaf) {
           satisfyWire(node);
           return;
@@ -495,7 +500,13 @@ final class ArchetypeComposer {
             ),
           );
         }
-        fragments.add(MockFixtureEmitter().emit(root));
+        fragments.add(
+          MockFixtureEmitter().emit(
+            root,
+            mockSeeds: _mockSeedsFor(root),
+            knownContracts: _mockContracts(ir),
+          ),
+        );
       }
     }
     // The codec's shared helpers are emitted ONCE per library — a second
@@ -574,7 +585,13 @@ final class ArchetypeComposer {
     final intents = IntentEmitter(knownNodes: knownNodes).emitIntents(ir);
     if (intents.isNotEmpty) fragments.add(intents);
     for (final root in intentRoots) {
-      fragments.add(MockFixtureEmitter().emit(root));
+      fragments.add(
+        MockFixtureEmitter().emit(
+          root,
+          mockSeeds: _mockSeedsFor(root),
+          knownContracts: _mockContracts(ir),
+        ),
+      );
     }
 
     // Issue #231 — the rest of the union contract, unconditional:
@@ -812,6 +829,43 @@ final class ArchetypeComposer {
   /// emitter nor the codec declares type parameters, so emitting it would
   /// leave `T` unbound in the generated library. This is the same fail-closed
   /// rule the patch and mock surfaces apply.
+  /// Every CONCRETE node name whose `<Name>MockData` this composition emits.
+  ///
+  /// A mock seed may recurse into any of them, whichever root owns the field
+  /// and wherever the node sits: the whole library shares one part, so a union
+  /// root referenced from an entity compiles (zorphy#1073). Generic subtrees
+  /// are pruned by [_walk], exactly as the mock emitter prunes them.
+  Set<String> _mockContracts(PolymorphicIr ir) => {
+    for (final root in ir.roots)
+      for (final node in _walk(root)) node.cleanName,
+  };
+
+  /// The `@ZorphyMock` hints of [root]'s hierarchy, keyed by field name
+  /// (zorphy#1073).
+  ///
+  /// The emitter's `mockSeeds` map is name-keyed across the whole hierarchy,
+  /// so a name carrying two DIFFERENT hints on two nodes is ambiguous: it is
+  /// left out of the map and each node's own [ZorphyFieldIr.mockHint] decides.
+  Map<String, ZorphyMock> _mockSeedsFor(ZorphyNodeIr root) {
+    final seeds = <String, ZorphyMock>{};
+    final ambiguous = <String>{};
+    for (final node in _walk(root)) {
+      for (final field in node.fields) {
+        final hint = field.mockHint;
+        if (hint == null || ambiguous.contains(field.name)) continue;
+        final existing = seeds[field.name];
+        if (existing == null) {
+          seeds[field.name] = hint;
+        } else if (existing.preset != hint.preset ||
+            existing.example != hint.example) {
+          seeds.remove(field.name);
+          ambiguous.add(field.name);
+        }
+      }
+    }
+    return seeds;
+  }
+
   Iterable<ZorphyNodeIr> _walk(ZorphyNodeIr root) sync* {
     if (root.typeParameters.isNotEmpty) return;
     yield root;
@@ -834,7 +888,6 @@ final class ArchetypeComposer {
   /// resolver / descriptor surfaces keep using [_walk] and stay fail-closed on
   /// every generic node.
   Iterable<ZorphyNodeIr> _walkCodec(ZorphyNodeIr root) sync* {
-    if (root.typeParameters.isNotEmpty && !root.isConcreteLeaf) return;
     yield root;
     for (final child in root.directSubTypes) {
       if (!PolymorphicClassEmitter.isEmittableChild(child, root)) continue;

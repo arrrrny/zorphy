@@ -266,7 +266,6 @@ class BoundaryCodecEmitter {
   static List<ZorphyNodeIr> leavesOf(ZorphyNodeIr node) {
     final out = <ZorphyNodeIr>[];
     void walk(ZorphyNodeIr current) {
-      if (current.typeParameters.isNotEmpty) return;
       if (current.isConcreteLeaf) {
         out.add(current);
         return;

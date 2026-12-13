@@ -186,6 +186,12 @@
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>
+    <!-- The migration suite is the oracle for `lib/src/migration/v3_codemod.dart`'s
+         text rewrites: the runtime leg reaches the codemod through the runner,
+         but the `@JsonKey` bridge and its directive insertion are asserted by
+         the paired migration tests (AGENTS.md rule 9), so a survivor there must
+         pay for that suite before it is called undetected (#1069). -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/migration/v3_codemod_test.dart</command>
     <!--
       Leg 1 (`test/runtime`) is ALSO the ladder's home for the four sources of
       the batch-2 survivors (specs/1049), so no extra rung is declared for them:

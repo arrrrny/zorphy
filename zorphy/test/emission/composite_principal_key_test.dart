@@ -41,8 +41,14 @@ void main() {
       contains('typedef CatalogItemKey = ({String sellerId, String? sku});'),
       reason: 'the key type is a record in declared component order',
     );
+    // Whitespace-insensitive: the implements clause now carries TWO
+    // interfaces — the archetype base and `ZorphyBoundedWireEncodable` (the
+    // wire capability is opt-in, never a member of the memberless base,
+    // #1041) — so `dart_style` wraps it past 80 columns and a one-line
+    // `contains` stops matching for reasons that have nothing to do with the
+    // descriptor this test is about.
     expect(
-      body,
+      body.replaceAll(RegExp(r'\s+'), ' '),
       contains(
         'final class CatalogItem implements ZorphyEntityBase<CatalogItemKey>',
       ),

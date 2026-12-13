@@ -106,6 +106,16 @@ const TypeChecker zorphyRedactedChecker = TypeChecker.fromUrl(
   'package:zorphy_annotation/src/archetypes.dart#ZorphyRedacted',
 );
 
+/// `@ZorphyMock(preset:, example:)` — the field-level mock seed hint
+/// (zorphy#1073).
+///
+/// Read here for the same reason as [zorphyRedactedChecker]: this file is the
+/// ONE place the parser touches annotation objects, and the mock emitter
+/// consumes the lowered [ZorphyFieldIr.mockHint] instead of an element.
+const TypeChecker zorphyMockChecker = TypeChecker.fromUrl(
+  'package:zorphy_annotation/src/archetypes.dart#ZorphyMock',
+);
+
 /// `@ZorphyField(wireName:, ignore:)` — the first-party field wire metadata
 /// annotation (zorphy#1025, Decision 3).
 ///

@@ -71,6 +71,11 @@ class ProjectValidator {
           findings.addAll(
             _checkArchetypePrefix(file.path, content, parsed: parsed),
           );
+          // Check a generic archetype is not declared as a persisted entity
+          // root (zorphy#1060)
+          findings.addAll(
+            _checkGenericEntity(file.path, content, parsed: parsed),
+          );
           // Check a multi-field identity is not modelled as one concatenated
           // String (issue #843)
           findings.addAll(
