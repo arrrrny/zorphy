@@ -138,4 +138,57 @@ abstract class \$Plain {
       expect(index.malformed, isFalse);
     });
   });
+
+  group('@ZorphyMock checker (zorphy#1073)', () {
+    late LibraryElement library;
+
+    setUpAll(() async {
+      library = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$HintedRecord {
+  @ZorphyMock(preset: 'email')
+  String get email;
+
+  String get plain;
+}
+
+@ZorphyValue()
+class \$MarkedRecord {
+  @ZorphyMock(example: 7)
+  final int count = 0;
+
+  const \$MarkedRecord();
+}
+''',
+      );
+    });
+
+    test('matches the annotation on an abstract getter', () {
+      final getter = _class(
+        library,
+        r'$HintedRecord',
+      ).getters.singleWhere((getter) => getter.name == 'email');
+      expect(zorphyMockChecker.hasAnnotationOf(getter), isTrue);
+    });
+
+    test('matches the annotation on a real field', () {
+      final field = _class(
+        library,
+        r'$MarkedRecord',
+      ).fields.singleWhere((field) => field.name == 'count');
+      expect(zorphyMockChecker.hasAnnotationOf(field), isTrue);
+    });
+
+    test('does not match an unannotated declaration', () {
+      final getter = _class(
+        library,
+        r'$HintedRecord',
+      ).getters.singleWhere((getter) => getter.name == 'plain');
+      expect(zorphyMockChecker.hasAnnotationOf(getter), isFalse);
+    });
+  });
 }

@@ -896,4 +896,33 @@ class \$Credential {
       );
     });
   });
+
+  group('@ZorphyMock hint on the field IR (zorphy#1073)', () {
+    test('is carried from the source and absent by default', () async {
+      final ir = await _resolve({
+        'nodes.dart':
+            '$_annotationImport'
+            '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Hinted {
+  @ZorphyMock(preset: 'email', example: 'a@b.c')
+  String get email;
+
+  String get plain;
+}
+''',
+      });
+
+      final fields = ir.nodeFor(r'$Hinted')!.fields;
+      final email = fields.singleWhere((field) => field.name == 'email');
+      expect(email.mockHint!.preset, 'email');
+      expect(email.mockHint!.example, 'a@b.c');
+      expect(
+        fields.singleWhere((field) => field.name == 'plain').mockHint,
+        isNull,
+      );
+    });
+  });
 }
