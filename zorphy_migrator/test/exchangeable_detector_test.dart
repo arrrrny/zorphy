@@ -107,7 +107,7 @@ void main() {
         expect(model.informationalItems, hasLength(1));
         expect(
           model.informationalItems.single.reason,
-          contains('assert-only constructor body'),
+          contains('assert-only constructor body dropped — dev-time invariant'),
         );
         expect(model.fields.single.name, 'name');
       },
@@ -143,7 +143,9 @@ void main() {
         expect(model.informationalItems, hasLength(2));
         expect(
           model.informationalItems.every(
-            (i) => i.reason.contains('static factory returning'),
+            (i) =>
+                i.reason.contains('static factory returning') &&
+                i.reason.contains('re-emits it'),
           ),
           isTrue,
         );
@@ -243,9 +245,53 @@ void main() {
         final reason = network.informationalItems.single.reason;
         expect(reason, contains('0, 2, 3'));
         expect(reason, contains('not sequential'));
+        expect(reason, contains('0..n-1'));
+        expect(reason, contains('int-wire glue by hand'));
         // Informational only: the enum still converts.
         expect(network.isMigratable, isTrue);
       },
     );
+  });
+
+  group('ExchangeableDetector — mutation-pinned edges', () {
+    test('a member that is not a static factory stays manual', () async {
+      final model = await detectOne('exchangeable_object_custom_member');
+
+      // `copy` returns the class type but is not static; `describe` is static
+      // but returns String. Neither is a preserved factory.
+      expect(model.staticMethods, isEmpty);
+      expect(model.informationalItems, isEmpty);
+      expect(model.manualItems, hasLength(3));
+      final reasons = model.manualItems.map((m) => m.reason).toList();
+      expect(
+        reasons.where((r) => r.contains('custom method in class body')),
+        hasLength(2),
+      );
+      expect(
+        reasons.any((r) => r.contains('body — never silently dropped')),
+        isTrue,
+      );
+      expect(
+        reasons.any(
+          (r) =>
+              r.contains('custom @ExchangeableObjectMethod/') &&
+              r.contains('@ExchangeableObjectProperty member'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('string wire values are compared against the member name', () async {
+      final models = await detect('exchangeable_enum_wire');
+      final mode = models.single;
+
+      expect(mode.enumMembers, ['ALPHA', 'BETA', 'GAMMA']);
+      expect(mode.informationalItems, hasLength(1));
+      final item = mode.informationalItems.single;
+      expect(item.reason, contains('"other"'));
+      expect(item.reason, contains('string-wire glue by hand'));
+      // Informational only: the enum still converts.
+      expect(mode.isMigratable, isTrue);
+    });
   });
 }
