@@ -55,6 +55,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../ast/type_ref.dart';
 import '../parser/polymorphic_ir.dart';
+import 'polymorphic_class_emitter.dart';
 import 'wire_kind.dart';
 
 /// One field a codec must read off the wire and write back onto it.
@@ -419,6 +420,20 @@ class BoundaryCodecEmitter {
     // back to the runtime capability guard. `null` (the default)
     // declares one encoder per type parameter.
     final encoders = encoderParameters ?? typeParams;
+    // The emitted PARAMETER names, anchored at the hierarchy root so an
+    // override keeps them (see [_encoderAnchoredNames]); the TYPE of each one
+    // still carries this node's own spelling.
+    final anchored = _encoderAnchoredNames(node);
+    final encoderNames = <String>[
+      for (var i = 0; i < encoders.length; i++)
+        i < anchored.length ? anchored[i] : encoders[i],
+    ];
+    // Local type-parameter name -> the encoder PARAMETER name it is emitted as,
+    // so the body reads the parameter that actually exists.
+    final encoderNameFor = <String, String>{
+      for (var i = 0; i < encoders.length; i++)
+        encoders[i]: _encoderName(encoderNames[i]),
+    };
     return Method((m) {
       m
         ..name = 'toWire'
@@ -452,11 +467,11 @@ class BoundaryCodecEmitter {
       // caller that needs an exact codec for `T` still
       // passes it; the no-argument interface call falls back to the runtime
       // guard in `_encodeTypeParameter`.
-      for (final parameter in encoders) {
+      for (var i = 0; i < encoders.length; i++) {
         m.optionalParameters.add(
           Parameter((p) {
             p
-              ..name = _encoderName(parameter)
+              ..name = _encoderName(encoderNames[i])
               ..named = true
               // Stored verbatim in the symbol for the same reason as the
               // decoder: a function type carries its parameter name `value`.
@@ -466,7 +481,7 @@ class BoundaryCodecEmitter {
               ..type = TypeReference(
                 (t) => t
                   ..symbol =
-                      'Map<String, Object?> Function($parameter value, {int depth, int maxDepth})?',
+                      'Map<String, Object?> Function(${encoders[i]} value, {int depth, int maxDepth})?',
               );
           }),
         );
@@ -488,6 +503,7 @@ class BoundaryCodecEmitter {
                   _known(node, additionalNodes),
                   typeParams,
                   encoders: encoders,
+                  encoderNames: encoderNameFor,
                 )
               : _dispatchToWireBody(node, encoders),
         );
@@ -729,7 +745,9 @@ class BoundaryCodecEmitter {
     // exactly as before.
     final leaves = [
       for (final leaf in leavesOf(node))
-        if (leaf.typeParameters.isEmpty || typeParams.isNotEmpty) leaf,
+        if ((leaf.typeParameters.isEmpty || typeParams.isNotEmpty) &&
+            _canNameAt(node, leaf))
+          leaf,
     ];
     final tags = leaves.map((leaf) => leaf.discriminatorValue).join(', ');
     final resultType = _resultType(node, typeParams);
@@ -792,10 +810,39 @@ class BoundaryCodecEmitter {
     return body;
   }
 
+  /// Whether [node]'s dispatch may name [leaf] at [node]'s OWN type arguments.
+  ///
+  /// A variant may declare a TIGHTER bound than the node that dispatches to it
+  /// (`$Narrow<T extends int>` under a `$Measure<T extends num>` root). The
+  /// dispatch instantiates the leaf at the node's parameters, so that arm is
+  /// `type_argument_not_matching_bounds` — and the matcher and morphing
+  /// emitters already WITHHOLD their dependent surface for exactly this shape
+  /// ([PolymorphicClassEmitter.typeParameterSatisfies]). The codec applies the
+  /// same rule to its dispatch arms: the tag then falls through to the
+  /// `BoundaryErr` naming the tags that WOULD have been accepted, instead of
+  /// the generated library not compiling at all.
+  static bool _canNameAt(ZorphyNodeIr node, ZorphyNodeIr leaf) {
+    if (leaf.typeParameters.isEmpty) return true;
+    if (node.typeParameters.length != leaf.typeParameters.length) {
+      return false;
+    }
+    for (var i = 0; i < leaf.typeParameters.length; i++) {
+      if (!PolymorphicClassEmitter.typeParameterSatisfies(
+        node.typeParameters[i],
+        leaf.typeParameters[i],
+      )) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   List<Code> _dispatchToWireBody(ZorphyNodeIr node, List<String> encoders) {
     final leaves = [
       for (final leaf in leavesOf(node))
-        if (leaf.typeParameters.isEmpty || encoders.isNotEmpty) leaf,
+        if ((leaf.typeParameters.isEmpty || encoders.isNotEmpty) &&
+            _canNameAt(node, leaf))
+          leaf,
     ];
     final key = node.discriminatorKey;
     final body = <Code>[const Code('final value = this;')];
@@ -808,18 +855,26 @@ class BoundaryCodecEmitter {
     final recursion = maxDepth == null
         ? 'depth: depth'
         : 'depth: depth, maxDepth: maxDepth';
+    // The names THIS node emitted its own encoders under
+    // ([_encoderAnchoredNames]): a dispatch node's parameter list is anchored
+    // at the hierarchy root, so its local spellings may differ.
+    final ownAnchored = _encoderAnchoredNames(node);
     for (final leaf in leaves) {
       // A generic leaf is tested at the ROOT's instantiation and handed the
-      // root's encoders positionally (#1060): the encoder parameter is named
-      // after the LEAF's type parameter, the value it receives after the
-      // root's.
+      // root's encoders positionally (#1060). Both parameter names are
+      // anchored at the hierarchy root — the NAME a leaf's overriding `toWire`
+      // must keep, whatever it calls its own type parameter, and the name this
+      // dispatch node emitted — while `encoders` (this node's own spellings)
+      // are what instantiate the type test.
       final leafParams = _bareNames(leaf.typeParameters);
+      final leafAnchored = _encoderAnchoredNames(leaf);
       final genericLeaf = encoders.isNotEmpty && leafParams.isNotEmpty;
       final typeTest = genericLeaf
           ? '${leaf.cleanName}<${encoders.join(', ')}>'
           : leaf.cleanName;
       final encoderArgs = genericLeaf
-          ? ', ${[for (var i = 0; i < leafParams.length; i++) '${_encoderName(leafParams[i])}: ${_encoderName(encoders[i])}'].join(', ')}'
+          ? ', ${[for (var i = 0; i < leafParams.length; i++) '${_encoderName(i < leafAnchored.length ? leafAnchored[i] : leafParams[i])}'
+                  ': ${_encoderName(i < ownAnchored.length ? ownAnchored[i] : encoders[i])}'].join(', ')}'
           : '';
       body.add(
         Code(
@@ -1607,6 +1662,7 @@ class BoundaryCodecEmitter {
     Set<String> known,
     List<String> typeParams, {
     List<String> encoders = const [],
+    Map<String, String> encoderNames = const {},
   }) {
     final own = fields[node.className] ?? const <BoundaryField>[];
     final paramSet = typeParams.toSet();
@@ -1662,6 +1718,7 @@ class BoundaryCodecEmitter {
           type,
           source: local,
           encoders: encoders,
+          encoderNames: encoderNames,
         );
         // Read through `this`: a field named `map` would otherwise bind the
         // output `map` local declared above, feeding the map into itself and
@@ -1685,7 +1742,12 @@ class BoundaryCodecEmitter {
           );
         }
       } else {
-        final value = _wireExpression(field, type, encoders: encoders);
+        final value = _wireExpression(
+          field,
+          type,
+          encoders: encoders,
+          encoderNames: encoderNames,
+        );
         body.add(Code('map[${_literal(field.wireKey)}] = $value;'));
       }
     }
@@ -1738,6 +1800,7 @@ class BoundaryCodecEmitter {
     String? source,
     String? recursion,
     List<String> encoders = const [],
+    Map<String, String> encoderNames = const {},
   }) {
     // An unqualified field name can be shadowed by the output `map` local in
     // `toWire` (e.g. a non-nullable field named `map`). Nullable fields arrive
@@ -1746,7 +1809,13 @@ class BoundaryCodecEmitter {
     final args = recursion ?? _encodeRecursionArgs();
     switch (type.shape) {
       case _Shape.typeParam:
-        return _encodeTypeParameter(name, type.inner, args, encoders: encoders);
+        return _encodeTypeParameter(
+          name,
+          type.inner,
+          args,
+          encoders: encoders,
+          encoderNames: encoderNames,
+        );
       case _Shape.node:
         return '$name.toWire($args)';
       case _Shape.patch:
@@ -1763,6 +1832,7 @@ class BoundaryCodecEmitter {
           recursion: recursion,
           enumTypes: field.enumElementTypes,
           encoders: encoders,
+          encoderNames: encoderNames,
         );
         return element == null ? name : '$name.map((e) => $element).toList()';
       case _Shape.map:
@@ -1772,6 +1842,7 @@ class BoundaryCodecEmitter {
           recursion: recursion,
           enumTypes: field.enumElementTypes,
           encoders: encoders,
+          encoderNames: encoderNames,
         );
         return value == null
             ? name
@@ -1787,6 +1858,7 @@ class BoundaryCodecEmitter {
           type.inner,
           recursion: recursion,
           enumTypes: field.enumElementTypes,
+          encoderNames: encoderNames,
         );
         final mapped = element == null ? name : '$name.map((e) => $element)';
         final wire = 'List<Object?>.of($mapped, growable: false)';
@@ -1840,11 +1912,18 @@ class BoundaryCodecEmitter {
     String? recursion,
     Set<String> enumTypes = const {},
     List<String> encoders = const [],
+    Map<String, String> encoderNames = const {},
   }) {
     final args = recursion ?? _encodeRecursionArgs();
     switch (shape) {
       case _Shape.typeParam:
-        return _encodeTypeParameter('e', inner, args, encoders: encoders);
+        return _encodeTypeParameter(
+          'e',
+          inner,
+          args,
+          encoders: encoders,
+          encoderNames: encoderNames,
+        );
       case _Shape.node:
         return 'e.toWire($args)';
       case _Shape.patch:
@@ -1933,9 +2012,13 @@ class BoundaryCodecEmitter {
     String parameter,
     String args, {
     List<String> encoders = const [],
+    Map<String, String> encoderNames = const {},
   }) {
     final hasEncoder = encoders.contains(parameter);
-    final encoder = _encoderName(parameter);
+    // The parameter was NAMED for the hierarchy root, not for this node's
+    // spelling ([_encoderAnchoredNames]), so read the parameter name it was
+    // emitted as (already `encode…`-prefixed by the caller).
+    final encoder = encoderNames[parameter] ?? _encoderName(parameter);
     final forwarded = args.isEmpty ? '' : ', $args';
     // A generic hop must CONTINUE the parent's recursion count, not restart it
     // at zero: the nested archetype's own guard would otherwise never see the
@@ -2256,6 +2339,34 @@ class BoundaryCodecEmitter {
 
   /// The `toWire` encoder parameter name for type parameter [parameter].
   static String _encoderName(String parameter) => 'encode$parameter';
+
+  /// The type-parameter names a node's `toWire` ENCODER parameters are named
+  /// after, one per entry of `node.typeParameters`.
+  ///
+  /// `toWire` overrides the parent's `toWire`, and Dart requires an overriding
+  /// method's NAMED optional parameters to keep the overridden method's names.
+  /// A node may RENAME an inherited type parameter — `$Envelope<T>` with a
+  /// `$Closed<U>` variant — so naming the encoder after the node's LOCAL
+  /// spelling (`encodeU`) makes the override invalid:
+  ///
+  ///     'Closed.toWire' (... Function(U ...)? encodeU ...) isn't a valid
+  ///     override of 'Envelope.toWire' (... Function(U ...)? encodeT ...)
+  ///
+  /// The name is therefore anchored at the hierarchy ROOT's declaration, which
+  /// is also what `PolymorphicClassEmitter._superTypeName` reads for the
+  /// `extends` clause (`Closed<U> extends Envelope<U>` — the bindings are
+  /// positional), while the parameter's TYPE keeps the node's own spelling. A
+  /// parameter the root does not declare (a node adding its own) keeps its
+  /// local name: an overriding method MAY add optional named parameters.
+  static List<String> _encoderAnchoredNames(ZorphyNodeIr node) {
+    final own = _bareNames(node.typeParameters);
+    final root = node.superTypes.isEmpty ? node : node.superTypes.last;
+    final anchored = _bareNames(root.typeParameters);
+    return [
+      for (var i = 0; i < own.length; i++)
+        i < anchored.length ? anchored[i] : own[i],
+    ];
+  }
 
   /// The `fromWire` decoder parameter name for type parameter [parameter].
   static String _decoderName(String parameter) => 'decode$parameter';

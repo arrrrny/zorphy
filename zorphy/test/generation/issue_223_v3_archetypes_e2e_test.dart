@@ -20,6 +20,20 @@ import 'package:test/test.dart';
 
 import '../support/provision_example_fixture.dart';
 
+/// [source] with every run of whitespace collapsed to one space.
+///
+/// A generated class header is ONE Dart construct however `DartEmitter` wraps
+/// it, and the fixture is emitted at `dart format width=80`. Once the opt-in
+/// wire capability (#1041 — a member on the marker broke every part generated
+/// before zorphy_annotation 3.7.0) joined the `implements` clause,
+/// `sealed class Notification implements ZorphyEntityBase<String>,
+/// ZorphyBoundedWireEncodable {` is 89 characters and is emitted across two
+/// lines, so a `contains` on the single-line spelling fails on the line break
+/// rather than on the contract. Assert the unwrapped spelling: the expectation
+/// then pins the header's CONTENT and stays silent about where the formatter
+/// broke it.
+String _unwrapped(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
+
 void main() {
   late String v3;
 
@@ -32,9 +46,10 @@ void main() {
       '@ZorphyEntity: sealed root + final leaf + inherited principalKey',
       () {
         expect(
-          v3,
+          _unwrapped(v3),
           contains(
-            'sealed class Notification implements ZorphyEntityBase<String>',
+            'sealed class Notification implements ZorphyEntityBase<String>, '
+            'ZorphyBoundedWireEncodable',
           ),
         );
         expect(
@@ -47,14 +62,23 @@ void main() {
     );
 
     test('@ZorphyState: sealed state root + final leaf', () {
-      expect(v3, contains('sealed class UiState implements ZorphyStateBase'));
+      expect(
+        _unwrapped(v3),
+        contains(
+          'sealed class UiState implements ZorphyStateBase, '
+          'ZorphyBoundedWireEncodable',
+        ),
+      );
       expect(v3, contains('final class ReadyState extends UiState'));
     });
 
     test('@ZorphyUnion: union root + synthetic variant leaves', () {
       expect(
-        v3,
-        contains('sealed class AsyncStatus implements ZorphyUnionBase'),
+        _unwrapped(v3),
+        contains(
+          'sealed class AsyncStatus implements ZorphyUnionBase, '
+          'ZorphyBoundedWireEncodable',
+        ),
       );
       expect(v3, contains('final class Loading extends AsyncStatus'));
       expect(v3, contains('final class Ready extends AsyncStatus'));
@@ -62,8 +86,11 @@ void main() {
 
     test('@ZorphyIntent: intent envelope with digest and replaySafe', () {
       expect(
-        v3,
-        contains('class InspectProductIntent implements ZorphyIntentBase'),
+        _unwrapped(v3),
+        contains(
+          'class InspectProductIntent implements ZorphyIntentBase, '
+          'ZorphyBoundedWireEncodable',
+        ),
       );
       expect(v3, contains('String get intentName'));
       expect(v3, contains('bool get replaySafe => true;'));
@@ -102,7 +129,13 @@ void main() {
     });
 
     test("@ZorphyValue: the issue's \$Greeting repro generates", () {
-      expect(v3, contains('final class Greeting implements ZorphyValueBase'));
+      expect(
+        _unwrapped(v3),
+        contains(
+          'final class Greeting implements ZorphyValueBase, '
+          'ZorphyBoundedWireEncodable',
+        ),
+      );
       expect(v3, contains('const Greeting.fromTrusted({'));
       // #432: copyWith is a getter returning the typed CopyWith interface.
       expect(v3, contains('GreetingCopyWith get copyWith'));
@@ -195,8 +228,11 @@ void main() {
       'a standalone entity gets a single ZorphyPatch-implementing patch',
       () {
         expect(
-          v3,
-          contains('final class Product implements ZorphyEntityBase<String>'),
+          _unwrapped(v3),
+          contains(
+            'final class Product implements ZorphyEntityBase<String>, '
+            'ZorphyBoundedWireEncodable',
+          ),
         );
         expect(v3, contains('class ProductMockData'));
         expect(

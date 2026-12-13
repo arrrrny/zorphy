@@ -774,6 +774,19 @@ final class MockFixtureEmitter {
   }) {
     final bare = _bareType(field.type);
 
+    // An enum field seeds by INDEX (issue #313's v2-parity directive):
+    // `EnumType.values[seed % EnumType.values.length]` cycles through every
+    // member across `list(count:)`, so a `count >= values.length` exercises
+    // every case and `corruptMaps()` fuzzes every branch. The leading
+    // `EnumType.values` reference is the declared type — always valid, never
+    // guessed. This check comes BEFORE the contract one: the contract set is
+    // name-based, so an unrelated imported node that shares the enum's clean
+    // name must never reclassify the enum as a `$`-contract (its
+    // `<Name>MockData` would return the wrong type).
+    if (field.isEnum && field.enumValues.isNotEmpty) {
+      return _code('$bare.values[${_render(seed)} % $bare.values.length]');
+    }
+
     // A field typed as another `$`-declared contract seeds by RECURSION into
     // that contract's own `<Name>MockData` (issue #821) — this emitter already
     // emits one per non-generic node. `$X` is the declared contract and `X` the
@@ -787,16 +800,6 @@ final class MockFixtureEmitter {
             ? _nestedMaybeCall(bare, seed, depthExpression)
             : _nestedSingleCall(bare, seed, depthExpression),
       );
-    }
-
-    // An enum field seeds by INDEX (issue #313's v2-parity directive):
-    // `EnumType.values[seed % EnumType.values.length]` cycles through every
-    // member across `list(count:)`, so a `count >= values.length` exercises
-    // every case and `corruptMaps()` fuzzes every branch. The leading
-    // `EnumType.values` reference is the declared type — always valid, never
-    // guessed.
-    if (field.isEnum && field.enumValues.isNotEmpty) {
-      return _code('$bare.values[${_render(seed)} % $bare.values.length]');
     }
 
     return switch (bare) {
@@ -879,7 +882,7 @@ final class MockFixtureEmitter {
   }) {
     if (type.startsWith('List<') && type.endsWith('>')) {
       final element = type.substring('List<'.length, type.length - 1);
-      if (_isSeedableContract(element)) {
+      if (!_isEnumElement(field, element) && _isSeedableContract(element)) {
         return _code('[?${_nestedMaybeCall(element, seed, depthExpression)}]');
       }
       final seeded = _elementSeed(
@@ -897,7 +900,7 @@ final class MockFixtureEmitter {
     }
     if (type.startsWith('Set<') && type.endsWith('>')) {
       final element = type.substring('Set<'.length, type.length - 1);
-      if (_isSeedableContract(element)) {
+      if (!_isEnumElement(field, element) && _isSeedableContract(element)) {
         return _code('{?${_nestedMaybeCall(element, seed, depthExpression)}}');
       }
       final seeded = _elementSeed(
@@ -924,7 +927,9 @@ final class MockFixtureEmitter {
           unique: unique,
           depthExpression: depthExpression,
         );
-        if (_isSeedableContract(valueType) && key != null) {
+        if (!_isEnumElement(field, valueType) &&
+            _isSeedableContract(valueType) &&
+            key != null) {
           return _code(
             '{${_render(key)}: ?${_nestedMaybeCall(valueType, seed, depthExpression)}}',
           );
@@ -993,6 +998,18 @@ final class MockFixtureEmitter {
   /// the marker is a contract.
   bool _isSeedableContract(String type) =>
       _bareContractReference.hasMatch(type) || _knownContracts.contains(type);
+
+  /// Whether [type] is an enum the resolver recorded as a collection element
+  /// or value of [field].
+  ///
+  /// A collection element's IR is synthesized from the type argument, so
+  /// [ZorphyFieldIr.isEnum] is false there and
+  /// [ZorphyFieldIr.enumElementTypes] is the only place the fact is recorded.
+  /// It must win over name-based contract matching for the same reason the
+  /// field-level enum check does: a shared clean name would otherwise emit
+  /// `<Name>MockData` where `values[...]` is the only correct seed.
+  bool _isEnumElement(ZorphyFieldIr field, String type) =>
+      field.enumElementTypes.contains(_bareType(type));
 
   /// A `$` marker followed by exactly one Dart identifier: `$Child`, `$_Node`.
   static final RegExp _bareContractReference = RegExp(
