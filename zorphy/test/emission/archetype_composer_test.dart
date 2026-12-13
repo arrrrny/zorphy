@@ -16,6 +16,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
@@ -33,6 +34,100 @@ Future<String> _compose(String source) async {
           as ResolvedLibraryResult;
   final ir = HierarchyResolver.resolveLibrary(resolved.element);
   final out = const ArchetypeComposer().compose(ir);
+  await collection.dispose();
+  return out;
+}
+
+/// Composes the part body of the ENTITY library in a two-library graph the way
+/// `_ZorphySharedPartBuilder.build` does: re-root at the library's topmost
+/// local node and scope the top-level surfaces to the nodes it declares.
+///
+/// The union root lives in `load_phase.dart`; `probe_doc.dart` imports it.
+Future<String> _composeEntityOfTwoLibraryGraph() async {
+  final root = Directory('test/.compose_1084_tmp').absolute.path;
+  Directory(root).createSync(recursive: true);
+  final fixture = Directory(root).createTempSync('fixture_');
+  addTearDown(() => fixture.deleteSync(recursive: true));
+  final unionPath = '${fixture.path}/load_phase.dart';
+  final entityPath = '${fixture.path}/probe_doc.dart';
+  File(unionPath).writeAsStringSync(
+    '$_annotationImport'
+    r'''
+part 'load_phase.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $LoadPhase {
+  factory $LoadPhase.loading() = $LoadPhaseLoading;
+  factory $LoadPhase.ready(int percent) = $LoadPhaseReady;
+}
+
+class $LoadPhaseLoading implements $LoadPhase {
+  const $LoadPhaseLoading();
+}
+
+class $LoadPhaseReady implements $LoadPhase {
+  final int percent;
+  const $LoadPhaseReady(this.percent);
+}
+''',
+  );
+  File(entityPath).writeAsStringSync(
+    '$_annotationImport'
+    r'''
+import 'load_phase.dart';
+
+part 'probe_doc.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class $ProbeDoc {
+  String get id;
+  LoadPhase get loadPhase;
+}
+''',
+  );
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  final union =
+      await collection
+              .contextFor(unionPath)
+              .currentSession
+              .getResolvedLibrary(unionPath)
+          as ResolvedLibraryResult;
+  final entity =
+      await collection
+              .contextFor(entityPath)
+              .currentSession
+              .getResolvedLibrary(entityPath)
+          as ResolvedLibraryResult;
+  final ir = HierarchyResolver.resolveLibraries([
+    union.element,
+    entity.element,
+  ]);
+  final prefix = '${entity.element.uri}#';
+  bool isLocal(ZorphyNodeIr node) => node.qualifiedName.startsWith(prefix);
+  final localRoots = <ZorphyNodeIr>[];
+  for (final root in ir.roots) {
+    void collect(ZorphyNodeIr node, ZorphyNodeIr? parent) {
+      if (isLocal(node) && (parent == null || !isLocal(parent))) {
+        localRoots.add(node);
+      }
+      for (final child in node.directSubTypes) {
+        collect(child, node);
+      }
+    }
+
+    collect(root, null);
+  }
+  final out = const ArchetypeComposer().compose(
+    PolymorphicIr(
+      nodes: ir.nodes,
+      roots: localRoots,
+      diagnostics: ir.diagnostics,
+    ),
+    onlyNodeQualNames: <String>{
+      for (final node in ir.nodes.values)
+        if (isLocal(node)) node.qualifiedName,
+    },
+  );
   await collection.dispose();
   return out;
 }
@@ -253,6 +348,18 @@ class $Square implements $Shape {
 
         expect(out, contains("'circle'"));
         expect(out, contains("'square'"));
+      },
+    );
+  });
+
+  group('arrrrny/zorphy#1084 — an imported union root is a mock contract', () {
+    test(
+      'the entity part seeds a union root declared in another library',
+      () async {
+        final out = await _composeEntityOfTwoLibraryGraph();
+
+        expect(out, contains('LoadPhaseMockData.single'));
+        expect(out, isNot(contains('has no seedable value: loadPhase')));
       },
     );
   });
