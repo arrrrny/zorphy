@@ -2,6 +2,16 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# `--print-scope-files` prints the exact list the format preflight below
+# consumes, so a release test asserts against THIS extraction instead of
+# re-deriving it with its own regex and staying green while this one drifts.
+if [ "${1:-}" = "--print-scope-files" ]; then
+  SCOPE_FILE="${2:-$ROOT_DIR/zorphy/mutation-scope.xml}"
+  { grep -o '<file>[^<]*</file>' "$SCOPE_FILE" || true; } \
+    | sed 's:^<file>\(.*\)</file>$:\1:'
+  exit 0
+fi
+
 SCOPE_FILE="${1:-$ROOT_DIR/zorphy/mutation-scope.xml}"
 TEST_TARGET="${2:-test/runtime}"
 
