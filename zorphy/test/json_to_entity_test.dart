@@ -50,18 +50,21 @@ void main() {
       expect(result.fields.single.nullable, isTrue);
     });
 
-    test('a nested object becomes a nested entity and a dollar-prefixed field', () {
-      final result = JsonToEntity().parse({
-        'address': {'street': 'Main', 'zip': 12345},
-      }, 'User');
+    test(
+      'a nested object becomes a nested entity and a dollar-prefixed field',
+      () {
+        final result = JsonToEntity().parse({
+          'address': {'street': 'Main', 'zip': 12345},
+        }, 'User');
 
-      expect(result.nested, hasLength(1));
-      final address = result.nested.single;
-      expect(address.name, 'UserAddress');
-      expect(address.fields.map((f) => f.name), ['street', 'zip']);
-      expect(result.fields.single.name, 'address');
-      expect(result.fields.single.type, r'$UserAddress');
-    });
+        expect(result.nested, hasLength(1));
+        final address = result.nested.single;
+        expect(address.name, 'UserAddress');
+        expect(address.fields.map((f) => f.name), ['street', 'zip']);
+        expect(result.fields.single.name, 'address');
+        expect(result.fields.single.type, r'$UserAddress');
+      },
+    );
 
     test('prefixNested: false leaves the nested entity unprefixed', () {
       final result = JsonToEntity(prefixNested: false).parse({

@@ -370,8 +370,7 @@ class VersionChecker {
 
     // Default: real HTTP fetch with overall timeout
     final uri = Uri.parse(url);
-    final client = HttpClient()
-      ..connectionTimeout = httpDeadline;
+    final client = HttpClient()..connectionTimeout = httpDeadline;
     try {
       return await _withDeadline(() async {
         final request = await client.getUrl(uri);

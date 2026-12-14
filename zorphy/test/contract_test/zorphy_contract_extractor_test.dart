@@ -670,9 +670,10 @@ abstract class $Generic<T> implements $Event {
       rootPackage: 'sample_pkg',
     );
 
-    test('classifies real containers and leaves a foreign generic object',
-        () async {
-      const source = r"""
+    test(
+      'classifies real containers and leaves a foreign generic object',
+      () async {
+        const source = r"""
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 class Pair<A, B> {}
@@ -685,39 +686,52 @@ abstract class $Containers {
   Pair<String, int> get pairField;
 }
 """;
-      await withLibrary(
-        <String, String>{'sample_pkg|lib/src/containers.dart': source},
-        (resolver) async {
-          final library = await libraryOf(resolver, 'lib/src/containers.dart');
-          final variant = extractor
-              .extractFromLibrary(library)
-              .single
-              .variants
-              .single;
-          expect(
-            variant.fields.map((f) => f.typeKind),
-            equals(<ContractFieldTypeKind>[
-              ContractFieldTypeKind.list,
-              ContractFieldTypeKind.set,
-              ContractFieldTypeKind.map,
-              ContractFieldTypeKind.object,
-            ]),
-          );
-          expect(variant.fields[0].elementType?.typeKind,
-              ContractFieldTypeKind.int);
-          expect(variant.fields[1].elementType?.typeKind,
-              ContractFieldTypeKind.string);
-          expect(variant.fields[2].keyType?.typeKind,
-              ContractFieldTypeKind.string);
-          expect(variant.fields[2].elementType?.typeKind,
-              ContractFieldTypeKind.int);
-        },
-      );
-    });
+        await withLibrary(
+          <String, String>{'sample_pkg|lib/src/containers.dart': source},
+          (resolver) async {
+            final library = await libraryOf(
+              resolver,
+              'lib/src/containers.dart',
+            );
+            final variant = extractor
+                .extractFromLibrary(library)
+                .single
+                .variants
+                .single;
+            expect(
+              variant.fields.map((f) => f.typeKind),
+              equals(<ContractFieldTypeKind>[
+                ContractFieldTypeKind.list,
+                ContractFieldTypeKind.set,
+                ContractFieldTypeKind.map,
+                ContractFieldTypeKind.object,
+              ]),
+            );
+            expect(
+              variant.fields[0].elementType?.typeKind,
+              ContractFieldTypeKind.int,
+            );
+            expect(
+              variant.fields[1].elementType?.typeKind,
+              ContractFieldTypeKind.string,
+            );
+            expect(
+              variant.fields[2].keyType?.typeKind,
+              ContractFieldTypeKind.string,
+            );
+            expect(
+              variant.fields[2].elementType?.typeKind,
+              ContractFieldTypeKind.int,
+            );
+          },
+        );
+      },
+    );
 
-    test('a shadowed container name keeps its spelled type over an override',
-        () async {
-      const source = r"""
+    test(
+      'a shadowed container name keeps its spelled type over an override',
+      () async {
+        const source = r"""
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 class List<T> {}
@@ -731,30 +745,31 @@ abstract class $Shadowed {
   Map<String, int> get mapLike;
 }
 """;
-      final custom = ZorphyContractExtractor(
-        typeOverrides: const <String, String>{
-          'Shadowed.listLike': 'L',
-          'Shadowed.setLike': 'S',
-          'Shadowed.mapLike': 'M',
-        },
-      );
-      await withExtractor(
-        custom,
-        <String, String>{'sample_pkg|lib/src/shadowed.dart': source},
-        (resolver) async {
-          final library = await libraryOf(resolver, 'lib/src/shadowed.dart');
-          final variant = custom
-              .extractFromLibrary(library)
-              .single
-              .variants
-              .single;
-          expect(
-            variant.fields.map((f) => f.dartTypeSource),
-            equals(<String>['List<int>', 'Set<int>', 'Map<String, int>']),
-          );
-        },
-      );
-    });
+        final custom = ZorphyContractExtractor(
+          typeOverrides: const <String, String>{
+            'Shadowed.listLike': 'L',
+            'Shadowed.setLike': 'S',
+            'Shadowed.mapLike': 'M',
+          },
+        );
+        await withExtractor(
+          custom,
+          <String, String>{'sample_pkg|lib/src/shadowed.dart': source},
+          (resolver) async {
+            final library = await libraryOf(resolver, 'lib/src/shadowed.dart');
+            final variant = custom
+                .extractFromLibrary(library)
+                .single
+                .variants
+                .single;
+            expect(
+              variant.fields.map((f) => f.dartTypeSource),
+              equals(<String>['List<int>', 'Set<int>', 'Map<String, int>']),
+            );
+          },
+        );
+      },
+    );
 
     test('JsonKey renames, and only a non-empty name wins', () async {
       const source = r"""
@@ -824,9 +839,10 @@ abstract class $Generic<T> implements $Event {
       );
     });
 
-    test('an override resolves an unresolved field type to its archetype',
-        () async {
-      const source = r"""
+    test(
+      'an override resolves an unresolved field type to its archetype',
+      () async {
+        const source = r"""
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyValue()
@@ -839,22 +855,23 @@ abstract class $Holder {
   Failure get failure;
 }
 """;
-      final custom = ZorphyContractExtractor(
-        typeOverrides: const <String, String>{'Holder.failure': 'Failure'},
-      );
-      await withExtractor(
-        custom,
-        <String, String>{'sample_pkg|lib/src/holder.dart': source},
-        (resolver) async {
-          final library = await libraryOf(resolver, 'lib/src/holder.dart');
-          final spec = custom
-              .extractFromLibrary(library)
-              .firstWhere((s) => s.archetypeName == 'Holder');
-          final field = spec.variants.single.fields.single;
-          expect(field.typeKind, ContractFieldTypeKind.nestedZorphy);
-        },
-      );
-    });
+        final custom = ZorphyContractExtractor(
+          typeOverrides: const <String, String>{'Holder.failure': 'Failure'},
+        );
+        await withExtractor(
+          custom,
+          <String, String>{'sample_pkg|lib/src/holder.dart': source},
+          (resolver) async {
+            final library = await libraryOf(resolver, 'lib/src/holder.dart');
+            final spec = custom
+                .extractFromLibrary(library)
+                .firstWhere((s) => s.archetypeName == 'Holder');
+            final field = spec.variants.single.fields.single;
+            expect(field.typeKind, ContractFieldTypeKind.nestedZorphy);
+          },
+        );
+      },
+    );
 
     test('same-library fields add no import', () async {
       const source = r"""
@@ -880,9 +897,10 @@ abstract class $Holder {
       );
     });
 
-    test('a plain class field resolves back to its annotated archetype',
-        () async {
-      const source = r"""
+    test(
+      'a plain class field resolves back to its annotated archetype',
+      () async {
+        const source = r"""
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyValue()
@@ -899,22 +917,22 @@ abstract class $AppFailure {
   String get message;
 }
 """;
-      await withLibrary(
-        <String, String>{'sample_pkg|lib/src/holder2.dart': source},
-        (resolver) async {
-          final library = await libraryOf(resolver, 'lib/src/holder2.dart');
-          final spec = extractor
-              .extractFromLibrary(library)
-              .firstWhere((s) => s.archetypeName == 'Holder');
-          final field = spec.variants.single.fields.single;
-          expect(field.typeKind, ContractFieldTypeKind.nestedZorphy);
-          expect(field.nestedVariant?.concreteClassName, 'AppFailure');
-        },
-      );
-    });
+        await withLibrary(
+          <String, String>{'sample_pkg|lib/src/holder2.dart': source},
+          (resolver) async {
+            final library = await libraryOf(resolver, 'lib/src/holder2.dart');
+            final spec = extractor
+                .extractFromLibrary(library)
+                .firstWhere((s) => s.archetypeName == 'Holder');
+            final field = spec.variants.single.fields.single;
+            expect(field.typeKind, ContractFieldTypeKind.nestedZorphy);
+            expect(field.nestedVariant?.concreteClassName, 'AppFailure');
+          },
+        );
+      },
+    );
 
-    test('an annotated declaration wins over a same-named archetype',
-        () async {
+    test('an annotated declaration wins over a same-named archetype', () async {
       const source = r"""
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -941,10 +959,7 @@ abstract class $Holder {
               .extractFromLibrary(library)
               .firstWhere((s) => s.archetypeName == 'Holder');
           final nested = spec.variants.single.fields.single.nestedVariant;
-          expect(
-            nested?.fields.map((f) => f.name),
-            equals(<String>['a']),
-          );
+          expect(nested?.fields.map((f) => f.name), equals(<String>['a']));
         },
       );
     });
