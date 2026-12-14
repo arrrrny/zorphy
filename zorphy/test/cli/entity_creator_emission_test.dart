@@ -162,6 +162,22 @@ abstract class \$Todo {
       expect(result.error, contains('Invalid index component'));
     });
 
+    test('a plus in an index component is rejected as an identifier', () async {
+      final result = await EntityCreator(baseOutputDir: tmp.path).create(
+        EntityConfig(
+          name: 'Listing',
+          outputDir: tmp.path,
+          principalKey: 'id',
+          indexes: const [
+            IndexDefinition(['id+']),
+          ],
+          fields: const [FieldDefinition(name: 'id', type: 'String')],
+        ),
+      );
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Invalid index component: id+'));
+    });
+
     test('a COMPOSITE --principal-key emits the ordered symbol list', () async {
       final result = await EntityCreator(baseOutputDir: tmp.path).create(
         EntityConfig(
@@ -632,10 +648,12 @@ abstract class \$Todo {
             [const FieldDefinition(name: 'count', type: 'int')],
           );
           expect(result.isSuccess, isTrue, reason: result.error);
+          // The field lands at the top of the class body, before the method.
           expect(
             result.content.indexOf('get count'),
-            greaterThan(result.content.indexOf('void run() {')),
+            lessThan(result.content.indexOf('void run() {')),
           );
+          expect(parseString(content: result.content).errors, isEmpty);
         },
       );
 
