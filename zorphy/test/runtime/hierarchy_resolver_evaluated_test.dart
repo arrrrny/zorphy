@@ -971,6 +971,41 @@ class \$Dup {}
     });
   });
 
+  // The mutation sweep's test target is `test/runtime` (zorphy#1100): the
+  // finite/non-finite split in `_lowerConstant` must be asserted HERE, or the
+  // sweep's mutants of that branch survive even though the mirrored pair
+  // `test/parser/hierarchy_resolver/resolve_phases_test.dart` covers them.
+  group('@ZorphyMock example lowering (zorphy#1100)', () {
+    const source =
+        '''
+$_annotationImport
+@ZorphyEntity(principalKey: #id)
+abstract class \$Ratio {
+  String get id;
+  @ZorphyMock(example: 1.5)
+  double get ratio;
+  @ZorphyMock(example: double.infinity)
+  double get upper;
+}
+''';
+
+    test('a finite double example lowers to its literal', () async {
+      await _withLibrary({'ratio.dart': source}, (library) async {
+        final node = _root(HierarchyResolver.resolveLibrary(library), 'Ratio');
+        final ratio = node.fields.firstWhere((f) => f.name == 'ratio');
+        expect(ratio.mockHint?.example, 1.5);
+      });
+    });
+
+    test('a non-finite double example is dropped', () async {
+      await _withLibrary({'ratio.dart': source}, (library) async {
+        final node = _root(HierarchyResolver.resolveLibrary(library), 'Ratio');
+        final upper = node.fields.firstWhere((f) => f.name == 'upper');
+        expect(upper.mockHint, isNull);
+      });
+    });
+  });
+
   group('diagnostics', () {
     test('E002 reports a mixed-archetype subtype once per node', () async {
       await _withLibrary({'mix.dart': _mixSource}, (library) async {
