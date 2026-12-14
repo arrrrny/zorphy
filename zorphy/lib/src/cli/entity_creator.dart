@@ -62,8 +62,8 @@ class EntityCreator {
     }
     final segments = p.posix.split(normalized);
     final libIndex = segments.lastIndexOf('lib');
-    if (libIndex >= 0) return p.posix.joinAll(segments.sublist(libIndex));
-    return '';
+    if (libIndex == -1) return '';
+    return p.posix.joinAll(segments.sublist(libIndex));
   }
 
   /// Create an entity and return the result
@@ -376,18 +376,9 @@ class EntityCreator {
     final resolver = ImportResolver(baseOutputDir: effectiveOutputDir);
 
     for (final subtype in parentConfig.explicitSubtypes) {
-      // Support name:wireValue format (e.g. "DefaultDisplayMode:DEFAULT_MODE").
-      // Split at the FIRST colon only — the wire value itself may contain
-      // colons (e.g. "Product:urn:product" → name "Product", value
-      // "urn:product").
-      final separator = subtype.indexOf(':');
-      final rawName =
-          (separator < 0 ? subtype : subtype.substring(0, separator))
-              .trim()
-              .replaceAll(RegExp(r'^\$+'), '');
-      final wireValue = separator < 0
-          ? null
-          : subtype.substring(separator + 1).trim();
+      final spec = parseSubtypeSpec(subtype);
+      final rawName = spec.name.trim().replaceAll(RegExp(r'^\$+'), '');
+      final wireValue = spec.wireValue;
       final className = _formatClassName(rawName);
       final snakeName = _toSnakeCase(className);
       final fields = subtypeFields[subtype] ?? subtypeFields[rawName] ?? [];
@@ -509,6 +500,18 @@ class EntityCreator {
     return content.substring(0, insertPosition) +
         '\n$fieldInsertions' +
         content.substring(insertPosition);
+  }
+
+  /// Split a `Name:wireValue` subtype spec at the FIRST colon only — the wire
+  /// value itself may contain colons (e.g. "Product:urn:product" → name
+  /// "Product", value "urn:product").
+  static ({String name, String? wireValue}) parseSubtypeSpec(String subtype) {
+    final separator = subtype.indexOf(':');
+    if (separator < 0) return (name: subtype, wireValue: null);
+    return (
+      name: subtype.substring(0, separator),
+      wireValue: subtype.substring(separator + 1).trim(),
+    );
   }
 
   String _formatClassName(String name) {
