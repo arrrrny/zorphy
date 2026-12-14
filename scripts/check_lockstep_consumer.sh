@@ -54,19 +54,18 @@ dependencies:
 EOF
 
 cat > "$WORK_DIR/bin/main.dart" <<'EOF'
-// A consumer's legacy call sites, typed on the BASE descriptor: the shape
-// that stopped compiling when the scalar accessors moved to
-// ZorphySingleKeyDescriptor in 3.3.3 (issue #955).
+// A consumer holding a descriptor typed on the BASE interface: the shape that
+// broke when 3.3.3 moved the scalar accessors onto ZorphySingleKeyDescriptor
+// (issue #955). 3.3.3 restored it with the `ZorphyScalarKeyAccess` shim, whose
+// own doc scheduled its removal for 3.8.0; 3.9.0 is where it went (#1027). The
+// base-typed call site is still the thing this fixture must keep compiling, so
+// it reads the identity through the members that survived — the spelling the
+// shim's deprecation pointed at.
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-Object keyOf<T extends ZorphyEntityBase>(
+List<Field<T, Object?>> keyFieldsOf<T extends ZorphyEntityBase>(
   ZorphyEntityDescriptor<T> descriptor,
-  T entity,
-) => descriptor.principalKeyOf(entity);
-
-Field<T, Object?> keyFieldOf<T extends ZorphyEntityBase>(
-  ZorphyEntityDescriptor<T> descriptor,
-) => descriptor.principalKeyField;
+) => descriptor.principalKeyFields;
 
 // ---------------------------------------------------------------------------
 // #1041: a generated part from the PREVIOUS minor must still compile.

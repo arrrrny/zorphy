@@ -98,7 +98,8 @@ List<String> _encoderAnchoredNames(ZorphyNodeIr node) {
   final root = node.superTypes.isEmpty ? node : node.superTypes.last;
   final anchored = _bareNames(root.typeParameters);
   return [
-    for (var i = 0; i < own.length; i++) i < anchored.length ? anchored[i] : own[i],
+    for (var i = 0; i < own.length; i++)
+      i < anchored.length ? anchored[i] : own[i],
   ];
 }
 
