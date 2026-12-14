@@ -25,7 +25,6 @@ zorphy/lib/src/canonical_json.dart
 zorphy/lib/src/cli/entity_creator.dart
 zorphy/lib/src/cli/generators/entity_template_generator.dart
 zorphy/lib/src/cli/generators/index.dart
-zorphy/lib/src/cli/services/version_checker.dart
 zorphy/lib/src/cli/index.dart
 zorphy/lib/src/cli/models/doctor_result.dart
 zorphy/lib/src/cli/models/entity_config.dart
@@ -37,6 +36,7 @@ zorphy/lib/src/cli/services/field_normalizer.dart
 zorphy/lib/src/cli/services/import_resolver.dart
 zorphy/lib/src/cli/services/index.dart
 zorphy/lib/src/cli/services/project_validator.dart
+zorphy/lib/src/cli/services/version_checker.dart
 zorphy/lib/src/cli/utils/index.dart
 zorphy/lib/src/cli/utils/naming_utils.dart
 zorphy/lib/src/common/classes.dart
@@ -46,9 +46,12 @@ zorphy/lib/src/contract_test/sample_value_ast_builder.dart
 zorphy/lib/src/contract_test/zorphy_contract_extractor.dart
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart
 zorphy/lib/src/contract_test/zorphy_contract_test_builder.dart
+zorphy/lib/src/emission/boundary_codec_emitter/boundary_field.dart
 zorphy/lib/src/emission/emission_name_helpers.dart
 zorphy/lib/src/emission/emitter.dart
+zorphy/lib/src/emission/entity_descriptor_generator/field_helpers.dart
 zorphy/lib/src/emission/intent_emitter.dart
+zorphy/lib/src/emission/polymorphic_class_emitter/class_constants.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter.dart
 zorphy/lib/src/emission/wire_kind.dart
 zorphy/lib/src/helpers.dart
