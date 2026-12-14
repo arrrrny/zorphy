@@ -17,11 +17,15 @@
 # A row is WITHDRAWN, never kept, when a later sweep finds a survivor: the ledger
 # records evidence, not ambition.
 zorphy/lib/builder.dart
+zorphy/lib/json_to_entity.dart
 zorphy/lib/src/analysis/cross_entity_import_detector.dart
 zorphy/lib/src/archetype.dart
 zorphy/lib/src/ast/type_ref.dart
 zorphy/lib/src/canonical_json.dart
+zorphy/lib/src/cli/entity_creator.dart
+zorphy/lib/src/cli/generators/entity_template_generator.dart
 zorphy/lib/src/cli/generators/index.dart
+zorphy/lib/src/cli/services/version_checker.dart
 zorphy/lib/src/cli/index.dart
 zorphy/lib/src/cli/models/doctor_result.dart
 zorphy/lib/src/cli/models/entity_config.dart
@@ -37,6 +41,9 @@ zorphy/lib/src/cli/utils/index.dart
 zorphy/lib/src/cli/utils/naming_utils.dart
 zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
+zorphy/lib/src/contract_test/contract_test_ast_emitter.dart
+zorphy/lib/src/contract_test/sample_value_ast_builder.dart
+zorphy/lib/src/contract_test/zorphy_contract_extractor.dart
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart
 zorphy/lib/src/contract_test/zorphy_contract_test_builder.dart
 zorphy/lib/src/emission/emission_name_helpers.dart
@@ -57,7 +64,9 @@ zorphy/lib/src/merge/merge_strategy.dart
 zorphy/lib/src/merge/merge_types.dart
 zorphy/lib/src/merge/region_parser.dart
 zorphy/lib/src/migration/migrate_v3_runner.dart
+zorphy/lib/src/migration/part_directive_cleaner.dart
 zorphy/lib/src/migration/v3_codemod.dart
+zorphy/lib/src/migration/v3_codemod/codemod_json_key.dart
 zorphy/lib/src/parser/archetype_parser.dart
 zorphy/lib/src/parser/bare_identifier.dart
 zorphy/lib/src/parser/declared_type_text.dart
@@ -65,7 +74,9 @@ zorphy/lib/src/parser/hierarchy_resolver.dart
 zorphy/lib/src/parser/polymorphic_ir.dart
 zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
+zorphy/lib/src/shared_part_builder.dart
 zorphy/lib/src/version.dart
+zorphy/lib/validator.dart
 zorphy/lib/zorphy.dart
 zorphy/lib/zorphy_cli.dart
 zorphy_annotation/lib/src/List_E.dart
@@ -95,8 +106,11 @@ zorphy_annotation/lib/src/zorphy_query_predicates.dart
 zorphy_annotation/lib/src/zorphy_wire_mode.dart
 zorphy_annotation/lib/zorphy.dart
 zorphy_annotation/lib/zorphy_annotation.dart
+zorphy_migrator/lib/src/cli.dart
+zorphy_migrator/lib/src/exchangeable_detector.dart
 zorphy_migrator/lib/src/freezed_detector.dart
 zorphy_migrator/lib/src/mapping.dart
 zorphy_migrator/lib/src/model.dart
 zorphy_migrator/lib/src/report.dart
+zorphy_migrator/lib/src/rewriter.dart
 zorphy_migrator/lib/zorphy_migrator.dart

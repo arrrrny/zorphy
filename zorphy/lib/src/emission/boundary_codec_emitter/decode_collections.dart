@@ -1,0 +1,261 @@
+/// Element-wise decode helpers for nested collections.
+///
+/// Part of `boundary_codec_emitter.dart`; see the facade for the emitter.
+part of '../boundary_codec_emitter.dart';
+
+extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
+  /// The per-element decode statements shared by the list and map loops.
+  ///
+  /// [elementShape] is resolved by [_classify] with the hierarchy's known node
+  /// names in hand, so a `List<Sibling>` recurses through the sibling's own
+  /// `fromWire` rather than falling back to a plain `is` test.
+  List<Code> _elementDecode({
+    required String elementType,
+    required _Shape elementShape,
+    required String element,
+    required String target,
+    required String suffix,
+    required String pathVar,
+    required String assign,
+    required Set<String> typeParams,
+    Set<String> enumTypes = const {},
+  }) {
+    final variable = 'element_$suffix';
+    // A nullable element (`List<T?>`) is a genuine `null` OR a `T`: the static
+    // codec is named without the suffix (`T.fromWire`, never `T?.fromWire`,
+    // which is not valid Dart), and the null branch below handles the null.
+    final trimmedElement = elementType.trim();
+    final staticElementType = trimmedElement.endsWith('?')
+        ? trimmedElement.substring(0, trimmedElement.length - 1).trim()
+        : trimmedElement;
+    final List<Code> body;
+    switch (elementShape) {
+      case _Shape.typeParam:
+        // A collection element that is a type parameter decodes through that
+        // parameter's decoder, re-pathing its violations under the element
+        // pointer — the same shape as a nested node element, but through the
+        // codec parameter rather than a static `fromWire`. The recursion policy
+        // travels with the call for the same reason as the scalar case.
+        final paramAssign = assign
+            .replaceAll(variable, 'value')
+            .replaceFirst(RegExp(r';\s*$'), '');
+        final decoder = _decoderName(elementType.trim());
+        body = [
+          Code(
+            '    final $variable = '
+            '_boundaryObject($element, $pathVar, violations);',
+          ),
+          Code('    if ($variable != null) {'),
+          Code(
+            '      $decoder($variable, '
+            'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold'
+            '((value) => $paramAssign, '
+            '(error) => violations.addAll('
+            '_boundaryPrefix(error.violations, $pathVar)));',
+          ),
+          const Code('    }'),
+        ];
+      case _Shape.node:
+        // The decoded node is the fold's success value, NOT the raw
+        // `element_$suffix` map: substitute it into the assignment and drop
+        // the trailing `;` (the assign is spliced into an arrow closure, not
+        // a block). Without this the list/map element decode added the raw
+        // JSON map and emitted `(value) => decoded.add(element);`, which does
+        // not parse.
+        final nodeAssign = assign
+            .replaceAll(variable, 'value')
+            .replaceFirst(RegExp(r';\s*$'), '');
+        body = [
+          Code(
+            '    final $variable = '
+            '_boundaryObject($element, $pathVar, violations);',
+          ),
+          Code('    if ($variable != null) {'),
+          Code(
+            '      $staticElementType.fromWire($variable, '
+            'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold'
+            '((value) => $nodeAssign, '
+            '(error) => violations.addAll('
+            '_boundaryPrefix(error.violations, $pathVar)));',
+          ),
+          const Code('    }'),
+        ];
+      case _Shape.patch:
+        // A patch element decodes through the concrete `<T>Patch.fromWire`,
+        // which takes no recursion arguments (issue #600).
+        final patchAssign = assign
+            .replaceAll(variable, 'value')
+            .replaceFirst(RegExp(r';\s*$'), '');
+        body = [
+          Code(
+            '    final $variable = '
+            '_boundaryObject($element, $pathVar, violations);',
+          ),
+          Code('    if ($variable != null) {'),
+          Code(
+            '      $elementType.fromWire($variable).fold'
+            '((value) => $patchAssign, '
+            '(error) => violations.addAll('
+            '_boundaryPrefix(error.violations, $pathVar)));',
+          ),
+          const Code('    }'),
+        ];
+      case _Shape.dateTime:
+        body = [
+          Code(
+            '    final $variable = '
+            '_boundaryDateTime($element, $pathVar, violations);',
+          ),
+          Code('    if ($variable != null) { $assign }'),
+        ];
+      case _Shape.number:
+        body = [
+          Code(
+            '    final $variable = '
+            '_boundaryDouble($element, $pathVar, violations);',
+          ),
+          Code('    if ($variable != null) { $assign }'),
+        ];
+      case _Shape.set:
+        // A nested Set element decodes through the SAME loop the field-level
+        // Set decode uses: accept the wire list (or an in-memory Set), build a
+        // typed `Set`, and report a duplicate through `_boundarySetAdd` under
+        // strict mode. `_boundaryAs<Set<T>>` could never succeed on a JSON
+        // array, so `List<Set<T>>` and friends did not round-trip (review
+        // findings on #1032).
+        body = _nestedSetDecode(
+          elementType: elementType,
+          element: element,
+          pathVar: pathVar,
+          suffix: suffix,
+          assign: assign,
+          variable: variable,
+          typeParams: typeParams,
+          enumTypes: enumTypes,
+        );
+      case _Shape.list:
+      case _Shape.map:
+      case _Shape.scalar:
+        // A nested collection or a plain scalar: the reified `is` test keeps
+        // the read total (a mismatch is a violation, never a cast).
+        body = [
+          Code(
+            '    final $variable = '
+            '_boundaryAs<$elementType>($element, $pathVar, violations);',
+          ),
+          Code('    if ($variable != null) { $assign }'),
+        ];
+      case _Shape.enumValue:
+        // A collection element that is an enum decodes by name, mirroring the
+        // scalar enum field (issue #313).
+        body = [
+          Code(
+            '    final $variable = '
+            'ZorphyPatchWire.enumByName<$elementType>('
+            '$elementType.values, $element, $pathVar, violations);',
+          ),
+          Code('    if ($variable != null) { $assign }'),
+        ];
+    }
+
+    // A nullable element/value type accepts a wire `null` as a genuine
+    // `null`, so the entry must be KEPT, not skipped by the decode guard
+    // below (#242 review — `['a', null]` used to decode to `['a']`, changing
+    // an intent's digest across `fromWire(intent.toWire())`). Short-circuit
+    // BEFORE calling any helper so a legitimate null records no violation;
+    // a wrong-typed NON-null value still takes the decode path and reports
+    // one. Non-nullable element types keep the current violation for null.
+    //
+    // `dynamic` is treated the same way (#284): a `Map<String, dynamic>`
+    // accepts every value INCLUDING null, so `{'clear': null}` must survive a
+    // wire round trip instead of being dropped by the `!= null` guard.
+    final bareElementType = elementType.trim();
+    final keepsNull =
+        bareElementType.endsWith('?') || bareElementType == 'dynamic';
+    if (!keepsNull) return body;
+    return [
+      Code(
+        '    if ($element == null) { ${assign.replaceAll(variable, 'null')} } else {',
+      ),
+      ...body,
+      const Code('    }'),
+    ];
+  }
+
+  /// The nested `Set<T>` element decode: the shared loop of [_decodeSet],
+  /// applied to an element instead of a field.
+  ///
+  /// The wire carries a JSON array (or an in-memory `Set`), so the element is
+  /// normalized to a list, each entry decoded to `T`, and added through
+  /// `_boundarySetAdd` (tolerant dedup, strict `duplicateElement`). The
+  /// enclosing [assign] is re-pointed at the decoded set.
+  List<Code> _nestedSetDecode({
+    required String elementType,
+    required String element,
+    required String pathVar,
+    required String suffix,
+    required String assign,
+    required String variable,
+    required Set<String> typeParams,
+    required Set<String> enumTypes,
+  }) {
+    final trimmed = _strip(elementType);
+    final bare = trimmed.endsWith('?')
+        ? trimmed.substring(0, trimmed.length - 1).trim()
+        : trimmed;
+    final inner = bare.startsWith('Set<') && bare.endsWith('>')
+        ? _strip(bare.substring(4, bare.length - 1))
+        : 'Object?';
+    final nullable = inner.endsWith('?');
+    final shape = _shapeOfType(
+      inner,
+      typeParams: typeParams,
+      enumTypes: enumTypes,
+    );
+    final listVar = 'nestedList_$suffix';
+    final sourceVar = 'nestedSource_$suffix';
+    final setVar = 'nestedSet_$suffix';
+    final indexVar = 'nestedIndex_$suffix';
+    final pathVarI = 'nestedPath_$suffix';
+    final valueVar = 'nestedValue_$suffix';
+    final raw = '$listVar[$indexVar]';
+    final decode = switch (shape) {
+      _Shape.enumValue when !nullable =>
+        'ZorphyPatchWire.enumByName<$inner>('
+            '$inner.values, $raw, $pathVarI, violations)',
+      _Shape.dateTime => '_boundaryDateTime($raw, $pathVarI, violations)',
+      _Shape.number => '_boundaryDouble($raw, $pathVarI, violations)',
+      _ => '_boundaryAs<$inner>($raw, $pathVarI, violations)',
+    };
+    final add =
+        '_boundarySetAdd($setVar, $valueVar, $pathVarI, violations, '
+        'mode == ZorphyWireMode.strict);';
+    return [
+      // An in-memory Set is accepted too: `fromWire` may be handed an
+      // already-decoded value, and the field-level loop only ever sees lists.
+      // The source is bound to a local first: `element` is an arbitrary
+      // expression (a list index), and `is Set` does not promote one.
+      Code('    final $sourceVar = $element;'),
+      Code(
+        '    final $listVar = $sourceVar is Set '
+        '? List<Object?>.of($sourceVar, growable: false) '
+        ': _boundaryList($sourceVar, $pathVar, violations);',
+      ),
+      Code('    if ($listVar != null) {'),
+      Code('      final $setVar = <$inner>{};'),
+      Code(
+        '      for (var $indexVar = 0; '
+        '$indexVar < $listVar.length; $indexVar++) {',
+      ),
+      Code("        final $pathVarI = $pathVar + '[\$$indexVar]';"),
+      Code('        final $valueVar = $decode;'),
+      if (nullable)
+        Code('        if ($raw == null || $valueVar != null) { $add }')
+      else
+        Code('        if ($valueVar != null) { $add }'),
+      const Code('      }'),
+      Code('      ${assign.replaceAll(variable, setVar)}'),
+      const Code('    }'),
+    ];
+  }
+}

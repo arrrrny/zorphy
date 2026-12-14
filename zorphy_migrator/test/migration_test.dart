@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
@@ -599,6 +600,255 @@ class EmptyBody_ {
         '// generated\n',
       );
     });
+
+    /// Runs the CLI with its stdout/stderr captured, so a test can assert on
+    /// what the user actually sees instead of only on the exit code.
+    Future<(int, String, String)> runCli(
+      List<String> arguments, {
+      Future<List<FreezedClassModel>> Function(List<String>)? detectModels,
+    }) async {
+      final out = _CapturedStdout();
+      final err = _CapturedStdout();
+      final cli = detectModels == null
+          ? MigratorCli()
+          : MigratorCli(detectModels: detectModels);
+      final code = await IOOverrides.runZoned(
+        () => cli.run(arguments),
+        stdout: () => out,
+        stderr: () => err,
+      );
+      return (code, out.text, err.text);
+    }
+
+    test('--help prints the usage block and exits clean', () async {
+      final (code, out, err) = await runCli(['--help']);
+      expect(code, MigratorCli.exitClean);
+      expect(
+        out,
+        'Usage:\n'
+        '  zorphy_migrator migrate <path> [--dry-run] [--apply] '
+        '[--report <file>] [--fail-on-manual]\n'
+        '\n',
+      );
+      expect(err, isEmpty);
+    });
+
+    test('an unknown flag reports the parser message and exits 2', () async {
+      final (code, _, err) = await runCli(['migrate', 'x', '--bogus']);
+      expect(code, MigratorCli.exitAnalysisError);
+      expect(err, isNotEmpty);
+    });
+
+    test('a missing or unknown subcommand prints the usage line', () async {
+      for (final arguments in [
+        ['migrate'],
+        ['not-migrate', 'x'],
+      ]) {
+        final (code, out, err) = await runCli(arguments);
+        expect(code, MigratorCli.exitAnalysisError, reason: '$arguments');
+        expect(out, isEmpty, reason: '$arguments');
+        expect(
+          err.trim(),
+          'Usage: zorphy_migrator migrate <path> [--dry-run] [--apply] '
+          '[--report <file>] [--fail-on-manual]',
+          reason: '$arguments',
+        );
+      }
+    });
+
+    test('a target with no Dart files is reported, not migrated', () async {
+      final empty = Directory.systemTemp.createTempSync('zorphy_empty');
+      addTearDown(() => empty.deleteSync(recursive: true));
+
+      final (code, _, err) = await runCli(['migrate', empty.path]);
+
+      expect(code, MigratorCli.exitAnalysisError);
+      expect(
+        err,
+        contains('No migratable Dart files found under ${empty.path}'),
+      );
+    });
+
+    test('a single Dart file target is migrated', () async {
+      final dir = stageFixture('simple_class');
+
+      final (code, out, _) = await runCli([
+        'migrate',
+        p.join(dir, 'input.dart'),
+      ]);
+
+      expect(code, MigratorCli.exitClean);
+      expect(out, contains('-@freezed'));
+      expect(out, contains('+@ZorphyEntity'));
+    });
+
+    test('a non-Dart file target collects nothing', () async {
+      final dir = stageFixture('simple_class');
+      final readme = File(p.join(dir, 'README.md'))
+        ..writeAsStringSync('# not a migration source\n');
+
+      final (code, _, err) = await runCli(['migrate', readme.path]);
+
+      expect(code, MigratorCli.exitAnalysisError);
+      expect(err, contains('No migratable Dart files found under'));
+    });
+
+    test('a generated .g.dart file is not a migration source', () async {
+      final dir = stageFixture('simple_class');
+      File(p.join(dir, 'input.dart')).renameSync(p.join(dir, 'model.g.dart'));
+
+      final (code, _, err) = await runCli(['migrate', dir]);
+
+      expect(code, MigratorCli.exitAnalysisError);
+      expect(err, contains('No migratable Dart files found under'));
+    });
+
+    test('files under a dot directory are skipped', () async {
+      final dir = stageFixture('simple_class');
+      final hidden = Directory(p.join(dir, '.hidden'))..createSync();
+      File(p.join(dir, 'input.dart'))
+          .renameSync(p.join(hidden.path, 'model.dart'));
+
+      final (code, _, err) = await runCli(['migrate', dir]);
+
+      expect(code, MigratorCli.exitAnalysisError);
+      expect(err, contains('No migratable Dart files found under'));
+    });
+
+    test('a shared part file is not a migration source', () async {
+      final dir = stageFixture('simple_class');
+      File(p.join(dir, 'input.dart')).deleteSync();
+      File(p.join(dir, 'shared.part.dart')).writeAsStringSync(
+        '// a generated shared part\n'
+        "part of 'library.dart';\n",
+      );
+
+      final (code, _, err) = await runCli(['migrate', dir]);
+
+      expect(code, MigratorCli.exitAnalysisError);
+      expect(err, contains('No migratable Dart files found under'));
+    });
+
+    test('a directory with Dart files but no models warns', () async {
+      final dir = stageFixture('simple_class');
+      File(p.join(dir, 'input.dart')).writeAsStringSync('class Plain {}\n');
+
+      final (code, _, err) = await runCli(['migrate', dir]);
+
+      expect(code, MigratorCli.exitManualItems);
+      expect(
+        err,
+        contains(
+          'WARNING: no @freezed or @ExchangeableObject/@ExchangeableEnum '
+          'models found under $dir',
+        ),
+      );
+    });
+
+    test('dry-run prints the diff, apply prints none', () async {
+      final dir = stageFixture('simple_class');
+
+      final (dryCode, dryOut, _) = await runCli(['migrate', dir]);
+      expect(dryCode, MigratorCli.exitClean);
+      expect(dryOut, contains('-@freezed'));
+      expect(dryOut, contains('+@ZorphyEntity'));
+
+      final (applyCode, applyOut, _) = await runCli([
+        'migrate',
+        dir,
+        '--apply',
+      ]);
+      expect(applyCode, MigratorCli.exitClean);
+      expect(applyOut, isEmpty);
+    });
+
+    test(
+      'the manual summary names the report file when one was written',
+      () async {
+        final dir = stageFixture('custom_method');
+        final report = p.join(scratch.path, 'REPORT.md');
+
+        final (code, out, err) = await runCli([
+          'migrate',
+          dir,
+          '--report',
+          report,
+        ]);
+
+        expect(code, MigratorCli.exitClean);
+        expect(out, contains('Report written to $report'));
+        expect(err, contains('need manual attention (see $report)'));
+      },
+    );
+
+    test(
+      'the manual summary points at --report when none was written',
+      () async {
+        final dir = stageFixture('custom_method');
+
+        final (code, _, err) = await runCli(['migrate', dir]);
+
+        expect(code, MigratorCli.exitClean);
+        expect(
+          err,
+          contains('need manual attention (run with --report for details)'),
+        );
+      },
+    );
+
+    test(
+      'an exchangeable report carries its notes and fork-codegen steps',
+      () async {
+        final dir = stageFixture('exchangeable_object');
+        final report = p.join(scratch.path, 'REPORT.md');
+
+        final (code, _, _) = await runCli(['migrate', dir, '--report', report]);
+
+        expect(code, MigratorCli.exitClean);
+        final text = File(report).readAsStringSync();
+        expect(text, contains('## Converted classes (2)'));
+        expect(text, contains(') — @ExchangeableObject'));
+        expect(text, isNot(contains(') — @ExchangeableEnum')));
+        expect(text, contains('fork codegen'));
+      },
+    );
+
+    test('an exchangeable enum report names only its own annotation', () async {
+      final dir = stageFixture('exchangeable_enum');
+      final report = p.join(scratch.path, 'REPORT.md');
+
+      final (code, _, _) = await runCli(['migrate', dir, '--report', report]);
+
+      expect(code, MigratorCli.exitClean);
+      final text = File(report).readAsStringSync();
+      expect(text, contains(') — @ExchangeableEnum'));
+      expect(text, isNot(contains(') — @ExchangeableObject')));
+    });
+
+    test('a freezed-only report has no fork-codegen next steps', () async {
+      final dir = stageFixture('simple_class');
+      final report = p.join(scratch.path, 'REPORT.md');
+
+      final (code, _, _) = await runCli(['migrate', dir, '--report', report]);
+
+      expect(code, MigratorCli.exitClean);
+      final text = File(report).readAsStringSync();
+      expect(text, contains('## Converted classes (1)'));
+      expect(text, isNot(contains(') — @Exchangeable')));
+      expect(text, isNot(contains('fork codegen')));
+    });
+
+    test('an analysis failure is reported and exits 2', () async {
+      final dir = stageFixture('simple_class');
+
+      final (code, _, err) = await runCli([
+        'migrate',
+        dir,
+      ], detectModels: (_) => throw StateError('boom'));
+
+      expect(code, MigratorCli.exitAnalysisError);
+      expect(err, contains('Analysis error: Bad state: boom'));
+    });
   });
 
   group('report model', () {
@@ -711,4 +961,64 @@ class EmptyBody_ {
       );
     });
   });
+}
+
+/// A [Stdout] that keeps what was written to it, installed through
+/// [IOOverrides] so the CLI's own `stdout`/`stderr` writes are asserted.
+class _CapturedStdout implements Stdout {
+  final StringBuffer _buffer = StringBuffer();
+
+  String get text => _buffer.toString();
+
+  @override
+  Encoding encoding = utf8;
+
+  @override
+  String lineTerminator = '\n';
+
+  @override
+  bool get hasTerminal => false;
+
+  @override
+  int get terminalColumns => 80;
+
+  @override
+  int get terminalLines => 24;
+
+  @override
+  bool get supportsAnsiEscapes => false;
+
+  @override
+  IOSink get nonBlocking => this;
+
+  @override
+  void add(List<int> data) => _buffer.write(utf8.decode(data));
+
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) {}
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) async {}
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<void> get done async {}
+
+  @override
+  Future<void> flush() async {}
+
+  @override
+  void write(Object? object) => _buffer.write(object);
+
+  @override
+  void writeAll(Iterable<Object?> objects, [String separator = '']) =>
+      _buffer.writeAll(objects, separator);
+
+  @override
+  void writeCharCode(int charCode) => _buffer.writeCharCode(charCode);
+
+  @override
+  void writeln([Object? object = '']) => _buffer.writeln(object);
 }

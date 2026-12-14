@@ -131,12 +131,10 @@ final class ZorphyContractExtractor {
     }
     for (final candidate in union.library.classes) {
       final name = candidate.name ?? '';
-      if (name.isEmpty ||
-          name == unionName ||
-          !name.startsWith(r'$') ||
-          candidate.typeParameters.isNotEmpty) {
-        continue;
-      }
+      if (name.isEmpty) continue;
+      if (name == unionName) continue;
+      if (!name.startsWith(r'$')) continue;
+      if (candidate.typeParameters.isNotEmpty) continue;
       final implementsUnion = candidate.allSupertypes.any(
         (InterfaceType supertype) => supertype.element == union,
       );
@@ -221,14 +219,11 @@ final class ZorphyContractExtractor {
         // field would invent a `fromWire` row for a key the wire has not got.
         if (!getter.isAbstract && getter.variable.isOriginGetterSetter)
           continue;
-        final name = getter.name;
-        if (name == null ||
-            name.isEmpty ||
-            name == 'hashCode' ||
-            name == 'runtimeType' ||
-            !seen.add(name)) {
-          continue;
-        }
+        final name = getter.name ?? '';
+        if (name.isEmpty) continue;
+        if (name == 'hashCode') continue;
+        if (name == 'runtimeType') continue;
+        if (!seen.add(name)) continue;
         specs.add(
           _fieldSpec(
             name: name,
@@ -323,7 +318,7 @@ final class ZorphyContractExtractor {
 
     if (dartType is ParameterizedType) {
       final args = dartType.typeArguments;
-      if (dartType.isDartCoreList && args.isNotEmpty) {
+      if (dartType.isDartCoreList && args.length == 1) {
         final elemSpec = _fieldSpec(
           name: '${name}Item',
           wireKey: '${wireKey}Item',
@@ -346,7 +341,7 @@ final class ZorphyContractExtractor {
           elementType: elemSpec,
         );
       }
-      if (dartType.isDartCoreSet && args.isNotEmpty) {
+      if (dartType.isDartCoreSet && args.length == 1) {
         final elemSpec = _fieldSpec(
           name: '${name}Item',
           wireKey: '${wireKey}Item',
@@ -367,7 +362,7 @@ final class ZorphyContractExtractor {
           elementType: elemSpec,
         );
       }
-      if (dartType.isDartCoreMap && args.length >= 2) {
+      if (dartType.isDartCoreMap && args.length == 2) {
         final keySpec = _fieldSpec(
           name: '${name}Key',
           wireKey: '${wireKey}Key',
@@ -477,13 +472,10 @@ final class ZorphyContractExtractor {
   /// analyzer could not resolve it (the part is a build output).
   ClassElement? _archetypeByName(LibraryElement library, String name) {
     final trimmed = name.trim();
-    if (trimmed.isEmpty || trimmed.contains(RegExp(r'[<>,?]'))) return null;
-    for (final candidate in library.classes) {
-      if (candidate.name == '\$$trimmed' &&
-          _zorphyAnnotation(candidate) != null) {
-        return candidate;
-      }
-    }
+    if (trimmed.isEmpty) return null;
+    if (trimmed.contains(RegExp(r'[<>,?]'))) return null;
+    // The primary fragment is one of `library.fragments`, so this also sees
+    // main-library declarations while still covering part files.
     for (final fragment in library.fragments) {
       for (final classFragment in fragment.classes) {
         final candidate = classFragment.element;
@@ -503,8 +495,8 @@ final class ZorphyContractExtractor {
   /// library and one generated into a part of it are the same library element,
   /// but a lookup restricted to the primary fragment misses part declarations.
   ClassElement? _annotatedArchetypeFor(ClassElement element) {
-    final name = element.name;
-    if (name == null || name.isEmpty) return null;
+    final name = element.name ?? '';
+    if (name.isEmpty) return null;
     final archetypeName = '\$$name';
     bool matches(ClassElement candidate) =>
         candidate.name == archetypeName && _zorphyAnnotation(candidate) != null;
@@ -538,7 +530,8 @@ final class ZorphyContractExtractor {
         annotation: annotation.constant,
       )) {
         final name = member.name ?? '';
-        if (name.isEmpty || visited.contains(name)) continue;
+        if (name.isEmpty) continue;
+        if (visited.contains(name)) continue;
         return _variant(
           element: member,
           concreteClassName: _concreteName(name),
@@ -615,8 +608,7 @@ final class ZorphyContractExtractor {
   ) {
     final library = dartType.element?.library;
     if (library != null && !library.isDartCore) {
-      final uri = library.uri.toString();
-      if (uri != sourceLibraryUri && uri.isNotEmpty) extraImports.add(uri);
+      extraImports.add(library.uri.toString());
     }
     if (dartType is ParameterizedType) {
       for (final arg in dartType.typeArguments) {

@@ -1,0 +1,214 @@
+/// The generated mock class and its single-value methods.
+///
+/// Part of `mock_fixture_emitter.dart`; see the facade for the emitter.
+part of '../mock_fixture_emitter.dart';
+
+/// The body of a builder that refuses to emit a value: a documented
+/// [UnsupportedError] naming the node and why.
+///
+/// A throw beats a call that does not compile, and it keeps the emitted
+/// class usable for its other members (`list()` and `samplePatch()` still
+/// resolve, and a `samplePatch()` covers whatever it can seed).
+Code _unsupported(ZorphyNodeIr node, String reason) {
+  final message =
+      '${MockFixtureEmitter.mockDataName(node)} has no seedable value: $reason'
+          .replaceAll(r'$', r'\$');
+  return Code("throw UnsupportedError('$message');");
+}
+
+extension _MockClassSpec on MockFixtureEmitter {
+  /// The `<Name>MockData` class of [node].
+  Class _classSpec(ZorphyNodeIr node, Map<String, ZorphyMock> mockSeeds) {
+    // Only leaves this emitter actually emits can be rotation arms: a generic
+    // leaf is skipped, so naming its MockData would reference an undefined
+    // class.
+    final leaves = [
+      for (final leaf in MockFixtureEmitter.leavesOf(node))
+        if (leaf.typeParameters.isEmpty) leaf,
+    ];
+    final isDispatch = leaves.isNotEmpty && !node.isConcreteLeaf;
+    final payload = MockFixtureEmitter.payloadFields(node);
+
+    return Class((c) {
+      c.name = MockFixtureEmitter.mockDataName(node);
+      // A namespace of static builders: a private constructor keeps it
+      // uninstantiable without an analyzer-visible `abstract` on a class that
+      // only ever holds statics.
+      c.constructors.add(Constructor((k) => k.name = '_'));
+
+      c.methods.add(
+        _single(
+          node: node,
+          payload: payload,
+          leaves: leaves,
+          isDispatch: isDispatch,
+          mockSeeds: mockSeeds,
+        ),
+      );
+      c.methods.add(_maybeSingle(node));
+      c.methods.add(_list(node));
+
+      if (node.archetype == ArchetypeKind.entity) {
+        c.methods.add(
+          _samplePatch(
+            node: node,
+            payload: payload,
+            leaves: leaves,
+            isDispatch: isDispatch,
+            mockSeeds: mockSeeds,
+          ),
+        );
+      }
+    });
+  }
+
+  /// `static Foo single({int seed = 0, int depth = 0}) => …`
+  ///
+  /// A dispatch node rotates across its concrete leaves; anything else
+  /// constructs itself through its own `fromTrusted`, seeded field by field.
+  ///
+  /// A field this emitter cannot seed is left out of the argument map when it
+  /// is NULLABLE (`fromTrusted`'s nullable parameters are optional, so the
+  /// value stays `null`), and makes the whole builder throw a documented
+  /// [UnsupportedError] when it is not — a required parameter has no value
+  /// this emitter could honestly supply, and a fabricated `String` would not
+  /// compile at the call site.
+  ///
+  /// `depth` is internal nesting bookkeeping, not a consumer knob: a caller
+  /// starts at 0 and every nested seed passes `depth + 1`, so
+  /// [_depthGuard]'s cap is what terminates a cyclic contract graph.
+  Method _single({
+    required ZorphyNodeIr node,
+    required List<ZorphyFieldIr> payload,
+    required List<ZorphyNodeIr> leaves,
+    required bool isDispatch,
+    required Map<String, ZorphyMock> mockSeeds,
+  }) {
+    final keyType = _compositeKeyType(node);
+    return Method((m) {
+      m
+        ..name = 'single'
+        ..static = true
+        ..returns = referType(node.cleanName)
+        ..optionalParameters.addAll([
+          _seedParameter(),
+          _depthParameter(),
+          if (keyType != null) _keyParameter(keyType),
+        ]);
+
+      final guard = _seedsNested(this, node) ? _depthGuard(node) : null;
+      void body(Code inner) =>
+          m.body = Block.of([if (guard != null) guard, inner]);
+
+      if (isDispatch) {
+        final arms = [
+          for (var index = 0; index < leaves.length; index++)
+            '$index => ${MockFixtureEmitter.mockDataName(leaves[index])}'
+                '.single(seed: seed, depth: depth'
+                '${keyType == null ? '' : ', key: key'}),',
+        ];
+        body(
+          Code(
+            'return switch (seed % ${leaves.length}) { ${arms.join(' ')} '
+            "_ => throw StateError('seed outside the rotation'), };",
+          ),
+        );
+        return;
+      }
+
+      if (!node.isConcreteLeaf && leaves.isEmpty) {
+        // Every subtype below this node is one this emitter cannot emit, so
+        // there is no arm to rotate into and the node cannot construct itself.
+        body(
+          _unsupported(
+            node,
+            'no concrete subtype is emittable (a generic subtype is skipped)',
+          ),
+        );
+        return;
+      }
+
+      if (payload.isEmpty) {
+        // A fieldless LEAF's generated constructor takes no arguments. An
+        // intent's constructor is not const (IntentEmitter emits no const
+        // factory), so only the other archetypes may use the const form.
+        body(
+          Code(
+            node.archetype == ArchetypeKind.intent
+                ? 'return ${node.cleanName}();'
+                : 'return const ${node.cleanName}();',
+          ),
+        );
+        return;
+      }
+
+      final arguments = <String, Expression>{};
+      final uniqueFields = _uniqueIndexFields(node);
+      ZorphyFieldIr? blockedBy;
+      for (final field in payload) {
+        final value = _seedValue(
+          field: field,
+          seedExpression: refer('seed'),
+          hint: mockSeeds[field.name],
+          unique: uniqueFields.contains(field.name),
+        );
+        if (value != null) {
+          // A composite identity component is pinned from the caller's key
+          // when one was supplied, and seeded as usual otherwise (zorphy#997):
+          // `key != null ? key.sku : <seed>` promotes `key` in the true arm.
+          arguments[field.name] =
+              keyType != null && node.principalKeyFields.contains(field.name)
+              ? CodeExpression(
+                  Code('key != null ? key.${field.name} : ${_render(value)}'),
+                )
+              : value;
+          continue;
+        }
+        if (!field.isNullable) blockedBy ??= field;
+      }
+
+      final blocked = blockedBy;
+      if (blocked != null) {
+        body(
+          _unsupported(
+            node,
+            '${blocked.name} is ${blocked.type}, '
+            'which this emitter cannot seed',
+          ),
+        );
+        return;
+      }
+
+      // An intent constructs through its plain named-parameter constructor
+      // (#232): it carries no `fromTrusted` for the mock to call.
+      final construct = node.archetype == ArchetypeKind.intent
+          ? referType(node.cleanName).newInstance(const [], arguments)
+          : referType(node.cleanName)
+                .newInstanceNamed('fromTrusted', const [], arguments);
+      body(construct.returned.statement);
+    });
+  }
+
+  /// `static Foo? maybeSingle({int seed = 0, int depth = 0})` — the seed a
+  /// caller that can carry a `null` takes, instead of [single]'s refusal.
+  ///
+  /// A nullable nested field and every collection element seed through this,
+  /// because the pre-#821 emitter answered both with an OMISSION (a `null`
+  /// field, an empty collection). Delegating to `single()` and swallowing the
+  /// documented [UnsupportedError] keeps that: a nested node with no seed of
+  /// its own, and a nesting that hit [_depthGuard]'s cap, both come back as
+  /// `null` here rather than as a throw the caller cannot escape.
+  Method _maybeSingle(ZorphyNodeIr node) {
+    return Method((m) {
+      m
+        ..name = 'maybeSingle'
+        ..static = true
+        ..returns = referType('${node.cleanName}?')
+        ..optionalParameters.addAll([_seedParameter(), _depthParameter()])
+        ..body = const Code(
+          'try { return single(seed: seed, depth: depth); } '
+          'on UnsupportedError { return null; }',
+        );
+    });
+  }
+}

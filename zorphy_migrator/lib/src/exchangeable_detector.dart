@@ -203,7 +203,7 @@ class ExchangeableDetector {
         fields.add(
           FreezedField(
             name: paramName,
-            type: _paramType(param, members) ?? 'dynamic',
+            type: _paramType(param) ?? 'dynamic',
             isRequired: param.isRequired,
             defaultExpression: param.defaultClause?.value.toSource(),
             docComment: _fieldDoc(fieldDecl, paramName),
@@ -434,25 +434,12 @@ class ExchangeableDetector {
     return statements.every((s) => s is AssertStatement);
   }
 
-  /// The declared type of a constructor parameter. For `this.x` params the
-  /// param node carries no type, so fall back to the matching field
-  /// declaration in the class body.
-  String? _paramType(FormalParameter param, List<ClassMember> members) {
-    final elementType = param.declaredFragment?.element.type;
-    if (elementType != null) return elementType.getDisplayString();
-
-    final fieldName = param.name?.lexeme;
-    if (fieldName == null) return null;
-    for (final member in members) {
-      if (member is! FieldDeclaration) continue;
-      for (final variable in member.fields.variables) {
-        if (variable.name.lexeme != fieldName) continue;
-        final fieldType = variable.declaredFragment?.element.type;
-        if (fieldType != null) return fieldType.getDisplayString();
-        return member.fields.type?.toSource();
-      }
-    }
-    return null;
+  /// The declared type of a constructor parameter, resolved through its
+  /// element: for a `this.x` param the element already carries the field's
+  /// resolved type, so no source-level fallback is needed (and none would
+  /// ever run).
+  String? _paramType(FormalParameter param) {
+    return param.declaredFragment?.element.type.getDisplayString();
   }
 
   /// Doc-comment source of the named variable in [decl], or `null`.

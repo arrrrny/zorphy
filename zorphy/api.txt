@@ -149,6 +149,7 @@ package:zorphy/zorphy.dart:
     copyWith (method: EntityConfig Function({ZorphyArchetype? archetype, bool? dryRun, List<String>? explicitSubtypes, String? extendsInterface, List<FieldDefinition>? fields, bool? generateCompareTo, bool? generateCopyWithFn, bool? generateFilter, bool? generateJson, bool? generateSubtypes, List<IndexDefinition>? indexes, bool? isNonSealed, bool? isSealed, ZorphyKind? kind, String? name, String? outputDir, String? packageName, bool? prefixNested, String? principalKey, bool? replaySafe, List<String>? staticMembers, String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition>? variants}))
   EntityCreator (class extends Object):
     packageRelativeOutputDir (static method: String Function(String?))
+    parseSubtypeSpec (static method: ({String name, String? wireValue}) Function(String))
     new (constructor: EntityCreator Function({String? baseOutputDir}))
     baseOutputDir (getter: String)
     addFields (method: Future<EntityResult@1> Function(String, List<FieldDefinition>, {bool dryRun = false, String? outputDir}))
@@ -1233,6 +1234,9 @@ package:zorphy/zorphy_cli.dart:
     values (static const getter: List<ValidationSeverity>)
     warning (enum constant: ValidationSeverity)
   VersionChecker (class extends Object):
+    httpDeadline (static const getter: Duration = Duration(seconds: 10))
+    onClientClosed (static getter: void Function(HttpClient)?, visible for testing)
+    onClientClosed= (static setter: void Function(HttpClient)?, visible for testing)
     new (constructor: VersionChecker Function({String apiBaseUrl = 'https://pub.dev', required String currentVersion, Future<String> Function(String, {Duration? timeout})? fetchJson, String packageName = 'zorphy', Future<ProcessResult> Function(String, List<String>)? processRunner}))
     apiBaseUrl (getter: String)
     currentVersion (getter: String)
@@ -1257,6 +1261,8 @@ package:zorphy/src/contract_test/zorphy_contract_extractor.dart:
   ZorphyContractExtractor (non-public)
 package:zorphy/src/parser/polymorphic_ir.dart:
   ZorphyNodeIr (non-public)
+dart:_http:
+  HttpClient (referenced)
 dart:async:
   Future (referenced)
 dart:core:

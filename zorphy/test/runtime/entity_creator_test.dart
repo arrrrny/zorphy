@@ -896,15 +896,17 @@ void main() {
           dryRun: true,
         );
         expect(r.isSuccess, isTrue);
-        // The map literal's `{` is the openBrace; `openBrace + 1` inserts the
-        // field AFTER it. The `openBrace - 1` mutant inserts it before.
+        // The field anchors at the CLASS body's `{`, so it precedes the
+        // static field's map literal instead of landing inside it.
+        final classBrace = r.content.indexOf('{');
         final mapBrace = r.content.indexOf(
           '{',
           r.content.indexOf('<String, int>'),
         );
         final zz = r.content.indexOf('zz');
         expect(mapBrace, isNonNegative);
-        expect(zz, greaterThan(mapBrace));
+        expect(zz, greaterThan(classBrace));
+        expect(zz, lessThan(mapBrace));
       },
     );
 

@@ -1,0 +1,256 @@
+/// Value members: copyWith carriers, logging and the value method set.
+///
+/// Part of `polymorphic_class_emitter.dart`; see the facade for the emitter.
+part of '../polymorphic_class_emitter.dart';
+
+/// Whether [node] is a concrete leaf WITHIN its own library — no subtype is
+/// declared in the same library. A cross-library base whose only subtypes are
+/// foreign is a local leaf (it emits its own `copyWith` getter); a base with
+/// a same-library subtype is a sealed intermediate (no getter).
+bool _isLocalLeaf(ZorphyNodeIr node) {
+  final prefix = _libraryPrefix(node);
+  for (final child in node.directSubTypes) {
+    if (_libraryPrefix(child) == prefix) return false;
+  }
+  return true;
+}
+
+/// The `libraryUri` part of a node's `qualifiedName` (`libraryUri#ClassName`).
+String _libraryPrefix(ZorphyNodeIr node) {
+  final separator = node.qualifiedName.indexOf('#');
+  return separator == -1
+      ? node.qualifiedName
+      : node.qualifiedName.substring(0, separator);
+}
+
+extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
+  /// Names a skipped forwarded member in the build log (issue #271 §3.4).
+  void _logSkipped(ZorphyNodeIr node, String name) {
+    // ignore: avoid_print
+    print(
+      'zorphy: union ${node.cleanName} — skipped member "$name": the sealed '
+      'root already declares a member with that name',
+    );
+  }
+
+  void _logSkippedUnnamedFactory(ZorphyNodeIr node) {
+    // ignore: avoid_print
+    print(
+      'zorphy: union ${node.cleanName} — skipped unnamed body factory: the '
+      'sealed root already declares the generated unnamed const constructor',
+    );
+  }
+
+  // ── Value methods ─────────────────────────────────────────────────
+
+  List<Method> _valueMethods(
+    ZorphyNodeIr node,
+    List<PolymorphicField> fields,
+    bool isEntity,
+  ) {
+    final methods = <Method>[
+      _copyWithGetter(node, fields),
+      _equals(node, fields),
+      _hashCode(node, fields),
+      _toString(node, fields),
+    ];
+    return methods;
+  }
+
+  /// The `<Super>CopyWith` type reference a leaf's `CopyWith` interface must
+  /// `implements`, or `null` when the leaf has no superclass that exposes a
+  /// `copyWith` getter.
+  ///
+  /// A superclass exposes a `copyWith` getter exactly when it is a concrete
+  /// leaf in ITS OWN library — its subtypes live in other libraries, so it is
+  /// emitted as a standalone `final class` with a `copyWith` getter there. The
+  /// cross-library leaf's getter then overrides that getter, and the child
+  /// interface must implement the parent's `CopyWith` interface (return-type
+  /// covariance) or the library fails `invalid_override` (review finding on
+  /// #436). A sealed superclass (subtypes in the same library) emits no getter,
+  /// so its leaf needs no `implements` and the interface stays standalone.
+  ///
+  /// The reference binds the parent's type parameters with the CHILD's own
+  /// (arities already match, #231): `CircleCopyWith implements
+  /// IntermediateCopyWith`, `SliceDataCopyWith<T> implements
+  /// AsyncSliceCopyWith<T>`.
+  String? _copyWithSuperInterface(ZorphyNodeIr node) {
+    final superTypes = node.superTypes;
+    if (superTypes.isEmpty) return null;
+    // Walk `superTypes` in order and select the nearest ancestor that is a
+    // concrete leaf in ITS OWN library — that ancestor emits a `copyWith`
+    // getter the leaf's getter overrides, so the leaf's `CopyWith` interface
+    // must implement the ancestor's (review findings on #436/#437). A
+    // same-library intermediate declares no getter of its own (it inherits the
+    // nearest ancestor's), so skipping it and binding to the ancestor keeps
+    // `CircleCopyWith` a subtype of `ShapeCopyWith` instead of an unrelated
+    // interface that fails `invalid_override`. `isConcreteLeaf` is the GLOBAL
+    // leaf-ness; a cross-library base is a leaf in its own library even though
+    // a foreign subtype makes it non-leaf globally — so ask the library-LOCAL
+    // question (`_isLocalLeaf`). When no ancestor qualifies the interface stays
+    // standalone (`null`).
+    ZorphyNodeIr? parent;
+    for (final candidate in superTypes) {
+      if (_isLocalLeaf(candidate)) {
+        parent = candidate;
+        break;
+      }
+    }
+    if (parent == null) return null;
+    // Bind the parent's type parameters with the CHILD's own (arities already
+    // match, #231) — but only when the parent is generic. A non-generic parent
+    // interface declares no type parameters, so passing type arguments to it
+    // (`CircleCopyWith<T> implements ShapeCopyWith<T>` where `ShapeCopyWith`
+    // is non-generic) does not compile; the `extends` clause already handles
+    // this via `_superTypeName`, and the interface reference must use the same
+    // rule (review finding on #437).
+    final typeArgs = parent.typeParameters.isEmpty
+        ? ''
+        : PolymorphicClassEmitter.typeArgumentList(node);
+    return '${parent.cleanName}CopyWith$typeArgs';
+  }
+
+  /// The top-level specs pairing a leaf's public `<Class>CopyWith` interface
+  /// with its private `_<Class>CopyWith` carrier (issue #432).
+  ///
+  /// The interface's `call` exposes strictly typed parameters (`T? staleData`),
+  /// so `copyWith(staleData: 'wrong')` on a `Failed<int>` is a compile-time
+  /// error. The carrier widens the same parameters to `Object? = _sentinel` —
+  /// a valid contravariant override, since `T? <: Object?` for every `T` —
+  /// which keeps the three-way sentinel semantics (omitted keeps, explicit
+  /// `null` clears, value replaces) at runtime. Emitted once per leaf, beside
+  /// the leaf's own class.
+  List<Spec> copyWithCarrierSpecs(
+    ZorphyNodeIr node,
+    List<PolymorphicField> fields, {
+    bool includeSuperInterface = true,
+  }) {
+    final interfaceName = '${node.cleanName}CopyWith';
+    final carrierName = '_${node.cleanName}CopyWith';
+    final typeParams = node.typeParameters;
+    final typeArgs = PolymorphicClassEmitter.typeArgumentList(node);
+    final selfType = '${node.cleanName}$typeArgs';
+    // A cross-library leaf's `copyWith` getter overrides the getter its
+    // superclass generated in the superclass's OWN library, so the child
+    // interface must implement that superclass's `CopyWith` interface — with
+    // the child's type arguments binding the parent's parameters — or the
+    // overriding getter's return type is unrelated and the library fails with
+    // `invalid_override` (review finding on #436). A standalone interface (no
+    // superclass, or a sealed superclass with no getter) is left unchanged.
+    // `emitNode` emits a self-contained fragment with no `extends`, so it must
+    // not name a superclass interface the fragment does not declare.
+    final superInterface = includeSuperInterface
+        ? _copyWithSuperInterface(node)
+        : null;
+
+    String paramType(PolymorphicField field) => field.isNullable
+        ? _lowerType(field.emittedType)
+        : '${_lowerType(field.type)}?';
+
+    // A plain `dynamic` field admits null even though its source `?` is
+    // absent (`isNullable == false`): the patch contract requires an explicit
+    // `null` to CLEAR it, while an omitted argument keeps the current value.
+    // The plain non-nullable `== null ? keep : …` form cannot tell the two
+    // apart, so `dynamic` takes the nullable sentinel three-way form too
+    // (#433 review). Every other non-nullable field keeps the keep-on-null
+    // form unchanged.
+    bool usesSentinel(PolymorphicField field) =>
+        field.isNullable || PolymorphicClassEmitter.isDynamicField(field);
+
+    return [
+      Class((c) {
+        c.name = interfaceName;
+        c.abstract = true;
+        c.modifier = ClassModifier.interface;
+        if (superInterface != null) {
+          c.implements.add(referType(superInterface));
+        }
+        for (final parameter in typeParams) {
+          c.types.add(PolymorphicClassEmitter.genericParameterSpec(parameter));
+        }
+        c.methods.add(
+          Method((m) {
+            m.name = 'call';
+            m.returns = referType(selfType);
+            for (final field in fields) {
+              m.optionalParameters.add(
+                Parameter((p) {
+                  p.name = field.name;
+                  p.named = true;
+                  p.type = referType(paramType(field));
+                }),
+              );
+            }
+          }),
+        );
+      }),
+      Class((c) {
+        c.name = carrierName;
+        c.modifier = ClassModifier.final$;
+        for (final parameter in typeParams) {
+          c.types.add(PolymorphicClassEmitter.genericParameterSpec(parameter));
+        }
+        c.implements.add(referType('$interfaceName$typeArgs'));
+        c.fields.add(
+          Field((f) {
+            f.name = '_value';
+            f.modifier = FieldModifier.final$;
+            f.type = referType(selfType);
+          }),
+        );
+        c.constructors.add(
+          Constructor((ctor) {
+            ctor.constant = true;
+            ctor.requiredParameters.add(
+              Parameter((p) {
+                p.name = '_value';
+                p.toThis = true;
+              }),
+            );
+          }),
+        );
+        c.methods.add(
+          Method((m) {
+            m.name = 'call';
+            m.returns = referType(selfType);
+            m.annotations.add(refer('override'));
+            for (final field in fields) {
+              m.optionalParameters.add(
+                Parameter((p) {
+                  p.name = field.name;
+                  p.named = true;
+                  // The carrier widens the interface's typed parameter to
+                  // `Object?` — a valid contravariant override, since
+                  // `T? <: Object?` for every `T`. A nullable field (or a
+                  // plain `dynamic` field, which admits null) defaults to the
+                  // sentinel so an explicit `null` still means "clear"; a
+                  // non-nullable field takes a plain `Object?` (omitted or
+                  // `null` both mean "keep", as `?? this.field` did).
+                  p.type = referType('Object?');
+                  if (usesSentinel(field)) p.defaultTo = Code(sentinel);
+                }),
+              );
+            }
+            final args = [
+              for (final field in fields)
+                if (usesSentinel(field))
+                  '${field.name}: _zorphyCopyWithIdentical(${field.name}, $sentinel) '
+                      '? _value.${field.name} : ${field.name} as ${_lowerType(field.emittedType)}'
+                else
+                  '${field.name}: ${field.name} == null '
+                      '? _value.${field.name} : ${field.name} as ${_lowerType(field.type)}',
+            ];
+            // A zero-field leaf still reads `_value` here, so the carrier's
+            // field is never `unused_field` in the generated library. The bare
+            // `_value;` expression statement is that read — `_value` is a
+            // FIELD, not a local, so no `unused_local_variable` ignore applies.
+            final body = args.isEmpty
+                ? 'return $selfType.fromTrusted();'
+                : 'return $selfType.fromTrusted(${args.join(', ')});';
+            m.body = Code('_value;\n$body');
+          }),
+        );
+      }),
+    ];
+  }
+}

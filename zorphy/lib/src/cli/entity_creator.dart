@@ -62,8 +62,8 @@ class EntityCreator {
     }
     final segments = p.posix.split(normalized);
     final libIndex = segments.lastIndexOf('lib');
-    if (libIndex >= 0) return p.posix.joinAll(segments.sublist(libIndex));
-    return '';
+    if (libIndex == -1) return '';
+    return p.posix.joinAll(segments.sublist(libIndex));
   }
 
   /// Create an entity and return the result
@@ -241,7 +241,7 @@ class EntityCreator {
         pairs.add((member, wire));
       }
 
-      final needsJsonValue = pairs.any((p) => p.$1 != p.$2) && pairs.isNotEmpty;
+      final needsJsonValue = pairs.any((p) => p.$1 != p.$2);
       if (needsJsonValue) {
         specs.add(
           Directive.import('package:json_annotation/json_annotation.dart'),
@@ -341,8 +341,7 @@ class EntityCreator {
     final results = <SubtypeResult>[];
 
     for (final subtype in parentConfig.explicitSubtypes) {
-      final subtypeName = subtype.replaceAll('\$', '');
-      final className = _formatClassName(subtypeName);
+      final className = _formatClassName(subtype);
       final fields = subtypeFields[subtype] ?? [];
 
       final content = EntityTemplateGenerator.generateInlineSubtype(
@@ -376,18 +375,9 @@ class EntityCreator {
     final resolver = ImportResolver(baseOutputDir: effectiveOutputDir);
 
     for (final subtype in parentConfig.explicitSubtypes) {
-      // Support name:wireValue format (e.g. "DefaultDisplayMode:DEFAULT_MODE").
-      // Split at the FIRST colon only — the wire value itself may contain
-      // colons (e.g. "Product:urn:product" → name "Product", value
-      // "urn:product").
-      final separator = subtype.indexOf(':');
-      final rawName =
-          (separator < 0 ? subtype : subtype.substring(0, separator))
-              .trim()
-              .replaceAll(RegExp(r'^\$+'), '');
-      final wireValue = separator < 0
-          ? null
-          : subtype.substring(separator + 1).trim();
+      final spec = parseSubtypeSpec(subtype);
+      final rawName = spec.name.trim().replaceAll(RegExp(r'^\$+'), '');
+      final wireValue = spec.wireValue;
       final className = _formatClassName(rawName);
       final snakeName = _toSnakeCase(className);
       final fields = subtypeFields[subtype] ?? subtypeFields[rawName] ?? [];
@@ -495,8 +485,9 @@ class EntityCreator {
 
     int insertPosition;
     if (allMatches.isEmpty) {
-      final openBrace = content.indexOf('{', classMatch.end);
-      insertPosition = openBrace < 0 ? classMatch.end : openBrace + 1;
+      // No field getter to anchor on: insert at the top of the class body,
+      // right after the opening brace the class pattern matched.
+      insertPosition = classMatch.end;
     } else {
       insertPosition = allMatches.last.end;
     }
@@ -509,6 +500,18 @@ class EntityCreator {
     return content.substring(0, insertPosition) +
         '\n$fieldInsertions' +
         content.substring(insertPosition);
+  }
+
+  /// Split a `Name:wireValue` subtype spec at the FIRST colon only — the wire
+  /// value itself may contain colons (e.g. "Product:urn:product" → name
+  /// "Product", value "urn:product").
+  static ({String name, String? wireValue}) parseSubtypeSpec(String subtype) {
+    final separator = subtype.indexOf(':');
+    if (separator < 0) return (name: subtype, wireValue: null);
+    return (
+      name: subtype.substring(0, separator),
+      wireValue: subtype.substring(separator + 1).trim(),
+    );
   }
 
   String _formatClassName(String name) {

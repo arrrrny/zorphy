@@ -1,0 +1,141 @@
+/// The toWire dispatch bodies and the public wire expression.
+///
+/// Part of `boundary_codec_emitter.dart`; see the facade for the emitter.
+part of '../boundary_codec_emitter.dart';
+
+extension BoundaryToWireBody on BoundaryCodecEmitter {
+  List<Code> _leafToWireBody(
+    ZorphyNodeIr node,
+    Map<String, List<BoundaryField>> fields,
+    Set<String> known,
+    List<String> typeParams, {
+    List<String> encoders = const [],
+    Map<String, String> encoderNames = const {},
+  }) {
+    final own = fields[node.className] ?? const <BoundaryField>[];
+    final paramSet = typeParams.toSet();
+    final clean = node.cleanName;
+    final body = <Code>[];
+
+    // The encode side of the recursion guard (issue #384): the decode guard
+    // alone left `toWire` unbounded, so a 20 000-node chain still overflowed
+    // on the way OUT. The emitted signature carries `maxDepth` only when the
+    // emitter was built with one, so this block is absent — not dead — for
+    // every pre-#384 call site.
+    if (maxDepth != null) {
+      final reason =
+          'max_depth_exceeded: depth \$depth > maxDepth \$maxDepth '
+          'while encoding $clean';
+      body.add(Code("if (depth > maxDepth) { throw StateError('$reason'); }"));
+    }
+
+    // A leaf that sits in a hierarchy ALWAYS stamps its own tag, so a
+    // round-trip through `toWire` dispatches back to this same leaf.
+    if (node.superTypes.isNotEmpty) {
+      body.add(
+        Code(
+          'final map = <String, Object?>{'
+          '${_literal(node.discriminatorKey)}: '
+          '${_literal(node.discriminatorValue)}};',
+        ),
+      );
+    } else {
+      body.add(const Code('final map = <String, Object?>{};'));
+    }
+
+    // Same reservation rule as the decode side: a declared `schemaVersion`
+    // field owns the key, so the envelope must not overwrite it.
+    final declaresSchemaVersionField = own.any(
+      (BoundaryField field) => field.wireKey == 'schemaVersion',
+    );
+    if (node.schemaVersion > 1 && !declaresSchemaVersionField) {
+      body.add(Code("map['schemaVersion'] = ${node.schemaVersion};"));
+    }
+
+    for (final field in own) {
+      if (field.ignore) continue;
+      final type = _classify(field, known, paramSet);
+      if (field.isNullable) {
+        // Dart does not promote a public field after a null check, so an
+        // encoding that calls a member on it (`toWire`, `toIso8601String`,
+        // `toDouble`) would stay a call on the nullable type and fail to
+        // compile. Bind it to a local, guard the local, encode the local.
+        final local = _local(field);
+        final value = _wireExpression(
+          field,
+          type,
+          source: local,
+          encoders: encoders,
+          encoderNames: encoderNames,
+        );
+        // Read through `this`: a field named `map` would otherwise bind the
+        // output `map` local declared above, feeding the map into itself and
+        // losing the field's value.
+        body.add(Code('final $local = this.${field.name};'));
+        if (field.defaultValue != null) {
+          // A nullable defaulted field must write its null: omission decodes
+          // back to the default, so a null would not survive the round trip.
+          body.add(
+            Code(
+              'map[${_literal(field.wireKey)}] = '
+              '$local == null ? null : $value;',
+            ),
+          );
+        } else {
+          body.add(
+            Code(
+              'if ($local != null) { '
+              'map[${_literal(field.wireKey)}] = $value; }',
+            ),
+          );
+        }
+      } else {
+        final value = _wireExpression(
+          field,
+          type,
+          encoders: encoders,
+          encoderNames: encoderNames,
+        );
+        body.add(Code('map[${_literal(field.wireKey)}] = $value;'));
+      }
+    }
+
+    body.add(const Code('return map;'));
+    return body;
+  }
+
+  /// The wire expression for [field] read from `this.<field>` — the shared
+  /// encode seam for emitters that build their own `toWire` map (the intent
+  /// surface), so an enum writes its NAME there exactly as it does in the
+  /// generated entity codec (issue #313 review: an intent with an enum field
+  /// otherwise emitted the raw `Enum` and `jsonEncode` threw).
+  ///
+  /// [recursion] overrides the recursion arguments a nested encode forwards —
+  /// the intent digest folds the same field map into a canonical JSON value, so
+  /// it passes `''` (there is no `depth` local in `intentDigest`).
+  String wireExpression(
+    BoundaryField field, {
+    String? recursion,
+    Set<String> known = const {},
+  }) {
+    final type = _classify(field, known, const {});
+    if (!field.isNullable) {
+      return _wireExpression(field, type, recursion: recursion);
+    }
+    // A nullable field cannot have a member called on it without a guard, and
+    // its `null` is a canonical wire value that must survive unchanged. A bare
+    // `this.field == null ? … : this.field.map(…)` does NOT compile: a public
+    // field is not promoted across the second read. Bind a local in an IIFE
+    // (the same local promotion `_leafToWireBody` uses for entities) and render
+    // the expression against it through `source`.
+    final local = '_${field.name}';
+    final expression = _wireExpression(
+      field,
+      type,
+      source: local,
+      recursion: recursion,
+    );
+    return '(() { final $local = this.${field.name}; '
+        'return $local == null ? null : $expression; })()';
+  }
+}

@@ -54,6 +54,7 @@ void main() {
       );
 
       expect(source, contains('@ZorphyEntity(principalKey: #id)'));
+      expect(source, contains(idLine));
       expect(source.indexOf(idLine), lessThan(source.indexOf('get title;')));
     });
   });
@@ -93,7 +94,10 @@ void main() {
       final parent = const EntityConfig(name: 'Shape', isSealed: true);
       final subtype = EntityTemplateGenerator.generateSubtype(
         parent,
-        const EntityConfig(name: 'Circle'),
+        const EntityConfig(
+          name: 'Circle',
+          fields: [FieldDefinition(name: 'radius', type: 'double')],
+        ),
         'Shape',
         true,
         const [],
@@ -107,6 +111,8 @@ void main() {
       );
 
       expect(idDeclarations(subtype), 0);
+      expect(subtype, contains(r'implements $Shape'));
+      expect(subtype, contains('double get radius;'));
       expect(idDeclarations(inline), 0);
     });
   });
@@ -386,6 +392,226 @@ void main() {
 
       expect(source, contains('import "owner\'s.dart";'));
       expect(syntaxErrors(source), isEmpty);
+    });
+  });
+
+  group('scaffold surface pinned for the sweep (#1026)', () {
+    test(
+      'the annotation import is the package:zorphy_annotation entrypoint',
+      () {
+        final source = EntityTemplateGenerator.generate(
+          const EntityConfig(name: 'Todo'),
+          const [],
+        );
+
+        expect(
+          source,
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        );
+      },
+    );
+
+    test('emitLibrary names the library only when a name is given', () {
+      final named = EntityTemplateGenerator.emitLibrary(const [], name: 'foo');
+      expect(named, contains('library foo;'));
+
+      final unnamed = EntityTemplateGenerator.emitLibrary(const []);
+      expect(unnamed, isNot(contains('library ')));
+    });
+
+    test('a union root emits its variant class and redirecting factory', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Shape',
+          isSealed: true,
+          fields: [FieldDefinition(name: 'requestId', type: 'String')],
+          variants: [
+            UnionVariantDefinition(
+              name: 'Circle',
+              fields: [FieldDefinition(name: 'radius', type: 'double')],
+            ),
+          ],
+        ),
+        const [],
+      );
+
+      expect(source, contains(r'class $Circle'));
+      expect(source, contains(r'factory $Shape.circle('));
+      // The variant implements the root and redeclares its common field.
+      expect(source, contains(r'implements $Shape'));
+      expect(source, contains('String get requestId;'));
+      expect(source, contains('final double radius;'));
+    });
+
+    test('an entity declares its index components and annotation', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Product',
+          indexes: [
+            IndexDefinition(['sku']),
+          ],
+        ),
+        const [],
+      );
+
+      expect(source, contains('@ZorphyIndex(#sku)'));
+      expect(source, contains('String get sku;'));
+    });
+
+    test('a composite index is an ordered component list', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Order',
+          indexes: [
+            IndexDefinition(['sellerId', 'sku'], unique: true),
+          ],
+        ),
+        const [],
+      );
+
+      expect(source, contains('@ZorphyIndex([#sellerId, #sku], unique: true)'));
+      expect(source, contains('String get sellerId;'));
+      expect(source, contains('String get sku;'));
+    });
+
+    test('a value object ignores declared indexes', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Money',
+          kind: ZorphyKind.valueObject,
+          indexes: [
+            IndexDefinition(['sku']),
+          ],
+        ),
+        const [],
+      );
+
+      expect(source, isNot(contains('@ZorphyIndex')));
+      expect(source, isNot(contains('get sku;')));
+    });
+
+    test('an index component already declared is not redeclared', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Doc',
+          fields: [FieldDefinition(name: 'sku', type: 'String')],
+          indexes: [
+            IndexDefinition(['sku']),
+          ],
+        ),
+        const [],
+      );
+
+      expect(RegExp('String get sku;').allMatches(source).length, 1);
+    });
+
+    test('an index on the principal key is not a duplicate getter', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Doc',
+          indexes: [
+            IndexDefinition(['id']),
+          ],
+        ),
+        const [],
+      );
+
+      expect(idDeclarations(source), 1);
+    });
+
+    test('an intent requires a replaySafe decision', () {
+      expect(
+        () => EntityTemplateGenerator.generate(
+          const EntityConfig(name: 'Click', archetype: ZorphyArchetype.intent),
+          const [],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('an intent carries its replaySafe flag', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Click',
+          archetype: ZorphyArchetype.intent,
+          replaySafe: false,
+        ),
+        const [],
+      );
+
+      expect(source, contains('@ZorphyIntent(replaySafe: false)'));
+    });
+
+    test('static members are emitted with their type and value', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Config',
+          staticMembers: [
+            'timeout:Duration:Duration(seconds: 1)',
+            'count:int:0',
+          ],
+        ),
+        const [],
+      );
+
+      expect(
+        source,
+        contains('static final Duration timeout = Duration(seconds: 1);'),
+      );
+      expect(source, contains('static final int count = 0;'));
+    });
+
+    test('a malformed static member is skipped', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Config',
+          staticMembers: ['not-a-member', 'only:two'],
+        ),
+        const [],
+      );
+
+      expect(source, isNot(contains('static final')));
+    });
+
+    test('a single-quoted import without a terminator is normalized', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(name: 'Todo'),
+        ["import 'a/b.dart'"],
+      );
+
+      expect(source, contains("import 'a/b.dart';"));
+    });
+
+    test('field insertions return the class body with the fields', () {
+      final body = EntityTemplateGenerator.generateFieldInsertions(const [
+        FieldDefinition(name: 'title', type: 'String'),
+      ]);
+
+      expect(body, contains('String get title;'));
+      expect(body, isNot(contains('_FieldInsertions')));
+    });
+
+    test('field insertion body extraction returns what is between braces', () {
+      expect(EntityTemplateGenerator.fieldInsertionBody('class X {}'), '');
+      expect(
+        EntityTemplateGenerator.fieldInsertionBody('class X { ab }'),
+        ' ab ',
+      );
+    });
+
+    test('field insertion body extraction rejects a source with no body', () {
+      expect(
+        () => EntityTemplateGenerator.fieldInsertionBody('no class here'),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'code_builder did not emit a field-insertion class',
+          ),
+        ),
+      );
     });
   });
 }

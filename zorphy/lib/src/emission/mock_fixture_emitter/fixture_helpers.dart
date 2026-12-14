@@ -1,0 +1,194 @@
+/// Wire-fixture helper specs and the remaining private helpers.
+///
+/// Part of `mock_fixture_emitter.dart`; see the facade for the emitter.
+part of '../mock_fixture_emitter.dart';
+
+/// Whether [type] names a Zorphy reference anywhere inside it — the type
+/// itself (`$Box`), or an element/value argument of a collection
+/// (`List<$Box>`, `Map<String, $Box>`, `List<Map<String, $Box>>`).
+///
+/// Every `$` in a field type is a Zorphy reference: `$` is not legal in an
+/// ordinary Dart identifier, so no false positive is possible and no
+/// wrapper-stripping grammar is needed.
+bool _namesZorphyType(String type) => type.contains(r'$');
+
+String _capitalize(String value) =>
+    value.isEmpty ? value : value[0].toUpperCase() + value.substring(1);
+
+bool _supportsWireFixtures(ZorphyNodeIr node) =>
+    node.archetype == ArchetypeKind.entity ||
+    node.archetype == ArchetypeKind.intent;
+
+Code _corruptMapsBody(ZorphyNodeIr node) {
+  final leaves = [
+    for (final leaf in MockFixtureEmitter.leavesOf(node))
+      if (leaf.typeParameters.isEmpty) leaf,
+  ];
+  final isDispatch = leaves.isNotEmpty && !node.isConcreteLeaf;
+
+  final statements = <Code>[
+    const Code('final base = validMap();'),
+    const Code('final maps = <Map<String, Object?>>[];'),
+  ];
+
+  // A dispatch node's `fromWire` validates the discriminator, and a
+  // hierarchy intent leaf validates its own tag (#1095) in
+  // `_leafFromWireBody`. The discriminator corruptions below are emitted
+  // only for a dispatch node: `validMap()` carries a leaf's correct tag, so
+  // a corrupted payload field already makes every leaf map a `BoundaryErr`,
+  // and a tag corruption would only duplicate the same `/kind` path.
+  final isPolymorphicRoot = !node.isConcreteLeaf;
+
+  if (isPolymorphicRoot && node.discriminatorKey.isNotEmpty) {
+    final key = node.discriminatorKey;
+    statements.add(
+      Code(
+        "maps.add(Map<String, Object?>.of(base)..remove('$key')); // missing discriminator",
+      ),
+    );
+    statements.add(
+      Code(
+        "maps.add(Map<String, Object?>.of(base)..[ '$key' ] = '__unknown_discriminator__'); // unknown discriminator",
+      ),
+    );
+  }
+
+  // Every emittable leaf is a rotation arm of `single(seed:)`, so a base
+  // per leaf index covers EVERY concrete payload in the hierarchy from the
+  // root fixtures class — not just `leaves.first`. A consumer driving a
+  // boundary gate from the root class alone then gets one corrupted payload
+  // per required field across all leaves.
+  final targets = isDispatch ? leaves : <ZorphyNodeIr>[node];
+  for (var targetIndex = 0; targetIndex < targets.length; targetIndex++) {
+    final baseName = targetIndex == 0 ? 'base' : 'base$targetIndex';
+    if (targetIndex > 0) {
+      statements.add(Code('final $baseName = validMap(seed: $targetIndex);'));
+    }
+    for (final field in MockFixtureEmitter.payloadFields(
+      targets[targetIndex],
+    )) {
+      if (!field.isNullable) {
+        statements.add(
+          Code(
+            'maps.add(Map<String, Object?>.of($baseName)'
+            '..remove(${dartStringLiteral(field.name)}));',
+          ),
+        );
+      }
+      final corruptVal = _corruptValueForType(field.type);
+      // An unrecognized type cannot be corrupted honestly: the codec
+      // classifies `Object`/`dynamic` as scalar and would accept a numeric
+      // literal. Skipping the wrong-type map keeps the "100% BoundaryErr"
+      // gate true; the missing-key map still covers required fields.
+      if (corruptVal != null) {
+        statements.add(
+          Code(
+            'maps.add(Map<String, Object?>.of($baseName)'
+            '..[ ${dartStringLiteral(field.name)} ] = $corruptVal);',
+          ),
+        );
+      }
+    }
+  }
+
+  statements.add(const Code('return maps;'));
+  return Block.of(statements);
+}
+
+/// A wrong-typed literal for [declaredType], or `null` when no honest
+/// corruption is possible (e.g. `Object` / `dynamic` / unknown types).
+String? _corruptValueForType(String declaredType) {
+  final type = declaredType.replaceAll('?', '').trim();
+  if (type == 'String') {
+    return '12345';
+  } else if (type == 'int') {
+    return "'not-an-int'";
+  } else if (type == 'double' || type == 'num') {
+    return "'not-a-number'";
+  } else if (type == 'bool') {
+    return "'not-a-bool'";
+  } else if (type == 'DateTime') {
+    return "'not-a-datetime'";
+  } else if (type.startsWith('List') || type.startsWith('Set')) {
+    return "'not-a-list'";
+  } else if (type.startsWith('Map')) {
+    return "'not-a-map'";
+  } else {
+    // `Object` / `dynamic` (and any type this emitter cannot classify) is
+    // decoded by `_boundaryAs<Object>`, where `12345 is Object` passes — a
+    // fabricated numeric "corruption" would decode to BoundaryOk.
+    return null;
+  }
+}
+
+/// A stable per-field offset so two fields of the same type do not collide.
+///
+/// Derived from the field name only — never from `Object.hashCode`, which is
+/// not stable across processes and would make a golden fixture churn.
+int _stableOffset(String fieldName) {
+  var sum = 0;
+  for (var i = 0; i < fieldName.length; i++) {
+    sum = (sum * 31 + fieldName.codeUnitAt(i)) % 1000;
+  }
+  return sum;
+}
+
+extension _MockFixtureHelpers on MockFixtureEmitter {
+  /// The `<Name>WireFixtures` class of [node].
+  Class _wireFixturesClassSpec(ZorphyNodeIr node) {
+    return Class((c) {
+      c.name = MockFixtureEmitter.wireFixturesName(node);
+      c.constructors.add(Constructor((k) => k.name = '_'));
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'validMap'
+            ..static = true
+            ..returns = refer('Map<String, Object?>')
+            ..optionalParameters.add(_seedParameter())
+            ..body = Code(
+              'return ${MockFixtureEmitter.mockDataName(node)}.single(seed: seed).toWire();',
+            );
+        }),
+      );
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'corruptMaps'
+            ..static = true
+            ..returns = refer('List<Map<String, Object?>>')
+            ..body = _corruptMapsBody(node);
+        }),
+      );
+    });
+  }
+}
+
+/// A deterministic identifier for [slug] at [seed].
+///
+/// Shaped like a UUID (8-4-4-4-12) so a consumer that parses ids keeps working,
+/// but derived purely from its inputs — never from `Random`, whose sequence is
+/// not part of this contract.
+///
+/// Every group is a fixed-width slice of the hash rendered in UNSIGNED space:
+/// Dart's `int` is 64-bit SIGNED, so `hash & 0xFFFFFFFFFFFFFFFF` is a no-op
+/// (`0xFFFFFFFFFFFFFFFF == -1`) and `toRadixString(16)` then renders a leading
+/// `-`. Masking with `0x7FFFFFFFFFFFFFFF` keeps the high bit clear, and
+/// `padLeft` per group keeps each slice its declared width — a consumer that
+/// validates ids with the canonical regex depends on both.
+String uuidSeed(String slug, int seed) {
+  var hash = 0xcbf29ce484222325;
+  for (final unit in '$slug-$seed'.codeUnits) {
+    hash = (hash ^ unit) * 0x100000001b3;
+    hash &= 0xFFFFFFFFFFFFFFFF;
+  }
+  final bits = hash & 0x7FFFFFFFFFFFFFFF;
+  final hex = bits.toRadixString(16).padLeft(16, '0');
+  final tail = (bits & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0');
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-4'
+      '${hex.substring(12, 15)}-8'
+      '${((bits >> 12) & 0x3FF).toRadixString(16).padLeft(3, '0')}'
+      '-$tail${hex.substring(0, 4)}';
+}

@@ -185,12 +185,37 @@ class _ZorphySharedPartBuilder extends Builder {
 
   /// Parsed declarations reused across libraries that import the same base.
   static final Map<String, ArchetypeLibraryIr> _libraryIrCache = {};
-  static Object? _irCacheSession;
-  static LibraryElement? _irCacheRoot;
+
+  /// The session (or, sessionless, the root) the retained entries belong to.
+  static Object? _irCacheKey;
 
   /// Bound retained graphs; clearing only sacrifices a cache hit.
-  static const int _irCacheLimit = 128;
-  static const int _libraryIrCacheLimit = 512;
+  ///
+  /// Test-visible: a unit test lowers a bound to drive the eviction branch
+  /// without materializing 128 real resolutions.
+  @visibleForTesting
+  static int irCacheLimit = 128;
+  @visibleForTesting
+  static int libraryIrCacheLimit = 512;
+
+  /// Whether the retained entries belong to [root] under [session].
+  ///
+  /// The analysis session identifies the analyzer state; when a root exposes
+  /// none, the root library itself is the identity.
+  static bool _cacheValidFor(
+    Object? session,
+    LibraryElement root,
+    Object? previous,
+  ) {
+    // The retained entry is keyed by the analysis SESSION when the root
+    // exposes one, and by the root library itself otherwise. Comparing one
+    // `retained` value keeps the comparison single-sited: `identical(a, b)`'s
+    // argument swap is behaviorally identical (identical is symmetric), an
+    // equivalent mutant no test can kill, so the source is written so that
+    // rule has nothing to rewrite.
+    final Object? retained = session ?? root;
+    return retained == previous;
+  }
 
   @visibleForTesting
   Future<PolymorphicIr> resolveWithCache(
@@ -199,14 +224,8 @@ class _ZorphySharedPartBuilder extends Builder {
     LibraryElement root,
   ) async {
     final Object? session = root.session;
-    if (session == null) {
-      if (!identical(root, _irCacheRoot)) {
-        _irCacheRoot = root;
-        _irCache.clear();
-        _libraryIrCache.clear();
-      }
-    } else if (!identical(session, _irCacheSession)) {
-      _irCacheSession = session;
+    if (!_cacheValidFor(session, root, _irCacheKey)) {
+      _irCacheKey = session == null ? root : session;
       _irCache.clear();
       _libraryIrCache.clear();
     }
@@ -227,7 +246,7 @@ class _ZorphySharedPartBuilder extends Builder {
       parsedLibraries: parsed,
     );
     if (key != null) {
-      if (_irCache.length >= _irCacheLimit) _irCache.clear();
+      if (_irCache.length >= irCacheLimit) _irCache.clear();
       _irCache[key] = _CachedIr(ir, List.unmodifiable(libraries));
     }
     return ir;
@@ -253,7 +272,7 @@ class _ZorphySharedPartBuilder extends Builder {
         continue;
       }
       final value = ArchetypeParser.parseLibrary(entry.value);
-      if (_libraryIrCache.length >= _libraryIrCacheLimit) {
+      if (_libraryIrCache.length >= libraryIrCacheLimit) {
         _libraryIrCache.clear();
       }
       _libraryIrCache[entry.key] = value;
@@ -321,7 +340,7 @@ String _withLintHeader(String output) =>
 String _format(String source, {LanguageVersion? languageVersion}) {
   final version = languageVersion == null
       ? DartFormatter.latestLanguageVersion
-      : Version(languageVersion.major, languageVersion.minor, 0);
+      : Version.parse('${languageVersion.major}.${languageVersion.minor}.0');
   try {
     return DartFormatter(languageVersion: version).format(source);
   } on FormatterException {
@@ -337,6 +356,46 @@ Future<PolymorphicIr> resolveSharedPartIrWithCacheForTest(
   List<LibraryElement> libraries,
   LibraryElement root,
 ) => _ZorphySharedPartBuilder().resolveWithCache(buildStep, libraries, root);
+
+/// Test-visible view of the shared-part IR caches.
+///
+/// The eviction branches are bounded by constants no unit test can reach with
+/// real resolutions, so the bounds are writable here and the retained entry
+/// counts readable: a test lowers a bound, drives N resolutions with distinct
+/// digests, and asserts the cache cleared.
+@visibleForTesting
+class SharedPartCacheDebug {
+  SharedPartCacheDebug._();
+
+  static int get irLength => _ZorphySharedPartBuilder._irCache.length;
+
+  static int get libraryIrLength =>
+      _ZorphySharedPartBuilder._libraryIrCache.length;
+
+  static Object? get key => _ZorphySharedPartBuilder._irCacheKey;
+
+  static bool validFor(
+    Object? session,
+    LibraryElement root,
+    Object? previous,
+  ) => _ZorphySharedPartBuilder._cacheValidFor(session, root, previous);
+
+  static int get irLimit => _ZorphySharedPartBuilder.irCacheLimit;
+
+  static set irLimit(int value) =>
+      _ZorphySharedPartBuilder.irCacheLimit = value;
+
+  static int get libraryIrLimit => _ZorphySharedPartBuilder.libraryIrCacheLimit;
+
+  static set libraryIrLimit(int value) =>
+      _ZorphySharedPartBuilder.libraryIrCacheLimit = value;
+
+  static void reset() {
+    _ZorphySharedPartBuilder._irCache.clear();
+    _ZorphySharedPartBuilder._libraryIrCache.clear();
+    _ZorphySharedPartBuilder._irCacheKey = null;
+  }
+}
 
 /// The CONCRETE node names whose `<Name>MockData` [library] can actually
 /// NAME through its imports.

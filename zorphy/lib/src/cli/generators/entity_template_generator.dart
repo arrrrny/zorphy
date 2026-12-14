@@ -1,5 +1,6 @@
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
+import 'package:meta/meta.dart' show visibleForTesting;
 
 import '../models/entity_config.dart';
 
@@ -470,23 +471,30 @@ class EntityTemplateGenerator {
         _addFields(c, fields);
       }),
     ]);
-    final open = source.indexOf('{');
-    final close = source.lastIndexOf('}');
-    if (open < 0 || close <= open) {
+    return fieldInsertionBody(source);
+  }
+
+  /// The body between the outermost braces of an emitted class [source].
+  ///
+  /// Exposed as a seam (#1026): the extraction is the behavior, so it is
+  /// asserted directly instead of through a mutation-invisible guard.
+  @visibleForTesting
+  static String fieldInsertionBody(String source) {
+    final match = RegExp(r'\{(.*)\}', dotAll: true).firstMatch(source);
+    if (match == null) {
       throw StateError('code_builder did not emit a field-insertion class');
     }
-    return source.substring(open + 1, close);
+    return match.group(1)!;
   }
 
   /// Emits static final class members in "name:type:value" format.
   static void _addStatics(ClassBuilder c, List<String> staticMembers) {
     for (final entry in staticMembers) {
-      final firstColon = entry.indexOf(':');
-      final secondColon = entry.indexOf(':', firstColon + 1);
-      if (firstColon < 0 || secondColon < 0) continue;
-      final name = entry.substring(0, firstColon).trim();
-      final type = entry.substring(firstColon + 1, secondColon).trim();
-      final value = entry.substring(secondColon + 1).trim();
+      final parts = entry.split(':');
+      if (parts.length < 3) continue;
+      final name = parts[0].trim();
+      final type = parts[1].trim();
+      final value = parts.sublist(2).join(':').trim();
       c.fields.add(
         Field(
           (f) => f

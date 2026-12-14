@@ -98,6 +98,161 @@ void main() {
       expect(identical(first, second), isFalse);
       nextDir.deleteSync(recursive: true);
     });
+
+    test(
+      'a different library under the same key is never served stale',
+      () async {
+        final dir = _makeFixtureDir();
+        addTearDown(() {
+          if (dir.existsSync()) dir.deleteSync(recursive: true);
+        });
+        File('${dir.path}/nodes.zorphy.dart')
+            .writeAsStringSync("part of 'nodes.dart';\n");
+        File('${dir.path}/nodes.dart').writeAsStringSync(
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          "part 'nodes.zorphy.dart';\n\n"
+          '@ZorphyValue()\n'
+          r'abstract class $Shape {'
+          '\n'
+          '  String get id;\n'
+          '}\n',
+        );
+        File('${dir.path}/widget.zorphy.dart')
+            .writeAsStringSync("part of 'widget.dart';\n");
+        File('${dir.path}/widget.dart').writeAsStringSync(
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          "part 'widget.zorphy.dart';\n\n"
+          '@ZorphyValue()\n'
+          r'abstract class $Widget {'
+          '\n'
+          '  int get count;\n'
+          '}\n',
+        );
+
+        // ONE context collection: both libraries resolve under the SAME
+        // analysis session, so the cache is not invalidated between calls.
+        final collection = AnalysisContextCollection(includedPaths: [dir.path]);
+        Future<LibraryElement> resolve(String fileName) async {
+          final path = '${dir.path}/$fileName';
+          final resolved =
+              await collection
+                      .contextFor(path)
+                      .currentSession
+                      .getResolvedLibrary(path)
+                  as ResolvedLibraryResult;
+          return resolved.element;
+        }
+
+        final shape = await resolve('nodes.dart');
+        final widget = await resolve('widget.dart');
+        expect(identical(shape.session, widget.session), isTrue);
+
+        // The fake resolver answers the same asset id for either element, so
+        // both calls share one library-cache key.
+        final first = await resolveSharedPartIrWithCacheForTest(
+          _FakeBuildStep(_FakeResolver(shape), {'lib/nodes.dart': 'd1'}),
+          [shape],
+          shape,
+        );
+        final second = await resolveSharedPartIrWithCacheForTest(
+          _FakeBuildStep(_FakeResolver(widget), {'lib/nodes.dart': 'd1'}),
+          [widget],
+          widget,
+        );
+
+        expect(first.roots.single.qualifiedName, contains('Shape'));
+        expect(second.roots.single.qualifiedName, contains('Widget'));
+      },
+    );
+
+    test('cache validity is keyed by session, falling back to root', () {
+      final session = root.session;
+      expect(SharedPartCacheDebug.validFor(null, root, root), isTrue);
+      expect(SharedPartCacheDebug.validFor(null, root, Object()), isFalse);
+      expect(SharedPartCacheDebug.validFor(session, root, session), isTrue);
+      expect(SharedPartCacheDebug.validFor(session, root, Object()), isFalse);
+    });
+
+    test('retains the production cache bounds by default', () {
+      expect(SharedPartCacheDebug.irLimit, 128);
+      expect(SharedPartCacheDebug.libraryIrLimit, 512);
+    });
+
+    test('keys the retained entries on the analysis session', () async {
+      SharedPartCacheDebug.reset();
+      buildStep.digests['lib/nodes.dart'] = 's1';
+      await resolveSharedPartIrWithCacheForTest(buildStep, [root], root);
+      expect(identical(SharedPartCacheDebug.key, root.session), isTrue);
+      SharedPartCacheDebug.reset();
+    });
+
+    test('stores one parsed library entry per resolved closure', () async {
+      SharedPartCacheDebug.reset();
+      buildStep.digests['lib/nodes.dart'] = 'p1';
+      await resolveSharedPartIrWithCacheForTest(buildStep, [root], root);
+      expect(SharedPartCacheDebug.libraryIrLength, 1);
+      SharedPartCacheDebug.reset();
+    });
+
+    test('evicts the IR cache at the bound, not past it', () async {
+      final saved = SharedPartCacheDebug.irLimit;
+      addTearDown(() {
+        SharedPartCacheDebug.irLimit = saved;
+        SharedPartCacheDebug.reset();
+      });
+      SharedPartCacheDebug.reset();
+      SharedPartCacheDebug.irLimit = 2;
+
+      Future<void> resolveWithDigest(String digest) {
+        buildStep.digests['lib/nodes.dart'] = digest;
+        return resolveSharedPartIrWithCacheForTest(buildStep, [root], root);
+      }
+
+      await resolveWithDigest('k1');
+      await resolveWithDigest('k2');
+      expect(SharedPartCacheDebug.irLength, 2);
+
+      // A third key meets the bound exactly: `>=` clears, `>` does not.
+      await resolveWithDigest('k3');
+      expect(SharedPartCacheDebug.irLength, 1);
+
+      await resolveWithDigest('k4');
+      expect(SharedPartCacheDebug.irLength, 2);
+
+      // Lowered under the retained length: `>=` still clears, `==` does not.
+      SharedPartCacheDebug.irLimit = 1;
+      await resolveWithDigest('k5');
+      expect(SharedPartCacheDebug.irLength, 1);
+    });
+
+    test('evicts the parsed-library cache at the bound, not past it', () async {
+      final saved = SharedPartCacheDebug.libraryIrLimit;
+      addTearDown(() {
+        SharedPartCacheDebug.libraryIrLimit = saved;
+        SharedPartCacheDebug.reset();
+      });
+      SharedPartCacheDebug.reset();
+      SharedPartCacheDebug.libraryIrLimit = 2;
+
+      Future<void> resolveWithDigest(String digest) {
+        buildStep.digests['lib/nodes.dart'] = digest;
+        return resolveSharedPartIrWithCacheForTest(buildStep, [root], root);
+      }
+
+      await resolveWithDigest('l1');
+      await resolveWithDigest('l2');
+      expect(SharedPartCacheDebug.libraryIrLength, 2);
+
+      await resolveWithDigest('l3');
+      expect(SharedPartCacheDebug.libraryIrLength, 1);
+
+      await resolveWithDigest('l4');
+      expect(SharedPartCacheDebug.libraryIrLength, 2);
+
+      SharedPartCacheDebug.libraryIrLimit = 1;
+      await resolveWithDigest('l5');
+      expect(SharedPartCacheDebug.libraryIrLength, 1);
+    });
   });
 }
 

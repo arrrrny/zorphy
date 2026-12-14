@@ -34,6 +34,11 @@
     <file>../zorphy_annotation/lib/src/opt.dart</file>
     <file>../zorphy_annotation/lib/src/List_E.dart</file>
     <file>../zorphy_annotation/lib/src/patch.dart</file>
+    <file>../zorphy_annotation/lib/src/patch_values.dart</file>
+    <file>../zorphy_annotation/lib/src/list_patch_op.dart</file>
+    <file>../zorphy_annotation/lib/src/map_patch_op.dart</file>
+    <file>../zorphy_annotation/lib/src/list_patch_delta.dart</file>
+    <file>../zorphy_annotation/lib/src/map_patch_delta.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_value.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_member.dart</file>
@@ -65,6 +70,11 @@
     <file>lib/src/parser/hierarchy_resolver.dart</file>
     <file>lib/src/parser/hierarchy_resolver/node_reader.dart</file>
     <file>lib/src/parser/hierarchy_resolver/resolve_phases.dart</file>
+    <file>lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart</file>
+    <file>lib/src/parser/hierarchy_resolver/resolver_type_helpers.dart</file>
+    <file>lib/src/parser/hierarchy_resolver/node_reader_fields.dart</file>
+    <file>lib/src/parser/hierarchy_resolver/node_reader_types.dart</file>
+    <file>lib/src/parser/hierarchy_resolver/resolve_finalize.dart</file>
     <file>lib/src/ast/type_ref.dart</file>
     <file>lib/src/common/name_type.dart</file>
     <file>lib/src/emission/emitter.dart</file>
@@ -72,19 +82,88 @@
     <file>lib/src/emission/polymorphic_patch_emitter.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter/member_stage.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter/wire_stage.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/emit_stage.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/class_builders.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/subtype_stage.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/method_helpers.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/member_stage_apply.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/member_stage_envelope.dart</file>
+    <file>lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/class_constants.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/class_constructors.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/class_emit_stage.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/class_equality_members.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/class_field_helpers.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/class_misc_helpers.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/class_spec_keys.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/class_spec_stage.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/class_value_members.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/polymorphic_field.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/variant_code_helpers.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/variant_factories.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/variant_fields.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/variant_rewriter.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/variant_scanner.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/variant_source_scan.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/boundary_field.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/classify.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/decode.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/decode_collections.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/emit_stage.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/encode.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/encode_typeparams.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/fromwire_body.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/private_helpers.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/read_field.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/towire_body.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/class_spec.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/collection_seeds.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/default_seeds.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/fixture_helpers.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/seed_helpers.dart</file>
+    <file>lib/src/emission/mock_fixture_emitter/type_fit.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_ast.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_class_scan.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_codecs.dart</file>
+    <file>lib/src/cli/entity_creator.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_annotation.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_indexes.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_indexes_helpers.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_legacy_key.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_parts.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_prefix.dart</file>
+    <file>lib/src/cli/services/project_validator/checks_pubspec.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/diff_helpers.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/field_helpers.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/indexes_class.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/key_helpers.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/public_api.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/sections_a.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/sections_b.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/statics.dart</file>
+    <file>lib/src/emission/entity_descriptor_generator/type_helpers.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_entity_scan.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_helpers.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_json_key.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_nullability.dart</file>
     <file>lib/src/helpers.dart</file>
     <file>lib/src/helpers/enum_names.dart</file>
     <file>lib/src/helpers/field_cast.dart</file>
     <file>lib/src/helpers/patch_class.dart</file>
     <file>lib/src/helpers/type_text.dart</file>
+    <file>lib/src/shared_part_builder.dart</file>
+    <file>lib/src/cli/services/version_checker.dart</file>
+    <file>lib/validator.dart</file>
     <file>lib/src/lints/no_bool_flags_lint.dart</file>
     <file>lib/src/merge/declaration_scanner.dart</file>
     <file>lib/src/merge/region_parser.dart</file>
     <file>lib/src/merge/merge_strategy.dart</file>
     <file>lib/src/merge/merge_orchestrator.dart</file>
     <file>lib/src/cli/utils/naming_utils.dart</file>
+    <file>lib/src/cli/generators/entity_template_generator.dart</file>
     <file>lib/src/cli/models/update_result.dart</file>
     <file>lib/src/migration/migrate_v3_runner.dart</file>
+    <file>lib/src/migration/part_directive_cleaner.dart</file>
     <file>lib/src/cli/models/validation_result.dart</file>
     <file>lib/src/cli/models/entity_config.dart</file>
     <file>lib/src/migration/v3_codemod.dart</file>
@@ -109,8 +188,12 @@
     <file>lib/src/canonical_json.dart</file>
     <file>lib/src/version.dart</file>
     <file>lib/builder.dart</file>
+    <file>lib/json_to_entity.dart</file>
     <file>lib/src/merge/ast_diff.dart</file>
     <file>lib/src/contract_test/zorphy_contract_test_builder.dart</file>
+    <file>lib/src/contract_test/sample_value_ast_builder.dart</file>
+    <file>lib/src/contract_test/zorphy_contract_extractor.dart</file>
+    <file>lib/src/contract_test/contract_test_ast_emitter.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>

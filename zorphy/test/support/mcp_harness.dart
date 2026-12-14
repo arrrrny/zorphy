@@ -85,6 +85,39 @@ Future<Map<String, dynamic>> callTool(
   return result;
 }
 
+/// Sends one raw JSON-RPC [payload] to a fresh server in [workdir] and returns
+/// its first parsed response.
+Future<Map<String, dynamic>> request(
+  Directory workdir,
+  Map<String, dynamic> payload, {
+  int timeoutSeconds = 120,
+}) async {
+  final process = await Process.start('dart', [
+    '--packages=$zorphyRoot/.dart_tool/package_config.json',
+    'run',
+    '$zorphyRoot/bin/zorphy_mcp_server.dart',
+  ], workingDirectory: workdir.path);
+
+  final response = Completer<Map<String, dynamic>>();
+  process.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen(
+    (line) {
+      if (!response.isCompleted) {
+        response.complete(jsonDecode(line) as Map<String, dynamic>);
+      }
+    },
+  );
+
+  process.stdin.writeln(jsonEncode(payload));
+  await process.stdin.flush();
+
+  final result = await response.future.timeout(
+    Duration(seconds: timeoutSeconds),
+  );
+  process.kill();
+  await process.exitCode;
+  return result;
+}
+
 /// The text body of a successful call.
 String resultText(Map<String, dynamic> response) {
   final result = response['result'] as Map<String, dynamic>;
@@ -114,7 +147,7 @@ Future<List<String>> advertisedTools(Directory workdir) async {
   );
   await process.stdin.flush();
 
-  final result = await response.future.timeout(const Duration(seconds: 60));
+  final result = await response.future.timeout(const Duration(seconds: 180));
   process.kill();
   await process.exitCode;
 

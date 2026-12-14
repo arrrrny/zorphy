@@ -173,8 +173,6 @@ final class ZorphyArchetypeValidator {
         column: lineInfo.getLocation(offset).columnNumber,
       ),
     );
-    // `annotation` is accepted for signature symmetry with `_validateIntent`.
-    assert(annotation.offset >= 0);
   }
 
   /// ZORPHY_E004 + missing `replaySafe` for an `@ZorphyIntent`.

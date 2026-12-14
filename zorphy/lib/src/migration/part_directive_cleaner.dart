@@ -75,7 +75,6 @@ class _DeclaredAnnotations extends RecursiveAstVisitor<void> {
     final name = node.name.name;
     if (zorphyArchetypeAnnotations.contains(name)) zorphy.add(name);
     if (_nonZorphyCodegenAnnotations.contains(name)) otherCodegen.add(name);
-    super.visitAnnotation(node);
   }
 }
 
@@ -193,8 +192,9 @@ class PartDirectiveCleaner {
     }
 
     final annotations = _declaredAnnotations(unit);
-    final hasZorphyPart =
-        declaredZorphyPart || keptZorphyPart != null || zorphyParts.isNotEmpty;
+    // Every `.zorphy.dart` directive sets `declaredZorphyPart`, so the
+    // declared flag is the whole "this file has a zorphy part" answer.
+    final hasZorphyPart = declaredZorphyPart;
     final zorphyTarget =
         zorphyName ?? _zorphyUriFromJsonPart(jsonParts.firstOrNull);
     final ownsJsonPart =
@@ -227,15 +227,16 @@ class PartDirectiveCleaner {
     }
 
     String? restoredZorphy;
-    if (zorphyName != null &&
-        zorphyParts.isNotEmpty &&
-        keptZorphyPart == null) {
-      // Every zorphy part was stale and none was kept: re-insert the correct
-      // name so the migrated library still includes its generated part
-      // (#538).
-      restoredZorphy = zorphyName;
-    } else if (ownsJsonPart && keptZorphyPart == null) {
-      restoredZorphy = zorphyTarget;
+    if (keptZorphyPart == null) {
+      if (zorphyParts.isNotEmpty) {
+        // Every zorphy part was stale and none was kept: re-insert the correct
+        // name so the migrated library still includes its generated part
+        // (#538). `zorphyParts` is only filled when the name is known, so
+        // `zorphyName` is non-null here.
+        restoredZorphy = zorphyName;
+      } else if (ownsJsonPart) {
+        restoredZorphy = zorphyTarget;
+      }
     }
 
     if (removals.isEmpty) return PartDirectiveCleanResult.unchanged(source);
@@ -279,14 +280,8 @@ class PartDirectiveCleaner {
     const cr = 0x0D;
     const lf = 0x0A;
     var i = end;
-    if (i < source.length && source.codeUnitAt(i) == cr) {
-      i++;
-      if (i < source.length && source.codeUnitAt(i) == lf) {
-        i++;
-      }
-    } else if (i < source.length && source.codeUnitAt(i) == lf) {
-      i++;
-    }
+    if (i < source.length && source.codeUnitAt(i) == cr) i++;
+    if (i < source.length && source.codeUnitAt(i) == lf) i++;
     return i;
   }
 

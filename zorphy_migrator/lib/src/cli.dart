@@ -10,8 +10,29 @@ import 'model.dart';
 import 'report.dart';
 import 'rewriter.dart';
 
+/// Model detection used by [MigratorCli.run] when none is injected: a
+/// failure in here is what the CLI reports as an analysis error, and no
+/// portable input makes the real detectors throw.
+Future<List<FreezedClassModel>> _detectModels(List<String> files) async {
+  final freezedModels = await FreezedDetector().detect(files);
+  final exchangeableModels = await ExchangeableDetector().detect(files);
+  return [...freezedModels, ...exchangeableModels];
+}
+
 /// Exit codes: 0 = clean, 1 = manual items present, 2 = analysis error.
 class MigratorCli {
+  /// Model detection for [run], injectable in tests: a failure in here is
+  /// what the CLI reports as an analysis error, and no portable input makes
+  /// the real detectors throw.
+  ///
+  /// A constructor field rather than a mutable top-level function: the CLI is
+  /// exported, so a process-global would let any consumer silently replace
+  /// detection for every [MigratorCli] in the isolate.
+  final Future<List<FreezedClassModel>> Function(List<String> files)
+  detectModels;
+
+  MigratorCli({this.detectModels = _detectModels});
+
   static const exitClean = 0;
   static const exitManualItems = 1;
   static const exitAnalysisError = 2;
@@ -81,9 +102,7 @@ class MigratorCli {
 
     List<FreezedClassModel> models;
     try {
-      final freezedModels = await FreezedDetector().detect(files);
-      final exchangeableModels = await ExchangeableDetector().detect(files);
-      models = [...freezedModels, ...exchangeableModels];
+      models = await detectModels(files);
     } catch (e) {
       stderr.writeln('Analysis error: $e');
       return exitAnalysisError;
@@ -149,7 +168,8 @@ class MigratorCli {
       }
     }
 
-    if (!apply && diffs.isNotEmpty) {
+    // `diffs` is only filled on the dry-run path, so `!apply` is implied.
+    if (diffs.isNotEmpty) {
       stdout.write(diffs);
     }
 
@@ -187,22 +207,12 @@ class MigratorCli {
       final f = File(target);
       if (f.path.endsWith('.dart') && !skip(f)) files.add(f.absolute.path);
     } else if (entity == FileSystemEntityType.directory) {
-      // A package root's tests and integration tests consume generated
-      // helpers too: a feature used only there still has to be generated, or
-      // the suite stops compiling. Anything else is scanned as given. The set
-      // keeps the root walk and the extra dirs from double-counting a file.
-      final roots = <String>{target};
-      if (File(p.join(target, 'pubspec.yaml')).existsSync()) {
-        for (final extra in ['test', 'integration_test']) {
-          final dir = p.join(target, extra);
-          if (Directory(dir).existsSync()) roots.add(dir);
-        }
-      }
-      for (final root in roots) {
-        for (final e in Directory(root).listSync(recursive: true)) {
-          if (e is File && e.path.endsWith('.dart') && !skip(e)) {
-            files.add(e.absolute.path);
-          }
+      // One recursive walk covers a package root's `test/` and
+      // `integration_test/` too: adding them as extra roots only produced
+      // duplicates the final `toSet()` removed.
+      for (final e in Directory(target).listSync(recursive: true)) {
+        if (e is File && e.path.endsWith('.dart') && !skip(e)) {
+          files.add(e.absolute.path);
         }
       }
     }
