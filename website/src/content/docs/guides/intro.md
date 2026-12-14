@@ -19,6 +19,11 @@ dev_dependencies:
   build_runner: ^2.17.1
 ```
 
+If your code keeps a `@JsonKey` annotation or generates an enum with wire names
+(`zorphy enum` members written `member:wire`), also add `json_annotation` to
+your own dependencies and import it where the annotation is used:
+`zorphy_annotation` no longer depends on or re-exports it (#1027).
+
 ```bash
 dart pub get
 dart run build_runner build   # generates one colocated <library>.zorphy.dart per library

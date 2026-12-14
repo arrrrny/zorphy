@@ -78,16 +78,17 @@ dependency_overrides:
       expect(report, contains('Converted classes (11)'));
       expect(report, contains('Needs manual attention (0)'));
 
-      // 3. Post-migration step a user would do: swap the import and repoint
-      //    the part directive to the colocated `<library>.zorphy.dart` the
-      //    consumer authors (issue #309 retired the `_br_` mirror tree, so the
-      //    builder no longer inserts a shared-part directive). No `.g.dart`
+      // 3. Post-migration step a user would do: drop the freezed import and
+      //    repoint the part directive to the colocated `<library>.zorphy.dart`
+      //    the consumer authors (issue #309 retired the `_br_` mirror tree, so
+      //    the builder no longer inserts a shared-part directive). No `.g.dart`
       //    part is needed: the v3 wire codecs are generated unconditionally.
+      //    The migrator already added the `json_annotation` import its kept
+      //    `@JsonKey`s need (#1027), so only the freezed import is replaced.
       final finalized = migrated
           .replaceAll(
             "import 'package:freezed_annotation/freezed_annotation.dart';",
-            "import 'package:json_annotation/json_annotation.dart';\n"
-                "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
           )
           .replaceAll(
             "part 'input.freezed.dart';",

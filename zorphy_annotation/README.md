@@ -55,6 +55,11 @@ dev_dependencies:
   build_runner: ^2.0.0
 ```
 
+If your code keeps a `@JsonKey` annotation or generates an enum with wire names
+(`zorphy enum` members written `member:wire`), also add `json_annotation` to
+your own dependencies and import it where the annotation is used:
+`zorphy_annotation` no longer depends on or re-exports it (#1027).
+
 ## 🚀 Quick Start
 
 ### 1. Define Your Entity

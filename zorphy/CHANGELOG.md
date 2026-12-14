@@ -17,8 +17,13 @@
   `principalKeyFields`, `encodeKey` or `keyDigest`).
 - **The `json_annotation` re-export (#1027).** `zorphy_annotation` no longer
   depends on or re-exports `package:json_annotation`. The generator still
-  recognizes `@JsonKey(name: ...)` by analyzer URI, so a consumer that imports
-  `package:json_annotation/json_annotation.dart` itself keeps compiling.
+  recognizes `@JsonKey(name: ...)` by analyzer URI, but a consumer that keeps
+  `@JsonKey` metadata (or generates an enum with wire names) must now declare
+  `json_annotation` in its own `pubspec.yaml` and import
+  `package:json_annotation/json_annotation.dart` itself. Scaffolded fields with
+  a wire name and the migrator's output use `@ZorphyField(wireName: ...)`
+  instead, and the migrator adds the `json_annotation` import when a kept
+  `@JsonKey` needs it.
 
 ## [3.8.5] - 2026-12-13
 

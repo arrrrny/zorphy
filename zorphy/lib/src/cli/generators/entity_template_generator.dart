@@ -394,9 +394,13 @@ class EntityTemplateGenerator {
     });
   }
 
-  /// Adds the getter declarations for [fields], emitting an
-  /// `@JsonKey(name: ...)` annotation above a getter when the field's
+  /// Adds the getter declarations for [fields], emitting a
+  /// `@ZorphyField(wireName: ...)` annotation above a getter when the field's
   /// [FieldDefinition.jsonName] differs from its Dart [FieldDefinition.name].
+  ///
+  /// The annotation is zorphy's own (zorphy_annotation): layer 0 no longer
+  /// re-exports `@JsonKey` since 3.9.0 (#1027), so a scaffold that emitted it
+  /// would not analyze without an extra `json_annotation` dependency.
   ///
   /// When [prependAutoId] is true and no field is named `id`, the
   /// `String get id;` identity field is written first.
@@ -447,8 +451,8 @@ class EntityTemplateGenerator {
             ..returns = refer(field.fullType);
           if (field.jsonName != null) {
             m.annotations.add(
-              refer('JsonKey').call([], {
-                'name': CodeExpression(
+              refer('ZorphyField').call([], {
+                'wireName': CodeExpression(
                   Code("'${escapeDartStringLiteral(field.jsonName!)}'"),
                 ),
               }),

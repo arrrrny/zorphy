@@ -100,6 +100,12 @@ dev_dependencies:
   build_runner: ^2.4.0
 ```
 
+If your code keeps a `@JsonKey` annotation (on migrated sources or on a scaffold
+field with a wire name) or generates an enum with wire names (`zorphy enum`
+members written `member:wire`), also add `json_annotation` to your own
+dependencies and import it where the annotation is used: `zorphy_annotation`
+no longer depends on or re-exports it (#1027).
+
 Requires Dart `>=3.12.0` and analyzer `^14.0.0` (the analyzer 13.x leg is
 retired).
 

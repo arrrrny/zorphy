@@ -17,6 +17,36 @@ class Rewriter {
     return result;
   }
 
+  /// The explicit `json_annotation` import a migrated library needs once it
+  /// keeps a `@JsonKey`.
+  static const jsonAnnotationImport =
+      "import 'package:json_annotation/json_annotation.dart';";
+
+  /// Adds [jsonAnnotationImport] to [source] when it still carries a
+  /// `@JsonKey` and does not import it yet.
+  ///
+  /// Layer 0 (`zorphy_annotation`) stopped depending on and re-exporting
+  /// `json_annotation` in 3.9.0 (#1027). The migrator preserves a source
+  /// `@JsonKey(...)` verbatim and turns `@Default(expr)` into
+  /// `@JsonKey(defaultValue: expr)`, so a migrated library that keeps either
+  /// would no longer resolve the annotation through the zorphy import. The
+  /// import is inserted after the last existing import; a `part of` file
+  /// shares its library's imports and gets no directive of its own.
+  String ensureJsonAnnotationImport(String source) {
+    if (!source.contains('@JsonKey')) return source;
+    if (source.contains('json_annotation/json_annotation.dart')) return source;
+    if (RegExp(r'^\s*part of\s', multiLine: true).hasMatch(source)) {
+      return source;
+    }
+    final imports = RegExp(
+      r'^import\s+.*;$',
+      multiLine: true,
+    ).allMatches(source).toList();
+    if (imports.isEmpty) return source;
+    final at = imports.last.end;
+    return source.replaceRange(at, at, '\n$jsonAnnotationImport');
+  }
+
   /// Produces a unified diff between [original] and [revised]
   /// (LCS-based, 3 lines of context).
   String unifiedDiff(String original, String revised, String path) {
