@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -19,19 +20,38 @@ import 'package:test/test.dart';
 /// whatever the SDK on `PATH` formats to, exactly like the CI `format` job.
 void main() {
   final manifest = File('mutation-scope.xml');
-  final source = manifest.readAsStringSync();
+  final sweepScript = File(
+    '${Directory.current.parent.path}/scripts/mutation_test_command.sh',
+  );
 
-  List<String> files() =>
-      RegExp(r'<file>(.*?)</file>')
-          .allMatches(source)
-          .map((match) => match.group(1)!.trim())
-          .toList();
+  String manifestSource() => manifest.readAsStringSync();
+
+  /// The scoped file list exactly as the sweep derives it: the script's own
+  /// `--print-scope-files` extraction, never a second regex here that could
+  /// stay green while the script's drifts.
+  List<String> scopedFiles() {
+    final result = Process.runSync('bash', <String>[
+      sweepScript.path,
+      '--print-scope-files',
+    ]);
+    expect(
+      result.exitCode,
+      0,
+      reason:
+          '${sweepScript.path} --print-scope-files failed, so the sweep would '
+          'have no files to format-check:\n${result.stdout}${result.stderr}',
+    );
+    return const LineSplitter()
+        .convert(result.stdout as String)
+        .where((line) => line.isNotEmpty)
+        .toList();
+  }
 
   test('the manifest keeps the non-writing format check', () {
     final commands = RegExp(
       r'<command\b[^>]*>(.*?)</command>',
       dotAll: true,
-    ).allMatches(source).map((match) => match.group(1)!.trim());
+    ).allMatches(manifestSource()).map((match) => match.group(1)!.trim());
     expect(
       commands.any((command) => command.contains('mutation_test_command.sh')),
       isTrue,
@@ -41,9 +61,7 @@ void main() {
           'checked at all',
     );
 
-    final script = File(
-      '${Directory.current.parent.path}/scripts/mutation_test_command.sh',
-    ).readAsStringSync();
+    final script = sweepScript.readAsStringSync();
     expect(
       script,
       contains('dart format --output=none --set-exit-if-changed'),
@@ -54,7 +72,7 @@ void main() {
   });
 
   test('every scoped source is dart format clean', () {
-    final entries = files();
+    final entries = scopedFiles();
     expect(
       entries,
       isNotEmpty,
@@ -77,5 +95,5 @@ void main() {
           'code!"). Format the files it names with the SDK that runs the '
           'sweep:\n${result.stdout}${result.stderr}',
     );
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
