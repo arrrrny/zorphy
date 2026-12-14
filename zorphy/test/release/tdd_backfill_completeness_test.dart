@@ -52,7 +52,8 @@ const _libOnlyFeatures = <String, String>{
   '#317': 'test/generation/enum_wire_boundary_test.dart',
   '#319': 'test/release/wire_capability_matrix_test.dart',
   '#337': 'test/audit/class_name_convention_test.dart',
-  '#347': 'test/merge_public_api_test.dart',
+  // #347 (the smart-merge public export) was retired in #1027 together with
+  // the merge module; there is no test file left to name.
   '#351': 'test/release/sdk_floor_alignment_test.dart',
   '#358': 'test/release/lib_src_tree_diff_guard_test.dart',
   '#368': 'test/audit/source_emitter_stringbuffer_audit_test.dart',

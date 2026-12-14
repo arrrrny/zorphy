@@ -1,3 +1,11 @@
+## [3.9.0] - 2026-12-14
+
+### Changed
+
+- Lockstep release with `zorphy` 3.9.0; no API change in this package. The
+  migrator stays active and version-locked with `zorphy` and
+  `zorphy_annotation` (#1027).
+
 ## [3.8.5] - 2026-12-14
 
 ### Change

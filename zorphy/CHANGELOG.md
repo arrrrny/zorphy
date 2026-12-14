@@ -1,3 +1,25 @@
+## [3.9.0] - 2026-12-14
+
+### Removed
+
+- **The smart-merge module (#1027).** `lib/src/merge/` (`MergeOrchestrator`,
+  `MergeStrategy`, `MergeResult`, `MergeMode`, the region parser, declaration
+  scanner and AST diff) is gone, and so is its export from `lib/zorphy.dart`.
+  The v3 shared-part builder replaces it:
+  `ZorphySharedPartBuilder` in `lib/src/shared_part_builder.dart` writes the
+  colocated `<library>.zorphy.dart` part directly. This is a breaking change to
+  the surface #355 published; it ships in this minor by the maintainer's 3.9.0
+  ruling (#1027) instead of a `^4.0.0` bump, to avoid a 45-repo solver cascade.
+- **The legacy v2 annotation residue (#1027)** that `zorphy_annotation`
+  deprecated with a removal version: `List_E` (use a plain `List`), `Opt` /
+  `OptExtension` (use nullable values), the legacy `Patch<T>` entry point with
+  `Patch.fromJson` (use `ZorphyPatch<T>`), and `ZorphyScalarKeyAccess` (use
+  `principalKeyFields`, `encodeKey` or `keyDigest`).
+- **The `json_annotation` re-export (#1027).** `zorphy_annotation` no longer
+  depends on or re-exports `package:json_annotation`. The generator still
+  recognizes `@JsonKey(name: ...)` by analyzer URI, so a consumer that imports
+  `package:json_annotation/json_annotation.dart` itself keeps compiling.
+
 ## [3.8.5] - 2026-12-13
 
 ### Fixed

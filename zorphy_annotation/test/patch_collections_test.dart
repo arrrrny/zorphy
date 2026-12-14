@@ -410,10 +410,9 @@ void main() {
   });
 
   group('PatchNested', () {
-    test('resolves through the legacy Patch surface', () {
+    test('resolves a carried field through its nested patch', () {
       const nested = PatchNested<String, _NamePatch>(_NamePatch('grace'));
-      expect(nested, isA<Patch<String>>());
-      expect((nested as Patch<String>).applyTo('ada'), 'grace');
+      expect(nested.apply('ada'), 'grace');
     });
 
     test('delegates the patch algebra to the nested patch', () {

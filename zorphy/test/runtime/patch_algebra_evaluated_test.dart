@@ -1,22 +1,9 @@
-// Pins the legacy `Patch` entry point on purpose until 3.9.0 removes it.
-// ignore_for_file: deprecated_member_use
+// Pins the v3 patch algebra on purpose; the legacy `Patch<T>` entry point was
+// removed in 3.9.0 (#1027).
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 void main() {
-  test('Patch.fromJson remains an explicit generated-class hook', () {
-    expect(
-      () => Patch.fromJson<int>(const {'value': 1}),
-      throwsA(
-        isA<UnimplementedError>().having(
-          (error) => error.message,
-          'message',
-          'fromJson must be implemented by generated Patch classes',
-        ),
-      ),
-    );
-  });
-
   group('ZorphyPatchAlgebra', () {
     test(
       'changedPaths, conflicts, and composePatches use the wire contract',
@@ -120,7 +107,6 @@ void main() {
       expect(nested.isEmpty, isFalse);
       expect(nested.isNotEmpty, isTrue);
       expect(nested.apply('before'), 'next');
-      expect(nested.applyTo('before'), 'next');
       expect(nested.invert('before').apply('next'), 'before');
       expect(nested.toWire(), {'value': 'next'});
       expect(nested.hashCode, const _StringPatch('next').hashCode);

@@ -3,15 +3,14 @@ import 'patch.dart';
 
 /// The base every generated `<Name>Patch` extends (ISSUE-007).
 ///
-/// It implements both patch surfaces: the legacy [Patch] entry point the
-/// original `patchWith` resolves a carried field through, and the v3
-/// [ZorphyPatch] algebra (`isEmpty` / `apply` / `compose` / `invert` /
-/// `toWire`) the generated class fills in. Implementing [ZorphyPatch] here is
-/// what lets a generated patch stand in for the `SubPatch` bound of
-/// [PatchNested] — a nested field carries its sub-entity's own generated patch,
-/// so that patch has to BE a [ZorphyPatch] of the sub-entity (ISSUE-008).
+/// It implements the v3 [ZorphyPatch] algebra (`isEmpty` / `apply` / `compose`
+/// / `invert` / `toWire`) the generated class fills in. Implementing
+/// [ZorphyPatch] here is what lets a generated patch stand in for the
+/// `SubPatch` bound of [PatchNested] — a nested field carries its sub-entity's
+/// own generated patch, so that patch has to BE a [ZorphyPatch] of the
+/// sub-entity (ISSUE-008).
 abstract class PatchBase<TEntity, TEnum extends Enum>
-    implements Patch<TEntity>, ZorphyPatch<TEntity> {
+    implements ZorphyPatch<TEntity> {
   /// Creates a patch holding [patchMap], or a fresh mutable map when it is
   /// omitted.
   ///

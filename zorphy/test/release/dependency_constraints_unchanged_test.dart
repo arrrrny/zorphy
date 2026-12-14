@@ -44,7 +44,7 @@ void main() {
         // version-locked trio). The record moves with the pin: `^3.7.0` names
         // the release being cut, so it is updated in the same change that bumps
         // the trio.
-        'zorphy_annotation': '^3.8.5',
+        'zorphy_annotation': '^3.9.0',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',
@@ -70,19 +70,14 @@ void main() {
       };
 
       final expectedAnnotationDeps = <String, String>{
-        // issue #233 reconciled the #176 zero-dependency gate against the
-        // runtime requirements (#175): the v3 annotation surface keeps
-        // `crypto` (ZorphyIntentDigest needs SHA-256 over the canonical
-        // intent payload) and `json_annotation` (`@JsonKey` is the v3
-        // field-level wire annotation the generator reads by name and the
-        // migrator emits — re-exported for the documented single import).
-        // `meta` is re-exported again (#274): the v2 package re-exported
-        // `@protected` / `@immutable`, and a migrated consumer must keep
-        // compiling. The former `collection` / `quiver` deps stay removed —
-        // collection's List/Map equality is now a local shim, and the
-        // quiver re-export is gone.
+        // Layer 0 is `crypto` + `meta` only (#1027): `crypto` stays because
+        // `ZorphyIntentDigest` needs SHA-256 over the canonical intent
+        // payload, and `meta` is re-exported (#274) so a migrated consumer's
+        // `@protected` / `@immutable` keep compiling. `json_annotation` was
+        // removed with the v2-residue cleanup: the generator still reads
+        // `@JsonKey` by analyzer URI, but a consumer imports it itself. The
+        // former `collection` / `quiver` deps stay removed too.
         'crypto': '^3.0.7',
-        'json_annotation': '^4.12.0',
         'meta': '^1.17.0',
       };
 

@@ -37,12 +37,6 @@ package:zorphy/zorphy.dart:
   visibleForOverriding (static const getter: Object)
   visibleForTesting (static const getter: Object)
   zorphyWireMaxDepth (static const getter: int = 64)
-  $checkKeys (function: void Function(Map<dynamic, dynamic>, {List<String>? allowedKeys, List<String>? disallowNullValues, List<String>? requiredKeys}))
-  $checkedConvert (function: T Function<T>(Map<dynamic, dynamic>, String, T Function(dynamic), {Object? Function(Map<dynamic, dynamic>, String)? readValue}))
-  $checkedCreate (function: T Function<T>(String, Map<dynamic, dynamic>, T Function(S Function<S>(String, S Function(Object?), {Object? Function(Map<dynamic, dynamic>, String)? readValue})), {Map<String, String> fieldKeyMap = {}}))
-  $checkedNew (function: T Function<T>(String, Map<dynamic, dynamic>, T Function(), {Map<String, String>? fieldKeyMap}))
-  $enumDecode (function: K Function<K extends Enum, V>(Map<K, V>, Object?, {K? unknownValue}))
-  $enumDecodeNullable (function: K? Function<K extends Enum, V>(Map<K, V>, Object?, {Enum? unknownValue}))
   zorphyCollectionEquals (function: bool Function(Object?, Object?))
   zorphyCollectionHash (function: int Function(Object?))
   zorphyConflictPath (function: String? Function(String, String))
@@ -63,14 +57,6 @@ package:zorphy/zorphy.dart:
     importedUris (getter: List<String>)
     intentTypes (getter: Set<String>)
     partUris (getter: List<String>)
-  AstDiff (class extends Object):
-    buildSummary (static method: String Function(List<DiffEntry>))
-    diff (static method: List<DiffEntry> Function({required String existingSource, String? filePath, required String generatedSource}))
-    new (constructor: AstDiff Function())
-  BadKeyException (class extends Object implements Exception, abstract):
-    map (getter: Map<dynamic, dynamic>)
-    message (getter: String)
-    toString (method: String Function())
   BoundaryErr (class<T> extends ZorphyBoundaryResult<T>, final):
     new (const constructor: BoundaryErr<T> Function({required String targetType, required List<FieldViolation> violations}))
     hashCode (getter: int)
@@ -82,39 +68,12 @@ package:zorphy/zorphy.dart:
     hashCode (getter: int)
     value (getter: T)
     == (method: bool Function(Object))
-  CheckedFromJsonException (class extends Object implements Exception):
-    new (constructor: CheckedFromJsonException Function(Map<dynamic, dynamic>, String?, String, String?, {bool badKey = false}))
-    badKey (getter: bool)
-    className (getter: String?)
-    innerError (getter: Object?)
-    innerStack (getter: StackTrace?)
-    key (getter: String?)
-    map (getter: Map<dynamic, dynamic>)
-    message (getter: String?)
-    toString (method: String Function())
   Contains (class<TEntity, TValue> extends Filter<TEntity>):
     new (const constructor: Contains<TEntity, TValue> Function(Field@1<TEntity, TValue>, TValue))
     field (getter: Field@1<TEntity, TValue>)
     value (getter: TValue)
     matches (method: bool Function(TEntity))
     toJson (method: Map<String, dynamic> Function())
-  DiffEntry (class extends Object):
-    new (const constructor: DiffEntry Function({required String description, required int newLine, required int oldLine, required DiffType type}))
-    description (getter: String)
-    newLine (getter: int)
-    oldLine (getter: int)
-    type (getter: DiffType)
-    toString (method: String Function())
-  DiffType (enum):
-    added (enum constant: DiffType)
-    modified (enum constant: DiffType)
-    removed (enum constant: DiffType)
-    unchanged (enum constant: DiffType)
-    values (static const getter: List<DiffType>)
-  DisallowedNullValueException (class extends BadKeyException):
-    new (constructor: DisallowedNullValueException Function(List<String>, Map<dynamic, dynamic>))
-    keysWithNullValues (getter: List<String>)
-    message (getter: String)
   EntityConfig (class extends Object):
     new (const constructor: EntityConfig Function({ZorphyArchetype? archetype, bool dryRun = false, List<String> explicitSubtypes = [], String? extendsInterface, List<FieldDefinition> fields = [], bool generateCompareTo = true, bool generateCopyWithFn = false, bool generateFilter = false, bool generateJson = true, bool generateSubtypes = false, List<IndexDefinition> indexes = [], bool isNonSealed = false, bool isSealed = false, ZorphyKind kind = ZorphyKind.entity, required String name, String? outputDir, String? packageName, bool prefixNested = true, String principalKey = 'id', bool? replaySafe, List<String> staticMembers = [], String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition> variants = []}))
     archetype (getter: ZorphyArchetype?)
@@ -209,13 +168,6 @@ package:zorphy/zorphy.dart:
     nullable (getter: bool)
     type (getter: String)
     copyWith (method: FieldDefinition Function({bool? isExternal, String? jsonName, String? name, bool? nullable, String? type}))
-  FieldRename (enum):
-    kebab (enum constant: FieldRename)
-    none (enum constant: FieldRename)
-    pascal (enum constant: FieldRename)
-    screamingSnake (enum constant: FieldRename)
-    snake (enum constant: FieldRename)
-    values (static const getter: List<FieldRename>)
   FieldViolation (class extends Object, final):
     new (const constructor: FieldViolation Function({required String actual, String? code, required String expected, required String path}))
     actual (getter: String)
@@ -261,61 +213,6 @@ package:zorphy/zorphy.dart:
     fields (getter: List<String>)
     unique (getter: bool)
     toString (method: String Function())
-  JsonConverter (class<T, S> extends Object, abstract):
-    new (const constructor: JsonConverter<T, S> Function())
-    fromJson (method: T Function(S))
-    toJson (method: S Function(T))
-  JsonEnum (class extends Object):
-    new (const constructor: JsonEnum Function({bool alwaysCreate = false, FieldRename fieldRename = FieldRename.none, String? valueField}))
-    alwaysCreate (getter: bool)
-    fieldRename (getter: FieldRename)
-    valueField (getter: String?)
-  JsonKey (class extends Object):
-    nullForUndefinedEnumValue (static const getter: Enum)
-    new (const constructor: JsonKey Function({Object? defaultValue, bool? disallowNullValue, bool? explicitJsonNullWhenNonNullField, Function? fromJson, deprecated bool? ignore, bool? includeFromJson, bool? includeIfNull, bool? includeToJson, String? name, deprecated bool? nullable, Object? Function(Map<dynamic, dynamic>, String)? readValue, bool? required, Function? toJson, Enum? unknownEnumValue}))
-    defaultValue (getter: Object?)
-    disallowNullValue (getter: bool?)
-    explicitJsonNullWhenNonNullField (getter: bool?)
-    fromJson (getter: Function?)
-    ignore (getter: bool?, deprecated)
-    includeFromJson (getter: bool?)
-    includeIfNull (getter: bool?)
-    includeToJson (getter: bool?)
-    name (getter: String?)
-    readValue (getter: Object? Function(Map<dynamic, dynamic>, String)?)
-    required (getter: bool?)
-    toJson (getter: Function?)
-    unknownEnumValue (getter: Enum?)
-  JsonLiteral (class extends Object):
-    new (const constructor: JsonLiteral Function(String, {bool asConst = false}))
-    asConst (getter: bool)
-    path (getter: String)
-  JsonSerializable (class extends Object):
-    defaults (static const getter: JsonSerializable = JsonSerializable(anyMap: false, checked: false, constructor: '', createFactory: true, createToJson: true, disallowUnrecognizedKeys: false, explicitToJson: false, fieldRename: FieldRename.none, genericArgumentFactories: false, ignoreUnannotated: false, includeIfNull: true), deprecated)
-    new (const constructor: JsonSerializable Function({bool? anyMap, bool? checked, String? constructor, List<JsonConverter<dynamic, dynamic>>? converters, bool? createFactory, bool? createFieldMap, bool? createJsonKeys, bool? createJsonSchema, bool? createPerFieldToJson, bool? createToJson, bool? dateTimeUtc, bool? disallowUnrecognizedKeys, bool? explicitToJson, FieldRename? fieldRename, bool? genericArgumentFactories, bool? ignoreUnannotated, bool? includeIfNull, deprecated bool? nullable}))
-    fromJson (constructor: JsonSerializable Function(Map<String, dynamic>))
-    anyMap (getter: bool?)
-    checked (getter: bool?)
-    constructor (getter: String?)
-    converters (getter: List<JsonConverter<dynamic, dynamic>>?)
-    createFactory (getter: bool?)
-    createFieldMap (getter: bool?)
-    createJsonKeys (getter: bool?)
-    createJsonSchema (getter: bool?)
-    createPerFieldToJson (getter: bool?)
-    createToJson (getter: bool?)
-    dateTimeUtc (getter: bool?)
-    disallowUnrecognizedKeys (getter: bool?)
-    explicitToJson (getter: bool?)
-    fieldRename (getter: FieldRename?)
-    genericArgumentFactories (getter: bool?)
-    ignoreUnannotated (getter: bool?)
-    includeIfNull (getter: bool?)
-    toJson (method: Map<String, dynamic> Function())
-    withDefaults (method: JsonSerializable Function(), deprecated)
-  JsonValue (class extends Object):
-    new (const constructor: JsonValue Function(dynamic))
-    value (getter: dynamic)
   ListAppend (class<E> extends ListPatchOp<E>, final):
     new (const constructor: ListAppend<E> Function(E))
     hashCode (getter: int)
@@ -329,7 +226,7 @@ package:zorphy/zorphy.dart:
     == (method: bool Function(Object))
     equals (method: bool Function(List<Object?>?, List<Object?>?))
     hash (method: int Function(Object?))
-  ListPatchDelta (class<E> extends Object implements ZorphyPatch<List<E>>, Patch<List<E>>, final):
+  ListPatchDelta (class<E> extends Object implements ZorphyPatch<List<E>>, final):
     diff (static method: ListPatchDelta<E> Function<E>(List<E>, List<E>))
     diffKeyed (static method: ListPatchDelta<E> Function<E>(List<E>, List<E>, {required Object? Function(E) keyOf}))
     new (const constructor: ListPatchDelta<E> Function(List<ListPatchOp<E>>))
@@ -341,7 +238,6 @@ package:zorphy/zorphy.dart:
     ops (getter: List<ListPatchOp<E>>)
     == (method: bool Function(Object))
     apply (method: List<E> Function(List<E>))
-    applyTo (method: List<E> Function(List<E>))
     compose (method: ListPatchDelta<E> Function(ListPatchDelta<E>))
     invert (method: ListPatchDelta<E> Function(List<E>))
     mapElements (method: ListPatchDelta<F> Function<F>(F Function(E)))
@@ -394,34 +290,6 @@ package:zorphy/zorphy.dart:
     == (method: bool Function(Object))
     apply (method: List<E> Function(List<E>))
     toString (method: String Function())
-  List_E (class<E> extends Object, deprecated):
-    new (const constructor: List_E<E> Function(List<E>))
-    empty (constructor: List_E<E> Function())
-    filled (constructor: List_E<E> Function(int, E))
-    from (constructor: List_E<E> Function(Iterable<E>))
-    generate (constructor: List_E<E> Function(int, E Function(int)))
-    growable (constructor: List_E<E> Function([int = 0]))
-    hashCode (getter: int)
-    isEmpty (getter: bool)
-    isNotEmpty (getter: bool)
-    iterator (getter: Iterator<E>)
-    length (getter: int)
-    list (getter: List<E>)
-    == (method: bool Function(Object))
-    [] (method: E Function(int))
-    []= (method: void Function(int, E))
-    add (method: void Function(E))
-    addAll (method: void Function(Iterable<E>))
-    clear (method: void Function())
-    insertAll (method: void Function(int, Iterable<E>))
-    map (method: List_E<R> Function<R>(R Function(E)))
-    remove (method: bool Function(Object?))
-    removeRange (method: void Function(int, int))
-    skip (method: List_E<E> Function(int))
-    sort (method: void Function([int Function(E, E)?]))
-    take (method: List_E<E> Function(int))
-    toString (method: String Function())
-    where (method: List_E<E> Function(bool Function(E)))
   Lt (class<TEntity, TValue> extends Filter<TEntity>):
     new (const constructor: Lt<TEntity, TValue> Function(Field@1<TEntity, TValue>, TValue))
     field (getter: Field@1<TEntity, TValue>)
@@ -440,7 +308,7 @@ package:zorphy/zorphy.dart:
     == (method: bool Function(Object))
     equals (method: bool Function(Map<Object?, Object?>?, Map<Object?, Object?>?))
     hash (method: int Function(Object?))
-  MapPatchDelta (class<K, V> extends Object implements ZorphyPatch<Map<K, V>>, Patch<Map<K, V>>, final):
+  MapPatchDelta (class<K, V> extends Object implements ZorphyPatch<Map<K, V>>, final):
     diff (static method: MapPatchDelta<K, V> Function<K, V>(Map<K, V>, Map<K, V>))
     new (const constructor: MapPatchDelta<K, V> Function(List<MapPatchOp<K, V>>))
     empty (constructor: MapPatchDelta<K, V> Function())
@@ -451,7 +319,6 @@ package:zorphy/zorphy.dart:
     ops (getter: List<MapPatchOp<K, V>>)
     == (method: bool Function(Object))
     apply (method: Map<K, V> Function(Map<K, V>))
-    applyTo (method: Map<K, V> Function(Map<K, V>))
     compose (method: MapPatchDelta<K, V> Function(MapPatchDelta<K, V>))
     invert (method: MapPatchDelta<K, V> Function(Map<K, V>))
     mapEntries (method: MapPatchDelta<K2, V2> Function<K2, V2>({required K2 Function(K) key, required V2 Function(V) value}))
@@ -485,39 +352,6 @@ package:zorphy/zorphy.dart:
     == (method: bool Function(Object))
     apply (method: Map<K, V> Function(Map<K, V>))
     toString (method: String Function())
-  MergeConflict (class extends Object):
-    new (const constructor: MergeConflict Function({required String existingContent, required String generatedContent, required int line, required String message, required String suggestion}))
-    existingContent (getter: String)
-    generatedContent (getter: String)
-    line (getter: int)
-    message (getter: String)
-    suggestion (getter: String)
-    toString (method: String Function())
-  MergeMode (enum, deprecated):
-    force (enum constant: MergeMode)
-    smart (enum constant: MergeMode)
-    values (static const getter: List<MergeMode>, deprecated)
-  MergeOrchestrator (class extends Object, deprecated):
-    merge (static method: MergeResult Function({required String existingContent, String? filePath, required String generatedContent, MergeMode mode = MergeMode.smart}))
-    safeFormat (static method: String Function(String))
-    simpleDiff (static method: String Function(String, String))
-    structuralMerge (static method: MergeResult Function({required List<DiffEntry> diffEntries, required String existingContent, required String generatedContent}))
-    new (constructor: MergeOrchestrator Function(), deprecated)
-  MergeResult (class extends Object):
-    new (const constructor: MergeResult Function({required List<MergeConflict> conflicts, required String content, required String diffSummary, required bool hasChanges}))
-    unchanged (constructor: MergeResult Function(String))
-    conflicts (getter: List<MergeConflict>)
-    content (getter: String)
-    diffSummary (getter: String)
-    hasChanges (getter: bool)
-    isClean (getter: bool)
-  MergeStrategy (class extends Object):
-    merge (static method: MergeResult Function({required String existingContent, required String generatedContent, required List<SourceRegion> regions}))
-    new (constructor: MergeStrategy Function())
-  MissingRequiredKeysException (class extends BadKeyException):
-    new (constructor: MissingRequiredKeysException Function(List<String>, Map<dynamic, dynamic>))
-    message (getter: String)
-    missingKeys (getter: List<String>)
   NamingUtils (class extends Object):
     extractTypeReferences (static method: Set<String> Function(String))
     isContainerType (static method: bool Function(String))
@@ -544,27 +378,12 @@ package:zorphy/zorphy.dart:
     filter (getter: Filter<TEntity>)
     matches (method: bool Function(TEntity))
     toJson (method: Map<String, dynamic> Function())
-  Opt (class<T> extends Object, deprecated):
-    empty (static method: Opt<T> Function<T>())
-    of (static method: Opt<T> Function<T>(T))
-    ofNullable (static method: Opt<T> Function<T>(T?))
-    isEmpty (getter: bool)
-    isPresent (getter: bool)
-    value (getter: T?)
-    ifPresent (method: void Function(void Function(T)))
-    map (method: Opt<U> Function<U>(U Function(T)))
-    orElse (method: T Function(T))
-    orElseGet (method: T Function(T Function()))
   Or (class<TEntity> extends Filter<TEntity>):
     new (const constructor: Or<TEntity> Function(List<Filter<TEntity>>))
     filters (getter: List<Filter<TEntity>>)
     matches (method: bool Function(TEntity))
     toJson (method: Map<String, dynamic> Function())
-  Patch (class<T> extends Object, abstract, deprecated):
-    fromJson (static method: Patch<T> Function<T>(Map<String, dynamic>))
-    new (constructor: Patch<T> Function(), deprecated)
-    applyTo (method: T Function(T))
-  PatchBase (class<TEntity, TEnum extends Enum> extends Object implements Patch<TEntity>, ZorphyPatch<TEntity>, abstract):
+  PatchBase (class<TEntity, TEnum extends Enum> extends Object implements ZorphyPatch<TEntity>, abstract):
     new (constructor: PatchBase<TEntity, TEnum> Function([Map<TEnum, Object?>?]))
     empty (const constructor: PatchBase<TEntity, TEnum> Function())
     changedPaths (getter: Set<String>)
@@ -581,7 +400,7 @@ package:zorphy/zorphy.dart:
     hashCode (getter: int)
     == (method: bool Function(Object))
     toString (method: String Function())
-  PatchNested (class<Sub, SubPatch extends ZorphyPatch<Sub>> extends Object implements ZorphyPatch<Sub>, Patch<Sub>, final):
+  PatchNested (class<Sub, SubPatch extends ZorphyPatch<Sub>> extends Object implements ZorphyPatch<Sub>, final):
     new (const constructor: PatchNested<Sub, SubPatch> Function(SubPatch))
     changedPaths (getter: Set<String>)
     hashCode (getter: int)
@@ -590,7 +409,6 @@ package:zorphy/zorphy.dart:
     patch (getter: SubPatch)
     == (method: bool Function(Object))
     apply (method: Sub Function(Sub))
-    applyTo (method: Sub Function(Sub))
     compose (method: ZorphyPatch<Sub> Function(ZorphyPatch<Sub>))
     composeNested (method: PatchNested<Sub, SubPatch> Function(PatchNested<Sub, SubPatch>))
     invert (method: ZorphyPatch<Sub> Function(Sub))
@@ -651,25 +469,8 @@ package:zorphy/zorphy.dart:
     transformDescriptor (method: Class Function(Class, PluginContext))
     transformPatch (method: Class Function(Class, PluginContext))
     transformUnionRoot (method: Class Function(Class, PluginContext))
-  PreservedBlock (class extends Object):
-    new (const constructor: PreservedBlock Function({required String content, String? enclosingDeclaration}))
-    content (getter: String)
-    enclosingDeclaration (getter: String?)
   RecordUse (class extends Object):
     new (const constructor: RecordUse Function())
-  RegionParser (class extends Object):
-    generatedEnd (static const getter: String = '// END GENERATED')
-    generatedStart (static const getter: String = '// GENERATED - DO NOT EDIT')
-    preserveEnd (static const getter: String = '// @end-preserve')
-    preserveStart (static const getter: String = '// @preserve')
-    extractPreservedBlocks (static method: List<PreservedBlock> Function(String))
-    hasMalformedMarkers (static method: bool Function(String))
-    parse (static method: List<SourceRegion> Function(String))
-    new (constructor: RegionParser Function())
-  RegionType (enum):
-    generated (enum constant: RegionType)
-    preserved (enum constant: RegionType)
-    values (static const getter: List<RegionType>)
   Required (class extends Object, deprecated):
     new (const constructor: Required Function([String = '']))
     reason (getter: String)
@@ -681,12 +482,6 @@ package:zorphy/zorphy.dart:
     field (getter: Field@1<TEntity, Object?>)
     compare (method: int Function(TEntity, TEntity))
     toJson (method: Map<String, dynamic> Function())
-  SourceRegion (class extends Object):
-    new (const constructor: SourceRegion Function({required String content, required int endLine, required int startLine, required RegionType type}))
-    content (getter: String)
-    endLine (getter: int)
-    startLine (getter: int)
-    type (getter: RegionType)
   SubtypeResult (class extends Object):
     new (const constructor: SubtypeResult Function({required String className, required String content, required List<FieldDefinition> fields, required String filePath}))
     className (getter: String)
@@ -699,11 +494,6 @@ package:zorphy/zorphy.dart:
     factoryName (getter: String)
     fields (getter: List<FieldDefinition>)
     name (getter: String)
-  UnrecognizedKeysException (class extends BadKeyException):
-    new (constructor: UnrecognizedKeysException Function(List<String>, Map<dynamic, dynamic>, List<String>))
-    allowedKeys (getter: List<String>)
-    message (getter: String)
-    unrecognizedKeys (getter: List<String>)
   UseResult (class extends Object):
     new (const constructor: UseResult Function([String = '']))
     unless (const constructor: UseResult Function({required String? parameterDefined, String reason = ''}))
@@ -1063,8 +853,6 @@ package:zorphy/zorphy.dart:
     not (method: Not<TEntity> Function())
   NullableStringFieldOps (extension on Field@1<TEntity, String?>):
     contains (method: Contains<TEntity, String?> Function(String))
-  OptExtension (extension on T, deprecated):
-    opt (method: Opt<T> Function())
   StringFieldOps (extension on Field@1<TEntity, String>):
     contains (method: Contains<TEntity, String> Function(String))
   ZorphyBoolFieldX (extension on ZorphyField<T, bool>):
@@ -1098,9 +886,6 @@ package:zorphy/zorphy.dart:
   ZorphyQueryIterableExt (extension on Iterable<T>):
     filter (method: Iterable<T> Function(Filter<T>?))
     orderBy (method: List<T> Function(Sort<T>?))
-  ZorphyScalarKeyAccess (extension on ZorphyEntityDescriptor<T>):
-    principalKeyField (getter: Field@1<T, Object?>, deprecated)
-    principalKeyOf (method: Object Function(T), deprecated)
   ZorphyStringFieldX (extension on ZorphyField<T, String>):
     contains (method: ZorphyFilter<T> Function(String, {bool caseSensitive = true}))
     startsWith (method: ZorphyFilter<T> Function(String))
@@ -1147,7 +932,7 @@ package:zorphy/validator.dart:
     values (static const getter: List<ZorphyDiagnosticSeverity>)
     warning (enum constant: ZorphyDiagnosticSeverity)
 package:zorphy/zorphy_cli.dart:
-  packageVersion (static const getter: String = '3.8.5')
+  packageVersion (static const getter: String = '3.9.0')
   DoctorHealth (enum):
     healthy (enum constant: DoctorHealth)
     unhealthy (enum constant: DoctorHealth)
@@ -1270,15 +1055,11 @@ dart:core:
   DateTime (referenced)
   Duration (referenced)
   Enum (referenced)
-  Exception (referenced)
-  Function (referenced)
   Iterable (referenced)
-  Iterator (referenced)
   List (referenced)
   Map (referenced)
   Object (referenced)
   Set (referenced)
-  StackTrace (referenced)
   String (referenced)
   Symbol (referenced)
   Type (referenced)
@@ -1297,33 +1078,6 @@ package:code_builder/src/specs/class.dart (^4.10.0):
   Class (referenced)
 package:code_builder/src/specs/directive.dart (^4.10.0):
   Directive (referenced)
-package:json_annotation/src/allowed_keys_helpers.dart:
-  $checkKeys (see above)
-  BadKeyException (see above)
-  DisallowedNullValueException (see above)
-  MissingRequiredKeysException (see above)
-  UnrecognizedKeysException (see above)
-package:json_annotation/src/checked_helpers.dart:
-  $checkedConvert (see above)
-  $checkedCreate (see above)
-  $checkedNew (see above)
-  CheckedFromJsonException (see above)
-package:json_annotation/src/enum_helpers.dart:
-  $enumDecode (see above)
-  $enumDecodeNullable (see above)
-package:json_annotation/src/json_converter.dart:
-  JsonConverter (see above)
-package:json_annotation/src/json_enum.dart:
-  JsonEnum (see above)
-package:json_annotation/src/json_key.dart:
-  JsonKey (see above)
-package:json_annotation/src/json_literal.dart:
-  JsonLiteral (see above)
-package:json_annotation/src/json_serializable.dart:
-  FieldRename (see above)
-  JsonSerializable (see above)
-package:json_annotation/src/json_value.dart:
-  JsonValue (see above)
 package:meta/meta.dart (^1.17.0):
   alwaysThrows (see above)
   awaitNotRequired (see above)
@@ -1355,9 +1109,7 @@ package:meta/meta.dart (^1.17.0):
   RecordUse (see above)
   Required (see above)
   UseResult (see above)
-package:zorphy_annotation/src/List_E.dart (^3.8.5):
-  List_E (see above)
-package:zorphy_annotation/src/archetype_bases.dart (^3.8.5):
+package:zorphy_annotation/src/archetype_bases.dart (^3.9.0):
   zorphyWireMaxDepth (see above)
   ZorphyBoundedWireEncodable (see above)
   ZorphyEntityBase (see above)
@@ -1370,7 +1122,7 @@ package:zorphy_annotation/src/archetype_bases.dart (^3.8.5):
   ZorphyWireEncodable (see above)
   ZorphyIntentDigestCall (see above)
   ZorphyPolymorphicWire (see above)
-package:zorphy_annotation/src/archetypes.dart (^3.8.5):
+package:zorphy_annotation/src/archetypes.dart (^3.9.0):
   ZorphyDomainBool (see above)
   ZorphyEntity (see above)
   ZorphyIntent (see above)
@@ -1380,27 +1132,22 @@ package:zorphy_annotation/src/archetypes.dart (^3.8.5):
   ZorphyState (see above)
   ZorphyUnion (see above)
   ZorphyValue (see above)
-package:zorphy_annotation/src/boundary.dart (^3.8.5):
+package:zorphy_annotation/src/boundary.dart (^3.9.0):
   BoundaryErr (see above)
   BoundaryOk (see above)
   FieldViolation (see above)
   ZorphyBoundaryResult (see above)
-package:zorphy_annotation/src/equality.dart (^3.8.5):
+package:zorphy_annotation/src/equality.dart (^3.9.0):
   zorphyCollectionEquals (see above)
   zorphyCollectionHash (see above)
   ListEquality (see above)
   MapEquality (see above)
   ZorphyCollections (see above)
-package:zorphy_annotation/src/intent.dart (^3.8.5):
+package:zorphy_annotation/src/intent.dart (^3.9.0):
   ZorphyIntentDigest (see above)
-package:zorphy_annotation/src/lens.dart (^3.8.5):
+package:zorphy_annotation/src/lens.dart (^3.9.0):
   ZorphyLens (see above)
-package:zorphy_annotation/src/merge_mode.dart (^3.8.5):
-  MergeMode (see above)
-package:zorphy_annotation/src/opt.dart (^3.8.5):
-  Opt (see above)
-  OptExtension (see above)
-package:zorphy_annotation/src/patch.dart (^3.8.5):
+package:zorphy_annotation/src/patch.dart (^3.9.0):
   zorphyConflictPath (see above)
   ListAppend (see above)
   ListPatchDelta (see above)
@@ -1415,7 +1162,6 @@ package:zorphy_annotation/src/patch.dart (^3.8.5):
   MapPut (see above)
   MapRemove (see above)
   MapReplaceAll (see above)
-  Patch (see above)
   PatchDelta (see above)
   PatchNested (see above)
   PatchSet (see above)
@@ -1423,15 +1169,15 @@ package:zorphy_annotation/src/patch.dart (^3.8.5):
   PatchValue (see above)
   ZorphyPatch (see above)
   ZorphyPatchAlgebra (see above)
-package:zorphy_annotation/src/patch_base.dart (^3.8.5):
+package:zorphy_annotation/src/patch_base.dart (^3.9.0):
   PatchBase (see above)
-package:zorphy_annotation/src/patch_wire.dart (^3.8.5):
+package:zorphy_annotation/src/patch_wire.dart (^3.9.0):
   PatchWireReplacement (see above)
   PatchWireSet (see above)
   ZorphyPatchWire (see above)
-package:zorphy_annotation/src/query/field.dart (^3.8.5):
+package:zorphy_annotation/src/query/field.dart (^3.9.0):
   Field@1 (see above)
-package:zorphy_annotation/src/query/filter.dart (^3.8.5):
+package:zorphy_annotation/src/query/filter.dart (^3.9.0):
   AlwaysMatch (see above)
   And (see above)
   Contains (see above)
@@ -1452,17 +1198,16 @@ package:zorphy_annotation/src/query/filter.dart (^3.8.5):
   FilterOps (see above)
   NullableStringFieldOps (see above)
   StringFieldOps (see above)
-package:zorphy_annotation/src/query/query_iterables.dart (^3.8.5):
+package:zorphy_annotation/src/query/query_iterables.dart (^3.9.0):
   ZorphyQueryIterableExt (see above)
-package:zorphy_annotation/src/query/sort.dart (^3.8.5):
+package:zorphy_annotation/src/query/sort.dart (^3.9.0):
   Sort (see above)
   FieldSortOps (see above)
-package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.8.5):
+package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.9.0):
   ZorphyCompositeKeyDescriptor (see above)
   ZorphyEntityDescriptor (see above)
   ZorphySingleKeyDescriptor (see above)
-  ZorphyScalarKeyAccess (see above)
-package:zorphy_annotation/src/zorphy_field.dart (^3.8.5):
+package:zorphy_annotation/src/zorphy_field.dart (^3.9.0):
   ZorphyField (see above)
   ZorphyIndex (see above)
   ZorphyBoolFieldX (see above)
@@ -1470,9 +1215,9 @@ package:zorphy_annotation/src/zorphy_field.dart (^3.8.5):
   ZorphyFieldListX (see above)
   ZorphyNullableComparableFieldX (see above)
   ZorphyStringFieldX (see above)
-package:zorphy_annotation/src/zorphy_intent_descriptor.dart (^3.8.5):
+package:zorphy_annotation/src/zorphy_intent_descriptor.dart (^3.9.0):
   ZorphyIntentDescriptor (see above)
-package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.8.5):
+package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.9.0):
   ZorphyAnd (see above)
   ZorphyContains (see above)
   ZorphyEquals (see above)
@@ -1491,5 +1236,5 @@ package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.8.5):
   ZorphyOr (see above)
   ZorphySort (see above)
   ZorphyStartsWith (see above)
-package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.8.5):
+package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.9.0):
   ZorphyWireMode (see above)

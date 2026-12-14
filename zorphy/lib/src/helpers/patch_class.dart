@@ -15,7 +15,7 @@ String getPatchClass(
 
   final lines = <String>[];
 
-  // Add Patch<T> implementation
+  // The generated `<Name>Patch` class.
   lines.add(
     "class ${classNameTrimmed}Patch extends PatchBase<$classNameTrimmed, $enumName> {",
   );

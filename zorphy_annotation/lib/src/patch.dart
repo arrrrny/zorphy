@@ -15,26 +15,6 @@ final _listEquality = const ListEquality<Object?>();
 /// [MapReplaceAll.operator ==].
 final _mapEquality = const MapEquality<Object?, Object?>();
 
-/// Patch interface for Zorphy code generation
-///
-/// This is used by generated Patch classes to provide a common interface
-/// for partial updates to objects.
-@Deprecated(
-  'Use ZorphyPatch<T>, the Zorphy v3 patch contract. '
-  'Will be removed in 3.9.0.',
-)
-abstract class Patch<T> {
-  /// Applies this patch to the given entity
-  T applyTo(T entity);
-
-  /// Creates a patch from a JSON map
-  static Patch<T> fromJson<T>(Map<String, dynamic> json) {
-    throw UnimplementedError(
-      'fromJson must be implemented by generated Patch classes',
-    );
-  }
-}
-
 /// A partial update of a value of type [T] — the v3 patch contract.
 ///
 /// A patch is a *value*: it holds the field changes to apply, knows whether it

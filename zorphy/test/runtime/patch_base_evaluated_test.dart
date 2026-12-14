@@ -331,7 +331,6 @@ final class _TestPatch extends PatchBase<_Entity, _Field> {
     return _Entity(patchMap[_Field.age] as int? ?? target.value);
   }
 
-  @override
   _Entity applyTo(_Entity entity) => apply(entity);
 
   @override

@@ -31,8 +31,6 @@
     <file>../zorphy_annotation/lib/src/equality.dart</file>
     <file>../zorphy_annotation/lib/src/intent.dart</file>
     <file>../zorphy_annotation/lib/src/lens.dart</file>
-    <file>../zorphy_annotation/lib/src/opt.dart</file>
-    <file>../zorphy_annotation/lib/src/List_E.dart</file>
     <file>../zorphy_annotation/lib/src/patch.dart</file>
     <file>../zorphy_annotation/lib/src/patch_values.dart</file>
     <file>../zorphy_annotation/lib/src/list_patch_op.dart</file>
@@ -49,7 +47,6 @@
     <file>../zorphy_annotation/lib/src/query/query_iterables.dart</file>
     <file>../zorphy_annotation/lib/src/query/sort.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_wire_mode.dart</file>
-    <file>../zorphy_annotation/lib/src/merge_mode.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_field.dart</file>
@@ -155,10 +152,6 @@
     <file>lib/src/cli/services/version_checker.dart</file>
     <file>lib/validator.dart</file>
     <file>lib/src/lints/no_bool_flags_lint.dart</file>
-    <file>lib/src/merge/declaration_scanner.dart</file>
-    <file>lib/src/merge/region_parser.dart</file>
-    <file>lib/src/merge/merge_strategy.dart</file>
-    <file>lib/src/merge/merge_orchestrator.dart</file>
     <file>lib/src/cli/utils/naming_utils.dart</file>
     <file>lib/src/cli/generators/entity_template_generator.dart</file>
     <file>lib/src/cli/models/update_result.dart</file>
@@ -180,16 +173,13 @@
     <file>lib/src/cli/models/index.dart</file>
     <file>lib/src/cli/services/index.dart</file>
     <file>lib/src/cli/utils/index.dart</file>
-    <file>lib/src/merge/merge.dart</file>
     <file>lib/zorphy.dart</file>
     <file>lib/zorphy_cli.dart</file>
     <file>lib/src/contract_test/zorphy_contract_spec.dart</file>
-    <file>lib/src/merge/merge_types.dart</file>
     <file>lib/src/canonical_json.dart</file>
     <file>lib/src/version.dart</file>
     <file>lib/builder.dart</file>
     <file>lib/json_to_entity.dart</file>
-    <file>lib/src/merge/ast_diff.dart</file>
     <file>lib/src/contract_test/zorphy_contract_test_builder.dart</file>
     <file>lib/src/contract_test/sample_value_ast_builder.dart</file>
     <file>lib/src/contract_test/zorphy_contract_extractor.dart</file>

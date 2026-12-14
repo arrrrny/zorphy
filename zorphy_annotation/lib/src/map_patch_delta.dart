@@ -9,8 +9,7 @@ part of 'patch.dart';
 /// Same algebra and the same laws: [diff] is minimal (one put per added or
 /// changed key, one remove per dropped key, none for an unchanged map),
 /// [apply] never mutates, [compose] concatenates and [invert] round-trips.
-final class MapPatchDelta<K, V>
-    implements ZorphyPatch<Map<K, V>>, Patch<Map<K, V>> {
+final class MapPatchDelta<K, V> implements ZorphyPatch<Map<K, V>> {
   /// Creates a delta over [ops], applied in order.
   const MapPatchDelta(this.ops);
 
@@ -107,10 +106,6 @@ final class MapPatchDelta<K, V>
     }
     return result;
   }
-
-  /// The legacy [Patch] entry point: same behaviour as [apply].
-  @override
-  Map<K, V> applyTo(Map<K, V> entity) => apply(entity);
 
   @override
   MapPatchDelta<K, V> compose(covariant MapPatchDelta<K, V> next) {

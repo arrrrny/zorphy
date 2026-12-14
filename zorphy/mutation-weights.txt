@@ -1,6 +1,5 @@
 # Mutant-mass weights for zmutation_gate
 # <repo-relative path> <mutant count>
-../zorphy_annotation/lib/src/List_E.dart	13
 ../zorphy_annotation/lib/src/archetype_bases.dart	6
 ../zorphy_annotation/lib/src/archetypes.dart	2
 ../zorphy_annotation/lib/src/boundary.dart	38
@@ -11,8 +10,6 @@
 ../zorphy_annotation/lib/src/list_patch_op.dart	67
 ../zorphy_annotation/lib/src/map_patch_delta.dart	32
 ../zorphy_annotation/lib/src/map_patch_op.dart	29
-../zorphy_annotation/lib/src/merge_mode.dart	2
-../zorphy_annotation/lib/src/opt.dart	9
 ../zorphy_annotation/lib/src/patch.dart	4
 ../zorphy_annotation/lib/src/patch_base.dart	27
 ../zorphy_annotation/lib/src/patch_values.dart	37
@@ -131,13 +128,6 @@ lib/src/helpers/field_cast.dart	12
 lib/src/helpers/patch_class.dart	106
 lib/src/helpers/type_text.dart	31
 lib/src/lints/no_bool_flags_lint.dart	17
-lib/src/merge/ast_diff.dart	24
-lib/src/merge/declaration_scanner.dart	123
-lib/src/merge/merge.dart	0
-lib/src/merge/merge_orchestrator.dart	74
-lib/src/merge/merge_strategy.dart	85
-lib/src/merge/merge_types.dart	1
-lib/src/merge/region_parser.dart	105
 lib/src/migration/migrate_v3_runner.dart	98
 lib/src/migration/part_directive_cleaner.dart	108
 lib/src/migration/v3_codemod.dart	30
