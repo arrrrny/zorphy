@@ -1,3 +1,33 @@
+## [3.8.5] - 2026-12-13
+
+### Fixed
+
+- **A hierarchy intent leaf validates its own discriminator** (#1095):
+  `_leafFromWireBody` now compares `rawMap[discriminatorKey]` with the node's own
+  `discriminatorValue` and records a `FieldViolation` at `/<key>`, so a payload
+  relabelled with a *sibling's* tag is a violation instead of a silent `ok`.
+- **A standalone intent validates its discriminator too** (#1096, review follow-up):
+  the guard no longer requires `superTypes.isNotEmpty`, because
+  `IntentEmitter.toWire` stamps the tag on every intent, standalone included.
+  `toWire` always writes it, so an intent's own wire still round-trips.
+- **The dispatch descriptor declares the tag only when it is read** (#1093): a plain
+  dispatch node emitted `final Object? tag = raw['kind'];` that nothing read, so
+  `dart analyze --fatal-infos` failed the generated part on
+  `unused_local_variable`. The body now collects the generic leaves first and
+  declares the local only when it is read.
+
+
+## [3.8.4] - 2026-12-13
+
+### Fixed
+
+- **The mock fixture seeder seeds a union root declared in another library**
+  (#1086 / #1084): `_mockContracts` now reads the whole resolved node graph
+  instead of only the roots of the composed hierarchy, so a required union
+  root imported from a sibling library gets its `<Union>MockData` seed
+  instead of `null`. Generic subtrees stay pruned, exactly as the codec
+  prunes them.
+
 ## [3.8.3] - 2026-12-13
 
 ### Fixed
