@@ -38,6 +38,7 @@ lib/src/analysis/cross_entity_import_detector.dart	101
 lib/src/archetype.dart	0
 lib/src/ast/type_ref.dart	30
 lib/src/canonical_json.dart	45
+lib/src/cli/generators/entity_template_generator.dart	64
 lib/src/cli/generators/index.dart	0
 lib/src/cli/index.dart	0
 lib/src/cli/models/doctor_result.dart	29
@@ -57,10 +58,14 @@ lib/src/cli/services/project_validator/checks_legacy_key.dart	22
 lib/src/cli/services/project_validator/checks_parts.dart	14
 lib/src/cli/services/project_validator/checks_prefix.dart	35
 lib/src/cli/services/project_validator/checks_pubspec.dart	32
+lib/src/cli/services/version_checker.dart	94
 lib/src/cli/utils/index.dart	0
 lib/src/cli/utils/naming_utils.dart	45
 lib/src/common/classes.dart	2
 lib/src/common/name_type.dart	66
+lib/src/contract_test/contract_test_ast_emitter.dart	117
+lib/src/contract_test/sample_value_ast_builder.dart	82
+lib/src/contract_test/zorphy_contract_extractor.dart	153
 lib/src/contract_test/zorphy_contract_spec.dart	1
 lib/src/contract_test/zorphy_contract_test_builder.dart	25
 lib/src/emission/boundary_codec_emitter/boundary_field.dart	2
@@ -156,6 +161,8 @@ lib/src/parser/hierarchy_resolver/resolver_type_helpers.dart	98
 lib/src/parser/polymorphic_ir.dart	28
 lib/src/plugin/plugin_context.dart	6
 lib/src/plugin/zorphy_plugin.dart	5
+lib/src/shared_part_builder.dart	56
 lib/src/version.dart	0
+lib/validator.dart	71
 lib/zorphy.dart	0
 lib/zorphy_cli.dart	0
