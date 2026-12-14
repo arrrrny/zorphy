@@ -38,6 +38,9 @@ environment:
   sdk: ">=3.13.0 <4.0.0"
 dependencies:
   freezed_annotation: ^3.1.0
+  # Layer 0 no longer re-exports @JsonKey (#1027): a consumer that keeps
+  # @JsonKey metadata imports json_annotation itself.
+  json_annotation: ^4.12.0
   zorphy_annotation: ^3.0.0
 dev_dependencies:
   zorphy: ^3.0.0
@@ -83,7 +86,8 @@ dependency_overrides:
       final finalized = migrated
           .replaceAll(
             "import 'package:freezed_annotation/freezed_annotation.dart';",
-            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+            "import 'package:json_annotation/json_annotation.dart';\n"
+                "import 'package:zorphy_annotation/zorphy_annotation.dart';",
           )
           .replaceAll(
             "part 'input.freezed.dart';",

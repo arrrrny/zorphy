@@ -1,3 +1,22 @@
+## [3.9.0] - 2026-12-14
+
+### Removed
+
+- **The deprecated v2 surface (#1027).** `List_E` (replacement: a plain
+  `List`), `Opt` / `OptExtension` (replacement: nullable values), the legacy
+  `Patch<T>` entry point including `Patch.fromJson` (replacement:
+  `ZorphyPatch<T>`), `MergeMode` (replacement: the v3 shared-part builder,
+  `ZorphySharedPartBuilder`), and the `ZorphyScalarKeyAccess` extension
+  (replacement: `principalKeyFields`, `encodeKey`, `keyDigest`).
+
+### Changed
+
+- **Layer 0 is `crypto` + `meta` only (#1027).** `json_annotation` is no
+  longer a dependency and is no longer re-exported from the barrel. The
+  generator still reads `@JsonKey(name: ...)` by analyzer URI, so add
+  `import 'package:json_annotation/json_annotation.dart';` yourself when you
+  use it.
+
 ## [3.8.5] - 2026-12-14
 
 ### Change

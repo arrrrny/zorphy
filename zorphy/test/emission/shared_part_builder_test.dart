@@ -177,12 +177,12 @@ void main() {
       write(
         'models.dart',
         "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
-        "part 'models.zorphy.dart';\n\n"
-        '@ZorphyValue()\n'
-        r'abstract class $LoadPhase {'
-        '\n'
-        '  String get name;\n'
-        '}\n',
+            "part 'models.zorphy.dart';\n\n"
+            '@ZorphyValue()\n'
+            r'abstract class $LoadPhase {'
+            '\n'
+            '  String get name;\n'
+            '}\n',
       );
       write('models.zorphy.dart', "part of 'models.dart';\n");
     }
@@ -196,9 +196,7 @@ void main() {
 
     Future<LibraryElement> resolveIn(Directory dir, String fileName) async {
       final path = '${dir.path}/$fileName';
-      final collection = AnalysisContextCollection(
-        includedPaths: [dir.path],
-      );
+      final collection = AnalysisContextCollection(includedPaths: [dir.path]);
       final resolved =
           await collection
                   .contextFor(path)
@@ -237,24 +235,21 @@ void main() {
     });
 
     test('a hide of the MockData hides the contract', () async {
-      write(
-        'hide_mock.dart',
-        "import 'models.dart' hide LoadPhaseMockData;\n",
-      );
+      write('hide_mock.dart', "import 'models.dart' hide LoadPhaseMockData;\n");
       expect(await visibleFor('hide_mock.dart'), isNot(contains('LoadPhase')));
     });
 
     test('an export chain carries the MockData to the importer', () async {
       write('reexport.dart', "export 'models.dart';\n");
       write('reexport_consumer.dart', "import 'reexport.dart';\n");
-      expect(
-        await visibleFor('reexport_consumer.dart'),
-        contains('LoadPhase'),
-      );
+      expect(await visibleFor('reexport_consumer.dart'), contains('LoadPhase'));
     });
 
     test('a hide on the export chain hides the contract', () async {
-      write('reexport_hide.dart', "export 'models.dart' hide LoadPhaseMockData;\n");
+      write(
+        'reexport_hide.dart',
+        "export 'models.dart' hide LoadPhaseMockData;\n",
+      );
       write('reexport_hide_consumer.dart', "import 'reexport_hide.dart';\n");
       expect(
         await visibleFor('reexport_hide_consumer.dart'),

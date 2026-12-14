@@ -808,7 +808,6 @@ final class _OffersPatch extends PatchBase<_Offers, _OffersField> {
     return _Offers(offers: offers, scores: scores, title: title);
   }
 
-  @override
   _Offers applyTo(_Offers entity) => apply(entity);
 
   @override

@@ -29,7 +29,7 @@ part of 'patch.dart';
 /// first delta's result. A delta carrying a length-changing step reports the
 /// collection pointer in [changedPaths], so the merge gate sees the conflict
 /// (see [ListPatchDelta.changedPaths]).
-final class ListPatchDelta<E> implements ZorphyPatch<List<E>>, Patch<List<E>> {
+final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
   /// Creates a delta over [ops], applied in order.
   const ListPatchDelta(this.ops);
 
@@ -244,10 +244,6 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>>, Patch<List<E>> {
     }
     return result;
   }
-
-  /// The legacy [Patch] entry point: same behaviour as [apply].
-  @override
-  List<E> applyTo(List<E> entity) => apply(entity);
 
   @override
   ListPatchDelta<E> compose(covariant ListPatchDelta<E> next) {

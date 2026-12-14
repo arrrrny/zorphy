@@ -210,7 +210,7 @@ String? zorphyConflictPath(String a, String b) {
 /// puts one of these in its field map and the entity applies it to its own
 /// sub-value (ISSUE-008).
 final class PatchNested<Sub, SubPatch extends ZorphyPatch<Sub>>
-    implements ZorphyPatch<Sub>, Patch<Sub> {
+    implements ZorphyPatch<Sub> {
   const PatchNested(this.patch);
 
   /// The patch applied to the nested value.
@@ -224,10 +224,6 @@ final class PatchNested<Sub, SubPatch extends ZorphyPatch<Sub>>
 
   @override
   Sub apply(Sub target) => patch.apply(target);
-
-  /// The legacy [Patch] entry point: same behaviour as [apply].
-  @override
-  Sub applyTo(Sub entity) => apply(entity);
 
   /// Composes exactly like the wrapped patch: a [next] that is itself a
   /// [PatchNested] of the same [Sub] is unwrapped first, so a delegate

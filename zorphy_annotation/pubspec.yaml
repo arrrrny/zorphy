@@ -1,6 +1,6 @@
 name: zorphy_annotation
 description: Annotations for zorphy code generation package that provides clean class definitions with copyWith, JSON serialization, toString, equality, and inheritance support
-version: 3.8.5
+version: 3.9.0
 homepage: https://github.com/arrrrny/zorphy
 
 environment:
@@ -8,13 +8,10 @@ environment:
 
 dependencies:
   # `ZorphyIntentDigest` hashes the canonical intent payload with SHA-256
-  # (issue #189). `json_annotation` provides `@JsonKey`, the v3 field-level
-  # wire annotation the generator reads by name (zorphy #88) and the migrator
-  # emits — re-exported so the documented single import resolves it. The
-  # #176 zero-dependency gate is reconciled against these runtime
-  # requirements in #175 (a reviewed amendment — see CHANGELOG / #175).
+  # (issue #189). Layer 0 stays at `crypto` + `meta` only (#1027): the
+  # generator still recognizes `@JsonKey` by analyzer URI, but the annotation
+  # package neither depends on nor re-exports `json_annotation`.
   crypto: ^3.0.7
-  json_annotation: ^4.12.0
   # Re-exported from the barrel (`zorphy.dart`) so a consumer that imported
   # `@protected` / `@immutable` through `zorphy_annotation` keeps compiling
   # after migration (zorphy #274). The v2 package re-exported it; v3 dropped
