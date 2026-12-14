@@ -470,12 +470,8 @@ final class ZorphyContractExtractor {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return null;
     if (trimmed.contains(RegExp(r'[<>,?]'))) return null;
-    for (final candidate in library.classes) {
-      if (candidate.name == '\$$trimmed' &&
-          _zorphyAnnotation(candidate) != null) {
-        return candidate;
-      }
-    }
+    // The primary fragment is one of `library.fragments`, so this also sees
+    // main-library declarations while still covering part files.
     for (final fragment in library.fragments) {
       for (final classFragment in fragment.classes) {
         final candidate = classFragment.element;
