@@ -10,12 +10,9 @@ import 'model.dart';
 import 'report.dart';
 import 'rewriter.dart';
 
-/// Model detection for [MigratorCli.run], replaceable in tests: a failure in
-/// here is what the CLI reports as an analysis error, and no portable input
-/// makes the real detectors throw.
-Future<List<FreezedClassModel>> Function(List<String> files) detectModels =
-    _detectModels;
-
+/// Model detection used by [MigratorCli.run] when none is injected: a
+/// failure in here is what the CLI reports as an analysis error, and no
+/// portable input makes the real detectors throw.
 Future<List<FreezedClassModel>> _detectModels(List<String> files) async {
   final freezedModels = await FreezedDetector().detect(files);
   final exchangeableModels = await ExchangeableDetector().detect(files);
@@ -24,6 +21,18 @@ Future<List<FreezedClassModel>> _detectModels(List<String> files) async {
 
 /// Exit codes: 0 = clean, 1 = manual items present, 2 = analysis error.
 class MigratorCli {
+  /// Model detection for [run], injectable in tests: a failure in here is
+  /// what the CLI reports as an analysis error, and no portable input makes
+  /// the real detectors throw.
+  ///
+  /// A constructor field rather than a mutable top-level function: the CLI is
+  /// exported, so a process-global would let any consumer silently replace
+  /// detection for every [MigratorCli] in the isolate.
+  final Future<List<FreezedClassModel>> Function(List<String> files)
+  detectModels;
+
+  MigratorCli({this.detectModels = _detectModels});
+
   static const exitClean = 0;
   static const exitManualItems = 1;
   static const exitAnalysisError = 2;

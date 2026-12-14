@@ -115,6 +115,10 @@ class V3Codemod {
   static const String trustBoundaryTodo =
       '// TODO(trust-boundary): handle BoundaryErr';
 
+  /// Bounds alias expansion: valid Dart rejects cyclic typedefs, so a cycle
+  /// here is malformed input that must not hang (zorphy #968).
+  static const int maxAliasDepth = 32;
+
   /// The zorphy-generated type names declared in [source].
   ///
   /// A v2 annotation on `$Foo` generates the concrete type `Foo`. Used by the

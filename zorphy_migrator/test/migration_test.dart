@@ -603,11 +603,17 @@ class EmptyBody_ {
 
     /// Runs the CLI with its stdout/stderr captured, so a test can assert on
     /// what the user actually sees instead of only on the exit code.
-    Future<(int, String, String)> runCli(List<String> arguments) async {
+    Future<(int, String, String)> runCli(
+      List<String> arguments, {
+      Future<List<FreezedClassModel>> Function(List<String>)? detectModels,
+    }) async {
       final out = _CapturedStdout();
       final err = _CapturedStdout();
+      final cli = detectModels == null
+          ? MigratorCli()
+          : MigratorCli(detectModels: detectModels);
       final code = await IOOverrides.runZoned(
-        () => MigratorCli().run(arguments),
+        () => cli.run(arguments),
         stdout: () => out,
         stderr: () => err,
       );
@@ -834,11 +840,11 @@ class EmptyBody_ {
 
     test('an analysis failure is reported and exits 2', () async {
       final dir = stageFixture('simple_class');
-      final original = detectModels;
-      detectModels = (_) => throw StateError('boom');
-      addTearDown(() => detectModels = original);
 
-      final (code, _, err) = await runCli(['migrate', dir]);
+      final (code, _, err) = await runCli([
+        'migrate',
+        dir,
+      ], detectModels: (_) => throw StateError('boom'));
 
       expect(code, MigratorCli.exitAnalysisError);
       expect(err, contains('Analysis error: Bad state: boom'));

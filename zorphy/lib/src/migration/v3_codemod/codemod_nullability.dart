@@ -85,22 +85,20 @@ bool _declaresId(
 /// is the whole resolvable scope (zorphy #966). A generic alias is expanded
 /// with its use site's type arguments substituted for its parameters
 /// (`typedef Nullable<T> = T?;` used as `Nullable<String>` is nullable), and
-/// a malformed cyclic chain stops at [maxAliasDepth] (zorphy #968).
+/// a malformed cyclic chain stops at [V3Codemod.maxAliasDepth] (zorphy #968).
 bool _isNullable(TypeAnnotation? type, Map<String, _TypedefAlias> typedefs) {
   return _isNullableIn(type, typedefs, const <String, TypeAnnotation>{}, 0);
 }
 
-/// [maxAliasDepth] bounds alias expansion: valid Dart rejects cyclic
-/// typedefs, so a cycle here is malformed input that must not hang.
-const int maxAliasDepth = 32;
-
+/// [V3Codemod.maxAliasDepth] bounds alias expansion: valid Dart rejects
+/// cyclic typedefs, so a cycle here is malformed input that must not hang.
 bool _isNullableIn(
   TypeAnnotation? type,
   Map<String, _TypedefAlias> typedefs,
   Map<String, TypeAnnotation> environment,
   int depth,
 ) {
-  if (depth > maxAliasDepth) return false;
+  if (depth > V3Codemod.maxAliasDepth) return false;
   var current = type;
   while (current != null) {
     if (current.question != null) return true;
@@ -132,7 +130,7 @@ bool _isNullableIn(
       }
     }
     depth++;
-    if (depth > maxAliasDepth) return false;
+    if (depth > V3Codemod.maxAliasDepth) return false;
   }
   return false;
 }
@@ -145,7 +143,7 @@ TypeAnnotation _resolveAlias(
   Map<String, TypeAnnotation> environment,
   int depth,
 ) {
-  if (depth > maxAliasDepth) return type;
+  if (depth > V3Codemod.maxAliasDepth) return type;
   if (type is NamedType && type.typeArguments == null) {
     final bound = environment[type.name.lexeme];
     if (bound != null) return _resolveAlias(bound, environment, depth + 1);

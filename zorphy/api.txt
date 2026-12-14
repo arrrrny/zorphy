@@ -19,7 +19,6 @@ package:zorphy/zorphy.dart:
   isTest (static const getter: Object)
   isTestGroup (static const getter: Object)
   literal (static const getter: Object)
-  maxAliasDepth (static const getter: int = 32)
   mustBeConst (static const getter: Object)
   mustBeOverridden (static const getter: Object)
   mustCallSuper (static const getter: Object)
@@ -713,6 +712,7 @@ package:zorphy/zorphy.dart:
   V3Codemod (class extends Object):
     archetypeAnnotations (static const getter: Set<String> = {'Zorphy', 'Zorphy2', 'ZorphySealed', 'ZorphyEntity', 'ZorphyValue', 'ZorphyUnion', 'ZorphyState', 'ZorphyIntent'})
     jsonAnnotationImportUri (static const getter: String = 'package:json_annotation/json_annotation.dart')
+    maxAliasDepth (static const getter: int = 32)
     trustBoundaryTodo (static const getter: String = '// TODO(trust-boundary): handle BoundaryErr')
     archetypeFactsIn (static method: ArchetypeFacts Function(String))
     entityRootsIn (static method: Set<String> Function(String))

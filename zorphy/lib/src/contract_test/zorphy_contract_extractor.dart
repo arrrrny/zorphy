@@ -404,7 +404,11 @@ final class ZorphyContractExtractor {
     // the constitution forbids. Such a field stays `object`.
     final ClassElement? classElement = element is ClassElement
         ? element
-        : _archetypeByName(library, overrideName ?? nonNullDisplay);
+        : overrideName != null
+        ? _archetypeByName(library, overrideName)
+        : element == null
+        ? _archetypeByName(library, nonNullDisplay)
+        : null;
 
     if (classElement != null) {
       final nestedName = classElement.name ?? '';

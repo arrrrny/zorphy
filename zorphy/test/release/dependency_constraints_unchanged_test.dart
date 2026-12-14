@@ -106,6 +106,10 @@ void main() {
         // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
         // archetype-extraction tests never need a real pub resolution.
         'build_test': '^3.5.23',
+        // The shared-part test harness fakes `BuildStep.digest` with
+        // `crypto`'s `Digest`, so the cache/resolve tests need it resolved
+        // (dev-only; `lib/` never imports it).
+        'crypto': '^3.0.8',
         // issue #808: validates the fenced `dart` samples in README.md
         // against the example/ sources they cite (dev-only).
         'snippets': '^0.9.0',
