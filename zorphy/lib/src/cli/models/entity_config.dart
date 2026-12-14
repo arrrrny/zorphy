@@ -287,9 +287,10 @@ class FieldDefinition {
   /// [name]. Needed for GraphQL fields whose wire name is a Dart-reserved
   /// keyword (`in`, `required`) or that legitimately differ on the wire
   /// (Vendure's `_and` / `_or` filter operators). When set, the generated
-  /// source getter carries `@JsonKey(name: '<jsonName>')`, which the zorphy
-  /// builder already propagates into the concrete class and json_serializable
-  /// output.
+  /// source getter carries `@ZorphyField(wireName: '<jsonName>')`, which the
+  /// zorphy builder already propagates into the concrete class and wire codecs.
+  /// (`@JsonKey(name: …)` stays recognized on input for compatibility, but is
+  /// never emitted: layer 0 does not re-export it since 3.9.0, #1027.)
   final String? jsonName;
 
   /// True when the type was written with the `!` prefix (e.g. `url:!WebUri?`),

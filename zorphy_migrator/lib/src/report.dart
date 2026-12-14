@@ -52,7 +52,11 @@ class MigrationReport {
       ..writeln()
       ..writeln(
         '1. Remove `freezed` and `freezed_annotation` from pubspec.yaml '
-        'and add `zorphy` (dev) + `zorphy_annotation`.',
+        'and add `zorphy` (dev) + `zorphy_annotation`. If the migrated code '
+        'keeps any `@JsonKey` (a preserved annotation or a `@Default` '
+        'rewritten to `@JsonKey(defaultValue: …)`), also add `json_annotation` '
+        'to pubspec.yaml and import it where the annotation is used: layer 0 '
+        'no longer re-exports it (zorphy#1027).',
       )
       ..writeln('2. Delete all `*.freezed.dart` files.')
       ..writeln(

@@ -9,7 +9,7 @@ part of 'patch.dart';
 /// A list field is patched operationally rather than by whole-value
 /// assignment, so a burst of small edits stays cheap and readable on the wire.
 /// The delta implements the same algebra the generated `<Name>Patch` classes
-/// do, which makes it composable with them and — through the legacy [Patch]
+/// do, which makes it composable with them and — through the [ZorphyPatch]
 /// surface — applicable by a generated `patchWith` exactly like a patch.
 ///
 /// ## Laws

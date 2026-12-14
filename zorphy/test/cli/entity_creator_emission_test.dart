@@ -67,7 +67,7 @@ abstract class \$Todo {
           ),
         );
         expect(result.content, contains('abstract class \$Todo {'));
-        expect(result.content, contains(r"@JsonKey(name: 'a\'b')"));
+        expect(result.content, contains(r"@ZorphyField(wireName: 'a\'b')"));
         expect(result.content, contains('String get title;'));
         expect(result.content, contains('int get count;'));
         expect(

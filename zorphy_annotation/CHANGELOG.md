@@ -13,7 +13,8 @@
 
 - **Layer 0 is `crypto` + `meta` only (#1027).** `json_annotation` is no
   longer a dependency and is no longer re-exported from the barrel. The
-  generator still reads `@JsonKey(name: ...)` by analyzer URI, so add
+  generator still reads `@JsonKey(name: ...)` by analyzer URI, so declare
+  `json_annotation` in your own dependencies and add
   `import 'package:json_annotation/json_annotation.dart';` yourself when you
   use it.
 

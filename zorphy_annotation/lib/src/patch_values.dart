@@ -205,7 +205,7 @@ String? zorphyConflictPath(String a, String b) {
 /// [patch], so a nested patch composes, inverts and renders exactly like the
 /// patch it wraps.
 ///
-/// It also implements the legacy [Patch] surface, because that is the arm a
+/// It also implements [ZorphyPatch], because that is the interface a
 /// generated `patchWith` resolves a carried field through: the parent patch
 /// puts one of these in its field map and the entity applies it to its own
 /// sub-value (ISSUE-008).
@@ -254,7 +254,7 @@ final class PatchNested<Sub, SubPatch extends ZorphyPatch<Sub>>
   /// `<Sub>Patch` returns a `<Sub>Patch`), but [PatchNested] cannot require
   /// that of an arbitrary [SubPatch], so the inverse is carried as a
   /// [ZorphyPatch] of [Sub]. It stays a [PatchNested] — and therefore still
-  /// resolves through the legacy [Patch] arm — whatever the inner patch
+  /// resolves through the [ZorphyPatch] interface — whatever the inner patch
   /// returns.
   PatchNested<Sub, ZorphyPatch<Sub>> invertNested(Sub before) =>
       PatchNested<Sub, ZorphyPatch<Sub>>(patch.invert(before));

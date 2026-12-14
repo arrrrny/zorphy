@@ -340,6 +340,59 @@ void main() {
     });
   });
 
+  group('Rewriter.ensureJsonAnnotationImport', () {
+    const import = "import 'package:json_annotation/json_annotation.dart';";
+
+    test('a source without @JsonKey is untouched', () {
+      const source =
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';";
+      expect(Rewriter().ensureJsonAnnotationImport(source), source);
+    });
+
+    test('a surviving @JsonKey gets the import after the last import', () {
+      const source =
+          "import 'package:freezed_annotation/freezed_annotation.dart';\n"
+          "\n"
+          "@ZorphyValue()\n"
+          "abstract class \$User {\n"
+          "  @JsonKey(name: 'created_at')\n"
+          "  DateTime get createdAt;\n"
+          "}";
+      final revised = Rewriter().ensureJsonAnnotationImport(source);
+      expect(revised, contains(import));
+      expect(
+        revised.indexOf(import),
+        greaterThan(revised.indexOf('freezed_annotation')),
+      );
+      expect(revised, contains("@JsonKey(name: 'created_at')"));
+    });
+
+    test('an existing json_annotation import is not duplicated', () {
+      const source =
+          "import 'package:json_annotation/json_annotation.dart';\n"
+          "\n"
+          "@JsonKey(name: 'x')\n"
+          "String get x;";
+      final revised = Rewriter().ensureJsonAnnotationImport(source);
+      expect(
+        RegExp(
+          "^import 'package:json_annotation/",
+          multiLine: true,
+        ).allMatches(revised),
+        hasLength(1),
+      );
+    });
+
+    test('a part file gets no directive (its library owns the imports)', () {
+      const source =
+          "part of 'models.dart';\n"
+          "\n"
+          "@JsonKey(name: 'x')\n"
+          "String get x;";
+      expect(Rewriter().ensureJsonAnnotationImport(source), source);
+    });
+  });
+
   group('replacementsFor', () {
     FreezedClassModel model({
       required String name,

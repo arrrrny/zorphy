@@ -5,9 +5,12 @@ title: Defaults and Converters
 This page shows how v3 expresses default values and how custom wire shapes are
 handled at the trust boundary.
 
-In v3 `@JsonKey` (re-exported from `zorphy_annotation`) is supported for
-per-field wire names and defaults, and default values are also read from
-constructor parameter defaults. Custom conversions happen at the wire boundary
+In v3 `@JsonKey` is supported for per-field wire names and defaults when you
+import it from `package:json_annotation/json_annotation.dart` yourself and
+declare `json_annotation` in your dependencies (`zorphy_annotation` no longer
+re-exports it, #1027); `@ZorphyField(wireName: ...)` from `zorphy_annotation`
+declares a wire name without that extra dependency. Default values are also
+read from constructor parameter defaults. Custom conversions happen at the wire boundary
 through the codec parameters of a generic archetype (see
 [Generics](./generics.md)).
 

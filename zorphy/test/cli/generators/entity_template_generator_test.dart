@@ -278,7 +278,7 @@ void main() {
         // scaffold is valid Dart (a broken literal would not parse).
         final escaped =
             "'${EntityTemplateGenerator.escapeDartStringLiteral(jsonName)}'";
-        expect(source, contains('@JsonKey(name: $escaped)'));
+        expect(source, contains('@ZorphyField(wireName: $escaped)'));
         expect(syntaxErrors(source), isEmpty);
       },
     );
@@ -295,7 +295,7 @@ void main() {
         const [],
       );
 
-      expect(source, contains(r"@JsonKey(name: 'a\nb')"));
+      expect(source, contains(r"@ZorphyField(wireName: 'a\nb')"));
       expect(syntaxErrors(source), isEmpty);
     });
 

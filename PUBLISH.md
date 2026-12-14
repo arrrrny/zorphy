@@ -40,6 +40,12 @@
 
 ## Notes
 
+- **A release that deletes internal modules** under any package's `lib/src/`
+  must be invoked with `ZORPHY_ALLOW_LIB_SRC_DELETIONS=1`
+  (`ZORPHY_ALLOW_LIB_SRC_DELETIONS=1 ./scripts/publish.sh <version>`): the
+  pre-publish `check_lib_src_tree.sh` guard fails on any deletion since the
+  previous `v*` tag unless the override acknowledges it, and every removal plus
+  its replacement path must be named in the changelog (#358).
 - Version numbers are synced between `zorphy`, `zorphy_annotation`, and `zorphy_migrator` — always bump together
 - The publish script publishes locally via `dart pub publish --force`, then pushes tags to git
 - After publishing, run `./scripts/to_path.sh` to restore path dependencies for development

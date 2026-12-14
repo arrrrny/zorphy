@@ -159,7 +159,9 @@ class MigratorCli {
       }
 
       if (replacements.isEmpty) continue;
-      final revised = rewriter.applySpans(source, replacements);
+      final revised = rewriter.ensureJsonAnnotationImport(
+        rewriter.applySpans(source, replacements),
+      );
 
       if (apply) {
         await File(file).writeAsString(revised);
