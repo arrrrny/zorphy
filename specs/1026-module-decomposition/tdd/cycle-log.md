@@ -468,3 +468,39 @@ List/Set/Map plus a foreign generic), shadowed container names against an
 override, `JsonKey` rename rules, union implementer filtering, same-library
 import suppression, override-based unresolved lookup, part-file archetype
 lookup, and annotated-declaration precedence.
+
+## Cycle 21 — entity_creator: a stale sweep, then three survivors reshaped away
+
+**RED evidence**: the first re-sweep of
+`zorphy/lib/src/cli/entity_creator.dart` was stale (the test file had been
+edited after the sweep started) and reported `Mutations 126 | Undetected 35`.
+Re-running against the frozen tests left three real survivors:
+
+1. `subtype.replaceAll('$', '')` in `generateInlineSubtypes` was an
+   equivalent intermediate: `_formatClassName` already strips `$`, so no
+   mutation of that line is observable. Removed the line and pass the raw
+   subtype to `_formatClassName`.
+2. `insertPosition = openBrace < 0 ? classMatch.end : openBrace + 1` could
+   flip `+ 1` to `- 1`: the old test compared indices that no longer matched
+   under the mutant. The field was also being inserted inside the FIRST
+   METHOD BODY when no getter existed. Now anchored at `classMatch.end`, and
+   the test asserts the field precedes the method plus parses cleanly.
+3. The identifier regex's `[0-9]` char class accepted `+` under mutation; the
+   old principal-key test was rejected downstream anyway, so it could not
+   tell. A new index-component test (`id+`) is rejected by the identifier
+   gate ALONE; verified the test fails under the temporary mutant.
+
+**GREEN evidence**:
+
+```
+dart test -j 2 test/cli/entity_creator_emission_test.dart  → 00:00 +41: All tests passed!
+mutation sweep of lib/src/cli/entity_creator.dart
+  → Mutations 125 | Undetected 0 | Quality Rating A
+test/release/mutation_scope_inventory_test.dart + entity tests → 00:05 +52: All tests passed!
+```
+
+Promoted into `mutation-scope.xml` / `mutation-swept.txt`, removed from
+`mutation-sweep-backlog.txt`, backlog budget 2 → 1. The sweep also exposed a
+test side effect: a dry-run enum test used a real relative output dir, so a
+mutant that ignored `dryRun` wrote `zorphy/lib/enums/` into the checkout;
+that test now writes under the temp dir.
