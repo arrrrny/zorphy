@@ -429,3 +429,42 @@ answers null null). New tests pin the empty-version-string skip, the
 prerelease identifiers, the injected fetcher's ten-second budget, and the real
 HTTP path against a loopback server (exact User-Agent/Accept headers, parsed
 body, and a non-200 answer reported with its status).
+
+## Cycle 20 — zorphy_contract_extractor: a sweep invalidated mid-run, then 38 survivors reshaped away
+
+**RED evidence** (mutation sweep of
+`zorphy/lib/src/contract_test/zorphy_contract_extractor.dart`, valid run):
+
+```
+Mutations 197 | Undetected 38 (19.29%) | Timeouts 0 | Success false
+```
+
+The first sweep reported 197/197, but it was **invalid**: the asserting test
+was edited one minute AFTER the sweep started (`00:43` vs `00:42`), so the
+baseline ran the old file while every mutant ran the new one, which did not
+compile (`LibraryElement` had no analyzer import) and therefore "killed" every
+mutant. A sweep is only evidence when its test file is frozen for the whole
+run. The re-run with the fixed, frozen test exposed the 38 real survivors:
+chained `||` guards whose operands were mutually exclusive, `args.isNotEmpty` /
+`args.length >= 2` branches, duplicated archetype-lookup loops, and a redundant
+import filter.
+
+**GREEN evidence**:
+
+```
+dart test -j 2 test/contract_test/zorphy_contract_extractor_test.dart  → 00:02 +23: All tests passed!
+dart test -j 2 test/contract_test                                    → 00:08 +100: All tests passed!
+mutation sweep of lib/src/contract_test/zorphy_contract_extractor.dart
+  → Mutations 153 | Undetected 0 | Quality Rating A
+```
+
+Reshaped rather than excluded (AGENTS.md rule 8): the field and union-member
+filters are one guard per line (`name.isEmpty`, `hashCode`, `runtimeType`,
+`seen.add`), container branches test `args.length == 1` / `== 2`, the two
+archetype-lookup loops are one fragments loop (the primary fragment is one of
+`library.fragments`), and `_recordImport` no longer duplicates the
+`_sortedImports` filter. New tests pin container classification (real
+List/Set/Map plus a foreign generic), shadowed container names against an
+override, `JsonKey` rename rules, union implementer filtering, same-library
+import suppression, override-based unresolved lookup, part-file archetype
+lookup, and annotated-declaration precedence.
