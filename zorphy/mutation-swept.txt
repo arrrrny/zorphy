@@ -22,6 +22,7 @@ zorphy/lib/src/analysis/cross_entity_import_detector.dart
 zorphy/lib/src/archetype.dart
 zorphy/lib/src/ast/type_ref.dart
 zorphy/lib/src/canonical_json.dart
+zorphy/lib/src/cli/entity_creator.dart
 zorphy/lib/src/cli/generators/entity_template_generator.dart
 zorphy/lib/src/cli/generators/index.dart
 zorphy/lib/src/cli/services/version_checker.dart

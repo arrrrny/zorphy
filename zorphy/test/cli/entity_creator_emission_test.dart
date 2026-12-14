@@ -356,10 +356,10 @@ abstract class \$Todo {
       'a plain enum without wire values imports no json annotation',
       () async {
         final result = await EntityCreator(baseOutputDir: tmp.path).createEnum(
-          const EnumConfig(
+          EnumConfig(
             name: 'Plain',
-            outputDir: 'lib/enums',
-            values: ['a', 'b'],
+            outputDir: tmp.path,
+            values: const ['a', 'b'],
             dryRun: true,
           ),
         );
