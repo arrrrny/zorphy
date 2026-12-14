@@ -22,8 +22,7 @@ declared, and `zorphy_annotation` still listed `json_annotation`.
 
 **RED evidence** (command run, output excerpted):
 
-- `cd zorphy && dart test -j 2 test/release/v2_residue_absence_test.dart` →
-  `00:00 +0 -4: Some tests failed.`
+- `cd zorphy && dart test -j 2 test/release/v2_residue_absence_test.dart` → `00:00 +0 -4: Some tests failed.`
   - `the removed sources no longer ship` → `Expected: empty` / `Actual: [...]` (non-empty)
   - `the barrels no longer export the removed surface` → a `src/List_E.dart` export was found
   - `the legacy Patch<T> and ZorphyScalarKeyAccess declarations are gone` → the `abstract class Patch<T>` block was found in `patch.dart`
