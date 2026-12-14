@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.9.1] - 2026-12-14
+
+- emit the zorphy wire annotation and resolve a kept @JsonKey. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.9.0] - 2026-12-14
 
 - v2 residue removed: `List_E`, `Opt`/`OptExtension`, legacy `Patch<T>`, `MergeMode`, the smart-merge module and `ZorphyScalarKeyAccess`; `zorphy_annotation` now depends on `crypto` + `meta` only (#1027). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).

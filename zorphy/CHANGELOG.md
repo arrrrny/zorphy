@@ -1,3 +1,24 @@
+## [3.9.1] - 2026-12-14
+
+### Fixed
+
+- **A scaffold with a wire name no longer emits `@JsonKey` (#1107).** 3.9.0
+  stopped re-exporting `json_annotation`, so `zorphy create` with a
+  `name:!Type` field wrote a getter annotated `@JsonKey(name: ...)` that would
+  not analyze unless the consumer added a dependency the scaffold never
+  declared. The generated getter now carries zorphy's own
+  `@ZorphyField(wireName: ...)`. `@JsonKey(name: ...)` is still *read* on input
+  by analyzer URI, so existing sources keep working; only the emitted form
+  changed.
+- **The migrator resolves a `@JsonKey` it preserves (#1107).** A migrated
+  library keeps `@JsonKey(...)` verbatim and turns `@Default(expr)` into
+  `@JsonKey(defaultValue: expr)`, which the zorphy import no longer supplies.
+  `Rewriter.ensureJsonAnnotationImport` now adds
+  `import 'package:json_annotation/json_annotation.dart';` after the last
+  existing import when the source keeps a `@JsonKey` and does not already
+  import it. A `part of` file shares its library's imports and gets no
+  directive.
+
 ## [3.9.0] - 2026-12-14
 
 ### Removed

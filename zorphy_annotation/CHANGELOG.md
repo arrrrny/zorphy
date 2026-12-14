@@ -1,3 +1,7 @@
+## [3.9.1] - 2026-12-14
+
+### Change
+- emit the zorphy wire annotation and resolve a kept @JsonKey
 ## [3.9.0] - 2026-12-14
 
 ### Removed
