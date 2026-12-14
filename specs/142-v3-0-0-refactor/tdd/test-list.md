@@ -69,7 +69,7 @@ behavior; the honest LIKELY classification is in `tdd/verification.md`.
 | L10 | #317 — enum wire support for collections and intents (review) | DONE | `test/generation/enum_wire_boundary_test.dart` |
 | L11 | #319 — wire-capability matrix drift gate | DONE | `test/release/wire_capability_matrix_test.dart` |
 | L12 | #337 — ban `Impl` class/file names | DONE | `test/audit/class_name_convention_test.dart` |
-| L13 | #347 — smart-merge module public export restored | DONE | `test/merge_public_api_test.dart` |
+| L13 | #347 — smart-merge module public export restored (surface retired by #1027) | DONE | `test/release/v2_residue_absence_test.dart` |
 | L14 | #351 — analyzer 13 compat leg dropped from CI | DONE | `test/release/sdk_floor_alignment_test.dart` |
 | L15 | #358 — `lib/src` tree-diff release guard | DONE | `test/release/lib_src_tree_diff_guard_test.dart` |
 | L16 | #368 — remaining source emitters on code_builder | DONE | `test/audit/source_emitter_stringbuffer_audit_test.dart` |
