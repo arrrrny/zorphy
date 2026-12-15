@@ -195,3 +195,5 @@ lib/src/parser/polymorphic_ir/user_member_ir.dart 0
 lib/src/parser/polymorphic_ir/variant_factory_ir.dart 0
 lib/src/utils/naming_utils.dart 25
 lib/src/utils/string_utils.dart 29
+lib/src/plugin/plugin_context_from_node.dart 6
+lib/src/cli/services/version_checker_hooks.dart 0

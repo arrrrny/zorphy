@@ -59,6 +59,7 @@
     <file>lib/src/emission/wire_kind.dart</file>
     <file>lib/src/emission/intent_emitter.dart</file>
     <file>lib/src/plugin/plugin_context.dart</file>
+    <file>lib/src/plugin/plugin_context_from_node.dart</file>
     <file>lib/src/plugin/zorphy_plugin.dart</file>
     <file>lib/src/analysis/cross_entity_import_detector.dart</file>
     <file>lib/src/parser/archetype_parser.dart</file>
@@ -150,6 +151,7 @@
     <file>lib/src/helpers/type_text.dart</file>
     <file>lib/src/shared_part_builder.dart</file>
     <file>lib/src/cli/services/version_checker.dart</file>
+    <file>lib/src/cli/services/version_checker_hooks.dart</file>
     <file>lib/validator.dart</file>
     <file>lib/src/lints/no_bool_flags_lint.dart</file>
     <file>lib/src/cli/entity_creator/creation_helpers.dart</file>
