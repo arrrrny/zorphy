@@ -13,22 +13,30 @@ extension _IntentPayloadHelpers on IntentEmitter {
   ///
   /// [typeParams] are the node's type parameters: a `T` payload field routes
   /// through the caller's `encodeT` callback (criterion 3 of #1115), exactly
-  /// as the generated boundary codec does.
+  /// as the generated boundary codec does. [encoderNames] maps each local
+  /// parameter name to the name its encoder was EMITTED under (anchored at the
+  /// hierarchy root, see `_encoderAnchoredNames`) so the forwarding reads the
+  /// parameter that actually exists.
   String _payloadEntries(
     List<ZorphyFieldIr> payload,
     List<String> typeParams,
+    Map<String, String> encoderNames,
   ) => payload
       .where((field) => !field.isIgnored)
       .map(
         (field) =>
             ", ${dartStringLiteral(field.wireName ?? field.name)}: "
-            '${_codec.wireExpression(_boundaryField(field), known: _knownNodes, typeParams: typeParams.toSet(), encoders: typeParams, encoderNames: {for (final parameter in typeParams) parameter: 'encode$parameter'})}',
+            '${_codec.wireExpression(_boundaryField(field), known: _knownNodes, typeParams: typeParams.toSet(), encoders: typeParams, encoderNames: encoderNames)}',
       )
       .join();
 
   /// The `intentDigest` field map body (`{...}`) — the [toWireMethod] payload
   /// minus the discriminator, with each key escaped through
   /// [dartStringLiteral] so a `$`-bearing name stays one literal (zorphy#534).
+  ///
+  /// No caller encoder exists on this path (`intentDigest()` takes no
+  /// arguments), so a type-parameter field contributes its
+  /// encoder-independent wire form; see `_intentDigestMethod`'s contract.
   String _digestEntries(List<ZorphyFieldIr> payload) =>
       '{${payload.where((field) => !field.isIgnored).map((field) => '${dartStringLiteral(field.wireName ?? field.name)}: '
           '${_codec.wireExpression(_boundaryField(field), recursion: '', known: _knownNodes)}').join(', ')}}';

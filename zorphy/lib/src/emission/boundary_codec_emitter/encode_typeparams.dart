@@ -37,6 +37,27 @@ extension _BoundaryEncodeTypeParameters on BoundaryCodecEmitter {
     // interface, so `item is ZorphyPolymorphicBase` on `T` would leave
     // `item.toWire` undefined. A fresh `Object?` local promotes normally.
     final bound = maxDepth == null ? '' : ', maxDepth: maxDepth';
+    // The fallback closure recurses through collections element-wise, but the
+    // depth guard at the top of `toWire` runs ONCE, at entry: without a count
+    // carried through the closure, a self-referencing List/Map held in an
+    // unencoded `T` recurses until the stack dies even at `maxDepth: 1`. When
+    // the emitted signature carries a bound, the closure takes the count,
+    // enforces the same limit, and charges one level per nested element (the
+    // same accounting the archetype arm forwards). The pre-#384 call sites keep
+    // the old shape: they have no `maxDepth` local to compare against.
+    final fallbackDepth = maxDepth == null ? '' : ', int depth';
+    final fallbackGuard = maxDepth == null
+        ? ''
+        : "if (depth > maxDepth) { throw StateError('max_depth_exceeded: "
+              "depth \$depth > maxDepth \$maxDepth while encoding a type "
+              "parameter'); } ";
+    final fallbackElement = maxDepth == null
+        ? 'encode'
+        : '(e) => encode(e, depth + 1)';
+    final fallbackValue = maxDepth == null
+        ? 'encode(value)'
+        : 'encode(value, depth + 1)';
+    final fallbackEntry = maxDepth == null ? 'encode(v)' : 'encode(v, depth)';
     // The guard names the CAPABILITY, not the family marker: the marker
     // carries no wire member (#1041). The fallback's archetype arm below
     // encodes through the base-typed extension, which answers for a part
@@ -64,7 +85,8 @@ extension _BoundaryEncodeTypeParameters on BoundaryCodecEmitter {
     // null, so a nullable element still encodes as `null`.
     final fallback =
         'return ((Object? v) { '
-        'Object? encode(Object? e) { '
+        'Object? encode(Object? e$fallbackDepth) { '
+        '$fallbackGuard'
         'if (e == null) return null; '
         'if (e is DateTime) return e.toIso8601String(); '
         'if (e is Enum) return e.name; '
@@ -72,14 +94,14 @@ extension _BoundaryEncodeTypeParameters on BoundaryCodecEmitter {
         'if (e is num || e is bool || e is String) return e; '
         'if (e is ZorphyPolymorphicBase) '
         'return e.toWire(depth: depth + 1$bound); '
-        'if (e is Iterable) return e.map(encode).toList(); '
+        'if (e is Iterable) return e.map($fallbackElement).toList(); '
         'if (e is Map) return e.map((key, value) { '
         'if (key is! String) '
         'throw ArgumentError.value(key, "key", "Unsupported wire map key type"); '
-        'return MapEntry(key, encode(value)); }); '
+        'return MapEntry(key, $fallbackValue); }); '
         'throw ArgumentError.value(e, "value", "Unsupported wire value type"); '
         '} '
-        'return encode(v); '
+        'return $fallbackEntry; '
         '})(plain);';
     if (!hasEncoder) {
       // No encoder was emitted (a generic node whose whole hierarchy is

@@ -342,6 +342,35 @@ void main() {
     'the explicit encoder path is bounded the same way',
   );
 
+  // ── a SELF-REFERENCING collection under an unencoded T is bounded ──
+  // The runtime fallback recurses element-wise through List/Map. Without a
+  // depth count carried through those branches the guard at the entry of
+  // `toWire` never sees the nesting and the stack dies; with it, the same
+  // structured StateError the archetype path throws comes out.
+  final cyclic = <Object?>[];
+  cyclic.add(cyclic);
+  Object? cycleFailure;
+  try {
+    GMBox<Object>.fromTrusted(item: cyclic).toWire(maxDepth: 2);
+  } on StateError catch (error) {
+    cycleFailure = error;
+  }
+  check(
+    cycleFailure != null,
+    'a self-referencing generic collection does not overflow the stack',
+  );
+  check(
+    cycleFailure.toString().contains('max_depth_exceeded'),
+    'the self-referencing generic collection names max_depth_exceeded',
+  );
+  check(
+    GMBox<Object>.fromTrusted(
+          item: <Object?>[1, 2],
+        ).toWire(maxDepth: 64)['item'] !=
+        null,
+    'a finite generic collection still encodes',
+  );
+
   print('ALL WIRE MODE DEPTH CHECKS PASSED');
 }
 

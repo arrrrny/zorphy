@@ -63,6 +63,41 @@ abstract class \$WeirdIntent {
     expect(out, contains('return other is WeirdIntent && '));
   });
 
+  test('an overriding toWire keeps the inherited encoder name', () async {
+    final ir = await _resolve('''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$RootIntent<T> {
+  T get value;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$LeafIntent<U> implements \$RootIntent<U> {
+  U get value;
+  String get label;
+}
+''');
+
+    final out = flatSource(IntentEmitter().emitIntents(ir));
+
+    // Dart requires an overriding method's named parameters to keep the
+    // overridden declaration's names. `LeafIntent<U> implements
+    // RootIntent<U>`, so the leaf's encoder parameter is named after the
+    // ROOT's `T`, while its type keeps the leaf's own `U`.
+    expect(
+      out,
+      contains(
+        'Map<String, Object?> Function(U value, {int depth, int maxDepth})? '
+        'encodeT',
+      ),
+      reason: 'the override must keep the inherited parameter name',
+    );
+    expect(out, isNot(contains('encodeU')));
+    expect(out, contains('final encoder = encodeT;'));
+  });
+
   test('the carrier sentinel is per field shape', () async {
     final ir = await _resolve('''
 $_annotationImport

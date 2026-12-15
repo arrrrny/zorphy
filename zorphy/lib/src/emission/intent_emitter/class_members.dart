@@ -98,9 +98,16 @@ extension _IntentClassMembers on IntentEmitter {
   /// (ZORPHY_E005).
   Method _toWireMethod(ZorphyNodeIr node, List<ZorphyFieldIr> payload) {
     final typeParams = [
-      for (final parameter in node.typeParameters)
-        parameter.split(RegExp(r'\s+(extends|super|in)\b')).first.trim(),
+      for (final parameter in node.typeParameters) _bareTypeName(parameter),
     ];
+    // The parameter NAME is anchored at the hierarchy root while its TYPE keeps
+    // this node's own spelling: an overriding `toWire` must keep the inherited
+    // named parameters (see [_encoderAnchoredNames]).
+    final anchored = _encoderAnchoredNames(node);
+    final encoderNames = {
+      for (var i = 0; i < typeParams.length; i++)
+        typeParams[i]: _encoderName(anchored[i]),
+    };
     return Method((m) {
       m
         ..name = 'toWire'
@@ -115,7 +122,7 @@ extension _IntentClassMembers on IntentEmitter {
           for (final parameter in typeParams)
             Parameter((p) {
               p
-                ..name = 'encode$parameter'
+                ..name = encoderNames[parameter]!
                 ..named = true
                 ..type = TypeReference(
                   (t) => t
@@ -144,10 +151,44 @@ extension _IntentClassMembers on IntentEmitter {
             'return <String, Object?>{'
             '${dartStringLiteral(node.discriminatorKey)}: '
             '${dartStringLiteral(node.discriminatorValue)}'
-            '${_payloadEntries(payload, typeParams)}};',
+            '${_payloadEntries(payload, typeParams, encoderNames)}};',
           ),
         ]);
     });
+  }
+
+  /// The `toWire` encoder parameter name for type parameter [parameter].
+  String _encoderName(String parameter) => 'encode$parameter';
+
+  /// The type-parameter names a node's `toWire` ENCODER parameters are named
+  /// after, one per entry of `node.typeParameters`.
+  ///
+  /// Dart requires an overriding method's NAMED optional parameters to keep
+  /// the overridden method's names, and an intent class `implements` its
+  /// ancestors. A node may RENAME an inherited type parameter (`Leaf<U>
+  /// implements Root<U>`), so naming the encoder after the node's LOCAL
+  /// spelling (`encodeU`) makes the override invalid:
+  ///
+  ///     'Leaf.toWire' (... Function(U ...)? encodeU ...) isn't a valid
+  ///     override of 'Root.toWire' (... Function(U ...)? encodeT ...)
+  ///
+  /// The name is therefore anchored at the hierarchy ROOT's declaration,
+  /// which is what `superTypes.last` carries (the payload walk reads the same
+  /// order), while the parameter's TYPE keeps the node's own spelling. A
+  /// parameter the root does not declare (a node adding its own) keeps its
+  /// local name: an overriding method MAY add optional named parameters.
+  List<String> _encoderAnchoredNames(ZorphyNodeIr node) {
+    final own = [
+      for (final parameter in node.typeParameters) _bareTypeName(parameter),
+    ];
+    final root = node.superTypes.isEmpty ? node : node.superTypes.last;
+    final anchored = [
+      for (final parameter in root.typeParameters) _bareTypeName(parameter),
+    ];
+    return [
+      for (var i = 0; i < own.length; i++)
+        i < anchored.length ? anchored[i] : own[i],
+    ];
   }
 
   // ── Value surface (issue #1137) ───────────────────────────────────
@@ -431,10 +472,17 @@ extension _IntentClassMembers on IntentEmitter {
 
   /// `String intentDigest() => ZorphyIntentDigest.compute(intentName, {...});`
   ///
-  /// The field map matches [toWireMethod] minus the wire name: the digest is
-  /// taken over the intent's MEANING (`ZorphyIntentDigest` folds `intentName`
-  /// in itself), so the discriminator key cannot change a digest by being
-  /// renamed.
+  /// The field map matches [toWireMethod] minus the wire name for every field
+  /// whose wire form is encoder-INDEPENDENT: the digest is taken over the
+  /// intent's MEANING (`ZorphyIntentDigest` folds `intentName` in itself), so
+  /// the discriminator key cannot change a digest by being renamed.
+  ///
+  /// `intentDigest()` takes no arguments, so it cannot receive `toWire`'s
+  /// per-type-parameter `encode<T>` callbacks. A type-parameter field is
+  /// therefore hashed by its encoder-independent wire form (the runtime
+  /// capability fallback), while `toWire()` may encode the same field
+  /// differently when the caller supplies an encoder. That is the documented
+  /// contract: a supplied encoder changes the WIRE payload, never the digest.
   Method _intentDigestMethod(ZorphyNodeIr node, List<ZorphyFieldIr> payload) {
     return Method((m) {
       m
@@ -442,10 +490,11 @@ extension _IntentClassMembers on IntentEmitter {
         ..returns = refer('String')
         ..body = refer('ZorphyIntentDigest').property('compute').call([
           refer('intentName'),
-          // The digest must match `toWire()` field-for-field (its contract
-          // above). Reading the raw Enum instance throws in
-          // `ZorphyIntentDigest._canonicalJson`, so enum fields go through the
-          // SAME encode seam as toWire — names on both sides (issue #313).
+          // The digest matches `toWire()` field-for-field for every
+          // encoder-independent field (its contract above). Reading the raw
+          // Enum instance throws in `ZorphyIntentDigest._canonicalJson`, so
+          // enum fields go through the SAME encode seam as toWire — names on
+          // both sides (issue #313).
           // The key is routed through `dartStringLiteral` (not `literalMap`,
           // which splices a `$`-bearing name raw) so the digest map matches
           // the toWire payload's escaping (zorphy#534).

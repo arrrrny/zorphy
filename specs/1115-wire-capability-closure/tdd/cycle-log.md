@@ -156,3 +156,74 @@ failures on master (`a redeclared inherited field is emitted once, in payload
 order`; `every emitted class carries its archetype modifier and parents`),
 reproduced on pristine master with this change stashed; they are unrelated to
 this cycle and left untouched.
+
+---
+
+## Cycle 4 — review fixes: inherited encoder names, collection depth guard, digest contract
+
+**Review findings (PR #1139).** CodeRabbit Major: a leaf that renames an
+inherited type parameter emits `encodeU` where its root emits `encodeT`, so
+`Leaf.toWire` is not a valid override. CodeRabbit Minor: the runtime fallback
+in the shared encode seam recurses element-wise through collections without
+advancing `depth`, so a self-referencing `List`/`Map` under an unencoded `T`
+overflows the stack. CodeRabbit Minor + zuraffa-review nitpick: `intentDigest()`
+cannot receive `toWire`'s caller encoder, so its "field-for-field" contract
+doc overstates what it hashes. zuraffa-review nitpick: the bare type-parameter
+name and the `encode<T>` convention were each derived twice.
+
+**Test-first step.** Added, before the fix:
+`an overriding toWire keeps the inherited encoder name` to
+`zorphy/test/emission/intent_emitter/class_members_test.dart`; new paired
+`zorphy/test/emission/intent_emitter/payload_helpers_test.dart` (forwarding per
+generic shape, fallback depth propagation, encoder-independent digest map);
+new paired `zorphy/test/emission/boundary_codec_emitter/encode_typeparams_test.dart`
+(bounded vs unbounded fallback shape); and a cyclic-collection check in
+`zorphy/test/enterprise/wire_mode_and_max_depth_test.dart`.
+
+**RED evidence (command run, output excerpted):**
+
+- `cd zorphy && dart test -j 2 test/emission/intent_emitter/class_members_test.dart test/emission/intent_emitter/payload_helpers_test.dart test/emission/boundary_codec_emitter/encode_typeparams_test.dart`
+  → `00:37 +4 -4: Some tests failed.`
+  - `an overriding toWire keeps the inherited encoder name`:
+    `Expected: contains 'Map<String, Object?> Function(U value, {int depth, int maxDepth})? encodeT'`
+    while the emitted leaf declared `... Function(U value, ...)? encodeU`.
+  - `the runtime fallback advances depth inside collections` and
+    `a bounded codec guards and advances depth inside collections`:
+    `Expected: contains 'Object? encode(Object? e, int depth)'`
+    while the emitted closure was `Object? encode(Object? e)` with
+    `e.map(encode)` and `encode(v)`.
+  - `every generic field shape forwards the caller encoder` failed only on the
+    formatter's line breaks in the asserted shape text (`this.items .map(`),
+    not on behavior; the assertion was made whitespace-tolerant.
+
+**GREEN step.**
+
+- `intent_emitter/class_members.dart`: `_encoderAnchoredNames` anchors each
+  encoder parameter's NAME at the hierarchy root (`superTypes.last`, the same
+  order the payload walk reads) while its TYPE keeps the node's local spelling;
+  `_encoderName` is the single spelling of the convention; the bare name comes
+  from the existing `_bareTypeName`. `_intentDigestMethod`'s contract now says
+  the digest matches `toWire()` for encoder-INDEPENDENT fields and hashes a
+  type-parameter field by its runtime wire form, because `intentDigest()` takes
+  no arguments.
+- `intent_emitter/payload_helpers.dart`: `_payloadEntries` receives the
+  local→emitted encoder-name map instead of re-deriving it; `_digestEntries`'s
+  doc records the encoder-independent contract.
+- `boundary_codec_emitter/encode_typeparams.dart`: when the codec carries a
+  bound, the fallback closure takes `int depth`, enforces
+  `max_depth_exceeded`, and charges one level per nested collection element
+  (and forwards that count to the archetype arm). Unbounded (pre-#384) call
+  sites keep the old shape.
+- `test-pairing-baseline.txt`: `intent_emitter/payload_helpers.dart` and
+  `boundary_codec_emitter/encode_typeparams.dart` removed (now paired).
+
+**GREEN evidence (commands run, outputs excerpted):**
+
+- `cd zorphy && dart test -j 2 test/emission/intent_emitter/class_members_test.dart test/emission/intent_emitter/payload_helpers_test.dart test/emission/boundary_codec_emitter/encode_typeparams_test.dart`
+  → `00:37 +8: All tests passed!`
+- `cd zorphy && dart analyze` on the six changed sources/tests
+  → `No issues found!`
+- `cd zorphy && dart format --set-exit-if-changed` on the changed files
+  → clean (1 file reformatted).
+- `bash scripts/check_test_pairing.sh --base origin/master`
+  → `check_test_pairing: OK — 2 source(s) checked, baseline is clean and shrank-only.`
