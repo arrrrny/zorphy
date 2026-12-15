@@ -726,3 +726,53 @@ offered it more candidates than a top-level function does. The source construct
 counts are identical (61 `if` statements on both sides), so nothing stopped
 being graded; fewer swap-mutants are *generated* over the same code. The CI
 aggregate `mutation_gate` remains the authority for the row's kill set.
+
+## Cycle 9 — zorphy_mcp_server.dart stdio contract and broken-stdout handling (issue #1141)
+
+The MCP barrel was the last backlog entry: 21 mutants, every one undetected
+because no rung of the manifest ladder imports it. This cycle promotes it with a
+dedicated contract suite, one manifest rung, and one source reshape.
+
+**RED evidence (commands run from `zorphy/`):**
+
+- The new broken-stdout test against the unmodified source:
+
+  `dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart --name 'broken stdout'`
+  → `00:28 +0 -1: ... [E]` — `Expected: <0>` / `Actual: <255>`
+  ("a broken stdout ends the session cleanly").
+
+  The stdout sink reports its write error to the event loop, so the queue
+  never carries it to `finish()`'s error handler and the process dies 255 on
+  the unhandled async error.
+
+**GREEN:** `_processLine` writes through `_writeResponse`, which flushes, so a
+broken stdout belongs to the request's future and the queue carries it to the
+handler that reports it.
+
+`dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart --name 'broken stdout'`
+→ `00:35 +1: All tests passed!`
+
+The contract suite pins the singleton identity, the whole stdio request
+surface in one spawn (initialize envelope, notification with an id, unknown
+method, `tools/list`, unknown tool, blank line, non-object JSON, a params cast
+failure and the sanitized `-32603`, the starting line, the stdin-error handler
+and a clean exit), `--version`, and the broken-stdout path. Full suite:
+
+`dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart`
+→ `02:03 +4: All tests passed!`
+
+**The promoted file's own sweep** (a one-file manifest carrying the contract
+rung; the ladder's other rungs are the ones the backlog measurement already
+showed do not detect these mutants, and a rung that kills here kills in the
+full ladder too):
+
+```bash
+cd zorphy && dart run mutation_test /tmp/issue-1141-mcp-.../mcp-contract.xml -f all -o /tmp/issue-1141-mcp-.../mcp-contract-out
+```
+
+→ `OK: 0/21 (0.00%) mutations were not detected!` — `Undetected Mutations: 0
+(0.00%)`, `Timeouts: 0`, `Not covered by tests: 0`, `Elapsed: 0:38:16.572780`,
+`Quality rating: A`.
+
+With the row recorded in `mutation-swept.txt`, `mutation-sweep-backlog.txt` is
+empty and `mutationBacklogBudget` is 0.
