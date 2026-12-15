@@ -231,11 +231,28 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
   ) {
     final valueType = type.inner;
     final suffix = field.name;
+    final keyType = type.keyType;
+    final keyNullable = keyType.endsWith('?');
+    final bareKey = keyNullable
+        ? keyType.substring(0, keyType.length - 1).trim()
+        : keyType;
+    final enumKey = field.enumElementTypes.contains(bareKey);
     // A non-String key type comes back from a JSON transport as a String
     // (`{1: 'a'}` encodes as `{'1': 'a'}`), so the key is decoded back through
-    // `ZorphyPatchWire.mapKey` instead of being trusted as a String.
-    final nonStringKey = type.keyType != 'String';
+    // `ZorphyPatchWire.mapKey` instead of being trusted as a String. An enum
+    // key resolves by NAME against its values list, the only way to rebuild a
+    // constant that a generic parser cannot name.
+    final nonStringKey = keyType != 'String';
     final keyVar = 'key_$suffix';
+    final keyRead = enumKey
+        ? keyNullable
+              ? 'entry.key == null ? null : '
+                    'ZorphyPatchWire.enumByName<$bareKey>('
+                    '$bareKey.values, entry.key, path_$suffix, violations)'
+              : 'ZorphyPatchWire.enumByName<$bareKey>('
+                    '$bareKey.values, entry.key, path_$suffix, violations)'
+        : 'ZorphyPatchWire.mapKey<$keyType>('
+              'entry.key, path_$suffix, violations)';
     final body = <Code>[
       Code(
         nonStringKey
@@ -252,11 +269,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         "    final path_$suffix = $path + '/' + "
         'ZorphyPatchWire.pointerToken(entry.key);',
       ),
-      if (nonStringKey)
-        Code(
-          '    final $keyVar = ZorphyPatchWire.mapKey<${type.keyType}>('
-          'entry.key, path_$suffix, violations);',
-        ),
+      if (nonStringKey) Code('    final $keyVar = $keyRead;'),
       if (nonStringKey) Code('    if ($keyVar != null) {'),
     ];
     body.addAll(

@@ -1138,6 +1138,16 @@ final _boundaryFields = <String, List<BoundaryField>>{
       type: 'Map<int, int>',
       defaultValue: _defaultProbes['Map<K, V> (non-String key)']!.defaultValue,
     ),
+    BoundaryField(
+      name: 'tierCounts',
+      type: 'Map<AccountTier, int>',
+      enumElementTypes: {'AccountTier'},
+    ),
+    BoundaryField(
+      name: 'tierCountsNullable',
+      type: 'Map<AccountTier?, int>',
+      enumElementTypes: {'AccountTier'},
+    ),
     BoundaryField(name: 't', type: 'DateTime'),
     BoundaryField(
       name: 'tier',
@@ -1214,6 +1224,8 @@ void main() {
     'bytes': 'aGVsbG8=', // base64 of 'hello'
     'link': 'https://example.com/a',
     'counts': <String, Object?>{'1': 10, '2': 20},
+    'tierCounts': <String, Object?>{'pro': 1},
+    'tierCountsNullable': <String, Object?>{'pro': 2},
     't': '2026-11-23T00:00:00.000Z',
     'tier': 'pro',
     'tags': <Object?>['a', 'b'],
@@ -1246,6 +1258,14 @@ void main() {
   check(
     v.counts[1] == 10 && v.counts[2] == 20,
     'Map<int,int> keys parsed back from their string spelling',
+  );
+  check(
+    v.tierCounts[AccountTier.pro] == 1,
+    'Map<enum,int> keys parsed back by name',
+  );
+  check(
+    v.tierCountsNullable[AccountTier.pro] == 2,
+    'Map<enum?,int> keys parsed back by name',
   );
   check(v.t.isUtc, 'DateTime decoded from ISO-8601');
   check(v.tier == AccountTier.pro, 'enum decoded by name');
@@ -1321,6 +1341,22 @@ void main() {
   check(utf8.decode(rt.bytes) == 'hello', 'Uint8List survives the transport hop');
   check(rt.link == v.link, 'Uri survives the transport hop');
   check(rt.counts[1] == 10, 'Map<int,int> key survives the transport hop');
+  check(
+    rt.tierCounts[AccountTier.pro] == 1,
+    'Map<enum,int> key survives the transport hop',
+  );
+  check(
+    rt.tierCountsNullable[AccountTier.pro] == 2,
+    'Map<enum?,int> key survives the transport hop',
+  );
+  check(
+    (encoded['tierCounts'] as Map)['pro'] == 1,
+    'Map<enum,int> key encodes as its name',
+  );
+  check(
+    (encoded['tierCountsNullable'] as Map)['pro'] == 2,
+    'Map<enum?,int> key encodes as its name',
+  );
 
   // strict mode rejects a duplicate wire element instead of silently losing
   // cardinality; tolerant mode (the default above) dedups it.
@@ -1348,6 +1384,7 @@ void main() {
     'bytes': 7,
     'link': 7,
     'counts': <String, Object?>{'x': 1},
+    'tierCounts': <String, Object?>{'nope': 1},
     't': 'not-a-date',
     'tier': 'nope',
     'tags': <Object?>[1],
@@ -1372,6 +1409,7 @@ void main() {
     '/bytes',
     '/link',
     '/counts/x',
+    '/tierCounts/nope',
     '/t',
     '/tier',
     '/tags[0]',
@@ -1501,6 +1539,8 @@ final class Scalars {
   final Uint8List bytes;
   final Uri link;
   final Map<int, int> counts;
+  final Map<AccountTier, int> tierCounts;
+  final Map<AccountTier?, int> tierCountsNullable;
   final DateTime t;
   final AccountTier tier;
   final List<String> tags;
@@ -1521,6 +1561,8 @@ final class Scalars {
     required this.bytes,
     required this.link,
     this.counts = const <int, int>{},
+    this.tierCounts = const <AccountTier, int>{},
+    this.tierCountsNullable = const <AccountTier?, int>{},
     required this.t,
     this.tier = AccountTier.free,
     this.tags = const <String>[],
@@ -2425,6 +2467,20 @@ String _checkPatchMatrix() {
         .counts,
     {1: 10, 2: 20},
     reason: 'a Map<int, int> survives the JSON transport hop',
+  );
+  // The enum key is the second non-String key kind: its wire spelling is the
+  // constant's NAME, and the decode resolves it against the enum's values.
+  final enumKeyPatch = PatchProbePatch().withStatusKeys(
+    <PatchProbeStatus, String>{PatchProbeStatus.paused: 'v'},
+  );
+  final enumKeyWire = enumKeyPatch.toWire();
+  expect(enumKeyWire['statusKeys'], <String, Object?>{'paused': 'v'});
+  expect(
+    PatchProbePatch.fromWire(
+      jsonDecode(jsonEncode(enumKeyWire)) as Map<String, Object?>,
+    ).getOrThrow().apply(_emptyProbe()).statusKeys,
+    <PatchProbeStatus, String>{PatchProbeStatus.paused: 'v'},
+    reason: 'an enum map key survives the JSON transport hop',
   );
   coverage('Map<K, V> (non-String key)');
   final rawEnumList = <Object?>[PatchProbeStatus.paused];

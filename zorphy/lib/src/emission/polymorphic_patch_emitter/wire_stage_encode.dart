@@ -293,15 +293,32 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
   /// The encode expression for one `Map` key of [type].
   ///
   /// A JSON object only accepts String keys (`jsonEncode` throws otherwise), so
-  /// a non-String key is spelled `key.toString()` and parsed back on decode; an
-  /// enum key keeps its identifier, which `enumByName` resolves.
+  /// a non-String key is spelled as a String and parsed back on decode; an
+  /// enum key keeps its identifier, which `enumByName` resolves, and every
+  /// other supported type shares `ZorphyPatchWire.mapKeyOf` with the boundary
+  /// codec.
   String _encodeKey(String type, String value, Set<String> enumTypes) {
-    final bare = type.endsWith('?')
-        ? type.substring(0, type.length - 1).trim()
-        : type.trim();
-    if (enumTypes.contains(bare)) return 'EnumName($value).name';
-    if (bare == 'String' || bare == 'dynamic') return value;
-    return '$value.toString()';
+    final trimmed = type.trim();
+    final nullable = trimmed.endsWith('?');
+    final bare = nullable
+        ? trimmed.substring(0, trimmed.length - 1).trim()
+        : trimmed;
+    if (enumTypes.contains(bare)) {
+      // `EnumName` is the SDK extension on `Enum`, so a nullable key (`E?`)
+      // must be null-guarded before the call: `E?` is not assignable to `Enum`.
+      return nullable
+          ? '$value == null ? null : EnumName($value!).name'
+          : 'EnumName($value).name';
+    }
+    if (bare == 'String') return value;
+    // `dynamic` can hold a non-String key in memory, and `jsonEncode` throws
+    // on one: only a String is safe to pass through unchanged.
+    if (bare == 'dynamic') {
+      return '$value is String ? $value : $value.toString()';
+    }
+    // The same wire spelling the boundary codec uses; it refuses a key type
+    // with no JSON round-trip instead of corrupting every entry on decode.
+    return 'ZorphyPatchWire.mapKeyOf($value)';
   }
 
   /// The decode expression for one `Map` key of [type].

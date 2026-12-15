@@ -185,12 +185,22 @@ abstract final class ZorphyPatchWire {
   /// `jsonEncode` spells every map key as a `String`, so a `Map<int, V>` comes
   /// back as `{'1': …}` and a bare `as<int>` would report every entry as
   /// corrupt. This parses the string back into [K] for the primitive key types
-  /// and accepts an in-process key of the right type unchanged.
+  /// (plus `Duration`, `Uri` and `DateTime`) and accepts an in-process key of
+  /// the right type unchanged. Pass [enumValues] (`K.values`) when [K] is an
+  /// enum so its name resolves too.
   static K? mapKey<K>(
     Object? value,
     String path,
-    List<FieldViolation> violations,
-  ) => _mapKey<K>(value, path, violations);
+    List<FieldViolation> violations, {
+    List<K>? enumValues,
+  }) => _mapKey<K>(value, path, violations, enumValues);
+
+  /// The wire spelling of one `Map` key (the encode side of [mapKey]).
+  ///
+  /// Throws an [ArgumentError] for a key type that has no round-trip: a JSON
+  /// object cannot carry it, and stringifying it silently would lose every
+  /// entry on decode.
+  static String mapKeyOf<K>(K key) => _mapKeyOf<K>(key);
 
   /// [value] as one of [values], matched by NAME rather than by index.
   ///

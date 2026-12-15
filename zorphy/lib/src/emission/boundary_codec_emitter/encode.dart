@@ -58,9 +58,27 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
           encoderNames: encoderNames,
         );
         // A JSON object only accepts String keys: `jsonEncode` THROWS on a
-        // non-String key, so a `Map<int, V>` is spelled with `key.toString()`
-        // and its keys are parsed back on decode (`ZorphyPatchWire.mapKey`).
-        final key = _strip(type.keyType) == 'String' ? 'key' : 'key.toString()';
+        // non-String key, so a `Map<int, V>` is spelled with a String key and
+        // parsed back on decode (`ZorphyPatchWire.mapKey`). The spelling is
+        // shared with the patch path (`ZorphyPatchWire.mapKeyOf`) so both
+        // agree on every key type an enum, `Duration`, `Uri` or `DateTime`
+        // included.
+        final keyType = type.keyType;
+        final keyNullable = keyType.endsWith('?');
+        final bareKey = keyNullable
+            ? keyType.substring(0, keyType.length - 1).trim()
+            : keyType;
+        final key = bareKey == 'String'
+            ? 'key'
+            : bareKey == 'dynamic'
+            // `dynamic` can hold a non-String key in memory, and `jsonEncode`
+            // throws on one: only a String is safe to pass through.
+            ? 'key is String ? key : key.toString()'
+            : field.enumElementTypes.contains(bareKey)
+            ? (keyNullable
+                  ? 'key == null ? null : EnumName(key!).name'
+                  : 'EnumName(key).name')
+            : 'ZorphyPatchWire.mapKeyOf(key)';
         if (value == null && key == 'key') return name;
         return '$name.map((key, e) => MapEntry($key, ${value ?? 'e'}))';
       case _Shape.set:

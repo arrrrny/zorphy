@@ -1054,7 +1054,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           .toWireSteps();
     if (this.counts.isSet)
       wire['counts'] = this.counts.valueOrNull?.map(
-        (key, value) => MapEntry(key.toString(), value),
+        (key, value) => MapEntry(ZorphyPatchWire.mapKeyOf(key), value),
       );
     if (this.counts.isDelta)
       wire['counts'] = (this.counts.deltaOrNull! as MapPatchDelta<int, int>)
