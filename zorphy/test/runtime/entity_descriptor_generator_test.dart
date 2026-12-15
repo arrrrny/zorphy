@@ -36,6 +36,7 @@ ZorphyNodeIr _node(
   List<ZorphyNodeIr> allConcreteLeaves = const [],
   List<ZorphyFieldIr> fields = const [],
   List<String> principalKeyFields = const ['id'],
+  List<ZorphyIndexIr> indexes = const [],
   int schemaVersion = 1,
   Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
   migrateWire,
@@ -53,6 +54,7 @@ ZorphyNodeIr _node(
   discriminatorKey: 'discriminator',
   discriminatorValue: concreteTypeName(className).toLowerCase(),
   principalKeyFields: principalKeyFields,
+  indexes: indexes,
   schemaVersion: schemaVersion,
   migrateWire: migrateWire,
   fields: fields,
@@ -420,6 +422,42 @@ void main() {
       expect(code, contains('final mine = a.toWire().keys.toSet();'));
       expect(code, contains('final theirs = b.toWire().keys.toSet();'));
       expect(code, contains(r"'/$key'"));
+    });
+
+    test('principalKeyOf is emitted for a scalar identity only', () {
+      // Mutation ratchet (#1109): flipping `if (singleKey)` in
+      // sections_b.dart survived the suite because `return entity.id;` is
+      // also emitted by another method. Pin the method itself: present for
+      // one key, absent for a composite identity (whose `.single` would
+      // also throw during emission).
+      final single = _node(r'$Product', fields: [_fld('id', 'String')]);
+      final singleCode = _render(_ir([single]));
+      expect(singleCode, contains('Object principalKeyOf(Product entity)'));
+      expect(singleCode, contains('return entity.id;'));
+
+      final composite = _node(
+        r'$CatalogItem',
+        principalKeyFields: ['sellerId', 'sku'],
+        fields: [_fld('sellerId', 'String'), _fld('sku', 'String')],
+      );
+      expect(_render(_ir([composite])), isNot(contains('principalKeyOf')));
+    });
+
+    test('an index name camel-cases on every non-alphanumeric run', () {
+      // Mutation ratchet (#1109): the four character-class mutants of
+      // `_indexIdentifier`'s split regex survived because no runtime test
+      // reached it. `a+b-c` splits on both `+` and `-`.
+      final listing = _node(
+        r'$Listing',
+        fields: [_fld('id', 'String')],
+        indexes: const [
+          ZorphyIndexIr(name: 'a+b-c', fields: ['id']),
+        ],
+      );
+      final code = ZorphyEmitter().emitSpecs(
+        EntityDescriptorGenerator(_ir([listing])).indexesClasses(),
+      );
+      expect(code, contains('static const ZorphyIndex<Listing> aBC ='));
     });
 
     test('every emittable entity gets a class and a registry entry', () {
