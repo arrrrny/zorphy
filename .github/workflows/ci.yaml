@@ -133,12 +133,14 @@ jobs:
         run: dart test test/base_interface_signature_discipline_test.dart
         working-directory: zorphy_annotation
 
-  # Downstream compatibility (issue #1045): the candidate zorphy_annotation
-  # must still compile the latest published zuraffa_core. `zuraffa_core
-  # 8.0.0-dev.34` declared `zorphy_annotation: ^3.6.0` and a clean consumer
-  # resolved the new annotation and failed to build; this gate is that
-  # consumer, and it fails closed. Scoped to PRs touching the annotation
-  # sources, where a base-interface change can land.
+  # Downstream compatibility (issue #1045, emitter smoke #1121): the candidate
+  # zorphy_annotation must still compile the latest published zuraffa_core, and
+  # the candidate zorphy EMITTER must generate, analyze and wire-check the
+  # archetype shapes zuraffa_core declares. `zuraffa_core 8.0.0-dev.34` declared
+  # `zorphy_annotation: ^3.6.0` and a clean consumer resolved the new annotation
+  # and failed to build; this gate is that consumer, and it fails closed. Scoped
+  # to PRs touching the annotation sources, the emitter sources, the gate, or
+  # its guard test, where a base-interface or emitter change can land.
   downstream_compat:
     runs-on: ubuntu-latest
     steps:
@@ -156,11 +158,19 @@ jobs:
           if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
           # The gate itself must exercise the real-downstream path when it (or
           # its version, or its own guard test) changes, not only when the
-          # annotation sources move.
+          # annotation sources move. The smoke drives the whole builder entry
+          # point, so every library that can change the emitted part is in
+          # scope: the builder, the shared-part builder, the analysis that
+          # extracts archetypes, and the emitters.
           if git diff --name-only "$base...HEAD" -- \
                zorphy_annotation/lib \
                zorphy_annotation/pubspec.yaml \
+               zorphy/lib/builder.dart \
+               zorphy/lib/src/shared_part_builder.dart \
+               zorphy/lib/src/analysis \
+               zorphy/lib/src/emission \
                scripts/check_downstream_compat.sh \
+               scripts/emitter_smoke \
                zorphy/test/release/downstream_compat_guard_test.dart | grep -q .; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else

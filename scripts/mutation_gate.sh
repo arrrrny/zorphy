@@ -215,15 +215,60 @@ append_promoted_entries() {
         *) out="$TARGET/$emit_changed" ;;
     esac
     [ -f "$manifest" ] || return 0
+
+    local entry normalized path keep dup f files=()
+
+    # The engine's own slice first, narrowed to the trees this gate owns. Since
+    # zuraffa_mutation_gate 0.11.x the engine widens `--emit-changed-config`
+    # with every entry the head manifest adds over the base's (the #981 fix),
+    # and it does not consult `--lib-path` while doing it: a manifest naming
+    # another repo's file would hand this sweep a path outside its write
+    # namespace - and `mutation_tree_guard.sh` guards LIB_PATHS only, so
+    # nothing downstream would refuse the mutant write. The engine's entries
+    # are package-relative (`lib/src/x.dart`); a `../other-repo/...` entry is
+    # normalized exactly like the promotion filter below.
+    if [ -f "$out" ]; then
+        while IFS= read -r entry; do
+            [ -n "$entry" ] || continue
+            entry="${entry#<file>}"
+            entry="${entry%</file>}"
+            case "$entry" in
+                ../*) normalized="${entry#../}" ;;
+                *) normalized="$PKG/$entry" ;;
+            esac
+            keep=0
+            for path in "${LIB_PATHS[@]}"; do
+                case "$normalized" in
+                    "$path"/*) keep=1; break ;;
+                esac
+            done
+            [ "$keep" -eq 1 ] || continue
+            dup=0
+            for f in ${files[@]+"${files[@]}"}; do
+                if [ "$f" = "$entry" ]; then dup=1; break; fi
+            done
+            if [ "$dup" -eq 0 ]; then files+=("$entry"); fi
+        done < <(grep -o '<file>[^<]*</file>' "$out" || true)
+    fi
+
+    # Then the promotions the head manifest adds over the base's, under the same
+    # tree filter: an entry outside them belongs to the other gate's sweep.
+    # Only ADDED entries: a removal creates no unswept mutant, and re-sweeping
+    # the whole scope on every promotion would re-buy the 6-hour sweep the
+    # pushed slice exists to avoid. A reordered or re-commented manifest adds
+    # nothing and stays a no-op, the same rule `mutation_scope_delta.sh` applies.
+    #
+    # A promoted file with zero mutants is not special-cased here: the slice is
+    # emitted, the sweep runs, and the gate's existing `--allow-zero-mutants` +
+    # zero-mutant-evidence path answers it (a quietly emptied slice would not).
     local before after added
     before="$(git -C "$TARGET" show "$base_ref:$MANIFEST" 2>/dev/null \
         | grep -o '<file>[^<]*</file>' || true)"
     after="$(grep -o '<file>[^<]*</file>' "$manifest" || true)"
     added="$(comm -13 <(printf '%s\n' "$before" | LC_ALL=C sort -u) \
         <(printf '%s\n' "$after" | LC_ALL=C sort -u) || true)"
-    [ -n "$added" ] || return 0
 
-    local entry normalized path kept=()
+    local kept=()
     while IFS= read -r entry; do
         [ -n "$entry" ] || continue
         entry="${entry#<file>}"
@@ -238,36 +283,24 @@ append_promoted_entries() {
             esac
         done
     done <<< "$added"
-    [ ${#kept[@]} -gt 0 ] || return 0
 
-    # Union with whatever the engine emitted, deduplicated: a source change and
-    # a promotion in one push must sweep each file once. Indexed-array dedupe,
-    # not an associative array: this script also runs under macOS's bash 3.2.
-    local files=()
-    local entry f dup
-    if [ -f "$out" ]; then
-        while IFS= read -r entry; do
-            [ -n "$entry" ] || continue
-            entry="${entry#<file>}"
-            entry="${entry%</file>}"
-            dup=0
-            if [ ${#files[@]} -gt 0 ]; then
-                for f in "${files[@]}"; do
-                    if [ "$f" = "$entry" ]; then dup=1; break; fi
-                done
-            fi
-            if [ "$dup" -eq 0 ]; then files+=("$entry"); fi
-        done < <(grep -o '<file>[^<]*</file>' "$out" || true)
-    fi
-    for entry in "${kept[@]}"; do
+    # Union, deduplicated: a source change and a promotion in one push must
+    # sweep each file once. Indexed-array dedupe, not an associative array:
+    # this script also runs under macOS's bash 3.2.
+    for entry in ${kept[@]+"${kept[@]}"}; do
         dup=0
-        if [ ${#files[@]} -gt 0 ]; then
-            for f in "${files[@]}"; do
-                if [ "$f" = "$entry" ]; then dup=1; break; fi
-            done
-        fi
+        for f in ${files[@]+"${files[@]}"}; do
+            if [ "$f" = "$entry" ]; then dup=1; break; fi
+        done
         if [ "$dup" -eq 0 ]; then files+=("$entry"); fi
     done
+
+    # Nothing this gate owns was touched or promoted: emit NO slice, not an
+    # empty manifest (a zero-file config would be swept as a zero-mutant pass).
+    if [ ${#files[@]} -eq 0 ]; then
+        rm -f "$out"
+        return 0
+    fi
 
     # The command travels with the subset: a slice is swept by the scope's own
     # test command, never a re-derived one. The engine's slice already carries
@@ -283,9 +316,7 @@ append_promoted_entries() {
     {
         echo '<mutations version="1.2">'
         echo '<files>'
-        if [ ${#files[@]} -gt 0 ]; then
-            printf '<file>%s</file>\n' "${files[@]}"
-        fi
+        printf '<file>%s</file>\n' "${files[@]}"
         echo '</files>'
         if [ -n "$commands" ]; then
             printf '%s\n' "$commands"
@@ -293,7 +324,9 @@ append_promoted_entries() {
         echo '</mutations>'
     } > "$out.tmp"
     mv "$out.tmp" "$out"
-    echo "mutation_gate: the range promotes ${#kept[@]} file(s) into $MANIFEST; widening the slice" >&2
+    if [ ${#kept[@]} -gt 0 ]; then
+        echo "mutation_gate: the range promotes ${#kept[@]} file(s) into $MANIFEST; widening the slice" >&2
+    fi
 }
 
 if [ "$sweeps" -eq 1 ]; then

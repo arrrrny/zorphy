@@ -195,7 +195,7 @@ pass, 1 = violation(s), 2 = usage/config error. Wired into the `test_pairing_gat
 
 ### `check_downstream_compat.sh`
 
-**Downstream compatibility gate (issue #1045).**
+**Downstream compatibility gate (issues #1045, #1121).**
 
 ```bash
 ./scripts/check_downstream_compat.sh
@@ -209,11 +209,28 @@ annotation no longer compiles the published downstream, quoting the
 incompatible member/signature from the compiler. Only a downstream on the same
 caret major line (`^3.x`) is judged; a different major line prints a skip.
 
+The second phase is the **emitter smoke** (issue #1121): the candidate
+`zorphy` builder runs over a shapes library mirroring `zuraffa_core`'s
+archetype mix (values with collections/enums/DateTime, an entity carrying a
+`zuraffa_core` failure type, a generic union, a state hierarchy, an intent
+hierarchy), and the emitted part must pass `dart analyze --fatal-infos` plus a
+runtime wire-contract check (`toWire` → `fromWire` round-trips, strict decode
+rejecting an unknown field, union/state/intent root dispatch). The builder is
+driven directly through an analyzer-resolved `BuildStep` (the same harness the
+zorphy suites use), not through `build_runner`, whose cold builder-graph
+compile costs minutes. The probe templates live in `scripts/emitter_smoke/`;
+`ZORPHY_EMITTER_SMOKE=0` skips the phase (test seam only). The guard test sets
+every `ZORPHY_EMITTER_*` seam explicitly (with the work dir empty) so an
+ambient value in a developer's shell cannot retarget the probe.
+
 The escape hatch `ZORPHY_ALLOW_DOWNSTREAM_BREAK=1` is for an intentional
 coordinated bump only and also requires a documented
 `ZORPHY_DOWNSTREAM_BREAK_REASON`. Wired into `publish.sh`'s pre-publish gate
-and the `downstream_compat` CI job (PRs touching `zorphy_annotation/lib/**`);
-its behaviour is covered by `zorphy/test/release/downstream_compat_guard_test.dart`.
+and the `downstream_compat` CI job (PRs touching `zorphy_annotation/lib/**`,
+the builder entry points (`zorphy/lib/builder.dart`,
+`zorphy/lib/src/shared_part_builder.dart`), `zorphy/lib/src/analysis/**`,
+`zorphy/lib/src/emission/**`, the gate, its templates or its guard test); its
+behaviour is covered by `zorphy/test/release/downstream_compat_guard_test.dart`.
 
 ### `check_lockstep_consumer.sh`
 
