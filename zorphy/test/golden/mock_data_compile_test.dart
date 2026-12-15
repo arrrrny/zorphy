@@ -58,7 +58,10 @@ ZorphyNodeIr _node({
 /// against the local `zorphy_annotation` — a throwaway directory outside every
 /// package would have to fetch a published version the emitter was not built
 /// against.
-({int exitCode, String output}) _analyzeEmitted(String emitted) {
+({int exitCode, String output}) _analyzeEmitted(
+  String emitted, {
+  bool fatalWarnings = false,
+}) {
   final annotationRoot = Directory.current.parent.uri
       .resolve('zorphy_annotation/')
       .toFilePath();
@@ -98,7 +101,7 @@ ZorphyNodeIr _node({
 
   final analyze = Process.runSync('dart', [
     'analyze',
-    '--no-fatal-warnings',
+    if (!fatalWarnings) '--no-fatal-warnings',
     'lib/emitted.dart',
   ], workingDirectory: probe.path);
   return (
@@ -243,6 +246,21 @@ class QtyPatch {
     return this;
   }
 }
+
+/// The carrier of the zero-field case (#1128). There is no payload to
+/// corrupt, so `corruptMaps()` must declare no `base` local to leave unused.
+final class EmptyIntent {
+  const EmptyIntent();
+
+  Map<String, Object?> toWire() => <String, Object?>{};
+}
+
+/// The emitted part references `zorphy_annotation` only through annotations
+/// (a `@ZorphyMock` hint), and this probe always imports it. Referencing one
+/// symbol here keeps that import used, so an `unused_import` that belongs to
+/// the PROBE never masks a diagnostic in the emitted code.
+@ZorphyMock()
+const Object annotationImportAnchor = Object();
 ''';
 
 void main() {
@@ -414,6 +432,24 @@ void main() {
       );
 
       final result = _analyzeEmitted(emitted);
+      expect(result.exitCode, 0, reason: result.output);
+    });
+
+    test('a zero-field intent has no unused local and analyzes clean', () {
+      final emitted = MockFixtureEmitter().emitForNode(
+        _node(className: r'$EmptyIntent', archetype: ArchetypeKind.intent),
+      );
+
+      expect(emitted, contains('class EmptyIntentWireFixtures'));
+      expect(
+        emitted,
+        isNot(contains('final base = validMap();')),
+        reason: 'a zero-field node has nothing to corrupt',
+      );
+
+      // Warnings ARE fatal here: `--no-fatal-warnings` would hide the
+      // `unused_local_variable` this regression is about.
+      final result = _analyzeEmitted(emitted, fatalWarnings: true);
       expect(result.exitCode, 0, reason: result.output);
     });
 
