@@ -6,6 +6,8 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import '../utils/string_utils.dart';
+
 /// References an arbitrary Dart type by its fully-qualified or simple name.
 ///
 /// Works around a code_builder 4.x bug where [TypeReference.isNullable]
@@ -79,25 +81,5 @@ TypeReference referConcreteType(String type) =>
 
 List<String> _splitTypeArgs(String args) {
   if (args.isEmpty) return [];
-  final result = <String>[];
-  var depth = 0;
-  var current = StringBuffer();
-  for (var i = 0; i < args.length; i++) {
-    final ch = args[i];
-    if (ch == '<') {
-      depth++;
-      current.write(ch);
-    } else if (ch == '>') {
-      depth--;
-      current.write(ch);
-    } else if (ch == ',' && depth == 0) {
-      result.add(current.toString().trim());
-      current = StringBuffer();
-    } else {
-      current.write(ch);
-    }
-  }
-  final remaining = current.toString().trim();
-  if (remaining.isNotEmpty) result.add(remaining);
-  return result;
+  return splitTopLevel(args).map((part) => part.trim()).toList();
 }

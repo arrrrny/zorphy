@@ -35,8 +35,8 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
       body.add(
         Code(
           'final map = <String, Object?>{'
-          '${_literal(node.discriminatorKey)}: '
-          '${_literal(node.discriminatorValue)}};',
+          '${dartStringLiteral(node.discriminatorKey)}: '
+          '${dartStringLiteral(node.discriminatorValue)}};',
         ),
       );
     } else {
@@ -77,7 +77,7 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
           // back to the default, so a null would not survive the round trip.
           body.add(
             Code(
-              'map[${_literal(field.wireKey)}] = '
+              'map[${dartStringLiteral(field.wireKey)}] = '
               '$local == null ? null : $value;',
             ),
           );
@@ -85,7 +85,7 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
           body.add(
             Code(
               'if ($local != null) { '
-              'map[${_literal(field.wireKey)}] = $value; }',
+              'map[${dartStringLiteral(field.wireKey)}] = $value; }',
             ),
           );
         }
@@ -96,7 +96,7 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
           encoders: encoders,
           encoderNames: encoderNames,
         );
-        body.add(Code('map[${_literal(field.wireKey)}] = $value;'));
+        body.add(Code('map[${dartStringLiteral(field.wireKey)}] = $value;'));
       }
     }
 

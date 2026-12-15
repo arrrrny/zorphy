@@ -297,7 +297,7 @@ class CrossEntityImportDetector {
   /// Converts a PascalCase / camelCase name to snake_case.
   ///
   /// Mirrors the behavior of `NamingUtils.toSnakeCase` from the CLI
-  /// (zorphy/lib/src/cli/utils/naming_utils.dart). The NamingUtils
+  /// (zorphy/lib/src/utils/naming_utils.dart). The NamingUtils
   /// implementation inserts `_` before EVERY uppercase letter (except
   /// the first character), so acronym boundaries are handled consistently:
   /// `HTTPServer` -> `h_t_t_p_server`, `ArtifactRef` -> `artifact_ref`.

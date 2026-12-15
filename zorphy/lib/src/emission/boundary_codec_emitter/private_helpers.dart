@@ -3,19 +3,10 @@
 /// Part of `boundary_codec_emitter.dart`; see the facade for the emitter.
 part of '../boundary_codec_emitter.dart';
 
-/// A single-quoted Dart string literal for [value].
-///
-/// A field name may contain `$` (a legal identifier character, zorphy#534);
-/// escaped here so every wire key and pointer this emitter writes — field
-/// read (`raw['<name>']`), map write, set membership — stays one literal
-/// rather than an interpolation.
-String _literal(String value) =>
-    "'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll(r'$', r'\$')}'";
-
 /// A Dart set literal `<String>{...}` of [values] as quoted strings, for the
 /// strict-mode declared-field membership test (issue #384).
 String _literalSet(Iterable<String> values) =>
-    '<String>{${values.map(_literal).join(', ')}}';
+    '<String>{${values.map(dartStringLiteral).join(', ')}}';
 
 String _local(BoundaryField field) => '_${field.name}';
 
@@ -110,35 +101,68 @@ String _decoderName(String parameter) => 'decode$parameter';
 String _strip(String type) => type.trim().replaceAll(r'$', '');
 
 /// Splits `A, B<C, D>` into `['A', 'B<C, D>']` on top-level commas.
-List<String> _splitArguments(String input) {
-  final out = <String>[];
-  var depth = 0;
-  var start = 0;
-  for (var i = 0; i < input.length; i++) {
-    final char = input[i];
-    if (char == '<' || char == '(' || char == '[') depth++;
-    if (char == '>' || char == ')' || char == ']') depth--;
-    if (char == ',' && depth == 0) {
-      out.add(input.substring(start, i));
-      start = i + 1;
-    }
-  }
-  if (start < input.length) out.add(input.substring(start));
-  return out;
-}
+List<String> _splitArguments(String input) => splitTopLevel(input);
 
 // ── Helper specs ─────────────────────────────────────────────────
+
+/// `if (<condition>) <body>` as a code_builder [Conditional].
+Code _if(Expression condition, Code body) => Conditional(
+  (c) => c.branches.add(
+    Branch(
+      (b) => b
+        ..condition = Condition.expression(condition)
+        ..body = body,
+    ),
+  ),
+);
+
+/// `return;` for a void helper that bails out early.
+const Code _bareReturn = Code('return;');
+
+/// The shared `FieldViolation(...)` every boundary helper reports.
+///
+/// [actual] defaults to the described offending `value`; [code] is omitted
+/// unless the violation carries one.
+Expression _violation({
+  required Expression path,
+  required Expression expected,
+  Expression? actual,
+  Expression? code,
+}) => refer('FieldViolation').call([], {
+  'path': path,
+  'expected': expected,
+  'actual': actual ?? refer('_boundaryDescribe').call([refer('value')]),
+  if (code != null) 'code': code,
+});
 
 Method _describeHelper() => Method((m) {
   m
     ..name = '_boundaryDescribe'
     ..returns = refer('String')
     ..requiredParameters.add(_param('value', 'Object?'))
-    ..body = Code('''
-if (value == null) return 'null';
-final text = value.toString();
-final clipped = text.length > 60 ? '\${text.substring(0, 60)}…' : text;
-return '\${value.runtimeType} ("\$clipped")';''');
+    ..body = Block.of([
+      _if(
+        refer('value').equalTo(literalNull),
+        literalString('null').returned.statement,
+      ),
+      declareFinal('text')
+          .assign(refer('value').property('toString').call([]))
+          .statement,
+      declareFinal('clipped')
+          .assign(
+            refer('text')
+                .property('length')
+                .greaterThan(literalNum(60))
+                .conditional(
+                  // A literal `$` is left unescaped by code_builder, so this
+                  // renders as an interpolation in the EMITTED source.
+                  literalString(r'${text.substring(0, 60)}…'),
+                  refer('text'),
+                ),
+          )
+          .statement,
+      literalString(r'${value.runtimeType} ("$clipped")').returned.statement,
+    ]);
 });
 
 Method _prefixHelper() => Method((m) {
@@ -147,17 +171,26 @@ Method _prefixHelper() => Method((m) {
     ..returns = refer('List<FieldViolation>')
     ..requiredParameters.add(_param('violations', 'List<FieldViolation>'))
     ..requiredParameters.add(_param('path', 'String'))
-    ..body = Code('''
-return violations
-  .map(
-    (violation) => FieldViolation(
-      path: path + violation.path,
-      expected: violation.expected,
-      actual: violation.actual,
-      code: violation.code,
-    ),
-  )
-  .toList();''');
+    ..body = refer('violations')
+        .property('map')
+        .call([
+          Method((closure) {
+            closure
+              ..requiredParameters.add(Parameter((p) => p..name = 'violation'))
+              ..lambda = true
+              ..body = refer('FieldViolation').call([], {
+                'path': refer('path')
+                    .operatorAdd(refer('violation').property('path')),
+                'expected': refer('violation').property('expected'),
+                'actual': refer('violation').property('actual'),
+                'code': refer('violation').property('code'),
+              }).code;
+          }).closure,
+        ])
+        .property('toList')
+        .call([])
+        .returned
+        .statement;
 });
 
 Method _asHelper() => Method((m) {
@@ -168,16 +201,16 @@ Method _asHelper() => Method((m) {
     ..requiredParameters.add(_param('value', 'Object?'))
     ..requiredParameters.add(_param('path', 'String'))
     ..requiredParameters.add(_param('violations', 'List<FieldViolation>'))
-    ..body = Code('''
-if (value is T) return value;
-violations.add(
-FieldViolation(
-  path: path,
-  expected: '\$T',
-  actual: _boundaryDescribe(value),
-),
-);
-return null;''');
+    ..body = Block.of([
+      _if(
+        refer('value').isA(referType('T')),
+        refer('value').returned.statement,
+      ),
+      refer('violations').property('add').call([
+        _violation(path: refer('path'), expected: literalString(r'$T')),
+      ]).statement,
+      literalNull.returned.statement,
+    ]);
 });
 
 Method _objectHelper() => Method((m) {
@@ -191,16 +224,19 @@ Method _objectHelper() => Method((m) {
     // keys (`{1: 'a'}`) is NOT coerced via `'$key'` — that silently invents
     // string keys and hides corruption — it becomes a `FieldViolation`, the
     // same way `_boundaryAs` reports a scalar type mismatch.
-    ..body = Code('''
-if (value is Map<String, Object?>) return value;
-violations.add(
-FieldViolation(
-  path: path,
-  expected: 'Map<String, Object?>',
-  actual: _boundaryDescribe(value),
-),
-);
-return null;''');
+    ..body = Block.of([
+      _if(
+        refer('value').isA(referType('Map<String, Object?>')),
+        refer('value').returned.statement,
+      ),
+      refer('violations').property('add').call([
+        _violation(
+          path: refer('path'),
+          expected: literalString('Map<String, Object?>'),
+        ),
+      ]).statement,
+      literalNull.returned.statement,
+    ]);
 });
 
 Method _listHelper() => Method((m) {
@@ -210,17 +246,27 @@ Method _listHelper() => Method((m) {
     ..requiredParameters.add(_param('value', 'Object?'))
     ..requiredParameters.add(_param('path', 'String'))
     ..requiredParameters.add(_param('violations', 'List<FieldViolation>'))
-    ..body = Code('''
-if (value is List<Object?>) return value;
-if (value is List) return List<Object?>.of(value);
-violations.add(
-FieldViolation(
-  path: path,
-  expected: 'List<Object?>',
-  actual: _boundaryDescribe(value),
-),
-);
-return null;''');
+    ..body = Block.of([
+      _if(
+        refer('value').isA(referType('List<Object?>')),
+        refer('value').returned.statement,
+      ),
+      _if(
+        refer('value').isA(referType('List')),
+        refer('List<Object?>')
+            .property('of')
+            .call([refer('value')])
+            .returned
+            .statement,
+      ),
+      refer('violations').property('add').call([
+        _violation(
+          path: refer('path'),
+          expected: literalString('List<Object?>'),
+        ),
+      ]).statement,
+      literalNull.returned.statement,
+    ]);
 });
 
 /// Adds one decoded element to a `Set`, making a duplicate a NAMED violation
@@ -241,17 +287,17 @@ Method _setAddHelper() => Method((m) {
       _param('violations', 'List<FieldViolation>'),
       _param('strict', 'bool'),
     ])
-    ..body = Code('''
-if (target.add(value)) return;
-if (!strict) return;
-violations.add(
-FieldViolation(
-  path: path,
-  expected: 'unique Set<T> element',
-  actual: _boundaryDescribe(value),
-  code: 'duplicateElement',
-),
-);''');
+    ..body = Block.of([
+      _if(refer('target').property('add').call([refer('value')]), _bareReturn),
+      _if(refer('strict').negate(), _bareReturn),
+      refer('violations').property('add').call([
+        _violation(
+          path: refer('path'),
+          expected: literalString('unique Set<T> element'),
+          code: literalString('duplicateElement'),
+        ),
+      ]).statement,
+    ]);
 });
 
 Method _doubleHelper() => Method((m) {
@@ -262,17 +308,20 @@ Method _doubleHelper() => Method((m) {
     ..requiredParameters.add(_param('path', 'String'))
     ..requiredParameters.add(_param('violations', 'List<FieldViolation>'))
     // A JSON payload spells 1.0 as `1`, so an `int` IS a legal double.
-    ..body = Code('''
-if (value is double) return value;
-if (value is num) return value.toDouble();
-violations.add(
-FieldViolation(
-  path: path,
-  expected: 'double',
-  actual: _boundaryDescribe(value),
-),
-);
-return null;''');
+    ..body = Block.of([
+      _if(
+        refer('value').isA(referType('double')),
+        refer('value').returned.statement,
+      ),
+      _if(
+        refer('value').isA(referType('num')),
+        refer('value').property('toDouble').call([]).returned.statement,
+      ),
+      refer('violations').property('add').call([
+        _violation(path: refer('path'), expected: literalString('double')),
+      ]).statement,
+      literalNull.returned.statement,
+    ]);
 });
 
 Method _dateTimeHelper() => Method((m) {
@@ -282,20 +331,33 @@ Method _dateTimeHelper() => Method((m) {
     ..requiredParameters.add(_param('value', 'Object?'))
     ..requiredParameters.add(_param('path', 'String'))
     ..requiredParameters.add(_param('violations', 'List<FieldViolation>'))
-    ..body = Code('''
-if (value is DateTime) return value;
-if (value is String) {
-final parsed = DateTime.tryParse(value);
-if (parsed != null) return parsed;
-}
-violations.add(
-FieldViolation(
-  path: path,
-  expected: 'DateTime (ISO-8601 String)',
-  actual: _boundaryDescribe(value),
-),
-);
-return null;''');
+    ..body = Block.of([
+      _if(
+        refer('value').isA(referType('DateTime')),
+        refer('value').returned.statement,
+      ),
+      _if(
+        refer('value').isA(referType('String')),
+        Block.of([
+          declareFinal('parsed')
+              .assign(
+                refer('DateTime').property('tryParse').call([refer('value')]),
+              )
+              .statement,
+          _if(
+            refer('parsed').notEqualTo(literalNull),
+            refer('parsed').returned.statement,
+          ),
+        ]),
+      ),
+      refer('violations').property('add').call([
+        _violation(
+          path: refer('path'),
+          expected: literalString('DateTime (ISO-8601 String)'),
+        ),
+      ]).statement,
+      literalNull.returned.statement,
+    ]);
 });
 
 Parameter _param(String name, String type) => Parameter((p) {

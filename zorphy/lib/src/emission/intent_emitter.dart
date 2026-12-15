@@ -411,7 +411,7 @@ final class IntentEmitter {
     ];
     final readsTag = node.typeParameters.isNotEmpty || genericLeaves.isNotEmpty;
     final lines = <String>[
-      if (readsTag) 'final Object? tag = raw[${_literalString(key)}];',
+      if (readsTag) 'final Object? tag = raw[${dartStringLiteral(key)}];',
     ];
     if (node.typeParameters.isNotEmpty) {
       // A generic dispatch node's static `fromWire` is fail-closed (it cannot
@@ -431,7 +431,7 @@ final class IntentEmitter {
         for (final parameter in leaf.typeParameters) _bareTypeName(parameter),
       ];
       lines
-        ..add('if (tag == ${_literalString(leaf.discriminatorValue)}) {')
+        ..add('if (tag == ${dartStringLiteral(leaf.discriminatorValue)}) {')
         ..addAll(
           parameters.expand(
             (p) => _boundDecoderLines(p, nodeType, path: '/$key'),
@@ -515,10 +515,6 @@ final class IntentEmitter {
             : _typeParameterBound(generic),
     ].join(', ');
   }
-
-  /// A plain Dart string literal for [value].
-  static String _literalString(String value) =>
-      "'${value.replaceAll(r'\', r'\\').replaceAll("'", r"\'")}'";
 
   /// One expression-bodied getter of a `_<Intent>Descriptor`.
   Method _descriptorGetter({
