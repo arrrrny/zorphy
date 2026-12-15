@@ -19,7 +19,7 @@ import '../support/mcp_harness.dart';
 /// pay for them again.
 void main() {
   group('SharedResources', () {
-    test('instance is one singleton, concurrent callers included', () async {
+    test('instance is one singleton', () async {
       final concurrent = await Future.wait([
         SharedResources.instance,
         SharedResources.instance,
@@ -70,8 +70,7 @@ void main() {
       () async {
         final process = await startServer();
 
-        final stderrText = StringBuffer();
-        process.stderr.transform(utf8.decoder).listen(stderrText.write);
+        final (stderrText, stderrDone) = captureStderr(process);
         final lines = StreamIterator(
           process.stdout
               .transform(utf8.decoder)
@@ -163,6 +162,9 @@ void main() {
         process.stdin.add([0xFF, 0xFE, 0x0A]);
         await process.stdin.flush().timeout(const Duration(seconds: 30));
         expect(await process.exitCode.timeout(const Duration(seconds: 60)), 0);
+        // exitCode orders against termination, not against delivery of the
+        // last stderr chunk to the listener above.
+        await stderrDone.timeout(const Duration(seconds: 30));
         expect(stderrText.toString(), contains('stdin stream failed'));
       },
       timeout: const Timeout(Duration(minutes: 5)),
@@ -172,29 +174,32 @@ void main() {
       'a broken stdout is reported by the queue error handler, not unhandled',
       () async {
         // The child's stdout is closed before the server starts, so its first
-        // response write fails. That failure must reach the queue's error
-        // handler in `finish()` (which reports it) instead of escaping as an
-        // unhandled async error, and the server must still exit cleanly.
+        // response write fails. The failure is handled when the queue link is
+        // chained (and reported on stderr) instead of escaping as an unhandled
+        // async error, and it ends the session by itself.
         final process = await Process.start('bash', [
           '-c',
-          'exec dart --packages=$zorphyRoot/.dart_tool/package_config.json '
-              'run $zorphyRoot/bin/zorphy_mcp_server.dart 1>&-',
+          'exec dart --packages="\$1/.dart_tool/package_config.json" '
+              'run "\$1/bin/zorphy_mcp_server.dart" 1>&-',
+          '_',
+          zorphyRoot,
         ], workingDirectory: workdir.path);
         addTearDown(() async {
           process.kill();
           await process.exitCode;
         });
 
-        final stderrText = StringBuffer();
-        process.stderr.transform(utf8.decoder).listen(stderrText.write);
+        final (stderrText, stderrDone) = captureStderr(process);
         process.stdin.writeln('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
         await process.stdin.flush().timeout(const Duration(seconds: 30));
-        await process.stdin.close();
+        // stdin is deliberately left open: the output failure alone must end
+        // the session, not a client-side EOF.
         expect(
           await process.exitCode.timeout(const Duration(seconds: 60)),
           0,
           reason: 'a broken stdout ends the session cleanly',
         );
+        await stderrDone.timeout(const Duration(seconds: 30));
         expect(
           stderrText.toString(),
           contains('queued request failed'),
@@ -204,4 +209,23 @@ void main() {
       timeout: const Timeout(Duration(minutes: 5)),
     );
   });
+}
+
+/// Captures [process]'s stderr and completes when the stream is done, so a
+/// diagnostic assertion never races process exit.
+(StringBuffer, Future<void>) captureStderr(Process process) {
+  final text = StringBuffer();
+  final done = Completer<void>();
+  void complete() {
+    if (!done.isCompleted) done.complete();
+  }
+
+  process.stderr
+      .transform(utf8.decoder)
+      .listen(
+        text.write,
+        onDone: complete,
+        onError: (Object _, StackTrace __) => complete(),
+      );
+  return (text, done.future);
 }

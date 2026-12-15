@@ -78,8 +78,8 @@ Future<void> main(List<String> args) async {
   // of escaping as an unhandled async error.
   void finish() {
     // Wait for the queued requests to settle, then complete. The queue can
-    // carry an error (a stdout write that threw inside _processLine's catch
-    // block); routing it through an error-aware chain keeps it from escaping
+    // still carry an unhandled error from a path that did not attach its own
+    // handler; routing it through an error-aware chain keeps it from escaping
     // as an unhandled async error while the drain still happens.
     queue
         .then<void>(
@@ -99,7 +99,15 @@ Future<void> main(List<String> args) async {
       .listen(
         (line) {
           if (line.trim().isEmpty) return;
-          queue = queue.then((_) => _processLine(line));
+          // The error handler is attached at chain time, not in finish(): a
+          // rejected future whose handler arrives later is reported as an
+          // unhandled async error (a broken stdout exits 255 while stdin is
+          // still open). A failed request means stdout is gone, so end the
+          // session instead of waiting for the client to close stdin.
+          queue = queue.then(
+            (_) => _processLine(line),
+            onError: _endAfterWriteFailure,
+          );
         },
         onError: (Object error, StackTrace stack) {
           stderr.writeln('stdin stream failed: $error');
@@ -114,38 +122,63 @@ Future<void> main(List<String> args) async {
 
 Future<void> _processLine(String line) async {
   dynamic id;
+  Map<String, dynamic>? response;
   try {
     final request = jsonDecode(line);
     if (request is! Map<String, dynamic>) return;
     id = request['id'];
-    final response = await _handleRequest(request);
-    if (id != null) await _writeResponse(jsonEncode(response));
+    response = await _handleRequest(request);
   } catch (error, stack) {
     // The details belong to the server log, never to the JSON-RPC payload:
     // a client sees a stable internal-error message, the operator sees why.
     stderr.writeln('Error: $error\n$stack');
     if (id != null) {
-      await _writeResponse(
-        jsonEncode({
-          'jsonrpc': '2.0',
-          'id': id,
-          'error': {'code': -32603, 'message': 'Internal error'},
-        }),
-      );
+      response = {
+        'jsonrpc': '2.0',
+        'id': id,
+        'error': {'code': -32603, 'message': 'Internal error'},
+      };
     }
+  }
+  // The -32603 envelope above answers a failed REQUEST. A failed WRITE is not
+  // answered with another write: the second write to a broken stdout escapes
+  // the sink as an unhandled zone error even though this future carries it
+  // too. The queue's error handler reports it and ends the session instead.
+  if (response != null && id != null) {
+    await _writeResponse(jsonEncode(response));
   }
 }
 
 /// Writes one response line and flushes it.
 ///
-/// The flush is what makes a broken stdout THIS request's failure: without it
-/// the sink reports the write error to the event loop as an unhandled async
-/// error and the queue never sees it, so `finish()`'s error handler could not
-/// run. Awaiting the flush hands the error to the caller's future, and the
-/// queue in `main` carries it to that handler.
+/// The flush is what makes a broken stdout THIS request's failure: it hands
+/// the write error to the caller's future, and the queue in `main` carries it
+/// to the error handler attached when the request was chained.
 Future<void> _writeResponse(String line) async {
-  stdout.writeln(line);
-  await stdout.flush();
+  // The stdout sink can report a write failure as an uncaught error in the
+  // zone that owns the sink instead of (or in addition to) this method's
+  // future. The queue's handler owns the future; this zone guard owns the
+  // report, which would otherwise terminate the process as an unhandled
+  // exception (exit 255) with no message.
+  await runZonedGuarded<Future<void>>(() async {
+    stdout.writeln(line);
+    await stdout.flush();
+  }, _endAfterWriteFailure);
+}
+
+/// Reports a failed response write and ends the session.
+///
+/// A broken stdout cannot be recovered, and stdin's pending read cannot be
+/// interrupted (cancelling the subscription leaves the process waiting for
+/// the client to close it), so waiting would hang the server. The flush is
+/// awaited before the exit so the report is never lost.
+Future<void> _endAfterWriteFailure(Object error, StackTrace stack) async {
+  try {
+    stderr.writeln('queued request failed: $error\n$stack');
+    await stderr.flush();
+  } finally {
+    exit(0);
+  }
 }
 
 Future<Map<String, dynamic>> _handleRequest(
