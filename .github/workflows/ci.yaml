@@ -94,6 +94,25 @@ jobs:
       - name: TDD artifact gate
         run: bash scripts/tdd_artifact_gate.sh --base "origin/${{ github.base_ref }}" --head HEAD
 
+  # Mechanical 1:1 source/test pairing (AGENTS.md §3.9, issue #1118): a
+  # hand-written source a PR adds or changes under a package's `lib/` owes its
+  # mirrored asserting test. The grandfathered baseline
+  # (`test-pairing-baseline.txt`) MAY ONLY SHRINK, so an existing unpaired
+  # source is allowed while a new one is not, and a baseline entry that gains a
+  # pair (or loses its source) fails until it is removed. Deterministic, no
+  # LLM. The gate's own behaviour is covered by
+  # zorphy/test/release/test_pairing_gate_test.dart (run in the test job).
+  test_pairing_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # The gate diffs the PR against its merge base, so the full history
+          # (both the base branch tip and the PR commits) must be present.
+          fetch-depth: 0
+      - name: Test-pairing gate
+        run: bash scripts/check_test_pairing.sh --base "origin/${{ github.base_ref }}" --head HEAD
+
   # Base-interface signature discipline (issue #1045, provenance #1028/#1041):
   # every generated part inherits the Layer 0 archetype bases, so a member
   # added or a parameter widened there is a source-breaking change for the

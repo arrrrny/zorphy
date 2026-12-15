@@ -67,19 +67,36 @@ class MigrateV3Runner {
     final warnings = <String>[];
     final errors = <String>[];
     var changed = 0;
+
+    // Transform every file first: a part's `json_annotation` import can only
+    // be moved into its library once both sides are known (see
+    // [V3Codemod.resolvePartImports]).
+    final migratedSources = <String, String>{};
     for (final file in files) {
       final source = sources[file]!;
-      for (final warning in V3Codemod.subtypeWarningsIn(
+      for (final diagnostic in V3Codemod.subtypeDiagnosticsIn(
         source,
         visibleGeneratedTypes[file] ?? const <String>{},
       )) {
-        warnings.add('Warning: ${p.relative(file)}: $warning');
+        warnings.add(
+          'Warning: ${p.relative(file)}:${diagnostic.line}:'
+          '${diagnostic.column}: ${diagnostic.message} '
+          '(${diagnostic.remediation})',
+        );
       }
       final migrated = codemod.transform(source, fileName: p.basename(file));
-      if (migrated == source) continue;
+      if (migrated != source) migratedSources[file] = migrated;
+    }
+    final resolved = V3Codemod.resolvePartImports({
+      for (final file in files) file: migratedSources[file] ?? sources[file]!,
+    });
+
+    for (final file in files) {
+      final finalSource = resolved[file]!;
+      if (finalSource == sources[file]) continue;
       changed++;
       if (apply) {
-        await File(file).writeAsString(migrated);
+        await File(file).writeAsString(finalSource);
       } else {
         output.add('would migrate: ${p.relative(file)}');
       }
