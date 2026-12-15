@@ -72,9 +72,18 @@ void main() {
       });
     }
 
-    test('test caps concurrency on the shared host', () {
-      final commands = _scalars(script('test')).join('\n');
-      expect(commands, contains('dart test -j 2'));
+    test('every test command caps concurrency on the shared host', () {
+      final commands = _scalars(scripts)
+          .where((command) => command.contains('dart test'))
+          .toList();
+      expect(commands, isNotEmpty, reason: 'scripts.yaml has no dart test');
+      for (final command in commands) {
+        expect(
+          command,
+          contains('dart test -j 2'),
+          reason: 'missing the shared-host cap: $command',
+        );
+      }
     });
   });
 

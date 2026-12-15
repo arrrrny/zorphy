@@ -1,5 +1,10 @@
 import 'package:hooksman/hooksman.dart';
 
+/// Single-quotes each path for the `bash -c` command hooksman runs, so a
+/// staged filename with spaces, quotes or `$(...)` stays one inert argument.
+String _quoted(Iterable<String> files) =>
+    files.map((f) => "'${f.replaceAll("'", r"'\''")}'").join(' ');
+
 /// Pre-commit checks over staged files, registered by
 /// `dart run hooksman register` (see scripts.yaml `hooks.install`).
 ///
@@ -18,7 +23,7 @@ Hook main() {
           Glob('hooks/_/**'),
         ],
         commands: (files) => [
-          'dart format --output=none --set-exit-if-changed ${files.join(' ')}',
+          'dart format --output=none --set-exit-if-changed ${_quoted(files)}',
         ],
       ),
       ShellTask(
@@ -29,7 +34,7 @@ Hook main() {
           Glob('**.zorphy.dart'),
           Glob('hooks/_/**'),
         ],
-        commands: (files) => ['dart analyze --fatal-infos ${files.join(' ')}'],
+        commands: (files) => ['dart analyze --fatal-infos ${_quoted(files)}'],
       ),
       ShellTask(
         name: 'Version sync',

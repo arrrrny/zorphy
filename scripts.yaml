@@ -68,16 +68,11 @@ release:
   # Resolve every package in dependency order (zero flags = resolve-allowed
   # `dart pub get`; pass --enforce-lockfile only when the lock can satisfy the
   # tree, i.e. after the version is on pub.dev).
-  pub-get:
-    (command):
-      - cd zorphy_annotation && dart pub get ${{ --enforce-lockfile }}
-      - cd zorphy && dart pub get ${{ --enforce-lockfile }}
-      - cd zorphy_migrator && dart pub get ${{ --enforce-lockfile }}
-      - cd zorphy/example && dart pub get ${{ --enforce-lockfile }}
+  pub-get: ${{ pub.get }}
   format: cd zorphy && dart format --output=none --set-exit-if-changed .
-  test: cd zorphy && dart test test/release/
+  test: cd zorphy && dart test -j 2 test/release/
   # The quick guard a pre-push runs; the full release guard is publish.sh's.
-  guard: bash scripts/check_version_sync.sh
+  guard: ${{ ci.quick }}
   # The version comes from the environment, because sip's `${{ --flag }}`
   # forwarding keeps the flag NAME and publish.sh takes the version
   # positionally:
