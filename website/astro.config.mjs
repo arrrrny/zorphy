@@ -66,6 +66,19 @@ export default defineConfig({
           ],
         },
         {
+          label: "Guides — v3.2 to v3.9",
+          items: [
+            { label: "Composite Principal Keys", link: "/guides/composite-keys/" },
+            { label: "Declaring Indexes", link: "/guides/entity-indexes/" },
+            { label: "Redacting Sensitive Fields", link: "/guides/redacted-fields/" },
+            { label: "Mock Data and Fixtures", link: "/guides/mock-data/" },
+            { label: "Schema Versioning", link: "/guides/schema-versioning/" },
+            { label: "The Entity Descriptor", link: "/guides/entity-descriptor/" },
+            { label: "Generated Contract Tests", link: "/guides/contract-tests/" },
+            { label: "The MCP Server", link: "/guides/mcp-server/" },
+          ],
+        },
+        {
           label: "Guides — Examples",
           items: [
             { label: "Basic Entity", link: "/guides/examples/basic/" },

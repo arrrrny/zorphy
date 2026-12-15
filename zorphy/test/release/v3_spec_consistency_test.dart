@@ -115,10 +115,26 @@ void main() {
       }
     });
 
-    test('ledger distinguishes shipped, superseded, and open work', () {
+    test('ledger uses the legend states and links open work to an issue', () {
+      final taskLines = tasks
+          .split('\n')
+          .map((line) => line.trimLeft())
+          .where((line) => RegExp(r'^- \[[ x~]\]').hasMatch(line))
+          .toList();
+      expect(taskLines, isNotEmpty, reason: 'the ledger lists tasks');
       expect(tasks, contains('- [x]'), reason: 'shipped work is marked [x]');
       expect(tasks, contains('- [~]'), reason: 'superseded work is marked [~]');
-      expect(tasks, contains('- [ ]'), reason: 'open work is marked [ ]');
+      // Open work is optional: the ledger is as-built, and once every residual
+      // item ships there is none. An open item is only legal as real residual
+      // work, so it must name the live issue that owns it.
+      final open = taskLines.where((line) => line.startsWith('- [ ]'));
+      for (final line in open) {
+        expect(
+          line,
+          matches(RegExp(r'#\d+')),
+          reason: 'open work must link its live issue: $line',
+        );
+      }
     });
   });
 }
