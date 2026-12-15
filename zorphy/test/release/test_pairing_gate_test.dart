@@ -169,12 +169,85 @@ void main() {
     });
 
     test('a changed unpaired source listed in the baseline PASSES', () {
-      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
-      final head = commit({
-        'zorphy/lib/src/placeholder.dart': '// changed, still unpaired\n',
+      final base = commit({
         'test-pairing-baseline.txt':
             '# grandfathered\nzorphy/lib/src/placeholder.dart\n',
-      }, 'chore: grandfather the changed source');
+      }, 'chore: grandfather the source');
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, still unpaired\n',
+      }, 'chore: change the grandfathered source');
+
+      final result = runGate(base: base, head: head);
+      expect(result.exitCode, 0, reason: output(result));
+    });
+
+    test(
+      'the baseline may not grow: a new entry relative to the base FAILS',
+      () {
+        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+        final head = commit({
+          'zorphy/lib/src/unpaired.dart': 'class Unpaired {}\n',
+          'test-pairing-baseline.txt':
+              '# grandfathered\nzorphy/lib/src/unpaired.dart\n',
+        }, 'chore: silence the gate with a baseline line');
+
+        final result = runGate(base: base, head: head);
+        final out = output(result);
+
+        expect(result.exitCode, isNot(0), reason: out);
+        expect(out, contains('baseline grew'));
+      },
+    );
+
+    test('a run from a subdirectory audits the same changed sources', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/unpaired.dart': 'class Unpaired {}\n',
+      }, 'feat: add an unpaired source');
+
+      final result = Process.runSync('bash', [
+        gateScript,
+        '--base',
+        base,
+        '--head',
+        head,
+      ], workingDirectory: '${root.path}/zorphy');
+      final out = output(result);
+
+      expect(result.exitCode, isNot(0), reason: out);
+      expect(out, contains('unpaired source: zorphy/lib/src/unpaired.dart'));
+    });
+
+    test('multi-line exports and block comments still count as a barrel', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/barrel.dart': '''
+/* A header
+   spanning lines. */
+export 'src/placeholder.dart'
+    hide checked;
+export 'src/other.dart'; // trailing comment
+''',
+      }, 'feat: add a wrapped barrel');
+
+      final result = runGate(base: base, head: head);
+      expect(result.exitCode, 0, reason: output(result));
+    });
+
+    test('expectLater counts as an assertion', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/async.dart': 'class Async {}\n',
+        'zorphy/test/async_test.dart': '''
+import 'package:test/test.dart';
+
+void main() {
+  test('async', () async {
+    await expectLater(Future.value(1), completion(1));
+  });
+}
+''',
+      }, 'feat: add an async assertion pair');
 
       final result = runGate(base: base, head: head);
       expect(result.exitCode, 0, reason: output(result));

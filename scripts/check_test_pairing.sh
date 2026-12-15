@@ -26,7 +26,7 @@
 # are only `export`/`library` directives).
 #
 # A paired test "asserts" when it declares a test (`test(`/`testWidgets(`) and
-# contains an expectation (`expect(`/`assert(`). The check is structural, over
+# contains an expectation (`expect(`/`expectLater(`/`assert(`). The check is structural, over
 # the file's text: a vacuous placeholder test fails it.
 #
 # Usage:
@@ -40,10 +40,15 @@
 # Exit 0 = pass. Exit 1 = violation(s). Exit 2 = usage/config error.
 set -euo pipefail
 
-# The repository under test is the current working directory (CI runs this from
-# the PR checkout; the test runs it with a temp repo as cwd). The script's own
-# location is irrelevant to which tree is gated.
-ROOT_DIR="$(pwd)"
+# The repository under test is the git work tree containing the current
+# working directory (CI runs this from the PR checkout; the test runs it with a
+# temp repo as cwd). Anchoring to the work-tree root keeps `[ -f "$source" ]`
+# and the package globs aligned with the repo-root-relative paths
+# `git diff --name-only` reports: from a subdirectory every changed path used
+# to miss, so the gate checked 0 sources and passed. The script's own location
+# is irrelevant to which tree is gated.
+START_DIR="$(pwd)"
+ROOT_DIR="$(git -C "$START_DIR" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$START_DIR")"
 BASELINE="$ROOT_DIR/test-pairing-baseline.txt"
 BASE=""
 HEAD="HEAD"
@@ -54,7 +59,13 @@ while [ $# -gt 0 ]; do
         --base) BASE="$2"; shift 2 ;;
         --head) HEAD="$2"; shift 2 ;;
         --all) ALL=1; shift ;;
-        --baseline) BASELINE="$2"; shift 2 ;;
+        --baseline)
+            case "$2" in
+                /*) BASELINE="$2" ;;
+                *) BASELINE="$START_DIR/$2" ;;
+            esac
+            shift 2
+            ;;
         *) echo "check_test_pairing: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -95,17 +106,54 @@ is_fixture() {
     esac
 }
 
-# True for an export-only barrel: every code line is `export`/`library` and at
-# least one `export` is present (an empty file is not a barrel).
+# True for an export-only barrel: every code directive is `export`/`library`
+# and at least one `export` is present (an empty file is not a barrel).
+# Directives are accumulated until `;` so a wrapped export (`export '...'\n
+#    hide x;`) still counts, and `//` / `/* ... */` comments are stripped.
 is_barrel() {
     awk '
-        { line = $0; sub(/^[[:space:]]+/, "", line) }
-        line == "" { next }
-        line ~ /^\/\// { next }
-        line ~ /^export[[:space:]]/ { exports++; next }
-        line ~ /^library([[:space:];]|$)/ { next }
-        { bad = 1; exit }
-        END { exit ((bad || exports == 0) ? 1 : 0) }
+        {
+            line = $0; out = ""; i = 1
+            while (i <= length(line)) {
+                rest = substr(line, i)
+                if (inblock) {
+                    p = index(rest, "*/")
+                    if (p == 0) { i = length(line) + 1 }
+                    else { i = i + p + 1; inblock = 0 }
+                } else {
+                    p = index(rest, "/*")
+                    q = index(rest, "//")
+                    if (q > 0 && (p == 0 || q < p)) {
+                        out = out substr(rest, 1, q - 1)
+                        i = length(line) + 1
+                    } else if (p > 0) {
+                        out = out substr(rest, 1, p - 1)
+                        i = i + p + 1
+                        inblock = 1
+                    } else {
+                        out = out rest
+                        i = length(line) + 1
+                    }
+                }
+            }
+            buf = buf " " out
+            while ((semi = index(buf, ";")) > 0) {
+                stmt = substr(buf, 1, semi - 1)
+                buf = substr(buf, semi + 1)
+                sub(/^[[:space:]]+/, "", stmt)
+                sub(/[[:space:]]+$/, "", stmt)
+                if (stmt == "") continue
+                if (stmt ~ /^export[[:space:]]/) exports++
+                else if (stmt ~ /^library([[:space:];]|$)/) continue
+                else bad = 1
+            }
+        }
+        END {
+            sub(/^[[:space:]]+/, "", buf)
+            sub(/[[:space:]]+$/, "", buf)
+            if (buf != "") bad = 1
+            exit ((bad || exports == 0) ? 1 : 0)
+        }
     ' "$1"
 }
 
@@ -126,7 +174,7 @@ asserts() {
     [ -s "$test_file" ] || return 1
     grep -Eq '(^|[^A-Za-z0-9_$])(test|testWidgets)[[:space:]]*\(' "$test_file" \
         || return 1
-    grep -Eq '(^|[^A-Za-z0-9_$])(expect|assert)[[:space:]]*\(' "$test_file" \
+    grep -Eq '(^|[^A-Za-z0-9_$])(expectLater|expect|assert)[[:space:]]*\(' "$test_file" \
         || return 1
 }
 
@@ -153,17 +201,35 @@ paired_asserting() {
     [ -f "$pair" ] && asserts "$pair"
 }
 
-declare -A IN_BASELINE=()
-BASELINE_ORDER=()
-if [ -f "$BASELINE" ]; then
+# Baseline entries in file order (comments and blanks skipped). Plain reads
+# instead of an associative array: stock macOS ships bash 3.2, where
+# `declare -A` does not exist and an empty-array expansion under `set -u`
+# aborts.
+baseline_entries() {
+    [ -f "$BASELINE" ] || return 0
     while IFS= read -r line || [ -n "$line" ]; do
         line="${line%$'\r'}"
         [ -z "$line" ] && continue
         case "$line" in \#*) continue ;; esac
-        IN_BASELINE["$line"]=1
-        BASELINE_ORDER+=("$line")
+        printf '%s\n' "$line"
     done < "$BASELINE"
-fi
+}
+
+# Exact-line membership, in bash itself: a `grep -q` pipeline would exit early
+# and trip `pipefail` through the writer's SIGPIPE even on a match.
+in_baseline() {
+    local entries
+    entries="$(baseline_entries)"
+    case $'\n'"$entries"$'\n' in
+        *$'\n'"$1"$'\n'*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# The number of real entries in a baseline file (comments and blanks skipped).
+baseline_count() {
+    grep -v '^[[:space:]]*#' "$1" 2>/dev/null | grep -c . || true
+}
 
 VIOLATIONS=()
 violation() { VIOLATIONS+=("$1"); }
@@ -178,7 +244,7 @@ if [ "$ALL" -eq 1 ]; then
             if paired_asserting "$source"; then
                 continue
             fi
-            [ -n "${IN_BASELINE[$source]:-}" ] && continue
+            in_baseline "$source" && continue
             violation "unpaired source: $source (expected $(pair_path "$source"))"
         done < <(find "$pkg/lib" -name '*.dart' -type f | sort)
     done
@@ -192,7 +258,7 @@ else
         if paired_asserting "$source"; then
             continue
         fi
-        [ -n "${IN_BASELINE[$source]:-}" ] && continue
+        in_baseline "$source" && continue
         violation "unpaired source: $source (expected $(pair_path "$source"))"
     done < <(git diff --name-only "$MERGE_BASE" "$HEAD")
 fi
@@ -200,7 +266,7 @@ fi
 # The baseline only shrinks: every entry must still name an unpaired,
 # auditable source that exists. A paired entry, a deleted source, or one the
 # rule no longer owns is a stale allowance that must be removed.
-for entry in "${BASELINE_ORDER[@]}"; do
+while IFS= read -r entry; do
     if [ ! -f "$entry" ]; then
         violation "stale baseline entry (source does not exist): $entry"
         continue
@@ -212,7 +278,23 @@ for entry in "${BASELINE_ORDER[@]}"; do
     if paired_asserting "$entry"; then
         violation "stale baseline entry (source is now paired): $entry"
     fi
-done
+done < <(baseline_entries)
+
+# The baseline may only shrink: relative to the merge base no entry may be
+# new. Without this, a PR could add a brand-new unpaired source AND its
+# baseline line in the same change and pass (the staleness loop above only
+# validates entries that already exist).
+if [ "$ALL" -eq 0 ]; then
+    BASELINE_REL="${BASELINE#"$ROOT_DIR"/}"
+    if [ "$BASELINE_REL" != "$BASELINE" ]; then
+        BASE_ENTRIES="$(git show "$MERGE_BASE:$BASELINE_REL" 2>/dev/null \
+            | grep -v '^[[:space:]]*#' | grep -c . || true)"
+        HEAD_ENTRIES="$(baseline_count "$BASELINE")"
+        if [ "${HEAD_ENTRIES:-0}" -gt "${BASE_ENTRIES:-0}" ]; then
+            violation "baseline grew (${BASE_ENTRIES:-0} -> ${HEAD_ENTRIES:-0} entries): it may only shrink"
+        fi
+    fi
+fi
 
 if [ "${#VIOLATIONS[@]}" -gt 0 ]; then
     echo "check_test_pairing: FAIL — $CHECKED source(s) checked, ${#VIOLATIONS[@]} violation(s):" >&2

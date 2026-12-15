@@ -882,6 +882,20 @@ part 'user.zorphy.dart';
       expect(out['lib/user.zorphy.dart'], contains('TODO(zorphy-migrate)'));
     });
 
+    test('a nested part library keeps the TODO (a part cannot import)', () {
+      const nestedPart =
+          "part of 'a.dart';\n"
+          '@Zorphy2() class \$User { @JsonKey(name: "n") final String n; }\n'
+          '$todo\n';
+      final out = V3Codemod.resolvePartImports({
+        'lib/a.dart': "part of 'b.dart';\n",
+        'lib/b.dart': "part 'a.dart';\n",
+        'lib/user.zorphy.dart': nestedPart,
+      });
+      expect(out['lib/user.zorphy.dart'], contains('TODO(zorphy-migrate)'));
+      expect(out['lib/a.dart'], "part of 'b.dart';\n");
+    });
+
     test('a part without @JsonKey is untouched', () {
       const part = "part of 'user.dart';\nclass A {}\n";
       final out = V3Codemod.resolvePartImports({

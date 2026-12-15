@@ -336,9 +336,10 @@ class V3Codemod {
   /// [transform] can only leave a TODO there (zorphy#1069). When the whole
   /// tree is available (as in the `migrate_v3` runner) the owning library is
   /// resolvable: the import is inserted there and the TODO is removed from
-  /// the part. A `part of package:...` / `part of <name>` part, or one whose
-  /// library is outside [sources], keeps the TODO — that is the documented
-  /// boundary.
+  /// the part. A `part of package:...` / `part of <name>` part, one whose
+  /// library is outside [sources], one whose library does not parse, and a
+  /// nested part whose owning file is itself a `part of` keep the TODO — that
+  /// is the documented boundary.
   ///
   /// Idempotent: an already-imported library is left alone, and a part with
   /// no TODO is returned unchanged.
@@ -359,6 +360,16 @@ class V3Codemod {
       if (uri == null || uri.contains(':')) continue;
       final library = p.normalize(p.join(p.dirname(entry.key), uri));
       if (!sources.containsKey(library)) continue;
+      final libraryUnit = _parse(result[library]!);
+      // Keep the part's TODO unless the owning file is a library that can
+      // take the import: an unparseable library silently skips the insertion
+      // below, and a nested part (`a.dart` -> `b.dart` -> `c.dart`) is itself
+      // a `part of` and cannot declare imports.
+      if (libraryUnit == null) continue;
+      if (_jsonAnnotationImport(libraryUnit) == null &&
+          libraryUnit.directives.any((d) => d is PartOfDirective)) {
+        continue;
+      }
       librariesNeedingImport.add(library);
       result[entry.key] = _removePartImportTodo(entry.value);
     }
