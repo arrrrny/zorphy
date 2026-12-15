@@ -56,6 +56,56 @@ void _copyTree(Directory source, Directory target) {
   }
 }
 
+/// Seeds [downstream] as the minimal zuraffa_core stand-in the gate resolves.
+///
+/// It carries the two surface names the annotation probe touches
+/// (`Result` / `AppFailure`), a class implementing a Layer 0 base interface
+/// (adding an abstract member to it is the #1028 break shape), and
+/// `AppFailure`'s wire surface: the emitter smoke carries an `AppFailure?`
+/// field, so the emitted codec calls `AppFailure.fromWire` / `toWire` exactly
+/// as it does against the real generated zuraffa_core.
+void _seedDownstream(Directory downstream) {
+  Directory('${downstream.path}/lib').createSync(recursive: true);
+  File('${downstream.path}/pubspec.yaml').writeAsStringSync('''
+name: zuraffa_core
+publish_to: none
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  zorphy_annotation: ^3.0.0
+''');
+  File('${downstream.path}/lib/zuraffa_core.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class AppFailure {
+  const AppFailure();
+
+  factory AppFailure.network({required String message}) => const AppFailure();
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      const {'kind': 'app_failure'};
+
+  static ZorphyBoundaryResult<AppFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => const BoundaryOk<AppFailure>(AppFailure());
+}
+
+class Result<T, F extends AppFailure> {
+  const Result();
+  factory Result.ok(T value) => Result<T, F>();
+}
+
+final class DownstreamPart implements ZorphyPolymorphicBase {
+  const DownstreamPart();
+}
+''');
+}
+
 /// Runs the guard with an explicit, self-contained environment: the ambient
 /// one may carry a real `ZORPHY_ALLOW_DOWNSTREAM_BREAK` (the release gate runs
 /// this suite) and would silently turn the negative case green.
@@ -64,12 +114,18 @@ Future<ProcessResult> _runGuard({
   Directory? annotation,
   String allowBreak = '0',
   String breakReason = '',
+  Map<String, String> overrides = const {},
 }) {
   final env = <String, String>{
     'ZORPHY_DOWNSTREAM_ZURAFFA_CORE': downstream.path,
     'ZORPHY_ALLOW_DOWNSTREAM_BREAK': allowBreak,
     'ZORPHY_DOWNSTREAM_BREAK_REASON': breakReason,
+    // The annotation-phase cases are not about the emitter, and the smoke is
+    // a full builder run: keep them fast. The emitter smoke group below turns
+    // it back on explicitly.
+    'ZORPHY_EMITTER_SMOKE': '0',
     if (annotation != null) 'ZORPHY_ANNOTATION_DIR': annotation.path,
+    ...overrides,
   };
   return Process.run(
     'bash',
@@ -100,36 +156,7 @@ void main() {
     setUp(() {
       sandbox = Directory.systemTemp.createTempSync('zorphy_downstream_guard_');
       downstream = Directory('${sandbox.path}/zuraffa_core')..createSync();
-      Directory('${downstream.path}/lib').createSync();
-      File('${downstream.path}/pubspec.yaml').writeAsStringSync('''
-name: zuraffa_core
-publish_to: none
-
-environment:
-  sdk: ">=3.13.0 <4.0.0"
-
-dependencies:
-  zorphy_annotation: ^3.0.0
-''');
-      // A minimal downstream that implements a Layer 0 base interface: adding
-      // an abstract member to that interface is the #1028 break, and it makes
-      // this class abstract-by-missing-member exactly like an old generated part.
-      File('${downstream.path}/lib/zuraffa_core.dart').writeAsStringSync('''
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-
-class AppFailure {
-  const AppFailure();
-}
-
-class Result<T, F extends AppFailure> {
-  const Result();
-  factory Result.ok(T value) => Result<T, F>();
-}
-
-final class DownstreamPart implements ZorphyPolymorphicBase {
-  const DownstreamPart();
-}
-''');
+      _seedDownstream(downstream);
     });
 
     tearDown(() => sandbox.deleteSync(recursive: true));
@@ -305,6 +332,89 @@ final class DownstreamPart implements ZorphyPolymorphicBase {
       );
       // It is scoped to PRs touching the annotation sources.
       expect(workflow, contains('zorphy_annotation/lib'));
+      // And to the emitter sources (issue #1121): an emission change is what
+      // this smoke exists to catch before release.
+      expect(
+        workflow,
+        contains('zorphy/lib/src/emission'),
+        reason: 'an emitter change must schedule the downstream smoke',
+      );
     });
+  });
+
+  group('emitter smoke (issue #1121)', () {
+    late Directory sandbox;
+    late Directory downstream;
+
+    setUp(() {
+      sandbox = Directory.systemTemp.createTempSync('zorphy_emitter_guard_');
+      downstream = Directory('${sandbox.path}/zuraffa_core')..createSync();
+      _seedDownstream(downstream);
+    });
+
+    tearDown(() => sandbox.deleteSync(recursive: true));
+
+    test(
+      'is skipped on request, so annotation-only callers stay fast',
+      () async {
+        final result = await _runGuard(downstream: downstream);
+
+        expect(result.exitCode, 0, reason: _output(result));
+        expect(_output(result), contains('emitter smoke skipped'));
+      },
+    );
+
+    test(
+      'runs the candidate builder on zuraffa_core-shaped archetypes: '
+      'analyze --fatal-infos + wire contracts',
+      () async {
+        final result = await _runGuard(
+          downstream: downstream,
+          overrides: {'ZORPHY_EMITTER_SMOKE': '1'},
+        );
+
+        expect(result.exitCode, 0, reason: _output(result));
+        final out = _output(result);
+        expect(
+          out,
+          contains('emitter smoke generated, analyzed and wire-checked'),
+        );
+        expect(out, contains('wire contracts: OK'));
+      },
+      // A builder run over the zorphy analyzer graph is minutes, not seconds.
+      timeout: Timeout(Duration(minutes: 12)),
+    );
+
+    test('fails closed when the emitted part does not analyze clean', () async {
+      // A union factory may only redirect to a CONCRETE variant's constructor.
+      // The builder still emits this shape (the redirect lands in the part),
+      // so the failure surfaces exactly where the gate looks: analysis of the
+      // GENERATED code, not of the hand-written fixture.
+      final shapes = File('${sandbox.path}/broken_shapes.dart')
+        ..writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'zuraffa_shapes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$BrokenUnion {
+  factory \$BrokenUnion.leaf() = \$BrokenLeaf;
+}
+
+@ZorphyValue()
+abstract class \$BrokenLeaf implements \$BrokenUnion {}
+''');
+
+      final result = await _runGuard(
+        downstream: downstream,
+        overrides: {
+          'ZORPHY_EMITTER_SMOKE': '1',
+          'ZORPHY_EMITTER_SMOKE_SHAPES': shapes.path,
+        },
+      );
+
+      expect(result.exitCode, 1, reason: _output(result));
+      expect(_output(result), contains('does not analyze clean'));
+    }, timeout: Timeout(Duration(minutes: 12)));
   });
 }

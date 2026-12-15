@@ -170,7 +170,7 @@ picks it up from the workflow; its behaviour is covered by
 
 ### `check_downstream_compat.sh`
 
-**Downstream compatibility gate (issue #1045).**
+**Downstream compatibility gate (issues #1045, #1121).**
 
 ```bash
 ./scripts/check_downstream_compat.sh
@@ -184,11 +184,26 @@ annotation no longer compiles the published downstream, quoting the
 incompatible member/signature from the compiler. Only a downstream on the same
 caret major line (`^3.x`) is judged; a different major line prints a skip.
 
+The second phase is the **emitter smoke** (issue #1121): the candidate
+`zorphy` builder runs over a shapes library mirroring `zuraffa_core`'s
+archetype mix (values with collections/enums/DateTime, an entity carrying a
+`zuraffa_core` failure type, a generic union, a state hierarchy, an intent
+hierarchy), and the emitted part must pass `dart analyze --fatal-infos` plus a
+runtime wire-contract check (`toWire` → `fromWire` round-trips, strict decode
+rejecting an unknown field, union/state/intent root dispatch). The builder is
+driven directly through an analyzer-resolved `BuildStep` (the same harness the
+zorphy suites use), not through `build_runner`, whose cold builder-graph
+compile costs minutes. The probe templates live in `scripts/emitter_smoke/`;
+`ZORPHY_EMITTER_SMOKE=0` skips the phase (test seam only), and the guard test
+also uses `ZORPHY_EMITTER_DIR`, `ZORPHY_EMITTER_SMOKE_SHAPES`,
+`ZORPHY_EMITTER_SMOKE_WIRE_CHECK` and `ZORPHY_EMITTER_SMOKE_WORK_DIR`.
+
 The escape hatch `ZORPHY_ALLOW_DOWNSTREAM_BREAK=1` is for an intentional
 coordinated bump only and also requires a documented
 `ZORPHY_DOWNSTREAM_BREAK_REASON`. Wired into `publish.sh`'s pre-publish gate
-and the `downstream_compat` CI job (PRs touching `zorphy_annotation/lib/**`);
-its behaviour is covered by `zorphy/test/release/downstream_compat_guard_test.dart`.
+and the `downstream_compat` CI job (PRs touching `zorphy_annotation/lib/**`,
+`zorphy/lib/src/emission/**`, the gate or its templates); its behaviour is
+covered by `zorphy/test/release/downstream_compat_guard_test.dart`.
 
 ### `check_lockstep_consumer.sh`
 
