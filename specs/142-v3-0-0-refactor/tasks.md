@@ -55,13 +55,17 @@ Legend:
 
 ## Phase 4 — Open residual work (live issues)
 
-- [ ] O1. Use `code_builder` for the remaining source emitters (the colocated builder
+- [x] O1. Use `code_builder` for the remaining source emitters (the colocated builder
   is in place; some emitters still build source directly). arrrrny/zorphy#368
-- [ ] O2. Gate generated code across the supported Dart SDKs (not only the dev SDK).
+  — shipped: #368 is CLOSED; AGENTS.md §3.1 is the standing rule.
+- [x] O2. Gate generated code across the supported Dart SDKs (not only the dev SDK).
   arrrrny/zorphy#365
-- [ ] O3. Publish `3.0.0-dev.8` with merge hardening. arrrrny/zorphy#356
-- [ ] O4. Promote v3 to `3.0.0` final after hardened downstream verification
+  — shipped: #365 is CLOSED.
+- [x] O3. Publish `3.0.0-dev.8` with merge hardening. arrrrny/zorphy#356
+  — shipped: #356 is CLOSED; the line went on to `3.0.0` and is now `3.9.1`.
+- [x] O4. Promote v3 to `3.0.0` final after hardened downstream verification
   (epic #270, release #254, epic #175).
+  — shipped: `3.0.0` released 2026-11-30 (`CHANGELOG.md`); current line `3.9.1`.
 
 ## Verification
 

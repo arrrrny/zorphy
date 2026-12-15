@@ -6,7 +6,8 @@
   "description": "Astro + Starlight docs site for zorphy, built from the hand-written guides and the locally generated zread wiki.",
   "scripts": {
     "sync": "python3 scripts/sync_zread_docs.py",
-    "build": "npm run sync && astro build",
+    "sync:strict": "python3 scripts/sync_zread_docs.py --require-wiki",
+    "build": "python3 scripts/sync_zread_docs.py --generate && astro build",
     "dev": "npm run sync && astro dev",
     "preview": "astro preview"
   },

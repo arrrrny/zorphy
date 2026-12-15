@@ -30,9 +30,12 @@ Run from anywhere; paths are resolved relative to this file. Requires no deps.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -45,6 +48,8 @@ DOCS_DIR = CONTENT_DIR / "docs" / "wiki"
 
 REPO = os.environ.get("SITE_REPO", "arrrrny/zorphy")
 REF = os.environ.get("SITE_REF", "master")
+# The zread CLI that generates ./.zread/wiki (never committed).
+ZREAD = os.environ.get("ZREAD_BIN", "zread")
 # Starlight `base` (astro.config.mjs SITE_BASE_URL, default /zorphy/). Sibling
 # wiki links are emitted base-aware so they resolve under the deployed subpath.
 BASE = os.environ.get("SITE_BASE_URL", "/zorphy/")
@@ -147,7 +152,57 @@ def build_sidebar(pages: list[dict]) -> list[dict]:
     return out
 
 
-def main() -> int:
+def generate_wiki() -> int:
+    """Regenerate the wiki with the zread CLI when it is installed.
+
+    `zread generate --stdio --yes` writes ./.zread/wiki (git-ignored). A host
+    without the CLI is not an error: the caller falls back to whatever snapshot
+    exists, or to Guides-only.
+    """
+    zread = shutil.which(ZREAD)
+    if zread is None:
+        sys.stdout.write(
+            f"No `{ZREAD}` on PATH — skipping wiki generation; syncing any "
+            "existing snapshot.\n"
+        )
+        return 0
+    # Resolve the executable BEFORE the child gets a different cwd: with a
+    # relative ZREAD_BIN (or a relative PATH entry) `which` resolves against
+    # this process's directory, while subprocess.run would resolve the same
+    # name against cwd=ROOT.
+    zread = os.path.abspath(zread)
+    sys.stdout.write(f"Generating the zread wiki with `{zread} generate --stdio`…\n")
+    # `--yes` starts generation without waiting at the select_action gate, and
+    # closed stdin keeps a failed-page retry/skip prompt from blocking the build.
+    return subprocess.run(
+        [zread, "generate", "--stdio", "--yes"],
+        cwd=ROOT,
+        stdin=subprocess.DEVNULL,
+    ).returncode
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--generate",
+        action="store_true",
+        help="run `zread generate --stdio` first when the zread CLI is on PATH",
+    )
+    parser.add_argument(
+        "--require-wiki",
+        action="store_true",
+        help="fail (exit 2) when no wiki snapshot is present instead of "
+        "building Guides-only",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    if args.generate:
+        rc = generate_wiki()
+        if rc != 0:
+            return rc
     try:
         version = active_version()
     except FileNotFoundError:
@@ -163,8 +218,16 @@ def main() -> int:
         sidebar_path = CONTENT_DIR / "sidebar-wiki.json"
         if sidebar_path.exists():
             sidebar_path.unlink()
+        where = WIKI_DIR / (version or "current")
+        if args.require_wiki:
+            sys.stderr.write(
+                f"No zread wiki at {where} and --require-wiki was passed. "
+                "Generate it with `zread generate` (or drop the flag to build "
+                "Guides-only).\n"
+            )
+            return 2
         sys.stdout.write(
-            f"No zread wiki at {WIKI_DIR / (version or 'current')} — skipping "
+            f"No zread wiki at {where} — skipping "
             "wiki sync; the guides still build. Regenerate it locally with "
             "`zread generate`.\n"
         )

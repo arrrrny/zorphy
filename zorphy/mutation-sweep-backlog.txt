@@ -12,14 +12,13 @@
 # place, when an entry names nothing on disk, or when a generated
 # `*.zorphy.dart` / `*.g.dart` / `*.zfa.dart` part appears anywhere.
 #
-# The counts below are measured, not estimated: `--measure-weights` over a
-# manifest listing every hand-written source of the three packages (no-op sweep,
-# 5,118 mutants across 98 files). In scope: 60 files in `mutation-scope.xml`
-# (37 `zorphy` sources + all 22 `zorphy_annotation` files, including the two
-# export barrels) plus the 8 `zorphy_migrator` sources in its own manifest.
-# Declared excluded in the adapter: 9 files, each a process-spawning emitter. Declared here: what is left, every
-# `zorphy` source still awaiting its first sweep. Removing a line means adding
-# that file to the manifest that owns its tree — and then killing every survivor
-# it brings in.
+# The counts below are measured, not estimated: `--measure-weights` over the
+# scope manifest (5,824 mutants across 195 files). In scope: 195 files in
+# `mutation-scope.xml` (166 `zorphy` sources + 29 `zorphy_annotation` files,
+# including the export barrels) plus the 8 `zorphy_migrator` sources in its own
+# manifest. Declared excluded in the adapter: 10 files, each a process-spawning
+# emitter. Declared here: what is left, every `zorphy` source still awaiting its
+# first sweep. Removing a line means adding that file to the manifest that owns
+# its tree — and then killing every survivor it brings in.
 #
 zorphy/lib/src/mcp/zorphy_mcp_server.dart	all-file rollout backlog: 21 measured mutants, unswept until they are killed (#822)
