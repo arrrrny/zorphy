@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.9.2] - 2026-12-15
+
+- emission fixes, a green sweep baseline and the release gate. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.9.1] - 2026-12-14
 
 - emit the zorphy wire annotation and resolve a kept @JsonKey. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).

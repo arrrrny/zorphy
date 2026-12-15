@@ -1,3 +1,7 @@
+## [3.9.2] - 2026-12-15
+
+### Change
+- emission fixes, a green sweep baseline and the release gate
 ## [3.9.1] - 2026-12-14
 
 ### Change
