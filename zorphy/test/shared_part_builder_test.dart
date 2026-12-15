@@ -1,0 +1,225 @@
+// Mirrored asserting test for `lib/src/shared_part_builder.dart`
+// (AGENTS.md §3.9): the same-package closure that feeds the archetype
+// resolver, and the node names the composer may address from one library.
+//
+// Each fixture library is resolved by the real analyzer; the generated parts
+// are deliberately NOT written unless a test says so, because in a real build
+// a sibling's part is an output of the same build phase and unreadable while
+// this library resolves.
+
+@Timeout(Duration(minutes: 4))
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/element/element.dart';
+import 'package:build/build.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/builder.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+import 'package:zorphy/src/shared_part_builder.dart';
+
+import 'support/shared_part_builder_harness.dart';
+
+void main() {
+  late Directory tempDir;
+
+  setUp(() {
+    tempDir = makeSharedPartFixtureDir('test/.shared_part_builder_tmp');
+  });
+  tearDown(() {
+    if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+  });
+
+  void write(String name, String content) =>
+      File('${tempDir.path}/$name').writeAsStringSync(content);
+
+  Future<LibraryElement> resolve(String fileName) =>
+      resolveSharedPartRoot(tempDir.path, fileName);
+
+  /// Composes `nodes.dart` and returns the written part.
+  Future<String> buildNodes() async {
+    final root = await resolve('nodes.dart');
+    final buildStep = CapturingBuildStep(SingleLibraryResolver(root), {
+      'lib/nodes.dart': 'd1',
+    });
+    await zorphyBuilder(BuilderOptions.empty).build(buildStep);
+    return buildStep.written.values.single;
+  }
+
+  /// The IR of `nodes.dart` alone, through the builder's own cached resolver.
+  Future<PolymorphicIr> irOfNodes() async {
+    final root = await resolve('nodes.dart');
+    final buildStep = CapturingBuildStep(SingleLibraryResolver(root), {
+      'lib/nodes.dart': 'd1',
+    });
+    return resolveSharedPartIrWithCacheForTest(buildStep, [root], root);
+  }
+
+  void writeSibling() {
+    write(
+      'sibling.dart',
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          "part 'sibling.zorphy.dart';\n\n"
+          '@ZorphyValue()\n'
+          r'abstract class $Sibling {'
+          '\n'
+          '  String get id;\n'
+          '}\n',
+    );
+  }
+
+  /// `nodes.dart` with a plain local `Sibling` (no codec) and a holder field
+  /// of that type. The barrel decides what the archetype side contributes.
+  void writeShadowingHolder() {
+    write(
+      'nodes.dart',
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          "import 'barrel.dart';\n"
+          "part 'nodes.zorphy.dart';\n\n"
+          'class Sibling {\n'
+          '  final String id;\n'
+          '  Sibling(this.id);\n'
+          '}\n\n'
+          '@ZorphyEntity(principalKey: #id)\n'
+          r'abstract class $Holder {'
+          '\n'
+          '  String get id;\n'
+          '  Sibling get sibling;\n'
+          '}\n',
+    );
+  }
+
+  /// A field naming a codec-bearing sibling through the barrel.
+  void writeWireHolder() {
+    write(
+      'nodes.dart',
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          "import 'barrel.dart';\n"
+          "part 'nodes.zorphy.dart';\n\n"
+          '@ZorphyEntity(principalKey: #id)\n'
+          r'abstract class $Holder {'
+          '\n'
+          '  String get id;\n'
+          '  Sibling get sibling;\n'
+          '}\n',
+    );
+  }
+
+  /// The local class declares no codec, so the field must stay a scalar: a
+  /// nested-node classification would call a `toWire`/`fromWire` that does
+  /// not exist on it.
+  void expectScalarSibling(String output) {
+    expect(
+      output,
+      contains("map['sibling'] = this.sibling;"),
+      reason: 'the local Sibling declares no wire codec',
+    );
+    expect(
+      output,
+      isNot(contains('Sibling.fromWire(')),
+      reason: 'the local Sibling declares no fromWire',
+    );
+  }
+
+  group('the same-package closure and the names it addresses', () {
+    test('a barrel export carries the sibling archetype', () async {
+      writeSibling();
+      write('barrel.dart', "export 'sibling.dart';\n");
+      writeWireHolder();
+
+      expect(
+        await buildNodes(),
+        contains(
+          "map['sibling'] = this.sibling.toWire("
+          'depth: depth + 1, maxDepth: maxDepth);',
+        ),
+      );
+    });
+
+    test('a hidden export does not make its archetype addressable', () async {
+      writeSibling();
+      write('barrel.dart', "export 'sibling.dart' hide Sibling;\n");
+      writeShadowingHolder();
+
+      expectScalarSibling(await buildNodes());
+    });
+
+    test(
+      'a local class keeps its identity over a same-named archetype',
+      () async {
+        writeSibling();
+        write('barrel.dart', "export 'sibling.dart';\n");
+        writeShadowingHolder();
+
+        expectScalarSibling(await buildNodes());
+      },
+    );
+
+    test('a readable sibling class keeps the archetype addressable', () async {
+      writeSibling();
+      write(
+        'sibling.zorphy.dart',
+        "part of 'sibling.dart';\n\n"
+            r'class Sibling extends $Sibling {'
+            '\n'
+            '  Sibling(this.id);\n\n'
+            '  @override\n'
+            '  final String id;\n'
+            '}\n',
+      );
+      write('barrel.dart', "export 'sibling.dart';\n");
+      writeWireHolder();
+
+      expect(await buildNodes(), contains('Sibling.fromWire('));
+    });
+  });
+
+  group('visibleNodeNames', () {
+    test('a node declared by the library itself is addressable', () async {
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "part 'nodes.zorphy.dart';\n\n"
+            '@ZorphyValue()\n'
+            r'abstract class $LoadPhase {'
+            '\n'
+            '  String get name;\n'
+            '}\n',
+      );
+
+      expect(
+        visibleNodeNames(await resolve('nodes.dart'), await irOfNodes()),
+        contains('LoadPhase'),
+      );
+    });
+
+    test('a hand-built node carries no library identity to hide', () async {
+      write('nodes.dart', 'class Plain {}\n');
+      final node = ZorphyNodeIr(
+        className: r'$LoadPhase',
+        cleanName: 'LoadPhase',
+        archetype: ArchetypeKind.value,
+        isSealedRoot: false,
+        isAbstractIntermediate: false,
+        isConcreteLeaf: true,
+        superTypes: const [],
+        directSubTypes: const [],
+        allConcreteLeaves: const [],
+        discriminatorKey: 'discriminator',
+        discriminatorValue: 'loadPhase',
+        fields: const [],
+      );
+      final ir = PolymorphicIr(
+        nodes: {node.qualifiedName: node},
+        roots: [node],
+        diagnostics: const [],
+      );
+
+      expect(
+        visibleNodeNames(await resolve('nodes.dart'), ir),
+        contains('LoadPhase'),
+      );
+    });
+  });
+}

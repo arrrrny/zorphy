@@ -111,6 +111,7 @@ class _ZorphySharedPartBuilder extends Builder {
       localIr,
       onlyNodeQualNames: localNames,
       visibleMockContracts: visibleMockContracts(inputLibrary, ir),
+      visibleNodeNames: visibleNodeNames(inputLibrary, ir),
     );
     if (output.isEmpty) return;
 
@@ -164,11 +165,23 @@ class _ZorphySharedPartBuilder extends Builder {
       final library = pending.removeLast();
       result.add(library);
       for (final fragment in library.fragments) {
-        for (final imported in fragment.libraryImports) {
-          final importedLibrary = imported.importedLibrary;
-          if (importedLibrary == null) continue;
-          if (importedLibrary.uri.pathSegments.first != rootPackage) continue;
-          if (seen.add(importedLibrary)) pending.add(importedLibrary);
+        // Both edges: a type is nameable through an import OR an export
+        // (a barrel library re-exports the declaring library), and leaving
+        // exports out drops a sibling-declared wire type from the closure.
+        // The edge is library-granular and deliberately ignores `show`/`hide`:
+        // a hidden name is not the only name an export can carry, so dropping
+        // the library would lose the names it does expose. The combinator
+        // filter runs per NAME instead, in [visibleNodeNames].
+        final reachable = <LibraryElement?>[
+          for (final imported in fragment.libraryImports)
+            imported.importedLibrary,
+          for (final exported in fragment.libraryExports)
+            exported.exportedLibrary,
+        ];
+        for (final target in reachable) {
+          if (target == null) continue;
+          if (target.uri.pathSegments.first != rootPackage) continue;
+          if (seen.add(target)) pending.add(target);
         }
       }
     }
@@ -424,13 +437,58 @@ bool _mockFactoryVisible(LibraryElement library, ZorphyNodeIr node) {
   if (separator < 0) return true;
   final declaringUri = node.qualifiedName.substring(0, separator);
   if (declaringUri == library.uri.toString()) return true;
-  final mockName = '${node.cleanName}MockData';
+  return _importableFrom(library, declaringUri, '${node.cleanName}MockData');
+}
+
+/// The node names [library] can actually ADDRESS in its own source.
+///
+/// [ArchetypeComposer] treats a field whose type name is in this set as a
+/// nested node, so the set must only contain names that really denote the
+/// archetype from [library]. Two things can break that, and both are filtered
+/// here:
+///
+/// - an import or export combinator (`hide Sibling`, `show Other`) can keep
+///   the declaring library in the resolved closure while hiding the name;
+/// - a same-named declaration can SHADOW the archetype, so the name resolves
+///   to a class with no codec at all and the generated part would call
+///   `toWire`/`fromWire` on it.
+///
+/// A node declared by [library] itself is always addressable. An imported
+/// node must be reachable through an import directive (and its export chain)
+/// whose combinators leave the name visible, and the library's scope must not
+/// resolve that name to a different declaration. A name that resolves to
+/// NOTHING is kept: in a real build a sibling's generated part is an output of
+/// the same phase and unreadable, so the clean class a field names does not
+/// resolve even though the archetype is exactly what the field means.
+@visibleForTesting
+Set<String> visibleNodeNames(LibraryElement library, PolymorphicIr ir) => {
+  for (final node in ir.nodes.values)
+    if (_nodeNameVisible(library, node)) node.cleanName,
+};
+
+bool _nodeNameVisible(LibraryElement library, ZorphyNodeIr node) {
+  final separator = node.qualifiedName.indexOf('#');
+  if (separator < 0) return true;
+  final declaringUri = node.qualifiedName.substring(0, separator);
+  if (declaringUri == library.uri.toString()) return true;
+  final name = node.cleanName;
+  if (!_importableFrom(library, declaringUri, name)) return false;
+  final resolved = library.firstFragment.scope.lookup(name).getter;
+  if (resolved == null) return true;
+  return resolved.library?.uri.toString() == declaringUri;
+}
+
+/// Whether [name], declared by the library at [declaringUri], reaches
+/// [library] through one of its imports: the import's own combinators must
+/// leave it visible, and the imported library's export chain must carry it
+/// to the declaring library (honoring every export's combinators).
+bool _importableFrom(LibraryElement library, String declaringUri, String name) {
   for (final fragment in library.fragments) {
     for (final import in fragment.libraryImports) {
       final imported = import.importedLibrary;
       if (imported == null) continue;
-      if (!_combinatorsExpose(import.combinators, mockName)) continue;
-      if (_exportsName(imported, declaringUri, mockName)) return true;
+      if (!_combinatorsExpose(import.combinators, name)) continue;
+      if (_exportsName(imported, declaringUri, name)) return true;
     }
   }
   return false;

@@ -257,4 +257,74 @@ void main() {
       );
     });
   });
+
+  // arrrrny/zorphy#1142: a field whose wire type is declared in a sibling
+  // library must still be classified as a nested node when that sibling is
+  // only reachable through a barrel EXPORT. In a real build the sibling's
+  // generated part is an output of the same build phase, so it is not
+  // readable while this library resolves and the type arrives as an
+  // InvalidType; the resolved archetype graph is then the only signal left.
+  group('sibling-declared wire type through an export', () {
+    late Directory tempDir;
+
+    setUp(() {
+      tempDir = makeSharedPartFixtureDir('test/.shared_part_builder_tmp');
+    });
+    tearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+
+    void write(String name, String content) =>
+        File('${tempDir.path}/$name').writeAsStringSync(content);
+
+    test('the field encodes and decodes through the sibling codec', () async {
+      write(
+        'sibling.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "part 'sibling.zorphy.dart';\n\n"
+            '@ZorphyValue()\n'
+            r'abstract class $Sibling {'
+            '\n'
+            '  String get id;\n'
+            '}\n',
+      );
+      write('barrel.dart', "export 'sibling.dart';\n");
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'barrel.dart';\n"
+            "part 'nodes.zorphy.dart';\n\n"
+            '@ZorphyEntity(principalKey: #id)\n'
+            r'abstract class $Holder {'
+            '\n'
+            '  String get id;\n'
+            '  Sibling get sibling;\n'
+            '}\n',
+      );
+      // sibling.zorphy.dart is deliberately NOT written: a same-phase output
+      // is unreadable, which is exactly the state a real build resolves in.
+
+      final root = await resolveSharedPartRoot(tempDir.path, 'nodes.dart');
+      final buildStep = CapturingBuildStep(SingleLibraryResolver(root), {
+        'lib/nodes.dart': 'd1',
+      });
+
+      await zorphyBuilder(BuilderOptions.empty).build(buildStep);
+
+      final output = buildStep.written.values.single;
+      expect(
+        output,
+        contains(
+          "map['sibling'] = this.sibling.toWire("
+          'depth: depth + 1, maxDepth: maxDepth);',
+        ),
+        reason: 'the encoder must not write the live object onto the wire',
+      );
+      expect(
+        output,
+        contains('Sibling.fromWire('),
+        reason: 'the decoder must use the sibling own boundary codec',
+      );
+    });
+  });
 }

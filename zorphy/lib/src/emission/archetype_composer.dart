@@ -115,10 +115,17 @@ final class ArchetypeComposer {
   /// builder derives it from the library's import combinators): a contract the
   /// imports hide is not registered, so the mock seeder preserves its
   /// unseedable fallback instead of emitting a reference that cannot compile.
+  ///
+  /// [visibleNodeNames], when non-null, narrows the node names a field may be
+  /// classified against to the ones the emitting library can actually address
+  /// (see [visibleNodeNames] in `shared_part_builder.dart`): a hidden or
+  /// shadowed archetype's name never turns an unrelated field into a nested
+  /// node.
   String compose(
     PolymorphicIr ir, {
     Set<String>? onlyNodeQualNames,
     Set<String>? visibleMockContracts,
+    Set<String>? visibleNodeNames,
   }) {
     if (ir.roots.isEmpty) return '';
 
@@ -139,7 +146,7 @@ final class ArchetypeComposer {
     ];
     final ownFields = _ownFields(ir);
     final payloads = _payloads(ir);
-    final knownNodes = _resolveKnownNodes(ir, codecRoots);
+    final knownNodes = _resolveKnownNodes(ir, codecRoots, visibleNodeNames);
     // `maxDepth` bounds BOTH directions (issue #384): the decode guard alone
     // left a self-referencing value graph free to overflow on the way out, so
     // the composed codec encodes under the same bound its `fromWire` decodes

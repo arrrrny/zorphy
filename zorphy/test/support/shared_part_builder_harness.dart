@@ -45,10 +45,15 @@ Future<LibraryElement> resolveSharedPartRoot(
 /// A [BuildStep] that records what the builder writes, so a test can assert
 /// on the exact output asset ids and bytes handed to `writeAsString`.
 class CapturingBuildStep implements BuildStep {
-  CapturingBuildStep(this._resolver, Map<String, String> initialDigests)
-    : digests = {...initialDigests};
+  CapturingBuildStep(
+    this._resolver,
+    Map<String, String> initialDigests, {
+    AssetId? inputId,
+  }) : digests = {...initialDigests},
+       _inputId = inputId ?? AssetId('test_pkg', 'lib/nodes.dart');
 
   final Resolver _resolver;
+  final AssetId _inputId;
   final Map<String, String> digests;
   final Map<String, String> written = {};
 
@@ -56,7 +61,7 @@ class CapturingBuildStep implements BuildStep {
   Resolver get resolver => _resolver;
 
   @override
-  AssetId get inputId => AssetId('test_pkg', 'lib/nodes.dart');
+  AssetId get inputId => _inputId;
 
   @override
   Future<LibraryElement> get inputLibrary async => resolver.libraryFor(inputId);
