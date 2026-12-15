@@ -78,6 +78,31 @@ Every skipped construct appears in the report with `file:line` and a
 reason. The tool **never deletes files** — removing `*.freezed.dart` and
 the freezed dependencies is a documented manual step.
 
+## Boundaries
+
+The migrator is a span rewriter over the resolved AST, and it stops at four
+edges by design:
+
+- **Only the detected class declaration is rewritten.** Comments, unrelated
+  declarations and the rest of the file survive byte-for-byte; a change is
+  made only where a span was matched.
+- **Only model source is scanned.** Generated parts (`*.freezed.dart`,
+  `*.g.dart`, `*.zorphy.dart`, `*.zorphy2.dart`), shared `part of` files and
+  anything under a dot-directory or `build/` are skipped, so a generated
+  library never makes every class look used.
+- **A construct it cannot convert faithfully is reported, never guessed.**
+  `@unfreezed` (zorphy is immutable-first), custom methods/getters, non-factory
+  constructors, a `@Default` expression that references its own field, and the
+  exchangeable edges above become `ManualItem`s with a reason. Choosing a
+  semantic replacement for any of them is the author's call.
+- **Dry run is the default.** `--apply` is required to write, `--report` writes
+  the markdown ledger, and `--fail-on-manual` turns any manual item into exit
+  `1` for CI. The tool never merges, commits or deletes.
+
+The companion codemod for already-zorphy v2 sources (`dart run
+zorphy:migrate_v3`) has its own boundaries documented in
+[`zorphy/docs/migrate_v3-boundaries.md`](../zorphy/docs/migrate_v3-boundaries.md).
+
 ## After `--apply`
 
 ### freezed sources

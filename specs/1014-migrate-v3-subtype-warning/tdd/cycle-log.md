@@ -94,3 +94,32 @@ suppression).
   → `Formatted 4 files (2 changed)` (exit 0)
 - `dart analyze lib/src/migration/v3_codemod.dart lib/src/migration/migrate_v3_runner.dart test/migration/v3_codemod_test.dart test/runtime/migrate_v3_runner_test.dart`
   → `No issues found!`
+
+## Cycle 3 (#1118) — the warning gains a location and a remediation
+
+**RED step.** Added `zorphy/test/migration/migrate_v3_runner_test.dart` (the
+mirror pair for `migrate_v3_runner.dart`) asserting the subtype diagnostic
+names `streamed.dart:3:1` and both safe remediations instead of a bare
+message.
+
+**RED evidence.**
+
+- `cd zorphy && dart test -j 2 test/migration/migrate_v3_runner_test.dart test/migration/v3_codemod_test.dart`
+  → `00:00 +3 -4: Some tests failed.` (`subtype diagnostics name the file,
+  line, column and both safe remediations`, plus the #1069 part-of cases run
+  in the same command)
+
+**GREEN step.** `V3Codemod.subtypeDiagnosticsIn` returns structured
+`SubtypeDiagnostic`s (offset, line, column, message, remediation);
+`subtypeWarningsIn` is its string form, so a caller that only prints is
+unchanged. The runner prints
+`Warning: <file>:<line>:<column>: <message> (<remediation>)`. No rewrite is
+attempted: whether the subtype joins the hierarchy or stops extending the
+archetype is the author's decision, and the diagnostic now carries both.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test -j 2 test/migration test/runtime/migrate_v3_runner_test.dart test/release/test_pairing_gate_test.dart test/emission/wire_kind_test.dart test/utils/string_utils_test.dart`
+  → `01:49 +218: All tests passed!`
+- `cd zorphy && dart analyze lib/src/migration test/migration test/release test/emission test/utils`
+  → `No issues found!`

@@ -47,6 +47,7 @@ library;
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:path/path.dart' as p;
 
 import 'part_directive_cleaner.dart';
 
@@ -232,9 +233,22 @@ class V3Codemod {
   /// Warnings for every type in [source] that subtypes one of
   /// [generatedTypes] without carrying an archetype of its own.
   ///
+  /// The string form of [subtypeDiagnosticsIn], kept for callers that only
+  /// print: same messages, same order.
+  static List<String> subtypeWarningsIn(
+    String source,
+    Set<String> generatedTypes,
+  ) => [
+    for (final diagnostic in subtypeDiagnosticsIn(source, generatedTypes))
+      diagnostic.message,
+  ];
+
+  /// Structured findings for every type in [source] that subtypes one of
+  /// [generatedTypes] without carrying an archetype of its own.
+  ///
   /// v3 emits a generated archetype as a `final` leaf or a `sealed` root /
-  /// intermediate, so a v2-legal `class StreamedResponse extends Response` may
-  /// no longer compile after migration
+  /// intermediate, so a v2-legal `class StreamedResponse extends Response`
+  /// may no longer compile after migration
   /// (`subtype_of_base_or_final_is_not_base_final_or_sealed`). The migration
   /// cannot rewrite the subtype safely, so it must at least name it instead of
   /// leaving a silent compile error (zorphy #1014).
@@ -245,27 +259,33 @@ class V3Codemod {
   /// and a supertype written through a typedef alias is resolved to its
   /// target. [generatedTypes] is the caller's scoped set (see
   /// [archetypeFactsIn]).
-  static List<String> subtypeWarningsIn(
+  static List<SubtypeDiagnostic> subtypeDiagnosticsIn(
     String source,
     Set<String> generatedTypes,
   ) {
     final unit = _parse(source);
-    if (unit == null) return const <String>[];
+    if (unit == null) return const <SubtypeDiagnostic>[];
     final typedefs = _typedefsIn(unit);
-    final warnings = <String>[];
+    final diagnostics = <SubtypeDiagnostic>[];
     for (final declaration in unit.declarations) {
       final name = _typeNameOf(declaration);
       if (name == null) continue;
       if (_hasArchetypeAnnotation(declaration)) continue;
       for (final supertype in _resolvedSuperTypeNames(declaration, typedefs)) {
         if (!generatedTypes.contains(supertype)) continue;
-        warnings.add(
-          '$name is a subtype of generated archetype $supertype '
-          '(v3 emits it as a final or sealed class)',
+        final location = _lineColumnOf(source, declaration.offset);
+        diagnostics.add(
+          SubtypeDiagnostic(
+            typeName: name,
+            supertype: supertype,
+            offset: declaration.offset,
+            line: location.line,
+            column: location.column,
+          ),
         );
       }
     }
-    return warnings;
+    return diagnostics;
   }
 
   /// Returns [source] with every v2 construct migrated to v3 and the stale
@@ -309,8 +329,122 @@ class V3Codemod {
     return cleaned.source;
   }
 
+  /// Moves the `json_annotation` import a migrated PART needs into the
+  /// library that owns it, when that library is among [sources].
+  ///
+  /// A part file shares its library's imports and cannot declare its own, so
+  /// [transform] can only leave a TODO there (zorphy#1069). When the whole
+  /// tree is available (as in the `migrate_v3` runner) the owning library is
+  /// resolvable: the import is inserted there and the TODO is removed from
+  /// the part. A `part of package:...` / `part of <name>` part, one whose
+  /// library is outside [sources], one whose library does not parse, and a
+  /// nested part whose owning file is itself a `part of` keep the TODO — that
+  /// is the documented boundary.
+  ///
+  /// Idempotent: an already-imported library is left alone, and a part with
+  /// no TODO is returned unchanged.
+  static Map<String, String> resolvePartImports(Map<String, String> sources) {
+    final result = Map<String, String>.from(sources);
+    final librariesNeedingImport = <String>{};
+    for (final entry in sources.entries) {
+      final unit = _parse(entry.value);
+      if (unit == null) continue;
+      PartOfDirective? partOf;
+      for (final directive in unit.directives) {
+        if (directive is PartOfDirective) partOf = directive;
+      }
+      if (partOf == null) continue;
+      if (!_carriesJsonKey(unit)) continue;
+      final uri = partOf.uri?.stringValue;
+      // A named or `package:` part does not resolve to a file of this tree.
+      if (uri == null || uri.contains(':')) continue;
+      final library = p.normalize(p.join(p.dirname(entry.key), uri));
+      if (!sources.containsKey(library)) continue;
+      final libraryUnit = _parse(result[library]!);
+      // Keep the part's TODO unless the owning file is a library that can
+      // take the import: an unparseable library silently skips the insertion
+      // below, and a nested part (`a.dart` -> `b.dart` -> `c.dart`) is itself
+      // a `part of` and cannot declare imports.
+      if (libraryUnit == null) continue;
+      if (_jsonAnnotationImport(libraryUnit) == null &&
+          libraryUnit.directives.any((d) => d is PartOfDirective)) {
+        continue;
+      }
+      librariesNeedingImport.add(library);
+      result[entry.key] = _removePartImportTodo(entry.value);
+    }
+    for (final library in librariesNeedingImport) {
+      final unit = _parse(result[library]!);
+      if (unit == null || _jsonAnnotationImport(unit) != null) continue;
+      result[library] = _insertJsonAnnotationImport(result[library]!, unit);
+    }
+    return result;
+  }
+
   /// The explicit `json_annotation` import a Zorphy file needs once
   /// `zorphy_annotation` stops re-exporting it in 3.9.0 (zorphy#1027).
   static const String jsonAnnotationImportUri =
       'package:json_annotation/json_annotation.dart';
+}
+
+/// 1-based [line] and [column] of [offset] in [source].
+({int line, int column}) _lineColumnOf(String source, int offset) {
+  var line = 1;
+  var column = 1;
+  final end = offset < source.length ? offset : source.length;
+  for (var i = 0; i < end; i++) {
+    if (source.codeUnitAt(i) == 0x0a) {
+      line++;
+      column = 1;
+    } else {
+      column++;
+    }
+  }
+  return (line: line, column: column);
+}
+
+/// One type that subtypes a generated archetype without an archetype of its
+/// own (zorphy #1014).
+///
+/// The codemod does not rewrite it: whether the subtype should become a
+/// hierarchy member (its own archetype annotation) or stop extending the
+/// archetype is a design decision only the author can make. The diagnostic
+/// carries everything needed to make it: the location, the message and the
+/// two safe remediations.
+class SubtypeDiagnostic {
+  /// The subtype's declared name.
+  final String typeName;
+
+  /// The generated archetype it subtypes.
+  final String supertype;
+
+  /// Character offset of the declaration in its source.
+  final int offset;
+
+  /// 1-based line of the declaration.
+  final int line;
+
+  /// 1-based column of the declaration.
+  final int column;
+
+  const SubtypeDiagnostic({
+    required this.typeName,
+    required this.supertype,
+    required this.offset,
+    required this.line,
+    required this.column,
+  });
+
+  /// The one-line description of the compile error this will become.
+  String get message =>
+      '$typeName is a subtype of generated archetype $supertype '
+      '(v3 emits it as a final or sealed class)';
+
+  /// The safe fixes, neither of which the codemod can choose for the author.
+  String get remediation =>
+      'annotate $typeName with its own zorphy archetype to join the '
+      'hierarchy, or stop extending $supertype';
+
+  @override
+  String toString() => '$message at $line:$column ($remediation)';
 }

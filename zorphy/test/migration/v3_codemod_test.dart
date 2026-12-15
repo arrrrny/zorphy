@@ -786,4 +786,132 @@ class $User {
       );
     });
   });
+
+  group('V3Codemod.resolvePartImports', () {
+    const todo =
+        "// TODO(zorphy-migrate): add import "
+        "'package:json_annotation/json_annotation.dart'; to the library that "
+        'owns this part (zorphy#1069).';
+
+    const partWithJsonKey =
+        '''
+part of 'user.dart';
+
+@Zorphy2()
+class \$User {}
+
+@JsonKey(name: 'top')
+const top = 1;
+$todo
+''';
+
+    const library = '''
+import 'package:zorphy/zorphy.dart';
+
+part 'user.zorphy.dart';
+''';
+
+    test('moves the import into the owning library and drops the TODO', () {
+      final out = V3Codemod.resolvePartImports({
+        'lib/user.dart': library,
+        'lib/user.zorphy.dart': partWithJsonKey,
+      });
+
+      expect(
+        out['lib/user.dart'],
+        contains("import 'package:json_annotation/json_annotation.dart';"),
+      );
+      expect(
+        out['lib/user.zorphy.dart'],
+        isNot(contains('TODO(zorphy-migrate)')),
+      );
+    });
+
+    test('inserts the import in sorted order', () {
+      final out = V3Codemod.resolvePartImports({
+        'lib/user.dart': library,
+        'lib/user.zorphy.dart': partWithJsonKey,
+      });
+      final source = out['lib/user.dart']!;
+      expect(
+        source.indexOf('json_annotation'),
+        lessThan(source.indexOf('package:zorphy/zorphy.dart')),
+      );
+    });
+
+    test('never duplicates an existing import', () {
+      final out = V3Codemod.resolvePartImports({
+        'lib/user.dart':
+            "import 'package:json_annotation/json_annotation.dart';\n"
+            "$library",
+        'lib/user.zorphy.dart': partWithJsonKey,
+      });
+      expect(
+        RegExp(
+          r"^import 'package:json_annotation/json_annotation\.dart';",
+          multiLine: true,
+        ).allMatches(out['lib/user.dart']!).length,
+        1,
+      );
+    });
+
+    test('a package: part keeps its TODO (library outside the tree)', () {
+      final out = V3Codemod.resolvePartImports({
+        'lib/user.zorphy.dart':
+            "part of 'package:other/user.dart';\n"
+            '@Zorphy2() class \$User { @JsonKey(name: "n") final String n; }\n'
+            '$todo\n',
+      });
+      expect(out['lib/user.zorphy.dart'], contains('TODO(zorphy-migrate)'));
+    });
+
+    test('a named part keeps its TODO', () {
+      final out = V3Codemod.resolvePartImports({
+        'lib/user.zorphy.dart':
+            'part of user;\n'
+            '@Zorphy2() class \$User { @JsonKey(name: "n") final String n; }\n'
+            '$todo\n',
+      });
+      expect(out['lib/user.zorphy.dart'], contains('TODO(zorphy-migrate)'));
+    });
+
+    test('a part whose library is not among the sources keeps its TODO', () {
+      final out = V3Codemod.resolvePartImports({
+        'lib/user.zorphy.dart': partWithJsonKey,
+      });
+      expect(out['lib/user.zorphy.dart'], contains('TODO(zorphy-migrate)'));
+    });
+
+    test('a nested part library keeps the TODO (a part cannot import)', () {
+      const nestedPart =
+          "part of 'a.dart';\n"
+          '@Zorphy2() class \$User { @JsonKey(name: "n") final String n; }\n'
+          '$todo\n';
+      final out = V3Codemod.resolvePartImports({
+        'lib/a.dart': "part of 'b.dart';\n",
+        'lib/b.dart': "part 'a.dart';\n",
+        'lib/user.zorphy.dart': nestedPart,
+      });
+      expect(out['lib/user.zorphy.dart'], contains('TODO(zorphy-migrate)'));
+      expect(out['lib/a.dart'], "part of 'b.dart';\n");
+    });
+
+    test('a part without @JsonKey is untouched', () {
+      const part = "part of 'user.dart';\nclass A {}\n";
+      final out = V3Codemod.resolvePartImports({
+        'lib/user.dart': library,
+        'lib/user.zorphy.dart': part,
+      });
+      expect(out['lib/user.dart'], library);
+      expect(out['lib/user.zorphy.dart'], part);
+    });
+
+    test('is idempotent', () {
+      final once = V3Codemod.resolvePartImports({
+        'lib/user.dart': library,
+        'lib/user.zorphy.dart': partWithJsonKey,
+      });
+      expect(V3Codemod.resolvePartImports(once), once);
+    });
+  });
 }

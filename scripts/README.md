@@ -168,6 +168,31 @@ reports a pass. Wired into the `version_sync` CI job, so `scripts/local_ci.sh`
 picks it up from the workflow; its behaviour is covered by
 `zorphy/test/release/cycle_log_structure_check_test.dart`.
 
+### `check_test_pairing.sh`
+
+**Mechanical 1:1 source/test pairing gate (AGENTS.md §3.9, issue #1118).**
+
+```bash
+./scripts/check_test_pairing.sh --base origin/master --head HEAD   # changed files
+./scripts/check_test_pairing.sh --all                              # whole tree
+```
+
+A hand-written, non-generated, non-barrel source under a package's `lib/` owes
+its mirrored asserting test (`lib/src/a/b.dart` → `test/a/b_test.dart`; the
+`lib/` prefix, and a `src/` beneath it, becomes `test/`). A paired test must
+declare a test (`test(`/`testWidgets(`) and contain an expectation
+(`expect(`/`expectLater(`/`assert(`) — a vacuous placeholder does not count.
+The script anchors to the git work-tree root, so it audits the same paths from
+any subdirectory, and runs on stock macOS bash 3.2.
+
+Existing unpaired sources are grandfathered in `test-pairing-baseline.txt`,
+which **may only shrink**: a changed source not in the baseline must pair, the
+entry count may not grow relative to the merge base (a new source's line cannot
+be added in the same change), and a baseline entry that gains a pair, is
+deleted, or stops being auditable fails until its line is removed. Exit 0 =
+pass, 1 = violation(s), 2 = usage/config error. Wired into the `test_pairing_gate` CI job; its behaviour is covered by
+`zorphy/test/release/test_pairing_gate_test.dart`.
+
 ### `check_downstream_compat.sh`
 
 **Downstream compatibility gate (issue #1045).**

@@ -123,17 +123,22 @@ String _ensureJsonAnnotationImport(String source) {
   final import = _jsonAnnotationImport(unit);
   if (_carriesJsonKey(unit)) {
     if (import != null) return source;
-    final offset = _importInsertionOffset(source, unit);
-    final needsBreak = offset > 0 && source.codeUnitAt(offset - 1) != 0x0a;
-    final text =
-        "${needsBreak ? '\n' : ''}import '${V3Codemod.jsonAnnotationImportUri}';\n";
-    return '${source.substring(0, offset)}$text${source.substring(offset)}';
+    return _insertJsonAnnotationImport(source, unit);
   }
   // Every `@JsonKey` was bridged. The import is dead unless another
   // `json_annotation` symbol (or a prefixed reference) still needs it.
   if (import == null || import.prefix != null) return source;
   if (_referencesJsonAnnotationSymbol(unit)) return source;
   return _removeImport(source, import);
+}
+
+/// Inserts the explicit `json_annotation` import at [unit]'s sorted position.
+String _insertJsonAnnotationImport(String source, CompilationUnit unit) {
+  final offset = _importInsertionOffset(source, unit);
+  final needsBreak = offset > 0 && source.codeUnitAt(offset - 1) != 0x0a;
+  final text =
+      "${needsBreak ? '\n' : ''}import '${V3Codemod.jsonAnnotationImportUri}';\n";
+  return '${source.substring(0, offset)}$text${source.substring(offset)}';
 }
 
 /// The `package:json_annotation` import of [unit], or null when absent.
@@ -147,13 +152,17 @@ ImportDirective? _jsonAnnotationImport(CompilationUnit unit) {
   return null;
 }
 
+/// Marker the part-file TODO opens with, so the runner can recognise and
+/// remove it once the owning library carries the import.
+const String _partImportTodoMarker = 'TODO(zorphy-migrate): add import';
+
 /// Leaves a TODO in a part file that still carries a `@JsonKey`: the part
 /// cannot declare the import its library needs (zorphy#1069).
 String _insertPartImportTodo(String source, PartOfDirective directive) {
   final lineEnd = source.indexOf('\n', directive.end);
   final offset = lineEnd < 0 ? source.length : lineEnd + 1;
   final todo =
-      '// TODO(zorphy-migrate): add import '
+      '// $_partImportTodoMarker '
       "'${V3Codemod.jsonAnnotationImportUri}'; to the library that owns this part "
       '(zorphy#1069).';
   return source.replaceRange(
@@ -161,6 +170,15 @@ String _insertPartImportTodo(String source, PartOfDirective directive) {
     offset,
     '${lineEnd < 0 ? '\n' : ''}$todo\n',
   );
+}
+
+/// Removes the part-file TODO line, if present.
+String _removePartImportTodo(String source) {
+  if (!source.contains(_partImportTodoMarker)) return source;
+  final lines = source.split('\n');
+  return lines
+      .where((line) => !line.contains(_partImportTodoMarker))
+      .join('\n');
 }
 
 /// Removes [directive]'s whole line from [source].
