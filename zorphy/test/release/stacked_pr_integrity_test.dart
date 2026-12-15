@@ -99,11 +99,8 @@ String _failingGhPath(Directory root) {
 
 void main() {
   group('executable hook bits (issue #322)', () {
-    test('pre-push hook and install_hooks.sh are executable', () {
-      for (final rel in [
-        'scripts/git-hooks/pre-push',
-        'scripts/install_hooks.sh',
-      ]) {
+    test('the hooksman pre-push hook is executable', () {
+      for (final rel in ['hooks/pre_push.sh']) {
         final mode = File('$_repoRoot/$rel').statSync().mode;
         expect(
           mode & 0x49,

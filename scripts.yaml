@@ -1,0 +1,99 @@
+# scripts.yaml — the zorphy monorepo task surface, run by `sip_cli`.
+#
+#   dart pub global activate sip_cli     # once per machine
+#   sip list                            # every task below
+#   sip run analyze                     # dart analyze in all four packages
+#   sip run test                        # dart test in all four packages
+#   sip run pub get                     # dart pub get in all four packages
+#
+# The four packages are zorphy_annotation, zorphy, zorphy_migrator and
+# zorphy/example. sip always executes from this file's directory (the monorepo
+# root), so every package command starts with an explicit `cd`.
+#
+# Concurrency: `(+)` runs commands concurrently. It is used only for the
+# network-bound pub tasks; analyze/test stay sequential and each test command
+# keeps the shared-host cap `-j 2` (arrrrny/forklift#176).
+
+pub:
+  (command): dart pub
+  get:
+    (command):
+      - cd zorphy_annotation && dart pub get ${{ --enforce-lockfile }}
+      - cd zorphy && dart pub get ${{ --enforce-lockfile }}
+      - cd zorphy_migrator && dart pub get ${{ --enforce-lockfile }}
+      - cd zorphy/example && dart pub get ${{ --enforce-lockfile }}
+  upgrade:
+    (command):
+      - (+) cd zorphy_annotation && dart pub upgrade
+      - (+) cd zorphy && dart pub upgrade
+      - (+) cd zorphy_migrator && dart pub upgrade
+      - (+) cd zorphy/example && dart pub upgrade
+
+analyze:
+  (command):
+    - cd zorphy_annotation && dart analyze
+    - cd zorphy && dart analyze
+    - cd zorphy_migrator && dart analyze
+    - cd zorphy/example && dart analyze
+
+format:
+  (command):
+    - cd zorphy_annotation && dart format .
+    - cd zorphy && dart format .
+    - cd zorphy_migrator && dart format .
+    - cd zorphy/example && dart format .
+  check:
+    (command):
+      - cd zorphy_annotation && dart format --output=none --set-exit-if-changed .
+      - cd zorphy && dart format --output=none --set-exit-if-changed .
+      - cd zorphy_migrator && dart format --output=none --set-exit-if-changed .
+      - cd zorphy/example && dart format --output=none --set-exit-if-changed .
+
+test:
+  (command):
+    - cd zorphy_annotation && dart test -j 2
+    - cd zorphy && dart test -j 2
+    - cd zorphy_migrator && dart test -j 2
+    - cd zorphy/example && dart test -j 2
+
+ci:
+  quick:
+    (command):
+      - bash scripts/check_version_sync.sh
+
+# The release surface. `scripts/publish.sh` keeps its two-phase clean-checkout
+# gate; these entries are the steps it delegates to sip, and the sip-native
+# entrypoints for a maintainer.
+release:
+  # Resolve every package in dependency order (zero flags = resolve-allowed
+  # `dart pub get`; pass --enforce-lockfile only when the lock can satisfy the
+  # tree, i.e. after the version is on pub.dev).
+  pub-get:
+    (command):
+      - cd zorphy_annotation && dart pub get ${{ --enforce-lockfile }}
+      - cd zorphy && dart pub get ${{ --enforce-lockfile }}
+      - cd zorphy_migrator && dart pub get ${{ --enforce-lockfile }}
+      - cd zorphy/example && dart pub get ${{ --enforce-lockfile }}
+  format: cd zorphy && dart format --output=none --set-exit-if-changed .
+  test: cd zorphy && dart test test/release/
+  # The quick guard a pre-push runs; the full release guard is publish.sh's.
+  guard: bash scripts/check_version_sync.sh
+  # The version comes from the environment, because sip's `${{ --flag }}`
+  # forwarding keeps the flag NAME and publish.sh takes the version
+  # positionally:
+  #   ZORPHY_RELEASE_VERSION=3.9.2 sip run release dry-run
+  #   ZORPHY_RELEASE_VERSION=3.9.2 sip run release publish
+  dry-run: ./scripts/publish.sh "${ZORPHY_RELEASE_VERSION:?set ZORPHY_RELEASE_VERSION}" --dry-run
+  publish: ./scripts/publish.sh "${ZORPHY_RELEASE_VERSION:?set ZORPHY_RELEASE_VERSION}"
+
+# Register the hooksman git hooks once per clone (`hooks/_` is generated).
+hooks:
+  install: dart run hooksman register
+  uninstall: dart run hooksman uninstall
+
+# First-run setup: root tooling, every package, then the git hooks.
+bootstrap:
+  (command):
+    - dart pub get
+    - sip run pub get
+    - sip run hooks install

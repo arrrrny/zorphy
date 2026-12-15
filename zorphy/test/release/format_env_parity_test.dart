@@ -112,14 +112,20 @@ void main() {
         isNotNull,
         reason: 'publish.sh must define pre_publish_gate',
       );
-      // Comments and `echo`s mention `dart pub get` too, so match command
+      // Comments and `echo`s mention the commands too, so match command
       // lines only — a plain indexOf stays green when the resolve step is gone.
       final commands = gate!.split('\n').where((l) {
         final t = l.trimLeft();
         return !t.startsWith('#') && !t.startsWith('echo ');
       }).toList();
-      final pubGetAt = commands.indexWhere((l) => l.contains('dart pub get'));
-      final formatAt = commands.indexWhere((l) => l.contains('dart format'));
+      // The per-package steps are delegated to scripts.yaml (`sip`), so the
+      // gate's command lines name the sip task, not the dart command it runs.
+      final pubGetAt = commands.indexWhere(
+        (l) => l.contains('sip run pub get'),
+      );
+      final formatAt = commands.indexWhere(
+        (l) => l.contains('sip run release format'),
+      );
 
       expect(
         pubGetAt,

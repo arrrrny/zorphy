@@ -89,6 +89,17 @@ DATE=$(date +%Y-%m-%d)
 # follows this.
 RELEASE_TAG="${TAG_PREFIX}$VERSION"
 
+# sip_cli runs the monorepo tasks declared in scripts.yaml. A real release
+# needs it; a --dry-run only prints the delegated commands, so it works
+# without it. The root dev dependency is `sip_cli` (pubspec.yaml), installed
+# globally with `dart pub global activate sip_cli`.
+require_sip() {
+    command -v sip >/dev/null 2>&1 || {
+        echo "❌ sip_cli is required for this step: dart pub global activate sip_cli" >&2
+        exit 1
+    }
+}
+
 # Runs a command, or under --dry-run only reports it.
 run() {
     if $DRY_RUN; then
@@ -287,16 +298,16 @@ pre_publish_gate() {
     #    zorphy_annotation at the new version, so a throwaway
     #    pubspec_overrides.yaml points it (and zorphy, for the example) at the
     #    pristine clone's local packages. The clone is discarded below, so the
-    #    override never reaches the release commit.
+    #    override never reaches the release commit. The per-package loop is
+    #    `sip run pub get` (scripts.yaml); it is resolve-allowed here, never
+    #    an enforced lock (issue #325).
     echo "  == dart pub get (resolve-allowed, internal deps overridden locally)"
     run bash -c "printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n' > '$check_dir/zorphy/pubspec_overrides.yaml'"
     run bash -c "printf 'dependency_overrides:\n  zorphy_annotation:\n    path: ../zorphy_annotation\n' > '$check_dir/zorphy_migrator/pubspec_overrides.yaml'"
     run bash -c "printf 'dependency_overrides:\n  zorphy:\n    path: ..\n  zorphy_annotation:\n    path: ../../zorphy_annotation\n' > '$check_dir/zorphy/example/pubspec_overrides.yaml'"
-    local pkg
-    for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
-        echo "  == $pkg (resolve)"
-        run bash -c "cd '$check_dir/$pkg' && dart pub get"
-    done
+    if ! $DRY_RUN; then require_sip; fi
+    echo "  == sip run pub get (all packages)"
+    run bash -c "cd '$check_dir' && sip run pub get --bail"
 
     # 4. Format from zorphy/ AFTER step 3's `dart pub get`: the resolved package
     #    config pins the package's declared language version (>=3.12 → tall
@@ -305,11 +316,11 @@ pre_publish_gate() {
     #    the committed tree all agree on tall style instead of the gate resolving
     #    tall (package config present) while CI fell back to short (none).
     echo "  == dart format (zorphy/)"
-    run bash -c "cd '$check_dir/zorphy' && dart format --output=none --set-exit-if-changed ."
+    run bash -c "cd '$check_dir' && sip run release format --bail"
 
     # 5. The release guard test suite.
     echo "  == dart test test/release/"
-    run bash -c "cd '$check_dir/zorphy' && dart test test/release/"
+    run bash -c "cd '$check_dir' && sip run release test --bail"
 
     # 5a. Downstream compatibility (issue #1045): the candidate
     #     zorphy_annotation must still compile the latest published
@@ -407,31 +418,30 @@ post_publish_verify() {
     #    pub.dev answers `Successfully uploaded … it may take up-to 10 minutes
     #    before the new version is available`, so the resolve is retried before
     #    it is allowed to abort a release that already shipped its packages.
+    #    Both loops are `sip run pub get` (scripts.yaml), which resolves the four
+    #    packages in dependency order.
+    if ! $DRY_RUN; then require_sip; fi
     local resolve_attempt
-    for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
-        echo "  == $pkg (regenerate lock)"
-        for resolve_attempt in {1..10}; do
-            if $DRY_RUN; then
-                run bash -c "cd '$check_dir/$pkg' && dart pub get"
-                break
-            fi
-            if (cd "$check_dir/$pkg" && dart pub get > /dev/null 2>&1); then
-                echo "  ✓ $pkg resolved"
-                break
-            fi
-            if [ "$resolve_attempt" -lt 10 ]; then
-                echo "  ⏳ Waiting for pub.dev to index v$VERSION (attempt $resolve_attempt/10)..."
-                sleep 15
-            else
-                echo "❌ pub.dev never indexed v$VERSION — the locks cannot be verified"
-                exit 1
-            fi
-        done
+    echo "  == sip run pub get (regenerate locks)"
+    for resolve_attempt in {1..10}; do
+        if $DRY_RUN; then
+            run bash -c "cd '$check_dir' && sip run pub get --bail"
+            break
+        fi
+        if (cd "$check_dir" && sip run pub get --bail > /dev/null 2>&1); then
+            echo "  ✓ all packages resolved"
+            break
+        fi
+        if [ "$resolve_attempt" -lt 10 ]; then
+            echo "  ⏳ Waiting for pub.dev to index v$VERSION (attempt $resolve_attempt/10)..."
+            sleep 15
+        else
+            echo "❌ pub.dev never indexed v$VERSION — the locks cannot be verified"
+            exit 1
+        fi
     done
-    for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
-        echo "  == $pkg (enforce-lockfile)"
-        run bash -c "cd '$check_dir/$pkg' && dart pub get --enforce-lockfile"
-    done
+    echo "  == sip run pub get --enforce-lockfile"
+    run bash -c "cd '$check_dir' && sip run pub get --enforce-lockfile --bail"
 
     # 2b. Regenerate and verify the public-API golden against the BUMPED
     #     constraint (issue #807). `api.txt` renders the zorphy_annotation
@@ -446,7 +456,7 @@ post_publish_verify() {
 
     # 3. Release guard tests against the bumped, regenerated tree.
     echo "  == dart test test/release/"
-    run bash -c "cd '$check_dir/zorphy' && dart test test/release/"
+    run bash -c "cd '$check_dir' && sip run release test --bail"
 
     # 4. Preserve the locks that JUST PASSED the enforced gate AND the bumped
     #    constraints/snapshot. Copying them (instead of re-resolving /

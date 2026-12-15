@@ -76,7 +76,7 @@ void main() {
       // It still proves the constraints resolve — against published versions.
       expect(
         pre,
-        contains('dart pub get'),
+        contains('sip run pub get'),
         reason: 'the pre-publish gate resolves (resolve-allowed) per package',
       );
     });
@@ -266,7 +266,7 @@ void main() {
       // (`Actual ^<prev> != Expected ^<version>`) and `set -e` aborts the
       // release AFTER publishing but BEFORE the tag (issue #330).
       final bumpIndex = post!.indexOf(r'zorphy_annotation: ^$VERSION');
-      final testIndex = post.indexOf('&& dart test test/release/');
+      final testIndex = post.indexOf('sip run release test');
 
       expect(
         bumpIndex,

@@ -2,6 +2,50 @@
 
 This directory contains utility scripts for the Zorphy monorepo.
 
+## Monorepo tasks (`scripts.yaml` + `sip_cli`)
+
+Per-package work runs through [`sip_cli`](https://pub.dev/packages/sip_cli),
+declared in the root `scripts.yaml`:
+
+```bash
+dart pub global activate sip_cli   # once per machine
+sip list                          # every task
+sip run analyze                   # dart analyze in all four packages
+sip run format                    # dart format in all four packages
+sip run test                      # dart test -j 2 in all four packages
+sip run pub get                   # dart pub get in all four packages
+sip run ci quick                  # version-sync guard
+sip run release dry-run        # with ZORPHY_RELEASE_VERSION=3.9.2
+sip run hooks install             # register the hooksman git hooks
+```
+
+The four packages are `zorphy_annotation`, `zorphy`, `zorphy_migrator` and
+`zorphy/example`. `scripts/run_analyze.sh` is a thin `sip run analyze` wrapper.
+
+## Git hooks (`hooksman`)
+
+Git hooks are Dart/shell sources under `hooks/`, registered by
+[`hooksman`](https://pub.dev/packages/hooksman) (a root dev dependency):
+
+```bash
+dart pub get                     # root tooling
+dart run hooksman register       # once per clone (or: sip run hooks install)
+```
+
+`register` compiles the sources into `.dart_tool/hooksman/executables/`, writes
+shims into `hooks/_/` (gitignored) and sets `core.hooksPath=hooks/_`.
+
+- `hooks/pre_commit.dart` — staged `*.dart`: `dart format --output=none
+  --set-exit-if-changed` and `dart analyze --fatal-infos`; staged
+  `pubspec.yaml`: `scripts/check_version_sync.sh`; staged `lib/**.dart`: an
+  advisory `scripts/tdd_artifact_gate.sh` (CI enforces it on the PR).
+- `hooks/pre_push.sh` — the quick release guard (`sip run ci quick`) plus
+  `scripts/check_stacked_pr_integrity.sh`, with git's ref lines buffered so the
+  gate still reads them from stdin. `STACK_REBASE_OK=1 git push …` keeps its
+  documented bypass.
+- Automation bypasses everything with hooksman's own `HOOKSMAN=0`, `SKIP=1` or
+  `SKIP=true`.
+
 ## Available Scripts
 
 ### `publish.sh`
@@ -59,6 +103,8 @@ For detailed information, see:
 - Bash shell (macOS/Linux)
 - Git
 - Dart SDK
+- `sip_cli` (`dart pub global activate sip_cli`) — the gate delegates its
+  per-package resolve/format/test steps to the root `scripts.yaml`
 - `gh` CLI (optional, for PR creation)
 
 ---
@@ -88,8 +134,8 @@ the NEW (local) tip — "this force-push orphans these merged PRs" — and refus
 the push (exit 1). The push is allowed only with `STACK_REBASE_OK=1` exported,
 after the orphaned PRs are re-targeted / reopened (or the stack re-merged).
 
-- Wired as the `scripts/git-hooks/pre-push` hook — run `./scripts/install_hooks.sh`
-  once per clone to enable it (`core.hooksPath`).
+- Wired as the `hooks/pre_push.sh` hook managed by `hooksman` — run
+  `dart run hooksman register` once per clone (or `sip run hooks install`).
 - Also run in CI by the `stacked_pr_integrity` job in `.github/workflows/ci.yaml`.
 - The merged-PR inventory comes from `gh pr list`; inject `GH_PR_LIST_JSON`
   (JSON Lines) for offline / test runs.
@@ -108,10 +154,18 @@ an `orphaned merge: #N content not on master` issue filed/reopened, and the
 script exits non-zero. Runs from the `Stacked-PR Integrity Sweep` workflow
 (weekly cron + on release) and as step 5 of `publish.sh`'s release gate.
 
-### `install_hooks.sh`
+### `run_analyze.sh`
 
-Points `core.hooksPath` at the tracked `scripts/git-hooks` directory so the
-pre-push gate runs in every clone without per-clone setup.
+**Analyze every package through `scripts.yaml`.**
+
+```bash
+./scripts/run_analyze.sh [sip run flags]
+```
+
+Reads the monorepo root from its own location and execs
+`sip run analyze --bail`, which runs `dart analyze` in `zorphy_annotation`,
+`zorphy`, `zorphy_migrator` and `zorphy/example`. Requires `sip_cli`
+(`dart pub global activate sip_cli`).
 
 ### `check_lib_src_tree.sh`
 

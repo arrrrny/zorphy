@@ -88,8 +88,8 @@ void main() {
           containsAll(<Matcher>[
             contains('git clone file://'),
             contains('scripts/check_version_sync.sh'),
-            contains('dart format --output=none --set-exit-if-changed'),
-            contains('dart test test/release/'),
+            contains('sip run release format'),
+            contains('sip run release test'),
           ]),
           reason: out,
         );
@@ -113,7 +113,7 @@ void main() {
         );
         expect(
           prePublishSection,
-          contains('dart pub get'),
+          contains('sip run pub get'),
           reason: 'the pre-publish gate resolves per package',
         );
         expect(
