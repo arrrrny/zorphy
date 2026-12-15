@@ -13,7 +13,10 @@ void main() {
       final root = Directory('test/.resolver_969_tmp').absolute.path;
       Directory(root).createSync(recursive: true);
       final fixture = Directory(root).createTempSync('fixture_');
-      addTearDown(() => fixture.deleteSync(recursive: true));
+      addTearDown(() {
+        final rootDir = fixture.parent;
+        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+      });
       final path = '${fixture.path}/nodes.dart';
       File(path).writeAsStringSync(source);
       final collection = AnalysisContextCollection(
@@ -97,7 +100,10 @@ class \$TokenRecord {
       final root = Directory('test/.resolver_index_tmp').absolute.path;
       Directory(root).createSync(recursive: true);
       final fixture = Directory(root).createTempSync('fixture_');
-      addTearDown(() => fixture.deleteSync(recursive: true));
+      addTearDown(() {
+        final rootDir = fixture.parent;
+        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+      });
       final path = '${fixture.path}/nodes.dart';
       File(path).writeAsStringSync(source);
       final collection = AnalysisContextCollection(
@@ -211,7 +217,10 @@ abstract class \$Listing {
       final root = Directory('test/.resolver_1013_tmp').absolute.path;
       Directory(root).createSync(recursive: true);
       final fixture = Directory(root).createTempSync('fixture_');
-      addTearDown(() => fixture.deleteSync(recursive: true));
+      addTearDown(() {
+        final rootDir = fixture.parent;
+        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+      });
       final path = '${fixture.path}/nodes.dart';
       File(path).writeAsStringSync(source);
       final collection = AnalysisContextCollection(
@@ -330,7 +339,10 @@ abstract class \$ClientConfig {
       final root = Directory('test/.resolver_1035_tmp').absolute.path;
       Directory(root).createSync(recursive: true);
       final fixture = Directory(root).createTempSync('fixture_');
-      addTearDown(() => fixture.deleteSync(recursive: true));
+      addTearDown(() {
+        final rootDir = fixture.parent;
+        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+      });
       final path = '${fixture.path}/nodes.dart';
       File(path).writeAsStringSync(source);
       final collection = AnalysisContextCollection(

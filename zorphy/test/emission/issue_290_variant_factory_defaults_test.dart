@@ -42,6 +42,10 @@ Future<(PolymorphicIr, String)> _compose(
   final root = Directory('test/.issue290_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
+  addTearDown(() {
+    final rootDir = Directory(root);
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   for (final entry in sources.entries) {
     File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
   }
@@ -203,7 +207,10 @@ void main() {
         final probeParent = Directory('test/.issue_290_$pid')
           ..createSync(recursive: true);
         final probe = probeParent.createTempSync('issue_290_').absolute;
-        addTearDown(() => probe.deleteSync(recursive: true));
+        addTearDown(() {
+          final rootDir = probe.parent;
+          if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+        });
 
         final annotationRoot = Directory.current.parent.uri
             .resolve('zorphy_annotation/')

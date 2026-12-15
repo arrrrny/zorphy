@@ -924,7 +924,10 @@ final class Tagged {
   final probeParent = Directory('test/.poly_patch_compile_$pid')
     ..createSync(recursive: true);
   final probe = probeParent.createTempSync('issue_223_');
-  addTearDown(() => probe.deleteSync(recursive: true));
+  addTearDown(() {
+    final rootDir = probe.parent;
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
 
   File('${probe.path}/pubspec.yaml').writeAsStringSync(
     'name: poly_patch_probe\n'

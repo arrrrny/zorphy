@@ -30,6 +30,10 @@ Future<PolymorphicIr> _resolve(
   final root = Directory('test/.archetype_edge_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
+  addTearDown(() {
+    final rootDir = Directory(root);
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   for (final entry in sources.entries) {
     File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
   }

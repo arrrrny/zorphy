@@ -396,7 +396,10 @@ void main() {
       final probe = Directory('test/.fields534_analyze').absolute.path;
       Directory(probe).createSync(recursive: true);
       final fixture = Directory(probe).createTempSync('fixture_');
-      addTearDown(() => fixture.deleteSync(recursive: true));
+      addTearDown(() {
+        final rootDir = fixture.parent;
+        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+      });
       File('${fixture.path}/pubspec.yaml').writeAsStringSync(
         'name: probe_534\n'
         'environment:\n'

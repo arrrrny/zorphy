@@ -24,6 +24,10 @@ Future<PolymorphicIr> _resolve(Map<String, String> sources) async {
   final root = Directory('test/.declared_interfaces_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
+  addTearDown(() {
+    final rootDir = Directory(root);
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   for (final entry in sources.entries) {
     File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
   }

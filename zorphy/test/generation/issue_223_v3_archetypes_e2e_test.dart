@@ -299,7 +299,9 @@ void main() {
   final probeParent = Directory('test/.issue_223_compile_$pid')
     ..createSync(recursive: true);
   final probe = probeParent.createTempSync('issue_223_');
-  addTearDown(() => probe.deleteSync(recursive: true));
+  addTearDown(() {
+    if (probeParent.existsSync()) probeParent.deleteSync(recursive: true);
+  });
 
   File('${probe.path}/pubspec.yaml').writeAsStringSync(
     'name: issue_223_probe\n'
