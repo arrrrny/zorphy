@@ -103,8 +103,8 @@ jobs:
               exit 1 ;;
           esac
           case "$PROBE_EXCLUSION" in
-            /*|*/)
-              echo "::error::probe_exclusion must be a repo-relative file path (no leading or trailing slash): $PROBE_EXCLUSION" >&2
+            -*|/*|*/)
+              echo "::error::probe_exclusion must be a repo-relative file path (no leading dash or slash, no trailing slash): $PROBE_EXCLUSION" >&2
               exit 1 ;;
           esac
           case "/$PROBE_EXCLUSION/" in

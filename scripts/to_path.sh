@@ -25,6 +25,15 @@ OVERRIDES_FILE="zorphy/pubspec_overrides.yaml"
 ANNOTATION_KEY="zorphy_annotation"
 ANNOTATION_PATH="../zorphy_annotation"
 
+# Restores the traps that were active before write_annotation_override changed
+# them. Each argument is `trap -p` output (`trap -- '…' EXIT`) or empty when no
+# trap was installed.
+restore_traps() {
+  eval "${1:-trap - EXIT}"
+  eval "${2:-trap - INT}"
+  eval "${3:-trap - TERM}"
+}
+
 # Writes a `dependency_overrides:` block carrying the local path entry, merging
 # into whatever the file already pins:
 #   - an existing entry is replaced whether it is a scalar
@@ -44,9 +53,17 @@ write_annotation_override() {
   fi
   tmp="$(mktemp "${TMPDIR:-/tmp}/to_path.XXXXXX")" || return 1
   # The temp file is removed on every exit path, including a failed awk under
-  # `set -e` (issue #1111). The path is expanded now: a local is out of scope by
-  # the time an EXIT trap runs. INT/TERM exit so the EXIT trap still fires.
-  trap "rm -f '$tmp'" EXIT
+  # `set -e` (issue #1111). The path travels through a global and the trap body
+  # is single-quoted: interpolating it into the body would execute the rest of
+  # a TMPDIR containing a quote, and a local is out of scope by the time an EXIT
+  # trap runs. The previous traps are restored afterwards, never cleared, so a
+  # caller's traps survive. INT/TERM exit so the EXIT trap still fires.
+  TO_PATH_TMP="$tmp"
+  local prev_exit prev_int prev_term
+  prev_exit="$(trap -p EXIT)"
+  prev_int="$(trap -p INT)"
+  prev_term="$(trap -p TERM)"
+  trap 'rm -f -- "$TO_PATH_TMP"' EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
   awk -v key="$ANNOTATION_KEY" -v path="$ANNOTATION_PATH" '
@@ -113,9 +130,10 @@ write_annotation_override() {
       if (entry > 0) emit_range(skip_until + 1, block_end - 1)
       emit_range(block_end, n)
     }
-  ' "$file" > "$tmp" || { rm -f "$tmp"; trap - EXIT INT TERM; return 1; }
+  ' "$file" > "$tmp" \
+    || { rm -f -- "$tmp"; restore_traps "$prev_exit" "$prev_int" "$prev_term"; return 1; }
   mv "$tmp" "$file"
-  trap - EXIT INT TERM
+  restore_traps "$prev_exit" "$prev_int" "$prev_term"
 }
 
 write_annotation_override "$OVERRIDES_FILE"
