@@ -10,6 +10,21 @@
 
 set -e
 
+# Every temp path this script mints is registered here and removed on exit,
+# including an abort under `set -e`: a failed release gate must not leave a full
+# clone behind in /tmp (issue #1111). INT/TERM re-raise through `exit` so the
+# EXIT trap still runs.
+TMP_PATHS=()
+cleanup_tmp_paths() {
+    local p
+    for p in "${TMP_PATHS[@]}"; do
+        if [ -n "$p" ]; then rm -rf "$p"; fi
+    done
+}
+trap cleanup_tmp_paths EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # Get script directory and navigate to monorepo root
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
@@ -214,6 +229,7 @@ pre_publish_gate() {
         check_dir="<pristine-clone>"
     else
         check_dir="$(mktemp -d "${TMPDIR:-/tmp}/zorphy-release-check.XXXXXX")"
+        TMP_PATHS+=("$check_dir")
     fi
 
     # A pristine clone of the release commit — exactly what CI checks out.
@@ -359,6 +375,7 @@ post_publish_verify() {
         check_dir="<pristine-clone>"
     else
         check_dir="$(mktemp -d "${TMPDIR:-/tmp}/zorphy-post-publish.XXXXXX")"
+        TMP_PATHS+=("$check_dir")
     fi
 
     run git clone "file://$REPO_ROOT" "$check_dir"
@@ -562,6 +579,7 @@ update_root_changelog() {
     local description="${DESCRIPTION%.}"
     local tmp
     tmp="$(mktemp)"
+    TMP_PATHS+=("$tmp")
     ROOT_VERSION="$VERSION" ROOT_DATE="$DATE" ROOT_DESCRIPTION="$description" \
         awk '
             !inserted && /^## \[/ {

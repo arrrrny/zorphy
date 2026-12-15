@@ -145,7 +145,7 @@ bool _isBareSignature(ClassElement element) {
   final SomeParsedLibraryResult parsed;
   try {
     parsed = session.getParsedLibraryByElement(element.library);
-  } on Object {
+  } on AnalysisException {
     return false;
   }
   if (parsed is! ParsedLibraryResult) return false;

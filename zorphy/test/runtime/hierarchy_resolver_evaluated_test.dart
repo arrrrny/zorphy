@@ -589,6 +589,8 @@ void main() {
       await fixture.dispose();
     }
     _fixtureCache.clear();
+    final root = Directory('test/.hierarchy_resolver_tmp');
+    if (root.existsSync()) root.deleteSync(recursive: true);
   });
 
   group('entry points', () {

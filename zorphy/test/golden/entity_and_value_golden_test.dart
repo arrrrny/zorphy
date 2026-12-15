@@ -79,7 +79,9 @@ PolymorphicField _field(String name, String type, {bool nullable = false}) =>
   final probeParent = Directory('test/.golden_compile_$pid')
     ..createSync(recursive: true);
   final probe = probeParent.createTempSync('issue_178_');
-  addTearDown(() => probe.deleteSync(recursive: true));
+  addTearDown(() {
+    if (probeParent.existsSync()) probeParent.deleteSync(recursive: true);
+  });
 
   File('${probe.path}/pubspec.yaml').writeAsStringSync(
     'name: golden_probe\n'

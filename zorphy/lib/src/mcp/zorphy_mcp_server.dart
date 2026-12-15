@@ -70,10 +70,45 @@ Future<void> main(List<String> args) async {
   // request onto one future makes each tool call atomic with respect to the
   // library files it reads and writes.
   var queue = Future<void>.value();
-  stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
-    if (line.trim().isEmpty) return;
-    queue = queue.then((_) => _processLine(line));
-  });
+  final done = Completer<void>();
+
+  // A broken stdin stream (an undecodable byte, a closed pipe) ends the
+  // session; it must drain the queued requests and shut down cleanly instead
+  // of escaping as an unhandled async error.
+  void finish() {
+    // Wait for the queued requests to settle, then complete. The queue can
+    // carry an error (a stdout write that threw inside _processLine's catch
+    // block); routing it through an error-aware chain keeps it from escaping
+    // as an unhandled async error while the drain still happens.
+    queue
+        .then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stack) {
+            stderr.writeln('queued request failed: $error\n$stack');
+          },
+        )
+        .whenComplete(() {
+          if (!done.isCompleted) done.complete();
+        });
+  }
+
+  final subscription = stdin
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())
+      .listen(
+        (line) {
+          if (line.trim().isEmpty) return;
+          queue = queue.then((_) => _processLine(line));
+        },
+        onError: (Object error, StackTrace stack) {
+          stderr.writeln('stdin stream failed: $error');
+          finish();
+        },
+        onDone: finish,
+        cancelOnError: true,
+      );
+  await done.future;
+  await subscription.cancel();
 }
 
 Future<void> _processLine(String line) async {
@@ -85,13 +120,15 @@ Future<void> _processLine(String line) async {
     final response = await _handleRequest(request);
     if (id != null) stdout.writeln(jsonEncode(response));
   } catch (error, stack) {
+    // The details belong to the server log, never to the JSON-RPC payload:
+    // a client sees a stable internal-error message, the operator sees why.
     stderr.writeln('Error: $error\n$stack');
     if (id != null) {
       stdout.writeln(
         jsonEncode({
           'jsonrpc': '2.0',
           'id': id,
-          'error': {'code': -32603, 'message': 'Internal error: $error'},
+          'error': {'code': -32603, 'message': 'Internal error'},
         }),
       );
     }

@@ -49,9 +49,8 @@ jobs:
             mcp_output: zorphy_mcp_server-windows-x64.exe
 
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: stable
 
@@ -95,7 +94,7 @@ jobs:
       # Apple Developer ID notarization would additionally need Apple secrets.
       - name: Attest build provenance (Unix)
         if: startsWith(github.ref, 'refs/tags/v') && runner.os != 'Windows'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
             zorphy/${{ matrix.cli_output }}.tar.gz
@@ -104,7 +103,7 @@ jobs:
 
       - name: Attest build provenance (Windows)
         if: startsWith(github.ref, 'refs/tags/v') && runner.os == 'Windows'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
             zorphy/${{ matrix.cli_output }}.zip
@@ -113,7 +112,7 @@ jobs:
 
       - name: Upload to Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             zorphy/${{ matrix.cli_output }}.tar.gz

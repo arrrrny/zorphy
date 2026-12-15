@@ -34,7 +34,10 @@ Future<String> _compose(String source) async {
   final root = Directory('test/.dollar_534_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
-  addTearDown(() => fixture.deleteSync(recursive: true));
+  addTearDown(() {
+    final rootDir = fixture.parent;
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   File('${fixture.path}/nodes.dart').writeAsStringSync(source);
   final path = '${fixture.path}/nodes.dart';
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
@@ -54,7 +57,10 @@ void _expectAnalyzes(String out) {
   final probe = Directory('test/.dollar_534_analyze').absolute.path;
   Directory(probe).createSync(recursive: true);
   final fixture = Directory(probe).createTempSync('fixture_');
-  addTearDown(() => fixture.deleteSync(recursive: true));
+  addTearDown(() {
+    final rootDir = fixture.parent;
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   File('${fixture.path}/pubspec.yaml').writeAsStringSync(
     'name: probe_534\n'
     'environment:\n'
