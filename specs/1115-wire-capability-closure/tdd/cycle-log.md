@@ -74,3 +74,42 @@ contracts. The boundary probe class grew `num n`, `Duration dur`,
   (`00:08 +46: All tests passed!` on the golden + patch slices).
 
 ---
+
+## Cycle 2 — parameterized encoders on a generic intent `toWire` (criterion 3)
+
+**Test-first step.** Added
+`a generic payload field encodes through the caller encoder (#1115)` to
+`zorphy/test/emission/intent_emitter_test.dart`: a `$BoxIntent<T>` with a
+`T value` payload must emit `encodeT` on `toWire` and route the field through
+it. The generic boundary codec already took one encoder per parameter; the
+intent surface only took the recursion knobs.
+
+**RED evidence (commands run, outputs excerpted):**
+
+- `cd zorphy && dart test -j 2 test/emission/intent_emitter_test.dart`
+  → `00:07 +1 -1: ... [E]`
+  - `Expected: contains 'Map<String, Object?> Function(T value, {int depth, int maxDepth})? encodeT'`
+  - the emitted `toWire` was `toWire({int depth = 0, int maxDepth = 64})`
+    with the payload written raw (`'value': this.value`).
+
+**GREEN step.**
+
+- `zorphy/lib/src/emission/intent_emitter.dart`: `_toWireMethod` declares one
+  optional named `encode<T>` per type parameter and `_payloadEntries` forwards
+  them into the shared encode seam.
+- `zorphy/lib/src/emission/boundary_codec_emitter/towire_body.dart`:
+  `wireExpression` accepts `typeParams`/`encoders`/`encoderNames` so the same
+  seam classifies a `T` field as a type parameter and routes it through the
+  caller's encoder.
+
+**GREEN evidence (commands run, outputs excerpted):**
+
+- `cd zorphy && dart test -j 2 test/emission/intent_emitter_test.dart`
+  → `00:17 +4: All tests passed!`
+- `cd zorphy && dart test -j 2 test/release/wire_capability_matrix_test.dart
+  test/emission/intent_emitter_test.dart test/emission/intent_descriptor_test.dart
+  test/runtime/intent_emitter_evaluated_test.dart
+  test/runtime/intent_digest_evaluated_test.dart`
+  → `01:24 +47: All tests passed!`
+
+---

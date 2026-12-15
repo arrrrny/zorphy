@@ -117,10 +117,19 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
     BoundaryField field, {
     String? recursion,
     Set<String> known = const {},
+    Set<String> typeParams = const {},
+    List<String> encoders = const [],
+    Map<String, String> encoderNames = const {},
   }) {
-    final type = _classify(field, known, const {});
+    final type = _classify(field, known, typeParams);
     if (!field.isNullable) {
-      return _wireExpression(field, type, recursion: recursion);
+      return _wireExpression(
+        field,
+        type,
+        recursion: recursion,
+        encoders: encoders,
+        encoderNames: encoderNames,
+      );
     }
     // A nullable field cannot have a member called on it without a guard, and
     // its `null` is a canonical wire value that must survive unchanged. A bare
@@ -134,6 +143,8 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
       type,
       source: local,
       recursion: recursion,
+      encoders: encoders,
+      encoderNames: encoderNames,
     );
     return '(() { final $local = this.${field.name}; '
         'return $local == null ? null : $expression; })()';
