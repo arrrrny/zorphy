@@ -12,7 +12,7 @@ for it.
 targets:
   $default:
     builders:
-      zorphy_contract_test:
+      zorphy:zorphy_contract_test:
         enabled: true
         options:
           type_overrides:

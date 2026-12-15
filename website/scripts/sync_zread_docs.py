@@ -155,18 +155,30 @@ def build_sidebar(pages: list[dict]) -> list[dict]:
 def generate_wiki() -> int:
     """Regenerate the wiki with the zread CLI when it is installed.
 
-    `zread generate --stdio` writes ./.zread/wiki (git-ignored). A host without
-    the CLI is not an error: the caller falls back to whatever snapshot exists,
-    or to Guides-only.
+    `zread generate --stdio --yes` writes ./.zread/wiki (git-ignored). A host
+    without the CLI is not an error: the caller falls back to whatever snapshot
+    exists, or to Guides-only.
     """
-    if shutil.which(ZREAD) is None:
+    zread = shutil.which(ZREAD)
+    if zread is None:
         sys.stdout.write(
             f"No `{ZREAD}` on PATH — skipping wiki generation; syncing any "
             "existing snapshot.\n"
         )
         return 0
-    sys.stdout.write(f"Generating the zread wiki with `{ZREAD} generate --stdio`…\n")
-    return subprocess.run([ZREAD, "generate", "--stdio"], cwd=ROOT).returncode
+    # Resolve the executable BEFORE the child gets a different cwd: with a
+    # relative ZREAD_BIN (or a relative PATH entry) `which` resolves against
+    # this process's directory, while subprocess.run would resolve the same
+    # name against cwd=ROOT.
+    zread = os.path.abspath(zread)
+    sys.stdout.write(f"Generating the zread wiki with `{zread} generate --stdio`…\n")
+    # `--yes` starts generation without waiting at the select_action gate, and
+    # closed stdin keeps a failed-page retry/skip prompt from blocking the build.
+    return subprocess.run(
+        [zread, "generate", "--stdio", "--yes"],
+        cwd=ROOT,
+        stdin=subprocess.DEVNULL,
+    ).returncode
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

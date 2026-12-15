@@ -116,23 +116,38 @@ void main() {
     });
 
     test('ledger uses the legend states and links open work to an issue', () {
-      final taskLines = tasks
-          .split('\n')
-          .map((line) => line.trimLeft())
-          .where((line) => RegExp(r'^- \[[ x~]\]').hasMatch(line))
-          .toList();
-      expect(taskLines, isNotEmpty, reason: 'the ledger lists tasks');
+      // A checklist entry may WRAP: the description sits on the task line and
+      // its issue link on a continuation line. Assemble each entry first, so a
+      // wrapped link is accepted while an entry with no issue is still
+      // rejected.
+      final entries = <String>[];
+      var entry = <String>[];
+      for (final raw in tasks.split('\n')) {
+        final line = raw.trimLeft();
+        if (RegExp(r'^- \[[ x~]\]').hasMatch(line)) {
+          if (entry.isNotEmpty) entries.add(entry.join(' '));
+          entry = [line];
+        } else if (line.isEmpty) {
+          if (entry.isNotEmpty) entries.add(entry.join(' '));
+          entry = [];
+        } else if (entry.isNotEmpty) {
+          entry.add(line);
+        }
+      }
+      if (entry.isNotEmpty) entries.add(entry.join(' '));
+
+      expect(entries, isNotEmpty, reason: 'the ledger lists tasks');
       expect(tasks, contains('- [x]'), reason: 'shipped work is marked [x]');
       expect(tasks, contains('- [~]'), reason: 'superseded work is marked [~]');
       // Open work is optional: the ledger is as-built, and once every residual
       // item ships there is none. An open item is only legal as real residual
       // work, so it must name the live issue that owns it.
-      final open = taskLines.where((line) => line.startsWith('- [ ]'));
-      for (final line in open) {
+      final open = entries.where((e) => e.startsWith('- [ ]'));
+      for (final e in open) {
         expect(
-          line,
+          e,
           matches(RegExp(r'#\d+')),
-          reason: 'open work must link its live issue: $line',
+          reason: 'open work must link its live issue: $e',
         );
       }
     });

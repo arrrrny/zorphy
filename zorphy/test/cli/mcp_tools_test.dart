@@ -48,6 +48,16 @@ void main() {
       final file = File(path!.startsWith('/') ? path : '${root.path}/$path');
       expect(file.existsSync(), isTrue);
       expect(file.readAsStringSync(), contains('enum Mood'));
+      final barrel = File('${file.parent.path}/index.dart');
+      expect(
+        barrel.existsSync(),
+        isTrue,
+        reason: 'the enum is added to the barrel',
+      );
+      expect(
+        barrel.readAsStringSync(),
+        contains("export '${file.uri.pathSegments.last}';"),
+      );
 
       final listed = await callTool(root, 'list_entities');
       expect(resultText(listed), contains('Mood'));
@@ -175,6 +185,22 @@ void main() {
       final text = resultText(response);
       expect(text, startsWith('Error:'));
       expect(text, contains('Ghost'));
+    });
+
+    test('a call outside a project root reports the missing project', () async {
+      // No pubspec.yaml here: the harness's scratch project always creates one,
+      // so this case builds its own bare directory (C-003).
+      final bare = await Directory.systemTemp.createTemp('zorphy-mcp-bare-');
+      addTearDown(() => bare.delete(recursive: true));
+
+      final response = await callTool(bare, 'validate');
+
+      expect(
+        resultText(response),
+        contains('pubspec.yaml not found'),
+        reason:
+            'C-003: a call outside a project root reports the missing project',
+      );
     });
   });
 }

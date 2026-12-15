@@ -121,7 +121,7 @@ dart pub global activate zorphy
 | --- | --- | --- |
 | Immutable class | `<Name>` from `abstract class $<Name>` | `copyWith`, `copyWithField`, `==`, `hashCode`, `toString`, `fromTrusted` |
 | Archetypes | `@ZorphyEntity`, `@ZorphyValue`, `@ZorphyUnion`, `@ZorphyState`, `@ZorphyIntent` | one declaration, the whole surface |
-| Patches | `<Name>Patch` extends `PatchBase<Name, Name$>` | `diff` / `apply`, `compose` / `invert`, `changedPaths`, nested sub-patches |
+| Patches | `<Name>Patch` extends `PatchBase<Name, Name$>` | `diff` / `apply`, `compose` / `invert`, `changedPaths` (a changed nested object is a whole-value `PatchValue.set`, not a leaf sub-patch) |
 | Wire codecs | `toWire()`, `fromWire()` → `ZorphyBoundaryResult<T>` | decode at a trust boundary without leaking a raw `TypeError` |
 | Descriptor | `<Name>.descriptor` → `ZorphyEntityDescriptor<Name>` | principal key, fields, `diff`, `applyPatch`, wire seams — no reflection |
 | Filters and sorts | `<Name>Fields` (`Field<E, T>`) | `eq` / `neq` / `lt` / `gt` / `isIn` / `contains` / `has`, `asc()` / `desc()` |

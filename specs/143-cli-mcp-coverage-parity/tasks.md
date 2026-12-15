@@ -22,11 +22,11 @@
 
 ## Phase 3: User Story 1 — Every tool is proven by a test (P1)
 
-- [x] T004 [US1] RED: `zorphy/test/cli/mcp_create_enum_test.dart` — create an enum, assert file + `index.dart` barrel + result text (C-004)
+- [x] T004 [US1] RED: `zorphy/test/cli/mcp_tools_test.dart` (consolidated) — create an enum, assert file + `index.dart` barrel + result text (C-004)
 - [x] T005 [US1] GREEN: confirm `create_enum` satisfies T004 in `zorphy/lib/src/mcp/zorphy_mcp_server.dart`, fixing only what the test rejects
 - [x] T006 [P] [US1] RED: `zorphy/test/cli/mcp_list_entities_test.dart` — seed an entity and an enum, assert both are listed
 - [x] T007 [US1] GREEN: confirm `list_entities` satisfies T006
-- [x] T008 [P] [US1] RED: `zorphy/test/cli/mcp_error_contract_test.dart` — unknown tool, missing required argument, no project root (C-002, C-003)
+- [x] T008 [P] [US1] RED: `zorphy/test/cli/mcp_tools_test.dart` (consolidated) — unknown tool, missing required argument, no project root (C-002, C-003)
 - [x] T009 [US1] GREEN: make every failure a text result naming the problem in `zorphy/lib/src/mcp/zorphy_mcp_server.dart`
 
 ## Phase 4: User Story 2 — Every CLI capability has an MCP twin (P2)

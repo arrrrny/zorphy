@@ -102,7 +102,7 @@ design; leaf subtypes may override it.
 The intent's DECLARED durable identity name, read into
 `descriptor.intentName`. `null` means the generated class name.
 
-### `schemaVersion` and `migrateWire` — `ZorphyEntity` only
+### `schemaVersion` and `migrateWireName` — `ZorphyEntity` only
 
 The wire envelope's schema version (default `1`) and an optional upcaster chain
 that upgrades a persisted map from an older version before decoding:
@@ -111,7 +111,7 @@ that upgrades a persisted map from an older version before decoding:
 @ZorphyEntity(
   principalKey: #id,
   schemaVersion: 2,
-  migrateWire: _upgradeListing,
+  migrateWireName: #_upgradeListing,
 )
 abstract class $Listing {
   String get id;
@@ -122,9 +122,9 @@ Map<String, Object?> _upgradeListing(Map<String, Object?> raw, int from) =>
     from < 2 ? {...raw, 'channel': 'unknown'} : raw;
 ```
 
-`migrateWire` runs inside `fromWire` BEFORE the wire-mode policy is applied, on
+The upcaster runs inside `fromWire` BEFORE the wire-mode policy is applied, on
 every decode path (static and descriptor). `migrateWireName: #_upgradeListing`
-names a top-level function by symbol instead of passing the tear-off.
+names the top-level function by symbol; this is the form the generator reads.
 
 ## Field annotations
 
@@ -138,8 +138,9 @@ recognized as a wire name too, but `@ZorphyField` wins when both are present.
 ### `@ZorphyMock(preset: …, example: …)`
 
 A seed hint for generated mock data — it never changes what is generated.
-Reserved presets: `email`, `uuid`, `price`, `url` (`ZorphyMockPresets`). Any
-other preset name is a consumer-defined seed; `example` is a literal fallback.
+Reserved presets: `email`, `uuid`, `price`, `url` (`ZorphyMockPresets`). A
+fitting `example` takes precedence over a preset, and an unknown preset name
+falls back to the type-derived default (there is no seed registry).
 
 ```dart
 @ZorphyMock(preset: 'email')
@@ -162,11 +163,13 @@ on an abstract getter or a real field.
 ### `@ZorphyIndex(#a)` / `@ZorphyIndex([#a, #b], unique: true)`
 
 Repeatable class annotation declaring an index on an entity. A `Symbol` or an
-ordered `List<Symbol>` names the components, `unique` enforces tuple
-uniqueness, and an optional `name` overrides the default joined component name.
-The generated `<Entity>Indexes` class holds one `static const ZorphyIndex`
-per declaration, and `<Entity>.descriptor.indexes` exposes them in declaration
-order.
+ordered `List<Symbol>` names the components, `unique` marks the index as a
+uniqueness constraint, and an optional `name` overrides the default joined
+component name. The generated `<Entity>Indexes` class holds one `static const
+ZorphyIndex` per declaration, with `unique` emitted as index metadata
+(`ZorphyIndex.unique`); the generator does not reject duplicate entities
+itself, so the consuming store must enforce tuple uniqueness.
+`<Entity>.descriptor.indexes` exposes the declarations in order.
 
 ## The generated surface
 
@@ -176,7 +179,8 @@ For `abstract class $User` the generator emits into the colocated
 - **`User`** — the concrete immutable class with `copyWith`, `copyWithField`,
   `==`, `hashCode`, `toString`, `fromTrusted`, `toWire` and `fromWire`.
 - **`UserPatch`** — extends `PatchBase<User, User$>` with `diff`, `apply`,
-  `compose`, `invert`, `changedPaths` and nested sub-patches.
+  `compose`, `invert` and `changedPaths`. A changed nested object is carried as
+  a whole-value `PatchValue.set`, not a leaf-level sub-patch.
 - **`UserFields`** — one `static const ZorphyField<User, T>` per payload field.
 - **`User.descriptor`** — the `ZorphyEntityDescriptor<User>` seam.
 - **`UserIndexes`** / **`UserKey`** — when indexes / a composite key are
@@ -218,13 +222,13 @@ switch (result) {
 heterogeneous registries.
 
 ```dart
-final cheapAndNamed = And([
+final cheapAndNamed = ZorphyAnd<Product>([
   ProductFields.price.lessThan(100),
   ProductFields.name.contains('amp'),
 ]);
 
 final matches = products.where(cheapAndNamed.matches);
-final cheapestFirst = products.toList()..sort(ProductFields.price.asc());
+final cheapestFirst = ProductFields.price.asc().sort(products);
 ```
 
 Predicates come from extensions on the field type:
@@ -237,10 +241,14 @@ Predicates come from extensions on the field type:
 - `String`: `contains(substring, caseSensitive:)`, `startsWith`;
 - nesting: `nested(inner)` applies a predicate to a value or each element.
 
-The predicate values are the sealed `Filter<T>` hierarchy (`Eq`, `Neq`, `Gt`,
-`Gte`, `Lt`, `Lte`, `Contains`, `InList`, `Nested`, `And`, `Or`, `Not`,
-`AlwaysMatch`), and `Sort<T>` orders by a field with `nullsFirst` placement.
-Filters serialize and decode, so a predicate can cross a wire and stay typed.
+The predicate values are the sealed `ZorphyFilter<T>` hierarchy (`ZorphyEquals`,
+`ZorphyNotEquals`, `ZorphyIn`, `ZorphyIsNull`, `ZorphyIsNotNull`,
+`ZorphyLessThan`, `ZorphyLessThanOrEqual`, `ZorphyGreaterThan`,
+`ZorphyGreaterThanOrEqual`, `ZorphyContains`, `ZorphyStartsWith`, `ZorphyAnd`,
+`ZorphyOr`, `ZorphyNot`, `ZorphyNested`), and `ZorphySort<T>` orders by a field
+with `nullsFirst` placement (`compare` for `List.sort`, `sort` for a sorted
+copy). Filters serialize and decode, so a predicate can cross a wire and stay
+typed.
 
 ## The entity descriptor
 
@@ -272,8 +280,9 @@ A patch is a value implementing `ZorphyPatch<T>`: `isEmpty`, `apply`,
 token boundaries), `composePatches` and `applyIfPresent` (a zero-copy no-op for
 an empty patch).
 
-Field changes are the sealed `PatchValue<V>`: `PatchUnchanged`, `PatchSet`,
-`PatchDelta` (a collection delta with element pointers) and `PatchNested`.
+Field changes are the sealed `PatchValue<V>`: `PatchUnchanged`, `PatchSet` and
+`PatchDelta` (a collection delta with element pointers). `PatchNested` is a
+`ZorphyPatch` that wraps a nested value's patch, not a `PatchValue` variant.
 Collection deltas are expressed with `ListPatchOp` / `MapPatchOp`.
 
 ## Intent digests

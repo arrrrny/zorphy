@@ -10,7 +10,7 @@ upgrades an older map before decoding:
 @ZorphyEntity(
   principalKey: #id,
   schemaVersion: 2,
-  migrateWire: _upgradeListing,
+  migrateWireName: #_upgradeListing,
 )
 abstract class $Listing {
   String get id;
@@ -23,14 +23,10 @@ Map<String, Object?> _upgradeListing(Map<String, Object?> raw, int fromVersion) 
 }
 ```
 
-`schemaVersion` defaults to `1`. `migrateWire` receives the raw map and the
-version it was persisted at, and returns the map at `schemaVersion`. If you
-prefer not to pass a tear-off through the annotation, name a top-level function
-by symbol instead:
-
-```dart
-@ZorphyEntity(principalKey: #id, schemaVersion: 2, migrateWireName: #_upgradeListing)
-```
+`schemaVersion` defaults to `1`. The upcaster named by `migrateWireName`
+receives the raw map and the version it was persisted at, and returns the map at
+`schemaVersion`. The generator reads the symbol form; a `migrateWire` tear-off
+is not propagated to the generated codec.
 
 ## When the upcast runs
 
@@ -43,6 +39,11 @@ decode path:
 
 So a `strict` decode of a v1 row is upgraded to v2 first and then checked for
 unknown keys against the v2 contract.
+
+`schemaVersion` is a reserved wire key. If an entity declares a field named
+`schemaVersion`, the generated codec treats it as an ordinary field: envelope
+handling and the upcaster are skipped on both decode paths, so older rows are
+not migrated. Do not name a payload field `schemaVersion`.
 
 ## The descriptor view
 

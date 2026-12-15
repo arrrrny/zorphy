@@ -40,7 +40,10 @@ final decoded = Listing.descriptor.decodeKey(key);    // BoundaryOk<ListingKey>
 names and values only (never `Object.hashCode`, which is seeded per process),
 so it is stable across isolates and runs and two entities with swapped
 components never collide. `validateKey` returns a `BoundaryErr` naming each
-missing component (`/sellerId`, code `missing_principal_key`).
+missing component; with the example above only the nullable `sku` can be
+missing, so it reports `/sku` (code `missing_principal_key`). A non-nullable
+component cannot be absent from a constructed entity; `decodeKey` reports
+`/sellerId` when the wire map itself is incomplete.
 
 A scalar key stays a `ZorphySingleKeyDescriptor` with `principalKeyField` and
 `principalKeyOf`; generic code that accepts either form takes

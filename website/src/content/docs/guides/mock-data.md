@@ -4,17 +4,19 @@ title: Mock Data and Fixtures
 
 Every generated archetype comes with deterministic test data: a
 `<Name>MockData` class and, for entities and intents, a `<Name>WireFixtures`
-class. Nothing is random and nothing reads a clock, so the same seed yields the
-same value on every run and every machine.
+class. Generic archetypes and their descendants are skipped by the emitter, so
+they do not receive these classes. Nothing is random and nothing reads a clock,
+so the same seed yields the same value on every run and every machine.
 
 ```dart
 final product = ProductMockData.single(seed: 3);
 final many = ProductMockData.list(count: 10);
-final patch = ProductPatch.samplePatch();
+final patch = ProductMockData.samplePatch();
 ```
 
 `single({seed, depth})` builds the entity through `fromTrusted`, recursing into
-nested contracts at `depth + 1` and failing at depth 8. `list(count:)` walks
+nested contracts at `depth + 1`; depth 8 is still allowed and the guard throws
+at depth 9 (`depth > 8`). `list(count:)` walks
 `single(seed: index)` in order. For a polymorphic root, `single` rotates over
 the concrete leaves (`seed % leaves.length`), so a list is heterogeneous and
 each element's principal key (`<field>-<seed>`) is unique.
@@ -42,9 +44,10 @@ abstract class $Account {
 ```
 
 The reserved presets are `email`, `uuid`, `price` and `url`
-(`ZorphyMockPresets`). Any other preset name is passed through to your own seed
-registry; `example:` is a literal fallback used verbatim when no preset applies.
-The hint changes only the seeded value, never the generated shape.
+(`ZorphyMockPresets`). An unknown preset name falls back to the type-derived
+default, and a fitting `example:` takes precedence over a preset (both are only
+used when they fit the declared type). The hint changes only the seeded value,
+never the generated shape.
 
 ## Determinism rules
 

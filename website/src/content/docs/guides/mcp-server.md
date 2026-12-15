@@ -13,7 +13,7 @@ With the package activated globally:
 
 ```bash
 dart pub global activate zorphy
-dart run zorphy:zorphy_mcp_server
+dart pub global run zorphy:zorphy_mcp_server
 ```
 
 For a desktop MCP client, compile a native executable and point the client at
@@ -33,7 +33,9 @@ cd zorphy
 ```
 
 The server speaks JSON-RPC over stdio: `initialize`, `tools/list` and
-`tools/call`. Every failure is a text result naming the problem, never a crash.
+`tools/call`. A tool that fails returns a text result naming the problem, never
+a dropped connection; an unknown method returns a JSON-RPC error, and malformed
+JSON gets no response at all.
 
 ## Tools
 

@@ -115,7 +115,7 @@ Every archetype gets the same unconditional surface.
 | Surface | Types | What it gives you |
 | --- | --- | --- |
 | Immutable class | `<Name>` from `abstract class $<Name>` | `copyWith`, `copyWithField`, `==`, `hashCode`, `toString`, `fromTrusted` |
-| Patches | `<Name>Patch` extends `PatchBase<Name, Name$>` | `diff` / `apply`, `compose` / `invert`, `changedPaths`, nested sub-patches |
+| Patches | `<Name>Patch` extends `PatchBase<Name, Name$>` | `diff` / `apply`, `compose` / `invert`, `changedPaths` (a changed nested object is a whole-value `PatchValue.set`, not a leaf sub-patch) |
 | Wire codecs | `toWire()`, `fromWire()` → `ZorphyBoundaryResult<T>` | decode at a trust boundary without leaking a raw `TypeError` |
 | Descriptor | `<Name>.descriptor` → `ZorphyEntityDescriptor<Name>` | principal key, fields, indexes, `diff`, `applyPatch`, wire seams — no reflection |
 | Filters and sorts | `<Name>Fields` (`ZorphyField<E, T>`) | typed predicates, `asc()` / `desc()` |
@@ -179,7 +179,7 @@ zorphy doctor
 
 # Build
 zorphy build          # once
-zorphy build --watch  # or: zorphy watch
+zorphy watch          # rebuild on change
 zorphy build --clean
 
 # Keep the CLI current
@@ -219,7 +219,8 @@ are `<ConcreteClassName>.<field>` or a bare field name).
 The same surface is exposed over the Model Context Protocol for agents:
 
 ```bash
-dart run zorphy:zorphy_mcp_server
+dart pub global activate zorphy   # once
+dart pub global run zorphy:zorphy_mcp_server
 ```
 
 Tools: `create_entity`, `create_enum`, `add_field`, `list_entities`,
@@ -294,9 +295,11 @@ Type parameter names must match between parent and child:
 ### Build order or "missing" subtypes
 
 Build order is derived from the `implements $Base` graph. If a subtype the
-generator cannot see is meant to belong to a union or hierarchy, declare it with
+generator cannot see is meant to belong to a hierarchy, declare it with
 `explicitSubTypes`; otherwise ensure it imports the same library so it is in the
-same-package closure.
+same-package closure. `ZorphyUnion` takes only `discriminator` — a union's
+variants are discovered from the same-library sealed declarations, so do not
+pass `explicitSubTypes` on a union.
 
 ## Documentation and resources
 

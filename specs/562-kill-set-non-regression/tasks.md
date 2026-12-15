@@ -10,8 +10,12 @@
 
 > **Reconciled 2026-12-15 (issue #1119):** the guard script and its 14-test suite are
 > shipped and green (`dart test test/release/kill_set_non_regression_guard_test.dart`,
-> `dart analyze` clean, `bash -n` clean). T018/T019 stay OPEN: no CI job invokes the
-> guard yet, and no workflow produces the base/head mutation xunit reports it grades.
+> `dart analyze` clean, `bash -n` clean). T005/T006 stay OPEN: changed-file detection
+> (`git diff --name-only base...head` intersected with the scope manifests) is not
+> implemented — the guard grades every scoped manifest file and skips files absent
+> from both reports (the U2 test pins that as explicitly not a git-diff). T018/T019
+> stay OPEN: no CI job invokes the guard yet, and no workflow produces the base/head
+> mutation xunit reports it grades.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -40,8 +44,8 @@
 
 - [x] T003 [US1] Write a failing test in `zorphy/test/release/kill_set_non_regression_guard_test.dart` for the per-file report parser (killed = `<failure>`, undetected = `<failure type="undetected">`, total, kill-set assertion count)
 - [x] T004 [US1] Implement the per-file report parser in `scripts/check_kill_set_non_regression.sh` to satisfy T003
-- [x] T005 [US1] Write a failing test for changed-file detection (`git diff --name-only base...head`) intersected with the scope manifests
-- [x] T006 [US1] Implement changed-file detection + scope intersection in `scripts/check_kill_set_non_regression.sh` to satisfy T005
+- [ ] T005 [US1] [OPEN 2026-12-15] Write a failing test for changed-file detection (`git diff --name-only base...head`) intersected with the scope manifests
+- [ ] T006 [US1] [OPEN 2026-12-15] Implement changed-file detection + scope intersection in `scripts/check_kill_set_non_regression.sh` to satisfy T005
 
 **Checkpoint**: Report parsing + change detection ready.
 
