@@ -15,6 +15,12 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
     switch (type.shape) {
       case _Shape.dateTime:
         return '_boundaryDateTime($rawVar, $path, violations)';
+      case _Shape.duration:
+        return 'ZorphyPatchWire.asDuration($rawVar, $path, violations)';
+      case _Shape.uint8List:
+        return 'ZorphyPatchWire.asUint8List($rawVar, $path, violations)';
+      case _Shape.uri:
+        return '_boundaryUri($rawVar, $path, violations)';
       case _Shape.number:
         return '_boundaryDouble($rawVar, $path, violations)';
       case _Shape.scalar:
@@ -48,6 +54,9 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
 
     switch (type.shape) {
       case _Shape.dateTime:
+      case _Shape.duration:
+      case _Shape.uint8List:
+      case _Shape.uri:
       case _Shape.number:
       case _Shape.scalar:
       case _Shape.enumValue:
@@ -222,15 +231,33 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
   ) {
     final valueType = type.inner;
     final suffix = field.name;
+    // A non-String key type comes back from a JSON transport as a String
+    // (`{1: 'a'}` encodes as `{'1': 'a'}`), so the key is decoded back through
+    // `ZorphyPatchWire.mapKey` instead of being trusted as a String.
+    final nonStringKey = type.keyType != 'String';
+    final keyVar = 'key_$suffix';
     final body = <Code>[
-      Code('final map_$suffix = _boundaryObject($rawVar, $path, violations);'),
+      Code(
+        nonStringKey
+            ? 'final map_$suffix = _boundaryEntries($rawVar, $path, violations);'
+            : 'final map_$suffix = _boundaryObject($rawVar, $path, violations);',
+      ),
       Code('if (map_$suffix != null) {'),
-      Code('  final decoded_$suffix = <String, $valueType>{};'),
+      Code(
+        '  final decoded_$suffix = '
+        '<${nonStringKey ? type.keyType : 'String'}, $valueType>{};',
+      ),
       Code('  for (final entry in map_$suffix.entries) {'),
       Code(
         "    final path_$suffix = $path + '/' + "
         'ZorphyPatchWire.pointerToken(entry.key);',
       ),
+      if (nonStringKey)
+        Code(
+          '    final $keyVar = ZorphyPatchWire.mapKey<${type.keyType}>('
+          'entry.key, path_$suffix, violations);',
+        ),
+      if (nonStringKey) Code('    if ($keyVar != null) {'),
     ];
     body.addAll(
       _elementDecode(
@@ -240,15 +267,20 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         target: 'decoded_$suffix',
         suffix: suffix,
         pathVar: 'path_$suffix',
-        assign: 'decoded_$suffix[entry.key] = element_$suffix;',
+        assign: nonStringKey
+            ? 'decoded_$suffix[$keyVar] = element_$suffix;'
+            : 'decoded_$suffix[entry.key] = element_$suffix;',
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
       ),
     );
     body
-      ..add(const Code('  }'))
-      ..add(Code('  $local = decoded_$suffix;'))
-      ..add(const Code('}'));
+      ..addAll([
+        if (nonStringKey) const Code('    }'),
+        const Code('  }'),
+        Code('  $local = decoded_$suffix;'),
+        const Code('}'),
+      ]);
     return body;
   }
 }

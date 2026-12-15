@@ -87,6 +87,15 @@ enum _Shape {
   /// A `double`/`num`, which a JSON payload may deliver as an `int`.
   number,
 
+  /// A `Duration`, carried on the wire as its microsecond count.
+  duration,
+
+  /// A `Uint8List`, carried on the wire as a base64 `String`.
+  uint8List,
+
+  /// A `Uri`, carried on the wire as its string form.
+  uri,
+
   /// A `List<T>` — decoded element-wise, because a decoded `List<dynamic>` is
   /// never a `List<T>` whatever its elements are.
   list,
@@ -110,9 +119,11 @@ enum _Shape {
   /// declares for it (`encodeT` / `decodeT`) instead of a reified `is` test.
   typeParam,
 
-  /// Anything else (`String`, `int`, `bool`, enums, `Duration`, …): one
-  /// reified `is` test against the declared type, which is total for every
-  /// type and throws for none.
+  /// Anything else (`String`, `int`, `bool`, …): one reified `is` test against
+  /// the declared type, which is total for every type and throws for none.
+  ///
+  /// A type with its own wire form ([duration], [uint8List], [uri]) is
+  /// classified before this bucket; enums are [enumValue].
   scalar,
 
   /// An `enum` field (issue #313): encoded as its `.name` and decoded by name

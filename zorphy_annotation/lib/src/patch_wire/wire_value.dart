@@ -76,6 +76,89 @@ DateTime? _asDateTime(
   return null;
 }
 
+/// [value] as a [Duration]. See [ZorphyPatchWire.asDuration].
+Duration? _asDuration(
+  Object? value,
+  String path,
+  List<FieldViolation> violations,
+) {
+  if (value is Duration) return value;
+  if (value is int) return Duration(microseconds: value);
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'Duration (microseconds int)',
+      actual: _describe(value),
+    ),
+  );
+  return null;
+}
+
+/// [value] as a [Uri]. See [ZorphyPatchWire.asUri].
+Uri? _asUri(Object? value, String path, List<FieldViolation> violations) {
+  if (value is Uri) return value;
+  if (value is String) {
+    final parsed = Uri.tryParse(value);
+    if (parsed != null) return parsed;
+  }
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'Uri (String)',
+      actual: _describe(value),
+    ),
+  );
+  return null;
+}
+
+/// [value] as a [Uint8List]. See [ZorphyPatchWire.asUint8List].
+Uint8List? _asUint8List(
+  Object? value,
+  String path,
+  List<FieldViolation> violations,
+) {
+  if (value is Uint8List) return value;
+  if (value is List<int>) return Uint8List.fromList(value);
+  if (value is String) {
+    try {
+      return base64Decode(value);
+    } on FormatException {
+      // Falls through to the violation below: a corrupt base64 is a wire
+      // error, never a thrown exception at the trust boundary.
+    }
+  }
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'Uint8List (base64 String)',
+      actual: _describe(value),
+    ),
+  );
+  return null;
+}
+
+/// A [Map] key of [K] parsed from its JSON string spelling.
+K? _mapKey<K>(Object? value, String path, List<FieldViolation> violations) {
+  if (value is K) return value;
+  if (value is String) {
+    Object? parsed;
+    if (K == int) {
+      parsed = int.tryParse(value);
+    } else if (K == double) {
+      parsed = double.tryParse(value);
+    } else if (K == num) {
+      parsed = num.tryParse(value);
+    } else if (K == bool) {
+      parsed = value == 'true' ? true : (value == 'false' ? false : null);
+    }
+    if (parsed is K) return parsed;
+  }
+  violations.add(
+    FieldViolation(path: path, expected: '$K key', actual: _describe(value)),
+  );
+  return null;
+}
+
 /// [value] as one of [values] by name. See [ZorphyPatchWire.enumByName].
 E? _enumByName<E extends Enum>(
   List<E> values,

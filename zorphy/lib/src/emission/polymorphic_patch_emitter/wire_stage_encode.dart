@@ -63,7 +63,7 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
       return '$value$bang.map((element) => $encoded).toList()';
     }
     if (args != null && bare.startsWith('Map<') && args.length == 2) {
-      final key = _encodeValue(args[0], 'key', enumTypes);
+      final key = _encodeKey(args[0], 'key', enumTypes);
       final entry = _encodeValue(args[1], 'value', enumTypes);
       return '$value$bang.map((key, value) => MapEntry($key, $entry))';
     }
@@ -79,6 +79,14 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     // writes, so a patch round-trips through `fromWire` (zorphy#1035).
     if (nodeTypes.contains(bare)) return '$value$bang.toWire()';
     if (bare == 'DateTime') return '$value$bang.toIso8601String()';
+    // A Duration and a Uri have no JSON spelling of their own: the wire form
+    // is the microsecond count and the string form, both decoded back by
+    // `ZorphyPatchWire.asDuration` / `asUri` (matrix row Duration/Uri).
+    if (bare == 'Duration') return '$value$bang.inMicroseconds';
+    if (bare == 'Uri') return '$value$bang.toString()';
+    // Uint8List travels as base64; `base64Of` accepts the nullable read a
+    // nullable field's encode expression carries.
+    if (bare == 'Uint8List') return 'ZorphyPatchWire.base64Of($value)';
     return value;
   }
 
@@ -144,7 +152,7 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     }
     if (_carriesMapDelta(field)) {
       final args = _typeArguments(declared)!;
-      final readKey = _readValue(args[0], 'key', 'keyPath', enumTypes);
+      final readKey = _readKeyValue(args[0], 'key', 'keyPath', enumTypes);
       final readValue = _readValue(args[1], 'entry', 'entryPath', enumTypes);
       return '(() { '
           'if ($value is Map) { '
@@ -232,7 +240,7 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
           '(element, elementPath, violations) => $element)?.toSet()';
     }
     if (args != null && type.startsWith('Map<') && args.length == 2) {
-      final key = _readValue(args[0], 'key', 'keyPath', enumTypes);
+      final key = _readKeyValue(args[0], 'key', 'keyPath', enumTypes);
       final entry = _readValue(args[1], 'entry', 'entryPath', enumTypes);
       return 'ZorphyPatchWire.mapValue<${args[0]}, ${args[1]}>('
           '$value, $path, violations, '
@@ -257,6 +265,15 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     if (type == 'DateTime') {
       return 'ZorphyPatchWire.asDateTime($value, $path, violations)';
     }
+    if (type == 'Duration') {
+      return 'ZorphyPatchWire.asDuration($value, $path, violations)';
+    }
+    if (type == 'Uri') {
+      return 'ZorphyPatchWire.asUri($value, $path, violations)';
+    }
+    if (type == 'Uint8List') {
+      return 'ZorphyPatchWire.asUint8List($value, $path, violations)';
+    }
     if (type == 'double') {
       return 'ZorphyPatchWire.asDouble($value, $path, violations)';
     }
@@ -271,5 +288,46 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
           'nullable: true)';
     }
     return 'ZorphyPatchWire.as<$type>($value, $path, violations)';
+  }
+
+  /// The encode expression for one `Map` key of [type].
+  ///
+  /// A JSON object only accepts String keys (`jsonEncode` throws otherwise), so
+  /// a non-String key is spelled `key.toString()` and parsed back on decode; an
+  /// enum key keeps its identifier, which `enumByName` resolves.
+  String _encodeKey(String type, String value, Set<String> enumTypes) {
+    final bare = type.endsWith('?')
+        ? type.substring(0, type.length - 1).trim()
+        : type.trim();
+    if (enumTypes.contains(bare)) return 'EnumName($value).name';
+    if (bare == 'String' || bare == 'dynamic') return value;
+    return '$value.toString()';
+  }
+
+  /// The decode expression for one `Map` key of [type].
+  ///
+  /// A JSON transport spells every key as a `String`, so a non-String key
+  /// (`Map<int, V>`) is parsed back through `ZorphyPatchWire.mapKey` instead of
+  /// being read with a bare `as<T>` that would report every entry as corrupt.
+  /// An enum key keeps its name resolution; a nullable key keeps its null.
+  String _readKeyValue(
+    String type,
+    String value,
+    String path,
+    Set<String> enumTypes,
+  ) {
+    if (type.endsWith('?')) {
+      final bare = type.substring(0, type.length - 1).trim();
+      return '($value == null ? null : '
+          '${_readKeyValue(bare, value, path, enumTypes)})';
+    }
+    if (enumTypes.contains(type)) {
+      return 'ZorphyPatchWire.enumByName<$type>('
+          '$type.values, $value, $path, violations)';
+    }
+    if (type == 'String' || type == 'dynamic') {
+      return 'ZorphyPatchWire.as<$type>($value, $path, violations)';
+    }
+    return 'ZorphyPatchWire.mapKey<$type>($value, $path, violations)';
   }
 }

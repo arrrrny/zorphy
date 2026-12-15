@@ -160,6 +160,8 @@ class BoundaryCodecEmitter {
     _setAddHelper(),
     _doubleHelper(),
     _dateTimeHelper(),
+    _uriHelper(),
+    _entriesHelper(),
   ];
 
   /// The subset of [helperSpecs] the codecs of [nodes] actually call.
@@ -187,6 +189,7 @@ class BoundaryCodecEmitter {
     const noWidenEmitter = BoundaryCodecEmitter(widenNumbers: false);
     final shapes = <_Shape>{};
     final elementShapes = <_Shape>{};
+    var hasNonStringKeyMap = false;
     var hasDispatch = false;
     // Every concrete leaf's `fromWire` emits the schemaVersion envelope check,
     // which reports a non-int / future version through `_boundaryDescribe`, so a
@@ -211,6 +214,9 @@ class BoundaryCodecEmitter {
       for (final field in fields[node.className] ?? const <BoundaryField>[]) {
         final type = activeEmitter._classify(field, known, typeParams);
         shapes.add(type.shape);
+        if (type.shape == _Shape.map && type.keyType != 'String') {
+          hasNonStringKeyMap = true;
+        }
         // `elementShape` defaults to scalar for a non-collection field, so it
         // only names a real decode path for a list/map/set.
         if (type.shape == _Shape.list ||
@@ -253,6 +259,8 @@ class BoundaryCodecEmitter {
       if (shapes.contains(_Shape.set)) _setAddHelper(),
       if (uses(_Shape.number)) _doubleHelper(),
       if (uses(_Shape.dateTime)) _dateTimeHelper(),
+      if (uses(_Shape.uri)) _uriHelper(),
+      if (hasNonStringKeyMap) _entriesHelper(),
     ];
   }
 
@@ -293,9 +301,15 @@ final class _FieldType {
   /// hierarchy's known node names so a `List<Sibling>` recurses.
   final _Shape elementShape;
 
+  /// For `map`: the declared key type (`String` unless the field spells
+  /// otherwise), so a `Map<int, V>` decodes its keys back from the string
+  /// form a JSON transport forces on them.
+  final String keyType;
+
   const _FieldType(
     this.shape, {
     this.inner = '',
     this.elementShape = _Shape.scalar,
+    this.keyType = 'String',
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:zorphy_annotation/zorphy.dart';
 
 const _unset = Object();
@@ -71,6 +73,9 @@ final class PatchProbe {
     this.nestedStatuses = const <String, List<PatchProbeStatus>>{},
     this.statusKeys = const <PatchProbeStatus, String>{},
     this.offers = const <ProbeOffer>[],
+    this.duration,
+    this.bytes,
+    this.link,
   });
 
   final String id;
@@ -88,6 +93,9 @@ final class PatchProbe {
   final Map<String, List<PatchProbeStatus>> nestedStatuses;
   final Map<PatchProbeStatus, String> statusKeys;
   final List<ProbeOffer> offers;
+  final Duration? duration;
+  final Uint8List? bytes;
+  final Uri? link;
 
   PatchProbe copyWith({
     String? id,
@@ -105,6 +113,9 @@ final class PatchProbe {
     Map<String, List<PatchProbeStatus>>? nestedStatuses,
     Map<PatchProbeStatus, String>? statusKeys,
     List<ProbeOffer>? offers,
+    Object? duration = _unset,
+    Object? bytes = _unset,
+    Object? link = _unset,
   }) {
     return PatchProbe(
       id: id ?? this.id,
@@ -126,6 +137,11 @@ final class PatchProbe {
       nestedStatuses: nestedStatuses ?? this.nestedStatuses,
       statusKeys: statusKeys ?? this.statusKeys,
       offers: offers ?? this.offers,
+      duration: identical(duration, _unset)
+          ? this.duration
+          : duration as Duration?,
+      bytes: identical(bytes, _unset) ? this.bytes : bytes as Uint8List?,
+      link: identical(link, _unset) ? this.link : link as Uri?,
     );
   }
 
@@ -147,7 +163,10 @@ final class PatchProbe {
           other.optionalStatus == optionalStatus &&
           ZorphyCollections.equals(other.nestedStatuses, nestedStatuses) &&
           zorphyCollectionEquals(other.statusKeys, statusKeys) &&
-          zorphyCollectionEquals(other.offers, offers);
+          zorphyCollectionEquals(other.offers, offers) &&
+          other.duration == duration &&
+          other.bytes == bytes &&
+          other.link == link;
 
   @override
   int get hashCode => Object.hashAll([
@@ -166,6 +185,9 @@ final class PatchProbe {
     ZorphyCollections.hash(nestedStatuses),
     zorphyCollectionHash(statusKeys),
     zorphyCollectionHash(offers),
+    duration,
+    bytes,
+    link,
   ]);
 }
 
@@ -190,6 +212,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
     PatchValue<Map<PatchProbeStatus, String>> statusKeys =
         const PatchValue.unchanged(),
     PatchValue<List<ProbeOffer>> offers = const PatchValue.unchanged(),
+    PatchValue<Duration?> duration = const PatchValue.unchanged(),
+    PatchValue<Uint8List?> bytes = const PatchValue.unchanged(),
+    PatchValue<Uri?> link = const PatchValue.unchanged(),
   }) : id = id,
        title = title,
        tags = tags,
@@ -204,7 +229,10 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
        optionalStatus = optionalStatus,
        nestedStatuses = nestedStatuses,
        statusKeys = statusKeys,
-       offers = offers;
+       offers = offers,
+       duration = duration,
+       bytes = bytes,
+       link = link;
 
   final PatchValue<String> id;
 
@@ -236,6 +264,12 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
 
   final PatchValue<List<ProbeOffer>> offers;
 
+  final PatchValue<Duration?> duration;
+
+  final PatchValue<Uint8List?> bytes;
+
+  final PatchValue<Uri?> link;
+
   PatchProbePatch withId(String value) {
     return PatchProbePatch(
       id: PatchValue.set(value),
@@ -253,6 +287,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -273,6 +310,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -293,6 +333,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -313,6 +356,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -333,6 +379,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -353,6 +402,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -373,6 +425,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -393,6 +448,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -413,6 +471,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -433,6 +494,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -453,6 +517,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -473,6 +540,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -495,6 +565,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: PatchValue.set(value),
       statusKeys: this.statusKeys,
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -515,6 +588,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: PatchValue.set(value),
       offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
     );
   }
 
@@ -535,6 +611,78 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: this.nestedStatuses,
       statusKeys: this.statusKeys,
       offers: PatchValue.set(value),
+      duration: this.duration,
+      bytes: this.bytes,
+      link: this.link,
+    );
+  }
+
+  PatchProbePatch withDuration(Duration? value) {
+    return PatchProbePatch(
+      id: this.id,
+      title: this.title,
+      tags: this.tags,
+      scores: this.scores,
+      counts: this.counts,
+      status: this.status,
+      address: this.address,
+      previousAddress: this.previousAddress,
+      statuses: this.statuses,
+      statusLabels: this.statusLabels,
+      statusSet: this.statusSet,
+      optionalStatus: this.optionalStatus,
+      nestedStatuses: this.nestedStatuses,
+      statusKeys: this.statusKeys,
+      offers: this.offers,
+      duration: PatchValue.set(value),
+      bytes: this.bytes,
+      link: this.link,
+    );
+  }
+
+  PatchProbePatch withBytes(Uint8List? value) {
+    return PatchProbePatch(
+      id: this.id,
+      title: this.title,
+      tags: this.tags,
+      scores: this.scores,
+      counts: this.counts,
+      status: this.status,
+      address: this.address,
+      previousAddress: this.previousAddress,
+      statuses: this.statuses,
+      statusLabels: this.statusLabels,
+      statusSet: this.statusSet,
+      optionalStatus: this.optionalStatus,
+      nestedStatuses: this.nestedStatuses,
+      statusKeys: this.statusKeys,
+      offers: this.offers,
+      duration: this.duration,
+      bytes: PatchValue.set(value),
+      link: this.link,
+    );
+  }
+
+  PatchProbePatch withLink(Uri? value) {
+    return PatchProbePatch(
+      id: this.id,
+      title: this.title,
+      tags: this.tags,
+      scores: this.scores,
+      counts: this.counts,
+      status: this.status,
+      address: this.address,
+      previousAddress: this.previousAddress,
+      statuses: this.statuses,
+      statusLabels: this.statusLabels,
+      statusSet: this.statusSet,
+      optionalStatus: this.optionalStatus,
+      nestedStatuses: this.nestedStatuses,
+      statusKeys: this.statusKeys,
+      offers: this.offers,
+      duration: this.duration,
+      bytes: this.bytes,
+      link: PatchValue.set(value),
     );
   }
 
@@ -554,7 +702,10 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         optionalStatus.isUnchanged &&
         nestedStatuses.isUnchanged &&
         statusKeys.isUnchanged &&
-        offers.isUnchanged;
+        offers.isUnchanged &&
+        duration.isUnchanged &&
+        bytes.isUnchanged &&
+        link.isUnchanged;
   }
 
   @override
@@ -616,6 +767,15 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
     for (final pointer in this.offers.changedPaths) {
       paths.add(pointer.isEmpty ? '/offers' : '/offers$pointer');
     }
+    for (final pointer in this.duration.changedPaths) {
+      paths.add(pointer.isEmpty ? '/duration' : '/duration$pointer');
+    }
+    for (final pointer in this.bytes.changedPaths) {
+      paths.add(pointer.isEmpty ? '/bytes' : '/bytes$pointer');
+    }
+    for (final pointer in this.link.changedPaths) {
+      paths.add(pointer.isEmpty ? '/link' : '/link$pointer');
+    }
     return paths;
   }
 
@@ -672,6 +832,11 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           : this.offers.isDelta
           ? this.offers.deltaOrNull!.apply(target.offers)
           : this.offers.valueOrNull,
+      duration: this.duration.isUnchanged
+          ? target.duration
+          : this.duration.valueOrNull,
+      bytes: this.bytes.isUnchanged ? target.bytes : this.bytes.valueOrNull,
+      link: this.link.isUnchanged ? target.link : this.link.valueOrNull,
     );
   }
 
@@ -788,6 +953,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           : PatchValue.set(
               next.offers.deltaOrNull!.apply(this.offers.valueOrNull!),
             ),
+      duration: next.duration.isUnchanged ? this.duration : next.duration,
+      bytes: next.bytes.isUnchanged ? this.bytes : next.bytes,
+      link: next.link.isUnchanged ? this.link : next.link,
     );
   }
 
@@ -857,6 +1025,15 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           : this.offers.isDelta
           ? PatchValue.delta(this.offers.deltaOrNull!.invert(before.offers))
           : PatchValue.set(before.offers),
+      duration: this.duration.isUnchanged
+          ? const PatchValue.unchanged()
+          : PatchValue.set(before.duration),
+      bytes: this.bytes.isUnchanged
+          ? const PatchValue.unchanged()
+          : PatchValue.set(before.bytes),
+      link: this.link.isUnchanged
+          ? const PatchValue.unchanged()
+          : PatchValue.set(before.link),
     );
   }
 
@@ -877,7 +1054,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           .toWireSteps();
     if (this.counts.isSet)
       wire['counts'] = this.counts.valueOrNull?.map(
-        (key, value) => MapEntry(key, value),
+        (key, value) => MapEntry(key.toString(), value),
       );
     if (this.counts.isDelta)
       wire['counts'] = (this.counts.deltaOrNull! as MapPatchDelta<int, int>)
@@ -953,6 +1130,11 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       wire['offers'] = (this.offers.deltaOrNull! as ListPatchDelta<ProbeOffer>)
           .mapElements((element) => element)
           .toWire();
+    if (this.duration.isSet)
+      wire['duration'] = this.duration.valueOrNull?.inMicroseconds;
+    if (this.bytes.isSet)
+      wire['bytes'] = ZorphyPatchWire.base64Of(this.bytes.valueOrNull);
+    if (this.link.isSet) wire['link'] = this.link.valueOrNull?.toString();
     return wire;
   }
 
@@ -1034,6 +1216,15 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
             ),
           )
         : const PatchValue<List<ProbeOffer>>.unchanged();
+    final patch_duration = previous.duration != next.duration
+        ? PatchValue<Duration?>.set(next.duration)
+        : const PatchValue<Duration?>.unchanged();
+    final patch_bytes = previous.bytes != next.bytes
+        ? PatchValue<Uint8List?>.set(next.bytes)
+        : const PatchValue<Uint8List?>.unchanged();
+    final patch_link = previous.link != next.link
+        ? PatchValue<Uri?>.set(next.link)
+        : const PatchValue<Uri?>.unchanged();
     return PatchProbePatch(
       id: patch_id,
       title: patch_title,
@@ -1050,6 +1241,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       nestedStatuses: patch_nestedStatuses,
       statusKeys: patch_statusKeys,
       offers: patch_offers,
+      duration: patch_duration,
+      bytes: patch_bytes,
+      link: patch_link,
     );
   }
 
@@ -1173,7 +1367,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
             '$prefix/counts',
             violations,
             decodeKey: (key, keyPath, violations) =>
-                ZorphyPatchWire.as<int>(key, keyPath, violations),
+                ZorphyPatchWire.mapKey<int>(key, keyPath, violations),
             decodeValue: (entry, entryPath, violations) =>
                 ZorphyPatchWire.as<int>(entry, entryPath, violations),
           );
@@ -1187,7 +1381,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
             '$prefix/counts',
             violations,
             decodeKey: (key, keyPath, violations) =>
-                ZorphyPatchWire.as<int>(key, keyPath, violations),
+                ZorphyPatchWire.mapKey<int>(key, keyPath, violations),
             decodeValue: (entry, entryPath, violations) =>
                 ZorphyPatchWire.as<int>(entry, entryPath, violations),
           );
@@ -1564,6 +1758,61 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         return null;
       })();
     }
+    PatchValue<Duration?>? durationValue;
+    if (ops != null && ops.containsKey('duration')) {
+      final Object? rawValue = ZorphyPatchWire.fieldValue(
+        ops['duration'],
+        '$prefix/duration',
+        violations,
+      );
+      durationValue = (() {
+        if (rawValue == null) return PatchValue<Duration?>.set(null);
+        final durationDecoded = ZorphyPatchWire.asDuration(
+          rawValue,
+          '$prefix/duration',
+          violations,
+        );
+        return durationDecoded == null
+            ? null
+            : PatchValue<Duration?>.set(durationDecoded);
+      })();
+    }
+    PatchValue<Uint8List?>? bytesValue;
+    if (ops != null && ops.containsKey('bytes')) {
+      final Object? rawValue = ZorphyPatchWire.fieldValue(
+        ops['bytes'],
+        '$prefix/bytes',
+        violations,
+      );
+      bytesValue = (() {
+        if (rawValue == null) return PatchValue<Uint8List?>.set(null);
+        final bytesDecoded = ZorphyPatchWire.asUint8List(
+          rawValue,
+          '$prefix/bytes',
+          violations,
+        );
+        return bytesDecoded == null
+            ? null
+            : PatchValue<Uint8List?>.set(bytesDecoded);
+      })();
+    }
+    PatchValue<Uri?>? linkValue;
+    if (ops != null && ops.containsKey('link')) {
+      final Object? rawValue = ZorphyPatchWire.fieldValue(
+        ops['link'],
+        '$prefix/link',
+        violations,
+      );
+      linkValue = (() {
+        if (rawValue == null) return PatchValue<Uri?>.set(null);
+        final linkDecoded = ZorphyPatchWire.asUri(
+          rawValue,
+          '$prefix/link',
+          violations,
+        );
+        return linkDecoded == null ? null : PatchValue<Uri?>.set(linkDecoded);
+      })();
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<PatchProbePatch>(
         targetType: 'PatchProbePatch',
@@ -1600,6 +1849,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
             statusKeysValue ??
             const PatchValue<Map<PatchProbeStatus, String>>.unchanged(),
         offers: offersValue ?? const PatchValue<List<ProbeOffer>>.unchanged(),
+        duration: durationValue ?? const PatchValue<Duration?>.unchanged(),
+        bytes: bytesValue ?? const PatchValue<Uint8List?>.unchanged(),
+        link: linkValue ?? const PatchValue<Uri?>.unchanged(),
       ),
     );
   }

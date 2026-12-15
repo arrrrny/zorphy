@@ -298,6 +298,56 @@ FieldViolation(
 return null;''');
 });
 
+Method _uriHelper() => Method((m) {
+  m
+    ..name = '_boundaryUri'
+    ..returns = refer('Uri?')
+    ..requiredParameters.addAll([
+      _param('value', 'Object?'),
+      _param('path', 'String'),
+      _param('violations', 'List<FieldViolation>'),
+    ])
+    ..body = Code('''
+if (value is Uri) return value;
+if (value is String) {
+final parsed = Uri.tryParse(value);
+if (parsed != null) return parsed;
+}
+violations.add(
+FieldViolation(
+  path: path,
+  expected: 'Uri (String)',
+  actual: _boundaryDescribe(value),
+),
+);
+return null;''');
+});
+
+/// A map read that keeps the key's in-memory type: a `Map<int, V>` handed to
+/// the codec directly is a `Map<Object?, Object?>`, while a JSON transport
+/// always delivers a `Map<String, Object?>` whose keys the caller parses back.
+Method _entriesHelper() => Method((m) {
+  m
+    ..name = '_boundaryEntries'
+    ..returns = refer('Map<Object?, Object?>?')
+    ..requiredParameters.addAll([
+      _param('value', 'Object?'),
+      _param('path', 'String'),
+      _param('violations', 'List<FieldViolation>'),
+    ])
+    ..body = Code('''
+if (value is Map<String, Object?>) return value;
+if (value is Map) return Map<Object?, Object?>.of(value);
+violations.add(
+FieldViolation(
+  path: path,
+  expected: 'Map<Object?, Object?>',
+  actual: _boundaryDescribe(value),
+),
+);
+return null;''');
+});
+
 Parameter _param(String name, String type) => Parameter((p) {
   p
     ..name = name

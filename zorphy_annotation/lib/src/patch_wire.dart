@@ -46,6 +46,9 @@
 /// its members and signatures are unchanged, so no emitted call site moved.
 library;
 
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'boundary.dart';
 import 'patch.dart';
 
@@ -143,6 +146,51 @@ abstract final class ZorphyPatchWire {
     String path,
     List<FieldViolation> violations,
   ) => _asDateTime(value, path, violations);
+
+  /// [value] as a [Duration], carried on the wire as its microsecond count.
+  ///
+  /// A `Duration` has no JSON spelling of its own, so the wire form is a plain
+  /// integer (`Duration.inMicroseconds`), which round-trips exactly. An
+  /// in-process payload still carrying the instance is accepted as-is.
+  static Duration? asDuration(
+    Object? value,
+    String path,
+    List<FieldViolation> violations,
+  ) => _asDuration(value, path, violations);
+
+  /// [value] as a [Uri], carried on the wire as its string form.
+  static Uri? asUri(
+    Object? value,
+    String path,
+    List<FieldViolation> violations,
+  ) => _asUri(value, path, violations);
+
+  /// [value] as a [Uint8List], carried on the wire as a base64 `String`.
+  static Uint8List? asUint8List(
+    Object? value,
+    String path,
+    List<FieldViolation> violations,
+  ) => _asUint8List(value, path, violations);
+
+  /// The base64 wire form of [value] (the encode side of [asUint8List]).
+  ///
+  /// Nullable because a nullable field's encode expression reads
+  /// `valueOrNull` twice (once to test, once to encode) and Dart does not
+  /// promote a getter call: the helper keeps that read total instead.
+  static String? base64Of(List<int>? value) =>
+      value == null ? null : base64Encode(value);
+
+  /// A `Map` key decoded from the string form a JSON transport forces on it.
+  ///
+  /// `jsonEncode` spells every map key as a `String`, so a `Map<int, V>` comes
+  /// back as `{'1': …}` and a bare `as<int>` would report every entry as
+  /// corrupt. This parses the string back into [K] for the primitive key types
+  /// and accepts an in-process key of the right type unchanged.
+  static K? mapKey<K>(
+    Object? value,
+    String path,
+    List<FieldViolation> violations,
+  ) => _mapKey<K>(value, path, violations);
 
   /// [value] as one of [values], matched by NAME rather than by index.
   ///

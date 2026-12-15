@@ -108,6 +108,30 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
           ),
           Code('    if ($variable != null) { $assign }'),
         ];
+      case _Shape.duration:
+        body = [
+          Code(
+            '    final $variable = '
+            'ZorphyPatchWire.asDuration($element, $pathVar, violations);',
+          ),
+          Code('    if ($variable != null) { $assign }'),
+        ];
+      case _Shape.uint8List:
+        body = [
+          Code(
+            '    final $variable = '
+            'ZorphyPatchWire.asUint8List($element, $pathVar, violations);',
+          ),
+          Code('    if ($variable != null) { $assign }'),
+        ];
+      case _Shape.uri:
+        body = [
+          Code(
+            '    final $variable = '
+            '_boundaryUri($element, $pathVar, violations);',
+          ),
+          Code('    if ($variable != null) { $assign }'),
+        ];
       case _Shape.number:
         body = [
           Code(
@@ -224,6 +248,11 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         'ZorphyPatchWire.enumByName<$inner>('
             '$inner.values, $raw, $pathVarI, violations)',
       _Shape.dateTime => '_boundaryDateTime($raw, $pathVarI, violations)',
+      _Shape.duration =>
+        'ZorphyPatchWire.asDuration($raw, $pathVarI, violations)',
+      _Shape.uint8List =>
+        'ZorphyPatchWire.asUint8List($raw, $pathVarI, violations)',
+      _Shape.uri => '_boundaryUri($raw, $pathVarI, violations)',
       _Shape.number => '_boundaryDouble($raw, $pathVarI, violations)',
       _ => '_boundaryAs<$inner>($raw, $pathVarI, violations)',
     };

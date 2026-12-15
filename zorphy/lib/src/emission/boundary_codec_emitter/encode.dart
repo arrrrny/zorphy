@@ -57,9 +57,14 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
           encoders: encoders,
           encoderNames: encoderNames,
         );
-        return value == null
-            ? name
-            : '$name.map((key, e) => MapEntry(key, $value))';
+        // A JSON object only accepts String keys: `jsonEncode` THROWS on a
+        // non-String key, so a `Map<int, V>` is spelled with `key.toString()`
+        // and its keys are parsed back on decode (`ZorphyPatchWire.mapKey`).
+        final key = _strip(type.keyType) == 'String'
+            ? 'key'
+            : 'key.toString()';
+        if (value == null && key == 'key') return name;
+        return '$name.map((key, e) => MapEntry($key, ${value ?? 'e'}))';
       case _Shape.set:
         // A raw `Set` is not JSON-encodable (`JsonUnsupportedObjectError` in
         // `dart:convert` and `ZfaCanonicalJson`), so the wire form is always a
@@ -94,6 +99,12 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
             : sorted;
       case _Shape.dateTime:
         return '$name.toIso8601String()';
+      case _Shape.duration:
+        return '$name.inMicroseconds';
+      case _Shape.uint8List:
+        return 'ZorphyPatchWire.base64Of($name)';
+      case _Shape.uri:
+        return '$name.toString()';
       case _Shape.number:
         // A `double` field already carries a double, so identity is correct.
         // A `num` field may hold an `int` that the decode side ALWAYS widens to
@@ -144,6 +155,12 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
         return 'e.toWire()';
       case _Shape.dateTime:
         return 'e.toIso8601String()';
+      case _Shape.duration:
+        return 'e.inMicroseconds';
+      case _Shape.uint8List:
+        return 'ZorphyPatchWire.base64Of(e)';
+      case _Shape.uri:
+        return 'e.toString()';
       case _Shape.enumValue:
         return 'e.name';
       case _Shape.set:
