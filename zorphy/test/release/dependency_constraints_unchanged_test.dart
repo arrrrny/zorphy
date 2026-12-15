@@ -119,11 +119,17 @@ void main() {
       };
 
       // issue #176 added the first dev dependency this package has: the v3
-      // archetype test suite needs `package:test` to run. It stays the only one:
-      // 20 of this package's 22 sources are swept by `zorphy`'s manifest, whose
-      // test command reads them, so no second manifest and no second engine are
-      // installed here.
-      final expectedAnnotationDevDeps = <String, String>{'test': '^1.33.0'};
+      // archetype test suite needs `package:test` to run. 20 of this package's
+      // 22 sources are swept by `zorphy`'s manifest, whose test command reads
+      // them, so no second manifest and no second engine are installed here.
+      //
+      // issue #1113 added the second: `api_summary` generates and checks
+      // `zorphy_annotation`'s own `api.txt` public-API golden, read by
+      // `test/api_summary_golden_test.dart`. It is dev-only, like `test`.
+      final expectedAnnotationDevDeps = <String, String>{
+        'api_summary': '^1.3.1',
+        'test': '^1.33.0',
+      };
 
       expect(zorphyDeps, expectedZorphyDeps);
       expect(zorphyDevDeps, expectedZorphyDevDeps);
