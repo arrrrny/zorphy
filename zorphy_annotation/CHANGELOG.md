@@ -1,3 +1,7 @@
+## [3.9.3] - 2026-12-16
+
+### Change
+- follow barrel exports in the same-package closure
 ## [3.9.2] - 2026-12-15
 
 ### Change
