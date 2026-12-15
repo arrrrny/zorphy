@@ -51,6 +51,7 @@ part 'intent_emitter/decode.dart';
 part 'intent_emitter/type_helpers.dart';
 part 'intent_emitter/class_spec.dart';
 part 'intent_emitter/class_members.dart';
+part 'intent_emitter/class_members_copy_with.dart';
 part 'intent_emitter/payload_helpers.dart';
 
 /// The annotation package's import URI.
