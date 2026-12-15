@@ -34,12 +34,25 @@
 
 ## Monorepo tooling
 
-- **`scripts.yaml` (`sip_cli`)** is the task surface: `sip run analyze`,
-  `sip run format`, `sip run test`, `sip run pub get` cover `zorphy_annotation`,
-  `zorphy`, `zorphy_migrator` and `zorphy/example`. `publish.sh` delegates its
-  per-package pub-get / format / release-test steps to the `release.*` entries,
-  so the gate and a maintainer run the same commands. Install `sip_cli` with
-  `dart pub global activate sip_cli`.
+- **`scripts.yaml` (`sip_cli`)** is the task surface: `sip run pub get`,
+  `sip run pub upgrade`, `sip run pub check`, `sip run format`, `sip run test`
+  and `sip run ci quick` cover `zorphy_annotation`, `zorphy`, `zorphy_migrator`
+  and `zorphy/example`. **A real release requires `sip` on `PATH`**
+  (`dart pub global activate sip_cli`, then `$HOME/.pub-cache/bin`); it is a
+  root dev dependency and is *not* vendored. `publish.sh` delegates three gate
+  legs to it and refuses to run without it:
+
+  | gate leg | delegated task |
+  | --- | --- |
+  | pre-publish resolve (all packages, dependency order) | `sip run pub get --bail` |
+  | pre-publish format | `sip run release format --bail` |
+  | pre-publish release tests (`test/release/`) | `sip run release test --bail` |
+  | post-publish lock refresh | `sip run pub get` |
+
+  The `release.*` entries are the same commands a maintainer runs by hand, so
+  the gate and a local pass cannot drift. `--dry-run` prints those delegated
+  commands and never invokes them, which is why it works on a machine without
+  `sip`.
 - **`hooksman`** owns the git hooks (`hooks/pre_commit.dart`,
   `hooks/pre_push.sh`): run `dart run hooksman register` once per clone (or
   `sip run hooks install`). `HOOKSMAN=0` / `SKIP=1` bypasses them for bot
@@ -54,6 +67,11 @@
 
 ## Workflow
 
+0. **Once per machine**: `dart pub global activate sip_cli`, and put
+   `$HOME/.pub-cache/bin` on `PATH`. A real release shells out to `sip`, so
+   without it `publish.sh` stops at the pre-publish gate with
+   `❌ sip_cli is required for this step`. A `--dry-run` needs no `sip` — it only
+   prints the delegated commands.
 1. Update changelogs with `changelog-manager` skill
 2. `./scripts/publish.sh <version> [description]`
 3. The script publishes to pub.dev directly (no CI involved). Tags are pushed for reference.
@@ -90,6 +108,14 @@
   patch when the sweep verdict is in — unless the finding makes the published
   artifact wrong, in which case it is a patch release immediately and the
   changelog says why.
+- **`sip_cli` is a hard prerequisite of the gate, not a convenience.** The
+  pre-publish gate resolves and tests each package through `sip run …`, so a
+  machine without the global `sip` binary stops at
+  `❌ sip_cli is required for this step: dart pub global activate sip_cli` — after
+  the release commit is already made, which looks like a source failure and is
+  not. Activate it, export `$HOME/.pub-cache/bin`, and re-run
+  `publish.sh <version>`; the script is idempotent for a version that has not
+  been published yet.
 - Version numbers are synced between `zorphy`, `zorphy_annotation`, and `zorphy_migrator` — always bump together
 - The publish script publishes locally via `dart pub publish --force`, then pushes tags to git
 - After publishing, run `./scripts/to_path.sh` to restore path dependencies for development

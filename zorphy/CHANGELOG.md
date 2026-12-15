@@ -1,3 +1,19 @@
+## [3.9.3] - 2026-12-15
+
+### Fixed
+
+- **A wire type reached only through a barrel export is in the emitted closure
+  (#1142).** The shared-part builder walked `libraryImports` when it collected a
+  package's same-phase libraries, so a type declared in a sibling library and
+  reached only through an `export 'src/...'` barrel was missing from the
+  closure. In a real build its generated part is a same-phase output the builder
+  cannot read, so the field type resolved to `InvalidType` and the emitted codec
+  wrote the live object onto the wire while decoding it back through the
+  boundary scalar path — a silent asymmetry between `toWire` and `fromWire`.
+  The closure now follows `libraryExports` alongside `libraryImports`, so the
+  declaring library is an IR node and the classifier emits the nested
+  `toWire`/`fromWire` pair.
+
 ## [3.9.2] - 2026-12-15
 
 ### Added
