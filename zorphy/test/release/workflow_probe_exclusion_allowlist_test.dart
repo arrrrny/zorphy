@@ -21,10 +21,11 @@ void main() {
     final doc = loadYaml(workflow.readAsStringSync()) as YamlMap;
     final steps =
         ((doc['jobs'] as YamlMap)['probe'] as YamlMap)['steps'] as YamlList;
-    final validate = (steps as Iterable)
-        .cast<YamlMap>()
-        .firstWhere((step) => step['name'] == 'Validate probe_exclusion')['run']
-        as String;
+    final validate =
+        (steps as Iterable).cast<YamlMap>().firstWhere(
+              (step) => step['name'] == 'Validate probe_exclusion',
+            )['run']
+            as String;
     work = Directory.systemTemp.createTempSync('probe-exclusion-allowlist-');
     validateScript = '${work.path}/validate.sh';
     File(validateScript).writeAsStringSync('PROBE_EXCLUSION=\$1\n$validate');
@@ -46,8 +47,11 @@ void main() {
       'zorphy_annotation/lib/annotations.dart',
       'a-b_c.d/e',
     ]) {
-      expect(validateValue(value), 0,
-          reason: 'expected "$value" to be accepted');
+      expect(
+        validateValue(value),
+        0,
+        reason: 'expected "$value" to be accepted',
+      );
     }
   });
 
@@ -63,8 +67,11 @@ void main() {
       'zorphy/lib/a;b.dart',
       'zorphy/lib/a"b.dart',
     ]) {
-      expect(validateValue(value), isNot(0),
-          reason: 'expected "$value" to be rejected');
+      expect(
+        validateValue(value),
+        isNot(0),
+        reason: 'expected "$value" to be rejected',
+      );
     }
   });
 }

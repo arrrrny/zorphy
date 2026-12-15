@@ -1,11 +1,48 @@
 ## [Unreleased]
 
+### Added
+
+- **JSON-safe wire forms for the scalar kinds and a generic intent `toWire`
+  (#1120, #1121, #1131).** A generic intent's `toWire` carries its payload
+  through `encode<T>` again (#1115, restored in #1139), and the scalar kinds
+  whose Dart value is not JSON-native encode to a JSON-safe wire value instead
+  of being emitted as-is.
+- **The intent value surface and aligned collection snapshots (#1117, #1137,
+  #1138).** An intent now declares the value half of its surface — `copyWith`
+  and equality over its payload — and the emitted collection snapshots line up
+  with it, so a copied intent and a wire round-trip describe the same value.
+
+### Fixed
+
+- **The release gate accepts the release it is running (#1104).** The internal
+  `zorphy_annotation` pin has two legitimate shapes — `^<current version>` once
+  the release is on the registry, and `^<previously published version>` in the
+  commit that names a version the registry does not have yet — and
+  `check_version_sync.sh` now accepts both, reading "previously published" from
+  the same `annotation-v*` tags the internal-constraint guard reads. Before
+  this, 3.9.0 was only publishable by hand-editing the pin. The widening is one
+  release wide: a pin two releases stale is still rejected.
+- **The runtime emitter snapshot is green again (#1136, #1140).** The aggregate
+  snapshot matched `class <Name>Intent` with `indexOf`, which also matched
+  `abstract interface class <Name>IntentCopyWith` and ran the block through
+  every later carrier. `mutation_test` runs a manifest's command ladder once on
+  unmodified code first, so that red snapshot aborted every sweep.
+- **Two unscoped sources are registered (#1136, #1140).**
+  `lib/src/cli/services/version_checker_hooks.dart` and
+  `lib/src/plugin/plugin_context_from_node.dart` are in the scope with their
+  measured weights, so the scope inventory is whole again.
+
 ### Changed
 
 - **The naming utilities moved to `lib/src/utils/naming_utils.dart` (#1116).**
   `lib/src/cli/utils/naming_utils.dart` is removed. A direct importer uses the
   new path; `lib/src/cli/utils/index.dart` still re-exports it, so the barrel
   path keeps working.
+- **v3 documentation (#1135).** The READMEs and the v3.2–v3.9 guides describe
+  the current surface, and the site content is resynced.
+- **CI and tooling (#1118, #1120, #1132, #1133, #1134).** The kill-set guard
+  runs in CI, the emitter smoke runs against `zuraffa_core` on the aligned
+  version, and the 1:1 source/test pairing gate is mechanical.
 
 ## [3.9.1] - 2026-12-14
 
