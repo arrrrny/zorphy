@@ -11,6 +11,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/element/element.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/emission/intent_emitter.dart';
@@ -44,6 +45,32 @@ Future<PolymorphicIr> _resolve(Map<String, String> sources) async {
               .getResolvedLibrary(libraryPath)
           as ResolvedLibraryResult;
   final ir = HierarchyResolver.resolveLibrary(resolved.element);
+  await collection.dispose();
+  return ir;
+}
+
+/// Resolves EVERY library in [sources] as ONE graph, the shape a
+/// cross-library intent hierarchy is generated from.
+Future<PolymorphicIr> _resolveAll(Map<String, String> sources) async {
+  final root = _tmpRoot.absolute;
+  root.createSync(recursive: true);
+  final fixture = root.createTempSync('fixture_');
+  for (final entry in sources.entries) {
+    File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
+  }
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  final libraries = <LibraryElement>[];
+  for (final name in sources.keys) {
+    final path = '${fixture.path}/$name';
+    final resolved =
+        await collection
+                .contextFor(path)
+                .currentSession
+                .getResolvedLibrary(path)
+            as ResolvedLibraryResult;
+    libraries.add(resolved.element);
+  }
+  final ir = HierarchyResolver.resolveLibraries(libraries);
   await collection.dispose();
   return ir;
 }
@@ -263,6 +290,188 @@ abstract class \$CancelOrderIntent implements \$OrderIntent {
     expect(emitted, contains('this.reason == other.reason'));
     expect(emitted, contains('other is CancelOrderIntent'));
   });
+
+  test('a composed generic intent still declares the copyWith sentinel '
+      '(#1137)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Order {
+  String get id;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$BoxIntent<T> {
+  T? get value;
+}
+''',
+    });
+
+    final out = flatSource(const ArchetypeComposer().compose(ir));
+
+    // The generic intent leaf still gets a carrier whose nullable payload
+    // defaults to `_sentinel`, but the composer's generic-pruning walk never
+    // reaches it: the entity hierarchy (no nullable field) would not declare
+    // the sentinel, so the intent side must force the declaration or the
+    // library cannot compile.
+    expect(
+      out,
+      contains('const Object _sentinel = _ZorphyCopyWithSentinel();'),
+    );
+    expect(out, contains('Object? value = _sentinel'));
+  });
+
+  test('a mismatched generic intent ancestor is refused (#1137)', () async {
+    final ir = await _resolveAll({
+      'base.dart':
+          '''
+$_annotationImport
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$Parent<T> {
+  T? get value;
+}
+''',
+      'intents.dart':
+          '''
+import 'base.dart';
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$Child<T, U> implements \$Parent<T> {
+  U? get extra;
+}
+''',
+    });
+
+    // `Child<T, U> implements $Parent<T>`: the inherited `copyWith` returns
+    // `ParentCopyWith<T>`, so `ChildCopyWith<T, U> implements
+    // ParentCopyWith<T, U>` would not compile. The IR carries no argument
+    // mapping, so generation refuses instead of emitting broken code.
+    expect(
+      () => const ArchetypeComposer().compose(ir),
+      throwsA(
+        isA<ArgumentError>().having(
+          (e) => e.message,
+          'message',
+          contains('ParentCopyWith'),
+        ),
+      ),
+    );
+  });
+
+  test(
+    'an equal-arity generic intent ancestor keeps working (#1137)',
+    () async {
+      final ir = await _resolveAll({
+        'base.dart':
+            '''
+$_annotationImport
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$Parent<T> {
+  T? get value;
+}
+''',
+        'intents.dart':
+            '''
+import 'base.dart';
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$EqualChild<T> implements \$Parent<T> {
+  T? get extra;
+}
+''',
+      });
+
+      final out = flatSource(const ArchetypeComposer().compose(ir));
+
+      expect(out, contains('implements ParentCopyWith<T>'));
+    },
+  );
+
+  test('a concrete intent is final and a dynamic field stays dynamic '
+      '(#1137)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$LooseIntent {
+  String get sku;
+  dynamic get note;
+}
+''',
+    });
+
+    final out = flatSource(const ArchetypeComposer().compose(ir));
+
+    // ==/hashCode assume no subclass: a subclass would compare equal through
+    // `other is <Leaf>` while hashing its own runtimeType.
+    expect(out, contains('final class LooseIntent'));
+    // `dynamic?` is `dynamic`; the analyzer reports the `?` as a fatal info.
+    expect(out, contains('call({String? sku, dynamic note})'));
+    expect(out, isNot(contains('dynamic? note')));
+  });
+
+  test('an intent field named identical still compiles (#1137)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$WeirdIntent {
+  String get identical;
+}
+''',
+    });
+
+    final out = const ArchetypeComposer().compose(ir);
+    final flat = flatSource(out);
+
+    // A bare `identical(this, other)` would resolve to the payload field and
+    // call a String as a function; the check goes through the private helper.
+    expect(
+      flat,
+      contains('if (_zorphyIntentIdentical(this, other)) return true;'),
+    );
+    expect(flat, contains('bool _zorphyIntentIdentical(Object? a, Object? b)'));
+
+    final fixture = _probe({
+      'emitted.dart': '$_annotationImport\n$out',
+      'caller.dart': '''
+import 'emitted.dart';
+
+void main() {
+  final a = WeirdIntent(identical: 'x');
+  final b = a.copyWith(identical: 'x');
+  if (a != b || a.hashCode != b.hashCode) throw StateError('equality');
+}
+''',
+    });
+    final analyze = Process.runSync('dart', [
+      'analyze',
+      '--fatal-infos',
+      'lib',
+    ], workingDirectory: fixture.path);
+    expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
+    final run = Process.runSync('dart', [
+      'run',
+      'lib/caller.dart',
+    ], workingDirectory: fixture.path);
+    expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+  }, timeout: const Timeout(Duration(minutes: 6)));
 
   test('an intent-only library still declares the copyWith sentinel '
       '(#1137)', () async {

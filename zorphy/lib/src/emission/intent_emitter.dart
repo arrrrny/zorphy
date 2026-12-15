@@ -132,8 +132,38 @@ final class IntentEmitter {
       }
     }
 
+    // A concrete intent's `==` checks identity first. A payload field named
+    // `identical` would shadow the top-level function inside the generated
+    // class (`String get identical` is a legal field), so the check goes
+    // through a private helper no field parameter can shadow — the same
+    // reason the carriers route through `_zorphyCopyWithIdentical`.
+    final emitsEquality = ir.roots.any(
+      (root) =>
+          root.archetype == ArchetypeKind.intent &&
+          (root.isConcreteLeaf || root.allConcreteLeaves.isNotEmpty),
+    );
+    if (emitsEquality) specs.add(_identicalHelper());
+
     final library = Library((b) => b.body.addAll(specs));
     return _emitter.emit(library);
+  }
+
+  /// The library-private identity test the emitted `==` calls.
+  ///
+  /// Top-level, so no intent field or parameter can shadow it.
+  Method _identicalHelper() {
+    Parameter objectParam(String name) => Parameter(
+      (p) => p
+        ..name = name
+        ..type = refer('Object?'),
+    );
+    return Method((m) {
+      m
+        ..name = '_zorphyIntentIdentical'
+        ..returns = refer('bool')
+        ..requiredParameters.addAll([objectParam('a'), objectParam('b')])
+        ..body = const Code('return identical(a, b);');
+    });
   }
 
   /// One root and its whole subtree, roots first so a leaf's `implements`

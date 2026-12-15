@@ -11,7 +11,6 @@ extension _IntentClassSpec on IntentEmitter {
   /// sealed root is `sealed`, so `switch (intent)` over it is exhaustive.
   Class _classSpec(ZorphyNodeIr node) {
     final payload = _payloadFields(node);
-    final hasSubtypes = node.directSubTypes.isNotEmpty;
     final parents = <Reference>[
       refer('ZorphyIntentBase'),
       // The wire capability is an opt-in interface, never a member of the
@@ -62,9 +61,17 @@ extension _IntentClassSpec on IntentEmitter {
         c.types.add(PolymorphicClassEmitter.genericParameterSpec(parameter));
       }
       c.implements.addAll(parents);
-      if (node.isSealedRoot && hasSubtypes) {
+      if (node.isConcreteLeaf) {
+        // A concrete intent is a value like any other archetype leaf
+        // (`polymorphic_class_emitter/class_spec_stage.dart` marks them
+        // `final`). Its emitted `==`/`hashCode` pair assumes no subclass can
+        // exist: a subclass would compare equal to its parent through
+        // `other is <Leaf>` while hashing its own `runtimeType`, breaking
+        // `a == b ⇒ a.hashCode == b.hashCode`.
+        c.modifier = ClassModifier.final$;
+      } else if (node.isSealedRoot) {
         c.sealed = true;
-      } else if (hasSubtypes) {
+      } else {
         c.abstract = true;
       }
 

@@ -414,10 +414,13 @@ final class JsonPointerEmitter {
   /// non-exhaustive switch, so compare against the actual leaf names.
   /// Whether a `switch (root)` over [className]'s concrete leaves still needs
   /// a wildcard arm: an unsealed abstract dispatch node below it is itself a
-  /// possible pattern (#1137).
+  /// possible pattern (#1137), and a generic leaf is omitted from the arms yet
+  /// remains a possible runtime value (the same fallback [_rebuild] adds).
   bool _needsWildcard(String className) {
     final node = ir.rootFor(className) ?? _nodeByName(className);
-    return node == null || _hasUnsealedDispatch(node);
+    return node == null ||
+        _hasUnsealedDispatch(node) ||
+        _omitsGenericLeaf(node);
   }
 
   bool _coversEveryLeaf(String className, _Field field) {

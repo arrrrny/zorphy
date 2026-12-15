@@ -176,9 +176,9 @@ extension _IntentClassMembers on IntentEmitter {
       ];
       m.body = Code(
         checks.isEmpty
-            ? 'if (identical(this, other)) return true;\n'
+            ? 'if (_zorphyIntentIdentical(this, other)) return true;\n'
                   'return other is ${node.cleanName};'
-            : 'if (identical(this, other)) return true;\n'
+            : 'if (_zorphyIntentIdentical(this, other)) return true;\n'
                   'return other is ${node.cleanName} && ${checks.join(' && ')};',
       );
     });
@@ -222,9 +222,13 @@ extension _IntentClassMembers on IntentEmitter {
     final selfType = '${node.cleanName}$typeArgs';
     final superInterface = _superCopyWithInterface(node);
 
-    String paramType(ZorphyFieldIr field) => field.isNullable
-        ? _dartType(field)
-        : '${_stripGeneratorPrefix(field.type)}?';
+    String paramType(ZorphyFieldIr field) {
+      if (field.isNullable) return _dartType(field);
+      final bare = _stripGeneratorPrefix(field.type).trim();
+      // `dynamic?` is just `dynamic`, and the analyzer reports the redundant
+      // `?` as `unnecessary_question_mark` (--fatal-infos).
+      return bare == 'dynamic' ? 'dynamic' : '$bare?';
+    }
 
     return [
       Class((c) {
@@ -362,6 +366,25 @@ extension _IntentClassMembers on IntentEmitter {
   String? _superCopyWithInterface(ZorphyNodeIr node) {
     for (final candidate in node.superTypes) {
       if (_isLocalLeaf(candidate)) {
+        // The supertype's `copyWith` getter returns
+        // `ParentCopyWith<... parent's own type arguments ...>`, so the
+        // child's interface must implement exactly that instantiation. The
+        // IR does not record which child type argument was written for each
+        // parent parameter, so only the arity can be checked: a mismatch
+        // would emit `ParentCopyWith<T, U>` against a one-parameter parent
+        // and the library would not compile. Refuse loudly instead.
+        if (candidate.typeParameters.length != node.typeParameters.length) {
+          throw ArgumentError.value(
+            node.cleanName,
+            'copyWith interface',
+            '${node.cleanName} declares ${node.typeParameters.length} type '
+                'parameter(s) but its intent ancestor ${candidate.cleanName} '
+                'declares ${candidate.typeParameters.length}; the generated '
+                '`${candidate.cleanName}CopyWith` interface cannot be '
+                'implemented with a mismatched type-argument list, so the '
+                'library would not compile. Align the two declarations.',
+          );
+        }
         final typeArgs = candidate.typeParameters.isEmpty
             ? ''
             : _typeArgumentList(node);
