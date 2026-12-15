@@ -164,11 +164,19 @@ class _ZorphySharedPartBuilder extends Builder {
       final library = pending.removeLast();
       result.add(library);
       for (final fragment in library.fragments) {
-        for (final imported in fragment.libraryImports) {
-          final importedLibrary = imported.importedLibrary;
-          if (importedLibrary == null) continue;
-          if (importedLibrary.uri.pathSegments.first != rootPackage) continue;
-          if (seen.add(importedLibrary)) pending.add(importedLibrary);
+        // Both edges: a type is nameable through an import OR an export
+        // (a barrel library re-exports the declaring library), and leaving
+        // exports out drops a sibling-declared wire type from the closure.
+        final reachable = <LibraryElement?>[
+          for (final imported in fragment.libraryImports)
+            imported.importedLibrary,
+          for (final exported in fragment.libraryExports)
+            exported.exportedLibrary,
+        ];
+        for (final target in reachable) {
+          if (target == null) continue;
+          if (target.uri.pathSegments.first != rootPackage) continue;
+          if (seen.add(target)) pending.add(target);
         }
       }
     }
