@@ -24,6 +24,8 @@ Future<PolymorphicIr> _resolve(String source) async {
   final fixture = Directory(root).createTempSync('fixture_');
   addTearDown(() {
     if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+    final rootDir = Directory(root);
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
   });
   final path = '${fixture.path}/probe.dart';
   File(path).writeAsStringSync(source);

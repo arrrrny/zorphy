@@ -165,7 +165,11 @@ void main() {
         findFiles: (_, {sourceDirs = const ['lib']}) => ['/locked'],
         deleteFile: (_) => true,
         processRunner: stubBuild(),
-        readFile: (_) => throw FileSystemException('locked'),
+        readFile: (_) => throw FileSystemException(
+          'Cannot open file',
+          '/locked',
+          OSError('Permission denied', 13),
+        ),
         log: logged.add,
       ).run();
 
@@ -174,6 +178,9 @@ void main() {
       // The skip stays non-fatal, but it can no longer be silent.
       expect(logged.single, contains('/locked'));
       expect(logged.single, contains('locked'));
+      // The OS error is the cause; it must survive into the log line.
+      expect(logged.single, contains('Permission denied'));
+      expect(logged.single, contains('errno = 13'));
     });
 
     test(
@@ -182,7 +189,11 @@ void main() {
         final logged = <String>[];
         final r = await build(
           findFiles: (_, {sourceDirs = const ['lib']}) => ['/blocked'],
-          deleteFile: (_) => throw FileSystemException('locked'),
+          deleteFile: (_) => throw FileSystemException(
+            'Cannot delete file',
+            '/blocked',
+            OSError('Operation not permitted', 1),
+          ),
           processRunner: stubBuild(),
           readFile: (_) => '',
           log: logged.add,
@@ -191,6 +202,9 @@ void main() {
         expect(r.deletedFiles, isEmpty);
         expect(logged.single, contains('/blocked'));
         expect(logged.single, contains('locked'));
+        // The OS error is the cause; it must survive into the log line.
+        expect(logged.single, contains('Operation not permitted'));
+        expect(logged.single, contains('errno = 1'));
       },
     );
   });

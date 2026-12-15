@@ -132,7 +132,7 @@ class DoctorService {
         } on FileSystemException catch (error) {
           // The skip stays non-fatal, but it can no longer be silent: an
           // unreadable file may hide an InvalidType remnant from the report.
-          log?.call('could not read $filePath: ${error.message}');
+          log?.call('could not read $filePath: $error');
         }
       }
     }
@@ -188,7 +188,7 @@ class DoctorService {
       }
       return false;
     } on FileSystemException catch (error) {
-      log?.call('could not delete $path: ${error.message}');
+      log?.call('could not delete $path: $error');
       return false;
     }
   }

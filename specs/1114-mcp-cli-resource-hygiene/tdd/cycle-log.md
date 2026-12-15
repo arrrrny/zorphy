@@ -110,3 +110,59 @@ analyzer 14 the expected failure is `AnalysisException` (its
 an analyzer-API break propagates instead of being masked. The pairs
 `test/parser/hierarchy_resolver/node_reader_types_test.dart` and
 `resolver_type_helpers_test.dart` pin the behaviors those reads feed.
+
+## Cycle 9 — RED→GREEN: the review-fixes round (#1124 review findings)
+
+Four non-blocking findings from the PR review, fixed on the same branch.
+
+### 9a. The output drains outlived the timeout
+
+`runProcessCapturingOutput` bounded `process.exitCode` but awaited
+`Future.wait([stdoutDone, stderrDone])` unbounded: a descendant that inherited
+the pipes and outlived the child held the call open past the ceiling.
+
+**RED evidence (command run, output excerpted):**
+
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server_test.dart -N "a descendant holding the pipes truncates the drain"`
+  → `00:20 +0 -1: Some tests failed.` — `Expected: a value less than
+  Duration:<0:00:18.000000>` / `Actual: Duration:<0:00:20.391710>` (the drain
+  waited for the orphan).
+
+**GREEN step.** Both drains run through `drainStreams()`, bounded by
+`_drainGrace` (5s): a drain that misses the grace is truncated output, never a
+hang. GREEN: `00:05 +1: All tests passed!`; the full MCP suite is `+22`.
+
+### 9b. The doctor log dropped the OS error
+
+`DoctorService` logged `error.message`, so a failed `readAsStringSync`/
+`deleteSync` reported `Cannot open file` without the `OS Error: … errno = N`.
+
+**RED evidence (command run, output excerpted):**
+
+- `cd zorphy && dart test -j 2 test/runtime/doctor_service_test.dart -N "unreadable regenerated file"`
+  → `00:00 +0 -1: Some tests failed.` — `Expected: contains 'Permission denied'`
+  / `Actual: 'could not read /locked: Cannot open file'`.
+- `cd zorphy && dart test -j 2 test/runtime/doctor_service_test.dart -N "cannot be deleted"`
+  → `00:00 +0 -1: Some tests failed.` — `Expected: contains 'Operation not permitted'`
+  / `Actual: 'could not delete /blocked: Cannot delete file'`.
+
+**GREEN step.** Both log lines interpolate the whole `$error`, so the
+`FileSystemException` string carries its path and `OSError`. GREEN:
+`00:00 +19: All tests passed!` for `test/runtime/doctor_service_test.dart`.
+
+### 9c. `finish()` discarded the queue future
+
+`queue.whenComplete(...)` left the returned future unhandled: an error on the
+queue (a stdout write throwing inside `_processLine`'s catch block) would have
+escaped as an unhandled async error. The chain is now error-aware
+(`then(onError:)` logging to stderr) before `whenComplete`, so the drain still
+happens and the error is reported, not fatal. No observable test seam exists
+for this path inside `main`; the full MCP suite (`+22`) covers the surrounding
+shutdown behaviour.
+
+### 9d. The resolver fixtures left their temp root behind
+
+`node_reader_types_test.dart` and `resolver_type_helpers_test.dart` deleted the
+per-run fixture but not the `test/.issue_1114_*_tmp` root. The teardown now
+deletes the root too; after the resolver suites (`+4`) `ls -d test/.issue_1114_*`
+answers `none`.

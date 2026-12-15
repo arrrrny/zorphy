@@ -28,6 +28,8 @@ Future<PolymorphicIr> _resolve(Map<String, String> files) async {
   final fixture = Directory(root).createTempSync('fixture_');
   addTearDown(() {
     if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+    final rootDir = Directory(root);
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
   });
   for (final entry in files.entries) {
     File('${fixture.path}/${entry.key}')

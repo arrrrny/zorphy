@@ -275,6 +275,28 @@ void main() {
       },
     );
 
+    test('a descendant holding the pipes truncates the drain', () async {
+      final script = await writeScript('orphan', '''
+import 'dart:io';
+
+Future<void> main() async {
+  await Process.start('sleep', ['20'], mode: ProcessStartMode.inheritStdio);
+  stdout.writeln('parent done');
+  exit(0);
+}
+''');
+      final stopwatch = Stopwatch()..start();
+      final result = await runProcessCapturingOutput('dart', [
+        script.path,
+      ], timeout: const Duration(minutes: 2));
+      stopwatch.stop();
+      expect(result.exitCode, 0);
+      expect(result.output, contains('parent done'));
+      // The orphan keeps the inherited pipes open for ~20s; the call must
+      // return on the bounded drain instead of waiting for it.
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 18)));
+    });
+
     test('kills a child that outlives the timeout', () async {
       final script = await writeScript('sleeper', '''
 import 'dart:io';

@@ -70,9 +70,20 @@ Future<void> main(List<String> args) async {
   // session; it must drain the queued requests and shut down cleanly instead
   // of escaping as an unhandled async error.
   void finish() {
-    queue.whenComplete(() {
-      if (!done.isCompleted) done.complete();
-    });
+    // Wait for the queued requests to settle, then complete. The queue can
+    // carry an error (a stdout write that threw inside _processLine's catch
+    // block); routing it through an error-aware chain keeps it from escaping
+    // as an unhandled async error while the drain still happens.
+    queue
+        .then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stack) {
+            stderr.writeln('queued request failed: $error\n$stack');
+          },
+        )
+        .whenComplete(() {
+          if (!done.isCompleted) done.complete();
+        });
   }
 
   final subscription = stdin
@@ -624,6 +635,11 @@ Future<String> _createEntityFromJson(Map<String, dynamic> arguments) async {
 /// Hard ceiling on a `build_runner` run before the child is killed.
 const Duration _buildTimeout = Duration(minutes: 10);
 
+/// Grace period for the output drains once the child has exited or been
+/// killed. A descendant that inherited the pipes can outlive the child and
+/// hold them open; past this grace the tail is truncated, never a hang.
+const Duration _drainGrace = Duration(seconds: 5);
+
 /// Runs [executable] with [args] and captures stdout + stderr in arrival
 /// order.
 ///
@@ -642,19 +658,32 @@ Future<({int exitCode, String output})> runProcessCapturingOutput(
   final output = <String>[];
   final stdoutDone = process.stdout.transform(utf8.decoder).forEach(output.add);
   final stderrDone = process.stderr.transform(utf8.decoder).forEach(output.add);
+
+  // The exit code can arrive before the last buffered chunks, so both drains
+  // are awaited before returning. They are bounded by their own grace: a
+  // descendant that inherited the pipes can outlive the child, and a drain
+  // that misses the grace is truncated output, never a hang past the ceiling.
+  Future<void> drainStreams() async {
+    try {
+      await Future.wait([stdoutDone, stderrDone]).timeout(_drainGrace);
+    } on TimeoutException {
+      // Truncated: a pipe holder outlived the child.
+    }
+  }
+
   final int exitCode;
   try {
     exitCode = await process.exitCode.timeout(timeout);
   } on TimeoutException {
     process.kill(ProcessSignal.sigkill);
     await process.exitCode;
-    await Future.wait([stdoutDone, stderrDone]);
+    await drainStreams();
     throw StateError(
       '$executable ${args.join(' ')} did not finish within '
       '${timeout.inSeconds}s and was killed',
     );
   }
-  await Future.wait([stdoutDone, stderrDone]);
+  await drainStreams();
   return (exitCode: exitCode, output: output.join());
 }
 
