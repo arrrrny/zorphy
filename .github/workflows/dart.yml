@@ -243,9 +243,10 @@ jobs:
 
   analyzer_compat:
     # Verifies zorphy resolves, analyzes, and tests green against analyzer
-    # 14.x (published constraint: >=13.0.0 <15.0.0). The analyzer 13.x leg was
-    # removed once the codebase adopted analyzer-14-only symbols (e.g.
-    # GetterDeclaration in src/parser/declared_type_text.dart).
+    # 14.x (the published constraint is ^14.0.0). The analyzer 13.x leg was
+    # retired once the codebase adopted analyzer-14-only symbols (e.g.
+    # GetterDeclaration in src/parser/declared_type_text.dart), so there is no
+    # 13 branch left to pin.
     runs-on: ubuntu-latest
     needs: version_sync
     strategy:
@@ -277,23 +278,15 @@ jobs:
           # Merge, never rewrite (`>`): the tracked overrides file also carries
           # the `zuraffa_mutation_gate` git-ref pin, and dropping it made
           # version solving fail in this job (issue #837).
-          if [ "${{ matrix.analyzer }}" = "14" ]; then
-            printf '%s\n' \
-              'zorphy_annotation:' \
-              '  path: ../zorphy_annotation' \
-              'analyzer: ^14.0.0' \
-              'json_serializable:' \
-              '  git:' \
-              '    url: https://github.com/google/json_serializable.dart' \
-              '    path: json_serializable' \
-              | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
-          else
-            printf '%s\n' \
-              'zorphy_annotation:' \
-              '  path: ../zorphy_annotation' \
-              'analyzer: ^13.0.0' \
-              | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
-          fi
+          printf '%s\n' \
+            'zorphy_annotation:' \
+            '  path: ../zorphy_annotation' \
+            'analyzer: ^14.0.0' \
+            'json_serializable:' \
+            '  git:' \
+            '    url: https://github.com/google/json_serializable.dart' \
+            '    path: json_serializable' \
+            | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           cat pubspec_overrides.yaml
 
       - name: Install dependencies
