@@ -98,3 +98,35 @@ header comment instead of above it.
   → `01:20 +152: All tests passed!`
 - `cd zorphy && dart analyze lib/src/migration/v3_codemod.dart test/migration/v3_codemod_test.dart`
   → `No issues found!`
+
+## Cycle 4 (#1118) — a part's import moves into its owning library
+
+**RED step.** Extended the paired `v3_codemod_test.dart` with
+`V3Codemod.resolvePartImports` cases (relative part-of resolved against the
+tree, sorted insertion, no duplicate, `package:`/named/out-of-tree parts keep
+the TODO, no `@JsonKey` leaves the file alone, idempotence), and added the
+mirror pair `zorphy/test/migration/migrate_v3_runner_test.dart` for the
+runner integration (`--apply` moves the import, dry run lists both sides).
+
+**RED evidence.**
+
+- `cd zorphy && dart test -j 2 test/migration/migrate_v3_runner_test.dart test/migration/v3_codemod_test.dart`
+  → `00:00 +3 -4: Some tests failed.`
+  - `test/migration/v3_codemod_test.dart: loading` (`Member not found: 'V3Codemod.resolvePartImports'`)
+  - `part-of import handling --apply moves the import into the owning library`
+  - `part-of import handling dry run lists both sides without writing`
+
+**GREEN step.** `V3Codemod.resolvePartImports` resolves a relative
+`part of 'user.dart';` against the part's directory. When that library is in
+the migrated set it inserts `package:json_annotation/json_annotation.dart` in
+directive order (never duplicating it) and removes the part's TODO. A
+`package:`/named part, or a library outside the set, keeps the TODO as the
+documented boundary. The runner transforms every file first, then resolves the
+part imports, then writes/lists the final sources.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test -j 2 test/migration/v3_codemod_test.dart test/migration/migrate_v3_runner_test.dart test/migration/v3_codemod/codemod_json_key_test.dart test/runtime/migrate_v3_runner_test.dart`
+  → `00:01 +105: All tests passed!`
+- `cd zorphy && dart analyze lib/src/migration test/migration`
+  → `No issues found!`
