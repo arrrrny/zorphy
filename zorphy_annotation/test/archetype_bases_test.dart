@@ -94,6 +94,15 @@ final class _FailingIntent implements ZorphyIntentBase {
   );
 }
 
+/// A 3.7.0-shaped intent whose `intentDigest` member exists but is not
+/// callable: the lookup's `as Function` cast fails with `TypeError`, which is
+/// the same stale-part verdict as a missing member.
+final class _NonCallableIntent implements ZorphyIntentBase {
+  const _NonCallableIntent();
+
+  int get intentDigest => 42;
+}
+
 /// A 3.7.0 state slice whose encoder fails internally, for the same reason.
 final class _FailingWireFrom370 implements ZorphyStateBase {
   const _FailingWireFrom370();
@@ -103,6 +112,14 @@ final class _FailingWireFrom370 implements ZorphyStateBase {
         this,
         Invocation.method(#encodeField, const <Object?>[]),
       );
+}
+
+/// A 3.7.0-shaped state slice whose `toWire` member exists but is not
+/// callable, for the same reason as [_NonCallableIntent].
+final class _NonCallableWireFrom370 implements ZorphyStateBase {
+  const _NonCallableWireFrom370();
+
+  int get toWire => 42;
 }
 
 /// A pre-3.7.0 intent: no digest member at all (the 3.6.0 emitter).
@@ -209,6 +226,23 @@ void main() {
         ),
       );
     });
+
+    test('a non-callable 3.7.0 wire member names the stale part', () {
+      // The member exists but is not callable, so the lookup's `as Function`
+      // cast fails with `TypeError`; that is the same stale-part verdict as a
+      // missing member, not a crash.
+      const ZorphyPolymorphicBase part = _NonCallableWireFrom370();
+      expect(
+        () => part.toWire(),
+        throwsA(
+          isA<UnsupportedError>().having(
+            (error) => error.message,
+            'message',
+            contains('regenerate its .zorphy.dart part'),
+          ),
+        ),
+      );
+    });
   });
 
   group('ZorphyIntentDigestCall', () {
@@ -231,6 +265,20 @@ void main() {
             (error) => error.toString(),
             'message',
             contains('computeDigest'),
+          ),
+        ),
+      );
+    });
+
+    test('a non-callable 3.7.0 digest member names the stale part', () {
+      const ZorphyIntentBase intent = _NonCallableIntent();
+      expect(
+        () => intent.intentDigest(),
+        throwsA(
+          isA<UnsupportedError>().having(
+            (error) => error.message,
+            'message',
+            contains('regenerate its .zorphy.dart part'),
           ),
         ),
       );

@@ -141,3 +141,50 @@ log's tree, against a detached `origin/master` worktree of the same clone.
 
 - `cd zorphy && dart test test/api/public_surface_test.dart`
   → `00:00 +1: All tests passed!`
+
+---
+
+## Cycle 5 — RED: the remaining emitted `unnecessary_cast` and the non-callable legacy member
+
+**Test-first step.** The review of PR #1126 found that the composed `$`-bearing
+fixture still emitted one `unnecessary_cast` (the resolver's nested lens arm
+cast `value` even though the lens generic already carries the target), that the
+dollar test's "compiles clean" assertion tolerated warnings, and that a legacy
+part whose member exists but is not callable escapes the guarded lookup as a
+bare `TypeError`. The dollar test was made strict and the annotation test's
+non-callable cases added BEFORE the two sources were fixed.
+
+**RED evidence (commands run against the unfixed sources, output excerpted):**
+
+- `cd zorphy && dart test test/emission/dollar_field_name_escape_test.dart`
+  → `00:14 +2 -1: Some tests failed.`, excerpt:
+  ```
+  Expected: <0>
+    Actual: <2>
+  Analyzing emitted.dart...
+
+  warning - emitted.dart:194:54 - Unnecessary cast. Try removing the cast. - unnecessary_cast
+
+  1 issue found.
+  ```
+- `cd zorphy_annotation && dart test -j 2 test/archetype_bases_test.dart`
+  → `00:00 +11 -2: Some tests failed.`, excerpt:
+  ```
+  Which: threw _TypeError:<type 'int' is not a subtype of type 'Function' in type cast>
+        stack package:zorphy_annotation/src/archetype_bases.dart 80:40  ZorphyIntentDigestCall.intentDigest
+        which is not an instance of 'UnsupportedError'
+  ```
+
+**GREEN step.** `json_pointer_emitter._body` passes `value` (already `$target`)
+to the nested rebuild instead of `value as $target`, and
+`archetype_bases.dart` catches `TypeError` beside `NoSuchMethodError` for the
+guarded lookup (both digest and wire paths), keeping the readable
+"regenerate its .zorphy.dart part" message for a non-callable member.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test -j 2 test/emission/dollar_field_name_escape_test.dart test/runtime/json_pointer_emitter_test.dart test/generation/issue_230_v3_lenses_e2e_test.dart`
+  → `01:56 +12: All tests passed!`
+- `cd zorphy_annotation && dart test -j 2 test/archetype_bases_test.dart`
+  → `00:00 +14: All tests passed!`
+- `cd zorphy_annotation && dart analyze` → `No issues found!`

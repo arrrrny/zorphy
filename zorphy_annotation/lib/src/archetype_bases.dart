@@ -72,13 +72,16 @@ extension ZorphyIntentDigestCall on ZorphyIntentBase {
     //
     // Only the member LOOKUP is guarded: once it resolves, a
     // `NoSuchMethodError` from inside the digest is that digest's own failure
-    // and must propagate, not be reported as a stale part.
+    // and must propagate, not be reported as a stale part. A member that
+    // exists but is not callable fails the `as Function` cast with
+    // `TypeError` instead, which is the same stale part.
     final dynamic dispatched = self;
     final Function digest;
     try {
       // ignore: avoid_dynamic_calls
       digest = dispatched.intentDigest as Function;
-    } on NoSuchMethodError {
+    } on Object catch (error) {
+      if (error is! NoSuchMethodError && error is! TypeError) rethrow;
       throw UnsupportedError(
         '${self.runtimeType} was generated before zorphy 3.7.0 and has no '
         'intent digest; regenerate its .zorphy.dart part.',
@@ -200,13 +203,16 @@ extension ZorphyPolymorphicWire on ZorphyPolymorphicBase {
     //
     // Only the member LOOKUP is guarded: once it resolves, a
     // `NoSuchMethodError` from inside the encoder is that encoder's own
-    // failure and must propagate, not be reported as a stale part.
+    // failure and must propagate, not be reported as a stale part. A member
+    // that exists but is not callable fails the `as Function` cast with
+    // `TypeError` instead, which is the same stale part.
     final dynamic dispatched = self;
     final Function encode;
     try {
       // ignore: avoid_dynamic_calls
       encode = dispatched.toWire as Function;
-    } on NoSuchMethodError {
+    } on Object catch (error) {
+      if (error is! NoSuchMethodError && error is! TypeError) rethrow;
       throw UnsupportedError(
         '${self.runtimeType} was generated before zorphy 3.7.0 and has no '
         'wire form; regenerate its .zorphy.dart part.',

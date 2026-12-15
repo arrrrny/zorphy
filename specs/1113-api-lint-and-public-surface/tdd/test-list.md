@@ -12,3 +12,5 @@
 | 8 | The version-checker seam is reachable from tests without being exported | `zorphy/test/cli/services/version_checker_test.dart` | DONE |
 | 9 | Plugin contexts are built from the IR in tests without a public factory | `zorphy/test/plugin/v3_plugin_pipeline_test.dart`, `zorphy/test/runtime/plugin_context_evaluated_test.dart` | DONE |
 | 10 | A rich generated part analyzes clean without `UNNECESSARY_CAST` suppression | generated `_golden_matrix_fixtures.zorphy.dart` in a strict probe package | DONE |
+| 11 | A composed `$`-bearing part analyzes clean under `--fatal-infos` (no warning tolerance) | `zorphy/test/emission/dollar_field_name_escape_test.dart` | DONE |
+| 12 | A legacy part whose member exists but is not callable names the stale part | `zorphy_annotation/test/archetype_bases_test.dart` | DONE |
