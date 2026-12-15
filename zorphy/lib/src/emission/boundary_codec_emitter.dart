@@ -70,6 +70,7 @@ part 'boundary_codec_emitter/encode.dart';
 part 'boundary_codec_emitter/encode_typeparams.dart';
 part 'boundary_codec_emitter/classify.dart';
 part 'boundary_codec_emitter/private_helpers.dart';
+part 'boundary_codec_emitter/helper_specs.dart';
 
 /// One field a codec must read off the wire and write back onto it.
 ///
