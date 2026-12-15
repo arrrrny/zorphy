@@ -192,6 +192,49 @@ void main() {
       },
     );
 
+    slowTest(
+      'a broken stdout is reported and ends the session cleanly',
+      () async {
+        // The child's stdout is closed before the server starts, so its first
+        // response write fails. The queue's error handler reports it on
+        // stderr and ends the session; before, the failure escaped as an
+        // unhandled async error and the process died 255.
+        final process = await Process.start('bash', [
+          '-c',
+          'exec dart --packages="\$1/.dart_tool/package_config.json" '
+              'run "\$1/bin/zorphy_mcp_server.dart" 1>&-',
+          '_',
+          zorphyRoot,
+        ], workingDirectory: workdir.path);
+        addTearDown(() async {
+          process.kill();
+          await process.exitCode;
+        });
+
+        // fold completes when the stream is done, so the assertion never
+        // races process exit.
+        final stderrText = process.stderr
+            .transform(utf8.decoder)
+            .fold<StringBuffer>(
+              StringBuffer(),
+              (buffer, chunk) => buffer..write(chunk),
+            );
+        process.stdin.writeln('{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+        await process.stdin.flush();
+        // stdin stays open: the output failure alone must end the session.
+        expect(
+          await process.exitCode.timeout(const Duration(seconds: 120)),
+          0,
+          reason: 'a broken stdout ends the session cleanly',
+        );
+        expect(
+          (await stderrText).toString(),
+          contains('queued request failed'),
+          reason: 'the queue error is reported, never swallowed',
+        );
+      },
+    );
+
     slowTest('requests queued before stdin closes still answer', () async {
       final process = await startServer();
       final lines = process.stdout
