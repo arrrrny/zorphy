@@ -12,6 +12,11 @@
 # place, when an entry names nothing on disk, or when a generated
 # `*.zorphy.dart` / `*.g.dart` / `*.zfa.dart` part appears anywhere.
 #
+# Every entry is promoted and the budget is 0 (#1141): the last one,
+# `zorphy/lib/src/mcp/zorphy_mcp_server.dart`, was swept clean by the MCP
+# contract suite (21/21 killed) and moved into `mutation-scope.xml`. A new line
+# here needs its measured mutant count as the reason and a lowered budget in the
+# inventory test.
 # The counts below are measured, not estimated: `--measure-weights` over the
 # scope manifest (5,824 mutants across 195 files). In scope: 195 files in
 # `mutation-scope.xml` (166 `zorphy` sources + 29 `zorphy_annotation` files,
@@ -21,4 +26,3 @@
 # first sweep. Removing a line means adding that file to the manifest that owns
 # its tree — and then killing every survivor it brings in.
 #
-zorphy/lib/src/mcp/zorphy_mcp_server.dart	all-file rollout backlog: 21 measured mutants, unswept until they are killed (#822)

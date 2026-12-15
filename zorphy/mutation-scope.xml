@@ -183,6 +183,7 @@
     <file>lib/src/mcp/zorphy_mcp_server/more_tools.dart</file>
     <file>lib/src/mcp/zorphy_mcp_server/tool_dispatch.dart</file>
     <file>lib/src/mcp/zorphy_mcp_server/tools.dart</file>
+    <file>lib/src/mcp/zorphy_mcp_server.dart</file>
     <file>lib/src/parser/polymorphic_ir/archetype_kind.dart</file>
     <file>lib/src/parser/polymorphic_ir/diagnostic.dart</file>
     <file>lib/src/parser/polymorphic_ir/field_ir.dart</file>
@@ -299,5 +300,14 @@
          at the first command that detects a mutant, so only its survivors pay
          for this rung, and the suite is 202 tests in ~15 s. -->
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_annotation_suite.sh</command>
+    <!-- The MCP barrel's own stdio loop, last: the `mcp/` part files are scoped
+         individually, but nothing in the ladder above imports the barrel, so
+         all 21 of its mutants were undetected (mutation-sweep-backlog.txt, #822).
+         `zorphy_mcp_server_contract_test.dart` is the cheapest suite that pins
+         every one of them (4 tests, ~2m) and it is where a future barrel
+         behavior must be pinned: the mutation sweep grades this file by this
+         rung, so an assertion missing here is a survivor, not a style choice.
+         Last in the ladder so only mutants nothing else detects pay for it. -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart</command>
   </commands>
 </mutations>
