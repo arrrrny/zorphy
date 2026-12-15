@@ -39,7 +39,7 @@ zorphy/lib/src/cli/services/project_validator.dart
 zorphy/lib/src/cli/services/project_validator/checks_annotation.dart
 zorphy/lib/src/cli/services/version_checker.dart
 zorphy/lib/src/cli/utils/index.dart
-zorphy/lib/src/cli/utils/naming_utils.dart
+zorphy/lib/src/utils/naming_utils.dart
 zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
 zorphy/lib/src/contract_test/contract_test_ast_emitter.dart

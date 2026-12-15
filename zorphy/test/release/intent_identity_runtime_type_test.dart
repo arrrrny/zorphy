@@ -31,6 +31,27 @@ const List<String> identitySources = <String>[
   'lib/src/parser/hierarchy_resolver.dart',
 ];
 
+/// The intent emitter's whole library: the facade plus every part it owns.
+///
+/// The emitter is decomposed (issue #1116), so an identity expression may live
+/// in any of its modules; scanning only the facade would let one slip.
+String _intentEmitterSource() {
+  final partDir = Directory('lib/src/emission/intent_emitter');
+  final files = <File>[
+    File('lib/src/emission/intent_emitter.dart'),
+    if (partDir.existsSync())
+      ...partDir.listSync().whereType<File>().where(
+        (f) => f.path.endsWith('.dart'),
+      ),
+  ];
+  return files.map((f) => f.readAsStringSync()).join('\n');
+}
+
+/// [path]'s source, expanded for a decomposed library.
+String _sourceOf(String path) => path == 'lib/src/emission/intent_emitter.dart'
+    ? _intentEmitterSource()
+    : File(path).readAsStringSync();
+
 /// [source] with every comment removed, so a doc comment that NAMES the
 /// reflective form (explaining what the declared name replaces) is not read as
 /// code that uses it. Only executable source is scanned.
@@ -68,7 +89,7 @@ void main() {
   group('#844 — the intent identity path is runtimeType-free', () {
     test('no identity source calls runtimeType.toString()', () {
       for (final path in identitySources) {
-        final source = _code(File(path).readAsStringSync());
+        final source = _code(_sourceOf(path));
         expect(
           source,
           isNot(contains('runtimeType.toString()')),
@@ -82,8 +103,7 @@ void main() {
     test('the emitter writes intentName as a literal', () {
       // A literal is what makes the name AOT-stable: the getter body must be a
       // `literalString`, never an expression over the instance.
-      final source = File('lib/src/emission/intent_emitter.dart')
-          .readAsStringSync();
+      final source = _intentEmitterSource();
       final getter = RegExp(
         r'Method _intentNameGetter\(ZorphyNodeIr node\) \{[\s\S]*?\n  \}',
       ).firstMatch(source);

@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:zorphy/src/cli/utils/naming_utils.dart';
+import 'package:zorphy/src/utils/naming_utils.dart';
 
 void main() {
   group('NamingUtils.toPascalCase', () {

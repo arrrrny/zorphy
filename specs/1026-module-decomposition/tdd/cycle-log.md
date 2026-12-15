@@ -504,3 +504,31 @@ Promoted into `mutation-scope.xml` / `mutation-swept.txt`, removed from
 test side effect: a dry-run enum test used a real relative output dir, so a
 mutant that ignored `dryRun` wrote `zorphy/lib/enums/` into the checkout;
 that test now writes under the temp dir.
+
+## Cycle 22 — #1116: the six remaining monoliths
+
+Continues this decomposition for arrrrny/zorphy#1116: `contract_test_ast_emitter`,
+`archetype_composer`, `intent_emitter`, `polymorphic_ir`, `zorphy_mcp_server` and
+`entity_creator`, plus the boundary emitter's remaining raw `Code('''…''')`
+helper bodies. All six are registered under `module_size_test.dart`.
+
+**RED evidence**:
+
+```
+dart test -j 2 test/release/module_size_test.dart
+→ 00:00 +0 -1: Some tests failed.
+   Actual: ['zorphy/lib/src/emission/boundary_codec_emitter/private_helpers.dart: 403']
+
+dart test -j 2 test/release/intent_identity_runtime_type_test.dart
+→ 00:00 +0 -1: Some tests failed.
+   the intentName getter must exist
+```
+
+**GREEN evidence**:
+
+```
+dart test -j 2 test/release/module_size_test.dart → 00:00 +1: All tests passed!
+dart test -j 2 test/contract_test test/utils test/runtime/type_ref_emitter_test.dart test/audit/source_emitter_stringbuffer_audit_test.dart → 00:07 +245: All tests passed!
+dart test -j 2 test/release/mutation_scope_inventory_test.dart test/release/mutation_weights_inventory_test.dart → 00:00 +14: All tests passed!
+dart test -j 2 test/emission/archetype_composer_test.dart → 00:18 +12: All tests passed!
+```

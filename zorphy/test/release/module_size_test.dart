@@ -1,6 +1,6 @@
-/// The <= 350 LOC module ceiling for the nine monoliths of #1026.
+/// The <= 350 LOC module ceiling for the monoliths of #1026 and #1116.
 ///
-/// The issue decomposes nine > 1,000-LOC sources along AST-stage boundaries and
+/// Each issue decomposes > 600-LOC sources along AST-stage boundaries and
 /// names the ceiling per resulting source file. A ceiling nobody checks is a
 /// suggestion: this test reads the tree and fails the moment one of those
 /// modules grows back into a monolith.
@@ -35,6 +35,13 @@ const List<String> namedModules = <String>[
   'zorphy_annotation/lib/src/map_patch_op.dart',
   'zorphy_annotation/lib/src/list_patch_delta.dart',
   'zorphy_annotation/lib/src/map_patch_delta.dart',
+  // #1116: the six remaining monoliths.
+  'zorphy/lib/src/contract_test/contract_test_ast_emitter.dart',
+  'zorphy/lib/src/emission/archetype_composer.dart',
+  'zorphy/lib/src/emission/intent_emitter.dart',
+  'zorphy/lib/src/parser/polymorphic_ir.dart',
+  'zorphy/lib/src/mcp/zorphy_mcp_server.dart',
+  'zorphy/lib/src/cli/entity_creator.dart',
 ];
 
 /// The `_part` directory beside a library file, when it exists.

@@ -27,9 +27,12 @@ extension _BoundaryReadField on BoundaryCodecEmitter {
   ]) {
     final rawVar = 'raw_${field.name}';
     final local = _local(field);
-    final path = pointerConsts?[field.name] ?? _literal('/${field.wireKey}');
+    final path =
+        pointerConsts?[field.name] ?? dartStringLiteral('/${field.wireKey}');
     final out = <Code>[
-      Code('final Object? $rawVar = rawMap[${_literal(field.wireKey)}];'),
+      Code(
+        'final Object? $rawVar = rawMap[${dartStringLiteral(field.wireKey)}];',
+      ),
     ];
     final type = _classify(field, known, typeParams);
     final hasDefault = field.defaultValue != null;
@@ -54,7 +57,11 @@ extension _BoundaryReadField on BoundaryCodecEmitter {
       // guard on the KEY, not the decoded value, so it runs the decoder and
       // records its violation (review finding on #1022).
       out
-        ..add(Code('if (rawMap.containsKey(${_literal(field.wireKey)})) {'))
+        ..add(
+          Code(
+            'if (rawMap.containsKey(${dartStringLiteral(field.wireKey)})) {',
+          ),
+        )
         ..addAll(decode)
         ..add(const Code('}'));
     } else if (field.isNullable) {

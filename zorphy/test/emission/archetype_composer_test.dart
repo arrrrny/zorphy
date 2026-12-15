@@ -303,6 +303,55 @@ abstract class $Product {
     );
   });
 
+  group('zorphy#1001 — a keyed list element selects the keyed patch delta', () {
+    // `_elementKeyFor` derives the element type from the `List<…>` spelling and
+    // looks the node up in the IR; a mutant that shifts the offset silently
+    // drops the list back to wholesale replacement, which no runtime test of
+    // the delta itself can see.
+    test('a List of a principal-key entity diffs with diffKeyed', () async {
+      final out = await _compose(
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class $Item {
+  String get id;
+}
+
+@ZorphyEntity()
+abstract class $Cart {
+  List<Item> get items;
+}
+''',
+      );
+
+      expect(out, contains('ListPatchDelta.diffKeyed'));
+      expect(out, contains('keyOf: (element) => element.principalKey'));
+    });
+
+    test('a List of an unkeyed element type stays wholesale', () async {
+      final out = await _compose(
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class $Tag {
+  String get label;
+}
+
+@ZorphyEntity()
+abstract class $Cart {
+  List<Tag> get tags;
+}
+''',
+      );
+
+      expect(out, isNot(contains('ListPatchDelta.diffKeyed')));
+    });
+  });
+
   group('@ZorphyMock hints reach the mock emitter (zorphy#1073)', () {
     test('an unambiguous hint is lifted into the hierarchy seed map', () async {
       final out = await _compose(
