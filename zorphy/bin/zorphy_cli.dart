@@ -399,6 +399,41 @@ class _ListCommand extends Command<void> {
   }
 }
 
+/// Runs [process] to completion while forwarding interrupt/terminate signals
+/// to it, so a Ctrl-C or `kill` on the CLI never orphans the build_runner
+/// child. [signalStreams] is injectable for tests; it defaults to watching
+/// SIGINT + SIGTERM (unsupported on Windows, where the child inherits the
+/// console instead).
+///
+/// Returns the child's exit code and cancels every subscription before
+/// returning.
+Future<int> awaitWithSignalForwarding(
+  Process process, {
+  List<Stream<ProcessSignal>>? signalStreams,
+}) async {
+  final streams =
+      signalStreams ??
+      [
+        if (!Platform.isWindows) ProcessSignal.sigint.watch(),
+        if (!Platform.isWindows) ProcessSignal.sigterm.watch(),
+      ];
+  final subscriptions = [
+    for (final stream in streams) stream.listen(process.kill),
+  ];
+  try {
+    return await process.exitCode;
+  } finally {
+    for (final subscription in subscriptions) {
+      await subscription.cancel();
+    }
+  }
+}
+
+/// The shell exit code for a child result: a child killed by signal N has a
+/// negative code, which `exit` cannot take, so it maps to the conventional
+/// `128 + N` (SIGTERM → 143, SIGINT → 130).
+int _shellExitCode(int code) => code < 0 ? 128 - code : code;
+
 class _BuildCommand extends Command<void> {
   @override
   String get name => 'build';
@@ -428,8 +463,8 @@ class _BuildCommand extends Command<void> {
       args,
       mode: ProcessStartMode.inheritStdio,
     );
-    final code = await process.exitCode;
-    if (code != 0) exit(code);
+    final code = await awaitWithSignalForwarding(process);
+    if (code != 0) exit(_shellExitCode(code));
   }
 }
 
@@ -448,8 +483,8 @@ class _WatchCommand extends Command<void> {
       'watch',
       '--delete-conflicting-outputs',
     ], mode: ProcessStartMode.inheritStdio);
-    final code = await process.exitCode;
-    if (code != 0) exit(code);
+    final code = await awaitWithSignalForwarding(process);
+    if (code != 0) exit(_shellExitCode(code));
   }
 }
 
@@ -812,7 +847,11 @@ class _DoctorCommand extends Command<void> {
       exit(1);
     }
 
-    final service = DoctorService(projectDir: dir, sourceDirs: sourceDirs);
+    final service = DoctorService(
+      projectDir: dir,
+      sourceDirs: sourceDirs,
+      log: print,
+    );
     final result = await service.run(dryRun: dryRun);
 
     if (asJson) {

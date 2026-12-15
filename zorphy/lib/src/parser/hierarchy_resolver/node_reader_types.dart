@@ -78,7 +78,7 @@ List<String> _implementsClauseTexts(ClassElement element) {
   final SomeParsedLibraryResult parsed;
   try {
     parsed = session.getParsedLibraryByElement(element.library);
-  } on Object {
+  } on AnalysisException {
     return const [];
   }
   if (parsed is! ParsedLibraryResult) return const [];

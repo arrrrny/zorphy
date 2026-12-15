@@ -24,6 +24,7 @@ void main() {
     DoctorProcessRunner? processRunner,
     ReadFileFunction? readFile,
     List<String>? sourceDirs,
+    void Function(String message)? log,
   }) => DoctorService(
     projectDir: root.path,
     sourceDirs: sourceDirs,
@@ -31,6 +32,7 @@ void main() {
     deleteFile: deleteFile,
     processRunner: processRunner,
     readFile: readFile,
+    log: log,
   );
 
   DoctorProcessRunner stubBuild({
@@ -157,17 +159,54 @@ void main() {
       expect(r.remainingInvalidTypeFiles, ['/bad']);
     });
 
-    test('an unreadable regenerated file is skipped, not fatal', () async {
+    test('an unreadable regenerated file is skipped and reported', () async {
+      final logged = <String>[];
       final r = await build(
         findFiles: (_, {sourceDirs = const ['lib']}) => ['/locked'],
         deleteFile: (_) => true,
         processRunner: stubBuild(),
-        readFile: (_) => throw FileSystemException('locked'),
+        readFile: (_) => throw FileSystemException(
+          'Cannot open file',
+          '/locked',
+          OSError('Permission denied', 13),
+        ),
+        log: logged.add,
       ).run();
 
       expect(r.remainingInvalidTypeFiles, isEmpty);
       expect(r.regeneratedCount, 1);
+      // The skip stays non-fatal, but it can no longer be silent.
+      expect(logged.single, contains('/locked'));
+      expect(logged.single, contains('locked'));
+      // The OS error is the cause; it must survive into the log line.
+      expect(logged.single, contains('Permission denied'));
+      expect(logged.single, contains('errno = 13'));
     });
+
+    test(
+      'a file that cannot be deleted is reported, not silently dropped',
+      () async {
+        final logged = <String>[];
+        final r = await build(
+          findFiles: (_, {sourceDirs = const ['lib']}) => ['/blocked'],
+          deleteFile: (_) => throw FileSystemException(
+            'Cannot delete file',
+            '/blocked',
+            OSError('Operation not permitted', 1),
+          ),
+          processRunner: stubBuild(),
+          readFile: (_) => '',
+          log: logged.add,
+        ).run();
+
+        expect(r.deletedFiles, isEmpty);
+        expect(logged.single, contains('/blocked'));
+        expect(logged.single, contains('locked'));
+        // The OS error is the cause; it must survive into the log line.
+        expect(logged.single, contains('Operation not permitted'));
+        expect(logged.single, contains('errno = 1'));
+      },
+    );
   });
 
   group('default discovery', () {

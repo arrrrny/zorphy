@@ -191,7 +191,7 @@ String _cleanName(String? name) => (name ?? '').replaceAll(r'$', '');
   final SomeParsedLibraryResult parsed;
   try {
     parsed = session.getParsedLibraryByElement(element.library);
-  } on Object {
+  } on AnalysisException {
     return null;
   }
   if (parsed is! ParsedLibraryResult) return null;

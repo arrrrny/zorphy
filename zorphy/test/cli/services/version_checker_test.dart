@@ -157,6 +157,19 @@ void main() {
       expect(result.latestVersion, '1.3.0');
     });
 
+    test('a latest map without a version falls back to the versions list', () {
+      final result = _checker(current: '1.0.0').checkForUpdateSync(
+        pubDevResponse: {
+          'latest': <String, dynamic>{},
+          'versions': [
+            {'version': '1.2.0'},
+          ],
+        },
+      );
+      expect(result.latestVersion, '1.2.0');
+      expect(result.updateAvailable, isTrue);
+    });
+
     test('a stable version wins over a numerically higher prerelease', () {
       final result = _checker(current: '1.0.0').checkForUpdateSync(
         pubDevResponse: {
