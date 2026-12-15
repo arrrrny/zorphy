@@ -21,10 +21,15 @@ concurrency:
   group: version-sync-${{ github.ref }}
   cancel-in-progress: false
 
+# Least privilege: these jobs only read the repository. No token is
+# passed to a step, so nothing needs write scope (issue #1111).
+permissions:
+  contents: read
+
 jobs:
   version_sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Check version sync (all 3 packages lockstep)
         run: bash scripts/check_version_sync.sh

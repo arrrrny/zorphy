@@ -43,6 +43,12 @@ write_annotation_override() {
     return
   fi
   tmp="$(mktemp "${TMPDIR:-/tmp}/to_path.XXXXXX")" || return 1
+  # The temp file is removed on every exit path, including a failed awk under
+  # `set -e` (issue #1111). The path is expanded now: a local is out of scope by
+  # the time an EXIT trap runs. INT/TERM exit so the EXIT trap still fires.
+  trap "rm -f '$tmp'" EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   awk -v key="$ANNOTATION_KEY" -v path="$ANNOTATION_PATH" '
     function indent_of(s) {
       match(s, /^ */)
@@ -107,8 +113,9 @@ write_annotation_override() {
       if (entry > 0) emit_range(skip_until + 1, block_end - 1)
       emit_range(block_end, n)
     }
-  ' "$file" > "$tmp" || { rm -f "$tmp"; return 1; }
+  ' "$file" > "$tmp" || { rm -f "$tmp"; trap - EXIT INT TERM; return 1; }
   mv "$tmp" "$file"
+  trap - EXIT INT TERM
 }
 
 write_annotation_override "$OVERRIDES_FILE"
