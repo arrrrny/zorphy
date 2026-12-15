@@ -58,13 +58,12 @@ jobs:
       DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
       MAX_AGE_HOURS: ${{ github.event.inputs.max_age_hours || '0' }}
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # The adapter runs `zuraffa_ci`, a Dart package; the runner has no Dart
       # without this. `stable` tracks the 3.x line, which satisfies the
       # engine's ^3.5.0 SDK constraint.
       - name: Setup Dart
-        uses: dart-lang/setup-dart@v1
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: stable
 

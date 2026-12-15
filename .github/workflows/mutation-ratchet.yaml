@@ -73,11 +73,11 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.probe_exclusion != ''
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: stable
 
@@ -87,12 +87,41 @@ jobs:
           (cd zorphy && dart pub get)
           (cd zorphy_migrator && dart pub get)
 
+      # `probe_exclusion` is dispatcher-controlled input on a workflow holding
+      # `contents: write`, so interpolating it into a `run:` block would let a
+      # crafted input execute shell as the job token (issue #1111). It reaches
+      # the shell only through `env:` and only after this allowlist check.
+      - name: Validate probe_exclusion
+        env:
+          PROBE_EXCLUSION: ${{ inputs.probe_exclusion }}
+        run: |
+          set -euo pipefail
+          case "$PROBE_EXCLUSION" in
+            '') exit 0 ;;
+            *[!A-Za-z0-9._/-]*)
+              echo "::error::probe_exclusion may only contain [A-Za-z0-9._/-]: $PROBE_EXCLUSION" >&2
+              exit 1 ;;
+          esac
+          case "$PROBE_EXCLUSION" in
+            -*|/*|*/)
+              echo "::error::probe_exclusion must be a repo-relative file path (no leading dash or slash, no trailing slash): $PROBE_EXCLUSION" >&2
+              exit 1 ;;
+          esac
+          case "/$PROBE_EXCLUSION/" in
+            */../*)
+              echo "::error::probe_exclusion must not contain '..' path segments: $PROBE_EXCLUSION" >&2
+              exit 1 ;;
+          esac
+
       - name: Measure the exclusion
-        run: scripts/probe_exclusion.sh "${{ inputs.probe_exclusion }}"
+        env:
+          PROBE_EXCLUSION: ${{ inputs.probe_exclusion }}
+        run: scripts/probe_exclusion.sh "$PROBE_EXCLUSION"
 
       - name: Open the branch with the recorded measurement
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROBE_EXCLUSION: ${{ inputs.probe_exclusion }}
         run: |
           set -euo pipefail
           if git diff --quiet; then
@@ -104,10 +133,10 @@ jobs:
           branch="mutation-probe/${GITHUB_RUN_ID}"
           git switch -c "$branch"
           git add -A
-          git commit -m "chore(mutation): probe ${{ inputs.probe_exclusion }}"
+          git commit -m "chore(mutation): probe $PROBE_EXCLUSION"
           git push origin "$branch"
           gh pr create --repo "$GITHUB_REPOSITORY" --base master --head "$branch" \
-            --title "chore(mutation): measure ${{ inputs.probe_exclusion }} as an exclusion" \
+            --title "chore(mutation): measure $PROBE_EXCLUSION as an exclusion" \
             --body "Automated by .github/workflows/mutation-ratchet.yaml. The probe swept that one file with its package's own test command and recorded the outcome in zorphy/mutation-exclusion-probes.txt. Review the status line: promotable means it now belongs in the manifest, excluded/timeout means the exclusion has numbers behind it."
 
   ratchet:
@@ -121,11 +150,11 @@ jobs:
     # default 60 mutants): a batch that cannot finish inside the ceiling is a
     # batch that is too big, and the run says so by timing out.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: stable
 
