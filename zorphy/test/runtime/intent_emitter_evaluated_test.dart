@@ -106,12 +106,26 @@ Future<PolymorphicIr> _resolve(String source) async {
 
 /// The emitted block of one class: from its class declaration to the next
 /// class declaration (or the end of the fragment).
+///
+/// Both ends anchor on a whole declaration at the start of a line. A plain
+/// `indexOf('class $className')` is not enough: `DeleteProductIntent` also
+/// prefixes the `DeleteProductIntentCopyWith` interface, so the block used to
+/// begin at the interface and run through every later carrier. The modifier
+/// list is open (`class`, `sealed class`, `abstract class`, `abstract
+/// interface class`, `final class`, …) because #1137 added the copyWith
+/// surface to the fragment.
 String _block(String emitted, String className) {
-  final start = emitted.indexOf('class $className');
-  if (start < 0) fail('no class $className in:\n$emitted');
-  final next = RegExp(r'\n(?:sealed |abstract )?class ')
-      .firstMatch(emitted.substring(start + 1));
-  final end = next == null ? emitted.length : start + 1 + next.start;
+  final declaration = RegExp(
+    r'^(?:[\w]+ )*class ' + RegExp.escape(className) + r'(?![\w])',
+    multiLine: true,
+  ).firstMatch(emitted);
+  if (declaration == null) fail('no class $className in:\n$emitted');
+  final start = declaration.start;
+  final next = RegExp(
+    r'^(?:[\w]+ )*class ',
+    multiLine: true,
+  ).firstMatch(emitted.substring(declaration.end));
+  final end = next == null ? emitted.length : declaration.end + next.start;
   return emitted.substring(start, end);
 }
 
@@ -145,11 +159,16 @@ void main() {
           'ZorphyBoundedWireEncodable, ZorphyIntentDigestible, ProductIntent',
       'class DeleteProductIntent implements ZorphyIntentBase, '
           'ZorphyBoundedWireEncodable, ZorphyIntentDigestible, ProductIntent',
+      // #1137 gives every concrete leaf a copyWith surface: the interface
+      // (which implements nothing, so it is not matched here) plus its carrier.
+      'class _DeleteProductIntentCopyWith implements DeleteProductIntentCopyWith',
       'class InspectProductIntent implements ZorphyIntentBase, '
           'ZorphyBoundedWireEncodable, ZorphyIntentDigestible, MiddleIntent, '
           'ProductIntent',
+      'class _InspectProductIntentCopyWith implements InspectProductIntentCopyWith',
       'class PingIntent implements ZorphyIntentBase, '
           'ZorphyBoundedWireEncodable, ZorphyIntentDigestible',
+      'class _PingIntentCopyWith implements PingIntentCopyWith',
       // The descriptor classes are emitted classes too (`intent_emitter.dart`
       // line 155 gives each one `ZorphyIntentDescriptor<Name>`), so "every
       // emitted class" covers them. Listing them keeps the assertion about the
