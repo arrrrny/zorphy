@@ -1477,6 +1477,9 @@ Future<PolymorphicIr> _resolveIntentPatch() async {
   final root = Directory('test/.intent_patch_tmp').absolute;
   root.createSync(recursive: true);
   final fixture = root.createTempSync('fixture_');
+  addTearDown(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
   File('${fixture.path}/intents.dart').writeAsStringSync(_intentPatchSource);
   final libraryPath = '${fixture.path}/intents.dart';
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
@@ -1586,6 +1589,9 @@ Future<PolymorphicIr> _resolveIntentDescriptor() async {
   final root = Directory('test/.intent_descriptor_matrix_tmp').absolute;
   root.createSync(recursive: true);
   final fixture = root.createTempSync('fixture_');
+  addTearDown(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
   File('${fixture.path}/intents.dart')
       .writeAsStringSync(_intentDescriptorSource);
   final libraryPath = '${fixture.path}/intents.dart';
@@ -1750,6 +1756,9 @@ Future<PolymorphicIr> _resolveGenericUnion() async {
   final root = Directory('test/.generic_union_matrix_tmp').absolute;
   root.createSync(recursive: true);
   final fixture = root.createTempSync('fixture_');
+  addTearDown(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
   File('${fixture.path}/slice.dart').writeAsStringSync(_genericUnionSource);
   final libraryPath = '${fixture.path}/slice.dart';
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);

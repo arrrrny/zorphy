@@ -33,6 +33,10 @@ Future<PolymorphicIr> _resolve(
   final root = Directory('test/.polymorphic_ir_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
+  addTearDown(() {
+    final rootDir = Directory(root);
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   for (final entry in sources.entries) {
     File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
   }
@@ -190,6 +194,10 @@ class \$Square implements \$Shape {
       final root = Directory('test/.polymorphic_ir_tmp').absolute.path;
       Directory(root).createSync(recursive: true);
       final fixture = Directory(root).createTempSync('multifile_');
+      addTearDown(() {
+        final rootDir = Directory(root);
+        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+      });
       File('${fixture.path}/base_node.dart').writeAsStringSync(
         '$_annotationImport'
         '''

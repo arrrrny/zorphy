@@ -268,6 +268,9 @@ void main() {
 Directory _makeFixtureDir() {
   final root = Directory('test/.shared_part_cache_tmp').absolute;
   root.createSync(recursive: true);
+  addTearDown(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
   return root.createTempSync('fixture_');
 }
 

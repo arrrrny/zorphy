@@ -72,7 +72,9 @@ void main() {
       final probeParent = Directory('test/.issue_230_$pid')
         ..createSync(recursive: true);
       final probe = probeParent.createTempSync('issue_230_').absolute;
-      addTearDown(() => probe.deleteSync(recursive: true));
+      addTearDown(() {
+        if (probeParent.existsSync()) probeParent.deleteSync(recursive: true);
+      });
 
       final annotationRoot = Directory.current.parent.uri
           .resolve('zorphy_annotation/')

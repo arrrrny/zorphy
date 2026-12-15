@@ -65,7 +65,10 @@ ZorphyNodeIr _node({
   final probeParent = Directory('test/.mock_compile_$pid')
     ..createSync(recursive: true);
   final probe = probeParent.createTempSync('issue_190_');
-  addTearDown(() => probe.deleteSync(recursive: true));
+  addTearDown(() {
+    final rootDir = probe.parent;
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
 
   File('${probe.path}/pubspec.yaml').writeAsStringSync(
     'name: mock_compile_probe\n'

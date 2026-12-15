@@ -19,7 +19,10 @@ Future<LibraryElement> _resolve(String source) async {
   final root = Directory('test/.archetype_parser_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
-  addTearDown(() => fixture.deleteSync(recursive: true));
+  addTearDown(() {
+    final rootDir = Directory(root);
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   final path = '${fixture.path}/nodes.dart';
   File(path).writeAsStringSync(source);
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);

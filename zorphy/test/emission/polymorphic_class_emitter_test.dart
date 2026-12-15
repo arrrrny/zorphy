@@ -32,7 +32,10 @@ Future<String> _compose(String source) async {
   final root = Directory('test/.redacted_969_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
-  addTearDown(() => fixture.deleteSync(recursive: true));
+  addTearDown(() {
+    final rootDir = fixture.parent;
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   final path = '${fixture.path}/nodes.dart';
   File(path).writeAsStringSync(source);
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
@@ -168,7 +171,10 @@ Directory _probe(Map<String, String> files) {
   final probe = Directory('test/.declared_interfaces_analyze').absolute.path;
   Directory(probe).createSync(recursive: true);
   final fixture = Directory(probe).createTempSync('fixture_');
-  addTearDown(() => fixture.deleteSync(recursive: true));
+  addTearDown(() {
+    final rootDir = fixture.parent;
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   File('${fixture.path}/pubspec.yaml').writeAsStringSync(
     'name: probe_declared_interfaces\n'
     'environment:\n'

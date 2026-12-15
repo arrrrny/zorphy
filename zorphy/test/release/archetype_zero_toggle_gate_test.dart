@@ -97,6 +97,8 @@ void main() {
 
   tearDownAll(() {
     if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+    final root = Directory('test/.archetype_gate_tmp').absolute;
+    if (root.existsSync()) root.deleteSync(recursive: true);
   });
 
   group('zero-toggle guarantee', () {

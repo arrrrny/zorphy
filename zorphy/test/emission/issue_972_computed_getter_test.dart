@@ -40,7 +40,10 @@ Future<(PolymorphicIr, String)> _compose(Map<String, String> sources) async {
   final root = Directory('test/.issue972_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
-  addTearDown(() => fixture.deleteSync(recursive: true));
+  addTearDown(() {
+    final rootDir = fixture.parent;
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   for (final entry in sources.entries) {
     File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
   }
@@ -92,7 +95,10 @@ Directory _probe(Map<String, String> files) {
   final probe = Directory('test/.issue972_analyze').absolute.path;
   Directory(probe).createSync(recursive: true);
   final fixture = Directory(probe).createTempSync('fixture_');
-  addTearDown(() => fixture.deleteSync(recursive: true));
+  addTearDown(() {
+    final rootDir = fixture.parent;
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   File('${fixture.path}/pubspec.yaml').writeAsStringSync(
     'name: probe_972\n'
     'environment:\n'

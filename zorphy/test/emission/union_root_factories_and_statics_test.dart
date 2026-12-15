@@ -37,6 +37,10 @@ Future<(PolymorphicIr, String)> _compose(
   final root = Directory('test/.union271_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
+  addTearDown(() {
+    final rootDir = Directory(root);
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
   for (final entry in sources.entries) {
     File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
   }
@@ -344,7 +348,10 @@ class \$AsyncSliceFailed<T> implements \$AsyncSlice<T> {
         final probe = Directory('test/.union351_tmp').absolute.path;
         Directory(probe).createSync(recursive: true);
         final fixture = Directory(probe).createTempSync('fixture_');
-        addTearDown(() => fixture.deleteSync(recursive: true));
+        addTearDown(() {
+          final rootDir = fixture.parent;
+          if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+        });
         File('${fixture.path}/pubspec.yaml').writeAsStringSync(
           'name: probe_351\n'
           'environment:\n'
@@ -475,7 +482,10 @@ class $Violation implements $AppFailure {
         final probe = Directory('test/.union290_tmp').absolute.path;
         Directory(probe).createSync(recursive: true);
         final fixture = Directory(probe).createTempSync('fixture_');
-        addTearDown(() => fixture.deleteSync(recursive: true));
+        addTearDown(() {
+          final rootDir = fixture.parent;
+          if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+        });
         File('${fixture.path}/pubspec.yaml').writeAsStringSync(
           'name: probe_290\n'
           'environment:\n'
@@ -569,7 +579,10 @@ class $NetworkFailure implements $AppFailure {
         final probe = Directory('test/.union293_tmp').absolute.path;
         Directory(probe).createSync(recursive: true);
         final fixture = Directory(probe).createTempSync('fixture_');
-        addTearDown(() => fixture.deleteSync(recursive: true));
+        addTearDown(() {
+          final rootDir = fixture.parent;
+          if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+        });
         File('${fixture.path}/pubspec.yaml').writeAsStringSync(
           'name: probe_293\n'
           'environment:\n'
@@ -642,7 +655,10 @@ class $Box<T> {
         final probe = Directory('test/.box294_tmp').absolute.path;
         Directory(probe).createSync(recursive: true);
         final fixture = Directory(probe).createTempSync('fixture_');
-        addTearDown(() => fixture.deleteSync(recursive: true));
+        addTearDown(() {
+          final rootDir = fixture.parent;
+          if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+        });
         File('${fixture.path}/pubspec.yaml').writeAsStringSync(
           'name: probe_294\n'
           'environment:\n'
@@ -856,7 +872,10 @@ class $Wrapped<T> implements $Envelope<T> {
         final probeParent = Directory('test/.issue_271_$pid')
           ..createSync(recursive: true);
         final probe = probeParent.createTempSync('issue_271_').absolute;
-        addTearDown(() => probe.deleteSync(recursive: true));
+        addTearDown(() {
+          final rootDir = probe.parent;
+          if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+        });
 
         final annotationRoot = Directory.current.parent.uri
             .resolve('zorphy_annotation/')
@@ -979,7 +998,10 @@ class $NetworkFailure implements $AppFailure {
       final probeParent = Directory('test/.issue_310_$pid')
         ..createSync(recursive: true);
       final probe = probeParent.createTempSync('issue_310_').absolute;
-      addTearDown(() => probe.deleteSync(recursive: true));
+      addTearDown(() {
+        final rootDir = probe.parent;
+        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+      });
 
       File('${probe.path}/pubspec.yaml').writeAsStringSync(
         'name: issue_310_probe\n'
@@ -1051,7 +1073,10 @@ class $OtherVariant implements $Other {}
       final probe = Directory('test/.union468_tmp').absolute.path;
       Directory(probe).createSync(recursive: true);
       final fixture = Directory(probe).createTempSync('fixture_');
-      addTearDown(() => fixture.deleteSync(recursive: true));
+      addTearDown(() {
+        final rootDir = fixture.parent;
+        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+      });
       File('${fixture.path}/pubspec.yaml').writeAsStringSync(
         'name: probe_468\n'
         'environment:\n'
