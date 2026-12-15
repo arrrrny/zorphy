@@ -26,11 +26,6 @@ Code _corruptMapsBody(ZorphyNodeIr node) {
   ];
   final isDispatch = leaves.isNotEmpty && !node.isConcreteLeaf;
 
-  final statements = <Code>[
-    const Code('final base = validMap();'),
-    const Code('final maps = <Map<String, Object?>>[];'),
-  ];
-
   // A dispatch node's `fromWire` validates the discriminator, and a
   // hierarchy intent leaf validates its own tag (#1095) in
   // `_leafFromWireBody`. The discriminator corruptions below are emitted
@@ -39,14 +34,15 @@ Code _corruptMapsBody(ZorphyNodeIr node) {
   // and a tag corruption would only duplicate the same `/kind` path.
   final isPolymorphicRoot = !node.isConcreteLeaf;
 
+  final rootCorruptions = <Code>[];
   if (isPolymorphicRoot && node.discriminatorKey.isNotEmpty) {
     final key = node.discriminatorKey;
-    statements.add(
+    rootCorruptions.add(
       Code(
         "maps.add(Map<String, Object?>.of(base)..remove('$key')); // missing discriminator",
       ),
     );
-    statements.add(
+    rootCorruptions.add(
       Code(
         "maps.add(Map<String, Object?>.of(base)..[ '$key' ] = '__unknown_discriminator__'); // unknown discriminator",
       ),
@@ -58,17 +54,21 @@ Code _corruptMapsBody(ZorphyNodeIr node) {
   // root fixtures class — not just `leaves.first`. A consumer driving a
   // boundary gate from the root class alone then gets one corrupted payload
   // per required field across all leaves.
+  //
+  // The corruptions are collected per target FIRST, so a base local is
+  // declared only when something references it (#1128): a zero-field node
+  // corrupts nothing, and `unused_local_variable` is a warning that still
+  // fails a consumer's `analyze` gate.
   final targets = isDispatch ? leaves : <ZorphyNodeIr>[node];
+  final targetCorruptions = <int, List<Code>>{};
   for (var targetIndex = 0; targetIndex < targets.length; targetIndex++) {
     final baseName = targetIndex == 0 ? 'base' : 'base$targetIndex';
-    if (targetIndex > 0) {
-      statements.add(Code('final $baseName = validMap(seed: $targetIndex);'));
-    }
+    final corruptions = <Code>[];
     for (final field in MockFixtureEmitter.payloadFields(
       targets[targetIndex],
     )) {
       if (!field.isNullable) {
-        statements.add(
+        corruptions.add(
           Code(
             'maps.add(Map<String, Object?>.of($baseName)'
             '..remove(${dartStringLiteral(field.name)}));',
@@ -81,7 +81,7 @@ Code _corruptMapsBody(ZorphyNodeIr node) {
       // literal. Skipping the wrong-type map keeps the "100% BoundaryErr"
       // gate true; the missing-key map still covers required fields.
       if (corruptVal != null) {
-        statements.add(
+        corruptions.add(
           Code(
             'maps.add(Map<String, Object?>.of($baseName)'
             '..[ ${dartStringLiteral(field.name)} ] = $corruptVal);',
@@ -89,6 +89,22 @@ Code _corruptMapsBody(ZorphyNodeIr node) {
         );
       }
     }
+    if (corruptions.isNotEmpty) targetCorruptions[targetIndex] = corruptions;
+  }
+
+  final statements = <Code>[];
+  if (rootCorruptions.isNotEmpty || targetCorruptions.containsKey(0)) {
+    statements.add(const Code('final base = validMap();'));
+  }
+  statements.add(const Code('final maps = <Map<String, Object?>>[];'));
+  statements.addAll(rootCorruptions);
+  statements.addAll(targetCorruptions[0] ?? const []);
+  for (final entry in targetCorruptions.entries) {
+    if (entry.key == 0) continue;
+    statements.add(
+      Code('final base${entry.key} = validMap(seed: ${entry.key});'),
+    );
+    statements.addAll(entry.value);
   }
 
   statements.add(const Code('return maps;'));
