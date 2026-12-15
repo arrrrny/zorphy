@@ -6,11 +6,12 @@ import 'package:test/test.dart';
 ///
 /// The mutation scope is `test/runtime/` — it MUST have ZERO process spawns
 /// and pass deterministically, so a mutation sweep (hundreds of mutants × a test
-/// run each) is tractable. The spawn count is a hard `== 0` gate; the wall
-/// budget (`_wallBudget`) is enforced only under CI, with a generous margin, so
-/// the assertion is on the bounded scope and never on a developer's host load
-/// (Hard Rule 4: deterministic CI assertions only — the wall gate is confined
-/// to CI for exactly that reason). Process-spawning tests (`dart compile exe`,
+/// run each) is tractable. The spawn count is a hard `== 0` gate, and the
+/// scope's cost is pinned STRUCTURALLY (issue #1117): only the declared
+/// analyzer-backed files may pay an analyzer run, and nothing in the scope
+/// sleeps or polls. A wall-clock budget is deliberately not used — it measures
+/// host load, not the scope (Hard Rule 4: deterministic CI assertions only).
+/// Process-spawning tests (`dart compile exe`,
 /// `build_runner`, `Process.run`) are mutation-intractable and belong to the
 /// proof layer (`test/emission/`, `test/generation/`, `test/release/`, AOT
 /// golden), which is excluded from mutation by declared scope and reported,
@@ -29,17 +30,14 @@ const _spawnTokens = <String>[
   'build_runner',
 ];
 
-/// Wall budget for `dart test test/runtime/` under CI (issue #395 AC2). The
-/// measured runtime is ~15 s (605 tests, zero spawns); 90 s is a 6× margin
-/// sized to absorb full-suite concurrency — under the merge gate's whole-suite
-/// `dart test` run (default concurrency), the inner `dart test test/runtime`
-/// subprocess competes for CPU with sibling test files, so the wall measurement
-/// is taken under scheduler load, not in isolation. The margin is deliberately
-/// generous so the assertion stays on the bounded scope (spawn-free, fast)
-/// without admitting a slow, mutation-intractable scope, and without flaking on
-/// host contention (Hard Rule 4). Enforced only when the `CI` environment
-/// variable is set.
-const _wallBudget = Duration(seconds: 90);
+/// The analyzer-backed files `test/runtime/` is allowed to carry. Each one pays
+/// an analyzer run per mutant that the cheap pass leaves alive, so this list is
+/// the scope's real cost knob: adding a file here is a deliberate cost increase,
+/// not a drive-by. Pinned deterministically by the cost check below.
+const _analyzerBackedScopeFiles = <String>[
+  'archetype_parser_evaluated_test.dart',
+  'intent_emitter_evaluated_test.dart',
+];
 
 void main() {
   group('fast mutation scope (issue #392)', () {
@@ -71,14 +69,15 @@ void main() {
       );
     });
 
-    test('dart test test/runtime/ passes (exit code) and stays inside the wall '
-        'budget (CI only)', () {
-      final stopwatch = Stopwatch()..start();
+    test('dart test test/runtime/ passes (exit code)', () {
+      // `-j 2`: the fleet's concurrency cap on a shared host (an uncapped
+      // suite starved the pool once, arrrrny/forklift#176).
       final result = Process.runSync(Platform.resolvedExecutable, [
         'test',
+        '-j',
+        '2',
         'test/runtime',
       ], workingDirectory: '$_repoRoot/zorphy');
-      stopwatch.stop();
 
       expect(
         result.exitCode,
@@ -86,25 +85,50 @@ void main() {
         reason:
             'dart test test/runtime failed:\n${result.stdout}\n${result.stderr}',
       );
+      // The backstop is deliberately generous: the suite runs at the fleet's
+      // `-j 2` cap, so it is slower than an uncapped run on a shared host.
+    }, timeout: const Timeout(Duration(minutes: 10)));
 
-      // Wall gate (issue #395 AC2): skip when CI is unset so a developer's
-      // host load never trips it; under CI, assert the bounded scope stays
-      // inside `_wallBudget`.
-      final ci = Platform.environment['CI'];
-      if (ci != null && ci.isNotEmpty) {
-        expect(
-          stopwatch.elapsed,
-          lessThan(_wallBudget),
-          reason:
-              'dart test test/runtime/ took ${stopwatch.elapsed.inSeconds}s, '
-              'over the ${_wallBudget.inSeconds}s budget. The mutation scope '
-              'must stay fast and spawn-free; move slow or process-spawning '
-              'tests to the proof layer (test/generation/, test/emission/).',
+    test('the fast mutation scope stays structurally bounded (deterministic '
+        'cost check)', () {
+      // Issue #1117: the wall-clock budget this replaces measured host load,
+      // not the scope (Hard Rule 4). The scope's cost is pinned structurally
+      // instead: every file is spawn-free (the test above), only the DECLARED
+      // analyzer-backed files may pay an analyzer run, and nothing sleeps.
+      final runtimeDir = Directory('$_repoRoot/zorphy/test/runtime');
+      final analyzerBacked = <String>[];
+      final sleeping = <String>[];
+      for (final file in runtimeDir.listSync(recursive: true)) {
+        if (file is! File || !file.path.endsWith('.dart')) continue;
+        final content = file.readAsStringSync();
+        final relative = file.path.replaceFirst(
+          '$_repoRoot/zorphy/test/runtime/',
+          '',
         );
+        if (content.contains("@Tags(['analyzer'])")) {
+          analyzerBacked.add(relative);
+        }
+        if (content.contains('Future.delayed(') ||
+            RegExp(r'(^|[^A-Za-z0-9_])sleep\(').hasMatch(content)) {
+          sleeping.add(relative);
+        }
       }
-      // The Timeout below is deliberately larger than `_wallBudget` so that,
-      // under CI, a genuine hang trips the actionable wall-budget assertion
-      // above first rather than this generic backstop (issue #416 nitpick).
-    }, timeout: const Timeout(Duration(minutes: 5)));
+      analyzerBacked.sort();
+      expect(
+        analyzerBacked,
+        equals(_analyzerBackedScopeFiles),
+        reason:
+            'the analyzer-backed files in test/runtime/ are the expensive half '
+            'of every mutant run. A new one is a real cost increase: declare '
+            'it here deliberately, or move it to the proof layer.',
+      );
+      expect(
+        sleeping,
+        isEmpty,
+        reason:
+            'test/runtime/ must not sleep or poll: a delay is wall time '
+            'multiplied by every mutant.\n${sleeping.join('\n')}',
+      );
+    });
   });
 }

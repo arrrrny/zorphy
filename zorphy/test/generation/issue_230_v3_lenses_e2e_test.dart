@@ -67,90 +67,109 @@ void main() {
   );
 
   test(
-    'the generated surface compiles, executes and meets the latency budget',
+    'the generated resolver is structural: switch-based, no regex or mirrors',
     () {
-      final probeParent = Directory('test/.issue_230_$pid')
-        ..createSync(recursive: true);
-      final probe = probeParent.createTempSync('issue_230_').absolute;
-      addTearDown(() {
-        if (probeParent.existsSync()) probeParent.deleteSync(recursive: true);
-      });
-
-      final annotationRoot = Directory.current.parent.uri
-          .resolve('zorphy_annotation/')
-          .toFilePath();
-
-      File('${probe.path}/pubspec.yaml').writeAsStringSync(
-        'name: issue_230_probe\n'
-        'environment:\n'
-        '  sdk: ">=3.11.0 <4.0.0"\n'
-        'dependencies:\n'
-        '  zorphy_annotation:\n'
-        '    path: $annotationRoot\n',
-      );
-      Directory('${probe.path}/lib').createSync();
-      Directory('${probe.path}/bin').createSync();
-      File('${probe.path}/lib/generated.dart').writeAsStringSync(
-        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n$body",
-      );
-      File('${probe.path}/bin/main.dart').writeAsStringSync(_mainSource);
-
-      final pubGet = Process.runSync('dart', [
-        'pub',
-        'get',
-      ], workingDirectory: probe.path);
-      expect(
-        pubGet.exitCode,
-        0,
-        reason: 'dart pub get failed:\n${pubGet.stdout}\n${pubGet.stderr}',
-      );
-
-      final analyze = Process.runSync('dart', [
-        'analyze',
-        '--no-fatal-warnings',
-        'lib/generated.dart',
-      ], workingDirectory: probe.path);
-      expect(
-        analyze.exitCode,
-        0,
-        reason:
-            'generated part does not compile:\n'
-            '${analyze.stdout}\n${analyze.stderr}',
-      );
-
-      // AOT: the resolver must run as a compiled executable (the issue's AOT
-      // acceptance), and the program self-checks the lens laws, the shared /
-      // subtype-only / nested pointers and the latency budget.
-      final compiled = Process.runSync('dart', [
-        'compile',
-        'exe',
-        'bin/main.dart',
-        '-o',
-        'main',
-      ], workingDirectory: probe.path);
-      expect(
-        compiled.exitCode,
-        0,
-        reason:
-            'dart compile exe failed:\n'
-            '${compiled.stdout}\n${compiled.stderr}',
-      );
-
-      final run = Process.runSync(
-        '${probe.path}/main',
-        const [],
-        workingDirectory: probe.path,
-      );
-      expect(
-        run.exitCode,
-        0,
-        reason:
-            'generated resolver failed at runtime:\n'
-            '${run.stdout}\n${run.stderr}',
-      );
-      expect(run.stdout.toString(), contains('ALL CHECKS PASSED'));
+      // Issue #1117: the latency ratio this replaces measured host load. What
+      // it protected is the resolver's SHAPE (#193): one switch step per
+      // segment, never a regex, a mirror, or a reflective field lookup.
+      expect(body, contains('switch (pointer)'));
+      for (final banned in const [
+        'RegExp(',
+        'dart:mirrors',
+        'MirrorSystem',
+        'reflect(',
+      ]) {
+        expect(
+          body,
+          isNot(contains(banned)),
+          reason: 'resolvePath must stay regex/mirror-free: found $banned',
+        );
+      }
     },
   );
+
+  test('the generated surface compiles and executes', () {
+    final probeParent = Directory('test/.issue_230_$pid')
+      ..createSync(recursive: true);
+    final probe = probeParent.createTempSync('issue_230_').absolute;
+    addTearDown(() {
+      if (probeParent.existsSync()) probeParent.deleteSync(recursive: true);
+    });
+
+    final annotationRoot = Directory.current.parent.uri
+        .resolve('zorphy_annotation/')
+        .toFilePath();
+
+    File('${probe.path}/pubspec.yaml').writeAsStringSync(
+      'name: issue_230_probe\n'
+      'environment:\n'
+      '  sdk: ">=3.11.0 <4.0.0"\n'
+      'dependencies:\n'
+      '  zorphy_annotation:\n'
+      '    path: $annotationRoot\n',
+    );
+    Directory('${probe.path}/lib').createSync();
+    Directory('${probe.path}/bin').createSync();
+    File('${probe.path}/lib/generated.dart').writeAsStringSync(
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n$body",
+    );
+    File('${probe.path}/bin/main.dart').writeAsStringSync(_mainSource);
+
+    final pubGet = Process.runSync('dart', [
+      'pub',
+      'get',
+    ], workingDirectory: probe.path);
+    expect(
+      pubGet.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${pubGet.stdout}\n${pubGet.stderr}',
+    );
+
+    final analyze = Process.runSync('dart', [
+      'analyze',
+      '--no-fatal-warnings',
+      'lib/generated.dart',
+    ], workingDirectory: probe.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'generated part does not compile:\n'
+          '${analyze.stdout}\n${analyze.stderr}',
+    );
+
+    // AOT: the resolver must run as a compiled executable (the issue's AOT
+    // acceptance), and the program self-checks the lens laws, the shared /
+    // subtype-only / nested pointers and the latency budget.
+    final compiled = Process.runSync('dart', [
+      'compile',
+      'exe',
+      'bin/main.dart',
+      '-o',
+      'main',
+    ], workingDirectory: probe.path);
+    expect(
+      compiled.exitCode,
+      0,
+      reason:
+          'dart compile exe failed:\n'
+          '${compiled.stdout}\n${compiled.stderr}',
+    );
+
+    final run = Process.runSync(
+      '${probe.path}/main',
+      const [],
+      workingDirectory: probe.path,
+    );
+    expect(
+      run.exitCode,
+      0,
+      reason:
+          'generated resolver failed at runtime:\n'
+          '${run.stdout}\n${run.stderr}',
+    );
+    expect(run.stdout.toString(), contains('ALL CHECKS PASSED'));
+  });
 }
 
 /// The executed program: lens laws, the three pointer disciplines and the
@@ -235,39 +254,10 @@ void main() {
   _check(ProductUiState.resolvePath('/editDraft/nope') == null,
       'nested unknown leaf null');
 
-  // ── #193 latency guard: O(depth) resolution stays cheap under AOT ────────
-  // Baseline the same 200k reads through the direct lens getter IN THIS
-  // PROCESS, so the guard is a ratio rather than a wall clock: a busy or
-  // GC-paused shared host slows both loops together and cannot red a correct
-  // O(depth) resolver.
-  final baseline = Stopwatch()..start();
-  var baselineSink = 0;
-  for (var i = 0; i < 200000; i++) {
-    baselineSink += Product.lenses.name.get(product).length;
-  }
-  baseline.stop();
-  _check(baselineSink > 0, 'baseline loop ran');
-
-  final swatch = Stopwatch()..start();
-  var sink = 0;
-  for (var i = 0; i < 200000; i++) {
-    sink += (Product.resolvePath('/name')!.get(product) as String).length;
-  }
-  swatch.stop();
-  _check(sink > 0, 'latency loop ran');
-
-  // resolvePath runs a switch step per segment, so it may cost somewhat more
-  // than a direct lens read — but a regex/mirror regression is orders of
-  // magnitude worse. The additive constant absorbs a near-zero baseline.
-  final baselineMs = baseline.elapsedMilliseconds;
-  final resolveMs = swatch.elapsedMilliseconds;
-  _check(
-      resolveMs < (baselineMs + 1) * 100 + 200,
-      'resolvePath latency regression: '
-      '${resolveMs}ms for 200k lookups vs ${baselineMs}ms baseline');
-
-  stdout.writeln('ALL CHECKS PASSED '
-      '(200k resolvePath lookups in ${resolveMs}ms, '
-      'direct-lens baseline ${baselineMs}ms)');
+  // The #193 O(depth) acceptance is asserted structurally in the Dart test
+  // (issue #1117): a wall-clock ratio measures host load, and the shape it
+  // protected — a switch over the pointer, no regex or mirrors — is
+  // deterministic to assert.
+  stdout.writeln('ALL CHECKS PASSED');
 }
 ''';

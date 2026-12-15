@@ -466,6 +466,85 @@ jobs:
             --report zorphy_migrator/mutation-out/mutation-test.xunit.xml \
             $require
 
+  # Kill-set non-regression (specs/562, issue #1117): a PR must not weaken the
+  # tests that cover a scoped production file. `scripts/check_kill_set_non_regression.sh`
+  # compares the merge base's and the PR head's mutation reports per scoped
+  # file: a drop in killed mutants (total unchanged) or in kill-set assertions
+  # is a REGRESSION, a drop in the mutant total is a behaviour-preserving
+  # SIMPLIFICATION, and zero-mutant accounting files pass.
+  #
+  # The HEAD report is the shard sweep this PR already ran. The BASE report is
+  # produced here for the files the PR actually reached: an untouched file has
+  # the same mutants and the same tests at both refs, so re-sweeping it buys
+  # nothing. The base slice is emitted from the BASE tree's own manifest and
+  # test commands, never from the head's — head may name a test file that does
+  # not exist at base, and mutation_test aborts when the unmodified code is red.
+  kill_set_non_regression:
+    needs: [mutation_scope, mutation_gate_shards]
+    if: needs.mutation_scope.outputs.sweep == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Both refs are read from git (the guard's assertion count greps each
+          # tree), so the full history must be present.
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: stable
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: mutation-shard-*
+          path: shard-reports
+      - name: Union the shard reports into the HEAD mutation report
+        run: |
+          set -euo pipefail
+          # The guard greps the xunit text, so concatenated <testsuites> are a
+          # valid union. A shard owning only zero-mutant files writes the
+          # synthesized empty report, which contributes nothing.
+          cat shard-reports/mutation-shard-*/mutation-test.xunit.xml > head-mutation.xml
+          echo "head mutation testcases: $(grep -c '<testcase' head-mutation.xml || true)"
+      - name: Emit and sweep the BASE slice
+        id: base
+        run: |
+          set -euo pipefail
+          base="origin/${{ github.base_ref }}"
+          head_sha="$(git rev-parse HEAD)"
+          # A linked worktree of this clone: the object store and refs are
+          # shared, so `git diff base..head_sha` resolves inside it.
+          git worktree add --detach "$RUNNER_TEMP/base-tree" "$base"
+          ( cd "$RUNNER_TEMP/base-tree/zorphy_annotation" && dart pub get )
+          ( cd "$RUNNER_TEMP/base-tree/zorphy" && dart pub get )
+          ( cd "$RUNNER_TEMP/base-tree" \
+            && bash scripts/mutation_gate.sh --base "$base" --head "$head_sha" \
+                 --emit-changed-config zorphy/base-changed-scope.xml )
+          scope="$RUNNER_TEMP/base-tree/zorphy/base-changed-scope.xml"
+          report="$RUNNER_TEMP/base-tree/zorphy/base-out/mutation-test.xunit.xml"
+          if [ ! -f "$scope" ] || ! grep -q '<file>' "$scope"; then
+            # Nothing scoped changed at base: an empty report keeps the guard's
+            # assertion-count half (which reads git, not the report) running.
+            echo "kill_set_non_regression: the diff reaches no scoped file at base"
+            mkdir -p "$(dirname "$report")"
+            printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' > "$report"
+          else
+            ( cd "$RUNNER_TEMP/base-tree/zorphy" \
+              && rm -rf base-out \
+              && dart run mutation_test -f all -o base-out base-changed-scope.xml )
+          fi
+          echo "report=$report" >> "$GITHUB_OUTPUT"
+      - name: Kill-set non-regression guard
+        run: |
+          set -euo pipefail
+          bash scripts/check_kill_set_non_regression.sh \
+            --base "origin/${{ github.base_ref }}" \
+            --head HEAD \
+            --base-report "${{ steps.base.outputs.report }}" \
+            --head-report head-mutation.xml \
+            --scope zorphy/mutation-scope.xml
+      - name: Remove the base worktree
+        if: always()
+        run: git worktree remove --force "$RUNNER_TEMP/base-tree" || true
+
   format:
     runs-on: ubuntu-latest
     steps:
