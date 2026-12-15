@@ -257,6 +257,75 @@ Method _dateTimeHelper() => Method((m) {
     ]);
 });
 
+Method _uriHelper() => Method((m) {
+  m
+    ..name = '_boundaryUri'
+    ..returns = refer('Uri?')
+    ..requiredParameters.add(_param('value', 'Object?'))
+    ..requiredParameters.add(_param('path', 'String'))
+    ..requiredParameters.add(_param('violations', 'List<FieldViolation>'))
+    ..body = Block.of([
+      _if(
+        refer('value').isA(referType('Uri')),
+        refer('value').returned.statement,
+      ),
+      _if(
+        refer('value').isA(referType('String')),
+        Block.of([
+          declareFinal('parsed')
+              .assign(refer('Uri').property('tryParse').call([refer('value')]))
+              .statement,
+          _if(
+            refer('parsed').notEqualTo(literalNull),
+            refer('parsed').returned.statement,
+          ),
+        ]),
+      ),
+      refer('violations').property('add').call([
+        _violation(
+          path: refer('path'),
+          expected: literalString('Uri (String)'),
+        ),
+      ]).statement,
+      literalNull.returned.statement,
+    ]);
+});
+
+/// A map read that keeps the key's in-memory type: a `Map<int, V>` handed to
+/// the codec directly is a `Map<Object?, Object?>`, while a JSON transport
+/// always delivers a `Map<String, Object?>` whose keys the caller parses back.
+Method _entriesHelper() => Method((m) {
+  m
+    ..name = '_boundaryEntries'
+    ..returns = refer('Map<Object?, Object?>?')
+    ..requiredParameters.addAll([
+      _param('value', 'Object?'),
+      _param('path', 'String'),
+      _param('violations', 'List<FieldViolation>'),
+    ])
+    ..body = Block.of([
+      _if(
+        refer('value').isA(referType('Map<String, Object?>')),
+        refer('value').returned.statement,
+      ),
+      _if(
+        refer('value').isA(referType('Map')),
+        refer('Map<Object?, Object?>')
+            .property('of')
+            .call([refer('value')])
+            .returned
+            .statement,
+      ),
+      refer('violations').property('add').call([
+        _violation(
+          path: refer('path'),
+          expected: literalString('Map<Object?, Object?>'),
+        ),
+      ]).statement,
+      literalNull.returned.statement,
+    ]);
+});
+
 Parameter _param(String name, String type) => Parameter((p) {
   p
     ..name = name

@@ -76,6 +76,132 @@ DateTime? _asDateTime(
   return null;
 }
 
+/// [value] as a [Duration]. See [ZorphyPatchWire.asDuration].
+Duration? _asDuration(
+  Object? value,
+  String path,
+  List<FieldViolation> violations,
+) {
+  if (value is Duration) return value;
+  if (value is int) return Duration(microseconds: value);
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'Duration (microseconds int)',
+      actual: _describe(value),
+    ),
+  );
+  return null;
+}
+
+/// [value] as a [Uri]. See [ZorphyPatchWire.asUri].
+Uri? _asUri(Object? value, String path, List<FieldViolation> violations) {
+  if (value is Uri) return value;
+  if (value is String) {
+    final parsed = Uri.tryParse(value);
+    if (parsed != null) return parsed;
+  }
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'Uri (String)',
+      actual: _describe(value),
+    ),
+  );
+  return null;
+}
+
+/// [value] as a [Uint8List]. See [ZorphyPatchWire.asUint8List].
+Uint8List? _asUint8List(
+  Object? value,
+  String path,
+  List<FieldViolation> violations,
+) {
+  if (value is Uint8List) return value;
+  if (value is List<int>) return Uint8List.fromList(value);
+  if (value is String) {
+    try {
+      return base64Decode(value);
+    } on FormatException {
+      // Falls through to the violation below: a corrupt base64 is a wire
+      // error, never a thrown exception at the trust boundary.
+    }
+  }
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'Uint8List (base64 String)',
+      actual: _describe(value),
+    ),
+  );
+  return null;
+}
+
+/// A [Map] key of [K] parsed from its JSON string spelling.
+///
+/// [enumValues] is the enum's constant list when [K] is an enum: a name can
+/// only be resolved against it, since a generic [K] carries no values.
+K? _mapKey<K>(
+  Object? value,
+  String path,
+  List<FieldViolation> violations, [
+  List<K>? enumValues,
+]) {
+  if (value is K) return value;
+  if (value is String) {
+    Object? parsed;
+    if (K == int) {
+      parsed = int.tryParse(value);
+    } else if (K == double) {
+      parsed = double.tryParse(value);
+    } else if (K == num) {
+      parsed = num.tryParse(value);
+    } else if (K == bool) {
+      parsed = value == 'true' ? true : (value == 'false' ? false : null);
+    } else if (K == Duration) {
+      final micros = int.tryParse(value);
+      parsed = micros == null ? null : Duration(microseconds: micros);
+    } else if (K == Uri) {
+      parsed = Uri.tryParse(value);
+    } else if (K == DateTime) {
+      parsed = DateTime.tryParse(value);
+    } else if (enumValues != null) {
+      for (final candidate in enumValues) {
+        if (candidate is Enum && candidate.name == value) return candidate;
+      }
+    }
+    if (parsed is K) return parsed;
+  }
+  violations.add(
+    FieldViolation(path: path, expected: '$K key', actual: _describe(value)),
+  );
+  return null;
+}
+
+/// The wire spelling of one [Map] key.
+///
+/// A JSON object only accepts String keys, so every supported key type gets a
+/// String spelling that [_mapKey] parses back: an enum its name, a `Duration`
+/// its microsecond count, a `Uri`/`DateTime` their canonical strings, and the
+/// primitives their `toString`. A key type with no round-trip is refused here
+/// rather than silently corrupting every entry after transport.
+String _mapKeyOf<K>(K key) {
+  if (key == null) return 'null';
+  if (key is String) return key;
+  if (key is Enum) return key.name;
+  if (key is Duration) return key.inMicroseconds.toString();
+  if (key is Uri) return key.toString();
+  if (key is DateTime) return key.toIso8601String();
+  if (key is int || key is double || key is num || key is bool) {
+    return key.toString();
+  }
+  throw ArgumentError.value(
+    key,
+    'key',
+    'unsupported Map key type (no JSON round-trip): ${key.runtimeType}',
+  );
+}
+
 /// [value] as one of [values] by name. See [ZorphyPatchWire.enumByName].
 E? _enumByName<E extends Enum>(
   List<E> values,

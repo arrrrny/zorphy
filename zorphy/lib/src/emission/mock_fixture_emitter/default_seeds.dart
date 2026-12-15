@@ -8,12 +8,10 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
   /// honest seed.
   ///
   /// Total over the seeder's surface — `String`, `int`/`num`, `double`, `bool`,
-  /// `DateTime`, `Duration`, a nested `$`-declared contract, and a
-  /// `List`/`Set`/`Map` of those — and `null` everywhere else. `Uint8List`,
-  /// `Uri` and a type variable land in that `null`: this emitter cannot
-  /// construct one, and the old catch-all pretending it was a `String` is what
-  /// made the emitted source fail to compile. The callers decide what to do
-  /// with a `null` (see the seedability note on the library).
+  /// `DateTime`, `Duration`, `Uint8List`, `Uri`, a nested `$`-declared
+  /// contract, and a `List`/`Set`/`Map` of those — and `null` everywhere else
+  /// (a type variable). The callers decide what to do with a `null` (see the
+  /// seedability note on the library).
   ///
   /// A nested `$`-contract is the ONE entry whose value can still be `null` at
   /// RUNTIME, and only through `maybeSingle`: the nested node's own seeder
@@ -82,6 +80,13 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
       'Duration' => _code(
         'Duration(hours: ${_render(seed)} + ${_stableOffset(field.name)})',
       ),
+      // A byte buffer seeds from two bounded bytes: an empty one would leave a
+      // base64 round-trip unexercised, and any length is a legal value.
+      'Uint8List' => _code(
+        'Uint8List.fromList(<int>'
+        '[${_render(seed)} % 256, ${_stableOffset(field.name)} % 256])',
+      ),
+      'Uri' => _code("Uri.parse('https://example.com/\${${_render(seed)}}')"),
       _ => _structuredSeed(
         bare,
         field,

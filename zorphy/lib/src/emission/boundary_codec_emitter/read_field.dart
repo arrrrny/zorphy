@@ -85,6 +85,9 @@ extension _BoundaryReadField on BoundaryCodecEmitter {
   /// statements under a null guard and stay declare-then-assign.
   bool _isSimpleShape(_Shape shape) => switch (shape) {
     _Shape.dateTime ||
+    _Shape.duration ||
+    _Shape.uint8List ||
+    _Shape.uri ||
     _Shape.number ||
     _Shape.scalar ||
     _Shape.enumValue => true,

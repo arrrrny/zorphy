@@ -88,6 +88,50 @@ abstract class \$InspectIntent {
     );
   });
 
+  test(
+    'a generic payload field encodes through the caller encoder (#1115)',
+    () async {
+      final ir = await _resolve({
+        'intents.dart':
+            '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$BoxIntent<T> {
+  T get value;
+  String get label;
+}
+''',
+      });
+
+      final emitted = flatSource(IntentEmitter().emitIntents(ir));
+
+      // The toWire signature carries one encoder per type parameter, alongside
+      // the recursion policy the bounded capability requires.
+      expect(
+        emitted,
+        contains(
+          'Map<String, Object?> Function(T value, {int depth, int maxDepth})? '
+          'encodeT',
+        ),
+        reason: 'a generic toWire must accept the caller encoder for T',
+      );
+      // The payload field routes through that encoder instead of only the
+      // runtime capability guard.
+      expect(
+        emitted,
+        contains('final encoder = encodeT;'),
+        reason: 'the emitted T field reads the encodeT parameter',
+      );
+      expect(
+        emitted,
+        contains('if (encoder != null) return encoder(item'),
+        reason: 'a supplied encoder is the authority for the T value',
+      );
+    },
+  );
+
   test('a dispatch descriptor with nothing to route declares no tag local '
       '(#1093)', () async {
     final ir = await _resolve({

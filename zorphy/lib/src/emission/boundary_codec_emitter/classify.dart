@@ -39,10 +39,12 @@ extension _BoundaryClassify on BoundaryCodecEmitter {
     }
     if (base.startsWith('Map<') && base.endsWith('>')) {
       final arguments = _splitArguments(base.substring(4, base.length - 1));
+      final key = arguments.length == 2 ? _strip(arguments[0]) : 'String';
       final value = arguments.length == 2 ? _strip(arguments[1]) : 'Object?';
       return _FieldType(
         _Shape.map,
         inner: value,
+        keyType: key,
         elementShape: _shapeOfType(
           value,
           known: known,
@@ -103,6 +105,9 @@ extension _BoundaryClassify on BoundaryCodecEmitter {
     // element-level `enumValue` branches below are dead code (issue #313).
     if (enumTypes.contains(base)) return _Shape.enumValue;
     if (base == 'DateTime') return _Shape.dateTime;
+    if (base == 'Duration') return _Shape.duration;
+    if (base == 'Uint8List') return _Shape.uint8List;
+    if (base == 'Uri') return _Shape.uri;
     if (base == 'double' || (widenNumbers && base == 'num')) {
       return _Shape.number;
     }

@@ -40,6 +40,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
@@ -104,6 +105,12 @@ String _assertionForEncode(String encode, String expr, String label) {
     case 'instance (JSON int widens)':
       return "check(($expr is int || $expr is double), "
           "'$label: encode=number (int widens to double)');";
+    case 'microseconds int':
+      return "check($expr is int, '$label: encode=microseconds int');";
+    case 'base64 String':
+      return "check($expr is String, '$label: encode=base64 String');";
+    case 'String (Uri)':
+      return "check($expr is String, '$label: encode=String (Uri)');";
     case 'name':
       return "check($expr is String, '$label: encode=name');";
     case 'element-wise':
@@ -134,6 +141,9 @@ String _assertionForDecode(String decode, String expr, String label) {
       return "check($expr is num, '$label: decode=asNum');";
     case 'ISO-8601 parse (violation on mismatch)':
     case 'asDateTime (violation on mismatch)':
+    case 'asDuration (violation on mismatch)':
+    case 'asUint8List (violation on mismatch)':
+    case 'asUri (violation on mismatch)':
     case 'enumByName (violation on mismatch)':
     case 'recursive fromWire (re-pathed violations)':
     case 'decodeT(raw)':
@@ -257,13 +267,14 @@ const _matrix = <WireRow>[
     kind: 'num',
     responsible:
         'BoundaryCodecEmitter / PolymorphicPatchEmitter / MockFixtureEmitter',
-    // The boundary codec widens a `num` via `toDouble()` on encode but decodes
-    // with `asNum` (int preserved) — an asymmetric pair with no clean contract
-    // to pin yet. The patch path's `asNum`/`asDouble` ARE clean and enforced.
-    boundary: Omitted(
-      reason:
-          'boundary encode widens num via toDouble() but decode keeps int '
-          '(asNum) — asymmetric, no stable wire form to pin',
+    // The entity/value boundary codec normalizes `num` to `double` on BOTH
+    // sides (`toDouble()` on encode, `_boundaryDouble` on decode), so the wire
+    // form is the double spelling of the value. An intent codec disables that
+    // widening and keeps the int, which is why the patch path pins `asNum`.
+    boundary: Enforced(
+      encode: 'instance (JSON int widens)',
+      jsonSurvives: true,
+      decode: 'asDouble (int→double)',
     ),
     patch: Enforced(
       encode: 'instance',
@@ -292,18 +303,17 @@ const _matrix = <WireRow>[
     kind: 'Duration',
     responsible:
         'BoundaryCodecEmitter / PolymorphicPatchEmitter / MockFixtureEmitter',
-    // No dedicated boundary/patch wire form: a Duration is a scalar `is`-test
-    // and encodes as a raw instance, which `jsonEncode` cannot survive. The
-    // mock seeder DOES seed it, so that cell is enforced.
-    boundary: Omitted(
-      reason:
-          'scalar is-test bucket; raw Duration instance is not '
-          'JSON-encodable (no ISO/seconds wire form)',
+    // A Duration has no JSON spelling of its own, so both codec paths carry it
+    // as its exact microsecond count and rebuild the instance on decode.
+    boundary: Enforced(
+      encode: 'microseconds int',
+      jsonSurvives: true,
+      decode: 'asDuration (violation on mismatch)',
     ),
-    patch: Omitted(
-      reason:
-          'scalar is-test bucket; raw Duration instance is not '
-          'JSON-encodable (no wire form)',
+    patch: Enforced(
+      encode: 'microseconds int',
+      jsonSurvives: true,
+      decode: 'asDuration (violation on mismatch)',
     ),
     seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
@@ -328,21 +338,37 @@ const _matrix = <WireRow>[
   ),
   WireRow(
     kind: 'Uint8List',
-    responsible: 'BoundaryCodecEmitter / MockFixtureEmitter',
-    boundary: Omitted(
-      reason: 'decoded as a plain `is`-test bucket; no base64 wire form',
+    responsible:
+        'BoundaryCodecEmitter / PolymorphicPatchEmitter / MockFixtureEmitter',
+    // A byte buffer is not JSON-encodable as a list of numbers with a stable
+    // type, so every path carries it as base64 and decodes it back.
+    boundary: Enforced(
+      encode: 'base64 String',
+      jsonSurvives: true,
+      decode: 'asUint8List (violation on mismatch)',
     ),
-    patch: Omitted(reason: 'no dedicated patch-wire form; is-test bucket'),
-    seed: Omitted(reason: 'unseedable bucket; no element seed'),
+    patch: Enforced(
+      encode: 'base64 String',
+      jsonSurvives: true,
+      decode: 'asUint8List (violation on mismatch)',
+    ),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
   WireRow(
     kind: 'Uri',
-    responsible: 'BoundaryCodecEmitter / MockFixtureEmitter',
-    boundary: Omitted(
-      reason: 'decoded as a plain `is`-test bucket; no string wire form',
+    responsible:
+        'BoundaryCodecEmitter / PolymorphicPatchEmitter / MockFixtureEmitter',
+    boundary: Enforced(
+      encode: 'String (Uri)',
+      jsonSurvives: true,
+      decode: 'asUri (violation on mismatch)',
     ),
-    patch: Omitted(reason: 'no dedicated patch-wire form; is-test bucket'),
-    seed: Omitted(reason: 'unseedable bucket; no seed'),
+    patch: Enforced(
+      encode: 'String (Uri)',
+      jsonSurvives: true,
+      decode: 'asUri (violation on mismatch)',
+    ),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
   WireRow(
     kind: 'nested entity',
@@ -463,19 +489,20 @@ const _matrix = <WireRow>[
   ),
   WireRow(
     kind: 'Map<K, V> (non-String key)',
-    responsible: 'PolymorphicPatchEmitter / MockFixtureEmitter',
-    // The v3 patch carries the map atomically; the mock seeder handles the
-    // non-String-key example. The boundary `_Shape.map` bucket assumes String
-    // keys, so that cell stays an omission.
-    boundary: Omitted(
-      reason:
-          'boundary `_Shape.map` assumes String keys; non-String-key maps '
-          'are not decoded entry-wise by the boundary codec',
+    responsible:
+        'BoundaryCodecEmitter / PolymorphicPatchEmitter / MockFixtureEmitter',
+    // JSON transport spells every map key as a String, so both codec paths
+    // parse the key back into its declared type (`ZorphyPatchWire.mapKey`)
+    // instead of trusting the wire's String spelling.
+    boundary: Enforced(
+      encode: 'entry-wise',
+      jsonSurvives: true,
+      decode: 'entry-wise (re-pathed violations)',
     ),
-    patch: Omitted(
-      reason:
-          'v3 patch carries an atomic Map<K, V>; JSON transport stringifies '
-          'non-String keys and typed decode is not supported yet',
+    patch: Enforced(
+      encode: 'entry-wise',
+      jsonSurvives: true,
+      decode: 'entry-wise (re-pathed violations)',
     ),
     seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
@@ -921,6 +948,11 @@ String _boundaryContractChecks() {
     'int': 'v.i',
     'bool': 'v.b',
     'double': 'v.d',
+    'num': 'v.n',
+    'Duration': "encoded['dur']",
+    'Uint8List': "encoded['bytes']",
+    'Uri': "encoded['link']",
+    'Map<K, V> (non-String key)': "encoded['counts']",
     'DateTime': "encoded['t']",
     'enum': "encoded['tier']",
     'nested entity': "encoded['child']",
@@ -1001,6 +1033,17 @@ const _defaultProbes =
       'int': (key: 'i', defaultValue: '11', check: 'v.i == 11'),
       'bool': (key: 'b', defaultValue: 'true', check: 'v.b'),
       'double': (key: 'd', defaultValue: '2.5', check: 'v.d == 2.5'),
+      'num': (key: 'n', defaultValue: '4', check: 'v.n == 4'),
+      'Duration': (
+        key: 'dur',
+        defaultValue: 'const Duration(seconds: 1)',
+        check: 'v.dur == const Duration(seconds: 1)',
+      ),
+      'Map<K, V> (non-String key)': (
+        key: 'counts',
+        defaultValue: 'const <int, int>{}',
+        check: 'v.counts.isEmpty',
+      ),
       'enum': (
         key: 'tier',
         defaultValue: 'AccountTier.free',
@@ -1044,6 +1087,8 @@ const _defaultProbes =
 /// probed or listed here, so a new kind cannot silently skip the #1018 row.
 const _unDefaultableKinds = <String, String>{
   'DateTime': 'Dart has no const DateTime expression',
+  'Uint8List': 'a Uint8List has no const constructor',
+  'Uri': 'Uri.parse is not a const expression',
   'generic type param (T)': 'a type parameter has no writable default',
   'ZorphyPatch<T>':
       'intent-surface only; a patch default is not a payload default and '
@@ -1075,6 +1120,33 @@ final _boundaryFields = <String, List<BoundaryField>>{
       name: 'd',
       type: 'double',
       defaultValue: _defaultProbes['double']!.defaultValue,
+    ),
+    BoundaryField(
+      name: 'n',
+      type: 'num',
+      defaultValue: _defaultProbes['num']!.defaultValue,
+    ),
+    BoundaryField(
+      name: 'dur',
+      type: 'Duration',
+      defaultValue: _defaultProbes['Duration']!.defaultValue,
+    ),
+    BoundaryField(name: 'bytes', type: 'Uint8List'),
+    BoundaryField(name: 'link', type: 'Uri'),
+    BoundaryField(
+      name: 'counts',
+      type: 'Map<int, int>',
+      defaultValue: _defaultProbes['Map<K, V> (non-String key)']!.defaultValue,
+    ),
+    BoundaryField(
+      name: 'tierCounts',
+      type: 'Map<AccountTier, int>',
+      enumElementTypes: {'AccountTier'},
+    ),
+    BoundaryField(
+      name: 'tierCountsNullable',
+      type: 'Map<AccountTier?, int>',
+      enumElementTypes: {'AccountTier'},
     ),
     BoundaryField(name: 't', type: 'DateTime'),
     BoundaryField(
@@ -1147,6 +1219,13 @@ void main() {
     'i': 7,
     'b': true,
     'd': 1, // a JSON int is a legal double
+    'n': 3, // a JSON int is a legal num
+    'dur': 5000000,
+    'bytes': 'aGVsbG8=', // base64 of 'hello'
+    'link': 'https://example.com/a',
+    'counts': <String, Object?>{'1': 10, '2': 20},
+    'tierCounts': <String, Object?>{'pro': 1},
+    'tierCountsNullable': <String, Object?>{'pro': 2},
     't': '2026-11-23T00:00:00.000Z',
     'tier': 'pro',
     'tags': <Object?>['a', 'b'],
@@ -1166,6 +1245,28 @@ void main() {
   check(v.i == 7, 'int decoded');
   check(v.b, 'bool decoded');
   check(v.d == 1.0, 'double decoded (int widened)');
+  check(v.n == 3.0, 'num decoded (int widened to double)');
+  check(
+    v.dur == const Duration(seconds: 5),
+    'Duration decoded from its microsecond count',
+  );
+  check(utf8.decode(v.bytes) == 'hello', 'Uint8List decoded from base64');
+  check(
+    v.link == Uri.parse('https://example.com/a'),
+    'Uri decoded from its string form',
+  );
+  check(
+    v.counts[1] == 10 && v.counts[2] == 20,
+    'Map<int,int> keys parsed back from their string spelling',
+  );
+  check(
+    v.tierCounts[AccountTier.pro] == 1,
+    'Map<enum,int> keys parsed back by name',
+  );
+  check(
+    v.tierCountsNullable[AccountTier.pro] == 2,
+    'Map<enum?,int> keys parsed back by name',
+  );
   check(v.t.isUtc, 'DateTime decoded from ISO-8601');
   check(v.tier == AccountTier.pro, 'enum decoded by name');
   check(v.tags.length == 2, 'List<String> decoded');
@@ -1180,6 +1281,11 @@ void main() {
   coverage('int');
   coverage('bool');
   coverage('double');
+  coverage('num');
+  coverage('Duration');
+  coverage('Uint8List');
+  coverage('Uri');
+  coverage('Map<K, V> (non-String key)');
   coverage('DateTime');
   coverage('enum');
   coverage('List<T>');
@@ -1225,6 +1331,33 @@ void main() {
   final json = jsonEncode(encoded);
   check(json.contains('2026-11-23'), 'jsonEncode(toWire()) survives');
 
+  // A real transport hop (encode -> JSON -> decode) round-trips every kind:
+  // this is what a non-String map key, a Duration and a Uri must survive.
+  final transported = jsonDecode(json) as Map<String, Object?>;
+  final roundTripped = Scalars.fromWire(transported);
+  check(roundTripped.isOk, 'the JSON transport round-trip decodes');
+  final rt = roundTripped.getOrThrow();
+  check(rt.dur == v.dur, 'Duration survives the transport hop');
+  check(utf8.decode(rt.bytes) == 'hello', 'Uint8List survives the transport hop');
+  check(rt.link == v.link, 'Uri survives the transport hop');
+  check(rt.counts[1] == 10, 'Map<int,int> key survives the transport hop');
+  check(
+    rt.tierCounts[AccountTier.pro] == 1,
+    'Map<enum,int> key survives the transport hop',
+  );
+  check(
+    rt.tierCountsNullable[AccountTier.pro] == 2,
+    'Map<enum?,int> key survives the transport hop',
+  );
+  check(
+    (encoded['tierCounts'] as Map)['pro'] == 1,
+    'Map<enum,int> key encodes as its name',
+  );
+  check(
+    (encoded['tierCountsNullable'] as Map)['pro'] == 2,
+    'Map<enum?,int> key encodes as its name',
+  );
+
   // strict mode rejects a duplicate wire element instead of silently losing
   // cardinality; tolerant mode (the default above) dedups it.
   final duplicate = Scalars.fromWire(
@@ -1246,6 +1379,12 @@ void main() {
     'i': 'x',
     'b': 'no',
     'd': 'free',
+    'n': 'x',
+    'dur': 'x',
+    'bytes': 7,
+    'link': 7,
+    'counts': <String, Object?>{'x': 1},
+    'tierCounts': <String, Object?>{'nope': 1},
     't': 'not-a-date',
     'tier': 'nope',
     'tags': <Object?>[1],
@@ -1265,6 +1404,12 @@ void main() {
     '/i',
     '/b',
     '/d',
+    '/n',
+    '/dur',
+    '/bytes',
+    '/link',
+    '/counts/x',
+    '/tierCounts/nope',
     '/t',
     '/tier',
     '/tags[0]',
@@ -1371,6 +1516,7 @@ String _buildBoundaryProgram() {
   return '''
 // GENERATED BY test/release/wire_capability_matrix_test.dart — do not edit.
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 enum AccountTier { free, pro, enterprise }
@@ -1388,6 +1534,13 @@ final class Scalars {
   final int i;
   final bool b;
   final double d;
+  final num n;
+  final Duration dur;
+  final Uint8List bytes;
+  final Uri link;
+  final Map<int, int> counts;
+  final Map<AccountTier, int> tierCounts;
+  final Map<AccountTier?, int> tierCountsNullable;
   final DateTime t;
   final AccountTier tier;
   final List<String> tags;
@@ -1403,6 +1556,13 @@ final class Scalars {
     this.i = 11,
     this.b = true,
     this.d = 2.5,
+    this.n = 4,
+    this.dur = const Duration(seconds: 1),
+    required this.bytes,
+    required this.link,
+    this.counts = const <int, int>{},
+    this.tierCounts = const <AccountTier, int>{},
+    this.tierCountsNullable = const <AccountTier?, int>{},
     required this.t,
     this.tier = AccountTier.free,
     this.tags = const <String>[],
@@ -1870,6 +2030,8 @@ void main() {
   check(w.t is DateTime, 'DateTime seeded');
   check(w.tier is AccountTier, 'enum seeded');
   check(w.dur is Duration, 'Duration seeded');
+  check(w.bytes is Uint8List, 'Uint8List seeded');
+  check(w.link is Uri, 'Uri seeded');
   check(w.tags is List<String>, 'List<String> seeded');
   check(w.scores is Map<String, int>, 'Map<String,int> seeded');
   check(w.labels is Set<String>, 'Set<String> seeded');
@@ -1894,6 +2056,8 @@ void main() {
   coverage('DateTime');
   coverage('enum');
   coverage('Duration');
+  coverage('Uint8List');
+  coverage('Uri');
   coverage('List<T>');
   coverage('Map<String, V>');
   coverage('Set<T>');
@@ -1926,6 +2090,8 @@ String _buildSeedProgram() {
         enumValues: ['free', 'pro', 'enterprise'],
       ),
       ZorphyFieldIr(name: 'dur', type: 'Duration'),
+      ZorphyFieldIr(name: 'bytes', type: 'Uint8List'),
+      ZorphyFieldIr(name: 'link', type: 'Uri'),
       ZorphyFieldIr(name: 'tags', type: 'List<String>'),
       ZorphyFieldIr(name: 'scores', type: 'Map<String, int>'),
       ZorphyFieldIr(name: 'labels', type: 'Set<String>'),
@@ -1956,6 +2122,7 @@ String _buildSeedProgram() {
   final emitter = MockFixtureEmitter();
   return '''
 // GENERATED BY test/release/wire_capability_matrix_test.dart — do not edit.
+import 'dart:typed_data';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 enum AccountTier { free, pro, enterprise }
@@ -1969,6 +2136,8 @@ final class Widget {
   final DateTime t;
   final AccountTier tier;
   final Duration dur;
+  final Uint8List bytes;
+  final Uri link;
   final List<String> tags;
   final Map<String, int> scores;
   final Set<String> labels;
@@ -1985,6 +2154,8 @@ final class Widget {
     required this.t,
     required this.tier,
     required this.dur,
+    required this.bytes,
+    required this.link,
     required this.tags,
     required this.scores,
     required this.labels,
@@ -2093,6 +2264,40 @@ String _checkPatchMatrix() {
         .valueOrNull,
     date,
   );
+
+  // Duration / Uint8List / Uri: every one travels as a JSON-safe scalar and
+  // decodes back to the same value after a real transport hop.
+  final scalarPatch = PatchProbePatch()
+      .withDuration(const Duration(seconds: 3))
+      .withBytes(Uint8List.fromList(<int>[1, 2, 3]))
+      .withLink(Uri.parse('https://example.com/x'));
+  final scalarWire = scalarPatch.toWire();
+  _expectEnforcedCell(
+    _cellFor('Duration', (r) => r.patch),
+    scalarWire['duration'],
+    'patch/Duration',
+  );
+  _expectEnforcedCell(
+    _cellFor('Uint8List', (r) => r.patch),
+    scalarWire['bytes'],
+    'patch/Uint8List',
+  );
+  _expectEnforcedCell(
+    _cellFor('Uri', (r) => r.patch),
+    scalarWire['link'],
+    'patch/Uri',
+  );
+  final scalarAfterTransport =
+      jsonDecode(jsonEncode(scalarWire)) as Map<String, Object?>;
+  final decodedScalars = PatchProbePatch.fromWire(scalarAfterTransport)
+      .getOrThrow()
+      .apply(_emptyProbe());
+  expect(decodedScalars.duration, const Duration(seconds: 3));
+  expect(decodedScalars.bytes, <int>[1, 2, 3]);
+  expect(decodedScalars.link, Uri.parse('https://example.com/x'));
+  coverage('Duration');
+  coverage('Uint8List');
+  coverage('Uri');
 
   final statusPatch = PatchProbePatch().withStatus(PatchProbeStatus.paused);
   final statusWire = statusPatch.toWire();
@@ -2236,7 +2441,9 @@ String _checkPatchMatrix() {
   );
   final intMapPatch = PatchProbePatch().withCounts(<int, int>{1: 10, 2: 20});
   final intMapWire = intMapPatch.toWire();
-  expect(intMapWire['counts'], isA<Map<int, int>>());
+  // A JSON object only accepts String keys, so the wire spells the int key.
+  expect(intMapWire['counts'], isA<Map<String, int>>());
+  expect((intMapWire['counts'] as Map<String, int>).keys, ['1', '2']);
   expect(
     PatchProbePatch.fromWire(intMapWire)
         .getOrThrow()
@@ -2244,6 +2451,38 @@ String _checkPatchMatrix() {
         .counts,
     {1: 10, 2: 20},
   );
+  // The JSON transport spells every key as a String; the typed key decode
+  // parses it back into the declared key type.
+  _expectEnforcedCell(
+    _cellFor('Map<K, V> (non-String key)', (r) => r.patch),
+    intMapWire['counts'],
+    'patch/Map<K, V>',
+  );
+  final intMapAfterTransport =
+      jsonDecode(jsonEncode(intMapWire)) as Map<String, Object?>;
+  expect(
+    PatchProbePatch.fromWire(intMapAfterTransport)
+        .getOrThrow()
+        .apply(_emptyProbe())
+        .counts,
+    {1: 10, 2: 20},
+    reason: 'a Map<int, int> survives the JSON transport hop',
+  );
+  // The enum key is the second non-String key kind: its wire spelling is the
+  // constant's NAME, and the decode resolves it against the enum's values.
+  final enumKeyPatch = PatchProbePatch().withStatusKeys(
+    <PatchProbeStatus, String>{PatchProbeStatus.paused: 'v'},
+  );
+  final enumKeyWire = enumKeyPatch.toWire();
+  expect(enumKeyWire['statusKeys'], <String, Object?>{'paused': 'v'});
+  expect(
+    PatchProbePatch.fromWire(
+      jsonDecode(jsonEncode(enumKeyWire)) as Map<String, Object?>,
+    ).getOrThrow().apply(_emptyProbe()).statusKeys,
+    <PatchProbeStatus, String>{PatchProbeStatus.paused: 'v'},
+    reason: 'an enum map key survives the JSON transport hop',
+  );
+  coverage('Map<K, V> (non-String key)');
   final rawEnumList = <Object?>[PatchProbeStatus.paused];
   expect(
     () => jsonEncode(rawEnumList),
@@ -2308,6 +2547,12 @@ void _expectWireForm(Enforced cell, Object? wire, String label) {
       expect(DateTime.tryParse(wire as String), isNotNull);
     case 'name':
       expect(wire, isA<String>(), reason: '$label: encode=name');
+    case 'microseconds int':
+      expect(wire, isA<int>(), reason: '$label: encode=microseconds int');
+    case 'base64 String':
+      expect(wire, isA<String>(), reason: '$label: encode=base64 String');
+    case 'String (Uri)':
+      expect(wire, isA<String>(), reason: '$label: encode=String (Uri)');
     case 'element-wise':
       expect(wire, isA<List<Object?>>(), reason: '$label: encode=element-wise');
     case 'entry-wise':
