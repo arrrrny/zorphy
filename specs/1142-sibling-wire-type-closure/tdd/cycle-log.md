@@ -29,7 +29,7 @@ dart test -j 2 test/emission/shared_part_builder_test.dart --plain-name 'the fie
 ```text
 Which: does not contain 'map['sibling'] = this.sibling.toWire(depth: depth + 1, maxDepth: maxDepth);'
   the encoder must not write the live object onto the wire
-00:04 +0 -1: Some tests failed.
+→ 00:04 +0 -1: Some tests failed.
 ```
 
 ## GREEN: the closure follows exports
@@ -61,7 +61,7 @@ dart test -j 2 test/generation/issue_1142_sibling_wire_round_trip_test.dart
 
 ```text
 00:06 +0 -1: a sibling-declared wire type round-trips through jsonEncode [E]
-00:06 +0 -1: Some tests failed.
+→ 00:06 +0 -1: Some tests failed.
 ```
 
 ## GREEN: encoded map survives jsonEncode and decodes back
