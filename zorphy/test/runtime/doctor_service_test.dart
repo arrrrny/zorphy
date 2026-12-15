@@ -24,6 +24,7 @@ void main() {
     DoctorProcessRunner? processRunner,
     ReadFileFunction? readFile,
     List<String>? sourceDirs,
+    void Function(String message)? log,
   }) => DoctorService(
     projectDir: root.path,
     sourceDirs: sourceDirs,
@@ -31,6 +32,7 @@ void main() {
     deleteFile: deleteFile,
     processRunner: processRunner,
     readFile: readFile,
+    log: log,
   );
 
   DoctorProcessRunner stubBuild({
@@ -157,17 +159,40 @@ void main() {
       expect(r.remainingInvalidTypeFiles, ['/bad']);
     });
 
-    test('an unreadable regenerated file is skipped, not fatal', () async {
+    test('an unreadable regenerated file is skipped and reported', () async {
+      final logged = <String>[];
       final r = await build(
         findFiles: (_, {sourceDirs = const ['lib']}) => ['/locked'],
         deleteFile: (_) => true,
         processRunner: stubBuild(),
         readFile: (_) => throw FileSystemException('locked'),
+        log: logged.add,
       ).run();
 
       expect(r.remainingInvalidTypeFiles, isEmpty);
       expect(r.regeneratedCount, 1);
+      // The skip stays non-fatal, but it can no longer be silent.
+      expect(logged.single, contains('/locked'));
+      expect(logged.single, contains('locked'));
     });
+
+    test(
+      'a file that cannot be deleted is reported, not silently dropped',
+      () async {
+        final logged = <String>[];
+        final r = await build(
+          findFiles: (_, {sourceDirs = const ['lib']}) => ['/blocked'],
+          deleteFile: (_) => throw FileSystemException('locked'),
+          processRunner: stubBuild(),
+          readFile: (_) => '',
+          log: logged.add,
+        ).run();
+
+        expect(r.deletedFiles, isEmpty);
+        expect(logged.single, contains('/blocked'));
+        expect(logged.single, contains('locked'));
+      },
+    );
   });
 
   group('default discovery', () {

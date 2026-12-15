@@ -64,10 +64,34 @@ Future<void> main(List<String> args) async {
   // request onto one future makes each tool call atomic with respect to the
   // library files it reads and writes.
   var queue = Future<void>.value();
-  stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
-    if (line.trim().isEmpty) return;
-    queue = queue.then((_) => _processLine(line));
-  });
+  final done = Completer<void>();
+
+  // A broken stdin stream (an undecodable byte, a closed pipe) ends the
+  // session; it must drain the queued requests and shut down cleanly instead
+  // of escaping as an unhandled async error.
+  void finish() {
+    queue.whenComplete(() {
+      if (!done.isCompleted) done.complete();
+    });
+  }
+
+  final subscription = stdin
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())
+      .listen(
+        (line) {
+          if (line.trim().isEmpty) return;
+          queue = queue.then((_) => _processLine(line));
+        },
+        onError: (Object error, StackTrace stack) {
+          stderr.writeln('stdin stream failed: $error');
+          finish();
+        },
+        onDone: finish,
+        cancelOnError: true,
+      );
+  await done.future;
+  await subscription.cancel();
 }
 
 Future<void> _processLine(String line) async {
@@ -79,13 +103,15 @@ Future<void> _processLine(String line) async {
     final response = await _handleRequest(request);
     if (id != null) stdout.writeln(jsonEncode(response));
   } catch (error, stack) {
+    // The details belong to the server log, never to the JSON-RPC payload:
+    // a client sees a stable internal-error message, the operator sees why.
     stderr.writeln('Error: $error\n$stack');
     if (id != null) {
       stdout.writeln(
         jsonEncode({
           'jsonrpc': '2.0',
           'id': id,
-          'error': {'code': -32603, 'message': 'Internal error: $error'},
+          'error': {'code': -32603, 'message': 'Internal error'},
         }),
       );
     }
@@ -595,24 +621,60 @@ Future<String> _createEntityFromJson(Map<String, dynamic> arguments) async {
   return _createEntity(entityArguments);
 }
 
-Future<String> _build(Map<String, dynamic> arguments) async {
-  final process = await Process.start('dart', ['run', 'build_runner', 'build']);
+/// Hard ceiling on a `build_runner` run before the child is killed.
+const Duration _buildTimeout = Duration(minutes: 10);
+
+/// Runs [executable] with [args] and captures stdout + stderr in arrival
+/// order.
+///
+/// The exit code can arrive before the last buffered output chunks, so both
+/// stream drains are awaited before returning: the tail a caller reports is
+/// never truncated. When [timeout] elapses the child is killed and a
+/// [StateError] names the command, so a hung build can never hold the MCP
+/// request open forever.
+@visibleForTesting
+Future<({int exitCode, String output})> runProcessCapturingOutput(
+  String executable,
+  List<String> args, {
+  required Duration timeout,
+}) async {
+  final process = await Process.start(executable, args);
   final output = <String>[];
-  process.stdout.transform(utf8.decoder).forEach(output.add);
-  process.stderr.transform(utf8.decoder).forEach(output.add);
-  final exitCode = await process.exitCode;
+  final stdoutDone = process.stdout.transform(utf8.decoder).forEach(output.add);
+  final stderrDone = process.stderr.transform(utf8.decoder).forEach(output.add);
+  final int exitCode;
+  try {
+    exitCode = await process.exitCode.timeout(timeout);
+  } on TimeoutException {
+    process.kill(ProcessSignal.sigkill);
+    await process.exitCode;
+    await Future.wait([stdoutDone, stderrDone]);
+    throw StateError(
+      '$executable ${args.join(' ')} did not finish within '
+      '${timeout.inSeconds}s and was killed',
+    );
+  }
+  await Future.wait([stdoutDone, stderrDone]);
+  return (exitCode: exitCode, output: output.join());
+}
+
+Future<String> _build(Map<String, dynamic> arguments) async {
+  final result = await runProcessCapturingOutput('dart', [
+    'run',
+    'build_runner',
+    'build',
+  ], timeout: _buildTimeout);
   // On a failed build the actionable diagnostic (the failing builder, the
   // error) is at the END of build_runner's output, so keep the LAST lines.
-  final lines = output
-      .join('')
+  final lines = result.output
       .trim()
       .split('\n')
       .where((line) => line.isNotEmpty)
       .toList();
   final tail = (lines.length > 5 ? lines.sublist(lines.length - 5) : lines)
       .join('\n');
-  if (exitCode != 0) {
-    throw StateError('build_runner exited $exitCode:\n$tail');
+  if (result.exitCode != 0) {
+    throw StateError('build_runner exited ${result.exitCode}:\n$tail');
   }
   return 'Build succeeded.\n$tail';
 }
@@ -641,9 +703,12 @@ Future<String> _doctor(Map<String, dynamic> arguments) async {
   final result = await DoctorService(
     projectDir: directory,
     sourceDirs: const ['lib'],
+    log: stderr.writeln,
   ).run(dryRun: true);
   return 'Project: ${result.projectDir}\n'
-      'Dart: ${Platform.version}\n'
+      // The SDK version alone: `Platform.version` also carries the host OS,
+      // architecture and build date, which do not belong in a tool response.
+      'Dart: ${Platform.version.split(' ').first}\n'
       'Health: ${result.health.name}\n'
       'Deleted (dry run): ${result.deletedFiles.length}\n'
       'Regenerated: ${result.regeneratedCount}';

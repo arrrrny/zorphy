@@ -121,22 +121,19 @@ class FieldNormalizer {
       return '\$';
     }
 
-    try {
-      final raw = entityFile.readAsStringSync();
-      // Strip comments before pattern-matching so doc comments mentioning
-      // `abstract class $X` (common in hand-written class files) do not
-      // produce false positives (issue #310 hardening).
-      final content = _stripComments(raw);
+    final raw = entityFile.readAsStringSync();
+    // Strip comments before pattern-matching so doc comments mentioning
+    // `abstract class $X` (common in hand-written class files) do not
+    // produce false positives (issue #310 hardening).
+    final content = _stripComments(raw);
 
-      if (RegExp(r'abstract\s+class\s+\$\$' + typeName + r'\b')
-          .hasMatch(content)) {
-        return '\$\$';
-      }
-      if (RegExp(r'abstract\s+class\s+\$' + typeName + r'\b')
-          .hasMatch(content)) {
-        return '\$';
-      }
-    } catch (_) {}
+    if (RegExp(r'abstract\s+class\s+\$\$' + typeName + r'\b')
+        .hasMatch(content)) {
+      return '\$\$';
+    }
+    if (RegExp(r'abstract\s+class\s+\$' + typeName + r'\b').hasMatch(content)) {
+      return '\$';
+    }
 
     // The referenced file exists but declares no Zorphy abstract — e.g. a
     // hand-written plain/sealed class (issue #310). Emit the plain type so

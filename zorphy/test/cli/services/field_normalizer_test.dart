@@ -220,6 +220,37 @@ abstract class \$\$BaseEntity {
       );
     });
 
+    test(
+      'an unreadable referenced file fails the creation, never silently',
+      () async {
+        await writeHandWrittenClass('Locked', '''
+class Locked {
+  const Locked();
+}
+''');
+        // A root process reads through the mode bits; only a non-root one can
+        // observe the permission failure this test pins.
+        if (Platform.isWindows ||
+            Process.runSync('id', ['-u']).stdout.toString().trim() == '0') {
+          return;
+        }
+        final locked = File(p.join(tmp.path, 'locked', 'locked.dart'));
+        Process.runSync('chmod', ['000', locked.path]);
+        addTearDown(() => Process.runSync('chmod', ['644', locked.path]));
+
+        final result = await EntityCreator(baseOutputDir: tmp.path).create(
+          EntityConfig(
+            name: 'Holder',
+            outputDir: tmp.path,
+            fields: [FieldDefinition.parse('ref:Locked?')],
+          ),
+        );
+
+        expect(result.isSuccess, isFalse);
+        expect(result.error, contains('Permission denied'));
+      },
+    );
+
     test('nullability inside generics survives normalization', () async {
       final map = await createEntityReferencing(
         'Holder',

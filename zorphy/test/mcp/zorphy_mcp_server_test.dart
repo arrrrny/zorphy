@@ -152,6 +152,151 @@ void main() {
     });
   });
 
+  // Issue #1114: the stdio loop owns its subscription (errors and EOF end the
+  // server cleanly), internal failures never leak their details into a
+  // JSON-RPC payload, and a spawned build is bounded and fully drained.
+  group('stdio and process lifecycle', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await scratchProject(name: 'mcp_probe');
+    });
+
+    Future<Process> startServer() => Process.start('dart', [
+      '--packages=$zorphyRoot/.dart_tool/package_config.json',
+      'run',
+      '$zorphyRoot/bin/zorphy_mcp_server.dart',
+    ], workingDirectory: workdir.path);
+
+    slowTest(
+      'a stdin decoding error shuts the server down cleanly, never as an '
+      'unhandled exception',
+      () async {
+        final process = await startServer();
+        final stderrText = StringBuffer();
+        process.stderr.transform(utf8.decoder).listen(stderrText.write);
+        // 0xFF is never a valid UTF-8 lead byte: the line stream errors.
+        process.stdin.add([0xFF, 0xFE, 0x0A]);
+        await process.stdin.flush();
+
+        final code = await process.exitCode.timeout(
+          const Duration(seconds: 120),
+        );
+        expect(
+          code,
+          0,
+          reason: 'a broken stdin stream is a shutdown, not a crash',
+        );
+        expect(stderrText.toString(), contains('stdin'));
+        expect(stderrText.toString(), isNot(contains('Unhandled exception')));
+      },
+    );
+
+    slowTest('requests queued before stdin closes still answer', () async {
+      final process = await startServer();
+      final lines = process.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter());
+      final first = lines.first;
+      process.stdin.writeln('{"jsonrpc":"2.0","id":21,"method":"tools/list"}');
+      await process.stdin.flush();
+      // EOF right behind the request: the queued call must still be handled
+      // before the server exits.
+      await process.stdin.close();
+
+      final line = await first.timeout(const Duration(seconds: 120));
+      expect(line, contains('"id":21'));
+      expect(await process.exitCode.timeout(const Duration(seconds: 120)), 0);
+    });
+
+    slowTest(
+      'an internal dispatch failure is sanitized in the error response',
+      () async {
+        final response = await request(workdir, {
+          'jsonrpc': '2.0',
+          'id': 11,
+          'method': 'tools/call',
+          // Not an object: the dispatcher's cast fails outside `_callTool`.
+          'params': <dynamic>[],
+        });
+        final error = response['error'] as Map<String, dynamic>;
+        expect(error['code'], -32603);
+        expect(error['message'], 'Internal error');
+      },
+    );
+
+    slowTest(
+      'doctor reports the Dart SDK version without host details',
+      () async {
+        final text = resultText(await callTool(workdir, 'doctor'));
+        final dartLine = text
+            .split('\n')
+            .firstWhere((line) => line.startsWith('Dart: '));
+        final sdkVersion = Platform.version.split(' ').first;
+        expect(dartLine, 'Dart: $sdkVersion');
+        expect(dartLine, isNot(contains(Platform.operatingSystem)));
+        expect(dartLine, isNot(contains('on "')));
+      },
+    );
+  });
+
+  group('process helper', () {
+    late Directory tmp;
+
+    setUp(() async {
+      tmp = await Directory.systemTemp.createTemp('zorphy_proc_');
+      addTearDown(() => tmp.delete(recursive: true));
+    });
+
+    Future<File> writeScript(String name, String body) async {
+      final file = File('${tmp.path}/$name.dart');
+      await file.writeAsString(body);
+      return file;
+    }
+
+    test(
+      'captures both streams through exit and reports the exit code',
+      () async {
+        final script = await writeScript('probe', '''
+import 'dart:io';
+
+void main() {
+  stdout.writeln('out-line');
+  stderr.writeln('err-line');
+  exit(3);
+}
+''');
+        final result = await runProcessCapturingOutput('dart', [
+          script.path,
+        ], timeout: const Duration(minutes: 2));
+        expect(result.exitCode, 3);
+        expect(result.output, contains('out-line'));
+        expect(result.output, contains('err-line'));
+      },
+    );
+
+    test('kills a child that outlives the timeout', () async {
+      final script = await writeScript('sleeper', '''
+import 'dart:io';
+
+void main() {
+  sleep(const Duration(seconds: 60));
+}
+''');
+      final stopwatch = Stopwatch()..start();
+      await expectLater(
+        runProcessCapturingOutput('dart', [
+          script.path,
+        ], timeout: const Duration(seconds: 2)),
+        throwsA(isA<StateError>()),
+      );
+      stopwatch.stop();
+      // The call returned because the child was killed, not because the
+      // 60-second sleep finished.
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 45)));
+    });
+  });
+
   group('field and variant decoding', () {
     test('splits on depth-0 commas only', () {
       expect(

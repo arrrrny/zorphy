@@ -61,6 +61,11 @@ class DoctorService {
   /// Overrideable file reader for testing.
   final ReadFileFunction? readFile;
 
+  /// Optional sink for non-fatal problems (a generated file that cannot be
+  /// read or deleted). Defaults to silent so library callers keep control;
+  /// the CLI passes a printer.
+  final void Function(String message)? log;
+
   DoctorService({
     required this.projectDir,
     List<String>? sourceDirs,
@@ -68,6 +73,7 @@ class DoctorService {
     this.deleteFile,
     this.processRunner,
     this.readFile,
+    this.log,
   }) : sourceDirs = sourceDirs ?? const ['lib'];
 
   /// Run the full doctor workflow.
@@ -123,8 +129,10 @@ class DoctorService {
           if (content.contains('InvalidType')) {
             remainingInvalidTypeFiles.add(filePath);
           }
-        } catch (_) {
-          // If we can't read a file, skip it
+        } on FileSystemException catch (error) {
+          // The skip stays non-fatal, but it can no longer be silent: an
+          // unreadable file may hide an InvalidType remnant from the report.
+          log?.call('could not read $filePath: ${error.message}');
         }
       }
     }
@@ -169,17 +177,18 @@ class DoctorService {
 
   /// Delete a single file. Returns true on success.
   bool _doDeleteFile(String path) {
-    if (deleteFile != null) {
-      return deleteFile!(path);
-    }
     try {
+      if (deleteFile != null) {
+        return deleteFile!(path);
+      }
       final file = File(path);
       if (file.existsSync()) {
         file.deleteSync();
         return true;
       }
       return false;
-    } catch (_) {
+    } on FileSystemException catch (error) {
+      log?.call('could not delete $path: ${error.message}');
       return false;
     }
   }
