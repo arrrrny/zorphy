@@ -571,6 +571,10 @@ jobs:
       - name: Analyze (zorphy_annotation)
         run: dart analyze
         working-directory: zorphy_annotation
+      - name: Public API golden (zorphy_annotation)
+        # Issue #1113: the committed api.txt must match the exported surface.
+        run: tool/api_summary_regenerate.sh --check
+        working-directory: zorphy_annotation
       - name: Analyze (zorphy)
         run: dart analyze
         working-directory: zorphy
@@ -609,10 +613,10 @@ jobs:
         # Issue #807: `api.txt` is the public API as a reviewable diff. The
         # guard test inside `dart test` asserts the same thing, but a named step
         # makes a stale golden legible in the check list instead of burying it
-        # in one suite summary. The script owns the flags:
-        # `--allow-non-public-types` is the documented opt-out for the three
-        # `lib/src/` types the exported surface already named before this gate
-        # existed; the golden diff stays the gate.
+        # in one suite summary. The script owns the flags: it passes no
+        # `--allow-non-public-types` opt-out (issue #1113) because the exported
+        # surface names no `lib/src/` type, so a new one is a leak this gate
+        # fails on; the golden diff stays the gate.
         run: tool/api_summary_regenerate.sh --check
         working-directory: zorphy
 
@@ -719,6 +723,10 @@ jobs:
         working-directory: zorphy_migrator
       - name: Analyze (zorphy_migrator)
         run: dart analyze
+        working-directory: zorphy_migrator
+      - name: Public API golden (zorphy_migrator)
+        # Issue #1113: the committed api.txt must match the exported surface.
+        run: tool/api_summary_regenerate.sh --check
         working-directory: zorphy_migrator
       - name: Run tests (zorphy_migrator)
         run: dart test

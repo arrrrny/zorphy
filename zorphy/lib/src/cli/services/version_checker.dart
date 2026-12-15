@@ -8,9 +8,8 @@ import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:meta/meta.dart';
-
 import '../models/update_result.dart';
+import 'version_checker_hooks.dart';
 
 /// Functional type for fetching JSON from a URL.
 /// Returns the response body as a string, or throws on network/HTTP errors.
@@ -399,18 +398,6 @@ class VersionChecker {
   /// The overall deadline a real HTTP fetch runs under: a connection that
   /// never answers must not hold the CLI forever.
   static const Duration httpDeadline = Duration(seconds: 10);
-
-  /// Test seam: receives the real HTTP client once it is closed, on success
-  /// and on error alike, so the release of the socket is observable (a closed
-  /// client refuses further work with a `StateError`).
-  ///
-  /// Process-global by design: the fetch is an instance method, but the
-  /// observer is a debugging aid for one test at a time. A test that assigns
-  /// it MUST reset it in `addTearDown`
-  /// (`VersionChecker.onClientClosed = null`), or the callback leaks into
-  /// every later test in the same isolate.
-  @visibleForTesting
-  static void Function(HttpClient client)? onClientClosed;
 
   /// Runs [body] under [httpDeadline], turning the expiry into the documented
   /// [TimeoutException] instead of a bare `TimeoutException` the caller cannot

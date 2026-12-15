@@ -17,14 +17,11 @@ import 'package:yaml/yaml.dart';
 /// Regenerate with `tool/api_summary_regenerate.sh` (or, equivalently,
 /// `dart run api_summary --write`) from the package root.
 void main() {
-  // `api_summary` rejects a package whose public signatures name a type its
-  // primary barrel does not export. Three such references predate this gate and
-  // are pinned here rather than reinterpreted as new work: `ContractTestAstEmitter`
-  // and `ZorphyContractExtractor` (reachable through `ZorphyContractTestBuilder.new`
-  // in `package:zorphy/builder.dart`) and `ZorphyNodeIr`. Exporting or hiding
-  // them is an API change of its own — this gate's job is to make such a change
-  // visible, not to force it into this one.
-  const customizer = ApiSummaryCustomizer(allowNonPublicTypes: true);
+  // No `allowNonPublicTypes` opt-out: the exported surface names no
+  // `lib/src/` type since issue #1113 hid the three that used to leak
+  // (`ContractTestAstEmitter`, `ZorphyContractExtractor`, `ZorphyNodeIr`), so
+  // a new non-public reference is a regression this gate must fail on.
+  const customizer = ApiSummaryCustomizer();
 
   late Directory tempDir;
 

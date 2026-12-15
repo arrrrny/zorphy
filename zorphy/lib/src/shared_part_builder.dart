@@ -314,8 +314,11 @@ class _ZorphySharedPartBuilder extends Builder {
 /// Without this every consumer would lint generated code it cannot edit, under
 /// its own `analysis_options.yaml`. A comment is not a directive, so it does
 /// not disturb the `part of` header the file carries.
+///
+/// `UNNECESSARY_CAST` is deliberately NOT suppressed (issue #1113): a cast the
+/// analyzer can prove redundant is an emitter defect, and AGENTS.md §3.2
+/// requires the emitted code to be clean of it without a blanket ignore.
 String _withLintHeader(String output) =>
-    '// ignore_for_file: UNNECESSARY_CAST\n'
     '// ignore_for_file: type=lint\n'
     '$output';
 

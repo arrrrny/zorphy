@@ -177,7 +177,7 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
     Uri() => value.toString(),
     BigInt() => value.toString(),
     ZorphyWireEncodable() => value.toWire(),
-    Function() => _encodeWireValue(value()),
+    Function() => _encodeWireValue(Function.apply(value, const <Object?>[])),
     Iterable<Object?>() => value.map(_encodeWireValue).toList(growable: false),
     Map<String, Object?>() => <String, Object?>{
       for (final entry in value.entries)

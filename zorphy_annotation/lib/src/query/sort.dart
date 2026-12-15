@@ -23,8 +23,8 @@ class Sort<TEntity> {
   /// Compares two items based on this sort configuration.
   /// Requires [field.getValue] to be defined.
   int compare(TEntity a, TEntity b) {
-    var valA = field.getValue!(a);
-    var valB = field.getValue!(b);
+    final valA = field.getValue!(a);
+    final valB = field.getValue!(b);
 
     if (valA == valB) return 0;
     if (valA == null) return descending ? 1 : -1;

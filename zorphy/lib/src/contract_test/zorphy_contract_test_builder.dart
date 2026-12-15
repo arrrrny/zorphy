@@ -53,11 +53,8 @@ Map<String, String> readTypeOverrides(Object? raw) {
 final class ZorphyContractTestBuilder extends Builder {
   ZorphyContractTestBuilder({
     Map<String, String> typeOverrides = const <String, String>{},
-    ZorphyContractExtractor? extractor,
-    ContractTestAstEmitter? emitter,
-  }) : _extractor =
-           extractor ?? ZorphyContractExtractor(typeOverrides: typeOverrides),
-       _emitter = emitter ?? ContractTestAstEmitter();
+  }) : _extractor = ZorphyContractExtractor(typeOverrides: typeOverrides),
+       _emitter = ContractTestAstEmitter();
 
   final ZorphyContractExtractor _extractor;
   final ContractTestAstEmitter _emitter;

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zorphy/src/cli/services/version_checker.dart';
+import 'package:zorphy/src/cli/services/version_checker_hooks.dart';
 
 VersionChecker _checker({
   String current = '3.8.3',
@@ -503,7 +504,7 @@ void main() {
 
     test('the HTTP client is closed on success and on error', () async {
       var closed = 0;
-      VersionChecker.onClientClosed = (client) {
+      onClientClosed = (client) {
         closed++;
         // A closed client refuses further work; an unclosed one would not.
         expect(
@@ -511,7 +512,7 @@ void main() {
           throwsStateError,
         );
       };
-      addTearDown(() => VersionChecker.onClientClosed = null);
+      addTearDown(() => onClientClosed = null);
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
       var fail = false;

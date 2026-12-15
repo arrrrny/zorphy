@@ -25,7 +25,9 @@ import 'zorphy_wire_mode.dart';
 /// by construction (one entity carries fields of many types), so the principal
 /// key and every field are widened to [Object] on read. The generated
 /// `_<Entity>Descriptor` supplies the typed extractor closures.
-abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
+abstract interface class ZorphyEntityDescriptor<
+  T extends ZorphyEntityBase<Object?>
+> {
   /// The generated entity's clean type name, e.g. `'Product'`.
   String get typeName;
 
@@ -167,7 +169,7 @@ abstract interface class ZorphyEntityDescriptor<T extends ZorphyEntityBase> {
 /// descriptor decodes a wire key straight into the typed identity, and a
 /// partial map is a [BoundaryErr] naming the missing component.
 abstract interface class ZorphyCompositeKeyDescriptor<
-  T extends ZorphyEntityBase,
+  T extends ZorphyEntityBase<Object?>,
   K extends Object?
 >
     implements ZorphyEntityDescriptor<T> {
@@ -187,7 +189,9 @@ abstract interface class ZorphyCompositeKeyDescriptor<
 /// that assumes one key gets a compile error instead of a runtime surprise
 /// (issue #843). Generic code that accepts either form takes
 /// [ZorphyEntityDescriptor] and uses [encodeKey] / [keyDigest].
-abstract interface class ZorphySingleKeyDescriptor<T extends ZorphyEntityBase>
+abstract interface class ZorphySingleKeyDescriptor<
+  T extends ZorphyEntityBase<Object?>
+>
     implements ZorphyEntityDescriptor<T> {
   /// The field the entity's identity is read from — the `principalKey` the
   /// `@ZorphyEntity` annotation named (e.g. `#id`).

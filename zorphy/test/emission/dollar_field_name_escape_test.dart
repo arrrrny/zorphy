@@ -91,28 +91,11 @@ void _expectAnalyzes(String out) {
     'lib/emitted.dart',
   ], workingDirectory: fixture.path);
   final output = '${analyze.stdout}${analyze.stderr}';
-  // Only the `$`-escaping defect is this test's subject: a COMPILE error is a
-  // failure here, while a lint warning on an unrelated shape is not (the
-  // generated fixture carries a pre-existing `unnecessary_cast` in the
-  // nullable narrowing the #291 fixtures accept as-is). A nonzero exit with NO
-  // formatted diagnostic means analysis never completed (a crash) — that is a
-  // failure, not a pass, so reject it explicitly; a warning-only run still
-  // prints `warning - …` lines and stays accepted by the `error -` check below.
-  final diagnostic = RegExp(r'^\s+(?:error|warning|info) - ', multiLine: true);
-  if (analyze.exitCode != 0) {
-    expect(
-      diagnostic.hasMatch(output),
-      isTrue,
-      reason:
-          'dart analyze failed (exit ${analyze.exitCode}) with no diagnostic: '
-          '$output',
-    );
-  }
-  expect(
-    output,
-    isNot(matches(RegExp(r'^\s+error - ', multiLine: true))),
-    reason: output,
-  );
+  // The gate is total, not `$`-escaping-only: `--fatal-infos` makes every
+  // diagnostic fail it. `_withLintHeader` no longer suppresses
+  // `unnecessary_cast` (issue #1113), and AGENTS.md §3.2 requires the emitted
+  // code to be clean of it, so a warning here is an emitter defect.
+  expect(analyze.exitCode, 0, reason: output);
 }
 
 /// The fixture: one entity carrying a `$`-bearing scalar and a `$`-bearing

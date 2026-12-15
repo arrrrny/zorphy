@@ -16,15 +16,11 @@ set -euo pipefail
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$package_root"
 
-# `--allow-non-public-types` is an opt-out for the three `lib/src/` types the
-# exported surface already named before this gate existed (see the comment on
-# `test/api/api_summary_golden_test.dart`). Re-exporting or hiding them is an
-# API change of its own; this gate's job is to make such a change visible.
+# No `--allow-non-public-types`: since issue #1113 the exported surface names
+# no `lib/src/` type, so a new one is a leak this gate must fail on.
 case "${1:-}" in
-  # No --allow-non-public-types here: api_summary validates non-public types
-  # only under --check (passing the flag to --write exits 64).
   '' | --write) exec dart run api_summary --write ;;
-  --check) exec dart run api_summary --check --allow-non-public-types ;;
+  --check) exec dart run api_summary --check ;;
   -h | --help)
     sed -n '2,/^set /p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'
     ;;

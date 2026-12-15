@@ -255,11 +255,10 @@ final class JsonPointerEmitter {
           'return ZorphyLens<$className, $target>('
           'path: ${constNames[field.name]}, '
           'get: (root) => root.${field.name}, '
-          // Cast for parity with the visible arm below: the lens generic
-          // carries `$target` today, but an explicit cast keeps this arm safe
-          // if the nested lens type is ever widened to `Object?`.
+          // No cast: the lens generic already carries `$target`, so `value`
+          // is typed for the rebuild (a cast here is `unnecessary_cast`).
           'set: (root, value) => '
-          '${_rebuild(className, field.name, target, 'value as $target')}, '
+          '${_rebuild(className, field.name, target, 'value')}, '
           ').then(nested);',
         );
         lines.add('}');
