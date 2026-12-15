@@ -266,7 +266,6 @@ extension _IntentClassMembers on IntentEmitter {
     });
   }
 
-
   /// The `libraryUri` part of a node's `qualifiedName`.
   String _libraryPrefixOf(ZorphyNodeIr node) {
     final separator = node.qualifiedName.indexOf('#');
