@@ -152,7 +152,45 @@
     <file>lib/src/cli/services/version_checker.dart</file>
     <file>lib/validator.dart</file>
     <file>lib/src/lints/no_bool_flags_lint.dart</file>
-    <file>lib/src/cli/utils/naming_utils.dart</file>
+    <file>lib/src/cli/entity_creator/creation_helpers.dart</file>
+    <file>lib/src/cli/entity_creator/enum_helpers.dart</file>
+    <file>lib/src/cli/entity_creator/field_helpers.dart</file>
+    <file>lib/src/contract_test/contract_test_ast_emitter/ast_helpers.dart</file>
+    <file>lib/src/contract_test/contract_test_ast_emitter/boundary_rows.dart</file>
+    <file>lib/src/contract_test/contract_test_ast_emitter/descriptor_rows.dart</file>
+    <file>lib/src/contract_test/contract_test_ast_emitter/library_builder.dart</file>
+    <file>lib/src/contract_test/contract_test_ast_emitter/union_group.dart</file>
+    <file>lib/src/contract_test/contract_test_ast_emitter/variant_group.dart</file>
+    <file>lib/src/emission/archetype_composer/class_fragments.dart</file>
+    <file>lib/src/emission/archetype_composer/compose_stages.dart</file>
+    <file>lib/src/emission/archetype_composer/compose_tail.dart</file>
+    <file>lib/src/emission/archetype_composer/node_helpers.dart</file>
+    <file>lib/src/emission/archetype_composer/patch_surface.dart</file>
+    <file>lib/src/emission/archetype_composer/payload_helpers.dart</file>
+    <file>lib/src/emission/archetype_composer/walk_helpers.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter/helper_specs.dart</file>
+    <file>lib/src/emission/intent_emitter/class_members.dart</file>
+    <file>lib/src/emission/intent_emitter/class_spec.dart</file>
+    <file>lib/src/emission/intent_emitter/decode.dart</file>
+    <file>lib/src/emission/intent_emitter/descriptor.dart</file>
+    <file>lib/src/emission/intent_emitter/payload_helpers.dart</file>
+    <file>lib/src/emission/intent_emitter/type_helpers.dart</file>
+    <file>lib/src/mcp/zorphy_mcp_server/definitions.dart</file>
+    <file>lib/src/mcp/zorphy_mcp_server/entity_tools.dart</file>
+    <file>lib/src/mcp/zorphy_mcp_server/json_helpers.dart</file>
+    <file>lib/src/mcp/zorphy_mcp_server/more_tools.dart</file>
+    <file>lib/src/mcp/zorphy_mcp_server/tool_dispatch.dart</file>
+    <file>lib/src/mcp/zorphy_mcp_server/tools.dart</file>
+    <file>lib/src/parser/polymorphic_ir/archetype_kind.dart</file>
+    <file>lib/src/parser/polymorphic_ir/diagnostic.dart</file>
+    <file>lib/src/parser/polymorphic_ir/field_ir.dart</file>
+    <file>lib/src/parser/polymorphic_ir/index_ir.dart</file>
+    <file>lib/src/parser/polymorphic_ir/library_ir.dart</file>
+    <file>lib/src/parser/polymorphic_ir/node_ir.dart</file>
+    <file>lib/src/parser/polymorphic_ir/user_member_ir.dart</file>
+    <file>lib/src/parser/polymorphic_ir/variant_factory_ir.dart</file>
+    <file>lib/src/utils/naming_utils.dart</file>
+    <file>lib/src/utils/string_utils.dart</file>
     <file>lib/src/cli/generators/entity_template_generator.dart</file>
     <file>lib/src/cli/models/update_result.dart</file>
     <file>lib/src/migration/migrate_v3_runner.dart</file>
