@@ -269,5 +269,26 @@ void main() {
       );
       expect(code, isNot(contains('_ => root')));
     });
+
+    test('a pruned generic leaf also adds the read/write fallbacks', () {
+      // `id` is carried only by `Inner`, so the lens dispatches on the
+      // subtype; the generic `Gen<T>` is a possible receiver with no arm, so
+      // the switch expressions are non-exhaustive without the fallbacks.
+      final inner = _node(r'$Inner', fields: [_fld('id', 'String')]);
+      final generic = _node(r'$Gen', typeParameters: ['T']);
+      final root = _node(
+        r'$Hub',
+        concreteLeaf: false,
+        directSubTypes: [inner, generic],
+      );
+      final code = _render(_ir([root]));
+      expect(code, contains('Inner _node => _node.id'));
+      expect(code, contains('_ => null'));
+      expect(
+        code,
+        contains('Inner _node => _node.copyWith(id: value as String)'),
+      );
+      expect(code, contains('_ => root'));
+    });
   });
 }

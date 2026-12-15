@@ -366,11 +366,13 @@ void main() {
       expect(out, isNot(contains('Map<String, String>.of(headers)')));
     });
 
-    test('an entity keeps the mutable defensive copy (#284)', () async {
+    test('an entity aligns with the same unmodifiable snapshot (#1137)', () async {
       final out = await _compose(_annotationImport + _entityCollectionSource);
 
-      expect(out, contains('Map<String, String>.of(headers)'));
-      expect(out, isNot(contains('Map<String, String>.unmodifiable(headers)')));
+      // #284's mutable defensive copy let `entity.headers['x'] = 'y'` mutate an
+      // already-built entity; #1137 aligns entity/state with the value policy.
+      expect(out, contains('Map<String, String>.unmodifiable(headers)'));
+      expect(out, isNot(contains('Map<String, String>.of(headers)')));
     });
   });
 

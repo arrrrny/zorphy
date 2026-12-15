@@ -94,13 +94,7 @@ extension _ArchetypeComposeStages on ArchetypeComposer {
     // model; running the guard over every IR leaf would reject a library that
     // generated before this change (review finding on #437).
     final emittedLeafQualNames = <String>{
-      for (final root in ir.roots)
-        if (root.archetype != ArchetypeKind.intent)
-          for (final leaf
-              in root.isConcreteLeaf
-                  ? [root]
-                  : PolymorphicClassEmitter.emittableLeaves(root))
-            leaf.qualifiedName,
+      for (final root in ir.roots) ..._copyWithLeafQualNames(root),
     };
     for (final node in topLevelIr.nodes.values) {
       if (!emittedLeafQualNames.contains(node.qualifiedName)) continue;
@@ -139,6 +133,29 @@ extension _ArchetypeComposeStages on ArchetypeComposer {
     }
   }
 
+  /// The leaves of [root] that emit a top-level `<Name>CopyWith` interface,
+  /// so they participate in the top-level name-collision guard.
+  ///
+  /// Every concrete intent leaf emits one (issue #1137) and is collected
+  /// through the intent walk; every other archetype keeps its pre-#1137
+  /// `emittableLeaves` set. The two branches must stay separate: an `else`
+  /// written onto the inner `isConcreteLeaf` test silently drops every
+  /// non-intent leaf from the guard.
+  Iterable<String> _copyWithLeafQualNames(ZorphyNodeIr root) sync* {
+    if (root.archetype == ArchetypeKind.intent) {
+      for (final node in _walk(root)) {
+        if (node.isConcreteLeaf) yield node.qualifiedName;
+      }
+      return;
+    }
+    for (final leaf
+        in root.isConcreteLeaf
+            ? [root]
+            : PolymorphicClassEmitter.emittableLeaves(root)) {
+      yield leaf.qualifiedName;
+    }
+  }
+
   /// Whether any emitted leaf carries a nullable/dynamic field, so the
   /// library needs the `_sentinel` declaration.
   bool _needsSentinel(
@@ -152,13 +169,22 @@ extension _ArchetypeComposeStages on ArchetypeComposer {
     // non-nullable.
     var needsSentinel = false;
     for (final root in ir.roots) {
-      if (root.archetype == ArchetypeKind.intent) continue;
-      final leaves = [
-        if (root.isConcreteLeaf)
-          root
-        else
-          ...PolymorphicClassEmitter.emittableLeaves(root),
-      ];
+      // An intent's `copyWith` carrier takes the same sentinel for its
+      // nullable/dynamic payload fields (issue #1137), so it participates in
+      // the decision exactly like a non-intent hierarchy. The intent emitter
+      // walks the subtree WITHOUT the generic-node pruning `_walk` applies
+      // (a generic leaf still gets a carrier), so the decision must read the
+      // same unpruned leaf set: `allConcreteLeaves` plus the root itself when
+      // it is a leaf. A pruned walk here omits the carrier's `_sentinel`
+      // reference and the library fails to compile.
+      final leaves = root.archetype == ArchetypeKind.intent
+          ? [if (root.isConcreteLeaf) root, ...root.allConcreteLeaves]
+          : [
+              if (root.isConcreteLeaf)
+                root
+              else
+                ...PolymorphicClassEmitter.emittableLeaves(root),
+            ];
       for (final leaf in leaves) {
         // The sentinel backs a leaf `copyWith` only for the fields that leaf
         // actually emits — its EFFECTIVE set after same-name overrides, where

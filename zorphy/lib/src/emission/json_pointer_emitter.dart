@@ -47,14 +47,10 @@ final class JsonPointerEmitter {
   /// of a nested delegation (`<Type>.resolvePath(remainder)`).
   /// Memoized because nested resolution checks this once per field.
   late final Set<String> _resolverNames = {
+    // Every non-generic node carries a resolver, intents included since
+    // issue #1137 (they now carry the `copyWith` a resolver writes through).
     for (final node in ir.nodes.values)
-      // An intent carries no `resolvePath` (see [resolvePathMethods]), so it
-      // is never a legal nested-delegation target: naming it here would emit
-      // `<Intent>.resolvePath(...)`, which the generated library never
-      // declares — #232's intent-typed entity field is the first consumer to
-      // reach this arm.
-      if (node.typeParameters.isEmpty && node.archetype != ArchetypeKind.intent)
-        node.cleanName,
+      if (node.typeParameters.isEmpty) node.cleanName,
   };
 
   /// The `resolvePath` static method for every non-generic node, keyed by
@@ -64,9 +60,6 @@ final class JsonPointerEmitter {
     final result = <String, Method>{};
     for (final node in ir.nodes.values) {
       if (node.typeParameters.isNotEmpty) continue;
-      // An intent is emitted by `IntentEmitter` and carries no `copyWith`, so a
-      // resolver over one would dispatch a write through a missing member.
-      if (node.archetype == ArchetypeKind.intent) continue;
       // A node that declares its own `resolvePath` keeps it; emitting the
       // static would be a duplicate member the analyzer rejects.
       if (_declaresOwnResolver(node)) continue;
@@ -127,9 +120,9 @@ final class JsonPointerEmitter {
   /// (review finding on arrrrny/zorphy#803).
   ///
   /// A node absent from this map receives no constants — a generic node (a
-  /// static member cannot name a type parameter) and an intent (it carries no
-  /// `resolvePath`) — so a reference to `<field>Pointer` there would be
-  /// undeclared; those emitters keep the literal.
+  /// static member cannot name a type parameter) — so a reference to
+  /// `<field>Pointer` there would be undeclared; those emitters keep the
+  /// literal.
   Map<String, Map<String, String>> pointerConstNames() {
     final result = <String, Map<String, String>>{};
     for (final node in _constBearingNodes) {
@@ -147,10 +140,8 @@ final class JsonPointerEmitter {
   }
 
   /// The nodes [pointerConstFields] declares constants on.
-  Iterable<ZorphyNodeIr> get _constBearingNodes => ir.nodes.values.where(
-    (node) =>
-        node.typeParameters.isEmpty && node.archetype != ArchetypeKind.intent,
-  );
+  Iterable<ZorphyNodeIr> get _constBearingNodes =>
+      ir.nodes.values.where((node) => node.typeParameters.isEmpty);
 
   bool _declaresOwnResolver(ZorphyNodeIr node) =>
       node.fields.any((field) => field.name == 'resolvePath');
@@ -334,7 +325,8 @@ final class JsonPointerEmitter {
     // when such a case was skipped, else it would be an unreachable case on an
     // already-exhaustive switch.
     final fallback =
-        (node != null && _omitsGenericLeaf(node)) ||
+        (node != null &&
+                (_omitsGenericLeaf(node) || _hasUnsealedDispatch(node))) ||
             leaves.length < allLeaves.length
         ? ' _ => root'
         : '';
@@ -353,6 +345,31 @@ final class JsonPointerEmitter {
     return false;
   }
 
+  /// Whether [node]'s subtree contains an intent dispatch node that is
+  /// abstract but NOT sealed, so a `switch` over the concrete leaves below
+  /// [node] is not exhaustive and needs a wildcard arm.
+  ///
+  /// `IntentEmitter` emits an intermediate intent as `abstract class` (only
+  /// the root is `sealed`), while the sealed exhaustiveness check still counts
+  /// that intermediate itself as a possible pattern. Arms for its concrete
+  /// leaves therefore do not cover it (#1137).
+  bool _hasUnsealedDispatch(ZorphyNodeIr node) {
+    if (node.archetype == ArchetypeKind.intent &&
+        !node.isConcreteLeaf &&
+        !node.isSealedRoot) {
+      return true;
+    }
+    for (final child in node.directSubTypes) {
+      if (child.archetype == ArchetypeKind.intent &&
+          !child.isConcreteLeaf &&
+          !child.isSealedRoot) {
+        return true;
+      }
+      if (_hasUnsealedDispatch(child)) return true;
+    }
+    return false;
+  }
+
   /// The read closure for a subtype-only field: dispatch on the runtime subtype,
   /// answering `null` for a receiver that does not carry the field.
   ///
@@ -364,7 +381,10 @@ final class JsonPointerEmitter {
       for (final entry in field.subtypes.entries)
         '${entry.key} _node => _node.${field.name},',
     ];
-    final fallback = _coversEveryLeaf(className, field) ? '' : ' _ => null';
+    final fallback =
+        _coversEveryLeaf(className, field) && !_needsWildcard(className)
+        ? ''
+        : ' _ => null';
     return '(root) => switch (root) { ${arms.join(' ')}$fallback }';
   }
 
@@ -379,7 +399,10 @@ final class JsonPointerEmitter {
         '${entry.key} _node => '
             '_node.copyWith(${field.name}: value as ${entry.value}),',
     ];
-    final fallback = _coversEveryLeaf(className, field) ? '' : ' _ => root';
+    final fallback =
+        _coversEveryLeaf(className, field) && !_needsWildcard(className)
+        ? ''
+        : ' _ => root';
     return '(root, value) => switch (root) { ${arms.join(' ')}$fallback }';
   }
 
@@ -389,6 +412,17 @@ final class JsonPointerEmitter {
   /// Counts alone are not enough: a subset with a coincidental length match
   /// would silently drop the `_ => null` / `_ => root` fallback and emit a
   /// non-exhaustive switch, so compare against the actual leaf names.
+  /// Whether a `switch (root)` over [className]'s concrete leaves still needs
+  /// a wildcard arm: an unsealed abstract dispatch node below it is itself a
+  /// possible pattern (#1137), and a generic leaf is omitted from the arms yet
+  /// remains a possible runtime value (the same fallback [_rebuild] adds).
+  bool _needsWildcard(String className) {
+    final node = ir.rootFor(className) ?? _nodeByName(className);
+    return node == null ||
+        _hasUnsealedDispatch(node) ||
+        _omitsGenericLeaf(node);
+  }
+
   bool _coversEveryLeaf(String className, _Field field) {
     final leaves = _concreteLeavesBelow(className);
     return leaves.isNotEmpty &&

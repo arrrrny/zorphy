@@ -90,3 +90,12 @@ extension _PolymorphicClassMiscHelpers on PolymorphicClassEmitter {
     ];
   }
 }
+
+/// The library-level `copyWith` sentinel declarations, exposed to a composer
+/// that must emit them without a non-intent hierarchy to carry them (issue
+/// #1137: an intent-only library).
+extension PolymorphicClassSentinelDeclarations on PolymorphicClassEmitter {
+  /// The sentinel type, its const instance, and the identity helper the
+  /// `copyWith` carriers reference.
+  List<Spec> sentinelDeclarations() => _sentinelDeclarations();
+}

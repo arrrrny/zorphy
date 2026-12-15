@@ -81,13 +81,31 @@ final class IntentEmitter {
   /// as an opaque scalar. Empty for a hand-built composition.
   final Set<String> _knownNodes;
 
+  /// The `resolvePath` static method per intent node (issue #1137), keyed by
+  /// `className` — the same IR-native resolver every other archetype gets.
+  final Map<String, Method> _resolvePaths;
+
+  /// The `static const <Name>Lenses lenses` registry field per intent node
+  /// (issue #1137), keyed by `className`.
+  final Map<String, Field> _lensRegistries;
+
+  /// The per-field JSON-Pointer constants per intent node (issue #1137),
+  /// keyed by `className`; the lens registry references them.
+  final Map<String, List<Field>> _pointerConsts;
+
   /// Creates an emitter that formats through [ZorphyEmitter] at [pageWidth]
   /// (the shared `defaultPageWidth` by default).
   IntentEmitter({
     int pageWidth = ZorphyEmitter.defaultPageWidth,
     Set<String> knownNodes = const {},
+    Map<String, Method> resolvePaths = const {},
+    Map<String, Field> lensRegistries = const {},
+    Map<String, List<Field>> pointerConsts = const {},
   }) : _emitter = ZorphyEmitter.withPageWidth(pageWidth),
-       _knownNodes = knownNodes;
+       _knownNodes = knownNodes,
+       _resolvePaths = resolvePaths,
+       _lensRegistries = lensRegistries,
+       _pointerConsts = pointerConsts;
 
   /// Emits every `@ZorphyIntent` node in [ir] as one formatted source block.
   ///
@@ -114,8 +132,38 @@ final class IntentEmitter {
       }
     }
 
+    // A concrete intent's `==` checks identity first. A payload field named
+    // `identical` would shadow the top-level function inside the generated
+    // class (`String get identical` is a legal field), so the check goes
+    // through a private helper no field parameter can shadow — the same
+    // reason the carriers route through `_zorphyCopyWithIdentical`.
+    final emitsEquality = ir.roots.any(
+      (root) =>
+          root.archetype == ArchetypeKind.intent &&
+          (root.isConcreteLeaf || root.allConcreteLeaves.isNotEmpty),
+    );
+    if (emitsEquality) specs.add(_identicalHelper());
+
     final library = Library((b) => b.body.addAll(specs));
     return _emitter.emit(library);
+  }
+
+  /// The library-private identity test the emitted `==` calls.
+  ///
+  /// Top-level, so no intent field or parameter can shadow it.
+  Method _identicalHelper() {
+    Parameter objectParam(String name) => Parameter(
+      (p) => p
+        ..name = name
+        ..type = refer('Object?'),
+    );
+    return Method((m) {
+      m
+        ..name = '_zorphyIntentIdentical'
+        ..returns = refer('bool')
+        ..requiredParameters.addAll([objectParam('a'), objectParam('b')])
+        ..body = const Code('return identical(a, b);');
+    });
   }
 
   /// One root and its whole subtree, roots first so a leaf's `implements`
@@ -126,6 +174,11 @@ final class IntentEmitter {
   Iterable<Spec> _hierarchySpecs(ZorphyNodeIr root) sync* {
     for (final node in _walk(root)) {
       yield _classSpec(node);
+      // A concrete intent's `copyWith` getter names its carrier pair, so the
+      // pair is emitted right after the class (issue #1137, mirroring #432).
+      if (node.isConcreteLeaf) {
+        yield* _copyWithCarrierSpecs(node, _payloadFields(node));
+      }
     }
   }
 

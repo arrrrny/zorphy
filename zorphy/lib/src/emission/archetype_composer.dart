@@ -183,6 +183,7 @@ final class ArchetypeComposer {
       pointerConstNames: pointerEmitter.pointerConstNames(),
     );
     final descriptorFields = descriptorGenerator.descriptorFields();
+    final needsSentinel = _needsSentinel(ir, ownFields);
     fragments.addAll(
       _classFragments(
         ir: ir,
@@ -196,9 +197,19 @@ final class ArchetypeComposer {
         pointerConsts: pointerConsts,
         pointerEmitter: pointerEmitter,
         visibleMockContracts: visibleMockContracts,
-        needsSentinel: _needsSentinel(ir, ownFields),
+        needsSentinel: needsSentinel,
       ),
     );
+    // The sentinel declaration normally rides the first non-intent hierarchy,
+    // but an intent-only library has none: its `copyWith` carriers still need
+    // it (issue #1137), so the composer declares it once here instead.
+    if (needsSentinel && codecRoots.isEmpty) {
+      fragments.add(
+        ZorphyEmitter.shared.emitSpecs(
+          const PolymorphicClassEmitter().sentinelDeclarations(),
+        ),
+      );
+    }
 
     final codecNodes = <ZorphyNodeIr>[
       ...codecRoots.expand(_walkCodec),
@@ -218,6 +229,9 @@ final class ArchetypeComposer {
       intentRoots,
       knownNodes,
       visibleMockContracts,
+      resolvePaths: resolvePaths,
+      lensRegistries: lensRegistries,
+      pointerConsts: pointerConsts,
     );
     _addUnionContractFragments(fragments, ir, ownFields);
 

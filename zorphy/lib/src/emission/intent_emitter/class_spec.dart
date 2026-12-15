@@ -11,7 +11,6 @@ extension _IntentClassSpec on IntentEmitter {
   /// sealed root is `sealed`, so `switch (intent)` over it is exhaustive.
   Class _classSpec(ZorphyNodeIr node) {
     final payload = _payloadFields(node);
-    final hasSubtypes = node.directSubTypes.isNotEmpty;
     final parents = <Reference>[
       refer('ZorphyIntentBase'),
       // The wire capability is an opt-in interface, never a member of the
@@ -62,9 +61,17 @@ extension _IntentClassSpec on IntentEmitter {
         c.types.add(PolymorphicClassEmitter.genericParameterSpec(parameter));
       }
       c.implements.addAll(parents);
-      if (node.isSealedRoot && hasSubtypes) {
+      if (node.isConcreteLeaf) {
+        // A concrete intent is a value like any other archetype leaf
+        // (`polymorphic_class_emitter/class_spec_stage.dart` marks them
+        // `final`). Its emitted `==`/`hashCode` pair assumes no subclass can
+        // exist: a subclass would compare equal to its parent through
+        // `other is <Leaf>` while hashing its own `runtimeType`, breaking
+        // `a == b ⇒ a.hashCode == b.hashCode`.
+        c.modifier = ClassModifier.final$;
+      } else if (node.isSealedRoot) {
         c.sealed = true;
-      } else if (hasSubtypes) {
+      } else {
         c.abstract = true;
       }
 
@@ -122,7 +129,24 @@ extension _IntentClassSpec on IntentEmitter {
         _replaySafeGetter(node),
         _toWireMethod(node, payload),
         _intentDigestMethod(node, payload),
+        // A concrete intent is a value like any other (issue #1137): it gets
+        // the same equality, typed `copyWith`, lens registry and resolver
+        // surface the entity/state/value archetypes emit. A dispatch node is
+        // abstract and carries none of it; its leaves each do.
+        if (node.isConcreteLeaf) ...[
+          _copyWithGetter(node),
+          _equals(node, payload),
+          _hashCode(node, payload),
+        ],
       ]);
+
+      final resolvePath = _resolvePaths[node.className];
+      if (resolvePath != null) c.methods.add(resolvePath);
+
+      final registry = _lensRegistries[node.className];
+      if (registry != null) c.fields.add(registry);
+      final pointerConsts = _pointerConsts[node.className];
+      if (pointerConsts != null) c.fields.addAll(pointerConsts);
 
       // A getter the source COMPUTED (a body, not a stored field) is emitted
       // verbatim (issue #972), exactly as `PolymorphicClassEmitter` does: it

@@ -73,14 +73,23 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     PolymorphicIr ir,
     List<ZorphyNodeIr> intentRoots,
     Set<String> knownNodes,
-    Set<String>? visibleMockContracts,
-  ) {
+    Set<String>? visibleMockContracts, {
+    Map<String, Method> resolvePaths = const {},
+    Map<String, Field> lensRegistries = const {},
+    Map<String, List<Field>> pointerConsts = const {},
+  }) {
     // Intent hierarchies emit their own class surface (see the library doc) —
-    // now WITH the validated `fromWire` (#232) — plus their mock-first
-    // fixtures: deterministic `<Intent>MockData` seeds across every concrete
-    // leaf and `<Intent>WireFixtures.validMap/corruptMaps`, the same surface
-    // every non-intent root already receives.
-    final intents = IntentEmitter(knownNodes: knownNodes).emitIntents(ir);
+    // now WITH the validated `fromWire` (#232) and, since #1137, the same
+    // equality/`copyWith`/lens/resolver surface the other archetypes get —
+    // plus their mock-first fixtures: deterministic `<Intent>MockData` seeds
+    // across every concrete leaf and `<Intent>WireFixtures.validMap/
+    // corruptMaps`, the same surface every non-intent root already receives.
+    final intents = IntentEmitter(
+      knownNodes: knownNodes,
+      resolvePaths: resolvePaths,
+      lensRegistries: lensRegistries,
+      pointerConsts: pointerConsts,
+    ).emitIntents(ir);
     if (intents.isNotEmpty) fragments.add(intents);
     for (final root in intentRoots) {
       fragments.add(

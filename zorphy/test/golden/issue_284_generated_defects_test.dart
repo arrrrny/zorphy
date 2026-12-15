@@ -177,9 +177,10 @@ void main() {
       );
 
       // A collection field is defensively copied so a later mutation of the
-      // caller's list/map cannot change an already-built value.
-      expect(source, contains('List<String>.of(items)'));
-      expect(source, contains('Map<String, int>.of(scores)'));
+      // caller's list/map cannot change an already-built value. Since #1137
+      // the copy is unmodifiable for every archetype.
+      expect(source, contains('List<String>.unmodifiable(items)'));
+      expect(source, contains('Map<String, int>.unmodifiable(scores)'));
       // A constructor that copies cannot be const.
       expect(source, isNot(contains('const OrderCart.fromTrusted')));
     });
@@ -290,11 +291,11 @@ void main() {
       );
       final compact = _compact(source);
 
-      // The parameter, the storage field and the `.of` copy must all agree on
-      // the lowered type; the generator's `$` declaration prefix never reaches
-      // emitted source.
+      // The parameter, the storage field and the snapshot copy must all agree
+      // on the lowered type; the generator's `$` declaration prefix never
+      // reaches emitted source.
       expect(compact, contains('requiredList<Address>addresses'));
-      expect(compact, contains('List<Address>.of(addresses)'));
+      expect(compact, contains('List<Address>.unmodifiable(addresses)'));
       expect(compact, isNot(contains(r'List<$Address>')));
     });
 
@@ -327,13 +328,13 @@ void main() {
         );
         final compact = _compact(source);
 
-        expect(compact, contains('List<String?>.of(items)'));
-        expect(compact, contains('Map<String,int?>.of(scores)'));
+        expect(compact, contains('List<String?>.unmodifiable(items)'));
+        expect(compact, contains('Map<String,int?>.unmodifiable(scores)'));
         expect(
           compact,
-          contains('maybe=maybe==null?null:List<String>.of(maybe)'),
+          contains('maybe=maybe==null?null:List<String>.unmodifiable(maybe)'),
         );
-        expect(compact, isNot(contains('List<String>.of(items)')));
+        expect(compact, isNot(contains('List<String>.unmodifiable(items)')));
       },
     );
 

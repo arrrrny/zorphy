@@ -58,20 +58,20 @@ String? _collectionType(String emittedType) {
 }
 
 /// The snapshot expression for a collection field of [emittedType]
-/// (`List<String>.of`, `Map<String, int>.unmodifiable`, …): the constructor
-/// [_collectionType] names, suffixed with the archetype's copy policy, or
-/// `null` when the type is not a `List`/`Set`/`Map`.
-String? _collectionSnapshot(ZorphyNodeIr node, String emittedType) {
+/// (`List<String>.unmodifiable`, `Map<String, int>.unmodifiable`, …): the
+/// constructor [_collectionType] names, or `null` when the type is not a
+/// `List`/`Set`/`Map`.
+///
+/// EVERY archetype snapshots into an UNMODIFIABLE copy (issue #1137, aligning
+/// #1040's value policy): `Map.of` copies but stays mutable, which let
+/// `value.headers['x'] = 'y'` mutate an already-built instance — the same
+/// defect for an entity or a state as for a value, since all three are
+/// generated immutable data holders whose collections are replaced through
+/// `copyWith`/patch, never mutated in place.
+String? _collectionSnapshot(String emittedType) {
   final bare = _collectionType(emittedType);
   if (bare == null) return null;
-  // A VALUE object is documented immutable, so its collection fields are
-  // snapshotted into an UNMODIFIABLE copy: `Map.of` copies but stays
-  // mutable, which let `value.headers['x'] = 'y'` mutate an already-built
-  // value (issue #1040). Every other archetype keeps #284's mutable
-  // defensive copy.
-  return node.archetype == ArchetypeKind.value
-      ? '$bare.unmodifiable'
-      : '$bare.of';
+  return '$bare.unmodifiable';
 }
 
 // ── Union root: variant factories & user members (#271) ───────────

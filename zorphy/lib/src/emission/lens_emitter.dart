@@ -79,14 +79,12 @@ final class LensEmitter {
     return specs;
   }
 
-  /// A node is emittable when it is a concrete, non-generic, non-intent value
-  /// the caller can instantiate and rebuild through `copyWith`. Intents are
-  /// emitted by `IntentEmitter` and carry no `copyWith`, so a lens over one
-  /// would reference a member that does not exist.
+  /// A node is emittable when it is a concrete, non-generic value the caller
+  /// can instantiate and rebuild through `copyWith` — every archetype
+  /// including `@ZorphyIntent`, which carries the same typed `copyWith` surface
+  /// since issue #1137.
   bool _emittable(ZorphyNodeIr node) =>
-      node.archetype != ArchetypeKind.intent &&
-      node.isConcreteLeaf &&
-      node.typeParameters.isEmpty;
+      node.isConcreteLeaf && node.typeParameters.isEmpty;
 
   /// The node's whole writable payload — own fields first, then each ancestor's,
   /// the first declaration of a name winning (a covariant redeclaration keeps
