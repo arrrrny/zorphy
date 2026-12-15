@@ -119,13 +119,13 @@ Future<void> _processLine(String line) async {
     if (request is! Map<String, dynamic>) return;
     id = request['id'];
     final response = await _handleRequest(request);
-    if (id != null) stdout.writeln(jsonEncode(response));
+    if (id != null) await _writeResponse(jsonEncode(response));
   } catch (error, stack) {
     // The details belong to the server log, never to the JSON-RPC payload:
     // a client sees a stable internal-error message, the operator sees why.
     stderr.writeln('Error: $error\n$stack');
     if (id != null) {
-      stdout.writeln(
+      await _writeResponse(
         jsonEncode({
           'jsonrpc': '2.0',
           'id': id,
@@ -134,6 +134,18 @@ Future<void> _processLine(String line) async {
       );
     }
   }
+}
+
+/// Writes one response line and flushes it.
+///
+/// The flush is what makes a broken stdout THIS request's failure: without it
+/// the sink reports the write error to the event loop as an unhandled async
+/// error and the queue never sees it, so `finish()`'s error handler could not
+/// run. Awaiting the flush hands the error to the caller's future, and the
+/// queue in `main` carries it to that handler.
+Future<void> _writeResponse(String line) async {
+  stdout.writeln(line);
+  await stdout.flush();
 }
 
 Future<Map<String, dynamic>> _handleRequest(
