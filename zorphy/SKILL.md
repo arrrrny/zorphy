@@ -563,9 +563,11 @@ hierarchy from the resolved `PolymorphicIr`:
   subtype of every level above it;
 - the inherited `principalKey` getter, emitted ONCE on the root; subtypes reach
   it through `extends`, so do not redeclare it;
-- `const <Leaf>.fromTrusted({required this.id, ...})`, assigning collection
-  references directly — no `toList()`, no `List.unmodifiable` — so a caller
-  that already owns a list pays no copy;
+- `const <Leaf>.fromTrusted({required this.id, ...})` for a scalar-only
+  payload; a collection field is snapshotted into an unmodifiable copy in the
+  initializer list (`items = List<String>.unmodifiable(items)`), so the
+  constructor drops `const` and a later mutation of the caller's collection
+  cannot change an already-built instance;
 - `copyWith`, where an omitted argument keeps the current value and an explicit
   `null` CLEARS a nullable field (through a library-level `_sentinel`).
 

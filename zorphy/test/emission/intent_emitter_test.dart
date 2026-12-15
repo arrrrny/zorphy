@@ -12,11 +12,13 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
+import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/emission/intent_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
 import '../support/flat_source.dart';
+import '../support/probe_analysis_options.dart';
 
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
@@ -193,6 +195,244 @@ abstract class \$BoxIntent<T> implements \$ProductIntent {
     expect(block, contains("final Object? tag = raw['kind'];"));
     expect(block, contains("if (tag == 'box_intent')"));
   });
+
+  test('a concrete intent emits value equality and a typed copyWith '
+      '(#1137)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$SkuIntent {
+  String get sku;
+  List<String> get tags;
+}
+''',
+    });
+
+    final emitted = flatSource(IntentEmitter().emitIntents(ir));
+
+    expect(emitted, contains('bool operator ==(Object other)'));
+    expect(emitted, contains('int get hashCode => Object.hashAll(['));
+    // A snapshotted/collection field compares by content, exactly as the
+    // entity/value emitter does.
+    expect(
+      emitted,
+      contains('ZorphyCollections.equals(this.tags, other.tags)'),
+    );
+    expect(emitted, contains('ZorphyCollections.hash(tags)'));
+    // The copyWith is the #432 interface + carrier pair, not a loose method.
+    expect(emitted, contains('SkuIntentCopyWith get copyWith'));
+    expect(
+      emitted,
+      contains('class _SkuIntentCopyWith implements SkuIntentCopyWith'),
+    );
+    expect(
+      emitted,
+      contains('sku: sku == null ? _value.sku : sku as String'),
+      reason: 'the carrier rebuilds through the intent constructor',
+    );
+  });
+
+  test('an intent leaf compares its whole payload, inherited fields included '
+      '(#1137)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$OrderIntent {
+  String get id;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$CancelOrderIntent implements \$OrderIntent {
+  String get reason;
+}
+''',
+    });
+
+    final emitted = flatSource(IntentEmitter().emitIntents(ir));
+
+    // The leaf redeclares the inherited payload, so its == must cover it.
+    expect(emitted, contains('this.id == other.id'));
+    expect(emitted, contains('this.reason == other.reason'));
+    expect(emitted, contains('other is CancelOrderIntent'));
+  });
+
+  test('an intent-only library still declares the copyWith sentinel '
+      '(#1137)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$NoteIntent {
+  String? get note;
+}
+''',
+    });
+
+    final out = flatSource(const ArchetypeComposer().compose(ir));
+
+    // No entity/state hierarchy exists to own the declaration, so the intent
+    // fragment must carry it or the carrier cannot compile.
+    expect(
+      out,
+      contains('const Object _sentinel = _ZorphyCopyWithSentinel();'),
+    );
+    expect(out, contains('Object? note = _sentinel'));
+  });
+
+  test('a composed intent carries its lens registry, pointer constants and '
+      'resolver (#1137)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$SkuIntent {
+  String get sku;
+}
+''',
+    });
+
+    final out = flatSource(const ArchetypeComposer().compose(ir));
+
+    expect(
+      out,
+      contains('static const SkuIntentLenses lenses = SkuIntentLenses();'),
+    );
+    expect(out, contains('final class SkuIntentLenses'));
+    expect(out, contains("static const String skuPointer = '/sku';"));
+    expect(
+      out,
+      contains(
+        'static ZorphyLens<SkuIntent, Object?>? resolvePath(String pointer)',
+      ),
+    );
+  });
+
+  test(
+    'the composed intent value surface compiles and executes (#1137)',
+    () async {
+      final ir = await _resolve({
+        'intents.dart':
+            '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$SkuIntent {
+  String get sku;
+  List<String> get tags;
+}
+''',
+      });
+
+      final out = const ArchetypeComposer().compose(ir);
+      final fixture = _probe({
+        'emitted.dart': '$_annotationImport\n$out',
+        'caller.dart': '''
+import 'emitted.dart';
+
+void main() {
+  final a = SkuIntent(sku: 's', tags: <String>['x']);
+  // copyWith rebuilds an equal value, and a fresh collection instance still
+  // compares equal by content.
+  final b = a.copyWith(sku: 's');
+  if (a != b) throw StateError('copyWith broke equality');
+  if (a.hashCode != b.hashCode) throw StateError('hashCode disagrees');
+  final c = a.copyWith(tags: <String>['x']);
+  if (a != c || a.hashCode != c.hashCode) {
+    throw StateError('collection content equality missing');
+  }
+  // The lens registry and the resolver both read and write the same field.
+  if (SkuIntent.lenses.sku.get(a) != 's') throw StateError('lens get');
+  final d = SkuIntent.lenses.sku.set(a, 't');
+  if (d.sku != 't') throw StateError('lens set');
+  final e = SkuIntent.resolvePath('/sku')!.set(a, 'u');
+  if (e.sku != 'u') throw StateError('resolvePath set');
+  if (SkuIntent.resolvePath('/missing') != null) {
+    throw StateError('resolvePath must answer null for an unknown pointer');
+  }
+}
+''',
+      });
+      final analyze = Process.runSync('dart', [
+        'analyze',
+        '--fatal-infos',
+        'lib',
+      ], workingDirectory: fixture.path);
+      expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
+      final run = Process.runSync('dart', [
+        'run',
+        'lib/caller.dart',
+      ], workingDirectory: fixture.path);
+      expect(run.exitCode, 0, reason: '${run.stdout}${run.stderr}');
+    },
+    timeout: const Timeout(Duration(minutes: 6)),
+  );
+
+  test('an intent root keeps its mock seed surface (#1137)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$SkuIntent {
+  String get sku;
+}
+''',
+    });
+
+    final out = flatSource(const ArchetypeComposer().compose(ir));
+
+    expect(out, contains('class SkuIntentMockData'));
+  });
+}
+
+/// A throwaway package that depends on the local `zorphy_annotation`, so the
+/// composed intent surface can be analyzed and executed for real.
+Directory _probe(Map<String, String> files) {
+  final probe = Directory('test/.intent_value_surface_analyze').absolute.path;
+  Directory(probe).createSync(recursive: true);
+  final fixture = Directory(probe).createTempSync('fixture_');
+  addTearDown(() {
+    final rootDir = fixture.parent;
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
+  File('${fixture.path}/pubspec.yaml').writeAsStringSync(
+    'name: probe_intent_value_surface\n'
+    'environment:\n'
+    '  sdk: ">=3.11.0 <4.0.0"\n'
+    'dependencies:\n'
+    '  zorphy_annotation:\n'
+    '    path: '
+    '${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}'
+    '\n',
+  );
+  writeProbeAnalysisOptions(fixture.path);
+  Directory('${fixture.path}/lib').createSync();
+  for (final entry in files.entries) {
+    File('${fixture.path}/lib/${entry.key}').writeAsStringSync(entry.value);
+  }
+  final pubGet = Process.runSync('dart', [
+    'pub',
+    'get',
+  ], workingDirectory: fixture.path);
+  expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}${pubGet.stderr}');
+  return fixture;
 }
 
 /// The emitted block of descriptor `_<name>Descriptor`: from its class

@@ -95,12 +95,18 @@ extension _ArchetypeComposeStages on ArchetypeComposer {
     // generated before this change (review finding on #437).
     final emittedLeafQualNames = <String>{
       for (final root in ir.roots)
-        if (root.archetype != ArchetypeKind.intent)
-          for (final leaf
-              in root.isConcreteLeaf
-                  ? [root]
-                  : PolymorphicClassEmitter.emittableLeaves(root))
-            leaf.qualifiedName,
+        if (root.archetype == ArchetypeKind.intent)
+          // Every concrete intent leaf emits its own `<Name>CopyWith`
+          // interface (issue #1137), so it participates in the same guard.
+          for (final node in _walk(root))
+            if (node.isConcreteLeaf)
+              node.qualifiedName
+            else
+              for (final leaf
+                  in root.isConcreteLeaf
+                      ? [root]
+                      : PolymorphicClassEmitter.emittableLeaves(root))
+                leaf.qualifiedName,
     };
     for (final node in topLevelIr.nodes.values) {
       if (!emittedLeafQualNames.contains(node.qualifiedName)) continue;
@@ -152,13 +158,20 @@ extension _ArchetypeComposeStages on ArchetypeComposer {
     // non-nullable.
     var needsSentinel = false;
     for (final root in ir.roots) {
-      if (root.archetype == ArchetypeKind.intent) continue;
-      final leaves = [
-        if (root.isConcreteLeaf)
-          root
-        else
-          ...PolymorphicClassEmitter.emittableLeaves(root),
-      ];
+      // An intent's `copyWith` carrier takes the same sentinel for its
+      // nullable/dynamic payload fields (issue #1137), so it participates in
+      // the decision exactly like a non-intent hierarchy.
+      final leaves = root.archetype == ArchetypeKind.intent
+          ? [
+              for (final node in _walk(root))
+                if (node.isConcreteLeaf) node,
+            ]
+          : [
+              if (root.isConcreteLeaf)
+                root
+              else
+                ...PolymorphicClassEmitter.emittableLeaves(root),
+            ];
       for (final leaf in leaves) {
         // The sentinel backs a leaf `copyWith` only for the fields that leaf
         // actually emits — its EFFECTIVE set after same-name overrides, where

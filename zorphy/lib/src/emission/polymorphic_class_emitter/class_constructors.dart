@@ -47,7 +47,7 @@ extension _PolymorphicClassConstructors on PolymorphicClassEmitter {
           selfLowered: node.cleanName,
           staticMemberNames: field.staticMemberNames,
         );
-        final snapshot = _collectionSnapshot(node, field.emittedType);
+        final snapshot = _collectionSnapshot(field.emittedType);
         if (snapshot == null) {
           // A field-formal parameter must NOT carry its own type:
           // `required String this.id` is not Dart, `required this.id` is.
@@ -68,10 +68,10 @@ extension _PolymorphicClassConstructors on PolymorphicClassEmitter {
           continue;
         }
         // A collection is taken as a plain parameter and snapshotted in the
-        // initializer list: `items = List<String>.of(items)` for every
-        // archetype but a value object, whose immutable contract gets
-        // `.unmodifiable` (#1040); null-guarded for a nullable field, where an
-        // explicit null stays null.
+        // initializer list: `items = List<String>.unmodifiable(items)` for
+        // every archetype (#1040 for a value object, aligned across
+        // entity/state/value by #1137); null-guarded for a nullable field,
+        // where an explicit null stays null.
         ctor.optionalParameters.add(
           Parameter((p) {
             p.name = field.name;

@@ -122,7 +122,24 @@ extension _IntentClassSpec on IntentEmitter {
         _replaySafeGetter(node),
         _toWireMethod(node, payload),
         _intentDigestMethod(node, payload),
+        // A concrete intent is a value like any other (issue #1137): it gets
+        // the same equality, typed `copyWith`, lens registry and resolver
+        // surface the entity/state/value archetypes emit. A dispatch node is
+        // abstract and carries none of it; its leaves each do.
+        if (node.isConcreteLeaf) ...[
+          _copyWithGetter(node),
+          _equals(node, payload),
+          _hashCode(node, payload),
+        ],
       ]);
+
+      final resolvePath = _resolvePaths[node.className];
+      if (resolvePath != null) c.methods.add(resolvePath);
+
+      final registry = _lensRegistries[node.className];
+      if (registry != null) c.fields.add(registry);
+      final pointerConsts = _pointerConsts[node.className];
+      if (pointerConsts != null) c.fields.addAll(pointerConsts);
 
       // A getter the source COMPUTED (a body, not a stored field) is emitted
       // verbatim (issue #972), exactly as `PolymorphicClassEmitter` does: it

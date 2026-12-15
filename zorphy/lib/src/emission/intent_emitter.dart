@@ -81,13 +81,31 @@ final class IntentEmitter {
   /// as an opaque scalar. Empty for a hand-built composition.
   final Set<String> _knownNodes;
 
+  /// The `resolvePath` static method per intent node (issue #1137), keyed by
+  /// `className` — the same IR-native resolver every other archetype gets.
+  final Map<String, Method> _resolvePaths;
+
+  /// The `static const <Name>Lenses lenses` registry field per intent node
+  /// (issue #1137), keyed by `className`.
+  final Map<String, Field> _lensRegistries;
+
+  /// The per-field JSON-Pointer constants per intent node (issue #1137),
+  /// keyed by `className`; the lens registry references them.
+  final Map<String, List<Field>> _pointerConsts;
+
   /// Creates an emitter that formats through [ZorphyEmitter] at [pageWidth]
   /// (the shared `defaultPageWidth` by default).
   IntentEmitter({
     int pageWidth = ZorphyEmitter.defaultPageWidth,
     Set<String> knownNodes = const {},
+    Map<String, Method> resolvePaths = const {},
+    Map<String, Field> lensRegistries = const {},
+    Map<String, List<Field>> pointerConsts = const {},
   }) : _emitter = ZorphyEmitter.withPageWidth(pageWidth),
-       _knownNodes = knownNodes;
+       _knownNodes = knownNodes,
+       _resolvePaths = resolvePaths,
+       _lensRegistries = lensRegistries,
+       _pointerConsts = pointerConsts;
 
   /// Emits every `@ZorphyIntent` node in [ir] as one formatted source block.
   ///
@@ -126,6 +144,11 @@ final class IntentEmitter {
   Iterable<Spec> _hierarchySpecs(ZorphyNodeIr root) sync* {
     for (final node in _walk(root)) {
       yield _classSpec(node);
+      // A concrete intent's `copyWith` getter names its carrier pair, so the
+      // pair is emitted right after the class (issue #1137, mirroring #432).
+      if (node.isConcreteLeaf) {
+        yield* _copyWithCarrierSpecs(node, _payloadFields(node));
+      }
     }
   }
 

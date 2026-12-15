@@ -132,6 +132,262 @@ extension _IntentClassMembers on IntentEmitter {
     });
   }
 
+  // ── Value surface (issue #1137) ───────────────────────────────────
+
+  /// `<Name>CopyWith<T> get copyWith => _<Name>CopyWith<T>(this);`
+  ///
+  /// The same getter-returning-a-callable shape #432 gave every other
+  /// archetype: the public interface types each parameter strictly, the
+  /// private carrier widens them to `Object? = _sentinel` so an explicit
+  /// `null` CLEARS a nullable field while an omitted argument keeps it.
+  Method _copyWithGetter(ZorphyNodeIr node) {
+    final typeArgs = _typeArgumentList(node);
+    return Method((m) {
+      m
+        ..type = MethodType.getter
+        ..name = 'copyWith'
+        ..returns = refer('${node.cleanName}CopyWith$typeArgs')
+        ..lambda = true
+        ..body = Code('_${node.cleanName}CopyWith$typeArgs(this)');
+    });
+  }
+
+  /// `==` for a concrete intent: identity short-circuit, a runtime-type
+  /// guard, then every payload field (inherited ones included).
+  Method _equals(ZorphyNodeIr node, List<ZorphyFieldIr> fields) {
+    return Method((m) {
+      m
+        ..name = 'operator =='
+        ..returns = refer('bool')
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(
+          Parameter((p) {
+            p
+              ..name = 'other'
+              ..type = refer('Object');
+          }),
+        );
+      final checks = [
+        for (final field in fields)
+          _comparesByContent(node, field)
+              ? 'ZorphyCollections.equals(this.${field.name}, '
+                    'other.${field.name})'
+              : 'this.${field.name} == other.${field.name}',
+      ];
+      m.body = Code(
+        checks.isEmpty
+            ? 'if (identical(this, other)) return true;\n'
+                  'return other is ${node.cleanName};'
+            : 'if (identical(this, other)) return true;\n'
+                  'return other is ${node.cleanName} && ${checks.join(' && ')};',
+      );
+    });
+  }
+
+  /// `hashCode` over the same payload `==` compares, so equal intents hash
+  /// equal. A fieldless generic leaf hashes its class name (its `==` ignores
+  /// the type argument), exactly as the archetype emitter's rule (#474).
+  Method _hashCode(ZorphyNodeIr node, List<ZorphyFieldIr> fields) {
+    return Method((m) {
+      m
+        ..type = MethodType.getter
+        ..name = 'hashCode'
+        ..returns = refer('int')
+        ..annotations.add(refer('override'))
+        ..lambda = true;
+      m.body = Code(
+        fields.isEmpty
+            ? (node.typeParameters.isEmpty
+                  ? 'runtimeType.hashCode'
+                  : "'${node.cleanName}'.hashCode")
+            : 'Object.hashAll(['
+                  '${[for (final field in fields) _comparesByContent(node, field) ? 'ZorphyCollections.hash(${field.name})' : field.name].join(', ')}'
+                  '])',
+      );
+    });
+  }
+
+  /// The `<Name>CopyWith` interface plus its `_<Name>CopyWith` carrier.
+  ///
+  /// The carrier rebuilds through the intent's own named constructor (an
+  /// intent has no `fromTrusted`), so every payload field is passed
+  /// explicitly.
+  List<Spec> _copyWithCarrierSpecs(
+    ZorphyNodeIr node,
+    List<ZorphyFieldIr> fields,
+  ) {
+    final interfaceName = '${node.cleanName}CopyWith';
+    final carrierName = '_${node.cleanName}CopyWith';
+    final typeArgs = _typeArgumentList(node);
+    final selfType = '${node.cleanName}$typeArgs';
+    final superInterface = _superCopyWithInterface(node);
+
+    String paramType(ZorphyFieldIr field) => field.isNullable
+        ? _dartType(field)
+        : '${_stripGeneratorPrefix(field.type)}?';
+
+    return [
+      Class((c) {
+        c
+          ..name = interfaceName
+          ..abstract = true
+          ..modifier = ClassModifier.interface;
+        if (superInterface != null) c.implements.add(refer(superInterface));
+        for (final parameter in node.typeParameters) {
+          c.types.add(PolymorphicClassEmitter.genericParameterSpec(parameter));
+        }
+        c.methods.add(
+          Method((m) {
+            m
+              ..name = 'call'
+              ..returns = refer(selfType);
+            for (final field in fields) {
+              m.optionalParameters.add(
+                Parameter((p) {
+                  p
+                    ..name = field.name
+                    ..named = true
+                    ..type = refer(paramType(field));
+                }),
+              );
+            }
+          }),
+        );
+      }),
+      Class((c) {
+        c
+          ..name = carrierName
+          ..modifier = ClassModifier.final$;
+        for (final parameter in node.typeParameters) {
+          c.types.add(PolymorphicClassEmitter.genericParameterSpec(parameter));
+        }
+        c.implements.add(refer('$interfaceName$typeArgs'));
+        c.fields.add(
+          Field((f) {
+            f
+              ..name = '_value'
+              ..modifier = FieldModifier.final$
+              ..type = refer(selfType);
+          }),
+        );
+        c.constructors.add(
+          Constructor((ctor) {
+            ctor
+              ..constant = true
+              ..requiredParameters.add(
+                Parameter((p) {
+                  p
+                    ..name = '_value'
+                    ..toThis = true;
+                }),
+              );
+          }),
+        );
+        c.methods.add(
+          Method((m) {
+            m
+              ..name = 'call'
+              ..returns = refer(selfType)
+              ..annotations.add(refer('override'));
+            for (final field in fields) {
+              m.optionalParameters.add(
+                Parameter((p) {
+                  p
+                    ..name = field.name
+                    ..named = true
+                    ..type = refer('Object?');
+                  if (_usesSentinel(field)) p.defaultTo = Code(sentinel);
+                }),
+              );
+            }
+            final args = [
+              for (final field in fields)
+                if (_usesSentinel(field))
+                  '${field.name}: _zorphyCopyWithIdentical(${field.name}, '
+                      '$sentinel) ? _value.${field.name} : '
+                      '${field.name} as ${_dartType(field)}'
+                else
+                  '${field.name}: ${field.name} == null '
+                      '? _value.${field.name} : '
+                      '${field.name} as ${_stripGeneratorPrefix(field.type)}',
+            ];
+            final body = args.isEmpty
+                ? 'return $selfType();'
+                : 'return $selfType(${args.join(', ')});';
+            // Reading `_value` keeps the carrier's field used for a nullary
+            // intent, exactly as the archetype carrier does.
+            m.body = Code('_value;\n$body');
+          }),
+        );
+      }),
+    ];
+  }
+
+  /// Whether [field]'s `copyWith` parameter defaults to the sentinel: a
+  /// nullable field (where `null` means clear) or a plain `dynamic` one
+  /// (which admits null without a source `?`, #433).
+  bool _usesSentinel(ZorphyFieldIr field) =>
+      field.isNullable || _stripGeneratorPrefix(field.type).trim() == 'dynamic';
+
+  /// Whether [field]'s `==`/`hashCode` must go through the dynamic collection
+  /// helpers: a declared `List`/`Set`/`Map`, or a type-parameter-typed field.
+  bool _comparesByContent(ZorphyNodeIr node, ZorphyFieldIr field) {
+    final bare = _stripQuestionMark(_dartType(field)).trim();
+    if (bare.startsWith('List<') ||
+        bare.startsWith('Set<') ||
+        bare.startsWith('Map<')) {
+      return true;
+    }
+    return node.typeParameters.any(
+      (parameter) => _bareTypeName(parameter) == bare,
+    );
+  }
+
+  /// [type] without one trailing nullable suffix.
+  String _stripQuestionMark(String type) {
+    final trimmed = type.trim();
+    return trimmed.endsWith('?')
+        ? trimmed.substring(0, trimmed.length - 1).trim()
+        : trimmed;
+  }
+
+  /// The node's type-argument list (`<T, U>`), empty when it is not generic.
+  String _typeArgumentList(ZorphyNodeIr node) => node.typeParameters.isEmpty
+      ? ''
+      : '<${node.typeParameters.map(_bareTypeName).join(', ')}>';
+
+  /// The `<Super>CopyWith` interface a leaf's own interface must implement:
+  /// the nearest ancestor that is a leaf IN ITS OWN library (it emits a
+  /// `copyWith` getter the child's getter overrides).
+  String? _superCopyWithInterface(ZorphyNodeIr node) {
+    for (final candidate in node.superTypes) {
+      if (_isLocalLeaf(candidate)) {
+        final typeArgs = candidate.typeParameters.isEmpty
+            ? ''
+            : _typeArgumentList(node);
+        return '${candidate.cleanName}CopyWith$typeArgs';
+      }
+    }
+    return null;
+  }
+
+  /// Whether [node] has no subtype in the same library as itself.
+  bool _isLocalLeaf(ZorphyNodeIr node) {
+    final prefix = _libraryPrefixOf(node);
+    for (final child in node.directSubTypes) {
+      if (_libraryPrefixOf(child) == prefix) return false;
+    }
+    return true;
+  }
+
+  /// The `libraryUri` part of a node's `qualifiedName`.
+  String _libraryPrefixOf(ZorphyNodeIr node) {
+    final separator = node.qualifiedName.indexOf('#');
+    return separator == -1
+        ? node.qualifiedName
+        : node.qualifiedName.substring(0, separator);
+  }
+
   /// `String intentDigest() => ZorphyIntentDigest.compute(intentName, {...});`
   ///
   /// The field map matches [toWireMethod] minus the wire name: the digest is

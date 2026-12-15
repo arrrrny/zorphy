@@ -488,9 +488,10 @@ void main() {
       );
 
       // A collection field is copied at construction so a caller that mutates
-      // the list it passed cannot change an already-built value (#284). The
-      // copy is a `List.of`, and the constructor is no longer const.
-      expect(source, contains('List<String>.of(items)'));
+      // the list it passed cannot change an already-built value (#284). Since
+      // #1137 every archetype gets the unmodifiable copy (`List.unmodifiable`),
+      // and the constructor is no longer const.
+      expect(source, contains('List<String>.unmodifiable(items)'));
       expect(source, isNot(contains('const OrderCart.fromTrusted')));
     });
   });
