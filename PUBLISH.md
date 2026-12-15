@@ -32,6 +32,26 @@
   the version as its body (`--prerelease` for `-dev.N` / `-rc.N`), created after
   the tags are pushed and idempotent on re-run.
 
+## Monorepo tooling
+
+- **`scripts.yaml` (`sip_cli`)** is the task surface: `sip run analyze`,
+  `sip run format`, `sip run test`, `sip run pub get` cover `zorphy_annotation`,
+  `zorphy`, `zorphy_migrator` and `zorphy/example`. `publish.sh` delegates its
+  per-package pub-get / format / release-test steps to the `release.*` entries,
+  so the gate and a maintainer run the same commands. Install `sip_cli` with
+  `dart pub global activate sip_cli`.
+- **`hooksman`** owns the git hooks (`hooks/pre_commit.dart`,
+  `hooks/pre_push.sh`): run `dart run hooksman register` once per clone (or
+  `sip run hooks install`). `HOOKSMAN=0` / `SKIP=1` bypasses them for bot
+  commits.
+- **No Dart pub workspace.** The root `pubspec.yaml` exists only for dev
+  tooling (`publish_to: none`, hooksman + sip_cli) and declares no `workspace:`
+  members. A `resolution: workspace` would share ONE lockfile across the
+  packages, which contradicts the release gate's per-package committed
+  `pubspec.lock` + `--enforce-lockfile` verification and its two-phase
+  pristine-clone resolution with throwaway path overrides. `scripts/to_path.sh`
+  stays the prerelease/lockstep mechanism for switching to local paths.
+
 ## Workflow
 
 1. Update changelogs with `changelog-manager` skill

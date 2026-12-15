@@ -135,8 +135,9 @@ cannot be trusted as proof of content.
 Enforced mechanically by two gates (issue #315):
 
 - **Pre-push gate** — `scripts/check_stacked_pr_integrity.sh`, wired as the
-  `scripts/git-hooks/pre-push` hook (run `./scripts/install_hooks.sh` once per
-  clone) and as the `stacked_pr_integrity` CI job. It refuses a force-push
+  `hooks/pre_push.sh` hook managed by `hooksman` (run
+  `dart run hooksman register` once per clone, or `sip run hooks install`) and
+  as the `stacked_pr_integrity` CI job. It refuses a force-push
   whose new tip drops a merged PR's merge commit unless `STACK_REBASE_OK=1` is
   set after the orphaned PRs are re-targeted / reopened.
 - **Post-merge sweep** — `scripts/sweep_merged_content.sh`, run by the

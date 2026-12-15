@@ -54,6 +54,24 @@ jobs:
             (cd "$pkg" && dart pub get --enforce-lockfile)
           done
 
+  # Root tooling gate: the monorepo root package owns the hooksman pre-commit
+  # hook and the sip task surface, and no other job resolves it. Without this,
+  # a type error in hooks/ or an invalid scripts.yaml merges green and only
+  # surfaces at a developer's next commit or push (and the hook is bypassable).
+  root_tooling:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: stable
+      - name: Install root tooling
+        run: dart pub get
+      - name: Analyze hooks
+        run: dart analyze hooks
+      - name: Validate scripts.yaml
+        run: dart run sip_cli:sip validate
+
   # Snippets drift gate (issue #808): the fenced `dart` samples in zorphy's
   # markdown that carry an `@example <path>#<region>` info string are extracted
   # from the example/ sources they cite. `validate` fails (exit 1) when any
@@ -983,12 +1001,14 @@ jobs:
         run: |
           bash -n scripts/check_stacked_pr_integrity.sh
           bash -n scripts/sweep_merged_content.sh
-          bash -n scripts/git-hooks/pre-push
-      - name: Hook and installer are executable in git
+          bash -n hooks/pre_push.sh
+      - name: Hook sources are executable in git
         # The pre-push gate only runs if git records the hook as executable;
         # a 100644 mode makes `git hook run pre-push` ignore it (issue #322).
+        # hooksman compiles the sources and writes the shims, so the tracked
+        # source is what carries the mode.
         run: |
-          for f in scripts/git-hooks/pre-push scripts/install_hooks.sh; do
+          for f in hooks/pre_push.sh; do
             mode="$(git ls-tree HEAD -- "$f" | awk '{print $1}')"
             test "$mode" = "100755" || { echo "$f has mode $mode (expected 100755)"; exit 1; }
           done

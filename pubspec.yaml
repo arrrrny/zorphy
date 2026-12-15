@@ -1,0 +1,10 @@
+name: zorphy_monorepo
+description: Monorepo dev tooling only (sip_cli tasks + hooksman git hooks); never published.
+publish_to: none
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dev_dependencies:
+  hooksman: ^3.3.1
+  sip_cli: ^0.20.1
