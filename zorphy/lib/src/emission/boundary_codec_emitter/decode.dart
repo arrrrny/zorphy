@@ -274,13 +274,12 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         enumTypes: field.enumElementTypes,
       ),
     );
-    body
-      ..addAll([
-        if (nonStringKey) const Code('    }'),
-        const Code('  }'),
-        Code('  $local = decoded_$suffix;'),
-        const Code('}'),
-      ]);
+    body..addAll([
+      if (nonStringKey) const Code('    }'),
+      const Code('  }'),
+      Code('  $local = decoded_$suffix;'),
+      const Code('}'),
+    ]);
     return body;
   }
 }

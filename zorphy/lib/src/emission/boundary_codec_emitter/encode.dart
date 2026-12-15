@@ -60,9 +60,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
         // A JSON object only accepts String keys: `jsonEncode` THROWS on a
         // non-String key, so a `Map<int, V>` is spelled with `key.toString()`
         // and its keys are parsed back on decode (`ZorphyPatchWire.mapKey`).
-        final key = _strip(type.keyType) == 'String'
-            ? 'key'
-            : 'key.toString()';
+        final key = _strip(type.keyType) == 'String' ? 'key' : 'key.toString()';
         if (value == null && key == 'key') return name;
         return '$name.map((key, e) => MapEntry($key, ${value ?? 'e'}))';
       case _Shape.set:

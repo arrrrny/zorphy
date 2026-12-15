@@ -2247,9 +2247,9 @@ String _checkPatchMatrix() {
   );
   final scalarAfterTransport =
       jsonDecode(jsonEncode(scalarWire)) as Map<String, Object?>;
-  final decodedScalars = PatchProbePatch.fromWire(
-    scalarAfterTransport,
-  ).getOrThrow().apply(_emptyProbe());
+  final decodedScalars = PatchProbePatch.fromWire(scalarAfterTransport)
+      .getOrThrow()
+      .apply(_emptyProbe());
   expect(decodedScalars.duration, const Duration(seconds: 3));
   expect(decodedScalars.bytes, <int>[1, 2, 3]);
   expect(decodedScalars.link, Uri.parse('https://example.com/x'));
@@ -2419,9 +2419,10 @@ String _checkPatchMatrix() {
   final intMapAfterTransport =
       jsonDecode(jsonEncode(intMapWire)) as Map<String, Object?>;
   expect(
-    PatchProbePatch.fromWire(
-      intMapAfterTransport,
-    ).getOrThrow().apply(_emptyProbe()).counts,
+    PatchProbePatch.fromWire(intMapAfterTransport)
+        .getOrThrow()
+        .apply(_emptyProbe())
+        .counts,
     {1: 10, 2: 20},
     reason: 'a Map<int, int> survives the JSON transport hop',
   );

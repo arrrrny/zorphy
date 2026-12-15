@@ -86,9 +86,7 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
         'Uint8List.fromList(<int>'
         '[${_render(seed)} % 256, ${_stableOffset(field.name)} % 256])',
       ),
-      'Uri' => _code(
-        "Uri.parse('https://example.com/\${${_render(seed)}}')",
-      ),
+      'Uri' => _code("Uri.parse('https://example.com/\${${_render(seed)}}')"),
       _ => _structuredSeed(
         bare,
         field,
