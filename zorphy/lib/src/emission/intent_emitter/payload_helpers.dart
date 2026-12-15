@@ -1,0 +1,69 @@
+part of '../intent_emitter.dart';
+
+/// The encode-side recursion guard, as emitted source (issue #384).
+const String _depthGuard =
+    "if (depth > maxDepth) { throw StateError('max_depth_exceeded: "
+    "depth \$depth > maxDepth \$maxDepth while encoding \$intentName'); }";
+
+extension _IntentPayloadHelpers on IntentEmitter {
+  /// The `toWire` payload entries after the discriminator: each field goes
+  /// through the codec's shared encode seam so an enum writes its NAME (and a
+  /// collection of enums maps each element to its name) instead of leaving a
+  /// raw `Enum` for `jsonEncode` to choke on.
+  String _payloadEntries(List<ZorphyFieldIr> payload) => payload
+      .where((field) => !field.isIgnored)
+      .map(
+        (field) =>
+            ", ${dartStringLiteral(field.wireName ?? field.name)}: "
+            '${_codec.wireExpression(_boundaryField(field), known: _knownNodes)}',
+      )
+      .join();
+
+  /// The `intentDigest` field map body (`{...}`) — the [toWireMethod] payload
+  /// minus the discriminator, with each key escaped through
+  /// [dartStringLiteral] so a `$`-bearing name stays one literal (zorphy#534).
+  String _digestEntries(List<ZorphyFieldIr> payload) =>
+      '{${payload.where((field) => !field.isIgnored).map((field) => '${dartStringLiteral(field.wireName ?? field.name)}: '
+          '${_codec.wireExpression(_boundaryField(field), recursion: '', known: _knownNodes)}').join(', ')}}';
+
+  /// The whole payload of [node], nearest declaration first: the node's own
+  /// fields, then each ancestor's, with the first declaration of a name
+  /// winning so a redeclared field appears once.
+  List<ZorphyFieldIr> _payloadFields(ZorphyNodeIr node) {
+    final seen = <String>{};
+    final payload = <ZorphyFieldIr>[];
+    for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
+      for (final field in owner.fields) {
+        if (node.isComputedMember(field.name)) continue;
+        if (seen.add(field.name)) payload.add(field);
+      }
+    }
+    return payload;
+  }
+
+  /// [field]'s type as source text, with nullability where it belongs.
+  ///
+  /// The `$`/`$$` generator prefixes are stripped (issue #600): a payload
+  /// field may name a generated `@ZorphyValue`/`@ZorphyEntity` class whose
+  /// source declaration is `$`-prefixed, and the emitted field must reference
+  /// the clean generated name.
+  String _dartType(ZorphyFieldIr field) {
+    final type = _stripGeneratorPrefix(field.type);
+    return field.emitsQuestionMark ? '$type?' : type;
+  }
+
+  /// Strips the `$`/`$$` generator prefix from a type's source [text]
+  /// (issue #600) wherever it introduces a generated class reference — at the
+  /// start of the type or of any type argument — while leaving a `$` that is a
+  /// genuine identifier character inside a name untouched (issue #606 review).
+  String _stripGeneratorPrefix(String text) {
+    var result = text.replaceAllMapped(
+      RegExp(r'([<,]\s*)\$+'),
+      (m) => '${m.group(1)}',
+    );
+    while (result.startsWith(r'$')) {
+      result = result.substring(1);
+    }
+    return result;
+  }
+}

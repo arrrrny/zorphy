@@ -1,1 +1,1 @@
-export 'naming_utils.dart';
+export '../../utils/naming_utils.dart';

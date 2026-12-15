@@ -1,3 +1,5 @@
+import 'string_utils.dart';
+
 /// Utility class for naming conventions
 class NamingUtils {
   const NamingUtils._();
@@ -83,35 +85,9 @@ class NamingUtils {
   }
 
   /// Split a string by comma, respecting nested brackets
-  static List<String> smartSplit(String input) {
-    final parts = <String>[];
-    var depth = 0;
-    var current = StringBuffer();
-
-    for (var i = 0; i < input.length; i++) {
-      final char = input[i];
-      if (char == '<') {
-        depth++;
-        current.write(char);
-      } else if (char == '>') {
-        depth--;
-        current.write(char);
-      } else if (char == ',' && depth == 0) {
-        final part = current.toString().trim();
-        if (part.isNotEmpty) {
-          parts.add(part);
-        }
-        current = StringBuffer();
-      } else {
-        current.write(char);
-      }
-    }
-    if (current.isNotEmpty) {
-      final part = current.toString().trim();
-      if (part.isNotEmpty) {
-        parts.add(part);
-      }
-    }
-    return parts;
-  }
+  static List<String> smartSplit(String input) =>
+      splitTopLevel(input)
+          .map((part) => part.trim())
+          .where((part) => part.isNotEmpty)
+          .toList();
 }

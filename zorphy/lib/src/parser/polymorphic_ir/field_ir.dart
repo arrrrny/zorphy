@@ -1,0 +1,177 @@
+part of '../polymorphic_ir.dart';
+
+final class ZorphyFieldIr {
+  /// The field name, without any `get`/`set` keyword.
+  final String name;
+
+  /// The declared type, as source text (`String`, `List<int>`, ...).
+  final String type;
+
+  /// Whether the declared type is nullable (`String?`).
+  ///
+  /// This stays faithful to the SOURCE `?`: emitters use it for API shape
+  /// (`fromTrusted` requiredness, `copyWith`'s clear-to-null sentinel), where a
+  /// nullable-bounded type parameter must still behave as nullable — an
+  /// unbounded `I` can be instantiated as `String?`. The redundant `?` in the
+  /// emitted TYPE TEXT is suppressed separately by [suppressQuestionMark].
+  final bool isNullable;
+
+  /// Whether a hand-built IR explicitly marks the source `?` as redundant.
+  ///
+  /// Resolved source keeps the author's `?`: suppressing it on an unbounded
+  /// type parameter makes the generated constructor reject nullable values
+  /// (#351). The flag remains for callers that construct IR directly.
+  final bool suppressQuestionMark;
+
+  /// Whether the declaration carries `@ZorphyDomainBool()` — the author's
+  /// explicit claim that this boolean is part of the domain rather than a
+  /// behavioral mode switch (ISSUE-005, #180).
+  ///
+  /// `ZORPHY_LINT_NO_BOOL_FLAGS` skips an exempted field; nothing else reads
+  /// the flag, so the escape hatch changes no emitted code.
+  final bool isDomainBool;
+
+  /// The declared WIRE key for this field (`@ZorphyField(wireName: 'id')` or a
+  /// recognized `@JsonKey(name: 'id')`), or `null` when the wire key is the
+  /// Dart field name (zorphy#1025).
+  final String? wireName;
+
+  /// Whether the declaration carries `@ZorphyField(ignore: true)`: the field
+  /// stays a constructor/patch member but is excluded from `toWire`/`fromWire`
+  /// (zorphy#1025).
+  final bool isIgnored;
+
+  /// Whether the declaration carries `@ZorphyRedacted()` (zorphy#969).
+  ///
+  /// The generated `toString()` prints `<redacted>` for such a field instead
+  /// of its value, so a bearer secret never reaches a log line. Nothing else
+  /// reads the flag: the wire form, equality, `copyWith` and the patch
+  /// envelope are unchanged.
+  final bool isRedacted;
+
+  /// The source constructor's default for this field, as written (`0`,
+  /// `'unknown'`), or `null` when the constructor has none.
+  ///
+  /// A generated `fromTrusted` makes every non-nullable field REQUIRED, so a
+  /// root factory whose source declaration omitted a defaulted field could not
+  /// redirect to it (#291). Carrying the default lets the emitter supply it in
+  /// the body-factory fallback instead of emitting a call that cannot compile.
+  final String? constructorDefault;
+
+  /// The leaf's own static-member names, when the resolver could read them
+  /// (`{'defaultP'}` for a leaf declaring `static const defaultP`), or the
+  /// empty set otherwise (#609).
+  ///
+  /// A forwarded field-formal default that names one of these would not resolve
+  /// in the generated union factory's scope, so the emitter refuses it. A bare
+  /// identifier that is NOT among these — a library-level constant, visible in
+  /// the generated shared part — is allowed through unchanged.
+  final Set<String> staticMemberNames;
+
+  /// Whether the declared type is an `enum` (issue #313).
+  ///
+  /// An enum is a leaf the wire carries by NAME and the mock seeder can
+  /// enumerate: the boundary codec encodes `value.name` / decodes by name, and
+  /// `MockData` seeds `EnumType.values[seed % length]`. Without this flag the
+  /// codec treated the field as a plain scalar (a reified `is` test that
+  /// records a TYPE violation for a wire string) and the seeder refused it as
+  /// unseedable (throwing for a required field).
+  final bool isEnum;
+
+  /// The enum's member names, in declaration order, when [isEnum] is `true`
+  /// (`['free', 'pro', 'enterprise']`), or `const []` otherwise.
+  ///
+  /// Carried from the analyzer `EnumElement` so the mock seeder enumerates real
+  /// members without guessing and a `list(count:)` can cycle through every
+  /// case (issue #313's v2-parity directive).
+  final List<String> enumValues;
+
+  /// Whether this field's type is on the `@ZorphyIntent` command-payload
+  /// allowlist (issue #600): a core scalar, `DateTime`/`Duration`/`Uri`, an
+  /// enum, a `@ZorphyValue` DTO, a `ZorphyPatch<T>` over a `@ZorphyEntity`, or
+  /// a `List`/`Set`/`Map<String, V>` of those.
+  ///
+  /// Computed at field-build time from the analyzer `DartType` (the only place
+  /// the entity/value/patch distinction is available); `ZORPHY_E004` reads this
+  /// verdict instead of re-deriving it from the type's source text. A hand-built
+  /// IR defaults it to `true` — only resolved source is ever checked.
+  final bool hasCanonicalCommandForm;
+
+  /// Whether this field's (base) type is a raw `@ZorphyEntity` (issue #600).
+  ///
+  /// Drives the `ZORPHY_E004` message wording only: an entity payload gets the
+  /// "replace with `ZorphyPatch<…>`" fix line, an unknown class the generic
+  /// one. Nothing else reads it.
+  final bool isEntityTyped;
+
+  /// The names of enum types used as an element/value of this field's
+  /// collection type (`{'AccountTier'}` for a `List<AccountTier>` or a
+  /// `Map<String, AccountTier>`), or the empty set otherwise.
+  ///
+  /// [isEnum] describes only a field typed directly by an enum. A collection
+  /// element is a different type from the field itself, so the resolver walks
+  /// the type arguments separately and records the enum names here. The
+  /// boundary codec needs them to classify a collection element as an enum
+  /// (issue #313 review: the element-level `enumValue` branches were otherwise
+  /// unreachable and a `List<Enum>` reproduced the top-level Gap-1 bug).
+  final Set<String> enumElementTypes;
+
+  /// The names of types appearing in this field's type (itself or as a type
+  /// argument) that declare a static `fromWire` - i.e. are Zorphy wire types of
+  /// their own.
+  ///
+  /// The boundary codec decodes such a value through its own `fromWire` instead
+  /// of a reified `is` test, which a nested entity/value could never satisfy
+  /// (arrrrny/zorphy#1035).
+  final Set<String> wireElementTypes;
+
+  /// The field's `@ZorphyMock` hint (`@ZorphyMock(preset: …)` or
+  /// `@ZorphyMock(example: …)`), or `null` when it carries none (zorphy#1073).
+  ///
+  /// Carried on the IR so the mock emitter can consult it for EVERY field it
+  /// seeds, including one whose type has no type-derived seed: the hint is an
+  /// explicit author override, so it is applied before the type default is
+  /// allowed to refuse. The composer also lifts these into the emitter's
+  /// `mockSeeds` map, which stays the programmatic override for callers that
+  /// build IR by hand.
+  final ZorphyMock? mockHint;
+
+  const ZorphyFieldIr({
+    required this.name,
+    required this.type,
+    this.isNullable = false,
+    this.suppressQuestionMark = false,
+    this.isDomainBool = false,
+    this.isRedacted = false,
+    this.wireName,
+    this.isIgnored = false,
+    this.constructorDefault,
+    this.staticMemberNames = const {},
+    this.isEnum = false,
+    this.enumValues = const [],
+    this.enumElementTypes = const {},
+    this.wireElementTypes = const {},
+    this.hasCanonicalCommandForm = true,
+    this.isEntityTyped = false,
+    this.mockHint,
+  });
+
+  /// Whether the emitted type text carries the source `?`.
+  ///
+  /// Only hand-built IR can suppress it; resolved source preserves nullable
+  /// generic fields so generated constructors remain type-safe (#351).
+  bool get emitsQuestionMark => isNullable && !suppressQuestionMark;
+
+  /// Whether this field is a `bool` (and therefore a candidate flag).
+  bool get isBool => type == 'bool';
+
+  @override
+  String toString() => '$type${emitsQuestionMark ? '?' : ''} $name';
+}
+
+/// One redirecting variant factory declared on a `@ZorphyUnion` root
+/// (`factory $AppFailure.network({...}) = $NetworkFailure;`, issue #271).
+///
+/// The sealed root re-emits it as a `const factory <Union>.<name>({...}) = <Variant>.fromTrusted;` so a consumer can construct a variant through the
+/// root — and Dart 3 dot-shorthand (`.network(...)`) resolves — without
+/// importing the variant class or hand-writing a top-level wrapper.

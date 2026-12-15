@@ -27,12 +27,12 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
     final tags = leaves.map((leaf) => leaf.discriminatorValue).join(', ');
     final resultType = _resultType(node, typeParams);
     final body = <Code>[
-      Code('final Object? tag = raw[${_literal(key)}];'),
+      Code('final Object? tag = raw[${dartStringLiteral(key)}];'),
       Code('if (tag is String) {'),
       Code('  switch (tag) {'),
     ];
     for (final leaf in leaves) {
-      body.add(Code('    case ${_literal(leaf.discriminatorValue)}:'));
+      body.add(Code('    case ${dartStringLiteral(leaf.discriminatorValue)}:'));
       // The leaf's own result is re-typed onto the ROOT's contract: a
       // caller holding `BoundaryOk<Notification>` must be able to own an
       // `OrderNotification` without knowing which leaf answered.
@@ -75,10 +75,10 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
       ..add(
         Code(
           'return BoundaryErr<$resultType>('
-          'targetType: ${_literal(node.cleanName)},'
+          'targetType: ${dartStringLiteral(node.cleanName)},'
           ' violations: <FieldViolation>[FieldViolation('
-          'path: ${_literal('/$key')},'
-          ' expected: ${_literal('String (one of: $tags)')},'
+          'path: ${dartStringLiteral('/$key')},'
+          ' expected: ${dartStringLiteral('String (one of: $tags)')},'
           ' actual: _boundaryDescribe(tag))]);',
         ),
       );
@@ -138,7 +138,9 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
     // most informative map a codec can produce for a value it cannot dispatch,
     // and `_boundaryDescribe`-style diagnostics stay on the decode side.
     body.add(
-      Code("return <String, Object?>{${_literal(key)}: '\$runtimeType'};"),
+      Code(
+        "return <String, Object?>{${dartStringLiteral(key)}: '\$runtimeType'};",
+      ),
     );
     return body;
   }
@@ -202,7 +204,7 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
       // of crashing.
       Code(
         'if (depth > maxDepth) { return BoundaryErr<$resultType>('
-        'targetType: ${_literal(clean)}, violations: <FieldViolation>['
+        'targetType: ${dartStringLiteral(clean)}, violations: <FieldViolation>['
         'FieldViolation(path: \'\', expected: \'depth <= \$maxDepth\', '
         'actual: \'depth \$depth\', code: \'max_depth_exceeded\')]); }',
       ),
@@ -213,11 +215,11 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
       // tag; this closes the direct-leaf path.
       if (node.archetype == ArchetypeKind.intent)
         Code(
-          'final Object? tag = rawMap[${_literal(node.discriminatorKey)}];\n'
-          'if (tag != ${_literal(node.discriminatorValue)}) {\n'
+          'final Object? tag = rawMap[${dartStringLiteral(node.discriminatorKey)}];\n'
+          'if (tag != ${dartStringLiteral(node.discriminatorValue)}) {\n'
           '  violations.add(FieldViolation('
-          'path: ${_literal('/${node.discriminatorKey}')}, '
-          'expected: ${_literal(node.discriminatorValue)}, '
+          'path: ${dartStringLiteral('/${node.discriminatorKey}')}, '
+          'expected: ${dartStringLiteral(node.discriminatorValue)}, '
           'actual: _boundaryDescribe(tag)));\n'
           '}',
         ),
@@ -282,7 +284,7 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
       Code(
         'if (violations.isNotEmpty) {'
         ' return BoundaryErr<$resultType>('
-        'targetType: ${_literal(clean)}, violations: violations); }',
+        'targetType: ${dartStringLiteral(clean)}, violations: violations); }',
       ),
     );
     // The declared default is evaluated by a zero-argument static, never
@@ -317,7 +319,7 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
             // bailed above), while only an ABSENT key takes the default.
             final value = field.isNullable ? local : '$local!';
             return '${field.name}: '
-                'rawMap.containsKey(${_literal(field.wireKey)}) ? $value : $call';
+                'rawMap.containsKey(${dartStringLiteral(field.wireKey)}) ? $value : $call';
           }
           return '${field.name}: ${field.isNullable ? local : '$local!'}';
         })

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models/entity_config.dart';
-import '../utils/naming_utils.dart';
+import '../../utils/naming_utils.dart';
 
 /// Resolves imports for entity files
 class ImportResolver {

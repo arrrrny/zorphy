@@ -24,7 +24,7 @@ import 'package:analyzer/exception/exception.dart';
 import 'package:source_gen/source_gen.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../cli/utils/naming_utils.dart';
+import '../utils/naming_utils.dart';
 import 'bare_identifier.dart';
 import '../lints/no_bool_flags_lint.dart';
 import 'archetype_parser.dart';

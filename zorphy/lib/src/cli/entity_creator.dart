@@ -8,6 +8,10 @@ import 'services/field_normalizer.dart';
 import 'services/import_resolver.dart';
 import 'generators/entity_template_generator.dart';
 
+part 'entity_creator/creation_helpers.dart';
+part 'entity_creator/enum_helpers.dart';
+part 'entity_creator/field_helpers.dart';
+
 /// Result for subtype generation
 class SubtypeResult {
   final String className;
@@ -67,146 +71,9 @@ class EntityCreator {
   }
 
   /// Create an entity and return the result
-  Future<EntityResult> create(EntityConfig config) async {
-    try {
-      final effectiveOutputDir = config.outputDir ?? baseOutputDir;
-      _validateConfig(config);
-      final normalizer = FieldNormalizer(baseOutputDir: effectiveOutputDir);
-      final resolver = ImportResolver(baseOutputDir: effectiveOutputDir);
+  /// Create an entity from [config].
+  Future<EntityResult> create(EntityConfig config) => _createImpl(config);
 
-      final normalizedFields = config.fields
-          .map((f) => normalizer.normalizeField(f))
-          .toList();
-      final normalizedVariants = config.variants
-          .map(
-            (variant) => UnionVariantDefinition(
-              name: variant.name,
-              fields: variant.fields
-                  .map((f) => normalizer.normalizeField(f))
-                  .toList(),
-            ),
-          )
-          .toList();
-
-      final normalizedConfig = config.copyWith(
-        fields: normalizedFields,
-        variants: normalizedVariants,
-      );
-
-      final imports = resolver.resolveImports(
-        normalizedConfig.className,
-        [
-          ...normalizedFields,
-          for (final variant in normalizedVariants) ...variant.fields,
-        ],
-        extendsInterface: normalizedConfig.extendsInterface,
-        explicitSubtypes: normalizedConfig.explicitSubtypes,
-        generateSubtypes: normalizedConfig.generateSubtypes,
-        isSealed: normalizedConfig.isSealed,
-      );
-
-      final generatorConfig = normalizedConfig.copyWith(
-        outputDir: packageRelativeOutputDir(effectiveOutputDir),
-      );
-      final content = EntityTemplateGenerator.generate(
-        generatorConfig,
-        imports.toList(),
-      );
-
-      final entityDir = p.join(effectiveOutputDir, normalizedConfig.snakeName);
-      final filePath = p.join(entityDir, '${normalizedConfig.snakeName}.dart');
-
-      if (!config.dryRun) {
-        await Directory(entityDir).create(recursive: true);
-        await File(filePath).writeAsString(content);
-
-        if (normalizedConfig.generateSubtypes &&
-            normalizedConfig.explicitSubtypes.isNotEmpty) {
-          await generateSubtypeFiles(normalizedConfig, {});
-        }
-      }
-
-      return EntityResult(
-        className: normalizedConfig.className,
-        filePath: filePath,
-        content: content,
-        imports: imports.toList(),
-        fields: normalizedFields,
-        created: true,
-      );
-    } catch (e, st) {
-      return EntityResult.failure(e.toString(), stackTrace: st.toString());
-    }
-  }
-
-  void _validateConfig(EntityConfig config) {
-    if (config.effectiveArchetype == ZorphyArchetype.intent &&
-        config.replaySafe == null) {
-      throw ArgumentError(
-        'Intent scaffolds require an explicit replaySafe value.',
-      );
-    }
-    if (config.effectiveArchetype == ZorphyArchetype.entity) {
-      final keyFields = config.principalKeyFields;
-      if (keyFields.isEmpty) {
-        throw ArgumentError(
-          'An entity needs at least one principal key field '
-          '(e.g. --principal-key id, or --principal-key sellerId,sku).',
-        );
-      }
-      // Every COMPONENT is an emitted field name, so each must be a valid Dart
-      // identifier — a composite key never relaxes that (issue #843).
-      for (final key in keyFields) {
-        if (!_isValidDartIdentifier(key)) {
-          throw ArgumentError('Invalid principal key: $key');
-        }
-      }
-    }
-    // `--index` only means something on an entity: the annotation is emitted
-    // for that archetype alone, so accepting it elsewhere would scaffold the
-    // index fields with no `@ZorphyIndex` and lose the declaration silently.
-    // Each component is an emitted field name too, so it must be a valid Dart
-    // identifier (issue #996).
-    if (config.indexes.isNotEmpty) {
-      if (config.effectiveArchetype != ZorphyArchetype.entity) {
-        throw ArgumentError(
-          '--index is only supported for entity archetypes '
-          '(got ${config.effectiveArchetype.name}).',
-        );
-      }
-      for (final index in config.indexes) {
-        for (final component in index.fields) {
-          if (!_isValidDartIdentifier(component)) {
-            throw ArgumentError('Invalid index component: $component');
-          }
-        }
-      }
-    }
-    if (config.effectiveArchetype == ZorphyArchetype.union &&
-        config.variants.isEmpty) {
-      throw ArgumentError('Union scaffolds require at least one --variant.');
-    }
-    // Reserve the union root name: a variant whose class name equals the root
-    // would emit `$Result` twice in the same library (duplicate definition).
-    final names = <String>{config.className};
-    for (final variant in config.variants) {
-      if (!_isValidDartIdentifier(variant.className)) {
-        throw ArgumentError('Invalid union variant name: ${variant.name}');
-      }
-      // The factory name is emitted verbatim (`factory $Result.default()`), so
-      // a reserved keyword such as `default` would not compile.
-      if (!_isValidDartIdentifier(variant.factoryName)) {
-        throw ArgumentError(
-          'Invalid union variant factory name: ${variant.factoryName}',
-        );
-      }
-      if (!names.add(variant.className)) {
-        throw ArgumentError('Duplicate union variant: ${variant.className}');
-      }
-    }
-  }
-
-  /// Create an enum and return the result
   Future<EnumResult> createEnum(EnumConfig config) async {
     try {
       final effectiveOutputDir = config.outputDir ?? baseOutputDir;
@@ -434,74 +301,6 @@ class EntityCreator {
     return results;
   }
 
-  Future<void> _updateEnumIndexFile(String enumsDir) async {
-    final indexFile = File(p.join(enumsDir, 'index.dart'));
-    final allEnums = <String>[];
-
-    await for (final entity in Directory(enumsDir).list()) {
-      if (entity is File &&
-          entity.path.endsWith('.dart') &&
-          !entity.path.contains('index.dart')) {
-        final enumName = p.basenameWithoutExtension(entity.path);
-        allEnums.add(enumName);
-      }
-    }
-
-    allEnums.sort();
-
-    final specs = <Spec>[
-      Code(
-        '// Auto-generated enum barrel file\n'
-        '// Exports all enums for easy importing\n'
-        '// Generated at: ${DateTime.now().toIso8601String()}\n',
-      ),
-      for (final enumName in allEnums) Directive.export('$enumName.dart'),
-    ];
-    await indexFile.writeAsString(
-      EntityTemplateGenerator.emitLibrary(specs, name: 'enums'),
-    );
-  }
-
-  String _insertFields(
-    String content,
-    String className,
-    List<FieldDefinition> fields,
-  ) {
-    // Allow an optional `extends` / `implements` clause between the class name
-    // and the body brace — a scaffold created with `extends:` emits
-    // `abstract class $Admin implements $User {`, which the old `name\s*{`
-    // pattern rejected with "Could not find class definition".
-    final classPattern = RegExp(
-      r'abstract class \$+' + className + r'\b[^{]*\{',
-    );
-    final classMatch = classPattern.firstMatch(content);
-
-    if (classMatch == null) {
-      throw Exception('Could not find class definition');
-    }
-
-    final lastFieldPattern = RegExp(r'^\s*\S+\s+get\s+\w+;', multiLine: true);
-    final allMatches = lastFieldPattern.allMatches(content).toList();
-
-    int insertPosition;
-    if (allMatches.isEmpty) {
-      // No field getter to anchor on: insert at the top of the class body,
-      // right after the opening brace the class pattern matched.
-      insertPosition = classMatch.end;
-    } else {
-      insertPosition = allMatches.last.end;
-    }
-
-    if (fields.isEmpty) return content;
-
-    final fieldInsertions = EntityTemplateGenerator.generateFieldInsertions(
-      fields,
-    );
-    return content.substring(0, insertPosition) +
-        '\n$fieldInsertions' +
-        content.substring(insertPosition);
-  }
-
   /// Split a `Name:wireValue` subtype spec at the FIRST colon only — the wire
   /// value itself may contain colons (e.g. "Product:urn:product" → name
   /// "Product", value "urn:product").
@@ -512,104 +311,5 @@ class EntityCreator {
       name: subtype.substring(0, separator),
       wireValue: subtype.substring(separator + 1).trim(),
     );
-  }
-
-  String _formatClassName(String name) {
-    final n = name.replaceAll('\$', '');
-    final parts = n.split(RegExp(r'[_\s\-]+'));
-    return parts
-        .map((part) {
-          if (part.isEmpty) return '';
-          return part[0].toUpperCase() + part.substring(1);
-        })
-        .join('');
-  }
-
-  /// Dart reserved words — a member named after any of these would not compile.
-  static const Set<String> _dartKeywords = {
-    'abstract',
-    'as',
-    'assert',
-    'async',
-    'await',
-    'base',
-    'break',
-    'case',
-    'catch',
-    'class',
-    'const',
-    'continue',
-    'covariant',
-    'default',
-    'deferred',
-    'do',
-    'dynamic',
-    'else',
-    'enum',
-    'export',
-    'extends',
-    'extension',
-    'external',
-    'factory',
-    'false',
-    'final',
-    'finally',
-    'for',
-    'function',
-    'get',
-    'hide',
-    'if',
-    'implements',
-    'import',
-    'in',
-    'interface',
-    'is',
-    'late',
-    'library',
-    'mixin',
-    'new',
-    'null',
-    'of',
-    'on',
-    'operator',
-    'part',
-    'required',
-    'rethrow',
-    'return',
-    'sealed',
-    'set',
-    'show',
-    'static',
-    'super',
-    'switch',
-    'sync',
-    'this',
-    'throw',
-    'true',
-    'try',
-    'typedef',
-    'var',
-    'void',
-    'when',
-    'while',
-    'with',
-    'yield',
-  };
-
-  /// True when [name] can be used as a Dart identifier (valid characters and
-  /// not a reserved word).
-  static bool _isValidDartIdentifier(String name) {
-    if (name.isEmpty) return false;
-    if (_dartKeywords.contains(name)) return false;
-    return RegExp(r'^[a-zA-Z_][a-zA-Z0-9_]*$').hasMatch(name);
-  }
-
-  String _toSnakeCase(String text) {
-    final camel = _formatClassName(text);
-    return camel.replaceAllMapped(RegExp(r'[A-Z]'), (match) {
-      final char = match.group(0)!;
-      final index = match.start;
-      return (index == 0) ? char.toLowerCase() : '_${char.toLowerCase()}';
-    });
   }
 }

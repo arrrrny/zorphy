@@ -1,3 +1,12 @@
+## [Unreleased]
+
+### Changed
+
+- **The naming utilities moved to `lib/src/utils/naming_utils.dart` (#1116).**
+  `lib/src/cli/utils/naming_utils.dart` is removed. A direct importer uses the
+  new path; `lib/src/cli/utils/index.dart` still re-exports it, so the barrel
+  path keeps working.
+
 ## [3.9.1] - 2026-12-14
 
 ### Fixed
