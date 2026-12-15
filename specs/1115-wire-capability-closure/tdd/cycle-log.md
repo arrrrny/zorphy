@@ -113,3 +113,46 @@ intent surface only took the recursion knobs.
   → `01:24 +47: All tests passed!`
 
 ---
+
+## Cycle 3 — restore `encode<T>` on a generic intent's `toWire` (criterion 3 regression)
+
+**Regression found on master.** Cycle 2's encoder support was dropped when the
+`intent_emitter` module split (#1116) was merged into `feat/issue-1115`
+(merge commit 2196a1a5 kept the split's `_toWireMethod` and lost the encoder
+parameters), leaving the #1115 test red on master.
+
+**RED evidence (command run, output excerpted):**
+
+- `cd zorphy && dart test -j 2 test/emission/intent_emitter_test.dart -n "a generic payload field encodes through the caller encoder"`
+  → `00:04 +0 -1: ... [E]`
+  - `Expected: contains 'Map<String, Object?> Function(T value, {int depth, int maxDepth})? encodeT'`
+  - the emitted `toWire` was `Map<String, Object?> toWire({int depth = 0, int maxDepth = 64})`
+    and wrote `'value': this.value` raw.
+
+**GREEN step.**
+
+- `intent_emitter/class_members.dart`: `_toWireMethod` declares one optional
+  named `encode<T>` per type parameter and forwards them to `_payloadEntries`.
+- `intent_emitter/payload_helpers.dart`: `_payloadEntries` forwards
+  `typeParams`/`encoders`/`encoderNames` into the shared encode seam, so a `T`
+  payload field routes through the caller's encoder.
+
+**GREEN evidence (commands run, outputs excerpted):**
+
+- `cd zorphy && dart test -j 2 test/emission/intent_emitter_test.dart -n "a generic payload field encodes through the caller encoder"`
+  → `00:04 +1: All tests passed!`
+- `cd zorphy && dart test -j 2 test/emission/intent_emitter_test.dart
+  test/release/wire_capability_matrix_test.dart test/emission/intent_descriptor_test.dart
+  test/generation/collection_snapshot_equality_test.dart
+  test/emission/polymorphic_class_emitter/class_field_helpers_test.dart
+  test/emission/generic_boundary_codec_test.dart`
+  → `00:33 +52: All tests passed!`
+- `cd zorphy && dart analyze lib/src/emission/intent_emitter/class_members.dart
+  lib/src/emission/intent_emitter/payload_helpers.dart`
+  → `No issues found!`
+
+`test/runtime/intent_emitter_evaluated_test.dart` carries two pre-existing
+failures on master (`a redeclared inherited field is emitted once, in payload
+order`; `every emitted class carries its archetype modifier and parents`),
+reproduced on pristine master with this change stashed; they are unrelated to
+this cycle and left untouched.

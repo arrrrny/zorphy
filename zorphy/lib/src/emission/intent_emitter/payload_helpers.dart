@@ -10,12 +10,19 @@ extension _IntentPayloadHelpers on IntentEmitter {
   /// through the codec's shared encode seam so an enum writes its NAME (and a
   /// collection of enums maps each element to its name) instead of leaving a
   /// raw `Enum` for `jsonEncode` to choke on.
-  String _payloadEntries(List<ZorphyFieldIr> payload) => payload
+  ///
+  /// [typeParams] are the node's type parameters: a `T` payload field routes
+  /// through the caller's `encodeT` callback (criterion 3 of #1115), exactly
+  /// as the generated boundary codec does.
+  String _payloadEntries(
+    List<ZorphyFieldIr> payload,
+    List<String> typeParams,
+  ) => payload
       .where((field) => !field.isIgnored)
       .map(
         (field) =>
             ", ${dartStringLiteral(field.wireName ?? field.name)}: "
-            '${_codec.wireExpression(_boundaryField(field), known: _knownNodes)}',
+            '${_codec.wireExpression(_boundaryField(field), known: _knownNodes, typeParams: typeParams.toSet(), encoders: typeParams, encoderNames: {for (final parameter in typeParams) parameter: 'encode$parameter'})}',
       )
       .join();
 

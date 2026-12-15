@@ -97,6 +97,10 @@ extension _IntentClassMembers on IntentEmitter {
   /// guaranteed not to collide with a payload field name by the resolver
   /// (ZORPHY_E005).
   Method _toWireMethod(ZorphyNodeIr node, List<ZorphyFieldIr> payload) {
+    final typeParams = [
+      for (final parameter in node.typeParameters)
+        parameter.split(RegExp(r'\s+(extends|super|in)\b')).first.trim(),
+    ];
     return Method((m) {
       m
         ..name = 'toWire'
@@ -105,6 +109,20 @@ extension _IntentClassMembers on IntentEmitter {
         // through this member and both signatures must carry the same recursion
         // bound (issue #384). The guard mirrors the entity codec's.
         ..optionalParameters.addAll([
+          // One encoder per type parameter, mirroring `fromWire<T>`'s decoder
+          // (criterion 3 of #1115): a `T` payload field routes through the
+          // caller's parameterized encoder instead of only the runtime guard.
+          for (final parameter in typeParams)
+            Parameter((p) {
+              p
+                ..name = 'encode$parameter'
+                ..named = true
+                ..type = TypeReference(
+                  (t) => t
+                    ..symbol =
+                        'Map<String, Object?> Function($parameter value, {int depth, int maxDepth})?',
+                );
+            }),
           Parameter((p) {
             p
               ..name = 'depth'
@@ -126,7 +144,7 @@ extension _IntentClassMembers on IntentEmitter {
             'return <String, Object?>{'
             '${dartStringLiteral(node.discriminatorKey)}: '
             '${dartStringLiteral(node.discriminatorValue)}'
-            '${_payloadEntries(payload)}};',
+            '${_payloadEntries(payload, typeParams)}};',
           ),
         ]);
     });
