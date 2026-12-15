@@ -2,11 +2,21 @@ part of '../archetype_composer.dart';
 
 extension _ArchetypeComposeStages on ArchetypeComposer {
   /// The clean names of every non-generic node the codec can address.
+  ///
+  /// [visibleNodeNames] narrows that to the names the composed library can
+  /// actually address: a node whose name an import combinator hides, or that a
+  /// same-named local declaration shadows, must not lend its name to a field.
+  /// A field matching such a name would be emitted as a nested node and call a
+  /// `toWire`/`fromWire` the field's real type does not declare. `null` means
+  /// no filter (a hand-built IR has no library to resolve against).
   Set<String> _resolveKnownNodes(
     PolymorphicIr ir,
-    List<ZorphyNodeIr> codecRoots,
-  ) {
+    List<ZorphyNodeIr> codecRoots, [
+    Set<String>? visibleNodeNames,
+  ]) {
     final knownNodes = <String>{};
+    bool addressable(ZorphyNodeIr node) =>
+        visibleNodeNames == null || visibleNodeNames.contains(node.cleanName);
     if (codecRoots.isNotEmpty) {
       // Every emitted class IS a codec node now (#232): the non-intent
       // hierarchies carry the codec's `fromWire`/`toWire`, and the intent
@@ -20,7 +30,7 @@ extension _ArchetypeComposeStages on ArchetypeComposer {
       // classify as a nested node either.
       knownNodes.addAll(<String>{
         for (final node in ir.nodes.values)
-          if (!_underGeneric(node)) node.cleanName,
+          if (!_underGeneric(node) && addressable(node)) node.cleanName,
       });
       // A composed field may not NAME a pruned node: with the name absent
       // from [knownNodes] the codec would classify the field as a scalar and

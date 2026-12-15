@@ -81,3 +81,53 @@ dart test -j 2 test/generation/issue_1142_sibling_wire_round_trip_test.dart
 passed!`. `test/emission/shared_part_builder_test.dart` carries one
 pre-existing failure unrelated to this change (`json_serializable` annotation
 resolution in the fixture), reproduced identically on the unmodified base.
+
+## Cycle 3 — RED: a hidden or shadowed same-named archetype reclassifies an unrelated field
+
+Review follow-up on #1143: following exports widened the node-name set, so an
+archetype the library cannot actually address could lend its clean name to a
+field that names a different declaration (a nested-node classification emits
+`toWire`/`fromWire` calls the field's real type does not declare).
+`test/shared_part_builder_test.dart` is the mirrored pair of
+`lib/src/shared_part_builder.dart` (AGENTS.md §3.9). It resolves `nodes.dart`
+with a plain local `Sibling` (no codec) beside a barrel-exported `$Sibling`:
+
+- the barrel export carries `hide Sibling`, and
+- the barrel is a plain `export 'sibling.dart';` while the local class
+  shadows the name.
+
+**RED evidence (command run, output excerpted):**
+
+```bash
+dart test -j 2 test/shared_part_builder_test.dart
+```
+
+```text
+Which: does not contain 'map['sibling'] = this.sibling;'
+  the local Sibling declares no wire codec
+...
+00:24 +1 -2: Some tests failed.
+
+Failing tests:
+  test/shared_part_builder_test.dart: same-package closure a hidden export does not make its archetype addressable
+  test/shared_part_builder_test.dart: same-package closure a local class keeps its identity over a same-named archetype
+```
+
+## GREEN: only addressable node names reach the classifier
+
+`visibleNodeNames(library, ir)` keeps a node's clean name only when the name
+reaches the library through an import (combinators honored on the import and on
+every export edge) AND the library's scope resolves it to the node's own
+declaration. An unresolved name is kept: a sibling's generated part is
+unreadable in the same build phase, and the archetype is exactly what the
+field means. `ArchetypeComposer.compose` threads the set into
+`_resolveKnownNodes`, so a hidden or shadowed archetype never classifies a
+field as a nested node.
+
+```bash
+dart test -j 2 test/shared_part_builder_test.dart
+```
+
+```text
+00:21 +6: All tests passed!
+```
