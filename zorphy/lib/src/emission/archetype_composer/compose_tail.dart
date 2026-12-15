@@ -33,9 +33,7 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
       // node, emitted once per library after the classes that own the registry
       // field referencing them (ISSUE-0230).
       final lensClasses = const LensEmitter().lensClasses(topLevelIr);
-      if (lensClasses.isNotEmpty) {
-        fragments.add(ZorphyEmitter.shared.emitSpecs(lensClasses));
-      }
+      fragments.add(ZorphyEmitter.shared.emitSpecs(lensClasses));
       // The `<Name>Fields` descriptor classes ride the same seam (issue
       // #247): top-level, one per concrete entity/value node, emitted once
       // per library — they name the node's `copyWith` and the
@@ -43,9 +41,7 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
       final fieldsClasses = const EntityFieldsGenerator().fieldsClasses(
         topLevelIr,
       );
-      if (fieldsClasses.isNotEmpty) {
-        fragments.add(ZorphyEmitter.shared.emitSpecs(fieldsClasses));
-      }
+      fragments.add(ZorphyEmitter.shared.emitSpecs(fieldsClasses));
     }
   }
 

@@ -38,9 +38,6 @@ String _insertFields(
       content.substring(insertPosition);
 }
 
-/// Split a `Name:wireValue` subtype spec at the FIRST colon only — the wire
-/// value itself may contain colons (e.g. "Product:urn:product" → name
-/// "Product", value "urn:product").
 String _formatClassName(String name) {
   final n = name.replaceAll('\$', '');
   final parts = n.split(RegExp(r'[_\s\-]+'));
@@ -124,6 +121,7 @@ const Set<String> _dartKeywords = {
 };
 
 /// True when [name] can be used as a Dart identifier (valid characters and
+/// not a reserved word).
 bool _isValidDartIdentifier(String name) {
   if (name.isEmpty) return false;
   if (_dartKeywords.contains(name)) return false;

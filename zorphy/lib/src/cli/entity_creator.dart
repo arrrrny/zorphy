@@ -301,6 +301,9 @@ class EntityCreator {
     return results;
   }
 
+  /// Split a `Name:wireValue` subtype spec at the FIRST colon only — the wire
+  /// value itself may contain colons (e.g. "Product:urn:product" → name
+  /// "Product", value "urn:product").
   static ({String name, String? wireValue}) parseSubtypeSpec(String subtype) {
     final separator = subtype.indexOf(':');
     if (separator < 0) return (name: subtype, wireValue: null);

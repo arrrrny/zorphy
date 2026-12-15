@@ -1,23 +1,15 @@
 part of '../zorphy_mcp_server.dart';
 
+/// Split a comma-separated field list on depth-0 commas only, so a generic
+/// type argument (`Map<String, int>`) stays intact. Mirrors the CLI
+/// `_CreateCommand._parseFields` so `V:a:String,b:Int` yields two fields here
+/// exactly as it does on the CLI (string-variant asymmetry finding).
 @visibleForTesting
-List<String> splitFieldList(String input) {
-  var depth = 0;
-  final fields = <String>[];
-  var current = '';
-  for (final char in input.split('')) {
-    if (char == '<') depth++;
-    if (char == '>') depth--;
-    if (char == ',' && depth == 0) {
-      if (current.trim().isNotEmpty) fields.add(current.trim());
-      current = '';
-    } else {
-      current += char;
-    }
-  }
-  if (current.trim().isNotEmpty) fields.add(current.trim());
-  return fields;
-}
+List<String> splitFieldList(String input) =>
+    splitTopLevel(input)
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toList();
 
 @visibleForTesting
 List<FieldDefinition> fieldDefinitions(dynamic rawFields) {

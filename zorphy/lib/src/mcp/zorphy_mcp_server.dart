@@ -22,6 +22,7 @@ import '../cli/models/entity_config.dart';
 import '../cli/services/doctor_service.dart';
 import '../cli/services/project_validator.dart';
 import '../migration/migrate_v3_runner.dart';
+import '../utils/string_utils.dart';
 import '../version.dart';
 part 'zorphy_mcp_server/tools.dart';
 part 'zorphy_mcp_server/tool_dispatch.dart';

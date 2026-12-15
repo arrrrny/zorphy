@@ -119,8 +119,3 @@ Future<String> _migrateV3(Map<String, dynamic> arguments) async {
   }
   return result.output.isEmpty ? 'migrate_v3 completed.' : result.output;
 }
-
-/// Split a comma-separated field list on depth-0 commas only, so a generic
-/// type argument (`Map<String, int>`) stays intact. Mirrors the CLI
-/// `_CreateCommand._parseFields` so `V:a:String,b:Int` yields two fields here
-/// exactly as it does on the CLI (string-variant asymmetry finding).

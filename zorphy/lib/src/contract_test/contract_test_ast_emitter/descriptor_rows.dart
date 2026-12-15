@@ -1,5 +1,9 @@
 part of '../contract_test_ast_emitter.dart';
 
+/// The key every nested-entry row writes into a map-typed field.
+///
+/// A plain token on purpose: `ZorphyPatchWire.pointerToken` escapes `~` and
+/// `/`, so a key carrying either would pin the escape instead of the join.
 const String _mapEntryKey = 'entry';
 
 extension _ContractDescriptorRows on ContractTestAstEmitter {
@@ -133,11 +137,6 @@ extension _ContractDescriptorRows on ContractTestAstEmitter {
         ..isNullable = true,
     ),
   );
-
-  /// The key every nested-entry row writes into a map-typed field.
-  ///
-  /// A plain token on purpose: `ZorphyPatchWire.pointerToken` escapes `~` and
-  /// `/`, so a key carrying either would pin the escape instead of the join.
 
   /// One bad-entry row per `Map<String, V>` field whose entries the generated
   /// boundary can actually reject.

@@ -71,7 +71,7 @@ extension _ArchetypeNodeHelpers on ArchetypeComposer {
     if (open < 0) return null;
     final element = type.substring(open + 1, type.length - 1).trim();
     if (element.endsWith('?')) return null;
-    final node = ir.nodeFor(element.replaceAll(r'$', ''));
+    final node = ir.nodeFor(element.startsWith(r'$') ? element : '\$$element');
     if (node == null || node.principalKeyFields.isEmpty) return null;
     return 'principalKey';
   }

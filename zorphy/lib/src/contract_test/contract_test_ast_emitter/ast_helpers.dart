@@ -10,13 +10,8 @@ extension _ContractAstHelpers on ContractTestAstEmitter {
   /// `/` + `$type` would interpolate an undefined name at runtime instead of
   /// naming the key. Escaping keeps the emitted literal byte-identical to the
   /// wire key, and leaves ordinary names (`/streamId`) untouched.
-  Expression _string(String value) {
-    final escaped = value
-        .replaceAll(r'\\', r'\\\\')
-        .replaceAll("'", r"\'")
-        .replaceAll(r'$', r'\$');
-    return CodeExpression(Code("'$escaped'"));
-  }
+  Expression _string(String value) =>
+      CodeExpression(Code(dartStringLiteral(value)));
 
   Code _test(String description, List<Code> body) =>
       refer('test').call(<Expression>[

@@ -67,8 +67,6 @@ void _validateConfig(EntityConfig config) {
   }
 }
 
-/// Create an enum and return the result
-
 extension _EntityCreatorCreationImpl on EntityCreator {
   Future<EntityResult> _createImpl(EntityConfig config) async {
     try {

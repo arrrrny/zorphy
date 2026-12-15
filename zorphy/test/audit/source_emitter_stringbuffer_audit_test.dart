@@ -58,7 +58,15 @@ void main() {
     // the named CLI/MCP emitters stay covered explicitly because they live
     // outside those directories.
     final targets = <String, File>{
-      for (final dir in const ['lib/src/emission', 'lib/src/contract_test'])
+      for (final dir in const [
+        'lib/src/emission',
+        'lib/src/contract_test',
+        // The extracted part directories stay in scope with their facades: a
+        // handler that moved out of `zorphy_mcp_server.dart` or
+        // `entity_creator.dart` must not fall out of this audit.
+        'lib/src/cli/entity_creator',
+        'lib/src/mcp/zorphy_mcp_server',
+      ])
         for (final file in _dartFilesIn('${root.path}/$dir')) file.path: file,
       for (final path in const [
         'lib/src/cli/generators/entity_template_generator.dart',
@@ -78,7 +86,12 @@ void main() {
       // would pass while coverage silently collapsed to the 3 named emitters.
       // That is the exact anti-drift failure this audit exists to prevent
       // (#425 review).
-      const srcDirs = ['lib/src/emission', 'lib/src/contract_test'];
+      const srcDirs = [
+        'lib/src/emission',
+        'lib/src/contract_test',
+        'lib/src/cli/entity_creator',
+        'lib/src/mcp/zorphy_mcp_server',
+      ];
       for (final dir in srcDirs) {
         expect(
           Directory('${root.path}/$dir').existsSync(),
