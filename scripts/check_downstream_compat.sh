@@ -394,6 +394,31 @@ if [ -z "$ZORPHY_VERSION" ]; then
 fi
 
 if [ -n "$KEEP_SMOKE_DIR" ]; then
+    # This path is DELETED below, so it is validated first: the guard test runs
+    # the gate with the ambient environment inherited, and a stray
+    # ZORPHY_EMITTER_SMOKE_WORK_DIR in a developer's shell must never be able
+    # to remove $HOME or the checkout. Only a scratch dir under TMPDIR passes.
+    KEEP_SMOKE_DIR="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$KEEP_SMOKE_DIR")"
+    SMOKE_TMP="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "${TMPDIR:-/tmp}")"
+    case "$KEEP_SMOKE_DIR" in
+        /|"${HOME:-/nonexistent}")
+            fail "refusing ZORPHY_EMITTER_SMOKE_WORK_DIR=$KEEP_SMOKE_DIR: it names / or \$HOME"
+            exit 1
+            ;;
+    esac
+    case "$ROOT_DIR/" in
+        "$KEEP_SMOKE_DIR"/*)
+            fail "refusing ZORPHY_EMITTER_SMOKE_WORK_DIR=$KEEP_SMOKE_DIR: it contains the checkout"
+            exit 1
+            ;;
+    esac
+    case "$KEEP_SMOKE_DIR/" in
+        "$SMOKE_TMP"/*) ;;
+        *)
+            fail "refusing ZORPHY_EMITTER_SMOKE_WORK_DIR=$KEEP_SMOKE_DIR: it is outside ${TMPDIR:-/tmp}"
+            exit 1
+            ;;
+    esac
     rm -rf "$KEEP_SMOKE_DIR"
     SMOKE_DIR="$KEEP_SMOKE_DIR"
 else
@@ -414,11 +439,15 @@ $DOWNSTREAM_DEP
 
 dev_dependencies:
   zorphy: any
-  analyzer: ^14.0.0
-  build: ">=4.0.4 <6.0.0"
+  # These are already bounded by the path-overridden zorphy's own constraints
+  # (analyzer ^14, build >=4.0.4 <6, glob ^2.1.2, package_config >=2.2 <4): the
+  # probe must not restate them, or a future bump in zorphy/pubspec.yaml would
+  # surface here as a resolution error that reads like an emitter failure.
+  analyzer: any
+  build: any
   crypto: ^3.0.8
-  glob: ^2.1.2
-  package_config: ">=2.2.0 <4.0.0"
+  glob: any
+  package_config: any
 
 dependency_overrides:
   zorphy_annotation:

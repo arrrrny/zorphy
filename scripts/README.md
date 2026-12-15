@@ -194,16 +194,18 @@ rejecting an unknown field, union/state/intent root dispatch). The builder is
 driven directly through an analyzer-resolved `BuildStep` (the same harness the
 zorphy suites use), not through `build_runner`, whose cold builder-graph
 compile costs minutes. The probe templates live in `scripts/emitter_smoke/`;
-`ZORPHY_EMITTER_SMOKE=0` skips the phase (test seam only), and the guard test
-also uses `ZORPHY_EMITTER_DIR`, `ZORPHY_EMITTER_SMOKE_SHAPES`,
-`ZORPHY_EMITTER_SMOKE_WIRE_CHECK` and `ZORPHY_EMITTER_SMOKE_WORK_DIR`.
+`ZORPHY_EMITTER_SMOKE=0` skips the phase (test seam only). The guard test sets
+every `ZORPHY_EMITTER_*` seam explicitly (with the work dir empty) so an
+ambient value in a developer's shell cannot retarget the probe.
 
 The escape hatch `ZORPHY_ALLOW_DOWNSTREAM_BREAK=1` is for an intentional
 coordinated bump only and also requires a documented
 `ZORPHY_DOWNSTREAM_BREAK_REASON`. Wired into `publish.sh`'s pre-publish gate
 and the `downstream_compat` CI job (PRs touching `zorphy_annotation/lib/**`,
-`zorphy/lib/src/emission/**`, the gate or its templates); its behaviour is
-covered by `zorphy/test/release/downstream_compat_guard_test.dart`.
+the builder entry points (`zorphy/lib/builder.dart`,
+`zorphy/lib/src/shared_part_builder.dart`), `zorphy/lib/src/analysis/**`,
+`zorphy/lib/src/emission/**`, the gate, its templates or its guard test); its
+behaviour is covered by `zorphy/test/release/downstream_compat_guard_test.dart`.
 
 ### `check_lockstep_consumer.sh`
 

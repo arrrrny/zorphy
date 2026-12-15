@@ -80,19 +80,31 @@ dependencies:
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 class AppFailure {
-  const AppFailure();
+  const AppFailure(this.message);
 
-  factory AppFailure.network({required String message}) => const AppFailure();
+  final String message;
+
+  factory AppFailure.network({required String message}) =>
+      AppFailure('network: \$message');
 
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
-      const {'kind': 'app_failure'};
+      {'kind': 'app_failure', 'message': message};
 
   static ZorphyBoundaryResult<AppFailure> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
     int depth = 0,
     int maxDepth = 64,
-  }) => const BoundaryOk<AppFailure>(AppFailure());
+  }) => BoundaryOk<AppFailure>(
+    AppFailure(raw['message'] as String? ?? ''),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is AppFailure && other.message == message;
+
+  @override
+  int get hashCode => message.hashCode;
 }
 
 class Result<T, F extends AppFailure> {
@@ -124,6 +136,15 @@ Future<ProcessResult> _runGuard({
     // a full builder run: keep them fast. The emitter smoke group below turns
     // it back on explicitly.
     'ZORPHY_EMITTER_SMOKE': '0',
+    // Set every emitter seam explicitly (the process inherits the ambient
+    // environment): a stray value in a developer's shell must not retarget
+    // the probe, swap its templates, or name a work dir the gate resets.
+    'ZORPHY_EMITTER_DIR': '$_repoRoot/zorphy',
+    'ZORPHY_EMITTER_SMOKE_SHAPES':
+        '$_repoRoot/scripts/emitter_smoke/shapes.dart',
+    'ZORPHY_EMITTER_SMOKE_WIRE_CHECK':
+        '$_repoRoot/scripts/emitter_smoke/wire_check.dart',
+    'ZORPHY_EMITTER_SMOKE_WORK_DIR': '',
     if (annotation != null) 'ZORPHY_ANNOTATION_DIR': annotation.path,
     ...overrides,
   };
@@ -339,6 +360,21 @@ final class DownstreamPart implements ZorphyPolymorphicBase {
         contains('zorphy/lib/src/emission'),
         reason: 'an emitter change must schedule the downstream smoke',
       );
+      // The smoke drives the whole builder entry point, so a change to the
+      // builder, the shared-part builder or the archetype analysis schedules
+      // it too: any of them can change the emitted part.
+      for (final path in [
+        'zorphy/lib/builder.dart',
+        'zorphy/lib/src/shared_part_builder.dart',
+        'zorphy/lib/src/analysis',
+      ]) {
+        expect(
+          workflow,
+          contains(path),
+          reason:
+              '$path can change the emitted part and must schedule the smoke',
+        );
+      }
     });
   });
 
@@ -363,6 +399,24 @@ final class DownstreamPart implements ZorphyPolymorphicBase {
         expect(_output(result), contains('emitter smoke skipped'));
       },
     );
+
+    test('refuses to reset a work dir that contains the checkout', () async {
+      // ZORPHY_EMITTER_SMOKE_WORK_DIR is rm -rf'd, so a value that names the
+      // checkout must be refused, not honored.
+      final result = await _runGuard(
+        downstream: downstream,
+        overrides: {
+          'ZORPHY_EMITTER_SMOKE': '1',
+          'ZORPHY_EMITTER_SMOKE_WORK_DIR': _repoRoot,
+        },
+      );
+
+      expect(result.exitCode, 1, reason: _output(result));
+      expect(
+        _output(result),
+        contains('refusing ZORPHY_EMITTER_SMOKE_WORK_DIR'),
+      );
+    }, timeout: Timeout(Duration(minutes: 12)));
 
     test(
       'runs the candidate builder on zuraffa_core-shaped archetypes: '

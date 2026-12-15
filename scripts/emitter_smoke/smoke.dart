@@ -29,7 +29,7 @@ Future<void> main(List<String> args) async {
 
   final inputId = AssetId(_packageName, 'lib/$fileName');
   final step = _DiskBuildStep(
-    _SingleLibraryResolver(resolved.element),
+    _SingleLibraryResolver(resolved.element, inputId),
     inputId,
   );
   final builder = zorphyBuilder(BuilderOptions.empty);
@@ -71,14 +71,17 @@ class _DiskBuildStep implements BuildStep {
   ];
 
   @override
-  Future<bool> canRead(AssetId id) async => true;
+  Future<bool> canRead(AssetId id) async =>
+      throw UnsupportedError('canRead($id): the emitter smoke reads no assets');
 
   @override
   Future<Digest> digest(AssetId id, {bool track = true}) async =>
       Digest(utf8.encode(id.path));
 
   @override
-  Stream<AssetId> findAssets(Glob glob) => const Stream.empty();
+  Stream<AssetId> findAssets(Glob glob) => throw UnsupportedError(
+    'findAssets($glob): the emitter smoke scans nothing',
+  );
 
   @override
   Future<T> fetchResource<T>(Resource<T> resource) async {
@@ -87,10 +90,14 @@ class _DiskBuildStep implements BuildStep {
 
   @override
   Future<String> readAsString(AssetId id, {Encoding encoding = utf8}) async =>
-      '';
+      throw UnsupportedError(
+        'readAsString($id): the emitter smoke reads no assets',
+      );
 
   @override
-  Future<List<int>> readAsBytes(AssetId id) async => const [];
+  Future<List<int>> readAsBytes(AssetId id) async => throw UnsupportedError(
+    'readAsBytes($id): the emitter smoke reads no assets',
+  );
 
   @override
   void reportUnusedAssets(Iterable<AssetId> ids) {}
@@ -103,7 +110,10 @@ class _DiskBuildStep implements BuildStep {
   }) => action();
 
   @override
-  Future<void> writeAsBytes(AssetId id, FutureOr<List<int>> bytes) async {}
+  Future<void> writeAsBytes(AssetId id, FutureOr<List<int>> bytes) async =>
+      throw UnsupportedError(
+        'writeAsBytes($id): the shared part is written as a string',
+      );
 
   @override
   Future<void> writeAsString(
@@ -116,45 +126,67 @@ class _DiskBuildStep implements BuildStep {
 
   @override
   Future<PackageConfig> get packageConfig async =>
-      PackageConfig(const <Package>[]);
+      await findPackageConfig(Directory.current) ?? PackageConfig.empty;
 
   @override
   Future<LibrarySourceSink?> get librarySourceSink async => null;
 }
 
 class _SingleLibraryResolver implements Resolver {
-  _SingleLibraryResolver(this.root);
+  _SingleLibraryResolver(this.root, this.rootId);
 
   final LibraryElement root;
+  final AssetId rootId;
 
   @override
-  Future<bool> isLibrary(AssetId assetId) async => true;
+  Future<bool> isLibrary(AssetId assetId) async => assetId == rootId;
 
   @override
-  Stream<LibraryElement> get libraries => Stream.value(root);
+  Stream<LibraryElement> get libraries => throw UnsupportedError(
+    'libraries: the emitter smoke resolves exactly one library',
+  );
 
   @override
   Future<AstNode?> astNodeFor(
     Fragment fragment, {
     bool resolve = false,
-  }) async => null;
+  }) async => throw UnsupportedError(
+    'astNodeFor: the emitter smoke resolves declarations, not AST nodes',
+  );
 
   @override
   Future<CompilationUnit> compilationUnitFor(
     AssetId assetId, {
     bool allowSyntaxErrors = false,
-  }) => throw UnimplementedError('compilationUnitFor');
+  }) => throw UnsupportedError(
+    'compilationUnitFor($assetId): the emitter smoke resolves one library',
+  );
 
   @override
   Future<LibraryElement> libraryFor(
     AssetId assetId, {
     bool allowSyntaxErrors = false,
-  }) async => root;
+  }) async {
+    // Answering every asset with the shapes library would let a cross-library
+    // resolve silently read the wrong source; only the input is resolved.
+    if (assetId != rootId) {
+      throw UnsupportedError('libraryFor($assetId): only $rootId is resolved');
+    }
+    return root;
+  }
 
   @override
-  Future<LibraryElement?> findLibraryByName(String libraryName) async => null;
+  Future<LibraryElement?> findLibraryByName(
+    String libraryName,
+  ) async => throw UnsupportedError(
+    'findLibraryByName($libraryName): the emitter smoke resolves one library',
+  );
 
   @override
-  Future<AssetId> assetIdForElement(Element element) async =>
-      AssetId(_packageName, 'lib/zuraffa_shapes.dart');
+  Future<AssetId> assetIdForElement(Element element) async {
+    if (element == root) return rootId;
+    throw UnsupportedError(
+      'assetIdForElement(${element.displayName}): only the input library is known',
+    );
+  }
 }

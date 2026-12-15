@@ -139,10 +139,16 @@ jobs:
           if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
           # The gate itself must exercise the real-downstream path when it (or
           # its version, or its own guard test) changes, not only when the
-          # annotation sources move.
+          # annotation sources move. The smoke drives the whole builder entry
+          # point, so every library that can change the emitted part is in
+          # scope: the builder, the shared-part builder, the analysis that
+          # extracts archetypes, and the emitters.
           if git diff --name-only "$base...HEAD" -- \
                zorphy_annotation/lib \
                zorphy_annotation/pubspec.yaml \
+               zorphy/lib/builder.dart \
+               zorphy/lib/src/shared_part_builder.dart \
+               zorphy/lib/src/analysis \
                zorphy/lib/src/emission \
                scripts/check_downstream_compat.sh \
                scripts/emitter_smoke \
