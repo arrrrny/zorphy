@@ -1,6 +1,7 @@
 import 'package:test/test.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 import 'package:zorphy/src/plugin/plugin_context.dart';
+import 'package:zorphy/src/plugin/plugin_context_from_node.dart';
 
 void main() {
   test('PluginField preserves values and nullable string form', () {
@@ -25,7 +26,7 @@ void main() {
     };
 
     for (final entry in expected.entries) {
-      final context = PluginContext.fromNode(
+      final context = pluginContextFromNode(
         _node(
           r'$Product',
           archetype: entry.key,
@@ -50,7 +51,7 @@ void main() {
   });
 
   test('fromNode maps union roots and variants from node hierarchy flags', () {
-    final root = PluginContext.fromNode(
+    final root = pluginContextFromNode(
       _node(
         r'$Status',
         archetype: ArchetypeKind.value,
@@ -58,7 +59,7 @@ void main() {
         sealedRoot: true,
       ),
     );
-    final variant = PluginContext.fromNode(
+    final variant = pluginContextFromNode(
       _node(r'$Done', archetype: ArchetypeKind.value, isUnion: true),
     );
 
@@ -71,7 +72,7 @@ void main() {
   });
 
   test('a non-union sealed node is not a union root or variant', () {
-    final context = PluginContext.fromNode(
+    final context = pluginContextFromNode(
       _node(r'$Entity', archetype: ArchetypeKind.entity, sealedRoot: true),
     );
 
@@ -84,7 +85,7 @@ void main() {
     final source = <ZorphyFieldIr>[
       const ZorphyFieldIr(name: 'id', type: 'String'),
     ];
-    final context = PluginContext.fromNode(
+    final context = pluginContextFromNode(
       _node(r'$Product', archetype: ArchetypeKind.entity, fields: source),
     );
     source.add(const ZorphyFieldIr(name: 'later', type: 'int'));

@@ -1,0 +1,101 @@
+environment:
+  sdk: ^3.13.0
+executables:
+  zorphy_migrator
+package:zorphy_migrator/zorphy_migrator.dart:
+  replacementsFor (function: List<SpanReplacement> Function(List<FreezedClassModel>, String Function(FreezedClassModel)))
+  ConvertedClass (class extends Object):
+    new (const constructor: ConvertedClass Function(String, String, [List<String> = []]))
+    className (getter: String)
+    filePath (getter: String)
+    notes (getter: List<String>)
+  ExchangeableDetector (class extends Object):
+    new (constructor: ExchangeableDetector Function())
+    detect (method: Future<List<FreezedClassModel>> Function(List<String>))
+  FreezedClassModel (class extends Object):
+    new (const constructor: FreezedClassModel Function({ModelDialect dialect = ModelDialect.freezed, String? docComment, List<String?> enumMemberDocs = [], List<String> enumMembers = [], required List<FreezedField> fields, required String filePath, required bool hasFromJson, required bool hasToJson, List<ManualItem> informationalItems = [], required bool isUnfreezed, required List<ManualItem> manualItems, required String name, required int spanEnd, required int spanStart, List<String> staticMethods = [], required List<String> typeParameters, required List<UnionVariant> variants}))
+    dialect (getter: ModelDialect)
+    docComment (getter: String?)
+    enumMemberDocs (getter: List<String?>)
+    enumMembers (getter: List<String>)
+    fields (getter: List<FreezedField>)
+    filePath (getter: String)
+    hasFromJson (getter: bool)
+    hasStringId (getter: bool)
+    hasToJson (getter: bool)
+    informationalItems (getter: List<ManualItem>)
+    isMigratable (getter: bool)
+    isUnfreezed (getter: bool)
+    isUnion (getter: bool)
+    manualItems (getter: List<ManualItem>)
+    name (getter: String)
+    spanEnd (getter: int)
+    spanStart (getter: int)
+    staticMethods (getter: List<String>)
+    typeParameters (getter: List<String>)
+    variants (getter: List<UnionVariant>)
+  FreezedDetector (class extends Object):
+    new (constructor: FreezedDetector Function())
+    detect (method: Future<List<FreezedClassModel>> Function(List<String>))
+  FreezedField (class extends Object):
+    new (const constructor: FreezedField Function({String? defaultExpression, String? docComment, required bool isRequired, List<String> jsonKeyAnnotations = [], required String name, required String type}))
+    defaultExpression (getter: String?)
+    docComment (getter: String?)
+    isRequired (getter: bool)
+    jsonKeyAnnotations (getter: List<String>)
+    name (getter: String)
+    type (getter: String)
+  ManualItem (class extends Object):
+    new (const constructor: ManualItem Function({required String construct, required String filePath, required int line, required String reason}))
+    construct (getter: String)
+    filePath (getter: String)
+    line (getter: int)
+    reason (getter: String)
+  MigrationReport (class extends Object):
+    new (constructor: MigrationReport Function({required List<ConvertedClass> converted, bool hasExchangeable = false, required List<ManualItem> manualItems}))
+    converted (getter: List<ConvertedClass>)
+    hasExchangeable (getter: bool)
+    manualItems (getter: List<ManualItem>)
+    toMarkdown (method: String Function())
+  MigratorCli (class extends Object):
+    exitAnalysisError (static const getter: int = 2)
+    exitClean (static const getter: int = 0)
+    exitManualItems (static const getter: int = 1)
+    new (constructor: MigratorCli Function({Future<List<FreezedClassModel>> Function(List<String>) detectModels}))
+    detectModels (getter: Future<List<FreezedClassModel>> Function(List<String>))
+    run (method: Future<int> Function(List<String>))
+  ModelDialect (enum):
+    exchangeableEnum (enum constant: ModelDialect)
+    exchangeableObject (enum constant: ModelDialect)
+    freezed (enum constant: ModelDialect)
+    values (static const getter: List<ModelDialect>)
+  Rewriter (class extends Object):
+    jsonAnnotationImport (static const getter: String = 'import \'package:json_annotation/json_annotation.dart\';')
+    new (constructor: Rewriter Function())
+    applySpans (method: String Function(String, List<SpanReplacement>))
+    ensureJsonAnnotationImport (method: String Function(String))
+    unifiedDiff (method: String Function(String, String, String))
+  SpanReplacement (class extends Object):
+    new (const constructor: SpanReplacement Function(int, int, String))
+    end (getter: int)
+    replacement (getter: String)
+    start (getter: int)
+  UnionVariant (class extends Object):
+    new (const constructor: UnionVariant Function({required String className, required String factoryName, required List<FreezedField> fields}))
+    className (getter: String)
+    factoryName (getter: String)
+    fields (getter: List<FreezedField>)
+  ZorphyRenderer (class extends Object):
+    new (constructor: ZorphyRenderer Function({Set<String>? siblingClassNames}))
+    siblingClassNames (getter: Set<String>)
+    convertType (method: String Function(String))
+    render (method: String Function(FreezedClassModel))
+dart:async:
+  Future (referenced)
+dart:core:
+  List (referenced)
+  Object (referenced)
+  Set (referenced)
+  String (referenced)
+  bool (referenced)
+  int (referenced)

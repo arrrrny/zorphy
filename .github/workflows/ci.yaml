@@ -566,6 +566,10 @@ jobs:
       - name: Analyze (zorphy_annotation)
         run: dart analyze
         working-directory: zorphy_annotation
+      - name: Public API golden (zorphy_annotation)
+        # Issue #1113: the committed api.txt must match the exported surface.
+        run: tool/api_summary_regenerate.sh --check
+        working-directory: zorphy_annotation
       - name: Analyze (zorphy)
         run: dart analyze
         working-directory: zorphy
@@ -714,6 +718,10 @@ jobs:
         working-directory: zorphy_migrator
       - name: Analyze (zorphy_migrator)
         run: dart analyze
+        working-directory: zorphy_migrator
+      - name: Public API golden (zorphy_migrator)
+        # Issue #1113: the committed api.txt must match the exported surface.
+        run: tool/api_summary_regenerate.sh --check
         working-directory: zorphy_migrator
       - name: Run tests (zorphy_migrator)
         run: dart test

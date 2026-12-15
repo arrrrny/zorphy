@@ -20,6 +20,7 @@ import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/emission/emission_name_helpers.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 import 'package:zorphy/src/plugin/plugin_context.dart';
+import 'package:zorphy/src/plugin/plugin_context_from_node.dart';
 import 'package:zorphy/src/plugin/zorphy_plugin.dart';
 
 ZorphyFieldIr _field(String name, String type, {bool nullable = false}) =>
@@ -155,14 +156,14 @@ void main() {
   group('PluginContext', () {
     test('exposes every v3 archetype facet off a resolved node', () {
       final unionRoot = _unionRoot();
-      final context = PluginContext.fromNode(unionRoot);
+      final context = pluginContextFromNode(unionRoot);
 
       expect(context.archetype, ZorphyArchetype.union);
       expect(context.isUnionRoot, isTrue);
       expect(context.isUnionVariant, isFalse);
       expect(context.cleanName, 'Status');
 
-      final variant = PluginContext.fromNode(unionRoot.directSubTypes.first);
+      final variant = pluginContextFromNode(unionRoot.directSubTypes.first);
       expect(variant.archetype, ZorphyArchetype.union);
       expect(variant.isUnionRoot, isFalse);
       expect(variant.isUnionVariant, isTrue);
@@ -176,7 +177,7 @@ void main() {
         principalKey: 'id',
         fields: [_field('id', 'String'), _field('price', 'double')],
       );
-      final context = PluginContext.fromNode(product);
+      final context = pluginContextFromNode(product);
 
       expect(context.archetype, ZorphyArchetype.entity);
       expect(context.principalKey, 'id');
@@ -191,14 +192,14 @@ void main() {
         archetype: ArchetypeKind.value,
         fields: [_field('message', 'String')],
       );
-      expect(PluginContext.fromNode(greeting).archetype, ZorphyArchetype.value);
+      expect(pluginContextFromNode(greeting).archetype, ZorphyArchetype.value);
     });
   });
 
   group('PluginRegistry — identity when empty', () {
     test('every hook returns a byte-identical spec for an empty registry', () {
       const registry = PluginRegistry();
-      final context = PluginContext.fromNode(_unionRoot());
+      final context = pluginContextFromNode(_unionRoot());
       final spec = _classSpec('Status');
 
       expect(registry.isEmpty, isTrue);
@@ -226,7 +227,7 @@ void main() {
     test('transformClass tags every class it is given', () {
       final plugin = _RecordingPlugin();
       final registry = PluginRegistry([plugin]);
-      final context = PluginContext.fromNode(_unionRoot());
+      final context = pluginContextFromNode(_unionRoot());
 
       final output = emitter.emitSpecs([
         registry.transformClass(_classSpec('Status'), context),
@@ -239,7 +240,7 @@ void main() {
     test('transformUnionRoot tags a union root after transformClass', () {
       final plugin = _RecordingPlugin();
       final registry = PluginRegistry([plugin]);
-      final context = PluginContext.fromNode(_unionRoot());
+      final context = pluginContextFromNode(_unionRoot());
 
       var spec = registry.transformClass(_classSpec('Status'), context);
       spec = registry.transformUnionRoot(spec, context);
@@ -257,7 +258,7 @@ void main() {
     test('transformPatch and transformDescriptor reach their own surfaces', () {
       final plugin = _RecordingPlugin();
       final registry = PluginRegistry([plugin]);
-      final context = PluginContext.fromNode(_unionRoot());
+      final context = pluginContextFromNode(_unionRoot());
 
       final patchOut = emitter.emitSpecs([
         registry.transformPatch(_classSpec('StatusPatch'), context),
@@ -276,7 +277,7 @@ void main() {
       final first = _RecordingPlugin();
       final second = _RecordingPlugin();
       final registry = PluginRegistry([first, second]);
-      final context = PluginContext.fromNode(_unionRoot());
+      final context = pluginContextFromNode(_unionRoot());
 
       registry.transformClass(_classSpec('Status'), context);
 
@@ -296,7 +297,7 @@ void main() {
       final a = _DirectivePlugin('a');
       final b = _DirectivePlugin('b');
       final registry = PluginRegistry([a, b]);
-      final context = PluginContext.fromNode(_unionRoot());
+      final context = pluginContextFromNode(_unionRoot());
 
       final directives = registry.extraLibraryDirectives(context);
       expect(directives, hasLength(2));

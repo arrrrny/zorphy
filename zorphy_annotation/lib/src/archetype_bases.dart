@@ -74,9 +74,10 @@ extension ZorphyIntentDigestCall on ZorphyIntentBase {
     // `NoSuchMethodError` from inside the digest is that digest's own failure
     // and must propagate, not be reported as a stale part.
     final dynamic dispatched = self;
-    final dynamic digest;
+    final Function digest;
     try {
-      digest = dispatched.intentDigest;
+      // ignore: avoid_dynamic_calls
+      digest = dispatched.intentDigest as Function;
     } on NoSuchMethodError {
       throw UnsupportedError(
         '${self.runtimeType} was generated before zorphy 3.7.0 and has no '
@@ -201,9 +202,10 @@ extension ZorphyPolymorphicWire on ZorphyPolymorphicBase {
     // `NoSuchMethodError` from inside the encoder is that encoder's own
     // failure and must propagate, not be reported as a stale part.
     final dynamic dispatched = self;
-    final dynamic encode;
+    final Function encode;
     try {
-      encode = dispatched.toWire;
+      // ignore: avoid_dynamic_calls
+      encode = dispatched.toWire as Function;
     } on NoSuchMethodError {
       throw UnsupportedError(
         '${self.runtimeType} was generated before zorphy 3.7.0 and has no '

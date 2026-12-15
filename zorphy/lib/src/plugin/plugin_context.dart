@@ -10,8 +10,6 @@ library;
 export '../archetype.dart';
 
 import '../archetype.dart';
-import '../emission/emission_name_helpers.dart';
-import '../parser/polymorphic_ir.dart';
 
 /// One field a node declares, as a plugin reads it.
 final class PluginField {
@@ -65,37 +63,6 @@ final class PluginContext {
     required this.isUnionRoot,
     required this.isUnionVariant,
   });
-
-  /// Builds a context from a resolved [node].
-  ///
-  /// The union is detected from [ZorphyNodeIr.isUnion] (the only faithful
-  /// signal — a union lowers to the value archetype), and the root/variant
-  /// split from the node's position in its hierarchy.
-  factory PluginContext.fromNode(ZorphyNodeIr node) {
-    final isUnion = node.isUnion;
-    return PluginContext(
-      archetype: switch (node.archetype) {
-        ArchetypeKind.entity => ZorphyArchetype.entity,
-        ArchetypeKind.state => ZorphyArchetype.state,
-        ArchetypeKind.intent => ZorphyArchetype.intent,
-        ArchetypeKind.value =>
-          isUnion ? ZorphyArchetype.union : ZorphyArchetype.value,
-      },
-      cleanName: node.cleanName,
-      principalKey: node.principalKey,
-      fields: List.unmodifiable(
-        node.fields.map(
-          (field) => PluginField(
-            name: field.name,
-            type: concreteTypeName(field.type),
-            isNullable: field.emitsQuestionMark,
-          ),
-        ),
-      ),
-      isUnionRoot: isUnion && node.isSealedRoot,
-      isUnionVariant: isUnion && !node.isSealedRoot,
-    );
-  }
 
   @override
   String toString() => '${archetype.name}:$cleanName';

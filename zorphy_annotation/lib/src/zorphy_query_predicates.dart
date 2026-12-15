@@ -90,6 +90,7 @@ sealed class ZorphyFilter<T> {
     final field = resolve(pointer);
     if (field == null) throw _badWire(wire, 'unknown field pointer');
     final value = wire['value'];
+    final caseSensitive = wire['caseSensitive'];
     return switch (op) {
       'eq' => ZorphyEquals<T, Object?>(field, value),
       'neq' => ZorphyNotEquals<T, Object?>(field, value),
@@ -110,7 +111,7 @@ sealed class ZorphyFilter<T> {
         value is String
             ? value
             : throw _badWire(wire, 'value must be a string'),
-        caseSensitive: wire['caseSensitive'] is! bool || wire['caseSensitive'],
+        caseSensitive: caseSensitive is! bool || caseSensitive,
       ),
       'startsWith' => ZorphyStartsWith<T>(
         field,
@@ -451,10 +452,12 @@ final class ZorphySort<T> {
         'Invalid ZorphySort wire (unknown field pointer): $wire',
       );
     }
+    final descending = wire['descending'];
+    final nullsFirst = wire['nullsFirst'];
     return ZorphySort<T>(
       field: field,
-      descending: wire['descending'] is bool && wire['descending'],
-      nullsFirst: wire['nullsFirst'] is bool && wire['nullsFirst'],
+      descending: descending is bool && descending,
+      nullsFirst: nullsFirst is bool && nullsFirst,
     );
   }
 

@@ -1,0 +1,23 @@
+# Static-analysis floor for the Layer 0 runtime contract.
+#
+# `zorphy_annotation` is the only package a consumer's generated code imports at
+# runtime, so its public surface and the inference inside it are a contract, not
+# a style preference: the same strict flags the generator package runs keep a
+# loose `dynamic` from slipping back into it.
+analyzer:
+  language:
+    strict-casts: true
+    strict-raw-types: true
+    strict-inference: true
+
+linter:
+  rules:
+    # Correctness rules the current package satisfies.
+    - throw_in_finally
+    - unrelated_type_equality_checks
+    - avoid_empty_else
+    - valid_regexps
+    - await_only_futures
+    - prefer_final_locals
+    - avoid_dynamic_calls
+    - file_names

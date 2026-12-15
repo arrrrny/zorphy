@@ -6,7 +6,13 @@
 // consumer that imported `@protected` / `@immutable` / `@visibleForTesting`
 // through `zorphy_annotation` must keep compiling after `migrate_v3` (zorphy
 // #274). The single documented import resolves these annotations again.
-export 'package:meta/meta.dart';
+//
+// The deprecated members are hidden: re-exporting them advertises an API
+// `package:meta` itself tells callers not to use (`alwaysThrows`, `checked`,
+// `required`/`Required`, `virtual`), and `dart analyze` flags every use of a
+// re-exported deprecated symbol in a consumer's migrated code (issue #1113).
+export 'package:meta/meta.dart'
+    hide alwaysThrows, checked, required, Required, virtual;
 
 export 'src/archetypes.dart';
 export 'src/archetype_bases.dart';

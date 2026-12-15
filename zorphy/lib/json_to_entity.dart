@@ -9,7 +9,7 @@ class JsonToEntity {
   JsonToEntity({this.prefixNested = true});
 
   /// Parses JSON into an entity definition tree.
-  EntityResult parse(
+  JsonEntityResult parse(
     Map<String, dynamic> json,
     String name, {
     String? parentPrefix,
@@ -18,7 +18,7 @@ class JsonToEntity {
         ? '$parentPrefix$name'
         : name;
     final fields = <Field>[];
-    final nested = <EntityResult>[];
+    final nested = <JsonEntityResult>[];
 
     for (final entry in json.entries) {
       final key = entry.key;
@@ -56,7 +56,7 @@ class JsonToEntity {
       }
     }
 
-    return EntityResult(fullName, fields, nested);
+    return JsonEntityResult(fullName, fields, nested);
   }
 
   String _inferType(dynamic value) {
@@ -91,13 +91,13 @@ class JsonToEntity {
   }
 }
 
-class EntityResult {
+class JsonEntityResult {
   final String name;
   final List<Field> fields;
-  final List<EntityResult> nested;
+  final List<JsonEntityResult> nested;
 
   /// Creates a parsed entity result with fields and nested entities.
-  EntityResult(this.name, this.fields, this.nested);
+  JsonEntityResult(this.name, this.fields, this.nested);
 }
 
 class Field {

@@ -6,9 +6,12 @@
 library zorphy;
 
 // Cross-emitter wire-kind vocabulary (shared by the wire-capability matrix
-// drift gate): https://github.com/arrrrny/zorphy/issues/316
-export 'src/emission/wire_kind.dart';
-
+// drift gate) is deliberately NOT exported from this barrel: it is an emitter
+// implementation detail, and the matrix test imports
+// `package:zorphy/src/emission/wire_kind.dart` directly. No downstream package
+// consumes it (checked against published `zuraffa_core`), so a public
+// re-export would only freeze an internal `src/` path into the contract
+// (issue #1113).
 export 'package:zorphy_annotation/zorphy_annotation.dart';
 
 // CLI module - Entity creation utilities
