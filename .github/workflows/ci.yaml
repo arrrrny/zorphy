@@ -314,6 +314,69 @@ jobs:
             --report zorphy/shard-out/mutation-test.xunit.xml \
             --require-report \
             --scope zorphy/shard-config.xml
+      # Kill-set non-regression (specs/562, issue #1117): the BASE half of the
+      # comparison. It rides this matrix instead of a serial job so the base
+      # slice is PARTITIONED by the same file assignment as the head sweep and
+      # no shard is wider than its head counterpart: the base slice is a subset
+      # of the full scope, so a shard proves at most what its head sweep proves.
+      # The union of `base-mutation-shard-*` is the whole slice (the guard job
+      # unions it).
+      - name: Emit and sweep the BASE slice (kill-set non-regression)
+        if: steps.mutation_scope.outputs.required == 'true'
+        working-directory: zorphy
+        run: |
+          set -euo pipefail
+          base="origin/${{ github.base_ref }}"
+          head_sha="$(git rev-parse HEAD)"
+          # A linked worktree of this clone: the object store and refs are
+          # shared, so `git diff base..head_sha` resolves inside it.
+          git worktree add --detach "$RUNNER_TEMP/base-tree" "$base"
+          ( cd "$RUNNER_TEMP/base-tree/zorphy_annotation" && dart pub get )
+          ( cd "$RUNNER_TEMP/base-tree/zorphy" && dart pub get )
+          ( cd "$RUNNER_TEMP/base-tree" \
+            && bash scripts/mutation_gate.sh --base "$base" --head "$head_sha" \
+                 --emit-changed-config zorphy/base-changed-scope.xml )
+          scope="$RUNNER_TEMP/base-tree/zorphy/base-changed-scope.xml"
+          rm -rf base-out
+          mkdir -p base-out
+          if [ ! -f "$scope" ] || ! grep -q '<file>' "$scope"; then
+            # Nothing scoped changed at base: an empty report keeps the guard's
+            # assertion-count half (which reads git, not the report) running.
+            echo "kill_set_non_regression: the diff reaches no scoped file at base"
+            printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
+              > base-out/mutation-test.xunit.xml
+            exit 0
+          fi
+          # This shard's slice: the base scope filtered to the files this shard
+          # already owns in the head sweep (`mutation-shard-files`). Every shard
+          # runs the filter, so the union is the base slice exactly once.
+          python3 - "$scope" shard-out/mutation-shard-files \
+            "$RUNNER_TEMP/base-shard-config.xml" <<'PY'
+          import re, sys
+          scope, owned, out = sys.argv[1], sys.argv[2], sys.argv[3]
+          text = open(scope).read()
+          keep = set(open(owned).read().split())
+          filtered = re.sub(
+              r'<file>([^<]*)</file>\n?',
+              lambda m: m.group(0) if m.group(1) in keep else '',
+              text,
+          )
+          open(out, 'w').write(filtered)
+          PY
+          if ! grep -q '<file>' "$RUNNER_TEMP/base-shard-config.xml"; then
+            printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
+              > base-out/mutation-test.xunit.xml
+            exit 0
+          fi
+          dart run mutation_test -f all -o base-out \
+            "$RUNNER_TEMP/base-shard-config.xml"
+          if [ ! -f base-out/mutation-test.xunit.xml ]; then
+            printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
+              > base-out/mutation-test.xunit.xml
+          fi
+      - name: Remove the base worktree
+        if: always()
+        run: git worktree remove --force "$RUNNER_TEMP/base-tree" || true
       # SMART offload: a failing shard is the survivor list the next kill-test
       # needs. Echo it to the job log and ALWAYS upload the report, so a red
       # shard is self-serve — no 2h local repro to learn what survived. Runs on
@@ -350,6 +413,11 @@ jobs:
         with:
           name: mutation-shard-${{ matrix.shard }}
           path: zorphy/shard-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && steps.mutation_scope.outputs.required == 'true'
+        with:
+          name: base-mutation-shard-${{ matrix.shard }}
+          path: zorphy/base-out
 
   mutation_gate:
     needs: [mutation_scope, mutation_gate_shards]
@@ -474,76 +542,71 @@ jobs:
   # SIMPLIFICATION, and zero-mutant accounting files pass.
   #
   # The HEAD report is the shard sweep this PR already ran. The BASE report is
-  # produced here for the files the PR actually reached: an untouched file has
-  # the same mutants and the same tests at both refs, so re-sweeping it buys
-  # nothing. The base slice is emitted from the BASE tree's own manifest and
-  # test commands, never from the head's — head may name a test file that does
-  # not exist at base, and mutation_test aborts when the unmodified code is red.
+  # the base slice the shard matrix swept alongside it (one `base-mutation-shard-*`
+  # artifact per shard, unioned here): an untouched file has the same mutants and
+  # the same tests at both refs, so re-sweeping it buys nothing. The base slice is
+  # emitted from the BASE tree's own manifest and test commands, never from the
+  # head's — head may name a test file that does not exist at base, and
+  # mutation_test aborts when the unmodified code is red.
   kill_set_non_regression:
     needs: [mutation_scope, mutation_gate_shards]
     if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
+    # The sweep moved to the shard matrix: this job only unions reports and runs
+    # the guard script, so a tight bound is safe here (the matrix carries the
+    # documented 360-minute ceiling rationale).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # Both refs are read from git (the guard's assertion count greps each
           # tree), so the full history must be present.
           fetch-depth: 0
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
-        with:
-          sdk: stable
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: mutation-shard-*
           path: shard-reports
-      - name: Union the shard reports into the HEAD mutation report
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: base-mutation-shard-*
+          path: base-shard-reports
+      - name: Union the shard reports into well-formed HEAD and BASE reports
         run: |
           set -euo pipefail
-          # The guard greps the xunit text, so concatenated <testsuites> are a
-          # valid union. A shard owning only zero-mutant files writes the
-          # synthesized empty report, which contributes nothing.
-          cat shard-reports/mutation-shard-*/mutation-test.xunit.xml > head-mutation.xml
+          # Each shard report is a whole document (its own `<?xml?>` declaration
+          # and `<testsuites>` root), so `cat` produced repeated declarations and
+          # multiple roots: the guard greps it as text, but nothing else could
+          # parse it. Keep every report's testcase elements and wrap them in ONE
+          # declaration and ONE root.
+          union() { # <out> <report>...
+            local out="$1"; shift
+            {
+              printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites>\n'
+              local f
+              for f in "$@"; do
+                [ -f "$f" ] || continue
+                sed -e '/^[[:space:]]*<?xml/d' \
+                    -e '/^[[:space:]]*<testsuites[[:space:]/>]/d' \
+                    -e '/^[[:space:]]*<\/testsuites>/d' "$f"
+              done
+              printf '</testsuites>\n'
+            } > "$out"
+          }
+          union head-mutation.xml \
+            shard-reports/mutation-shard-*/mutation-test.xunit.xml
+          union base-mutation.xml \
+            base-shard-reports/base-mutation-shard-*/mutation-test.xunit.xml
           echo "head mutation testcases: $(grep -c '<testcase' head-mutation.xml || true)"
-      - name: Emit and sweep the BASE slice
-        id: base
-        run: |
-          set -euo pipefail
-          base="origin/${{ github.base_ref }}"
-          head_sha="$(git rev-parse HEAD)"
-          # A linked worktree of this clone: the object store and refs are
-          # shared, so `git diff base..head_sha` resolves inside it.
-          git worktree add --detach "$RUNNER_TEMP/base-tree" "$base"
-          ( cd "$RUNNER_TEMP/base-tree/zorphy_annotation" && dart pub get )
-          ( cd "$RUNNER_TEMP/base-tree/zorphy" && dart pub get )
-          ( cd "$RUNNER_TEMP/base-tree" \
-            && bash scripts/mutation_gate.sh --base "$base" --head "$head_sha" \
-                 --emit-changed-config zorphy/base-changed-scope.xml )
-          scope="$RUNNER_TEMP/base-tree/zorphy/base-changed-scope.xml"
-          report="$RUNNER_TEMP/base-tree/zorphy/base-out/mutation-test.xunit.xml"
-          if [ ! -f "$scope" ] || ! grep -q '<file>' "$scope"; then
-            # Nothing scoped changed at base: an empty report keeps the guard's
-            # assertion-count half (which reads git, not the report) running.
-            echo "kill_set_non_regression: the diff reaches no scoped file at base"
-            mkdir -p "$(dirname "$report")"
-            printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' > "$report"
-          else
-            ( cd "$RUNNER_TEMP/base-tree/zorphy" \
-              && rm -rf base-out \
-              && dart run mutation_test -f all -o base-out base-changed-scope.xml )
-          fi
-          echo "report=$report" >> "$GITHUB_OUTPUT"
+          echo "base mutation testcases: $(grep -c '<testcase' base-mutation.xml || true)"
       - name: Kill-set non-regression guard
         run: |
           set -euo pipefail
           bash scripts/check_kill_set_non_regression.sh \
             --base "origin/${{ github.base_ref }}" \
             --head HEAD \
-            --base-report "${{ steps.base.outputs.report }}" \
+            --base-report base-mutation.xml \
             --head-report head-mutation.xml \
             --scope zorphy/mutation-scope.xml
-      - name: Remove the base worktree
-        if: always()
-        run: git worktree remove --force "$RUNNER_TEMP/base-tree" || true
 
   format:
     runs-on: ubuntu-latest

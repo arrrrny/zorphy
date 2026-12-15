@@ -105,11 +105,19 @@ void main() {
           '$_repoRoot/zorphy/test/runtime/',
           '',
         );
-        if (content.contains("@Tags(['analyzer'])")) {
+        // Any analyzer tag, whatever its quoting, spacing or extra tags:
+        // `@Tags(['analyzer'])`, `@Tags(["analyzer"])`,
+        // `@Tags(['analyzer', 'slow'])`.
+        if (RegExp(r'''@Tags\(\s*\[[^\]]*['"]analyzer['"]''')
+            .hasMatch(content)) {
           analyzerBacked.add(relative);
         }
-        if (content.contains('Future.delayed(') ||
-            RegExp(r'(^|[^A-Za-z0-9_])sleep\(').hasMatch(content)) {
+        // Any delay, however it is spelled: `sleep(`, `Timer(`,
+        // `Timer.periodic(`, `Future.delayed(` and `Future<void>.delayed(`.
+        if (RegExp(
+          r'(^|[^A-Za-z0-9_])(sleep|Timer(?:\.periodic)?|'
+          r'Future(?:<[^>]*>)?\.delayed)\s*\(',
+        ).hasMatch(content)) {
           sleeping.add(relative);
         }
       }

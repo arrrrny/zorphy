@@ -14,8 +14,8 @@
 // stripped and the annotation import prepended to make a standalone library.
 //
 // Execution runs under `dart compile exe` (AOT), so the resolver is exercised as
-// the issue's AOT + #193 latency acceptance requires, and a budget guards the
-// O(depth) switch resolution against a regression.
+// the issue's AOT acceptance requires; the #193 O(depth) shape is asserted
+// structurally by the test below, not against a wall clock.
 
 @Timeout(Duration(minutes: 8))
 library;
@@ -71,8 +71,17 @@ void main() {
     () {
       // Issue #1117: the latency ratio this replaces measured host load. What
       // it protected is the resolver's SHAPE (#193): one switch step per
-      // segment, never a regex, a mirror, or a reflective field lookup.
-      expect(body, contains('switch (pointer)'));
+      // segment, never a regex, a mirror, or a reflective field lookup. Scan
+      // the resolver bodies alone: an unrelated entity's `RegExp`, or a
+      // generated comment mentioning `reflect(`, says nothing about the
+      // resolver.
+      final resolver = _resolvePathBodies(body);
+      expect(resolver, isNotEmpty, reason: 'no resolvePath body found');
+      expect(
+        RegExp(r'switch\s*\(\s*pointer\s*\)').hasMatch(resolver),
+        isTrue,
+        reason: 'resolvePath must dispatch on the pointer with a switch',
+      );
       for (final banned in const [
         'RegExp(',
         'dart:mirrors',
@@ -80,7 +89,7 @@ void main() {
         'reflect(',
       ]) {
         expect(
-          body,
+          resolver,
           isNot(contains(banned)),
           reason: 'resolvePath must stay regex/mirror-free: found $banned',
         );
@@ -139,8 +148,8 @@ void main() {
     );
 
     // AOT: the resolver must run as a compiled executable (the issue's AOT
-    // acceptance), and the program self-checks the lens laws, the shared /
-    // subtype-only / nested pointers and the latency budget.
+    // acceptance), and the program self-checks the lens laws and the shared /
+    // subtype-only / nested pointers.
     final compiled = Process.runSync('dart', [
       'compile',
       'exe',
@@ -172,8 +181,54 @@ void main() {
   });
 }
 
-/// The executed program: lens laws, the three pointer disciplines and the
-/// latency budget, all against the REAL generated surface.
+/// Every `resolvePath(...) { … }` body in the generated surface, concatenated.
+///
+/// The resolver is extracted so the structural assertions scan it alone, never
+/// the whole part (issue #1132 review): brace matching skips string literals,
+/// so a `}` inside an emitted message cannot end a body early.
+String _resolvePathBodies(String source) {
+  final bodies = StringBuffer();
+  var index = source.indexOf('resolvePath(');
+  while (index != -1) {
+    final open = source.indexOf('{', index);
+    if (open == -1) break;
+    var depth = 0;
+    var quote = '';
+    var escaped = false;
+    var end = open;
+    for (; end < source.length; end++) {
+      final char = source[end];
+      if (quote.isNotEmpty) {
+        if (escaped) {
+          escaped = false;
+        } else if (char == r'\') {
+          escaped = true;
+        } else if (char == quote) {
+          quote = '';
+        }
+        continue;
+      }
+      if (char == "'" || char == '"') {
+        quote = char;
+        continue;
+      }
+      if (char == '{') depth++;
+      if (char == '}') {
+        depth--;
+        if (depth == 0) {
+          end++;
+          break;
+        }
+      }
+    }
+    bodies.writeln(source.substring(index, end));
+    index = source.indexOf('resolvePath(', end);
+  }
+  return bodies.toString();
+}
+
+/// The executed program: lens laws and the three pointer disciplines, all
+/// against the REAL generated surface.
 const _mainSource = r'''
 import 'dart:io';
 
