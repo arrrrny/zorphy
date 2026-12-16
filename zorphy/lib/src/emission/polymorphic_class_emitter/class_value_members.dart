@@ -231,6 +231,15 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
                 }),
               );
             }
+            // The `== null` check promotes the parameter to non-null, so a
+            // cast to the non-nullable top type cannot narrow there either
+            // (issue #1160) — unlike a site where the value is not promoted,
+            // such as the field-detail setter, which still casts.
+            String promotedCast(String expr, String type) {
+              if (type.trim() == 'Object') return expr;
+              return helpers.narrowingCast(expr, type);
+            }
+
             final args = [
               for (final field in fields)
                 if (usesSentinel(field))
@@ -238,7 +247,7 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
                       '? _value.${field.name} : ${helpers.narrowingCast(field.name, _lowerType(field.emittedType))}'
                 else
                   '${field.name}: ${field.name} == null '
-                      '? _value.${field.name} : ${helpers.narrowingCast(field.name, _lowerType(field.type))}',
+                      '? _value.${field.name} : ${promotedCast(field.name, _lowerType(field.type))}',
             ];
             // A zero-field leaf still reads `_value` here, so the carrier's
             // field is never `unused_field` in the generated library. The bare
