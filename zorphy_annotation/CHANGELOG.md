@@ -1,3 +1,8 @@
+## [3.9.5] - 2026-12-16
+
+### Change
+- skip the no-op Object cast in a promoted field's copyWith carrier
+
 ## [3.9.4] - 2026-12-16
 
 ### Change

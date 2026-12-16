@@ -1,3 +1,16 @@
+## [3.9.5] - 2026-12-16
+
+### Fixed
+
+- **A promoted field's `copyWith` carrier no longer casts to `Object`
+  (#1160).** After the `== null` check promotes the parameter to non-null its
+  static type is already `Object`, so `x as Object` cannot narrow and
+  `dart analyze --fatal-infos` reports it as `unnecessary_cast` on the
+  generated part. A new `promotedCast` helper skips exactly that
+  un-narrowing cast (every other target keeps its cast, unlike the
+  unpromoted `narrowingCast` sites), and both the value-class and the intent
+  `copyWith` carriers go through it.
+
 ## [3.9.4] - 2026-12-16
 
 ### Change

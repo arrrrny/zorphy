@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.9.5] - 2026-12-16
+
+- skip the no-op Object cast in a promoted field's copyWith carrier. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.9.4] - 2026-12-16
 
 - skip the no-op Object? field cast so --fatal-infos stays clean. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
