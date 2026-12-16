@@ -32,6 +32,7 @@ void main() {
 
     test('leaves a message that carries no runtime prefix alone', () {
       final result = toolErrorResult(const _TextError('boom'));
+      expect(result['isError'], isTrue);
       expect(result['content'], [
         {'type': 'text', 'text': 'Error: boom'},
       ]);
