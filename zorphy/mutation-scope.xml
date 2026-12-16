@@ -292,6 +292,20 @@
       killed, 0 undetected (quality A, 20m55s).
     -->
     <command group="test" expected-return="0" working-directory="." timeout="1800">dart test -j 2 test/parser/bare_identifier_test.dart test/parser/polymorphic_ir_test.dart test/emission/issue_823_const_constructor_test.dart test/runtime/intent_emitter_evaluated_test.dart</command>
+    <!-- The `polymorphic_class_emitter/` parts, next: their assertions live in
+         the paired `test/emission/polymorphic_class_emitter/` directory, which
+         the cheap leg (`test/runtime`) never runs. Eight of the twenty-six
+         mutants across `class_spec_keys.dart`, `class_equality_members.dart`
+         and `class_misc_helpers.dart` came back undetected for that reason
+         alone — `class_misc_helpers.dart`'s assertion on the emitted
+         `identical(a, b)` helper ALREADY existed in its paired file and still
+         graded as a survivor (AGENTS.md rule 13: a scoped file is only graded
+         by the command the scope declares). The directory is pure unit,
+         analyzer-free and 6 tests, so it is a cheap rung; the analyzer-backed
+         `test/emission/polymorphic_class_emitter_test.dart` next to it stays
+         out, because naming it would charge every survivor for a real
+         resolution pass. -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/emission/polymorphic_class_emitter</command>
     <!-- The annotation package's own suite, last: the two rungs above run `dart
          test` in `zorphy`, so an annotation file is graded only through zorphy's
          runtime tests — and an extension the ANNOTATION tests assert is graded

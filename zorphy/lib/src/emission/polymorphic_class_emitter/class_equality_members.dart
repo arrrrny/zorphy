@@ -33,9 +33,11 @@ extension _PolymorphicClassEqualityMembers on PolymorphicClassEmitter {
 
   /// `==` — identity short-circuit, a runtime-type guard so a sibling leaf
   /// never compares equal, then every declared field.
+  ///
+  /// The member NAME is `operator ==` (see below): a bare `==` would emit
+  /// `bool ==(Object other)`, which is not Dart.
   Method _equals(ZorphyNodeIr node, List<PolymorphicField> fields) {
     return Method((m) {
-      m.name = '==';
       m.returns = referType('bool');
       m.annotations.add(refer('override'));
       m.requiredParameters.add(
