@@ -96,6 +96,7 @@ lib/src/emission/boundary_codec_emitter/read_field.dart 42
 lib/src/emission/boundary_codec_emitter/towire_body.dart 18
 lib/src/emission/emission_name_helpers.dart 0
 lib/src/emission/emitter.dart 12
+lib/src/emission/entity_descriptor_generator.dart 4
 lib/src/emission/entity_descriptor_generator/diff_helpers.dart 10
 lib/src/emission/entity_descriptor_generator/field_helpers.dart 2
 lib/src/emission/entity_descriptor_generator/indexes_class.dart 13
