@@ -63,8 +63,9 @@ abstract class \$InspectIntent {
 ''';
 
 /// A plain entity with a widened `Object?` field (#1152) and a non-nullable
-/// `Object` field (#1160): the exact shapes the issues report, used for the
-/// end-to-end `--fatal-infos` probe. The broader [_allShapes] fixture stays
+/// `Object` field (#1160), plus an intent with a non-nullable `Object` field
+/// (#1160 on the intent carrier): the exact shapes the issues report, used for
+/// the end-to-end `--fatal-infos` probe. The broader [_allShapes] fixture stays
 /// text-only because a nullable PRINCIPAL KEY also surfaces diagnostics
 /// unrelated to these casts (the descriptor interface returns the key as
 /// `Object`, and its `is! Object` guard is always false).
@@ -78,6 +79,12 @@ abstract class \$Widget {
   String get id;
   Object? get payload;
   Object get nonNullablePayload;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$InspectIntent {
+  Object get data;
+  String get sku;
 }
 ''';
 

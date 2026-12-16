@@ -20,8 +20,10 @@ import '../../support/flat_source.dart';
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
-/// A nullable `Object?` field (widened: no cast may narrow it) and a
-/// non-nullable `String` field (the cast is what re-applies the type).
+/// A nullable `Object?` field (widened: no cast may narrow it), a
+/// non-nullable `Object` field (the `== null` check promotes it: no cast may
+/// narrow it either, #1160) and a non-nullable `String` field (the cast is
+/// what re-applies the type).
 const _intent =
     '$_annotationImport'
     '''
@@ -30,6 +32,7 @@ part 'intents.zorphy.dart';
 @ZorphyIntent(replaySafe: true)
 abstract class \$InspectIntent {
   Object? get payload;
+  Object get data;
   String get sku;
 }
 ''';
@@ -81,6 +84,13 @@ void main() {
         contains('? _value.payload : payload,'),
         reason: 'the sentinel still clears a nullable field to null',
       );
+      expect(
+        source,
+        contains('data: data == null ? _value.data : data'),
+        reason:
+            'the == null check promoted data to Object: the cast cannot narrow',
+      );
+      expect(source, isNot(contains('data as Object')));
       expect(
         source,
         contains(': sku as String'),

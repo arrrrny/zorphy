@@ -105,6 +105,10 @@ extension _IntentCopyWithMembers on IntentEmitter {
                 }),
               );
             }
+            // A non-sentinel field's `== null` check promotes the parameter
+            // to non-null, so its cast goes through `promotedCast`; the
+            // sentinel arm's `_zorphyCopyWithIdentical` check does not
+            // promote, so it keeps `narrowingCast` (issue #1160).
             final args = [
               for (final field in fields)
                 if (_usesSentinel(field))
@@ -114,7 +118,7 @@ extension _IntentCopyWithMembers on IntentEmitter {
                 else
                   '${field.name}: ${field.name} == null '
                       '? _value.${field.name} : '
-                      '${helpers.narrowingCast(field.name, _stripGeneratorPrefix(field.type))}',
+                      '${helpers.promotedCast(field.name, _stripGeneratorPrefix(field.type))}',
             ];
             final body = args.isEmpty
                 ? 'return $selfType();'
