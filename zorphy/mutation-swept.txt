@@ -63,6 +63,7 @@ zorphy/lib/src/helpers/field_cast.dart
 zorphy/lib/src/helpers/type_text.dart
 zorphy/lib/src/lints/no_bool_flags_lint.dart
 zorphy/lib/src/mcp/zorphy_mcp_server.dart
+zorphy/lib/src/mcp/zorphy_mcp_server/json_helpers.dart
 zorphy/lib/src/migration/migrate_v3_runner.dart
 zorphy/lib/src/migration/part_directive_cleaner.dart
 zorphy/lib/src/migration/v3_codemod.dart
@@ -73,7 +74,9 @@ zorphy/lib/src/parser/declared_type_text.dart
 zorphy/lib/src/parser/hierarchy_resolver.dart
 zorphy/lib/src/parser/polymorphic_ir.dart
 zorphy/lib/src/parser/polymorphic_ir/archetype_kind.dart
+zorphy/lib/src/parser/polymorphic_ir/field_ir.dart
 zorphy/lib/src/parser/polymorphic_ir/user_member_ir.dart
+zorphy/lib/src/parser/polymorphic_ir/variant_factory_ir.dart
 zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
 zorphy/lib/src/shared_part_builder.dart
