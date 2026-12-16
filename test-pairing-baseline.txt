@@ -95,7 +95,6 @@ zorphy/lib/src/mcp/zorphy_mcp_server/definitions.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/entity_tools.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/json_helpers.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/more_tools.dart
-zorphy/lib/src/mcp/zorphy_mcp_server/tool_dispatch.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/tools.dart
 zorphy/lib/src/migration/v3_codemod/codemod_ast.dart
 zorphy/lib/src/migration/v3_codemod/codemod_class_scan.dart

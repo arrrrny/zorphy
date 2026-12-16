@@ -32,20 +32,29 @@ Future<Map<String, dynamic>> _callTool(
         throw ArgumentError('Unknown tool: $name');
     }
   } catch (error) {
-    // A tool failure is a text result, never a dropped connection. Strip the
-    // runtime's own prefix so the message names the problem rather than the
-    // class that carried it.
-    final message = '$error'.replaceFirst(
-      RegExp(
-        r'^(Bad state|Exception|StateError|ArgumentError|Invalid argument\(s\)): ',
-      ),
-      '',
-    );
-    return {
-      'content': [
-        {'type': 'text', 'text': 'Error: $message'},
-      ],
-      'isError': true,
-    };
+    return toolErrorResult(error);
   }
+}
+
+/// The MCP result for a tool failure: a text result, never a dropped
+/// connection, whose message names the problem rather than the class that
+/// carried it.
+///
+/// Public so a test can assert the failure shape and every declared runtime
+/// prefix directly: the dispatch itself raises only `ArgumentError` and
+/// `StateError`, so the other alternatives would stay unobservable end to end
+/// (`specs/1162-mutation-ratchet-survivors`).
+Map<String, dynamic> toolErrorResult(Object error) {
+  final message = '$error'.replaceFirst(
+    RegExp(
+      r'^(Bad state|Exception|StateError|ArgumentError|Invalid argument\(s\)): ',
+    ),
+    '',
+  );
+  return {
+    'content': [
+      {'type': 'text', 'text': 'Error: $message'},
+    ],
+    'isError': true,
+  };
 }
