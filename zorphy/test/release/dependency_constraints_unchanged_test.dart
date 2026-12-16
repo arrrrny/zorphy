@@ -92,10 +92,9 @@ void main() {
         // The shared merge gate (dev-only): `scripts/mutation_gate.sh` is an
         // adapter over it, so zorphy, zuraffa_core and zuraffa_codegen run one
         // model instead of three forked scripts.
-        // 0.10.0 adds `--command-timeout` / $MUTATION_COMMAND_TIMEOUT; 0.11.x
-        // is the line zuraffa_core (^0.11.1) and zuraffa_codegen (^0.11.0)
-        // already run, and a caret on 0.10.0 cannot admit it (issue #1121).
-        'zuraffa_mutation_gate': '^0.11.1',
+        // 0.12.0 is the released line consumers move onto (issue #1156);
+        // a 0.x caret cannot cross the minor, so the pin moves with it.
+        'zuraffa_mutation_gate': '^0.12.0',
         // `build_test` resolves annotations in memory for the
         // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
         // archetype-extraction tests never need a real pub resolution.
