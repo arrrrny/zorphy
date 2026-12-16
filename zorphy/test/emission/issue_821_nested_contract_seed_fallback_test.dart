@@ -68,7 +68,9 @@ part 'probe.zorphy.dart';
 
 @ZorphyValue()
 abstract class $Child2 {
-  Uri get ref;
+  // A type the seeder has no honest literal for. This was `Uri`, until the
+  // wire-capability closure (#1115) gave Uri a JSON-safe form and a seed.
+  BigInt get ref;
 }
 
 @ZorphyEntity(principalKey: #id, schemaVersion: 1)

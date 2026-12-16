@@ -79,6 +79,7 @@ void main() {
       });
       File('${tempDir.path}/nodes.dart').writeAsStringSync(
         "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        "import 'package:json_annotation/json_annotation.dart';\n"
         "part 'nodes.zorphy.dart';\n"
         "part 'nodes.g.dart';\n\n"
         r'@ZorphyValue()'
