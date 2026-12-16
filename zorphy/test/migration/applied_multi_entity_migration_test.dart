@@ -559,6 +559,31 @@ String _fieldDecls(String snake) {
   return byName[snake] ?? '';
 }
 
+/// The `analyzer` version resolved by the zorphy package, read from its
+/// committed `pubspec.lock`.
+///
+/// The migration fixture resolves its own dependency graph, so without a pin it
+/// takes the newest analyzer 14.x. Analyzer 14.8.0 changed an internal
+/// interface build_runner's `_Resource` still implements, and the mismatch
+/// hangs the fixture's build forever (it never reaches a verdict). Following
+/// the lock keeps the fixture on the analyzer this package is actually tested
+/// against, and moves automatically when the lock does.
+String _lockedAnalyzerVersion(String zorphyPath) {
+  final lines = File(p.join(zorphyPath, 'pubspec.lock')).readAsLinesSync();
+  final start = lines.indexOf('  analyzer:');
+  if (start < 0) {
+    throw StateError('analyzer is not in $zorphyPath/pubspec.lock');
+  }
+  for (var i = start + 1; i < lines.length; i++) {
+    final line = lines[i];
+    // A new package entry starts at two-space indentation.
+    if (!line.startsWith('    ')) break;
+    final match = RegExp(r'^    version: "(.+)"$').firstMatch(line);
+    if (match != null) return match.group(1)!;
+  }
+  throw StateError('analyzer has no version in $zorphyPath/pubspec.lock');
+}
+
 Future<Directory> _writeFixture(
   String name,
   String zorphyPath,
@@ -579,6 +604,13 @@ dependency_overrides:
     path: $zorphyPath
   zorphy_annotation:
     path: $annotationPath
+  # Pin the fixture's analyzer to the one this package is locked to. The
+  # fixture resolves its own graph, so a fresh resolve takes the newest
+  # analyzer 14.x; analyzer 14.8.0 changed an internal interface that
+  # build_runner's `_Resource` still implements
+  # (`NoSuchMethodError: ... no instance getter 'provider'`), which hangs the
+  # fixture's build forever instead of failing it.
+  analyzer: ${_lockedAnalyzerVersion(zorphyPath)}
 ''');
   for (final entry in _fixtureFiles().entries) {
     final file = File(p.join(dir.path, entry.key));
