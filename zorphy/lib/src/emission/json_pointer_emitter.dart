@@ -30,6 +30,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../ast/type_ref.dart';
+import '../helpers.dart' as helpers;
 import '../parser/polymorphic_ir.dart';
 import 'emission_name_helpers.dart';
 
@@ -266,7 +267,7 @@ final class JsonPointerEmitter {
         'path: ${constNames[field.name]}, '
         'get: (root) => root.${field.name}, '
         'set: (root, value) => '
-        '${_rebuild(className, field.name, field.type, 'value as ${field.type}')}),',
+        '${_rebuild(className, field.name, field.type, helpers.narrowingCast('value', field.type))}),',
       );
     }
     for (final entry in subtypeOnly.entries) {
@@ -397,7 +398,7 @@ final class JsonPointerEmitter {
     final arms = <String>[
       for (final entry in field.subtypes.entries)
         '${entry.key} _node => '
-            '_node.copyWith(${field.name}: value as ${entry.value}),',
+            '_node.copyWith(${field.name}: ${helpers.narrowingCast('value', entry.value)}),',
     ];
     final fallback =
         _coversEveryLeaf(className, field) && !_needsWildcard(className)

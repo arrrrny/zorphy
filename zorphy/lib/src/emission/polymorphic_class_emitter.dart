@@ -53,6 +53,7 @@ import 'package:code_builder/code_builder.dart';
 import '../ast/type_ref.dart';
 import '../parser/bare_identifier.dart';
 import '../parser/polymorphic_ir.dart';
+import '../helpers.dart' as helpers;
 import 'emission_name_helpers.dart';
 import 'emitter.dart';
 part 'polymorphic_class_emitter/polymorphic_field.dart';

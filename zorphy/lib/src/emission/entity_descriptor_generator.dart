@@ -35,6 +35,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../ast/type_ref.dart';
 import '../parser/polymorphic_ir.dart';
+import '../helpers.dart' as helpers;
 import 'emission_name_helpers.dart';
 
 part 'entity_descriptor_generator/public_api.dart';

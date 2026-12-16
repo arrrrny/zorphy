@@ -43,6 +43,7 @@ import 'package:code_builder/code_builder.dart';
 import '../parser/polymorphic_ir.dart';
 import 'boundary_codec_emitter.dart';
 import 'emitter.dart';
+import '../helpers.dart' as helpers;
 import 'emission_name_helpers.dart';
 import 'polymorphic_class_emitter.dart';
 

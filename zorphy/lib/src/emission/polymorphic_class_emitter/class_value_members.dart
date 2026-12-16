@@ -235,10 +235,10 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
               for (final field in fields)
                 if (usesSentinel(field))
                   '${field.name}: _zorphyCopyWithIdentical(${field.name}, $sentinel) '
-                      '? _value.${field.name} : ${field.name} as ${_lowerType(field.emittedType)}'
+                      '? _value.${field.name} : ${helpers.narrowingCast(field.name, _lowerType(field.emittedType))}'
                 else
                   '${field.name}: ${field.name} == null '
-                      '? _value.${field.name} : ${field.name} as ${_lowerType(field.type)}',
+                      '? _value.${field.name} : ${helpers.narrowingCast(field.name, _lowerType(field.type))}',
             ];
             // A zero-field leaf still reads `_value` here, so the carrier's
             // field is never `unused_field` in the generated library. The bare
