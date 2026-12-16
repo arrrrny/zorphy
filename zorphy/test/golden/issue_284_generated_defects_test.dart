@@ -119,13 +119,14 @@ void main() {
         archetype: ArchetypeKind.value,
         isUnion: true,
         fields: const [
-          // `Uri` is outside the seeder's surface, so the ELEMENT has no seed
-          // and the empty-list fallback is what this case is about. It used a
-          // nested `$FieldViolation` here, which #821 made seedable by
-          // recursion — the case keeps its purpose with a type that is still
-          // unseedable, exactly as the sibling `Uri` case in
+          // `BigInt` is outside the seeder's surface, so the ELEMENT has no
+          // seed and the empty-list fallback is what this case is about. It
+          // used a nested `$FieldViolation` here, which #821 made seedable by
+          // recursion, then `Uri`, which the wire-capability closure made
+          // seedable too — the case keeps its purpose with a type that is
+          // still unseedable, exactly as the sibling nullable-field case in
           // `mock_data_compile_test.dart` does.
-          ZorphyFieldIr(name: 'violations', type: r'List<Uri>'),
+          ZorphyFieldIr(name: 'violations', type: r'List<BigInt>'),
         ],
       );
       final root = _node(

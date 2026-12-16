@@ -19,6 +19,7 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
 import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/emission/intent_emitter.dart';
+import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
@@ -221,11 +222,14 @@ Future<String> _runEmitted(
   String body,
 ) async {
   // The intent surface carries `fromWire`, whose decode bodies call the
-  // shared boundary helpers; the production composition supplies them once per
-  // library, so this harness mirrors that by appending them here.
+  // shared boundary helpers, and a `copyWith` carrier that references the
+  // library-level `_sentinel` pair for a nullable/dynamic payload field. The
+  // production composition supplies both once per library (the sentinel via
+  // `ArchetypeComposer`), so this harness mirrors that by appending them here.
   final emitted =
       '${IntentEmitter().emitIntents(ir)}\n\n'
-      '${ZorphyEmitter().emitSpecs(BoundaryCodecEmitter.helperSpecs())}';
+      '${ZorphyEmitter().emitSpecs(BoundaryCodecEmitter.helperSpecs())}\n\n'
+      '${ZorphyEmitter().emitSpecs(const PolymorphicClassEmitter().sentinelDeclarations())}';
 
   final root = _tmpRoot.absolute;
   root.createSync(recursive: true);

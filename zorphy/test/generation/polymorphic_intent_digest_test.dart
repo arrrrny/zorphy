@@ -26,6 +26,7 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
 import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/emission/intent_emitter.dart';
+import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -155,13 +156,16 @@ Future<String> _runEmitted(
   // Since #232 the intent surface carries `fromWire`, whose decode bodies
   // call the shared boundary helpers (`_boundaryAs`, `_boundaryDescribe`, …).
   // The production composition supplies them once per library through
-  // `ArchetypeComposer`; this hand-rolled harness mirrors that by appending
-  // them here. The full set is emitted (not `usedHelperSpecs`) because the
+  // `ArchetypeComposer`, and since #1137 it also supplies the library-level
+  // `_sentinel` pair a `copyWith` carrier references for a nullable/dynamic
+  // payload field; this hand-rolled harness mirrors both by appending them
+  // here. The full sets are emitted (not the used-only variants) because the
   // probe compiles with `dart run`, where an unreferenced helper is a
   // warning, never a failure.
   final emitted =
       '${IntentEmitter().emitIntents(ir)}\n\n'
-      '${ZorphyEmitter().emitSpecs(BoundaryCodecEmitter.helperSpecs())}';
+      '${ZorphyEmitter().emitSpecs(BoundaryCodecEmitter.helperSpecs())}\n\n'
+      '${ZorphyEmitter().emitSpecs(const PolymorphicClassEmitter().sentinelDeclarations())}';
 
   final root = _tmpRoot.absolute;
   root.createSync(recursive: true);

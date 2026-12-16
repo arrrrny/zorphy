@@ -54,6 +54,12 @@ List<NameTypeClassComment> _patchProbeFields() => [
     '',
     elementKey: 'principalKey',
   ),
+  // The wire-capability closure (#1115) gave Duration, Uint8List and Uri a
+  // JSON-safe wire form, so the runtime fixture carries their patch fields;
+  // the probe list must mirror it for the byte-for-byte comparison.
+  NameTypeClassComment('duration', 'Duration?', ''),
+  NameTypeClassComment('bytes', 'Uint8List?', ''),
+  NameTypeClassComment('link', 'Uri?', ''),
 ];
 
 String _fixturePatchRegion() {
