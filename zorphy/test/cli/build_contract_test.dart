@@ -25,6 +25,9 @@ void main() {
     expect(source, isNot(contains('zorphy_generator.dart')));
   });
 
+  // Spawns a JIT compile of the CLI, whose wall time tracks host load, not the
+  // code under test: the 30 s default is not enough while the rest of the
+  // suite holds the box.
   test('the CLI rejects the removed dry-run flag', () async {
     final result = await Process.run(Platform.resolvedExecutable, [
       'run',
@@ -35,5 +38,5 @@ void main() {
     final output = '${result.stdout}${result.stderr}';
     expect(result.exitCode, isNot(0));
     expect(output, contains('dry-run'));
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }

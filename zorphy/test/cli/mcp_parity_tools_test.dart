@@ -4,6 +4,15 @@
 // deliberately absent — see specs/143-cli-mcp-coverage-parity/contracts/tool-catalog.md.
 // Each test drives the real server over stdio in a throwaway project.
 
+// Every test here drives the real MCP server over stdio, and several spawn
+// `dart pub get` or a JIT compile of the analyzer-heavy CLI. Their wall time
+// tracks host load, not the code under test: on the full gate's own suite run
+// the from-json test overran the 30 s default and the build test overran its
+// 2 min cap, while both finish in ~90 s or less on a quiet box. Same
+// load-proof cap as test/cli/mcp_tools_test.dart.
+@Timeout(Duration(minutes: 5))
+library;
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -99,50 +108,46 @@ void main() {
   });
 
   group('build (CLI: build)', () {
-    test(
-      'generates the colocated part beside the entity',
-      timeout: const Timeout(Duration(minutes: 2)),
-      () async {
-        final root = await _buildableProject();
+    test('generates the colocated part beside the entity', () async {
+      final root = await _buildableProject();
 
-        final created = await callTool(
-          root,
-          'create_entity',
-          arguments: {
-            'name': 'Probe',
-            'archetype': 'entity',
-            'fields': [
-              {'name': 'id', 'type': 'String'},
-            ],
-          },
-        );
-        final createdPath = _reportedPath(resultText(created))!;
-        final entityFile = File(
-          createdPath.startsWith('/')
-              ? createdPath
-              : '${root.path}/$createdPath',
-        );
+      final created = await callTool(
+        root,
+        'create_entity',
+        arguments: {
+          'name': 'Probe',
+          'archetype': 'entity',
+          'fields': [
+            {'name': 'id', 'type': 'String'},
+          ],
+        },
+      );
+      final createdPath = _reportedPath(resultText(created))!;
+      final entityFile = File(
+        createdPath.startsWith('/') ? createdPath : '${root.path}/$createdPath',
+      );
 
-        final response = await callTool(root, 'build');
+      // The server runs a real build_runner build here; the harness's 120 s
+      // default is not enough while the rest of the suite holds the box.
+      final response = await callTool(root, 'build', timeoutSeconds: 240);
 
-        expect(response['error'], isNull, reason: resultText(response));
-        // The generator emits its part beside the library; the extension is the
-        // builder's business (`.zorphy.dart` for the shared part, `.g.dart` for
-        // the json layer), so assert a sibling artifact exists.
-        final siblings = entityFile.parent
-            .listSync()
-            .whereType<File>()
-            .map((file) => file.path)
-            .where((path) => path != entityFile.path)
-            .where((path) => path.endsWith('.dart'))
-            .toList();
-        expect(
-          siblings,
-          isNotEmpty,
-          reason: 'build leaves a generated artifact beside the entity',
-        );
-      },
-    );
+      expect(response['error'], isNull, reason: resultText(response));
+      // The generator emits its part beside the library; the extension is the
+      // builder's business (`.zorphy.dart` for the shared part, `.g.dart` for
+      // the json layer), so assert a sibling artifact exists.
+      final siblings = entityFile.parent
+          .listSync()
+          .whereType<File>()
+          .map((file) => file.path)
+          .where((path) => path != entityFile.path)
+          .where((path) => path.endsWith('.dart'))
+          .toList();
+      expect(
+        siblings,
+        isNotEmpty,
+        reason: 'build leaves a generated artifact beside the entity',
+      );
+    });
   });
 
   group('validate (CLI: validate)', () {
