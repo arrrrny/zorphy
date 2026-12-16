@@ -67,7 +67,7 @@ void _validateConfig(EntityConfig config) {
   }
 }
 
-extension _EntityCreatorCreationImpl on EntityCreator {
+extension _EntityCreatorCreation on EntityCreator {
   Future<EntityResult> _createImpl(EntityConfig config) async {
     try {
       final effectiveOutputDir = config.outputDir ?? baseOutputDir;
