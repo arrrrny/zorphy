@@ -28,6 +28,22 @@ ListMapFieldType? parseListMapFieldType(String type) {
   return ListMapFieldType(element, isNullable);
 }
 
+/// Whether a cast to [type] can narrow the static type of its operand.
+///
+/// A cast to a TOP type never can: every expression is already assignable to
+/// `Object?`, so `value as Object?` is a no-op that `dart analyze
+/// --fatal-infos` reports as `unnecessary_cast` on the generated part
+/// (arrrrny/zorphy#1152).
+bool castCanNarrow(String type) => type.trim() != 'Object?';
+
+/// [expr] cast to [type], or [expr] unchanged when the cast cannot narrow.
+///
+/// Every emission site that casts a widened `Object?` value back to a field's
+/// declared type goes through this, so a top-typed target never emits the
+/// redundant `as Object?`.
+String narrowingCast(String expr, String type) =>
+    castCanNarrow(type) ? '$expr as $type' : expr;
+
 /// Emission for the cast applied when [expr] is assigned to a field of
 /// type [fieldType].
 ///
@@ -54,7 +70,7 @@ ListMapFieldType? parseListMapFieldType(String type) {
 /// (issue #209). Any other type keeps the plain hard cast.
 String fieldCastExpression(String expr, String fieldType) {
   final listMap = parseListMapFieldType(fieldType);
-  if (listMap == null) return '$expr as $fieldType';
+  if (listMap == null) return narrowingCast(expr, fieldType);
   // The `is …?` fast path returns null for a null value on BOTH spellings,
   // so the conversion branch below is only ever reached with a non-null
   // receiver and must not carry a null-aware chain (issue #209).

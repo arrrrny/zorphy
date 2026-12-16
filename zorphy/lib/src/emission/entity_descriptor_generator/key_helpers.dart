@@ -121,11 +121,13 @@ extension _EntityDescriptorKeys on EntityDescriptorGenerator {
       ..add('}');
     if (keyDescriptors.length == 1) {
       final field = keyDescriptors.single;
-      lines.add('return BoundaryOk(${locals.single} as ${field.type});');
+      lines.add(
+        'return BoundaryOk(${helpers.narrowingCast(locals.single, field.type)});',
+      );
     } else {
       final components = [
         for (final (index, field) in keyDescriptors.indexed)
-          '${field.name}: ${locals[index]} as ${field.type}',
+          '${field.name}: ${helpers.narrowingCast(locals[index], field.type)}',
       ];
       lines.add('return BoundaryOk((${components.join(', ')}));');
     }

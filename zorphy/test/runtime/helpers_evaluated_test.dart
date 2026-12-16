@@ -321,6 +321,13 @@ void main() {
       expect(fieldCastExpression('e', 'List<int>'), 'e as List<int>');
     });
 
+    test('a top-typed target needs no cast (#1152)', () {
+      // Every expression is assignable to Object?, so the cast cannot narrow
+      // and --fatal-infos reports it as unnecessary_cast.
+      expect(fieldCastExpression('e', 'Object?'), 'e');
+      expect(fieldCastExpression('e', 'Object'), 'e as Object');
+    });
+
     test('list-map field emits the checked element-wise conversion', () {
       final out = fieldCastExpression('e', 'List<Map<String, dynamic>>');
       expect(out, contains('e is List<Map<String, dynamic>> ? e :'));

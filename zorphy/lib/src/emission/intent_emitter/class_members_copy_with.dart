@@ -110,11 +110,11 @@ extension _IntentCopyWithMembers on IntentEmitter {
                 if (_usesSentinel(field))
                   '${field.name}: _zorphyCopyWithIdentical(${field.name}, '
                       '$sentinel) ? _value.${field.name} : '
-                      '${field.name} as ${_dartType(field)}'
+                      '${helpers.narrowingCast(field.name, _dartType(field))}'
                 else
                   '${field.name}: ${field.name} == null '
                       '? _value.${field.name} : '
-                      '${field.name} as ${_stripGeneratorPrefix(field.type)}',
+                      '${helpers.narrowingCast(field.name, _stripGeneratorPrefix(field.type))}',
             ];
             final body = args.isEmpty
                 ? 'return $selfType();'
