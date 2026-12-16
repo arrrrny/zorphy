@@ -44,6 +44,17 @@ bool castCanNarrow(String type) => type.trim() != 'Object?';
 String narrowingCast(String expr, String type) =>
     castCanNarrow(type) ? '$expr as $type' : expr;
 
+/// [expr] cast to [type] at a site where a preceding `== null` check has
+/// already promoted [expr] to non-null.
+///
+/// The promotion gives the operand the static type `Object`, so a cast to the
+/// non-nullable top type `Object` cannot narrow and `dart analyze
+/// --fatal-infos` reports it as `unnecessary_cast` on the generated part
+/// (arrrrny/zorphy#1160). Every other target still narrows and keeps its cast,
+/// unlike [narrowingCast], which is for unpromoted sites.
+String promotedCast(String expr, String type) =>
+    type.trim() == 'Object' ? expr : narrowingCast(expr, type);
+
 /// Emission for the cast applied when [expr] is assigned to a field of
 /// type [fieldType].
 ///
