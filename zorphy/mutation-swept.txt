@@ -38,6 +38,7 @@ zorphy/lib/src/cli/services/index.dart
 zorphy/lib/src/cli/services/project_validator.dart
 zorphy/lib/src/cli/services/project_validator/checks_annotation.dart
 zorphy/lib/src/cli/services/version_checker.dart
+zorphy/lib/src/cli/services/version_checker_hooks.dart
 zorphy/lib/src/cli/utils/index.dart
 zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
@@ -71,6 +72,8 @@ zorphy/lib/src/parser/bare_identifier.dart
 zorphy/lib/src/parser/declared_type_text.dart
 zorphy/lib/src/parser/hierarchy_resolver.dart
 zorphy/lib/src/parser/polymorphic_ir.dart
+zorphy/lib/src/parser/polymorphic_ir/archetype_kind.dart
+zorphy/lib/src/parser/polymorphic_ir/user_member_ir.dart
 zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
 zorphy/lib/src/shared_part_builder.dart
