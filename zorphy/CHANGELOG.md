@@ -1,3 +1,8 @@
+## [3.9.4] - 2026-12-16
+
+### Change
+- skip the no-op Object? field cast so --fatal-infos stays clean
+
 ## [3.9.3] - 2026-12-15
 
 ### Fixed
