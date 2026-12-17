@@ -181,4 +181,189 @@ extension _PolymorphicClassConstructors on PolymorphicClassEmitter {
       }
     });
   }
+
+  /// The NAMED constructors a value spec declared, mirrored onto the concrete
+  /// class (issue #1169).
+  ///
+  /// [c] is the class builder as far as it has been assembled, so this sees
+  /// every member the finished class carries and never declares a constructor
+  /// whose name one of them already uses (Dart shares one namespace between
+  /// named constructors and members).
+  ///
+  /// Two shapes are mirrored, each only when the generated class can reproduce
+  /// it EXACTLY:
+  ///
+  ///  * a GENERATIVE constructor: its parameter list and its whole
+  ///    initializer list (asserts and transforms included) travel verbatim.
+  ///    It is emitted only when every final field is initialized by a field
+  ///    formal or by an `x = ...` initializer entry, since an omitted field
+  ///    would be an uninitialized final;
+  ///  * a REDIRECTING constructor: emitted only when its target is a
+  ///    constructor the class actually has (the generated seam, the mirrored
+  ///    unnamed one, or another mirrored named one). The target set grows to a
+  ///    fixpoint, because a redirect may name a later declaration.
+  List<Constructor> _namedConstructors(
+    ZorphyNodeIr node,
+    List<PolymorphicField> fields,
+    ClassBuilder c,
+  ) {
+    if (node.archetype != ArchetypeKind.value || node.isUnion) return const [];
+    if (node.namedConstructors.isEmpty) return const [];
+    final taken = <String>{
+      for (final field in c.fields.build()) field.name,
+      for (final method in c.methods.build()) method.name ?? '',
+      for (final constructor in c.constructors.build()) constructor.name ?? '',
+    };
+    final fieldNames = {for (final field in fields) field.name};
+    final unnamedExists = c.constructors.build().any(
+      (constructor) => (constructor.name ?? '').isEmpty,
+    );
+    // A declaration whose name the class already uses can never be emitted.
+    final allowed = <ZorphyNamedConstructorIr>[];
+    for (final constructor in node.namedConstructors) {
+      if (!taken.add(constructor.name)) {
+        _logNamedSkipped(
+          node,
+          constructor.name,
+          'the class already declares a member with that name',
+        );
+        continue;
+      }
+      allowed.add(constructor);
+    }
+    // Constructors the class will certainly have, by name.
+    final available = <String>{'fromTrusted', if (unnamedExists) ''};
+    final emitted = <String>{};
+    for (final constructor in allowed) {
+      if (constructor.redirectTarget != null) continue;
+      if (!_initializesEveryField(constructor, fieldNames)) {
+        _logNamedSkipped(
+          node,
+          constructor.name,
+          'its parameter and initializer list do not initialize every field',
+        );
+        continue;
+      }
+      available.add(constructor.name);
+      emitted.add(constructor.name);
+    }
+    // A redirect may target a constructor declared after it, so iterate.
+    var progress = true;
+    while (progress) {
+      progress = false;
+      for (final constructor in allowed) {
+        final target = constructor.redirectTarget;
+        if (target == null) continue;
+        if (available.contains(constructor.name)) continue;
+        final name = _redirectTargetName(target, node);
+        if (name == null || !available.contains(name)) continue;
+        available.add(constructor.name);
+        emitted.add(constructor.name);
+        progress = true;
+      }
+    }
+    for (final constructor in allowed) {
+      final target = constructor.redirectTarget;
+      if (target != null &&
+          !available.contains(constructor.name) &&
+          !emitted.contains(constructor.name)) {
+        _logNamedSkipped(
+          node,
+          constructor.name,
+          'its redirect target is not a constructor the class declares',
+        );
+      }
+    }
+    return [
+      for (final constructor in node.namedConstructors)
+        if (emitted.contains(constructor.name))
+          _namedConstructor(node, constructor),
+    ];
+  }
+
+  /// Whether [constructor] initializes every field named in [fieldNames].
+  bool _initializesEveryField(
+    ZorphyNamedConstructorIr constructor,
+    Set<String> fieldNames,
+  ) {
+    final initialized = <String>{};
+    for (final parameter in constructor.parameters) {
+      if (parameter.isFieldFormal) initialized.add(parameter.name);
+    }
+    for (final initializer in constructor.initializers) {
+      final match = RegExp(r'^\s*([A-Za-z_$][\w$]*)\s*=')
+          .firstMatch(initializer);
+      if (match != null) initialized.add(match.group(1)!);
+    }
+    return fieldNames.every(initialized.contains);
+  }
+
+  /// The constructor [target] names on [node]'s generated class, or `null`
+  /// when it names anything else. `''` is the unnamed constructor.
+  String? _redirectTargetName(String target, ZorphyNodeIr node) {
+    var text = target.trim();
+    // Generic type arguments have no place in a constructor target.
+    text = text.replaceAll(RegExp(r'<[^<>]*>'), '');
+    text = _lowerType(text);
+    final self = node.cleanName;
+    if (text == self) return '';
+    if (text.startsWith('$self.')) return text.substring(self.length + 1);
+    return null;
+  }
+
+  /// One mirrored named constructor: the parameter list and the initializer
+  /// list (or redirect) as the spec declared them.
+  Constructor _namedConstructor(
+    ZorphyNodeIr node,
+    ZorphyNamedConstructorIr source,
+  ) {
+    return Constructor((ctor) {
+      ctor.name = source.name;
+      ctor.constant = source.isConst;
+      if (source.isFactory) ctor.factory = true;
+      ctor.docs.addAll(source.documentation);
+      for (final parameter in source.parameters) {
+        final emitted = Parameter((spec) {
+          spec.name = parameter.name;
+          if (parameter.isFieldFormal) {
+            // A field formal MUST NOT carry its own type.
+            spec.toThis = true;
+          } else if (parameter.type != null) {
+            spec.type = referType(_lowerType(parameter.type!));
+          }
+          if (parameter.isNamed) {
+            spec.named = true;
+            spec.required = parameter.isRequired;
+          }
+          final defaultValue = parameter.defaultValue;
+          if (defaultValue != null) {
+            spec.defaultTo = Code(_rewriteVariants(defaultValue));
+          }
+        });
+        if (parameter.isNamed || parameter.isOptionalPositional) {
+          ctor.optionalParameters.add(emitted);
+        } else {
+          ctor.requiredParameters.add(emitted);
+        }
+      }
+      for (final initializer in source.initializers) {
+        ctor.initializers.add(Code(_rewriteVariants(initializer)));
+      }
+      final target = source.redirectTarget;
+      if (target != null) {
+        final name = _redirectTargetName(target, node) ?? '';
+        ctor.redirect = refer(
+          name.isEmpty ? node.cleanName : '${node.cleanName}.$name',
+        );
+      }
+    });
+  }
+
+  void _logNamedSkipped(ZorphyNodeIr node, String name, String why) {
+    // ignore: avoid_print
+    print(
+      'zorphy: value ${node.cleanName} — skipped named constructor '
+      '"$name": $why',
+    );
+  }
 }

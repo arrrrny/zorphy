@@ -228,4 +228,31 @@ class \$MarkedRecord {
       expect(zorphyMockChecker.hasAnnotationOf(getter), isFalse);
     });
   });
+  group('userParam (issue #1169)', () {
+    test('a field formal is flagged, a plain parameter is not', () async {
+      final library = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Flags {
+  final String id;
+
+  const \$Flags({required this.id, int plain = 0});
+}
+''',
+      );
+      final constructor = _class(
+        library,
+        r'$Flags',
+      ).constructors.singleWhere((c) => c.name == 'new');
+      final params = constructor.firstFragment.formalParameters
+          .map(ArchetypeParser.userParam)
+          .toList();
+      expect(params.map((p) => p.name), ['id', 'plain']);
+      expect(params.map((p) => p.isFieldFormal), [true, false]);
+      expect(params.map((p) => p.isSuperFormal), [false, false]);
+    });
+  });
 }

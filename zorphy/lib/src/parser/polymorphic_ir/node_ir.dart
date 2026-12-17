@@ -215,6 +215,17 @@ final class ZorphyNodeIr {
   /// byte-identical. A non-null empty list is a declared `const $X();`.
   final List<ZorphyUserParamIr>? constConstructorParams;
 
+  /// The NAMED constructors this node's source declares, in declaration
+  /// order (issue #1169). Empty outside a value archetype.
+  ///
+  /// A value spec's named constructors (`const $Config.mockFirst(...)`,
+  /// `const factory $Config.live(...) = $Config;`) are the author's
+  /// convenience API. The generated concrete class mirrors them beside
+  /// `fromTrusted`, and each entry carries the whole declaration (parameters,
+  /// initializer list, redirect target, documentation) so nothing is
+  /// re-derived from the element model, which does not expose it.
+  final List<ZorphyNamedConstructorIr> namedConstructors;
+
   const ZorphyNodeIr({
     required this.className,
     required this.cleanName,
@@ -246,6 +257,7 @@ final class ZorphyNodeIr {
     this.computedGetters = const [],
     this.variantsWithoutFromTrusted = const {},
     this.constConstructorParams,
+    this.namedConstructors = const [],
   });
 
   /// A copy with the named fields replaced, used by the resolver while it
@@ -281,6 +293,7 @@ final class ZorphyNodeIr {
     List<ZorphyUserMemberIr>? userMembers,
     List<ZorphyUserMemberIr>? computedGetters,
     Set<String>? variantsWithoutFromTrusted,
+    List<ZorphyNamedConstructorIr>? namedConstructors,
   }) {
     return ZorphyNodeIr(
       className: className,
@@ -330,6 +343,7 @@ final class ZorphyNodeIr {
       // `copyWith(isUnion: true)` would silently clear the mirroring.
       constConstructorParams:
           constConstructorParams ?? this.constConstructorParams,
+      namedConstructors: namedConstructors ?? this.namedConstructors,
     );
   }
 

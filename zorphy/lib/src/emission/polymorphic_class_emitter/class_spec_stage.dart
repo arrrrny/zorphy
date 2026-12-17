@@ -229,6 +229,12 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
       // leaf both carry them.
       c.methods.addAll(extraMethods);
       c.fields.addAll(extraFields);
+
+      // The spec's own NAMED constructors, mirrored last so the collision
+      // check sees every member above (issue #1169).
+      if (node.isConcreteLeaf) {
+        c.constructors.addAll(_namedConstructors(node, resolvedAllFields, c));
+      }
     });
   }
 }
