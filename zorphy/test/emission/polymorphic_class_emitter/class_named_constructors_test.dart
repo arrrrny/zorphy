@@ -26,16 +26,43 @@ ZorphyNodeIr _value(String className, List<ZorphyNamedConstructorIr> ctors) =>
 
 ZorphyUserParamIr _param(
   String name,
-  String type, {
+  String? type, {
   bool named = true,
   bool required = true,
+  bool fieldFormal = false,
+  bool optionalPositional = false,
 }) => ZorphyUserParamIr(
   name: name,
   type: type,
   isNamed: named,
   isRequired: required,
-  isOptionalPositional: false,
+  isOptionalPositional: optionalPositional,
   defaultValue: null,
+  isFieldFormal: fieldFormal,
+);
+
+ZorphyUserParamIr _pos(String name, String? type, {bool optional = false}) =>
+    _param(
+      name,
+      type,
+      named: false,
+      required: !optional,
+      optionalPositional: optional,
+    );
+
+ZorphyNamedConstructorIr _generative(
+  String name,
+  List<ZorphyUserParamIr> parameters, {
+  bool isConst = false,
+  List<String> initializers = const [],
+}) => ZorphyNamedConstructorIr(
+  name: name,
+  isFactory: false,
+  isConst: isConst,
+  parameters: parameters,
+  initializers: initializers,
+  redirectTarget: null,
+  documentation: const [],
 );
 
 ZorphyNamedConstructorIr _redirect(
@@ -106,4 +133,156 @@ void main() {
       expect(code, isNot(contains('Config.alias(')));
     },
   );
+
+  // #1177: the collection field-formal warning needs BOTH halves of its
+  // condition. Each case below makes exactly one half true.
+
+  test('a collection field formal carries the collection warning', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _generative('alias', [
+          _param('tags', 'List<String>', fieldFormal: true),
+        ]),
+      ]),
+      const [PolymorphicField(name: 'tags', type: 'List<String>')],
+    );
+
+    expect(code, contains('The collection parameters are FIELD FORMALS'));
+  });
+
+  test('a non-collection field formal carries no collection warning', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _generative('alias', [_param('id', 'String', fieldFormal: true)]),
+      ]),
+      const [PolymorphicField(name: 'id', type: 'String')],
+    );
+
+    expect(code, isNot(contains('FIELD FORMALS')));
+  });
+
+  test('a plain collection parameter carries no collection warning', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _generative(
+          'alias',
+          [_param('tags', 'List<String>')],
+          initializers: const ['tags = const []'],
+        ),
+      ]),
+      const [PolymorphicField(name: 'tags', type: 'List<String>')],
+    );
+
+    expect(code, isNot(contains('FIELD FORMALS')));
+  });
+
+  // #1177: positionalCount is required + optional, and positionalAt indexes
+  // the optional list PAST the required one.
+
+  test('positionalCount counts required and optional positionals', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _generative('base', [
+          _pos('x', 'int'),
+          _pos('y', 'int'),
+          _pos('z', 'int'),
+          _pos('w', 'int', optional: true),
+          _param('id', 'String', fieldFormal: true, required: false),
+        ]),
+        _redirect('alias', [
+          _pos('a', 'int'),
+          _pos('b', 'int', optional: true),
+          _pos('c', 'int', optional: true),
+          _pos('d', 'int', optional: true),
+        ], r'$Config.base'),
+      ]),
+      const [PolymorphicField(name: 'id', type: 'String')],
+    );
+
+    expect(code, contains('Config.alias('));
+  });
+
+  test('positionalAt offsets optional positionals by the required count', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _generative('base', [
+          _pos('x', 'int'),
+          _pos('z0', 'int', optional: true),
+          _pos('z1', 'int', optional: true),
+          _pos('z2', 'int', optional: true),
+          _pos('z3', 'String', optional: true),
+          _pos('z4', 'int', optional: true),
+          _param('id', 'String', fieldFormal: true, required: false),
+        ]),
+        _redirect('alias', [
+          _pos('a', 'int'),
+          _pos('b', 'int', optional: true),
+          _pos('c', 'int', optional: true),
+          _pos('d', 'int', optional: true),
+        ], r'$Config.base'),
+      ]),
+      const [PolymorphicField(name: 'id', type: 'String')],
+    );
+
+    expect(code, contains('Config.alias('));
+  });
+
+  test('a const redirect to a const target is emitted', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _redirect(
+          'alias',
+          [_param('id', 'String')],
+          r'$Config.fromTrusted',
+          isConst: true,
+        ),
+      ]),
+      const [PolymorphicField(name: 'id', type: 'String')],
+    );
+
+    expect(code, contains('Config.alias('));
+  });
+
+  test('a redirect forwarding an argument of the wrong type is skipped', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _redirect('alias', [_param('id', 'int')], r'$Config.fromTrusted'),
+      ]),
+      const [PolymorphicField(name: 'id', type: 'String')],
+    );
+
+    expect(code, isNot(contains('Config.alias(')));
+  });
+
+  // #1177: a null type is dynamic, on either side of the assignability check.
+
+  test('an untyped argument is assignable to a typed target parameter', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _generative('base', [
+          _pos('x', 'int'),
+          _param('id', 'String', fieldFormal: true, required: false),
+        ]),
+        _redirect('alias', [_pos('a', null)], r'$Config.base'),
+      ]),
+      const [PolymorphicField(name: 'id', type: 'String')],
+    );
+
+    expect(code, contains('Config.alias('));
+  });
+
+  test('a typed argument is assignable to an untyped target parameter', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _generative('base', [
+          _pos('x', null),
+          _param('id', 'String', fieldFormal: true, required: false),
+        ]),
+        _redirect('alias', [_pos('a', 'int')], r'$Config.base'),
+      ]),
+      const [PolymorphicField(name: 'id', type: 'String')],
+    );
+
+    expect(code, contains('Config.alias('));
+  });
 }
