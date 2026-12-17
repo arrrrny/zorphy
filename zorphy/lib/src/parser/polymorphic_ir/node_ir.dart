@@ -170,23 +170,6 @@ final class ZorphyNodeIr {
   /// `isFactory: false`.
   final List<ZorphyUserMemberIr> computedGetters;
 
-  /// Whether [name] is computed as a getter by this node or any ancestor.
-  ///
-  /// Emitters that assemble a node's effective payload (own fields first,
-  /// then each ancestor's) use this to skip an ancestor's stored declaration
-  /// of a name this node computes instead.
-  bool isComputedMember(String name) {
-    for (final getter in computedGetters) {
-      if (getter.name == name) return true;
-    }
-    for (final ancestor in superTypes) {
-      for (final getter in ancestor.computedGetters) {
-        if (getter.name == name) return true;
-      }
-    }
-    return false;
-  }
-
   /// The clean names of this union's variants whose SOURCE class declares no
   /// `fromTrusted` (issue #293).
   ///

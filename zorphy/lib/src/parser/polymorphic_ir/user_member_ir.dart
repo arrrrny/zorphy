@@ -135,6 +135,26 @@ final class ZorphyNamedConstructorIr {
   String toString() => name;
 }
 
+/// Node-level reads over the user-member surface [ZorphyNodeIr] carries.
+extension ZorphyNodeIrComputedMember on ZorphyNodeIr {
+  /// Whether [name] is computed as a getter by this node or any ancestor.
+  ///
+  /// Emitters that assemble a node's effective payload (own fields first,
+  /// then each ancestor's) use this to skip an ancestor's stored declaration
+  /// of a name this node computes instead.
+  bool isComputedMember(String name) {
+    for (final getter in computedGetters) {
+      if (getter.name == name) return true;
+    }
+    for (final ancestor in superTypes) {
+      for (final getter in ancestor.computedGetters) {
+        if (getter.name == name) return true;
+      }
+    }
+    return false;
+  }
+}
+
 /// One index DECLARED on an entity with `@ZorphyIndex` (issue #996).
 ///
 /// [fields] is the ordered component list the annotation declared; [name] is
