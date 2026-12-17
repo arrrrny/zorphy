@@ -246,6 +246,21 @@ void main() {
   test('a redirect forwarding an argument of the wrong type is skipped', () {
     final code = _emit(
       _value(r'$Config', [
+        _generative('base', [
+          _pos('x', 'String'),
+          _param('id', 'String', fieldFormal: true, required: false),
+        ]),
+        _redirect('alias', [_pos('a', 'int')], r'$Config.base'),
+      ]),
+      const [PolymorphicField(name: 'id', type: 'String')],
+    );
+
+    expect(code, isNot(contains('Config.alias(')));
+  });
+
+  test('a redirect forwarding a wrongly typed named argument is skipped', () {
+    final code = _emit(
+      _value(r'$Config', [
         _redirect('alias', [_param('id', 'int')], r'$Config.fromTrusted'),
       ]),
       const [PolymorphicField(name: 'id', type: 'String')],
