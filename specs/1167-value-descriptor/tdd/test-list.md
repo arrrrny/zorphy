@@ -18,7 +18,7 @@ The RED evidence for every row below lives in `tdd/cycle-log.md`.
 | 4 | FR-4: a `@ZorphyUnion` root and a generic value node get no value descriptor | `zorphy/test/runtime/entity_descriptor_generator_test.dart` | DONE |
 | 5 | AC-1/AC-3: every non-generic node of a value hierarchy (sealed root, abstract intermediate, concrete leaf) is described | `zorphy/test/runtime/entity_descriptor_generator_test.dart` | DONE |
 | 6 | AC-4: the emitted descriptor compiles in the real build_runner fixture | `zorphy/test/generation/issue_223_v3_archetypes_e2e_test.dart` | DONE |
-| 7 | AC-5: an entity descriptor is still a type descriptor and a value descriptor is not one | `zorphy_annotation/test/zorphy_entity_descriptor_test.dart` | DONE |
+| 7 | AC-5: an entity descriptor is still a type descriptor and a value descriptor is a type descriptor but not an entity descriptor | `zorphy_annotation/test/zorphy_entity_descriptor_test.dart` | DONE |
 
 ## Not covered by a test, and why
 

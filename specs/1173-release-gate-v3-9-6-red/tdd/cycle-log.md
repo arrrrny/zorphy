@@ -82,9 +82,9 @@ boundaries:
 - `class_constructors.dart` (531) → `class_constructors.dart` (332) +
   `class_named_constructors.dart` (205), the latter with its paired asserting
   test;
-- `node_reader.dart` (521) → `node_reader.dart` (324) + the named-constructor
+- `node_reader.dart` (521) → `node_reader.dart` (323) + the named-constructor
   readers moved into `node_reader_fields.dart` (323);
-- `node_ir.dart` (355) → `node_ir.dart` (339) + `isComputedMember` moved into
+- `node_ir.dart` (355) → `node_ir.dart` (338) + `isComputedMember` moved into
   `user_member_ir.dart` as an extension.
 
 The two missing test lists were backfilled from their spec's own cycle logs

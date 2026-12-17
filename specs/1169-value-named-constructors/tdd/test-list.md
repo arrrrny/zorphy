@@ -17,7 +17,7 @@ The RED evidence for every row below lives in `tdd/cycle-log.md`.
 | 3 | A redirect is mirrored only when its target is a constructor the generated class declares (the seam, the mirrored unnamed one, or another mirrored named one), resolved to a fixpoint | `zorphy/test/emission/issue_1169_named_constructors_test.dart` | DONE |
 | 4 | A redirect the generated target cannot accept is skipped: positional alias to the named seam, const alias to the snapshotting seam, no-arg alias to a parameterized seam, named argument the target lacks | `zorphy/test/emission/issue_1169_named_constructors_test.dart` | DONE |
 | 5 | A shape the mirror cannot reproduce is skipped, never half-emitted: `super` formal / `super(...)`, non-empty body, `fromTrusted`, colliding member name, default or initializer naming the spec's own static or another archetype's member | `zorphy/test/emission/issue_1169_named_constructors_test.dart` | DONE |
-| 6 | The mirror is value-archetype-only: a union root keeps its own factory surface and an entity named constructor is not mirrored | `zorphy/test/emission/issue_1169_named_constructors_test.dart` | DONE |
+| 6 | The mirror is value-archetype-only: an entity named constructor is not mirrored | `zorphy/test/emission/issue_1169_named_constructors_test.dart` | DONE |
 | 7 | A typed field formal keeps its narrower declared type (`int this.n` over a `num n`) | `zorphy/test/emission/issue_1169_named_constructors_test.dart` | DONE |
 | 8 | A caller can build the value through both named constructors end to end (analyze + run) | `zorphy/test/emission/issue_1169_named_constructors_test.dart` | DONE |
 | 9 | `ZorphyUserParamIr` reads the field-formal / super-formal flags off the element | `zorphy/test/parser/archetype_parser_test.dart` | DONE |
@@ -26,6 +26,10 @@ The RED evidence for every row below lives in `tdd/cycle-log.md`.
 
 ## Not covered by a test, and why
 
+- The union root's factory surface is emitted by the union path
+  (`zorphy/test/emission/union_root_factories_and_statics_test.dart`, issue
+  #271); no #1169 test asserts that the named-constructor mirror leaves it
+  alone, so row 6 claims only the entity half.
 - The emitter's field-coverage and name-collision checks need the final member
   set of the generated class; rows 5 and 6 assert their outcomes through the
   emitted source instead of a unit test per private predicate.
