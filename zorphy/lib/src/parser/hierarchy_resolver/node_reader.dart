@@ -64,6 +64,15 @@ ZorphyNodeIr _nodeFor(
     userMembers: userMembers,
     computedGetters: _computedGetters(element, memberBodies),
     constConstructorParams: _constConstructorParams(element),
+    // Issue #1169: a value spec's named constructors are mirrored onto the
+    // generated class. A union root/variant has its own factory surface
+    // (#271), so it is excluded here.
+    namedConstructors:
+        declaration.kind == ArchetypeKind.value &&
+            !declaration.isUnion &&
+            !isUnion
+        ? _namedConstructors(element)
+        : const [],
   );
 }
 
@@ -172,24 +181,60 @@ bool _isBareSignature(ClassElement element) {
 /// static members, which the generated class does not re-declare.
 ///
 /// The same rule [PolymorphicClassEmitter] applies to a forwarded union
-/// default (#609), on the syntax the default can actually be: a bare
-/// identifier (`fallback`) or a self-qualified reference — `$Example.fallback`
-/// in the spec's spelling, which the emitter lowers to `Example.fallback`.
-/// Both break in the generated class, which declares no statics; `Tier.pro`
-/// names another type's static and resolves.
+/// default (#609), over the WHOLE expression: a default is arbitrary const
+/// syntax, so `const [fallback]` or `fallback ?? 'y'` references the spec's
+/// static just as surely as a bare `fallback` does, and the generated class
+/// declares no statics either way. A `.`-qualified reference is another
+/// type's member (`Tier.pro`) and resolves, unless the qualifier is the spec
+/// itself — `$Example.fallback` in the spec's spelling, which the emitter
+/// lowers to `Example.fallback`.
 bool _defaultNamesOwnStatic(String code, ClassElement element) {
-  final text = code.trim();
   final specName = element.name ?? '';
   if (specName.isEmpty) return false;
   // `$Example` and the generated `Example` are different spellings of the
   // same class, so a qualifier of either shape is the same reference.
   final generatedName = specName.replaceFirst(r'$', '');
-  if (text.startsWith('$specName.') || text.startsWith('$generatedName.')) {
-    return true;
+  final ownStatics = <String>{
+    for (final field in element.fields)
+      if (field.isStatic) field.name ?? '',
+    for (final getter in element.getters)
+      if (getter.isStatic) getter.name ?? '',
+    for (final method in element.methods)
+      if (method.isStatic) method.name ?? '',
+  }..remove('');
+  final text = _withoutStringLiterals(code);
+  for (final match in _identifierToken.allMatches(text)) {
+    final name = match.group(0)!;
+    final qualifier = _qualifierBefore(text, match.start);
+    if (qualifier != null) {
+      if (qualifier == specName || qualifier == generatedName) return true;
+      continue;
+    }
+    if (ownStatics.contains(name)) return true;
   }
-  if (!isBareIdentifier(text)) return false;
-  return element.fields.any((field) => field.isStatic && field.name == text);
+  return false;
 }
+
+/// An identifier token in a source-text expression.
+final RegExp _identifierToken = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
+
+/// The identifier a `.`-access at [offset] is qualified by (`Tier` in
+/// `Tier.pro`), or `null` when the reference is unqualified.
+final RegExp _qualifierPattern = RegExp(r'([A-Za-z_$][A-Za-z0-9_$]*)\s*\.\s*$');
+
+String? _qualifierBefore(String text, int offset) =>
+    _qualifierPattern.firstMatch(text.substring(0, offset))?.group(1);
+
+/// A string literal, single- or double-quoted, escapes included.
+final RegExp _stringLiteral = RegExp(
+  r'''('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")''',
+  dotAll: true,
+);
+
+/// [code] with every string literal blanked, so an identifier inside one is
+/// not mistaken for a reference.
+String _withoutStringLiterals(String code) =>
+    code.replaceAll(_stringLiteral, ' ');
 
 /// Whether [code] names a member of a `$`-prefixed archetype
 /// (`const $Child(1)`, `$Child.fromTrusted(1)`, `$Child.fallback`).
@@ -234,6 +279,204 @@ bool _overridesInheritedGetter(GetterElement getter, ClassElement owner) {
     if (supertype.getGetter(name) != null) return true;
   }
   return false;
+}
+
+/// The NAMED constructors [element] declares on a value archetype, in
+/// declaration order (issue #1169).
+///
+/// The element model gives the parameter list losslessly; the initializer
+/// list, the redirect target and the documentation exist only in the parsed
+/// AST, read here the same way [_isBareSignature] reads a constructor.
+///
+/// A constructor is carried only when the generated class can reproduce it
+/// EXACTLY. Refused here (fail closed, never half-mirrored):
+///
+///  * a `super` formal or a `super(...)` initializer — the generated class's
+///    superclass contract is the emitter's, not the spec's;
+///  * a non-empty body (a factory with statements does more than construct);
+///  * a default or initializer that names the spec's own static members (the
+///    generated class does not re-declare them) or a member of another
+///    `$`-prefixed archetype (whether THAT class mirrored anything is its own
+///    decision);
+///  * `fromTrusted`, which the generated class already declares as its
+///    boundary seam.
+///
+/// The emitter still owns the field-coverage and name-collision checks: they
+/// need the generated class's final member set, not the spec's.
+List<ZorphyNamedConstructorIr> _namedConstructors(ClassElement element) {
+  final session = element.session;
+  if (session == null) return const [];
+  final SomeParsedLibraryResult parsed;
+  try {
+    parsed = session.getParsedLibraryByElement(element.library);
+  } on AnalysisException {
+    return const [];
+  }
+  if (parsed is! ParsedLibraryResult) return const [];
+  final declarations = <String, ConstructorDeclaration>{};
+  for (final unit in parsed.units) {
+    for (final declaration in unit.unit.declarations) {
+      if (declaration is! ClassDeclaration) continue;
+      if (declaration.namePart.typeName.lexeme != element.name) continue;
+      for (final member in declaration.body.members) {
+        if (member is ConstructorDeclaration) {
+          declarations[member.name?.lexeme ?? ''] = member;
+        }
+      }
+    }
+  }
+  final constructors = <ZorphyNamedConstructorIr>[];
+  for (final constructor in element.constructors) {
+    final name = constructor.name;
+    // `new` is the analyzer's unnamed marker, and `fromTrusted` is the seam
+    // the generated class already declares.
+    if (name == null || name == 'new' || name == 'fromTrusted') continue;
+    final declaration = declarations[name];
+    if (declaration == null) continue;
+    final parameters = constructor.firstFragment.formalParameters
+        .map(ArchetypeParser.userParam)
+        .toList(growable: false);
+    if (parameters.any((parameter) => parameter.isSuperFormal)) continue;
+    var portable = true;
+    for (final parameter in parameters) {
+      final code = parameter.defaultValue;
+      if (code == null) continue;
+      if (_defaultNamesOwnStatic(code, element) ||
+          _defaultInvokesArchetypeMember(code)) {
+        portable = false;
+        break;
+      }
+    }
+    if (!portable) continue;
+    final initializers = <String>[];
+    final redirectTarget = declaration.redirectedConstructor?.toSource();
+    for (final initializer in declaration.initializers) {
+      if (initializer is SuperConstructorInvocation) {
+        portable = false;
+        break;
+      }
+      // A generative redirect (`: this.other(...)`) would have to be
+      // re-emitted as an initializer, and the target's own checks are the
+      // target's business. Refuse it rather than emit it as a factory-style
+      // `= target` redirect, which is not the same construct.
+      if (initializer is RedirectingConstructorInvocation) {
+        portable = false;
+        break;
+      }
+      // A `$Child(...)` / `$Child.member` reference in the initializer is a
+      // per-class mirror decision this resolver cannot make; a `$Child` in
+      // TYPE position is lowered and resolves, so it stays.
+      if (_defaultInvokesArchetypeMember(initializer.toSource()) ||
+          _mentionsUnmirrorableMember(
+            initializer,
+            element,
+            shadowed: {for (final parameter in parameters) parameter.name},
+          )) {
+        portable = false;
+        break;
+      }
+      initializers.add(initializer.toSource());
+    }
+    if (!portable) continue;
+    final body = declaration.body;
+    if (body is ExpressionFunctionBody) continue;
+    if (body is BlockFunctionBody && body.block.statements.isNotEmpty) {
+      continue;
+    }
+    constructors.add(
+      ZorphyNamedConstructorIr(
+        name: name,
+        isFactory: constructor.isFactory,
+        isConst: constructor.isConst,
+        parameters: List.unmodifiable(parameters),
+        initializers: List.unmodifiable(initializers),
+        redirectTarget: redirectTarget,
+        documentation: _documentationOf(declaration),
+      ),
+    );
+  }
+  return List.unmodifiable(constructors);
+}
+
+/// The documentation comment lines of [declaration], verbatim (`///` kept).
+List<String> _documentationOf(ConstructorDeclaration declaration) {
+  final docs = declaration.documentationComment;
+  if (docs == null) return const [];
+  return List.unmodifiable(
+    docs.tokens
+        .map((token) => token.lexeme.trimRight())
+        .where((line) => line.isNotEmpty),
+  );
+}
+
+/// Whether [node] references a member the generated class cannot resolve.
+///
+/// Type references are fine: the emitter lowers `$Child` to `Child` and the
+/// generated class exists. A VALUE reference is not: the spec's own members
+/// are not re-declared on the generated class, and another archetype's
+/// constructor/member depends on a mirror decision made for that class.
+///
+/// The AST this walks comes from `getParsedLibraryByElement`, which is
+/// UNRESOLVED: `SimpleIdentifier.element` is always `null`, so ownership is
+/// decided by NAME against the spec's own declarations. [shadowed] names are
+/// excluded because a constructor parameter shadows a member inside its own
+/// initializer list (`: value = value` reads the parameter, not the field).
+bool _mentionsUnmirrorableMember(
+  AstNode node,
+  ClassElement element, {
+  Set<String> shadowed = const {},
+}) {
+  final specName = element.name ?? '';
+  final generatedName = specName.replaceFirst(r'$', '');
+  final ownNames = <String>{
+    for (final field in element.fields) field.name ?? '',
+    for (final getter in element.getters) getter.name ?? '',
+    for (final method in element.methods) method.name ?? '',
+  }..remove('');
+  var found = false;
+  void walk(AstNode current) {
+    if (found) return;
+    if (current is SimpleIdentifier) {
+      // A TYPE reference lowers (`$Child` -> `Child`) and resolves.
+      if (current.parent is NamedType) return;
+      final name = current.name;
+      if (name == specName || name == generatedName) {
+        found = true;
+        return;
+      }
+      // `other.member` is another type's business; a bare name is looked up
+      // in this class's scope first.
+      if (_isQualifiedMember(current)) return;
+      if (shadowed.contains(name)) return;
+      if (ownNames.contains(name)) {
+        found = true;
+        return;
+      }
+      return;
+    }
+    // The field a `field = value` initializer assigns is not a reference: it
+    // is the storage being initialized, and the generated class declares it.
+    if (current is ConstructorFieldInitializer) {
+      walk(current.expression);
+      return;
+    }
+    for (final child in current.childEntities) {
+      if (child is AstNode) walk(child);
+    }
+  }
+
+  walk(node);
+  return found;
+}
+
+/// Whether [identifier] is the member part of a `.` access (`other.member`).
+bool _isQualifiedMember(SimpleIdentifier identifier) {
+  final parent = identifier.parent;
+  return (parent is PrefixedIdentifier &&
+          identical(parent.identifier, identifier)) ||
+      (parent is PropertyAccess &&
+          identical(parent.propertyName, identifier)) ||
+      (parent is MethodInvocation && identical(parent.methodName, identifier));
 }
 
 /// The getters [element] COMPUTES instead of storing, with their original

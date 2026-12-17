@@ -63,6 +63,13 @@ final class ZorphyUserParamIr {
   /// The default-value source text (`3`), or `null` when there is none.
   final String? defaultValue;
 
+  /// Whether the parameter initializes a field directly (`this.x`), as
+  /// opposed to a plain parameter an initializer list has to use.
+  final bool isFieldFormal;
+
+  /// Whether the parameter forwards to a superclass constructor (`super.x`).
+  final bool isSuperFormal;
+
   const ZorphyUserParamIr({
     required this.name,
     required this.type,
@@ -70,7 +77,62 @@ final class ZorphyUserParamIr {
     required this.isRequired,
     required this.isOptionalPositional,
     required this.defaultValue,
+    this.isFieldFormal = false,
+    this.isSuperFormal = false,
   });
+}
+
+/// One NAMED constructor declared on a value archetype's `$` spec (issue
+/// #1169).
+///
+/// The generated concrete class already carries `fromTrusted` (the boundary
+/// seam) and, when the spec declares a bare `const` unnamed constructor, that
+/// one (#823). A named constructor is the author's convenience API
+/// (`$Config.mockFirst()`, `$Config.liveVendure(...)`) and is mirrored here
+/// with its whole declaration: parameter list, initializer list, redirect
+/// target and documentation.
+///
+/// Only shapes the generated class can reproduce EXACTLY are carried: a body,
+/// a `super` initializer, or a reference to a member the generated class does
+/// not declare is refused by [HierarchyResolver], and the coverage/collision
+/// checks are the emitter's.
+final class ZorphyNamedConstructorIr {
+  /// The constructor name, without the class (`mockFirst`).
+  final String name;
+
+  /// Whether this is a `factory` constructor (a redirect) rather than a
+  /// generative one.
+  final bool isFactory;
+
+  /// Whether the declaration is `const`.
+  final bool isConst;
+
+  /// The formal parameters, in declaration order.
+  final List<ZorphyUserParamIr> parameters;
+
+  /// The initializer-list entries as source text (`endpoint = null`,
+  /// `assert(cents > 0)`), in declaration order.
+  final List<String> initializers;
+
+  /// The redirect target as written (`$Config`, `$Config._`), or `null` for a
+  /// generative constructor.
+  final String? redirectTarget;
+
+  /// The declaration's documentation comment lines, verbatim (`/// ...`).
+  final List<String> documentation;
+
+  const ZorphyNamedConstructorIr({
+    required this.name,
+    required this.isFactory,
+    required this.isConst,
+    required this.parameters,
+    required this.initializers,
+    required this.redirectTarget,
+    required this.documentation,
+  });
+
+  @override
+  String toString() => name;
 }
 
 /// One index DECLARED on an entity with `@ZorphyIndex` (issue #996).

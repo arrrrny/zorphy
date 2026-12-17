@@ -211,4 +211,179 @@ abstract class \$Tagged implements Marker {
     );
     expect(ir.nodeFor(r'$Tagged')!.declaredInterfaces, ['Marker']);
   });
+
+  // Issue #1169: a NAMED constructor of a value spec is carried on the node,
+  // with the pieces the analyzer element model does not expose (the
+  // initializer list, the redirect target, the documentation) read from the
+  // parsed AST. The mirror itself is the emitter's decision; this file pins
+  // what the reader hands it.
+  group('named constructors (issue #1169)', () {
+    test('a value named constructor is carried with its parts', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+class Market {
+  const Market();
+}
+
+const defaultMarket = Market();
+
+@ZorphyValue()
+abstract class \$Config {
+  final Market market;
+  final Uri? endpoint;
+
+  const \$Config({this.market = defaultMarket, this.endpoint});
+
+  /// A market-only config.
+  const \$Config.mockFirst({this.market = defaultMarket})
+      : endpoint = null;
+
+  const factory \$Config.live(Uri endpoint) = \$Config;
+}
+''',
+      );
+      final named = ir.nodeFor(r'$Config')!.namedConstructors;
+      expect(named.map((ctor) => ctor.name), ['mockFirst', 'live']);
+      final mock = named.first;
+      expect(mock.isFactory, isFalse);
+      expect(mock.isConst, isTrue);
+      expect(mock.initializers, ['endpoint = null']);
+      expect(mock.redirectTarget, isNull);
+      expect(mock.documentation, ['/// A market-only config.']);
+      expect(mock.parameters.single.name, 'market');
+      expect(
+        mock.parameters.single.isFieldFormal,
+        isTrue,
+        reason: '`this.market` is a field formal; `required int seats` is not',
+      );
+      expect(mock.parameters.single.defaultValue, 'defaultMarket');
+      final live = named.last;
+      expect(live.isFactory, isTrue);
+      expect(live.redirectTarget, r'$Config');
+    });
+
+    test('an entity carries none', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+final class \$Row {
+  final String id;
+
+  const \$Row({required this.id});
+
+  const \$Row.seeded() : id = 'x';
+}
+''',
+      );
+      expect(ir.nodeFor(r'$Row')!.namedConstructors, isEmpty);
+    });
+
+    test(
+      'a constructor whose default names an own static is not carried',
+      () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Example {
+  static const fallback = 'x';
+
+  final String label;
+
+  const \$Example({this.label = ''});
+
+  const \$Example.named({this.label = fallback});
+}
+''',
+        );
+        expect(ir.nodeFor(r'$Example')!.namedConstructors, isEmpty);
+      },
+    );
+
+    test('a constructor whose compound default names an own static is not '
+        'carried', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Compound {
+  static const fallback = 1;
+
+  final List<int> items;
+
+  const \$Compound({required this.items});
+
+  const \$Compound.named({List<int> seed = const [fallback]})
+      : items = seed;
+}
+''',
+      );
+      expect(
+        ir.nodeFor(r'$Compound')!.namedConstructors,
+        isEmpty,
+        reason: 'the own static is nested inside a collection literal',
+      );
+    });
+
+    test(
+      'a constructor whose initializer names an own static is not carried',
+      () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Seed {
+  static const fallback = 'x';
+
+  final String label;
+
+  const \$Seed({required this.label});
+
+  const \$Seed.named() : label = fallback;
+}
+''',
+        );
+        expect(
+          ir.nodeFor(r'$Seed')!.namedConstructors,
+          isEmpty,
+          reason:
+              'the parsed AST is unresolved, so the own static is matched '
+              'by name',
+        );
+      },
+    );
+
+    test('copyWith preserves the list', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Kept {
+  final String id;
+
+  const \$Kept({required this.id});
+
+  const \$Kept.named(this.id);
+}
+''',
+      );
+      final node = ir.nodeFor(r'$Kept')!;
+      final copied = node.copyWith(isUnion: true);
+      expect(copied.namedConstructors, same(node.namedConstructors));
+    });
+  });
 }

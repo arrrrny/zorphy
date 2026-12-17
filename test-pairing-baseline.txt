@@ -64,7 +64,6 @@ zorphy/lib/src/emission/mock_fixture_emitter/type_fit.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_constants.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_emit_stage.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_equality_members.dart
-zorphy/lib/src/emission/polymorphic_class_emitter/class_spec_stage.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/polymorphic_field.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/variant_code_helpers.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/variant_factories.dart
@@ -107,8 +106,6 @@ zorphy/lib/src/parser/polymorphic_ir/diagnostic.dart
 zorphy/lib/src/parser/polymorphic_ir/field_ir.dart
 zorphy/lib/src/parser/polymorphic_ir/index_ir.dart
 zorphy/lib/src/parser/polymorphic_ir/library_ir.dart
-zorphy/lib/src/parser/polymorphic_ir/node_ir.dart
-zorphy/lib/src/parser/polymorphic_ir/user_member_ir.dart
 zorphy/lib/src/parser/polymorphic_ir/variant_factory_ir.dart
 zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/plugin_context_from_node.dart

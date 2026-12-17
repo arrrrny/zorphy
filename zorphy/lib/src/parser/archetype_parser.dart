@@ -568,6 +568,13 @@ final class ArchetypeParser {
       isRequired: p.isRequired,
       isOptionalPositional: p.isOptionalPositional,
       defaultValue: p.defaultValueCode,
+      // A field formal (`this.x`) initializes storage; a plain parameter only
+      // reaches it through an initializer. The mirror must tell them apart, or
+      // it would emit `this.x` AND the initializer that assigns `x`.
+      isFieldFormal: p is FieldFormalParameterElement,
+      // A super formal forwards to a superclass constructor the mirror has no
+      // contract for, so the constructor carrying one is refused whole.
+      isSuperFormal: p is SuperFormalParameterElement,
     );
   }
 
