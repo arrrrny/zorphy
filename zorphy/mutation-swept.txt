@@ -47,9 +47,11 @@ zorphy/lib/src/contract_test/sample_value_ast_builder.dart
 zorphy/lib/src/contract_test/zorphy_contract_extractor.dart
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart
 zorphy/lib/src/contract_test/zorphy_contract_test_builder.dart
+zorphy/lib/src/emission/archetype_composer/payload_helpers.dart
 zorphy/lib/src/emission/boundary_codec_emitter/boundary_field.dart
 zorphy/lib/src/emission/emission_name_helpers.dart
 zorphy/lib/src/emission/emitter.dart
+zorphy/lib/src/emission/entity_descriptor_generator.dart
 zorphy/lib/src/emission/entity_descriptor_generator/field_helpers.dart
 zorphy/lib/src/emission/entity_descriptor_generator/sections_b.dart
 zorphy/lib/src/emission/entity_descriptor_generator/statics.dart
@@ -64,6 +66,7 @@ zorphy/lib/src/helpers/type_text.dart
 zorphy/lib/src/lints/no_bool_flags_lint.dart
 zorphy/lib/src/mcp/zorphy_mcp_server.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/json_helpers.dart
+zorphy/lib/src/mcp/zorphy_mcp_server/tool_dispatch.dart
 zorphy/lib/src/migration/migrate_v3_runner.dart
 zorphy/lib/src/migration/part_directive_cleaner.dart
 zorphy/lib/src/migration/v3_codemod.dart
