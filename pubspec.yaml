@@ -8,3 +8,13 @@ environment:
 dev_dependencies:
   hooksman: ^3.3.1
   sip_cli: ^0.20.1
+
+# Held transitive dev-tooling upgrades (#1175). The parents (hooksman,
+# sip_cli, nocterm) still declare older ranges; each override below is
+# verified against the tool it feeds.
+dependency_overrides:
+  ansi_escape_codes: ^4.0.1
+  equatable: ^3.0.0
+  nocterm: ^0.9.0
+  pub_updater: ^0.6.0
+  scoped_deps: ^0.2.1
