@@ -334,6 +334,205 @@ final class $Shirt {
         expect(tight, contains('constfactoryShirt.tiny()=Shirt.small;'));
       },
     );
+
+    test('a typed field formal keeps its declared type', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Narrow {
+  final num n;
+
+  const $Narrow({required this.n});
+
+  const $Narrow.onlyInt(int this.n);
+}
+''',
+      });
+      expect(
+        _tight(out),
+        contains('constNarrow.onlyInt(intthis.n);'),
+        reason:
+            'Dart allows a field formal to carry a type narrower than the '
+            'field: dropping it widens the generated parameter to `num`',
+      );
+    });
+
+    test('a redirect chain declared before its target is resolved', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Chain {
+  final int value;
+
+  const $Chain({required this.value});
+
+  const factory $Chain.first(int value) = $Chain.second;
+
+  const factory $Chain.second(int value) = $Chain.third;
+
+  const $Chain.third(int value) : value = value;
+}
+''',
+      });
+      final tight = _tight(out);
+      expect(tight, contains('constChain.third(intvalue):value=value;'));
+      expect(
+        tight,
+        contains('constfactoryChain.second(intvalue)=Chain.third;'),
+      );
+      expect(
+        tight,
+        contains('constfactoryChain.first(intvalue)=Chain.second;'),
+        reason: 'the fixpoint must resolve a target declared after the alias',
+      );
+    });
+
+    test('a redirect whose generated target accepts it is mirrored', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Scalar {
+  final int value;
+
+  const $Scalar({required this.value});
+
+  const $Scalar.fromTrusted(this.value);
+
+  const factory $Scalar.alias({required int value}) = $Scalar.fromTrusted;
+}
+''',
+      });
+      expect(
+        _tight(out),
+        contains(
+          'constfactoryScalar.alias({requiredintvalue})=Scalar.fromTrusted;',
+        ),
+        reason: 'a scalar fromTrusted is const and takes the same named list',
+      );
+    });
+    test('a collection field formal documents the aliasing', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Holder {
+  final List<int> items;
+
+  const $Holder({required this.items});
+
+  const $Holder.copy(this.items);
+}
+''',
+      });
+      expect(
+        out,
+        contains('does not copy them'),
+        reason:
+            'a field formal stores the caller collection as-is; the generated '
+            'docs must name fromTrusted as the snapshotting entry point',
+      );
+    });
+  });
+
+  group('#1169 a redirect the generated target cannot accept is skipped', () {
+    test('a positional alias to the named fromTrusted seam', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Box {
+  final int value;
+
+  const $Box({required this.value});
+
+  const $Box.fromTrusted(this.value);
+
+  const factory $Box.alias(int value) = $Box.fromTrusted;
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('Box.alias(')),
+        reason:
+            'the generated fromTrusted takes `{required this.value}`; a '
+            'positional alias cannot redirect to it',
+      );
+    });
+
+    test('a const alias to the snapshotting fromTrusted seam', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Bag {
+  final List<int> items;
+
+  const $Bag({required this.items});
+
+  const $Bag.fromTrusted(this.items);
+
+  const factory $Bag.alias({required List<int> items}) = $Bag.fromTrusted;
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('Bag.alias(')),
+        reason:
+            'a collection field makes the generated fromTrusted snapshot (and '
+            'therefore non-const), so a const alias cannot redirect to it',
+      );
+    });
+
+    test('a no-arg alias to a spec fromTrusted with parameters', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Bag2 {
+  final List<int> items;
+
+  const $Bag2({required this.items});
+
+  const $Bag2.fromTrusted([List<int> items = const []]) : items = items;
+
+  const factory $Bag2.one() = $Bag2.fromTrusted;
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('Bag2.one(')),
+        reason:
+            'the spec fromTrusted is optional-positional, the generated seam '
+            'is `{required items}`: the alias supplies nothing for it',
+      );
+    });
   });
 
   group('#1169 a named constructor the mirror cannot reproduce is skipped', () {
@@ -385,6 +584,118 @@ final class $Example {
         _tight(out),
         isNot(contains('Example.named(')),
         reason: 'the generated class does not re-declare `fallback`',
+      );
+    });
+
+    test('one whose compound default names an own static member', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Compound {
+  static const fallback = 1;
+
+  final List<int> items;
+
+  const $Compound({required this.items});
+
+  const $Compound.named({List<int> seed = const [fallback]}) : items = seed;
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('Compound.named(')),
+        reason:
+            'the own static is nested in a collection literal; a whole-string '
+            'check would miss it while the generated class cannot resolve it',
+      );
+    });
+
+    test('one whose compound default names a library constant', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+const libraryFallback = 1;
+
+@ZorphyValue()
+final class $CompoundOk {
+  final List<int> items;
+
+  const $CompoundOk({required this.items});
+
+  const $CompoundOk.named({List<int> seed = const [libraryFallback]})
+      : items = seed;
+}
+''',
+      });
+      expect(
+        _tight(out),
+        contains(
+          'constCompoundOk.named({List<int>seed=const[libraryFallback]})'
+          ':items=seed;',
+        ),
+        reason: 'a library-level constant resolves in the shared part',
+      );
+    });
+
+    test('one whose initializer names an own static member', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class $Seed {
+  static const fallback = 'x';
+
+  final String label;
+
+  const $Seed({required this.label});
+
+  const $Seed.named() : label = fallback;
+}
+''',
+      });
+      expect(
+        _tight(out),
+        isNot(contains('Seed.named(')),
+        reason:
+            'the parsed AST is unresolved, so ownership must be decided by '
+            'name: `fallback` is a spec static the generated class lacks',
+      );
+    });
+
+    test('one whose initializer names a library constant', () async {
+      final (_, out) = await _compose({
+        'nodes.dart':
+            '$_annotationImport'
+            r'''
+part 'nodes.zorphy.dart';
+
+const libraryLabel = 'x';
+
+@ZorphyValue()
+final class $SeedOk {
+  final String label;
+
+  const $SeedOk({required this.label});
+
+  const $SeedOk.named() : label = libraryLabel;
+}
+''',
+      });
+      expect(
+        _tight(out),
+        contains('constSeedOk.named():label=libraryLabel;'),
+        reason: 'a library-level constant is visible in the shared part',
       );
     });
 

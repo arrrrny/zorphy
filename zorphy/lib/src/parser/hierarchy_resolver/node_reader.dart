@@ -181,24 +181,60 @@ bool _isBareSignature(ClassElement element) {
 /// static members, which the generated class does not re-declare.
 ///
 /// The same rule [PolymorphicClassEmitter] applies to a forwarded union
-/// default (#609), on the syntax the default can actually be: a bare
-/// identifier (`fallback`) or a self-qualified reference — `$Example.fallback`
-/// in the spec's spelling, which the emitter lowers to `Example.fallback`.
-/// Both break in the generated class, which declares no statics; `Tier.pro`
-/// names another type's static and resolves.
+/// default (#609), over the WHOLE expression: a default is arbitrary const
+/// syntax, so `const [fallback]` or `fallback ?? 'y'` references the spec's
+/// static just as surely as a bare `fallback` does, and the generated class
+/// declares no statics either way. A `.`-qualified reference is another
+/// type's member (`Tier.pro`) and resolves, unless the qualifier is the spec
+/// itself — `$Example.fallback` in the spec's spelling, which the emitter
+/// lowers to `Example.fallback`.
 bool _defaultNamesOwnStatic(String code, ClassElement element) {
-  final text = code.trim();
   final specName = element.name ?? '';
   if (specName.isEmpty) return false;
   // `$Example` and the generated `Example` are different spellings of the
   // same class, so a qualifier of either shape is the same reference.
   final generatedName = specName.replaceFirst(r'$', '');
-  if (text.startsWith('$specName.') || text.startsWith('$generatedName.')) {
-    return true;
+  final ownStatics = <String>{
+    for (final field in element.fields)
+      if (field.isStatic) field.name ?? '',
+    for (final getter in element.getters)
+      if (getter.isStatic) getter.name ?? '',
+    for (final method in element.methods)
+      if (method.isStatic) method.name ?? '',
+  }..remove('');
+  final text = _withoutStringLiterals(code);
+  for (final match in _identifierToken.allMatches(text)) {
+    final name = match.group(0)!;
+    final qualifier = _qualifierBefore(text, match.start);
+    if (qualifier != null) {
+      if (qualifier == specName || qualifier == generatedName) return true;
+      continue;
+    }
+    if (ownStatics.contains(name)) return true;
   }
-  if (!isBareIdentifier(text)) return false;
-  return element.fields.any((field) => field.isStatic && field.name == text);
+  return false;
 }
+
+/// An identifier token in a source-text expression.
+final RegExp _identifierToken = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
+
+/// The identifier a `.`-access at [offset] is qualified by (`Tier` in
+/// `Tier.pro`), or `null` when the reference is unqualified.
+final RegExp _qualifierPattern = RegExp(r'([A-Za-z_$][A-Za-z0-9_$]*)\s*\.\s*$');
+
+String? _qualifierBefore(String text, int offset) =>
+    _qualifierPattern.firstMatch(text.substring(0, offset))?.group(1);
+
+/// A string literal, single- or double-quoted, escapes included.
+final RegExp _stringLiteral = RegExp(
+  r'''('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")''',
+  dotAll: true,
+);
+
+/// [code] with every string literal blanked, so an identifier inside one is
+/// not mistaken for a reference.
+String _withoutStringLiterals(String code) =>
+    code.replaceAll(_stringLiteral, ' ');
 
 /// Whether [code] names a member of a `$`-prefixed archetype
 /// (`const $Child(1)`, `$Child.fromTrusted(1)`, `$Child.fallback`).
@@ -331,7 +367,11 @@ List<ZorphyNamedConstructorIr> _namedConstructors(ClassElement element) {
       // per-class mirror decision this resolver cannot make; a `$Child` in
       // TYPE position is lowered and resolves, so it stays.
       if (_defaultInvokesArchetypeMember(initializer.toSource()) ||
-          _mentionsUnmirrorableMember(initializer, element)) {
+          _mentionsUnmirrorableMember(
+            initializer,
+            element,
+            shadowed: {for (final parameter in parameters) parameter.name},
+          )) {
         portable = false;
         break;
       }
@@ -372,24 +412,45 @@ List<String> _documentationOf(ConstructorDeclaration declaration) {
 /// Whether [node] references a member the generated class cannot resolve.
 ///
 /// Type references are fine: the emitter lowers `$Child` to `Child` and the
-/// generated class exists. A VALUE reference is not: the spec's own statics
+/// generated class exists. A VALUE reference is not: the spec's own members
 /// are not re-declared on the generated class, and another archetype's
 /// constructor/member depends on a mirror decision made for that class.
-bool _mentionsUnmirrorableMember(AstNode node, ClassElement element) {
+///
+/// The AST this walks comes from `getParsedLibraryByElement`, which is
+/// UNRESOLVED: `SimpleIdentifier.element` is always `null`, so ownership is
+/// decided by NAME against the spec's own declarations. [shadowed] names are
+/// excluded because a constructor parameter shadows a member inside its own
+/// initializer list (`: value = value` reads the parameter, not the field).
+bool _mentionsUnmirrorableMember(
+  AstNode node,
+  ClassElement element, {
+  Set<String> shadowed = const {},
+}) {
+  final specName = element.name ?? '';
+  final generatedName = specName.replaceFirst(r'$', '');
+  final ownNames = <String>{
+    for (final field in element.fields) field.name ?? '',
+    for (final getter in element.getters) getter.name ?? '',
+    for (final method in element.methods) method.name ?? '',
+  }..remove('');
   var found = false;
   void walk(AstNode current) {
     if (found) return;
     if (current is SimpleIdentifier) {
-      final referenced = current.element;
       // A TYPE reference lowers (`$Child` -> `Child`) and resolves.
-      if (referenced is! ClassElement && referenced is! TypeAliasElement) {
-        final owner = referenced?.enclosingElement;
-        if (owner is ClassElement &&
-            (identical(owner, element) ||
-                (owner.name ?? '').startsWith(r'$'))) {
-          found = true;
-          return;
-        }
+      if (current.parent is NamedType) return;
+      final name = current.name;
+      if (name == specName || name == generatedName) {
+        found = true;
+        return;
+      }
+      // `other.member` is another type's business; a bare name is looked up
+      // in this class's scope first.
+      if (_isQualifiedMember(current)) return;
+      if (shadowed.contains(name)) return;
+      if (ownNames.contains(name)) {
+        found = true;
+        return;
       }
       return;
     }
@@ -406,6 +467,16 @@ bool _mentionsUnmirrorableMember(AstNode node, ClassElement element) {
 
   walk(node);
   return found;
+}
+
+/// Whether [identifier] is the member part of a `.` access (`other.member`).
+bool _isQualifiedMember(SimpleIdentifier identifier) {
+  final parent = identifier.parent;
+  return (parent is PrefixedIdentifier &&
+          identical(parent.identifier, identifier)) ||
+      (parent is PropertyAccess &&
+          identical(parent.propertyName, identifier)) ||
+      (parent is MethodInvocation && identical(parent.methodName, identifier));
 }
 
 /// The getters [element] COMPUTES instead of storing, with their original

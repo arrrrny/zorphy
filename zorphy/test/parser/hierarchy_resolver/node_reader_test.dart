@@ -308,6 +308,63 @@ final class \$Example {
       },
     );
 
+    test('a constructor whose compound default names an own static is not '
+        'carried', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Compound {
+  static const fallback = 1;
+
+  final List<int> items;
+
+  const \$Compound({required this.items});
+
+  const \$Compound.named({List<int> seed = const [fallback]})
+      : items = seed;
+}
+''',
+      );
+      expect(
+        ir.nodeFor(r'$Compound')!.namedConstructors,
+        isEmpty,
+        reason: 'the own static is nested inside a collection literal',
+      );
+    });
+
+    test(
+      'a constructor whose initializer names an own static is not carried',
+      () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$Seed {
+  static const fallback = 'x';
+
+  final String label;
+
+  const \$Seed({required this.label});
+
+  const \$Seed.named() : label = fallback;
+}
+''',
+        );
+        expect(
+          ir.nodeFor(r'$Seed')!.namedConstructors,
+          isEmpty,
+          reason:
+              'the parsed AST is unresolved, so the own static is matched '
+              'by name',
+        );
+      },
+    );
+
     test('copyWith preserves the list', () async {
       final ir = await _resolve(
         '$_annotationImport'

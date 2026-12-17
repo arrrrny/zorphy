@@ -215,9 +215,6 @@ extension _PolymorphicClassConstructors on PolymorphicClassEmitter {
       for (final constructor in c.constructors.build()) constructor.name ?? '',
     };
     final fieldNames = {for (final field in fields) field.name};
-    final unnamedExists = c.constructors.build().any(
-      (constructor) => (constructor.name ?? '').isEmpty,
-    );
     // A declaration whose name the class already uses can never be emitted.
     final allowed = <ZorphyNamedConstructorIr>[];
     for (final constructor in node.namedConstructors) {
@@ -231,8 +228,23 @@ extension _PolymorphicClassConstructors on PolymorphicClassEmitter {
       }
       allowed.add(constructor);
     }
-    // Constructors the class will certainly have, by name.
-    final available = <String>{'fromTrusted', if (unnamedExists) ''};
+    // Constructors the class will certainly have, by name, with the parameter
+    // shape each one exposes: the boundary seam and the mirrored unnamed one
+    // come from the finished class builder; a mirrored named one is recorded
+    // as it is admitted. A redirect is legal only against a target whose
+    // GENERATED signature accepts the alias's arguments and whose constness
+    // the alias can live with (a const factory may not redirect to a
+    // non-const constructor).
+    final fieldTypes = <String, String>{
+      for (final field in fields) field.name: _lowerType(field.emittedType),
+    };
+    final available = <String, _ConstructorSignature>{
+      for (final constructor in c.constructors.build())
+        constructor.name ?? '': _ConstructorSignature.of(
+          constructor,
+          fieldTypes,
+        ),
+    };
     final emitted = <String>{};
     for (final constructor in allowed) {
       if (constructor.redirectTarget != null) continue;
@@ -244,7 +256,10 @@ extension _PolymorphicClassConstructors on PolymorphicClassEmitter {
         );
         continue;
       }
-      available.add(constructor.name);
+      available[constructor.name] = _ConstructorSignature.of(
+        _namedConstructor(node, constructor, fieldTypes),
+        fieldTypes,
+      );
       emitted.add(constructor.name);
     }
     // A redirect may target a constructor declared after it, so iterate.
@@ -254,30 +269,34 @@ extension _PolymorphicClassConstructors on PolymorphicClassEmitter {
       for (final constructor in allowed) {
         final target = constructor.redirectTarget;
         if (target == null) continue;
-        if (available.contains(constructor.name)) continue;
+        if (available.containsKey(constructor.name)) continue;
         final name = _redirectTargetName(target, node);
-        if (name == null || !available.contains(name)) continue;
-        available.add(constructor.name);
+        final targetSignature = name == null ? null : available[name];
+        if (targetSignature == null) continue;
+        final mirrored = _namedConstructor(node, constructor, fieldTypes);
+        final signature = _ConstructorSignature.of(mirrored, fieldTypes);
+        if (!signature.canRedirectTo(targetSignature)) continue;
+        available[constructor.name] = signature;
         emitted.add(constructor.name);
         progress = true;
       }
     }
     for (final constructor in allowed) {
       final target = constructor.redirectTarget;
-      if (target != null &&
-          !available.contains(constructor.name) &&
-          !emitted.contains(constructor.name)) {
-        _logNamedSkipped(
-          node,
-          constructor.name,
-          'its redirect target is not a constructor the class declares',
-        );
-      }
+      if (target == null || emitted.contains(constructor.name)) continue;
+      final name = _redirectTargetName(target, node);
+      _logNamedSkipped(
+        node,
+        constructor.name,
+        name != null && available.containsKey(name)
+            ? 'its parameter list is not compatible with its redirect target'
+            : 'its redirect target is not a constructor the class declares',
+      );
     }
     return [
       for (final constructor in node.namedConstructors)
         if (emitted.contains(constructor.name))
-          _namedConstructor(node, constructor),
+          _namedConstructor(node, constructor, fieldTypes),
     ];
   }
 
@@ -312,22 +331,51 @@ extension _PolymorphicClassConstructors on PolymorphicClassEmitter {
   }
 
   /// One mirrored named constructor: the parameter list and the initializer
-  /// list (or redirect) as the spec declared them.
+  /// list (or redirect) as the spec declared them. [fieldTypes] resolves an
+  /// untyped field formal to the type its storage already has.
   Constructor _namedConstructor(
     ZorphyNodeIr node,
     ZorphyNamedConstructorIr source,
+    Map<String, String> fieldTypes,
   ) {
     return Constructor((ctor) {
       ctor.name = source.name;
       ctor.constant = source.isConst;
       if (source.isFactory) ctor.factory = true;
       ctor.docs.addAll(source.documentation);
+      // A collection field formal stores the caller's collection as-is (a
+      // field formal cannot snapshot): say so where the mirror hands out a
+      // mutable-collection entry point, and name the seam that copies.
+      if (source.parameters.any(
+        (parameter) =>
+            parameter.isFieldFormal &&
+            _collectionType(fieldTypes[parameter.name] ?? '') != null,
+      )) {
+        ctor.docs.addAll(const [
+          '///',
+          '/// The collection parameters are FIELD FORMALS: this constructor',
+          "/// does not copy them, so a mutable collection handed here becomes",
+          "/// this value's contents. Pass an immutable collection, or use",
+          '/// [fromTrusted], which snapshots every collection it is handed.',
+        ]);
+      }
       for (final parameter in source.parameters) {
         final emitted = Parameter((spec) {
           spec.name = parameter.name;
           if (parameter.isFieldFormal) {
-            // A field formal MUST NOT carry its own type.
             spec.toThis = true;
+            // A field formal MAY carry its own type, narrower than the
+            // field's (`int this.n` on a `num n`): dropping it would widen
+            // the generated parameter and accept what the spec rejects. The
+            // implicit type (the field's own) is left off so the mirror stays
+            // byte-identical to the source.
+            final type = parameter.type;
+            if (type != null) {
+              final lowered = _lowerType(type);
+              if (fieldTypes[parameter.name] != lowered) {
+                spec.type = referType(lowered);
+              }
+            }
           } else if (parameter.type != null) {
             spec.type = referType(_lowerType(parameter.type!));
           }
@@ -366,4 +414,118 @@ extension _PolymorphicClassConstructors on PolymorphicClassEmitter {
       '"$name": $why',
     );
   }
+}
+
+/// The parameter shape of one constructor the generated class declares, used
+/// to decide whether a mirrored redirect can legally target it.
+///
+/// The alias forwards its positional arguments in order and its named ones by
+/// name, so legality is a question about THIS shape: the target must accept
+/// every forwarded argument, must not require one the alias does not supply,
+/// and a `const` alias may only redirect to a `const` target.
+final class _ConstructorSignature {
+  _ConstructorSignature._({
+    required this.isConst,
+    required this.requiredPositional,
+    required this.optionalPositional,
+    required this.named,
+  });
+
+  /// Reads a code_builder [constructor] as the analyzer will see it;
+  /// [fieldTypes] resolves an untyped field formal to its field's type.
+  factory _ConstructorSignature.of(
+    Constructor constructor,
+    Map<String, String> fieldTypes,
+  ) {
+    final requiredPositional = <_ParamShape>[];
+    final optionalPositional = <_ParamShape>[];
+    final named = <String, _ParamShape>{};
+    for (final parameter in constructor.requiredParameters) {
+      requiredPositional.add(_ParamShape.of(parameter, fieldTypes));
+    }
+    for (final parameter in constructor.optionalParameters) {
+      final shape = _ParamShape.of(parameter, fieldTypes);
+      if (parameter.named) {
+        named[shape.name] = shape;
+      } else {
+        optionalPositional.add(shape);
+      }
+    }
+    return _ConstructorSignature._(
+      isConst: constructor.constant,
+      requiredPositional: requiredPositional,
+      optionalPositional: optionalPositional,
+      named: named,
+    );
+  }
+
+  final bool isConst;
+  final List<_ParamShape> requiredPositional;
+  final List<_ParamShape> optionalPositional;
+  final Map<String, _ParamShape> named;
+
+  int get positionalCount =>
+      requiredPositional.length + optionalPositional.length;
+
+  _ParamShape positionalAt(int index) => index < requiredPositional.length
+      ? requiredPositional[index]
+      : optionalPositional[index - requiredPositional.length];
+
+  /// Whether a constructor with this parameter list may redirect to
+  /// [target].
+  bool canRedirectTo(_ConstructorSignature target) {
+    // A const redirecting factory may only target a const constructor.
+    if (isConst && !target.isConst) return false;
+    // Positional arguments are forwarded in order: the target must accept
+    // every one, and must not require more than are supplied.
+    if (positionalCount < target.requiredPositional.length) return false;
+    if (positionalCount > target.positionalCount) return false;
+    for (var index = 0; index < positionalCount; index++) {
+      if (!_assignableType(
+        positionalAt(index).type,
+        target.positionalAt(index).type,
+      )) {
+        return false;
+      }
+    }
+    // A named argument is forwarded by name: the target must declare it...
+    for (final entry in named.entries) {
+      final targetParam = target.named[entry.key];
+      if (targetParam == null) return false;
+      if (!_assignableType(entry.value.type, targetParam.type)) return false;
+    }
+    // ...and every required named parameter of the target must be supplied.
+    for (final entry in target.named.entries) {
+      if (entry.value.required && !named.containsKey(entry.key)) return false;
+    }
+    return true;
+  }
+}
+
+/// One parameter of a [_ConstructorSignature].
+final class _ParamShape {
+  _ParamShape.of(Parameter parameter, Map<String, String> fieldTypes)
+    : name = parameter.name,
+      required = parameter.required,
+      type =
+          parameter.type?.symbol ??
+          (parameter.toThis ? fieldTypes[parameter.name] : null);
+
+  final String name;
+  final bool required;
+
+  /// The parameter's type as source text; `null` is `dynamic` (an untyped
+  /// plain parameter).
+  final String? type;
+}
+
+/// Whether a value of type [from] can be passed where [to] is expected.
+///
+/// Both are source text, and only an exact match (or an absent type on
+/// either side, which is `dynamic`) is provably assignable without a subtype
+/// oracle. A mismatch is treated as incompatible: the mirror skips rather
+/// than emitting a redirect the analyzer would reject.
+bool _assignableType(String? from, String? to) {
+  if (from == null || to == null) return true;
+  return from == to;
 }

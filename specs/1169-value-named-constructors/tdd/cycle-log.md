@@ -86,3 +86,75 @@ confined to the new behavior.)
 
 The full suite is deferred to the merge gate; the slice above is the emission
 and parser surface this change touches.
+
+
+## Cycle 3 — RED: the mirror emits what the generated target cannot reproduce (PR #1172 review)
+
+The review of the #1169 mirror found the redirect check admitted a target by
+NAME alone, while the generated constructor can differ from the spec's:
+`fromTrusted` takes `{required this.x}` (named, never positional), snapshots
+collection fields (so it is not `const` when one exists), and a spec-declared
+`fromTrusted` is not the constructor the class emits. It also found two
+identifier-level gaps: a compound default (`const [fallback]`) and an
+initializer (`: label = fallback`) referencing the spec's own static slipped
+past the guards, because `_mentionsUnmirrorableMember` read
+`SimpleIdentifier.element` from an UNRESOLVED parsed AST (always null there);
+and a typed field formal (`int this.n` over a `num n`) lost its narrowing type.
+
+`test/emission/issue_1169_named_constructors_test.dart` gained the regression
+cases: a positional alias to the named seam, a const alias to the
+snapshotting seam, a no-arg alias to a parameterized spec `fromTrusted`, a
+compound own-static default, an own-static initializer and a typed field
+formal, plus positive controls (a compatible redirect, library-level
+constants, a redirect chain declared before its target).
+
+**RED evidence (command run, output excerpted):**
+
+- `dart test -j 2 test/emission/issue_1169_named_constructors_test.dart`
+  → `00:35 +23 -6: Some tests failed.`
+
+```text
+00:23 +11 -3: #1169 a redirect the generated target cannot accept is skipped a const alias to the snapshotting fromTrusted seam
+  Expected: not contains 'Bag.alias('
+00:24 +11 -4: #1169 a redirect the generated target cannot accept is skipped a no-arg alias to a spec fromTrusted with parameters
+  Expected: not contains 'Bag2.one('
+00:26 +13 -5: #1169 a named constructor the mirror cannot reproduce is skipped one whose compound default names an own static member
+  Expected: not contains 'Compound.named('
+00:28 +14 -6: #1169 a named constructor the mirror cannot reproduce is skipped one whose initializer names an own static member
+  Expected: not contains 'Seed.named('
+00:35 +23 -6: Some tests failed.
+```
+
+## Cycle 4 — GREEN: signature-aware redirects and name-based ownership
+
+- `_namedConstructors` records each available constructor's GENERATED
+  parameter shape (`_ConstructorSignature`): the seam and the mirrored
+  unnamed constructor from the finished class builder, a mirrored named one
+  as it is admitted. A redirect is emitted only when the alias's positional
+  and named arguments fit that shape and a `const` alias targets a `const`
+  constructor; otherwise it is skipped with a named reason.
+- `_namedConstructor` keeps a field formal's declared type when it is
+  narrower than the field's (the implicit field type stays off the output).
+- `_defaultNamesOwnStatic` scans every identifier of the default expression
+  (collection literals included), so a nested own static is refused while a
+  library-level constant or another type's static (`Tier.pro`) travels.
+- `_mentionsUnmirrorableMember` decides ownership by NAME against the spec's
+  own members (type positions and constructor parameters excepted), because
+  the parsed AST it walks is unresolved and `element` is always null there.
+
+**GREEN evidence:**
+
+- `dart test -j 2 test/emission/issue_1169_named_constructors_test.dart`
+  → `00:52 +30: All tests passed!`
+- `dart test -j 2 test/emission/polymorphic_class_emitter/class_constructors_test.dart test/parser/hierarchy_resolver/node_reader_test.dart test/parser/archetype_parser_test.dart`
+  → `00:19 +37: All tests passed!`
+- `dart test -j 2 test/parser/polymorphic_ir/user_member_ir_test.dart test/parser/polymorphic_ir/node_ir_test.dart test/emission/polymorphic_class_emitter/class_spec_stage_test.dart`
+  → `00:00 +15: All tests passed!`
+- `dart analyze --fatal-infos` on the touched sources → `No issues found!`
+- `bash scripts/check_test_pairing.sh --base origin/master`
+  → `OK — 6 source(s) checked, baseline is clean and shrank-only.`
+- `bash scripts/tdd_artifact_gate.sh --base origin/master`
+  → `pass — RED record added with the lib/ change`
+
+The full suite is deferred to the merge gate; the slice above is the emission
+and parser surface this review round touches.
