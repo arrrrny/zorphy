@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.9.6] - 2026-12-17
+
+- mirror `@ZorphyValue` spec named constructors onto the generated class (#1169) and emit an identity-free descriptor for `@ZorphyValue` nodes (#1167). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.9.5] - 2026-12-16
 
 - skip the no-op Object cast in a promoted field's copyWith carrier. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).

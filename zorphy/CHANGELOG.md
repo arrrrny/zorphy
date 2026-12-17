@@ -1,3 +1,23 @@
+## [3.9.6] - 2026-12-17
+
+### Added
+
+- **A `@ZorphyValue` spec's named constructors are mirrored onto the generated
+  class (#1169).** The generated value class no longer keeps only the default
+  constructor: every named constructor the spec declares is re-emitted with its
+  field wiring, so a value type can be built the way its source says it is.
+
+### Fixed
+
+- **`@ZorphyValue` nodes emit an identity-free descriptor (#1167).** A
+  `@ZorphyValue` got no descriptor at all: `_emittable` required the entity
+  archetype, so a descriptor-driven type registry silently lost the type. The
+  shared half of the descriptor (typeName, fields, toWire, fromWire,
+  fieldByPath) moves to `ZorphyTypeDescriptor`, `ZorphyEntityDescriptor` keeps
+  its identity/patch surface on top of it, and `ZorphyValueDescriptor` is the
+  identity-free family seam. Every non-generic node of a plain value hierarchy
+  now carries its own descriptor registry field.
+
 ## [3.9.5] - 2026-12-16
 
 ### Fixed

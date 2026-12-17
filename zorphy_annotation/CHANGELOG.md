@@ -1,3 +1,8 @@
+## [3.9.6] - 2026-12-17
+
+### Change
+- split the descriptor surface into `ZorphyTypeDescriptor` (shared wire half) and the identity-free `ZorphyValueDescriptor` family seam (#1167)
+
 ## [3.9.5] - 2026-12-16
 
 ### Change

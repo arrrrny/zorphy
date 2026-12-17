@@ -1,3 +1,8 @@
+## [3.9.6] - 2026-12-17
+
+### Change
+- version-locked release with zorphy 3.9.6
+
 ## [3.9.5] - 2026-12-16
 
 ### Change
