@@ -191,9 +191,9 @@ void main() {
         ]),
         _redirect('alias', [
           _pos('a', 'int'),
-          _pos('b', 'int', optional: true),
-          _pos('c', 'int', optional: true),
-          _pos('d', 'int', optional: true),
+          _pos('b', 'int'),
+          _pos('c', 'int'),
+          _pos('d', 'int'),
         ], r'$Config.base'),
       ]),
       const [PolymorphicField(name: 'id', type: 'String')],
