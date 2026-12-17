@@ -29,6 +29,10 @@ extension _EntityDescriptorFields on EntityDescriptorGenerator {
   }
 
   /// The static descriptor field name, or `null` when no candidate is free.
+  ///
+  /// The family fallback follows the archetype: an entity payload keeps
+  /// `entityDescriptor`, a value payload takes `valueDescriptor` (the same
+  /// pattern the intent emitter applies with `intentDescriptor`).
   String? _descriptorFieldName(ZorphyNodeIr node) {
     final taken = <String>{
       for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
@@ -38,11 +42,10 @@ extension _EntityDescriptorFields on EntityDescriptorGenerator {
       for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
         for (final getter in owner.computedGetters) getter.name,
     };
-    for (final candidate in const [
-      'descriptor',
-      'entityDescriptor',
-      r'$$descriptor',
-    ]) {
+    final family = node.archetype == ArchetypeKind.value
+        ? 'valueDescriptor'
+        : 'entityDescriptor';
+    for (final candidate in ['descriptor', family, r'$$descriptor']) {
       if (!taken.contains(candidate)) return candidate;
     }
     return null;

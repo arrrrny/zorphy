@@ -52,6 +52,47 @@ construction. The generated `_<Name>Descriptor` supplies the typed extractors.
 Generic code that accepts either takes the base `ZorphyEntityDescriptor` and
 uses `encodeKey` / `keyDigest`.
 
+## Value descriptors
+
+A `@ZorphyValue` has no identity and no patch, so it gets its own family
+descriptor instead of the entity one: `<Name>.descriptor` is a
+`ZorphyValueDescriptor<Name>` carrying the identity-free half of the surface —
+`typeName`, `fields`, `toWire`, `fromWire(mode:)` and `fieldByPath`.
+
+```dart
+final d = UpdateAddressInput.descriptor; // ZorphyValueDescriptor<UpdateAddressInput>
+final wire = d.toWire(input);
+final back = d.fromWire(wire);
+```
+
+Both family descriptors implement `ZorphyTypeDescriptor<T>`, so a registry that
+only needs a type's name, fields or codec can accept that base and hold entities
+and values together. A clean name is only unique within one library, so an
+entity and a value can share one: reject the duplicate instead of letting the
+second assignment silently replace the first.
+
+```dart
+final registry = <String, ZorphyTypeDescriptor>{};
+
+void register(ZorphyTypeDescriptor descriptor) {
+  final previous = registry[descriptor.typeName];
+  if (previous != null && previous.runtimeType != descriptor.runtimeType) {
+    throw StateError('duplicate descriptor name: ${descriptor.typeName}');
+  }
+  registry[descriptor.typeName] = descriptor;
+}
+
+register(Listing.descriptor);
+register(UpdateAddressInput.descriptor);
+```
+
+The descriptor is emitted on every eligible node of a value hierarchy (a sealed
+root, an intermediate and each concrete leaf) as `<Name>.descriptor`, falling
+back to `valueDescriptor` and then `$$descriptor` when a member already occupies
+the name. A generic node, a node below a generic ancestor, or a node with a
+generic descendant gets none, and a `@ZorphyUnion` root keeps its own
+`ZorphyUnionBase` family and gets none either.
+
 ## Why it matters for AOT
 
 Nothing in the generated surface reads a runtime type name, so tree-shaking

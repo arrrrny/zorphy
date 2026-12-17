@@ -211,4 +211,76 @@ void main() {
       expect(descriptor.validateKey(entity), isA<BoundaryOk<void>>());
     });
   });
+
+  group('shared type descriptor surface (zorphy#1167)', () {
+    test('an entity descriptor is a type descriptor', () {
+      final ZorphyTypeDescriptor<_Entity> descriptor = _SingleDescriptor();
+
+      expect(descriptor.typeName, '_Entity');
+      expect(descriptor.fields.map((field) => field.name), contains('sku'));
+    });
+
+    test('a value descriptor carries fields and the wire codec only', () {
+      final ZorphyValueDescriptor<_Value> valueDescriptor = _ValueDescriptor();
+      final ZorphyTypeDescriptor<_Value> descriptor = valueDescriptor;
+
+      expect(descriptor.typeName, '_Value');
+      expect(descriptor.fields.map((field) => field.name), ['label']);
+      expect(descriptor.toWire(const _Value('x')), {'label': 'x'});
+      expect(descriptor.fromWire({'label': 'y'}).getOrThrow().label, 'y');
+      expect(descriptor.fieldByPath('label')?.name, 'label');
+      expect(descriptor.fieldByPath('/missing'), isNull);
+      // The identity surface is a DIFFERENT family interface: a value has no
+      // principal key, so it must not be usable where an entity is expected.
+      expect(valueDescriptor, isNot(isA<ZorphyEntityDescriptor>()));
+    });
+  });
+}
+
+final class _Value implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  const _Value(this.label);
+
+  final String label;
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'label': label,
+  };
+}
+
+final class _ValueDescriptor implements ZorphyValueDescriptor<_Value> {
+  @override
+  String get typeName => '_Value';
+
+  @override
+  List<Field<_Value, Object?>> get fields => [
+    Field<_Value, Object?>('label', (value) => value.label),
+  ];
+
+  @override
+  Map<String, Object?> toWire(_Value entity) => entity.toWire();
+
+  @override
+  ZorphyBoundaryResult<_Value> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => raw['label'] is String
+      ? BoundaryOk<_Value>(_Value(raw['label']! as String))
+      : const BoundaryErr<_Value>(
+          targetType: '_Value',
+          violations: [
+            FieldViolation(path: '/label', expected: 'String', actual: 'null'),
+          ],
+        );
+
+  @override
+  Field<_Value, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

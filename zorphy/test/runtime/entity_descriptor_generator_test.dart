@@ -38,6 +38,7 @@ ZorphyNodeIr _node(
   List<String> principalKeyFields = const ['id'],
   List<ZorphyIndexIr> indexes = const [],
   int schemaVersion = 1,
+  bool isUnion = false,
   Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
   migrateWire,
 }) => ZorphyNodeIr(
@@ -56,6 +57,7 @@ ZorphyNodeIr _node(
   principalKeyFields: principalKeyFields,
   indexes: indexes,
   schemaVersion: schemaVersion,
+  isUnion: isUnion,
   migrateWire: migrateWire,
   fields: fields,
   typeParameters: typeParameters,
@@ -468,6 +470,202 @@ void main() {
       final code = _render(ir);
       expect(code, contains('final class _AlphaDescriptor'));
       expect(code, contains('final class _BetaDescriptor'));
+    });
+
+    group('@ZorphyValue', () {
+      // arrrrny/zorphy#1167: a @ZorphyValue node used to get no descriptor at
+      // all, so a descriptor-driven type registry silently lost it. The value
+      // family gets the shared, identity-free descriptor surface (fields +
+      // wire codec) instead of the entity one, which is keyed and patched.
+      ZorphyNodeIr value(
+        String className, {
+        List<ZorphyFieldIr> fields = const [],
+        bool concreteLeaf = true,
+        List<ZorphyNodeIr> superTypes = const [],
+        List<ZorphyNodeIr> directSubTypes = const [],
+        List<ZorphyNodeIr> allConcreteLeaves = const [],
+        List<String> typeParameters = const [],
+        bool isUnion = false,
+      }) => _node(
+        className,
+        archetype: ArchetypeKind.value,
+        principalKeyFields: const [],
+        fields: fields,
+        concreteLeaf: concreteLeaf,
+        superTypes: superTypes,
+        directSubTypes: directSubTypes,
+        allConcreteLeaves: allConcreteLeaves,
+        typeParameters: typeParameters,
+        isUnion: isUnion,
+      );
+
+      test(
+        'a value node emits a value descriptor registry field and class',
+        () {
+          final greeting = value(
+            r'$Greeting',
+            fields: [_fld('message', 'String')],
+          );
+          final registry = _fields(_ir([greeting]));
+          expect(registry.keys, [r'$Greeting']);
+          final rendered = _renderRegistryField(registry[r'$Greeting']!);
+          expect(
+            rendered,
+            contains('static const ZorphyValueDescriptor<Greeting>'),
+          );
+          expect(rendered, contains('_GreetingDescriptor._();'));
+
+          final code = _render(_ir([greeting]));
+          expect(
+            code,
+            contains(
+              'final class _GreetingDescriptor implements '
+              'ZorphyValueDescriptor<Greeting> {',
+            ),
+          );
+          expect(code, contains('const _GreetingDescriptor._();'));
+          expect(code, contains("return 'Greeting';"));
+          expect(code, contains('return entity.toWire();'));
+          expect(code, contains('return Greeting.fromWire(raw, mode: mode);'));
+          expect(
+            code,
+            contains(
+              '(entity, value) => entity.copyWith(message: value as String)',
+            ),
+          );
+          expect(code, contains('jsonPointer.startsWith'));
+        },
+      );
+
+      test('the value descriptor carries no identity or patch surface', () {
+        final greeting = value(
+          r'$Greeting',
+          fields: [_fld('message', 'String')],
+        );
+        final code = _render(_ir([greeting]));
+        for (final member in const [
+          'principalKeyFields',
+          'principalKeyField',
+          'principalKeyOf',
+          'encodeKey',
+          'decodeKey',
+          'validateKey',
+          'keyDigest',
+          'keyComponent',
+          'applyPatch',
+          'conflictingPaths',
+          'composePatches',
+          'schemaVersion',
+          'migrateWire',
+          'indexes',
+        ]) {
+          expect(
+            code,
+            isNot(contains(member)),
+            reason:
+                '$member belongs to the entity descriptor, not the value one',
+          );
+        }
+        expect(code, isNot(contains('diff(')));
+      });
+
+      test('every non-generic node of a value hierarchy gets a descriptor', () {
+        final leaf = value(r'$Circle', fields: [_fld('radius', 'double')]);
+        final root = value(
+          r'$Shape',
+          concreteLeaf: false,
+          directSubTypes: [leaf],
+          allConcreteLeaves: [leaf],
+          fields: [_fld('area', 'double')],
+        );
+        final irLikeLeaf = leaf.copyWith(superTypes: [root]);
+        final irLikeRoot = root.copyWith(directSubTypes: [irLikeLeaf]);
+        final ir = _ir([irLikeRoot, irLikeLeaf]);
+
+        expect(_fields(ir).keys, unorderedEquals([r'$Shape', r'$Circle']));
+        final code = _render(ir);
+        expect(
+          code,
+          contains(
+            'final class _ShapeDescriptor implements '
+            'ZorphyValueDescriptor<Shape> {',
+          ),
+        );
+        expect(
+          code,
+          contains(
+            'final class _CircleDescriptor implements '
+            'ZorphyValueDescriptor<Circle> {',
+          ),
+        );
+        // A sealed root has no copyWith of its own: its field write bridges
+        // dispatch over the concrete leaves, exactly like the entity one.
+        expect(code, contains('switch (entity) {'));
+        expect(
+          code,
+          contains('Circle _node => _node.copyWith(area: value as double)'),
+        );
+        expect(code, contains('return Shape.fromWire(raw, mode: mode);'));
+        expect(code, contains('return Circle.fromWire(raw, mode: mode);'));
+      });
+
+      test('a union root gets no value descriptor', () {
+        // `@ZorphyUnion` lowers to the value archetype but implements
+        // ZorphyUnionBase, not ZorphyValueBase, so a
+        // `ZorphyValueDescriptor<AsyncStatus>` would not type-check.
+        final union = value(r'$AsyncStatus', isUnion: true);
+        expect(_fields(_ir([union])), isEmpty);
+        expect(
+          _render(_ir([union])),
+          isNot(contains('_AsyncStatusDescriptor')),
+        );
+      });
+
+      test('a generic value node is skipped', () {
+        final generic = value(
+          r'$Box',
+          typeParameters: ['T'],
+          fields: [_fld('value', 'T')],
+        );
+        expect(_fields(_ir([generic])), isEmpty);
+      });
+
+      test('a value node below a generic ancestor is skipped', () {
+        // The second guard of `_emittable`: a NON-generic leaf under a
+        // generic ancestor is still unemittable, because the descriptor's
+        // zero-argument `fromWire` cannot supply the re-declared decoders.
+        final genericRoot = value(r'$Box', typeParameters: ['T']);
+        final leaf = value(r'$Item', superTypes: [genericRoot]);
+        expect(_fields(_ir([genericRoot, leaf])), isEmpty);
+      });
+
+      test('a value root above a generic leaf is skipped', () {
+        // A generic leaf is omitted from the rebuild switch (its type
+        // parameters are not nameable in the descriptor), so admitting its
+        // root would let a field write silently return the unchanged entity.
+        // Admission rejects the whole subtree instead.
+        final genericLeaf = value(r'$Leaf', typeParameters: ['T']);
+        final root = value(
+          r'$Root',
+          concreteLeaf: false,
+          directSubTypes: [genericLeaf],
+          allConcreteLeaves: [genericLeaf],
+        );
+        final irLikeLeaf = genericLeaf.copyWith(superTypes: [root]);
+        final irLikeRoot = root.copyWith(directSubTypes: [irLikeLeaf]);
+        final ir = _ir([irLikeRoot, irLikeLeaf]);
+
+        expect(_fields(ir), isEmpty);
+        expect(_render(ir), isNot(contains('_RootDescriptor')));
+      });
+
+      test('a value field occupying `descriptor` moves the registry to '
+          '`valueDescriptor`', () {
+        final node = value(r'$V', fields: [_fld('descriptor', 'int')]);
+        final rendered = _renderRegistryField(_fields(_ir([node]))[r'$V']!);
+        expect(rendered, contains('static const ZorphyValueDescriptor<V>'));
+        expect(rendered, contains('valueDescriptor ='));
+      });
     });
   });
 }

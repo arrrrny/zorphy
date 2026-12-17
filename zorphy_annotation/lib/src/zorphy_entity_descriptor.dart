@@ -5,6 +5,53 @@ import 'query/field.dart';
 import 'zorphy_field.dart';
 import 'zorphy_wire_mode.dart';
 
+/// The archetype-agnostic descriptor surface: one reflection-free seam over a
+/// generated type's name, fields and wire codec.
+///
+/// [ZorphyEntityDescriptor] narrows this to an identity-bearing aggregate and
+/// [ZorphyValueDescriptor] to an identity-free value object, so a consumer that
+/// only needs to read fields or round-trip wire data can accept either through
+/// this base instead of naming one family (arrrrny/zorphy#1167). The generated
+/// `_<Name>Descriptor` classes implement the family interface, and every family
+/// interface is a [ZorphyTypeDescriptor], so one registry can hold both.
+///
+/// [T] is bounded by [ZorphyPolymorphicBase] rather than one archetype family's
+/// marker: the descriptor describes whatever generated archetype it belongs to.
+abstract interface class ZorphyTypeDescriptor<T extends ZorphyPolymorphicBase> {
+  /// The generated type's clean name, e.g. `'Product'`.
+  String get typeName;
+
+  /// Every field visible on [T], in declaration order (own fields first, then
+  /// each ancestor's), each widened to [Object] on read.
+  List<Field<T, Object?>> get fields;
+
+  /// The wire form of [entity] — the generic seam over the generated
+  /// `toWire`.
+  Map<String, Object?> toWire(T entity);
+
+  /// Decodes [raw] at the trust boundary — the generic seam over the generated
+  /// static `fromWire`, which never leaks a raw [TypeError]/[CastError].
+  ///
+  /// [mode] is forwarded unchanged to that static decoder: the default
+  /// [ZorphyWireMode.tolerant] ignores additive unknown keys (the transport
+  /// policy), while a persistence adapter holding a stored row passes
+  /// [ZorphyWireMode.strict] to reject contract drift.
+  ///
+  /// On a `@ZorphyEntity` that static decoder runs the entity's own
+  /// `migrateWire` upcast from the stored schema version FIRST and applies
+  /// [mode] to the upcast map after it — an adapter reading a persisted row
+  /// relies on that ordering, so it holds the raw row and lets this method
+  /// forward it.
+  ZorphyBoundaryResult<T> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  });
+
+  /// The field addressed by [jsonPointer] (e.g. `'/name'` or `'name'`), or
+  /// `null` when no visible field carries that name.
+  Field<T, Object?>? fieldByPath(String jsonPointer);
+}
+
 /// A reflection-free, generic runtime seam over a generated `@ZorphyEntity`.
 ///
 /// Dart AOT has no `dart:mirrors`, so a generic container (`ZfaStore`,
@@ -21,16 +68,17 @@ import 'zorphy_wire_mode.dart';
 /// emitted `_<Entity>Descriptor` closes over both, so a caller holding only the
 /// descriptor can round-trip an entity it never names concretely.
 ///
+/// The identity-free half (name, fields, wire codec) is inherited from
+/// [ZorphyTypeDescriptor], the surface a `@ZorphyValue` descriptor shares.
+///
 /// [TValue] on the field accessors is `Object?`: a descriptor is heterogeneous
 /// by construction (one entity carries fields of many types), so the principal
 /// key and every field are widened to [Object] on read. The generated
 /// `_<Entity>Descriptor` supplies the typed extractor closures.
 abstract interface class ZorphyEntityDescriptor<
   T extends ZorphyEntityBase<Object?>
-> {
-  /// The generated entity's clean type name, e.g. `'Product'`.
-  String get typeName;
-
+>
+    implements ZorphyTypeDescriptor<T> {
   /// The current schema version of the entity's wire envelope.
   int get schemaVersion;
 
@@ -47,10 +95,6 @@ abstract interface class ZorphyEntityDescriptor<
   /// digest (issue #843).
   List<Field<T, Object?>> get principalKeyFields;
 
-  /// Every field visible on [T], in declaration order (own fields first, then
-  /// each ancestor's), each widened to [Object] on read.
-  List<Field<T, Object?>> get fields;
-
   /// The indexes DECLARED over [T], in declaration order (issue #996).
   ///
   /// Each entry is a [ZorphyIndex] naming its ordered component fields and
@@ -65,28 +109,6 @@ abstract interface class ZorphyEntityDescriptor<
   /// Returns `entity` with `patch` applied — the generic seam over the
   /// generated patch's `apply`.
   T applyPatch(T _, ZorphyPatch<T> _);
-
-  /// The wire form of [entity] — the generic seam over the generated
-  /// `toWire`.
-  Map<String, Object?> toWire(T entity);
-
-  /// Decodes [raw] at the trust boundary — the generic seam over the generated
-  /// static `fromWire`, which never leaks a raw [TypeError]/[CastError].
-  ///
-  /// [mode] is forwarded unchanged to that static decoder: the default
-  /// [ZorphyWireMode.tolerant] ignores additive unknown keys (the transport
-  /// policy), while a persistence adapter holding a stored row passes
-  /// [ZorphyWireMode.strict] to reject contract drift. The entity's own
-  /// `migrateWire` upcast runs inside the static decoder, before either
-  /// policy is applied.
-  ZorphyBoundaryResult<T> fromWire(
-    Map<String, Object?> raw, {
-    ZorphyWireMode mode = ZorphyWireMode.tolerant,
-  });
-
-  /// The field addressed by [jsonPointer] (e.g. `'/name'` or `'name'`), or
-  /// `null` when no visible field carries that name.
-  Field<T, Object?>? fieldByPath(String jsonPointer);
 
   /// The exact set of JSON pointers BOTH `a` and `b` change — the conflict set
   /// a three-way sync surfaces.
@@ -200,3 +222,30 @@ abstract interface class ZorphySingleKeyDescriptor<
   /// The principal-key value of [entity], read through [principalKeyField].
   Object principalKeyOf(T entity);
 }
+
+/// A reflection-free, generic runtime seam over a generated `@ZorphyValue`.
+///
+/// The sibling of [ZorphyEntityDescriptor] for the identity-free value family
+/// (arrrrny/zorphy#1167). A value object has no principal key and no patch, so
+/// the entity descriptor's identity surface cannot describe one; what a
+/// descriptor-driven registry needs from it is exactly the shared
+/// [ZorphyTypeDescriptor] half — its stable [typeName], its [fields] and its
+/// wire codec ([toWire] / [fromWire]).
+///
+/// The generator emits one
+/// `static const <Value>descriptor = _<Value>Descriptor._();` on every
+/// eligible `@ZorphyValue` node, so a registry that accepts
+/// [ZorphyTypeDescriptor] keeps the type instead of silently dropping it
+/// (`ZfaTypeRegistry` in `zuraffa_core` accepted only
+/// [ZorphyEntityDescriptor], which is how the Vendure input object vanished
+/// from its module's static list).
+///
+/// "Eligible" is narrower than "every value": a `@ZorphyUnion` root belongs to
+/// the union family, and a generic node, a node below a generic ancestor, or a
+/// node with a generic descendant is omitted (its type parameters cannot be
+/// supplied to `fromWire` nor written through by the rebuild switch). The
+/// constant is named `descriptor` when that member is free, else
+/// `valueDescriptor`, else `$$descriptor`; a node whose own or inherited
+/// members occupy all three gets no constant (and no descriptor class) at all.
+abstract interface class ZorphyValueDescriptor<T extends ZorphyValueBase>
+    implements ZorphyTypeDescriptor<T> {}
