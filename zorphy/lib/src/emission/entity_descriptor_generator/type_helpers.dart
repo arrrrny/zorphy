@@ -23,7 +23,11 @@ extension _EntityDescriptorTypes on EntityDescriptorGenerator {
   /// implements `ZorphyUnionBase`, and the value descriptor is bound to
   /// `ZorphyValueBase`. A generic node (or one below a generic ancestor) is
   /// skipped: its static `fromWire` re-declares the type parameters, and the
-  /// descriptor's zero-argument `fromWire` cannot supply the decoders.
+  /// descriptor's zero-argument `fromWire` cannot supply the decoders. A node
+  /// ABOVE a generic descendant is skipped too: the rebuild switch omits that
+  /// descendant (its type parameters are not nameable in the descriptor), so a
+  /// field write on one would silently return the unchanged entity instead of
+  /// applying the value or failing (review finding on arrrrny/zorphy#1168).
   bool _emittable(ZorphyNodeIr node) {
     if (node.typeParameters.isNotEmpty) return false;
     if (node.archetype == ArchetypeKind.entity) {
@@ -31,7 +35,10 @@ extension _EntityDescriptorTypes on EntityDescriptorGenerator {
     }
     if (node.archetype == ArchetypeKind.value) {
       return !node.isUnion &&
-          node.superTypes.every((ancestor) => ancestor.typeParameters.isEmpty);
+          node.superTypes.every(
+            (ancestor) => ancestor.typeParameters.isEmpty,
+          ) &&
+          !_omitsGenericLeaf(node);
     }
     return false;
   }

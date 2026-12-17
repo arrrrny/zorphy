@@ -65,19 +65,33 @@ final wire = d.toWire(input);
 final back = d.fromWire(wire);
 ```
 
-Both family descriptors extend `ZorphyTypeDescriptor<T>`, so a registry that
+Both family descriptors implement `ZorphyTypeDescriptor<T>`, so a registry that
 only needs a type's name, fields or codec can accept that base and hold entities
-and values together:
+and values together. A clean name is only unique within one library, so an
+entity and a value can share one: reject the duplicate instead of letting the
+second assignment silently replace the first.
 
 ```dart
 final registry = <String, ZorphyTypeDescriptor>{};
-registry[Listing.descriptor.typeName] = Listing.descriptor;
-registry[UpdateAddressInput.descriptor.typeName] = UpdateAddressInput.descriptor;
+
+void register(ZorphyTypeDescriptor descriptor) {
+  final previous = registry[descriptor.typeName];
+  if (previous != null && previous.runtimeType != descriptor.runtimeType) {
+    throw StateError('duplicate descriptor name: ${descriptor.typeName}');
+  }
+  registry[descriptor.typeName] = descriptor;
+}
+
+register(Listing.descriptor);
+register(UpdateAddressInput.descriptor);
 ```
 
-The descriptor is emitted on every non-generic node of a value hierarchy (a
-sealed root, an intermediate and each concrete leaf), while a `@ZorphyUnion`
-root keeps its own `ZorphyUnionBase` family and gets none.
+The descriptor is emitted on every eligible node of a value hierarchy (a sealed
+root, an intermediate and each concrete leaf) as `<Name>.descriptor`, falling
+back to `valueDescriptor` and then `$$descriptor` when a member already occupies
+the name. A generic node, a node below a generic ancestor, or a node with a
+generic descendant gets none, and a `@ZorphyUnion` root keeps its own
+`ZorphyUnionBase` family and gets none either.
 
 ## Why it matters for AOT
 

@@ -630,6 +630,35 @@ void main() {
         expect(_fields(_ir([generic])), isEmpty);
       });
 
+      test('a value node below a generic ancestor is skipped', () {
+        // The second guard of `_emittable`: a NON-generic leaf under a
+        // generic ancestor is still unemittable, because the descriptor's
+        // zero-argument `fromWire` cannot supply the re-declared decoders.
+        final genericRoot = value(r'$Box', typeParameters: ['T']);
+        final leaf = value(r'$Item', superTypes: [genericRoot]);
+        expect(_fields(_ir([genericRoot, leaf])), isEmpty);
+      });
+
+      test('a value root above a generic leaf is skipped', () {
+        // A generic leaf is omitted from the rebuild switch (its type
+        // parameters are not nameable in the descriptor), so admitting its
+        // root would let a field write silently return the unchanged entity.
+        // Admission rejects the whole subtree instead.
+        final genericLeaf = value(r'$Leaf', typeParameters: ['T']);
+        final root = value(
+          r'$Root',
+          concreteLeaf: false,
+          directSubTypes: [genericLeaf],
+          allConcreteLeaves: [genericLeaf],
+        );
+        final irLikeLeaf = genericLeaf.copyWith(superTypes: [root]);
+        final irLikeRoot = root.copyWith(directSubTypes: [irLikeLeaf]);
+        final ir = _ir([irLikeRoot, irLikeLeaf]);
+
+        expect(_fields(ir), isEmpty);
+        expect(_render(ir), isNot(contains('_RootDescriptor')));
+      });
+
       test('a value field occupying `descriptor` moves the registry to '
           '`valueDescriptor`', () {
         final node = value(r'$V', fields: [_fld('descriptor', 'int')]);

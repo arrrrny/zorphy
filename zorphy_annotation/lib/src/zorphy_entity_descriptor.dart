@@ -36,6 +36,12 @@ abstract interface class ZorphyTypeDescriptor<T extends ZorphyPolymorphicBase> {
   /// [ZorphyWireMode.tolerant] ignores additive unknown keys (the transport
   /// policy), while a persistence adapter holding a stored row passes
   /// [ZorphyWireMode.strict] to reject contract drift.
+  ///
+  /// On a `@ZorphyEntity` that static decoder runs the entity's own
+  /// `migrateWire` upcast from the stored schema version FIRST and applies
+  /// [mode] to the upcast map after it — an adapter reading a persisted row
+  /// relies on that ordering, so it holds the raw row and lets this method
+  /// forward it.
   ZorphyBoundaryResult<T> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
@@ -228,10 +234,18 @@ abstract interface class ZorphySingleKeyDescriptor<
 ///
 /// The generator emits one
 /// `static const <Value>descriptor = _<Value>Descriptor._();` on every
-/// non-generic `@ZorphyValue` class, so a registry that accepts
+/// eligible `@ZorphyValue` node, so a registry that accepts
 /// [ZorphyTypeDescriptor] keeps the type instead of silently dropping it
 /// (`ZfaTypeRegistry` in `zuraffa_core` accepted only
 /// [ZorphyEntityDescriptor], which is how the Vendure input object vanished
 /// from its module's static list).
+///
+/// "Eligible" is narrower than "every value": a `@ZorphyUnion` root belongs to
+/// the union family, and a generic node, a node below a generic ancestor, or a
+/// node with a generic descendant is omitted (its type parameters cannot be
+/// supplied to `fromWire` nor written through by the rebuild switch). The
+/// constant is named `descriptor` when that member is free, else
+/// `valueDescriptor`, else `$$descriptor`; a node whose own or inherited
+/// members occupy all three gets no constant (and no descriptor class) at all.
 abstract interface class ZorphyValueDescriptor<T extends ZorphyValueBase>
     implements ZorphyTypeDescriptor<T> {}

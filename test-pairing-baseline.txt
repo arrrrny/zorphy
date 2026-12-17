@@ -49,14 +49,10 @@ zorphy/lib/src/emission/boundary_codec_emitter/towire_body.dart
 zorphy/lib/src/emission/emission_name_helpers.dart
 zorphy/lib/src/emission/emitter.dart
 zorphy/lib/src/emission/entity_descriptor_generator/diff_helpers.dart
-zorphy/lib/src/emission/entity_descriptor_generator/field_helpers.dart
 zorphy/lib/src/emission/entity_descriptor_generator/indexes_class.dart
 zorphy/lib/src/emission/entity_descriptor_generator/key_helpers.dart
 zorphy/lib/src/emission/entity_descriptor_generator/public_api.dart
-zorphy/lib/src/emission/entity_descriptor_generator/sections_a.dart
-zorphy/lib/src/emission/entity_descriptor_generator/sections_b.dart
 zorphy/lib/src/emission/entity_descriptor_generator/statics.dart
-zorphy/lib/src/emission/entity_descriptor_generator/type_helpers.dart
 zorphy/lib/src/emission/intent_emitter/decode.dart
 zorphy/lib/src/emission/intent_emitter/descriptor.dart
 zorphy/lib/src/emission/intent_emitter/type_helpers.dart
