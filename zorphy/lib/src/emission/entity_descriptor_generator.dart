@@ -129,18 +129,25 @@ final class EntityDescriptorGenerator {
         '${writable ? _rebuild(node, field.name, field.type) : 'entity'})';
 
     final fieldsList = '[${fields.map(fieldDescriptor).join(', ')}]';
+    // A @ZorphyValue has no identity and no patch: its descriptor carries only
+    // the shared type-descriptor surface (arrrrny/zorphy#1167).
+    final identity = node.archetype == ArchetypeKind.entity;
 
     return Class((c) {
       c.name = '_${name}Descriptor';
       c.modifier = ClassModifier.final$;
       c.implements.add(referType(_descriptorType(node)));
       c.docs.add(
-        '/// The reflection-free descriptor for [$name] (issue #251).',
+        identity
+            ? '/// The reflection-free descriptor for [$name] (issue #251).'
+            : '/// The reflection-free value descriptor for [$name] '
+                  '(arrrrny/zorphy#1167).',
       );
       _descriptorSectionsA(
         c,
         node: node,
         name: name,
+        identity: identity,
         pointerConsts: pointerConsts,
         keyFields: keyFields,
         singleKey: singleKey,
@@ -152,6 +159,7 @@ final class EntityDescriptorGenerator {
         c,
         node: node,
         name: name,
+        identity: identity,
         pointerConsts: pointerConsts,
         keyFields: keyFields,
         singleKey: singleKey,
@@ -159,7 +167,7 @@ final class EntityDescriptorGenerator {
         keyDescriptors: keyDescriptors,
         fieldsList: fieldsList,
       );
-      _descriptorSectionsC(c, name: name, fields: fields);
+      _descriptorSectionsC(c, name: name, identity: identity, fields: fields);
     });
   }
 }

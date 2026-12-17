@@ -4,22 +4,37 @@
 part of '../entity_descriptor_generator.dart';
 
 extension _EntityDescriptorTypes on EntityDescriptorGenerator {
-  /// A node is emittable when it is a non-generic, non-intent entity ROOT — a
-  /// standalone entity or a sealed hierarchy root — with a principal key.
+  /// A node is emittable when it can carry the descriptor the generator
+  /// describes: a non-generic `@ZorphyEntity` root with a principal key, or a
+  /// non-generic `@ZorphyValue` node (arrrrny/zorphy#1167).
   ///
-  /// A root's patch is SELF-TYPED: `<Root>Patch implements ZorphyPatch<<Root>>`
-  /// and its static `diff` returns `<Root>Patch`, so the descriptor's
-  /// `diff`/`applyPatch` type-check at `ZorphyPatch<<Root>>`. A hierarchy LEAF's
-  /// patch extends the root patch (`<Leaf>Patch extends <Root>Patch`), so it is
-  /// a `ZorphyPatch<<Root>>`, NOT a `ZorphyPatch<<Leaf>>` — a leaf descriptor
-  /// could not return one. An abstract intermediate's patch is a typedef with
-  /// no reachable static `diff`. Both are excluded; a generic container is
-  /// parameterised by the root type it stores anyway. Intents carry no patch.
-  bool _emittable(ZorphyNodeIr node) =>
-      node.archetype == ArchetypeKind.entity &&
-      node.typeParameters.isEmpty &&
-      node.superTypes.isEmpty &&
-      node.principalKeyFields.isNotEmpty;
+  /// Entity: a root's patch is SELF-TYPED: `<Root>Patch implements
+  /// ZorphyPatch<<Root>>` and its static `diff` returns `<Root>Patch`, so the
+  /// descriptor's `diff`/`applyPatch` type-check at `ZorphyPatch<<Root>>`. A
+  /// hierarchy LEAF's patch extends the root patch (`<Leaf>Patch extends
+  /// <Root>Patch`), so it is a `ZorphyPatch<<Root>>`, NOT a
+  /// `ZorphyPatch<<Leaf>>` — a leaf descriptor could not return one. An
+  /// abstract intermediate's patch is a typedef with no reachable static
+  /// `diff`. Both are excluded; a generic container is parameterised by the
+  /// root type it stores anyway. Intents carry no patch.
+  ///
+  /// Value: there is no patch to constrain it, so every node of a plain value
+  /// hierarchy qualifies. A `@ZorphyUnion` lowers to the value archetype but
+  /// implements `ZorphyUnionBase`, and the value descriptor is bound to
+  /// `ZorphyValueBase`. A generic node (or one below a generic ancestor) is
+  /// skipped: its static `fromWire` re-declares the type parameters, and the
+  /// descriptor's zero-argument `fromWire` cannot supply the decoders.
+  bool _emittable(ZorphyNodeIr node) {
+    if (node.typeParameters.isNotEmpty) return false;
+    if (node.archetype == ArchetypeKind.entity) {
+      return node.superTypes.isEmpty && node.principalKeyFields.isNotEmpty;
+    }
+    if (node.archetype == ArchetypeKind.value) {
+      return !node.isUnion &&
+          node.superTypes.every((ancestor) => ancestor.typeParameters.isEmpty);
+    }
+    return false;
+  }
 
   /// The descriptor interface a node's generated class implements.
   ///
@@ -34,12 +49,16 @@ extension _EntityDescriptorTypes on EntityDescriptorGenerator {
   /// The descriptor interface a node's generated class implements, type
   /// arguments included.
   ///
-  /// A SCALAR identity stays `ZorphySingleKeyDescriptor<Name>`; a composite
-  /// one names its generated key record (`ZorphyCompositeKeyDescriptor<Name,
-  /// NameKey>`), which is what narrows `decodeKey` to the typed identity
-  /// (zorphy#997).
+  /// A value takes the identity-free family interface (arrrrny/zorphy#1167).
+  /// An entity keeps its key narrowing: a SCALAR identity stays
+  /// `ZorphySingleKeyDescriptor<Name>`; a composite one names its generated
+  /// key record (`ZorphyCompositeKeyDescriptor<Name, NameKey>`), which is what
+  /// narrows `decodeKey` to the typed identity (zorphy#997).
   String _descriptorType(ZorphyNodeIr node) {
     final name = node.cleanName;
+    if (node.archetype == ArchetypeKind.value) {
+      return 'ZorphyValueDescriptor<$name>';
+    }
     return node.principalKeyFields.length == 1
         ? '${_descriptorInterface(node)}<$name>'
         : '${_descriptorInterface(node)}<$name, ${name}Key>';

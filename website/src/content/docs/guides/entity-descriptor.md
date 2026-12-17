@@ -52,6 +52,33 @@ construction. The generated `_<Name>Descriptor` supplies the typed extractors.
 Generic code that accepts either takes the base `ZorphyEntityDescriptor` and
 uses `encodeKey` / `keyDigest`.
 
+## Value descriptors
+
+A `@ZorphyValue` has no identity and no patch, so it gets its own family
+descriptor instead of the entity one: `<Name>.descriptor` is a
+`ZorphyValueDescriptor<Name>` carrying the identity-free half of the surface —
+`typeName`, `fields`, `toWire`, `fromWire(mode:)` and `fieldByPath`.
+
+```dart
+final d = UpdateAddressInput.descriptor; // ZorphyValueDescriptor<UpdateAddressInput>
+final wire = d.toWire(input);
+final back = d.fromWire(wire);
+```
+
+Both family descriptors extend `ZorphyTypeDescriptor<T>`, so a registry that
+only needs a type's name, fields or codec can accept that base and hold entities
+and values together:
+
+```dart
+final registry = <String, ZorphyTypeDescriptor>{};
+registry[Listing.descriptor.typeName] = Listing.descriptor;
+registry[UpdateAddressInput.descriptor.typeName] = UpdateAddressInput.descriptor;
+```
+
+The descriptor is emitted on every non-generic node of a value hierarchy (a
+sealed root, an intermediate and each concrete leaf), while a `@ZorphyUnion`
+root keeps its own `ZorphyUnionBase` family and gets none.
+
 ## Why it matters for AOT
 
 Nothing in the generated surface reads a runtime type name, so tree-shaking

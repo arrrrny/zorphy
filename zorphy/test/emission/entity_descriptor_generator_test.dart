@@ -22,11 +22,12 @@ ZorphyNodeIr _node(
   String className, {
   required List<ZorphyFieldIr> fields,
   List<String> principalKeyFields = const ['id'],
+  ArchetypeKind archetype = ArchetypeKind.entity,
 }) => ZorphyNodeIr(
   className: className,
   qualifiedName: 'test.dart#$className',
   cleanName: concreteTypeName(className),
-  archetype: ArchetypeKind.entity,
+  archetype: archetype,
   isSealedRoot: false,
   isAbstractIntermediate: false,
   isConcreteLeaf: true,
@@ -135,6 +136,25 @@ void main() {
 
       expect(code, contains("final c0 = key['id'];"));
       expect(code, contains('return BoundaryOk(c0 as String);'));
+    });
+
+    test('a value node is described without a key local or key method', () {
+      // arrrrny/zorphy#1167: values share the descriptor surface but carry no
+      // identity, so none of the principal-key machinery may be emitted for
+      // one.
+      final code = _render(
+        _node(
+          r'$UpdateAddressInput',
+          archetype: ArchetypeKind.value,
+          principalKeyFields: const [],
+          fields: [_fld('street', 'String')],
+        ),
+      );
+
+      expect(code, contains('ZorphyValueDescriptor<UpdateAddressInput>'));
+      expect(code, contains('return entity.toWire();'));
+      expect(code, isNot(contains("key['")));
+      expect(code, isNot(contains('principalKeyFields')));
     });
   });
 }

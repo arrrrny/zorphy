@@ -8,6 +8,7 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
     ClassBuilder c, {
     required ZorphyNodeIr node,
     required String name,
+    required bool identity,
     required Map<String, String> pointerConsts,
     required List<String> keyFields,
     required bool singleKey,
@@ -32,6 +33,11 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           ..body = Code("return '$name';");
       }),
     );
+
+    // Everything below reads or writes an IDENTITY, which a @ZorphyValue
+    // does not have (arrrrny/zorphy#1167): its descriptor stops at the
+    // shared type-descriptor surface.
+    if (!identity) return;
 
     c.methods.add(
       Method((m) {
@@ -200,6 +206,7 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
   void _descriptorSectionsC(
     ClassBuilder c, {
     required String name,
+    required bool identity,
     required List<_DescriptorField> fields,
   }) {
     c.methods.add(
@@ -224,6 +231,9 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           );
       }),
     );
+
+    // Both operate on a `ZorphyPatch<T>`, and a @ZorphyValue has no patch.
+    if (!identity) return;
 
     c.methods.add(
       Method((m) {

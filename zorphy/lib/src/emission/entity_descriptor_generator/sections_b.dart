@@ -8,6 +8,7 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
     ClassBuilder c, {
     required ZorphyNodeIr node,
     required String name,
+    required bool identity,
     required Map<String, String> pointerConsts,
     required List<String> keyFields,
     required bool singleKey,
@@ -15,27 +16,33 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
     required List<_DescriptorField> keyDescriptors,
     required String fieldsList,
   }) {
-    c.methods.add(
-      Method((m) {
-        m
-          ..name = 'decodeKey'
-          ..returns = referType(
-            singleKey
-                ? 'ZorphyBoundaryResult<${keyDescriptors.single.type}>'
-                : 'ZorphyBoundaryResult<${name}Key>',
-          )
-          ..requiredParameters.add(
-            Parameter(
-              (p) => p
-                ..name = 'key'
-                ..type = referType('Map<String, Object?>'),
-            ),
-          )
-          ..body = Code(
-            _decodeKeyBody(name, keyDescriptors, pointerConsts: pointerConsts),
-          );
-      }),
-    );
+    if (identity) {
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'decodeKey'
+            ..returns = referType(
+              singleKey
+                  ? 'ZorphyBoundaryResult<${keyDescriptors.single.type}>'
+                  : 'ZorphyBoundaryResult<${name}Key>',
+            )
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'key'
+                  ..type = referType('Map<String, Object?>'),
+              ),
+            )
+            ..body = Code(
+              _decodeKeyBody(
+                name,
+                keyDescriptors,
+                pointerConsts: pointerConsts,
+              ),
+            );
+        }),
+      );
+    }
 
     c.methods.add(
       Method((m) {
@@ -47,59 +54,64 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
       }),
     );
 
-    c.methods.add(
-      Method((m) {
-        m
-          ..name = 'indexes'
-          ..type = MethodType.getter
-          ..returns = referType('List<ZorphyIndex<$name>>')
-          ..body = node.indexes.isEmpty
-              ? Code('return const <ZorphyIndex<$name>>[];')
-              : Code('return ${name}Indexes.all;');
-      }),
-    );
+    // Indexes are declared on an entity root only (the resolver rejects
+    // `@ZorphyIndex` elsewhere), so the value descriptor does not declare the
+    // member at all.
+    if (identity) {
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'indexes'
+            ..type = MethodType.getter
+            ..returns = referType('List<ZorphyIndex<$name>>')
+            ..body = node.indexes.isEmpty
+                ? Code('return const <ZorphyIndex<$name>>[];')
+                : Code('return ${name}Indexes.all;');
+        }),
+      );
 
-    c.methods.add(
-      Method((m) {
-        m
-          ..name = 'diff'
-          ..returns = referType('ZorphyPatch<$name>')
-          ..requiredParameters.addAll([
-            Parameter(
-              (p) => p
-                ..name = 'previous'
-                ..type = referType(name),
-            ),
-            Parameter(
-              (p) => p
-                ..name = 'next'
-                ..type = referType(name),
-            ),
-          ])
-          ..body = _diffBody(node);
-      }),
-    );
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'diff'
+            ..returns = referType('ZorphyPatch<$name>')
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'previous'
+                  ..type = referType(name),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'next'
+                  ..type = referType(name),
+              ),
+            ])
+            ..body = _diffBody(node);
+        }),
+      );
 
-    c.methods.add(
-      Method((m) {
-        m
-          ..name = 'applyPatch'
-          ..returns = referType(name)
-          ..requiredParameters.addAll([
-            Parameter(
-              (p) => p
-                ..name = 'entity'
-                ..type = referType(name),
-            ),
-            Parameter(
-              (p) => p
-                ..name = 'patch'
-                ..type = referType('ZorphyPatch<$name>'),
-            ),
-          ])
-          ..body = Code('return patch.apply(entity);');
-      }),
-    );
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'applyPatch'
+            ..returns = referType(name)
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'entity'
+                  ..type = referType(name),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'patch'
+                  ..type = referType('ZorphyPatch<$name>'),
+              ),
+            ])
+            ..body = Code('return patch.apply(entity);');
+        }),
+      );
+    }
 
     c.methods.add(
       Method((m) {
@@ -146,7 +158,7 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
       }),
     );
 
-    if (singleKey) {
+    if (identity && singleKey) {
       c.methods.add(
         Method((m) {
           m
