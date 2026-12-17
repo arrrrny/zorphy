@@ -89,6 +89,7 @@
     <file>lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter/class_constants.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter/class_constructors.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter/class_named_constructors.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter/class_emit_stage.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter/class_equality_members.dart</file>
     <file>lib/src/emission/polymorphic_class_emitter/class_field_helpers.dart</file>

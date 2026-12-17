@@ -62,6 +62,7 @@ part 'polymorphic_class_emitter/class_emit_stage.dart';
 part 'polymorphic_class_emitter/class_spec_stage.dart';
 part 'polymorphic_class_emitter/class_spec_keys.dart';
 part 'polymorphic_class_emitter/class_constructors.dart';
+part 'polymorphic_class_emitter/class_named_constructors.dart';
 part 'polymorphic_class_emitter/class_field_helpers.dart';
 part 'polymorphic_class_emitter/variant_factories.dart';
 part 'polymorphic_class_emitter/variant_fields.dart';

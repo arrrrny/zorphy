@@ -254,5 +254,34 @@ final class \$Flags {
       expect(params.map((p) => p.isFieldFormal), [true, false]);
       expect(params.map((p) => p.isSuperFormal), [false, false]);
     });
+
+    test('a super formal is flagged', () async {
+      final library = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+class \$Base {
+  const \$Base({int plain = 0});
+}
+
+@ZorphyValue()
+final class \$Flags extends \$Base {
+  final String id;
+
+  const \$Flags({required this.id, super.plain});
+}
+''',
+      );
+      final constructor = _class(
+        library,
+        r'$Flags',
+      ).constructors.singleWhere((c) => c.name == 'new');
+      final params = constructor.firstFragment.formalParameters
+          .map(ArchetypeParser.userParam)
+          .toList();
+      expect(params.map((p) => p.name), ['id', 'plain']);
+      expect(params.map((p) => p.isSuperFormal), [false, true]);
+    });
   });
 }

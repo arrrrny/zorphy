@@ -98,7 +98,6 @@ zorphy/lib/src/migration/v3_codemod/codemod_entity_scan.dart
 zorphy/lib/src/migration/v3_codemod/codemod_helpers.dart
 zorphy/lib/src/migration/v3_codemod/codemod_nullability.dart
 zorphy/lib/src/parser/declared_type_text.dart
-zorphy/lib/src/parser/hierarchy_resolver/node_reader_fields.dart
 zorphy/lib/src/parser/hierarchy_resolver/resolve_finalize.dart
 zorphy/lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart
 zorphy/lib/src/parser/polymorphic_ir/archetype_kind.dart

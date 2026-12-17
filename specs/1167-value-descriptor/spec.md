@@ -49,4 +49,4 @@ descriptor it registers.
 | AC-2 | the value descriptor carries no identity/patch/index members | `zorphy/test/runtime/entity_descriptor_generator_test.dart` |
 | AC-3 | every non-generic node of a value hierarchy is described; a union root and a generic node are not | `zorphy/test/runtime/entity_descriptor_generator_test.dart` |
 | AC-4 | the emitted descriptor compiles in the real build_runner fixture | `zorphy/test/generation/issue_223_v3_archetypes_e2e_test.dart` |
-| AC-5 | entity descriptors remain type descriptors and a value descriptor is not one | `zorphy_annotation/test/zorphy_entity_descriptor_test.dart` |
+| AC-5 | entity descriptors remain type descriptors, and a value descriptor is a type descriptor but not an entity descriptor | `zorphy_annotation/test/zorphy_entity_descriptor_test.dart` |

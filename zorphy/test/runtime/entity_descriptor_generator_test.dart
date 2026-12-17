@@ -571,24 +571,45 @@ void main() {
 
       test('every non-generic node of a value hierarchy gets a descriptor', () {
         final leaf = value(r'$Circle', fields: [_fld('radius', 'double')]);
-        final root = value(
-          r'$Shape',
+        final intermediate = value(
+          r'$Polygon',
           concreteLeaf: false,
           directSubTypes: [leaf],
           allConcreteLeaves: [leaf],
+          fields: [_fld('sides', 'int')],
+        );
+        final root = value(
+          r'$Shape',
+          concreteLeaf: false,
+          directSubTypes: [intermediate],
+          allConcreteLeaves: [leaf],
           fields: [_fld('area', 'double')],
         );
-        final irLikeLeaf = leaf.copyWith(superTypes: [root]);
-        final irLikeRoot = root.copyWith(directSubTypes: [irLikeLeaf]);
-        final ir = _ir([irLikeRoot, irLikeLeaf]);
+        final irLikeLeaf = leaf.copyWith(superTypes: [intermediate]);
+        final irLikeIntermediate = intermediate.copyWith(
+          superTypes: [root],
+          directSubTypes: [irLikeLeaf],
+        );
+        final irLikeRoot = root.copyWith(directSubTypes: [irLikeIntermediate]);
+        final ir = _ir([irLikeRoot, irLikeIntermediate, irLikeLeaf]);
 
-        expect(_fields(ir).keys, unorderedEquals([r'$Shape', r'$Circle']));
+        expect(
+          _fields(ir).keys,
+          unorderedEquals([r'$Shape', r'$Polygon', r'$Circle']),
+        );
         final code = _render(ir);
         expect(
           code,
           contains(
             'final class _ShapeDescriptor implements '
             'ZorphyValueDescriptor<Shape> {',
+          ),
+        );
+        expect(
+          code,
+          contains(
+            'final class _PolygonDescriptor implements '
+            'ZorphyValueDescriptor<Polygon> {',
           ),
         );
         expect(
