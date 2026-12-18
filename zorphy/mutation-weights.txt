@@ -126,6 +126,7 @@ lib/src/emission/polymorphic_class_emitter/class_emit_stage.dart 27
 lib/src/emission/polymorphic_class_emitter/class_equality_members.dart 7
 lib/src/emission/polymorphic_class_emitter/class_field_helpers.dart 18
 lib/src/emission/polymorphic_class_emitter/class_misc_helpers.dart 5
+lib/src/emission/polymorphic_class_emitter/class_named_constructors.dart 53
 lib/src/emission/polymorphic_class_emitter/class_spec_keys.dart 14
 lib/src/emission/polymorphic_class_emitter/class_spec_stage.dart 36
 lib/src/emission/polymorphic_class_emitter/class_value_members.dart 20

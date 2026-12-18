@@ -44,7 +44,7 @@ void main() {
         // version-locked trio). The record moves with the pin: `^3.7.0` names
         // the release being cut, so it is updated in the same change that bumps
         // the trio.
-        'zorphy_annotation': '^3.9.5',
+        'zorphy_annotation': '^3.9.6',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',
