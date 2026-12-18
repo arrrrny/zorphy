@@ -60,6 +60,8 @@ zorphy/lib/src/emission/intent_emitter/class_members.dart
 zorphy/lib/src/emission/intent_emitter/payload_helpers.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_constants.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_misc_helpers.dart
+zorphy/lib/src/emission/polymorphic_class_emitter/class_named_constructors.dart
+zorphy/lib/src/emission/polymorphic_class_emitter/polymorphic_field.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter.dart
 zorphy/lib/src/emission/wire_kind.dart
 zorphy/lib/src/helpers.dart
@@ -81,6 +83,7 @@ zorphy/lib/src/parser/hierarchy_resolver.dart
 zorphy/lib/src/parser/polymorphic_ir.dart
 zorphy/lib/src/parser/polymorphic_ir/archetype_kind.dart
 zorphy/lib/src/parser/polymorphic_ir/field_ir.dart
+zorphy/lib/src/parser/polymorphic_ir/library_ir.dart
 zorphy/lib/src/parser/polymorphic_ir/user_member_ir.dart
 zorphy/lib/src/parser/polymorphic_ir/variant_factory_ir.dart
 zorphy/lib/src/plugin/plugin_context.dart
