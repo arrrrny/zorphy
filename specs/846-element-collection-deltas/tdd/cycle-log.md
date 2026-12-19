@@ -209,3 +209,39 @@ from the composer.
   → `00:27 +9: All tests passed!`
 - `cd zorphy && dart test -j 2 test/api/api_summary_golden_test.dart`
   → `00:55 +3: All tests passed!`
+
+
+## Cycle 4 — #1197: the deltas compare carried elements deeply
+
+`ListPatchDelta.diff` opened with a deep whole-list check but then compared
+elements with `==` in the common-prefix scan, in the same-length update loop,
+and in `diffKeyed`'s surviving-element check; `MapPatchDelta.diff` compared
+values the same way. A nested `List`/`Map` rebuilt with identical contents
+(a wire round-trip, a copy) was therefore read as a change: spurious
+update/upsert/put ops, and a diff that was not idempotent against its own
+result.
+
+The fix is one shared `_deepEquals` in `patch.dart` — delegating to the public
+`ZorphyCollections.equals`, because `equality.dart`'s helper is
+library-private — used at every one of those four compares.
+
+New mirrored tests: `zorphy_annotation/test/list_patch_delta_test.dart`,
+`zorphy_annotation/test/map_patch_delta_test.dart`.
+
+**RED evidence (command run, output excerpted):**
+
+```bash
+cd zorphy_annotation && dart test -j 2 test/list_patch_delta_test.dart test/map_patch_delta_test.dart test/intent_test.dart
+```
+
+```text
+→ `00:09 +6 -14: Some tests failed.`
+Failing tests:
+  test/intent_test.dart: ZorphyIntentDigest cycle detection (#1197) a self-referential list is an ArgumentError, not a stack overflow
+  test/intent_test.dart: ZorphyIntentDigest cycle detection (#1197) a self-referential map is an ArgumentError
+  test/intent_test.dart: ZorphyIntentDigest depth bound (#1197) nesting one past the bound is rejected
+  test/intent_test.dart: ZorphyIntentDigest zero normalization (#1197) negative zero and positive zero digest alike
+  ... and 10 more
+```
+
+**GREEN evidence.** Same command → `00:04 +20: All tests passed!`

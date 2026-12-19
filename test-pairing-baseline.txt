@@ -109,10 +109,7 @@ zorphy/lib/src/parser/polymorphic_ir/variant_factory_ir.dart
 zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/plugin_context_from_node.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
-zorphy_annotation/lib/src/intent.dart
-zorphy_annotation/lib/src/list_patch_delta.dart
 zorphy_annotation/lib/src/list_patch_op.dart
-zorphy_annotation/lib/src/map_patch_delta.dart
 zorphy_annotation/lib/src/map_patch_op.dart
 zorphy_annotation/lib/src/patch.dart
 zorphy_annotation/lib/src/patch_base.dart

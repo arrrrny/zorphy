@@ -19,6 +19,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import 'archetype_bases.dart';
+
 /// The canonical-JSON + SHA-256 digest of one intent payload.
 ///
 /// Generated `intentDigest()` methods call [compute] with their own
@@ -43,7 +45,17 @@ abstract final class ZorphyIntentDigest {
       _canonicalJson({'intentName': intentName, 'fields': fields});
 
   /// Canonicalizes [value] with alphabetically sorted object keys.
-  static String _canonicalJson(Object? value) {
+  ///
+  /// [depth] counts the containers between the root and [value]. A container
+  /// deeper than [maxDepth], or one already on the active path [active] (a
+  /// cycle), raises [ArgumentError]: a hostile or accidental graph must fail
+  /// deterministically, never exhaust the stack.
+  static String _canonicalJson(
+    Object? value, {
+    int depth = 0,
+    int maxDepth = zorphyWireMaxDepth,
+    Set<Object>? active,
+  }) {
     if (value == null) return 'null';
     if (value is String) return jsonEncode(value);
     if (value is bool) return value ? 'true' : 'false';
@@ -60,22 +72,34 @@ abstract final class ZorphyIntentDigest {
           : _canonicalDouble(value as double);
     }
     if (value is Map) {
-      final keys = <String>[];
-      for (final key in value.keys) {
-        if (key is! String) {
-          throw ArgumentError.value(
-            key,
-            'value',
-            'an intent field map key must be a String, got ${key.runtimeType}',
-          );
+      final path = active ?? Set<Object>.identity();
+      _enter(value, depth, maxDepth, path);
+      try {
+        final keys = <String>[];
+        for (final key in value.keys) {
+          if (key is! String) {
+            throw ArgumentError.value(
+              key,
+              'value',
+              'an intent field map key must be a String, got ${key.runtimeType}',
+            );
+          }
+          keys.add(key);
         }
-        keys.add(key);
+        keys.sort();
+        return '{${keys.map((k) => '${jsonEncode(k)}:${_canonicalJson(value[k], depth: depth + 1, maxDepth: maxDepth, active: path)}').join(',')}}';
+      } finally {
+        path.remove(value);
       }
-      keys.sort();
-      return '{${keys.map((k) => '${jsonEncode(k)}:${_canonicalJson(value[k])}').join(',')}}';
     }
     if (value is List) {
-      return '[${value.map(_canonicalJson).join(',')}]';
+      final path = active ?? Set<Object>.identity();
+      _enter(value, depth, maxDepth, path);
+      try {
+        return '[${value.map((item) => _canonicalJson(item, depth: depth + 1, maxDepth: maxDepth, active: path)).join(',')}]';
+      } finally {
+        path.remove(value);
+      }
     }
     throw ArgumentError.value(
       value,
@@ -83,6 +107,34 @@ abstract final class ZorphyIntentDigest {
       'an intent field must be JSON-encodable (null, bool, num, String, '
           'Map<String, Object?>, or a List of those)',
     );
+  }
+
+  /// Opens [container] on the active path, or explains why it may not open.
+  ///
+  /// The depth check comes first (it is the cheaper, and a too-deep graph is
+  /// reported as such even when a cycle sits deeper); [path] is an
+  /// identity-keyed set, so two distinct containers with equal contents are
+  /// never mistaken for one another.
+  static void _enter(
+    Object container,
+    int depth,
+    int maxDepth,
+    Set<Object> path,
+  ) {
+    if (depth > maxDepth) {
+      throw ArgumentError.value(
+        container,
+        'value',
+        'an intent field nests deeper than maxDepth ($maxDepth)',
+      );
+    }
+    if (!path.add(container)) {
+      throw ArgumentError.value(
+        container,
+        'value',
+        'an intent field is a cyclic container: it contains itself',
+      );
+    }
   }
 
   /// Shortest round-trip form of a finite double, with the `.0` of a
@@ -95,8 +147,12 @@ abstract final class ZorphyIntentDigest {
   /// It is NOT true that `toString()` never uses exponent notation
   /// (`1e21.toString()` is `1e+21`); that does not break the contract, because
   /// the representation is deterministic across hosts, processes and runs.
+  ///
+  /// `-0.0` is folded onto `0.0` first (#1197): the two are numerically the
+  /// same double (`-0.0 == 0.0`), so they must carry one digest, while the int
+  /// `0` still prints `0` without a decimal point and stays distinct.
   static String _canonicalDouble(double value) {
-    final text = value.toString();
+    final text = (value == 0.0 ? 0.0 : value).toString();
     return text;
   }
 }
