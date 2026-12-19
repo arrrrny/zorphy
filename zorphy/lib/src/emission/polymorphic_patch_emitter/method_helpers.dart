@@ -142,4 +142,87 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
     }
     return 'ZorphyPatchWire.mapKey<$type>($value, $path, violations)';
   }
+
+  /// The shape-discriminated decode for a delta-capable `List` field (#1001):
+  /// a bare array is a whole value, an `{'ops': [...]}` map a list delta.
+  String _listDeltaDecode(
+    NameTypeClassComment field,
+    String value,
+    String path,
+    String declared,
+    Set<String> enumTypes,
+  ) {
+    final element = _listElementType(declared)!;
+    final read = _readValue(
+      element,
+      'element',
+      'elementPath',
+      enumTypes,
+      wireTypes: field.wireElementTypes,
+    );
+    return '(() { '
+        'if ($value is List) { '
+        'final decoded = ZorphyPatchWire.listValue<$element>('
+        '$value, $path, violations, '
+        '(element, elementPath, violations) => $read); '
+        'return decoded == null '
+        '? null '
+        ': PatchValue<$declared>.set(decoded); '
+        '} '
+        'if ($value is Map) { '
+        'final decoded = ZorphyPatchWire.listDelta<$element>('
+        '$value, $path, violations, '
+        '(element, elementPath, violations) => $read); '
+        'return decoded == null '
+        '? null '
+        ': PatchValue<$declared>.delta(decoded); '
+        '} '
+        'violations.add(FieldViolation(path: $path, '
+        "expected: 'List<Object?> or a list delta', "
+        'actual: ZorphyPatchWire.describe($value))); '
+        'return null; })()';
+  }
+
+  /// The shape-discriminated decode for a delta-capable `Map` field (#1001):
+  /// a map is a whole value, a bare step list a map delta.
+  String _mapDeltaDecode(
+    NameTypeClassComment field,
+    String value,
+    String path,
+    String declared,
+    Set<String> enumTypes,
+  ) {
+    final args = _typeArguments(declared)!;
+    final readKey = _readKeyValue(args[0], 'key', 'keyPath', enumTypes);
+    final readValue = _readValue(
+      args[1],
+      'entry',
+      'entryPath',
+      enumTypes,
+      wireTypes: field.wireElementTypes,
+    );
+    return '(() { '
+        'if ($value is Map) { '
+        'final decoded = ZorphyPatchWire.mapValue<${args[0]}, ${args[1]}>('
+        '$value, $path, violations, '
+        'decodeKey: (key, keyPath, violations) => $readKey, '
+        'decodeValue: (entry, entryPath, violations) => $readValue); '
+        'return decoded == null '
+        '? null '
+        ': PatchValue<$declared>.set(decoded); '
+        '} '
+        'if ($value is List) { '
+        'final decoded = ZorphyPatchWire.mapDelta<${args[0]}, ${args[1]}>('
+        '$value, $path, violations, '
+        'decodeKey: (key, keyPath, violations) => $readKey, '
+        'decodeValue: (entry, entryPath, violations) => $readValue); '
+        'return decoded == null '
+        '? null '
+        ': PatchValue<$declared>.delta(decoded); '
+        '} '
+        'violations.add(FieldViolation(path: $path, '
+        "expected: 'Map<Object?, Object?> or a map delta', "
+        'actual: ZorphyPatchWire.describe($value))); '
+        'return null; })()';
+  }
 }

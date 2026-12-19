@@ -9,7 +9,7 @@
 // This lives in the proof layer, not `test/runtime/`: the fast mutation scope
 // must stay process-spawn free (issue #392, `mutation_scope_guard_test.dart`),
 // and a spawned `dart run` is exactly the spawn that guard refuses. The
-// in-process half stays in `test/runtime/wire_codec_table_evaluated_test.dart`
+// in-process half stays in `test/emission/wire_codec_table_evaluated_test.dart`
 // so the sweep still grades the composed source.
 
 @Timeout(Duration(minutes: 3))

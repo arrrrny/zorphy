@@ -52,9 +52,10 @@ const int mutationBacklogBudget = 0;
 ///
 /// It only goes down: `zmutation_gate ratchet --swept mutation-swept.txt
 /// --budget-constant mutationUngradedBudget` appends a batch to the ledger and
-/// rewrites this number in the same commit. Measured 2026-12-19: 210 scoped,
-/// 107 graded, 103 pending.
-const int mutationUngradedBudget = 103;
+/// rewrites this number in the same commit. Measured 2026-12-20: 212 scoped,
+/// 116 graded, 96 pending (`mutationBacklogBudget` sits at 0 beside it — the
+/// registry is empty, which says nothing about these 96).
+const int mutationUngradedBudget = 96;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
@@ -511,15 +512,8 @@ void main() {
     });
 
     test('the probe record has no stale bookkeeping', () {
-      final (rows, _) = probeRows(
-        File(exclusionProbesPath).readAsStringSync(),
-      );
-      final known = <String>{
-        'promotable',
-        'excluded',
-        'timeout',
-        'no-report',
-      };
+      final (rows, _) = probeRows(File(exclusionProbesPath).readAsStringSync());
+      final known = <String>{'promotable', 'excluded', 'timeout', 'no-report'};
       final problems = <String>[];
       for (final row in rows.values) {
         if (!known.contains(row.verdict)) {

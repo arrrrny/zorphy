@@ -10,7 +10,7 @@ taken from the full `dart test -j 2` run at the merge commit 826cf36c.
 |---:|---|---|---|
 | 1 | The dependency pin record matches the declared `zuraffa_mutation_gate` constraint | `zorphy/test/release/dependency_constraints_unchanged_test.dart` | DONE |
 | 2 | The fast mutation scope carries no process-spawning test | `zorphy/test/release/mutation_scope_guard_test.dart` | DONE |
-| 3 | The spawned wire-codec round trip still runs in the proof layer | `zorphy/test/emission/wire_codec_table_runtime_test.dart`, `zorphy/test/runtime/wire_codec_table_evaluated_test.dart` | DONE |
+| 3 | The spawned wire-codec round trip still runs in the proof layer | `zorphy/test/emission/wire_codec_table_runtime_test.dart`, `zorphy/test/emission/wire_codec_table_evaluated_test.dart` | DONE |
 | 4 | Every module of the nine monoliths is at most 350 LOC | `zorphy/test/release/module_size_test.dart` | DONE |
 | 5 | Every scoped file has a measured mass in `mutation-weights.txt` | `zorphy/test/release/mutation_weights_inventory_test.dart` | DONE |
 | 6 | Every `specs/*/` carries a `tdd/test-list.md` | `zorphy/test/release/tdd_backfill_completeness_test.dart` | DONE |

@@ -37,11 +37,6 @@ const _spawnTokens = <String>[
 const _analyzerBackedScopeFiles = <String>[
   'archetype_parser_evaluated_test.dart',
   'intent_emitter_evaluated_test.dart',
-  // #1187: resolves the wire-codec fixture with the analyzer so the sweep
-  // grades the composed table source in-process. Its spawned end-to-end half
-  // lives in test/emission/ (this scope is spawn-free), so what stays here is
-  // the analyzer cost only.
-  'wire_codec_table_evaluated_test.dart',
 ];
 
 void main() {
