@@ -1,3 +1,11 @@
+// Two full `apiSummary` resolutions run here (setUpAll + the byte-identity
+// test), each an analyzer pass over the package. The default 30 s per-test
+// timeout is host load, not a verdict (Hard Rule 4): a contended host timed it
+// out twice while the standalone regeneration was correct. The assertions are
+// deterministic; only the clock needed headroom.
+@Timeout(Duration(minutes: 3))
+library;
+
 import 'dart:io';
 
 import 'package:api_summary/api_summary.dart';
