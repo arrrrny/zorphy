@@ -32,7 +32,7 @@ extension _ProjectValidatorParts on ProjectValidator {
           hasZorphyPart = true;
         }
       }
-    } catch (_) {
+    } on ArgumentError catch (_) {
       // Fall back to string search if parsing fails
       hasZorphyPart =
           content.contains("part '$zorphyPart'") ||
