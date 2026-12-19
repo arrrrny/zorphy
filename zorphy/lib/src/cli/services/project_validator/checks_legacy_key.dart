@@ -95,11 +95,11 @@ extension _ProjectValidatorLegacyKey on ProjectValidator {
     ({CompilationUnit unit, LineInfo lineInfo})? parsed,
   }) {
     final findings = <ValidationFinding>[];
-    final AST = parsed ?? _parse(content);
-    if (AST == null) return findings;
-    final info = AST.lineInfo;
+    final ast = parsed ?? _parse(content);
+    if (ast == null) return findings;
+    final info = ast.lineInfo;
 
-    for (final declaration in AST.unit.declarations) {
+    for (final declaration in ast.unit.declarations) {
       if (declaration is! ClassDeclaration) continue;
       final types = <NamedType>[
         if (declaration.extendsClause case final clause?) clause.superclass,

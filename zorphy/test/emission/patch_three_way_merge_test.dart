@@ -9,8 +9,8 @@ PatchProbe _base() => const PatchProbe(
   id: 'p1',
   title: 'ada',
   tags: ['a', 'b'],
-  scores: const {'a': 1},
-  counts: const {1: 1},
+  scores: {'a': 1},
+  counts: {1: 1},
   status: PatchProbeStatus.active,
   address: ProbeAddress(street: 'Main', city: 'Springfield'),
 );

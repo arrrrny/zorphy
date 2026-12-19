@@ -780,7 +780,7 @@ final class _Offers {
 /// The consumer shape the issue names: a patch over a collection field whose
 /// carried change IS a delta, folded by `apply` and composed by `compose`.
 final class _OffersPatch extends PatchBase<_Offers, _OffersField> {
-  _OffersPatch([Map<_OffersField, dynamic>? patchMap]) : super(patchMap);
+  _OffersPatch([Map<_OffersField, dynamic>? super.patchMap]);
 
   const _OffersPatch.empty() : super.empty();
 

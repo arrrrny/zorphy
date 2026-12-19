@@ -98,7 +98,7 @@ void main() {
         'PATH': '${bin.path}:${Platform.environment['PATH']}',
         'FAKE_GH_LOG': ghLog.path,
         'GITHUB_REPOSITORY': '',
-        if (greenRuns != null) 'FAKE_GH_SUCCESS_RUNS': greenRuns,
+        'FAKE_GH_SUCCESS_RUNS': ?greenRuns,
       },
     );
 

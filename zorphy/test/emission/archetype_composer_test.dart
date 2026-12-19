@@ -308,7 +308,7 @@ $bAnnotations
         // declarations, so both must reference `<Entity>.<field>Pointer` — a
         // fresh `'/id'` there is the duplicate literal #803 forbids.
         final out = await _compose(
-          '${_annotationImport}'
+          '$_annotationImport'
           r'''
 part 'nodes.zorphy.dart';
 

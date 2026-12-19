@@ -40,7 +40,7 @@ void main() {
     String out = '',
     String err = '',
   }) =>
-      (_, __, {workingDirectory}) async => ProcessResult(0, exitCode, out, err);
+      (_, _, {workingDirectory}) async => ProcessResult(0, exitCode, out, err);
 
   group('dry run', () {
     test(
@@ -52,7 +52,7 @@ void main() {
             '/b.zorphy.dart',
           ],
           deleteFile: (_) => throw StateError('a dry run must not delete'),
-          processRunner: (_, __, {workingDirectory}) =>
+          processRunner: (_, _, {workingDirectory}) =>
               throw StateError('a dry run must not build'),
           readFile: (_) => throw StateError('a dry run must not read'),
         ).run(dryRun: true);
@@ -337,7 +337,7 @@ void main() {
       final r = await build(
         findFiles: (_, {sourceDirs = const ['lib']}) => const [],
         deleteFile: (_) => true,
-        processRunner: (_, __, {workingDirectory}) async {
+        processRunner: (_, _, {workingDirectory}) async {
           calls++;
           expect(workingDirectory, root.path);
           return ProcessResult(0, 0, 'o', 'e');

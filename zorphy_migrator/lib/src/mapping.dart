@@ -379,7 +379,7 @@ class ZorphyRenderer {
   /// preserved; doc comments are kept on the members.
   Enum _exchangeableEnumSpec(FreezedClassModel model) {
     return Enum((e) {
-      e..name = model.name;
+      e.name = model.name;
       e.docs.addAll(_classDocs(model.docComment));
       for (var i = 0; i < model.enumMembers.length; i++) {
         final doc = model.enumMemberDocs.length > i
@@ -387,7 +387,7 @@ class ZorphyRenderer {
             : null;
         e.values.add(
           EnumValue((v) {
-            v..name = model.enumMembers[i];
+            v.name = model.enumMembers[i];
             if (doc != null) v.docs.addAll(doc.split('\n'));
           }),
         );
@@ -475,7 +475,7 @@ class ZorphyRenderer {
           }
           c.constructors.add(
             Constructor((cb) {
-              cb..constant = true;
+              cb.constant = true;
               for (final field in variant.fields) {
                 cb.requiredParameters.add(
                   Parameter(

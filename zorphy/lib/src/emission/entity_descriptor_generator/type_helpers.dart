@@ -8,11 +8,11 @@ extension _EntityDescriptorTypes on EntityDescriptorGenerator {
   /// describes: a non-generic `@ZorphyEntity` root with a principal key, or a
   /// non-generic `@ZorphyValue` node (arrrrny/zorphy#1167).
   ///
-  /// Entity: a root's patch is SELF-TYPED: `<Root>Patch implements
-  /// ZorphyPatch<<Root>>` and its static `diff` returns `<Root>Patch`, so the
+  /// Entity: a root's patch is SELF-TYPED: `<Root>Patch` implements
+  /// `ZorphyPatch<<Root>>` and its static `diff` returns `<Root>Patch`, so the
   /// descriptor's `diff`/`applyPatch` type-check at `ZorphyPatch<<Root>>`. A
-  /// hierarchy LEAF's patch extends the root patch (`<Leaf>Patch extends
-  /// <Root>Patch`), so it is a `ZorphyPatch<<Root>>`, NOT a
+  /// hierarchy LEAF's patch extends the root patch (`<Leaf>Patch` extends
+  /// `<Root>Patch`), so it is a `ZorphyPatch<<Root>>`, NOT a
   /// `ZorphyPatch<<Leaf>>` — a leaf descriptor could not return one. An
   /// abstract intermediate's patch is a typedef with no reachable static
   /// `diff`. Both are excluded; a generic container is parameterised by the

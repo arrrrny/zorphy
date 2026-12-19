@@ -22,8 +22,8 @@ String getEnumPropertyList(
 ) {
   if (fields.isEmpty) return '';
 
-  final String classNameTrimmed = '${className.replaceAll("\$", "")}';
-  final String enumName = '${classNameTrimmed}\$';
+  final String classNameTrimmed = className.replaceAll("\$", "");
+  final String enumName = '$classNameTrimmed\$';
 
   final lines = <String>[];
 

@@ -390,7 +390,7 @@ void main() {
 
   group('ISSUE-561 MockFixtureEmitter — even parity offset', () {
     // `isRetryable` hashes to offset 248 (even); `inStock` hashes to 961 (odd).
-    ZorphyNodeIr _parity() => _node(
+    ZorphyNodeIr parity() => _node(
       className: r'$Parity',
       isSealedRoot: true,
       discriminatorValue: 'parity',
@@ -401,7 +401,7 @@ void main() {
     );
 
     test('an even parity offset emits seed.isEven, not (seed + even) % 2', () {
-      final emitted = MockFixtureEmitter().emitForNode(_parity());
+      final emitted = MockFixtureEmitter().emitForNode(parity());
       expect(
         emitted,
         isNot(contains('(seed + 248) % 2 == 0')),
@@ -417,7 +417,7 @@ void main() {
     });
 
     test('an odd parity offset stays additive', () {
-      final emitted = MockFixtureEmitter().emitForNode(_parity());
+      final emitted = MockFixtureEmitter().emitForNode(parity());
       expect(
         emitted,
         contains('(seed + 961) % 2 == 0'),

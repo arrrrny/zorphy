@@ -63,7 +63,7 @@ TypeReference referType(String type) {
 
 TypeReference referZorphyClass(String name) => referType(name);
 
-TypeReference referZorphySealedBase(String name) => referType('\$' + name);
+TypeReference referZorphySealedBase(String name) => referType('\$$name');
 
 TypeReference referSibling(String name) => referType(name);
 

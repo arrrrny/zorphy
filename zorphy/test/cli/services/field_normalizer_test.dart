@@ -6,6 +6,8 @@
 // comments). A doc comment in a hand-written class file that mentions the
 // literal text `abstract class $X` (very common — e.g. `/// Plain class,
 /// NO abstract class $X here.`) would falsely match and emit the `$`
+library;
+
 // prefix, reproducing the `InvalidType` symptom.
 //
 // The fix strips `//` and `/* */` comments before running the regex.

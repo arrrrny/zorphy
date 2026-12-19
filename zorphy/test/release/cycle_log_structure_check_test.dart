@@ -136,7 +136,7 @@ void main() {
     /// which discovers `specs/*/tdd/cycle-log.md`) or against [path].
     ProcessResult runGate({String? path}) => Process.runSync('bash', [
       gateScript,
-      if (path != null) path,
+      ?path,
     ], workingDirectory: root.path);
 
     test('a well-formed log PASSES', () {

@@ -33,9 +33,7 @@ String _insertFields(
   final fieldInsertions = EntityTemplateGenerator.generateFieldInsertions(
     fields,
   );
-  return content.substring(0, insertPosition) +
-      '\n$fieldInsertions' +
-      content.substring(insertPosition);
+  return '${content.substring(0, insertPosition)}\n$fieldInsertions${content.substring(insertPosition)}';
 }
 
 String _formatClassName(String name) {

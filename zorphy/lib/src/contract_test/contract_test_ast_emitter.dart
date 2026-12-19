@@ -30,10 +30,9 @@ final class ContractTestAstEmitter {
   final DartFormatter _formatter;
 
   ContractTestAstEmitter({
-    SampleValueAstBuilder samples = const SampleValueAstBuilder(),
+    this._samples = const SampleValueAstBuilder(),
     DartFormatter? formatter,
-  }) : _samples = samples,
-       _formatter =
+  }) : _formatter =
            formatter ??
            DartFormatter(languageVersion: DartFormatter.latestLanguageVersion);
 

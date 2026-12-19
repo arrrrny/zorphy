@@ -76,8 +76,9 @@ Iterable<Annotation> _memberMetadata(ClassDeclaration declaration) sync* {
 /// The first zorphy archetype annotation on [declaration], v2 or v3.
 Annotation? _archetypeAnnotation(AnnotatedNode declaration) {
   for (final meta in declaration.metadata) {
-    if (V3Codemod.archetypeAnnotations.contains(_annotationName(meta)))
+    if (V3Codemod.archetypeAnnotations.contains(_annotationName(meta))) {
       return meta;
+    }
   }
   return null;
 }

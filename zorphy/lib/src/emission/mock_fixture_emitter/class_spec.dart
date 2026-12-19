@@ -97,8 +97,7 @@ extension _MockClassSpec on MockFixtureEmitter {
         ]);
 
       final guard = _seedsNested(this, node) ? _depthGuard(node) : null;
-      void body(Code inner) =>
-          m.body = Block.of([if (guard != null) guard, inner]);
+      void body(Code inner) => m.body = Block.of([?guard, inner]);
 
       if (isDispatch) {
         final arms = [

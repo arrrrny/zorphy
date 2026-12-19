@@ -4,8 +4,8 @@ extension _IntentDecode on IntentEmitter {
   /// The `fromWireWith` body of a GENERIC intent leaf's descriptor.
   ///
   /// A generic leaf's generated static takes one decoder per type parameter
-  /// (ZRP-009, #272): a `ZorphyBoundaryResult<T> Function(Map<String, Object?>
-  /// raw, {mode, depth, maxDepth})`. The descriptor's decoders map holds plain
+  /// (ZRP-009, #272): a `ZorphyBoundaryResult<T> Function(Map<String, Object?>`
+  /// `raw, {mode, depth, maxDepth})`. The descriptor's decoders map holds plain
   /// `Object? Function(Object?)` decoders, so each one is checked for presence
   /// (a missing one is a [BoundaryErr] naming the parameter, never a throw) and
   /// adapted to the codec's contract before the static is called.

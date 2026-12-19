@@ -359,7 +359,7 @@ class _FakeBuildStep implements BuildStep {
 }
 
 class _DelegatingResolver implements Resolver {
-  _DelegatingResolver({required Resolver delegate}) : _delegate = delegate;
+  _DelegatingResolver({required this._delegate});
   final Resolver _delegate;
 
   @override

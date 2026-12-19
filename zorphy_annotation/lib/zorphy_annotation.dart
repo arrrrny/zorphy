@@ -24,7 +24,7 @@
 ///   int get age;
 /// }
 /// ```
-library zorphy_annotation;
+library;
 
 // Export all annotations.
 //

@@ -132,7 +132,7 @@ void main() {
 
       // A pure addition / edit on top — nothing removed.
       File('${root.path}/zorphy/lib/src/merge/merge.dart')
-        ..writeAsStringSync('// merge barrel (edited)\n');
+          .writeAsStringSync('// merge barrel (edited)\n');
       File('${root.path}/zorphy/lib/src/new.dart')
         ..createSync(recursive: true)
         ..writeAsStringSync('// added\n');

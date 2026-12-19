@@ -316,7 +316,7 @@ final class _Entity {
 }
 
 final class _TestPatch extends PatchBase<_Entity, _Field> {
-  _TestPatch([Map<_Field, dynamic>? patchMap]) : super(patchMap);
+  _TestPatch([Map<_Field, dynamic>? super.patchMap]);
   const _TestPatch.empty() : super.empty();
 
   @override
@@ -352,6 +352,7 @@ final class _WireModel
     implements ZorphyPolymorphicBase, ZorphyBoundedWireEncodable {
   const _WireModel();
 
+  @override
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
     'kind': 'model',
   };

@@ -320,7 +320,7 @@ extension FieldOps<TEntity, TValue> on Field<TEntity, TValue> {
       Nested<TEntity, TValue>(this, filter);
 }
 
-/// List-contains-element filter (e.g., List<T>.contains(value))
+/// List-contains-element filter (e.g., `List<T>.contains(value)`)
 class Has<TEntity, TElement> extends Filter<TEntity> {
   final Field<TEntity, List<TElement>> field;
   final TElement value;

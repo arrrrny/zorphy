@@ -1,5 +1,17 @@
 # Type-safety floor for downstream ecosystem consumers.
+#
+# Same ecosystem A+ baseline as `zorphy_annotation` and `zorphy_migrator`
+# (issue #1199): `package:lints/recommended` plus the dead/unused-code
+# promotions and the async/resource-lifecycle rules.
+include: package:lints/recommended.yaml
+
 analyzer:
+  errors:
+    # Dead or unused code is a defect, not a hint: it is the residue of a
+    # rename or removal that was never finished.
+    dead_code: error
+    unused_import: error
+    unused_local_variable: error
   language:
     strict-casts: true
     strict-raw-types: true
@@ -43,3 +55,10 @@ linter:
     - prefer_final_locals
     - avoid_dynamic_calls
     - file_names
+    # Async/resource-lifecycle safety (#1199): a dropped future or an
+    # unclosed subscription/sink is a leak, not a style choice.
+    - unawaited_futures
+    - discarded_futures
+    - cancel_subscriptions
+    - close_sinks
+    - unnecessary_this

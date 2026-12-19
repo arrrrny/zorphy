@@ -20,4 +20,5 @@ dependencies:
 dev_dependencies:
   # Generates/checks the committed `api.txt` public-API golden (issue #1113).
   api_summary: ^1.3.1
+  lints: ^6.1.0
   test: ^1.33.0

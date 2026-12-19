@@ -614,7 +614,7 @@ void main() {
       .listen(
         text.write,
         onDone: complete,
-        onError: (Object _, StackTrace __) => complete(),
+        onError: (Object _, StackTrace _) => complete(),
       );
   return (text, done.future);
 }

@@ -2,8 +2,8 @@
 /// (#249, #538, #1019).
 ///
 /// v3 emits its generated code as a colocated `<library>.zorphy.dart` part
-/// (`shared_part_builder.dart`): the builder writes `part of
-/// '<library>.dart';` inside the generated file but does NOT add a matching
+/// (`shared_part_builder.dart`): the builder writes `part of`
+/// `'<library>.dart';` inside the generated file but does NOT add a matching
 /// `part` directive to the library — the directive is the consumer's to
 /// declare (`project_validator.dart` treats `part '<library>.zorphy.dart';` as
 /// the correct end state). A migrated file therefore keeps (or gains) exactly

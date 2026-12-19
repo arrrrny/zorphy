@@ -6,9 +6,9 @@ part of '../entity_descriptor_generator.dart';
 /// A Dart member identifier for [raw]: non-alphanumerics split camel words,
 /// and a leading digit or a Dart keyword is prefixed with `_`.
 ///
-/// The keyword guard matters: a declared index name (`@ZorphyIndex(#x,
-/// name: 'class')`) would otherwise emit `static const ZorphyIndex<T> class
-/// = …`, which is invalid Dart and fails in the GENERATED file rather than
+/// The keyword guard matters: a declared index name (`@ZorphyIndex(#x,`
+/// `name: 'class')`) would otherwise emit `static const ZorphyIndex<T> class = …`,
+/// which is invalid Dart and fails in the GENERATED file rather than
 /// at the annotation (issue #996).
 String _indexIdentifier(String raw) {
   final words = raw
