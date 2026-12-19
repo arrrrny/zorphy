@@ -60,7 +60,7 @@ lib/src/cli/services/project_validator/checks_legacy_key.dart 22
 lib/src/cli/services/project_validator/checks_parts.dart 14
 lib/src/cli/services/project_validator/checks_prefix.dart 35
 lib/src/cli/services/project_validator/checks_pubspec.dart 32
-lib/src/cli/services/version_checker.dart 94
+lib/src/cli/services/version_checker.dart 74
 lib/src/cli/services/version_checker_hooks.dart 0
 lib/src/cli/utils/index.dart 0
 lib/src/common/classes.dart 2
@@ -204,3 +204,10 @@ lib/src/version.dart 0
 lib/validator.dart 71
 lib/zorphy.dart 0
 lib/zorphy_cli.dart 0
+lib/src/cli/commands/build_commands.dart 9
+lib/src/cli/commands/entity_commands.dart 101
+lib/src/cli/commands/inspect_commands.dart 57
+lib/src/cli/commands/update_commands.dart 35
+lib/src/cli/runner.dart 16
+lib/src/cli/utils/field_parser.dart 33
+lib/src/cli/utils/signal_forwarding.dart 3

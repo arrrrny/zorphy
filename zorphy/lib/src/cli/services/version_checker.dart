@@ -8,6 +8,8 @@ import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:pub_semver/pub_semver.dart';
+
 import '../models/update_result.dart';
 import 'version_checker_hooks.dart';
 
@@ -256,12 +258,19 @@ class VersionChecker {
 
         if (allVersions.isEmpty) return null;
 
-        // Separate stable and prerelease versions
-        final stableVersions = allVersions
-            .where((v) => !v.contains('-') && !v.contains('+'))
+        // Separate stable and prerelease versions by semver, not by string
+        // shape: build metadata (`2.0.0+1`) is not a prerelease, while a
+        // `-dev.1` suffix is.
+        final parsed = <(String, Version)>[
+          for (final raw in allVersions)
+            if (tryParseVersion(raw) case final Version version) (raw, version),
+        ];
+        if (parsed.isEmpty) return null;
+        final stableVersions = parsed
+            .where((entry) => entry.$2.preRelease.isEmpty)
             .toList();
-        final prereleaseVersions = allVersions
-            .where((v) => v.contains('-') || v.contains('+'))
+        final prereleaseVersions = parsed
+            .where((entry) => entry.$2.preRelease.isNotEmpty)
             .toList();
 
         // Select highest stable version, or highest prerelease if no stable
@@ -271,14 +280,14 @@ class VersionChecker {
 
         if (candidateVersions.isEmpty) return null;
 
-        // Find the highest version using existing comparison
-        String highest = candidateVersions.first;
-        for (final version in candidateVersions.skip(1)) {
-          if (_isNewer(highest, version)) {
-            highest = version;
+        // Find the highest version, reporting the raw string pub.dev served.
+        var highest = candidateVersions.first;
+        for (final entry in candidateVersions.skip(1)) {
+          if (entry.$2 > highest.$2) {
+            highest = entry;
           }
         }
-        return highest;
+        return highest.$1;
       }
       // Expected shape mismatch (`versions` is not a list) — no fallback left.
     } on TypeError catch (_) {
@@ -295,75 +304,61 @@ class VersionChecker {
   /// Compare two semantic versions. Returns true if [latest] is newer
   /// than [current].
   ///
-  /// A prerelease of the same numeric base is OLDER than the stable release
-  /// (`3.0.0-dev.8` < `3.0.0`): the numeric comparison alone treats them as
-  /// equal, so a CLI installed as `3.0.0-dev.8` would never learn that stable
-  /// `3.0.0` shipped. When the numeric parts tie, the version WITHOUT a
-  /// prerelease suffix wins; two prereleases of the same base compare by their
-  /// numeric identifiers (`-2` > `-10` is false, `-10` > `-2` is true).
+  /// Comparison is [pub_semver]'s [Version.compareTo], so prerelease
+  /// precedence follows semver §11: a prerelease of the same numeric base is
+  /// OLDER than the stable release (`3.0.0-dev.8` < `3.0.0`).
+  ///
+  /// Build metadata is dropped before comparing (`3.0.0+1` and `3.0.0+2` are
+  /// the same precedence): the semver spec says a build suffix never orders
+  /// two versions, while `pub_semver`'s own [Version.compareTo] does order it
+  /// (build always sorts after no build), so the precedence projection is
+  /// explicit here.
   bool _isNewer(String current, String latest) {
-    final currentParts = _parseVersion(current);
-    final latestParts = _parseVersion(latest);
+    final currentVersion = tryParseVersion(current);
+    final latestVersion = tryParseVersion(latest);
 
-    if (currentParts == null || latestParts == null) {
+    if (currentVersion == null || latestVersion == null) {
       return current != latest;
     }
 
-    for (var i = 0; i < 3; i++) {
-      final c = i < currentParts.length ? currentParts[i] : 0;
-      final l = i < latestParts.length ? latestParts[i] : 0;
-      if (l > c) return true;
-      if (l < c) return false;
-    }
-
-    // Numeric bases are equal — the prerelease suffix breaks the tie.
-    final currentPre = _prereleaseIdentifiers(current);
-    final latestPre = _prereleaseIdentifiers(latest);
-    if (currentPre == null)
-      return false; // stable current beats prerelease latest
-    if (latestPre == null)
-      return true; // stable latest beats prerelease current
-    // Both are prereleases of the same base: compare identifiers numerically
-    // when both are numeric, lexically otherwise (a `-` split on `.`).
-    for (var i = 0; i < currentPre.length && i < latestPre.length; i++) {
-      final c = currentPre[i];
-      final l = latestPre[i];
-      final cn = int.tryParse(c);
-      final ln = int.tryParse(l);
-      if (cn != null && ln != null) {
-        if (ln > cn) return true;
-        if (ln < cn) return false;
-      } else {
-        final cmp = l.compareTo(c);
-        if (cmp > 0) return true;
-        if (cmp < 0) return false;
-      }
-    }
-    return latestPre.length > currentPre.length;
+    return _precedence(latestVersion) > _precedence(currentVersion);
   }
 
-  /// The prerelease identifiers of [version] (the `-…` segment split on `.`),
-  /// or null when the version is a stable release. The build (`+…`) suffix is
-  /// ignored, matching [parseVersion]'s numeric parse.
-  static List<String>? _prereleaseIdentifiers(String version) {
-    final withoutBuild = version.split('+').first;
-    final dash = withoutBuild.indexOf('-');
-    if (dash < 0) return null;
-    final pre = withoutBuild.substring(dash + 1);
-    if (pre.isEmpty) return null;
-    return pre.split('.');
+  /// [version] with its build metadata removed.
+  static Version _precedence(Version version) => version.build.isEmpty
+      ? version
+      : Version(
+          version.major,
+          version.minor,
+          version.patch,
+          pre: version.preRelease.join('.'),
+        );
+
+  /// Parses [version] into a semver [Version], tolerating the CLI's shorthand:
+  /// a leading `v` is stripped and missing numeric parts are padded with zero
+  /// (`3.8` → `3.8.0`, `3.8-dev.1` → `3.8.0-dev.1`). Returns null when the text
+  /// is not a version at all.
+  static Version? tryParseVersion(String version) {
+    final cleaned = version.trim().replaceFirst(RegExp(r'^v'), '');
+    final direct = _tryVersion(cleaned);
+    if (direct != null) return direct;
+
+    final match = RegExp(r'^(\d+(?:\.\d+)*)(.*)$').firstMatch(cleaned);
+    if (match == null) return null;
+    final numeric = match.group(1)!.split('.');
+    if (numeric.length >= 3) return null;
+    final padded =
+        '${[...numeric, ...List.filled(3 - numeric.length, '0')].join('.')}'
+        '${match.group(2)}';
+    return _tryVersion(padded);
   }
 
-  /// Parse "2.0.0" or "v2.0.0-beta.1" into [2, 0, 0].
-  List<int>? _parseVersion(String version) {
-    final clean = version
-        .replaceFirst(RegExp(r'^v'), '')
-        .split('-')
-        .first
-        .split('+')
-        .first;
-    final parts = clean.split('.').map((s) => int.tryParse(s)).toList();
-    return parts.every((p) => p != null) ? parts.cast<int>() : null;
+  static Version? _tryVersion(String text) {
+    try {
+      return Version.parse(text);
+    } on FormatException {
+      return null;
+    }
   }
 
   /// Fetch JSON from a URL.
@@ -378,10 +373,7 @@ class VersionChecker {
     try {
       return await _withDeadline(() async {
         final request = await client.getUrl(uri);
-        request.headers.set(
-          'User-Agent',
-          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.0',
-        );
+        request.headers.set('User-Agent', 'zorphy/$currentVersion');
         request.headers.set('Accept', 'application/json');
         final response = await request.close();
 
