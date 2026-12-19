@@ -22,6 +22,7 @@
 ../zorphy_annotation/lib/src/query/filter.dart 61
 ../zorphy_annotation/lib/src/query/query_iterables.dart 5
 ../zorphy_annotation/lib/src/query/sort.dart 12
+../zorphy_annotation/lib/src/wire_codec_table.dart 7
 ../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart 7
 ../zorphy_annotation/lib/src/zorphy_field.dart 17
 ../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart 2
@@ -143,10 +144,11 @@ lib/src/emission/polymorphic_patch_emitter/emit_stage.dart 14
 lib/src/emission/polymorphic_patch_emitter/member_stage.dart 58
 lib/src/emission/polymorphic_patch_emitter/member_stage_apply.dart 24
 lib/src/emission/polymorphic_patch_emitter/member_stage_envelope.dart 44
-lib/src/emission/polymorphic_patch_emitter/method_helpers.dart 11
+lib/src/emission/polymorphic_patch_emitter/method_helpers.dart 17
 lib/src/emission/polymorphic_patch_emitter/subtype_stage.dart 10
 lib/src/emission/polymorphic_patch_emitter/wire_stage.dart 43
-lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart 130
+lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart 129
+lib/src/emission/wire_codec_table_emitter.dart 3
 lib/src/emission/wire_kind.dart 5
 lib/src/helpers.dart 14
 lib/src/helpers/enum_names.dart 2

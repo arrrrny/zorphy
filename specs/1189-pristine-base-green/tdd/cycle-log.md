@@ -24,7 +24,7 @@ the two call sites forward the same arguments. `wire_stage_encode.dart` is now
 
 **GREEN evidence.**
 
-- `cd zorphy && dart test -j 2 test/release/module_size_test.dart`
-  → `00:00 +1: All tests passed!`
-- `cd zorphy && dart test -j 2 test/emission/polymorphic_patch_emitter_test.dart`
+- `cd zorphy && dart test -j 2 test/release/module_size_test.dart test/release/dependency_constraints_unchanged_test.dart test/release/tdd_backfill_completeness_test.dart`
+  → `00:00 +6: All tests passed!`
+- `cd zorphy && dart test -j 2 test/emission/wire_codec_table_evaluated_test.dart test/emission/polymorphic_patch_emitter_test.dart`
   → `00:04 +14: All tests passed!`
