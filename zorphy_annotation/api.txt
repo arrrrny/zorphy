@@ -620,6 +620,19 @@ package:zorphy_annotation/zorphy_annotation.dart:
     explicitSubTypes (getter: List<Type>)
   ZorphyValueBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
   ZorphyValueDescriptor (class<T extends ZorphyValueBase> extends Object implements ZorphyTypeDescriptor<T>, abstract, interface)
+  ZorphyWireCodecEntry (class<T> extends Object, final):
+    new (const constructor: ZorphyWireCodecEntry<T> Function({required T? Function(Map<String, Object?>) decode, required Map<String, Object?> Function(T) encode, required bool Function(Object?) matches, required String typeName}))
+    decode (getter: T? Function(Map<String, Object?>))
+    encode (getter: Map<String, Object?> Function(T))
+    matches (getter: bool Function(Object?))
+    typeName (getter: String)
+  ZorphyWireCodecTable (class<Base> extends Object, final):
+    new (constructor: ZorphyWireCodecTable<Base> Function(Iterable<ZorphyWireCodecEntry<Base>>))
+    typeNames (getter: Iterable<String>)
+    decodeWire (method: Base? Function(String, Map<String, Object?>))
+    encodeWire (method: Map<String, Object?>? Function(Object?))
+    entryFor (method: ZorphyWireCodecEntry<Base>? Function(String))
+    typeNameOf (method: String? Function(Object?))
   ZorphyWireEncodable (class extends Object, abstract, interface):
     toWire (method: Map<String, Object?> Function())
   ZorphyWireMode (enum):

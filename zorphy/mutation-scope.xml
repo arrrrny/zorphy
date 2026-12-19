@@ -47,6 +47,7 @@
     <file>../zorphy_annotation/lib/src/query/query_iterables.dart</file>
     <file>../zorphy_annotation/lib/src/query/sort.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_wire_mode.dart</file>
+    <file>../zorphy_annotation/lib/src/wire_codec_table.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_field.dart</file>
@@ -57,6 +58,7 @@
     <file>lib/src/parser/declared_type_text.dart</file>
     <file>lib/src/common/classes.dart</file>
     <file>lib/src/emission/wire_kind.dart</file>
+    <file>lib/src/emission/wire_codec_table_emitter.dart</file>
     <file>lib/src/emission/intent_emitter.dart</file>
     <file>lib/src/plugin/plugin_context.dart</file>
     <file>lib/src/plugin/plugin_context_from_node.dart</file>

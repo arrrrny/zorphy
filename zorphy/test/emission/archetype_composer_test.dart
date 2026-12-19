@@ -208,6 +208,35 @@ abstract class $ListingIndexes {
     });
   });
 
+  group('zorphy#1187 — the <Root>WireCodecs table name is reserved', () {
+    test('a model class named like the table is refused', () async {
+      await expectLater(
+        _compose(
+          '$_annotationImport'
+          r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class $CartIntent {
+  String get cartId;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class $AddToCartIntent implements $CartIntent {
+  String get sku;
+}
+
+@ZorphyValue()
+abstract class $CartIntentWireCodecs {
+  String get name;
+}
+''',
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
   group('@ZorphyMock hints are lifted into the emitter mockSeeds map', () {
     /// The composed section for [className].
     String section(String out, String className) {

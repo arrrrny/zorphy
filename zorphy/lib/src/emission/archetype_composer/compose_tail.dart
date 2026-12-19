@@ -102,6 +102,25 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     }
   }
 
+  /// The typed wire codec tables of every intent/union family (issue #1187).
+  ///
+  /// Top-level and per family root: the table is a namespace for one static
+  /// codec value, scoped like the `<Name>Lenses` accessors above. The local
+  /// node filter is the same one the top-level surfaces use, so a cross-library
+  /// leaf is mapped only in the part that carries its codec.
+  void _addWireCodecTableFragments(
+    List<String> fragments,
+    PolymorphicIr ir,
+    Set<String>? onlyNodeQualNames,
+  ) {
+    final tables = const WireCodecTableEmitter().tableSpecs(
+      ir,
+      onlyNodeQualNames: onlyNodeQualNames,
+    );
+    if (tables.isEmpty) return;
+    fragments.add(ZorphyEmitter.shared.emitSpecs(tables));
+  }
+
   /// Union matchers and sibling morphing (#231).
   void _addUnionContractFragments(
     List<String> fragments,

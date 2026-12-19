@@ -69,6 +69,7 @@ import '../common/name_type.dart';
 import '../parser/polymorphic_ir.dart';
 import 'intent_emitter.dart';
 import 'mock_fixture_emitter.dart';
+import 'wire_codec_table_emitter.dart';
 import 'boundary_codec_emitter.dart';
 import 'entity_fields_generator.dart';
 import 'emitter.dart';
@@ -166,7 +167,7 @@ final class ArchetypeComposer {
     // locally-emitted nodes when a filter is given (issue #278), so a
     // cross-library base's surfaces are not repeated into the leaf's library.
     final topLevelIr = _topLevelIr(ir, onlyNodeQualNames);
-    _assertNoTopLevelNameCollisions(topLevelIr, ir);
+    _assertNoTopLevelNameCollisions(topLevelIr, ir, onlyNodeQualNames);
 
     // The lens + JSON-Pointer surfaces (ISSUE-0230) are IR-native: they read
     // the whole graph, not one hierarchy, because a node's resolver dispatches
@@ -241,6 +242,7 @@ final class ArchetypeComposer {
       pointerConsts: pointerConsts,
     );
     _addUnionContractFragments(fragments, ir, ownFields);
+    _addWireCodecTableFragments(fragments, ir, onlyNodeQualNames);
 
     return fragments.where((fragment) => fragment.isNotEmpty).join('\n\n');
   }
