@@ -166,3 +166,36 @@ String get intentName => 'pay$now\path';
 ```
 
 **GREEN evidence.** Same command → `00:08 +9: All tests passed!`
+
+
+## Cycle 6 — #1197: the canonical walk is bounded, cycle-safe and zero-normalized
+
+`ZorphyIntentDigest._canonicalJson` recursed with no depth bound and no cycle
+check, so a self-referential or deeply nested payload ended in
+`StackOverflowError`; and `-0.0.toString()` is `-0.0` while `0.0` is `0.0`, so
+two numerically identical payloads carried different digests.
+
+The walk now carries `depth`/`maxDepth` (default `zorphyWireMaxDepth`, the
+same `depth > maxDepth` convention the generated wire encoders use), an
+identity-keyed active-path set for cycle detection, and folds `-0.0` onto
+`0.0` before formatting. `int 0` still prints `0` (no `.0`), so the
+int/double distinction is preserved.
+
+New mirrored test: `zorphy_annotation/test/intent_test.dart`.
+
+**RED evidence (run together with the collection-delta tests in the same
+slice, output excerpted):**
+
+```bash
+cd zorphy_annotation && dart test -j 2 test/list_patch_delta_test.dart test/map_patch_delta_test.dart test/intent_test.dart
+```
+
+```text
+→ `00:09 +6 -14: Some tests failed.`
+  which is not an instance of 'ArgumentError'   (the cyclic list overflowed the stack)
+  Expected: throws <Instance of 'ArgumentError'>
+    Actual: <Closure: () => String>
+     Which: returned 'ae8472094a818fb210051a6efb1481db03c3114ae04c0f635cae9d3f711c3544'   (nesting past the bound)
+```
+
+**GREEN evidence.** Same command → `00:04 +20: All tests passed!`

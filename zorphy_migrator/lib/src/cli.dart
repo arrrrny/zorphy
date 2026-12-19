@@ -103,7 +103,9 @@ class MigratorCli {
     List<FreezedClassModel> models;
     try {
       models = await detectModels(files);
-    } catch (e) {
+    } on Object catch (e) {
+      // CLI boundary: a detector failure is an analysis-error exit, not a
+      // crash.
       stderr.writeln('Analysis error: $e');
       return exitAnalysisError;
     }

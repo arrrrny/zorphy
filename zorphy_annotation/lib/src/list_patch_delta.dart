@@ -68,7 +68,7 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
         ? previous.length
         : next.length;
     var prefix = 0;
-    while (prefix < shortest && previous[prefix] == next[prefix]) {
+    while (prefix < shortest && _deepEquals(previous[prefix], next[prefix])) {
       prefix++;
     }
 
@@ -92,7 +92,7 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
     if (previous.length == next.length) {
       final ops = <ListPatchOp<E>>[];
       for (var i = 0; i < next.length; i++) {
-        if (previous[i] != next[i]) {
+        if (!_deepEquals(previous[i], next[i]))
           ops.add(ListPatchOp<E>.updateAt(i, next[i]));
         }
       }
@@ -156,7 +156,7 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
       final element = next[i];
       final key = keyOf(element);
       final at = survivingIndex[key];
-      if (at == null || at != i || surviving[at] != element) {
+      if (at == null || at != i || !_deepEquals(surviving[at], element)) {
         ops.add(ListPatchOp<E>.upsert(i, element, key: key));
       }
     }

@@ -16,6 +16,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:meta/meta.dart';
+import 'package:path/path.dart' as p;
 
 import '../cli/entity_creator.dart';
 import '../cli/models/entity_config.dart';
@@ -96,7 +97,9 @@ Future<void> main(List<String> args) async {
   }
 
   final subscription = stdin
-      .transform(utf8.decoder)
+      // A malformed byte is replaced, never fatal: its line reaches the
+      // parser, which answers -32700, and the server keeps serving.
+      .transform(const Utf8Decoder(allowMalformed: true))
       .transform(const LineSplitter())
       .listen(
         (line) {
@@ -123,30 +126,39 @@ Future<void> main(List<String> args) async {
 }
 
 Future<void> _processLine(String line) async {
-  dynamic id;
-  Map<String, dynamic>? response;
+  final Object? decoded;
   try {
-    final request = jsonDecode(line);
-    if (request is! Map<String, dynamic>) return;
-    id = request['id'];
-    response = await _handleRequest(request);
-  } catch (error, stack) {
-    // The details belong to the server log, never to the JSON-RPC payload:
+    decoded = jsonDecode(line);
+  } on FormatException {
+    // A parse error is answered, never dropped: the id is unknowable, so
+    // JSON-RPC 2.0 mandates a null one.
+    await _writeResponse(jsonEncode(_error(null, -32700, 'Parse error')));
+    return;
+  }
+  if (decoded is! Map<String, Object?>) {
+    // A non-object value or a batch array is not a supported request.
+    await _writeResponse(jsonEncode(_error(null, -32600, 'Invalid Request')));
+    return;
+  }
+  final Object? id = decoded['id'];
+  Map<String, Object?>? response;
+  try {
+    response = await _handleRequest(decoded);
+  } on Object catch (error, stack) {
+    // JSON-RPC boundary. The details belong to the server log, never to the
+    // JSON-RPC payload:
     // a client sees a stable internal-error message, the operator sees why.
     stderr.writeln('Error: $error\n$stack');
     if (id != null) {
-      response = {
-        'jsonrpc': '2.0',
-        'id': id,
-        'error': {'code': -32603, 'message': 'Internal error'},
-      };
+      response = _error(id, -32603, 'Internal error');
     }
   }
+  // A notification answers null: it has no response by definition.
   // The -32603 envelope above answers a failed REQUEST. A failed WRITE is not
   // answered with another write: the second write to a broken stdout escapes
   // the sink as an unhandled zone error even though this future carries it
   // too. The queue's error handler reports it and ends the session instead.
-  if (response != null && id != null) {
+  if (response != null) {
     await _writeResponse(jsonEncode(response));
   }
 }
@@ -179,17 +191,62 @@ Future<void> _endAfterWriteFailure(Object error, StackTrace stack) async {
     stderr.writeln('queued request failed: $error\n$stack');
     await stderr.flush();
   } finally {
-    exit(0);
+    // A broken stdout is a failed session, not a clean shutdown: exit
+    // non-zero so the client/operator sees the failure in the exit status.
+    exit(1);
   }
 }
 
-Future<Map<String, dynamic>> _handleRequest(
-  Map<String, dynamic> request,
+Future<Map<String, Object?>?> _handleRequest(
+  Map<String, Object?> request,
 ) async {
-  final method = request['method'] as String?;
-  final id = request['id'];
-  final params = request['params'] as Map<String, dynamic>?;
+  if (request['jsonrpc'] != '2.0') {
+    return _error(null, -32600, 'Invalid Request: jsonrpc must be "2.0"');
+  }
+  final Object? id = request['id'];
+  // JSON-RPC 2.0 allows a string, a number or null as the id. Any other type
+  // is an invalid request, answered with a null id because the request's own
+  // id cannot be echoed. A notification (no `id` member) and an explicit
+  // `"id": null` are both preserved.
+  if (id != null && id is! String && id is! num) {
+    return _error(
+      null,
+      -32600,
+      'Invalid Request: id must be a string, number or null',
+    );
+  }
+  final Object? method = request['method'];
+  if (method is! String || method.isEmpty) {
+    return _error(id, -32600, 'Invalid Request: method must be a string');
+  }
+  // A notification (a request without an `id` member) is work with no
+  // answer: run it, drop whatever it produced, and never write a response.
+  if (!request.containsKey('id')) {
+    try {
+      await _dispatch(method, id, request);
+    } on Object catch (error, stack) {
+      stderr.writeln('notification failed: $error\n$stack');
+    }
+    return null;
+  }
+  return _dispatch(method, id, request);
+}
 
+Future<Map<String, Object?>> _dispatch(
+  String method,
+  Object? id,
+  Map<String, Object?> request,
+) async {
+  // JSON-RPC 2.0 requires structured params when the member is present: an
+  // object or an array. A scalar or an explicit null is invalid for EVERY
+  // method, so it is rejected here instead of only on the tools/call path.
+  // The membership test (not a null check) keeps an OMITTED member valid
+  // while rejecting a present null one, and each method still validates the
+  // structure it accepts.
+  final Object? params = request['params'];
+  if (request.containsKey('params') && params is! Map && params is! List) {
+    return _error(id, -32602, 'Invalid params: expected an object or array');
+  }
   switch (method) {
     case 'initialize':
       return _success(id, {
@@ -198,13 +255,36 @@ Future<Map<String, dynamic>> _handleRequest(
         'capabilities': {'tools': <String, dynamic>{}},
       });
     case 'notifications/initialized':
-      return <String, dynamic>{};
+      // The method is a notification by name, but an id-bearing request for
+      // it is a REQUEST and must answer a JSON-RPC response envelope, not a
+      // bare `{}`. A real notification (no id) drops this result.
+      return _success(id, <String, dynamic>{});
     case 'tools/list':
       return _success(id, {'tools': getTools()});
     case 'tools/call':
-      final toolName = params?['name'] as String?;
-      final arguments = params?['arguments'] as Map<String, dynamic>?;
-      return _success(id, await _callTool(toolName, arguments));
+      final Object? params = request['params'];
+      if (params is! Map<String, Object?>) {
+        return _error(id, -32602, 'Invalid params: expected an object');
+      }
+      final Object? name = params['name'];
+      if (name is! String) {
+        return _error(id, -32602, 'Invalid params: "name" must be a string');
+      }
+      final Object? rawArguments = params['arguments'];
+      if (rawArguments != null && rawArguments is! Map<String, Object?>) {
+        return _error(
+          id,
+          -32602,
+          'Invalid params: "arguments" must be an object',
+        );
+      }
+      final arguments =
+          rawArguments as Map<String, Object?>? ?? const <String, Object?>{};
+      try {
+        return _success(id, await _callTool(name, arguments));
+      } on _InvalidParams catch (error) {
+        return _error(id, -32602, error.message);
+      }
     default:
       return _error(id, -32601, 'Method not found: $method');
   }
