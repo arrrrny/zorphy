@@ -9,10 +9,16 @@
 /// `mutation-exclusions.txt` row, or declared in `mutation-sweep-backlog.txt` with a
 /// reason.**
 ///
-/// Nothing is exempted by accident: the exclusion registry is read from
-/// `scripts/mutation_gate.sh` (so the proof layer stays declared in one place),
-/// and the registry is the only other way out. A new source that lands in none
-/// of the three fails here, in the PR that adds it.
+/// Nothing is exempted by accident: the exclusion registry is
+/// `mutation-exclusions.txt` beside the manifest (so the proof layer stays
+/// declared in one place), and the registry is the only other way out. A new
+/// source that lands in none of the three fails here, in the PR that adds it.
+///
+/// This file sits at `test/` and not under a suite directory on purpose:
+/// `zmutation_gate ratchet` reads and rewrites `mutationUngradedBudget` at
+/// `<root>/test/mutation_scope_inventory_test.dart`, a fixed location in the
+/// published gate. Anywhere else, a clean batch sweeps, then crashes before
+/// lowering the ceiling.
 library;
 
 import 'dart:io';
@@ -310,6 +316,12 @@ void main() {
         for (final path in scoped)
           if (!ledger.contains(path)) path,
       ]..sort();
+
+      expect(
+        ledger.difference(scoped),
+        isEmpty,
+        reason: 'a $sweptLedgerPath row must name a scoped file',
+      );
 
       expect(
         ungraded.length,

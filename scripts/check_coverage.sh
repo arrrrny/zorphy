@@ -58,9 +58,13 @@ MIN=100
 LCOV="coverage/lcov.info"
 while [ $# -gt 0 ]; do
     case "$1" in
-        --min) MIN="$2"; shift 2 ;;
-        --lcov) LCOV="$2"; shift 2 ;;
-        -h|--help) sed -n '2,49p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --min)
+            [ $# -ge 2 ] || { echo "check_coverage: --min needs a value" >&2; exit 2; }
+            MIN="$2"; shift 2 ;;
+        --lcov)
+            [ $# -ge 2 ] || { echo "check_coverage: --lcov needs a value" >&2; exit 2; }
+            LCOV="$2"; shift 2 ;;
+        -h|--help) sed -n '2,43p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "check_coverage: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -99,11 +103,18 @@ if [ -n "$PACKAGE_DIR" ]; then
     exec dart run "$PACKAGE_DIR/bin/zci.dart" "${args[@]}"
 fi
 
+# The pin is a caret, so an activated version must match its floor's
+# major.minor band (^0.5.0 -> 0.5.x). zuraffa_ci 0.5.0 has no `version
+# --satisfies` to ask, and an already-installed 1.4.0 must not shadow the pin.
+pin_band="${CI_VERSION#^}"; pin_band="${pin_band%.*}"
 activated="$(dart pub global list 2>/dev/null | awk '$1=="zuraffa_ci"{print $2; exit}')"
-if [ -z "$activated" ]; then
-    echo "check_coverage: activating zuraffa_ci $CI_VERSION" >&2
-    dart pub global activate zuraffa_ci "$CI_VERSION"
-fi
+case "$activated" in
+    "$pin_band"|"$pin_band".*) ;;
+    *)
+        echo "check_coverage: activating zuraffa_ci $CI_VERSION (found ${activated:-none})" >&2
+        dart pub global activate zuraffa_ci "$CI_VERSION"
+        ;;
+esac
 
 cd "$MEASURED_DIR"
 exec dart pub global run zuraffa_ci:zci "${args[@]}"

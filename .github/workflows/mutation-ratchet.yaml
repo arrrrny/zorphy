@@ -304,7 +304,7 @@ jobs:
               echo
               echo 'Every file in this diff moved from zorphy/mutation-sweep-backlog.txt'
               echo 'into the manifest that owns its tree, and mutationBacklogBudget in'
-              echo 'zorphy/test/release/mutation_scope_inventory_test.dart was lowered to'
+              echo 'zorphy/test/mutation_scope_inventory_test.dart was lowered to'
               echo 'the new count — the budget is a ceiling, so it only ever goes down here.'
               echo
               echo 'The batch was swept clean before this PR was opened: zero survivors'
