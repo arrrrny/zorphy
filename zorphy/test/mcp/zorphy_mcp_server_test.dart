@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -101,19 +102,17 @@ void main() {
       );
     });
 
-    slowTest('a tool call with null arguments reports an error text', () async {
+    slowTest('a tool call with missing arguments answers invalid '
+        'params', () async {
       final response = await request(workdir, {
         'jsonrpc': '2.0',
         'id': 5,
         'method': 'tools/call',
         'params': {'name': 'create_entity'},
       });
-      final result = response['result'] as Map<String, dynamic>;
-      expect(result['isError'], isTrue);
-      expect(
-        ((result['content'] as List).single as Map)['text'],
-        startsWith('Error:'),
-      );
+      final error = response['error'] as Map<String, dynamic>;
+      expect(error['code'], -32602);
+      expect(error['message'], contains('name'));
     });
 
     slowTest('list_entities is callable without arguments', () async {
@@ -125,6 +124,55 @@ void main() {
       });
       final result = response['result'] as Map<String, dynamic>;
       expect(result['isError'], isNot(true));
+    });
+
+    slowTest('filesystem tools reject paths outside the workspace', () async {
+      final outside = await Directory.systemTemp.createTemp(
+        'zorphy_mcp_outside_',
+      );
+      addTearDown(() => outside.delete(recursive: true));
+      // A small sibling (not the whole temp dir) so the pre-fix traversal
+      // reads something bounded.
+      final sibling = Directory(
+        '${workdir.parent.path}/zorphy_mcp_sibling_'
+        '${workdir.path.split('/').last}',
+      )..createSync();
+      addTearDown(() => sibling.delete(recursive: true));
+      Link('${workdir.path}/escape-link').createSync(outside.path);
+
+      // Lexical traversal: `..` from the workspace must not reach the sibling.
+      final traversal = await callTool(
+        workdir,
+        'list_entities',
+        arguments: {'directory': '../${sibling.path.split('/').last}'},
+      );
+      expect((traversal['result'] as Map<String, dynamic>)['isError'], isTrue);
+
+      // An absolute path elsewhere is rejected the same way.
+      final absolute = await callTool(
+        workdir,
+        'list_entities',
+        arguments: {'directory': outside.path},
+      );
+      expect((absolute['result'] as Map<String, dynamic>)['isError'], isTrue);
+
+      // A new file under a symlinked parent pointing outside: rejected
+      // before anything is created there.
+      final linked = await callTool(
+        workdir,
+        'create_entity',
+        arguments: {
+          'name': 'Escaped',
+          'archetype': 'entity',
+          'outputDir': 'escape-link/entities',
+        },
+      );
+      expect((linked['result'] as Map<String, dynamic>)['isError'], isTrue);
+      expect(
+        outside.listSync(),
+        isEmpty,
+        reason: 'a rejected path creates nothing, not even the parent',
+      );
     });
 
     slowTest('a notification without an id writes no response', () async {
@@ -169,25 +217,36 @@ void main() {
     ], workingDirectory: workdir.path);
 
     slowTest(
-      'a stdin decoding error shuts the server down cleanly, never as an '
-      'unhandled exception',
+      'invalid UTF-8 bytes answer a parse error and never kill the loop',
       () async {
         final process = await startServer();
         final stderrText = StringBuffer();
         process.stderr.transform(utf8.decoder).listen(stderrText.write);
-        // 0xFF is never a valid UTF-8 lead byte: the line stream errors.
+        final lines = StreamIterator(
+          process.stdout
+              .transform(utf8.decoder)
+              .transform(const LineSplitter()),
+        );
+        // 0xFF is never a valid UTF-8 lead byte: the malformed decoder
+        // replaces it instead of ending the stream.
         process.stdin.add([0xFF, 0xFE, 0x0A]);
         await process.stdin.flush();
 
-        final code = await process.exitCode.timeout(
-          const Duration(seconds: 120),
+        expect(await lines.moveNext(), isTrue);
+        final parseError = jsonDecode(lines.current) as Map<String, dynamic>;
+        expect(parseError['id'], isNull);
+        expect((parseError['error'] as Map)['code'], -32700);
+
+        // The loop still serves the next request.
+        process.stdin.writeln(
+          '{"jsonrpc":"2.0","id":10,"method":"tools/list"}',
         );
-        expect(
-          code,
-          0,
-          reason: 'a broken stdin stream is a shutdown, not a crash',
-        );
-        expect(stderrText.toString(), contains('stdin'));
+        await process.stdin.flush();
+        expect(await lines.moveNext(), isTrue);
+        expect(jsonDecode(lines.current), containsPair('id', 10));
+
+        await process.stdin.close();
+        expect(await process.exitCode.timeout(const Duration(seconds: 120)), 0);
         expect(stderrText.toString(), isNot(contains('Unhandled exception')));
       },
     );
@@ -224,8 +283,8 @@ void main() {
         // stdin stays open: the output failure alone must end the session.
         expect(
           await process.exitCode.timeout(const Duration(seconds: 120)),
-          0,
-          reason: 'a broken stdout ends the session cleanly',
+          isNot(0),
+          reason: 'a broken stdout is a failure, not a clean shutdown',
         );
         expect(
           (await stderrText).toString(),
@@ -252,21 +311,16 @@ void main() {
       expect(await process.exitCode.timeout(const Duration(seconds: 120)), 0);
     });
 
-    slowTest(
-      'an internal dispatch failure is sanitized in the error response',
-      () async {
-        final response = await request(workdir, {
-          'jsonrpc': '2.0',
-          'id': 11,
-          'method': 'tools/call',
-          // Not an object: the dispatcher's cast fails outside `_callTool`.
-          'params': <dynamic>[],
-        });
-        final error = response['error'] as Map<String, dynamic>;
-        expect(error['code'], -32603);
-        expect(error['message'], 'Internal error');
-      },
-    );
+    slowTest('params that are not an object answer invalid params', () async {
+      final response = await request(workdir, {
+        'jsonrpc': '2.0',
+        'id': 11,
+        'method': 'tools/call',
+        'params': <dynamic>[],
+      });
+      final error = response['error'] as Map<String, dynamic>;
+      expect(error['code'], -32602);
+    });
 
     slowTest(
       'doctor reports the Dart SDK version without host details',
