@@ -72,3 +72,16 @@ actually throw and what the existing tests pin:
   → `00:00 +13: All tests passed!`
 - `dart analyze --fatal-infos lib` in each of the three packages
   → `No issues found!`
+
+**Full verification (commands run, outputs excerpted):**
+
+- `cd zorphy && dart test -j 2`
+  → `25:24 +3530 -2: Some tests failed.` — both failures pre-exist on master
+  and touch no file of this change:
+  `test/release/module_size_test.dart` (`wire_stage_encode.dart` is 405 LOC,
+  left by #1183) and `test/release/tdd_backfill_completeness_test.dart`
+  (`specs/1182-patch-wire-type-outside-hierarchy` has no `tdd/test-list.md`).
+- `cd zorphy_annotation && dart test -j 2` → `00:24 +272: All tests passed!`
+- `cd zorphy_migrator && dart test -j 2` → `03:45 +181: All tests passed!`
+- `dart analyze --fatal-infos` in `zorphy` (after the CI codegen steps),
+  `zorphy_annotation` and `zorphy_migrator` → `No issues found!` (x3)
