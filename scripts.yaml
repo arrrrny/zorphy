@@ -70,7 +70,7 @@ release:
   # tree, i.e. after the version is on pub.dev).
   pub-get: ${{ pub.get }}
   format: cd zorphy && dart format --output=none --set-exit-if-changed .
-  test: cd zorphy && dart test -j 2 test/release/
+  test: cd zorphy && dart test -j 2 test/release/ test/mutation_scope_inventory_test.dart
   # The quick guard a pre-push runs; the full release guard is publish.sh's.
   guard: ${{ ci.quick }}
   # The version comes from the environment, because sip's `${{ --flag }}`

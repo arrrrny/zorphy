@@ -7,7 +7,7 @@
 # declared here, with the *measured* reason it is out of the sweep.
 #
 # Format: <repo-relative path><TAB><reason>. Sorted. Enforced by
-# `zorphy/test/release/mutation_scope_inventory_test.dart`, which fails when a
+# `zorphy/test/mutation_scope_inventory_test.dart`, which fails when a
 # hand-written `lib/**/*.dart` source in any of the three packages is in neither
 # place, when an entry names nothing on disk, or when a generated
 # `*.zorphy.dart` / `*.g.dart` / `*.zfa.dart` part appears anywhere.

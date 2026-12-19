@@ -52,30 +52,19 @@ REPO_ROOT="$(cd "$HERE/.." && pwd)"
 # that cannot run inside a sweep at all; a file that sweeps slowly is backlog,
 # not an exclusion, and a file that sweeps fine is swept.
 #
-# The ten below are the emission layer's process-spawning emitters: they drive
-# `dart compile exe` / `build_runner` while emitting, so a sweep runs one mutant
-# then never returns. Their deliberate-mutant procedure is recorded in
-# specs/142-v3-0-0-refactor/tdd/verification.md.
+# The list itself lives in `zorphy/mutation-exclusions.txt`, beside the manifest,
+# because a shell array is the one queue nothing could measure: no census counted
+# it, no ratchet walked it, and a new exemption could be added here without a line
+# of evidence. The shared gate owns it now:
 #
-# Precedent for removing one: `emission_name_helpers.dart` sat here until it was
-# measured — 2 mutants, 0 survived, 2m37s — and promoted into
-# `zorphy/mutation-scope.xml`. Probe a candidate with a one-file manifest before
-# arguing about it: the exclusion is a measurement, not an opinion.
+#   dart run zuraffa_mutation_gate:zmutation_gate exclusions --strict --budget 0
+#   dart run zuraffa_mutation_gate:zmutation_gate exclusions --probe <path>
 #
-# The emission files `mutation-scope.xml` mutates (`wire_kind.dart`,
-# `emitter.dart`, `emission_name_helpers.dart`, `polymorphic_patch_emitter.dart`)
-# are NOT here: a change to them must fire the gate.
-EXCLUDES=(
-    'zorphy/lib/src/emission/archetype_composer.dart'
-    'zorphy/lib/src/emission/boundary_codec_emitter.dart'
-    'zorphy/lib/src/emission/entity_fields_generator.dart'
-    'zorphy/lib/src/emission/json_pointer_emitter.dart'
-    'zorphy/lib/src/emission/lens_emitter.dart'
-    'zorphy/lib/src/emission/mock_fixture_emitter.dart'
-    'zorphy/lib/src/emission/polymorphic_class_emitter.dart'
-    'zorphy/lib/src/emission/polymorphic_matcher_emitter.dart'
-    'zorphy/lib/src/emission/polymorphic_morphing_emitter.dart'
-)
+# `--probe` sweeps one file alone under a wall clock, records the verdict in
+# `mutation-exclusion-probes.txt` and promotes a clean file into the manifest;
+# `--strict` fails on any row without a probe behind it. Precedent for a
+# promotion: `emission_name_helpers.dart` sat out here until it was measured —
+# 2 mutants, 0 survived, 2m37s — and joined `zorphy/mutation-scope.xml`.
 
 # The package this invocation grades. `zorphy`, `zorphy_annotation` and
 # `zorphy_migrator` each own a manifest and a test command; the engine, the shard
@@ -148,7 +137,22 @@ if [ "$have_lib" -eq 0 ]; then
     fi
 fi
 for path in "${LIB_PATHS[@]}"; do args+=(--lib-path "$path"); done
-for glob in "${EXCLUDES[@]}"; do args+=(--exclude "$glob"); done
+
+# Declared exclusions, READ from the registry the shared gate owns
+# (`zorphy/mutation-exclusions.txt`) instead of a shell array hard-coded here: a
+# change to one of them owes no mutation evidence, because their own suite grades
+# them and a sweep cannot run them at all. The array was the drift — a row could
+# be added without a line of evidence and nothing measured it. The registry is
+# also what `zmutation_gate exclusions --probe` reads and promotes from, so there
+# is one list, not two.
+if [ "$PKG" = 'zorphy' ] && [ -f "$REPO_ROOT/zorphy/mutation-exclusions.txt" ]; then
+    while IFS=$'\t' read -r excluded reason; do
+        case "$excluded" in
+            ''|'#'*) continue ;;
+        esac
+        args+=(--exclude "zorphy/$excluded")
+    done < "$REPO_ROOT/zorphy/mutation-exclusions.txt"
+fi
 
 # The report pair and its run marker are the evidence this repo commits. Only
 # ask for them when a sweep was actually recorded: `--emit-shard-config` and a

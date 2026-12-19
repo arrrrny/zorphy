@@ -1,6 +1,6 @@
 # Files graded by a mutation sweep with zero survivors, one repo-relative path
-# per line. `scripts/mutation_ratchet.sh` sweeps every scoped file this list
-# does not name; see `scripts/mutation_swept_ledger.py` for why the list exists.
+# per line. `zmutation_gate ratchet --swept` sweeps every scoped file this list
+# does not name; AGENTS.md rule 7 explains why the list exists.
 #
 # The baseline is the scope as it stood when this file was introduced: a file
 # promoted before that moment was graded by the PR shards or a ratchet pass, and
