@@ -117,6 +117,8 @@ void main() {
         // so a guard's verdict comes from many calls, not one (dev-only —
         // `benchmark/` is never imported from `lib/`).
         'benchmark_harness': '^2.4.0',
+        // issue #1199: the A+ analysis baseline (dev-only).
+        'lints': '^6.1.0',
       };
 
       // issue #176 added the first dev dependency this package has: the v3
@@ -129,6 +131,8 @@ void main() {
       // `test/api_summary_golden_test.dart`. It is dev-only, like `test`.
       final expectedAnnotationDevDeps = <String, String>{
         'api_summary': '^1.3.1',
+        // issue #1199: the A+ analysis baseline (dev-only).
+        'lints': '^6.1.0',
         'test': '^1.33.0',
       };
 
