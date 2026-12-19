@@ -94,7 +94,6 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
       for (var i = 0; i < next.length; i++) {
         if (!_deepEquals(previous[i], next[i]))
           ops.add(ListPatchOp<E>.updateAt(i, next[i]));
-        }
       }
       return ops.isEmpty ? empty : ListPatchDelta<E>(ops);
     }
