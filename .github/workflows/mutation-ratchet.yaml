@@ -134,14 +134,26 @@ jobs:
           esac
           cd zorphy
           # A probe writes mutants into the real source file like any sweep, and
-          # the gate records a timeout WITHOUT restoring it (0.14.0). The tree
+          # the gate records a timeout WITHOUT restoring it. The gate's own tree
           # guard owns that contract for every sweep driver in this repo: it
           # refuses to start on an already-mutated path, restores on every exit
           # path including SIGTERM, and forwards the interrupt. Only the probed
           # path is restored; the probe ledger and manifest changes stay.
-          ../scripts/mutation_tree_guard.sh --root .. --exec "zorphy/$path" -- \
-            dart run zuraffa_mutation_gate:zmutation_gate exclusions \
-              --probe "$path" --probe-timeout 3600
+          #
+          # The guard exits 0 without running anything when it cannot
+          # discover the work tree, and `set -e` cannot see that successful
+          # no-op. The probe touches a marker; this step asserts it ran.
+          marker="$(mktemp)"
+          trap 'rm -f "$marker"' EXIT
+          dart run zuraffa_mutation_gate:zmutation_gate \
+              --root "$(cd .. && pwd)" tree-guard --path "zorphy/$path" --exec -- \
+            sh -c 'touch "$1"; shift; exec "$@"' _ "$marker" \
+              dart run zuraffa_mutation_gate:zmutation_gate exclusions \
+                --probe "$path" --probe-timeout 3600
+          if [ ! -f "$marker" ]; then
+            echo "::error::the tree guard never ran the probe (work-tree discovery failed?)" >&2
+            exit 1
+          fi
 
       - name: Open the branch with the recorded measurement
         env:
