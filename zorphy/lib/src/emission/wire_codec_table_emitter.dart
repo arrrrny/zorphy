@@ -43,6 +43,13 @@
 /// - **Nodes the emitting library does not declare** ([onlyNodeQualNames]):
 ///   their codecs live in the sibling library's own part, so a table entry
 ///   here would reference a member this part does not carry.
+/// - **Re-rooted leaves** ([ZorphyNodeIr.isSealedRoot] false): the shared-part
+///   builder re-roots each library at its topmost locally-declared node, and
+///   only the library owning the family ROOT emits the family table. A leaf's
+///   library would otherwise mint a LEAF-named table that fragments the family
+///   across parts; with this rule a cross-library family has one table, in the
+///   root's library, mapping that library's leaves and failing closed (`null`)
+///   for the ones declared elsewhere.
 ///
 /// The output is a PART-FILE BODY, like every other emitter: no directives.
 /// The owning library already imports
@@ -66,17 +73,43 @@ final class WireCodecTableEmitter {
   /// [onlyNodeQualNames], when non-null, restricts the mapped leaves to the
   /// nodes the emitting library declares (the shared-part builder passes its
   /// local node set), exactly like the other per-node top-level surfaces.
-  List<Spec> tableSpecs(PolymorphicIr ir, {Set<String>? onlyNodeQualNames}) {
-    final specs = <Spec>[];
+  List<Spec> tableSpecs(PolymorphicIr ir, {Set<String>? onlyNodeQualNames}) => [
+    for (final root in _tableRoots(ir, onlyNodeQualNames))
+      _tableClass(root, _concreteLeaves(root, onlyNodeQualNames)),
+  ];
+
+  /// The top-level class names [tableSpecs] declares for [ir].
+  ///
+  /// The composer's top-level name-collision guard reads exactly this set, so
+  /// a model class named `<Root>WireCodecs` is refused at generation instead
+  /// of becoming a `duplicate_definition` in the emitted part.
+  Iterable<String> tableClassNames(
+    PolymorphicIr ir, {
+    Set<String>? onlyNodeQualNames,
+  }) => _tableRoots(
+    ir,
+    onlyNodeQualNames,
+  ).map((root) => '${root.cleanName}WireCodecs');
+
+  /// The family roots that emit a table, in IR order.
+  ///
+  /// Only the library that owns the family ROOT emits it
+  /// ([ZorphyNodeIr.isSealedRoot]): a re-rooted leaf would mint a leaf-named
+  /// table, and the family would be fragmented across parts with no table
+  /// owning the whole. The leaf filter then keeps every mapped entry
+  /// referenceable from this part.
+  Iterable<ZorphyNodeIr> _tableRoots(
+    PolymorphicIr ir,
+    Set<String>? onlyNodeQualNames,
+  ) sync* {
     for (final root in ir.roots) {
       if (!_isCodecFamily(root)) continue;
+      if (!root.isSealedRoot) continue;
       // A generic family has no single reified Base type for the table.
       if (root.typeParameters.isNotEmpty) continue;
-      final leaves = _concreteLeaves(root, onlyNodeQualNames);
-      if (leaves.isEmpty) continue;
-      specs.add(_tableClass(root, leaves));
+      if (_concreteLeaves(root, onlyNodeQualNames).isEmpty) continue;
+      yield root;
     }
-    return specs;
   }
 
   /// Whether [root] is one of the two families this emitter maps: an intent
@@ -96,9 +129,9 @@ final class WireCodecTableEmitter {
   ) {
     final leaves = <ZorphyNodeIr>[];
     final seen = <String>{};
-    final queue = ListQueue<ZorphyNodeIr>()..add(root);
-    while (queue.isNotEmpty) {
-      final node = queue.removeFirst();
+    final stack = ListQueue<ZorphyNodeIr>()..add(root);
+    while (stack.isNotEmpty) {
+      final node = stack.removeFirst();
       // Identity across libraries is the qualified name; a hand-built IR may
       // carry none, where the class name is the only identity there is.
       final identity = node.qualifiedName.isEmpty
@@ -114,7 +147,12 @@ final class WireCodecTableEmitter {
         leaves.add(node);
         continue;
       }
-      queue.addAll(node.directSubTypes);
+      // Depth-first in declaration order: pushing the children reversed onto
+      // the front visits the first-declared child (and its whole subtree)
+      // before its later siblings.
+      for (final child in node.directSubTypes.reversed) {
+        stack.addFirst(child);
+      }
     }
     return leaves;
   }

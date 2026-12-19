@@ -2,6 +2,11 @@
 // (arrrrny/zorphy#1187): the generated typed wire codec tables for
 // @ZorphyIntent and @ZorphyUnion families.
 
+// The first analyzer fixture resolution costs ~25s under load; the default
+// 30s timeout is too close to that (review finding on #1188).
+@Timeout(Duration(minutes: 3))
+library;
+
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
@@ -94,6 +99,14 @@ abstract class \$Order {
 }
 ''';
 
+/// The resolved [_families] IR, resolved once: the first analyzer fixture
+/// resolution is the ~25s the default timeout could not cover, so the tests
+/// that share this fixture must not each pay it (review finding on #1188).
+Future<PolymorphicIr>? _familiesIr;
+
+Future<PolymorphicIr> _resolveFamilies() =>
+    _familiesIr ??= _resolve({'intents.dart': _families});
+
 void main() {
   tearDownAll(() {
     final root = _tmpRoot.absolute;
@@ -102,7 +115,7 @@ void main() {
 
   test('emits one typed table per intent and union family, none for an '
       'entity', () async {
-    final ir = await _resolve({'intents.dart': _families});
+    final ir = await _resolveFamilies();
     final flat = flatSource(_emit(ir));
 
     // One table per codec family root, typed to that root.
@@ -168,7 +181,7 @@ abstract class \$ValueBoxIntent<T> implements \$BoxIntent {
   );
 
   test('only nodes the emitting library declares are mapped', () async {
-    final ir = await _resolve({'intents.dart': _families});
+    final ir = await _resolveFamilies();
     final addToCart = ir.nodes.values.singleWhere(
       (node) => node.cleanName == 'AddToCartIntent',
     );
@@ -199,5 +212,53 @@ abstract class \$Money {
 ''',
     });
     expect(_emit(ir), isEmpty);
+  });
+
+  test('concrete leaves are walked depth-first in declaration order', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$TreeIntent {
+  String get id;
+}
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$BranchIntent implements \$TreeIntent {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$LeftIntent implements \$BranchIntent {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$RightIntent implements \$TreeIntent {}
+''',
+    });
+    final flat = flatSource(_emit(ir));
+    final left = flat.indexOf("typeName: 'left_intent'");
+    final right = flat.indexOf("typeName: 'right_intent'");
+    expect(left, isNonNegative);
+    expect(right, isNonNegative);
+    // Depth-first: the branch's leaf precedes the root's later sibling. A
+    // breadth-first walk lists the shallower RightIntent first.
+    expect(left, lessThan(right));
+  });
+
+  test('a re-rooted leaf emits no leaf-named table', () async {
+    final ir = await _resolveFamilies();
+    final addToCart = ir.nodes.values.singleWhere(
+      (node) => node.cleanName == 'AddToCartIntent',
+    );
+    expect(addToCart.isSealedRoot, isFalse);
+    final reRooted = PolymorphicIr(
+      nodes: ir.nodes,
+      roots: [addToCart],
+      diagnostics: ir.diagnostics,
+    );
+    // The family table belongs to the library that declares the family ROOT;
+    // a leaf's library must not mint `AddToCartIntentWireCodecs`.
+    expect(_emit(reRooted), isEmpty);
   });
 }

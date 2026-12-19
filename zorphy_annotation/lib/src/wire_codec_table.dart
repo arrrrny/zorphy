@@ -55,8 +55,16 @@ final class ZorphyWireCodecEntry<T> {
 /// [ZorphyWireCodecEntry].
 ///
 /// The table is total and fail-closed: an unknown [typeName], an unregistered
-/// value, and a wire map the owning decoder rejects all answer `null` instead
-/// of falling back to a dynamic guess.
+/// value, a matched value that is not a [Base], and a wire map the owning
+/// decoder rejects all answer `null` instead of falling back to a dynamic
+/// guess.
+///
+/// A table is emitted by the library that declares the family root and maps
+/// only the concrete archetypes that library declares. When a family's leaves
+/// are split across libraries, each library's table covers its own leaves and
+/// a value declared in a sibling library answers `null` here instead of
+/// resolving through a codec this library cannot name: keep a codec family in
+/// one library when every leaf must round-trip through a single table.
 final class ZorphyWireCodecTable<Base> {
   /// The entries by type name. A [Map] literal keeps declaration order, so
   /// [typeNameOf] and [encodeWire] resolve the same value to the same entry on
@@ -89,9 +97,16 @@ final class ZorphyWireCodecTable<Base> {
     return null;
   }
 
-  /// The wire map of [value], or `null` when no entry matches it.
+  /// The wire map of [value], or `null` when no entry matches it or when
+  /// [value] is not a [Base].
+  ///
+  /// [ZorphyWireCodecEntry.matches] is a hand-writable predicate, so an entry
+  /// can accept a value the table cannot encode. The cast to [Base] is guarded
+  /// so that case answers `null` (the documented total contract) instead of
+  /// throwing a [TypeError].
   Map<String, Object?>? encodeWire(Object? value) {
     if (value == null) return null;
+    if (value is! Base) return null;
     for (final entry in _entries.values) {
       if (entry.matches(value)) return entry.encode(value as Base);
     }

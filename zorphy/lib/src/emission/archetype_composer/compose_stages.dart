@@ -82,6 +82,7 @@ extension _ArchetypeComposeStages on ArchetypeComposer {
   void _assertNoTopLevelNameCollisions(
     PolymorphicIr topLevelIr,
     PolymorphicIr ir,
+    Set<String>? onlyNodeQualNames,
   ) {
     // A concrete leaf's `copyWith` getter names a top-level
     // `<Class>CopyWith` interface (issue #432). That interface is a top-level
@@ -140,6 +141,24 @@ extension _ArchetypeComposeStages on ArchetypeComposer {
               'is named `<OtherClass>Indexes`.',
         );
       }
+    }
+    // The `<Root>WireCodecs` table (issue #1187) is the third generated
+    // top-level class: one per codec family root. A model class of the same
+    // name in this library is the same `duplicate_definition`, so it is
+    // guarded with the emitter's own root selection instead of a copy of it.
+    for (final tableName in const WireCodecTableEmitter().tableClassNames(
+      ir,
+      onlyNodeQualNames: onlyNodeQualNames,
+    )) {
+      if (!localModelNames.contains(tableName)) continue;
+      throw ArgumentError.value(
+        tableName,
+        'wire codec table',
+        'the generated `$tableName` class collides with a model class of '
+            'the same name in this library, so the library would not compile '
+            '(duplicate_definition). Rename the model so no class is named '
+            '`<OtherClass>WireCodecs`.',
+      );
     }
   }
 

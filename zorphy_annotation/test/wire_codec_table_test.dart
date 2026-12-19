@@ -85,6 +85,23 @@ void main() {
       expect(table.decodeWire('cat', const <String, Object?>{}), isNull);
     });
 
+    test('a match outside the table type fails closed instead of throwing', () {
+      // A hand-written predicate can accept a value the table's Base cannot
+      // encode: matches says yes, the encode parameter type says no. The
+      // documented total contract means encodeWire answers null here, never
+      // a TypeError from the cast.
+      final loose = ZorphyWireCodecTable<_Dog>([
+        ZorphyWireCodecEntry<_Dog>(
+          typeName: 'loose',
+          matches: (value) => value is _Cat,
+          encode: (value) => <String, Object?>{'age': value.age},
+          decode: (wire) => null,
+        ),
+      ]);
+      expect(loose.typeNameOf(const _Cat('Tom')), 'loose');
+      expect(loose.encodeWire(const _Cat('Tom')), isNull);
+    });
+
     test('an empty table answers null for everything', () {
       final empty = ZorphyWireCodecTable<Object?>(const []);
       expect(empty.typeNames, isEmpty);

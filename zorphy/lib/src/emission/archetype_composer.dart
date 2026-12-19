@@ -167,7 +167,7 @@ final class ArchetypeComposer {
     // locally-emitted nodes when a filter is given (issue #278), so a
     // cross-library base's surfaces are not repeated into the leaf's library.
     final topLevelIr = _topLevelIr(ir, onlyNodeQualNames);
-    _assertNoTopLevelNameCollisions(topLevelIr, ir);
+    _assertNoTopLevelNameCollisions(topLevelIr, ir, onlyNodeQualNames);
 
     // The lens + JSON-Pointer surfaces (ISSUE-0230) are IR-native: they read
     // the whole graph, not one hierarchy, because a node's resolver dispatches
