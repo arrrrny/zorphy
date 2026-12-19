@@ -17,6 +17,7 @@
 /// migrator; nothing in this library references them.
 library;
 
+import 'archetype_bases.dart';
 import 'zorphy_field.dart';
 
 /// A typed predicate over an entity [T], built from its [ZorphyField]s.
@@ -27,7 +28,7 @@ sealed class ZorphyFilter<T> {
   bool matches(T instance);
 
   /// The JSON-compatible wire form (`{"field": ..., "op": ..., "value": ...}`).
-  Map<String, dynamic> toWire();
+  Map<String, Object?> toWire();
 
   /// Rebuilds a typed predicate from [toWire] output.
   ///
@@ -41,48 +42,79 @@ sealed class ZorphyFilter<T> {
   /// nested TYPE, which this resolver cannot see: [resolveNested] decodes it.
   /// Without a [resolveNested], a nested wire is a loud [FormatException] —
   /// never a predicate that silently matches nothing.
+  /// [maxDepth] bounds the recursion this decoder performs: the root wire is
+  /// depth 0, each `and` / `or` element, `not` operand and `nested` filter is
+  /// one level deeper, and a wire deeper than [maxDepth] throws
+  /// [FormatException] instead of overflowing the stack on a cyclic payload.
+  /// It defaults to [zorphyWireMaxDepth], the same shared bound the generated
+  /// archetype encoders apply. A `nested` filter is decoded by [resolveNested],
+  /// which restarts its own bound for the nested type.
   static ZorphyFilter<T> fromWire<T>(
-    Map<String, dynamic> wire,
+    Map<String, Object?> wire,
     ZorphyField<T, Object?>? Function(String pointer) resolve, {
-    ZorphyFilter<dynamic> Function(Map<String, dynamic> wire)? resolveNested,
+    ZorphyFilter<Object?> Function(Map<String, Object?> wire)? resolveNested,
+    int maxDepth = zorphyWireMaxDepth,
   }) {
-    final op = wire['op'] as String?;
-    final pointer = wire['field'] as String?;
+    if (maxDepth < 0) {
+      throw ArgumentError.value(maxDepth, 'maxDepth', 'must not be negative');
+    }
+    return _fromWire<T>(
+      wire,
+      resolve,
+      resolveNested,
+      depth: 0,
+      maxDepth: maxDepth,
+    );
+  }
+
+  static ZorphyFilter<T> _fromWire<T>(
+    Map<String, Object?> wire,
+    ZorphyField<T, Object?>? Function(String pointer) resolve,
+    ZorphyFilter<Object?> Function(Map<String, Object?> wire)? resolveNested, {
+    required int depth,
+    required int maxDepth,
+  }) {
+    _checkDepth(wire, depth, maxDepth);
+    final op = _stringOrNull(wire['op'], wire, 'op');
+    final pointer = _stringOrNull(wire['field'], wire, 'field');
     switch (op) {
       case 'nested':
         final raw = wire['filter'];
-        if (raw is! Map) throw _badWire(wire, 'filter must be a map');
         if (resolveNested == null) {
           throw _badWire(wire, 'a nested filter needs a resolveNested');
         }
         if (pointer == null) throw _badWire(wire, 'field is required');
         final outer = resolve(pointer);
         if (outer == null) throw _badWire(wire, 'unknown field pointer');
+        _checkDepth(wire, depth + 1, maxDepth);
         return ZorphyNested<T, Object?>(
           outer,
-          resolveNested(raw.cast<String, dynamic>()),
+          resolveNested(_expectStringKeyedMap(raw, wire, 'filter')),
         );
       case 'and':
       case 'or':
         final raw = wire['filters'];
         if (raw is! List) throw _badWire(wire, 'filters must be a list');
-        final filters = [
-          for (final f in raw)
-            ZorphyFilter.fromWire<T>(
-              (f as Map).cast<String, dynamic>(),
+        final filters = <ZorphyFilter<T>>[
+          for (var i = 0; i < raw.length; i++)
+            _fromWire<T>(
+              _expectStringKeyedMap(raw[i], wire, 'filters[$i]'),
               resolve,
-              resolveNested: resolveNested,
+              resolveNested,
+              depth: depth + 1,
+              maxDepth: maxDepth,
             ),
         ];
         return op == 'and' ? ZorphyAnd<T>(filters) : ZorphyOr<T>(filters);
       case 'not':
         final inner = wire['filter'];
-        if (inner is! Map) throw _badWire(wire, 'filter must be a map');
         return ZorphyNot<T>(
-          ZorphyFilter.fromWire<T>(
-            inner.cast<String, dynamic>(),
+          _fromWire<T>(
+            _expectStringKeyedMap(inner, wire, 'filter'),
             resolve,
-            resolveNested: resolveNested,
+            resolveNested,
+            depth: depth + 1,
+            maxDepth: maxDepth,
           ),
         );
     }
@@ -132,8 +164,48 @@ sealed class ZorphyFilter<T> {
   /// Negates this predicate.
   ZorphyFilter<T> not() => ZorphyNot<T>(this);
 
-  static FormatException _badWire(Map<String, dynamic> wire, String why) =>
+  static FormatException _badWire(Map<String, Object?> wire, String why) =>
       FormatException('Invalid ZorphyFilter wire ($why): $wire');
+
+  /// Rejects a wire nested deeper than [maxDepth] with a [FormatException].
+  static void _checkDepth(Map<String, Object?> wire, int depth, int maxDepth) {
+    if (depth > maxDepth) {
+      throw _badWire(wire, 'nesting depth exceeds maxDepth $maxDepth');
+    }
+  }
+
+  /// Reads [value] as a nullable string, rejecting a non-string wire entry
+  /// with a [FormatException] instead of a raw [TypeError].
+  static String? _stringOrNull(
+    Object? value,
+    Map<String, Object?> wire,
+    String key,
+  ) {
+    if (value == null || value is String) return value as String?;
+    throw _badWire(wire, '$key must be a string, got ${value.runtimeType}');
+  }
+
+  /// Reads [value] as a map keyed by [String], rejecting a non-map entry or a
+  /// non-[String] key with a [FormatException] instead of a raw [TypeError].
+  static Map<String, Object?> _expectStringKeyedMap(
+    Object? value,
+    Map<String, Object?> wire,
+    String path,
+  ) {
+    if (value is! Map) throw _badWire(wire, '$path must be a map');
+    final result = <String, Object?>{};
+    for (final entry in value.entries) {
+      final key = entry.key;
+      if (key is! String) {
+        throw _badWire(
+          wire,
+          '$path must have String keys, got ${key.runtimeType}',
+        );
+      }
+      result[key] = entry.value;
+    }
+    return result;
+  }
 }
 
 final class ZorphyEquals<T, V> extends ZorphyFilter<T> {
@@ -146,7 +218,7 @@ final class ZorphyEquals<T, V> extends ZorphyFilter<T> {
   bool matches(T instance) => field.get(instance) == value;
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'field': field.pointer,
     'op': 'eq',
     'value': value,
@@ -163,7 +235,7 @@ final class ZorphyNotEquals<T, V> extends ZorphyFilter<T> {
   bool matches(T instance) => field.get(instance) != value;
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'field': field.pointer,
     'op': 'neq',
     'value': value,
@@ -180,7 +252,7 @@ final class ZorphyIn<T, V> extends ZorphyFilter<T> {
   bool matches(T instance) => values.contains(field.get(instance));
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'field': field.pointer,
     'op': 'in',
     'value': values,
@@ -196,7 +268,7 @@ final class ZorphyIsNull<T> extends ZorphyFilter<T> {
   bool matches(T instance) => field.get(instance) == null;
 
   @override
-  Map<String, dynamic> toWire() => {'field': field.pointer, 'op': 'isNull'};
+  Map<String, Object?> toWire() => {'field': field.pointer, 'op': 'isNull'};
 }
 
 final class ZorphyIsNotNull<T> extends ZorphyFilter<T> {
@@ -208,7 +280,7 @@ final class ZorphyIsNotNull<T> extends ZorphyFilter<T> {
   bool matches(T instance) => field.get(instance) != null;
 
   @override
-  Map<String, dynamic> toWire() => {'field': field.pointer, 'op': 'isNotNull'};
+  Map<String, Object?> toWire() => {'field': field.pointer, 'op': 'isNotNull'};
 }
 
 final class ZorphyLessThan<T, V> extends ZorphyFilter<T> {
@@ -224,7 +296,7 @@ final class ZorphyLessThan<T, V> extends ZorphyFilter<T> {
   }
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'field': field.pointer,
     'op': 'lt',
     'value': value,
@@ -244,7 +316,7 @@ final class ZorphyLessThanOrEqual<T, V> extends ZorphyFilter<T> {
   }
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'field': field.pointer,
     'op': 'lte',
     'value': value,
@@ -264,7 +336,7 @@ final class ZorphyGreaterThan<T, V> extends ZorphyFilter<T> {
   }
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'field': field.pointer,
     'op': 'gt',
     'value': value,
@@ -284,7 +356,7 @@ final class ZorphyGreaterThanOrEqual<T, V> extends ZorphyFilter<T> {
   }
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'field': field.pointer,
     'op': 'gte',
     'value': value,
@@ -307,7 +379,7 @@ final class ZorphyContains<T> extends ZorphyFilter<T> {
   }
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'field': field.pointer,
     'op': 'contains',
     'value': substring,
@@ -328,7 +400,7 @@ final class ZorphyStartsWith<T> extends ZorphyFilter<T> {
   }
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'field': field.pointer,
     'op': 'startsWith',
     'value': prefix,
@@ -344,7 +416,7 @@ final class ZorphyAnd<T> extends ZorphyFilter<T> {
   bool matches(T instance) => filters.every((f) => f.matches(instance));
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'op': 'and',
     'filters': [for (final f in filters) f.toWire()],
   };
@@ -359,7 +431,7 @@ final class ZorphyOr<T> extends ZorphyFilter<T> {
   bool matches(T instance) => filters.any((f) => f.matches(instance));
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'op': 'or',
     'filters': [for (final f in filters) f.toWire()],
   };
@@ -374,7 +446,7 @@ final class ZorphyNot<T> extends ZorphyFilter<T> {
   bool matches(T instance) => !filter.matches(instance);
 
   @override
-  Map<String, dynamic> toWire() => {'op': 'not', 'filter': filter.toWire()};
+  Map<String, Object?> toWire() => {'op': 'not', 'filter': filter.toWire()};
 }
 
 /// Matches [T] through a predicate over the value of [field] (issue #303).
@@ -389,7 +461,7 @@ final class ZorphyNested<T, V> extends ZorphyFilter<T> {
   final ZorphyField<T, V> field;
 
   /// The predicate over the nested value (or its elements).
-  final ZorphyFilter<dynamic> filter;
+  final ZorphyFilter<Object?> filter;
 
   @override
   bool matches(T instance) {
@@ -400,7 +472,7 @@ final class ZorphyNested<T, V> extends ZorphyFilter<T> {
   }
 
   @override
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'op': 'nested',
     'field': field.pointer,
     'filter': filter.toWire(),
@@ -428,7 +500,7 @@ final class ZorphySort<T> {
   /// The JSON-compatible wire form (`{"field": ..., "descending": ...}`), plus
   /// `nullsFirst: true` only when a caller asked for it — the default shape
   /// stays the two keys every existing consumer reads.
-  Map<String, dynamic> toWire() => {
+  Map<String, Object?> toWire() => {
     'field': field.pointer,
     'descending': descending,
     if (nullsFirst) 'nullsFirst': true,
@@ -437,7 +509,7 @@ final class ZorphySort<T> {
   /// Rebuilds a typed sort from [toWire] output; [resolve] as in
   /// [ZorphyFilter.fromWire].
   static ZorphySort<T> fromWire<T>(
-    Map<String, dynamic> wire,
+    Map<String, Object?> wire,
     ZorphyField<T, Object?>? Function(String pointer) resolve,
   ) {
     final pointer = wire['field'];
