@@ -31,7 +31,9 @@ Future<Map<String, dynamic>> _callTool(
       default:
         throw ArgumentError('Unknown tool: $name');
     }
-  } catch (error) {
+  } on Object catch (error) {
+    // MCP tool boundary: every tool failure is a text result, never a
+    // dropped connection.
     return toolErrorResult(error);
   }
 }

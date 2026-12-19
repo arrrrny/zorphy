@@ -10,9 +10,10 @@ part of '../project_validator.dart';
   try {
     final parsed = parseString(content: content);
     return (unit: parsed.unit, lineInfo: parsed.lineInfo);
-  } catch (_) {
-    // Invalid source throws out of the analyzer (ArgumentError today); the
-    // exact type is not part of the contract, so every failure is `null`.
+  } on ArgumentError catch (_) {
+    // Invalid source is rejected by the analyzer with an ArgumentError
+    // (measured on analyzer 14); any other failure is a real error, not a
+    // parse rejection, and is not swallowed.
     return null;
   }
 }

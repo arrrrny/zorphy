@@ -102,7 +102,9 @@ class VersionChecker {
         updateAvailable: false,
         message: 'Request timed out: $e',
       );
-    } catch (e, st) {
+    } on Object catch (e, st) {
+      // Boundary fallback: an unexpected failure is reported as a result,
+      // never thrown from a CLI command.
       return UpdateCheckResult(
         currentVersion: currentVersion,
         updateAvailable: false,
@@ -169,7 +171,8 @@ class VersionChecker {
         message: 'Failed to run update command: $e',
         stackTrace: st.toString(),
       );
-    } catch (e, st) {
+    } on Object catch (e, st) {
+      // Boundary fallback: the update command reports any failure as a result.
       return UpdateResult(
         success: false,
         message: 'Failed to run update command: $e',
@@ -201,7 +204,9 @@ class VersionChecker {
               'Run `zorphy_cli --version` to check manually.',
         );
       }
-    } catch (e, st) {
+    } on Object catch (e, st) {
+      // Boundary fallback: a failed verification still reports the applied
+      // update as a result.
       return UpdateResult(
         success: true,
         message:
@@ -228,8 +233,8 @@ class VersionChecker {
     } on TypeError catch (_) {
       // Response-shape mismatch: fall through to the versions-list fallback.
       // ignore: unused_catch_stack
-    } catch (e, st) {
-      // Unexpected failure — the stack trace is captured (not swallowed) but
+    } on Object catch (e, st) {
+      // Boundary fallback: the stack trace is captured (not swallowed) but
       // a String? return cannot carry it (issue #383).
     }
 
@@ -279,8 +284,8 @@ class VersionChecker {
     } on TypeError catch (_) {
       // Response-shape mismatch: no versions list to scan.
       // ignore: unused_catch_stack
-    } catch (e, st) {
-      // Unexpected failure — the stack trace is captured (not swallowed) but
+    } on Object catch (e, st) {
+      // Boundary fallback: the stack trace is captured (not swallowed) but
       // a String? return cannot carry it (issue #383).
     }
 
