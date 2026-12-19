@@ -60,6 +60,25 @@ List<String> _requireStrings(Map<String, Object?> arguments, String name) {
   return result;
 }
 
+/// Validates the members [decodeField] casts blindly, so a malformed object
+/// field is `-32602` (invalid params) instead of a raw cast error surfaced as
+/// a tool-result failure.
+void _validateFieldMembers(
+  Map<String, Object?> field, {
+  required String argument,
+}) {
+  if (field['name'] is! String) {
+    throw _InvalidParams(
+      'Invalid params: "$argument" entries need a string "name"',
+    );
+  }
+  if (field['type'] is! String) {
+    throw _InvalidParams(
+      'Invalid params: "$argument" entries need a string "type"',
+    );
+  }
+}
+
 /// Decodes an optional array-of-objects `fields` argument (validated here so
 /// the decoder never sees a shape it would cast blindly).
 List<FieldDefinition> _fieldDefinitions(
@@ -78,21 +97,46 @@ List<FieldDefinition> _fieldDefinitions(
         'Invalid params: "$name" must be an array of objects',
       );
     }
+    _validateFieldMembers(field, argument: name);
   }
   return fieldDefinitions(raw);
 }
 
 /// Decodes an optional `variants` argument: strings or objects, nothing else.
+///
+/// Object variants are validated recursively before the decoder casts their
+/// `name` and hands `fields` back to [fieldDefinitions].
 List<UnionVariantDefinition> _variantDefinitions(
   Map<String, Object?> arguments,
 ) {
   final List<Object?>? raw = _optionalList(arguments, 'variants');
   if (raw == null) return const [];
   for (final variant in raw) {
-    if (variant is! String && variant is! Map<String, Object?>) {
+    if (variant is String) continue;
+    if (variant is! Map<String, Object?>) {
       throw _InvalidParams(
         'Invalid params: "variants" must be an array of strings or objects',
       );
+    }
+    if (variant['name'] is! String) {
+      throw _InvalidParams(
+        'Invalid params: "variants" entries need a string "name"',
+      );
+    }
+    final Object? fields = variant['fields'];
+    if (fields == null) continue;
+    if (fields is! List) {
+      throw _InvalidParams(
+        'Invalid params: "variants" "fields" must be an array',
+      );
+    }
+    for (final field in fields) {
+      if (field is! Map<String, Object?>) {
+        throw _InvalidParams(
+          'Invalid params: "variants" "fields" must be an array of objects',
+        );
+      }
+      _validateFieldMembers(field, argument: 'variants[].fields');
     }
   }
   return variantDefinitions(raw);
@@ -105,6 +149,18 @@ String? _optionalPath(Map<String, Object?> arguments, String name) {
   return confineWorkspacePath(value, argument: name);
 }
 
+/// The CLI's default output directory, resolved and confined like an explicit
+/// one: with `outputDir` omitted, `EntityCreator` would otherwise write to
+/// this path unchecked, so a workspace `lib` symlinked outside would redirect
+/// every default write.
+const String _defaultOutputDir = 'lib/src/domain/entities';
+
+/// The confined output directory: the explicit argument when present, the
+/// confined default otherwise.
+String _confinedOutputDir(Map<String, Object?> arguments) =>
+    _optionalPath(arguments, 'outputDir') ??
+    confineWorkspacePath(_defaultOutputDir, argument: 'outputDir');
+
 /// The canonical workspace root every filesystem tool argument is confined
 /// to: the directory the MCP server was started in (the client's project).
 String get _workspaceRoot => Directory.current.path;
@@ -115,10 +171,15 @@ String get _workspaceRoot => Directory.current.path;
 ///
 /// Both escapes are refused: the lexical one (`../outside`, an absolute path
 /// elsewhere) and the symlink one (an entry inside the workspace pointing
-/// outside, including a not-yet-existing file under such a parent). The
-/// returned path is canonical, so a later symlink swap cannot redirect the
-/// write. A violation throws [ArgumentError], which the tool dispatcher
-/// reports as a clean MCP tool error.
+/// outside, including a not-yet-existing file under such a parent). An
+/// absolute path that names the workspace through a symlinked alias is
+/// accepted: its canonical form is inside even though its lexical form is not.
+///
+/// The confinement validates the path at THIS moment. The returned path is
+/// canonical, but a write still opens it by name: a concurrent process that
+/// swaps a directory for an outside-pointing symlink between this check and
+/// the write is not detected. A violation throws [ArgumentError], which the
+/// tool dispatcher reports as a clean MCP tool error.
 @visibleForTesting
 String confineWorkspacePath(
   Object? value, {
@@ -134,11 +195,13 @@ String confineWorkspacePath(
   final String lexical = p.normalize(
     p.isAbsolute(value) ? value : p.join(root, value),
   );
-  if (lexical != root && !p.isWithin(root, lexical)) {
+  final String resolved = _canonicalPath(lexical);
+  final bool lexicalInside = lexical == root || p.isWithin(root, lexical);
+  final bool resolvedInside = resolved == root || p.isWithin(root, resolved);
+  if (!lexicalInside && !resolvedInside) {
     throw ArgumentError('"$argument" is outside the workspace root: $value');
   }
-  final String resolved = _canonicalPath(lexical);
-  if (resolved != root && !p.isWithin(root, resolved)) {
+  if (!resolvedInside) {
     throw ArgumentError(
       '"$argument" resolves outside the workspace root through a symlink: '
       '$value',
@@ -207,23 +270,23 @@ ZorphyArchetype _archetype(Map<String, Object?> arguments) {
 Future<String> _createEntity(Map<String, Object?> arguments) async {
   final String name = _requireString(arguments, 'name');
   final ZorphyArchetype archetype = _archetype(arguments);
-  final String? outputDir = _optionalPath(arguments, 'outputDir');
+  final String outputDir = _confinedOutputDir(arguments);
   final fields = _fieldDefinitions(arguments, 'fields');
   final variants = _variantDefinitions(arguments);
   final bool dryRun = _optionalBool(arguments, 'dryRun') ?? false;
-  final result = await EntityCreator(baseOutputDir: outputDir).create(
-    EntityConfig(
-      name: name,
-      outputDir: outputDir,
-      archetype: archetype,
-      principalKey: _optionalString(arguments, 'principalKey') ?? 'id',
-      replaySafe: _optionalBool(arguments, 'replaySafe'),
-      fields: fields,
-      variants: variants,
-      extendsInterface: _optionalString(arguments, 'extends'),
-      dryRun: dryRun,
-    ),
+  final config = EntityConfig(
+    name: name,
+    outputDir: outputDir,
+    archetype: archetype,
+    principalKey: _optionalString(arguments, 'principalKey') ?? 'id',
+    replaySafe: _optionalBool(arguments, 'replaySafe'),
+    fields: fields,
+    variants: variants,
+    extendsInterface: _optionalString(arguments, 'extends'),
+    dryRun: dryRun,
   );
+  _confineDerivedTargets(p.join(outputDir, config.snakeName), config.snakeName);
+  final result = await EntityCreator(baseOutputDir: outputDir).create(config);
   if (!result.isSuccess) {
     throw StateError(result.error ?? 'Unknown Zorphy creation error');
   }
@@ -238,9 +301,12 @@ Future<String> _createEntity(Map<String, Object?> arguments) async {
 Future<String> _createEnum(Map<String, Object?> arguments) async {
   final String name = _requireString(arguments, 'name');
   final List<String> values = _requireStrings(arguments, 'values');
-  final String? outputDir = _optionalPath(arguments, 'outputDir');
+  final String outputDir = _confinedOutputDir(arguments);
+  final config = EnumConfig(name: name, outputDir: outputDir, values: values);
+  final String enumsDir = p.join(outputDir, 'enums');
+  _confineDerivedTargets(enumsDir, config.snakeName, extra: 'index.dart');
   final result = await EntityCreator(baseOutputDir: outputDir)
-      .createEnum(EnumConfig(name: name, outputDir: outputDir, values: values));
+      .createEnum(config);
   if (!result.isSuccess) {
     throw StateError(result.error ?? 'Unknown Zorphy creation error');
   }
@@ -250,7 +316,9 @@ Future<String> _createEnum(Map<String, Object?> arguments) async {
 Future<String> _addField(Map<String, Object?> arguments) async {
   final String name = _requireString(arguments, 'name');
   final fields = _fieldDefinitions(arguments, 'fields', required: true);
-  final String? outputDir = _optionalPath(arguments, 'outputDir');
+  final String outputDir = _confinedOutputDir(arguments);
+  final String snakeName = EntityConfig(name: name).snakeName;
+  _confineDerivedTargets(p.join(outputDir, snakeName), snakeName);
   final result = await EntityCreator(baseOutputDir: outputDir)
       .addFields(name, fields, outputDir: outputDir);
   if (!result.isSuccess) {
@@ -258,6 +326,26 @@ Future<String> _addField(Map<String, Object?> arguments) async {
     throw StateError('$reason (entity: $name)');
   }
   return 'Added ${fields.length} field(s) to ${result.className}';
+}
+
+/// Confines the paths a creator DERIVES from an already-confined directory:
+/// the directory itself, the `<snakeName>.dart` it writes, and any [extra]
+/// file (the enum barrel). A directory that is inside but holds an
+/// outside-pointing link for one of these names would redirect the write past
+/// the `outputDir` check alone.
+void _confineDerivedTargets(
+  String directory,
+  String snakeName, {
+  String? extra,
+}) {
+  confineWorkspacePath(directory, argument: 'outputDir');
+  confineWorkspacePath(
+    p.join(directory, '$snakeName.dart'),
+    argument: 'outputDir',
+  );
+  if (extra != null) {
+    confineWorkspacePath(p.join(directory, extra), argument: 'outputDir');
+  }
 }
 
 Future<String> _listEntities(Map<String, Object?> arguments) async {

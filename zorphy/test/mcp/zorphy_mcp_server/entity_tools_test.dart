@@ -107,6 +107,51 @@ void main() {
     );
   });
 
+  test('a dangling symlink is followed to its outside target', () {
+    // The link's name does not exist yet, but its written target is outside:
+    // once that target is created, a write through the link would escape.
+    Link(p.join(root.path, 'dangling'))
+        .createSync(p.join(outside.path, 'missing'));
+    expect(
+      () => confineWorkspacePath(
+        'dangling/sub/file.dart',
+        argument: 'path',
+        workspaceRoot: root.path,
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('a dangling symlink pointing inside is accepted', () {
+    Link(p.join(root.path, 'dangling'))
+        .createSync(p.join(root.path, 'missing'));
+    expect(
+      confineWorkspacePath(
+        'dangling/file.dart',
+        argument: 'path',
+        workspaceRoot: root.path,
+      ),
+      p.join(canonical(root.path), 'missing', 'file.dart'),
+    );
+  });
+
+  test(
+    'an absolute path through a symlinked alias of the root is accepted',
+    () {
+      // Lexically the alias path is outside the root, but it names the
+      // workspace through a link: the physical target is inside.
+      Link(p.join(outside.path, 'ws-alias')).createSync(canonical(root.path));
+      expect(
+        confineWorkspacePath(
+          p.join(outside.path, 'ws-alias', 'lib', 'x.dart'),
+          argument: 'path',
+          workspaceRoot: root.path,
+        ),
+        p.join(canonical(root.path), 'lib', 'x.dart'),
+      );
+    },
+  );
+
   test('a non-string or empty value is invalid params, not a cast error', () {
     for (final value in <Object?>[42, '', null, <String, Object?>{}]) {
       expect(

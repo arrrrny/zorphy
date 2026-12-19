@@ -146,5 +146,37 @@ class StreamedResponse extends Response {}
       expect(result.exitCode, 0);
       expect(result.output, contains('Nothing to migrate'));
     });
+
+    test('a symlinked descendant is never followed out of the tree', () async {
+      final outside = Directory.systemTemp.createTempSync(
+        'migrate_v3_outside_',
+      );
+      addTearDown(() => outside.deleteSync(recursive: true));
+      final stalePart = File(p.join(outside.path, 'stale.zorphy.dart'))
+        ..writeAsStringSync('// stale part outside the tree\n');
+      final legacy = File(p.join(outside.path, 'legacy.dart'))
+        ..writeAsStringSync('@Zorphy2()\nclass \$Legacy {}\n');
+      write('lib/plain.dart', 'class Plain {}\n');
+      Link(p.join(root.path, 'lib', 'linked')).createSync(outside.path);
+
+      final result = await const MigrateV3Runner().run(
+        target: p.join(root.path, 'lib'),
+        apply: true,
+      );
+
+      expect(result.exitCode, 0, reason: result.output);
+      expect(
+        stalePart.existsSync(),
+        isTrue,
+        reason:
+            'a stale part outside the tree must never be deleted through '
+            'a link',
+      );
+      expect(
+        legacy.readAsStringSync(),
+        '@Zorphy2()\nclass \$Legacy {}\n',
+        reason: 'a file outside the tree must never be migrated through a link',
+      );
+    });
   });
 }

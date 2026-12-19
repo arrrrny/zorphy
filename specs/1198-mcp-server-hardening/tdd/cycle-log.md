@@ -49,3 +49,58 @@ parent). Tool arguments are read through typed helpers (`Object?` /
   → `01:19 +6: All tests passed!`
 - `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server_test.dart`
   → `04:56 +24: All tests passed!`
+
+## Cycle 3 — review findings on #1202: RED→GREEN
+
+The review of head `1271879` raised 14 threads: 10 CodeRabbit inline
+findings, 3 `zuraffa-review[bot]` inline findings and 1 unverified CodeRabbit
+note (documentation). Each was verified against the head code before fixing;
+all were still valid.
+
+### RED evidence
+
+With the lib changes reverted (tests kept), the new assertions fail:
+
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server/entity_tools_test.dart`
+  → fails `an absolute path through a symlinked alias of the root is accepted`.
+- `cd zorphy && dart test -j 2 test/migration/migrate_v3_runner_test.dart --name 'symlinked descendant'`
+  → fails `a symlinked descendant is never followed out of the tree`.
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart --name 'invalid payloads'`
+  → fails `type 'Null' is not a subtype of type 'Map<dynamic, dynamic>' in type cast` (the boolean-id / scalar-params / nested-field cases).
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart --name 'derived write targets'`
+  → fails at the first derived-target assertion (the enum file link was followed).
+
+### GREEN evidence
+
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server/entity_tools_test.dart test/mcp/zorphy_mcp_server/tool_dispatch_test.dart test/migration/migrate_v3_runner_test.dart`
+  → `+21: All tests passed!`
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart`
+  → `+7: All tests passed!`
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server_test.dart`
+  → `+24: All tests passed!`
+- `cd zorphy && dart format --output=none --set-exit-if-changed lib/src/mcp lib/src/migration/migrate_v3_runner.dart test/mcp test/migration/migrate_v3_runner_test.dart`
+  → clean
+- `cd zorphy && dart analyze lib/src/mcp lib/src/migration test/mcp test/migration/migrate_v3_runner_test.dart`
+  → `No issues found!`
+- `bash scripts/check_test_pairing.sh --base origin/master` → `OK`
+- `bash scripts/tdd_artifact_gate.sh --base origin/master` → `pass`
+
+### What changed
+
+- `_handleRequest` rejects an id that is not a string, number or null with
+  `-32600` (null id); an explicit null id and a notification are preserved.
+- `_dispatch` rejects a scalar `params` for every method with `-32602`.
+- `notifications/initialized` with an id answers `_success(id, {})`.
+- `_fieldDefinitions` / `_variantDefinitions` validate nested `name`/`type`
+  members and variant `name`/`fields` before the decoders cast them.
+- The default `lib/src/domain/entities` output directory is confined like an
+  explicit one; derived write targets (entity file, enum file, enum barrel,
+  `add_field` target) are confined too.
+- `confineWorkspacePath` accepts an absolute path that names the workspace
+  through a symlinked alias; the doc comment no longer claims protection
+  against a concurrent symlink swap (a write opens by name; no fd-relative
+  write API is used).
+- `more_tools.dart` handlers use the typed readers and confine
+  `outputDir`/`path`/`directory`.
+- The migration collectors list with `followLinks: false`, so a link inside
+  the tree can no longer send reads, rewrites or stale-part deletes outside.

@@ -201,6 +201,17 @@ Future<Map<String, Object?>?> _handleRequest(
     return _error(null, -32600, 'Invalid Request: jsonrpc must be "2.0"');
   }
   final Object? id = request['id'];
+  // JSON-RPC 2.0 allows a string, a number or null as the id. Any other type
+  // is an invalid request, answered with a null id because the request's own
+  // id cannot be echoed. A notification (no `id` member) and an explicit
+  // `"id": null` are both preserved.
+  if (id != null && id is! String && id is! num) {
+    return _error(
+      null,
+      -32600,
+      'Invalid Request: id must be a string, number or null',
+    );
+  }
   final Object? method = request['method'];
   if (method is! String || method.isEmpty) {
     return _error(id, -32600, 'Invalid Request: method must be a string');
@@ -223,6 +234,14 @@ Future<Map<String, Object?>> _dispatch(
   Object? id,
   Map<String, Object?> request,
 ) async {
+  // JSON-RPC 2.0 requires structured params when the member is present: an
+  // object or an array. A scalar is invalid for EVERY method, so it is
+  // rejected here instead of only on the tools/call path. An omitted member
+  // stays valid, and each method still validates the structure it accepts.
+  final Object? params = request['params'];
+  if (params != null && params is! Map && params is! List) {
+    return _error(id, -32602, 'Invalid params: expected an object or array');
+  }
   switch (method) {
     case 'initialize':
       return _success(id, {
@@ -231,7 +250,10 @@ Future<Map<String, Object?>> _dispatch(
         'capabilities': {'tools': <String, dynamic>{}},
       });
     case 'notifications/initialized':
-      return <String, Object?>{};
+      // The method is a notification by name, but an id-bearing request for
+      // it is a REQUEST and must answer a JSON-RPC response envelope, not a
+      // bare `{}`. A real notification (no id) drops this result.
+      return _success(id, <String, dynamic>{});
     case 'tools/list':
       return _success(id, {'tools': getTools()});
     case 'tools/call':

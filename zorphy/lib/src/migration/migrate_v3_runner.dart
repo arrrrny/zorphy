@@ -301,7 +301,9 @@ List<String> _collectStalePartFiles(String target) {
     final file = File(target);
     if (stale(file)) files.add(file.absolute.path);
   } else if (entity == FileSystemEntityType.directory) {
-    for (final entry in Directory(target).listSync(recursive: true)) {
+    for (final entry in Directory(
+      target,
+    ).listSync(recursive: true, followLinks: false)) {
       if (entry is File && stale(entry)) files.add(entry.absolute.path);
     }
   }
@@ -325,7 +327,9 @@ List<String> _collectDartFiles(String target) {
       files.add(file.absolute.path);
     }
   } else if (entity == FileSystemEntityType.directory) {
-    for (final entry in Directory(target).listSync(recursive: true)) {
+    for (final entry in Directory(
+      target,
+    ).listSync(recursive: true, followLinks: false)) {
       if (entry is File && entry.path.endsWith('.dart') && !skip(entry)) {
         files.add(entry.absolute.path);
       }
