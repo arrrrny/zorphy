@@ -320,11 +320,9 @@ final class ZorphyNodeIr {
       computedGetters: computedGetters ?? this.computedGetters,
       variantsWithoutFromTrusted:
           variantsWithoutFromTrusted ?? this.variantsWithoutFromTrusted,
-      // `?? this.` like every neighbour, not a bare forward: this field is
-      // not a `copyWith` parameter today, and the moment one of that name is
-      // added, the bare form would start forwarding it and
-      // `copyWith(isUnion: true)` would silently clear the mirroring.
-      constConstructorParams: constConstructorParams ?? constConstructorParams,
+      // Not a `copyWith` parameter today: if one is added, thread it with
+      // `?? this.constConstructorParams` so a null argument keeps the field.
+      constConstructorParams: constConstructorParams,
       namedConstructors: namedConstructors ?? this.namedConstructors,
     );
   }
