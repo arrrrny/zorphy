@@ -34,6 +34,7 @@ extension _BoundaryClassify on BoundaryCodecEmitter {
           known: known,
           typeParams: typeParams,
           enumTypes: field.enumElementTypes,
+          wireTypes: field.wireElementTypes,
         ),
       );
     }

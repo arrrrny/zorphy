@@ -163,7 +163,12 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
         '${_wireEncodeExpression(field, 'this.$name.valueOrNull')};';
     if (_carriesListDelta(field)) {
       final element = _listElementType(_concreteType(field.type))!;
-      final encoded = _encodeValue(element, 'element', field.enumElementTypes);
+      final encoded = _encodeValue(
+        element,
+        'element',
+        field.enumElementTypes,
+        wireTypes: field.wireElementTypes,
+      );
       return '$set '
           'if (this.$name.isDelta) wire[$literal] = '
           '(this.$name.deltaOrNull! as ListPatchDelta<$element>)'
@@ -171,11 +176,17 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
     }
     if (_carriesMapDelta(field)) {
       final args = _typeArguments(_concreteType(field.type))!;
-      final encodedKey = _encodeValue(args[0], 'key', field.enumElementTypes);
+      final encodedKey = _encodeValue(
+        args[0],
+        'key',
+        field.enumElementTypes,
+        wireTypes: field.wireElementTypes,
+      );
       final encodedValue = _encodeValue(
         args[1],
         'value',
         field.enumElementTypes,
+        wireTypes: field.wireElementTypes,
       );
       return '$set '
           'if (this.$name.isDelta) wire[$literal] = '
