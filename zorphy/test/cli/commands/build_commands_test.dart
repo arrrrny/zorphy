@@ -1,0 +1,109 @@
+import 'package:args/command_runner.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/cli/commands/build_commands.dart';
+import 'package:zorphy/src/cli/utils/signal_forwarding.dart';
+
+Future<int?> _run(Command<int> command, List<String> args) =>
+    (CommandRunner<int>('zorphy_cli', '')..addCommand(command)).run(args);
+
+void main() {
+  group('shellExitCode', () {
+    test('a normal code is unchanged', () {
+      expect(shellExitCode(0), 0);
+      expect(shellExitCode(4), 4);
+    });
+
+    test('a signalled child maps to 128 + signal', () {
+      expect(shellExitCode(-15), 143); // SIGTERM
+      expect(shellExitCode(-2), 130); // SIGINT
+    });
+  });
+
+  group('BuildCommand', () {
+    test('passes the default build_runner arguments', () async {
+      final seen = <List<String>>[];
+      final code = await _run(
+        BuildCommand(
+          buildRunner: (args) async {
+            seen.add(args);
+            return 0;
+          },
+        ),
+        ['build'],
+      );
+      expect(code, 0);
+      expect(seen.single, [
+        'run',
+        'build_runner',
+        'build',
+        '--delete-conflicting-outputs',
+      ]);
+    });
+
+    test('--clean inserts clean before build', () async {
+      final seen = <List<String>>[];
+      await _run(
+        BuildCommand(
+          buildRunner: (args) async {
+            seen.add(args);
+            return 0;
+          },
+        ),
+        ['build', '--clean'],
+      );
+      expect(seen.single, [
+        'run',
+        'build_runner',
+        'clean',
+        'build',
+        '--delete-conflicting-outputs',
+      ]);
+    });
+
+    test('the child exit code is returned', () async {
+      final code = await _run(BuildCommand(buildRunner: (args) async => 5), [
+        'build',
+      ]);
+      expect(code, 5);
+    });
+
+    test('--watch is rejected: watching is its own subcommand', () async {
+      await expectLater(
+        _run(BuildCommand(buildRunner: (args) async => 0), [
+          'build',
+          '--watch',
+        ]),
+        throwsA(isA<UsageException>()),
+      );
+    });
+  });
+
+  group('WatchCommand', () {
+    test('passes the watch arguments', () async {
+      final seen = <List<String>>[];
+      final code = await _run(
+        WatchCommand(
+          buildRunner: (args) async {
+            seen.add(args);
+            return 0;
+          },
+        ),
+        ['watch'],
+      );
+      expect(code, 0);
+      expect(seen.single, [
+        'run',
+        'build_runner',
+        'watch',
+        '--delete-conflicting-outputs',
+      ]);
+    });
+
+    test('the child exit code is returned', () async {
+      final code = await _run(WatchCommand(buildRunner: (args) async => 130), [
+        'watch',
+      ]);
+      expect(code, 130);
+    });
+  });
+}

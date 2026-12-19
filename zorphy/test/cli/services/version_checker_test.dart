@@ -270,6 +270,19 @@ void main() {
       expect(newer('3.0.0+1', '3.0.0+2'), isFalse);
     });
 
+    test('build metadata never orders two versions', () {
+      expect(newer('1.0.0+1', '1.0.0'), isFalse);
+      expect(newer('1.0.0', '1.0.0+1'), isFalse);
+      expect(newer('1.0.0+1', '1.0.1'), isTrue);
+    });
+
+    test('numeric prerelease identifiers sort below alphanumeric ones', () {
+      // Semver §11: a numeric identifier always has lower precedence than an
+      // alphanumeric one, at the same position.
+      expect(newer('1.0.0-2', '1.0.0-alpha'), isTrue);
+      expect(newer('1.0.0-alpha', '1.0.0-2'), isFalse);
+    });
+
     test('an unparseable version falls back to inequality', () {
       expect(newer('not-a-version', 'other'), isTrue);
       expect(newer('not-a-version', 'not-a-version'), isFalse);
@@ -392,7 +405,7 @@ void main() {
       expect(result.latestVersion, isNull);
     });
 
-    test('a build-suffixed version is a prerelease, not stable', () {
+    test('a build-suffixed version is stable, not a prerelease', () {
       final result = _checker().checkForUpdateSync(
         pubDevResponse: {
           'versions': [
@@ -401,7 +414,10 @@ void main() {
           ],
         },
       );
-      expect(result.latestVersion, '1.0.0');
+      // Build metadata does not order a version below a stable release: under
+      // semver `2.0.0+1` is `2.0.0` with an ignored build suffix, so it is the
+      // highest stable candidate.
+      expect(result.latestVersion, '2.0.0+1');
     });
 
     test('a build-only version list still yields the prerelease', () {
@@ -457,11 +473,7 @@ void main() {
       final result = await checker.checkForUpdate();
 
       expect(result.latestVersion, '9.9.9');
-      expect(
-        userAgent,
-        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
-        '(KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.0',
-      );
+      expect(userAgent, 'zorphy/1.0.0');
       expect(accept, 'application/json');
     });
 
