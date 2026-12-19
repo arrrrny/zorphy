@@ -78,3 +78,20 @@ subcommand and never after `--`.
 - `dart test -j 2 test/cli/commands test/cli/utils test/cli/runner_test.dart` → `00:51 +66: All tests passed!`
 - `dart test -j 2 test/cli/build_contract_test.dart test/cli/typed_exception_handling_test.dart test/self_update_test.dart test/validate_test.dart` → `00:18 +60: All tests passed!`
 - `dart analyze bin/zorphy_cli.dart lib/src/cli test/cli` → `No issues found!`
+
+## Cycle 4 — review findings on #1207: usage text dropped, dead `--watch` flag
+
+**RED evidence.** `dart test -j 2 test/cli/runner_test.dart test/cli/commands/build_commands_test.dart` → `01:16 +25 -2: Some tests failed.`
+
+Two failures, both pinned before the fix:
+
+- `a usage error keeps its usage text on stderr` → the dispatcher wrote `e.message`, so stderr was only `Could not find an option named "bogus-option".` with no `Usage:` block (`UsageException.usage` dropped).
+- `--watch is rejected: watching is its own subcommand` → `Expected: throws <Instance of 'UsageException'>` / `Actual: <Instance of 'Future<int?>'>` / `Which: emitted <0>`: `BuildCommand` registered a `--watch`/`-w` flag its `run()` never read, and `WatchCommand` is the watch path.
+
+**GREEN step.** `runZorphyCli` writes the whole `UsageException` (`err.writeln(e)`, message + usage) and `BuildCommand` no longer registers the dead `--watch` flag.
+
+**GREEN evidence.**
+
+- `dart test -j 2 test/cli/runner_test.dart test/cli/commands/build_commands_test.dart test/mutation_scope_inventory_test.dart` → `01:03 +39: All tests passed!`
+- `dart analyze lib/src/cli test/cli test/mutation_scope_inventory_test.dart` → `No issues found!`
+- `dart format --output=none --set-exit-if-changed` on the six touched files → 0 changed

@@ -70,7 +70,7 @@ Future<int> runZorphyCli(
   try {
     return await buildZorphyRunner().run(args) ?? 0;
   } on UsageException catch (e) {
-    err.writeln(e.message);
+    err.writeln(e);
     return 2;
   } on FieldListFormatException catch (e) {
     err.writeln('Error: ${e.message}');

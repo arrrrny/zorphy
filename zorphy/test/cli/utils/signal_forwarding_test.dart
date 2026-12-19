@@ -1,4 +1,5 @@
-// Paired coverage for `zorphy/bin/zorphy_cli.dart`'s child-process lifecycle
+// Paired coverage for `zorphy/lib/src/cli/utils/signal_forwarding.dart`'s
+// child-process lifecycle
 // (issue #1114): `build` and `watch` run build_runner as a child, and a
 // Ctrl-C / SIGTERM on the CLI must reach that child instead of orphaning it.
 //

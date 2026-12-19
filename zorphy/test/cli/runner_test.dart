@@ -79,6 +79,17 @@ void main() {
       expect(err.toString(), contains('bogus-option'));
     });
 
+    test('a usage error keeps its usage text on stderr', () async {
+      final err = StringBuffer();
+      final code = await runZorphyCli(
+        ['create', '--bogus-option'],
+        output: StringBuffer(),
+        errorOutput: err,
+      );
+      expect(code, 2);
+      expect(err.toString(), contains('Usage:'));
+    });
+
     test('an unknown command is a usage error with exit code 2', () async {
       final err = StringBuffer();
       final code = await runZorphyCli(

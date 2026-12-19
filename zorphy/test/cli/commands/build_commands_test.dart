@@ -66,6 +66,16 @@ void main() {
       ]);
       expect(code, 5);
     });
+
+    test('--watch is rejected: watching is its own subcommand', () async {
+      await expectLater(
+        _run(BuildCommand(buildRunner: (args) async => 0), [
+          'build',
+          '--watch',
+        ]),
+        throwsA(isA<UsageException>()),
+      );
+    });
   });
 
   group('WatchCommand', () {

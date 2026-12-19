@@ -27,7 +27,6 @@ class BuildCommand extends Command<int> {
 
   BuildCommand({BuildRunner? buildRunner})
     : _buildRunner = buildRunner ?? runBuildRunner {
-    argParser.addFlag('watch', abbr: 'w', help: 'Watch for changes');
     argParser.addFlag('clean', abbr: 'c', help: 'Clean before build');
   }
 
