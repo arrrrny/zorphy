@@ -80,3 +80,38 @@ regenerated with `tool/api_summary_regenerate.sh`.
   `zorphy_query_predicates_test.dart`, `api_summary_golden_test.dart`)
   → `00:23 +84: All tests passed!`
 - full package suite: `dart test -j 2` → `00:20 +299: All tests passed!`
+
+---
+
+## Cycle 4 (review fixes on #1205) — the depth budget crosses a `nested` boundary
+
+**RED evidence:**
+
+- `dart test -j 2 --reporter expanded test/zorphy_query_predicates_test.dart`
+  → `00:00 +20 -2: Some tests failed.`
+  - a self-referential `nested` wire decoded by a resolver that resolves the
+    same pointers:
+    `Which: threw StackOverflowError:<Stack Overflow>`
+  - a nested wire of depth 3 with `maxDepth: 3`:
+    `Expected: throws <Instance of 'FormatException'>` /
+    `Actual: <Closure: () => ZorphyFilter<Item>>` /
+    `Which: returned <Instance of 'ZorphyNested<Item, Object?>>'`
+  - a negative `maxDepth` had no test at all, so the `< 0` guard was
+    unverified.
+
+**GREEN step.** The `nested` case of `_fromWire` validates the inner wire with
+`_checkNestedWire(inner, maxDepth - depth - 1)` before handing it to
+`resolveNested`: an iterative walk (it does not recurse) rejects a wire deeper
+than the remaining budget or cyclic (a back edge on the current path). The
+public signatures are unchanged; `resolveNested` still applies its own bound
+when it decodes the nested type.
+
+**GREEN evidence:**
+
+- `dart test -j 2 test/zorphy_query_predicates_test.dart`
+  → `00:00 +22: All tests passed!`
+- `dart analyze --fatal-infos lib/src/zorphy_query_predicates.dart test/zorphy_query_predicates_test.dart`
+  → `No issues found!`
+- touched slice (`zorphy_query_predicates_test.dart`, `zorphy_nested_filter_test.dart`,
+  `zorphy_field_test.dart`, `api_summary_golden_test.dart`)
+  → `00:21 +87: All tests passed!`

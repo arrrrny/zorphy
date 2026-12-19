@@ -233,6 +233,44 @@ void main() {
         expect(() => _decode(cyclicAnd), throwsFormatException);
       },
     );
+
+    test('a negative maxDepth is an ArgumentError', () {
+      expect(() => _decode(_notChain(0), maxDepth: -1), throwsArgumentError);
+    });
+
+    test('a cyclic nested wire is a FormatException, not a stack overflow', () {
+      final wire = <String, Object?>{'op': 'nested', 'field': '/id'};
+      wire['filter'] = wire;
+      ZorphyFilter<Object?> resolveNested(Map<String, Object?> inner) =>
+          ZorphyFilter.fromWire<Object?>(
+            inner,
+            ItemFields.all.byPointer,
+            resolveNested: resolveNested,
+          );
+      expect(
+        () => _decode(wire, resolveNested: resolveNested),
+        throwsFormatException,
+      );
+    });
+
+    test('the depth budget extends across a nested boundary', () {
+      final wire = <String, Object?>{
+        'op': 'nested',
+        'field': '/id',
+        'filter': _notChain(3),
+      };
+      ZorphyFilter<Object?> resolveNested(Map<String, Object?> inner) =>
+          ZorphyFilter.fromWire<Object?>(inner, ItemFields.all.byPointer);
+      // The nested wire starts one level down; its own depth 3 needs 4.
+      expect(
+        () => _decode(wire, maxDepth: 3, resolveNested: resolveNested),
+        throwsFormatException,
+      );
+      expect(
+        _decode(wire, maxDepth: 4, resolveNested: resolveNested),
+        isA<ZorphyNested<Item, Object?>>(),
+      );
+    });
   });
 
   group('public wire API', () {

@@ -47,8 +47,12 @@ sealed class ZorphyFilter<T> {
   /// one level deeper, and a wire deeper than [maxDepth] throws
   /// [FormatException] instead of overflowing the stack on a cyclic payload.
   /// It defaults to [zorphyWireMaxDepth], the same shared bound the generated
-  /// archetype encoders apply. A `nested` filter is decoded by [resolveNested],
-  /// which restarts its own bound for the nested type.
+  /// archetype encoders apply. The budget also crosses a `nested` boundary:
+  /// the wire handed to [resolveNested] is validated against the remaining
+  /// depth and rejected when it is deeper than that or cyclic, so a
+  /// self-referential nested wire fails loudly instead of recursing forever.
+  /// [resolveNested] still applies its own bound when it decodes the nested
+  /// type.
   static ZorphyFilter<T> fromWire<T>(
     Map<String, Object?> wire,
     ZorphyField<T, Object?>? Function(String pointer) resolve, {
@@ -87,10 +91,9 @@ sealed class ZorphyFilter<T> {
         final outer = resolve(pointer);
         if (outer == null) throw _badWire(wire, 'unknown field pointer');
         _checkDepth(wire, depth + 1, maxDepth);
-        return ZorphyNested<T, Object?>(
-          outer,
-          resolveNested(_expectStringKeyedMap(raw, wire, 'filter')),
-        );
+        final inner = _expectStringKeyedMap(raw, wire, 'filter');
+        _checkNestedWire(inner, maxDepth - depth - 1);
+        return ZorphyNested<T, Object?>(outer, resolveNested(inner));
       case 'and':
       case 'or':
         final raw = wire['filters'];
@@ -171,6 +174,53 @@ sealed class ZorphyFilter<T> {
   static void _checkDepth(Map<String, Object?> wire, int depth, int maxDepth) {
     if (depth > maxDepth) {
       throw _badWire(wire, 'nesting depth exceeds maxDepth $maxDepth');
+    }
+  }
+
+  /// Rejects a nested wire that is deeper than [maxDepth] or cyclic before
+  /// [resolveNested] recurses into it. The nested decode restarts at depth 0,
+  /// so this walk is what carries the remaining budget across the boundary.
+  static void _checkNestedWire(Map<String, Object?> wire, int maxDepth) {
+    final pending = <(Map<String, Object?>, int, bool)>[(wire, 0, false)];
+    final onPath = <Map<String, Object?>>{};
+    while (pending.isNotEmpty) {
+      final (node, depth, leaving) = pending.removeLast();
+      if (leaving) {
+        onPath.remove(node);
+        continue;
+      }
+      if (depth > maxDepth) {
+        throw _badWire(
+          node,
+          'the nested filter exceeds the remaining maxDepth $maxDepth',
+        );
+      }
+      if (!onPath.add(node)) {
+        throw _badWire(node, 'the filter wire is cyclic');
+      }
+      pending.add((node, depth, true));
+      for (final child in _wireChildren(node)) {
+        pending.add((child, depth + 1, false));
+      }
+    }
+  }
+
+  /// The child wires a filter wire nests: `filter` for `not` / `nested`, and
+  /// each element of `filters` for `and` / `or`.
+  static Iterable<Map<String, Object?>> _wireChildren(
+    Map<String, Object?> wire,
+  ) sync* {
+    switch (wire['op']) {
+      case 'not' || 'nested':
+        final child = wire['filter'];
+        if (child is Map<String, Object?>) yield child;
+      case 'and' || 'or':
+        final children = wire['filters'];
+        if (children is List) {
+          for (final child in children) {
+            if (child is Map<String, Object?>) yield child;
+          }
+        }
     }
   }
 
