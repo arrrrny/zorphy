@@ -6,10 +6,10 @@
 /// 5,118 mutants, of which the manifest names 49 files / 2,562 mutants. This
 /// test makes the difference a failing test instead of a memory: **every
 /// hand-written `lib/**/*.dart` source is in the manifest, matched by an
-/// adapter `EXCLUDES` glob, or declared in `mutation-sweep-backlog.txt` with a
+/// `mutation-exclusions.txt` row, or declared in `mutation-sweep-backlog.txt` with a
 /// reason.**
 ///
-/// Nothing is exempted by accident: the adapter's `EXCLUDES` is read from
+/// Nothing is exempted by accident: the exclusion registry is read from
 /// `scripts/mutation_gate.sh` (so the proof layer stays declared in one place),
 /// and the registry is the only other way out. A new source that lands in none
 /// of the three fails here, in the PR that adds it.
@@ -51,17 +51,23 @@ const String migratorManifestPath = '../zorphy_migrator/mutation-scope.xml';
 /// The declared-unswept registry, beside the manifest.
 const String registryPath = 'mutation-sweep-backlog.txt';
 
-/// The measured record of every file the adapter excludes
-/// (`scripts/probe_exclusion.sh` writes it). An exclusion with no line here is a
-/// claim, not a measurement.
+/// The measured record of every declared exclusion
+/// (`zmutation_gate exclusions --probe` writes it). An exclusion with no row
+/// here is a claim, not a measurement.
 const String exclusionProbesPath = 'mutation-exclusion-probes.txt';
 
 /// How many declared exclusions may still be unprobed. It only goes down: the
-/// script rewrites it after each probe.
+/// registry row leaves when a probe promotes the file.
 const int mutationUnprobedBudget = 0;
 
-/// The adapter that owns the `EXCLUDES` globs.
-const String adapterPath = '../scripts/mutation_gate.sh';
+/// The declared exclusions, beside the manifest: `<path><TAB><reason>`, with
+/// paths relative to the package this manifest sits in.
+///
+/// It is a file, not a shell array in `scripts/mutation_gate.sh`, because the
+/// shared gate owns the queue now: `zmutation_gate exclusions --probe <path>`
+/// writes the verdict and promotes a clean file into the manifest, and
+/// `--strict` fails on a row with no probe behind it.
+const String exclusionRegistryPath = 'mutation-exclusions.txt';
 
 /// The `<file>` entries a `mutation_test` manifest declares (package-relative).
 Set<String> scopedTargets(String manifestXml) =>
@@ -70,17 +76,54 @@ Set<String> scopedTargets(String manifestXml) =>
         .map((m) => m.group(1)!.trim())
         .toSet();
 
-/// The `EXCLUDES=( ... )` globs an adapter declares, as repo-relative globs.
-List<String> adapterExcludes(String scriptSource) {
-  final match = RegExp(
-    r'EXCLUDES=\((.*?)\n\)',
-    dotAll: true,
-  ).firstMatch(scriptSource);
-  if (match == null) return const <String>[];
-  return RegExp("'([^']+)'")
-      .allMatches(match.group(1)!)
-      .map((m) => m.group(1)!.trim())
-      .toList();
+/// A probe ledger row: `path`, `verdict`, `mutants`, `survivors`, `seconds`.
+final class ExclusionProbeRow {
+  const ExclusionProbeRow({
+    required this.path,
+    required this.verdict,
+    required this.mutants,
+    required this.survivors,
+    required this.seconds,
+  });
+
+  final String path;
+  final String verdict;
+  final int mutants;
+  final int survivors;
+  final int seconds;
+}
+
+/// Every probe the ledger records, keyed by repo-relative path.
+///
+/// The wire form is the shared gate's, so a row this test cannot read is a row
+/// `zmutation_gate exclusions` cannot read either — which is why [malformed]
+/// comes back instead of a silently shorter map.
+(Map<String, ExclusionProbeRow>, List<String>) probeRows(String source) {
+  final rows = <String, ExclusionProbeRow>{};
+  final malformed = <String>[];
+  for (final line in source.split('\n')) {
+    if (line.trim().isEmpty || line.trimLeft().startsWith('#')) continue;
+    final cells = line.split('\t').map((String cell) => cell.trim()).toList();
+    if (cells.length != 5) {
+      malformed.add('$line — expected 5 tab-separated cells');
+      continue;
+    }
+    final mutants = int.tryParse(cells[2]);
+    final survivors = int.tryParse(cells[3]);
+    final seconds = int.tryParse(cells[4]);
+    if (mutants == null || survivors == null || seconds == null) {
+      malformed.add('$line — unreadable counts');
+      continue;
+    }
+    rows[normalizeRepoPath('zorphy', cells[0])] = ExclusionProbeRow(
+      path: normalizeRepoPath('zorphy', cells[0]),
+      verdict: cells[1],
+      mutants: mutants,
+      survivors: survivors,
+      seconds: seconds,
+    );
+  }
+  return (rows, malformed);
 }
 
 /// A manifest entry resolved against the package that owns the manifest, as a
@@ -179,7 +222,12 @@ void main() {
     }
   }
   final registry = registryDeclarations(File(registryPath).readAsStringSync());
-  final excludes = adapterExcludes(File(adapterPath).readAsStringSync());
+  final exclusionRows = registryDeclarations(
+    File(exclusionRegistryPath).readAsStringSync(),
+  );
+  final excludes = <String>[
+    for (final path in exclusionRows.keys) normalizeRepoPath('zorphy', path),
+  ];
 
   group('mutation scope inventory (specs/440 all-file rollout)', () {
     test(
@@ -340,31 +388,41 @@ void main() {
         unaccounted,
         isEmpty,
         reason:
-            'An emission source is in neither `zorphy/mutation-scope.xml` nor the '
-            'adapter\'s EXCLUDES. Probe it with a one-file manifest: a file that '
-            'sweeps gets swept, a file that spawns a compiler gets declared with '
-            'that reason.\n${unaccounted.join('\n')}',
+            'An emission source is in neither `zorphy/mutation-scope.xml` nor '
+            '$exclusionRegistryPath. Probe it with '
+            '`zmutation_gate exclusions --probe <path>`: a file that sweeps gets '
+            'promoted into the manifest, a file that spawns a compiler keeps a '
+            'registry row with that reason.\n${unaccounted.join('\n')}',
       );
     });
 
     test('every declared exclusion carries a measurement', () {
-      final probes = File(exclusionProbesPath);
+      final registryProblems = exclusionRows.entries
+          .where((MapEntry<String, String> entry) => entry.value.isEmpty)
+          .map((MapEntry<String, String> entry) => entry.key)
+          .toList(growable: false);
       expect(
-        probes.existsSync(),
-        isTrue,
+        registryProblems,
+        isEmpty,
         reason:
-            'Expected $exclusionProbesPath — run `scripts/probe_exclusion.sh '
-            '<path>` to create it. An exclusion nobody measured is the state '
-            '`lib/src/generation/**` was in when it matched no file at all.',
+            'A registry row without a reason is indistinguishable from a file '
+            'nobody remembered to exclude. Say which emitter cannot run inside '
+            'a sweep, and the measurement behind it:\n'
+            '${registryProblems.join('\n')}',
       );
 
-      final rows = <String, String>{};
-      for (final line in probes.readAsLinesSync()) {
-        if (line.trim().isEmpty || line.startsWith('#')) continue;
-        final parts = line.split('\t');
-        if (parts.length < 2) continue;
-        rows[parts[0]] = parts[1];
-      }
+      final (rows, malformed) = probeRows(
+        File(exclusionProbesPath).readAsStringSync(),
+      );
+      expect(
+        malformed,
+        isEmpty,
+        reason:
+            'The ledger must speak the shared gate\'s wire form '
+            '(`<path><TAB><verdict><TAB><mutants><TAB><survivors><TAB><seconds>`), '
+            'because `zmutation_gate exclusions` is what writes it:\n'
+            '${malformed.join('\n')}',
+      );
 
       final unmeasured = excludes
           .where((String path) => !rows.containsKey(path))
@@ -373,54 +431,46 @@ void main() {
         unmeasured,
         isEmpty,
         reason:
-            'EXCLUDES declares a file with no probe line, so the suite is '
-            'asserting coverage of something nobody measured:\n'
+            '$exclusionRegistryPath declares a file with no probe line, so the '
+            'suite is asserting coverage of something nobody measured:\n'
             '${unmeasured.join('\n')}',
       );
 
-      final unprobed = rows.entries
-          .where((MapEntry<String, String> row) => row.value == 'unprobed')
-          .map((MapEntry<String, String> row) => row.key)
-          .toList(growable: false);
       expect(
-        unprobed.length,
+        unmeasured.length,
         lessThanOrEqualTo(mutationUnprobedBudget),
         reason:
-            '${unprobed.length} exclusions are still unprobed, above the '
+            '${unmeasured.length} exclusions are still unprobed, above the '
             'budget of $mutationUnprobedBudget. Probe one with '
-            '`scripts/probe_exclusion.sh`, then lower the budget:\n'
-            '${unprobed.join('\n')}',
+            '`dart run zuraffa_mutation_gate:zmutation_gate exclusions --probe '
+            '<path>`, then lower the budget:'
+            '\n${unmeasured.join('\n')}',
       );
     });
 
     test('the probe record has no stale bookkeeping', () {
-      final probes = File(exclusionProbesPath);
-      if (!probes.existsSync()) return;
-      final known = {
-        'unprobed',
+      final (rows, _) = probeRows(
+        File(exclusionProbesPath).readAsStringSync(),
+      );
+      final known = <String>{
         'promotable',
         'excluded',
         'timeout',
         'no-report',
       };
       final problems = <String>[];
-      for (final line in probes.readAsLinesSync()) {
-        if (line.trim().isEmpty || line.startsWith('#')) continue;
-        final parts = line.split('\t');
-        if (parts.length < 2) {
-          problems.add('malformed line: $line');
-          continue;
+      for (final row in rows.values) {
+        if (!known.contains(row.verdict)) {
+          problems.add('${row.path} -> unknown verdict "${row.verdict}"');
         }
-        final path = parts[0];
-        final status = parts[1];
-        if (!known.contains(status)) {
-          problems.add('$path -> unknown status "$status"');
-        }
-        // A promoted file leaves EXCLUDES, so its line must say so. Any other
-        // status for a path nobody excludes is bookkeeping for a decision that
-        // no longer exists.
-        if (!excludes.contains(path) && status != 'promotable') {
-          problems.add('$path -> "$status" but it is not in EXCLUDES');
+        // A promoted file left the registry when it joined the manifest, so its
+        // row says `promotable`. Any other verdict for a path nobody excludes is
+        // bookkeeping for a decision that no longer exists.
+        if (!excludes.contains(row.path) && row.verdict != 'promotable') {
+          problems.add(
+            '${row.path} -> "${row.verdict}" but it is not in '
+            '$exclusionRegistryPath',
+          );
         }
       }
       expect(problems, isEmpty, reason: problems.join('\n'));
@@ -435,8 +485,8 @@ void main() {
         missing,
         isEmpty,
         reason:
-            'EXCLUDES names a file that is not on disk, so the declaration is '
-            'asserting coverage of nothing (this is how a dead '
+            '$exclusionRegistryPath names a file that is not on disk, so the '
+            'declaration is asserting coverage of nothing (this is how a dead '
             '`lib/src/generation/**` glob survived):\n${missing.join('\n')}',
       );
     });

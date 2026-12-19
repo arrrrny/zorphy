@@ -113,10 +113,27 @@ jobs:
               exit 1 ;;
           esac
 
+      # The measurement itself is the shared gate's, not this repo's:
+      # `zmutation_gate exclusions --probe` sweeps that one file under a wall
+      # clock, writes `promotable` / `excluded` / `timeout` / `no-report` into
+      # `zorphy/mutation-exclusion-probes.txt`, and promotes a clean file into
+      # the manifest by itself. A repo-side probe script was the last custom
+      # piece of this flow.
       - name: Measure the exclusion
         env:
           PROBE_EXCLUSION: ${{ inputs.probe_exclusion }}
-        run: scripts/probe_exclusion.sh "$PROBE_EXCLUSION"
+        run: |
+          set -euo pipefail
+          case "$PROBE_EXCLUSION" in
+            zorphy/*) path="${PROBE_EXCLUSION#zorphy/}" ;;
+            *)
+              echo "::error::declared exclusions live in zorphy/mutation-exclusions.txt; pass zorphy/<path>, not $PROBE_EXCLUSION" >&2
+              exit 1
+              ;;
+          esac
+          cd zorphy
+          dart run zuraffa_mutation_gate:zmutation_gate exclusions \
+            --probe "$path" --probe-timeout 3600
 
       - name: Open the branch with the recorded measurement
         env:
@@ -137,7 +154,7 @@ jobs:
           git push origin "$branch"
           gh pr create --repo "$GITHUB_REPOSITORY" --base master --head "$branch" \
             --title "chore(mutation): measure $PROBE_EXCLUSION as an exclusion" \
-            --body "Automated by .github/workflows/mutation-ratchet.yaml. The probe swept that one file with its package's own test command and recorded the outcome in zorphy/mutation-exclusion-probes.txt. Review the status line: promotable means it now belongs in the manifest, excluded/timeout means the exclusion has numbers behind it."
+            --body "Automated by .github/workflows/mutation-ratchet.yaml through `zmutation_gate exclusions --probe`. The probe swept that one file with its package's own test command and recorded the verdict in zorphy/mutation-exclusion-probes.txt. Review it: promotable means the row left the registry and the file joined mutation-scope.xml, excluded/timeout means the exclusion now has numbers behind it."
 
   ratchet:
     if: github.event_name != 'workflow_dispatch' || inputs.probe_exclusion == ''

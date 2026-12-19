@@ -1,18 +1,19 @@
-# Mutation exclusion probes — one measured line per file the adapter
-# declares in `EXCLUDES` (scripts/mutation_gate.sh). Written by
-# `scripts/probe_exclusion.sh`; never hand-edited.
+# mutation-exclusion-probes.txt — one row per probe, written by the shared gate
+# (`zmutation_gate exclusions --probe <path>`); never hand-edited.
 #
-# promotable  -> the file sweeps clean; it belongs in the manifest
+# promotable  -> the file swept clean and joined the manifest
 # excluded    -> survivors; the exclusion stands, with counts
 # timeout     -> it does not finish inside a sweep: the real reason
 # no-report   -> the probe was inconclusive; probe it again
-zorphy/lib/src/emission/archetype_composer.dart	excluded	4 mutants, 1 survived, 578s
-zorphy/lib/src/emission/boundary_codec_emitter.dart	timeout	still running at 3600s — the exclusion, measured
-zorphy/lib/src/emission/entity_descriptor_generator.dart	promotable	4 mutants, 0 survived, 540s
-zorphy/lib/src/emission/entity_fields_generator.dart	timeout	still running at 3600s — the exclusion, measured
-zorphy/lib/src/emission/json_pointer_emitter.dart	timeout	still running at 3600s — the exclusion, measured
-zorphy/lib/src/emission/lens_emitter.dart	excluded	16 mutants, 16 survived, 829s
-zorphy/lib/src/emission/mock_fixture_emitter.dart	timeout	still running at 1800s — the exclusion, measured
-zorphy/lib/src/emission/polymorphic_class_emitter.dart	timeout	still running at 3600s — the exclusion, measured
-zorphy/lib/src/emission/polymorphic_matcher_emitter.dart	timeout	still running at 3600s — the exclusion, measured
-zorphy/lib/src/emission/polymorphic_morphing_emitter.dart	timeout	still running at 3600s — the exclusion, measured
+#
+# <path><TAB><verdict><TAB><mutants><TAB><survivors><TAB><seconds>
+lib/src/emission/archetype_composer.dart	excluded	4	1	578
+lib/src/emission/boundary_codec_emitter.dart	timeout	0	0	3600
+lib/src/emission/entity_descriptor_generator.dart	promotable	4	0	540
+lib/src/emission/entity_fields_generator.dart	timeout	0	0	3600
+lib/src/emission/json_pointer_emitter.dart	timeout	0	0	3600
+lib/src/emission/lens_emitter.dart	excluded	16	16	829
+lib/src/emission/mock_fixture_emitter.dart	timeout	0	0	1800
+lib/src/emission/polymorphic_class_emitter.dart	timeout	0	0	3600
+lib/src/emission/polymorphic_matcher_emitter.dart	timeout	0	0	3600
+lib/src/emission/polymorphic_morphing_emitter.dart	timeout	0	0	3600

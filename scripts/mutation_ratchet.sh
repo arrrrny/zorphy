@@ -30,18 +30,20 @@
 #
 #   --budget      mutants allowed in one batch (default 60). The measured cost is
 #                 ~50 s per mutant (the ladder runs `dart test` per mutant, and a
-#                 survivor pays the analyzer pass too — probe_exclusion.sh
-#                 measured 829 s for 16 mutants), so 60 mutants is ~50 minutes:
+#                 survivor pays the analyzer pass too — a probe measured 829 s
+#                 for 16 mutants), so 60 mutants is ~50 minutes:
 #                 the batch is the atomic unit of review AND it has to fit the
 #                 CI job that runs it.
 #   --max-files   files allowed in one batch (default 3).
 #   --dry-run     print the batch and exit; change nothing.
 #   --probe-exclusion <path>
-#                 delegate to `scripts/probe_exclusion.sh`: measure ONE file the
-#                 adapter declares in EXCLUDES. The batch walk below never
-#                 touches EXCLUDES, so this is the only path that turns an
+#                 delegate to the shared gate: `zmutation_gate exclusions
+#                 --probe <path>` measures ONE file declared in
+#                 `zorphy/mutation-exclusions.txt`. The batch walk below never
+#                 touches that registry, so this is the only path that turns an
 #                 exclusion into evidence (and promotes the file if it sweeps
-#                 clean).
+#                 clean). The probe moved out of this repo when the gate took the
+#                 queue over: the registry is a bounded, measured file now.
 #
 # Exit codes: 0 = nothing to do or a batch landed, 1 = survivors reported,
 # 2 = configuration/usage error.
@@ -71,7 +73,7 @@ while [ $# -gt 0 ]; do
         --probe-exclusion)
             shift
             [ $# -gt 0 ] || { echo "mutation_ratchet: --probe-exclusion needs a path" >&2; exit 2; }
-            exec "$HERE/probe_exclusion.sh" "$@"
+            exec dart run zuraffa_mutation_gate:zmutation_gate exclusions --probe "$@"
             ;;
         *) echo "mutation_ratchet: unknown argument: $1" >&2; exit 2 ;;
     esac
