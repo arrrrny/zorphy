@@ -238,4 +238,105 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
       ..add('return BoundaryOk<$patchName>($patchName($args));');
     m.body = Code(lines.join('\n'));
   });
+
+  String _readValue(
+    String type,
+    String value,
+    String path,
+    Set<String> enumTypes, {
+    required Set<String> wireTypes,
+  }) {
+    if (type.endsWith('?')) {
+      final bare = type.substring(0, type.length - 1).trim();
+      return '($value == null ? null : '
+          '${_readValue(bare, value, path, enumTypes, wireTypes: wireTypes)})';
+    }
+    if (enumTypes.contains(type)) {
+      return 'ZorphyPatchWire.enumByName<$type>('
+          '$type.values, $value, $path, violations)';
+    }
+    final args = _typeArguments(type);
+    if (args != null && type.startsWith('List<') && args.length == 1) {
+      final element = _readValue(
+        args.single,
+        'element',
+        'elementPath',
+        enumTypes,
+        wireTypes: wireTypes,
+      );
+      return 'ZorphyPatchWire.listValue<${args.single}>('
+          '$value, $path, violations, '
+          '(element, elementPath, violations) => $element)';
+    }
+    if (args != null && type.startsWith('Set<') && args.length == 1) {
+      final element = _readValue(
+        args.single,
+        'element',
+        'elementPath',
+        enumTypes,
+        wireTypes: wireTypes,
+      );
+      return 'ZorphyPatchWire.listValue<${args.single}>('
+          '$value, $path, violations, '
+          '(element, elementPath, violations) => $element)?.toSet()';
+    }
+    if (args != null && type.startsWith('Map<') && args.length == 2) {
+      final key = _readKeyValue(args[0], 'key', 'keyPath', enumTypes);
+      final entry = _readValue(
+        args[1],
+        'entry',
+        'entryPath',
+        enumTypes,
+        wireTypes: wireTypes,
+      );
+      return 'ZorphyPatchWire.mapValue<${args[0]}, ${args[1]}>('
+          '$value, $path, violations, '
+          'decodeKey: (key, keyPath, violations) => $key, '
+          'decodeValue: (entry, entryPath, violations) => $entry)';
+    }
+    // A nested Zorphy node decodes through ITS OWN boundary codec, exactly
+    // like the entity decoder: the wire carries a map, never a live instance,
+    // so `as<T>` would always be a violation (zorphy#1035). A wire type
+    // outside the hierarchy declares the same contract (static `fromWire`
+    // returning a `ZorphyBoundaryResult`, instance `toWire`), so it routes
+    // identically (zorphy#1182). The nested decode's violations are re-pathed
+    // under this field's pointer.
+    if (nodeTypes.contains(type) || wireTypes.contains(type)) {
+      return '(() { '
+          'final map = ZorphyPatchWire.asObject($value, $path, violations); '
+          'return map == null '
+          '? null '
+          ': $type.fromWire(map).fold<$type?>('
+          '(decoded) => decoded, '
+          '(error) { violations.addAll('
+          'ZorphyPatchWire.prefix(error.violations, $path)); '
+          'return null; }); })()';
+    }
+    if (type == 'DateTime') {
+      return 'ZorphyPatchWire.asDateTime($value, $path, violations)';
+    }
+    if (type == 'Duration') {
+      return 'ZorphyPatchWire.asDuration($value, $path, violations)';
+    }
+    if (type == 'Uri') {
+      return 'ZorphyPatchWire.asUri($value, $path, violations)';
+    }
+    if (type == 'Uint8List') {
+      return 'ZorphyPatchWire.asUint8List($value, $path, violations)';
+    }
+    if (type == 'double') {
+      return 'ZorphyPatchWire.asDouble($value, $path, violations)';
+    }
+    if (type == 'num') {
+      return 'ZorphyPatchWire.asNum($value, $path, violations)';
+    }
+    // `dynamic` admits null (e.g. a `Map<String, dynamic>` value or a
+    // `List<dynamic>` element may legally be null), so the boundary read must
+    // not record a violation for it — pass `nullable: true` (#433).
+    if (type == 'dynamic') {
+      return 'ZorphyPatchWire.as<dynamic>($value, $path, violations, '
+          'nullable: true)';
+    }
+    return 'ZorphyPatchWire.as<$type>($value, $path, violations)';
+  }
 }
