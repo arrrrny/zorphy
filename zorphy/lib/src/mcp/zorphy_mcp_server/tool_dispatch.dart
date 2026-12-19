@@ -36,7 +36,9 @@ Future<Map<String, Object?>> _callTool(
     // Bad arguments belong to the protocol envelope (-32602), not to a tool
     // result: the request never reached the tool.
     rethrow;
-  } catch (error) {
+  } on Object catch (error) {
+    // MCP tool boundary: every tool failure is a text result, never a
+    // dropped connection.
     return toolErrorResult(error);
   }
 }

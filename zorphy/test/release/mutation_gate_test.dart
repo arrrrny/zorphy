@@ -1138,29 +1138,34 @@ void main() {
       }
     });
 
-    test('a sweep outside a git work tree fails closed instead of no-oping', () {
-      // The shared guard reports a root it cannot discover as a successful
-      // no-op: exit 0, wrapped command never run. A sweep writes mutants into
-      // real sources, so an undiscoverable root is an error, never a clean
-      // sweep — the adapter used to fall back to the target and exit 0.
-      final loose = Directory.systemTemp.createTempSync('zorphy_gate_no_git_');
-      addTearDown(() => loose.deleteSync(recursive: true));
-      final result = Process.runSync('bash', [
-        gateScript,
-        '--run',
-        '${root.path}/zorphy/mutation-scope.xml',
-        '--out',
-        '${root.path}/zorphy/sweep-out',
-      ], workingDirectory: loose.path);
-      expect(
-        result.exitCode,
-        2,
-        reason:
-            'a sweep outside a git work tree cannot be undone and must be '
-            'refused, never reported as a clean no-op:\n'
-            '${result.stdout}\n${result.stderr}',
-      );
-      expect(result.stderr, contains('not a git work tree'));
-    });
+    test(
+      'a sweep outside a git work tree fails closed instead of no-oping',
+      () {
+        // The shared guard reports a root it cannot discover as a successful
+        // no-op: exit 0, wrapped command never run. A sweep writes mutants into
+        // real sources, so an undiscoverable root is an error, never a clean
+        // sweep — the adapter used to fall back to the target and exit 0.
+        final loose = Directory.systemTemp.createTempSync(
+          'zorphy_gate_no_git_',
+        );
+        addTearDown(() => loose.deleteSync(recursive: true));
+        final result = Process.runSync('bash', [
+          gateScript,
+          '--run',
+          '${root.path}/zorphy/mutation-scope.xml',
+          '--out',
+          '${root.path}/zorphy/sweep-out',
+        ], workingDirectory: loose.path);
+        expect(
+          result.exitCode,
+          2,
+          reason:
+              'a sweep outside a git work tree cannot be undone and must be '
+              'refused, never reported as a clean no-op:\n'
+              '${result.stdout}\n${result.stderr}',
+        );
+        expect(result.stderr, contains('not a git work tree'));
+      },
+    );
   });
 }

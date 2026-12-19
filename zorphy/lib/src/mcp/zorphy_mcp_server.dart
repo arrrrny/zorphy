@@ -142,8 +142,9 @@ Future<void> _processLine(String line) async {
   Map<String, Object?>? response;
   try {
     response = await _handleRequest(decoded);
-  } catch (error, stack) {
-    // The details belong to the server log, never to the JSON-RPC payload:
+  } on Object catch (error, stack) {
+    // JSON-RPC boundary. The details belong to the server log, never to the
+    // JSON-RPC payload:
     // a client sees a stable internal-error message, the operator sees why.
     stderr.writeln('Error: $error\n$stack');
     if (id != null) {
@@ -221,7 +222,7 @@ Future<Map<String, Object?>?> _handleRequest(
   if (!request.containsKey('id')) {
     try {
       await _dispatch(method, id, request);
-    } catch (error, stack) {
+    } on Object catch (error, stack) {
       stderr.writeln('notification failed: $error\n$stack');
     }
     return null;
