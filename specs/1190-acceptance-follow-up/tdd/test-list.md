@@ -1,8 +1,10 @@
 # TDD Test List — 1190: acceptance follow-up for PR #1188
 
 Feature: the acceptance items PR #1188 deferred to CI are actually run and
-recorded. The RED evidence for every row below lives in `tdd/cycle-log.md`,
-taken from the full `dart test -j 2` run at the merge commit 826cf36c.
+recorded. The RED evidence for rows 1–6 lives in `tdd/cycle-log.md`, taken from
+the full `dart test -j 2` run at the merge commit 826cf36c; row 7's two timeouts
+were recorded by a later full-suite run (cycle 7). Rows 8–9 are acceptance
+checks with no recorded RED, and row 10 (the mutation gate) is pending.
 
 ## Acceptance behaviors → tests
 
@@ -15,7 +17,7 @@ taken from the full `dart test -j 2` run at the merge commit 826cf36c.
 | 5 | Every scoped file has a measured mass in `mutation-weights.txt` | `zorphy/test/release/mutation_weights_inventory_test.dart` | DONE |
 | 6 | Every `specs/*/` carries a `tdd/test-list.md` | `zorphy/test/release/tdd_backfill_completeness_test.dart` | DONE |
 | 7 | The analyzer-heavy suites do not redden on host load | `zorphy/test/api/api_summary_golden_test.dart`, `zorphy/test/emission/issue_1152_object_field_unnecessary_cast_test.dart` | DONE |
-| 7 | The full `dart test -j 2` suite passes on this commit | the whole suite — `56:48 +3511 ~1: All tests passed!` | DONE |
-| 8 | `dart analyze --fatal-infos` is clean in all three packages | `dart analyze --fatal-infos` in `zorphy`, `zorphy_annotation`, `zorphy/example` | DONE |
-| 9 | The `api_summary` surface goldens hold | `tool/api_summary_regenerate.sh --check` in `zorphy` and `zorphy_annotation` | DONE |
-| 10 | The mutation gate has a verdict on this commit | `zorphy/mutation-scope.xml` sweep (see the PR body) | PENDING |
+| 8 | The full `dart test -j 2` suite passes on this commit | the whole suite — `56:48 +3511 ~1: All tests passed!` | DONE |
+| 9 | `dart analyze --fatal-infos` is clean in all three packages | `dart analyze --fatal-infos` in `zorphy`, `zorphy_annotation`, `zorphy/example` | DONE |
+| 10 | The `api_summary` surface goldens hold | `tool/api_summary_regenerate.sh --check` in `zorphy` and `zorphy_annotation` | DONE |
+| 11 | The mutation gate has a verdict on this commit | `zorphy/mutation-scope.xml` sweep (see the PR body) | PENDING |

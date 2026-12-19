@@ -42,15 +42,17 @@ process-spawning file in `test/runtime/`).
 
 **Test-first step.** The proof-layer twin
 `zorphy/test/emission/wire_codec_table_runtime_test.dart` owns the spawned
-`dart run` round trip; the runtime half keeps only the in-process compose
-assertions and declares `@Tags(['analyzer'])` plus a row in the guard's
-`_analyzerBackedScopeFiles`. A shared fixture root was the first GREEN attempt's
-failure (`+0 -1` when both files ran under `-j 2`): each file now owns its own
-temp root.
+`dart run` round trip; the in-process half keeps only the in-process compose
+assertions and declares `@Tags(['analyzer'])`. The tag does not put a file in
+the sweep: the manifest runs only `test/runtime`, and the merge with master
+moved the in-process half to `test/emission/`, so the guard's
+`_analyzerBackedScopeFiles` does not carry it. A shared fixture root was the
+first GREEN attempt's failure (`+0 -1` when both files ran under `-j 2`): each
+file now owns its own temp root.
 
 **GREEN evidence.**
 
-- `dart test -j 2 test/runtime/wire_codec_table_evaluated_test.dart test/emission/wire_codec_table_runtime_test.dart`
+- `dart test -j 2 test/emission/wire_codec_table_evaluated_test.dart test/emission/wire_codec_table_runtime_test.dart`
   → `00:09 +2: All tests passed!`
 - `dart test -j 2 test/release/mutation_scope_guard_test.dart --name 'zero process-spawning'`
   → `00:00 +1: All tests passed!`

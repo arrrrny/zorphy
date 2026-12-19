@@ -144,11 +144,10 @@ lib/src/emission/polymorphic_patch_emitter/emit_stage.dart 14
 lib/src/emission/polymorphic_patch_emitter/member_stage.dart 58
 lib/src/emission/polymorphic_patch_emitter/member_stage_apply.dart 24
 lib/src/emission/polymorphic_patch_emitter/member_stage_envelope.dart 44
-lib/src/emission/polymorphic_patch_emitter/method_helpers.dart 17
+lib/src/emission/polymorphic_patch_emitter/method_helpers.dart 35
 lib/src/emission/polymorphic_patch_emitter/subtype_stage.dart 10
-lib/src/emission/wire_codec_table_emitter.dart 3
-lib/src/emission/polymorphic_patch_emitter/wire_stage.dart 43
-lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart 129
+lib/src/emission/polymorphic_patch_emitter/wire_stage.dart 98
+lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart 56
 lib/src/emission/wire_codec_table_emitter.dart 3
 lib/src/emission/wire_kind.dart 5
 lib/src/helpers.dart 14
