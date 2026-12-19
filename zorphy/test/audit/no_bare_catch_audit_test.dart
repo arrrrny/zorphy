@@ -18,10 +18,27 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:test/test.dart';
 
-/// The repository root: this test runs with the `zorphy` package as cwd (the
-/// documented `dart test` invocation) and the package sits directly under it.
-final String _repoRoot = Directory('${Directory.current.path}/..')
-    .resolveSymbolicLinksSync();
+/// The repository root, located by walking up from the current directory to
+/// the first ancestor containing `zorphy/pubspec.yaml` — so the guard scans
+/// from the package directory, the repository root, or any IDE-chosen cwd.
+final String _repoRoot = _findRepoRoot();
+
+String _findRepoRoot() {
+  var dir = Directory.current;
+  while (true) {
+    if (File('${dir.path}/zorphy/pubspec.yaml').existsSync()) {
+      return dir.resolveSymbolicLinksSync();
+    }
+    final parent = dir.parent;
+    if (parent.path == dir.path) {
+      throw StateError(
+        'could not locate the repository root: no zorphy/pubspec.yaml above '
+        '${Directory.current.path}',
+      );
+    }
+    dir = parent;
+  }
+}
 
 /// Every package whose `lib/` the guard owns.
 const _packages = ['zorphy', 'zorphy_annotation', 'zorphy_migrator'];
