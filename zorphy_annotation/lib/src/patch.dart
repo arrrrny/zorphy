@@ -11,6 +11,16 @@ part 'map_patch_delta.dart';
 /// [ListReplaceAll.operator ==].
 final _listEquality = const ListEquality<Object?>();
 
+/// Deep structural equality for one patch element or value.
+///
+/// The deltas compare carried elements and map values with this instead of
+/// `==`: a nested `List`/`Map`/`Set` rebuilt by a wire codec or a copy is a
+/// different instance holding the same contents, and a shallow compare turns
+/// that into a spurious patch op (#1197). `equality.dart` owns the semantics
+/// (`List`, `Map` and `Set` recursively, `==` for every other value); its
+/// `_deepEquals` is library-private, so this mirrors the public entry point.
+bool _deepEquals(Object? a, Object? b) => ZorphyCollections.equals(a, b);
+
 /// Deep structural equality for maps of patch entries, used by
 /// [MapReplaceAll.operator ==].
 final _mapEquality = const MapEquality<Object?, Object?>();

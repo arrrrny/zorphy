@@ -32,7 +32,7 @@ final class MapPatchDelta<K, V> implements ZorphyPatch<Map<K, V>> {
     final ops = <MapPatchOp<K, V>>[];
     for (final entry in next.entries) {
       if (!previous.containsKey(entry.key) ||
-          previous[entry.key] != entry.value) {
+          !_deepEquals(previous[entry.key], entry.value)) {
         ops.add(MapPatchOp<K, V>.put(entry.key, entry.value));
       }
     }
