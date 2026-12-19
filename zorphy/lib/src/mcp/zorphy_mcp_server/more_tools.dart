@@ -129,6 +129,10 @@ Future<String> _validate(Map<String, Object?> arguments) async {
   final directory =
       _optionalPath(arguments, 'directory') ??
       confineWorkspacePath(_workspaceRoot, argument: 'directory');
+  // The root check alone does not confine what the scan reads: a `lib` entry
+  // linked outside is followed by existsSync/listSync before any descendant
+  // check runs.
+  confineWorkspacePath(p.join(directory, 'lib'), argument: 'directory');
   final result = ProjectValidator(
     projectDir: directory,
     sourceDirs: const ['lib'],

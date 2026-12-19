@@ -235,11 +235,13 @@ Future<Map<String, Object?>> _dispatch(
   Map<String, Object?> request,
 ) async {
   // JSON-RPC 2.0 requires structured params when the member is present: an
-  // object or an array. A scalar is invalid for EVERY method, so it is
-  // rejected here instead of only on the tools/call path. An omitted member
-  // stays valid, and each method still validates the structure it accepts.
+  // object or an array. A scalar or an explicit null is invalid for EVERY
+  // method, so it is rejected here instead of only on the tools/call path.
+  // The membership test (not a null check) keeps an OMITTED member valid
+  // while rejecting a present null one, and each method still validates the
+  // structure it accepts.
   final Object? params = request['params'];
-  if (params != null && params is! Map && params is! List) {
+  if (request.containsKey('params') && params is! Map && params is! List) {
     return _error(id, -32602, 'Invalid params: expected an object or array');
   }
   switch (method) {

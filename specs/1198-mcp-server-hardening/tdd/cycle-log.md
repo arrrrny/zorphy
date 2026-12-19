@@ -104,3 +104,39 @@ With the lib changes reverted (tests kept), the new assertions fail:
   `outputDir`/`path`/`directory`.
 - The migration collectors list with `followLinks: false`, so a link inside
   the tree can no longer send reads, rewrites or stale-part deletes outside.
+
+## Cycle 4 — late CodeRabbit findings on #1202: RED→GREEN
+
+Two findings arrived on head `ba55d855` after the cycle-3 fixes round:
+`zorphy_mcp_server.dart:242` (explicit null `params` bypasses the guard) and
+`more_tools.dart:131` (the `validate` scan root and descendant links).
+
+### RED evidence
+
+- `cd zorphy && dart test -j 2 test/cli/services/project_validator_test.dart --name 'symlinked descendant'`
+  → `Expected: <1> Actual: <2>` (the linked tree was scanned).
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart`
+  → 2 failures: `type 'Null' is not a subtype of type 'Map<dynamic, dynamic>' in type cast` (explicit null params answered success) and `Expected: true Actual: <null>` (validate scanned a `lib` linked outside).
+
+### GREEN evidence
+
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart`
+  → `+7: All tests passed!`
+- `cd zorphy && dart test -j 2 test/cli/services/project_validator_test.dart`
+  → `+91: All tests passed!`
+- `cd zorphy && dart test -j 2 test/runtime/project_validator_test.dart`
+  → `+91: All tests passed!`
+- `cd zorphy && dart format --output=none --set-exit-if-changed lib/src/mcp lib/src/cli/services/project_validator.dart test/mcp test/support`
+  → clean
+- `cd zorphy && dart analyze lib/src/mcp lib/src/cli/services/project_validator.dart test/mcp test/support`
+  → `No issues found!`
+
+### What changed
+
+- `_dispatch` tests `request.containsKey('params')` instead of `params != null`:
+  a PRESENT null answers `-32602`, an omitted member stays valid, and a
+  notification with null params still writes no response.
+- `_validate` confines `p.join(directory, 'lib')` before the scan, so a `lib`
+  entry linked outside is refused at the root.
+- `ProjectValidator` lists with `followLinks: false`, so a descendant link is
+  never recursed into (its outside declarations no longer reach findings).

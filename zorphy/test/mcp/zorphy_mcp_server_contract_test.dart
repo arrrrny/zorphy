@@ -143,6 +143,28 @@ void main() {
         expect(scalarParams['id'], 20);
         expect((scalarParams['error'] as Map)['code'], -32602);
 
+        // An explicit null params member is PRESENT and not structured, so it
+        // is invalid exactly like a scalar. An omitted member stays valid,
+        // and a notification with null params stays silent.
+        await send({
+          'jsonrpc': '2.0',
+          'id': 21,
+          'method': 'tools/list',
+          'params': null,
+        });
+        final nullParams = await nextResponse();
+        expect(nullParams['id'], 21);
+        expect((nullParams['error'] as Map)['code'], -32602);
+
+        await send({
+          'jsonrpc': '2.0',
+          'method': 'notifications/initialized',
+          'params': null,
+        });
+        await send({'jsonrpc': '2.0', 'id': 22, 'method': 'tools/list'});
+        final afterNullNotification = await nextResponse();
+        expect(afterNullNotification['id'], 22);
+
         await send({'jsonrpc': '2.0', 'id': 3, 'method': 'nope'});
         final unknownMethod = await nextResponse();
         expect((unknownMethod['error'] as Map)['code'], -32601);
@@ -566,6 +588,12 @@ void main() {
           Directory('${outside.path}/src/domain/entities').existsSync(),
           isFalse,
         );
+
+        // validate confines its scan root too: with the workspace `lib`
+        // linked outside, the recursive scan would read the outside tree.
+        result = await call(11, 'validate', <String, Object?>{});
+        expect(result['isError'], isTrue);
+        expect(textOf(result), contains('outside the workspace root'));
 
         expect(await session.exit(), 0);
       },
