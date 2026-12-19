@@ -36,7 +36,7 @@
 #     count. The table is the CI artifact the shards partition by.
 #   scripts/mutation_gate.sh --run <config> --out <dir>
 #     Sweep. A sweep writes mutants into the real sources, so it runs behind
-#     `scripts/mutation_tree_guard.sh`: the swept paths must be clean before it
+#     `zmutation_gate tree-guard`: the swept paths must be clean before it
 #     starts (`3` otherwise) and are restored after it, interrupted or not
 #     (`4` if a path cannot be restored). Never leave a mutant in the tree —
 #     a restarted sweep reads it as the ORIGINAL (issue #820).
@@ -226,7 +226,7 @@ append_promoted_entries() {
     # with every entry the head manifest adds over the base's (the #981 fix),
     # and it does not consult `--lib-path` while doing it: a manifest naming
     # another repo's file would hand this sweep a path outside its write
-    # namespace - and `mutation_tree_guard.sh` guards LIB_PATHS only, so
+    # namespace - and `tree-guard` guards LIB_PATHS only, so
     # nothing downstream would refuse the mutant write. The engine's entries
     # are package-relative (`lib/src/x.dart`); a `../other-repo/...` entry is
     # normalized exactly like the promotion filter below.
@@ -336,8 +336,14 @@ if [ "$sweeps" -eq 1 ]; then
     GUARD_ROOT="$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null \
         || printf '%s' "$TARGET")"
     cd "$REPO_ROOT/$PKG"
-    exec bash "$HERE/mutation_tree_guard.sh" --root "$GUARD_ROOT" \
-        --exec "${LIB_PATHS[@]}" -- \
+    # The gate owns the guard (`tree-guard --path … --exec --`), so the swept
+    # slice is checked and restored by the same code that guards every other
+    # sweep, and this adapter keeps only the paths and the command.
+    guard=(--root "$GUARD_ROOT" tree-guard)
+    for path in "${LIB_PATHS[@]}"; do
+        guard+=(--path "$path")
+    done
+    exec dart run zuraffa_mutation_gate:zmutation_gate "${guard[@]}" --exec -- \
         dart run zuraffa_mutation_gate:zmutation_gate --root "$TARGET" "${args[@]}"
 fi
 cd "$REPO_ROOT/$PKG"
