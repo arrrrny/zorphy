@@ -220,7 +220,6 @@
     <file>lib/src/cli/utils/field_parser.dart</file>
     <file>lib/src/cli/utils/signal_forwarding.dart</file>
     <file>lib/src/cli/runner.dart</file>
-    <file>lib/src/cli/commands/index.dart</file>
     <file>lib/src/cli/commands/entity_commands.dart</file>
     <file>lib/src/cli/commands/build_commands.dart</file>
     <file>lib/src/cli/commands/inspect_commands.dart</file>
@@ -242,6 +241,13 @@
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>
+    <!-- The CLI command modules and field splitter, second: cheapest after the
+         runtime rung, and the only rung that runs their paired tests under
+         `test/cli/commands` and `test/cli/utils/field_parser_test.dart`. Only
+         the fast in-process tests are named (runner_test's subprocess cases and
+         the signal-forwarding spawns are too costly per mutant), and they run
+         before the analyzer rung so a CLI survivor does not pay ~76 s first. -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/cli/commands test/cli/utils/field_parser_test.dart</command>
     <!-- The migration suite is the oracle for `lib/src/migration/v3_codemod.dart`'s
          text rewrites: the runtime leg reaches the codemod through the runner,
          but the `@JsonKey` bridge and its directive insertion are asserted by
@@ -335,12 +341,5 @@
          rung, so an assertion missing here is a survivor, not a style choice.
          Last in the ladder so only mutants nothing else detects pay for it. -->
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart</command>
-    <!-- The CLI command modules, field splitter and dispatcher, last: their
-         assertions live in the paired tests under `test/cli/commands` and
-         `test/cli/utils/field_parser_test.dart`, which no earlier rung runs.
-         Only the fast in-process tests are named here (runner_test's
-         subprocess cases and the signal-forwarding spawns are too costly per
-         mutant), and last in the ladder so only survivors pay for them. -->
-    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/cli/commands test/cli/utils/field_parser_test.dart</command>
   </commands>
 </mutations>

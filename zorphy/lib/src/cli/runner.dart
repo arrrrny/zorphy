@@ -11,7 +11,10 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 
 import '../version.dart';
-import 'commands/index.dart';
+import 'commands/build_commands.dart';
+import 'commands/entity_commands.dart';
+import 'commands/inspect_commands.dart';
+import 'commands/update_commands.dart';
 import 'utils/field_parser.dart';
 
 /// Builds the runner with every subcommand registered.
