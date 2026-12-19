@@ -7,8 +7,9 @@ mutation gate had produced a verdict.
 
 ## Cycle 1 — RED: the full suite is red at the merge commit
 
-**Evidence (command run, output excerpted):** `cd zorphy && dart test -j 2`
-on 826cf36c (five failures):
+**RED evidence (commands run, output excerpted).** `cd zorphy && dart test -j 2`
+on 826cf36c → `00:12 +89 -2: test/release/module_size_test.dart: every module of the nine monoliths is <= 350 LOC [E]`
+(five failures):
 
 - `test/release/dependency_constraints_unchanged_test.dart` [E] —
   `Which: at location ['zuraffa_mutation_gate'] is '^0.14.0' instead of '^0.12.0'`
