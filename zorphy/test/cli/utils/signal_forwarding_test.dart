@@ -10,7 +10,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import '../../bin/zorphy_cli.dart';
+import 'package:zorphy/src/cli/utils/signal_forwarding.dart';
 
 void main() {
   group('awaitWithSignalForwarding', () {

@@ -217,6 +217,14 @@
     <file>lib/src/cli/models/index.dart</file>
     <file>lib/src/cli/services/index.dart</file>
     <file>lib/src/cli/utils/index.dart</file>
+    <file>lib/src/cli/utils/field_parser.dart</file>
+    <file>lib/src/cli/utils/signal_forwarding.dart</file>
+    <file>lib/src/cli/runner.dart</file>
+    <file>lib/src/cli/commands/index.dart</file>
+    <file>lib/src/cli/commands/entity_commands.dart</file>
+    <file>lib/src/cli/commands/build_commands.dart</file>
+    <file>lib/src/cli/commands/inspect_commands.dart</file>
+    <file>lib/src/cli/commands/update_commands.dart</file>
     <file>lib/zorphy.dart</file>
     <file>lib/zorphy_cli.dart</file>
     <file>lib/src/contract_test/zorphy_contract_spec.dart</file>
@@ -327,5 +335,12 @@
          rung, so an assertion missing here is a survivor, not a style choice.
          Last in the ladder so only mutants nothing else detects pay for it. -->
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart</command>
+    <!-- The CLI command modules, field splitter and dispatcher, last: their
+         assertions live in the paired tests under `test/cli/commands` and
+         `test/cli/utils/field_parser_test.dart`, which no earlier rung runs.
+         Only the fast in-process tests are named here (runner_test's
+         subprocess cases and the signal-forwarding spawns are too costly per
+         mutant), and last in the ladder so only survivors pay for them. -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/cli/commands test/cli/utils/field_parser_test.dart</command>
   </commands>
 </mutations>

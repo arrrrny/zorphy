@@ -1,0 +1,178 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zorphy/src/cli/runner.dart';
+
+void main() {
+  group('wantsVersion', () {
+    test('a bare -v or --version asks for the version', () {
+      expect(wantsVersion(['-v']), isTrue);
+      expect(wantsVersion(['--version']), isTrue);
+    });
+
+    test('a leading version flag before a subcommand asks for the version', () {
+      expect(wantsVersion(['--version', 'create']), isTrue);
+      expect(wantsVersion(['-v', 'create', '--name', 'X']), isTrue);
+    });
+
+    test('a version flag after a subcommand belongs to the subcommand', () {
+      expect(wantsVersion(['create', '-v']), isFalse);
+      expect(wantsVersion(['create', '--name', 'X', '--version']), isFalse);
+    });
+
+    test('a version flag after -- is not global', () {
+      expect(wantsVersion(['--', '-v']), isFalse);
+      expect(wantsVersion(['create', '--', '-v']), isFalse);
+    });
+
+    test('no flag at all is not a version request', () {
+      expect(wantsVersion([]), isFalse);
+      expect(wantsVersion(['create', '--name', 'X']), isFalse);
+    });
+  });
+
+  group('runZorphyCli', () {
+    test('top-level -v prints the version to the output sink', () async {
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await runZorphyCli(['-v'], output: out, errorOutput: err);
+      expect(code, 0);
+      expect(out.toString(), contains('Zorphy CLI version'));
+      expect(err.toString(), isEmpty);
+    });
+
+    test('--version before a subcommand wins over the subcommand', () async {
+      final out = StringBuffer();
+      final code = await runZorphyCli(
+        ['--version', 'create'],
+        output: out,
+        errorOutput: StringBuffer(),
+      );
+      expect(code, 0);
+      expect(out.toString(), contains('Zorphy CLI version'));
+    });
+
+    test(
+      'a subcommand -v is a usage error on stderr, not the version',
+      () async {
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final code = await runZorphyCli(
+          ['create', '-v', '--name', 'X'],
+          output: out,
+          errorOutput: err,
+        );
+        expect(code, 2);
+        expect(out.toString(), isEmpty);
+        expect(err.toString(), isNot(contains('Zorphy CLI version')));
+      },
+    );
+
+    test('an unknown option is a usage error with exit code 2', () async {
+      final err = StringBuffer();
+      final code = await runZorphyCli(
+        ['create', '--bogus-option'],
+        output: StringBuffer(),
+        errorOutput: err,
+      );
+      expect(code, 2);
+      expect(err.toString(), contains('bogus-option'));
+    });
+
+    test('an unknown command is a usage error with exit code 2', () async {
+      final err = StringBuffer();
+      final code = await runZorphyCli(
+        ['not-a-command'],
+        output: StringBuffer(),
+        errorOutput: err,
+      );
+      expect(code, 2);
+      expect(err.toString(), isNotEmpty);
+    });
+
+    test('a malformed field list is a usage error with exit code 2', () async {
+      final err = StringBuffer();
+      final code = await runZorphyCli(
+        ['create', '--name', 'X', '--field', 'a:(int'],
+        output: StringBuffer(),
+        errorOutput: err,
+      );
+      expect(code, 2);
+      expect(err.toString(), contains('Unmatched'));
+    });
+
+    test('an invalid variant is a usage error with exit code 2', () async {
+      final err = StringBuffer();
+      final code = await runZorphyCli(
+        ['create', '--name', 'X', '--variant', 'nocolon'],
+        output: StringBuffer(),
+        errorOutput: err,
+      );
+      expect(code, 2);
+      expect(err.toString(), contains('Invalid variant format'));
+    });
+
+    test('a runtime failure keeps exit code 1', () async {
+      final code = await runZorphyCli(
+        ['from-json', '/definitely/not/here-1200.json'],
+        output: StringBuffer(),
+        errorOutput: StringBuffer(),
+      );
+      expect(code, 1);
+    });
+
+    test(
+      'a missing from-json path is a usage error with exit code 2',
+      () async {
+        final code = await runZorphyCli(
+          ['from-json'],
+          output: StringBuffer(),
+          errorOutput: StringBuffer(),
+        );
+        expect(code, 2);
+      },
+    );
+
+    test('a successful command returns 0', () async {
+      final dir = await Directory.systemTemp.createTemp('zorphy_runner_');
+      addTearDown(() => dir.delete(recursive: true));
+      final code = await runZorphyCli(
+        ['list', '--output', dir.path],
+        output: StringBuffer(),
+        errorOutput: StringBuffer(),
+      );
+      expect(code, 0);
+    });
+  });
+
+  group('process-level streams', () {
+    Future<ProcessResult> runCli(List<String> args) => Process.run(
+      Platform.resolvedExecutable,
+      ['run', 'bin/zorphy_cli.dart', ...args],
+    );
+
+    test('a usage error lands on stderr with exit code 2', () async {
+      final result = await runCli(['create', '--bogus-option']);
+      expect(result.exitCode, 2);
+      expect(result.stdout, isEmpty);
+      expect(result.stderr, contains('bogus-option'));
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('a runtime error lands on stderr with exit code 1', () async {
+      final result = await runCli([
+        'from-json',
+        '/definitely/not/here-1200.json',
+      ]);
+      expect(result.exitCode, 1);
+      expect(result.stdout, isEmpty);
+      expect(result.stderr, contains('File not found'));
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('the version lands on stdout with exit code 0', () async {
+      final result = await runCli(['-v']);
+      expect(result.exitCode, 0);
+      expect(result.stdout, contains('Zorphy CLI version'));
+      expect(result.stderr, isEmpty);
+    }, timeout: const Timeout(Duration(minutes: 2)));
+  });
+}
