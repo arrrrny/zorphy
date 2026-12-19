@@ -2,7 +2,8 @@
 # unattended.
 #
 # The backlog (`zorphy/mutation-sweep-backlog.txt`) is a to-do list of sources the
-# sweep does not grade yet. `scripts/mutation_ratchet.sh` promotes the cheapest
+# sweep does not grade yet. `zmutation_gate ratchet --swept` queues every scoped
+# file the pocket ledger does not name, promotes the cheapest
 # measured batch into the manifest, sweeps only that batch, and lowers the budget
 # when it comes back clean.
 #
@@ -205,7 +206,18 @@ jobs:
         id: batch
         if: steps.gate.outputs.open == ''
         continue-on-error: true
-        run: scripts/mutation_ratchet.sh --budget "$BUDGET" --max-files "$MAX_FILES"
+        run: |
+          set -euo pipefail
+          # The queue is the shared gate's, not this repo's: `--swept` turns the
+          # ledger of graded files into the backlog (every scoped file it does
+          # not name) and `--budget-constant` lowers the ceiling that counts that
+          # gap. A repo-side ratchet was the last custom piece of this flow.
+          cd zorphy
+          dart run zuraffa_mutation_gate:zmutation_gate ratchet \
+            --swept mutation-swept.txt \
+            --registry mutation-sweep-backlog.txt \
+            --budget-constant mutationUngradedBudget \
+            --budget "$BUDGET" --max-files "$MAX_FILES"
 
       # Survivors: report them, change nothing. A batch that cannot land is a
       # finding about the tests, not a reason to weaken the scope.
@@ -218,8 +230,8 @@ jobs:
           # Test emptiness explicitly: `cat … || echo` only falls back when the
           # file is MISSING, and a run that dies before the sweep can leave a
           # truncated-but-present report (the script truncates it up front).
-          if [ -s mutation-ratchet-survivors.md ]; then
-            body="$(cat mutation-ratchet-survivors.md)"
+          if [ -s zorphy/mutation-ratchet-survivors.md ]; then
+            body="$(cat zorphy/mutation-ratchet-survivors.md)"
           else
             body='The ratchet failed before it could sweep a batch.'
           fi
@@ -276,7 +288,7 @@ jobs:
             {
               echo 'chore(mutation): ratchet the backlog down by one measured batch'
               echo
-              echo "Promoted by scripts/mutation_ratchet.sh (budget $BUDGET mutants,"
+              echo "Promoted by `zmutation_gate ratchet` (budget $BUDGET mutants,"
               echo "$MAX_FILES files). Every promoted file is now graded by the sweep,"
               echo 'and mutationBacklogBudget was lowered to the new entry count in the'
               echo 'same commit, so the backlog cannot grow back.'
@@ -305,7 +317,7 @@ jobs:
             {
               echo 'chore(mutation): record a scoped file the push twin never graded'
               echo
-              echo "Swept by scripts/mutation_ratchet.sh (budget $BUDGET mutants,"
+              echo "Swept by `zmutation_gate ratchet` (budget $BUDGET mutants,"
               echo "$MAX_FILES files) because it was in the mutation scope but not in"
               echo 'zorphy/mutation-swept.txt: a promotion changes the manifest, not a'
               echo 'source, so the push twin grades nothing for it (#981).'

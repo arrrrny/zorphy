@@ -31,15 +31,36 @@ const List<String> packages = <String>[
 ///
 /// The number is a *ceiling*, not a target: promoting a file into the manifest
 /// lowers the real count, and this constant must be lowered in the same PR —
-/// `dart run tool/mutation_ratchet.dart --apply` does both when the sweep comes
-/// back clean. Raising it is a reviewed decision, never a way to land a file.
+/// `zmutation_gate ratchet` does both when the sweep comes back clean. Raising
+/// it is a reviewed decision, never a way to land a file.
 const int mutationBacklogBudget = 0;
+
+/// How many SCOPED files no sweep has graded yet — the queue this repo actually
+/// has, and the one `mutationBacklogBudget` cannot measure.
+///
+/// The two are not the same question. A backlog row is a file somebody declared
+/// out of the sweep; a scoped file missing from `mutation-swept.txt` is work
+/// nobody has done. Reading `mutationBacklogBudget = 0` as "nothing outstanding"
+/// is how 103 of 210 scoped files stayed ungraded while the suite was green —
+/// the registry was simply empty.
+///
+/// It only goes down: `zmutation_gate ratchet --swept mutation-swept.txt
+/// --budget-constant mutationUngradedBudget` appends a batch to the ledger and
+/// rewrites this number in the same commit. Measured 2026-12-19: 210 scoped,
+/// 107 graded, 103 pending.
+const int mutationUngradedBudget = 103;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
 
 /// The scope manifest, relative to the package this test runs in.
 const String manifestPath = 'mutation-scope.xml';
+
+/// The record of which scoped files have been graded with zero survivors.
+///
+/// The complement of the scope inside this ledger is the real backlog, and the
+/// shared gate's ratchet is what drains it (`--swept`).
+const String sweptLedgerPath = 'mutation-swept.txt';
 
 /// The migrator's own manifest, relative to the repo root.
 ///
@@ -274,6 +295,35 @@ void main() {
         );
       },
     );
+
+    test('the ungraded queue only shrinks', () {
+      // A scope promotion changes the manifest, not a source: a push run
+      // cancelled by the next merge leaves a file the manifest claims is
+      // covered and no sweep has ever touched. That gap is this number, and it
+      // is the one `mutationBacklogBudget` cannot express.
+      final ledger = <String>{
+        for (final line in File(sweptLedgerPath).readAsLinesSync())
+          if (line.trim().isNotEmpty && !line.trimLeft().startsWith('#'))
+            line.split('\t').first.trim(),
+      };
+      final ungraded = <String>[
+        for (final path in scoped)
+          if (!ledger.contains(path)) path,
+      ]..sort();
+
+      expect(
+        ungraded.length,
+        lessThanOrEqualTo(mutationUngradedBudget),
+        reason:
+            'AGENTS.md rule 6: a scoped file no sweep graded is a coverage '
+            'claim nobody measured. ${ungraded.length} scoped files have no '
+            '$sweptLedgerPath row and the ceiling is '
+            '$mutationUngradedBudget. Grade a batch with '
+            '`zmutation_gate ratchet --swept $sweptLedgerPath '
+            '--budget-constant mutationUngradedBudget`, or lower the scope. '
+            'The first few:\n${ungraded.take(10).join('\n')}',
+      );
+    });
 
     test('the backlog only shrinks', () {
       expect(
