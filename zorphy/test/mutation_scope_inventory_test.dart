@@ -511,15 +511,8 @@ void main() {
     });
 
     test('the probe record has no stale bookkeeping', () {
-      final (rows, _) = probeRows(
-        File(exclusionProbesPath).readAsStringSync(),
-      );
-      final known = <String>{
-        'promotable',
-        'excluded',
-        'timeout',
-        'no-report',
-      };
+      final (rows, _) = probeRows(File(exclusionProbesPath).readAsStringSync());
+      final known = <String>{'promotable', 'excluded', 'timeout', 'no-report'};
       final problems = <String>[];
       for (final row in rows.values) {
         if (!known.contains(row.verdict)) {
