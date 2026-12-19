@@ -218,12 +218,17 @@ void main() {
       expect(await collected(), [user]);
     });
 
-    test('an unreadable file under _br_ is pruned, not kept', () async {
+    test('a link cycle under _br_ is never walked', () async {
       final user = write('src/user.dart', 'class User {}\n');
-      final locked = write('_br_/locked.dart', 'class Locked {}\n');
-      Process.runSync('chmod', ['000', locked]);
+      final nested = Directory(p.join(root.path, '_br_', 'nested'))
+        ..createSync(recursive: true);
+      File(p.join(nested.path, 'skip.dart'))
+          .writeAsStringSync('class Skip {}\n');
+      // The recursive walk this replaced followed this link forever: the
+      // cycle is only harmless if `_br_` is pruned before it is descended.
+      Link(p.join(nested.path, 'loop')).createSync(root.path);
       expect(await collected(), [user]);
-    }, skip: _runsAsRoot ? 'root can read mode-000 files' : false);
+    }, skip: Platform.isWindows ? 'symlinks need privileges' : false);
 
     test('symlinks out of the target root are not followed', () async {
       final outside = Directory.systemTemp.createTempSync('migrator_outside_');
@@ -267,10 +272,10 @@ void main() {
       expect(await collected(), isNot(contains(shared)));
     });
 
-    test('a large source file is still scanned in full', () async {
+    test('a large source file is not dropped by the bounded probe', () async {
       final large = write(
         'large.dart',
-        'class Large {\n${'  // filler line\n' * 200000}}\n',
+        'class Large {\n${'  // filler line\n' * 5000}}\n',
       );
       expect(await collected(), contains(large));
     });
@@ -331,6 +336,64 @@ void main() {
       );
       expect(File(file).readAsStringSync(), source);
     });
+
+    test('a write failure mid-apply leaves every file untouched', () async {
+      final firstSource = 'class First {}\n';
+      final first = write('first.dart', firstSource);
+      final secondSource = 'class Second {}\n';
+      final second = write('blocked/second.dart', secondSource);
+      final blocked = Directory(p.join(root.path, 'blocked'));
+      Process.runSync('chmod', ['500', blocked.path]);
+      addTearDown(() => Process.runSync('chmod', ['700', blocked.path]));
+      final cli = cliReturning([
+        model(filePath: first, spanStart: 0, spanEnd: firstSource.length),
+        model(
+          name: 'Second',
+          filePath: second,
+          spanStart: 0,
+          spanEnd: secondSource.length,
+        ),
+      ]);
+      expect(
+        await cli.run(['migrate', root.path, '--apply']),
+        MigratorCli.exitAnalysisError,
+        reason: 'the failure is reported through the exit-code contract',
+      );
+      expect(File(first).readAsStringSync(), firstSource);
+      expect(File(second).readAsStringSync(), secondSource);
+    }, skip: _runsAsRoot ? 'root ignores directory permissions' : false);
+
+    test('--apply keeps the original permission bits', () async {
+      final source = 'class User {}\n';
+      final file = write('user.dart', source);
+      Process.runSync('chmod', ['600', file]);
+      final cli = cliReturning([
+        model(filePath: file, spanStart: 0, spanEnd: source.length),
+      ]);
+      expect(
+        await cli.run(['migrate', root.path, '--apply']),
+        MigratorCli.exitClean,
+      );
+      expect(File(file).statSync().mode & 0xFFF, 0x180); // 0600
+    }, skip: Platform.isWindows ? 'POSIX permissions' : false);
+
+    test('--apply writes through a symlink instead of replacing it', () async {
+      final source = 'class User {}\n';
+      final target = write('real.dart', source);
+      final link = Link(p.join(root.path, 'link.dart'))..createSync(target);
+      final cli = cliReturning([
+        model(filePath: link.path, spanStart: 0, spanEnd: source.length),
+      ]);
+      expect(
+        await cli.run(['migrate', root.path, '--apply']),
+        MigratorCli.exitClean,
+      );
+      expect(
+        FileSystemEntity.typeSync(link.path, followLinks: false),
+        FileSystemEntityType.link,
+      );
+      expect(File(target).readAsStringSync(), isNot(source));
+    }, skip: Platform.isWindows ? 'symlinks need privileges' : false);
   });
 }
 

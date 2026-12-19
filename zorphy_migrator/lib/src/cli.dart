@@ -185,8 +185,31 @@ class MigratorCli {
     }
 
     if (apply) {
-      for (final entry in planned.entries) {
-        _writeAtomically(File(entry.key), entry.value.revised);
+      // Prepare EVERY temp file before renaming any: a failure while writing
+      // (disk full, a read-only directory, a file removed concurrently) then
+      // leaves every original untouched instead of a partially migrated tree,
+      // and is reported through the exit-code contract instead of escaping
+      // `run()` as a stack trace.
+      final prepared = <({File temp, File target})>[];
+      try {
+        for (final entry in planned.entries) {
+          prepared.add(_prepareTemp(File(entry.key), entry.value.revised));
+        }
+        for (final entry in prepared) {
+          entry.temp.renameSync(entry.target.path);
+        }
+      } on FileSystemException catch (e) {
+        for (final entry in prepared) {
+          if (entry.temp.existsSync()) {
+            try {
+              entry.temp.deleteSync();
+            } on FileSystemException {
+              // Best effort: the originals are untouched either way.
+            }
+          }
+        }
+        stderr.writeln('Apply error: $e');
+        return exitAnalysisError;
       }
     } else {
       // `diffs` is only filled on the dry-run path.
@@ -345,23 +368,32 @@ class MigratorCli {
       codeUnit == 0x0A || // line feed
       codeUnit == 0x0D; // carriage return
 
-  /// Writes [contents] to [file] by renaming a sibling temp file over it.
+  /// Writes [contents] beside [file] as a temp file and returns the pair a
+  /// later rename completes.
   ///
-  /// The temp file lives in the same directory, so the rename is atomic: a
-  /// reader sees either the old bytes or the new ones, never a truncated
-  /// file, and an interrupted run leaves the original untouched. The temp
-  /// file is removed when the write fails.
-  void _writeAtomically(File file, String contents) {
+  /// The destination is resolved first: a symlinked target is written through
+  /// (the link stays a link) instead of being replaced by the rename. The
+  /// original's permission bits are restored on the temp file before the
+  /// rename, because a rename swaps the inode and the temp would otherwise
+  /// carry `0666 & ~umask` (a `0600` source silently widening to `0644`).
+  /// Ownership and ACLs/xattrs cannot be restored without privileges.
+  ({File temp, File target}) _prepareTemp(File file, String contents) {
+    final target = File(file.resolveSymbolicLinksSync());
+    final originalMode = target.existsSync()
+        ? target.statSync().mode & 0xFFF
+        : null;
     final temp = File(
       p.join(
-        file.parent.path,
-        '.${p.basename(file.path)}.$pid.'
+        target.parent.path,
+        '.${p.basename(target.path)}.$pid.'
         '${DateTime.now().microsecondsSinceEpoch}.tmp',
       ),
     );
     try {
       temp.writeAsStringSync(contents, flush: true);
-      temp.renameSync(file.path);
+      if (originalMode != null && !Platform.isWindows) {
+        Process.runSync('chmod', [originalMode.toRadixString(8), temp.path]);
+      }
     } on FileSystemException {
       if (temp.existsSync()) {
         try {
@@ -372,5 +404,6 @@ class MigratorCli {
       }
       rethrow;
     }
+    return (temp: temp, target: target);
   }
 }
