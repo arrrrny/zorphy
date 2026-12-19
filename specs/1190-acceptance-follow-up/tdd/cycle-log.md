@@ -102,3 +102,26 @@ per behavior, each naming the test file that asserts it.
 
 Combined batch: `dart test -j 2 test/release/dependency_constraints_unchanged_test.dart test/release/tdd_backfill_completeness_test.dart test/release/module_size_test.dart`
 → `00:00 +6: All tests passed!`
+
+## Cycle 7 — the two analyzer-heavy suites get explicit timeouts
+
+**RED evidence (commands run, output excerpted).** The full suite's second run
+recorded two 30 s timeouts (both analyzer-backed files under host load):
+
+- `cd zorphy && dart test -j 2` → `09:19 +871 -1: test/api/api_summary_golden_test.dart: regeneration is a no-op on a clean tree (byte-identical) [E]`
+  → `TimeoutException after 0:00:30.000000`
+- `cd zorphy && dart test -j 2` → `20:05 +1132 -2: test/emission/issue_1152_object_field_unnecessary_cast_test.dart: Object? field casts (#1152) a widened Object? field is never written through `as Object?` [E]`
+  → `TimeoutException after 0:00:30.000000`
+
+Both are host load, not a verdict (Hard Rule 4): `api_summary_golden_test` runs
+two full `apiSummary` resolutions, and `issue_1152` resolves real IR.
+
+**GREEN step.** Both files declare `@Timeout(Duration(minutes: 3))` on
+`library;` — the same headroom `wire_codec_table_emitter_test` took in #1187
+cycle 7. No assertion changed.
+
+**GREEN evidence (under the same host load).**
+
+- `cd zorphy && dart test -j 2 test/api/api_summary_golden_test.dart` → `01:48 +3: All tests passed!`
+- `cd zorphy && dart test -j 2 test/emission/issue_1152_object_field_unnecessary_cast_test.dart` → `00:31 +2: All tests passed!`
+

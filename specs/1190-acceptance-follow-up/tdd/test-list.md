@@ -14,6 +14,7 @@ taken from the full `dart test -j 2` run at the merge commit 826cf36c.
 | 4 | Every module of the nine monoliths is at most 350 LOC | `zorphy/test/release/module_size_test.dart` | DONE |
 | 5 | Every scoped file has a measured mass in `mutation-weights.txt` | `zorphy/test/release/mutation_weights_inventory_test.dart` | DONE |
 | 6 | Every `specs/*/` carries a `tdd/test-list.md` | `zorphy/test/release/tdd_backfill_completeness_test.dart` | DONE |
+| 7 | The analyzer-heavy suites do not redden on host load | `zorphy/test/api/api_summary_golden_test.dart`, `zorphy/test/emission/issue_1152_object_field_unnecessary_cast_test.dart` | DONE |
 | 7 | The full `dart test -j 2` suite passes on this commit | the whole suite (see the PR body) | PENDING |
 | 8 | `dart analyze --fatal-infos` is clean in all three packages | `dart analyze --fatal-infos` in `zorphy`, `zorphy_annotation`, `zorphy/example` | DONE |
 | 9 | The `api_summary` surface goldens hold | `tool/api_summary_regenerate.sh --check` in `zorphy` and `zorphy_annotation` | DONE |
