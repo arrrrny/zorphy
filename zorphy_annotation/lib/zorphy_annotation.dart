@@ -38,6 +38,7 @@ library zorphy_annotation;
 // reachable through `zorphy.dart` are exported directly.
 export 'zorphy.dart';
 export 'src/intent.dart';
+export 'src/wire_codec_table.dart';
 export 'src/zorphy_wire_mode.dart';
 export 'src/zorphy_field.dart';
 export 'src/zorphy_query_predicates.dart';

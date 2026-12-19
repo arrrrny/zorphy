@@ -69,6 +69,7 @@ import '../common/name_type.dart';
 import '../parser/polymorphic_ir.dart';
 import 'intent_emitter.dart';
 import 'mock_fixture_emitter.dart';
+import 'wire_codec_table_emitter.dart';
 import 'boundary_codec_emitter.dart';
 import 'entity_fields_generator.dart';
 import 'emitter.dart';
@@ -241,6 +242,7 @@ final class ArchetypeComposer {
       pointerConsts: pointerConsts,
     );
     _addUnionContractFragments(fragments, ir, ownFields);
+    _addWireCodecTableFragments(fragments, ir, onlyNodeQualNames);
 
     return fragments.where((fragment) => fragment.isNotEmpty).join('\n\n');
   }
