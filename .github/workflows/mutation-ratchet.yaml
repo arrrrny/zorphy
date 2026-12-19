@@ -133,8 +133,15 @@ jobs:
               ;;
           esac
           cd zorphy
-          dart run zuraffa_mutation_gate:zmutation_gate exclusions \
-            --probe "$path" --probe-timeout 3600
+          # A probe writes mutants into the real source file like any sweep, and
+          # the gate records a timeout WITHOUT restoring it (0.14.0). The tree
+          # guard owns that contract for every sweep driver in this repo: it
+          # refuses to start on an already-mutated path, restores on every exit
+          # path including SIGTERM, and forwards the interrupt. Only the probed
+          # path is restored; the probe ledger and manifest changes stay.
+          ../scripts/mutation_tree_guard.sh --root .. --exec "zorphy/$path" -- \
+            dart run zuraffa_mutation_gate:zmutation_gate exclusions \
+              --probe "$path" --probe-timeout 3600
 
       - name: Open the branch with the recorded measurement
         env:
@@ -155,7 +162,7 @@ jobs:
           git push origin "$branch"
           gh pr create --repo "$GITHUB_REPOSITORY" --base master --head "$branch" \
             --title "chore(mutation): measure $PROBE_EXCLUSION as an exclusion" \
-            --body "Automated by .github/workflows/mutation-ratchet.yaml through `zmutation_gate exclusions --probe`. The probe swept that one file with its package's own test command and recorded the verdict in zorphy/mutation-exclusion-probes.txt. Review it: promotable means the row left the registry and the file joined mutation-scope.xml, excluded/timeout means the exclusion now has numbers behind it."
+            --body "Automated by .github/workflows/mutation-ratchet.yaml through \`zmutation_gate exclusions --probe\`. The probe swept that one file with its package's own test command and recorded the verdict in zorphy/mutation-exclusion-probes.txt. Review it: promotable means the row left the registry and the file joined mutation-scope.xml, excluded/timeout means the exclusion now has numbers behind it."
 
   ratchet:
     if: github.event_name != 'workflow_dispatch' || inputs.probe_exclusion == ''
@@ -213,9 +220,10 @@ jobs:
           # not name) and `--budget-constant` lowers the ceiling that counts that
           # gap. A repo-side ratchet was the last custom piece of this flow.
           cd zorphy
+          # No `--registry`: the gate reads mutation-sweep-backlog.txt from a
+          # fixed constant and 0.14.0's parser rejects the option (exit 2).
           dart run zuraffa_mutation_gate:zmutation_gate ratchet \
             --swept mutation-swept.txt \
-            --registry mutation-sweep-backlog.txt \
             --budget-constant mutationUngradedBudget \
             --budget "$BUDGET" --max-files "$MAX_FILES"
 
@@ -288,7 +296,7 @@ jobs:
             {
               echo 'chore(mutation): ratchet the backlog down by one measured batch'
               echo
-              echo "Promoted by `zmutation_gate ratchet` (budget $BUDGET mutants,"
+              echo "Promoted by \`zmutation_gate ratchet\` (budget $BUDGET mutants,"
               echo "$MAX_FILES files). Every promoted file is now graded by the sweep,"
               echo 'and mutationBacklogBudget was lowered to the new entry count in the'
               echo 'same commit, so the backlog cannot grow back.'
@@ -317,7 +325,7 @@ jobs:
             {
               echo 'chore(mutation): record a scoped file the push twin never graded'
               echo
-              echo "Swept by `zmutation_gate ratchet` (budget $BUDGET mutants,"
+              echo "Swept by \`zmutation_gate ratchet\` (budget $BUDGET mutants,"
               echo "$MAX_FILES files) because it was in the mutation scope but not in"
               echo 'zorphy/mutation-swept.txt: a promotion changes the manifest, not a'
               echo 'source, so the push twin grades nothing for it (#981).'

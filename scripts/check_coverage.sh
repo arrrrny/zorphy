@@ -92,6 +92,9 @@ if [ -n "$PACKAGE_DIR" ]; then
         exit 2
     fi
     cd "$PACKAGE_DIR"
+    # Absolute from here on: the measured package is entered below, and a
+    # relative checkout path would then resolve against the wrong directory.
+    PACKAGE_DIR="$PWD"
     # Name the revision being run. The ceiling keeps `git rev-parse` inside the
     # package: without it a package that is not its own checkout reports the
     # consumer's HEAD.
@@ -103,18 +106,34 @@ if [ -n "$PACKAGE_DIR" ]; then
     exec dart run "$PACKAGE_DIR/bin/zci.dart" "${args[@]}"
 fi
 
-# The pin is a caret, so an activated version must match its floor's
-# major.minor band (^0.5.0 -> 0.5.x). zuraffa_ci 0.5.0 has no `version
-# --satisfies` to ask, and an already-installed 1.4.0 must not shadow the pin.
-pin_band="${CI_VERSION#^}"; pin_band="${pin_band%.*}"
+# The pin is a caret range or an exact version, and a major.minor band match
+# alone is not satisfaction: ^0.5.1 rejects an installed 0.5.0, an exact 0.5.1
+# rejects 0.5.2, and ^0.5.0 does not imply a 0.5.0-dev.1 prerelease. zuraffa_ci
+# 0.5.0 has no `version --satisfies` to ask, so reuse an installed version only
+# when the complete constraint provably admits it, and reactivate otherwise (an
+# already-installed 1.4.0 must not shadow the pin).
+pin_floor="${CI_VERSION#^}"; pin_band="${pin_floor%.*}"; pin_patch="${pin_floor##*.}"
 activated="$(dart pub global list 2>/dev/null | awk '$1=="zuraffa_ci"{print $2; exit}')"
+reuse=0
 case "$activated" in
-    "$pin_band"|"$pin_band".*) ;;
-    *)
-        echo "check_coverage: activating zuraffa_ci $CI_VERSION (found ${activated:-none})" >&2
-        dart pub global activate zuraffa_ci "$CI_VERSION"
-        ;;
+    "$pin_floor") reuse=1 ;;
+    "$pin_band".*)
+        case "$CI_VERSION:$activated" in
+            \^*:*-*) ;;  # a range never implies a prerelease
+            \^*:*)
+                # Same band and no prerelease: only the patch can still fall
+                # below the pin's floor.
+                act_patch="${activated#"$pin_band".}"; act_patch="${act_patch%%.*}"
+                case "$pin_patch$act_patch" in
+                    ''|*[!0-9]*) ;;  # not plain numbers: cannot prove it
+                    *) if [ "$act_patch" -ge "$pin_patch" ]; then reuse=1; fi ;;
+                esac ;;
+        esac ;;
 esac
+if [ "$reuse" -eq 0 ]; then
+    echo "check_coverage: activating zuraffa_ci $CI_VERSION (found ${activated:-none})" >&2
+    dart pub global activate zuraffa_ci "$CI_VERSION"
+fi
 
 cd "$MEASURED_DIR"
 exec dart pub global run zuraffa_ci:zci "${args[@]}"
