@@ -64,3 +64,43 @@ is the control that the fixture is a valid wire type.
   → `00:11 +13: All tests passed!` (the matrix's patch/nested-entity path runs
   the same program, so the row is enforced for the wire-only shape too)
 - `cd zorphy && dart analyze <the five touched files>` → `No issues found!`
+
+---
+
+## Cycle 2 — a wire type as a Set ELEMENT classifies like its List/Map siblings
+
+**Test-first step (review finding on #1183).** Extended the evaluated program
+`zorphy/test/support/nested_patch_program.dart` BEFORE any production change:
+`Parent` now carries `Set<PriceWire> prices`, declared on the boundary
+fixture with `wireElementTypes: {'PriceWire'}` and on the patch fields the
+same way. The program asserts the entity's Set encodes as a List of wire
+maps, the entity decodes an element through `PriceWire.fromWire`, and the
+patch decodes/encodes/round-trips the Set element as a map.
+
+**RED evidence (commands run, outputs excerpted):**
+
+- `cd zorphy && dart test -j 2 test/generation/nested_patch_wire_evaluated_test.dart`
+  → `00:02 +0 -1: Some tests failed.`
+  - `Bad state: FAILED: the entity Set element encodes as a wire map, not a live instance`
+    — the boundary Set classifier called `_shapeOfType(element, …)` without
+    `wireTypes`, so `PriceWire` classified as `scalar` and the encoder emitted
+    the live instances (`List<Object?>.of(this.prices)`) the patch reader's
+    `asObject` rejects.
+
+**GREEN step.** `zorphy/lib/src/emission/boundary_codec_emitter/classify.dart`:
+the `Set<` branch now forwards `wireTypes: field.wireElementTypes`, matching
+the `List<` and `Map<` branches. Both directions follow from the shared
+`elementShape`: encode calls `e.toWire(...)`, decode calls
+`PriceWire.fromWire(...)`.
+
+**GREEN evidence:**
+
+- `cd zorphy && dart test -j 2 test/generation/nested_patch_wire_evaluated_test.dart`
+  → `00:03 +1: All tests passed!`
+- `cd zorphy && dart test -j 2 test/generation/issue_1182_patch_wire_type_test.dart test/emission/boundary_codec_emitter_test.dart test/emission/polymorphic_patch_emitter_test.dart`
+  → `00:39 +24: All tests passed!`
+- `cd zorphy && dart test -j 2 test/release/wire_capability_matrix_test.dart`
+  → `00:24 +13: All tests passed!` (the matrix's patch/nested-entity path runs
+  the same program)
+- `cd zorphy && dart analyze lib/src/emission/boundary_codec_emitter/classify.dart test/support/nested_patch_program.dart`
+  → `No issues found!`
