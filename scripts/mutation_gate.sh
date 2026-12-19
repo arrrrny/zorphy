@@ -333,8 +333,14 @@ append_promoted_entries() {
 }
 
 if [ "$sweeps" -eq 1 ]; then
-    GUARD_ROOT="$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null \
-        || printf '%s' "$TARGET")"
+    # The shared guard reports a root it cannot discover as a successful no-op:
+    # exit 0, wrapped command never run. `set -e` cannot see that, so discovery
+    # is validated here, where the failure is still visible: a sweep that
+    # cannot be undone must never read as a clean one.
+    GUARD_ROOT="$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null)" || {
+        echo "mutation_gate: $TARGET is not a git work tree — a sweep there cannot be undone" >&2
+        exit 2
+    }
     cd "$REPO_ROOT/$PKG"
     # The gate owns the guard (`tree-guard --path … --exec --`), so the swept
     # slice is checked and restored by the same code that guards every other
