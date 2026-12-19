@@ -92,9 +92,11 @@ void main() {
         // The shared merge gate (dev-only): `scripts/mutation_gate.sh` is an
         // adapter over it, so zorphy, zuraffa_core and zuraffa_codegen run one
         // model instead of three forked scripts.
-        // 0.14.0 is the released line consumers move onto (issue #1156);
-        // a 0.x caret cannot cross the minor, so the pin moves with it.
-        'zuraffa_mutation_gate': '^0.14.0',
+        // 0.17.0 is the released line consumers move onto (issue #1156) and
+        // the line the ratchet moved onto: the gate owns the queue with
+        // `ratchet --swept/--budget-constant` (17b3fa1f). A 0.x caret cannot
+        // cross the minor, so the pin moves with it.
+        'zuraffa_mutation_gate': '^0.17.0',
         // `build_test` resolves annotations in memory for the
         // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
         // archetype-extraction tests never need a real pub resolution.

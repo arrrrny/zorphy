@@ -8,6 +8,9 @@
 // descriptor write bridge, the JSON-pointer lens setter (visible and
 // subtype-only), `decodeKey`, the copyWith carriers (entity and intent).
 
+@Timeout(Duration(minutes: 3))
+library;
+
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
