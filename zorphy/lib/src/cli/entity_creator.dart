@@ -147,7 +147,11 @@ class EntityCreator {
         content: content,
         created: true,
       );
-    } catch (e, st) {
+    } on ArgumentError catch (e, st) {
+      // Invalid user input is a failure result, not a crash.
+      return EnumResult.failure(e.toString(), stackTrace: st.toString());
+    } on Exception catch (e, st) {
+      // I/O and generation failures.
       return EnumResult.failure(e.toString(), stackTrace: st.toString());
     }
   }
@@ -195,7 +199,11 @@ class EntityCreator {
         fields: normalizedFields,
         created: true,
       );
-    } catch (e, st) {
+    } on ArgumentError catch (e, st) {
+      // Invalid user input is a failure result, not a crash.
+      return EntityResult.failure(e.toString(), stackTrace: st.toString());
+    } on Exception catch (e, st) {
+      // I/O and generation failures.
       return EntityResult.failure(e.toString(), stackTrace: st.toString());
     }
   }

@@ -128,8 +128,9 @@ Future<void> _processLine(String line) async {
     if (request is! Map<String, dynamic>) return;
     id = request['id'];
     response = await _handleRequest(request);
-  } catch (error, stack) {
-    // The details belong to the server log, never to the JSON-RPC payload:
+  } on Object catch (error, stack) {
+    // JSON-RPC boundary. The details belong to the server log, never to the
+    // JSON-RPC payload:
     // a client sees a stable internal-error message, the operator sees why.
     stderr.writeln('Error: $error\n$stack');
     if (id != null) {
