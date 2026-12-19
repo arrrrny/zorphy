@@ -1,0 +1,103 @@
+# TDD Cycle Log — Issue #1190 (acceptance follow-up for PR #1188)
+
+Append-only evidence. The chore is "the deferred acceptance run, actually run":
+the merge of `#1188` (826cf36c) landed before `dart analyze --fatal-infos`,
+the `api_summary` surface checks, the full `dart test -j 2` suite and the
+mutation gate had produced a verdict.
+
+## Cycle 1 — RED: the full suite is red at the merge commit
+
+**Evidence (command run, output excerpted):** `cd zorphy && dart test -j 2`
+on 826cf36c (five failures):
+
+- `test/release/dependency_constraints_unchanged_test.dart` [E] —
+  `Which: at location ['zuraffa_mutation_gate'] is '^0.14.0' instead of '^0.12.0'`
+- `test/release/module_size_test.dart` [E] —
+  `zorphy/lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart: 405`
+- `test/release/mutation_weights_inventory_test.dart` [E] — scoped files with no
+  measured mass: `../zorphy_annotation/lib/src/wire_codec_table.dart`,
+  `lib/src/emission/wire_codec_table_emitter.dart`
+- `test/release/tdd_backfill_completeness_test.dart` [E] — specs without
+  `tdd/test-list.md`: `1187-wire-codec-tables`,
+  `1182-patch-wire-type-outside-hierarchy`
+- `test/release/mutation_scope_guard_test.dart` [E] — `test/runtime/ has zero
+  process-spawning files`: `Actual: <1>`, `zorphy/test/runtime/wire_codec_table_evaluated_test.dart`
+
+## Cycle 2 — the dependency pin record follows the declared constraint
+
+**RED evidence:** cycle 1's `dependency_constraints_unchanged_test.dart`
+failure. `17b3fa1f` moved the dev pin to `^0.14.0` (the gate now owns the
+ratchet) but the record still said `^0.12.0`.
+
+**GREEN step.** The expected map names `^0.14.0`, with the reason.
+
+**GREEN evidence.** `cd zorphy && dart test -j 2 test/release/dependency_constraints_unchanged_test.dart`
+→ `00:00 +1: All tests passed!` (in the 6-test batch below).
+
+## Cycle 3 — the spawned wire-codec round trip leaves the fast mutation scope
+
+**RED evidence:** cycle 1's `mutation_scope_guard_test.dart` failure (one
+process-spawning file in `test/runtime/`).
+
+**Test-first step.** The proof-layer twin
+`zorphy/test/emission/wire_codec_table_runtime_test.dart` owns the spawned
+`dart run` round trip; the runtime half keeps only the in-process compose
+assertions and declares `@Tags(['analyzer'])` plus a row in the guard's
+`_analyzerBackedScopeFiles`. A shared fixture root was the first GREEN attempt's
+failure (`+0 -1` when both files ran under `-j 2`): each file now owns its own
+temp root.
+
+**GREEN evidence.**
+
+- `dart test -j 2 test/runtime/wire_codec_table_evaluated_test.dart test/emission/wire_codec_table_runtime_test.dart`
+  → `00:09 +2: All tests passed!`
+- `dart test -j 2 test/release/mutation_scope_guard_test.dart --name 'zero process-spawning'`
+  → `00:00 +1: All tests passed!`
+- `--name 'structurally bounded'` → `00:00 +1: All tests passed!`
+
+## Cycle 4 — the patch emitter modules are back under the 350 LOC ceiling
+
+**RED evidence:** cycle 1's `module_size_test.dart` failure
+(`wire_stage_encode.dart: 405`).
+
+**GREEN step.** Moved `_readValue` to `wire_stage.dart` and `_encodeKey` /
+`_readKeyValue` to `method_helpers.dart`; no behavior change, same file count
+(so no new scope or pairing entry).
+
+**GREEN evidence.**
+
+- `wc -l` → `wire_stage_encode.dart 246`, `wire_stage.dart 342`,
+  `method_helpers.dart 145` (all <= 350).
+- `dart analyze lib/src/emission/polymorphic_patch_emitter/` → `No issues found!`
+- `dart test -j 2 test/release/module_size_test.dart test/emission/polymorphic_patch_emitter_test.dart`
+  → `00:01 +14: All tests passed!`
+
+## Cycle 5 — the two unmeasured scoped files get their measured mass
+
+**RED evidence:** cycle 1's `mutation_weights_inventory_test.dart` failure.
+
+**Measurement (command run).** The gate's dry census (no test command runs, no
+mutated source is written):
+`cd zorphy && dart run zuraffa_mutation_gate:zmutation_gate --measure-weights /var/tmp/weights-1190.txt --out /var/tmp/census-1190 --config mutation-scope.xml --allow-dirty`
+→ `mutation_gate: measured 5974 mutants across 204 file(s)`, with
+`../zorphy_annotation/lib/src/wire_codec_table.dart 7` and
+`lib/src/emission/wire_codec_table_emitter.dart 3`.
+
+**GREEN step.** Both rows added to `mutation-weights.txt` in sorted position.
+
+**GREEN evidence.** `dart test -j 2 test/release/mutation_weights_inventory_test.dart`
+→ `00:00 +3: All tests passed!`
+
+## Cycle 6 — TDD test-list backfill (paperwork)
+
+**RED evidence:** cycle 1's `tdd_backfill_completeness_test.dart` failure.
+
+**GREEN step.** Wrote `specs/1182-.../tdd/test-list.md` and
+`specs/1187-.../tdd/test-list.md` from each cycle log's recorded cycles, one row
+per behavior, each naming the test file that asserts it.
+
+**GREEN evidence.** `dart test -j 2 test/release/tdd_backfill_completeness_test.dart`
+→ `00:00 +1: All tests passed!` (in the 6-test batch below).
+
+Combined batch: `dart test -j 2 test/release/dependency_constraints_unchanged_test.dart test/release/tdd_backfill_completeness_test.dart test/release/module_size_test.dart`
+→ `00:00 +6: All tests passed!`
