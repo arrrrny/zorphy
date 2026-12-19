@@ -87,7 +87,6 @@ zorphy/lib/src/helpers/enum_names.dart
 zorphy/lib/src/helpers/patch_class.dart
 zorphy/lib/src/helpers/type_text.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/definitions.dart
-zorphy/lib/src/mcp/zorphy_mcp_server/entity_tools.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/json_helpers.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/more_tools.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/tools.dart

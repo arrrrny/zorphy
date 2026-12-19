@@ -1,12 +1,9 @@
 part of '../zorphy_mcp_server.dart';
 
-Future<String> _newEntity(Map<String, dynamic> arguments) async {
-  final name = arguments['name'] as String;
-  final outputDir = arguments['outputDir'] as String?;
-  final fields = fieldDefinitions(
-    (arguments['fields'] as List?)?.cast<Map<String, dynamic>>() ??
-        const <Map<String, dynamic>>[],
-  );
+Future<String> _newEntity(Map<String, Object?> arguments) async {
+  final String name = _requireString(arguments, 'name');
+  final String outputDir = _confinedOutputDir(arguments);
+  final fields = _fieldDefinitions(arguments, 'fields');
   // `new` is the quick path: no fields given means a single identity field, so
   // the scaffold is a usable entity rather than an empty one.
   final effective = fields.isEmpty
@@ -14,15 +11,15 @@ Future<String> _newEntity(Map<String, dynamic> arguments) async {
           {'name': 'id', 'type': 'String'},
         ])
       : fields;
-  final result = await EntityCreator(baseOutputDir: outputDir).create(
-    EntityConfig(
-      name: name,
-      outputDir: outputDir,
-      archetype: ZorphyArchetype.entity,
-      principalKey: 'id',
-      fields: effective,
-    ),
+  final config = EntityConfig(
+    name: name,
+    outputDir: outputDir,
+    archetype: ZorphyArchetype.entity,
+    principalKey: 'id',
+    fields: effective,
   );
+  _confineDerivedTargets(p.join(outputDir, config.snakeName), config.snakeName);
+  final result = await EntityCreator(baseOutputDir: outputDir).create(config);
   if (!result.isSuccess) {
     throw StateError(result.error ?? 'Unknown Zorphy creation error');
   }
@@ -31,21 +28,24 @@ Future<String> _newEntity(Map<String, dynamic> arguments) async {
       'Fields: ${result.fields.length}';
 }
 
-Future<String> _createEntityFromJson(Map<String, dynamic> arguments) async {
-  final path = arguments['path'] as String;
+Future<String> _createEntityFromJson(Map<String, Object?> arguments) async {
+  final String path = confineWorkspacePath(
+    _requireString(arguments, 'path'),
+    argument: 'path',
+  );
   final file = File(path);
   if (!file.existsSync()) {
     throw StateError('JSON file not found: $path');
   }
   final decoded = jsonDecode(file.readAsStringSync());
-  if (decoded is! Map<String, dynamic>) {
+  if (decoded is! Map<String, Object?>) {
     throw StateError('Expected a JSON object in $path');
   }
   // The tool schema requires only `path`, so a description without
   // `archetype` is valid input — default it to `entity` (mirroring
   // `new_entity`) instead of surfacing a raw `Null is not a subtype of
   // String` cast error from `_createEntity`.
-  final entityArguments = <String, dynamic>{'archetype': 'entity', ...decoded};
+  final entityArguments = <String, Object?>{'archetype': 'entity', ...decoded};
   return _createEntity(entityArguments);
 }
 
@@ -104,7 +104,7 @@ Future<({int exitCode, String output})> runProcessCapturingOutput(
   return (exitCode: exitCode, output: output.join());
 }
 
-Future<String> _build(Map<String, dynamic> arguments) async {
+Future<String> _build(Map<String, Object?> arguments) async {
   final result = await runProcessCapturingOutput('dart', [
     'run',
     'build_runner',
@@ -125,8 +125,14 @@ Future<String> _build(Map<String, dynamic> arguments) async {
   return 'Build succeeded.\n$tail';
 }
 
-Future<String> _validate(Map<String, dynamic> arguments) async {
-  final directory = arguments['directory'] as String? ?? Directory.current.path;
+Future<String> _validate(Map<String, Object?> arguments) async {
+  final directory =
+      _optionalPath(arguments, 'directory') ??
+      confineWorkspacePath(_workspaceRoot, argument: 'directory');
+  // The root check alone does not confine what the scan reads: a `lib` entry
+  // linked outside is followed by existsSync/listSync before any descendant
+  // check runs.
+  confineWorkspacePath(p.join(directory, 'lib'), argument: 'directory');
   final result = ProjectValidator(
     projectDir: directory,
     sourceDirs: const ['lib'],
@@ -144,8 +150,10 @@ Future<String> _validate(Map<String, dynamic> arguments) async {
   return lines.join('\n');
 }
 
-Future<String> _doctor(Map<String, dynamic> arguments) async {
-  final directory = arguments['directory'] as String? ?? Directory.current.path;
+Future<String> _doctor(Map<String, Object?> arguments) async {
+  final directory =
+      _optionalPath(arguments, 'directory') ??
+      confineWorkspacePath(_workspaceRoot, argument: 'directory');
   final result = await DoctorService(
     projectDir: directory,
     sourceDirs: const ['lib'],

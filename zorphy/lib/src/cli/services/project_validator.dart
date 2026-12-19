@@ -51,7 +51,12 @@ class ProjectValidator {
       final dirEntity = Directory(absDir);
       if (!dirEntity.existsSync()) continue;
 
-      for (final file in dirEntity.listSync(recursive: true)) {
+      // followLinks: false keeps a descendant link inside the tree from
+      // sending the scan (and the findings' names and line numbers) outside.
+      for (final file in dirEntity.listSync(
+        recursive: true,
+        followLinks: false,
+      )) {
         if (file is! File || !file.path.endsWith('.dart')) continue;
         // Skip generated files
         if (file.path.endsWith('.zorphy.dart') ||

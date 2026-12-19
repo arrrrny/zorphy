@@ -695,6 +695,19 @@ dev_dependencies:
         expect(validate().filesScanned, 1);
       });
 
+      test('does not follow a symlinked descendant', () {
+        writePubspec(validPubspec);
+        writeFile('lib/a.dart', 'class A {}');
+        final outside = Directory.systemTemp.createTempSync('zorphy_pv_out_');
+        addTearDown(() {
+          if (outside.existsSync()) outside.deleteSync(recursive: true);
+        });
+        File('${outside.path}/leak.dart').writeAsStringSync('class Leak {}');
+        Link('$tempPath/lib/linked').createSync(outside.path);
+
+        expect(validate().filesScanned, 1);
+      });
+
       test('honours a custom sourceDirs list', () {
         writePubspec(validPubspec);
         writeFile('src/a.dart', 'class A {}');

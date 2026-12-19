@@ -37,5 +37,18 @@ void main() {
         {'type': 'text', 'text': 'Error: boom'},
       ]);
     });
+
+    test('a path-confinement rejection keeps its message', () {
+      final result = toolErrorResult(
+        ArgumentError('"outputDir" is outside the workspace root: ../escape'),
+      );
+      expect(result['isError'], isTrue);
+      expect(result['content'], [
+        {
+          'type': 'text',
+          'text': 'Error: "outputDir" is outside the workspace root: ../escape',
+        },
+      ]);
+    });
   });
 }

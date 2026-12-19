@@ -118,6 +118,100 @@ Future<Map<String, dynamic>> request(
   return result;
 }
 
+/// One long-lived server session: several payloads over one stdio connection,
+/// with the responses read in order.
+///
+/// The one-shot helpers above spawn a server per call, which cannot observe a
+/// protocol violation that is only visible in a conversation: a dropped
+/// response, an answer to a notification, a loop that dies on one bad byte.
+/// This keeps the connection open so those shapes are assertable.
+class McpSession {
+  McpSession._(this.process, this._lines, this.stderrText, this._stderrDone);
+
+  final Process process;
+  final StreamIterator<String> _lines;
+  final StringBuffer stderrText;
+  final Future<void> _stderrDone;
+
+  static Future<McpSession> start(Directory workdir) async {
+    final process = await Process.start('dart', [
+      '--packages=$zorphyRoot/.dart_tool/package_config.json',
+      'run',
+      '$zorphyRoot/bin/zorphy_mcp_server.dart',
+    ], workingDirectory: workdir.path);
+
+    final lines = StreamIterator(
+      process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+    );
+    final stderrText = StringBuffer();
+    final stderrDone = Completer<void>();
+    void completeStderr() {
+      if (!stderrDone.isCompleted) stderrDone.complete();
+    }
+
+    process.stderr
+        .transform(utf8.decoder)
+        .listen(
+          stderrText.write,
+          onDone: completeStderr,
+          onError: (Object _, StackTrace __) => completeStderr(),
+        );
+    return McpSession._(process, lines, stderrText, stderrDone.future);
+  }
+
+  /// Writes one raw line, exactly as a client would put it on the wire.
+  Future<void> sendRaw(String line) async {
+    process.stdin.writeln(line);
+    await process.stdin.flush();
+  }
+
+  /// Encodes [payload] as one JSON line.
+  Future<void> send(Object? payload) => sendRaw(jsonEncode(payload));
+
+  /// Writes bytes the way a client would: no UTF-8 validation on the way in.
+  Future<void> sendBytes(List<int> bytes) async {
+    process.stdin.add(bytes);
+    await process.stdin.flush();
+  }
+
+  /// The next response line, decoded. Fails the test instead of hanging.
+  Future<Map<String, dynamic>> nextResponse({int timeoutSeconds = 120}) async {
+    final moved = await _lines.moveNext().timeout(
+      Duration(seconds: timeoutSeconds),
+      onTimeout: () => fail('the server wrote no response line'),
+    );
+    expect(moved, isTrue);
+    return jsonDecode(_lines.current) as Map<String, dynamic>;
+  }
+
+  /// Closes stdin (a client disconnect) and returns the exit code.
+  Future<int> exit() async {
+    await process.stdin.close();
+    return process.exitCode.timeout(const Duration(seconds: 120));
+  }
+
+  /// Kills the server and returns its exit code (for teardown).
+  Future<int> kill() async {
+    process.kill();
+    return process.exitCode.timeout(const Duration(seconds: 120));
+  }
+
+  /// Completes when the stderr stream is done.
+  Future<void> stderrDone() => _stderrDone;
+}
+
+/// One `tools/call` request payload.
+Map<String, Object?> toolCallPayload(
+  Object? id,
+  String tool, [
+  Map<String, Object?> arguments = const {},
+]) => {
+  'jsonrpc': '2.0',
+  'id': id,
+  'method': 'tools/call',
+  'params': {'name': tool, 'arguments': arguments},
+};
+
 /// The text body of a successful call.
 String resultText(Map<String, dynamic> response) {
   final result = response['result'] as Map<String, dynamic>;
