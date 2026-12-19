@@ -3,7 +3,7 @@
 /// This library provides a complete solution for generating
 /// boilerplate code like copyWith, JSON serialization, equality,
 /// toString, and more.
-library zorphy;
+library;
 
 // Cross-emitter wire-kind vocabulary (shared by the wire-capability matrix
 // drift gate) is deliberately NOT exported from this barrel: it is an emitter

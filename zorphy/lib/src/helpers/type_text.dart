@@ -9,7 +9,7 @@ String replaceDollarTypesWithConcrete(String type) {
   final baseType = isOuterNullable ? type.substring(0, type.length - 1) : type;
 
   // Recursively process nested generics
-  String _processNestedType(String input) {
+  String processNestedType(String input) {
     // 1. If it's a generic type like List<...>, Map<...>, or Prefixed.Type<...>
     // First find the last top-level generic bracket pair
     final firstBracket = input.indexOf('<');
@@ -48,7 +48,7 @@ String replaceDollarTypesWithConcrete(String type) {
       arguments.add(currentArgument.join());
 
       final processedArgs = arguments
-          .map((arg) => _processNestedType(arg))
+          .map((arg) => processNestedType(arg))
           .join(',');
 
       // Remove $ only from the base type name if it has a prefix
@@ -74,6 +74,6 @@ String replaceDollarTypesWithConcrete(String type) {
     return '$cleanedBase${isNullable ? '?' : ''}';
   }
 
-  final result = _processNestedType(baseType);
-  return '${result}${isOuterNullable ? '?' : ''}';
+  final result = processNestedType(baseType);
+  return '$result${isOuterNullable ? '?' : ''}';
 }

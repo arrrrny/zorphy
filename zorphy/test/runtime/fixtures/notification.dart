@@ -103,13 +103,13 @@ sealed class NotificationPatch implements ZorphyPatch<Notification> {
   Map<String, Object?> toEnvelope({Object? principalKey});
   static NotificationPatch diff(Notification previous, Notification next) {
     if (identical(previous, next)) return NotificationSharedPatch();
-    final patch_id = previous.id != next.id
+    final patchId = previous.id != next.id
         ? PatchValue<String>.set(next.id)
         : const PatchValue<String>.unchanged();
-    final patch_readAt = previous.readAt != next.readAt
+    final patchReadat = previous.readAt != next.readAt
         ? PatchValue<DateTime?>.set(next.readAt)
         : const PatchValue<DateTime?>.unchanged();
-    return NotificationSharedPatch(id: patch_id, readAt: patch_readAt);
+    return NotificationSharedPatch(id: patchId, readAt: patchReadat);
   }
 
   static ZorphyBoundaryResult<NotificationPatch> fromWire(
@@ -210,10 +210,9 @@ sealed class NotificationPatch implements ZorphyPatch<Notification> {
 
 final class NotificationSharedPatch extends NotificationPatch {
   NotificationSharedPatch({
-    PatchValue<String> id = const PatchValue.unchanged(),
-    PatchValue<DateTime?> readAt = const PatchValue.unchanged(),
-  }) : id = id,
-       readAt = readAt;
+    this.id = const PatchValue.unchanged(),
+    this.readAt = const PatchValue.unchanged(),
+  });
 
   @override
   final PatchValue<String> id;
@@ -234,10 +233,10 @@ final class NotificationSharedPatch extends NotificationPatch {
   @override
   Set<String> get changedPaths {
     final paths = <String>{};
-    for (final pointer in this.id.changedPaths) {
+    for (final pointer in id.changedPaths) {
       paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
     }
-    for (final pointer in this.readAt.changedPaths) {
+    for (final pointer in readAt.changedPaths) {
       paths.add(pointer.isEmpty ? '/readAt' : '/readAt$pointer');
     }
     return paths;
@@ -248,18 +247,18 @@ final class NotificationSharedPatch extends NotificationPatch {
     if (isEmpty) return target;
     if (target is OrderNotification) {
       return target.copyWith(
-        id: this.id.isUnchanged ? target.id : this.id.valueOrNull,
-        readAt: this.readAt.isUnchanged
+        id: id.isUnchanged ? target.id : id.valueOrNull,
+        readAt: readAt.isUnchanged
             ? target.readAt
-            : this.readAt.valueOrNull,
+            : readAt.valueOrNull,
       );
     }
     if (target is PriceDropNotification) {
       return target.copyWith(
-        id: this.id.isUnchanged ? target.id : this.id.valueOrNull,
-        readAt: this.readAt.isUnchanged
+        id: id.isUnchanged ? target.id : id.valueOrNull,
+        readAt: readAt.isUnchanged
             ? target.readAt
-            : this.readAt.valueOrNull,
+            : readAt.valueOrNull,
       );
     }
     throw ArgumentError.value(
@@ -281,18 +280,18 @@ final class NotificationSharedPatch extends NotificationPatch {
       );
     }
     return NotificationSharedPatch(
-      id: next.id.isUnchanged ? this.id : next.id,
-      readAt: next.readAt.isUnchanged ? this.readAt : next.readAt,
+      id: next.id.isUnchanged ? id : next.id,
+      readAt: next.readAt.isUnchanged ? readAt : next.readAt,
     );
   }
 
   @override
   NotificationSharedPatch invert(Notification before) {
     return NotificationSharedPatch(
-      id: this.id.isUnchanged
+      id: id.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.id),
-      readAt: this.readAt.isUnchanged
+      readAt: readAt.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.readAt),
     );
@@ -301,12 +300,14 @@ final class NotificationSharedPatch extends NotificationPatch {
   @override
   Map<String, Object?> toWire() {
     final wire = <String, Object?>{};
-    if (this.id.isSet) wire['id'] = this.id.valueOrNull;
-    if (this.readAt.isSet)
-      wire['readAt'] = this.readAt.valueOrNull?.toIso8601String();
+    if (id.isSet) wire['id'] = id.valueOrNull;
+    if (readAt.isSet) {
+      wire['readAt'] = readAt.valueOrNull?.toIso8601String();
+    }
     return wire;
   }
 
+  @override
   Map<String, Object?> toEnvelope({Object? principalKey}) {
     return <String, Object?>{
       'entityType': 'Notification',
@@ -377,12 +378,10 @@ final class NotificationSharedPatch extends NotificationPatch {
 // GOLDEN-POLY-ORDER-START
 final class OrderNotificationPatch extends NotificationPatch {
   OrderNotificationPatch({
-    PatchValue<String> id = const PatchValue.unchanged(),
-    PatchValue<DateTime?> readAt = const PatchValue.unchanged(),
-    PatchValue<int> itemCount = const PatchValue.unchanged(),
-  }) : id = id,
-       readAt = readAt,
-       itemCount = itemCount;
+    this.id = const PatchValue.unchanged(),
+    this.readAt = const PatchValue.unchanged(),
+    this.itemCount = const PatchValue.unchanged(),
+  });
 
   @override
   final PatchValue<String> id;
@@ -395,23 +394,23 @@ final class OrderNotificationPatch extends NotificationPatch {
   OrderNotificationPatch withId(String value) {
     return OrderNotificationPatch(
       id: PatchValue.set(value),
-      readAt: this.readAt,
-      itemCount: this.itemCount,
+      readAt: readAt,
+      itemCount: itemCount,
     );
   }
 
   OrderNotificationPatch withReadAt(DateTime? value) {
     return OrderNotificationPatch(
-      id: this.id,
+      id: id,
       readAt: PatchValue.set(value),
-      itemCount: this.itemCount,
+      itemCount: itemCount,
     );
   }
 
   OrderNotificationPatch withItemCount(int value) {
     return OrderNotificationPatch(
-      id: this.id,
-      readAt: this.readAt,
+      id: id,
+      readAt: readAt,
       itemCount: PatchValue.set(value),
     );
   }
@@ -429,13 +428,13 @@ final class OrderNotificationPatch extends NotificationPatch {
   @override
   Set<String> get changedPaths {
     final paths = <String>{};
-    for (final pointer in this.id.changedPaths) {
+    for (final pointer in id.changedPaths) {
       paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
     }
-    for (final pointer in this.readAt.changedPaths) {
+    for (final pointer in readAt.changedPaths) {
       paths.add(pointer.isEmpty ? '/readAt' : '/readAt$pointer');
     }
-    for (final pointer in this.itemCount.changedPaths) {
+    for (final pointer in itemCount.changedPaths) {
       paths.add(pointer.isEmpty ? '/itemCount' : '/itemCount$pointer');
     }
     return paths;
@@ -445,11 +444,11 @@ final class OrderNotificationPatch extends NotificationPatch {
   OrderNotification apply(covariant OrderNotification target) {
     if (isEmpty) return target;
     return target.copyWith(
-      id: this.id.isUnchanged ? target.id : this.id.valueOrNull,
-      readAt: this.readAt.isUnchanged ? target.readAt : this.readAt.valueOrNull,
-      itemCount: this.itemCount.isUnchanged
+      id: id.isUnchanged ? target.id : id.valueOrNull,
+      readAt: readAt.isUnchanged ? target.readAt : readAt.valueOrNull,
+      itemCount: itemCount.isUnchanged
           ? target.itemCount
-          : this.itemCount.valueOrNull,
+          : itemCount.valueOrNull,
     );
   }
 
@@ -465,9 +464,9 @@ final class OrderNotificationPatch extends NotificationPatch {
       );
     }
     return OrderNotificationPatch(
-      id: next.id.isUnchanged ? this.id : next.id,
-      readAt: next.readAt.isUnchanged ? this.readAt : next.readAt,
-      itemCount: next.itemCount.isUnchanged ? this.itemCount : next.itemCount,
+      id: next.id.isUnchanged ? id : next.id,
+      readAt: next.readAt.isUnchanged ? readAt : next.readAt,
+      itemCount: next.itemCount.isUnchanged ? itemCount : next.itemCount,
     );
   }
 
@@ -481,13 +480,13 @@ final class OrderNotificationPatch extends NotificationPatch {
       );
     }
     return OrderNotificationPatch(
-      id: this.id.isUnchanged
+      id: id.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.id),
-      readAt: this.readAt.isUnchanged
+      readAt: readAt.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.readAt),
-      itemCount: this.itemCount.isUnchanged
+      itemCount: itemCount.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.itemCount),
     );
@@ -496,13 +495,15 @@ final class OrderNotificationPatch extends NotificationPatch {
   @override
   Map<String, Object?> toWire() {
     final wire = <String, Object?>{};
-    if (this.id.isSet) wire['id'] = this.id.valueOrNull;
-    if (this.readAt.isSet)
-      wire['readAt'] = this.readAt.valueOrNull?.toIso8601String();
-    if (this.itemCount.isSet) wire['itemCount'] = this.itemCount.valueOrNull;
+    if (id.isSet) wire['id'] = id.valueOrNull;
+    if (readAt.isSet) {
+      wire['readAt'] = readAt.valueOrNull?.toIso8601String();
+    }
+    if (itemCount.isSet) wire['itemCount'] = itemCount.valueOrNull;
     return wire;
   }
 
+  @override
   Map<String, Object?> toEnvelope({Object? principalKey}) {
     return <String, Object?>{
       'entityType': 'OrderNotification',
@@ -517,19 +518,19 @@ final class OrderNotificationPatch extends NotificationPatch {
     OrderNotification next,
   ) {
     if (identical(previous, next)) return OrderNotificationPatch();
-    final patch_id = previous.id != next.id
+    final patchId = previous.id != next.id
         ? PatchValue<String>.set(next.id)
         : const PatchValue<String>.unchanged();
-    final patch_readAt = previous.readAt != next.readAt
+    final patchReadat = previous.readAt != next.readAt
         ? PatchValue<DateTime?>.set(next.readAt)
         : const PatchValue<DateTime?>.unchanged();
-    final patch_itemCount = previous.itemCount != next.itemCount
+    final patchItemcount = previous.itemCount != next.itemCount
         ? PatchValue<int>.set(next.itemCount)
         : const PatchValue<int>.unchanged();
     return OrderNotificationPatch(
-      id: patch_id,
-      readAt: patch_readAt,
-      itemCount: patch_itemCount,
+      id: patchId,
+      readAt: patchReadat,
+      itemCount: patchItemcount,
     );
   }
 
@@ -612,12 +613,10 @@ final class OrderNotificationPatch extends NotificationPatch {
 // GOLDEN-POLY-PRICE-START
 final class PriceDropNotificationPatch extends NotificationPatch {
   PriceDropNotificationPatch({
-    PatchValue<String> id = const PatchValue.unchanged(),
-    PatchValue<DateTime?> readAt = const PatchValue.unchanged(),
-    PatchValue<double> newPrice = const PatchValue.unchanged(),
-  }) : id = id,
-       readAt = readAt,
-       newPrice = newPrice;
+    this.id = const PatchValue.unchanged(),
+    this.readAt = const PatchValue.unchanged(),
+    this.newPrice = const PatchValue.unchanged(),
+  });
 
   @override
   final PatchValue<String> id;
@@ -630,23 +629,23 @@ final class PriceDropNotificationPatch extends NotificationPatch {
   PriceDropNotificationPatch withId(String value) {
     return PriceDropNotificationPatch(
       id: PatchValue.set(value),
-      readAt: this.readAt,
-      newPrice: this.newPrice,
+      readAt: readAt,
+      newPrice: newPrice,
     );
   }
 
   PriceDropNotificationPatch withReadAt(DateTime? value) {
     return PriceDropNotificationPatch(
-      id: this.id,
+      id: id,
       readAt: PatchValue.set(value),
-      newPrice: this.newPrice,
+      newPrice: newPrice,
     );
   }
 
   PriceDropNotificationPatch withNewPrice(double value) {
     return PriceDropNotificationPatch(
-      id: this.id,
-      readAt: this.readAt,
+      id: id,
+      readAt: readAt,
       newPrice: PatchValue.set(value),
     );
   }
@@ -664,13 +663,13 @@ final class PriceDropNotificationPatch extends NotificationPatch {
   @override
   Set<String> get changedPaths {
     final paths = <String>{};
-    for (final pointer in this.id.changedPaths) {
+    for (final pointer in id.changedPaths) {
       paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
     }
-    for (final pointer in this.readAt.changedPaths) {
+    for (final pointer in readAt.changedPaths) {
       paths.add(pointer.isEmpty ? '/readAt' : '/readAt$pointer');
     }
-    for (final pointer in this.newPrice.changedPaths) {
+    for (final pointer in newPrice.changedPaths) {
       paths.add(pointer.isEmpty ? '/newPrice' : '/newPrice$pointer');
     }
     return paths;
@@ -680,11 +679,9 @@ final class PriceDropNotificationPatch extends NotificationPatch {
   PriceDropNotification apply(covariant PriceDropNotification target) {
     if (isEmpty) return target;
     return target.copyWith(
-      id: this.id.isUnchanged ? target.id : this.id.valueOrNull,
-      readAt: this.readAt.isUnchanged ? target.readAt : this.readAt.valueOrNull,
-      newPrice: this.newPrice.isUnchanged
-          ? target.newPrice
-          : this.newPrice.valueOrNull,
+      id: id.isUnchanged ? target.id : id.valueOrNull,
+      readAt: readAt.isUnchanged ? target.readAt : readAt.valueOrNull,
+      newPrice: newPrice.isUnchanged ? target.newPrice : newPrice.valueOrNull,
     );
   }
 
@@ -700,9 +697,9 @@ final class PriceDropNotificationPatch extends NotificationPatch {
       );
     }
     return PriceDropNotificationPatch(
-      id: next.id.isUnchanged ? this.id : next.id,
-      readAt: next.readAt.isUnchanged ? this.readAt : next.readAt,
-      newPrice: next.newPrice.isUnchanged ? this.newPrice : next.newPrice,
+      id: next.id.isUnchanged ? id : next.id,
+      readAt: next.readAt.isUnchanged ? readAt : next.readAt,
+      newPrice: next.newPrice.isUnchanged ? newPrice : next.newPrice,
     );
   }
 
@@ -716,13 +713,13 @@ final class PriceDropNotificationPatch extends NotificationPatch {
       );
     }
     return PriceDropNotificationPatch(
-      id: this.id.isUnchanged
+      id: id.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.id),
-      readAt: this.readAt.isUnchanged
+      readAt: readAt.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.readAt),
-      newPrice: this.newPrice.isUnchanged
+      newPrice: newPrice.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.newPrice),
     );
@@ -731,13 +728,15 @@ final class PriceDropNotificationPatch extends NotificationPatch {
   @override
   Map<String, Object?> toWire() {
     final wire = <String, Object?>{};
-    if (this.id.isSet) wire['id'] = this.id.valueOrNull;
-    if (this.readAt.isSet)
-      wire['readAt'] = this.readAt.valueOrNull?.toIso8601String();
-    if (this.newPrice.isSet) wire['newPrice'] = this.newPrice.valueOrNull;
+    if (id.isSet) wire['id'] = id.valueOrNull;
+    if (readAt.isSet) {
+      wire['readAt'] = readAt.valueOrNull?.toIso8601String();
+    }
+    if (newPrice.isSet) wire['newPrice'] = newPrice.valueOrNull;
     return wire;
   }
 
+  @override
   Map<String, Object?> toEnvelope({Object? principalKey}) {
     return <String, Object?>{
       'entityType': 'PriceDropNotification',
@@ -752,19 +751,19 @@ final class PriceDropNotificationPatch extends NotificationPatch {
     PriceDropNotification next,
   ) {
     if (identical(previous, next)) return PriceDropNotificationPatch();
-    final patch_id = previous.id != next.id
+    final patchId = previous.id != next.id
         ? PatchValue<String>.set(next.id)
         : const PatchValue<String>.unchanged();
-    final patch_readAt = previous.readAt != next.readAt
+    final patchReadat = previous.readAt != next.readAt
         ? PatchValue<DateTime?>.set(next.readAt)
         : const PatchValue<DateTime?>.unchanged();
-    final patch_newPrice = previous.newPrice != next.newPrice
+    final patchNewprice = previous.newPrice != next.newPrice
         ? PatchValue<double>.set(next.newPrice)
         : const PatchValue<double>.unchanged();
     return PriceDropNotificationPatch(
-      id: patch_id,
-      readAt: patch_readAt,
-      newPrice: patch_newPrice,
+      id: patchId,
+      readAt: patchReadat,
+      newPrice: patchNewprice,
     );
   }
 

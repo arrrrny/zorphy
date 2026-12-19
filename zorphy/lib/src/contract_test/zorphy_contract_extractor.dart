@@ -217,8 +217,9 @@ final class ZorphyContractExtractor {
         // computed getter (`bool get hasError => ...`) is
         // `isOriginGetterSetter` — it has no wire key, and treating one as a
         // field would invent a `fromWire` row for a key the wire has not got.
-        if (!getter.isAbstract && getter.variable.isOriginGetterSetter)
+        if (!getter.isAbstract && getter.variable.isOriginGetterSetter) {
           continue;
+        }
         final name = getter.name ?? '';
         if (name.isEmpty) continue;
         if (name == 'hashCode') continue;

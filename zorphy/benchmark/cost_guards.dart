@@ -108,7 +108,7 @@ class LoadVerdict {
 
   String get detail =>
       'loadavg ${loadAverage1m.toStringAsFixed(2)} over '
-      '${cpuCount} cores (budget ${maxLoadPerCore.toStringAsFixed(2)}/core) '
+      '$cpuCount cores (budget ${maxLoadPerCore.toStringAsFixed(2)}/core) '
       '→ ${admitted ? 'admitted' : 'INCONCLUSIVE (overloaded)'}';
 
   @override
@@ -261,10 +261,10 @@ PerformanceVerdict decidePerformance({
   // band exists to absorb.
   final band =
       'p50 ${stats.median} (p10 $p10, p90 $p90, MAD ${stats.mad}, band '
-      '${lowerBand}..${upperBand}) vs budget ${budget}';
+      '$lowerBand..$upperBand) vs budget $budget';
   final detail = outcome == PerformanceOutcome.inconclusive
       ? 'noisy: $band — straddles budget, INCONCLUSIVE'
-      : '$band';
+      : band;
   return PerformanceVerdict(
     outcome: outcome,
     median: stats.median,

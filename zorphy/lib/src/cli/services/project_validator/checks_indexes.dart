@@ -18,10 +18,10 @@ extension _ProjectValidatorIndexes on ProjectValidator {
     ({CompilationUnit unit, LineInfo lineInfo})? parsed,
   }) {
     final findings = <ValidationFinding>[];
-    final AST = parsed ?? _parse(content);
-    if (AST == null) return findings;
-    final unit = AST.unit;
-    final info = AST.lineInfo;
+    final ast = parsed ?? _parse(content);
+    if (ast == null) return findings;
+    final unit = ast.unit;
+    final info = ast.lineInfo;
     final classes = [
       for (final declaration in unit.declarations)
         if (declaration is ClassDeclaration) declaration,

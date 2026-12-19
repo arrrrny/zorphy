@@ -619,8 +619,8 @@ void main() {
       expect(
         has(
           src,
-          r"""final tagsDecoded = ZorphyPatchWire.listValue<String>( rawValue, '$prefix/tags', violations, (element, elementPath, violations) => ZorphyPatchWire.as<String>(element, elementPath, violations), );""" +
-              ' ',
+          r"""final tagsDecoded = ZorphyPatchWire.listValue<String>( rawValue, '$prefix/tags', violations, (element, elementPath, violations) => ZorphyPatchWire.as<String>(element, elementPath, violations), );"""
+          ' ',
         ),
         isTrue,
       );

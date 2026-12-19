@@ -326,8 +326,7 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
     Set<String> additionalNodes = const {},
   }) => [
     ...emitCodec(node, fields, additionalNodes: additionalNodes),
-    if (fromJson(node, fields, additionalNodes: additionalNodes) case final f?)
-      f,
-    if (toJson(node, fields, additionalNodes: additionalNodes) case final t?) t,
+    ?fromJson(node, fields, additionalNodes: additionalNodes),
+    ?toJson(node, fields, additionalNodes: additionalNodes),
   ];
 }

@@ -47,8 +47,8 @@
 ///   decodes through `<Intent>.fromWire` and encodes through its `toWire`.
 ///
 /// Every non-intent node also receives the typed-lens and JSON-Pointer surface
-/// (ISSUE-0230): [LensEmitter] contributes the `static const <Name>Lenses
-/// lenses` registry (spliced into each concrete class) plus the top-level
+/// (ISSUE-0230): [LensEmitter] contributes the `static const <Name>Lenses lenses`
+/// registry (spliced into each concrete class) plus the top-level
 /// `<Name>Lenses` accessor classes, and [JsonPointerEmitter] contributes the
 /// `static ZorphyLens<T, Object?>? resolvePath(String)` resolver on every
 /// non-generic node — sealed roots included. Both are IR-native: the legacy

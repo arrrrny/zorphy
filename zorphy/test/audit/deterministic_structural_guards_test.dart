@@ -57,8 +57,8 @@ Directory _packageRoot() {
 }
 
 /// The captured result of [runWithDeadline].
-final class _RunResult {
-  const _RunResult(this.exitCode, this.stdout, this.stderr);
+final class RunResult {
+  const RunResult(this.exitCode, this.stdout, this.stderr);
 
   final int exitCode;
   final String stdout;
@@ -69,7 +69,7 @@ final class _RunResult {
 /// and waits at most [deadline]. On expiry the process AND the children it
 /// spawned are killed and a sentinel exit code of -1 is returned so the
 /// assertions fail with the captured output as their reason.
-Future<_RunResult> runWithDeadline(
+Future<RunResult> runWithDeadline(
   String executable,
   List<String> args, {
   required String cwd,
@@ -92,13 +92,13 @@ Future<_RunResult> runWithDeadline(
   );
   await Future.wait(<Future<void>>[stdoutDone, stderrDone]).timeout(
     const Duration(seconds: 10),
-    onTimeout: () {
-      stdoutSub.cancel();
-      stderrSub.cancel();
+    onTimeout: () async {
+      await stdoutSub.cancel();
+      await stderrSub.cancel();
       return <void>[];
     },
   );
-  return _RunResult(exitCode, stdout.toString(), stderr.toString());
+  return RunResult(exitCode, stdout.toString(), stderr.toString());
 }
 
 /// Terminates [rootPid] and every descendant (build_runner + the probe), so a

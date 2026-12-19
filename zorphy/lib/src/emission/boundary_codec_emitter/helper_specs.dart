@@ -29,7 +29,7 @@ Expression _violation({
   'path': path,
   'expected': expected,
   'actual': actual ?? refer('_boundaryDescribe').call([refer('value')]),
-  if (code != null) 'code': code,
+  'code': ?code,
 });
 
 Method _describeHelper() => Method((m) {

@@ -194,45 +194,25 @@ final class PatchProbe {
 // GOLDEN-PATCH-CONTRACT-START
 final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
   PatchProbePatch({
-    PatchValue<String> id = const PatchValue.unchanged(),
-    PatchValue<String> title = const PatchValue.unchanged(),
-    PatchValue<List<String>> tags = const PatchValue.unchanged(),
-    PatchValue<Map<String, int>> scores = const PatchValue.unchanged(),
-    PatchValue<Map<int, int>> counts = const PatchValue.unchanged(),
-    PatchValue<PatchProbeStatus> status = const PatchValue.unchanged(),
-    PatchValue<ProbeAddress> address = const PatchValue.unchanged(),
-    PatchValue<ProbeAddress?> previousAddress = const PatchValue.unchanged(),
-    PatchValue<List<PatchProbeStatus>> statuses = const PatchValue.unchanged(),
-    PatchValue<Map<String, PatchProbeStatus>> statusLabels =
-        const PatchValue.unchanged(),
-    PatchValue<Set<PatchProbeStatus>> statusSet = const PatchValue.unchanged(),
-    PatchValue<PatchProbeStatus?> optionalStatus = const PatchValue.unchanged(),
-    PatchValue<Map<String, List<PatchProbeStatus>>> nestedStatuses =
-        const PatchValue.unchanged(),
-    PatchValue<Map<PatchProbeStatus, String>> statusKeys =
-        const PatchValue.unchanged(),
-    PatchValue<List<ProbeOffer>> offers = const PatchValue.unchanged(),
-    PatchValue<Duration?> duration = const PatchValue.unchanged(),
-    PatchValue<Uint8List?> bytes = const PatchValue.unchanged(),
-    PatchValue<Uri?> link = const PatchValue.unchanged(),
-  }) : id = id,
-       title = title,
-       tags = tags,
-       scores = scores,
-       counts = counts,
-       status = status,
-       address = address,
-       previousAddress = previousAddress,
-       statuses = statuses,
-       statusLabels = statusLabels,
-       statusSet = statusSet,
-       optionalStatus = optionalStatus,
-       nestedStatuses = nestedStatuses,
-       statusKeys = statusKeys,
-       offers = offers,
-       duration = duration,
-       bytes = bytes,
-       link = link;
+    this.id = const PatchValue.unchanged(),
+    this.title = const PatchValue.unchanged(),
+    this.tags = const PatchValue.unchanged(),
+    this.scores = const PatchValue.unchanged(),
+    this.counts = const PatchValue.unchanged(),
+    this.status = const PatchValue.unchanged(),
+    this.address = const PatchValue.unchanged(),
+    this.previousAddress = const PatchValue.unchanged(),
+    this.statuses = const PatchValue.unchanged(),
+    this.statusLabels = const PatchValue.unchanged(),
+    this.statusSet = const PatchValue.unchanged(),
+    this.optionalStatus = const PatchValue.unchanged(),
+    this.nestedStatuses = const PatchValue.unchanged(),
+    this.statusKeys = const PatchValue.unchanged(),
+    this.offers = const PatchValue.unchanged(),
+    this.duration = const PatchValue.unchanged(),
+    this.bytes = const PatchValue.unchanged(),
+    this.link = const PatchValue.unchanged(),
+  });
 
   final PatchValue<String> id;
 
@@ -273,276 +253,276 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
   PatchProbePatch withId(String value) {
     return PatchProbePatch(
       id: PatchValue.set(value),
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withTitle(String value) {
     return PatchProbePatch(
-      id: this.id,
+      id: id,
       title: PatchValue.set(value),
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withTags(List<String> value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
+      id: id,
+      title: title,
       tags: PatchValue.set(value),
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withScores(Map<String, int> value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
+      id: id,
+      title: title,
+      tags: tags,
       scores: PatchValue.set(value),
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withCounts(Map<int, int> value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
       counts: PatchValue.set(value),
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withStatus(PatchProbeStatus value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
       status: PatchValue.set(value),
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withAddress(ProbeAddress value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
       address: PatchValue.set(value),
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withPreviousAddress(ProbeAddress? value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
       previousAddress: PatchValue.set(value),
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withStatuses(List<PatchProbeStatus> value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
       statuses: PatchValue.set(value),
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withStatusLabels(Map<String, PatchProbeStatus> value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
       statusLabels: PatchValue.set(value),
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withStatusSet(Set<PatchProbeStatus> value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
       statusSet: PatchValue.set(value),
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withOptionalStatus(PatchProbeStatus? value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
       optionalStatus: PatchValue.set(value),
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
@@ -550,138 +530,138 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
     Map<String, List<PatchProbeStatus>> value,
   ) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
       nestedStatuses: PatchValue.set(value),
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withStatusKeys(Map<PatchProbeStatus, String> value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
       statusKeys: PatchValue.set(value),
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withOffers(List<ProbeOffer> value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
       offers: PatchValue.set(value),
-      duration: this.duration,
-      bytes: this.bytes,
-      link: this.link,
+      duration: duration,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withDuration(Duration? value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
       duration: PatchValue.set(value),
-      bytes: this.bytes,
-      link: this.link,
+      bytes: bytes,
+      link: link,
     );
   }
 
   PatchProbePatch withBytes(Uint8List? value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
       bytes: PatchValue.set(value),
-      link: this.link,
+      link: link,
     );
   }
 
   PatchProbePatch withLink(Uri? value) {
     return PatchProbePatch(
-      id: this.id,
-      title: this.title,
-      tags: this.tags,
-      scores: this.scores,
-      counts: this.counts,
-      status: this.status,
-      address: this.address,
-      previousAddress: this.previousAddress,
-      statuses: this.statuses,
-      statusLabels: this.statusLabels,
-      statusSet: this.statusSet,
-      optionalStatus: this.optionalStatus,
-      nestedStatuses: this.nestedStatuses,
-      statusKeys: this.statusKeys,
-      offers: this.offers,
-      duration: this.duration,
-      bytes: this.bytes,
+      id: id,
+      title: title,
+      tags: tags,
+      scores: scores,
+      counts: counts,
+      status: status,
+      address: address,
+      previousAddress: previousAddress,
+      statuses: statuses,
+      statusLabels: statusLabels,
+      statusSet: statusSet,
+      optionalStatus: optionalStatus,
+      nestedStatuses: nestedStatuses,
+      statusKeys: statusKeys,
+      offers: offers,
+      duration: duration,
+      bytes: bytes,
       link: PatchValue.set(value),
     );
   }
@@ -716,64 +696,64 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
   @override
   Set<String> get changedPaths {
     final paths = <String>{};
-    for (final pointer in this.id.changedPaths) {
+    for (final pointer in id.changedPaths) {
       paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
     }
-    for (final pointer in this.title.changedPaths) {
+    for (final pointer in title.changedPaths) {
       paths.add(pointer.isEmpty ? '/title' : '/title$pointer');
     }
-    for (final pointer in this.tags.changedPaths) {
+    for (final pointer in tags.changedPaths) {
       paths.add(pointer.isEmpty ? '/tags' : '/tags$pointer');
     }
-    for (final pointer in this.scores.changedPaths) {
+    for (final pointer in scores.changedPaths) {
       paths.add(pointer.isEmpty ? '/scores' : '/scores$pointer');
     }
-    for (final pointer in this.counts.changedPaths) {
+    for (final pointer in counts.changedPaths) {
       paths.add(pointer.isEmpty ? '/counts' : '/counts$pointer');
     }
-    for (final pointer in this.status.changedPaths) {
+    for (final pointer in status.changedPaths) {
       paths.add(pointer.isEmpty ? '/status' : '/status$pointer');
     }
-    for (final pointer in this.address.changedPaths) {
+    for (final pointer in address.changedPaths) {
       paths.add(pointer.isEmpty ? '/address' : '/address$pointer');
     }
-    for (final pointer in this.previousAddress.changedPaths) {
+    for (final pointer in previousAddress.changedPaths) {
       paths.add(
         pointer.isEmpty ? '/previousAddress' : '/previousAddress$pointer',
       );
     }
-    for (final pointer in this.statuses.changedPaths) {
+    for (final pointer in statuses.changedPaths) {
       paths.add(pointer.isEmpty ? '/statuses' : '/statuses$pointer');
     }
-    for (final pointer in this.statusLabels.changedPaths) {
+    for (final pointer in statusLabels.changedPaths) {
       paths.add(pointer.isEmpty ? '/statusLabels' : '/statusLabels$pointer');
     }
-    for (final pointer in this.statusSet.changedPaths) {
+    for (final pointer in statusSet.changedPaths) {
       paths.add(pointer.isEmpty ? '/statusSet' : '/statusSet$pointer');
     }
-    for (final pointer in this.optionalStatus.changedPaths) {
+    for (final pointer in optionalStatus.changedPaths) {
       paths.add(
         pointer.isEmpty ? '/optionalStatus' : '/optionalStatus$pointer',
       );
     }
-    for (final pointer in this.nestedStatuses.changedPaths) {
+    for (final pointer in nestedStatuses.changedPaths) {
       paths.add(
         pointer.isEmpty ? '/nestedStatuses' : '/nestedStatuses$pointer',
       );
     }
-    for (final pointer in this.statusKeys.changedPaths) {
+    for (final pointer in statusKeys.changedPaths) {
       paths.add(pointer.isEmpty ? '/statusKeys' : '/statusKeys$pointer');
     }
-    for (final pointer in this.offers.changedPaths) {
+    for (final pointer in offers.changedPaths) {
       paths.add(pointer.isEmpty ? '/offers' : '/offers$pointer');
     }
-    for (final pointer in this.duration.changedPaths) {
+    for (final pointer in duration.changedPaths) {
       paths.add(pointer.isEmpty ? '/duration' : '/duration$pointer');
     }
-    for (final pointer in this.bytes.changedPaths) {
+    for (final pointer in bytes.changedPaths) {
       paths.add(pointer.isEmpty ? '/bytes' : '/bytes$pointer');
     }
-    for (final pointer in this.link.changedPaths) {
+    for (final pointer in link.changedPaths) {
       paths.add(pointer.isEmpty ? '/link' : '/link$pointer');
     }
     return paths;
@@ -783,60 +763,54 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
   PatchProbe apply(covariant PatchProbe target) {
     if (isEmpty) return target;
     return target.copyWith(
-      id: this.id.isUnchanged ? target.id : this.id.valueOrNull,
-      title: this.title.isUnchanged ? target.title : this.title.valueOrNull,
-      tags: this.tags.isUnchanged ? target.tags : this.tags.valueOrNull,
-      scores: this.scores.isUnchanged
+      id: id.isUnchanged ? target.id : id.valueOrNull,
+      title: title.isUnchanged ? target.title : title.valueOrNull,
+      tags: tags.isUnchanged ? target.tags : tags.valueOrNull,
+      scores: scores.isUnchanged
           ? target.scores
-          : this.scores.isDelta
-          ? this.scores.deltaOrNull!.apply(target.scores)
-          : this.scores.valueOrNull,
-      counts: this.counts.isUnchanged
+          : scores.isDelta
+          ? scores.deltaOrNull!.apply(target.scores)
+          : scores.valueOrNull,
+      counts: counts.isUnchanged
           ? target.counts
-          : this.counts.isDelta
-          ? this.counts.deltaOrNull!.apply(target.counts)
-          : this.counts.valueOrNull,
-      status: this.status.isUnchanged ? target.status : this.status.valueOrNull,
-      address: this.address.isUnchanged
-          ? target.address
-          : this.address.valueOrNull,
-      previousAddress: this.previousAddress.isUnchanged
+          : counts.isDelta
+          ? counts.deltaOrNull!.apply(target.counts)
+          : counts.valueOrNull,
+      status: status.isUnchanged ? target.status : status.valueOrNull,
+      address: address.isUnchanged ? target.address : address.valueOrNull,
+      previousAddress: previousAddress.isUnchanged
           ? target.previousAddress
-          : this.previousAddress.valueOrNull,
-      statuses: this.statuses.isUnchanged
-          ? target.statuses
-          : this.statuses.valueOrNull,
-      statusLabels: this.statusLabels.isUnchanged
+          : previousAddress.valueOrNull,
+      statuses: statuses.isUnchanged ? target.statuses : statuses.valueOrNull,
+      statusLabels: statusLabels.isUnchanged
           ? target.statusLabels
-          : this.statusLabels.isDelta
-          ? this.statusLabels.deltaOrNull!.apply(target.statusLabels)
-          : this.statusLabels.valueOrNull,
-      statusSet: this.statusSet.isUnchanged
+          : statusLabels.isDelta
+          ? statusLabels.deltaOrNull!.apply(target.statusLabels)
+          : statusLabels.valueOrNull,
+      statusSet: statusSet.isUnchanged
           ? target.statusSet
-          : this.statusSet.valueOrNull,
-      optionalStatus: this.optionalStatus.isUnchanged
+          : statusSet.valueOrNull,
+      optionalStatus: optionalStatus.isUnchanged
           ? target.optionalStatus
-          : this.optionalStatus.valueOrNull,
-      nestedStatuses: this.nestedStatuses.isUnchanged
+          : optionalStatus.valueOrNull,
+      nestedStatuses: nestedStatuses.isUnchanged
           ? target.nestedStatuses
-          : this.nestedStatuses.isDelta
-          ? this.nestedStatuses.deltaOrNull!.apply(target.nestedStatuses)
-          : this.nestedStatuses.valueOrNull,
-      statusKeys: this.statusKeys.isUnchanged
+          : nestedStatuses.isDelta
+          ? nestedStatuses.deltaOrNull!.apply(target.nestedStatuses)
+          : nestedStatuses.valueOrNull,
+      statusKeys: statusKeys.isUnchanged
           ? target.statusKeys
-          : this.statusKeys.isDelta
-          ? this.statusKeys.deltaOrNull!.apply(target.statusKeys)
-          : this.statusKeys.valueOrNull,
-      offers: this.offers.isUnchanged
+          : statusKeys.isDelta
+          ? statusKeys.deltaOrNull!.apply(target.statusKeys)
+          : statusKeys.valueOrNull,
+      offers: offers.isUnchanged
           ? target.offers
-          : this.offers.isDelta
-          ? this.offers.deltaOrNull!.apply(target.offers)
-          : this.offers.valueOrNull,
-      duration: this.duration.isUnchanged
-          ? target.duration
-          : this.duration.valueOrNull,
-      bytes: this.bytes.isUnchanged ? target.bytes : this.bytes.valueOrNull,
-      link: this.link.isUnchanged ? target.link : this.link.valueOrNull,
+          : offers.isDelta
+          ? offers.deltaOrNull!.apply(target.offers)
+          : offers.valueOrNull,
+      duration: duration.isUnchanged ? target.duration : duration.valueOrNull,
+      bytes: bytes.isUnchanged ? target.bytes : bytes.valueOrNull,
+      link: link.isUnchanged ? target.link : link.valueOrNull,
     );
   }
 
@@ -852,186 +826,172 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
     }
     if (isEmpty) return next;
     return PatchProbePatch(
-      id: next.id.isUnchanged ? this.id : next.id,
-      title: next.title.isUnchanged ? this.title : next.title,
-      tags: next.tags.isUnchanged ? this.tags : next.tags,
+      id: next.id.isUnchanged ? id : next.id,
+      title: next.title.isUnchanged ? title : next.title,
+      tags: next.tags.isUnchanged ? tags : next.tags,
       scores: next.scores.isUnchanged
-          ? this.scores
+          ? scores
           : next.scores.isSet
           ? next.scores
-          : this.scores.isUnchanged
+          : scores.isUnchanged
           ? next.scores
-          : this.scores.isDelta
+          : scores.isDelta
           ? PatchValue.delta(
-              this.scores.deltaOrNull!.compose(next.scores.deltaOrNull!),
+              scores.deltaOrNull!.compose(next.scores.deltaOrNull!),
             )
-          : PatchValue.set(
-              next.scores.deltaOrNull!.apply(this.scores.valueOrNull!),
-            ),
+          : PatchValue.set(next.scores.deltaOrNull!.apply(scores.valueOrNull!)),
       counts: next.counts.isUnchanged
-          ? this.counts
+          ? counts
           : next.counts.isSet
           ? next.counts
-          : this.counts.isUnchanged
+          : counts.isUnchanged
           ? next.counts
-          : this.counts.isDelta
+          : counts.isDelta
           ? PatchValue.delta(
-              this.counts.deltaOrNull!.compose(next.counts.deltaOrNull!),
+              counts.deltaOrNull!.compose(next.counts.deltaOrNull!),
             )
-          : PatchValue.set(
-              next.counts.deltaOrNull!.apply(this.counts.valueOrNull!),
-            ),
-      status: next.status.isUnchanged ? this.status : next.status,
-      address: next.address.isUnchanged ? this.address : next.address,
+          : PatchValue.set(next.counts.deltaOrNull!.apply(counts.valueOrNull!)),
+      status: next.status.isUnchanged ? status : next.status,
+      address: next.address.isUnchanged ? address : next.address,
       previousAddress: next.previousAddress.isUnchanged
-          ? this.previousAddress
+          ? previousAddress
           : next.previousAddress,
-      statuses: next.statuses.isUnchanged ? this.statuses : next.statuses,
+      statuses: next.statuses.isUnchanged ? statuses : next.statuses,
       statusLabels: next.statusLabels.isUnchanged
-          ? this.statusLabels
+          ? statusLabels
           : next.statusLabels.isSet
           ? next.statusLabels
-          : this.statusLabels.isUnchanged
+          : statusLabels.isUnchanged
           ? next.statusLabels
-          : this.statusLabels.isDelta
+          : statusLabels.isDelta
           ? PatchValue.delta(
-              this.statusLabels.deltaOrNull!.compose(
-                next.statusLabels.deltaOrNull!,
-              ),
+              statusLabels.deltaOrNull!.compose(next.statusLabels.deltaOrNull!),
             )
           : PatchValue.set(
-              next.statusLabels.deltaOrNull!.apply(
-                this.statusLabels.valueOrNull!,
-              ),
+              next.statusLabels.deltaOrNull!.apply(statusLabels.valueOrNull!),
             ),
-      statusSet: next.statusSet.isUnchanged ? this.statusSet : next.statusSet,
+      statusSet: next.statusSet.isUnchanged ? statusSet : next.statusSet,
       optionalStatus: next.optionalStatus.isUnchanged
-          ? this.optionalStatus
+          ? optionalStatus
           : next.optionalStatus,
       nestedStatuses: next.nestedStatuses.isUnchanged
-          ? this.nestedStatuses
+          ? nestedStatuses
           : next.nestedStatuses.isSet
           ? next.nestedStatuses
-          : this.nestedStatuses.isUnchanged
+          : nestedStatuses.isUnchanged
           ? next.nestedStatuses
-          : this.nestedStatuses.isDelta
+          : nestedStatuses.isDelta
           ? PatchValue.delta(
-              this.nestedStatuses.deltaOrNull!.compose(
+              nestedStatuses.deltaOrNull!.compose(
                 next.nestedStatuses.deltaOrNull!,
               ),
             )
           : PatchValue.set(
               next.nestedStatuses.deltaOrNull!.apply(
-                this.nestedStatuses.valueOrNull!,
+                nestedStatuses.valueOrNull!,
               ),
             ),
       statusKeys: next.statusKeys.isUnchanged
-          ? this.statusKeys
+          ? statusKeys
           : next.statusKeys.isSet
           ? next.statusKeys
-          : this.statusKeys.isUnchanged
+          : statusKeys.isUnchanged
           ? next.statusKeys
-          : this.statusKeys.isDelta
+          : statusKeys.isDelta
           ? PatchValue.delta(
-              this.statusKeys.deltaOrNull!.compose(
-                next.statusKeys.deltaOrNull!,
-              ),
+              statusKeys.deltaOrNull!.compose(next.statusKeys.deltaOrNull!),
             )
           : PatchValue.set(
-              next.statusKeys.deltaOrNull!.apply(this.statusKeys.valueOrNull!),
+              next.statusKeys.deltaOrNull!.apply(statusKeys.valueOrNull!),
             ),
       offers: next.offers.isUnchanged
-          ? this.offers
+          ? offers
           : next.offers.isSet
           ? next.offers
-          : this.offers.isUnchanged
+          : offers.isUnchanged
           ? next.offers
-          : this.offers.isDelta
+          : offers.isDelta
           ? PatchValue.delta(
-              this.offers.deltaOrNull!.compose(next.offers.deltaOrNull!),
+              offers.deltaOrNull!.compose(next.offers.deltaOrNull!),
             )
-          : PatchValue.set(
-              next.offers.deltaOrNull!.apply(this.offers.valueOrNull!),
-            ),
-      duration: next.duration.isUnchanged ? this.duration : next.duration,
-      bytes: next.bytes.isUnchanged ? this.bytes : next.bytes,
-      link: next.link.isUnchanged ? this.link : next.link,
+          : PatchValue.set(next.offers.deltaOrNull!.apply(offers.valueOrNull!)),
+      duration: next.duration.isUnchanged ? duration : next.duration,
+      bytes: next.bytes.isUnchanged ? bytes : next.bytes,
+      link: next.link.isUnchanged ? link : next.link,
     );
   }
 
   @override
   PatchProbePatch invert(PatchProbe before) {
     return PatchProbePatch(
-      id: this.id.isUnchanged
+      id: id.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.id),
-      title: this.title.isUnchanged
+      title: title.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.title),
-      tags: this.tags.isUnchanged
+      tags: tags.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.tags),
-      scores: this.scores.isUnchanged
+      scores: scores.isUnchanged
           ? const PatchValue.unchanged()
-          : this.scores.isDelta
-          ? PatchValue.delta(this.scores.deltaOrNull!.invert(before.scores))
+          : scores.isDelta
+          ? PatchValue.delta(scores.deltaOrNull!.invert(before.scores))
           : PatchValue.set(before.scores),
-      counts: this.counts.isUnchanged
+      counts: counts.isUnchanged
           ? const PatchValue.unchanged()
-          : this.counts.isDelta
-          ? PatchValue.delta(this.counts.deltaOrNull!.invert(before.counts))
+          : counts.isDelta
+          ? PatchValue.delta(counts.deltaOrNull!.invert(before.counts))
           : PatchValue.set(before.counts),
-      status: this.status.isUnchanged
+      status: status.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.status),
-      address: this.address.isUnchanged
+      address: address.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.address),
-      previousAddress: this.previousAddress.isUnchanged
+      previousAddress: previousAddress.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.previousAddress),
-      statuses: this.statuses.isUnchanged
+      statuses: statuses.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.statuses),
-      statusLabels: this.statusLabels.isUnchanged
+      statusLabels: statusLabels.isUnchanged
           ? const PatchValue.unchanged()
-          : this.statusLabels.isDelta
+          : statusLabels.isDelta
           ? PatchValue.delta(
-              this.statusLabels.deltaOrNull!.invert(before.statusLabels),
+              statusLabels.deltaOrNull!.invert(before.statusLabels),
             )
           : PatchValue.set(before.statusLabels),
-      statusSet: this.statusSet.isUnchanged
+      statusSet: statusSet.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.statusSet),
-      optionalStatus: this.optionalStatus.isUnchanged
+      optionalStatus: optionalStatus.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.optionalStatus),
-      nestedStatuses: this.nestedStatuses.isUnchanged
+      nestedStatuses: nestedStatuses.isUnchanged
           ? const PatchValue.unchanged()
-          : this.nestedStatuses.isDelta
+          : nestedStatuses.isDelta
           ? PatchValue.delta(
-              this.nestedStatuses.deltaOrNull!.invert(before.nestedStatuses),
+              nestedStatuses.deltaOrNull!.invert(before.nestedStatuses),
             )
           : PatchValue.set(before.nestedStatuses),
-      statusKeys: this.statusKeys.isUnchanged
+      statusKeys: statusKeys.isUnchanged
           ? const PatchValue.unchanged()
-          : this.statusKeys.isDelta
-          ? PatchValue.delta(
-              this.statusKeys.deltaOrNull!.invert(before.statusKeys),
-            )
+          : statusKeys.isDelta
+          ? PatchValue.delta(statusKeys.deltaOrNull!.invert(before.statusKeys))
           : PatchValue.set(before.statusKeys),
-      offers: this.offers.isUnchanged
+      offers: offers.isUnchanged
           ? const PatchValue.unchanged()
-          : this.offers.isDelta
-          ? PatchValue.delta(this.offers.deltaOrNull!.invert(before.offers))
+          : offers.isDelta
+          ? PatchValue.delta(offers.deltaOrNull!.invert(before.offers))
           : PatchValue.set(before.offers),
-      duration: this.duration.isUnchanged
+      duration: duration.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.duration),
-      bytes: this.bytes.isUnchanged
+      bytes: bytes.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.bytes),
-      link: this.link.isUnchanged
+      link: link.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.link),
     );
@@ -1040,68 +1000,80 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
   @override
   Map<String, Object?> toWire() {
     final wire = <String, Object?>{};
-    if (this.id.isSet) wire['id'] = this.id.valueOrNull;
-    if (this.title.isSet) wire['title'] = this.title.valueOrNull;
-    if (this.tags.isSet)
-      wire['tags'] = this.tags.valueOrNull?.map((element) => element).toList();
-    if (this.scores.isSet)
-      wire['scores'] = this.scores.valueOrNull?.map(
+    if (id.isSet) wire['id'] = id.valueOrNull;
+    if (title.isSet) wire['title'] = title.valueOrNull;
+    if (tags.isSet) {
+      wire['tags'] = tags.valueOrNull?.map((element) => element).toList();
+    }
+    if (scores.isSet) {
+      wire['scores'] = scores.valueOrNull?.map(
         (key, value) => MapEntry(key, value),
       );
-    if (this.scores.isDelta)
-      wire['scores'] = (this.scores.deltaOrNull! as MapPatchDelta<String, int>)
+    }
+    if (scores.isDelta) {
+      wire['scores'] = (scores.deltaOrNull! as MapPatchDelta<String, int>)
           .mapEntries(key: (key) => key, value: (value) => value)
           .toWireSteps();
-    if (this.counts.isSet)
-      wire['counts'] = this.counts.valueOrNull?.map(
+    }
+    if (counts.isSet) {
+      wire['counts'] = counts.valueOrNull?.map(
         (key, value) => MapEntry(ZorphyPatchWire.mapKeyOf(key), value),
       );
-    if (this.counts.isDelta)
-      wire['counts'] = (this.counts.deltaOrNull! as MapPatchDelta<int, int>)
+    }
+    if (counts.isDelta) {
+      wire['counts'] = (counts.deltaOrNull! as MapPatchDelta<int, int>)
           .mapEntries(key: (key) => key, value: (value) => value)
           .toWireSteps();
-    if (this.status.isSet)
-      wire['status'] = this.status.valueOrNull == null
+    }
+    if (status.isSet) {
+      wire['status'] = status.valueOrNull == null
           ? null
-          : EnumName(this.status.valueOrNull!).name;
-    if (this.address.isSet) wire['address'] = this.address.valueOrNull;
-    if (this.previousAddress.isSet)
-      wire['previousAddress'] = this.previousAddress.valueOrNull;
-    if (this.statuses.isSet)
-      wire['statuses'] = this.statuses.valueOrNull
+          : EnumName(status.valueOrNull!).name;
+    }
+    if (address.isSet) wire['address'] = address.valueOrNull;
+    if (previousAddress.isSet) {
+      wire['previousAddress'] = previousAddress.valueOrNull;
+    }
+    if (statuses.isSet) {
+      wire['statuses'] = statuses.valueOrNull
           ?.map((element) => EnumName(element).name)
           .toList();
-    if (this.statusLabels.isSet)
-      wire['statusLabels'] = this.statusLabels.valueOrNull?.map(
+    }
+    if (statusLabels.isSet) {
+      wire['statusLabels'] = statusLabels.valueOrNull?.map(
         (key, value) => MapEntry(key, EnumName(value).name),
       );
-    if (this.statusLabels.isDelta)
+    }
+    if (statusLabels.isDelta) {
       wire['statusLabels'] =
-          (this.statusLabels.deltaOrNull!
-                  as MapPatchDelta<String, PatchProbeStatus>)
+          (statusLabels.deltaOrNull! as MapPatchDelta<String, PatchProbeStatus>)
               .mapEntries(
                 key: (key) => key,
                 value: (value) => EnumName(value).name,
               )
               .toWireSteps();
-    if (this.statusSet.isSet)
-      wire['statusSet'] = this.statusSet.valueOrNull
+    }
+    if (statusSet.isSet) {
+      wire['statusSet'] = statusSet.valueOrNull
           ?.map((element) => EnumName(element).name)
           .toList();
-    if (this.optionalStatus.isSet)
-      wire['optionalStatus'] = this.optionalStatus.valueOrNull == null
+    }
+    if (optionalStatus.isSet) {
+      wire['optionalStatus'] = optionalStatus.valueOrNull == null
           ? null
-          : EnumName(this.optionalStatus.valueOrNull!).name;
-    if (this.nestedStatuses.isSet)
-      wire['nestedStatuses'] = this.nestedStatuses.valueOrNull?.map(
+          : EnumName(optionalStatus.valueOrNull!).name;
+    }
+    if (nestedStatuses.isSet) {
+      wire['nestedStatuses'] = nestedStatuses.valueOrNull?.map(
         (key, value) => MapEntry(
           key,
           value.map((element) => EnumName(element).name).toList(),
         ),
       );
-    if (this.nestedStatuses.isDelta)
+    }
+    if (nestedStatuses.isDelta) {
       wire['nestedStatuses'] =
-          (this.nestedStatuses.deltaOrNull!
+          (nestedStatuses.deltaOrNull!
                   as MapPatchDelta<String, List<PatchProbeStatus>>)
               .mapEntries(
                 key: (key) => key,
@@ -1109,32 +1081,36 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
                     value.map((element) => EnumName(element).name).toList(),
               )
               .toWireSteps();
-    if (this.statusKeys.isSet)
-      wire['statusKeys'] = this.statusKeys.valueOrNull?.map(
+    }
+    if (statusKeys.isSet) {
+      wire['statusKeys'] = statusKeys.valueOrNull?.map(
         (key, value) => MapEntry(EnumName(key).name, value),
       );
-    if (this.statusKeys.isDelta)
+    }
+    if (statusKeys.isDelta) {
       wire['statusKeys'] =
-          (this.statusKeys.deltaOrNull!
-                  as MapPatchDelta<PatchProbeStatus, String>)
+          (statusKeys.deltaOrNull! as MapPatchDelta<PatchProbeStatus, String>)
               .mapEntries(
                 key: (key) => EnumName(key).name,
                 value: (value) => value,
               )
               .toWireSteps();
-    if (this.offers.isSet)
-      wire['offers'] = this.offers.valueOrNull
-          ?.map((element) => element)
-          .toList();
-    if (this.offers.isDelta)
-      wire['offers'] = (this.offers.deltaOrNull! as ListPatchDelta<ProbeOffer>)
+    }
+    if (offers.isSet) {
+      wire['offers'] = offers.valueOrNull?.map((element) => element).toList();
+    }
+    if (offers.isDelta) {
+      wire['offers'] = (offers.deltaOrNull! as ListPatchDelta<ProbeOffer>)
           .mapElements((element) => element)
           .toWire();
-    if (this.duration.isSet)
-      wire['duration'] = this.duration.valueOrNull?.inMicroseconds;
-    if (this.bytes.isSet)
-      wire['bytes'] = ZorphyPatchWire.base64Of(this.bytes.valueOrNull);
-    if (this.link.isSet) wire['link'] = this.link.valueOrNull?.toString();
+    }
+    if (duration.isSet) {
+      wire['duration'] = duration.valueOrNull?.inMicroseconds;
+    }
+    if (bytes.isSet) {
+      wire['bytes'] = ZorphyPatchWire.base64Of(bytes.valueOrNull);
+    }
+    if (link.isSet) wire['link'] = link.valueOrNull?.toString();
     return wire;
   }
 
@@ -1149,65 +1125,65 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
 
   static PatchProbePatch diff(PatchProbe previous, PatchProbe next) {
     if (identical(previous, next)) return PatchProbePatch();
-    final patch_id = previous.id != next.id
+    final patchId = previous.id != next.id
         ? PatchValue<String>.set(next.id)
         : const PatchValue<String>.unchanged();
-    final patch_title = previous.title != next.title
+    final patchTitle = previous.title != next.title
         ? PatchValue<String>.set(next.title)
         : const PatchValue<String>.unchanged();
-    final patch_tags = !zorphyCollectionEquals(previous.tags, next.tags)
+    final patchTags = !zorphyCollectionEquals(previous.tags, next.tags)
         ? PatchValue<List<String>>.set(next.tags)
         : const PatchValue<List<String>>.unchanged();
-    final patch_scores = !zorphyCollectionEquals(previous.scores, next.scores)
+    final patchScores = !zorphyCollectionEquals(previous.scores, next.scores)
         ? PatchValue<Map<String, int>>.delta(
             MapPatchDelta.diff(previous.scores, next.scores),
           )
         : const PatchValue<Map<String, int>>.unchanged();
-    final patch_counts = !zorphyCollectionEquals(previous.counts, next.counts)
+    final patchCounts = !zorphyCollectionEquals(previous.counts, next.counts)
         ? PatchValue<Map<int, int>>.delta(
             MapPatchDelta.diff(previous.counts, next.counts),
           )
         : const PatchValue<Map<int, int>>.unchanged();
-    final patch_status = previous.status != next.status
+    final patchStatus = previous.status != next.status
         ? PatchValue<PatchProbeStatus>.set(next.status)
         : const PatchValue<PatchProbeStatus>.unchanged();
-    final patch_address = previous.address != next.address
+    final patchAddress = previous.address != next.address
         ? PatchValue<ProbeAddress>.set(next.address)
         : const PatchValue<ProbeAddress>.unchanged();
-    final patch_previousAddress =
+    final patchPreviousaddress =
         previous.previousAddress != next.previousAddress
         ? PatchValue<ProbeAddress?>.set(next.previousAddress)
         : const PatchValue<ProbeAddress?>.unchanged();
-    final patch_statuses =
+    final patchStatuses =
         !zorphyCollectionEquals(previous.statuses, next.statuses)
         ? PatchValue<List<PatchProbeStatus>>.set(next.statuses)
         : const PatchValue<List<PatchProbeStatus>>.unchanged();
-    final patch_statusLabels =
+    final patchStatuslabels =
         !zorphyCollectionEquals(previous.statusLabels, next.statusLabels)
         ? PatchValue<Map<String, PatchProbeStatus>>.delta(
             MapPatchDelta.diff(previous.statusLabels, next.statusLabels),
           )
         : const PatchValue<Map<String, PatchProbeStatus>>.unchanged();
-    final patch_statusSet =
+    final patchStatusset =
         !zorphyCollectionEquals(previous.statusSet, next.statusSet)
         ? PatchValue<Set<PatchProbeStatus>>.set(next.statusSet)
         : const PatchValue<Set<PatchProbeStatus>>.unchanged();
-    final patch_optionalStatus = previous.optionalStatus != next.optionalStatus
+    final patchOptionalstatus = previous.optionalStatus != next.optionalStatus
         ? PatchValue<PatchProbeStatus?>.set(next.optionalStatus)
         : const PatchValue<PatchProbeStatus?>.unchanged();
-    final patch_nestedStatuses =
+    final patchNestedstatuses =
         !zorphyCollectionEquals(previous.nestedStatuses, next.nestedStatuses)
         ? PatchValue<Map<String, List<PatchProbeStatus>>>.delta(
             MapPatchDelta.diff(previous.nestedStatuses, next.nestedStatuses),
           )
         : const PatchValue<Map<String, List<PatchProbeStatus>>>.unchanged();
-    final patch_statusKeys =
+    final patchStatuskeys =
         !zorphyCollectionEquals(previous.statusKeys, next.statusKeys)
         ? PatchValue<Map<PatchProbeStatus, String>>.delta(
             MapPatchDelta.diff(previous.statusKeys, next.statusKeys),
           )
         : const PatchValue<Map<PatchProbeStatus, String>>.unchanged();
-    final patch_offers = !zorphyCollectionEquals(previous.offers, next.offers)
+    final patchOffers = !zorphyCollectionEquals(previous.offers, next.offers)
         ? PatchValue<List<ProbeOffer>>.delta(
             ListPatchDelta.diffKeyed(
               previous.offers,
@@ -1216,34 +1192,34 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
             ),
           )
         : const PatchValue<List<ProbeOffer>>.unchanged();
-    final patch_duration = previous.duration != next.duration
+    final patchDuration = previous.duration != next.duration
         ? PatchValue<Duration?>.set(next.duration)
         : const PatchValue<Duration?>.unchanged();
-    final patch_bytes = previous.bytes != next.bytes
+    final patchBytes = previous.bytes != next.bytes
         ? PatchValue<Uint8List?>.set(next.bytes)
         : const PatchValue<Uint8List?>.unchanged();
-    final patch_link = previous.link != next.link
+    final patchLink = previous.link != next.link
         ? PatchValue<Uri?>.set(next.link)
         : const PatchValue<Uri?>.unchanged();
     return PatchProbePatch(
-      id: patch_id,
-      title: patch_title,
-      tags: patch_tags,
-      scores: patch_scores,
-      counts: patch_counts,
-      status: patch_status,
-      address: patch_address,
-      previousAddress: patch_previousAddress,
-      statuses: patch_statuses,
-      statusLabels: patch_statusLabels,
-      statusSet: patch_statusSet,
-      optionalStatus: patch_optionalStatus,
-      nestedStatuses: patch_nestedStatuses,
-      statusKeys: patch_statusKeys,
-      offers: patch_offers,
-      duration: patch_duration,
-      bytes: patch_bytes,
-      link: patch_link,
+      id: patchId,
+      title: patchTitle,
+      tags: patchTags,
+      scores: patchScores,
+      counts: patchCounts,
+      status: patchStatus,
+      address: patchAddress,
+      previousAddress: patchPreviousaddress,
+      statuses: patchStatuses,
+      statusLabels: patchStatuslabels,
+      statusSet: patchStatusset,
+      optionalStatus: patchOptionalstatus,
+      nestedStatuses: patchNestedstatuses,
+      statusKeys: patchStatuskeys,
+      offers: patchOffers,
+      duration: patchDuration,
+      bytes: patchBytes,
+      link: patchLink,
     );
   }
 

@@ -71,9 +71,9 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
   /// so its leaf needs no `implements` and the interface stays standalone.
   ///
   /// The reference binds the parent's type parameters with the CHILD's own
-  /// (arities already match, #231): `CircleCopyWith implements
-  /// IntermediateCopyWith`, `SliceDataCopyWith<T> implements
-  /// AsyncSliceCopyWith<T>`.
+  /// (arities already match, #231): `CircleCopyWith implements`
+  /// `IntermediateCopyWith`, `SliceDataCopyWith<T> implements`
+  /// `AsyncSliceCopyWith<T>`.
   String? _copyWithSuperInterface(ZorphyNodeIr node) {
     final superTypes = node.superTypes;
     if (superTypes.isEmpty) return null;

@@ -10,8 +10,8 @@ String getPatchClass(
   List<String> knownClasses, [
   List<String> genericTypeNames = const [],
 ]) {
-  final String classNameTrimmed = '${className.replaceAll("\$", "")}';
-  final String enumName = '${classNameTrimmed}\$';
+  final String classNameTrimmed = className.replaceAll("\$", "");
+  final String enumName = '$classNameTrimmed\$';
 
   final lines = <String>[];
 
@@ -117,7 +117,7 @@ String getPatchClass(
           // Check the original field type to see if it had $$
           final isAbstractType = fieldType.contains("\$\$");
           if (elementTypeIsZorphy && !isAbstractType) {
-            final elementPatchType = elementTypeWithoutDollars + "Patch";
+            final elementPatchType = "${elementTypeWithoutDollars}Patch";
             lines.add(
               "  ${classNameTrimmed}Patch update${capitalizedName}At(int index, $elementPatchType Function($elementPatchType) patch) {",
             );
@@ -151,7 +151,7 @@ String getPatchClass(
               valueType.startsWith("\$") ||
               isKnownClassType(valueTypeWithoutDollars, false);
           if (valueTypeIsZorphy) {
-            final valuePatchType = valueTypeWithoutDollars + "Patch";
+            final valuePatchType = "${valueTypeWithoutDollars}Patch";
             lines.add(
               "  ${classNameTrimmed}Patch update${capitalizedName}Value($keyType key, $valuePatchType Function($valuePatchType) patch) {",
             );
@@ -180,7 +180,7 @@ String getPatchClass(
           continue;
         }
 
-        final patchType = innerType + "Patch";
+        final patchType = "${innerType}Patch";
         // with{CapitalizedName}Patch method for direct patch application
         lines.add(
           "  ${classNameTrimmed}Patch with${capitalizedName}Patch($patchType patch) {",

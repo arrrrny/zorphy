@@ -57,8 +57,7 @@ List<String> _symbolComponents(Expression expression) {
   if (expression is ListLiteral) {
     return [
       for (final element in expression.elements)
-        if (element is Expression)
-          if (nameOf(element) case final name?) name,
+        if (element is Expression) ?nameOf(element),
     ];
   }
   final single = nameOf(expression);

@@ -138,10 +138,7 @@ extension _ProjectValidatorPubspec on ProjectValidator {
     // Match a YAML key at the start of a line (with leading whitespace).
     // The key must be followed by ':' or whitespace+':' to avoid matching
     // 'zorphy_annotation' when looking for 'zorphy'.
-    final pattern = RegExp(
-      '^\\s*' + RegExp.escape(key) + '\\s*:',
-      multiLine: true,
-    );
+    final pattern = RegExp('^\\s*${RegExp.escape(key)}\\s*:', multiLine: true);
     return pattern.hasMatch(yamlText);
   }
 }

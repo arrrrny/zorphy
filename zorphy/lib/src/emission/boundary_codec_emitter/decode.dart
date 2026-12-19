@@ -287,7 +287,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         enumTypes: field.enumElementTypes,
       ),
     );
-    body..addAll([
+    body.addAll([
       if (nonStringKey) const Code('    }'),
       const Code('  }'),
       Code('  $local = decoded_$suffix;'),

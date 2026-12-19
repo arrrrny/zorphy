@@ -262,7 +262,9 @@ void main() {
     test(
       'a JSON name with a quote, backslash and dollar escapes to valid Dart',
       () {
-        final jsonName = 'a"b\\c' + r'$d';
+        final jsonName =
+            'a"b\\c'
+            r'$d';
         final source = EntityTemplateGenerator.generate(
           EntityConfig(
             name: 'Weird',

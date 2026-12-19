@@ -146,8 +146,8 @@ extension _IntentDescriptor on IntentEmitter {
       ..type = refer('Map<String, Object?>');
   });
 
-  /// `static ZorphyIntentDescriptor<Load<T>> descriptorFor<T>({required T
-  /// Function(Object?) decodeT})` (zorphy#998).
+  /// `static ZorphyIntentDescriptor<Load<T>> descriptorFor<T>({required T`
+  /// `Function(Object?) decodeT})` (zorphy#998).
   ///
   /// The factory binds the decoders ONCE into the descriptor's map, keyed by
   /// each type parameter's [Type]. It is emitted on every node whose subtree

@@ -952,8 +952,8 @@ class _ConstructorStub implements ConstructorElement {
     required this.isFactory,
     required this.name,
     required this.redirectedConstructor,
-    InterfaceElement? enclosingElement,
-  }) : _enclosingElement = enclosingElement;
+    this._enclosingElement,
+  });
 
   @override
   final bool isFactory;

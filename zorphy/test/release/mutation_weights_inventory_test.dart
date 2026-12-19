@@ -14,8 +14,8 @@ import 'package:test/test.dart';
 ///
 /// This is the census check, cheap: it reads two text files. Re-measure from
 /// `zorphy/` on a clean tree:
-/// `bash ../scripts/mutation_gate.sh --measure-weights mutation-weights.txt
-/// --out <dir> --scope mutation-scope.xml`.
+/// `bash ../scripts/mutation_gate.sh --measure-weights mutation-weights.txt`
+/// `--out <dir> --scope mutation-scope.xml`.
 ///
 /// The second group is the **slice-ceiling** check (issue #838). Sharding
 /// spreads mutant mass by *file*, so a shard can never finish faster than the

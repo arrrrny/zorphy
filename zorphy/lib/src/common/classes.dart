@@ -35,7 +35,7 @@ class Interface {
        typeParams = List.generate(
          genericName.length,
          (i) => NameType(genericName[i] ?? "", genericExtends[i] ?? ""),
-       ) {}
+       );
 
   /// Creates an interface descriptor from prebuilt generics.
   Interface.fromGenerics(
@@ -49,8 +49,9 @@ class Interface {
   ]);
 
   /// Returns a compact string representation of the interface.
+  @override
   toString() =>
-      "${this.interfaceName.toString()}|${this.typeParams.toString()}|${this.fields.toString()}";
+      "${interfaceName.toString()}|${typeParams.toString()}|${fields.toString()}";
 }
 
 class InterfaceWithComment extends Interface {
@@ -76,8 +77,9 @@ class InterfaceWithComment extends Interface {
        );
 
   /// Returns a compact string representation of the interface.
+  @override
   toString() =>
-      "${this.interfaceName.toString()}|${this.typeParams.toString()}|${this.fields.toString()}";
+      "${interfaceName.toString()}|${typeParams.toString()}|${fields.toString()}";
 }
 
 class ClassDef {
@@ -105,7 +107,8 @@ class GenericsNameType {
   GenericsNameType(this.name, this.type);
 
   /// Returns a compact string representation of the generic.
-  toString() => "${this.name}:${this.type}";
+  @override
+  toString() => "$name:$type";
 }
 
 class MethodDetails<TMeta1> {

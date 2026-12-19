@@ -60,6 +60,7 @@ dev_dependencies:
   # tiering and machine noise. Dev-only — `benchmark/` is never imported from
   # `lib/`, so there is no consumer impact.
   benchmark_harness: ^2.4.0
+  lints: ^6.1.0
 
 executables:
   zorphy: zorphy_cli

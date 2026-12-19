@@ -84,7 +84,7 @@ class JsonToEntity {
   }
 
   String _singularize(String s) {
-    if (s.endsWith('ies')) return s.substring(0, s.length - 3) + 'y';
+    if (s.endsWith('ies')) return '${s.substring(0, s.length - 3)}y';
     if (s.endsWith('es')) return s.substring(0, s.length - 2);
     if (s.endsWith('s')) return s.substring(0, s.length - 1);
     return s;

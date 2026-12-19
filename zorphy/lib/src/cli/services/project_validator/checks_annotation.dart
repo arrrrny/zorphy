@@ -76,10 +76,10 @@ extension _ProjectValidatorAnnotation on ProjectValidator {
     ({CompilationUnit unit, LineInfo lineInfo})? parsed,
   }) {
     final findings = <ValidationFinding>[];
-    final AST = parsed ?? _parse(content);
-    if (AST == null) return findings;
-    final info = AST.lineInfo;
-    for (final declaration in AST.unit.declarations) {
+    final ast = parsed ?? _parse(content);
+    if (ast == null) return findings;
+    final info = ast.lineInfo;
+    for (final declaration in ast.unit.declarations) {
       if (declaration is! ClassDeclaration) continue;
       final typeParameters = declaration.namePart.typeParameters;
       if (typeParameters == null || typeParameters.typeParameters.isEmpty) {

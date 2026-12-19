@@ -522,7 +522,7 @@ void main() {
     // The author's member wins (issue #271 §3.4) and the generated alias
     // yields — for BOTH aliases — so libraries that compile today keep doing
     // so. `fromWire`/`toWire` stay reserved and are emitted as usual.
-    String _unionWithJsonMembers() {
+    String unionWithJsonMembers() {
       final leaf = _node(name: 'NetworkFailure');
       final root = _node(
         name: 'AppFailure',
@@ -554,7 +554,7 @@ void main() {
     }
 
     test('a user fromJson/toJson wins and the generated aliases yield', () {
-      final out = _unionWithJsonMembers();
+      final out = unionWithJsonMembers();
       // Isolate the root class: its leaf still carries the generated aliases,
       // which is correct (it forwards no user members).
       final root = out.substring(

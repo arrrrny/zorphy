@@ -73,8 +73,8 @@ String _tight(String out) => out
 ///
 /// The composed fragment is NOT a library of its own. Since #1067 it re-declares
 /// the plain interfaces the AUTHOR declared on an archetype — `class $Account
-/// implements RegistryNames` generates `final class Account implements
-/// ZorphyEntityBase<String>, ZorphyBoundedWireEncodable, RegistryNames` — and
+/// implements RegistryNames` generates `final class Account implements`
+/// `ZorphyEntityBase<String>, ZorphyBoundedWireEncodable, RegistryNames` — and
 /// those names live in the owning library, never in the fragment. Probing the
 /// fragment as a standalone library therefore reports `implements_non_class`
 /// for every forwarded name (`KeyNames`, `RegistryNames`) and proves nothing

@@ -81,16 +81,18 @@ Future<void> main(List<String> args) async {
     // still carry an unhandled error from a path that did not attach its own
     // handler; routing it through an error-aware chain keeps it from escaping
     // as an unhandled async error while the drain still happens.
-    queue
-        .then<void>(
-          (_) {},
-          onError: (Object error, StackTrace stack) {
-            stderr.writeln('queued request failed: $error\n$stack');
-          },
-        )
-        .whenComplete(() {
-          if (!done.isCompleted) done.complete();
-        });
+    unawaited(
+      queue
+          .then<void>(
+            (_) {},
+            onError: (Object error, StackTrace stack) {
+              stderr.writeln('queued request failed: $error\n$stack');
+            },
+          )
+          .whenComplete(() {
+            if (!done.isCompleted) done.complete();
+          }),
+    );
   }
 
   final subscription = stdin

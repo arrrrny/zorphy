@@ -92,12 +92,10 @@ abstract class EventPatch implements ZorphyPatch<Event> {
 // GOLDEN-POLY-INTERMEDIATE-START
 class SystemEventPatch extends EventPatch {
   SystemEventPatch({
-    PatchValue<String> id = const PatchValue.unchanged(),
-    PatchValue<String> source = const PatchValue.unchanged(),
-    PatchValue<Object> payload = const PatchValue.unchanged(),
-  }) : id = id,
-       source = source,
-       payload = payload;
+    this.id = const PatchValue.unchanged(),
+    this.source = const PatchValue.unchanged(),
+    this.payload = const PatchValue.unchanged(),
+  });
 
   @override
   final PatchValue<String> id;
@@ -109,23 +107,23 @@ class SystemEventPatch extends EventPatch {
   SystemEventPatch withId(String value) {
     return SystemEventPatch(
       id: PatchValue.set(value),
-      source: this.source,
-      payload: this.payload,
+      source: source,
+      payload: payload,
     );
   }
 
   SystemEventPatch withSource(String value) {
     return SystemEventPatch(
-      id: this.id,
+      id: id,
       source: PatchValue.set(value),
-      payload: this.payload,
+      payload: payload,
     );
   }
 
   SystemEventPatch withPayload(Object value) {
     return SystemEventPatch(
-      id: this.id,
-      source: this.source,
+      id: id,
+      source: source,
       payload: PatchValue.set(value),
     );
   }
@@ -143,13 +141,13 @@ class SystemEventPatch extends EventPatch {
   @override
   Set<String> get changedPaths {
     final paths = <String>{};
-    for (final pointer in this.id.changedPaths) {
+    for (final pointer in id.changedPaths) {
       paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
     }
-    for (final pointer in this.source.changedPaths) {
+    for (final pointer in source.changedPaths) {
       paths.add(pointer.isEmpty ? '/source' : '/source$pointer');
     }
-    for (final pointer in this.payload.changedPaths) {
+    for (final pointer in payload.changedPaths) {
       paths.add(pointer.isEmpty ? '/payload' : '/payload$pointer');
     }
     return paths;
@@ -160,24 +158,24 @@ class SystemEventPatch extends EventPatch {
     if (isEmpty) return target;
     if (target is DeployEvent) {
       return target.copyWith(
-        id: this.id.isUnchanged ? target.id : this.id.valueOrNull as String,
-        source: this.source.isUnchanged
+        id: id.isUnchanged ? target.id : id.valueOrNull as String,
+        source: source.isUnchanged
             ? target.source
-            : this.source.valueOrNull as String,
-        payload: this.payload.isUnchanged
+            : source.valueOrNull as String,
+        payload: payload.isUnchanged
             ? target.payload
-            : this.payload.valueOrNull as String,
+            : payload.valueOrNull as String,
       );
     }
     if (target is AlertEvent) {
       return target.copyWith(
-        id: this.id.isUnchanged ? target.id : this.id.valueOrNull as String,
-        source: this.source.isUnchanged
+        id: id.isUnchanged ? target.id : id.valueOrNull as String,
+        source: source.isUnchanged
             ? target.source
-            : this.source.valueOrNull as String,
-        payload: this.payload.isUnchanged
+            : source.valueOrNull as String,
+        payload: payload.isUnchanged
             ? target.payload
-            : this.payload.valueOrNull as int,
+            : payload.valueOrNull as int,
       );
     }
     throw ArgumentError.value(
@@ -199,9 +197,9 @@ class SystemEventPatch extends EventPatch {
       );
     }
     return SystemEventPatch(
-      id: next.id.isUnchanged ? this.id : next.id,
-      source: next.source.isUnchanged ? this.source : next.source,
-      payload: next.payload.isUnchanged ? this.payload : next.payload,
+      id: next.id.isUnchanged ? id : next.id,
+      source: next.source.isUnchanged ? source : next.source,
+      payload: next.payload.isUnchanged ? payload : next.payload,
     );
   }
 
@@ -215,13 +213,13 @@ class SystemEventPatch extends EventPatch {
       );
     }
     return SystemEventPatch(
-      id: this.id.isUnchanged
+      id: id.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.id),
-      source: this.source.isUnchanged
+      source: source.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.source),
-      payload: this.payload.isUnchanged
+      payload: payload.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.payload),
     );
@@ -230,9 +228,9 @@ class SystemEventPatch extends EventPatch {
   @override
   Map<String, Object?> toWire() {
     final wire = <String, Object?>{};
-    if (this.id.isSet) wire['id'] = this.id.valueOrNull;
-    if (this.source.isSet) wire['source'] = this.source.valueOrNull;
-    if (this.payload.isSet) wire['payload'] = this.payload.valueOrNull;
+    if (id.isSet) wire['id'] = id.valueOrNull;
+    if (source.isSet) wire['source'] = source.valueOrNull;
+    if (payload.isSet) wire['payload'] = payload.valueOrNull;
     return wire;
   }
 
@@ -320,19 +318,19 @@ class SystemEventPatch extends EventPatch {
 
   static SystemEventPatch diff(SystemEvent previous, SystemEvent next) {
     if (identical(previous, next)) return SystemEventPatch();
-    final patch_id = previous.id != next.id
+    final patchId = previous.id != next.id
         ? PatchValue<String>.set(next.id)
         : const PatchValue<String>.unchanged();
-    final patch_source = previous.source != next.source
+    final patchSource = previous.source != next.source
         ? PatchValue<String>.set(next.source)
         : const PatchValue<String>.unchanged();
-    final patch_payload = previous.payload != next.payload
+    final patchPayload = previous.payload != next.payload
         ? PatchValue<Object>.set(next.payload)
         : const PatchValue<Object>.unchanged();
     return SystemEventPatch(
-      id: patch_id,
-      source: patch_source,
-      payload: patch_payload,
+      id: patchId,
+      source: patchSource,
+      payload: patchPayload,
     );
   }
 }

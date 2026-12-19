@@ -617,7 +617,10 @@ class EmptyBody_ {
         stdout: () => out,
         stderr: () => err,
       );
-      return (code, out.text, err.text);
+      final captured = (code, out.text, err.text);
+      await out.close();
+      await err.close();
+      return captured;
     }
 
     test('--help prints the usage block and exits clean', () async {

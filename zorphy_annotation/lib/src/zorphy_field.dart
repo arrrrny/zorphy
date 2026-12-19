@@ -59,19 +59,18 @@ final class ZorphyField<T, V> {
   /// Creates a field descriptor (runtime form) or declares field wire
   /// metadata (annotation form).
   ///
-  /// The runtime form passes [name], [jsonKey], [pointer], [get] and [set];
+  /// The runtime form passes [name], [jsonKey], [pointer], [_get] and [_set];
   /// the annotation form `@ZorphyField(wireName: 'id', ignore: true)` passes
   /// only the declared metadata, so the accessor pair is optional.
   const ZorphyField({
     this.name = '',
     this.jsonKey = '',
     this.pointer = '',
-    V Function(T instance)? get,
-    T Function(T instance, V value)? set,
+    this._get,
+    this._set,
     this.wireName,
     this.ignore = false,
-  }) : _get = get,
-       _set = set;
+  });
 
   /// This field as a lens over the entity — the lens layer's accessor,
   /// unchanged.
@@ -94,8 +93,8 @@ final class ZorphyField<T, V> {
     pointer: pointer,
     wireName: wireName,
     ignore: ignore,
-    get: (instance) => this.get(instance),
-    set: (instance, value) => this.set(instance, value as V),
+    get: (instance) => get(instance),
+    set: (instance, value) => set(instance, value as V),
   );
 
   /// Matches when the field equals [value].

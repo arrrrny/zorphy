@@ -226,7 +226,7 @@ class _ZorphySharedPartBuilder extends Builder {
     // argument swap is behaviorally identical (identical is symmetric), an
     // equivalent mutant no test can kill, so the source is written so that
     // rule has nothing to rewrite.
-    final Object? retained = session ?? root;
+    final Object retained = session ?? root;
     return retained == previous;
   }
 
@@ -236,9 +236,9 @@ class _ZorphySharedPartBuilder extends Builder {
     List<LibraryElement> libraries,
     LibraryElement root,
   ) async {
-    final Object? session = root.session;
+    final Object session = root.session;
     if (!_cacheValidFor(session, root, _irCacheKey)) {
-      _irCacheKey = session == null ? root : session;
+      _irCacheKey = session;
       _irCache.clear();
       _libraryIrCache.clear();
     }

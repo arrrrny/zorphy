@@ -377,7 +377,7 @@ class EntityTemplateGenerator {
       }
       c.constructors.add(
         Constructor((constructor) {
-          constructor..constant = true;
+          constructor.constant = true;
           for (final field in fields) {
             constructor.optionalParameters.add(
               Parameter(

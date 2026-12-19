@@ -26,8 +26,8 @@ import '../support/provision_example_fixture.dart';
 /// it, and the fixture is emitted at `dart format width=80`. Once the opt-in
 /// wire capability (#1041 — a member on the marker broke every part generated
 /// before zorphy_annotation 3.7.0) joined the `implements` clause,
-/// `sealed class Notification implements ZorphyEntityBase<String>,
-/// ZorphyBoundedWireEncodable {` is 89 characters and is emitted across two
+/// `sealed class Notification implements ZorphyEntityBase<String>,`
+/// `ZorphyBoundedWireEncodable {` is 89 characters and is emitted across two
 /// lines, so a `contains` on the single-line spelling fails on the line break
 /// rather than on the contract. Assert the unwrapped spelling: the expectation
 /// then pins the header's CONTENT and stays silent about where the formatter

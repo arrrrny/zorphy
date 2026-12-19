@@ -19,15 +19,15 @@ extension _ProjectValidatorPrefix on ProjectValidator {
     ({CompilationUnit unit, LineInfo lineInfo})? parsed,
   }) {
     final findings = <ValidationFinding>[];
-    final AST = parsed ?? _parse(content);
-    if (AST == null) {
+    final ast = parsed ?? _parse(content);
+    if (ast == null) {
       // Unparseable source: the string-search fallback in
       // _hasZorphyAnnotation already keeps the file in scope; a prefix check
       // needs a real AST, so it is skipped rather than crashing (issue #383).
       return findings;
     }
-    final unit = AST.unit;
-    final info = AST.lineInfo;
+    final unit = ast.unit;
+    final info = ast.lineInfo;
     for (final declaration in unit.declarations) {
       if (declaration is! ClassDeclaration) continue;
       final isArchetype = declaration.metadata.any((metadata) {
@@ -82,10 +82,10 @@ extension _ProjectValidatorPrefix on ProjectValidator {
     ({CompilationUnit unit, LineInfo lineInfo})? parsed,
   }) {
     final findings = <ValidationFinding>[];
-    final AST = parsed ?? _parse(content);
-    if (AST == null) return findings;
-    final unit = AST.unit;
-    final info = AST.lineInfo;
+    final ast = parsed ?? _parse(content);
+    if (ast == null) return findings;
+    final unit = ast.unit;
+    final info = ast.lineInfo;
 
     final classes = [
       for (final declaration in unit.declarations)

@@ -81,7 +81,7 @@ void main() {
       File('${root.path}/scripts/check_kill_set_non_regression.sh')
         ..createSync(recursive: true)
         ..writeAsStringSync(_read('scripts/check_kill_set_non_regression.sh'));
-      File('${root.path}/mutation-scope.xml')..writeAsStringSync(
+      File('${root.path}/mutation-scope.xml').writeAsStringSync(
         '<?xml version="1.0"?><mutations><files><file>lib/src/x.dart</file></files></mutations>',
       );
       File('${root.path}/lib/src/x.dart')
@@ -277,7 +277,7 @@ void main() {
       File('${root.path}/scripts/check_kill_set_non_regression.sh')
         ..createSync(recursive: true)
         ..writeAsStringSync(_read('scripts/check_kill_set_non_regression.sh'));
-      File('${root.path}/mutation-scope.xml')..writeAsStringSync(
+      File('${root.path}/mutation-scope.xml').writeAsStringSync(
         '<?xml version="1.0"?><mutations><files><file>lib/src/x.dart</file></files></mutations>',
       );
       File('${root.path}/lib/src/x.dart')
@@ -340,7 +340,7 @@ void main() {
     // U3: the scoped set is the UNION of <file> entries across all manifests;
     // each file is judged independently and only the regressing one is named.
     test('U3: scope is the union of manifest <file> entries', () async {
-      File('${root.path}/mutation-scope2.xml')..writeAsStringSync(
+      File('${root.path}/mutation-scope2.xml').writeAsStringSync(
         '<?xml version="1.0"?><mutations><files><file>lib/src/y.dart</file></files></mutations>',
       );
       File('${root.path}/lib/src/y.dart')

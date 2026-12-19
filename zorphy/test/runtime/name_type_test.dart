@@ -89,8 +89,8 @@ void main() {
 
       test('comparison to non-NameType is false', () {
         final nt = NameType('field', 'String');
-        final Object? stringOther = 'string';
-        final Object? intOther = 42;
+        final Object stringOther = 'string';
+        final Object intOther = 42;
         final Object? nullOther = null;
         expect(nt == stringOther, isFalse);
         expect(nt == intOther, isFalse);
@@ -356,8 +356,8 @@ void main() {
 
       test('comparison to non-NameTypeClassComment is false', () {
         final ntcc = NameTypeClassComment('field', 'String', 'MyClass');
-        final Object? stringOther = 'string';
-        final Object? intOther = 42;
+        final Object stringOther = 'string';
+        final Object intOther = 42;
         final Object? nullOther = null;
         expect(ntcc == stringOther, isFalse);
         expect(ntcc == intOther, isFalse);

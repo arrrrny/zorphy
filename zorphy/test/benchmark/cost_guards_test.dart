@@ -68,8 +68,8 @@ Directory _packageRoot() {
 }
 
 /// The captured result of [runWithDeadline].
-final class _RunResult {
-  const _RunResult(this.exitCode, this.stdout, this.stderr);
+final class RunResult {
+  const RunResult(this.exitCode, this.stdout, this.stderr);
 
   final int exitCode;
   final String stdout;
@@ -83,7 +83,7 @@ final class _RunResult {
 /// launcher AND the children it spawned (build_runner, the impl) are killed,
 /// and a sentinel exit code of -1 is returned so the assertions below fail with
 /// the captured output as their reason.
-Future<_RunResult> runWithDeadline(
+Future<RunResult> runWithDeadline(
   String executable,
   List<String> args, {
   required String cwd,
@@ -110,13 +110,13 @@ Future<_RunResult> runWithDeadline(
   // inherited pipe held by an orphan.
   await Future.wait(<Future<void>>[stdoutDone, stderrDone]).timeout(
     const Duration(seconds: 10),
-    onTimeout: () {
-      stdoutSub.cancel();
-      stderrSub.cancel();
+    onTimeout: () async {
+      await stdoutSub.cancel();
+      await stderrSub.cancel();
       return <void>[];
     },
   );
-  return _RunResult(exitCode, stdout.toString(), stderr.toString());
+  return RunResult(exitCode, stdout.toString(), stderr.toString());
 }
 
 /// Terminates [rootPid] and every descendant. The launcher spawns build_runner
