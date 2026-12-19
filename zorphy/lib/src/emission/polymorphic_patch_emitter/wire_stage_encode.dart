@@ -23,6 +23,7 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
       _concreteType(field.type),
       value,
       field.enumElementTypes,
+      wireTypes: field.wireElementTypes,
       valueNullable: true,
     );
   }
@@ -34,6 +35,11 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
   /// a `List<Status>` element encodes as its `.name` exactly like a scalar
   /// `Status` field does (issue #1002).
   ///
+  /// [wireTypes] names every type reachable as this field's own type or as a
+  /// collection element/value that declares the Zorphy wire contract without
+  /// being a node of this patch's hierarchy: it encodes through its own
+  /// `toWire()` exactly like a hierarchy node does (arrrrny/zorphy#1182).
+  ///
   /// [valueNullable] says the [value] expression itself is nullable
   /// (`valueOrNull` at the top level); nested values follow only their own
   /// declared type, so a non-nullable `List<int>` element is never handed a
@@ -43,6 +49,7 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     String type,
     String value,
     Set<String> enumTypes, {
+    required Set<String> wireTypes,
     bool valueNullable = false,
   }) {
     final trimmed = type.trim();
@@ -54,17 +61,32 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
         : trimmed;
     final args = _typeArguments(bare);
     if (args != null && bare.startsWith('List<') && args.length == 1) {
-      final encoded = _encodeValue(args.single, 'element', enumTypes);
+      final encoded = _encodeValue(
+        args.single,
+        'element',
+        enumTypes,
+        wireTypes: wireTypes,
+      );
       return '$value$bang.map((element) => $encoded).toList()';
     }
     if (args != null && bare.startsWith('Set<') && args.length == 1) {
-      final encoded = _encodeValue(args.single, 'element', enumTypes);
+      final encoded = _encodeValue(
+        args.single,
+        'element',
+        enumTypes,
+        wireTypes: wireTypes,
+      );
       // JSON has no Set: it travels as a List and the decode rebuilds it.
       return '$value$bang.map((element) => $encoded).toList()';
     }
     if (args != null && bare.startsWith('Map<') && args.length == 2) {
       final key = _encodeKey(args[0], 'key', enumTypes);
-      final entry = _encodeValue(args[1], 'value', enumTypes);
+      final entry = _encodeValue(
+        args[1],
+        'value',
+        enumTypes,
+        wireTypes: wireTypes,
+      );
       return '$value$bang.map((key, value) => MapEntry($key, $entry))';
     }
     if (enumTypes.contains(bare)) {
@@ -76,8 +98,11 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     }
     // A nested Zorphy node travels as its own wire map, not as a live
     // instance: the patch's wire is the same transport the entity codec
-    // writes, so a patch round-trips through `fromWire` (zorphy#1035).
-    if (nodeTypes.contains(bare)) return '$value$bang.toWire()';
+    // writes, so a patch round-trips through `fromWire` (zorphy#1035). A wire
+    // type outside the hierarchy travels the same way (zorphy#1182).
+    if (nodeTypes.contains(bare) || wireTypes.contains(bare)) {
+      return '$value$bang.toWire()';
+    }
     if (bare == 'DateTime') return '$value$bang.toIso8601String()';
     // A Duration and a Uri have no JSON spelling of their own: the wire form
     // is the microsecond count and the string form, both decoded back by
@@ -127,7 +152,13 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     // the same codecs the standalone deltas use (#1001).
     if (_carriesListDelta(field)) {
       final element = _listElementType(declared)!;
-      final read = _readValue(element, 'element', 'elementPath', enumTypes);
+      final read = _readValue(
+        element,
+        'element',
+        'elementPath',
+        enumTypes,
+        wireTypes: field.wireElementTypes,
+      );
       return '(() { '
           'if ($value is List) { '
           'final decoded = ZorphyPatchWire.listValue<$element>('
@@ -153,7 +184,13 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     if (_carriesMapDelta(field)) {
       final args = _typeArguments(declared)!;
       final readKey = _readKeyValue(args[0], 'key', 'keyPath', enumTypes);
-      final readValue = _readValue(args[1], 'entry', 'entryPath', enumTypes);
+      final readValue = _readValue(
+        args[1],
+        'entry',
+        'entryPath',
+        enumTypes,
+        wireTypes: field.wireElementTypes,
+      );
       return '(() { '
           'if ($value is Map) { '
           'final decoded = ZorphyPatchWire.mapValue<${args[0]}, ${args[1]}>('
@@ -178,7 +215,13 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
           'actual: ZorphyPatchWire.describe($value))); '
           'return null; })()';
     }
-    final read = _readValue(bare, value, path, enumTypes);
+    final read = _readValue(
+      bare,
+      value,
+      path,
+      enumTypes,
+      wireTypes: field.wireElementTypes,
+    );
     // A local is what promotes: `switch` over a nullable result does not
     // narrow the binder itself, and `PatchValue.set` needs the non-null value.
     // A nullable declared type with an explicit null is a CLEAR, not a failed
@@ -205,12 +248,13 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     String type,
     String value,
     String path,
-    Set<String> enumTypes,
-  ) {
+    Set<String> enumTypes, {
+    required Set<String> wireTypes,
+  }) {
     if (type.endsWith('?')) {
       final bare = type.substring(0, type.length - 1).trim();
       return '($value == null ? null : '
-          '${_readValue(bare, value, path, enumTypes)})';
+          '${_readValue(bare, value, path, enumTypes, wireTypes: wireTypes)})';
     }
     if (enumTypes.contains(type)) {
       return 'ZorphyPatchWire.enumByName<$type>('
@@ -223,6 +267,7 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
         'element',
         'elementPath',
         enumTypes,
+        wireTypes: wireTypes,
       );
       return 'ZorphyPatchWire.listValue<${args.single}>('
           '$value, $path, violations, '
@@ -234,6 +279,7 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
         'element',
         'elementPath',
         enumTypes,
+        wireTypes: wireTypes,
       );
       return 'ZorphyPatchWire.listValue<${args.single}>('
           '$value, $path, violations, '
@@ -241,7 +287,13 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     }
     if (args != null && type.startsWith('Map<') && args.length == 2) {
       final key = _readKeyValue(args[0], 'key', 'keyPath', enumTypes);
-      final entry = _readValue(args[1], 'entry', 'entryPath', enumTypes);
+      final entry = _readValue(
+        args[1],
+        'entry',
+        'entryPath',
+        enumTypes,
+        wireTypes: wireTypes,
+      );
       return 'ZorphyPatchWire.mapValue<${args[0]}, ${args[1]}>('
           '$value, $path, violations, '
           'decodeKey: (key, keyPath, violations) => $key, '
@@ -249,9 +301,12 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     }
     // A nested Zorphy node decodes through ITS OWN boundary codec, exactly
     // like the entity decoder: the wire carries a map, never a live instance,
-    // so `as<T>` would always be a violation (zorphy#1035). The nested
-    // decode's violations are re-pathed under this field's pointer.
-    if (nodeTypes.contains(type)) {
+    // so `as<T>` would always be a violation (zorphy#1035). A wire type
+    // outside the hierarchy declares the same contract (static `fromWire`
+    // returning a `ZorphyBoundaryResult`, instance `toWire`), so it routes
+    // identically (zorphy#1182). The nested decode's violations are re-pathed
+    // under this field's pointer.
+    if (nodeTypes.contains(type) || wireTypes.contains(type)) {
       return '(() { '
           'final map = ZorphyPatchWire.asObject($value, $path, violations); '
           'return map == null '

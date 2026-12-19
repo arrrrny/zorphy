@@ -44,6 +44,18 @@ class NameTypeClassComment {
   /// collection element as an enum (issue #1002).
   final Set<String> enumElementTypes;
 
+  /// The names of wire types used as this field's own type or as a
+  /// collection element/value (`{'PriceWire'}` for a `PriceWire` or
+  /// `List<PriceWire>` field), or the empty set otherwise.
+  ///
+  /// A wire type declares the Zorphy wire contract itself (a static
+  /// `fromWire` returning a `ZorphyBoundaryResult`, an instance `toWire`)
+  /// without being a node of this patch's hierarchy. The patch wire codec
+  /// decodes such a value through its own `fromWire` and encodes it through
+  /// `toWire`, exactly like the boundary codec (arrrrny/zorphy#1182, the
+  /// patch-side remainder of #1035).
+  final Set<String> wireElementTypes;
+
   /// The declared WIRE key (`@ZorphyField(wireName: …)` / `@JsonKey(name: …)`),
   /// or `null` when the wire key is [name] (zorphy#1025).
   final String? wireName;
@@ -73,6 +85,7 @@ class NameTypeClassComment {
     this.enumValues = const [],
     this.isGetterOnly = false,
     this.enumElementTypes = const {},
+    this.wireElementTypes = const {},
     this.elementKey,
     this.wireName,
     this.ignore = false,

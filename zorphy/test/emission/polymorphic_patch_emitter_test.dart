@@ -224,4 +224,87 @@ void main() {
       expect(source, isNot(contains('Address.fromWire(')));
     });
   });
+
+  group('a wire type outside the hierarchy travels as a wire map (#1182)', () {
+    // `PriceWire` belongs to no emitted hierarchy: it declares the Zorphy wire
+    // contract itself, which the resolver records per field in
+    // `wireElementTypes`. The patch must classify it exactly like the boundary
+    // codec does — through `fromWire` / `toWire`, never an atomic `as<T>`.
+    const emitter = PolymorphicPatchEmitter();
+
+    List<NameTypeClassComment> wireFields() => [
+      NameTypeClassComment(
+        'price',
+        'PriceWire',
+        '',
+        wireElementTypes: {'PriceWire'},
+      ),
+      NameTypeClassComment(
+        'optPrice',
+        'PriceWire?',
+        '',
+        wireElementTypes: {'PriceWire'},
+      ),
+      NameTypeClassComment(
+        'prices',
+        'List<PriceWire>',
+        '',
+        wireElementTypes: {'PriceWire'},
+      ),
+      NameTypeClassComment(
+        'priceMap',
+        'Map<String, PriceWire>',
+        '',
+        wireElementTypes: {'PriceWire'},
+      ),
+    ];
+
+    test('fromWire decodes a wire type through its own fromWire', () {
+      final source = _tokens(
+        emitter.emitStandalone(name: 'Doc', fields: wireFields()),
+      );
+
+      expect(source, contains('PriceWire.fromWire(map).fold<PriceWire?>('));
+      expect(source, contains('ZorphyPatchWire.prefix(error.violations, '));
+      expect(
+        source,
+        isNot(contains('ZorphyPatchWire.as<PriceWire>(')),
+        reason: 'the wire carries a map, so an atomic read always violates',
+      );
+    });
+
+    test('toWire encodes a wire type through its own toWire', () {
+      final source = _tokens(
+        emitter.emitStandalone(name: 'Doc', fields: wireFields()),
+      );
+
+      expect(
+        source,
+        contains("wire['price'] = this.price.valueOrNull?.toWire();"),
+      );
+      expect(
+        source,
+        contains('?.map((element) => element.toWire())'),
+        reason: 'a wire element inside a collection encodes through toWire',
+      );
+    });
+
+    test('a collection of wire types decodes element-wise', () {
+      final source = _tokens(
+        emitter.emitStandalone(name: 'Doc', fields: wireFields()),
+      );
+
+      expect(source, contains('ZorphyPatchWire.listValue<PriceWire>('));
+      expect(source, contains('PriceWire.fromWire(map).fold<PriceWire?>('));
+    });
+
+    test('a map value of a wire type decodes entry-wise', () {
+      final source = _tokens(
+        emitter.emitStandalone(name: 'Doc', fields: wireFields()),
+      );
+
+      expect(source, contains('ZorphyPatchWire.mapValue<String, PriceWire>('));
+      expect(source, contains('decodeValue: (entry, entryPath, violations)'));
+    });
+  });
 }

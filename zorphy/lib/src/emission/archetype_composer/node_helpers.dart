@@ -51,6 +51,7 @@ extension _ArchetypeNodeHelpers on ArchetypeComposer {
         '',
         isEnum: field.isEnum,
         enumElementTypes: field.enumElementTypes,
+        wireElementTypes: field.wireElementTypes,
         elementKey: _elementKeyFor(field, ir),
         wireName: field.wireName,
         ignore: field.isIgnored,
