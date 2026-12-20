@@ -33,6 +33,14 @@ analyzer:
     # stay analyzed.
     - "benchmark/cost_guard_fixtures.dart"
     - "benchmark/cost_guards_runner.dart"
+    # The three runtime golden fixtures are emitter-verbatim expectations:
+    # tool/regen_patch_contract_fixture.dart and tool/regen_poly_patch_fixture.dart
+    # regenerate them, and the golden tests compare them byte-for-byte. Their
+    # generated shape trips unnecessary_this, curly braces and identifier
+    # naming infos that must NOT be hand-edited (issue #1209).
+    - "test/runtime/fixtures/patch_contract.dart"
+    - "test/runtime/fixtures/notification.dart"
+    - "test/runtime/fixtures/intermediate.dart"
     # The #252 structural probe imports the same build_runner-generated v3
     # fixtures (`benchmark/cost_guard_fixtures.dart` →
     # `_br_/benchmark/cost_guard_fixtures.part.dart`) that do not exist on a
