@@ -10,9 +10,9 @@ import '../services/version_checker.dart';
 
 /// `zorphy self-update` — check pub.dev and re-activate the CLI.
 class SelfUpdateCommand extends Command<int> {
-  final VersionChecker? _checker;
+  final VersionChecker? checker;
 
-  SelfUpdateCommand({VersionChecker? checker}) : _checker = checker {
+  SelfUpdateCommand({this.checker}) {
     argParser.addFlag(
       'check',
       abbr: 'c',
@@ -34,10 +34,11 @@ class SelfUpdateCommand extends Command<int> {
     final checkOnly = argResults!['check'] as bool;
     final asJson = argResults!['json'] as bool;
 
-    final checker = _checker ?? VersionChecker(currentVersion: packageVersion);
+    final resolvedChecker =
+        checker ?? VersionChecker(currentVersion: packageVersion);
 
     // Reuse a single checkForUpdate result
-    final checkResult = await checker.checkForUpdate();
+    final checkResult = await resolvedChecker.checkForUpdate();
 
     if (asJson) {
       final output = <String, dynamic>{
@@ -47,7 +48,7 @@ class SelfUpdateCommand extends Command<int> {
         'message': checkResult.message,
       };
       if (!checkOnly && checkResult.updateAvailable) {
-        final updateResult = await checker.performUpdateAndVerify();
+        final updateResult = await resolvedChecker.performUpdateAndVerify();
         output['update'] = {
           'success': updateResult.success,
           'message': updateResult.message,
@@ -84,7 +85,7 @@ class SelfUpdateCommand extends Command<int> {
 
     print('');
     print('Updating...');
-    final updateResult = await checker.performUpdateAndVerify();
+    final updateResult = await resolvedChecker.performUpdateAndVerify();
     print(updateResult);
     return updateResult.success ? 0 : 1;
   }

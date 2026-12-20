@@ -154,7 +154,7 @@ class McpSession {
         .listen(
           stderrText.write,
           onDone: completeStderr,
-          onError: (Object _, StackTrace __) => completeStderr(),
+          onError: (Object _, StackTrace _) => completeStderr(),
         );
     return McpSession._(process, lines, stderrText, stderrDone.future);
   }
