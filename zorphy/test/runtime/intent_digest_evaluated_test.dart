@@ -36,14 +36,16 @@ void main() {
       );
     });
 
-    test('keeps shortest round-trip double forms including signed zero', () {
+    test('keeps shortest round-trip double forms and folds signed zero', () {
       expect(
         ZorphyIntentDigest.canonicalJson('double', {'value': 1e21}),
         '{"fields":{"value":1e+21},"intentName":"double"}',
       );
+      // #1197: -0.0 == 0.0 as doubles, so the canonical form carries one
+      // digest for both (see zorphy_annotation/test/intent_test.dart).
       expect(
         ZorphyIntentDigest.canonicalJson('double', {'value': -0.0}),
-        '{"fields":{"value":-0.0},"intentName":"double"}',
+        '{"fields":{"value":0.0},"intentName":"double"}',
       );
     });
   });

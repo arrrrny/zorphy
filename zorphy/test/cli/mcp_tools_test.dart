@@ -74,7 +74,9 @@ void main() {
         },
       );
 
-      expect(resultText(response), startsWith('Error:'));
+      final error = response['error'] as Map<String, dynamic>;
+      expect(error['code'], -32602);
+      expect(error['message'], contains('name'));
     });
   });
 
