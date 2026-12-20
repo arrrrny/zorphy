@@ -4,16 +4,18 @@ import 'package:args/command_runner.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/cli/commands/inspect_commands.dart';
 
-/// Runs [command] and captures what it writes to its injected output sink.
-Future<(int?, String)> _run(
-  Command<int> Function(StringSink output) command,
+/// Runs [command] and captures what it writes to its injected output and
+/// error sinks.
+Future<(int?, String, String)> _run(
+  Command<int> Function(StringSink output, StringSink errorOutput) command,
   List<String> args,
 ) async {
   final buffer = StringBuffer();
+  final errorBuffer = StringBuffer();
   final runner = CommandRunner<int>('zorphy_cli', '')
-    ..addCommand(command(buffer));
+    ..addCommand(command(buffer, errorBuffer));
   final code = await runner.run(args);
-  return (code, buffer.toString());
+  return (code, buffer.toString(), errorBuffer.toString());
 }
 
 void main() {
@@ -33,11 +35,10 @@ void main() {
 @ZorphyEntity()
 abstract class \$Person {}
 ''');
-      final (code, output) = await _run((out) => ListCommand(output: out), [
-        'list',
-        '--output',
-        tmp.path,
-      ]);
+      final (code, output, _) = await _run(
+        (out, err) => ListCommand(output: out, errorOutput: err),
+        ['list', '--output', tmp.path],
+      );
       expect(code, 0);
       expect(output, contains('Zorphy v3 declarations in ${tmp.path}'));
       expect(output, contains('Person'));
@@ -45,11 +46,10 @@ abstract class \$Person {}
     });
 
     test('a missing directory is reported, not failed', () async {
-      final (code, output) = await _run((out) => ListCommand(output: out), [
-        'list',
-        '--output',
-        '${tmp.path}/missing',
-      ]);
+      final (code, output, _) = await _run(
+        (out, err) => ListCommand(output: out, errorOutput: err),
+        ['list', '--output', '${tmp.path}/missing'],
+      );
       expect(code, 0);
       expect(output, contains('No entities found'));
     });
@@ -57,21 +57,19 @@ abstract class \$Person {}
 
   group('ValidateCommand', () {
     test('a missing directory is a runtime failure (exit 1)', () async {
-      final (code, _) = await _run((out) => ValidateCommand(output: out), [
-        'validate',
-        '--dir',
-        '${tmp.path}/missing',
-      ]);
+      final (code, _, err) = await _run(
+        (out, err) => ValidateCommand(output: out, errorOutput: err),
+        ['validate', '--dir', '${tmp.path}/missing'],
+      );
       expect(code, 1);
+      expect(err, contains('Directory not found'));
     });
 
     test('--json reports a missing directory as structured JSON', () async {
-      final (code, output) = await _run((out) => ValidateCommand(output: out), [
-        'validate',
-        '--dir',
-        '${tmp.path}/missing',
-        '--json',
-      ]);
+      final (code, output, _) = await _run(
+        (out, err) => ValidateCommand(output: out, errorOutput: err),
+        ['validate', '--dir', '${tmp.path}/missing', '--json'],
+      );
       expect(code, 1);
       expect(output, contains('"errorCount": 1'));
       expect(output, contains('Directory not found'));
@@ -89,32 +87,29 @@ dependencies:
 @ZorphyEntity()
 abstract class \$Thing {}
 ''');
-      final (code, _) = await _run((out) => ValidateCommand(output: out), [
-        'validate',
-        '--dir',
-        tmp.path,
-      ]);
+      final (code, _, _) = await _run(
+        (out, err) => ValidateCommand(output: out, errorOutput: err),
+        ['validate', '--dir', tmp.path],
+      );
       expect(code, 1);
     });
   });
 
   group('DoctorCommand', () {
     test('a missing directory is a runtime failure (exit 1)', () async {
-      final (code, _) = await _run((out) => DoctorCommand(output: out), [
-        'doctor',
-        '--dir',
-        '${tmp.path}/missing',
-      ]);
+      final (code, _, err) = await _run(
+        (out, err) => DoctorCommand(output: out, errorOutput: err),
+        ['doctor', '--dir', '${tmp.path}/missing'],
+      );
       expect(code, 1);
+      expect(err, contains('Directory not found'));
     });
 
     test('--json reports a missing directory as structured JSON', () async {
-      final (code, output) = await _run((out) => DoctorCommand(output: out), [
-        'doctor',
-        '--dir',
-        '${tmp.path}/missing',
-        '--json',
-      ]);
+      final (code, output, _) = await _run(
+        (out, err) => DoctorCommand(output: out, errorOutput: err),
+        ['doctor', '--dir', '${tmp.path}/missing', '--json'],
+      );
       expect(code, 1);
       expect(output, contains('"health": "unhealthy"'));
     });
