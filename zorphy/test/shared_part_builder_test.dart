@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/element/element.dart';
 import 'package:build/build.dart';
+import 'package:package_config/package_config.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/builder.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
@@ -219,6 +220,43 @@ void main() {
       expect(
         visibleNodeNames(await resolve('nodes.dart'), ir),
         contains('LoadPhase'),
+      );
+    });
+  });
+
+  group('languageVersionOf', () {
+    final packageConfig = PackageConfig([
+      Package(
+        'test_pkg',
+        Uri.directory(Directory.current.path),
+        languageVersion: LanguageVersion(3, 11),
+      ),
+    ]);
+
+    // A build asset's uri is `package:<pkg>/<path>` (or `asset:` outside
+    // lib/); `packageOf` resolves only filesystem uris and answers null for
+    // it, which used to leave the formatter on the latest style (issue #1232).
+    test('resolves a package: uri by name', () {
+      expect(
+        languageVersionOf(packageConfig, AssetId('test_pkg', 'lib/nodes.dart')),
+        LanguageVersion(3, 11),
+      );
+    });
+
+    test('resolves an asset: uri by name', () {
+      expect(
+        languageVersionOf(packageConfig, AssetId('test_pkg', 'src/nodes.dart')),
+        LanguageVersion(3, 11),
+      );
+    });
+
+    test('an unknown package resolves to null', () {
+      expect(
+        languageVersionOf(
+          packageConfig,
+          AssetId('other_pkg', 'lib/nodes.dart'),
+        ),
+        isNull,
       );
     });
   });
