@@ -82,21 +82,21 @@ void main() {
       };
 
       final expectedZorphyDevDeps = <String, String>{
-        'build_runner': '^2.17.1',
+        // 2.17.2 implements the ResourceProvider.provider getter analyzer
+        // 14.8.0 requires; 2.17.1 fails the contract resolver tests.
+        'build_runner': '^2.17.2',
         'json_serializable': '^6.14.0',
         'json_annotation': '^4.12.0',
         'test': '^1.31.1',
         'yaml': '^3.1.3',
-        // issue #392 scope C: the scoped mutation sweep tool (dev-only).
-        'mutation_test': '^1.8.1',
+        // issue #1213: the scoped mutation sweep uses the published drop-in
+        // replacement, which retains the `mutation_test` executable.
+        'zuraffa_mutation_test': '^2.0.0',
         // The shared merge gate (dev-only): `scripts/mutation_gate.sh` is an
         // adapter over it, so zorphy, zuraffa_core and zuraffa_codegen run one
-        // model instead of three forked scripts.
-        // 0.17.0 is the released line consumers move onto (issue #1156) and
-        // the line the ratchet moved onto: the gate owns the queue with
-        // `ratchet --swept/--budget-constant` (17b3fa1f). A 0.x caret cannot
-        // cross the minor, so the pin moves with it.
-        'zuraffa_mutation_gate': '^0.17.0',
+        // model instead of three forked scripts. A 0.x caret cannot cross the
+        // minor, so the pin moves with each released gate line.
+        'zuraffa_mutation_gate': '^0.18.0',
         // `build_test` resolves annotations in memory for the
         // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
         // archetype-extraction tests never need a real pub resolution.

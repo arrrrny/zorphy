@@ -28,7 +28,7 @@
   <commands>
     <!-- timeout="900", the fleet default, not 120. The bound is a hang
          guard, not a performance budget: `dart test test -j 2` here takes
-         ~110 s unloaded and longer on a loaded host, and `mutation_test`
+         ~110 s unloaded and longer on a loaded host, and `zuraffa_mutation_test`
          answers a timeout with "Running the test commands failed with
          unmodified code!" — which reads as a broken suite rather than a
          tight bound, so the sweep aborts before grading a single mutant

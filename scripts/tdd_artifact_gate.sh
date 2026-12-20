@@ -308,7 +308,9 @@ while IFS= read -r log; do
         break
     fi
     # Behaviour-preserving RED (equivalent-mutant removal, ZFC-017): the
-    # executable falsification is `dart run mutation_test` itself —
+    # executable falsification is the mutation sweep itself
+    # (`dart run zuraffa_mutation_test`, or the pre-rename `dart run
+    # mutation_test` a historical cycle-log recorded) —
     # survivedCount > 0 on the base, == 0 on HEAD. Allowed ONLY under the
     # unchanged-test lock, so a real behaviour change cannot smuggle itself in
     # (an added production branch spawns mutants an unchanged suite can't kill).
@@ -318,7 +320,7 @@ while IFS= read -r log; do
     # without the HEAD `0` the PR promises.
     if [ "$TESTS_LOCKED" -eq 1 ] \
         && printf '%s\n' "$ADDED" | grep -q '\*\*RED evidence (behaviour-preserving)' \
-        && printf '%s\n' "$ADDED" | grep -Eq 'dart run mutation_test' \
+        && printf '%s\n' "$ADDED" | grep -Eq 'dart run (zuraffa_)?mutation_test' \
         && printf '%s\n' "$ADDED" \
             | grep -Eq 'Undetected Mutations: [1-9][0-9]*' \
         && printf '%s\n' "$ADDED" | grep -Eq '0 \(0\.00%\)'; then
@@ -344,11 +346,13 @@ if [ "$RED_FOUND" -ne 1 ]; then
     echo "       'flutter test' command, and a line showing it fail: '→ +0 -1'," >&2
     echo "       'Some tests failed', 'FAIL', or 'Error:'." >&2
     echo "    2. a behaviour-preserving RED — the **RED evidence" >&2
-    echo "       (behaviour-preserving)** marker, a 'dart run mutation_test'" >&2
-    echo "       command, a base 'Undetected Mutations: <N>' with N > 0, and a" >&2
-    echo "       HEAD '0 (0.00%)'. The unchanged-test lock $LOCK_STATE." >&2
-    echo "  The marker's parenthetical SELECTS the shape: mutation_test evidence" >&2
-    echo "  under the plain marker matches neither shape and reads here as absent." >&2
+    echo "       (behaviour-preserving)** marker, a 'dart run" >&2
+    echo "       zuraffa_mutation_test' command (the pre-rename 'mutation_test'" >&2
+    echo "       spelling is still accepted), a base 'Undetected Mutations: <N>'" >&2
+    echo "       with N > 0, and a HEAD '0 (0.00%)'. The unchanged-test lock $LOCK_STATE." >&2
+    echo "  The marker's parenthetical SELECTS the shape: mutation-sweep" >&2
+    echo "  evidence under the plain marker matches neither shape and reads here" >&2
+    echo "  as absent." >&2
     echo "  Touched logs:" >&2
     printf '%s\n' "$CHANGED_LOGS" | sed 's/^/    /' >&2
     exit 1

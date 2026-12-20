@@ -19,7 +19,7 @@
 
   Run from the `zorphy/` package directory (the tdd-profile.md `cwd`):
 
-    dart run mutation_test -f all -o <out-dir> mutation-scope.xml
+    dart run zuraffa_mutation_test -f all -o <out-dir> mutation-scope.xml
 
   Each mutant is verified against the runtime suite and a non-writing format
   check of every scoped source; every mutant must be killed

@@ -10,7 +10,7 @@ stacks:
     file: 'dart test {file}'
     suite: 'dart test'
     coverage: 'dart test --coverage=coverage'
-    mutation: 'dart run mutation_test (XML config selects targets; per-mutant command: dart test test/runtime)'
+    mutation: 'dart run zuraffa_mutation_test (XML config selects targets; per-mutant command: dart test test/runtime)'
     acceptance: 'dart test test/emission test/release'
     property: glados
     approval: test/golden

@@ -311,7 +311,7 @@ jobs:
         working-directory: zorphy
         run: |
           rm -rf shard-out
-          dart run mutation_test -f all -o shard-out shard-config.xml
+          dart run zuraffa_mutation_test -f all -o shard-out shard-config.xml
           git rev-parse HEAD > shard-out/mutation-run.head
           # A shard owning ONLY zero-mutant files may leave report files
           # unwritten (mutation_test records mutants, not files); synthesize
@@ -415,7 +415,7 @@ jobs:
               > base-out/mutation-test.xunit.xml
             exit 0
           fi
-          dart run mutation_test -f all -o base-out \
+          dart run zuraffa_mutation_test -f all -o base-out \
             "$RUNNER_TEMP/base-shard-config.xml"
           if [ ! -f base-out/mutation-test.xunit.xml ]; then
             printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
@@ -559,7 +559,7 @@ jobs:
             exit 0
           fi
           rm -rf mutation-out
-          dart run mutation_test -f all -o mutation-out mutation-scope.xml
+          dart run zuraffa_mutation_test -f all -o mutation-out mutation-scope.xml
           git rev-parse HEAD > mutation-out/mutation-run.head
       - name: 100% mutation gate (zorphy_migrator)
         if: steps.mutation_scope.outputs.migrator_required == 'true'
