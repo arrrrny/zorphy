@@ -180,7 +180,7 @@ jobs:
         if: steps.slice.outputs.sweep == 'true'
         working-directory: zorphy
         run: |
-          dart run mutation_test -f all -o mutation-out changed-scope.xml
+          dart run zuraffa_mutation_test -f all -o mutation-out changed-scope.xml
           git rev-parse HEAD > mutation-out/mutation-run.head
 
       - name: 100% mutation gate
@@ -229,7 +229,7 @@ jobs:
         working-directory: zorphy_migrator
         run: |
           rm -rf mutation-out
-          dart run mutation_test -f all -o mutation-out changed-scope.xml
+          dart run zuraffa_mutation_test -f all -o mutation-out changed-scope.xml
           git rev-parse HEAD > mutation-out/mutation-run.head
 
       - name: 100% mutation gate (zorphy_migrator)
