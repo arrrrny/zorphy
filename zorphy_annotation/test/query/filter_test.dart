@@ -58,6 +58,23 @@ final Field<Item, Object?> payload = Field<Item, Object?>(
 /// A descriptor-only field: no getter, so it cannot be evaluated in memory.
 final Field<Item, String> missing = Field<Item, String>('missing');
 final Field<Item, int> missingInt = Field<Item, int>('missingInt');
+final Field<Item, List<String>> missingList = Field<Item, List<String>>(
+  'missingList',
+);
+
+/// A Comparable base and a subclass that inherits its `compareTo`.
+class Rank implements Comparable<Rank> {
+  final int value;
+
+  const Rank(this.value);
+
+  @override
+  int compareTo(Rank other) => value.compareTo(other.value);
+}
+
+class SpecialRank extends Rank {
+  const SpecialRank(super.value);
+}
 
 Matcher _stateErrorNaming(String fieldName) => throwsA(
   isA<StateError>().having(
@@ -70,34 +87,38 @@ Matcher _stateErrorNaming(String fieldName) => throwsA(
 void main() {
   group('a getter-less field is a descriptive StateError', () {
     test('Eq, Neq, Gt, Gte, Lt, Lte, Contains and InList name the field', () {
-      final filters = <Filter<Item>>[
-        Eq<Item, String>(missing, 'x'),
-        Neq<Item, String>(missing, 'x'),
-        Gt<Item, int>(missingInt, 1),
-        Gte<Item, int>(missingInt, 1),
-        Lt<Item, int>(missingInt, 1),
-        Lte<Item, int>(missingInt, 1),
-        Contains<Item, String>(missing, 'x'),
-        InList<Item, String>(missing, ['x']),
+      final cases = <(Filter<Item>, Field<dynamic, dynamic>)>[
+        (Eq<Item, String>(missing, 'x'), missing),
+        (Neq<Item, String>(missing, 'x'), missing),
+        (Gt<Item, int>(missingInt, 1), missingInt),
+        (Gte<Item, int>(missingInt, 1), missingInt),
+        (Lt<Item, int>(missingInt, 1), missingInt),
+        (Lte<Item, int>(missingInt, 1), missingInt),
+        (Contains<Item, String>(missing, 'x'), missing),
+        (InList<Item, String>(missing, ['x']), missing),
       ];
-      for (final filter in filters) {
-        final field = filter is InList<Item, String>
-            ? missing
-            : filter is Gt<Item, int>
-            ? missingInt
-            : filter is Gte<Item, int>
-            ? missingInt
-            : filter is Lt<Item, int>
-            ? missingInt
-            : filter is Lte<Item, int>
-            ? missingInt
-            : missing;
+      for (final (filter, field) in cases) {
         expect(
           () => filter.matches(const Item()),
           _stateErrorNaming(field.name),
           reason: filter.runtimeType.toString(),
         );
       }
+    });
+
+    test('Nested and Has name the field', () {
+      final identity = Field<dynamic, dynamic>('itself', (value) => value);
+      expect(
+        () => Nested<Item, String>(
+          missing,
+          Eq<dynamic, dynamic>(identity, 'x'),
+        ).matches(const Item()),
+        _stateErrorNaming('missing'),
+      );
+      expect(
+        () => Has<Item, String>(missingList, 'x').matches(const Item()),
+        _stateErrorNaming('missingList'),
+      );
     });
 
     test('a present getter returning null is not a missing getter', () {
@@ -167,6 +188,29 @@ void main() {
       );
       expect(
         Lte<Item, DateTime?>(at, DateTime(2026, 1, 2)).matches(atItem),
+        isTrue,
+      );
+    });
+
+    test('a Comparable subclass still compares with its base', () {
+      final specialItem = Item(payload: const SpecialRank(2));
+      expect(
+        Gt<Item, Object?>(payload, const Rank(1)).matches(specialItem),
+        isTrue,
+      );
+      expect(
+        Lt<Item, Object?>(payload, const Rank(3)).matches(specialItem),
+        isTrue,
+      );
+      expect(
+        Gt<Item, Object?>(payload, const Rank(3)).matches(specialItem),
+        isFalse,
+      );
+      expect(
+        Gt<Item, Object?>(
+          payload,
+          const SpecialRank(1),
+        ).matches(Item(payload: const Rank(2))),
         isTrue,
       );
     });
@@ -270,6 +314,104 @@ void main() {
       final cyclicItem = Item(payload: cyclic);
       expect(Eq<Item, Object?>(payload, cyclic).matches(cyclicItem), isTrue);
       expect(Neq<Item, Object?>(payload, cyclic).matches(cyclicItem), isFalse);
+    });
+
+    test('independently built cyclic collections compare without overflow', () {
+      final listA = <Object?>[];
+      listA.add(listA);
+      final listB = <Object?>[];
+      listB.add(listB);
+      expect(
+        Eq<Item, Object?>(payload, listB).matches(Item(payload: listA)),
+        isTrue,
+      );
+
+      final mapA = <String, Object?>{};
+      mapA['self'] = mapA;
+      final mapB = <String, Object?>{};
+      mapB['self'] = mapB;
+      expect(
+        Eq<Item, Object?>(payload, mapB).matches(Item(payload: mapA)),
+        isTrue,
+      );
+
+      final setA = <Object?>{};
+      setA.add(setA);
+      final setB = <Object?>{};
+      setB.add(setB);
+      expect(
+        Eq<Item, Object?>(payload, setB).matches(Item(payload: setA)),
+        isTrue,
+      );
+    });
+
+    test('a cyclic mismatch still reports false', () {
+      final listA = <Object?>[];
+      listA.add(listA);
+      listA.add(1);
+      final listB = <Object?>[];
+      listB.add(listB);
+      listB.add(2);
+      expect(
+        Eq<Item, Object?>(payload, listB).matches(Item(payload: listA)),
+        isFalse,
+      );
+
+      final mapA = <String, Object?>{};
+      mapA['self'] = mapA;
+      mapA['x'] = 1;
+      final mapB = <String, Object?>{};
+      mapB['self'] = mapB;
+      mapB['x'] = 2;
+      expect(
+        Eq<Item, Object?>(payload, mapB).matches(Item(payload: mapA)),
+        isFalse,
+      );
+    });
+
+    test('shared structure compares once, not exponentially', () {
+      List<Object?> diamond(int depth) {
+        Object? node = <Object?>[];
+        for (var i = 0; i < depth; i++) {
+          node = <Object?>[node, node];
+        }
+        return node as List<Object?>;
+      }
+
+      // Without memoization this is 2^64 comparisons of the same pairs.
+      expect(
+        Eq<Item, Object?>(
+          payload,
+          diamond(64),
+        ).matches(Item(payload: diamond(64))),
+        isTrue,
+      );
+    });
+
+    test('Contains compares collection elements deeply', () {
+      final nested = Item(
+        payload: [
+          ['x', 'y'],
+        ],
+      );
+      expect(
+        Contains<Item, Object?>(payload, ['x', 'y']).matches(nested),
+        isTrue,
+      );
+      expect(
+        Contains<Item, Object?>(payload, ['y', 'x']).matches(nested),
+        isFalse,
+      );
+    });
+
+    test('NaN keeps scalar == semantics', () {
+      final nanItem = Item(payload: double.nan);
+      expect(Eq<Item, Object?>(payload, double.nan).matches(nanItem), isFalse);
+      expect(Neq<Item, Object?>(payload, double.nan).matches(nanItem), isTrue);
+      expect(
+        InList<Item, Object?>(payload, [double.nan]).matches(nanItem),
+        isFalse,
+      );
     });
   });
 

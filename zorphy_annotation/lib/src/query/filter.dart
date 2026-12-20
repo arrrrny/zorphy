@@ -14,20 +14,83 @@ TValue _readField<TEntity, TValue>(Field<TEntity, TValue> field, TEntity item) {
   return getValue(item);
 }
 
+/// Identity-keyed pair of objects, used to track collection comparisons.
+class _ObjectPair {
+  final Object a;
+  final Object b;
+
+  const _ObjectPair(this.a, this.b);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ObjectPair && identical(a, other.a) && identical(b, other.b);
+
+  @override
+  int get hashCode => Object.hash(identityHashCode(a), identityHashCode(b));
+}
+
+bool _isCollection(Object? value) =>
+    value is List || value is Map || value is Set;
+
 /// Structural equality for the collection values a filter can hold.
+///
+/// Scalars keep Dart's `==` semantics (so `NaN` never equals itself);
+/// collections compare structurally. Cyclic and shared structure are handled
+/// by remembering the pairs on the current path and the pairs already decided,
+/// so independently built equal cycles terminate and shared subtrees are
+/// compared once.
 bool _deepEquals(Object? a, Object? b) {
+  if (!_isCollection(a) || !_isCollection(b)) return a == b;
+  return _deepCollectionEquals(a!, b!, <_ObjectPair>{}, <_ObjectPair, bool>{});
+}
+
+bool _deepCollectionEquals(
+  Object a,
+  Object b,
+  Set<_ObjectPair> inProgress,
+  Map<_ObjectPair, bool> completed,
+) {
   if (identical(a, b)) return true;
+  final pair = _ObjectPair(a, b);
+  final decided = completed[pair];
+  if (decided != null) return decided;
+  // A pair already on the path is a cycle: both sides repeat the same
+  // structure, so assume them equal; the rest of the comparison can still
+  // falsify the assumption.
+  if (!inProgress.add(pair)) return true;
+
+  bool result;
+  try {
+    result = _compareCollections(a, b, inProgress, completed);
+  } finally {
+    inProgress.remove(pair);
+  }
+  completed[pair] = result;
+  return result;
+}
+
+bool _compareCollections(
+  Object a,
+  Object b,
+  Set<_ObjectPair> inProgress,
+  Map<_ObjectPair, bool> completed,
+) {
+  bool elementEquals(Object? left, Object? right) {
+    if (!_isCollection(left) || !_isCollection(right)) return left == right;
+    return _deepCollectionEquals(left!, right!, inProgress, completed);
+  }
+
   if (a is List && b is List) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
-      if (!_deepEquals(a[i], b[i])) return false;
+      if (!elementEquals(a[i], b[i])) return false;
     }
     return true;
   }
   if (a is Map && b is Map) {
     if (a.length != b.length) return false;
     for (final key in a.keys) {
-      if (!b.containsKey(key) || !_deepEquals(a[key], b[key])) return false;
+      if (!b.containsKey(key) || !elementEquals(a[key], b[key])) return false;
     }
     return true;
   }
@@ -36,7 +99,7 @@ bool _deepEquals(Object? a, Object? b) {
     final remaining = b.toList();
     for (final element in a) {
       final index = remaining.indexWhere(
-        (other) => _deepEquals(element, other),
+        (other) => elementEquals(element, other),
       );
       if (index < 0) return false;
       remaining.removeAt(index);
@@ -47,13 +110,21 @@ bool _deepEquals(Object? a, Object? b) {
 }
 
 /// Compares [left] with [right], or returns null when their types are not
-/// comparable: same runtime type, or both [num] (so `int` and `double` mix).
+/// comparable: same runtime type, both [num] (so `int` and `double` mix), or a
+/// Comparable subclass whose inherited `compareTo` accepts the other operand.
 int? _compare(Object? left, Object? right) {
   if (left is! Comparable || right is! Comparable) return null;
-  if (left.runtimeType != right.runtimeType && !(left is num && right is num)) {
+  if (left.runtimeType == right.runtimeType || (left is num && right is num)) {
+    return left.compareTo(right);
+  }
+  // Different runtime types can still be comparable: a subclass inherits its
+  // base's compareTo, so the call is valid when the operand satisfies it.
+  // Probe it and treat a rejected operand (a cast TypeError) as incomparable.
+  try {
+    return left.compareTo(right);
+  } on TypeError {
     return null;
   }
-  return left.compareTo(right);
 }
 
 /// Base class for all filters
@@ -231,7 +302,7 @@ class Contains<TEntity, TValue> extends Filter<TEntity> {
       return val.contains(value as String);
     }
     if (val is Iterable) {
-      return val.contains(value);
+      return val.any((element) => _deepEquals(element, value));
     }
     return false;
   }
@@ -312,7 +383,7 @@ class Nested<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the nested value (or any value in its collection) matches [filter].
   bool matches(TEntity item) {
-    final value = field.getValue!(item);
+    final value = _readField(field, item);
     if (value == null) return false;
 
     if (value is Iterable) {
@@ -383,7 +454,7 @@ class Has<TEntity, TElement> extends Filter<TEntity> {
 
   @override
   /// Returns true when the list field contains [value].
-  bool matches(TEntity item) => field.getValue!(item).contains(value);
+  bool matches(TEntity item) => _readField(field, item).contains(value);
 }
 
 extension CollectionFieldOps<TEntity, TElement>
