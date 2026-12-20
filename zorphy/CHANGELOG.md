@@ -1,3 +1,23 @@
+## [3.10.0] - 2026-12-20
+
+### Added
+
+- **Typed wire codec tables for intent and union families (#1188).** `zorphy_annotation` exposes `ZorphyWireCodecEntry` and `ZorphyWireCodecTable`; the generator emits one `<Root>WireCodecs` table per family root, reusing the existing leaf `toWire`/`fromWire` codecs. Unknown type names, unregistered values, and rejected wire maps answer `null`. Acceptance follow-up hardened the generated patch and runtime paths (#1194).
+
+### Fixed
+
+- **Patch codecs support wire types outside their hierarchy (#1183).** Custom wire types now decode through `fromWire` and encode through `toWire`, including nested collection elements and map values, with violations re-pathed to the owning field.
+- **Patch deltas and intent digests handle structured values correctly (#1206).** List/map deltas use deep equality instead of identity-sensitive `==`; intent digest canonicalization rejects excessive depth and cycles and normalizes `-0.0` to `0.0` while preserving the int/double distinction.
+- **The CLI has deterministic errors and parsing (#1207).** Errors go to stderr with exit 2 for usage failures and 1 for runtime failures, top-level `-v` no longer hijacks subcommands, record-aware field parsing handles nested delimiters, and the version checker uses `pub_semver` with a zorphy User-Agent.
+- **The MCP server validates protocol input and workspace paths (#1202).** JSON-RPC errors, notifications, malformed UTF-8, and broken stdout follow explicit contracts; filesystem tools reject lexical and symlink escapes. Bare catches across CLI/MCP code were replaced with typed handlers (#1189).
+- **Annotation sites are strict-inference clean (#1211).** `ZorphyField` and `ZorphyIndex` declare explicit `Object?` bounds, avoiding fallback to `dynamic` without changing their accepted type set.
+
+### Changed
+
+- **The mutation stack moved to the shared Zuraffa packages (#1216).** Development dependencies now use `zuraffa_mutation_test` 2.0.0 and `zuraffa_mutation_gate` 0.18.0. The exclusion queue, ratchet, and tree guard live in the shared gate (#1184, #1192), and the swept-file ledger records newly graded sources (#1179, #1181, #1185, #1195).
+- **The analyzer, lint, and release baseline was restored (#1174, #1208, #1220).** Internal modules were decomposed, the three packages share the A+ lint baseline, analyzer infos are clean, and API goldens match the merged public surface.
+- **Local full-suite automation can finish (#1219).** The local CI per-step ceiling is 90 minutes. Root tooling, mutation tests, weights, and base-green repairs are included (#1176, #1178, #1180, #1191, #1193, #1203, #1212, #1221).
+
 ## [3.9.6] - 2026-12-17
 
 ### Added
