@@ -166,4 +166,35 @@ void main() {
       expect(code, 0);
     });
   });
+
+  group('injected output sinks', () {
+    test('a command result lands on the injected output sink', () async {
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final runner = CommandRunner<int>('zorphy_cli', '')
+        ..addCommand(CreateCommand(output: out, errorOutput: err));
+      final code = await runner.run([
+        'create',
+        '--name',
+        'Shape',
+        '--output',
+        tmp.path,
+        '--dry-run',
+      ]);
+      expect(code, 0);
+      expect(out.toString(), contains('Created entity'));
+      expect(err.toString(), isEmpty);
+    });
+
+    test('a command error lands on the injected error sink', () async {
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final runner = CommandRunner<int>('zorphy_cli', '')
+        ..addCommand(FromJsonCommand(output: out, errorOutput: err));
+      final code = await runner.run(['from-json', '${tmp.path}/nope.json']);
+      expect(code, 1);
+      expect(out.toString(), isEmpty);
+      expect(err.toString(), contains('File not found'));
+    });
+  });
 }

@@ -95,3 +95,53 @@ Two failures, both pinned before the fix:
 - `dart test -j 2 test/cli/runner_test.dart test/cli/commands/build_commands_test.dart test/mutation_scope_inventory_test.dart` → `01:03 +39: All tests passed!`
 - `dart analyze lib/src/cli test/cli test/mutation_scope_inventory_test.dart` → `No issues found!`
 - `dart format --output=none --set-exit-if-changed` on the six touched files → 0 changed
+
+## Cycle 5 — #1228: VersionChecker hardening and CLI output sinks
+
+**RED evidence (test-first, before the fix):**
+
+- `cd zorphy && dart test -j 2 test/cli/services/version_checker_test.dart`
+  → `00:10 +49 -4: Some tests failed.`
+  - a JSON list body is a parse failure, not a crash:
+    `Expected: a string starting with 'Failed to parse pub.dev response'` /
+    `Actual: 'Unexpected error checking for update: type 'List<dynamic>' is not a subtype of type 'Map<String, dynamic>' in type cast'`
+  - a JSON null body is a parse failure, not a crash:
+    `Actual: 'Unexpected error checking for update: type 'Null' is not a subtype of type 'Map<String, dynamic>' in type cast'`
+  - invalid UTF-8 in the response is decoded leniently:
+    `Expected: '9.9.9'` / `Actual: <null>`
+  - a response over the size cap is refused:
+    `Expected: false` / `Actual: <true>`
+
+**GREEN step.** `checkForUpdate` validates that the decoded body is a JSON
+object before reading it; `_doFetchJson` buffers at most `maxResponseBytes`
+(1 MiB, ~8x the real 120 KB pub.dev document) and decodes with
+`allowMalformed: true`; `_precedence` passes a null `pre` for a stable version;
+`checkForUpdateSync` computes `_isNewer` once; `tryParseVersion` reuses static
+final `RegExp`s; `_extractLatestVersion` carries no empty catch blocks or
+suppressions. The CLI commands take injectable `StringSink` sinks (`out`/`err`,
+defaulting to stdout/stderr) that `buildZorphyRunner` forwards from
+`runZorphyCli`, so command output is testable without spawning a process.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test -j 2 test/cli/services/version_checker_test.dart`
+  → `00:10 +53: All tests passed!`
+- `cd zorphy && dart test -j 2 test/cli/commands test/cli/services test/cli/utils test/cli/runner_test.dart test/cli/typed_exception_handling_test.dart test/cli/build_contract_test.dart test/self_update_test.dart test/validate_test.dart test/mutation_scope_inventory_test.dart`
+  → `02:34 +303: All tests passed!`
+- `dart analyze lib/src/cli/services/version_checker.dart lib/src/cli/commands/entity_commands.dart lib/src/cli/commands/inspect_commands.dart lib/src/cli/runner.dart test/cli/services/version_checker_test.dart test/cli/commands/entity_commands_test.dart test/cli/commands/inspect_commands_test.dart test/cli/runner_test.dart`
+  → `No issues found!`
+
+**Note on the `_precedence` crash.** It does not reproduce on the locked
+`pub_semver` 2.2.1: `Version._` normalizes an empty pre-release string to no
+pre-release (`pub_semver-2.2.1/lib/src/version.dart:101`), so `pre: ''` never
+throws. The projection is still wrong by construction and now passes `null` for
+an empty pre-release, covered by the regression tests the issue names
+(`3.0.0+1` vs `3.0.0+2`, `3.0.0+1` vs `3.0.1`, `3.0.0-dev.1+1`); the RED above is
+the other four behaviors.
+
+**Mutation-scope note for a future contributor.** A new hand-written
+`zorphy/lib/**` source needs a `mutation-scope.xml` row, and the ungraded
+ceiling sits at its measured maximum (103 of 103), so a new scoped file fails
+`test/mutation_scope_inventory_test.dart` until a sweep grades a batch. This
+cycle therefore put the two sink fields on the eight command classes instead of
+a shared base-class file.

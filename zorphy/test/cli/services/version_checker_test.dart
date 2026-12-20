@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -94,11 +95,19 @@ void main() {
       expect(result.stackTrace, isNotNull);
     });
 
-    test('a JSON list body is an unexpected error, not a crash', () async {
+    test('a JSON list body is a parse failure, not a crash', () async {
       final checker = _checker(fetch: (url, {timeout}) async => '[1,2]');
       final result = await checker.checkForUpdate();
       expect(result.updateAvailable, isFalse);
-      expect(result.message, contains('Unexpected error'));
+      expect(result.message, startsWith('Failed to parse pub.dev response'));
+      expect(result.message, isNot(contains('TypeError')));
+    });
+
+    test('a JSON null body is a parse failure, not a crash', () async {
+      final checker = _checker(fetch: (url, {timeout}) async => 'null');
+      final result = await checker.checkForUpdate();
+      expect(result.updateAvailable, isFalse);
+      expect(result.message, startsWith('Failed to parse pub.dev response'));
     });
   });
 
@@ -274,6 +283,21 @@ void main() {
       expect(newer('1.0.0+1', '1.0.0'), isFalse);
       expect(newer('1.0.0', '1.0.0+1'), isFalse);
       expect(newer('1.0.0+1', '1.0.1'), isTrue);
+    });
+
+    test('a stable version with build metadata projects to its base', () {
+      expect(newer('3.0.0+1', '3.0.0+2'), isFalse);
+      expect(newer('3.0.0+2', '3.0.0+1'), isFalse);
+      expect(newer('3.0.0+1', '3.0.1'), isTrue);
+      expect(newer('3.0.1', '3.0.0+1'), isFalse);
+    });
+
+    test('a prerelease with build metadata keeps its prerelease', () {
+      expect(newer('3.0.0-dev.1+1', '3.0.0-dev.1'), isFalse);
+      expect(newer('3.0.0-dev.1', '3.0.0-dev.1+1'), isFalse);
+      expect(newer('3.0.0-dev.1+1', '3.0.0-dev.2'), isTrue);
+      expect(newer('3.0.0-dev.1+1', '3.0.0'), isTrue);
+      expect(newer('3.0.0', '3.0.0-dev.1+1'), isFalse);
     });
 
     test('numeric prerelease identifiers sort below alphanumeric ones', () {
@@ -565,6 +589,52 @@ void main() {
       expect(result.updateAvailable, isFalse);
       expect(result.message, contains('Unexpected error'));
       expect(result.message, contains('500'));
+    });
+
+    test('invalid UTF-8 in the response is decoded leniently', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        request.response.add([
+          ...utf8.encode('{"latest": {"version": "9.9.9"}, "note": "'),
+          0xff,
+          ...utf8.encode('"}'),
+        ]);
+        await request.response.close();
+      });
+      final checker = VersionChecker(
+        currentVersion: '1.0.0',
+        apiBaseUrl: 'http://127.0.0.1:${server.port}',
+      );
+
+      final result = await checker.checkForUpdate();
+
+      expect(result.latestVersion, '9.9.9');
+      expect(result.updateAvailable, isTrue);
+    });
+
+    test('a response over the size cap is refused', () async {
+      // Pinned literally: the cap is public API, but a test that reads it from
+      // the implementation could never fail before it exists.
+      const cap = 1024 * 1024;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        request.response.write('{"latest": {"version": "9.9.9"}, "pad": "');
+        request.response.write('x' * cap);
+        request.response.write('"}');
+        await request.response.close();
+      });
+      final checker = VersionChecker(
+        currentVersion: '1.0.0',
+        apiBaseUrl: 'http://127.0.0.1:${server.port}',
+      );
+
+      final result = await checker.checkForUpdate();
+
+      expect(result.updateAvailable, isFalse);
+      expect(result.message, contains('exceeds'));
+      expect(result.message, contains('$cap'));
     });
   });
 }

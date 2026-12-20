@@ -21,7 +21,13 @@ class CreateCommand extends Command<int> {
   @override
   String get description => 'Create a new Zorphy entity with fields';
 
-  CreateCommand() {
+  // Injectable output sinks (stdout/stderr by default).
+  final StringSink out;
+  final StringSink err;
+
+  CreateCommand({StringSink? output, StringSink? errorOutput})
+    : out = output ?? stdout,
+      err = errorOutput ?? stderr {
     argParser.addOption(
       'name',
       abbr: 'n',
@@ -111,14 +117,14 @@ class CreateCommand extends Command<int> {
     final result = await creator.create(config);
 
     if (result.isSuccess) {
-      print('Created entity: ${result.filePath}');
-      print('');
-      print('Next steps:');
-      print('  1. Run: dart run build_runner build');
-      print('  2. Import and use your ${config.className} class');
+      out.writeln('Created entity: ${result.filePath}');
+      out.writeln('');
+      out.writeln('Next steps:');
+      out.writeln('  1. Run: dart run build_runner build');
+      out.writeln('  2. Import and use your ${config.className} class');
       return 0;
     } else {
-      stderr.writeln('${result.error}');
+      err.writeln('${result.error}');
       return 1;
     }
   }
@@ -151,7 +157,13 @@ class NewCommand extends Command<int> {
   @override
   String get description => 'Quick-create a simple entity';
 
-  NewCommand() {
+  // Injectable output sinks (stdout/stderr by default).
+  final StringSink out;
+  final StringSink err;
+
+  NewCommand({StringSink? output, StringSink? errorOutput})
+    : out = output ?? stdout,
+      err = errorOutput ?? stderr {
     argParser.addOption(
       'name',
       abbr: 'n',
@@ -178,10 +190,10 @@ class NewCommand extends Command<int> {
     final result = await creator.create(config);
 
     if (result.isSuccess) {
-      print('Created entity: ${result.filePath}');
+      out.writeln('Created entity: ${result.filePath}');
       return 0;
     } else {
-      stderr.writeln('${result.error}');
+      err.writeln('${result.error}');
       return 1;
     }
   }
@@ -195,7 +207,13 @@ class EnumCommand extends Command<int> {
   @override
   String get description => 'Create a new enum';
 
-  EnumCommand() {
+  // Injectable output sinks (stdout/stderr by default).
+  final StringSink out;
+  final StringSink err;
+
+  EnumCommand({StringSink? output, StringSink? errorOutput})
+    : out = output ?? stdout,
+      err = errorOutput ?? stderr {
     argParser.addOption('name', abbr: 'n', mandatory: true, help: 'Enum name');
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
     argParser.addMultiOption('value', help: 'Enum values');
@@ -217,10 +235,10 @@ class EnumCommand extends Command<int> {
     final result = await creator.createEnum(config);
 
     if (result.isSuccess) {
-      print('Created enum: ${result.filePath}');
+      out.writeln('Created enum: ${result.filePath}');
       return 0;
     } else {
-      stderr.writeln('${result.error}');
+      err.writeln('${result.error}');
       return 1;
     }
   }
@@ -234,7 +252,13 @@ class AddFieldCommand extends Command<int> {
   @override
   String get description => 'Add field(s) to an existing entity';
 
-  AddFieldCommand() {
+  // Injectable output sinks (stdout/stderr by default).
+  final StringSink out;
+  final StringSink err;
+
+  AddFieldCommand({StringSink? output, StringSink? errorOutput})
+    : out = output ?? stdout,
+      err = errorOutput ?? stderr {
     argParser.addOption(
       'name',
       abbr: 'n',
@@ -268,10 +292,10 @@ class AddFieldCommand extends Command<int> {
     );
 
     if (result.isSuccess) {
-      print('Added ${fields.length} field(s) to ${result.className}');
+      out.writeln('Added ${fields.length} field(s) to ${result.className}');
       return 0;
     } else {
-      stderr.writeln('${result.error}');
+      err.writeln('${result.error}');
       return 1;
     }
   }
@@ -285,7 +309,13 @@ class FromJsonCommand extends Command<int> {
   @override
   String get description => 'Create entity from JSON file';
 
-  FromJsonCommand() {
+  // Injectable output sinks (stdout/stderr by default).
+  final StringSink out;
+  final StringSink err;
+
+  FromJsonCommand({StringSink? output, StringSink? errorOutput})
+    : out = output ?? stdout,
+      err = errorOutput ?? stderr {
     argParser.addOption('name', abbr: 'n', help: 'Entity name');
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
     argParser.addFlag(
@@ -300,13 +330,13 @@ class FromJsonCommand extends Command<int> {
   @override
   Future<int> run() async {
     if (argResults!.rest.isEmpty) {
-      stderr.writeln('Error: JSON file path required');
+      err.writeln('Error: JSON file path required');
       return 2;
     }
 
     final file = File(argResults!.rest.first);
     if (!await file.exists()) {
-      stderr.writeln('Error: File not found: ${file.path}');
+      err.writeln('Error: File not found: ${file.path}');
       return 1;
     }
 
@@ -334,10 +364,10 @@ class FromJsonCommand extends Command<int> {
     final result = await creator.create(config);
 
     if (result.isSuccess) {
-      print('Created entity: ${result.filePath}');
+      out.writeln('Created entity: ${result.filePath}');
       return 0;
     } else {
-      stderr.writeln('${result.error}');
+      err.writeln('${result.error}');
       return 1;
     }
   }

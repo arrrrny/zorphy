@@ -15,3 +15,7 @@ reproduced on `origin/master` and its behavior is pinned by process-level tests.
 | 5 | Subcommands live in `lib/src/cli/commands/` behind a thin dispatcher | `zorphy/test/cli/commands/entity_commands_test.dart`, `build_commands_test.dart`, `inspect_commands_test.dart`, `update_commands_test.dart` | DONE |
 | 6 | Signal forwarding still reaches the build child | `zorphy/test/cli/utils/signal_forwarding_test.dart` | DONE |
 | 7 | The slice analyzes and formats clean | `dart analyze bin/zorphy_cli.dart lib/src/cli test/cli` | DONE |
+| 8 | `VersionChecker` caps the HTTP body at 1 MiB and decodes invalid UTF-8 leniently | `zorphy/test/cli/services/version_checker_test.dart` | DONE |
+| 9 | A non-object pub.dev JSON body is a parse failure, never a `TypeError` | `zorphy/test/cli/services/version_checker_test.dart` | DONE |
+| 10 | Build metadata projects to its base precedence, with no empty pre string | `zorphy/test/cli/services/version_checker_test.dart` | DONE |
+| 11 | CLI command results and errors go through injectable output sinks | `zorphy/test/cli/commands/entity_commands_test.dart`, `inspect_commands_test.dart`, `runner_test.dart` | DONE |
