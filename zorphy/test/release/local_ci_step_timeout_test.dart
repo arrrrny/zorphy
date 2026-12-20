@@ -8,8 +8,10 @@ import 'package:test/test.dart';
 /// the CPU advancing the whole time (no hang), and the engine's 45-minute
 /// per-step default SIGTERM'd it - so a merge task could never certify the
 /// suite through the local gate. The adapter raises the default to 90 minutes;
-/// an explicit `--step-timeout`/`--timeout` from the caller still wins, and a
-/// subcommand (`coverage`, ...) keeps its own parser untouched.
+/// an explicit `--step-timeout`/`--timeout` from the caller still wins. A
+/// subcommand is never dispatched through the adapter (it always passes
+/// `--repo` first, and the engine dispatches only at argv[1]), so every
+/// invocation is read by the engine's main parser.
 ///
 /// Every case runs the real script against a fake `dart` on PATH, so the
 /// decision under test is the script's, not a re-implementation of it.
@@ -62,6 +64,13 @@ exit 0
     expect(engineCall(), contains('--step-timeout 90m'));
   });
 
+  test('the zero-argument invocation carries the same default', () {
+    final result = run([]);
+
+    expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+    expect(engineCall(), contains('--step-timeout 90m'));
+  });
+
   test('a local checkout invocation carries the same default', () {
     final package = Directory('${tmp.path}/zuraffa_ci')..createSync();
     File('${package.path}/pubspec.yaml')
@@ -89,12 +98,24 @@ exit 0
     });
   }
 
-  test('a subcommand keeps its own parser: no ceiling is injected', () {
-    final result = run(['coverage', '--min', '100']);
+  test('a value that looks like --timeout does not suppress the default', () {
+    final result = run(['--progress-file', '--timeout']);
 
     expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
     final call = engineCall();
-    expect(call, isNot(contains('--step-timeout')));
-    expect(call, contains('coverage --min 100'));
+    expect(call, contains('--progress-file --timeout'));
+    expect(call, contains('--step-timeout 90m'));
   });
+
+  test(
+    'a subcommand name is not dispatched: the main parser gets the ceiling',
+    () {
+      final result = run(['coverage', '--min', '100']);
+
+      expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+      final call = engineCall();
+      expect(call, contains('coverage --min 100'));
+      expect(call, contains('--step-timeout 90m'));
+    },
+  );
 }

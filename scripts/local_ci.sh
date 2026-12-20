@@ -57,23 +57,28 @@ CI_VERSION="${ZURAFFA_CI_VERSION:-^1.0.0}"
 # The full zorphy suite under coverage runs well past the engine's 45-minute
 # per-step default on a loaded host: it was SIGTERM'd at 2700s after 45m of
 # advancing CPU, no hang (issue #1218). Raise the hard ceiling to 90m for the
-# workflow gate. An explicit --step-timeout/--timeout from the caller wins, and
-# a subcommand (coverage, workspace, ...) is dispatched by the engine before its
-# own parser reads anything, so it never receives the flag.
-case "${1:-}" in
-    coverage|workspace|manifest-check|publish-check|janitor|release-audit|hooks|app-gate|init|api-golden|sweep-progress|status|run|train|version) ;;
-    *)
-        timeout_set=0
-        for arg in "$@"; do
-            case "$arg" in
-                --step-timeout|--step-timeout=*|--timeout|--timeout=*) timeout_set=1 ;;
-            esac
-        done
-        if [ "$timeout_set" -eq 0 ]; then
-            set -- "$@" --step-timeout 90m
-        fi
-        ;;
-esac
+# workflow gate. An explicit --step-timeout/--timeout from the caller wins.
+# Every invocation reaches the engine's main parser: it dispatches a
+# subcommand only when that is argv[1], and this adapter always passes
+# --repo first.
+timeout_set=0
+expect_value=0
+for arg in "$@"; do
+    if [ "$expect_value" -eq 1 ]; then
+        expect_value=0
+        continue
+    fi
+    case "$arg" in
+        --step-timeout|--step-timeout=*|--timeout|--timeout=*) timeout_set=1 ;;
+        # Options that take a value: the next token is that value, even when
+        # it looks like a flag. Keep in step with zuraffa_ci's top-level
+        # parser (lib/src/cli/options.dart).
+        --repo|-r|--workflow|--job|-j|--base|--head|--before|--merge-with|--event|--progress|--progress-file|--parallel|--jobs|--test-concurrency|--test-timeout|--idle-timeout|--min-free-mb) expect_value=1 ;;
+    esac
+done
+if [ "$timeout_set" -eq 0 ]; then
+    set -- "$@" --step-timeout 90m
+fi
 
 # 1. explicit checkout, 2. the development sibling.
 PACKAGE_DIR=""
