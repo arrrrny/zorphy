@@ -1,0 +1,100 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+/// `scripts/local_ci.sh` - the per-step timeout ceiling (issue #1218).
+///
+/// The full zorphy suite under coverage ran 45+ minutes on a loaded host with
+/// the CPU advancing the whole time (no hang), and the engine's 45-minute
+/// per-step default SIGTERM'd it - so a merge task could never certify the
+/// suite through the local gate. The adapter raises the default to 90 minutes;
+/// an explicit `--step-timeout`/`--timeout` from the caller still wins, and a
+/// subcommand (`coverage`, ...) keeps its own parser untouched.
+///
+/// Every case runs the real script against a fake `dart` on PATH, so the
+/// decision under test is the script's, not a re-implementation of it.
+void main() {
+  final script = File('${Directory.current.parent.path}/scripts/local_ci.sh');
+
+  late Directory tmp;
+  late File dartLog;
+
+  setUp(() {
+    tmp = Directory.systemTemp.createTempSync('local_ci_step_timeout_');
+    Directory('${tmp.path}/bin').createSync();
+    Directory('${tmp.path}/repo/scripts').createSync(recursive: true);
+    script.copySync('${tmp.path}/repo/scripts/local_ci.sh');
+    dartLog = File('${tmp.path}/dart.log');
+    final dart = File('${tmp.path}/bin/dart')
+      ..writeAsStringSync(r'''#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$DART_LOG"
+if [ "$1" = pub ] && [ "$2" = global ] && [ "$3" = list ]; then
+  printf '%s\n' "zuraffa_ci 1.0.0"
+  exit 0
+fi
+exit 0
+''');
+    Process.runSync('chmod', ['+x', dart.path]);
+  });
+
+  tearDown(() => tmp.deleteSync(recursive: true));
+
+  ProcessResult run(List<String> args, {String package = ''}) {
+    return Process.runSync(
+      'bash',
+      ['${tmp.path}/repo/scripts/local_ci.sh', ...args],
+      environment: {
+        'PATH': '${tmp.path}/bin:${Platform.environment['PATH']}',
+        'DART_LOG': dartLog.path,
+        'ZURAFFA_CI_VERSION': '^1.0.0',
+        'ZURAFFA_CI_PACKAGE': package,
+        'HOME': tmp.path,
+      },
+    );
+  }
+
+  String engineCall() => dartLog.readAsLinesSync().last;
+
+  test('the bare gate carries a 90m step ceiling by default', () {
+    final result = run(['--plan']);
+
+    expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+    expect(engineCall(), contains('--step-timeout 90m'));
+  });
+
+  test('a local checkout invocation carries the same default', () {
+    final package = Directory('${tmp.path}/zuraffa_ci')..createSync();
+    File('${package.path}/pubspec.yaml')
+        .writeAsStringSync('name: zuraffa_ci\n');
+
+    final result = run(['--plan'], package: package.path);
+
+    expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+    expect(engineCall(), contains('--step-timeout 90m'));
+  });
+
+  for (final explicit in <List<String>>[
+    ['--step-timeout', '30m'],
+    ['--step-timeout=30m'],
+    ['--timeout', '20m'],
+    ['--timeout=20m'],
+  ]) {
+    test('an explicit ${explicit.join(' ')} wins over the default', () {
+      final result = run(explicit);
+
+      expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+      final call = engineCall();
+      expect(call, contains(explicit.join(' ')));
+      expect(call, isNot(contains('--step-timeout 90m')));
+    });
+  }
+
+  test('a subcommand keeps its own parser: no ceiling is injected', () {
+    final result = run(['coverage', '--min', '100']);
+
+    expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+    final call = engineCall();
+    expect(call, isNot(contains('--step-timeout')));
+    expect(call, contains('coverage --min 100'));
+  });
+}

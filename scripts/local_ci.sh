@@ -23,6 +23,10 @@
 #                                        the same chain inside the full run
 #   scripts/local_ci.sh --diff-only      grade only the pushed range instead of
 #                                        the whole scope a PR run judges
+#   scripts/local_ci.sh --step-timeout 30m
+#                                        override the 90m per-step ceiling this
+#                                        adapter sets by default (issue #1218;
+#                                        the engine default is 45m)
 #   scripts/local_ci.sh --json           machine-readable report
 #
 # `--plan` and `--dry-run` are the same thing. `--repo` is this repository.
@@ -49,6 +53,27 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CI_VERSION="${ZURAFFA_CI_VERSION:-^1.0.0}"
+
+# The full zorphy suite under coverage runs well past the engine's 45-minute
+# per-step default on a loaded host: it was SIGTERM'd at 2700s after 45m of
+# advancing CPU, no hang (issue #1218). Raise the hard ceiling to 90m for the
+# workflow gate. An explicit --step-timeout/--timeout from the caller wins, and
+# a subcommand (coverage, workspace, ...) is dispatched by the engine before its
+# own parser reads anything, so it never receives the flag.
+case "${1:-}" in
+    coverage|workspace|manifest-check|publish-check|janitor|release-audit|hooks|app-gate|init|api-golden|sweep-progress|status|run|train|version) ;;
+    *)
+        timeout_set=0
+        for arg in "$@"; do
+            case "$arg" in
+                --step-timeout|--step-timeout=*|--timeout|--timeout=*) timeout_set=1 ;;
+            esac
+        done
+        if [ "$timeout_set" -eq 0 ]; then
+            set -- "$@" --step-timeout 90m
+        fi
+        ;;
+esac
 
 # 1. explicit checkout, 2. the development sibling.
 PACKAGE_DIR=""
