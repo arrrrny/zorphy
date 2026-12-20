@@ -85,22 +85,16 @@
   pre-publish `check_lib_src_tree.sh` guard fails on any deletion since the
   previous `v*` tag unless the override acknowledges it, and every removal plus
   its replacement path must be named in the changelog (#358).
-- **The internal `zorphy_annotation` pin has two admissible shapes, and both must
-  stay green on master.** A release has two legitimate states and the guards have
-  to accept both (issue #1104):
-  - `^<current version>` — the post-publish shape `publish.sh` writes once the
-    new versions are on the registry;
-  - `^<previously published version>` — the shape the release commit carries,
-    because the version it names cannot resolve in the pristine clone the
-    pre-publish gate builds.
-
-  `check_version_sync.sh` accepts either, reading "previously published" from the
-  same `annotation-v*` tags `check_internal_constraints.sh` reads, so the two
-  cannot disagree. The widening is one release wide: a pin two releases stale is
-  rejected, and once the current version is tagged the older pin stops being
-  admissible. `zorphy/test/release/version_sync_pin_shapes_test.dart` pins all of
-  it. Do **not** hand-edit the pin to satisfy one guard — that is the 3.9.0
-  failure, and it will recur.
+- **The internal `zorphy_annotation` pin names the release being cut.**
+  `publish.sh` raises it to `^<version>` (together with the per-release
+  constraint snapshot) in the release commit, before the pre-publish gate, so
+  the published artifact never carries a floor older than the annotation APIs
+  its generated code uses (issue #1226). `check_internal_constraints.sh`
+  requires exactly that floor, and `check_version_sync.sh` accepts
+  `^<current version>` (the shape a release produces) as well as
+  `^<previously published version>` for an older commit, reading "previously
+  published" from the `annotation-v*` tags. Do **not** hand-edit the pin to
+  satisfy one guard — that is the 3.9.0 failure, and it will recur.
 - **Review fixes are batched into the next patch, not re-released one PR at a
   time.** A review pass on a merged release PR keeps landing minutes after the
   upload (3.9.0 shipped, then #1107 fixed the `@JsonKey` emission it had left
