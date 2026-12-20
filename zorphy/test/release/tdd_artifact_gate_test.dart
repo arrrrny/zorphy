@@ -66,9 +66,23 @@ const _redCycleLog = '''
 ''';
 
 /// A behaviour-preserving RED record: equivalent-mutant removal proven by
-/// `dart run mutation_test` (survivors on base, 0 on HEAD), under the
+/// `dart run zuraffa_mutation_test` (survivors on base, 0 on HEAD), under the
 /// unchanged-test lock.
 const _behaviourPreservingRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — equivalent-mutant removal
+
+**RED evidence (behaviour-preserving):**
+
+- `dart run zuraffa_mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → `Undetected Mutations: 3 (2.63%)` on the base; `0 (0.00%)` on HEAD.
+''';
+
+/// The pre-rename spelling, as a historical cycle-log recorded it. The gate
+/// must keep accepting it: the log is evidence of the command that ran then,
+/// and rewriting history to the new name would be a lie about what was run.
+const _historicalBehaviourPreservingRed = '''
 # Cycle Log — synthetic
 
 ## Cycle 1 — equivalent-mutant removal
@@ -509,6 +523,32 @@ void main() {
             'a behaviour-preserving RED with no modified test must pass:\n$out',
       );
     });
+
+    test(
+      'a historical RED recorded with the pre-rename command still passes',
+      () {
+        // The dependency swap renamed the executable, not the logs that already
+        // exist: a cycle-log entry recording `dart run mutation_test` is honest
+        // evidence of what ran before the rename, so the gate accepts both.
+        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+        final head = commit({
+          'zorphy/lib/src/placeholder.dart': '// simplified, no test touched\n',
+          'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+              _historicalBehaviourPreservingRed,
+        }, 'refactor: remove equivalent mutant, historical command spelling');
+
+        final result = runGate(base, head);
+        final out = '${result.stdout}\n${result.stderr}';
+
+        expect(
+          result.exitCode,
+          0,
+          reason:
+              'a pre-rename RED record must keep matching (historical logs are '
+              'not rewritten):\n$out',
+        );
+      },
+    );
 
     test('mutation_test evidence under the plain marker FAILS, and the verdict '
         'names the marker that selects the shape', () {
