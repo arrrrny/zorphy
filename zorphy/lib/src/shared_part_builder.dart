@@ -145,9 +145,7 @@ class _ZorphySharedPartBuilder extends Builder {
     // re-formats. Falling back to latest only when the lookup fails mirrors
     // dart_style's own CLI resolution.
     final packageConfig = await buildStep.packageConfig;
-    final languageVersion = packageConfig
-        .packageOf(buildStep.inputId.uri)
-        ?.languageVersion;
+    final languageVersion = languageVersionOf(packageConfig, buildStep.inputId);
     final source = _format(
       '$partOf${_withLintHeader(output)}',
       languageVersion: languageVersion,
@@ -334,6 +332,22 @@ class _ZorphySharedPartBuilder extends Builder {
 String _withLintHeader(String output) =>
     '// ignore_for_file: type=lint\n'
     '$output';
+
+/// The language version of the package that owns [inputId], or null when the
+/// package config does not list it.
+///
+/// [PackageConfig.packageOf] resolves FILESYSTEM uris against each package's
+/// root directory, but a build asset's [AssetId.uri] is a `package:` uri (or
+/// `asset:` outside `lib/`), which it always answers null for. The null then
+/// silently fell back to [DartFormatter.latestLanguageVersion], so the part was
+/// written in the latest style while a consumer on an older language version
+/// re-formatted it (issue #1232). The asset already carries its package name,
+/// so look that up directly.
+@visibleForTesting
+LanguageVersion? languageVersionOf(
+  PackageConfig packageConfig,
+  AssetId inputId,
+) => packageConfig[inputId.package]?.languageVersion;
 
 /// Formats assembled generated source so the written part is a fixed point of
 /// [DartFormatter] (issue #584).

@@ -49,11 +49,14 @@ class CapturingBuildStep implements BuildStep {
     this._resolver,
     Map<String, String> initialDigests, {
     AssetId? inputId,
+    PackageConfig? packageConfig,
   }) : digests = {...initialDigests},
-       _inputId = inputId ?? AssetId('test_pkg', 'lib/nodes.dart');
+       _inputId = inputId ?? AssetId('test_pkg', 'lib/nodes.dart'),
+       _packageConfig = packageConfig ?? PackageConfig(const <Package>[]);
 
   final Resolver _resolver;
   final AssetId _inputId;
+  final PackageConfig _packageConfig;
   final Map<String, String> digests;
   final Map<String, String> written = {};
 
@@ -114,8 +117,7 @@ class CapturingBuildStep implements BuildStep {
   }
 
   @override
-  Future<PackageConfig> get packageConfig async =>
-      PackageConfig(const <Package>[]);
+  Future<PackageConfig> get packageConfig async => _packageConfig;
 
   @override
   Future<LibrarySourceSink?> get librarySourceSink async => null;

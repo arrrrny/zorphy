@@ -22,6 +22,8 @@ import 'dart:io';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:build/build.dart';
 import 'package:dart_style/dart_style.dart';
+import 'package:package_config/package_config.dart';
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/shared_part_builder.dart';
 
@@ -74,6 +76,98 @@ void main() {
         reason:
             'builder output is not formatted — a regeneration would show '
             'a non-empty git diff until `dart format` runs (#584)',
+      );
+    });
+  });
+
+  // Regression for arrrrny/zorphy#1232: the consumer's language version is
+  // what its own `dart format` resolves, and the formatter's style is
+  // language-versioned (dart_style gates `useSoftOverflow` on >= 3.13). The
+  // builder resolved the package with `PackageConfig.packageOf(inputId.uri)`,
+  // but a build asset's uri is a `package:` uri, which `packageOf` answers
+  // null for (it resolves filesystem uris against each package root) — so the
+  // builder silently formatted with the latest style while a 3.11 consumer
+  // re-wrapped the part. This drives the REAL builder with a real package
+  // config at language version 3.11 and asserts the written bytes are a fixed
+  // point of the 3.11 formatter.
+  group('shared-part builder honors the consumer language version (#1232)', () {
+    late Directory tempDir;
+
+    setUp(() {
+      tempDir = makeSharedPartFixtureDir('test/.shared_part_language_tmp');
+      // A union with long subtype names: its boundary codec emits an
+      // over-long `expected: 'String (one of: …)'` literal, the exact shape
+      // that formats differently before and after language version 3.13.
+      File('${tempDir.path}/nodes.dart').writeAsStringSync(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        "part 'nodes.zorphy.dart';\n\n"
+        '@ZorphyUnion()\n'
+        'abstract class \$Node {\n'
+        '  factory \$Node.column() = \$ZfaColumnNode;\n'
+        '  factory \$Node.row() = \$ZfaRowNode;\n'
+        '  factory \$Node.stack() = \$ZfaStackNode;\n'
+        '  factory \$Node.expanded() = \$ZfaExpandedNode;\n'
+        '  factory \$Node.padding() = \$ZfaPaddingNode;\n'
+        '  factory \$Node.align() = \$ZfaAlignNode;\n'
+        '}\n\n'
+        'class \$ZfaColumnNode implements \$Node {\n'
+        '  const \$ZfaColumnNode();\n'
+        '}\n\n'
+        'class \$ZfaRowNode implements \$Node {\n'
+        '  const \$ZfaRowNode();\n'
+        '}\n\n'
+        'class \$ZfaStackNode implements \$Node {\n'
+        '  const \$ZfaStackNode();\n'
+        '}\n\n'
+        'class \$ZfaExpandedNode implements \$Node {\n'
+        '  const \$ZfaExpandedNode();\n'
+        '}\n\n'
+        'class \$ZfaPaddingNode implements \$Node {\n'
+        '  const \$ZfaPaddingNode();\n'
+        '}\n\n'
+        'class \$ZfaAlignNode implements \$Node {\n'
+        '  const \$ZfaAlignNode();\n'
+        '}\n',
+      );
+    });
+
+    tearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+
+    test('a 3.11 package writes a 3.11 fixed point', () async {
+      final root = await resolveSharedPartRoot(tempDir.path, 'nodes.dart');
+      // The real package config shape `dart pub get` writes: the package
+      // that owns the input, at the language version its pubspec resolves.
+      final packageConfig = PackageConfig([
+        Package(
+          'test_pkg',
+          Uri.directory(tempDir.path),
+          languageVersion: LanguageVersion(3, 11),
+        ),
+      ]);
+      final buildStep = CapturingBuildStep(SingleLibraryResolver(root), {
+        'lib/nodes.dart': 'd1',
+      }, packageConfig: packageConfig);
+      await zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep);
+
+      final written = buildStep.written['lib/nodes.zorphy.dart'];
+      expect(written, isNotNull, reason: 'builder wrote no output');
+      final emitted = written!;
+      expect(
+        emitted,
+        contains('zfa_expanded_node'),
+        reason: 'fixture emitted no long union discriminator literal',
+      );
+
+      final formatter = DartFormatter(languageVersion: Version(3, 11, 0));
+      expect(
+        formatter.format(emitted),
+        equals(emitted),
+        reason:
+            'builder output is not a fixed point at the consumer language '
+            'version (3.11) — the consumer `dart format` would re-wrap the '
+            'part and its --set-exit-if-changed gate would fail (#1232)',
       );
     });
   });
