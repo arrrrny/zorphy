@@ -532,3 +532,25 @@ dart test -j 2 test/contract_test test/utils test/runtime/type_ref_emitter_test.
 dart test -j 2 test/release/mutation_scope_inventory_test.dart test/release/mutation_weights_inventory_test.dart → 00:00 +14: All tests passed!
 dart test -j 2 test/emission/archetype_composer_test.dart → 00:18 +12: All tests passed!
 ```
+
+## Base repair: entity_tools split back under the module ceiling
+
+**RED evidence** (before the split):
+
+- `cd zorphy && dart test test/release/module_size_test.dart`
+  → `00:21 +90 -1: Some tests failed.`
+  - `Expected: empty`
+  - `Actual: ['zorphy/lib/src/mcp/zorphy_mcp_server/entity_tools.dart: 417']`
+
+**GREEN evidence**:
+
+- `cd zorphy && dart test test/release/module_size_test.dart` → `All tests passed!`
+- `cd zorphy && dart test test/mcp/` → `All tests passed!`
+
+The split moves declarations between existing parts of the same library:
+`_validateFieldMembers` / `_fieldDefinitions` / `_variantDefinitions` now sit
+beside the definition decoders in `definitions.dart`, and `_listEntities` /
+`_migrateV3` beside the other tool handlers in `more_tools.dart`.
+`entity_tools.dart` 417 → 267, `definitions.dart` 62 → 144, `more_tools.dart`
+169 → 237; every module stays under 350. No new source file, so the mutation
+scope and the test-pairing baseline are unchanged.

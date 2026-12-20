@@ -167,3 +167,71 @@ Future<String> _doctor(Map<String, Object?> arguments) async {
       'Deleted (dry run): ${result.deletedFiles.length}\n'
       'Regenerated: ${result.regeneratedCount}';
 }
+
+Future<String> _listEntities(Map<String, Object?> arguments) async {
+  final directory = Directory(
+    confineWorkspacePath(
+      _optionalString(arguments, 'directory') ?? 'lib/src/domain/entities',
+      argument: 'directory',
+    ),
+  );
+  if (!await directory.exists()) return 'No Zorphy v3 declarations found.';
+
+  const archetypes = {
+    'ZorphyEntity',
+    'ZorphyValue',
+    'ZorphyUnion',
+    'ZorphyState',
+    'ZorphyIntent',
+  };
+  final declarations = <String>[];
+  await for (final entity in directory.list(
+    recursive: true,
+    followLinks: false,
+  )) {
+    if (entity is! File ||
+        !entity.path.endsWith('.dart') ||
+        entity.path.endsWith('.g.dart') ||
+        entity.path.endsWith('.zorphy.dart') ||
+        entity.path.endsWith('.freezed.dart')) {
+      continue;
+    }
+    final parsed = parseString(
+      content: await entity.readAsString(),
+      throwIfDiagnostics: false,
+    );
+    for (final declaration in parsed.unit.declarations) {
+      if (declaration is EnumDeclaration) {
+        declarations.add('${declaration.namePart.typeName.lexeme} — enum');
+        continue;
+      }
+      if (declaration is! ClassDeclaration) continue;
+      for (final annotation in declaration.metadata) {
+        if (archetypes.contains(annotation.name.name)) {
+          final name = declaration.namePart.typeName.lexeme.replaceAll(
+            r'$',
+            '',
+          );
+          declarations.add('$name — ${annotation.toSource()}');
+        }
+      }
+    }
+  }
+  declarations.sort();
+  return declarations.isEmpty
+      ? 'No Zorphy v3 declarations found.'
+      : 'Zorphy v3 declarations:\n${declarations.join('\n')}';
+}
+
+Future<String> _migrateV3(Map<String, Object?> arguments) async {
+  final String path = confineWorkspacePath(
+    _requireString(arguments, 'path'),
+    argument: 'path',
+  );
+  final bool apply = _optionalBool(arguments, 'apply') ?? false;
+  final result = await const MigrateV3Runner().run(target: path, apply: apply);
+  if (result.exitCode != 0) {
+    throw StateError('migrate_v3 exited ${result.exitCode}:\n${result.output}');
+  }
+  return result.output.isEmpty ? 'migrate_v3 completed.' : result.output;
+}

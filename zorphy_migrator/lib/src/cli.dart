@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
@@ -41,13 +42,26 @@ class MigratorCli {
     r'\.(freezed|g|zorphy|zorphy2)\.dart$',
   );
 
-  /// A `part of` directive, wherever it sits in the file.
+  /// Byte cap for the header probe that detects `part of` directives.
   ///
-  /// `multiLine` is load-bearing: without it `^` anchors at the start of the
-  /// file only, so a part opening with a license header, a `// @dart=` line
-  /// or any other comment is not recognised — and a generated part names
-  /// every class in its library, which would make all of them look used.
-  static final _sharedPartPattern = RegExp(r'^\s*part\s+of\s', multiLine: true);
+  /// A shared part is recognized from its header alone, so a huge source
+  /// file is never read into memory. A directive past the cap is missed on
+  /// purpose: the file then stays in the scan, the conservative direction
+  /// (the same one an unreadable file gets), instead of silently shrinking
+  /// the evidence set the detectors decide on.
+  static const _headerProbeBytes = 8 * 1024;
+
+  /// Directories never descended into: VCS metadata, tool state, build
+  /// output, and build_runner's reserved tree.
+  static const _prunedDirectories = {'.git', '.dart_tool', 'build', '_br_'};
+
+  /// A `part of` directive at the start of the header, after leading
+  /// whitespace and comments are stripped by [_stripLeadingTrivia].
+  ///
+  /// A generated part names every class in its library, which would make all
+  /// of them look used, so these files must be recognized however long the
+  /// license header in front of the directive is.
+  static final _partOfPattern = RegExp(r'^part\s+of\s');
 
   Future<int> run(List<String> arguments) async {
     final parser = ArgParser()
@@ -135,6 +149,9 @@ class MigratorCli {
       byFile.putIfAbsent(p.normalize(m.filePath), () => []).add(m);
     }
 
+    // Prepare EVERY rewrite in memory before touching the disk: a failure
+    // while preparing one file must leave all files exactly as they were.
+    final planned = <String, ({String source, String revised})>{};
     for (final entry in byFile.entries) {
       final file = entry.key;
       final fileModels = entry.value;
@@ -161,20 +178,55 @@ class MigratorCli {
       }
 
       if (replacements.isEmpty) continue;
-      final revised = rewriter.ensureJsonAnnotationImport(
-        rewriter.applySpans(source, replacements),
+      planned[file] = (
+        source: source,
+        revised: rewriter.ensureJsonAnnotationImport(
+          rewriter.applySpans(source, replacements),
+        ),
       );
-
-      if (apply) {
-        await File(file).writeAsString(revised);
-      } else {
-        diffs.write(rewriter.unifiedDiff(source, revised, p.relative(file)));
-      }
     }
 
-    // `diffs` is only filled on the dry-run path, so `!apply` is implied.
-    if (diffs.isNotEmpty) {
-      stdout.write(diffs);
+    if (apply) {
+      // Prepare EVERY temp file before renaming any: a failure while writing
+      // (disk full, a read-only directory, a file removed concurrently) then
+      // leaves every original untouched instead of a partially migrated tree,
+      // and is reported through the exit-code contract instead of escaping
+      // `run()` as a stack trace.
+      final prepared = <({File temp, File target})>[];
+      try {
+        for (final entry in planned.entries) {
+          prepared.add(_prepareTemp(File(entry.key), entry.value.revised));
+        }
+        for (final entry in prepared) {
+          entry.temp.renameSync(entry.target.path);
+        }
+      } on FileSystemException catch (e) {
+        for (final entry in prepared) {
+          if (entry.temp.existsSync()) {
+            try {
+              entry.temp.deleteSync();
+            } on FileSystemException {
+              // Best effort: the originals are untouched either way.
+            }
+          }
+        }
+        stderr.writeln('Apply error: $e');
+        return exitAnalysisError;
+      }
+    } else {
+      // `diffs` is only filled on the dry-run path.
+      for (final entry in planned.entries) {
+        diffs.write(
+          rewriter.unifiedDiff(
+            entry.value.source,
+            entry.value.revised,
+            p.relative(entry.key),
+          ),
+        );
+      }
+      if (diffs.isNotEmpty) {
+        stdout.write(diffs);
+      }
     }
 
     final report = MigrationReport(
@@ -211,12 +263,35 @@ class MigratorCli {
       final f = File(target);
       if (f.path.endsWith('.dart') && !skip(f)) files.add(f.absolute.path);
     } else if (entity == FileSystemEntityType.directory) {
-      // One recursive walk covers a package root's `test/` and
+      // One explicit walk covers a package root's `test/` and
       // `integration_test/` too: adding them as extra roots only produced
       // duplicates the final `toSet()` removed.
-      for (final e in Directory(target).listSync(recursive: true)) {
-        if (e is File && e.path.endsWith('.dart') && !skip(e)) {
-          files.add(e.absolute.path);
+      //
+      // `followLinks: false` is deliberate: with links followed, a symlink
+      // cycle duplicates the whole tree and a link out of the target root
+      // scans (and later rewrites) files the caller never named. A pruned
+      // directory is skipped before it is descended into, not filtered after
+      // its files were already walked.
+      final pending = <Directory>[Directory(target)];
+      while (pending.isNotEmpty) {
+        final dir = pending.removeLast();
+        final List<FileSystemEntity> entries;
+        try {
+          entries = dir.listSync(followLinks: false);
+        } on FileSystemException {
+          // An unreadable directory is skipped, not fatal: the files found
+          // elsewhere are still worth scanning.
+          continue;
+        }
+        for (final e in entries) {
+          if (e is Directory) {
+            if (_prunedDirectories.contains(p.basename(e.path))) continue;
+            pending.add(e);
+          } else if (e is File && e.path.endsWith('.dart') && !skip(e)) {
+            files.add(e.absolute.path);
+          }
+          // A Link is left alone on purpose: following it is exactly how a
+          // cycle or an out-of-tree scan happens.
         }
       }
     }
@@ -231,12 +306,106 @@ class MigratorCli {
       if (file.split(Platform.pathSeparator).contains('_br_')) return true;
       final String head;
       try {
-        head = File(file).readAsStringSync();
+        head = _readHeader(file);
       } on FileSystemException {
         return false;
       }
-      return _sharedPartPattern.hasMatch(head);
+      return _partOfPattern.hasMatch(_stripLeadingTrivia(head));
     });
     return files.toSet().toList()..sort();
+  }
+
+  /// Reads at most [_headerProbeBytes] from the start of [path].
+  String _readHeader(String path) {
+    final raf = File(path).openSync();
+    try {
+      final bytes = raf.readSync(_headerProbeBytes);
+      // The cap can cut a multi-byte character in half: malformed trailing
+      // bytes are expected and must not turn into an exception.
+      return utf8.decode(bytes, allowMalformed: true);
+    } finally {
+      raf.closeSync();
+    }
+  }
+
+  /// Drops leading whitespace and comments (line, doc, and nested block) so a
+  /// license header or a `// @dart=` line cannot hide the first directive.
+  ///
+  /// Returns the empty string when the cap cut the header inside trivia: the
+  /// caller then keeps the file, the conservative direction.
+  String _stripLeadingTrivia(String source) {
+    var i = 0;
+    while (i < source.length) {
+      if (source.startsWith('//', i)) {
+        final newline = source.indexOf('\n', i);
+        if (newline < 0) return '';
+        i = newline + 1;
+      } else if (source.startsWith('/*', i)) {
+        var depth = 1;
+        i += 2;
+        while (i < source.length && depth > 0) {
+          if (source.startsWith('/*', i)) {
+            depth++;
+            i += 2;
+          } else if (source.startsWith('*/', i)) {
+            depth--;
+            i += 2;
+          } else {
+            i++;
+          }
+        }
+        if (depth > 0) return '';
+      } else if (_isWhitespace(source.codeUnitAt(i))) {
+        i++;
+      } else {
+        break;
+      }
+    }
+    return source.substring(i);
+  }
+
+  static bool _isWhitespace(int codeUnit) =>
+      codeUnit == 0x20 || // space
+      codeUnit == 0x09 || // tab
+      codeUnit == 0x0A || // line feed
+      codeUnit == 0x0D; // carriage return
+
+  /// Writes [contents] beside [file] as a temp file and returns the pair a
+  /// later rename completes.
+  ///
+  /// The destination is resolved first: a symlinked target is written through
+  /// (the link stays a link) instead of being replaced by the rename. The
+  /// original's permission bits are restored on the temp file before the
+  /// rename, because a rename swaps the inode and the temp would otherwise
+  /// carry `0666 & ~umask` (a `0600` source silently widening to `0644`).
+  /// Ownership and ACLs/xattrs cannot be restored without privileges.
+  ({File temp, File target}) _prepareTemp(File file, String contents) {
+    final target = File(file.resolveSymbolicLinksSync());
+    final originalMode = target.existsSync()
+        ? target.statSync().mode & 0xFFF
+        : null;
+    final temp = File(
+      p.join(
+        target.parent.path,
+        '.${p.basename(target.path)}.$pid.'
+        '${DateTime.now().microsecondsSinceEpoch}.tmp',
+      ),
+    );
+    try {
+      temp.writeAsStringSync(contents, flush: true);
+      if (originalMode != null && !Platform.isWindows) {
+        Process.runSync('chmod', [originalMode.toRadixString(8), temp.path]);
+      }
+    } on FileSystemException {
+      if (temp.existsSync()) {
+        try {
+          temp.deleteSync();
+        } on FileSystemException {
+          // Best effort: the original file is untouched either way.
+        }
+      }
+      rethrow;
+    }
+    return (temp: temp, target: target);
   }
 }

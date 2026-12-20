@@ -199,3 +199,17 @@ cd zorphy_annotation && dart test -j 2 test/list_patch_delta_test.dart test/map_
 ```
 
 **GREEN evidence.** Same command → `00:04 +20: All tests passed!`
+
+## Base repair: the signed-zero expectation follows #1197
+
+**RED evidence** (the stale expectation on master):
+
+- `cd zorphy && dart test test/runtime/intent_digest_evaluated_test.dart`
+  → `00:32 +174 -1: Some tests failed.`
+  - `Expected: '{"fields":{"value":-0.0},"intentName":"double"}'`
+  - `Actual: '{"fields":{"value":0.0},"intentName":"double"}'`
+
+**GREEN evidence**: the same command → `All tests passed!`. The case now pins
+the fold instead of dropping it: `-0.0` and `0.0` share one canonical form and
+one digest, exactly as `zorphy_annotation/test/intent_test.dart` already
+asserts for #1197.

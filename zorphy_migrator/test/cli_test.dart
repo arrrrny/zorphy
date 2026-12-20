@@ -32,6 +32,8 @@ void main() {
     List<ManualItem> manualItems = const [],
     bool isUnfreezed = false,
     ModelDialect dialect = ModelDialect.freezed,
+    int spanStart = 0,
+    int spanEnd = 0,
   }) => FreezedClassModel(
     name: name,
     filePath: filePath ?? p.join(root.path, 'user.dart'),
@@ -43,8 +45,8 @@ void main() {
     isUnfreezed: isUnfreezed,
     manualItems: manualItems,
     dialect: dialect,
-    spanStart: 0,
-    spanEnd: 0,
+    spanStart: spanStart,
+    spanEnd: spanEnd,
   );
 
   group('argument parsing', () {
@@ -194,4 +196,213 @@ void main() {
       expect(File(report).readAsStringSync(), contains('User.custom'));
     });
   });
+
+  group('file discovery safety', () {
+    Future<List<String>> collected() async {
+      final seen = <String>[];
+      final cli = MigratorCli(
+        detectModels: (files) async {
+          seen.addAll(files);
+          return const [];
+        },
+      );
+      await cli.run(['migrate', root.path]);
+      return seen;
+    }
+
+    test('pruned directories are never scanned', () async {
+      final user = write('src/user.dart', 'class User {}\n');
+      for (final dir in ['.git', '.dart_tool', 'build', '_br_']) {
+        write('$dir/skip.dart', 'class Skip {}\n');
+      }
+      expect(await collected(), [user]);
+    });
+
+    test('a link cycle under _br_ is never walked', () async {
+      final user = write('src/user.dart', 'class User {}\n');
+      final nested = Directory(p.join(root.path, '_br_', 'nested'))
+        ..createSync(recursive: true);
+      File(p.join(nested.path, 'skip.dart'))
+          .writeAsStringSync('class Skip {}\n');
+      // The recursive walk this replaced followed this link forever: the
+      // cycle is only harmless if `_br_` is pruned before it is descended.
+      Link(p.join(nested.path, 'loop')).createSync(root.path);
+      expect(await collected(), [user]);
+    }, skip: Platform.isWindows ? 'symlinks need privileges' : false);
+
+    test('symlinks out of the target root are not followed', () async {
+      final outside = Directory.systemTemp.createTempSync('migrator_outside_');
+      addTearDown(() => outside.deleteSync(recursive: true));
+      File(p.join(outside.path, 'secret.dart'))
+          .writeAsStringSync('class Secret {}\n');
+      final user = write('src/user.dart', 'class User {}\n');
+      Link(p.join(root.path, 'escape')).createSync(outside.path);
+      Link(p.join(root.path, 'secret.dart'))
+          .createSync(p.join(outside.path, 'secret.dart'));
+      expect(await collected(), [user]);
+    }, skip: Platform.isWindows ? 'symlinks need privileges' : false);
+
+    test('a symlink cycle does not loop or duplicate the walk', () async {
+      final user = write('src/user.dart', 'class User {}\n');
+      Link(p.join(root.path, 'src', 'loop')).createSync(root.path);
+      expect(await collected(), [user]);
+    }, skip: Platform.isWindows ? 'symlinks need privileges' : false);
+  });
+
+  group('part of detection', () {
+    Future<List<String>> collected() async {
+      final seen = <String>[];
+      final cli = MigratorCli(
+        detectModels: (files) async {
+          seen.addAll(files);
+          return const [];
+        },
+      );
+      await cli.run(['migrate', root.path]);
+      return seen;
+    }
+
+    test('leading comments before part of still mark a shared part', () async {
+      write('user.dart', 'class User {}\n');
+      final shared = write(
+        'shared.dart',
+        '// Copyright header\n// second line\n\n/* block\n   comment */\n'
+            'part of "library.dart";\nclass A {}\n',
+      );
+      expect(await collected(), isNot(contains(shared)));
+    });
+
+    test('a large source file is not dropped by the bounded probe', () async {
+      final large = write(
+        'large.dart',
+        'class Large {\n${'  // filler line\n' * 5000}}\n',
+      );
+      expect(await collected(), contains(large));
+    });
+
+    test(
+      'the header probe is bounded: part of beyond the cap is not read',
+      () async {
+        write('user.dart', 'class User {}\n');
+        // 64 KiB of leading comment: far past any small header cap.
+        final padding = '// ${'x' * 65536}\n';
+        final late = write(
+          'late_part.dart',
+          '${padding}part of "library.dart";\nclass Late {}\n',
+        );
+        // Conservative fallback: an undecided probe keeps the file in the
+        // scan instead of silently shrinking the evidence set.
+        expect(await collected(), contains(late));
+      },
+    );
+  });
+
+  group('apply', () {
+    test(
+      '--apply rewrites the file atomically and leaves no temp file',
+      () async {
+        final source = 'class User {}\n';
+        final file = write('user.dart', source);
+        final cli = cliReturning([
+          model(filePath: file, spanStart: 0, spanEnd: source.length),
+        ]);
+        expect(
+          await cli.run(['migrate', root.path, '--apply']),
+          MigratorCli.exitClean,
+        );
+        expect(File(file).readAsStringSync(), isNot(source));
+        expect(
+          root
+              .listSync()
+              .whereType<File>()
+              .map((f) => p.basename(f.path))
+              .toList(),
+          ['user.dart'],
+        );
+      },
+    );
+
+    test('a preparation failure leaves every file untouched', () async {
+      final source = 'class User {}\n';
+      final file = write('user.dart', source);
+      final missing = p.join(root.path, 'missing.dart');
+      final cli = cliReturning([
+        model(filePath: file, spanStart: 0, spanEnd: source.length),
+        model(name: 'Gone', filePath: missing),
+      ]);
+      await expectLater(
+        cli.run(['migrate', root.path, '--apply']),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(File(file).readAsStringSync(), source);
+    });
+
+    test('a write failure mid-apply leaves every file untouched', () async {
+      final firstSource = 'class First {}\n';
+      final first = write('first.dart', firstSource);
+      final secondSource = 'class Second {}\n';
+      final second = write('blocked/second.dart', secondSource);
+      final blocked = Directory(p.join(root.path, 'blocked'));
+      Process.runSync('chmod', ['500', blocked.path]);
+      addTearDown(() => Process.runSync('chmod', ['700', blocked.path]));
+      final cli = cliReturning([
+        model(filePath: first, spanStart: 0, spanEnd: firstSource.length),
+        model(
+          name: 'Second',
+          filePath: second,
+          spanStart: 0,
+          spanEnd: secondSource.length,
+        ),
+      ]);
+      expect(
+        await cli.run(['migrate', root.path, '--apply']),
+        MigratorCli.exitAnalysisError,
+        reason: 'the failure is reported through the exit-code contract',
+      );
+      expect(File(first).readAsStringSync(), firstSource);
+      expect(File(second).readAsStringSync(), secondSource);
+    }, skip: _runsAsRoot ? 'root ignores directory permissions' : false);
+
+    test('--apply keeps the original permission bits', () async {
+      final source = 'class User {}\n';
+      final file = write('user.dart', source);
+      Process.runSync('chmod', ['600', file]);
+      final cli = cliReturning([
+        model(filePath: file, spanStart: 0, spanEnd: source.length),
+      ]);
+      expect(
+        await cli.run(['migrate', root.path, '--apply']),
+        MigratorCli.exitClean,
+      );
+      expect(File(file).statSync().mode & 0xFFF, 0x180); // 0600
+    }, skip: Platform.isWindows ? 'POSIX permissions' : false);
+
+    test('--apply writes through a symlink instead of replacing it', () async {
+      final source = 'class User {}\n';
+      final target = write('real.dart', source);
+      final link = Link(p.join(root.path, 'link.dart'))..createSync(target);
+      final cli = cliReturning([
+        model(filePath: link.path, spanStart: 0, spanEnd: source.length),
+      ]);
+      expect(
+        await cli.run(['migrate', root.path, '--apply']),
+        MigratorCli.exitClean,
+      );
+      expect(
+        FileSystemEntity.typeSync(link.path, followLinks: false),
+        FileSystemEntityType.link,
+      );
+      expect(File(target).readAsStringSync(), isNot(source));
+    }, skip: Platform.isWindows ? 'symlinks need privileges' : false);
+  });
 }
+
+/// Whether the test process runs as root: a mode-000 file stays readable
+/// then, so the permission-based pruning assertion cannot hold.
+final bool _runsAsRoot = () {
+  try {
+    return Process.runSync('id', ['-u']).stdout.toString().trim() == '0';
+  } on ProcessException {
+    return false;
+  }
+}();

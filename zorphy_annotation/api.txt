@@ -344,7 +344,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     new (const constructor: ZorphyAnd<T> Function(List<ZorphyFilter<T>>))
     filters (getter: List<ZorphyFilter<T>>)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyBoundaryResult (class<T> extends Object, sealed (immediate subtypes: BoundaryErr, BoundaryOk)):
     isOk (getter: bool)
     valueOrNull (getter: T?)
@@ -363,7 +363,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     field (getter: ZorphyField<T, Object?>)
     substring (getter: String)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyDomainBool (class extends Object, final):
     new (const constructor: ZorphyDomainBool Function())
   ZorphyEntity (class extends Object, final):
@@ -395,8 +395,8 @@ package:zorphy_annotation/zorphy_annotation.dart:
     field (getter: ZorphyField<T, V>)
     value (getter: V)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
-  ZorphyField (class<T extends Object?, V extends Object?> extends Object, final):
+    toWire (method: Map<String, Object?> Function())
+  ZorphyField (class<T, V> extends Object, final):
     new (const constructor: ZorphyField<T, V> Function({V Function(T)? get, bool ignore = false, String jsonKey = '', String name = '', String pointer = '', T Function(T, V)? set, String? wireName}))
     asObject (getter: ZorphyField<T, Object?>)
     get (getter: V Function(T))
@@ -418,31 +418,31 @@ package:zorphy_annotation/zorphy_annotation.dart:
     oneOf (method: ZorphyFilter<T> Function(Set<V>))
     toString (method: String Function())
   ZorphyFilter (class<T> extends Object, sealed (immediate subtypes: ZorphyAnd, ZorphyContains, ZorphyEquals, ZorphyGreaterThan, ZorphyGreaterThanOrEqual, ZorphyIn, ZorphyIsNotNull, ZorphyIsNull, ZorphyLessThan, ZorphyLessThanOrEqual, ZorphyNested, ZorphyNot, ZorphyNotEquals, ZorphyOr, ZorphyStartsWith)):
-    fromWire (static method: ZorphyFilter<T> Function<T>(Map<String, dynamic>, ZorphyField<T, Object?>? Function(String), {ZorphyFilter<dynamic> Function(Map<String, dynamic>)? resolveNested}))
+    fromWire (static method: ZorphyFilter<T> Function<T>(Map<String, Object?>, ZorphyField<T, Object?>? Function(String), {int maxDepth = 64, ZorphyFilter<Object?> Function(Map<String, Object?>)? resolveNested}))
     and (method: ZorphyFilter<T> Function(ZorphyFilter<T>))
     matches (method: bool Function(T))
     not (method: ZorphyFilter<T> Function())
     or (method: ZorphyFilter<T> Function(ZorphyFilter<T>))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyGreaterThan (class<T, V> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyGreaterThan<T, V> Function(ZorphyField<T, V>, V))
     field (getter: ZorphyField<T, V>)
     value (getter: V)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyGreaterThanOrEqual (class<T, V> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyGreaterThanOrEqual<T, V> Function(ZorphyField<T, V>, V))
     field (getter: ZorphyField<T, V>)
     value (getter: V)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyIn (class<T, V> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyIn<T, V> Function(ZorphyField<T, V>, List<V>))
     field (getter: ZorphyField<T, V>)
     values (getter: List<V>)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
-  ZorphyIndex (class<T extends Object?> extends Object, final):
+    toWire (method: Map<String, Object?> Function())
+  ZorphyIndex (class<T> extends Object, final):
     new (const constructor: ZorphyIndex<T> Function(Object?, {String? name, bool unique = false}))
     define (const constructor: ZorphyIndex<T> Function({required List<ZorphyField<T, Object?>> fields, required String name, bool unique = false}))
     componentSymbols (getter: List<Symbol>)
@@ -473,12 +473,12 @@ package:zorphy_annotation/zorphy_annotation.dart:
     new (const constructor: ZorphyIsNotNull<T> Function(ZorphyField<T, Object?>))
     field (getter: ZorphyField<T, Object?>)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyIsNull (class<T> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyIsNull<T> Function(ZorphyField<T, Object?>))
     field (getter: ZorphyField<T, Object?>)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyKeySort (class<T> extends Object, final):
     new (const constructor: ZorphyKeySort<T> Function({required List<ZorphyField<T, Object?>> components, bool descending = false, bool nullsFirst = false}))
     components (getter: List<ZorphyField<T, Object?>>)
@@ -497,13 +497,13 @@ package:zorphy_annotation/zorphy_annotation.dart:
     field (getter: ZorphyField<T, V>)
     value (getter: V)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyLessThanOrEqual (class<T, V> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyLessThanOrEqual<T, V> Function(ZorphyField<T, V>, V))
     field (getter: ZorphyField<T, V>)
     value (getter: V)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyMock (class extends Object, final):
     new (const constructor: ZorphyMock Function({Object? example, String? preset}))
     example (getter: Object?)
@@ -515,27 +515,27 @@ package:zorphy_annotation/zorphy_annotation.dart:
     url (static const getter: String = 'url')
     uuid (static const getter: String = 'uuid')
   ZorphyNested (class<T, V> extends ZorphyFilter<T>, final):
-    new (const constructor: ZorphyNested<T, V> Function(ZorphyField<T, V>, ZorphyFilter<dynamic>))
+    new (const constructor: ZorphyNested<T, V> Function(ZorphyField<T, V>, ZorphyFilter<Object?>))
     field (getter: ZorphyField<T, V>)
-    filter (getter: ZorphyFilter<dynamic>)
+    filter (getter: ZorphyFilter<Object?>)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyNot (class<T> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyNot<T> Function(ZorphyFilter<T>))
     filter (getter: ZorphyFilter<T>)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyNotEquals (class<T, V> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyNotEquals<T, V> Function(ZorphyField<T, V>, V))
     field (getter: ZorphyField<T, V>)
     value (getter: V)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyOr (class<T> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyOr<T> Function(List<ZorphyFilter<T>>))
     filters (getter: List<ZorphyFilter<T>>)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyPatch (class<T> extends Object implements ZorphyWireEncodable, abstract, interface):
     changedPaths (getter: Set<String>)
     isEmpty (getter: bool)
@@ -585,20 +585,20 @@ package:zorphy_annotation/zorphy_annotation.dart:
     principalKeyField (getter: Field<T, Object?>)
     principalKeyOf (method: Object Function(T))
   ZorphySort (class<T> extends Object, final):
-    fromWire (static method: ZorphySort<T> Function<T>(Map<String, dynamic>, ZorphyField<T, Object?>? Function(String)))
+    fromWire (static method: ZorphySort<T> Function<T>(Map<String, Object?>, ZorphyField<T, Object?>? Function(String)))
     new (const constructor: ZorphySort<T> Function({bool descending = false, required ZorphyField<T, Object?> field, bool nullsFirst = false}))
     descending (getter: bool)
     field (getter: ZorphyField<T, Object?>)
     nullsFirst (getter: bool)
     compare (method: int Function(T, T))
     sort (method: List<T> Function(Iterable<T>))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyStartsWith (class<T> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyStartsWith<T> Function(ZorphyField<T, Object?>, String))
     field (getter: ZorphyField<T, Object?>)
     prefix (getter: String)
     matches (method: bool Function(T))
-    toWire (method: Map<String, dynamic> Function())
+    toWire (method: Map<String, Object?> Function())
   ZorphyState (class extends Object, final):
     new (const constructor: ZorphyState Function({String discriminator = 'kind', List<Type> explicitSubTypes = []}))
     discriminator (getter: String)

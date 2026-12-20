@@ -78,7 +78,7 @@ Future<int> runZorphyCli(
   } on ArgumentError catch (e) {
     err.writeln('Error: ${e.message}');
     return 2;
-  } catch (e) {
+  } on Object catch (e) {
     err.writeln('Error: $e');
     return 1;
   }
