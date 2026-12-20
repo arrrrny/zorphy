@@ -17,7 +17,15 @@ import 'lens.dart';
 import 'zorphy_query_predicates.dart';
 
 /// A typed accessor and query handle for one value [V] inside an entity [T].
-final class ZorphyField<T, V> {
+///
+/// Both parameters carry an explicit `Object?` bound even though it is the
+/// implicit one: the annotation form (`@ZorphyField()`) passes no type
+/// arguments, and an unconstrained parameter makes that inference fall back to
+/// `dynamic`, which `strict-inference` reports as
+/// `inference_failure_on_instance_creation` at every annotation site. A
+/// declared bound makes the fallback the bound instead, so a consumer can
+/// enable strict-inference (issue #1210).
+final class ZorphyField<T extends Object?, V extends Object?> {
   /// The field name, exactly as declared on the entity.
   final String name;
 
@@ -258,7 +266,12 @@ extension ZorphyFieldListX<T> on List<ZorphyField<T, Object?>> {
 /// argument is a `Symbol` (`#price`) or an ordered `List<Symbol>`
 /// (`[#sellerId, #sku]`), and [unique] defaults to `false`. A declared name
 /// overrides the default (the joined component names).
-final class ZorphyIndex<T> {
+///
+/// The explicit `Object?` bound is what keeps `@ZorphyIndex([...])` free of
+/// `inference_failure_on_instance_creation` under `strict-inference`: the
+/// annotation passes no type argument, and a declared bound is the fallback
+/// where an unconstrained parameter would fall back to `dynamic` (issue #1210).
+final class ZorphyIndex<T extends Object?> {
   /// The runtime index name.
   ///
   /// In the annotation form this is the DECLARED name, or `''` when the

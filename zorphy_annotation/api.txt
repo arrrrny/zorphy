@@ -396,7 +396,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     value (getter: V)
     matches (method: bool Function(T))
     toWire (method: Map<String, dynamic> Function())
-  ZorphyField (class<T, V> extends Object, final):
+  ZorphyField (class<T extends Object?, V extends Object?> extends Object, final):
     new (const constructor: ZorphyField<T, V> Function({V Function(T)? get, bool ignore = false, String jsonKey = '', String name = '', String pointer = '', T Function(T, V)? set, String? wireName}))
     asObject (getter: ZorphyField<T, Object?>)
     get (getter: V Function(T))
@@ -442,7 +442,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     values (getter: List<V>)
     matches (method: bool Function(T))
     toWire (method: Map<String, dynamic> Function())
-  ZorphyIndex (class<T> extends Object, final):
+  ZorphyIndex (class<T extends Object?> extends Object, final):
     new (const constructor: ZorphyIndex<T> Function(Object?, {String? name, bool unique = false}))
     define (const constructor: ZorphyIndex<T> Function({required List<ZorphyField<T, Object?>> fields, required String name, bool unique = false}))
     componentSymbols (getter: List<Symbol>)

@@ -1106,19 +1106,25 @@ void main() {
 
   group('ZorphyField annotation wire metadata (#1025)', () {
     test('annotation form defaults name/jsonKey/pointer/wireName/ignore', () {
-      const bare = ZorphyField<Object, Object?>();
+      const bare = ZorphyField();
       expect(bare.name, '');
       expect(bare.jsonKey, '');
       expect(bare.pointer, '');
       expect(bare.wireName, isNull);
       expect(bare.ignore, isFalse);
 
-      const meta = ZorphyField<Object, Object?>(
-        wireName: 'external_id',
-        ignore: true,
-      );
+      const meta = ZorphyField(wireName: 'external_id', ignore: true);
       expect(meta.wireName, 'external_id');
       expect(meta.ignore, isTrue);
+    });
+
+    // Issue #1210: a consumer enabling `strict-inference` gets
+    // inference_failure_on_instance_creation on `@ZorphyField()` when an
+    // unconstrained type parameter falls back to `dynamic`. The explicit
+    // `extends Object?` bounds (the same type set as no bound) make that
+    // fallback the bound instead, which is what the analyzer accepts.
+    test('a bare annotation instantiates both parameters from bounds', () {
+      expect(const ZorphyField().runtimeType, ZorphyField<Object?, Object?>);
     });
 
     test('asObject preserves wireName and ignore alongside accessors', () {
