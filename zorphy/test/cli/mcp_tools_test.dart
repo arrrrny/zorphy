@@ -74,7 +74,11 @@ void main() {
         },
       );
 
-      expect(resultText(response), startsWith('Error:'));
+      // #1198: bad arguments are a protocol error (-32602), not a tool
+      // result, so the envelope carries `error` and no `result`.
+      final error = response['error'] as Map<String, dynamic>;
+      expect(error['code'], -32602);
+      expect(error['message'], contains('"name"'));
     });
   });
 

@@ -60,3 +60,85 @@ List<UnionVariantDefinition> variantDefinitions(dynamic rawVariants) {
     );
   }).toList();
 }
+
+/// Validates the members [decodeField] casts blindly, so a malformed object
+/// field is `-32602` (invalid params) instead of a raw cast error surfaced as
+/// a tool-result failure.
+void _validateFieldMembers(
+  Map<String, Object?> field, {
+  required String argument,
+}) {
+  if (field['name'] is! String) {
+    throw _InvalidParams(
+      'Invalid params: "$argument" entries need a string "name"',
+    );
+  }
+  if (field['type'] is! String) {
+    throw _InvalidParams(
+      'Invalid params: "$argument" entries need a string "type"',
+    );
+  }
+}
+
+/// Decodes an optional array-of-objects `fields` argument (validated here so
+/// the decoder never sees a shape it would cast blindly).
+List<FieldDefinition> _fieldDefinitions(
+  Map<String, Object?> arguments,
+  String name, {
+  bool required = false,
+}) {
+  final List<Object?>? raw = _optionalList(arguments, name);
+  if (raw == null) {
+    if (required) throw _InvalidParams('Invalid params: "$name" is required');
+    return const [];
+  }
+  for (final field in raw) {
+    if (field is! Map<String, Object?>) {
+      throw _InvalidParams(
+        'Invalid params: "$name" must be an array of objects',
+      );
+    }
+    _validateFieldMembers(field, argument: name);
+  }
+  return fieldDefinitions(raw);
+}
+
+/// Decodes an optional `variants` argument: strings or objects, nothing else.
+///
+/// Object variants are validated recursively before the decoder casts their
+/// `name` and hands `fields` back to [fieldDefinitions].
+List<UnionVariantDefinition> _variantDefinitions(
+  Map<String, Object?> arguments,
+) {
+  final List<Object?>? raw = _optionalList(arguments, 'variants');
+  if (raw == null) return const [];
+  for (final variant in raw) {
+    if (variant is String) continue;
+    if (variant is! Map<String, Object?>) {
+      throw _InvalidParams(
+        'Invalid params: "variants" must be an array of strings or objects',
+      );
+    }
+    if (variant['name'] is! String) {
+      throw _InvalidParams(
+        'Invalid params: "variants" entries need a string "name"',
+      );
+    }
+    final Object? fields = variant['fields'];
+    if (fields == null) continue;
+    if (fields is! List) {
+      throw _InvalidParams(
+        'Invalid params: "variants" "fields" must be an array',
+      );
+    }
+    for (final field in fields) {
+      if (field is! Map<String, Object?>) {
+        throw _InvalidParams(
+          'Invalid params: "variants" "fields" must be an array of objects',
+        );
+      }
+      _validateFieldMembers(field, argument: 'variants[].fields');
+    }
+  }
+  return variantDefinitions(raw);
+}

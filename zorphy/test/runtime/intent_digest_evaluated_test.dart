@@ -36,14 +36,20 @@ void main() {
       );
     });
 
-    test('keeps shortest round-trip double forms including signed zero', () {
+    test('keeps shortest round-trip double forms and folds signed zero', () {
       expect(
         ZorphyIntentDigest.canonicalJson('double', {'value': 1e21}),
         '{"fields":{"value":1e+21},"intentName":"double"}',
       );
+      // #1197: -0.0 and 0.0 are the same double, so they share one canonical
+      // form (and one digest) instead of splitting the identity in two.
       expect(
         ZorphyIntentDigest.canonicalJson('double', {'value': -0.0}),
-        '{"fields":{"value":-0.0},"intentName":"double"}',
+        '{"fields":{"value":0.0},"intentName":"double"}',
+      );
+      expect(
+        ZorphyIntentDigest.canonicalJson('double', {'value': -0.0}),
+        ZorphyIntentDigest.canonicalJson('double', {'value': 0.0}),
       );
     });
   });

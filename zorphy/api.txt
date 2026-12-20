@@ -1018,6 +1018,7 @@ package:zorphy/zorphy_cli.dart:
     warning (enum constant: ValidationSeverity)
   VersionChecker (class extends Object):
     httpDeadline (static const getter: Duration = Duration(seconds: 10))
+    tryParseVersion (static method: Version? Function(String))
     new (constructor: VersionChecker Function({String apiBaseUrl = 'https://pub.dev', required String currentVersion, Future<String> Function(String, {Duration? timeout})? fetchJson, String packageName = 'zorphy', Future<ProcessResult> Function(String, List<String>)? processRunner}))
     apiBaseUrl (getter: String)
     currentVersion (getter: String)
@@ -1095,6 +1096,8 @@ package:meta/meta.dart (^1.17.0):
   Immutable (see above)
   RecordUse (see above)
   UseResult (see above)
+package:pub_semver/src/version.dart (^2.2.0):
+  Version (referenced)
 package:zorphy_annotation/src/archetype_bases.dart (^3.9.6):
   zorphyWireMaxDepth (see above)
   ZorphyBoundedWireEncodable (see above)
