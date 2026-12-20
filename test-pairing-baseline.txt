@@ -119,7 +119,6 @@ zorphy_annotation/lib/src/patch_wire/patch_decode.dart
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
 zorphy_annotation/lib/src/patch_wire/wire_value.dart
 zorphy_annotation/lib/src/query/field.dart
-zorphy_annotation/lib/src/query/filter.dart
 zorphy_annotation/lib/src/query/query_iterables.dart
 zorphy_annotation/lib/src/query/sort.dart
 zorphy_annotation/lib/src/zorphy_wire_mode.dart

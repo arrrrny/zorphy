@@ -34,12 +34,12 @@ package:zorphy/zorphy.dart:
   AlwaysMatch (class<TEntity> extends Filter<TEntity>):
     new (const constructor: AlwaysMatch<TEntity> Function())
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   And (class<TEntity> extends Filter<TEntity>):
     new (const constructor: And<TEntity> Function(List<Filter<TEntity>>))
     filters (getter: List<Filter<TEntity>>)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   ArchetypeFacts (class extends Object):
     new (const constructor: ArchetypeFacts Function({Set<String> annotatedSuperTypes = {}, Set<String> declaredTypes = {}, Set<String> generatedTypes = {}, List<String> importedUris = [], Set<String> intentTypes = {}, List<String> partUris = []}))
     annotatedSuperTypes (getter: Set<String>)
@@ -64,7 +64,7 @@ package:zorphy/zorphy.dart:
     field (getter: Field@1<TEntity, TValue>)
     value (getter: TValue)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   EntityConfig (class extends Object):
     new (const constructor: EntityConfig Function({ZorphyArchetype? archetype, bool dryRun = false, List<String> explicitSubtypes = [], String? extendsInterface, List<FieldDefinition> fields = [], bool generateCompareTo = true, bool generateCopyWithFn = false, bool generateFilter = false, bool generateJson = true, bool generateSubtypes = false, List<IndexDefinition> indexes = [], bool isNonSealed = false, bool isSealed = false, ZorphyKind kind = ZorphyKind.entity, required String name, String? outputDir, String? packageName, bool prefixNested = true, String principalKey = 'id', bool? replaySafe, List<String> staticMembers = [], String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition> variants = []}))
     archetype (getter: ZorphyArchetype?)
@@ -143,7 +143,7 @@ package:zorphy/zorphy.dart:
     field (getter: Field@1<TEntity, TValue>)
     value (getter: TValue)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   Field@1 (class<TEntity, TValue> extends Object):
     new (const constructor: Field@1<TEntity, TValue> Function(String, [TValue Function(TEntity)?, TEntity Function(TEntity, Object?)?]))
     getValue (getter: TValue Function(TEntity)?)
@@ -170,25 +170,25 @@ package:zorphy/zorphy.dart:
   Filter (class<TEntity> extends Object, sealed (immediate subtypes: AlwaysMatch, And, Contains, Eq, Gt, Gte, Has, InList, Lt, Lte, Neq, Nested, Not, Or)):
     always (static method: Filter<T> Function<T>())
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   Gt (class<TEntity, TValue> extends Filter<TEntity>):
     new (const constructor: Gt<TEntity, TValue> Function(Field@1<TEntity, TValue>, TValue))
     field (getter: Field@1<TEntity, TValue>)
     value (getter: TValue)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   Gte (class<TEntity, TValue> extends Filter<TEntity>):
     new (const constructor: Gte<TEntity, TValue> Function(Field@1<TEntity, TValue>, TValue))
     field (getter: Field@1<TEntity, TValue>)
     value (getter: TValue)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   Has (class<TEntity, TElement> extends Filter<TEntity>):
     new (const constructor: Has<TEntity, TElement> Function(Field@1<TEntity, List<TElement>>, TElement))
     field (getter: Field@1<TEntity, List<TElement>>)
     value (getter: TElement)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   Immutable (class extends Object):
     new (const constructor: Immutable Function([String = '']))
     reason (getter: String)
@@ -197,7 +197,7 @@ package:zorphy/zorphy.dart:
     field (getter: Field@1<TEntity, TValue>)
     value (getter: List<TValue>)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   IndexDefinition (class extends Object):
     parse (static method: IndexDefinition Function(String))
     new (const constructor: IndexDefinition Function(List<String>, {bool unique = false}))
@@ -286,13 +286,13 @@ package:zorphy/zorphy.dart:
     field (getter: Field@1<TEntity, TValue>)
     value (getter: TValue)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   Lte (class<TEntity, TValue> extends Filter<TEntity>):
     new (const constructor: Lte<TEntity, TValue> Function(Field@1<TEntity, TValue>, TValue))
     field (getter: Field@1<TEntity, TValue>)
     value (getter: TValue)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   MapEquality (class<K, V> extends Object):
     new (const constructor: MapEquality<K, V> Function())
     hashCode (getter: int)
@@ -357,23 +357,23 @@ package:zorphy/zorphy.dart:
     field (getter: Field@1<TEntity, TValue>)
     value (getter: TValue)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   Nested (class<TEntity, TValue> extends Filter<TEntity>):
     new (const constructor: Nested<TEntity, TValue> Function(Field@1<TEntity, TValue>, Filter<dynamic>))
     field (getter: Field@1<TEntity, TValue>)
     filter (getter: Filter<dynamic>)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   Not (class<TEntity> extends Filter<TEntity>):
     new (const constructor: Not<TEntity> Function(Filter<TEntity>))
     filter (getter: Filter<TEntity>)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   Or (class<TEntity> extends Filter<TEntity>):
     new (const constructor: Or<TEntity> Function(List<Filter<TEntity>>))
     filters (getter: List<Filter<TEntity>>)
     matches (method: bool Function(TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   PatchBase (class<TEntity, TEnum extends Enum> extends Object implements ZorphyPatch<TEntity>, abstract):
     new (constructor: PatchBase<TEntity, TEnum> Function([Map<TEnum, Object?>?]))
     empty (const constructor: PatchBase<TEntity, TEnum> Function())
