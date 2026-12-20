@@ -1,3 +1,15 @@
+## [3.10.0] - 2026-12-20
+
+### Fixed
+
+- **Discovery and `--apply` writes are safe on hostile trees (#1204).** Discovery does not follow symlinks, prunes VCS/tool/build directories, and bounds `part of` header reads to 8 KiB. Every rewrite is prepared before any file changes, and apply uses sibling temporary files plus atomic renames while preserving permission bits.
+
+### Changed
+
+- **CLI failures use typed handling (#1189).** Bare catches were replaced with explicit exception handling at the CLI boundary.
+- **The analyzer and mutation infrastructure moved to the shared baseline (#1208, #1184, #1192, #1216).** The package uses the A+ lint configuration and `zuraffa_mutation_test` 2.0.0 with `zuraffa_mutation_gate` 0.18.0; exclusion, ratchet, and tree-guard behavior belongs to the shared gate.
+- Version-locked release with `zorphy` and `zorphy_annotation` 3.10.0.
+
 ## [3.9.6] - 2026-12-17
 
 ### Change

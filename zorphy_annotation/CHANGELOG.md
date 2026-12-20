@@ -1,3 +1,20 @@
+## [3.10.0] - 2026-12-20
+
+### Added
+
+- **Typed wire codec tables (#1188).** Added `ZorphyWireCodecEntry<T>` and `ZorphyWireCodecTable<Base>` with deterministic type-name lookup, encoding, and decoding. Unknown names, unregistered values, and rejected wire maps answer `null` rather than falling back to dynamic dispatch.
+
+### Fixed
+
+- **Patch deltas compare nested values structurally (#1206).** List and map deltas no longer emit spurious operations for rebuilt collections with identical contents. Intent digest canonicalization now rejects cycles and excessive depth and normalizes negative zero.
+- **Filter wire decoding is bounded and type-safe (#1205).** `ZorphyFilter.fromWire` reports malformed input with `FormatException`, enforces `maxDepth` across nested filters, and rejects cyclic payloads instead of overflowing the stack.
+
+### Changed
+
+- **Public wire APIs use `Object?` instead of `dynamic` (#1205).** Filter and sort wire maps and nested filter references now use `Map<String, Object?>` and `ZorphyFilter<Object?>`.
+- **Annotation generics declare their implicit bounds (#1211).** `ZorphyField<T extends Object?, V extends Object?>` and `ZorphyIndex<T extends Object?>` avoid `dynamic` inference at annotation sites under `strict-inference`.
+- **The A+ analyzer baseline and API goldens are current (#1208, #1221).** This release commit introduces no additional runtime API change beyond the merged changes above; it is version-locked with `zorphy` and `zorphy_migrator` 3.10.0.
+
 ## [3.9.6] - 2026-12-17
 
 ### Change

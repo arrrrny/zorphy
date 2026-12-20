@@ -6,6 +6,13 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.10.0] - 2026-12-20
+
+- add typed intent/union wire codec tables and fix patch wire routing, structured patch equality, intent digests, and filter decoding (#1188, #1194, #1183, #1206, #1205).
+- harden the CLI, MCP server, migrator, and strict-inference annotation sites (#1207, #1202, #1189, #1204, #1211).
+- migrate to `zuraffa_mutation_test` 2.0.0 and `zuraffa_mutation_gate` 0.18.0, with the exclusion queue, ratchet, and tree guard in the shared gate (#1216, #1184, #1192).
+- restore the A+ analyzer/lint and base-green baseline, raise the local full-suite step ceiling to 90 minutes, and update tooling, tests, API goldens, and the swept-file ledger (#1174, #1176, #1178, #1179, #1180, #1181, #1185, #1191, #1193, #1195, #1203, #1208, #1212, #1219, #1220, #1221). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.9.6] - 2026-12-17
 
 - mirror `@ZorphyValue` spec named constructors onto the generated class (#1169) and emit an identity-free descriptor for `@ZorphyValue` nodes (#1167). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
