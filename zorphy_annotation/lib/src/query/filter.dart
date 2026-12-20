@@ -1,11 +1,67 @@
 import 'field.dart';
 
+/// Reads [field]'s value from [item].
+///
+/// A descriptor without a getter cannot be evaluated in memory; that is a
+/// [StateError] naming the field, never a raw null-check [TypeError].
+TValue _readField<TEntity, TValue>(Field<TEntity, TValue> field, TEntity item) {
+  final getValue = field.getValue;
+  if (getValue == null) {
+    throw StateError(
+      'Field "${field.name}" has no getValue; it cannot be evaluated in memory.',
+    );
+  }
+  return getValue(item);
+}
+
+/// Structural equality for the collection values a filter can hold.
+bool _deepEquals(Object? a, Object? b) {
+  if (identical(a, b)) return true;
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_deepEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (a is Map && b is Map) {
+    if (a.length != b.length) return false;
+    for (final key in a.keys) {
+      if (!b.containsKey(key) || !_deepEquals(a[key], b[key])) return false;
+    }
+    return true;
+  }
+  if (a is Set && b is Set) {
+    if (a.length != b.length) return false;
+    final remaining = b.toList();
+    for (final element in a) {
+      final index = remaining.indexWhere(
+        (other) => _deepEquals(element, other),
+      );
+      if (index < 0) return false;
+      remaining.removeAt(index);
+    }
+    return true;
+  }
+  return a == b;
+}
+
+/// Compares [left] with [right], or returns null when their types are not
+/// comparable: same runtime type, or both [num] (so `int` and `double` mix).
+int? _compare(Object? left, Object? right) {
+  if (left is! Comparable || right is! Comparable) return null;
+  if (left.runtimeType != right.runtimeType && !(left is num && right is num)) {
+    return null;
+  }
+  return left.compareTo(right);
+}
+
 /// Base class for all filters
 sealed class Filter<TEntity> {
   const Filter();
 
   /// Serializes the filter to a JSON-compatible map.
-  Map<String, dynamic> toJson();
+  Map<String, Object?> toJson();
 
   /// Evaluates the filter against an [item].
   /// Requires [Field.getValue] to be defined for all fields in the filter.
@@ -22,7 +78,7 @@ class AlwaysMatch<TEntity> extends Filter<TEntity> {
 
   @override
   /// Returns an empty JSON representation.
-  Map<String, dynamic> toJson() => {};
+  Map<String, Object?> toJson() => {};
 
   @override
   /// Always returns true for any [item].
@@ -39,11 +95,11 @@ class Eq<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Serializes the equality predicate to JSON.
-  Map<String, dynamic> toJson() => {field.name: value};
+  Map<String, Object?> toJson() => {field.name: value};
 
   @override
   /// Returns true when the field value equals [value].
-  bool matches(TEntity item) => field.getValue!(item) == value;
+  bool matches(TEntity item) => _deepEquals(_readField(field, item), value);
 }
 
 /// Not equal filter (e.g., field != value)
@@ -56,13 +112,13 @@ class Neq<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Serializes the inequality predicate to JSON.
-  Map<String, dynamic> toJson() => {
+  Map<String, Object?> toJson() => {
     field.name: {'neq': value},
   };
 
   @override
   /// Returns true when the field value differs from [value].
-  bool matches(TEntity item) => field.getValue!(item) != value;
+  bool matches(TEntity item) => !_deepEquals(_readField(field, item), value);
 }
 
 /// Greater than filter
@@ -75,18 +131,15 @@ class Gt<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Serializes the greater-than predicate to JSON.
-  Map<String, dynamic> toJson() => {
+  Map<String, Object?> toJson() => {
     field.name: {'gt': value},
   };
 
   @override
   /// Returns true when the field value is greater than [value].
   bool matches(TEntity item) {
-    final val = field.getValue!(item);
-    if (val is Comparable && value is Comparable) {
-      return val.compareTo(value) > 0;
-    }
-    return false;
+    final comparison = _compare(_readField(field, item), value);
+    return comparison != null && comparison > 0;
   }
 }
 
@@ -100,18 +153,15 @@ class Gte<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Serializes the greater-than-or-equal predicate to JSON.
-  Map<String, dynamic> toJson() => {
+  Map<String, Object?> toJson() => {
     field.name: {'gte': value},
   };
 
   @override
   /// Returns true when the field value is greater than or equal to [value].
   bool matches(TEntity item) {
-    final val = field.getValue!(item);
-    if (val is Comparable && value is Comparable) {
-      return val.compareTo(value) >= 0;
-    }
-    return false;
+    final comparison = _compare(_readField(field, item), value);
+    return comparison != null && comparison >= 0;
   }
 }
 
@@ -125,18 +175,15 @@ class Lt<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Serializes the less-than predicate to JSON.
-  Map<String, dynamic> toJson() => {
+  Map<String, Object?> toJson() => {
     field.name: {'lt': value},
   };
 
   @override
   /// Returns true when the field value is less than [value].
   bool matches(TEntity item) {
-    final val = field.getValue!(item);
-    if (val is Comparable && value is Comparable) {
-      return val.compareTo(value) < 0;
-    }
-    return false;
+    final comparison = _compare(_readField(field, item), value);
+    return comparison != null && comparison < 0;
   }
 }
 
@@ -150,18 +197,15 @@ class Lte<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Serializes the less-than-or-equal predicate to JSON.
-  Map<String, dynamic> toJson() => {
+  Map<String, Object?> toJson() => {
     field.name: {'lte': value},
   };
 
   @override
   /// Returns true when the field value is less than or equal to [value].
   bool matches(TEntity item) {
-    final val = field.getValue!(item);
-    if (val is Comparable && value is Comparable) {
-      return val.compareTo(value) <= 0;
-    }
-    return false;
+    final comparison = _compare(_readField(field, item), value);
+    return comparison != null && comparison <= 0;
   }
 }
 
@@ -175,14 +219,14 @@ class Contains<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Serializes the contains predicate to JSON.
-  Map<String, dynamic> toJson() => {
+  Map<String, Object?> toJson() => {
     field.name: {'contains': value},
   };
 
   @override
   /// Returns true when the field value contains [value].
   bool matches(TEntity item) {
-    final val = field.getValue!(item);
+    final val = _readField(field, item);
     if (val is String && value is String) {
       return val.contains(value as String);
     }
@@ -203,13 +247,16 @@ class InList<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Serializes the inclusion predicate to JSON.
-  Map<String, dynamic> toJson() => {
+  Map<String, Object?> toJson() => {
     field.name: {'in': value},
   };
 
   @override
   /// Returns true when the field value is contained in [value].
-  bool matches(TEntity item) => value.contains(field.getValue!(item));
+  bool matches(TEntity item) {
+    final fieldValue = _readField(field, item);
+    return value.any((candidate) => _deepEquals(candidate, fieldValue));
+  }
 }
 
 /// Logical AND combining multiple filters
@@ -221,7 +268,7 @@ class And<TEntity> extends Filter<TEntity> {
 
   @override
   /// Serializes the logical AND predicate to JSON.
-  Map<String, dynamic> toJson() => {
+  Map<String, Object?> toJson() => {
     'and': filters.map((f) => f.toJson()).toList(),
   };
 
@@ -239,7 +286,7 @@ class Or<TEntity> extends Filter<TEntity> {
 
   @override
   /// Serializes the logical OR predicate to JSON.
-  Map<String, dynamic> toJson() => {
+  Map<String, Object?> toJson() => {
     'or': filters.map((f) => f.toJson()).toList(),
   };
 
@@ -260,7 +307,7 @@ class Nested<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Serializes the nested filter to JSON.
-  Map<String, dynamic> toJson() => {field.name: filter.toJson()};
+  Map<String, Object?> toJson() => {field.name: filter.toJson()};
 
   @override
   /// Returns true when the nested value (or any value in its collection) matches [filter].
@@ -285,7 +332,7 @@ class Not<TEntity> extends Filter<TEntity> {
 
   @override
   /// Serializes the logical NOT predicate to JSON.
-  Map<String, dynamic> toJson() => {'not': filter.toJson()};
+  Map<String, Object?> toJson() => {'not': filter.toJson()};
 
   @override
   /// Returns true when the inner filter does not match the [item].
@@ -330,7 +377,7 @@ class Has<TEntity, TElement> extends Filter<TEntity> {
 
   @override
   /// Serializes the has predicate to JSON.
-  Map<String, dynamic> toJson() => {
+  Map<String, Object?> toJson() => {
     field.name: {'has': value},
   };
 

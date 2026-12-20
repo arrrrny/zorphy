@@ -186,11 +186,23 @@ void main() {
     expect(Or<_Item>([yes, throws]).matches(item), isTrue);
     expect(
       () => And<_Item>([yes, throws]).matches(item),
-      throwsA(isA<TypeError>()),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('missing'),
+        ),
+      ),
     );
     expect(
       () => Or<_Item>([no, throws]).matches(item),
-      throwsA(isA<TypeError>()),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('missing'),
+        ),
+      ),
     );
   });
 
