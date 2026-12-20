@@ -154,6 +154,37 @@ void main() {
       );
       expect(code, 0);
     });
+
+    test(
+      'a successful command writes its result to the injected sink',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('zorphy_runner_');
+        addTearDown(() => dir.delete(recursive: true));
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final code = await runZorphyCli(
+          ['list', '--output', dir.path],
+          output: out,
+          errorOutput: err,
+        );
+        expect(code, 0);
+        expect(out.toString(), contains('Zorphy v3 declarations'));
+        expect(err.toString(), isEmpty);
+      },
+    );
+
+    test('a command runtime error writes to the injected error sink', () async {
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await runZorphyCli(
+        ['from-json', '/definitely/not/here-1228.json'],
+        output: out,
+        errorOutput: err,
+      );
+      expect(code, 1);
+      expect(out.toString(), isEmpty);
+      expect(err.toString(), contains('File not found'));
+    });
   });
 
   group('process-level streams', () {

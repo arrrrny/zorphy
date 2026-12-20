@@ -4,9 +4,9 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:args/command_runner.dart';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:args/command_runner.dart';
 
 import '../models/doctor_result.dart';
 import '../models/validation_result.dart';
@@ -21,7 +21,13 @@ class ListCommand extends Command<int> {
   @override
   String get description => 'List all Zorphy entities';
 
-  ListCommand() {
+  // Injectable output sinks (stdout/stderr by default).
+  final StringSink out;
+  final StringSink err;
+
+  ListCommand({StringSink? output, StringSink? errorOutput})
+    : out = output ?? stdout,
+      err = errorOutput ?? stderr {
     argParser.addOption('output', abbr: 'o', help: 'Directory to search');
   }
 
@@ -31,7 +37,7 @@ class ListCommand extends Command<int> {
     final entityDir = Directory(dir);
 
     if (!await entityDir.exists()) {
-      print('No entities found. Directory does not exist: $dir');
+      out.writeln('No entities found. Directory does not exist: $dir');
       return 0;
     }
 
@@ -73,10 +79,10 @@ class ListCommand extends Command<int> {
     }
     declarations.sort((a, b) => a.$1.compareTo(b.$1));
 
-    print('Zorphy v3 declarations in $dir:');
-    print('');
+    out.writeln('Zorphy v3 declarations in $dir:');
+    out.writeln('');
     for (final (name, annotation) in declarations) {
-      print('  $name — $annotation');
+      out.writeln('  $name — $annotation');
     }
     return 0;
   }
@@ -91,7 +97,13 @@ class ValidateCommand extends Command<int> {
   String get description =>
       'Validate a Zorphy project for common issues (missing generated files, stale output, missing part directives)';
 
-  ValidateCommand() {
+  // Injectable output sinks (stdout/stderr by default).
+  final StringSink out;
+  final StringSink err;
+
+  ValidateCommand({StringSink? output, StringSink? errorOutput})
+    : out = output ?? stdout,
+      err = errorOutput ?? stderr {
     argParser.addOption(
       'dir',
       abbr: 'd',
@@ -128,9 +140,9 @@ class ValidateCommand extends Command<int> {
             },
           ],
         };
-        print(const JsonEncoder.withIndent('  ').convert(errorOutput));
+        out.writeln(const JsonEncoder.withIndent('  ').convert(errorOutput));
       } else {
-        stderr.writeln('Error: Directory not found: $dir');
+        err.writeln('Error: Directory not found: $dir');
       }
       return 1;
     }
@@ -141,7 +153,7 @@ class ValidateCommand extends Command<int> {
     if (asJson) {
       _printJsonResult(result);
     } else {
-      print(result);
+      out.writeln(result);
     }
 
     return result.hasErrors ? 1 : 0;
@@ -169,7 +181,7 @@ class ValidateCommand extends Command<int> {
       'findings': findingsJson,
     };
 
-    print(const JsonEncoder.withIndent('  ').convert(output));
+    out.writeln(const JsonEncoder.withIndent('  ').convert(output));
   }
 }
 
@@ -182,7 +194,13 @@ class DoctorCommand extends Command<int> {
   String get description =>
       'Diagnose and fix stale/corrupt generated .zorphy.dart files by deleting them and regenerating cleanly';
 
-  DoctorCommand() {
+  // Injectable output sinks (stdout/stderr by default).
+  final StringSink out;
+  final StringSink err;
+
+  DoctorCommand({StringSink? output, StringSink? errorOutput})
+    : out = output ?? stdout,
+      err = errorOutput ?? stderr {
     argParser.addOption(
       'dir',
       abbr: 'd',
@@ -221,9 +239,9 @@ class DoctorCommand extends Command<int> {
           'health': 'unhealthy',
           'error': 'Directory not found: $dir',
         };
-        print(const JsonEncoder.withIndent('  ').convert(errorOutput));
+        out.writeln(const JsonEncoder.withIndent('  ').convert(errorOutput));
       } else {
-        stderr.writeln('Error: Directory not found: $dir');
+        err.writeln('Error: Directory not found: $dir');
       }
       return 1;
     }
@@ -231,14 +249,14 @@ class DoctorCommand extends Command<int> {
     final service = DoctorService(
       projectDir: dir,
       sourceDirs: sourceDirs,
-      log: print,
+      log: out.writeln,
     );
     final result = await service.run(dryRun: dryRun);
 
     if (asJson) {
-      print(const JsonEncoder.withIndent('  ').convert(result.toJson()));
+      out.writeln(const JsonEncoder.withIndent('  ').convert(result.toJson()));
     } else {
-      print(result);
+      out.writeln(result);
     }
 
     return result.health == DoctorHealth.unhealthy ? 1 : 0;

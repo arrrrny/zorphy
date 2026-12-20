@@ -18,22 +18,28 @@ import 'commands/update_commands.dart';
 import 'utils/field_parser.dart';
 
 /// Builds the runner with every subcommand registered.
-CommandRunner<int> buildZorphyRunner() =>
+///
+/// [output] and [errorOutput] are forwarded to the commands that accept them,
+/// so a caller can capture CLI output without spawning a process.
+CommandRunner<int> buildZorphyRunner({
+  StringSink? output,
+  StringSink? errorOutput,
+}) =>
     CommandRunner<int>(
         'zorphy_cli',
         'Zorphy Entity Generator for AI Agents & Developers',
       )
-      ..addCommand(CreateCommand())
-      ..addCommand(NewCommand())
-      ..addCommand(EnumCommand())
-      ..addCommand(AddFieldCommand())
-      ..addCommand(ListCommand())
+      ..addCommand(CreateCommand(output: output, errorOutput: errorOutput))
+      ..addCommand(NewCommand(output: output, errorOutput: errorOutput))
+      ..addCommand(EnumCommand(output: output, errorOutput: errorOutput))
+      ..addCommand(AddFieldCommand(output: output, errorOutput: errorOutput))
+      ..addCommand(ListCommand(output: output, errorOutput: errorOutput))
       ..addCommand(BuildCommand())
       ..addCommand(WatchCommand())
-      ..addCommand(FromJsonCommand())
-      ..addCommand(ValidateCommand())
+      ..addCommand(FromJsonCommand(output: output, errorOutput: errorOutput))
+      ..addCommand(ValidateCommand(output: output, errorOutput: errorOutput))
       ..addCommand(SelfUpdateCommand())
-      ..addCommand(DoctorCommand());
+      ..addCommand(DoctorCommand(output: output, errorOutput: errorOutput));
 
 /// Whether [args] asks for the CLI version at the TOP LEVEL only.
 ///
@@ -68,7 +74,8 @@ Future<int> runZorphyCli(
   }
 
   try {
-    return await buildZorphyRunner().run(args) ?? 0;
+    return await buildZorphyRunner(output: out, errorOutput: err).run(args) ??
+        0;
   } on UsageException catch (e) {
     err.writeln(e);
     return 2;

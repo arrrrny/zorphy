@@ -1,20 +1,18 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/cli/commands/inspect_commands.dart';
 
-/// Runs [command] and captures what it `print`s (stdout).
-Future<(int?, String)> _run(Command<int> command, List<String> args) async {
+/// Runs [command] and captures what it writes to its injected output sink.
+Future<(int?, String)> _run(
+  Command<int> Function(StringSink output) command,
+  List<String> args,
+) async {
   final buffer = StringBuffer();
-  final runner = CommandRunner<int>('zorphy_cli', '')..addCommand(command);
-  final code = await runZoned(
-    () => runner.run(args),
-    zoneSpecification: ZoneSpecification(
-      print: (self, parent, zone, line) => buffer.writeln(line),
-    ),
-  );
+  final runner = CommandRunner<int>('zorphy_cli', '')
+    ..addCommand(command(buffer));
+  final code = await runner.run(args);
   return (code, buffer.toString());
 }
 
@@ -35,7 +33,7 @@ void main() {
 @ZorphyEntity()
 abstract class \$Person {}
 ''');
-      final (code, output) = await _run(ListCommand(), [
+      final (code, output) = await _run((out) => ListCommand(output: out), [
         'list',
         '--output',
         tmp.path,
@@ -47,7 +45,7 @@ abstract class \$Person {}
     });
 
     test('a missing directory is reported, not failed', () async {
-      final (code, output) = await _run(ListCommand(), [
+      final (code, output) = await _run((out) => ListCommand(output: out), [
         'list',
         '--output',
         '${tmp.path}/missing',
@@ -59,7 +57,7 @@ abstract class \$Person {}
 
   group('ValidateCommand', () {
     test('a missing directory is a runtime failure (exit 1)', () async {
-      final (code, _) = await _run(ValidateCommand(), [
+      final (code, _) = await _run((out) => ValidateCommand(output: out), [
         'validate',
         '--dir',
         '${tmp.path}/missing',
@@ -68,7 +66,7 @@ abstract class \$Person {}
     });
 
     test('--json reports a missing directory as structured JSON', () async {
-      final (code, output) = await _run(ValidateCommand(), [
+      final (code, output) = await _run((out) => ValidateCommand(output: out), [
         'validate',
         '--dir',
         '${tmp.path}/missing',
@@ -91,7 +89,7 @@ dependencies:
 @ZorphyEntity()
 abstract class \$Thing {}
 ''');
-      final (code, _) = await _run(ValidateCommand(), [
+      final (code, _) = await _run((out) => ValidateCommand(output: out), [
         'validate',
         '--dir',
         tmp.path,
@@ -102,7 +100,7 @@ abstract class \$Thing {}
 
   group('DoctorCommand', () {
     test('a missing directory is a runtime failure (exit 1)', () async {
-      final (code, _) = await _run(DoctorCommand(), [
+      final (code, _) = await _run((out) => DoctorCommand(output: out), [
         'doctor',
         '--dir',
         '${tmp.path}/missing',
@@ -111,7 +109,7 @@ abstract class \$Thing {}
     });
 
     test('--json reports a missing directory as structured JSON', () async {
-      final (code, output) = await _run(DoctorCommand(), [
+      final (code, output) = await _run((out) => DoctorCommand(output: out), [
         'doctor',
         '--dir',
         '${tmp.path}/missing',
