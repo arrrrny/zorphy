@@ -8,7 +8,7 @@ Prepare the synchronized **3.10.0** release of `zorphy`, `zorphy_annotation`, an
 - Relevant lockfiles carry the local 3.10.0 package versions.
 - Internal `zorphy_annotation` constraints intentionally remain `^3.9.6`; `scripts/publish.sh` owns the post-publish bump after the new version exists.
 
-Closes #1217
+Refs #1217
 
 ## Verification
 
