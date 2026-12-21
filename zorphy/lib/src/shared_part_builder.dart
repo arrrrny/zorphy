@@ -480,7 +480,7 @@ Set<String> foreignMockContracts(LibraryElement library, PolymorphicIr ir) {
       for (final match in _typeIdentifiers.allMatches(field.type)) {
         final name = match.group(0)!;
         if (known.contains(name)) continue;
-        if (_foreignMockVisible(library, name)) names.add(name);
+        if (_foreignMockSeeds(library, name)) names.add(name);
       }
     }
   }
@@ -490,8 +490,25 @@ Set<String> foreignMockContracts(LibraryElement library, PolymorphicIr ir) {
 /// Every identifier in a type spelling (`List<ZfaMoney?>` → `List`, `ZfaMoney`).
 final RegExp _typeIdentifiers = RegExp('[A-Za-z_][A-Za-z0-9_]*');
 
-bool _foreignMockVisible(LibraryElement library, String name) {
+/// Whether [name], resolved in [library], is an archetype the foreign
+/// `<Name>MockData` can honestly seed.
+///
+/// Three things must all hold, or registering the name emits a call that does
+/// not compile:
+///
+/// - the field's CONCRETE class belongs to the `$<Name>` contract: a local
+///   `class ZfaMoney {}` that shadows the imported archetype is a different
+///   type, and the foreign MockData's value is not assignable to it;
+/// - the MockData is the ARCHETYPE's own (declared beside the contract): a
+///   consumer's same-named `class ZfaMoneyMockData {}` shadows the imported
+///   one and carries none of the static seed builders;
+/// - the MockData exposes the seed builders the mock seeder calls (`single`
+///   for a required field, `maybeSingle` for a nullable one or a collection
+///   element).
+bool _foreignMockSeeds(LibraryElement library, String name) {
   final scope = library.firstFragment.scope;
+  final fieldType = scope.lookup(name).getter;
+  if (fieldType is! ClassElement) return false;
   final mock = scope.lookup('${name}MockData').getter;
   if (mock is! ClassElement) return false;
   // The contract may be hidden by a combinator that still exposes the
@@ -499,7 +516,15 @@ bool _foreignMockVisible(LibraryElement library, String name) {
   final contract =
       scope.lookup('\$$name').getter ??
       mock.library.firstFragment.scope.lookup('\$$name').getter;
-  return contract is ClassElement && ArchetypeParser.parse(contract) != null;
+  if (contract is! ClassElement) return false;
+  if (ArchetypeParser.parse(contract) == null) return false;
+  if (mock.library != contract.library) return false;
+  if (fieldType != contract &&
+      !fieldType.allSupertypes.any((type) => type.element == contract)) {
+    return false;
+  }
+  return mock.getMethod('single')?.isStatic == true &&
+      mock.getMethod('maybeSingle')?.isStatic == true;
 }
 
 /// The node names [library] can actually ADDRESS in its own source.

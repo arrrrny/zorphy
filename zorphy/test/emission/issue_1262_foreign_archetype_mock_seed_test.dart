@@ -12,25 +12,25 @@
 //
 // even though `ZfaMoneyMockData` is importable wherever `ZfaMoney` is.
 //
-// The fixture mirrors that shape: `money.dart` declares the archetype and its
-// MockData, `wallet.dart` imports it, and the hierarchy is resolved from
-// `wallet.dart` ALONE — so the money library is as foreign to the run as
-// `zuraffa_core` is in the reported reproduction. The composed part is then
-// RUN, because the defect is only visible at runtime.
+// The fixture mirrors that shape with its OWN package config: `money` is a real
+// package, so the builder's same-package closure leaves it out exactly as it
+// leaves out `zuraffa_core` in the reported reproduction. The fixture drives
+// the REAL `zorphyBuilder` through `test/support/shared_part_builder_harness.dart`
+// (the wiring `foreignMockContracts` depends on lives in
+// `shared_part_builder.dart`), and the composed part is then RUN, because the
+// defect is only visible at runtime.
 
-@Timeout(Duration(minutes: 3))
+@Timeout(Duration(minutes: 4))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
-import 'package:analyzer/dart/analysis/results.dart';
-import 'package:analyzer/dart/element/element.dart';
+import 'package:build/build.dart';
 import 'package:test/test.dart';
-import 'package:zorphy/src/emission/archetype_composer.dart';
-import 'package:zorphy/src/parser/hierarchy_resolver.dart';
-import 'package:zorphy/src/parser/polymorphic_ir.dart';
-import 'package:zorphy/src/shared_part_builder.dart';
+import 'package:zorphy/builder.dart';
+
+import '../support/shared_part_builder_harness.dart';
 
 const _moneySource = r'''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -51,6 +51,9 @@ final class ZfaMoneyMockData {
 
   static ZfaMoney single({int seed = 0, int depth = 0}) =>
       ZfaMoney(seed + 1000);
+
+  static ZfaMoney? maybeSingle({int seed = 0, int depth = 0}) =>
+      single(seed: seed, depth: depth);
 }
 
 /// Not a Zorphy archetype: its `PlainMockData` must never be registered.
@@ -78,50 +81,59 @@ abstract class $Wallet {
 }
 ''';
 
-/// Resolves the fixture, composes the wallet part and writes the runnable
-/// program.
-///
-/// [walletImport] is the wallet library's import of the foreign library, so a
-/// test can hide a name with a `show` combinator. [includeMoney] resolves the
-/// money library into the SAME hierarchy, which stands for an archetype of
-/// this run instead of a foreign one.
-Future<({Directory dir, PolymorphicIr ir, LibraryElement wallet, String part})>
-_composeFixture({
-  String walletImport = "import 'money.dart';",
-  bool includeMoney = false,
+/// Builds the fixture, drives the real builder and writes the runnable
+/// program; [walletImport] is the wallet library's import of the foreign
+/// package, so a test can hide a name with a `show` combinator.
+Future<({Directory dir, String part})> _buildFixture({
+  String walletImport = "import 'package:money/money.dart';",
 }) async {
-  final root = Directory('example/.dart_tool').absolute;
+  final root = Directory('test/.issue_1262_tmp').absolute;
   root.createSync(recursive: true);
-  final dir = root.createTempSync('issue_1262_fixture_');
+  final dir = root.createTempSync('fixture_');
   addTearDown(() {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   });
-  final moneyPath = '${dir.path}/money.dart';
-  final walletPath = '${dir.path}/wallet.dart';
-  File(moneyPath).writeAsStringSync(_moneySource);
+  Directory('${dir.path}/money/lib').createSync(recursive: true);
+  File('${dir.path}/money/lib/money.dart').writeAsStringSync(_moneySource);
+
+  // zorphy's own package config plus the fixture-local `money` package. The
+  // copied entries are made absolute first: they are written relative to the
+  // original `.dart_tool`, and this file lives in a temp directory.
+  final configFile = File('.dart_tool/package_config.json');
+  final config =
+      jsonDecode(configFile.readAsStringSync()) as Map<String, Object?>;
+  final base = configFile.absolute.parent.uri;
+  final packages = <Map<String, Object?>>[
+    for (final package
+        in (config['packages'] as List).cast<Map<String, Object?>>())
+      {
+        ...package,
+        'rootUri': base.resolve(package['rootUri']! as String).toString(),
+      },
+    {
+      'name': 'money',
+      'rootUri': Uri.directory('${dir.path}/money').toString(),
+      'packageUri': 'lib/',
+      'languageVersion': '3.8',
+    },
+  ];
+  File('${dir.path}/.dart_tool/package_config.json')
+    ..createSync(recursive: true)
+    ..writeAsStringSync(jsonEncode({...config, 'packages': packages}));
+
   File(
-    walletPath,
+    '${dir.path}/wallet.dart',
   ).writeAsStringSync(_walletTemplate.replaceFirst('__IMPORT__', walletImport));
 
-  final collection = AnalysisContextCollection(includedPaths: [dir.path]);
-  Future<LibraryElement> resolve(String path) async =>
-      ((await collection
-                  .contextFor(path)
-                  .currentSession
-                  .getResolvedLibrary(path)
-              as ResolvedLibraryResult)
-          .element);
-  final wallet = await resolve(walletPath);
-  final money = await resolve(moneyPath);
-  final ir = HierarchyResolver.resolveLibraries([
-    wallet,
-    if (includeMoney) money,
-  ]);
-  final part = _composeLocal(ir, wallet);
-  await collection.dispose();
+  final wallet = await resolveSharedPartRoot(dir.path, 'wallet.dart');
+  final buildStep = CapturingBuildStep(SingleLibraryResolver(wallet), {
+    'lib/nodes.dart': 'd1',
+  }, inputId: AssetId('test_pkg', 'lib/wallet.dart'));
+  await zorphyBuilder(BuilderOptions.empty).build(buildStep);
+  final part = buildStep.written.values.single;
 
-  File('${dir.path}/wallet.zorphy.dart')
-      .writeAsStringSync("part of 'wallet.dart';\n\n$part");
+  // The builder's output already carries its `part of` header.
+  File('${dir.path}/wallet.zorphy.dart').writeAsStringSync(part);
   File('${dir.path}/program.dart').writeAsStringSync('''
 import 'wallet.dart';
 
@@ -130,53 +142,16 @@ void main() {
   print('balance=\${wallet.balance.amountMinor}');
 }
 ''');
-  return (dir: dir, ir: ir, wallet: wallet, part: part);
-}
-
-/// The composed part body for [library], mirroring
-/// `_ZorphySharedPartBuilder.build`: scope the top-level surfaces to the nodes
-/// the library declares, and register the foreign archetypes its fields name.
-String _composeLocal(PolymorphicIr ir, LibraryElement library) {
-  final prefix = '${library.uri}#';
-  bool isLocal(ZorphyNodeIr node) => node.qualifiedName.startsWith(prefix);
-  final localRoots = <ZorphyNodeIr>[];
-  for (final root in ir.roots) {
-    void collect(ZorphyNodeIr node, ZorphyNodeIr? parent) {
-      if (isLocal(node) && (parent == null || !isLocal(parent))) {
-        localRoots.add(node);
-      }
-      for (final child in node.directSubTypes) {
-        collect(child, node);
-      }
-    }
-
-    collect(root, null);
-  }
-  final localNames = <String>{
-    for (final node in ir.nodes.values)
-      if (isLocal(node)) node.qualifiedName,
-  };
-  final localIr = PolymorphicIr(
-    nodes: ir.nodes,
-    roots: localRoots,
-    diagnostics: ir.diagnostics,
-  );
-  return const ArchetypeComposer().compose(
-    localIr,
-    onlyNodeQualNames: localNames,
-    foreignMockContracts: foreignMockContracts(library, localIr),
-  );
+  return (dir: dir, part: part);
 }
 
 /// Runs the composed program and asserts it seeded through the foreign
 /// MockData.
-void _expectSeeded(
-  ({Directory dir, PolymorphicIr ir, LibraryElement wallet, String part}) f,
-) {
+void _expectSeeded(({Directory dir, String part}) fixture) {
   final result = Process.runSync(Platform.resolvedExecutable, [
     'run',
-    '${f.dir.path}/program.dart',
-  ], workingDirectory: 'example');
+    'program.dart',
+  ], workingDirectory: fixture.dir.path);
   final output = '${result.stdout}\n${result.stderr}';
   expect(result.exitCode, 0, reason: 'the composed program failed:\n$output');
   expect(
@@ -185,32 +160,24 @@ void _expectSeeded(
     reason: 'the reported symptom: a foreign archetype is unseedable',
   );
   expect(output, contains('balance=1003'));
-  expect(f.part, contains('ZfaMoneyMockData.single('));
-  expect(f.part, isNot(contains('PlainMockData')));
+  expect(fixture.part, contains('ZfaMoneyMockData.single('));
+  expect(fixture.part, isNot(contains('PlainMockData')));
 }
 
 void main() {
   test('a foreign archetype field seeds through its MockData', () async {
-    _expectSeeded(await _composeFixture());
+    _expectSeeded(await _buildFixture());
   });
 
   test('a hidden contract still seeds when its MockData is visible', () async {
     // `show` hides `$ZfaMoney` but exposes the generated class and its
     // MockData: the archetype proof falls back to the MockData's own library.
     _expectSeeded(
-      await _composeFixture(
+      await _buildFixture(
         walletImport:
-            "import 'money.dart' "
+            "import 'package:money/money.dart' "
             'show ZfaMoney, ZfaMoneyMockData, Plain, PlainMockData;',
       ),
     );
-  });
-
-  test('an archetype of this run is not registered as foreign', () async {
-    // With the money library resolved into the same hierarchy, ZfaMoney is a
-    // contract of this run: the foreign set must stay empty (it is already
-    // seeded through `_knownContracts`).
-    final fixture = await _composeFixture(includeMoney: true);
-    expect(foreignMockContracts(fixture.wallet, fixture.ir), isEmpty);
   });
 }

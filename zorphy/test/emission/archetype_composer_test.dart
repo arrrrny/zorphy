@@ -15,6 +15,7 @@ import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
+import 'package:zorphy/src/emission/emission_name_helpers.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 import 'package:zorphy/src/shared_part_builder.dart';
@@ -138,6 +139,52 @@ Future<String> _composeEntityOfTwoLibraryGraph({
   );
   await collection.dispose();
   return out;
+}
+
+ZorphyFieldIr _handField(String name, String type) =>
+    ZorphyFieldIr(name: name, type: type);
+
+ZorphyNodeIr _handNode(
+  String className, {
+  ArchetypeKind archetype = ArchetypeKind.value,
+  List<ZorphyFieldIr> fields = const [],
+  String? intentName,
+}) => ZorphyNodeIr(
+  className: className,
+  qualifiedName: 'test.dart#$className',
+  cleanName: concreteTypeName(className),
+  archetype: archetype,
+  isSealedRoot: true,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: true,
+  superTypes: const [],
+  directSubTypes: const [],
+  allConcreteLeaves: const [],
+  discriminatorKey: 'kind',
+  discriminatorValue: concreteTypeName(className).toLowerCase(),
+  principalKeyFields: const [],
+  fields: fields,
+  intentName: intentName,
+  replaySafe: archetype == ArchetypeKind.intent ? true : null,
+);
+
+/// One value root and one intent root, each carrying a field of the same
+/// foreign contract, so a single compose exercises both emit sites.
+PolymorphicIr _handBuiltIr() {
+  final nodes = [
+    _handNode(r'$Wallet', fields: [_handField('balance', 'ZfaMoney')]),
+    _handNode(
+      r'$NoteIntent',
+      archetype: ArchetypeKind.intent,
+      fields: [_handField('balance', 'ZfaMoney')],
+      intentName: 'note',
+    ),
+  ];
+  return PolymorphicIr(
+    nodes: {for (final node in nodes) node.qualifiedName: node},
+    roots: nodes,
+    diagnostics: const [],
+  );
 }
 
 void main() {
@@ -536,5 +583,23 @@ abstract class $ProbeDoc {
         expect(out, isNot(contains('StatusMockData')));
       },
     );
+  });
+
+  group('foreign mock contracts reach both emit sites', () {
+    // arrrrny/zorphy#1262: `compose` forwards the set to the class fragments
+    // (value/entity/state hierarchies) AND to the intent tail. One seed per
+    // site proves both forwards.
+    test('a value root and an intent root both seed the contract', () {
+      final out = const ArchetypeComposer().compose(
+        _handBuiltIr(),
+        foreignMockContracts: {'ZfaMoney'},
+      );
+
+      expect(
+        RegExp(r'ZfaMoneyMockData\.single\(').allMatches(out).length,
+        2,
+        reason: 'one seed in the value mock, one in the intent mock',
+      );
+    });
   });
 }
