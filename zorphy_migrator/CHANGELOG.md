@@ -1,3 +1,17 @@
+## [3.10.2] - 2026-12-21
+
+### Fixed
+
+- **A union field keeps its sealed type and its GraphQL codec (#1238).**
+- **A covariant-narrowed lens setter arm is cast to the leaf type (#1239).**
+- **The patch copyWith carrier drops an unnecessary nullable cast (#1236).**
+- **Builder output is a dart format fixed point for SDK 3.11 colocated parts (#1232).**
+- **The internal annotation floor is raised to the release and gated (#1226).**
+
+### Changed
+
+- **ci: the local gate declares its 10800s budget (#1234).**
+
 ## [3.10.0] - 2026-12-20
 
 ### Fixed
