@@ -72,7 +72,22 @@ abstract interface class PriceGraphqlWire {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
 }
 
-ZorphyBoundaryResult<Price> decodePriceFromGraphqlWire(
+/// Implements the interface without being a [Price]: the interface codec is
+/// only DECLARED to return the interface, so a tolerant decode must record a
+/// violation for this answer instead of throwing a `TypeError` on the cast
+/// back to the field's sealed type.
+class RogueWire implements PriceGraphqlWire {
+  const RogueWire();
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      const {'rogue': true};
+}
+
+// Declared at the INTERFACE's type, not Price: the interface codec is only
+// promised to answer an implementor, which is exactly what the rogue case
+// below exercises.
+ZorphyBoundaryResult<PriceGraphqlWire> decodePriceFromGraphqlWire(
   Map<String, Object?> wire, {
   ZorphyWireMode mode = ZorphyWireMode.tolerant,
   int depth = 0,
@@ -84,6 +99,8 @@ ZorphyBoundaryResult<Price> decodePriceFromGraphqlWire(
   }
   final memberWire = Map<String, Object?>.of(wire)..remove('__typename');
   switch (typename) {
+    case 'Rogue':
+      return BoundaryOk<PriceGraphqlWire>(const RogueWire());
     case 'Range':
       return PriceRange.fromWire(
         memberWire,
@@ -141,6 +158,8 @@ abstract class $Doc {
   Price get price;
   PriceGraphqlWire get wirePrice;
   Wire? get wire;
+  List<Price> get prices;
+  Map<String, Price> get priceByKey;
 }
 
 class Wire {
@@ -187,6 +206,13 @@ void main() {
       'price': {'__typename': 'Single', 'amount': 7},
       'wirePrice': {'__typename': 'Range', 'min': 1, 'max': 3},
       'wire': {'label': 'plain'},
+      'prices': [
+        {'__typename': 'Single', 'amount': 1},
+        {'__typename': 'Range', 'min': 2, 'max': 3},
+      ],
+      'priceByKey': {
+        'a': {'__typename': 'Range', 'min': 4, 'max': 5},
+      },
     });
     if (!decoded.isOk) {
       throw StateError('decode failed: ${decoded.getOrThrow()}');
@@ -205,7 +231,38 @@ void main() {
     if (doc.wire?.label != 'plain') {
       throw StateError('nested wire decoded wrong: ${doc.wire}');
     }
+    // The collection legs decode each element through the interface codec.
+    if (doc.prices.length != 2 ||
+        doc.prices[0] is! PriceSingle ||
+        doc.prices[1] is! PriceRange) {
+      throw StateError('prices decoded wrong: ${doc.prices}');
+    }
+    if (doc.priceByKey['a'] is! PriceRange) {
+      throw StateError('priceByKey decoded wrong: ${doc.priceByKey}');
+    }
     print('COVERAGE:boundary:union interface');
+  });
+
+  _check('rogue', () {
+    // The interface codec answers with an implementor that is NOT the field's
+    // sealed type: a tolerant decode records a violation, never a TypeError.
+    final decoded = Doc.fromWire({
+      'id': 'd2',
+      'price': {'__typename': 'Rogue'},
+      'wirePrice': {'__typename': 'Range', 'min': 1, 'max': 3},
+      'prices': const [],
+      'priceByKey': const {},
+    });
+    if (decoded.isOk) {
+      throw StateError('a rogue implementor was accepted');
+    }
+    try {
+      decoded.getOrThrow();
+      throw StateError('expected a BoundaryErr');
+    } on StateError {
+      // The recorded violation, as intended.
+    }
+    print('COVERAGE:boundary rogue:union interface');
   });
 
   _check('patch', () {
@@ -220,6 +277,46 @@ void main() {
       throw StateError('patch price wrong: $patched');
     }
     print('COVERAGE:patch:union interface');
+  });
+
+  _check('patch collections', () {
+    final decoded = DocPatch.fromWire({
+      'prices': [
+        {'__typename': 'Range', 'min': 5, 'max': 6},
+      ],
+      'priceByKey': {
+        'b': {'__typename': 'Single', 'amount': 8},
+      },
+    });
+    if (!decoded.isOk) {
+      throw StateError('patch collections failed: ${decoded.getOrThrow()}');
+    }
+    final patch = decoded.valueOrNull!;
+    final prices = patch.prices.valueOrNull;
+    if (prices == null || prices.length != 1 || prices.single is! PriceRange) {
+      throw StateError('patched prices wrong: $prices');
+    }
+    final byKey = patch.priceByKey.valueOrNull;
+    if (byKey == null || byKey['b'] is! PriceSingle) {
+      throw StateError('patched priceByKey wrong: $byKey');
+    }
+    print('COVERAGE:patch collections:union interface');
+  });
+
+  _check('patch rogue', () {
+    final decoded = DocPatch.fromWire({
+      'price': {'__typename': 'Rogue'},
+    });
+    if (decoded.isOk) {
+      throw StateError('the patch accepted a rogue implementor');
+    }
+    try {
+      decoded.getOrThrow();
+      throw StateError('expected a BoundaryErr');
+    } on StateError {
+      // The recorded violation, as intended.
+    }
+    print('COVERAGE:patch rogue:union interface');
   });
 
   _check('mock', () {

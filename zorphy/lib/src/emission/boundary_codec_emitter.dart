@@ -193,6 +193,10 @@ class BoundaryCodecEmitter {
     final elementShapes = <_Shape>{};
     var hasNonStringKeyMap = false;
     var hasDispatch = false;
+    // An interface-delegated wire value is cast back tolerantly through
+    // `_boundaryAs`, whatever shape carries it (a node field or a collection
+    // element).
+    var hasWireInterfaceCast = false;
     // Every concrete leaf's `fromWire` emits the schemaVersion envelope check,
     // which reports a non-int / future version through `_boundaryDescribe`, so a
     // leaf references the helper even with no typed field shapes (#542).
@@ -226,6 +230,15 @@ class BoundaryCodecEmitter {
             type.shape == _Shape.set) {
           elementShapes.add(type.elementShape);
         }
+        final castType = switch (type.shape) {
+          _Shape.node => field.baseType,
+          _Shape.list || _Shape.map || _Shape.set => _stripNullable(type.inner),
+          _ => null,
+        };
+        if (castType != null &&
+            field.wireInterfaceCodecs.containsKey(castType)) {
+          hasWireInterfaceCast = true;
+        }
       }
     }
 
@@ -249,7 +262,8 @@ class BoundaryCodecEmitter {
       if (uses(_Shape.scalar) ||
           elementShapes.contains(_Shape.list) ||
           elementShapes.contains(_Shape.map) ||
-          elementShapes.contains(_Shape.set))
+          elementShapes.contains(_Shape.set) ||
+          hasWireInterfaceCast)
         _asHelper(),
       if (shapes.contains(_Shape.map) ||
           uses(_Shape.node) ||

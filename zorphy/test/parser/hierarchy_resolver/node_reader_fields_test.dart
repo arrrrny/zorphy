@@ -141,8 +141,12 @@ final class \$Probe extends Base {
 part 'nodes.zorphy.dart';
 
 abstract interface class Adapter {
-  static ZorphyBoundaryResult<Adapter> fromWire(Map<String, Object?> raw) =>
-      throw UnimplementedError();
+  static ZorphyBoundaryResult<Adapter> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
 }
 
 class Root implements Adapter {

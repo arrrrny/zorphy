@@ -315,7 +315,10 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
           'return map == null '
           '? null '
           ': ${codec ?? type}.fromWire(map).fold<$type?>('
-          '(decoded) => ${codec == null ? 'decoded' : 'decoded as $type'}, '
+          // The interface's `fromWire` is only declared to return the
+          // interface, so the cast back to the field type is tolerant: a
+          // rogue implementor becomes a violation, never a `TypeError`.
+          '(decoded) => ${codec == null ? 'decoded' : 'ZorphyPatchWire.as<$type>(decoded, $path, violations)'}, '
           '(error) { violations.addAll('
           'ZorphyPatchWire.prefix(error.violations, $path)); '
           'return null; }); })()';

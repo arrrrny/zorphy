@@ -100,6 +100,15 @@ String _decoderName(String parameter) => 'decode$parameter';
 /// `$`/`$$` are generator declaration prefixes, never Dart identifiers.
 String _strip(String type) => type.trim().replaceAll(r'$', '');
 
+/// [_strip] plus a trailing `?`: the spelling the wire-codec maps are keyed
+/// by, since a nullable collection element decodes through its bare codec.
+String _stripNullable(String type) {
+  final stripped = _strip(type);
+  return stripped.endsWith('?')
+      ? stripped.substring(0, stripped.length - 1).trim()
+      : stripped;
+}
+
 /// Splits `A, B<C, D>` into `['A', 'B<C, D>']` on top-level commas.
 List<String> _splitArguments(String input) => splitTopLevel(input);
 

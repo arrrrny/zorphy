@@ -196,6 +196,31 @@ bool _declaresWireContract(InterfaceElement element) =>
           returnType.element.name == 'ZorphyBoundaryResult';
     });
 
+/// Whether [element]'s static `fromWire` can be called from BOTH wire sites.
+///
+/// The boundary codec forwards the recursion policy as optional named
+/// arguments (`mode`, `depth`, `maxDepth`), while the patch envelope calls
+/// `fromWire(map)` with the map alone. A MISSING named parameter breaks the
+/// first call; a REQUIRED one (named or positional) breaks the second. So the
+/// signature must take exactly one required positional argument and declare
+/// all three named parameters as optional (arrrrny/zorphy#1238 review).
+bool _forwardsRecursionPolicy(InterfaceElement element) {
+  for (final method in element.methods) {
+    if (!method.isStatic || method.name != 'fromWire') continue;
+    final parameters = method.formalParameters;
+    if (parameters.where((p) => p.isRequiredPositional).length != 1) {
+      return false;
+    }
+    if (parameters.any((p) => p.isRequiredNamed)) return false;
+    for (final name in const ['mode', 'depth', 'maxDepth']) {
+      final matches = parameters.where((p) => p.isNamed && p.name == name);
+      if (matches.length != 1 || matches.single.isRequired) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 /// The names of types appearing in [type] (itself or as a type argument)
 /// that declare the Zorphy wire contract — a static `fromWire` returning
 /// `ZorphyBoundaryResult<…>`.
@@ -240,7 +265,9 @@ Set<String> _wireElementTypes(DartType type) {
 /// used as a fallback: the root declares a qualifying `fromWire` too, so a
 /// fallback-only rule would never select the adapter (the design note on
 /// #1238). Ambiguity fails closed — with two candidate interfaces the choice
-/// would be arbitrary, so only the type's own codec is recorded.
+/// would be arbitrary, so only the type's own codec is recorded. A candidate
+/// whose `fromWire` cannot serve both call sites ([_forwardsRecursionPolicy])
+/// is not recorded either: the emitted code would not compile.
 Map<String, String> _wireInterfaceCodecs(DartType type) {
   final codecs = <String, String>{};
   void walk(DartType current) {
@@ -249,7 +276,9 @@ Map<String, String> _wireInterfaceCodecs(DartType type) {
       final name = _typeText(current);
       final interfaces = <String>{
         for (final interface in element.interfaces)
-          if (_declaresWireContract(interface.element)) _typeText(interface),
+          if (_declaresWireContract(interface.element) &&
+              _forwardsRecursionPolicy(interface.element))
+            _typeText(interface),
       }..remove('');
       if (name.isNotEmpty && interfaces.length == 1) {
         codecs[name] = interfaces.single;

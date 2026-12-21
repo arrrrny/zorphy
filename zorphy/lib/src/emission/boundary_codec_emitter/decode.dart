@@ -96,8 +96,14 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         // rejects (a GraphQL union's `__typename` adapter over the native
         // `kind` codec, arrrrny/zorphy#1238), and the cast restores the
         // field's declared type so the sealed root stays assignable.
+        // The interface's `fromWire` is only declared to return the interface,
+        // so its answer may be a different implementor: the cast back to the
+        // field's sealed type goes through the tolerant `_boundaryAs`, which
+        // records a `FieldViolation` instead of throwing a `TypeError`.
         final codec = field.wireInterfaceCodecs[base];
-        final decoded = codec == null ? 'value' : 'value as $base';
+        final decoded = codec == null
+            ? 'value'
+            : '_boundaryAs<$base>(value, $path, violations)';
         return [
           Code(
             'final map_${field.name} = '

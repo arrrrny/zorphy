@@ -64,12 +64,19 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         // JSON map and emitted `(value) => decoded.add(element);`, which does
         // not parse.
         final codec = wireCodecs[staticElementType];
-        final nodeAssign = assign
-            .replaceAll(
-              variable,
-              codec == null ? 'value' : '(value as $staticElementType)',
-            )
-            .replaceFirst(RegExp(r';\s*$'), '');
+        // The interface's `fromWire` is only declared to return the
+        // interface, so its answer may be a different implementor: the cast
+        // back to the element type goes through the tolerant `_boundaryAs`,
+        // which records a `FieldViolation` instead of throwing a `TypeError`.
+        final castVar = 'cast_$suffix';
+        final success = codec == null
+            ? '(value) => '
+                  '${assign.replaceAll(variable, 'value').replaceFirst(RegExp(r';\s*$'), '')}'
+            : '(value) { '
+                  'final $castVar = _boundaryAs<$staticElementType>('
+                  'value, $pathVar, violations); '
+                  'if ($castVar != null) { ${assign.replaceAll(variable, castVar)} } '
+                  '}';
         body = [
           Code(
             '    final $variable = '
@@ -79,7 +86,7 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
           Code(
             '      ${codec ?? staticElementType}.fromWire($variable, '
             'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold'
-            '((value) => $nodeAssign, '
+            '($success, '
             '(error) => violations.addAll('
             '_boundaryPrefix(error.violations, $pathVar)));',
           ),

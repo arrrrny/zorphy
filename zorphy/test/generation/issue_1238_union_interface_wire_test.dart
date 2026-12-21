@@ -28,8 +28,20 @@ void main() {
       final dir = await buildUnionInterfaceFixture();
       final output = runUnionInterfaceProgram(dir);
       expect(output, contains('decode: OK'), reason: 'output:\n$output');
+      expect(output, contains('rogue: OK'), reason: 'output:\n$output');
       expect(output, contains('patch: OK'), reason: 'output:\n$output');
+      expect(
+        output,
+        contains('patch collections: OK'),
+        reason: 'output:\n$output',
+      );
+      expect(output, contains('patch rogue: OK'), reason: 'output:\n$output');
       expect(output, contains('mock: OK'), reason: 'output:\n$output');
+      expect(
+        output,
+        contains('ALL UNION INTERFACE CHECKS PASSED'),
+        reason: 'output:\n$output',
+      );
     },
   );
 }
