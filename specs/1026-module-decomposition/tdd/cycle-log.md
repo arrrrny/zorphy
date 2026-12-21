@@ -589,3 +589,73 @@ cd zorphy && dart test -j 2 test/emission/mock_fixture_emitter_test.dart test/em
 cd zorphy && dart test -j 2 test/golden/mock_data_golden_test.dart test/golden/mock_data_compile_test.dart test/golden/polymorphic_patch_golden_test.dart → 00:07 +56: All tests passed!
 cd zorphy && dart analyze --fatal-infos lib/src/emission/polymorphic_patch_emitter/ lib/src/parser/hierarchy_resolver/ lib/src/emission/mock_fixture_emitter.dart lib/src/emission/mock_fixture_emitter/ → No issues found!
 ```
+
+## Base repair: resolver_type_helpers split back under the module ceiling
+
+The #1257 review fixes (#1258) regrew `resolver_type_helpers.dart` from 331 to
+503 LOC, so `master` was red: `test/release/module_size_test.dart` is the only
+failing test of the full suite. The split moves declarations between EXISTING
+parts of the same library (the #1116 cycle's rule): `_nameLocation` /
+`_archetypeLabel` join the diagnostics helpers in `resolve_phases.dart`, the
+source-text reference readers (`_UnresolvedReference`, `_writtenText`,
+`_namesDeclaration`, `_unresolvedTypeReferences`, `_typeIdentifier`) join the
+type readers in `node_reader_types.dart`, and the wire-interface recovery
+(`_unresolvedWireInterfaceCodecs`, `_specFor`, `_namespaceOf`,
+`_visibleTypeText`) joins `resolve_finalize.dart`. No new source file, so the
+mutation scope and the test-pairing baseline are unchanged. Resulting sizes:
+`resolver_type_helpers.dart` 503 -> 306, `resolve_phases.dart` 289 -> 325,
+`node_reader_types.dart` 257 -> 326, `resolve_finalize.dart` 238 -> 331.
+
+**RED evidence**:
+
+```
+cd zorphy && dart test -j 2 test/release/module_size_test.dart
+→ 00:00 +0 -1: Some tests failed.
+   Actual: ['zorphy/lib/src/parser/hierarchy_resolver/resolver_type_helpers.dart: 503']
+```
+
+**GREEN evidence**:
+
+```
+cd zorphy && dart test -j 2 test/release/module_size_test.dart → 00:00 +1: All tests passed!
+cd zorphy && dart test -j 2 test/parser/hierarchy_resolver test/parser/hierarchy_resolver_test.dart test/parser/hierarchy_resolver_interfaces_test.dart → 02:46 +73: All tests passed!
+cd zorphy && dart analyze --fatal-warnings lib/src/parser/hierarchy_resolver lib/src/parser/hierarchy_resolver.dart → No issues found!
+```
+
+## Base repair: the TDD gate's pair check lost a match to SIGPIPE
+
+`test/release/tdd_artifact_gate_test.dart` failed once in the full suite under
+host load (`+253 -1`, 'a behaviour-preserving RED passes when only the changed
+source pair moves') and passed on the identical rerun. The cause is in
+`scripts/tdd_artifact_gate.sh`: the unchanged-test lock tested each modified
+test against the required pairs with
+`printf '%s' "$REQUIRED_PAIRS" | grep -Fxq -- "$modified_test"`. `grep -q`
+exits at the first match, `printf` then takes SIGPIPE, and the script's
+`set -o pipefail` reports the writer's failure even though the pair MATCHED —
+so the lock was read as BROKEN and the behaviour-preserving record rejected.
+The fix uses a here-string (no pipeline), for the same reason
+`check_test_pairing.sh`'s `in_baseline` deliberately avoids a grep pipeline.
+
+**RED evidence**:
+
+```
+cd zorphy && dart test -j 2 test/release/tdd_artifact_gate_test.dart
+→ 00:00 +253 -1: Some tests failed.
+  Expected: <0>
+    Actual: <1>
+  the changed source's own paired test must not break the unchanged-test lock:
+  scripts/tdd_artifact_gate.sh: line 281: printf: write error: Broken pipe
+  tdd_artifact_gate: FAIL — ... The unchanged-test lock is BROKEN (an existing test was modified), so shape 2 is unavailable.
+
+# the minimal repro of the same construct
+$ bash -c 'set -o pipefail; if ! seq 1 200000 | grep -q "^1$"; then echo "lock BROKEN (pipeline failed though grep matched)"; fi'
+lock BROKEN (pipeline failed though grep matched)
+$ bash -c 'set -o pipefail; if ! grep -q "^1$" <<< "$(seq 1 200000)"; then echo "lock BROKEN"; fi'
+(no output)
+```
+
+**GREEN evidence**:
+
+```
+cd zorphy && dart test -j 2 test/release/tdd_artifact_gate_test.dart → 00:00 +23: All tests passed!
+```
