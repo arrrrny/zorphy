@@ -278,7 +278,12 @@ MODIFIED_TESTS="$(
 TESTS_LOCKED=1
 while IFS= read -r modified_test; do
     [ -z "$modified_test" ] && continue
-    if ! printf '%s' "$REQUIRED_PAIRS" | grep -Fxq -- "$modified_test"; then
+    # A here-string, never `printf … | grep -q`: grep exits at the first match
+    # and the writer takes SIGPIPE, which `pipefail` reports as a failed
+    # pipeline even when the pair matched (#1267). AGENTS.md rule 4 asks for
+    # deterministic assertions; check_test_pairing.sh's `in_baseline` avoids
+    # the same pipeline for the same reason.
+    if ! grep -Fxq -- "$modified_test" <<< "$REQUIRED_PAIRS"; then
         TESTS_LOCKED=0
     fi
 done <<< "$MODIFIED_TESTS"
