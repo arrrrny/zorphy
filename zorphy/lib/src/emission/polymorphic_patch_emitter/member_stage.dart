@@ -97,19 +97,31 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
   ///
   /// [narrowedType] is the leaf's declared type when a shared/intermediate arm
   /// dispatches to a subtype that narrows the field: the delta's result is
-  /// cast to it exactly like the set value is.
+  /// cast to it exactly like the set value is. The carrier keeps the ROOT's
+  /// declaration of [field], so the cast compares the two: it is dropped only
+  /// when the narrowed type cannot narrow the carrier's own type
+  /// (arrrrny/zorphy#1236, #1237).
   String _applyArgument(NameTypeClassComment field, {String? narrowedType}) {
     final name = _memberName(field.name);
+    final carrierType = _concreteType(field.type);
     if (!_carriesDelta(field)) {
       final value = narrowedType == null
           ? 'this.$name.valueOrNull'
-          : helpers.narrowingCast('this.$name.valueOrNull', narrowedType);
+          : helpers.copyWithCarrierCast(
+              'this.$name.valueOrNull',
+              carrierType: carrierType,
+              targetType: narrowedType,
+            );
       return '$name: this.$name.isUnchanged ? target.$name : $value,';
     }
     final delta = 'this.$name.deltaOrNull!.apply(target.$name)';
     final written = narrowedType == null
         ? delta
-        : helpers.narrowingCast(delta, narrowedType);
+        : helpers.copyWithCarrierCast(
+            delta,
+            carrierType: carrierType,
+            targetType: narrowedType,
+          );
     return '$name: this.$name.isUnchanged '
         '? target.$name '
         ': this.$name.isDelta '

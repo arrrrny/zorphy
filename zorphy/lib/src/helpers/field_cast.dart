@@ -55,6 +55,31 @@ String narrowingCast(String expr, String type) =>
 String promotedCast(String expr, String type) =>
     type.trim() == 'Object' ? expr : narrowingCast(expr, type);
 
+/// [expr] cast to [targetType] at the `PatchValue` carrier written into
+/// `copyWith`.
+///
+/// The carrier holds the patch field's own declared type [carrierType] (its
+/// concrete spelling), so `valueOrNull` is already `V?`, and a nullable
+/// field's `copyWith` parameter is the `Object?` sentinel that distinguishes
+/// an omitted argument from an explicit `null` (see the `copyWith` contract in
+/// `polymorphic_patch_emitter.dart`). A cast to a NULLABLE [targetType] that
+/// equals [carrierType] therefore cannot narrow: `dart analyze --fatal-infos`
+/// reports it as `unnecessary_cast` on the generated part
+/// (arrrrny/zorphy#1236).
+///
+/// A nullable [targetType] that DIFFERS from [carrierType] still narrows: a
+/// leaf that covariant-narrows an inherited nullable field
+/// (`$Animal? pet` -> `$Dog? pet`) makes the target's public `copyWith` take
+/// `Dog?` while `valueOrNull` stays `Animal?` (arrrrny/zorphy#1237). A
+/// non-nullable target narrows `V?` -> `T` in every case and keeps its cast.
+String copyWithCarrierCast(
+  String expr, {
+  required String carrierType,
+  required String targetType,
+}) => targetType.trim().endsWith('?') && targetType.trim() == carrierType.trim()
+    ? expr
+    : narrowingCast(expr, targetType);
+
 /// Emission for the cast applied when [expr] is assigned to a field of
 /// type [fieldType].
 ///
