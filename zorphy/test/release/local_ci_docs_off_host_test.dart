@@ -20,6 +20,7 @@ void main() {
   final script = File('${Directory.current.parent.path}/scripts/local_ci.sh');
 
   late Directory tmp;
+  late Directory toolBin;
   late File dartLog;
 
   void writeEngines(String range) {
@@ -44,6 +45,29 @@ void main() {
   setUp(() {
     tmp = Directory.systemTemp.createTempSync('local_ci_docs_off_host_');
     Directory('${tmp.path}/bin').createSync();
+    // A PATH of symlinks to only the tools the script needs: /usr/bin and
+    // /bin are left out so the "no node" case really has none, even on a
+    // Linux host whose apt-installed nodejs lives in /usr/bin.
+    toolBin = Directory('${tmp.path}/tools')..createSync();
+    for (final name in [
+      'bash',
+      'awk',
+      'basename',
+      'cut',
+      'dirname',
+      'grep',
+      'head',
+      'sed',
+    ]) {
+      final target = Process.runSync('sh', [
+        '-c',
+        'command -v "\$1"',
+        'sh',
+        name,
+      ]).stdout.toString().trim();
+      expect(target, isNotEmpty, reason: 'the test host has no $name');
+      Link('${toolBin.path}/$name').createSync(target);
+    }
     Directory('${tmp.path}/repo/scripts').createSync(recursive: true);
     Directory('${tmp.path}/repo/website').createSync(recursive: true);
     Directory('${tmp.path}/repo/.github/workflows').createSync(recursive: true);
@@ -73,8 +97,8 @@ exit 0
       'bash',
       ['${tmp.path}/repo/scripts/local_ci.sh', ...args],
       environment: {
-        // /usr/local/bin is left out so the "no node" case really has none.
-        'PATH': '${tmp.path}/bin:/usr/bin:/bin',
+        // Only the tools the script needs - no /usr/bin or /bin.
+        'PATH': '${toolBin.path}:${tmp.path}/bin',
         'DART_LOG': dartLog.path,
         'ZURAFFA_CI_VERSION': '^1.0.0',
         'HOME': tmp.path,
@@ -116,6 +140,52 @@ exit 0
     expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
     expect(result.stderr, isNot(contains('INCONCLUSIVE-OFF-HOST')));
     expect(engineCall(), isNot(contains('--workflow')));
+  });
+
+  test('a host node above a caret upper bound leaves the docs build out', () {
+    writeEngines('^22.23.4');
+    writeNode('23.0.0');
+
+    final result = run(['--plan']);
+
+    expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+    expect(result.stderr, contains('INCONCLUSIVE-OFF-HOST'));
+    expect(engineCall(), isNot(contains('--workflow docs-build.yml')));
+  });
+
+  test('a host node inside a caret range runs the docs build', () {
+    writeEngines('^22.23.4');
+    writeNode('22.30.0');
+
+    final result = run(['--plan']);
+
+    expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+    expect(result.stderr, isNot(contains('INCONCLUSIVE-OFF-HOST')));
+    expect(engineCall(), isNot(contains('--workflow')));
+  });
+
+  test('a host node above a tilde upper bound leaves the docs build out', () {
+    writeEngines('~22.23.4');
+    writeNode('22.24.0');
+
+    final result = run(['--plan']);
+
+    expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+    expect(result.stderr, contains('INCONCLUSIVE-OFF-HOST'));
+  });
+
+  test('a dependency named node before engines does not set the floor', () {
+    writeNode('22.22.3');
+    File('${tmp.path}/repo/website/package.json').writeAsStringSync(
+      '{"name": "zorphy-docs", "private": true, '
+      '"devDependencies": {"node": ">=1.0.0"}, '
+      '"engines": {"node": ">=22.23.4"}}\n',
+    );
+
+    final result = run(['--plan']);
+
+    expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+    expect(result.stderr, contains('INCONCLUSIVE-OFF-HOST'));
   });
 
   test('a host without node leaves the docs build out of the plan', () {
