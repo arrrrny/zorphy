@@ -502,6 +502,10 @@ final RegExp _typeIdentifiers = RegExp('[A-Za-z_][A-Za-z0-9_]*');
 /// - the MockData is the ARCHETYPE's own (declared beside the contract): a
 ///   consumer's same-named `class ZfaMoneyMockData {}` shadows the imported
 ///   one and carries none of the static seed builders;
+/// - the MockData's seed builders return values ASSIGNABLE to the field's
+///   resolved type: a consumer `class ZfaMoney implements $ZfaMoney` passes
+///   the contract test, yet the imported `ZfaMoneyMockData.single()` returns
+///   the foreign concrete class, which does not compile at that field;
 /// - the MockData exposes the seed builders the mock seeder calls (`single`
 ///   for a required field, `maybeSingle` for a nullable one or a collection
 ///   element).
@@ -523,8 +527,20 @@ bool _foreignMockSeeds(LibraryElement library, String name) {
       !fieldType.allSupertypes.any((type) => type.element == contract)) {
     return false;
   }
-  return mock.getMethod('single')?.isStatic == true &&
-      mock.getMethod('maybeSingle')?.isStatic == true;
+  final single = mock.getMethod('single');
+  final maybeSingle = mock.getMethod('maybeSingle');
+  if (single == null || !single.isStatic) return false;
+  if (maybeSingle == null || !maybeSingle.isStatic) return false;
+  // Sharing the contract is not enough: the seed's static type must reach
+  // the field's type. `maybeSingle` may answer `null` (the seeder only uses
+  // it where a `null` can be carried), so its non-null payload is judged.
+  final typeSystem = library.typeSystem;
+  final resolved = fieldType.thisType;
+  if (!typeSystem.isSubtypeOf(single.returnType, resolved)) return false;
+  return typeSystem.isSubtypeOf(
+    typeSystem.promoteToNonNull(maybeSingle.returnType),
+    resolved,
+  );
 }
 
 /// The node names [library] can actually ADDRESS in its own source.

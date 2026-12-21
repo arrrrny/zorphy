@@ -369,6 +369,43 @@ void main() {
       expect(await foreign(), isEmpty);
     });
 
+    test(
+      'a shadowing class that implements the contract is not seeded',
+      () async {
+        writeMoney();
+        // The contract test alone accepts this class, but the imported
+        // `ZfaMoneyMockData.single()` returns the FOREIGN concrete
+        // `ZfaMoney`, which is not assignable to the consumer's
+        // implementation of the same contract.
+        writeWallet(
+          extra:
+              r'class ZfaMoney implements $ZfaMoney {'
+              '\n'
+              '  @override\n'
+              '  int get amountMinor => 0;\n'
+              '}\n\n',
+        );
+
+        expect(await foreign(), isEmpty);
+      },
+    );
+
+    test(
+      'a maybeSingle returning a non-assignable type is not registered',
+      () async {
+        writeMoney(
+          methods: '''
+  static ZfaMoney single({int seed = 0, int depth = 0}) =>
+      ZfaMoney(seed + 1000);
+
+  static Object? maybeSingle({int seed = 0, int depth = 0}) => null;''',
+        );
+        writeWallet();
+
+        expect(await foreign(), isEmpty);
+      },
+    );
+
     test('a MockData without single is not registered', () async {
       writeMoney(
         methods: '''
