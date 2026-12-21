@@ -60,5 +60,24 @@ void main() {
         ),
       );
     });
+
+    test('a nullable subtype type narrowed by the leaf keeps the cast', () {
+      final src = _emitter.emitRoot(
+        rootName: 'Animal',
+        fields: [_field('pet', 'Animal?')],
+        subtypeNames: const ['Dog'],
+        subtypeFieldTypes: const {
+          'Dog': {'pet': 'Dog?'},
+        },
+      );
+
+      expect(
+        _tokens(src),
+        contains(
+          'pet: this.pet.isUnchanged ? target.pet '
+          ': this.pet.valueOrNull as Dog?,',
+        ),
+      );
+    });
   });
 }

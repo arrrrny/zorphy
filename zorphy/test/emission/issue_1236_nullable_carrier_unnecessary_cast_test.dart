@@ -51,6 +51,26 @@ abstract class $ProductUrlTemplate implements $UrlTemplate {
 }
 ''';
 
+/// A leaf that covariant-narrows an inherited NULLABLE field: the patch
+/// carries the root's `$Animal?` declaration, so `valueOrNull` is `Animal?`
+/// while the leaf's public `copyWith` takes `$Dog?` (arrrrny/zorphy#1237).
+const _animal =
+    '$_annotationImport'
+    r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity()
+abstract class $Animal {
+  $Animal? get pet;
+}
+
+@ZorphyEntity()
+abstract class $Dog implements $Animal {
+  @override
+  $Dog? get pet;
+}
+''';
+
 /// Writes [sources] into a fresh temp directory, resolves the library at
 /// [libraryName] and hands its classes to [HierarchyResolver.resolveLibrary].
 ///
@@ -88,6 +108,69 @@ Future<PolymorphicIr> _resolve(
 /// Collapses formatting whitespace (line wrapping) so assertions pin the
 /// tokens the emitter chooses rather than the shape `dart_style` produces.
 String _tokens(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
+
+/// Writes the composed part [out] into a probe package, analyzes it under
+/// `--fatal-infos` and returns the analyzer's exit code and combined output.
+Future<({int exitCode, String output})> _analyzeProbe(String out) async {
+  final probe = Directory('test/.issue1236_tmp').absolute.path;
+  Directory(probe).createSync(recursive: true);
+  final fixture = Directory(probe).createTempSync('fixture_');
+  addTearDown(() {
+    final rootDir = fixture.parent;
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
+  File('${fixture.path}/pubspec.yaml').writeAsStringSync(
+    'name: probe_nullable_carrier_1236\n'
+    'environment:\n'
+    '  sdk: ">=3.11.0 <4.0.0"\n'
+    'dependencies:\n'
+    '  zorphy_annotation:\n'
+    '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
+  );
+  writeProbeAnalysisOptions(fixture.path);
+  Directory('${fixture.path}/lib').createSync();
+  File('${fixture.path}/lib/emitted.dart').writeAsStringSync(
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n$out",
+  );
+  final pubGet = Process.runSync('dart', [
+    'pub',
+    'get',
+  ], workingDirectory: fixture.path);
+  expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}${pubGet.stderr}');
+  final analyze = Process.runSync('dart', [
+    'analyze',
+    '--fatal-infos',
+    'lib/emitted.dart',
+  ], workingDirectory: fixture.path);
+  return (
+    exitCode: analyze.exitCode,
+    output: '${analyze.stdout}${analyze.stderr}',
+  );
+}
+
+/// The `emitted.dart:<line>` numbers the analyzer reported.
+Set<int> _reportedLines(String output) =>
+    RegExp(r'emitted\.dart:(\d+):')
+        .allMatches(output)
+        .map((m) => int.parse(m.group(1)!))
+        .toSet();
+
+/// The 1-based `emitted.dart` lines every occurrence of [needle] starts on.
+///
+/// The probe file is two header lines followed by [out], so an offset in
+/// [out] maps to `newlines before it + 3`. Searching the raw text (rather
+/// than one line at a time) survives `dart_style` wrapping the expression.
+Set<int> _probeLinesOf(String out, String needle) {
+  final lines = <int>{};
+  for (
+    var index = out.indexOf(needle);
+    index != -1;
+    index = out.indexOf(needle, index + 1)
+  ) {
+    lines.add('\n'.allMatches(out.substring(0, index)).length + 3);
+  }
+  return lines;
+}
 
 void main() {
   tearDownAll(() {
@@ -128,38 +211,32 @@ void main() {
 
     test('the emitted part analyzes clean under --fatal-infos', () async {
       final ir = await _resolve({'nodes.dart': _urlTemplate});
+      final probe = await _analyzeProbe(const ArchetypeComposer().compose(ir));
+      expect(probe.exitCode, 0, reason: probe.output);
+    });
+
+    test('a narrowed nullable leaf keeps its cast and type-checks', () async {
+      final ir = await _resolve({'nodes.dart': _animal});
       final out = const ArchetypeComposer().compose(ir);
-      final probe = Directory('test/.issue1236_tmp').absolute.path;
-      Directory(probe).createSync(recursive: true);
-      final fixture = Directory(probe).createTempSync('fixture_');
-      addTearDown(() {
-        final rootDir = fixture.parent;
-        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
-      });
-      File('${fixture.path}/pubspec.yaml').writeAsStringSync(
-        'name: probe_nullable_carrier_1236\n'
-        'environment:\n'
-        '  sdk: ">=3.11.0 <4.0.0"\n'
-        'dependencies:\n'
-        '  zorphy_annotation:\n'
-        '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
+      // The carrier is the root's `Animal?` while this arm's public
+      // `DogCopyWith` takes `Dog?`: the cast still narrows and must stay.
+      expect(
+        _tokens(out),
+        contains(
+          'pet: this.pet.isUnchanged ? target.pet '
+          ': this.pet.valueOrNull as Dog?,',
+        ),
       );
-      writeProbeAnalysisOptions(fixture.path);
-      Directory('${fixture.path}/lib').createSync();
-      File('${fixture.path}/lib/emitted.dart').writeAsStringSync(
-        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n$out",
+      final probe = await _analyzeProbe(out);
+      // The lens emitter's `set` cast for a narrowed field is a pre-existing
+      // gap outside this PR's scope, so only the apply arm is required clean.
+      final applyLines = _probeLinesOf(out, 'valueOrNull as Dog?');
+      expect(applyLines, isNotEmpty);
+      expect(
+        _reportedLines(probe.output).intersection(applyLines),
+        isEmpty,
+        reason: 'the narrowed apply arm must type-check:\n${probe.output}',
       );
-      final pubGet = Process.runSync('dart', [
-        'pub',
-        'get',
-      ], workingDirectory: fixture.path);
-      expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}${pubGet.stderr}');
-      final analyze = Process.runSync('dart', [
-        'analyze',
-        '--fatal-infos',
-        'lib/emitted.dart',
-      ], workingDirectory: fixture.path);
-      expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
     });
   });
 }
