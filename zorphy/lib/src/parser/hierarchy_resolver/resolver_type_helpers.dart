@@ -4,6 +4,12 @@
 /// Part of `hierarchy_resolver.dart`; see the facade for the resolver.
 part of '../hierarchy_resolver.dart';
 
+/// Identity checker for the wire result type: a same-named type declared in
+/// another library is not the Zorphy wire contract.
+const _boundaryResultChecker = TypeChecker.fromUrl(
+  'package:zorphy_annotation/src/boundary.dart#ZorphyBoundaryResult',
+);
+
 ({bool encodable, bool entity}) _intentEncodability(
   DartType type, {
   LibraryElement? currentLibrary,

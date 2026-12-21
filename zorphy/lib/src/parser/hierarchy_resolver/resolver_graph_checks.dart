@@ -298,9 +298,9 @@ bool _hasMembers(InterfaceType type) {
   final seen = <InterfaceElement>{};
   bool declares(InterfaceElement element) {
     if (!seen.add(element)) return false;
-    return element.getters.isNotEmpty ||
-        element.methods.isNotEmpty ||
-        element.setters.isNotEmpty ||
+    return element.getters.any((getter) => !getter.isStatic) ||
+        element.methods.any((method) => !method.isStatic) ||
+        element.setters.any((setter) => !setter.isStatic) ||
         element.fields.any((field) => !field.isStatic);
   }
 

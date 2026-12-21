@@ -205,7 +205,7 @@ bool _declaresWireContract(InterfaceElement element) =>
       if (!method.isStatic || method.name != 'fromWire') return false;
       final returnType = method.returnType;
       return returnType is InterfaceType &&
-          returnType.element.name == 'ZorphyBoundaryResult';
+          _boundaryResultChecker.isExactlyType(returnType);
     });
 
 /// Whether [element]'s static `fromWire` can be called from BOTH wire sites.
@@ -220,7 +220,14 @@ bool _forwardsRecursionPolicy(InterfaceElement element) {
   for (final method in element.methods) {
     if (!method.isStatic || method.name != 'fromWire') continue;
     final parameters = method.formalParameters;
-    if (parameters.where((p) => p.isRequiredPositional).length != 1) {
+    final positional = parameters.where((p) => p.isRequiredPositional);
+    final types = element.library.typeProvider;
+    final map = types.mapObjectObjectType.element.instantiate(
+      typeArguments: [types.stringType, types.objectQuestionType],
+      nullabilitySuffix: NullabilitySuffix.none,
+    );
+    if (positional.length != 1 ||
+        !element.library.typeSystem.isSubtypeOf(map, positional.single.type)) {
       return false;
     }
     if (parameters.any((p) => p.isRequiredNamed)) return false;
@@ -308,13 +315,14 @@ Map<String, String> _wireInterfaceCodecs(DartType type) {
 /// Ambiguity fails closed: with two candidate interfaces the choice would be
 /// arbitrary ([_wireInterfaceCodecs]).
 InterfaceType? _singleWireInterface(Iterable<InterfaceType> interfaces) {
-  final candidates = <String, InterfaceType>{
+  final candidates = <InterfaceType>[
     for (final interface in interfaces)
       if (_declaresWireContract(interface.element) &&
-          _forwardsRecursionPolicy(interface.element))
-        _typeText(interface): interface,
-  }..remove('');
-  return candidates.length == 1 ? candidates.values.single : null;
+          _forwardsRecursionPolicy(interface.element) &&
+          _typeText(interface).isNotEmpty)
+        interface,
+  ];
+  return candidates.length == 1 ? candidates.single : null;
 }
 
 /// Whether [element] carries `@ZorphyDomainBool()`.

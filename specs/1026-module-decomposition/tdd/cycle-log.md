@@ -624,3 +624,48 @@ predicates join the graph checks in `resolver_graph_checks.dart`.
 `resolve_phases.dart` 289 → 325, `resolver_graph_checks.dart` 288 → 328;
 every module stays under 350. No new source file, so the mutation scope and
 the test-pairing baseline are unchanged.
+
+### Review-fix follow-up (#1265 review)
+
+The automated review of the split asked for four corrections, each proved RED
+first against the split head:
+
+- `_forwardsRecursionPolicy` checked parameter counts and names but not the
+  positional type: an adapter `fromWire(String raw, {...})` was recorded as a
+  codec, and the emitted `fromWire(map_<field>, …)` would not compile.
+- `_singleWireInterface` keyed candidates by display name, so `a.Foo` and
+  `b.Foo` collapsed to one entry and the ambiguity check passed.
+- `_declaresWireContract` accepted any type NAMED `ZorphyBoundaryResult`, not
+  the one from `zorphy_annotation`.
+- `_hasMembers` counted static getters/methods/setters, dropping generic intent
+  interfaces that only declare static members.
+
+**RED evidence** (before the fix):
+
+```
+cd zorphy && dart test -j 2 test/parser/hierarchy_resolver/node_reader_types_test.dart test/parser/hierarchy_resolver/resolver_graph_checks_test.dart
+→ +8 -4: Some tests failed.
+   _hasMembers a generic interface with only STATIC members is a marker: Expected ['StaticOnly<T>'] Actual []
+   an interface whose fromWire takes a String is not recorded: Expected empty Actual {'Root': 'Adapter'}
+   a foreign type named ZorphyBoundaryResult is not a wire type: Expected empty Actual Set:['Wire']
+   two interfaces rendering to the same name are ambiguous: Expected empty Actual {'Root': 'Foo'}
+```
+
+**GREEN evidence**:
+
+```
+cd zorphy && dart test -j 2 test/release/module_size_test.dart test/parser/hierarchy_resolver test/parser/hierarchy_resolver_test.dart test/parser/hierarchy_resolver_interfaces_test.dart test/parser/declared_interfaces_survivors_test.dart → +87: All tests passed!
+cd zorphy && dart analyze --fatal-warnings lib test/parser/hierarchy_resolver → No issues found!
+bash scripts/check_test_pairing.sh → OK (4 sources checked, baseline clean and shrank-only)
+```
+
+`resolver_graph_checks.dart` gained its mirrored asserting test
+(`test/parser/hierarchy_resolver/resolver_graph_checks_test.dart`) for
+`_hasMembers` and `_declaringField`, so its grandfathered baseline entry is
+removed (the baseline may only shrink). The pairs of `node_reader_types.dart`,
+`resolve_phases.dart` and `resolver_type_helpers.dart` are updated in the same
+change: the wire-signature cases, the moved `_nameLocation`/`_archetypeLabel`
+assertions, and the header that no longer claims the location lookup lives in
+`resolver_type_helpers.dart`. Module sizes after the fixes:
+`node_reader_types.dart` 350, `resolver_type_helpers.dart` 349,
+`resolver_graph_checks.dart` 327, `resolve_phases.dart` 325.
