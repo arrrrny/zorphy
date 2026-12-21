@@ -87,6 +87,126 @@ if [ "$timeout_set" -eq 0 ]; then
     set -- "$@" --step-timeout 90m
 fi
 
+# The docs build is graded only where this host can build it (issue #1246).
+# `actions/setup-node` cannot install a Node locally - the engine only probes
+# that `node` exists - so the host's Node decides the Astro build, and Astro
+# refuses to start below the engine `website/package.json` declares. That made
+# the docs `build` job always red on an older host and every merge gate pay a
+# full run to classify a host fact. Report it INCONCLUSIVE-OFF-HOST and leave
+# `docs-build.yml` out of the plan: the same non-blocking shape the engine
+# gives a `macos-*` job on a Linux host. An explicit --workflow/--job, a
+# listing (--list/--help) or a subcommand-shaped first argument keeps the
+# pre-#1246 behavior - the caller asked for that job or that report.
+version_ge() { # $1 >= $2, as dotted numeric versions; missing parts are 0
+    local i have want
+    for i in 1 2 3; do
+        have="$(printf '%s' "$1" | cut -d. -f"$i")"
+        have="${have%%[!0-9]*}"; have="${have:-0}"
+        want="$(printf '%s' "$2" | cut -d. -f"$i")"
+        want="${want%%[!0-9]*}"; want="${want:-0}"
+        [ "$have" -gt "$want" ] && return 0
+        [ "$have" -lt "$want" ] && return 1
+    done
+    return 0
+}
+
+range_upper() { # the exclusive upper bound of a "^X"/"~X" range; empty = none
+    local range="$1" rest major minor patch has_minor=0 has_patch=0
+    case "$range" in
+        '^'*|'~'*) rest="${range:1}" ;;
+        *) return 0 ;;
+    esac
+    major="${rest%%.*}"
+    if [ "$major" != "$rest" ]; then
+        rest="${rest#*.}"
+        minor="${rest%%.*}"
+        has_minor=1
+        if [ "$minor" != "$rest" ]; then
+            patch="${rest#*.}"
+            has_patch=1
+        fi
+    fi
+    major="${major%%[!0-9]*}"; major="${major:-0}"
+    minor="${minor%%[!0-9]*}"; minor="${minor:-0}"
+    patch="${patch%%[!0-9]*}"; patch="${patch:-0}"
+    if [ "${range%"${range#?}"}" = '^' ]; then
+        # npm caret: ^1.2.3 < 2.0.0, ^0.2.3 < 0.3.0, ^0.0.3 < 0.0.4,
+        # ^0.0 < 0.1.0, ^0 < 1.0.0
+        if [ "$major" -gt 0 ] || [ "$has_minor" -eq 0 ]; then
+            printf '%s.0.0\n' "$((major + 1))"
+        elif [ "$minor" -gt 0 ] || [ "$has_patch" -eq 0 ]; then
+            printf '0.%s.0\n' "$((minor + 1))"
+        else
+            printf '0.0.%s\n' "$((patch + 1))"
+        fi
+    elif [ "$has_minor" -eq 0 ]; then
+        # npm tilde: ~1 < 2.0.0, ~1.2.3 < 1.3.0
+        printf '%s.0.0\n' "$((major + 1))"
+    else
+        printf '%s.%s.0\n' "$major" "$((minor + 1))"
+    fi
+}
+
+docs_build_off_host() { # 0 = leave docs-build.yml out (prints why on stderr)
+    local arg range floor have upper
+    for arg in "$@"; do
+        case "$arg" in
+            --workflow|--workflow=*|--job|--job=*|-j|-j*) return 1 ;;
+            --list|--help|-h) return 1 ;;
+        esac
+    done
+    if [ "$#" -gt 0 ]; then
+        case "$1" in
+            -*) ;;
+            *) return 1 ;;
+        esac
+    fi
+    [ -f "$ROOT_DIR/website/package.json" ] || return 1
+    [ -f "$ROOT_DIR/.github/workflows/docs-build.yml" ] || return 1
+    # Anchor on the `engines` object: a devDependency literally named `node`
+    # declared before it must not become the floor.
+    range="$(sed -n '/"engines"[[:space:]]*:/,/}/p' "$ROOT_DIR/website/package.json" \
+        | sed -n 's/.*"node"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    # Only a range whose floor is its first version is judged: ">=X", "^X",
+    # "~X" or a bare "X". A disjunction ("<X", "*", "||") is not decidable
+    # this cheaply, so the job runs as before; "^X" and "~X" also carry an
+    # exclusive upper bound, checked below the way npm semver reads it.
+    case "$range" in
+        '>='*|'^'*|'~'*|[0-9]*) ;;
+        *) return 1 ;;
+    esac
+    [[ "$range" =~ ([0-9]+(\.[0-9]+)*) ]] || return 1
+    floor="${BASH_REMATCH[1]}"
+    upper="$(range_upper "$range")"
+    if ! command -v node >/dev/null 2>&1; then
+        printf '[local_ci] INCONCLUSIVE-OFF-HOST: docs build (docs-build.yml) not graded: no `node` on PATH; website declares engines.node "%s"\n' "$range" >&2
+        return 0
+    fi
+    have="$(node --version 2>/dev/null)" || have=""
+    have="${have#v}"
+    [[ "$have" =~ ([0-9]+(\.[0-9]+)*) ]] || return 1
+    have="${BASH_REMATCH[1]}"
+    if version_ge "$have" "$floor" && { [ -z "$upper" ] || ! version_ge "$have" "$upper"; }; then
+        return 1
+    fi
+    printf '[local_ci] INCONCLUSIVE-OFF-HOST: docs build (docs-build.yml) not graded: host node v%s does not satisfy website engines.node "%s"\n' "$have" "$range" >&2
+    return 0
+}
+
+if docs_build_off_host "$@"; then
+    docs_workflows=()
+    for workflow_file in "$ROOT_DIR"/.github/workflows/*.yml "$ROOT_DIR"/.github/workflows/*.yaml; do
+        [ -f "$workflow_file" ] || continue
+        [ "$(basename "$workflow_file")" = docs-build.yml ] && continue
+        docs_workflows+=(--workflow "$(basename "$workflow_file")")
+    done
+    if [ "${#docs_workflows[@]}" -eq 0 ]; then
+        echo '[local_ci] INCONCLUSIVE-OFF-HOST: no other workflow to grade' >&2
+        exit 3
+    fi
+    set -- "$@" "${docs_workflows[@]}"
+fi
+
 # 1. explicit checkout, 2. the development sibling.
 PACKAGE_DIR=""
 if [ -n "${ZURAFFA_CI_PACKAGE:-}" ]; then
