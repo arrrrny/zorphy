@@ -174,6 +174,58 @@ void main() {
 
       expect(await buildNodes(), contains('Sibling.fromWire('));
     });
+
+    // arrrrny/zorphy#1257: the union root lives in the imported library's
+    // generated part, which is a same-phase output and therefore unreadable
+    // while this library resolves. The spec in the source library still names
+    // the wire interface the generated root carries.
+    test('an imported union root keeps its interface codec', () async {
+      write(
+        'union.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "part 'union.zorphy.dart';\n\n"
+            '@ZorphyUnion()\n'
+            r'abstract class $Price implements PriceGraphqlWire {'
+            '\n'
+            r'  factory $Price.range(int min, int max) = $PriceRange;'
+            '\n'
+            '}\n\n'
+            r'class $PriceRange implements $Price, PriceGraphqlWire {'
+            '\n'
+            '  final int min;\n'
+            '  final int max;\n'
+            '  const \$PriceRange(this.min, this.max);\n\n'
+            '  @override\n'
+            '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>'
+            " {'min': min, 'max': max};\n"
+            '}\n\n'
+            'abstract interface class PriceGraphqlWire {\n'
+            '  static ZorphyBoundaryResult<PriceGraphqlWire> fromWire(\n'
+            '    Map<String, Object?> raw, {\n'
+            '    ZorphyWireMode mode = ZorphyWireMode.tolerant,\n'
+            '    int depth = 0,\n'
+            '    int maxDepth = 64,\n'
+            '  }) => throw UnimplementedError();\n\n'
+            '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});\n'
+            '}\n',
+      );
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'union.dart';\n"
+            "part 'nodes.zorphy.dart';\n\n"
+            '@ZorphyEntity(principalKey: #id)\n'
+            r'abstract class $Doc {'
+            '\n'
+            '  String get id;\n'
+            '  Price get price;\n'
+            '}\n',
+      );
+
+      final output = await buildNodes();
+      expect(output, contains('PriceGraphqlWire.fromWire('));
+      expect(output, isNot(contains('Price.fromWire(')));
+    });
   });
 
   group('visibleNodeNames', () {

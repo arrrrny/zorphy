@@ -18,15 +18,25 @@ import 'package:zorphy/src/parser/polymorphic_ir.dart';
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
-Future<PolymorphicIr> _resolve(String source) async {
+Future<PolymorphicIr> _resolve(String source) =>
+    _resolveFiles({'nodes.dart': source}, 'nodes.dart');
+
+/// Resolves [entry] with every file in [files] written beside it, so a fixture
+/// can span libraries the way a real package does.
+Future<PolymorphicIr> _resolveFiles(
+  Map<String, String> files,
+  String entry,
+) async {
   final root = Directory('test/.node_reader_fields_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
   addTearDown(() {
     if (fixture.existsSync()) fixture.deleteSync(recursive: true);
   });
-  final path = '${fixture.path}/nodes.dart';
-  File(path).writeAsStringSync(source);
+  for (final file in files.entries) {
+    File('${fixture.path}/${file.key}').writeAsStringSync(file.value);
+  }
+  final path = '${fixture.path}/$entry';
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
   final resolved =
       await collection.contextFor(path).currentSession.getResolvedLibrary(path)
@@ -167,6 +177,228 @@ abstract class \$Holder {
         _field(ir, r'$Holder', 'root').wireInterfaceCodecs,
         <String, String>{'Root': 'Adapter'},
       );
+    });
+  });
+
+  group('wire interface codecs of an imported generated root', () {
+    late PolymorphicIr ir;
+
+    setUpAll(() async {
+      ir = await _resolveFiles({
+        // The generated part is deliberately absent: in a real build it is an
+        // output of the same phase, unreadable while `nodes.dart` resolves
+        // (arrrrny/zorphy#1257).
+        'union.dart':
+            '''
+$_annotationImport
+part 'union.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$Price implements PriceGraphqlWire {
+  factory \$Price.range(int min, int max) = \$PriceRange;
+  factory \$Price.single(int amount) = \$PriceSingle;
+}
+
+class \$PriceRange implements \$Price, PriceGraphqlWire {
+  final int min;
+  final int max;
+  const \$PriceRange(this.min, this.max);
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      {'min': min, 'max': max};
+}
+
+class \$PriceSingle implements \$Price, PriceGraphqlWire {
+  final int amount;
+  const \$PriceSingle(this.amount);
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      {'amount': amount};
+}
+
+abstract interface class PriceGraphqlWire {
+  static ZorphyBoundaryResult<PriceGraphqlWire> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
+}
+
+@ZorphyValue()
+abstract class \$Ambiguous implements FirstWire, SecondWire {}
+
+abstract interface class FirstWire {
+  static ZorphyBoundaryResult<FirstWire> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+abstract interface class SecondWire {
+  static ZorphyBoundaryResult<SecondWire> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+@ZorphyValue()
+abstract class \$Plain {}
+
+@ZorphyValue()
+abstract class \$Shadow implements ShadowSpecWire {}
+
+abstract interface class ShadowSpecWire {
+  static ZorphyBoundaryResult<ShadowSpecWire> fromWire(
+    Map<String, Object?> raw,
+  ) => throw UnimplementedError();
+}
+''',
+        'barrel.dart': "export 'union.dart';\n",
+        // Imported with a prefix ONLY: the spec and its wire interface are
+        // reachable as `p.Fee` / `p.FeeGraphqlWire`, never bare.
+        'prefixed.dart':
+            '''
+$_annotationImport
+part 'prefixed.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$Fee implements FeeGraphqlWire {
+  factory \$Fee.flat(int amount) = \$FeeFlat;
+}
+
+class \$FeeFlat implements \$Fee, FeeGraphqlWire {
+  final int amount;
+  const \$FeeFlat(this.amount);
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      {'amount': amount};
+}
+
+abstract interface class FeeGraphqlWire {
+  static ZorphyBoundaryResult<FeeGraphqlWire> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
+}
+''',
+        // The wire interface is hidden while the root and its spec stay
+        // visible: recording it would emit a name the part cannot compile.
+        'hidden.dart':
+            '''
+$_annotationImport
+part 'hidden.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$Hidden implements HiddenGraphqlWire {
+  factory \$Hidden.zero() = \$HiddenZero;
+}
+
+class \$HiddenZero implements \$Hidden, HiddenGraphqlWire {
+  const \$HiddenZero();
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {};
+}
+
+abstract interface class HiddenGraphqlWire {
+  static ZorphyBoundaryResult<HiddenGraphqlWire> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
+}
+''',
+        'nodes.dart':
+            '''
+$_annotationImport
+import 'barrel.dart';
+import 'hidden.dart' hide HiddenGraphqlWire;
+import 'prefixed.dart' as p;
+
+part 'nodes.zorphy.dart';
+
+abstract interface class LocalWire {
+  static ZorphyBoundaryResult<LocalWire> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
+}
+
+class Shadow implements LocalWire {
+  static ZorphyBoundaryResult<Shadow> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {};
+}
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Doc {
+  String get id;
+  Price get price;
+  Ambiguous get ambiguous;
+  Plain get plain;
+  Missing get missing;
+  Shadow get shadow;
+  p.Fee get fee;
+  Hidden get hidden;
+}
+''',
+      }, 'nodes.dart');
+    });
+
+    test('the root is recovered from the spec the source library declares', () {
+      final price = _field(ir, r'$Doc', 'price');
+      expect(price.wireInterfaceCodecs, <String, String>{
+        'Price': 'PriceGraphqlWire',
+      });
+      expect(price.wireElementTypes, contains('Price'));
+    });
+
+    test('a spec with two candidate interfaces records nothing', () {
+      expect(_field(ir, r'$Doc', 'ambiguous').wireInterfaceCodecs, isEmpty);
+    });
+
+    test('a spec with no wire interface records nothing', () {
+      expect(_field(ir, r'$Doc', 'plain').wireInterfaceCodecs, isEmpty);
+    });
+
+    test('a type with no spec records nothing', () {
+      expect(_field(ir, r'$Doc', 'missing').wireInterfaceCodecs, isEmpty);
+    });
+
+    test('a resolved type keeps its own interface over its spec', () {
+      expect(
+        _field(ir, r'$Doc', 'shadow').wireInterfaceCodecs,
+        <String, String>{'Shadow': 'LocalWire'},
+      );
+    });
+
+    test('a prefixed root resolves through its prefix', () {
+      final fee = _field(ir, r'$Doc', 'fee');
+      expect(fee.wireInterfaceCodecs, <String, String>{
+        'p.Fee': 'p.FeeGraphqlWire',
+      });
+      expect(fee.wireElementTypes, contains('p.Fee'));
+    });
+
+    test('a hidden interface keeps the native fallback', () {
+      final hidden = _field(ir, r'$Doc', 'hidden');
+      expect(hidden.wireInterfaceCodecs, isEmpty);
+      expect(hidden.wireElementTypes, isNot(contains('Hidden')));
     });
   });
 }

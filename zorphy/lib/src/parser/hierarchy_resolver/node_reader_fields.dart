@@ -78,6 +78,14 @@ List<ZorphyFieldIr> _declaredFields(ClassElement element) {
       type,
       currentLibrary: element.library,
     );
+    // A root declared in an imported library's generated part is invisible to
+    // this build (that part is a same-phase output), so its wire interface is
+    // recovered from the spec the source library declares (#1257).
+    final unresolvedCodecs = _unresolvedWireInterfaceCodecs(
+      type,
+      getter.firstFragment,
+      element.library,
+    );
     fields.add(
       ZorphyFieldIr(
         name: name,
@@ -106,8 +114,14 @@ List<ZorphyFieldIr> _declaredFields(ClassElement element) {
         isEnum: enumValues.isNotEmpty,
         enumValues: enumValues,
         enumElementTypes: _enumElementTypes(type),
-        wireElementTypes: _wireElementTypes(type),
-        wireInterfaceCodecs: _wireInterfaceCodecs(type),
+        wireElementTypes: Set.unmodifiable({
+          ..._wireElementTypes(type),
+          ...unresolvedCodecs.keys,
+        }),
+        wireInterfaceCodecs: Map.unmodifiable({
+          ..._wireInterfaceCodecs(type),
+          ...unresolvedCodecs,
+        }),
         hasCanonicalCommandForm: encodability.encodable,
         isEntityTyped: encodability.entity,
       ),
