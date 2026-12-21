@@ -1,34 +1,45 @@
 #!/usr/bin/env bash
-# check_internal_constraints.sh — pre-publish guard for the two-phase release
-# gate (issue #325).
+# check_internal_constraints.sh — pre-publish guard for the release gate.
 #
 # For each internal `zorphy_annotation` constraint (zorphy/ and
-# zorphy_migrator/), verify that:
+# zorphy_migrator/), verify that it NAMES THE RELEASE BEING CUT:
 #
-#   1. the constraint ADMITS the previously published version — the highest
-#      `annotation-v*` tag in the release commit (issue #325); and
-#   2. its numeric major.minor.patch base matches that published base line.
+#   1. the constraint's numeric major.minor.patch base matches the release
+#      version's base (a pin on another line can never admit the release);
+#   2. the constraint's floor is not newer than the release version (a floor
+#      above it is unsatisfiable until a later release exists); and
+#   3. the constraint's floor is not older than the release version.
+#
+# (2) and (3) together mean the floor IS the release version: `^<version>`.
+# That is the invariant the published artifact needs (issue #1226): zorphy's
+# generator emits code that references annotation APIs introduced by the SAME
+# synchronized release (`ZorphyWireCodecTable` / `ZorphyWireCodecEntry` in
+# 3.10.0), so a lower floor lets a consumer resolve an annotation that cannot
+# compile the generated code. The old rule required the pin to ADMIT the
+# previously published annotation instead, which is exactly what let the stale
+# floor ship.
 #
 # The constraint prefix is stripped BEFORE the base is extracted: a caret
 # constraint such as `^3.0.0-dev.5` must read as base `3.0.0`, not fail the
-# match against the bare `3.0.0` of the release version. Keep rejecting a
-# genuinely different numeric base.
+# match against the bare `3.0.0`.
 #
-# This is a defensive guard. publish.sh's conversion loop normally leaves the
-# constraint at the previously published value in the release commit and bumps
-# it to `^<version>` only in the post-publish phase (issue #325). It fires only
-# if that flow was skipped or altered — it is not a stronger invariant than
-# the conversion itself.
+# The release version defaults to the checked-out `zorphy_annotation`
+# version, so a bare `bash scripts/check_internal_constraints.sh` checks the
+# release this tree is preparing.
 #
-# Usage: bash scripts/check_internal_constraints.sh <version-being-released>
+# Usage: bash scripts/check_internal_constraints.sh [version-being-released]
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="${1:-}"
 
-# The last published annotation version, from the tags carried by the clone.
-PREVIOUS="$(git -C "$ROOT_DIR" tag --list 'annotation-v*' --sort=-v:refname 2>/dev/null \
-    | head -n 1 | sed 's/^annotation-v//' || true)"
+if [ -z "$VERSION" ]; then
+    VERSION="$(awk '/^version:/ {print $2; exit}' "$ROOT_DIR/zorphy_annotation/pubspec.yaml")"
+fi
+if [ -z "$VERSION" ]; then
+    echo "ERROR: no release version given and zorphy_annotation/pubspec.yaml declares none"
+    exit 1
+fi
 
 # Strip any constraint operator (`^`, `>=`, `~`, ...) before reading a version.
 strip_prefix() { printf '%s' "$1" | sed -E 's/^[^0-9]+//'; }
@@ -43,28 +54,30 @@ key() {
         | awk '{ printf "%09d%09d%09d%09d\n", $1+0, $2+0, $3+0, $4+0 }'
 }
 
-if [ -z "$PREVIOUS" ]; then
-    echo "  ⚠️  No annotation-v* tag found — skipping previous-version admission check"
-    exit 0
-fi
-
-PREV_BASE="$(base "$PREVIOUS")"
-PREV_KEY="$(key "$PREVIOUS")"
+VERSION_BASE="$(base "$VERSION")"
+VERSION_KEY="$(key "$VERSION")"
 
 for pkg in zorphy zorphy_migrator; do
     constraint="$(awk '/^  zorphy_annotation:/ {print $2; exit}' \
         "$ROOT_DIR/$pkg/pubspec.yaml")"
-    constraint_version="$(strip_prefix "$constraint")"
-
-    if [ "$(base "$constraint_version")" != "$PREV_BASE" ]; then
-        echo "ERROR: $pkg internal constraint $constraint is not on the previously published base line $PREV_BASE"
+    if [ -z "$constraint" ]; then
+        echo "ERROR: $pkg/pubspec.yaml declares no zorphy_annotation constraint"
         exit 1
     fi
-    # A constraint admits a version when its own floor is <= that version.
-    if [[ "$(key "$constraint_version")" > "$PREV_KEY" ]]; then
-        echo "ERROR: $pkg internal constraint $constraint excludes the previously published version $PREVIOUS"
+    constraint_version="$(strip_prefix "$constraint")"
+
+    if [ "$(base "$constraint_version")" != "$VERSION_BASE" ]; then
+        echo "ERROR: $pkg internal constraint $constraint is not on the release base line $VERSION_BASE"
+        exit 1
+    fi
+    if [[ "$(key "$constraint_version")" > "$VERSION_KEY" ]]; then
+        echo "ERROR: $pkg internal constraint $constraint is newer than the version being released $VERSION"
+        exit 1
+    fi
+    if [[ "$(key "$constraint_version")" < "$VERSION_KEY" ]]; then
+        echo "ERROR: $pkg internal constraint $constraint is older than the version being released $VERSION"
         exit 1
     fi
 done
 
-echo "OK: internal constraints admit previously published version $PREVIOUS (base $PREV_BASE, release ${VERSION:-?})"
+echo "OK: internal constraints name release $VERSION (base $VERSION_BASE)"

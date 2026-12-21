@@ -9,9 +9,9 @@ import 'package:test/test.dart';
 /// halves of the same invariant and disagreed about the window between a
 /// version bump and the upload:
 ///
-///   * `check_internal_constraints.sh` demands the committed pin still ADMIT
-///     the previously published release, so the release commit must carry
-///     `^<previous>`;
+///   * `check_internal_constraints.sh` demanded the committed pin still ADMIT
+///     the previously published release, so the release commit had to carry
+///     `^<previous>` (issue #1226 later tightened it to name the release);
 ///   * `check_version_sync.sh` demanded the committed pin equal
 ///     `^<current version>`, so the same commit had to carry `^<current>`.
 ///

@@ -165,6 +165,32 @@ void main() {
       );
     });
 
+    test('the release commit raises the internal constraint first', () {
+      final script = _read('scripts/publish.sh');
+      final readmeSync = script.indexOf('sync_readme_versions "\$REPO_ROOT"');
+      final commit = script.indexOf(
+        'git commit -m "chore: release v\$VERSION"',
+      );
+      final gate = script.indexOf('\npre_publish_gate\n');
+
+      expect(readmeSync, isNonNegative, reason: 'README sync is invoked');
+      expect(commit, isNonNegative, reason: 'the release commit exists');
+      expect(gate, isNonNegative, reason: 'the pre-publish gate is invoked');
+      expect(readmeSync < commit, isTrue);
+      expect(commit < gate, isTrue);
+
+      // Issue #1226: the floor must name the release being cut BEFORE the
+      // artifact is published. The release commit is the last moment every
+      // gate (pre-publish, release tests, post-publish) sees one consistent
+      // tree, so the raise belongs there, not in post_publish_verify.
+      final releaseSection = script.substring(readmeSync, commit);
+      expect(
+        releaseSection,
+        contains(r'zorphy_annotation: ^$VERSION'),
+        reason: 'the release commit carries the codec-API floor (#1226)',
+      );
+    });
+
     test(
       'post-publish carries the verified locks and cleans every override',
       () {
@@ -311,7 +337,7 @@ void main() {
     });
   });
 
-  group('internal-constraint admission check (issue #325)', () {
+  group('internal-constraint admission check (issue #325, #1226)', () {
     late Directory root;
 
     Future<ProcessResult> git(List<String> args) => Process.run('git', [
@@ -331,11 +357,11 @@ void main() {
       }
     }
 
-    Future<ProcessResult> check(String constraint) async {
+    Future<ProcessResult> check(String constraint, {String? version}) async {
       await writeConstraint(constraint);
       return Process.run('bash', [
         'scripts/check_internal_constraints.sh',
-        '3.0.0-dev.5',
+        ?version,
       ], workingDirectory: root.path);
     }
 
@@ -348,6 +374,8 @@ void main() {
       File('${root.path}/scripts/check_internal_constraints.sh')
           .writeAsStringSync(_read('scripts/check_internal_constraints.sh'));
 
+      // The previously published release: the pin this repository carried
+      // before #1226's fix. The check must no longer accept a pin on it.
       await Process.run('git', ['init', '-q'], workingDirectory: root.path);
       await git([
         '-c',
@@ -364,36 +392,56 @@ void main() {
 
     tearDown(() => root.deleteSync(recursive: true));
 
-    test('accepts the previously published caret constraint', () async {
-      final result = await check('^3.0.0-dev.4');
+    test('accepts a constraint naming the release being cut', () async {
+      final result = await check('^3.0.0-dev.5', version: '3.0.0-dev.5');
       expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-      expect(
-        result.stdout,
-        contains('previously published version 3.0.0-dev.4'),
-      );
+      expect(result.stdout, contains('release 3.0.0-dev.5'));
     });
 
     test('strips the constraint prefix before extracting the base', () async {
-      final result = await check('>=3.0.0-dev.4');
+      final result = await check('>=3.0.0-dev.5', version: '3.0.0-dev.5');
       expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
     });
 
     test('rejects a constraint on a different numeric base', () async {
-      final result = await check('^4.0.0-dev.4');
+      final result = await check('^4.0.0-dev.5', version: '3.0.0-dev.5');
+      expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
+      expect(result.stdout, contains('not on the release base line'));
+    });
+
+    test('rejects a constraint newer than the release being cut', () async {
+      final result = await check('^3.0.0-dev.6', version: '3.0.0-dev.5');
       expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
       expect(
         result.stdout,
-        contains('not on the previously published base line'),
+        contains('is newer than the version being released'),
       );
     });
 
-    test('rejects a constraint that excludes the published version', () async {
+    test(
+      'rejects the previously published constraint once a release is cut',
+      () async {
+        // The #1226 regression: `^3.9.6` was accepted while `zorphy` 3.10.0
+        // emitted codec APIs that only annotation 3.10.0 carries.
+        final result = await check('^3.0.0-dev.4', version: '3.0.0-dev.5');
+        expect(
+          result.exitCode,
+          1,
+          reason: '${result.stdout}\n${result.stderr}',
+        );
+        expect(
+          result.stdout,
+          contains('is older than the version being released'),
+        );
+      },
+    );
+
+    test('defaults the release version to the annotation pubspec', () async {
+      Directory('${root.path}/zorphy_annotation').createSync(recursive: true);
+      File('${root.path}/zorphy_annotation/pubspec.yaml')
+          .writeAsStringSync('name: zorphy_annotation\nversion: 3.0.0-dev.5\n');
       final result = await check('^3.0.0-dev.5');
-      expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
-      expect(
-        result.stdout,
-        contains('excludes the previously published version'),
-      );
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
     });
   });
 }

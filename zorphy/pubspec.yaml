@@ -7,7 +7,12 @@ environment:
   sdk: ">=3.13.0 <4.0.0"
 
 dependencies:
-  zorphy_annotation: ^3.9.6
+  # The floor names this release: the generator emits code referencing
+  # annotation APIs introduced in the same synchronized version (the wire
+  # codec tables in 3.10.0), so a lower floor can resolve an annotation that
+  # cannot compile the generated code (#1226). publish.sh raises this pin in
+  # the release commit; scripts/check_internal_constraints.sh enforces it.
+  zorphy_annotation: ^3.10.0
   analyzer: ^14.0.0
   # build 5.x is required by build_runner 2.17.x; source_gen 4.3.1 already
   # allows it (build >=3.0.2 <6.0.0), so only this pin needed widening.

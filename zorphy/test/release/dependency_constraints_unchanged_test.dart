@@ -38,13 +38,11 @@ void main() {
       );
 
       final expectedZorphyDeps = <String, String>{
-        // The internal constraint is `^<this release>` once the release commit
-        // lands it (publish.sh's post-publish phase writes it, and
-        // `scripts/check_version_sync.sh` requires exactly this form for the
-        // version-locked trio). The record moves with the pin: `^3.7.0` names
-        // the release being cut, so it is updated in the same change that bumps
-        // the trio.
-        'zorphy_annotation': '^3.9.6',
+        // The internal constraint names the release being cut: publish.sh
+        // raises it (and this record) in the release commit, before the
+        // pre-publish gate, so the published artifact never carries a floor
+        // older than the annotation APIs its generated code uses (#1226).
+        'zorphy_annotation': '^3.10.0',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',

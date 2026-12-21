@@ -110,16 +110,15 @@ run() {
 }
 
 # The per-release snapshot that pins the internal `zorphy_annotation`
-# constraint as an exact string. It advances with the constraint bump.
+# constraint as an exact string. It advances with the constraint raise in the
+# release commit (issue #1226).
 CONSTRAINT_SNAPSHOT="zorphy/test/release/dependency_constraints_unchanged_test.dart"
 
 # Every file whose install snippet advertises the version being released.
 # 3.0.1 reached pub.dev while every README still advertised ^3.0.0, so the
 # package's own landing page pointed consumers at a three-releases-old line.
-# Unlike the internal `zorphy_annotation` constraint — which must stay on the
-# previously published line until the new version exists on pub.dev (issue
-# #325) — README text has no resolvability constraint, so it moves with the
-# release commit.
+# README text has no resolvability constraint, so it moves with the release
+# commit.
 README_VERSION_FILES=(
     "README.md"
     "zorphy/README.md"
@@ -219,19 +218,17 @@ create_github_release() {
 # resolution all differ from CI's pristine checkout, and 3.0.0-dev.4 shipped
 # base-red exactly that way.
 #
-# It MUST NOT run `dart pub get --enforce-lockfile` here (issue #325): at this
-# point, the release commit's internal constraints still carry the previously
-# published line (`^3.0.0-dev.4`) while the new version (`3.0.0-dev.5`) does not
-# exist on pub.dev yet, so an enforce-lockfile step against the new version is
-# unresolvable pre-publish, forever. The lockfile gate moves to
+# It MUST NOT run `dart pub get --enforce-lockfile` here (issue #325): the new
+# version does not exist on pub.dev yet, so an enforce-lockfile step against it
+# is unresolvable pre-publish, forever. The lockfile gate moves to
 # `post_publish_verify`, which runs after the new version is published. Here we
-# only prove the constraints
-# are *satisfiable*: a resolve-allowed `dart pub get` per package (internal
-# deps resolved from the pristine clone via a throwaway override) plus a check
-# that the internal constraints still ADMIT the previously published version
-# and stay on its base line. The internal constraint bump to ^<version> is NOT
-# committed here — it lands with the lock refresh in the post-publish phase
-# (issue #325). Any failing step aborts the whole release (set -e), naming it.
+# only prove the constraints are *satisfiable*: a resolve-allowed
+# `dart pub get` per package (internal deps resolved from the pristine clone
+# via a throwaway override) plus a check that the internal constraints NAME
+# the version being released (issue #1226). The release commit already carries
+# that `^<version>` pin (step 4b), so the gate validates exactly the artifact
+# about to be published. Any failing step aborts the whole release (set -e),
+# naming it.
 pre_publish_gate() {
     echo "🧪 Running pre-publish gate (constraint satisfiability)…"
 
@@ -267,19 +264,23 @@ pre_publish_gate() {
             "+refs/heads/master:refs/remotes/origin/master" || true
     fi
 
-    # 1. Internal constraints must ADMIT the previously published version and
-    #    stay on its numeric base line: a prerelease bump advances -dev.N but
-    #    must not jump to a base no published version anchors (issue #325).
-    #    The helper strips the `^` prefix before extracting the base — a caret
-    #    constraint like ^3.0.0-dev.5 must not fail against a bare 3.0.0. This
-    #    reads the COMMITTED constraint, before the throwaway rewrite below.
+    # 1. Internal constraints must NAME the version being released (the floor
+    #    equals it): the published artifact's floor can never be older than the
+    #    annotation APIs its generated code uses (issue #1226). The release
+    #    commit raised them in step 4b; this validates the artifact about to be
+    #    published. The helper strips the `^` prefix before extracting the
+    #    base, so a caret constraint like ^3.0.0-dev.5 does not fail against a
+    #    bare 3.0.0.
     echo "  == internal-constraint admission check"
     run bash -c "cd '$check_dir' && bash scripts/check_internal_constraints.sh '$VERSION'"
 
-    # 2. Version sync across the 3 packages. The internal constraint is bumped
-    #    to ^<version> in this THROWAWAY clone only, so the strict
-    #    check_version_sync.sh contract (#314) sees the post-publish shape; the
-    #    committed line was validated by step 1 and this clone is discarded.
+    # 2. Version sync across the 3 packages. The release commit already raised
+    #    the internal constraint to ^<version> (step 4b); this THROWAWAY
+    #    rewrite is a no-op kept so the clone is in the post-publish shape even
+    #    if the committed line was not raised, and the strict
+    #    check_version_sync.sh contract (#314) always sees it. The snapshot
+    #    advance keeps the clone self-consistent with the rewrite. The clone is
+    #    discarded.
     run bash -c "cd '$check_dir' && for p in zorphy zorphy_migrator; do perl -0777 -i -pe 's/zorphy_annotation: .*/zorphy_annotation: ^$VERSION/' \"\$p/pubspec.yaml\"; done"
     # The rewritten constraint makes this clone the POST-publish shape, so the
     # per-release constraint snapshot must advance with it — the same move
@@ -370,8 +371,9 @@ pre_publish_gate() {
 # git tag is considered complete. This is the CI-equivalent lockfile gate that
 # the pre-publish phase cannot run: a fresh clone regenerates each lock against
 # the now-published version, proves it stable under --enforce-lockfile, bumps
-# the internal `zorphy_annotation` constraints to ^<version> (so the tree is
-# self-consistent BEFORE the release guard tests run — issue #330), runs those
+# the internal `zorphy_annotation` constraints to ^<version> when the release
+# commit did not already (idempotent since #1226; the bump must precede the
+# release guard tests either way — issue #330), runs those
 # tests, then carries the EXACT verified locks and bumped files into the
 # worktree and commits them together as the release's final base-green commit
 # before the tag. This automates exactly what #308 did by hand after 3.0.0-dev.4.
@@ -615,13 +617,23 @@ update_root_changelog() {
 update_root_changelog
 
 # 4. README (and docs-site) install snippets advertise the version being
-#    released and move with this commit. The internal `zorphy_annotation`
-#    constraint bump to ^$VERSION is intentionally NOT rewritten here: per
-#    issue #325 it lands with the lock refresh in `post_publish_verify`, after
-#    all 3 packages are published, so the release commit keeps the previously
-#    published constraint line the pre-publish gate checks.
+#    released and move with this commit.
 echo "📝 Updating README install snippets..."
 sync_readme_versions "$REPO_ROOT"
+
+# 4b. Internal `zorphy_annotation` constraints name the version being released
+#     and move with this commit. The published artifact must never carry a
+#     floor older than the annotation APIs its generated code uses (issue
+#     #1226): the pin used to stay on the previously published line until
+#     `post_publish_verify`, so zorphy 3.10.0 shipped `^3.9.6` while emitting
+#     `ZorphyWireCodecTable`, which annotation 3.9.6 lacks. The per-release
+#     snapshot advances with it, so the release tests see one consistent tree
+#     in the pre-publish gate too; the post-publish bump below is a no-op.
+echo "📝 Raising internal zorphy_annotation constraints to ^$VERSION..."
+for p in zorphy zorphy_migrator; do
+    safe_sed "s/zorphy_annotation: .*/zorphy_annotation: ^$VERSION/" "$p/pubspec.yaml"
+done
+safe_sed "s/'zorphy_annotation': '[^']*'/'zorphy_annotation': '^$VERSION'/" "$CONSTRAINT_SNAPSHOT"
 
 # 5. Commit changes
 echo "🔨 Committing changes..."
