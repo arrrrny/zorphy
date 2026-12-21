@@ -83,4 +83,41 @@ abstract class \$TickIntent {
     expect(message, contains('"every"'));
     expect(message, isNot(contains('"at"')));
   });
+
+  // The interface rule [_singleWireInterface] owns: an explicit interface
+  // contract is preferred over the type's own codec, and two candidates are
+  // ambiguous, so neither is recorded (arrrrny/zorphy#1238, #1257).
+  test('a wire type with two candidate interfaces records no codec', () async {
+    final ir = await _resolve('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+abstract interface class First {
+  static ZorphyBoundaryResult<First> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+abstract interface class Second {
+  static ZorphyBoundaryResult<Second> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+class Both implements First, Second {
+  static ZorphyBoundaryResult<Both> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+@ZorphyValue()
+abstract class Probe {
+  Both get both;
+}
+''');
+
+    final both = ir
+        .nodeFor('Probe')!
+        .fields
+        .singleWhere((field) => field.name == 'both');
+    expect(both.wireInterfaceCodecs, isEmpty);
+  });
 }

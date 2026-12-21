@@ -309,14 +309,9 @@ Map<String, String> _wireInterfaceCodecs(DartType type) {
     final element = current.element;
     if (element is InterfaceElement && _declaresWireContract(element)) {
       final name = _typeText(current);
-      final interfaces = <String>{
-        for (final interface in element.interfaces)
-          if (_declaresWireContract(interface.element) &&
-              _forwardsRecursionPolicy(interface.element))
-            _typeText(interface),
-      }..remove('');
-      if (name.isNotEmpty && interfaces.length == 1) {
-        codecs[name] = interfaces.single;
+      final interface = _singleWireInterface(element.interfaces);
+      if (name.isNotEmpty && interface != null) {
+        codecs[name] = interface;
       }
     }
     if (current is InterfaceType) {
@@ -329,3 +324,80 @@ Map<String, String> _wireInterfaceCodecs(DartType type) {
   walk(type);
   return Map.unmodifiable(codecs);
 }
+
+/// The ONE of [interfaces] that declares the Zorphy wire contract and can
+/// serve both wire sites, or null when none or several do.
+///
+/// Ambiguity fails closed: with two candidate interfaces the choice would be
+/// arbitrary ([_wireInterfaceCodecs]).
+String? _singleWireInterface(Iterable<InterfaceType> interfaces) {
+  final names = <String>{
+    for (final interface in interfaces)
+      if (_declaresWireContract(interface.element) &&
+          _forwardsRecursionPolicy(interface.element))
+        _typeText(interface),
+  }..remove('');
+  return names.length == 1 ? names.single : null;
+}
+
+/// For each name written in [type] that this build could not resolve, the ONE
+/// directly implemented wire interface of the archetype SPEC declaring it
+/// (arrrrny/zorphy#1257).
+///
+/// A generated `<library>.zorphy.dart` part is an output of the build phase
+/// that resolves its importers, so build_runner refuses to serve it while they
+/// resolve (`isReadableId` rejects a same-phase output) and a root declared
+/// there is an [InvalidType] with no element. The root's SPEC (`$Root`) lives
+/// in the source library, which DOES resolve, and the generated root carries
+/// the spec's interfaces, so the [_wireInterfaceCodecs] rule applied to the
+/// spec recovers the delegation without the part. The library's own scope
+/// resolves the spec exactly as the source does (imports, exports, `show` /
+/// `hide` and shadowing included), and the emitted interface name is checked
+/// by the compiler once the whole package is on disk.
+///
+/// Only names the source wrote but no element in [type] answered are
+/// considered, so a resolved type keeps its own interfaces. A spec with none
+/// or several candidate interfaces records nothing (fail closed).
+Map<String, String> _unresolvedWireInterfaceCodecs(
+  DartType type,
+  Fragment fragment,
+  LibraryElement library,
+) {
+  final unresolved = _unresolvedTypeNames(type, fragment);
+  if (unresolved.isEmpty) return const {};
+  final scope = library.firstFragment.scope;
+  final codecs = <String, String>{};
+  for (final name in unresolved) {
+    final spec = scope.lookup('\$$name').getter;
+    if (spec is! ClassElement) continue;
+    final interface = _singleWireInterface(spec.interfaces);
+    if (interface != null) codecs[name] = interface;
+  }
+  return Map.unmodifiable(codecs);
+}
+
+/// The identifiers [type]'s source text writes that its resolved elements do
+/// NOT name: the [InvalidType] leaves recovered from source
+/// ([declaredTypeText]), net of every name the type tree did resolve.
+Set<String> _unresolvedTypeNames(DartType type, Fragment fragment) {
+  final resolved = <String>{};
+  void collect(DartType current) {
+    final name = current.element?.name;
+    if (name != null) resolved.add(name);
+    if (current is InterfaceType) {
+      for (final argument in current.typeArguments) {
+        collect(argument);
+      }
+    }
+  }
+
+  collect(type);
+  return {
+    for (final match in _typeIdentifier.allMatches(
+      declaredTypeText(type, fragment),
+    ))
+      match.group(0)!,
+  }..removeAll(resolved);
+}
+
+final _typeIdentifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
