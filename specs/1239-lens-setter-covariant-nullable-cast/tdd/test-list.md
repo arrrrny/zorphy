@@ -1,25 +1,23 @@
 # TDD Test List — 1239: the lens setter casts a covariant-narrowed field to the leaf type
 
-Feature: the lens setter's dispatch arm cast every write to the ROOT's
-declared field type, so a leaf that covariant-narrows an inherited nullable
-field (`$Animal? pet` → `$Dog? pet`) emitted `value as Animal?` into
-`Dog.copyWith(pet: Dog?)` and the composed part failed with
-`argument_type_not_assignable`. `_rebuild` now takes the static type of the lens
-value and `_writeCast` casts to the RECEIVER's declaration, read nearest-first
-from `_visibleFields`, skipping the cast when the types already agree.
+Feature: the JSON-pointer lens setter casts each dispatch arm's value to the
+receiver's declared field type (the concrete leaf's declaration, read
+nearest-first), not to the root's declaration, so a covariant-narrowed
+nullable field type-checks instead of emitting an `argument_type_not_assignable`
+cast. Backfilled from `tdd/cycle-log.md` cycle 1: this spec landed with a cycle
+log only, and the repo's backfill-completeness gate requires a test list beside
+it (issue #392, scope B).
 
-The RED evidence for every row below lives in `tdd/cycle-log.md`.
+## Behaviors → tests
 
-## Acceptance behaviors → tests
-
-| # | Behavior | Test file | Status |
+| # | Behavior | Test | Status |
 |---:|---|---|---|
-| 1 | The emitted dispatch arm casts to the leaf's declaration: `Dog _node => _node.copyWith(pet: value as Dog?)` | `zorphy/test/emission/issue_1239_lens_setter_covariant_nullable_cast_test.dart` | DONE |
-| 2 | The composed part analyzes clean under `--fatal-infos` (no `argument_type_not_assignable`) | `zorphy/test/emission/issue_1239_lens_setter_covariant_nullable_cast_test.dart` | DONE |
-| 3 | The setter's cast target and the no-cast-when-equal rule are asserted at the unit level | `zorphy/test/emission/json_pointer_emitter_test.dart` | DONE |
-| 4 | The touched `resolvePath`/`JsonPointerEmitter` slice stays green (contract tests included) | `zorphy/test/emission/json_pointer_emitter_test.dart`, `zorphy/test/runtime/json_pointer_emitter_test.dart`, `zorphy/test/runtime/issue_1025_field_wire_metadata_runtime_test.dart`, `zorphy/test/runtime/zorphy_contract_spec_survivors_test.dart`, `zorphy/test/generation/issue_230_v3_lenses_e2e_test.dart`, `zorphy/test/audit/deterministic_structural_guards_test.dart`, `zorphy/test/contract_test` | DONE |
+| 1 | The setter cast targets the leaf declaration (`value as Dog?`), never the root's (`value as Animal?`) | `zorphy/test/emission/issue_1239_lens_setter_covariant_nullable_cast_test.dart` (`the setter cast targets the leaf declaration, not the root`) | DONE |
+| 2 | The emitted part analyzes clean under `--fatal-infos` (no `argument_type_not_assignable`) | `zorphy/test/emission/issue_1239_lens_setter_covariant_nullable_cast_test.dart` (`the emitted part analyzes clean under --fatal-infos`) | DONE |
+| 3 | A covariant-narrowed field casts each dispatch arm to the leaf declaration — the paired unit assertion | `zorphy/test/emission/json_pointer_emitter_test.dart` (`a covariant-narrowed field casts each arm to the leaf declaration`) | DONE |
 
-## Not covered by a test, and why
+## Not in this list (named, not silently dropped)
 
-- Nothing outstanding: `dart analyze --fatal-infos` on the emitter and both test
-  files reports no issue (see `tdd/cycle-log.md`).
+- The `then`-lens nested-target cast and the skip-cast-when-types-agree rule
+  are recorded in the cycle log's GREEN step, but the log names no test that
+  asserts them alone; they are exercised through rows 1–3.

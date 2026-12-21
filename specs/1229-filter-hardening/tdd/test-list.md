@@ -1,35 +1,27 @@
 # TDD Test List — 1229: harden `Filter.matches`
 
-Feature: `ZorphyFilter.matches` read fields through a bare `!` null check,
-compared operands of unrelated runtime types, and compared collections with
-identity equality. `zorphy_annotation/lib/src/query/filter.dart` now reads
-through a descriptor getter guard, refuses incomparable operands, and compares
-collections structurally.
+Feature: `Filter.matches` reads a descriptor's getter safely, treats operands
+of mismatched runtime types as incomparable instead of throwing, and compares
+collections structurally (cycles and shared structure included). Backfilled
+from `tdd/cycle-log.md` cycles 1–2: this spec landed with a cycle log only, and
+the repo's backfill-completeness gate requires a test list beside it (issue
+#392, scope B). Every row names a test that exists and passes in
+`zorphy_annotation/test/query/filter_test.dart`.
 
-The RED evidence for every row below lives in `tdd/cycle-log.md`.
+## Behaviors → tests
 
-## Acceptance behaviors → tests
-
-| # | Behavior | Test file | Status |
+| # | Behavior | Test | Status |
 |---:|---|---|---|
-| 1 | A getter-less field throws `StateError` naming the field instead of a null-check `TypeError` (`Eq`) | `zorphy_annotation/test/query/filter_test.dart` | DONE |
-| 2 | A getter-less field through `Nested`/`Has` throws the same named `StateError` | `zorphy_annotation/test/query/filter_test.dart` | DONE |
-| 3 | `Gt` against a mismatched comparable (`int`/`String`, `String`/`num`, `DateTime`/`num`) answers false instead of throwing | `zorphy_annotation/test/query/filter_test.dart` | DONE |
-| 4 | `Gt` compares a `Comparable` subclass against its base | `zorphy_annotation/test/query/filter_test.dart` | DONE |
-| 5 | `Eq`/`Neq`/`InList` compare equal-content `List`/`Set` instances structurally | `zorphy_annotation/test/query/filter_test.dart` | DONE |
-| 6 | `Eq` on maps whose keys differ but values match is false | `zorphy_annotation/test/query/filter_test.dart` | DONE |
-| 7 | Independently built cyclic collections terminate (a re-entered pair is assumed equal) | `zorphy_annotation/test/query/filter_test.dart` | DONE |
-| 8 | A shared-structure diamond is memoized (passes in the GREEN step; excluded from the RED run because it degrades to 2^depth comparisons before the fix) | `zorphy_annotation/test/query/filter_test.dart` | DONE |
-| 9 | `Contains` compares `Iterable` elements with deep equality | `zorphy_annotation/test/query/filter_test.dart` | DONE |
-| 10 | `Eq`/`InList` keep `double.nan` unequal to itself | `zorphy_annotation/test/query/filter_test.dart` | DONE |
-| 11 | Every `toJson` returns `Map<String, Object?>` | `zorphy_annotation/test/query/filter_test.dart` | DONE |
-| 12 | The generated query predicates evaluate through the hardened filter | `zorphy/test/runtime/query_filter_evaluated_test.dart` | DONE |
-
-## Not covered by a test, and why
-
-- Nothing outstanding: the GREEN slice also re-ran
-  `zorphy_annotation/test/zorphy_query_predicates_test.dart`,
-  `zorphy_annotation/test/zorphy_nested_filter_test.dart`,
-  `zorphy_annotation/test/zorphy_field_test.dart`,
-  `zorphy_annotation/test/api_summary_golden_test.dart` and
-  `zorphy/test/api/api_summary_golden_test.dart` (see `tdd/cycle-log.md`).
+| 1 | A getter-less field through `Eq`, `Neq`, `Gt`, `Gte`, `Lt`, `Lte`, `Contains` or `InList` throws a descriptive `StateError` naming the field | `zorphy_annotation/test/query/filter_test.dart` (`Eq, Neq, Gt, Gte, Lt, Lte, Contains and InList name the field`) | DONE |
+| 2 | A getter-less field through `Nested` or `Has` names the field in the `StateError` | `zorphy_annotation/test/query/filter_test.dart` (`Nested and Has name the field`) | DONE |
+| 3 | A present getter returning `null` is not treated as a missing getter | `zorphy_annotation/test/query/filter_test.dart` (`a present getter returning null is not a missing getter`) | DONE |
+| 4 | Comparable filters never throw on mismatched runtime types: `int` against `String`, `String` against `num`, `DateTime` against `num` are all false for the four boundaries | `zorphy_annotation/test/query/filter_test.dart` (`int against String is false for all four boundaries`, `String against num is false for all four boundaries`, `DateTime against num is false for all four boundaries`) | DONE |
+| 5 | Same-runtime-type values still compare, `int` and `double` compare as `num`, and each boundary keeps its inclusive or exclusive edge | `zorphy_annotation/test/query/filter_test.dart` (`same-runtime-type values still compare`, `int and double compare as num`, `each boundary keeps its inclusive or exclusive edge`) | DONE |
+| 6 | A `Comparable` subclass still compares with its base type | `zorphy_annotation/test/query/filter_test.dart` (`a Comparable subclass still compares with its base`) | DONE |
+| 7 | `Eq`, `Neq` and `InList` compare `List`, `Map` and `Set` values structurally, `Map` equality compares keys as well as values, and scalars still use `==` | `zorphy_annotation/test/query/filter_test.dart` (`Eq compares List, Map and Set values structurally`, `Neq is the deep-equality negation`, `InList compares collection elements deeply`, `Map equality compares keys, not only values`, `a scalar still compares with ==`) | DONE |
+| 8 | An identical self-referential collection terminates | `zorphy_annotation/test/query/filter_test.dart` (`an identical self-referential collection terminates`) | DONE |
+| 9 | Independently built cyclic collections compare without stack overflow, and a cyclic mismatch still reports false | `zorphy_annotation/test/query/filter_test.dart` (`independently built cyclic collections compare without overflow`, `a cyclic mismatch still reports false`) | DONE |
+| 10 | Shared structure compares once, not exponentially (memoized pairs) | `zorphy_annotation/test/query/filter_test.dart` (`shared structure compares once, not exponentially`) | DONE |
+| 11 | `Contains` compares collection elements deeply | `zorphy_annotation/test/query/filter_test.dart` (`Contains compares collection elements deeply`) | DONE |
+| 12 | `NaN` keeps scalar `==` semantics (unequal to itself) | `zorphy_annotation/test/query/filter_test.dart` (`NaN keeps scalar == semantics`) | DONE |
+| 13 | Every filter and override `toJson` returns `Map<String, Object?>`, preserving the JSON shape | `zorphy_annotation/test/query/filter_test.dart` (`every filter and override returns Map<String, Object?>`, `the JSON shape is preserved`) | DONE |
