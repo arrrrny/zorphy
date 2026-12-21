@@ -89,12 +89,12 @@ void main() {
         'yaml': '^3.1.3',
         // issue #1213: the scoped mutation sweep uses the published drop-in
         // replacement, which retains the `mutation_test` executable.
-        'zuraffa_mutation_test': '^2.0.0',
+        'zuraffa_mutation_test': '^2.0.2',
         // The shared merge gate (dev-only): `scripts/mutation_gate.sh` is an
         // adapter over it, so zorphy, zuraffa_core and zuraffa_codegen run one
         // model instead of three forked scripts. A 0.x caret cannot cross the
         // minor, so the pin moves with each released gate line.
-        'zuraffa_mutation_gate': '^0.18.0',
+        'zuraffa_mutation_gate': '^0.18.2',
         // `build_test` resolves annotations in memory for the
         // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
         // archetype-extraction tests never need a real pub resolution.
