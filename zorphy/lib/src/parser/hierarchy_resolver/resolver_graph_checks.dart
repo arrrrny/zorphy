@@ -286,3 +286,42 @@ String _commandRemediation(String type) {
   return 'replace `$clean` with `$wrapped` so the entity element becomes a '
       'patch, or a `@ZorphyValue` command payload.';
 }
+
+/// Whether [type]'s interface declares any instance member beyond the ones
+/// `Object` gives every class.
+///
+/// A marker interface (`Holder<T> {}`) is safe to emit on a generated intent:
+/// binding `T` is all it needs. An interface that also declares members is
+/// not provably satisfied by the generated surface, so a generic one is
+/// dropped (ZORPHY_E006) instead of emitting code that may not compile.
+bool _hasMembers(InterfaceType type) {
+  final seen = <InterfaceElement>{};
+  bool declares(InterfaceElement element) {
+    if (!seen.add(element)) return false;
+    return element.getters.any((getter) => !getter.isStatic) ||
+        element.methods.any((method) => !method.isStatic) ||
+        element.setters.any((setter) => !setter.isStatic) ||
+        element.fields.any((field) => !field.isStatic);
+  }
+
+  if (declares(type.element)) return true;
+  for (final supertype in type.element.allSupertypes) {
+    final element = supertype.element;
+    if (element.name == 'Object') continue;
+    if (declares(element)) return true;
+  }
+  return false;
+}
+
+/// The statically declared field called [name] in [declaredByName], or `null`.
+///
+/// `element.getters` yields a REAL field's implicit getter too, and that
+/// implicit getter carries none of the field's annotations. Without this
+/// lookup the getter loop claims the name first and the annotation on the
+/// field is never read — the escape hatch documented for fields silently
+/// did nothing (finding on PR #216). The map is built once per class in
+/// `_declaredFields`, so the lookup is O(1) per getter.
+FieldElement? _declaringField(
+  Map<String, FieldElement> declaredByName,
+  String name,
+) => declaredByName[name];

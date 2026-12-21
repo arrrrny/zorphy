@@ -216,4 +216,54 @@ abstract class \$Doc {
       },
     );
   });
+
+  group('diagnostic helpers that moved here with #1026', () {
+    test('a non-prefixed archetype diagnostic carries its location', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class Probe {
+  String get id;
+}
+''',
+      );
+
+      final diagnostic = ir.diagnostics.singleWhere(
+        (diagnostic) =>
+            diagnostic.code == ZorphyDiagnosticCode.e001MissingPrincipalKey,
+      );
+      expect(diagnostic.line, isNotNull);
+      expect(diagnostic.column, isNotNull);
+      expect(diagnostic.message, contains('nodes.dart'));
+    });
+
+    test('a mixed-archetype diagnostic names both archetypes', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Money {
+  int get cents;
+}
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Order implements \$Money {
+  String get id;
+}
+''',
+      );
+
+      final mixed = ir.diagnostics.singleWhere(
+        (diagnostic) =>
+            diagnostic.code == ZorphyDiagnosticCode.e002MixedArchetypes,
+      );
+      expect(mixed.message, contains('@ZorphyEntity'));
+      expect(mixed.message, contains('@ZorphyValue'));
+    });
+  });
 }

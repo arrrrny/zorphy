@@ -267,4 +267,133 @@ abstract class \$Holder {
       );
     },
   );
+
+  test('an interface whose fromWire takes a String is not recorded', () async {
+    final ir = await _resolve({
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+abstract interface class Adapter {
+  static ZorphyBoundaryResult<Adapter> fromWire(
+    String raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+
+class Root implements Adapter {
+  static ZorphyBoundaryResult<Root> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+@ZorphyValue()
+abstract class \$Holder {
+  Root get root;
+}
+''',
+    });
+
+    final field = ir
+        .nodeFor(r'$Holder')!
+        .fields
+        .singleWhere((field) => field.name == 'root');
+    expect(field.wireElementTypes, <String>{'Root'});
+    expect(
+      field.wireInterfaceCodecs,
+      isEmpty,
+      reason:
+          'the decoder passes a Map<String, Object?> where the interface '
+          'requires a String, so the emitted call would not compile',
+    );
+  });
+
+  test(
+    'a foreign type named ZorphyBoundaryResult is not a wire type',
+    () async {
+      final ir = await _resolve({
+        'foreign.dart': '''
+class ZorphyBoundaryResult<T> {
+  const ZorphyBoundaryResult();
+}
+''',
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'foreign.dart' as f;
+
+part 'probe.zorphy.dart';
+
+class Wire {
+  static f.ZorphyBoundaryResult<Wire> fromWire(Object? json) =>
+      f.ZorphyBoundaryResult<Wire>();
+}
+
+@ZorphyValue()
+abstract class \$Holder {
+  Wire get wire;
+}
+''',
+      });
+
+      final field = ir
+          .nodeFor(r'$Holder')!
+          .fields
+          .singleWhere((field) => field.name == 'wire');
+      expect(
+        field.wireElementTypes,
+        isEmpty,
+        reason: 'the wire contract is identified by library and type, not name',
+      );
+    },
+  );
+
+  test('two interfaces rendering to the same name are ambiguous', () async {
+    const adapter = '''
+abstract interface class Foo {
+  static ZorphyBoundaryResult<Foo> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''';
+    final ir = await _resolve({
+      'a.dart':
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n$adapter",
+      'b.dart':
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n$adapter",
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'a.dart' as a;
+import 'b.dart' as b;
+
+part 'probe.zorphy.dart';
+
+class Root implements a.Foo, b.Foo {
+  static ZorphyBoundaryResult<Root> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+@ZorphyValue()
+abstract class \$Holder {
+  Root get root;
+}
+''',
+    });
+
+    final field = ir
+        .nodeFor(r'$Holder')!
+        .fields
+        .singleWhere((field) => field.name == 'root');
+    expect(
+      field.wireInterfaceCodecs,
+      isEmpty,
+      reason:
+          'a.Foo and b.Foo both render as Foo, but they are two '
+          'candidates: the choice would be arbitrary',
+    );
+  });
 }

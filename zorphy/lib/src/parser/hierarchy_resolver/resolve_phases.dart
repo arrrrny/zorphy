@@ -287,3 +287,39 @@ void _resolveSubtree(
 /// `superTypes` now points at this node's first-pass version — the
 /// immutable `copyWith` cannot make both sides `identical` at once, and
 /// the second rebuild is the authoritative one for the parent's edges).
+
+/// The `path`, 1-based line and 1-based column of [element]'s declared
+/// name, or `null` when the analyzer cannot supply a parsed unit for its
+/// library (issue #599).
+({String path, int line, int column})? _nameLocation(ClassElement element) {
+  final offset = element.firstFragment.nameOffset;
+  if (offset == null) return null;
+  final session = element.session;
+  if (session == null) return null;
+  final SomeParsedLibraryResult parsed;
+  try {
+    parsed = session.getParsedLibraryByElement(element.library);
+  } on AnalysisException {
+    return null;
+  }
+  if (parsed is! ParsedLibraryResult) return null;
+  for (final unit in parsed.units) {
+    if (unit.path != element.firstFragment.libraryFragment.source.fullName) {
+      continue;
+    }
+    final location = unit.lineInfo.getLocation(offset);
+    return (
+      path: unit.path,
+      line: location.lineNumber,
+      column: location.columnNumber,
+    );
+  }
+  return null;
+}
+
+String _archetypeLabel(ArchetypeKind kind) => switch (kind) {
+  ArchetypeKind.entity => 'Entity',
+  ArchetypeKind.state => 'State',
+  ArchetypeKind.intent => 'Intent',
+  ArchetypeKind.value => 'Value',
+};
