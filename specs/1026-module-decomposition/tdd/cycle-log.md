@@ -589,3 +589,38 @@ cd zorphy && dart test -j 2 test/emission/mock_fixture_emitter_test.dart test/em
 cd zorphy && dart test -j 2 test/golden/mock_data_golden_test.dart test/golden/mock_data_compile_test.dart test/golden/polymorphic_patch_golden_test.dart → 00:07 +56: All tests passed!
 cd zorphy && dart analyze --fatal-infos lib/src/emission/polymorphic_patch_emitter/ lib/src/parser/hierarchy_resolver/ lib/src/emission/mock_fixture_emitter.dart lib/src/emission/mock_fixture_emitter/ → No issues found!
 ```
+
+## Base repair: hierarchy_resolver parts back under the module ceiling
+
+The #1257/#1258 fixes grew `resolver_type_helpers.dart` to 503 LOC, so
+`test/release/module_size_test.dart` failed and the base branch was red,
+which locked the merge task of PR #1263 on this repair (issue #997).
+
+**RED evidence** (before the split):
+
+```
+cd zorphy && dart test -j 2
+→ +3668 ~1 -1: Some tests failed.
+   Failing tests:
+     test/release/module_size_test.dart: every module of the nine monoliths is <= 350 LOC
+   Actual: ['zorphy/lib/src/parser/hierarchy_resolver/resolver_type_helpers.dart: 503']
+```
+
+**GREEN evidence**:
+
+```
+cd zorphy && dart test -j 2 test/release/module_size_test.dart test/parser/hierarchy_resolver test/parser/hierarchy_resolver_test.dart test/parser/hierarchy_resolver_interfaces_test.dart → +74: All tests passed!
+cd zorphy && dart analyze --fatal-warnings lib → No issues found!
+cd zorphy && dart test -j 2 → 3667 passed, 1 skipped, 2 failures, both load timeouts on a shared host (loadavg ~11 over 4 cores): test/emitters/intent_emitter_test.dart (30 s) and test/cli/v3_cli_and_mcp_e2e_test.dart (3 min)
+cd zorphy && dart test -j 1 test/cli/v3_cli_and_mcp_e2e_test.dart → +3: All tests passed! (the timed-out e2e is green when rerun alone; intent_emitter_test.dart is green in the same rerun)
+```
+
+The split moves declarations between EXISTING parts of the same library (the
+#1250 rule): the wire-contract readers join the wire-type reading in
+`node_reader_types.dart`, `_nameLocation`/`_archetypeLabel` join the
+diagnostics that call them in `resolve_phases.dart`, and the element
+predicates join the graph checks in `resolver_graph_checks.dart`.
+`resolver_type_helpers.dart` 503 → 343, `node_reader_types.dart` 257 → 342,
+`resolve_phases.dart` 289 → 325, `resolver_graph_checks.dart` 288 → 328;
+every module stays under 350. No new source file, so the mutation scope and
+the test-pairing baseline are unchanged.

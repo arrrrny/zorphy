@@ -115,32 +115,6 @@ String? _typeParameterNamed(
   return null;
 }
 
-/// Whether [type]'s interface declares any instance member beyond the ones
-/// `Object` gives every class.
-///
-/// A marker interface (`Holder<T> {}`) is safe to emit on a generated intent:
-/// binding `T` is all it needs. An interface that also declares members is
-/// not provably satisfied by the generated surface, so a generic one is
-/// dropped (ZORPHY_E006) instead of emitting code that may not compile.
-bool _hasMembers(InterfaceType type) {
-  final seen = <InterfaceElement>{};
-  bool declares(InterfaceElement element) {
-    if (!seen.add(element)) return false;
-    return element.getters.isNotEmpty ||
-        element.methods.isNotEmpty ||
-        element.setters.isNotEmpty ||
-        element.fields.any((field) => !field.isStatic);
-  }
-
-  if (declares(type.element)) return true;
-  for (final supertype in type.element.allSupertypes) {
-    final element = supertype.element;
-    if (element.name == 'Object') continue;
-    if (declares(element)) return true;
-  }
-  return false;
-}
-
 /// The member names of [type] when it is an `enum`, in declaration order, or
 /// `const []` for any other type (issue #313).
 ///
@@ -181,43 +155,6 @@ Set<String> _enumElementTypes(DartType type) {
   return Set.unmodifiable(names);
 }
 
-/// The statically declared field called [name] in [declaredByName], or `null`.
-///
-/// `element.getters` yields a REAL field's implicit getter too, and that
-/// implicit getter carries none of the field's annotations. Without this
-/// lookup the getter loop claims the name first and the annotation on the
-/// field is never read — the escape hatch documented for fields silently
-/// did nothing (finding on PR #216). The map is built once per class in
-/// `_declaredFields`, so the lookup is O(1) per getter.
-FieldElement? _declaringField(
-  Map<String, FieldElement> declaredByName,
-  String name,
-) => declaredByName[name];
-
-/// Whether [element] carries `@ZorphyDomainBool()`.
-///
-/// An abstract getter's annotation sits on the getter element; on a real
-/// field it sits on the field. Both are checked because a fixture may
-/// declare either shape — the getter loop asks this of the getter and of
-/// the field behind it ([_declaringField]).
-bool _isDomainBool(Element? element) {
-  if (element == null) return false;
-  return zorphyDomainBoolChecker.hasAnnotationOf(element);
-}
-
-/// Whether [element] carries `@ZorphyRedacted()` (zorphy#969).
-///
-/// Same two declaration forms as [_isDomainBool]: the annotation sits on the
-/// getter for an abstract declaration and on the field for a real one, so
-/// the getter loop asks this of both. A third form — a field-formal
-/// parameter (`const $Credential({@ZorphyRedacted() required this.password})`)
-/// — lives on the parameter element, so `_declaredFields`' constructor walk
-/// asks this of it directly.
-bool _isRedacted(Element? element) {
-  if (element == null) return false;
-  return zorphyRedactedChecker.hasAnnotationOf(element);
-}
-
 /// A field type as source text, WITHOUT a trailing `?`.
 ///
 /// [DartType.getDisplayString] carries the nullability suffix itself; the
@@ -254,4 +191,152 @@ String _typeText(DartType type, [Fragment? fragment]) {
     isNullable:
         hasQuestionMark || type.nullabilitySuffix == NullabilitySuffix.question,
   );
+}
+
+/// Whether [element] declares the Zorphy wire contract itself: a static
+/// `fromWire` returning `ZorphyBoundaryResult<…>`, at no type parameters.
+///
+/// The shared test of both readers below: [_wireElementTypes] records the
+/// type that owns the contract, [_wireInterfaceCodecs] the interface a field
+/// type delegates it to.
+bool _declaresWireContract(InterfaceElement element) =>
+    element.typeParameters.isEmpty &&
+    element.methods.any((method) {
+      if (!method.isStatic || method.name != 'fromWire') return false;
+      final returnType = method.returnType;
+      return returnType is InterfaceType &&
+          returnType.element.name == 'ZorphyBoundaryResult';
+    });
+
+/// Whether [element]'s static `fromWire` can be called from BOTH wire sites.
+///
+/// The boundary codec forwards the recursion policy as optional named
+/// arguments (`mode`, `depth`, `maxDepth`), while the patch envelope calls
+/// `fromWire(map)` with the map alone. A MISSING named parameter breaks the
+/// first call; a REQUIRED one (named or positional) breaks the second. So the
+/// signature must take exactly one required positional argument and declare
+/// all three named parameters as optional (arrrrny/zorphy#1238 review).
+bool _forwardsRecursionPolicy(InterfaceElement element) {
+  for (final method in element.methods) {
+    if (!method.isStatic || method.name != 'fromWire') continue;
+    final parameters = method.formalParameters;
+    if (parameters.where((p) => p.isRequiredPositional).length != 1) {
+      return false;
+    }
+    if (parameters.any((p) => p.isRequiredNamed)) return false;
+    for (final name in const ['mode', 'depth', 'maxDepth']) {
+      final matches = parameters.where((p) => p.isNamed && p.name == name);
+      if (matches.length != 1 || matches.single.isRequired) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+/// The names of types appearing in [type] (itself or as a type argument)
+/// that declare the Zorphy wire contract — a static `fromWire` returning
+/// `ZorphyBoundaryResult<…>`.
+///
+/// The boundary codec must decode these through their own codec; a reified
+/// `is` test can never succeed for a nested wire value (arrrrny/zorphy#1035).
+/// Generic types are excluded: a generic leaf's `fromWire` needs per-type-
+/// parameter codecs the node paths cannot forward, and `Box<T>.fromWire` is
+/// not valid Dart anyway (fail closed, mirroring `_known`). A type with an
+/// unrelated `static fromWire` (e.g. `ZorphyFilter<T>`) is not a wire type.
+Set<String> _wireElementTypes(DartType type) {
+  final names = <String>{};
+  void walk(DartType current) {
+    final element = current.element;
+    if (element is InterfaceElement && _declaresWireContract(element)) {
+      final name = _typeText(current);
+      if (name.isNotEmpty) names.add(name);
+    }
+    if (current is InterfaceType) {
+      for (final argument in current.typeArguments) {
+        walk(argument);
+      }
+    }
+  }
+
+  walk(type);
+  return Set.unmodifiable(names);
+}
+
+/// For each type in [type] (itself or a type argument) that declares the
+/// Zorphy wire contract, the name of the ONE directly implemented interface
+/// that declares the same contract, keyed by the type's source name
+/// (arrrrny/zorphy#1238).
+///
+/// A generated GraphQL union root implements `<Union>GraphqlWire`, an
+/// adapter interface whose static `fromWire` dispatches on `__typename`; the
+/// root's own `fromWire` is the native `kind` codec. Recording the adapter
+/// lets the codec decode a field through it while the field keeps the sealed
+/// root type (assignable and seedable) instead of the interface.
+///
+/// An explicit interface contract is preferred over the type's own codec, not
+/// used as a fallback: the root declares a qualifying `fromWire` too, so a
+/// fallback-only rule would never select the adapter (the design note on
+/// #1238). Ambiguity fails closed — with two candidate interfaces the choice
+/// would be arbitrary, so only the type's own codec is recorded. A candidate
+/// whose `fromWire` cannot serve both call sites ([_forwardsRecursionPolicy])
+/// is not recorded either: the emitted code would not compile.
+Map<String, String> _wireInterfaceCodecs(DartType type) {
+  final codecs = <String, String>{};
+  void walk(DartType current) {
+    final element = current.element;
+    if (element is InterfaceElement && _declaresWireContract(element)) {
+      final name = _typeText(current);
+      final interface = _singleWireInterface(element.interfaces);
+      if (name.isNotEmpty && interface != null) {
+        codecs[name] = _typeText(interface);
+      }
+    }
+    if (current is InterfaceType) {
+      for (final argument in current.typeArguments) {
+        walk(argument);
+      }
+    }
+  }
+
+  walk(type);
+  return Map.unmodifiable(codecs);
+}
+
+/// The ONE of [interfaces] that declares the Zorphy wire contract and can
+/// serve both wire sites, or null when none or several do.
+///
+/// Ambiguity fails closed: with two candidate interfaces the choice would be
+/// arbitrary ([_wireInterfaceCodecs]).
+InterfaceType? _singleWireInterface(Iterable<InterfaceType> interfaces) {
+  final candidates = <String, InterfaceType>{
+    for (final interface in interfaces)
+      if (_declaresWireContract(interface.element) &&
+          _forwardsRecursionPolicy(interface.element))
+        _typeText(interface): interface,
+  }..remove('');
+  return candidates.length == 1 ? candidates.values.single : null;
+}
+
+/// Whether [element] carries `@ZorphyDomainBool()`.
+///
+/// An abstract getter's annotation sits on the getter element; on a real
+/// field it sits on the field. Both are checked because a fixture may
+/// declare either shape — the getter loop asks this of the getter and of
+/// the field behind it ([_declaringField]).
+bool _isDomainBool(Element? element) {
+  if (element == null) return false;
+  return zorphyDomainBoolChecker.hasAnnotationOf(element);
+}
+
+/// Whether [element] carries `@ZorphyRedacted()` (zorphy#969).
+///
+/// Same two declaration forms as [_isDomainBool]: the annotation sits on the
+/// getter for an abstract declaration and on the field for a real one, so
+/// the getter loop asks this of both. A third form — a field-formal
+/// parameter (`const $Credential({@ZorphyRedacted() required this.password})`)
+/// — lives on the parameter element, so `_declaredFields`' constructor walk
+/// asks this of it directly.
+bool _isRedacted(Element? element) {
+  if (element == null) return false;
+  return zorphyRedactedChecker.hasAnnotationOf(element);
 }
