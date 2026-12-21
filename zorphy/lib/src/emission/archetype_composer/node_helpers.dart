@@ -52,6 +52,7 @@ extension _ArchetypeNodeHelpers on ArchetypeComposer {
         isEnum: field.isEnum,
         enumElementTypes: field.enumElementTypes,
         wireElementTypes: field.wireElementTypes,
+        wireInterfaceCodecs: field.wireInterfaceCodecs,
         elementKey: _elementKeyFor(field, ir),
         wireName: field.wireName,
         ignore: field.isIgnored,
@@ -112,6 +113,46 @@ extension _ArchetypeNodeHelpers on ArchetypeComposer {
           (visible == null || visible.contains(node.cleanName)))
         node.cleanName,
   };
+
+  /// The CONCRETE node each directly implemented wire interface resolves to,
+  /// for the mock seeder (arrrrny/zorphy#1238).
+  ///
+  /// A field may be declared with the interface its union root implements
+  /// (`SearchResultPriceGraphqlWire`) instead of the root; the root's
+  /// `<Root>MockData` is what seeds it, and its value is assignable to the
+  /// interface. Only interfaces the parser actually recorded as a field's wire
+  /// codec are considered (a node's arbitrary `implements Comparable<int>` is
+  /// never a seed target), the same [visible] narrowing as [_mockContracts]
+  /// applies, and an interface two nodes implement is dropped rather than
+  /// guessed.
+  Map<String, String> _mockInterfaceContracts(
+    PolymorphicIr ir,
+    Set<String>? visible,
+  ) {
+    final wireInterfaces = <String>{
+      for (final node in ir.nodes.values)
+        for (final field in node.fields) ...field.wireInterfaceCodecs.values,
+    };
+    if (wireInterfaces.isEmpty) return const {};
+    final contracts = <String, String>{};
+    final ambiguous = <String>{};
+    for (final node in ir.nodes.values) {
+      if (_underGeneric(node)) continue;
+      if (visible != null && !visible.contains(node.cleanName)) continue;
+      for (final declared in node.declaredInterfaces) {
+        final name = declared.split('.').last.trim();
+        if (!wireInterfaces.contains(name)) continue;
+        final existing = contracts[name];
+        if (existing != null && existing != node.cleanName) {
+          ambiguous.add(name);
+        } else {
+          contracts[name] = node.cleanName;
+        }
+      }
+    }
+    ambiguous.forEach(contracts.remove);
+    return Map.unmodifiable(contracts);
+  }
 
   /// The `@ZorphyMock` hints of [root]'s hierarchy, keyed by field name
   /// (zorphy#1073).

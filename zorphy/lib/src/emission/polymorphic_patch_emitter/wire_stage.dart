@@ -245,11 +245,12 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
     String path,
     Set<String> enumTypes, {
     required Set<String> wireTypes,
+    Map<String, String> wireCodecs = const {},
   }) {
     if (type.endsWith('?')) {
       final bare = type.substring(0, type.length - 1).trim();
       return '($value == null ? null : '
-          '${_readValue(bare, value, path, enumTypes, wireTypes: wireTypes)})';
+          '${_readValue(bare, value, path, enumTypes, wireTypes: wireTypes, wireCodecs: wireCodecs)})';
     }
     if (enumTypes.contains(type)) {
       return 'ZorphyPatchWire.enumByName<$type>('
@@ -263,6 +264,7 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
         'elementPath',
         enumTypes,
         wireTypes: wireTypes,
+        wireCodecs: wireCodecs,
       );
       return 'ZorphyPatchWire.listValue<${args.single}>('
           '$value, $path, violations, '
@@ -275,6 +277,7 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
         'elementPath',
         enumTypes,
         wireTypes: wireTypes,
+        wireCodecs: wireCodecs,
       );
       return 'ZorphyPatchWire.listValue<${args.single}>('
           '$value, $path, violations, '
@@ -288,6 +291,7 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
         'entryPath',
         enumTypes,
         wireTypes: wireTypes,
+        wireCodecs: wireCodecs,
       );
       return 'ZorphyPatchWire.mapValue<${args[0]}, ${args[1]}>('
           '$value, $path, violations, '
@@ -302,12 +306,16 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
     // identically (zorphy#1182). The nested decode's violations are re-pathed
     // under this field's pointer.
     if (nodeTypes.contains(type) || wireTypes.contains(type)) {
+      // A field type that delegates its wire contract to a directly
+      // implemented interface decodes through THAT codec and casts back to
+      // the field type, exactly like the boundary codec (arrrrny/zorphy#1238).
+      final codec = wireCodecs[type];
       return '(() { '
           'final map = ZorphyPatchWire.asObject($value, $path, violations); '
           'return map == null '
           '? null '
-          ': $type.fromWire(map).fold<$type?>('
-          '(decoded) => decoded, '
+          ': ${codec ?? type}.fromWire(map).fold<$type?>('
+          '(decoded) => ${codec == null ? 'decoded' : 'decoded as $type'}, '
           '(error) { violations.addAll('
           'ZorphyPatchWire.prefix(error.violations, $path)); '
           'return null; }); })()';

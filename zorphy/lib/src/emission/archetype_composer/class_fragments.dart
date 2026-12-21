@@ -106,6 +106,10 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
             root,
             mockSeeds: _mockSeedsFor(root),
             knownContracts: _mockContracts(ir, visibleMockContracts),
+            interfaceContracts: _mockInterfaceContracts(
+              ir,
+              visibleMockContracts,
+            ),
           ),
         );
       }

@@ -176,6 +176,18 @@ final class MockFixtureEmitter {
   /// it always compiles.
   Set<String> _knownContracts = const {};
 
+  /// The CONCRETE union-root class name each directly implemented interface
+  /// resolves to (`PriceGraphqlWire` → `Price`), set by [emit] before any
+  /// seed spec is built (arrrrny/zorphy#1238).
+  ///
+  /// A field may be declared with the interface type the union root
+  /// implements rather than the root itself; the root's
+  /// `<Root>MockData` is emitted beside it and its seed is assignable to the
+  /// interface, so the field seeds by recursion exactly like a known contract.
+  /// Ambiguous interfaces (two implementing nodes) are absent: a guessed seed
+  /// would not compile.
+  Map<String, String> _interfaceContracts = const {};
+
   /// Creates an emitter that formats through [ZorphyEmitter] at [pageWidth]
   /// (the shared `defaultPageWidth` by default).
   MockFixtureEmitter({int pageWidth = ZorphyEmitter.defaultPageWidth})
@@ -198,6 +210,7 @@ final class MockFixtureEmitter {
     ZorphyNodeIr root, {
     Map<String, ZorphyMock> mockSeeds = const {},
     Set<String> knownContracts = const {},
+    Map<String, String> interfaceContracts = const {},
   }) {
     final specs = <Spec>[];
     // Collect the CONCRETE names first: a field may reference a leaf that a
@@ -217,6 +230,7 @@ final class MockFixtureEmitter {
 
     collect(root);
     _knownContracts = contracts;
+    _interfaceContracts = interfaceContracts;
     void walk(ZorphyNodeIr node) {
       if (node.typeParameters.isNotEmpty) return;
       specs.add(_classSpec(node, mockSeeds));
@@ -245,12 +259,14 @@ final class MockFixtureEmitter {
   String emitForNode(
     ZorphyNodeIr node, {
     Map<String, ZorphyMock> mockSeeds = const {},
+    Map<String, String> interfaceContracts = const {},
   }) {
     if (node.typeParameters.isNotEmpty) return '';
     // Only this node's MockData is emitted, so a field may recurse into this
     // node alone (a self-reference is depth-guarded); a child's MockData is
     // not in this output and must not be named.
     _knownContracts = {node.cleanName};
+    _interfaceContracts = interfaceContracts;
     final specs = <Spec>[_classSpec(node, mockSeeds)];
     if (_supportsWireFixtures(node)) {
       specs.add(_wireFixturesClassSpec(node));

@@ -314,4 +314,51 @@ void main() {
       expect(output, contains('label=plain'));
     });
   });
+
+  group(
+    'interface-typed fields seed the implementing contract (zorphy#1238)',
+    () {
+      test(
+        'the interface resolves to the contract whose MockData seeds it',
+        () {
+          final out = MockFixtureEmitter().emit(
+            _node(
+              className: r'$Parent',
+              isSealedRoot: true,
+              principalKey: 'id',
+              fields: const [
+                ZorphyFieldIr(name: 'id', type: 'String'),
+                ZorphyFieldIr(name: 'adapter', type: 'Adapter'),
+              ],
+            ),
+            knownContracts: {'Child'},
+            interfaceContracts: {'Adapter': 'Child'},
+          );
+          final single = _bodyOf(out, 'Parent single({');
+          expect(
+            single,
+            contains('ChildMockData.single'),
+            reason:
+                'an interface-typed field seeds the contract it resolves to',
+          );
+        },
+      );
+
+      test('an ambiguous interface is never guessed', () {
+        final out = MockFixtureEmitter().emit(
+          _node(
+            className: r'$Parent',
+            isSealedRoot: true,
+            principalKey: 'id',
+            fields: const [
+              ZorphyFieldIr(name: 'id', type: 'String'),
+              ZorphyFieldIr(name: 'adapter', type: 'Adapter?'),
+            ],
+          ),
+          knownContracts: {'Child'},
+        );
+        expect(out, isNot(contains('ChildMockData')));
+      });
+    },
+  );
 }

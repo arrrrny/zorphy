@@ -159,6 +159,7 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
       'elementPath',
       enumTypes,
       wireTypes: field.wireElementTypes,
+      wireCodecs: field.wireInterfaceCodecs,
     );
     return '(() { '
         'if ($value is List) { '
@@ -200,6 +201,7 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
       'entryPath',
       enumTypes,
       wireTypes: field.wireElementTypes,
+      wireCodecs: field.wireInterfaceCodecs,
     );
     return '(() { '
         'if ($value is Map) { '

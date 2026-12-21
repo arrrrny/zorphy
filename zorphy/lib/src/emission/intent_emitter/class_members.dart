@@ -26,6 +26,7 @@ extension _IntentClassMembers on IntentEmitter {
     isEnum: field.isEnum,
     enumElementTypes: field.enumElementTypes,
     wireElementTypes: field.wireElementTypes,
+    wireInterfaceCodecs: field.wireInterfaceCodecs,
     wireName: field.wireName,
     ignore: field.isIgnored,
   );

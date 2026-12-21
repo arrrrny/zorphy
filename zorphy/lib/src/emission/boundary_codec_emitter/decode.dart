@@ -90,6 +90,14 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         ];
 
       case _Shape.node:
+        // A field type that delegates its wire contract to a directly
+        // implemented interface decodes through THAT codec and casts back:
+        // the interface's `fromWire` owns a wire form the type's own codec
+        // rejects (a GraphQL union's `__typename` adapter over the native
+        // `kind` codec, arrrrny/zorphy#1238), and the cast restores the
+        // field's declared type so the sealed root stays assignable.
+        final codec = field.wireInterfaceCodecs[base];
+        final decoded = codec == null ? 'value' : 'value as $base';
         return [
           Code(
             'final map_${field.name} = '
@@ -97,9 +105,9 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
           ),
           Code('if (map_${field.name} != null) {'),
           Code(
-            '  $base.fromWire(map_${field.name}, '
+            '  ${codec ?? base}.fromWire(map_${field.name}, '
             'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold('
-            '(value) { $local = value; }, '
+            '(value) { $local = $decoded; }, '
             '(error) => violations.addAll('
             '_boundaryPrefix(error.violations, $path)));',
           ),
@@ -166,6 +174,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         assign: 'decoded_$suffix.add(element_$suffix);',
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
+        wireCodecs: field.wireInterfaceCodecs,
       ),
     );
     body
@@ -211,6 +220,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
             'path_$suffix, violations, mode == ZorphyWireMode.strict);',
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
+        wireCodecs: field.wireInterfaceCodecs,
       ),
     );
     body
@@ -285,6 +295,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
             : 'decoded_$suffix[entry.key] = element_$suffix;',
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
+        wireCodecs: field.wireInterfaceCodecs,
       ),
     );
     body.addAll([

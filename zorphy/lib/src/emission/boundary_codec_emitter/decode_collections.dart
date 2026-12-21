@@ -19,6 +19,7 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     required String assign,
     required Set<String> typeParams,
     Set<String> enumTypes = const {},
+    Map<String, String> wireCodecs = const {},
   }) {
     final variable = 'element_$suffix';
     // A nullable element (`List<T?>`) is a genuine `null` OR a `T`: the static
@@ -62,8 +63,12 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         // a block). Without this the list/map element decode added the raw
         // JSON map and emitted `(value) => decoded.add(element);`, which does
         // not parse.
+        final codec = wireCodecs[staticElementType];
         final nodeAssign = assign
-            .replaceAll(variable, 'value')
+            .replaceAll(
+              variable,
+              codec == null ? 'value' : '(value as $staticElementType)',
+            )
             .replaceFirst(RegExp(r';\s*$'), '');
         body = [
           Code(
@@ -72,7 +77,7 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
           ),
           Code('    if ($variable != null) {'),
           Code(
-            '      $staticElementType.fromWire($variable, '
+            '      ${codec ?? staticElementType}.fromWire($variable, '
             'mode: mode, depth: depth + 1, maxDepth: maxDepth).fold'
             '((value) => $nodeAssign, '
             '(error) => violations.addAll('

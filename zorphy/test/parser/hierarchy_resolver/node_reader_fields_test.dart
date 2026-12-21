@@ -130,4 +130,39 @@ final class \$Probe extends Base {
       expect(named.single.documentation, ['/// Kept.']);
     });
   });
+
+  group('wire interface codecs', () {
+    late PolymorphicIr ir;
+
+    setUpAll(() async {
+      ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+abstract interface class Adapter {
+  static ZorphyBoundaryResult<Adapter> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+class Root implements Adapter {
+  static ZorphyBoundaryResult<Root> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+@ZorphyValue()
+abstract class \$Holder {
+  Root get root;
+}
+''',
+      );
+    });
+
+    test('the interface codec of a delegated wire type is recorded', () {
+      expect(
+        _field(ir, r'$Holder', 'root').wireInterfaceCodecs,
+        <String, String>{'Root': 'Adapter'},
+      );
+    });
+  });
 }

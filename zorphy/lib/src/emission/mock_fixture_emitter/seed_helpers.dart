@@ -131,14 +131,33 @@ bool _seedsNested(MockFixtureEmitter emitter, ZorphyNodeIr node) =>
 /// self-reference through it still needs the depth guard.
 bool _namesKnownContract(MockFixtureEmitter emitter, String type) {
   for (final match in RegExp('[A-Za-z_][A-Za-z0-9_]*').allMatches(type)) {
-    if (emitter._knownContracts.contains(match.group(0))) return true;
+    final name = match.group(0);
+    if (emitter._knownContracts.contains(name) ||
+        emitter._interfaceContracts.containsKey(name)) {
+      return true;
+    }
   }
   return false;
 }
 
 extension _MockSeedHelpers on MockFixtureEmitter {
-  bool _isSeedableContract(String type) =>
-      _bareContractReference.hasMatch(type) || _knownContracts.contains(type);
+  /// The CONCRETE class whose `<Name>MockData` seeds [type], or `null` when
+  /// [type] is not seedable by recursion.
+  ///
+  /// Three names resolve: a BARE `$` contract (`$Child` → `Child`), a
+  /// generated class of this run ([_knownContracts]), and a directly
+  /// implemented interface registered by the composer
+  /// ([_interfaceContracts], arrrrny/zorphy#1238) → its union root. The
+  /// interface's seed is the ROOT's, because `<Interface>MockData` does not
+  /// exist and the root's MockData is assignable to the interface the root
+  /// implements.
+  String? _contractSeedType(String type) {
+    if (_bareContractReference.hasMatch(type)) return concreteTypeName(type);
+    if (_knownContracts.contains(type)) return type;
+    return _interfaceContracts[type];
+  }
+
+  bool _isSeedableContract(String type) => _contractSeedType(type) != null;
 
   /// Whether [type] is an enum the resolver recorded as a collection element
   /// or value of [field].
@@ -159,7 +178,7 @@ extension _MockSeedHelpers on MockFixtureEmitter {
     Expression seed,
     String depthExpression,
   ) =>
-      '${concreteTypeName(bare)}MockData.single'
+      '${concreteTypeName(_contractSeedType(bare) ?? bare)}MockData.single'
       '(seed: ${_render(seed)}, depth: $depthExpression)';
 
   /// `'<Child>MockData.maybeSingle(seed: …, depth: depth + 1)'` — the nested seed
@@ -170,6 +189,6 @@ extension _MockSeedHelpers on MockFixtureEmitter {
     Expression seed,
     String depthExpression,
   ) =>
-      '${concreteTypeName(bare)}MockData.maybeSingle'
+      '${concreteTypeName(_contractSeedType(bare) ?? bare)}MockData.maybeSingle'
       '(seed: ${_render(seed)}, depth: $depthExpression)';
 }

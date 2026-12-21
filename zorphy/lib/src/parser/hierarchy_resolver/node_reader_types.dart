@@ -181,6 +181,21 @@ Set<String> _enumElementTypes(DartType type) {
   return Set.unmodifiable(names);
 }
 
+/// Whether [element] declares the Zorphy wire contract itself: a static
+/// `fromWire` returning `ZorphyBoundaryResult<…>`, at no type parameters.
+///
+/// The shared test of both readers below: [_wireElementTypes] records the
+/// type that owns the contract, [_wireInterfaceCodecs] the interface a field
+/// type delegates it to.
+bool _declaresWireContract(InterfaceElement element) =>
+    element.typeParameters.isEmpty &&
+    element.methods.any((method) {
+      if (!method.isStatic || method.name != 'fromWire') return false;
+      final returnType = method.returnType;
+      return returnType is InterfaceType &&
+          returnType.element.name == 'ZorphyBoundaryResult';
+    });
+
 /// The names of types appearing in [type] (itself or as a type argument)
 /// that declare the Zorphy wire contract — a static `fromWire` returning
 /// `ZorphyBoundaryResult<…>`.
@@ -195,14 +210,7 @@ Set<String> _wireElementTypes(DartType type) {
   final names = <String>{};
   void walk(DartType current) {
     final element = current.element;
-    if (element is InterfaceElement &&
-        element.typeParameters.isEmpty &&
-        element.methods.any((method) {
-          if (!method.isStatic || method.name != 'fromWire') return false;
-          final returnType = method.returnType;
-          return returnType is InterfaceType &&
-              returnType.element.name == 'ZorphyBoundaryResult';
-        })) {
+    if (element is InterfaceElement && _declaresWireContract(element)) {
       final name = _typeText(current);
       if (name.isNotEmpty) names.add(name);
     }
@@ -215,6 +223,47 @@ Set<String> _wireElementTypes(DartType type) {
 
   walk(type);
   return Set.unmodifiable(names);
+}
+
+/// For each type in [type] (itself or a type argument) that declares the
+/// Zorphy wire contract, the name of the ONE directly implemented interface
+/// that declares the same contract, keyed by the type's source name
+/// (arrrrny/zorphy#1238).
+///
+/// A generated GraphQL union root implements `<Union>GraphqlWire`, an
+/// adapter interface whose static `fromWire` dispatches on `__typename`; the
+/// root's own `fromWire` is the native `kind` codec. Recording the adapter
+/// lets the codec decode a field through it while the field keeps the sealed
+/// root type (assignable and seedable) instead of the interface.
+///
+/// An explicit interface contract is preferred over the type's own codec, not
+/// used as a fallback: the root declares a qualifying `fromWire` too, so a
+/// fallback-only rule would never select the adapter (the design note on
+/// #1238). Ambiguity fails closed — with two candidate interfaces the choice
+/// would be arbitrary, so only the type's own codec is recorded.
+Map<String, String> _wireInterfaceCodecs(DartType type) {
+  final codecs = <String, String>{};
+  void walk(DartType current) {
+    final element = current.element;
+    if (element is InterfaceElement && _declaresWireContract(element)) {
+      final name = _typeText(current);
+      final interfaces = <String>{
+        for (final interface in element.interfaces)
+          if (_declaresWireContract(interface.element)) _typeText(interface),
+      }..remove('');
+      if (name.isNotEmpty && interfaces.length == 1) {
+        codecs[name] = interfaces.single;
+      }
+    }
+    if (current is InterfaceType) {
+      for (final argument in current.typeArguments) {
+        walk(argument);
+      }
+    }
+  }
+
+  walk(type);
+  return Map.unmodifiable(codecs);
 }
 
 /// The statically declared field called [name] in [declaredByName], or `null`.
