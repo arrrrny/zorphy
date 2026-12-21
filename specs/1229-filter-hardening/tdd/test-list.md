@@ -1,27 +1,66 @@
 # TDD Test List — 1229: harden `Filter.matches`
 
-Feature: `Filter.matches` reads a descriptor's getter safely, treats operands
-of mismatched runtime types as incomparable instead of throwing, and compares
-collections structurally (cycles and shared structure included). Backfilled
-from `tdd/cycle-log.md` cycles 1–2: this spec landed with a cycle log only, and
-the repo's backfill-completeness gate requires a test list beside it (issue
-#392, scope B). Every row names a test that exists and passes in
-`zorphy_annotation/test/query/filter_test.dart`.
+Backfilled from `tdd/cycle-log.md` (issue #1243). Every row traces to a real
+test; each cycle's RED/GREEN evidence lives in the cycle log (row 14 is the
+memoization guard, green-only by design, and row 9 was green in cycle 1 without
+a named RED failure).
 
-## Behaviors → tests
+Feature: `Filter.matches` reads a descriptor's fields defensively and compares
+collections deeply. `Eq`, `Neq`, `Gt`, `Gte`, `Lt`, `Lte`, `Contains`, `InList`,
+`Nested` and `Has` never throw a raw `TypeError`; a getter-less field is a named
+`StateError`; comparisons are type-safe and structural; `toJson` always returns
+`Map<String, Object?>`.
+
+- Source: `zorphy_annotation/lib/src/query/filter.dart`
+- Tests: `zorphy_annotation/test/query/filter_test.dart` (all commands run from
+  `zorphy_annotation/`)
+
+## Cycle 1 → tests
 
 | # | Behavior | Test | Status |
 |---:|---|---|---|
-| 1 | A getter-less field through `Eq`, `Neq`, `Gt`, `Gte`, `Lt`, `Lte`, `Contains` or `InList` throws a descriptive `StateError` naming the field | `zorphy_annotation/test/query/filter_test.dart` (`Eq, Neq, Gt, Gte, Lt, Lte, Contains and InList name the field`) | DONE |
-| 2 | A getter-less field through `Nested` or `Has` names the field in the `StateError` | `zorphy_annotation/test/query/filter_test.dart` (`Nested and Has name the field`) | DONE |
-| 3 | A present getter returning `null` is not treated as a missing getter | `zorphy_annotation/test/query/filter_test.dart` (`a present getter returning null is not a missing getter`) | DONE |
-| 4 | Comparable filters never throw on mismatched runtime types: `int` against `String`, `String` against `num`, `DateTime` against `num` are all false for the four boundaries | `zorphy_annotation/test/query/filter_test.dart` (`int against String is false for all four boundaries`, `String against num is false for all four boundaries`, `DateTime against num is false for all four boundaries`) | DONE |
-| 5 | Same-runtime-type values still compare, `int` and `double` compare as `num`, and each boundary keeps its inclusive or exclusive edge | `zorphy_annotation/test/query/filter_test.dart` (`same-runtime-type values still compare`, `int and double compare as num`, `each boundary keeps its inclusive or exclusive edge`) | DONE |
-| 6 | A `Comparable` subclass still compares with its base type | `zorphy_annotation/test/query/filter_test.dart` (`a Comparable subclass still compares with its base`) | DONE |
-| 7 | `Eq`, `Neq` and `InList` compare `List`, `Map` and `Set` values structurally, `Map` equality compares keys as well as values, and scalars still use `==` | `zorphy_annotation/test/query/filter_test.dart` (`Eq compares List, Map and Set values structurally`, `Neq is the deep-equality negation`, `InList compares collection elements deeply`, `Map equality compares keys, not only values`, `a scalar still compares with ==`) | DONE |
-| 8 | An identical self-referential collection terminates | `zorphy_annotation/test/query/filter_test.dart` (`an identical self-referential collection terminates`) | DONE |
-| 9 | Independently built cyclic collections compare without stack overflow, and a cyclic mismatch still reports false | `zorphy_annotation/test/query/filter_test.dart` (`independently built cyclic collections compare without overflow`, `a cyclic mismatch still reports false`) | DONE |
-| 10 | Shared structure compares once, not exponentially (memoized pairs) | `zorphy_annotation/test/query/filter_test.dart` (`shared structure compares once, not exponentially`) | DONE |
-| 11 | `Contains` compares collection elements deeply | `zorphy_annotation/test/query/filter_test.dart` (`Contains compares collection elements deeply`) | DONE |
-| 12 | `NaN` keeps scalar `==` semantics (unequal to itself) | `zorphy_annotation/test/query/filter_test.dart` (`NaN keeps scalar == semantics`) | DONE |
-| 13 | Every filter and override `toJson` returns `Map<String, Object?>`, preserving the JSON shape | `zorphy_annotation/test/query/filter_test.dart` (`every filter and override returns Map<String, Object?>`, `the JSON shape is preserved`) | DONE |
+| 1 | A getter-less field through `Eq`, `Neq`, `Gt`, `Gte`, `Lt`, `Lte`, `Contains` or `InList` throws a `StateError` naming the field | `a getter-less field is a descriptive StateError` › `Eq, Neq, Gt, Gte, Lt, Lte, Contains and InList name the field` | DONE |
+| 2 | `Gt` with an `int` against a `String` is false, never a `TypeError` | `comparable filters never throw on mismatched types` › `int against String is false for all four boundaries` | DONE |
+| 3 | `Gt` with a `String` against a `num` is false | `comparable filters never throw on mismatched types` › `String against num is false for all four boundaries` | DONE |
+| 4 | `Gt` with a `DateTime` against a `num` is false | `comparable filters never throw on mismatched types` › `DateTime against num is false for all four boundaries` | DONE |
+| 5 | `Eq` compares equal-content `List`, `Map` and `Set` values structurally | `collection equality is deep` › `Eq compares List, Map and Set values structurally` | DONE |
+| 6 | `Neq` is the deep-equality negation | `collection equality is deep` › `Neq is the deep-equality negation` | DONE |
+| 7 | `InList` compares collection elements deeply | `collection equality is deep` › `InList compares collection elements deeply` | DONE |
+| 8 | `Eq` on maps whose keys differ but values match is false | `collection equality is deep` › `Map equality compares keys, not only values` | DONE |
+| 9 | Every filter and override's `toJson` returns `Map<String, Object?>` | `toJson speaks Map<String, Object?>` › `every filter and override returns Map<String, Object?>` | DONE |
+
+## Cycle 2 → tests (review findings)
+
+| # | Behavior | Test | Status |
+|---:|---|---|---|
+| 10 | A getter-less field through `Nested` or `Has` names the field | `a getter-less field is a descriptive StateError` › `Nested and Has name the field` | DONE |
+| 11 | A `Comparable` subclass still compares with its base | `comparable filters never throw on mismatched types` › `a Comparable subclass still compares with its base` | DONE |
+| 12 | Independently built cyclic collections compare without a stack overflow | `collection equality is deep` › `independently built cyclic collections compare without overflow` | DONE |
+| 13 | A cyclic mismatch still reports false | `collection equality is deep` › `a cyclic mismatch still reports false` | DONE |
+| 14 | Shared structure is compared once, not exponentially (memoized pairs) | `collection equality is deep` › `shared structure compares once, not exponentially` | DONE |
+| 15 | `Contains` compares collection elements deeply | `collection equality is deep` › `Contains compares collection elements deeply` | DONE |
+| 16 | `NaN` keeps scalar `==` semantics (unequal to itself) | `collection equality is deep` › `NaN keeps scalar == semantics` | DONE |
+
+## Green in the same file, outside the RED record
+
+These behaviors are asserted by the same suite but were not named as failures in
+either cycle's RED evidence, so they carry no cycle-log row:
+
+- `a present getter returning null is not a missing getter`
+- `same-runtime-type values still compare`
+- `int and double compare as num`
+- `each boundary keeps its inclusive or exclusive edge`
+- `a scalar still compares with ==`
+- `an identical self-referential collection terminates`
+- `the JSON shape is preserved`
+
+## Verification commands
+
+- `dart test -j 2 test/query/filter_test.dart` → `00:00 +23: All tests passed!`
+  (cycle 2 green)
+- `dart analyze --fatal-infos lib/src/query/filter.dart test/query/filter_test.dart`
+  → `No issues found!`
+- `dart format --output=none --set-exit-if-changed lib/src/query/filter.dart test/query/filter_test.dart`
+  → clean
+- Green slices recorded in the cycle log: `zorphy_annotation` → `00:17 +88: All
+  tests passed!`; `zorphy` → `00:42 +15: All tests passed!`
