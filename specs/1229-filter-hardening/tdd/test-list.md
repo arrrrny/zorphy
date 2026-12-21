@@ -1,8 +1,9 @@
 # TDD Test List — 1229: harden `Filter.matches`
 
-Backfilled from `tdd/cycle-log.md` (issue #1243). Every row below is a behavior
-the cycle log records RED-then-GREEN; the failing command and output for each
-cycle live in the cycle log.
+Backfilled from `tdd/cycle-log.md` (issue #1243). Every row traces to a real
+test; each cycle's RED/GREEN evidence lives in the cycle log (row 14 is the
+memoization guard, green-only by design, and row 9 was green in cycle 1 without
+a named RED failure).
 
 Feature: `Filter.matches` reads a descriptor's fields defensively and compares
 collections deeply. `Eq`, `Neq`, `Gt`, `Gte`, `Lt`, `Lte`, `Contains`, `InList`,
