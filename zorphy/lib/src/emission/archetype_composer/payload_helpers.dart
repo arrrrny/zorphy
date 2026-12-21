@@ -60,6 +60,7 @@ extension _ArchetypePayloadHelpers on ArchetypeComposer {
                 isEnum: field.isEnum,
                 enumElementTypes: field.enumElementTypes,
                 wireElementTypes: field.wireElementTypes,
+                wireInterfaceCodecs: field.wireInterfaceCodecs,
                 wireName: field.wireName,
                 ignore: field.isIgnored,
                 defaultValue:

@@ -39,6 +39,15 @@ final class BoundaryField {
   /// own `fromWire`, never a reified `is` test (arrrrny/zorphy#1035).
   final Set<String> wireElementTypes;
 
+  /// For each name in [wireElementTypes] whose wire contract is delegated to a
+  /// directly implemented interface, that interface's name
+  /// (arrrrny/zorphy#1238).
+  ///
+  /// The decoder emits `<interface>.fromWire(...)` and casts the decoded value
+  /// back to the field type, so a field typed as a sealed union root decodes
+  /// its GraphQL `__typename` wire form without losing the sealed type.
+  final Map<String, String> wireInterfaceCodecs;
+
   /// The declared WIRE key (`@ZorphyField(wireName: …)` / `@JsonKey(name: …)`),
   /// or `null` when the wire key is [name] (zorphy#1025).
   final String? wireName;
@@ -54,6 +63,7 @@ final class BoundaryField {
     this.isEnum = false,
     this.enumElementTypes = const {},
     this.wireElementTypes = const {},
+    this.wireInterfaceCodecs = const {},
     this.defaultValue,
     this.wireName,
     this.ignore = false,

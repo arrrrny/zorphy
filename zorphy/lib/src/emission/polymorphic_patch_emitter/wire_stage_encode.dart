@@ -162,6 +162,7 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
       path,
       enumTypes,
       wireTypes: field.wireElementTypes,
+      wireCodecs: field.wireInterfaceCodecs,
     );
     // A local is what promotes: `switch` over a nullable result does not
     // narrow the binder itself, and `PatchValue.set` needs the non-null value.

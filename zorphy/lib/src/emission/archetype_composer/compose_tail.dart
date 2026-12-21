@@ -97,6 +97,7 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
           root,
           mockSeeds: _mockSeedsFor(root),
           knownContracts: _mockContracts(ir, visibleMockContracts),
+          interfaceContracts: _mockInterfaceContracts(ir, visibleMockContracts),
         ),
       );
     }

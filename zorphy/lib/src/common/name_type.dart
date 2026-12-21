@@ -56,6 +56,14 @@ class NameTypeClassComment {
   /// patch-side remainder of #1035).
   final Set<String> wireElementTypes;
 
+  /// For each name in [wireElementTypes] whose wire contract is delegated to a
+  /// directly implemented interface, that interface's name
+  /// (arrrrny/zorphy#1238).
+  ///
+  /// The patch wire decoder prefers the interface codec and casts back to the
+  /// field type, exactly like the boundary codec.
+  final Map<String, String> wireInterfaceCodecs;
+
   /// The declared WIRE key (`@ZorphyField(wireName: …)` / `@JsonKey(name: …)`),
   /// or `null` when the wire key is [name] (zorphy#1025).
   final String? wireName;
@@ -86,6 +94,7 @@ class NameTypeClassComment {
     this.isGetterOnly = false,
     this.enumElementTypes = const {},
     this.wireElementTypes = const {},
+    this.wireInterfaceCodecs = const {},
     this.elementKey,
     this.wireName,
     this.ignore = false,

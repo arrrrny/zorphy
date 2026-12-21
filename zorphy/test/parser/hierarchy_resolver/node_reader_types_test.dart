@@ -90,5 +90,181 @@ abstract class \$Holder {
         .fields
         .singleWhere((field) => field.name == 'wires');
     expect(field.wireElementTypes, <String>{'Wire'});
+    expect(field.wireInterfaceCodecs, isEmpty);
   });
+
+  test(
+    'a type delegating its wire contract to an interface records it',
+    () async {
+      final ir = await _resolve({
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+abstract interface class Adapter {
+  static ZorphyBoundaryResult<Adapter> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+
+class Root implements Adapter {
+  static ZorphyBoundaryResult<Root> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+@ZorphyValue()
+abstract class \$Holder {
+  Root get root;
+}
+''',
+      });
+
+      final field = ir
+          .nodeFor(r'$Holder')!
+          .fields
+          .singleWhere((field) => field.name == 'root');
+      expect(field.wireElementTypes, <String>{'Root'});
+      expect(field.wireInterfaceCodecs, <String, String>{'Root': 'Adapter'});
+    },
+  );
+
+  test('two candidate interfaces are ambiguous and record nothing', () async {
+    final ir = await _resolve({
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+abstract interface class First {
+  static ZorphyBoundaryResult<First> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+
+abstract interface class Second {
+  static ZorphyBoundaryResult<Second> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+
+class Root implements First, Second {
+  static ZorphyBoundaryResult<Root> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+@ZorphyValue()
+abstract class \$Holder {
+  Root get root;
+}
+''',
+    });
+
+    final field = ir
+        .nodeFor(r'$Holder')!
+        .fields
+        .singleWhere((field) => field.name == 'root');
+    expect(field.wireElementTypes, <String>{'Root'});
+    expect(field.wireInterfaceCodecs, isEmpty);
+  });
+
+  test(
+    'an interface whose fromWire cannot serve both call sites is not recorded',
+    () async {
+      final ir = await _resolve({
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+abstract interface class Adapter {
+  static ZorphyBoundaryResult<Adapter> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+class Root implements Adapter {
+  static ZorphyBoundaryResult<Root> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+
+@ZorphyValue()
+abstract class \$Holder {
+  Root get root;
+}
+''',
+      });
+
+      final field = ir
+          .nodeFor(r'$Holder')!
+          .fields
+          .singleWhere((field) => field.name == 'root');
+      expect(field.wireElementTypes, <String>{'Root'});
+      expect(
+        field.wireInterfaceCodecs,
+        isEmpty,
+        reason:
+            'the boundary call passes mode/depth/maxDepth and the patch '
+            'call passes none, so a minimal fromWire cannot serve both',
+      );
+    },
+  );
+
+  test(
+    'an interface with a required named parameter is not recorded',
+    () async {
+      final ir = await _resolve({
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+abstract interface class Adapter {
+  static ZorphyBoundaryResult<Adapter> fromWire(
+    Map<String, Object?> raw, {
+    required ZorphyWireMode mode,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+
+class Root implements Adapter {
+  static ZorphyBoundaryResult<Root> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+
+@ZorphyValue()
+abstract class \$Holder {
+  Root get root;
+}
+''',
+      });
+
+      final field = ir
+          .nodeFor(r'$Holder')!
+          .fields
+          .singleWhere((field) => field.name == 'root');
+      expect(
+        field.wireInterfaceCodecs,
+        isEmpty,
+        reason: 'the patch envelope calls fromWire(map) with no named args',
+      );
+    },
+  );
 }

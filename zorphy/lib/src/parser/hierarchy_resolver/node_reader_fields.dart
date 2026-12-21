@@ -107,6 +107,7 @@ List<ZorphyFieldIr> _declaredFields(ClassElement element) {
         enumValues: enumValues,
         enumElementTypes: _enumElementTypes(type),
         wireElementTypes: _wireElementTypes(type),
+        wireInterfaceCodecs: _wireInterfaceCodecs(type),
         hasCanonicalCommandForm: encodability.encodable,
         isEntityTyped: encodability.entity,
       ),

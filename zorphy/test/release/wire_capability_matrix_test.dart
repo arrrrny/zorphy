@@ -57,6 +57,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import '../runtime/fixtures/notification.dart';
 import '../runtime/fixtures/patch_contract.dart';
 import '../support/nested_patch_program.dart';
+import '../support/union_interface_fixture.dart';
 
 // ── The contract table ────────────────────────────────────────────────
 
@@ -759,6 +760,36 @@ void main() {
           _coverage(output, 'boundary'),
           contains('generic union'),
           reason: 'the probe covers the generic dispatch codec',
+        );
+      },
+    );
+  });
+
+  group('union interface codec honors the matrix (zorphy#1238)', () {
+    test(
+      'a union field decodes, patches and seeds through its interface',
+      () async {
+        final dir = await buildUnionInterfaceFixture();
+        final output = runUnionInterfaceProgram(dir);
+        _preCheckProgramCompleted(
+          output,
+          'ALL UNION INTERFACE CHECKS PASSED',
+          'union interface',
+        );
+        expect(
+          _coverage(output, 'boundary'),
+          contains('union interface'),
+          reason: 'the probe covers the boundary codec',
+        );
+        expect(
+          _coverage(output, 'patch'),
+          contains('union interface'),
+          reason: 'the probe covers the patch envelope',
+        );
+        expect(
+          _coverage(output, 'mock'),
+          contains('union interface'),
+          reason: 'the probe covers the mock seeder',
         );
       },
     );

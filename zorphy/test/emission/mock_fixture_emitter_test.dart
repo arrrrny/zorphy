@@ -166,6 +166,52 @@ abstract class $HintDoc {
 }
 ''';
 
+/// Two union members implement the SAME wire interface, which a field of the
+/// union root delegates to: the composer must drop the ambiguous contract
+/// instead of seeding either member.
+const _ambiguousInterfaceSource = r'''
+abstract interface class Shared {
+  static ZorphyBoundaryResult<Shared> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
+}
+
+@ZorphyUnion()
+abstract class $Choice {
+  factory $Choice.a() = $ChoiceA;
+  factory $Choice.b() = $ChoiceB;
+}
+
+class $ChoiceA implements $Choice, Shared {
+  static ZorphyBoundaryResult<ChoiceA> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => const {};
+}
+
+class $ChoiceB implements $Choice, Shared {
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => const {};
+}
+
+@ZorphyEntity(principalKey: #id)
+abstract class $Holder {
+  String get id;
+  $ChoiceA get choice;
+  Shared? get shared;
+}
+''';
+
 void main() {
   group('collection seeds forward the depth expression', () {
     /// A single leaf entity with one field per collection shape that recurses
@@ -314,4 +360,64 @@ void main() {
       expect(output, contains('label=plain'));
     });
   });
+
+  group(
+    'interface-typed fields seed the implementing contract (zorphy#1238)',
+    () {
+      test(
+        'the interface resolves to the contract whose MockData seeds it',
+        () {
+          final out = MockFixtureEmitter().emit(
+            _node(
+              className: r'$Parent',
+              isSealedRoot: true,
+              principalKey: 'id',
+              fields: const [
+                ZorphyFieldIr(name: 'id', type: 'String'),
+                ZorphyFieldIr(name: 'adapter', type: 'Adapter'),
+              ],
+            ),
+            knownContracts: {'Child'},
+            interfaceContracts: {'Adapter': 'Child'},
+          );
+          final single = _bodyOf(out, 'Parent single({');
+          expect(
+            single,
+            contains('ChildMockData.single'),
+            reason:
+                'an interface-typed field seeds the contract it resolves to',
+          );
+        },
+      );
+
+      test(
+        'an interface implemented by two contracts is never guessed',
+        () async {
+          final out = await _compose(
+            '$_annotationImport$_ambiguousInterfaceSource',
+          );
+          final single = _bodyOf(out, 'Holder single({');
+          expect(
+            single,
+            isNot(contains('shared:')),
+            reason:
+                'Shared resolves to two union members, so the nullable field '
+                'stays unseeded:\n$single',
+          );
+        },
+      );
+
+      test('the same interface with one implementor is seeded', () async {
+        // The control: without the second implementor the contract resolves,
+        // so the ambiguity above is what suppressed the seed.
+        final source = _ambiguousInterfaceSource.replaceFirst(
+          r'class $ChoiceB implements $Choice, Shared',
+          r'class $ChoiceB implements $Choice',
+        );
+        final out = await _compose('$_annotationImport$source');
+        final single = _bodyOf(out, 'Holder single({');
+        expect(single, contains('shared: ChoiceAMockData.maybeSingle('));
+      });
+    },
+  );
 }

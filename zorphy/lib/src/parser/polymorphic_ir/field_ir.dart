@@ -125,6 +125,18 @@ final class ZorphyFieldIr {
   /// (arrrrny/zorphy#1035).
   final Set<String> wireElementTypes;
 
+  /// For each name in [wireElementTypes] that delegates its wire contract to a
+  /// directly implemented interface, that interface's name
+  /// (arrrrny/zorphy#1238).
+  ///
+  /// A GraphQL union root implements `<Union>GraphqlWire`, whose `fromWire`
+  /// dispatches on `__typename`, while the root's own is the native `kind`
+  /// codec. The boundary decoder prefers the interface codec and casts the
+  /// decoded value back to the field type, so the field keeps the sealed
+  /// root's type, mock seed and assignability. Empty when no such interface
+  /// exists (or when more than one makes the choice ambiguous).
+  final Map<String, String> wireInterfaceCodecs;
+
   /// The field's `@ZorphyMock` hint (`@ZorphyMock(preset: …)` or
   /// `@ZorphyMock(example: …)`), or `null` when it carries none (zorphy#1073).
   ///
@@ -151,6 +163,7 @@ final class ZorphyFieldIr {
     this.enumValues = const [],
     this.enumElementTypes = const {},
     this.wireElementTypes = const {},
+    this.wireInterfaceCodecs = const {},
     this.hasCanonicalCommandForm = true,
     this.isEntityTyped = false,
     this.mockHint,
