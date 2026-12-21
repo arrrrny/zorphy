@@ -43,9 +43,9 @@ $ grep -n "SearchResultPrice.*fromWire" lib/graphql/types/search_result.zorphy.d
 139:      SearchResultPrice.fromWire(
 
 $ dart test test/graphql/vendure_compiles_clean_test.dart
-00:00 +0 -1: decodes a GraphQL __typename union payload [E]
+→ 00:00 +0 -1: decodes a GraphQL __typename union payload [E]
   Bad state: Boundary decode failed for target type SearchResult with 2 violations: /price/kind expected String (one of: price_range, single_price) but got null; /priceWithTax/kind expected String (one of: price_range, single_price) but got null;
-00:00 +1 -1: Some tests failed.
+→ 00:00 +1 -1: Some tests failed.
 ```
 
 The same tree at the unit level (the imported part deliberately absent, the
@@ -53,19 +53,19 @@ shape build_runner produces):
 
 ```
 $ cd zorphy && dart test -j 2 test/parser/hierarchy_resolver/node_reader_fields_test.dart
-00:30 +5 -1: wire interface codecs of an imported generated root the root is recovered from the spec the source library declares [E]
+→ 00:30 +5 -1: wire interface codecs of an imported generated root the root is recovered from the spec the source library declares [E]
   Expected: {'Price': 'PriceGraphqlWire'}
     Actual: {}
      Which: has different length and is missing map key 'Price'
 
-00:30 +5 -1: Some tests failed.
+→ 00:30 +5 -1: Some tests failed.
 
 $ cd zorphy && dart test -j 2 test/shared_part_builder_test.dart -n 'an imported union root keeps its interface codec'
               '}\n'
               ''
      Which: does not contain 'PriceGraphqlWire.fromWire('
 
-00:15 +0 -1: Some tests failed.
+→ 00:15 +0 -1: Some tests failed.
 ```
 
 **GREEN:**
@@ -115,3 +115,45 @@ $ dart test test/graphql/vendure_compiles_clean_test.dart
   fail-closed cases (two candidate interfaces, a spec with none, a name with no
   spec) and the precedence rule (a resolved type keeps its own interface over a
   same-named spec), plus the export-chain reachability of the spec.
+
+---
+
+## Cycle 2 — the review findings: a prefixed root and a hidden interface
+
+The #1258 review found two holes in the recovery above. A root written through
+an import prefix (`p.Fee`) was looked up as a bare `$Fee`, and the codec was
+keyed by the bare name the emitter never looks up (it looks up the written
+field text). And the recovered wire interface was recorded without checking
+that the consuming library can see it: `import 'hidden.dart' hide
+HiddenGraphqlWire;` leaves the root and its spec visible while the emitted
+interface name cannot compile.
+
+**RED evidence (commands run):**
+
+```
+$ cd zorphy && dart test -j 2 test/parser/hierarchy_resolver/node_reader_fields_test.dart -n 'a (prefixed root resolves through its prefix|hidden interface keeps the native fallback)'
+→ 00:08 +0 -1: wire interface codecs of an imported generated root a prefixed root resolves through its prefix [E]
+  Expected: {'p.Fee': 'p.FeeGraphqlWire'}
+    Actual: {}
+     Which: has different length and is missing map key 'p.Fee'
+
+→ 00:08 +0 -1: wire interface codecs of an imported generated root a hidden interface keeps the native fallback [E]
+  Expected: empty
+    Actual: {'Hidden': 'HiddenGraphqlWire'}
+
+→ 00:08 +0 -2: Some tests failed.
+```
+
+**GREEN:**
+
+```
+$ cd zorphy && dart test -j 2 test/parser/hierarchy_resolver/node_reader_fields_test.dart
+00:16 +12: All tests passed!
+```
+
+The written type text is parsed into qualified references (`p.Fee` is ONE
+reference with qualifier `p`, not `p` and `Fee`), the spec `$Fee` resolves
+through `PrefixElement.scope`, the codec is keyed by the written text, and the
+interface is recorded only when it is reachable from the consuming library
+(bare, or through the same prefix). A hidden or shadowed interface keeps the
+native fallback.

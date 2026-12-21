@@ -255,10 +255,74 @@ abstract interface class ShadowSpecWire {
 }
 ''',
         'barrel.dart': "export 'union.dart';\n",
+        // Imported with a prefix ONLY: the spec and its wire interface are
+        // reachable as `p.Fee` / `p.FeeGraphqlWire`, never bare.
+        'prefixed.dart':
+            '''
+$_annotationImport
+part 'prefixed.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$Fee implements FeeGraphqlWire {
+  factory \$Fee.flat(int amount) = \$FeeFlat;
+}
+
+class \$FeeFlat implements \$Fee, FeeGraphqlWire {
+  final int amount;
+  const \$FeeFlat(this.amount);
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      {'amount': amount};
+}
+
+abstract interface class FeeGraphqlWire {
+  static ZorphyBoundaryResult<FeeGraphqlWire> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
+}
+''',
+        // The wire interface is hidden while the root and its spec stay
+        // visible: recording it would emit a name the part cannot compile.
+        'hidden.dart':
+            '''
+$_annotationImport
+part 'hidden.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$Hidden implements HiddenGraphqlWire {
+  factory \$Hidden.zero() = \$HiddenZero;
+}
+
+class \$HiddenZero implements \$Hidden, HiddenGraphqlWire {
+  const \$HiddenZero();
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {};
+}
+
+abstract interface class HiddenGraphqlWire {
+  static ZorphyBoundaryResult<HiddenGraphqlWire> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
+}
+''',
         'nodes.dart':
             '''
 $_annotationImport
 import 'barrel.dart';
+import 'hidden.dart' hide HiddenGraphqlWire;
+import 'prefixed.dart' as p;
 
 part 'nodes.zorphy.dart';
 
@@ -289,6 +353,8 @@ abstract class \$Doc {
   Plain get plain;
   Missing get missing;
   Shadow get shadow;
+  p.Fee get fee;
+  Hidden get hidden;
 }
 ''',
       }, 'nodes.dart');
@@ -319,6 +385,20 @@ abstract class \$Doc {
         _field(ir, r'$Doc', 'shadow').wireInterfaceCodecs,
         <String, String>{'Shadow': 'LocalWire'},
       );
+    });
+
+    test('a prefixed root resolves through its prefix', () {
+      final fee = _field(ir, r'$Doc', 'fee');
+      expect(fee.wireInterfaceCodecs, <String, String>{
+        'p.Fee': 'p.FeeGraphqlWire',
+      });
+      expect(fee.wireElementTypes, contains('p.Fee'));
+    });
+
+    test('a hidden interface keeps the native fallback', () {
+      final hidden = _field(ir, r'$Doc', 'hidden');
+      expect(hidden.wireInterfaceCodecs, isEmpty);
+      expect(hidden.wireElementTypes, isNot(contains('Hidden')));
     });
   });
 }

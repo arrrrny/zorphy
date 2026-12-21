@@ -311,7 +311,7 @@ Map<String, String> _wireInterfaceCodecs(DartType type) {
       final name = _typeText(current);
       final interface = _singleWireInterface(element.interfaces);
       if (name.isNotEmpty && interface != null) {
-        codecs[name] = interface;
+        codecs[name] = _typeText(interface);
       }
     }
     if (current is InterfaceType) {
@@ -330,17 +330,28 @@ Map<String, String> _wireInterfaceCodecs(DartType type) {
 ///
 /// Ambiguity fails closed: with two candidate interfaces the choice would be
 /// arbitrary ([_wireInterfaceCodecs]).
-String? _singleWireInterface(Iterable<InterfaceType> interfaces) {
-  final names = <String>{
+InterfaceType? _singleWireInterface(Iterable<InterfaceType> interfaces) {
+  final candidates = <String, InterfaceType>{
     for (final interface in interfaces)
       if (_declaresWireContract(interface.element) &&
           _forwardsRecursionPolicy(interface.element))
-        _typeText(interface),
+        _typeText(interface): interface,
   }..remove('');
-  return names.length == 1 ? names.single : null;
+  return candidates.length == 1 ? candidates.values.single : null;
 }
 
-/// For each name written in [type] that this build could not resolve, the ONE
+/// One type reference the source wrote: the import [qualifier] it was written
+/// under (`''` when unprefixed) and the bare type [name].
+typedef _UnresolvedReference = ({String qualifier, String name});
+
+/// [reference] exactly as the source wrote it (`Price` or `p.Price`) — the key
+/// the emitters look a recovered codec up by.
+String _writtenText(_UnresolvedReference reference) =>
+    reference.qualifier.isEmpty
+    ? reference.name
+    : '${reference.qualifier}.${reference.name}';
+
+/// For each type written in [type] that this build could not resolve, the ONE
 /// directly implemented wire interface of the archetype SPEC declaring it
 /// (arrrrny/zorphy#1257).
 ///
@@ -352,8 +363,14 @@ String? _singleWireInterface(Iterable<InterfaceType> interfaces) {
 /// the spec's interfaces, so the [_wireInterfaceCodecs] rule applied to the
 /// spec recovers the delegation without the part. The library's own scope
 /// resolves the spec exactly as the source does (imports, exports, `show` /
-/// `hide` and shadowing included), and the emitted interface name is checked
-/// by the compiler once the whole package is on disk.
+/// `hide` and shadowing included), and a prefixed reference (`p.Price`) is
+/// resolved through that prefix's namespace.
+///
+/// The recovered codec is keyed by the text the source wrote (`p.Price`),
+/// because that is the text the emitters look it up by, and the interface is
+/// recorded only under a name the consuming library can actually see: a
+/// hidden or shadowed interface would emit a name the generated part cannot
+/// compile against, so the native fallback is kept instead.
 ///
 /// Only names the source wrote but no element in [type] answered are
 /// considered, so a resolved type keeps its own interfaces. A spec with none
@@ -363,23 +380,90 @@ Map<String, String> _unresolvedWireInterfaceCodecs(
   Fragment fragment,
   LibraryElement library,
 ) {
-  final unresolved = _unresolvedTypeNames(type, fragment);
+  final unresolved = _unresolvedTypeReferences(type, fragment);
   if (unresolved.isEmpty) return const {};
   final scope = library.firstFragment.scope;
   final codecs = <String, String>{};
-  for (final name in unresolved) {
-    final spec = scope.lookup('\$$name').getter;
+  for (final reference in unresolved) {
+    final spec = _specFor(reference, scope);
     if (spec is! ClassElement) continue;
     final interface = _singleWireInterface(spec.interfaces);
-    if (interface != null) codecs[name] = interface;
+    if (interface == null) continue;
+    final interfaceText = _visibleTypeText(
+      interface,
+      reference.qualifier,
+      scope,
+    );
+    if (interfaceText != null) {
+      codecs[_writtenText(reference)] = interfaceText;
+    }
   }
   return Map.unmodifiable(codecs);
 }
 
-/// The identifiers [type]'s source text writes that its resolved elements do
-/// NOT name: the [InvalidType] leaves recovered from source
-/// ([declaredTypeText]), net of every name the type tree did resolve.
-Set<String> _unresolvedTypeNames(DartType type, Fragment fragment) {
+/// The archetype spec `$<name>` of [reference], resolved through [scope] or,
+/// for a prefixed reference, through that prefix's namespace.
+ClassElement? _specFor(_UnresolvedReference reference, Scope scope) {
+  final namespace = _namespaceOf(reference.qualifier, scope);
+  if (namespace == null) return null;
+  final spec = namespace.lookup('\$${reference.name}').getter;
+  return spec is ClassElement ? spec : null;
+}
+
+/// The namespace [qualifier] names in [scope]: [scope] itself when the
+/// reference is unprefixed, the import prefix's namespace when it is, and null
+/// when the qualifier names no prefix.
+Scope? _namespaceOf(String qualifier, Scope scope) {
+  if (qualifier.isEmpty) return scope;
+  final prefix = scope.lookup(qualifier).getter;
+  return prefix is PrefixElement ? prefix.scope : null;
+}
+
+/// How [interface] can be written from [scope]: its bare name when the library
+/// sees it directly, `<qualifier>.<name>` when the reference's import prefix
+/// exposes it, and null when it is hidden or shadowed.
+///
+/// A `hide`d interface still leaves the root and its spec visible, so recovery
+/// would otherwise record a name the generated part cannot compile against.
+String? _visibleTypeText(
+  InterfaceType interface,
+  String qualifier,
+  Scope scope,
+) {
+  final text = _typeText(interface);
+  if (text.isEmpty) return null;
+  if (_namesDeclaration(scope.lookup(text).getter, interface.element)) {
+    return text;
+  }
+  if (qualifier.isEmpty) return null;
+  final namespace = _namespaceOf(qualifier, scope);
+  if (namespace != null &&
+      _namesDeclaration(namespace.lookup(text).getter, interface.element)) {
+    return '$qualifier.$text';
+  }
+  return null;
+}
+
+/// Whether [found] is the declaration [target] names. The analyzer's namespace
+/// views are not guaranteed to hand back the identical element instance, so a
+/// match is also accepted on the library-qualified name.
+bool _namesDeclaration(Element? found, InterfaceElement target) {
+  if (found == null) return false;
+  if (found == target) return true;
+  final name = target.name;
+  return name != null &&
+      found.name == name &&
+      found.library?.uri == target.library.uri;
+}
+
+/// The type references [type]'s source text writes that its resolved elements
+/// do NOT name: the [InvalidType] leaves recovered from source
+/// ([declaredTypeText]), net of every name the type tree did resolve, each with
+/// the import qualifier it was written under (`p` in `p.Price`).
+Set<_UnresolvedReference> _unresolvedTypeReferences(
+  DartType type,
+  Fragment fragment,
+) {
   final resolved = <String>{};
   void collect(DartType current) {
     final name = current.element?.name;
@@ -392,12 +476,28 @@ Set<String> _unresolvedTypeNames(DartType type, Fragment fragment) {
   }
 
   collect(type);
-  return {
-    for (final match in _typeIdentifier.allMatches(
-      declaredTypeText(type, fragment),
-    ))
-      match.group(0)!,
-  }..removeAll(resolved);
+  final text = declaredTypeText(type, fragment);
+  final matches = _typeIdentifier.allMatches(text).toList(growable: false);
+  final references = <_UnresolvedReference>{};
+  for (var i = 0; i < matches.length; i++) {
+    final match = matches[i];
+    final name = match.group(0)!;
+    // A dotted name's head is a qualifier, not a type: `p` in `p.Price`.
+    if (i + 1 < matches.length &&
+        matches[i + 1].start == match.end + 1 &&
+        text[match.end] == '.') {
+      continue;
+    }
+    if (resolved.contains(name)) continue;
+    final qualifier =
+        i > 0 &&
+            matches[i - 1].end == match.start - 1 &&
+            text[match.start - 1] == '.'
+        ? matches[i - 1].group(0)!
+        : '';
+    references.add((qualifier: qualifier, name: name));
+  }
+  return references;
 }
 
 final _typeIdentifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
