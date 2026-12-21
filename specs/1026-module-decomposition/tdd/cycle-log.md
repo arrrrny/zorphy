@@ -554,3 +554,38 @@ beside the definition decoders in `definitions.dart`, and `_listEntities` /
 `entity_tools.dart` 417 → 267, `definitions.dart` 62 → 144, `more_tools.dart`
 169 → 237; every module stays under 350. No new source file, so the mutation
 scope and the test-pairing baseline are unchanged.
+
+## Cycle 23 — #1250: three modules regrew past the 350-LOC ceiling
+
+The 3.10.2 release gate caught three parts regrown by the #1238/#1239 fixes.
+The split moves declarations between EXISTING parts of the same library (the
+#1116 cycle's rule): `_readValue` joins the encode/decode expressions in
+`wire_stage_encode.dart`, the wire-contract readers join
+`resolver_type_helpers.dart`, and the public `emit`/`emitForNode` pipeline
+becomes `MockFixtureEmitterPipeline` in `fixture_helpers.dart`. No new source
+file, so the mutation scope and the test-pairing baseline are unchanged.
+Resulting sizes: `wire_stage.dart` 353 → 242, `wire_stage_encode.dart`
+188 → 302, `node_reader_types.dart` 371 → 258, `resolver_type_helpers.dart`
+217 → 331, `mock_fixture_emitter.dart` 359 → 278, `fixture_helpers.dart`
+210 → 295.
+
+**RED evidence**:
+
+```
+cd zorphy && dart test -j 2 test/release/module_size_test.dart
+→ 00:00 +0 -1: Some tests failed.
+   Actual: [
+     'zorphy/lib/src/emission/polymorphic_patch_emitter/wire_stage.dart: 353',
+     'zorphy/lib/src/parser/hierarchy_resolver/node_reader_types.dart: 371',
+     'zorphy/lib/src/emission/mock_fixture_emitter.dart: 359'
+   ]
+```
+
+**GREEN evidence**:
+
+```
+cd zorphy && dart test -j 2 test/release/module_size_test.dart → 00:00 +1: All tests passed!
+cd zorphy && dart test -j 2 test/emission/mock_fixture_emitter_test.dart test/emission/mock_fixture_emitter test/emission/polymorphic_patch_emitter_test.dart test/emission/polymorphic_patch_emitter test/parser/hierarchy_resolver test/parser/hierarchy_resolver_test.dart test/parser/hierarchy_resolver_interfaces_test.dart → 02:07 +99: All tests passed!
+cd zorphy && dart test -j 2 test/golden/mock_data_golden_test.dart test/golden/mock_data_compile_test.dart test/golden/polymorphic_patch_golden_test.dart → 00:07 +56: All tests passed!
+cd zorphy && dart analyze --fatal-infos lib/src/emission/polymorphic_patch_emitter/ lib/src/parser/hierarchy_resolver/ lib/src/emission/mock_fixture_emitter.dart lib/src/emission/mock_fixture_emitter/ → No issues found!
+```
