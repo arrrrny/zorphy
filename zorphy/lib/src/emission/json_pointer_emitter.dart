@@ -250,7 +250,7 @@ final class JsonPointerEmitter {
           // No cast: the lens generic already carries `$target`, so `value`
           // is typed for the rebuild (a cast here is `unnecessary_cast`).
           'set: (root, value) => '
-          '${_rebuild(className, field.name, target, 'value')}, '
+          '${_rebuild(className, field.name, target, 'value', target)}, '
           ').then(nested);',
         );
         lines.add('}');
@@ -267,7 +267,7 @@ final class JsonPointerEmitter {
         'path: ${constNames[field.name]}, '
         'get: (root) => root.${field.name}, '
         'set: (root, value) => '
-        '${_rebuild(className, field.name, field.type, helpers.narrowingCast('value', field.type))}),',
+        '${_rebuild(className, field.name, field.type, 'value', 'Object?')}),',
       );
     }
     for (final entry in subtypeOnly.entries) {
@@ -292,15 +292,23 @@ final class JsonPointerEmitter {
   /// writes through its own `copyWith`; a sealed node dispatches the write to
   /// the concrete leaf the receiver actually is (every leaf of a visible field
   /// carries it, so the switch is exhaustive and needs no default).
+  ///
+  /// [valueType] is the static type of [valueExpr] in the enclosing lens
+  /// (`Object?` for the `ZorphyLens<Root, Object?>` switch, the nested target
+  /// for a composed `then` lens). Every write is cast to the type the
+  /// RECEIVER's `copyWith` takes for [field] — the leaf's declaration, which a
+  /// covariant override may have narrowed below the root's
+  /// (arrrrny/zorphy#1239).
   String _rebuild(
     String className,
     String field,
     String type,
     String valueExpr,
+    String valueType,
   ) {
     final node = ir.rootFor(className) ?? _nodeByName(className);
     if (node != null && node.isConcreteLeaf) {
-      return 'root.copyWith($field: $valueExpr)';
+      return 'root.copyWith($field: ${_writeCast(valueExpr, type, valueType)})';
     }
     final allLeaves = _concreteLeavesBelow(className);
     if (allLeaves.isEmpty) {
@@ -318,7 +326,7 @@ final class JsonPointerEmitter {
     final arms = [
       for (final leaf in leaves)
         '${leaf.cleanName} _node => '
-            '_node.copyWith($field: $valueExpr),',
+            '_node.copyWith($field: ${_writeCast(valueExpr, _visibleFields(leaf)[field]?.type ?? type, valueType)}),',
     ];
     // A non-generic root also admits generic (type-parameterized) leaves that
     // [_concreteLeavesBelow] omits, and a computed leaf has no arm above, so
@@ -333,6 +341,14 @@ final class JsonPointerEmitter {
         : '';
     return 'switch (root) { ${arms.join(' ')}$fallback }';
   }
+
+  /// [expr] cast to [target] unless it already has that static type.
+  ///
+  /// [valueType] is the expression's own type: an arm whose receiver declares
+  /// the field unchanged needs no cast (it would be `unnecessary_cast`), while
+  /// a leaf that covariant-narrowed it does (arrrrny/zorphy#1239).
+  String _writeCast(String expr, String target, String valueType) =>
+      target == valueType ? expr : helpers.narrowingCast(expr, target);
 
   /// Whether [node]'s subtree contains a generic (type-parameterized) child that
   /// [_concreteLeavesBelow] skips — such a leaf is still a possible runtime

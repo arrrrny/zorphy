@@ -97,4 +97,23 @@ void main() {
     );
     expect(code, isNot(contains('_ => root')));
   });
+
+  test('a covariant-narrowed field casts each arm to the leaf declaration', () {
+    // `Dog` narrows the inherited nullable `pet` from `Animal?` to `Dog?`, so
+    // the `Dog` arm's `copyWith` takes `Dog?` while the lens value is
+    // `Object?`: the arm needs its own cast, not the root's (arrrrny/zorphy#1239).
+    final dog = _node(r'$Dog', fields: [_fld('pet', 'Dog?')]);
+    final root = _node(
+      r'$Animal',
+      concreteLeaf: false,
+      directSubTypes: [dog],
+      allConcreteLeaves: [dog],
+      fields: [_fld('pet', 'Animal?')],
+    );
+
+    final code = _render(_ir([root]));
+
+    expect(code, contains('Dog _node => _node.copyWith(pet: value as Dog?)'));
+    expect(code, isNot(contains('value as Animal?')));
+  });
 }
