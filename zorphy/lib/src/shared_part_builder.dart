@@ -9,6 +9,7 @@ import 'package:pub_semver/pub_semver.dart';
 import 'package:source_gen/source_gen.dart';
 
 import 'emission/archetype_composer.dart';
+import 'emission/mock_fixture_emitter.dart';
 import 'parser/archetype_parser.dart';
 import 'parser/hierarchy_resolver.dart';
 import 'parser/polymorphic_ir.dart';
@@ -112,6 +113,7 @@ class _ZorphySharedPartBuilder extends Builder {
       onlyNodeQualNames: localNames,
       visibleMockContracts: visibleMockContracts(inputLibrary, ir),
       visibleNodeNames: visibleNodeNames(inputLibrary, ir),
+      foreignMockContracts: foreignMockContracts(inputLibrary, localIr),
     );
     if (output.isEmpty) return;
 
@@ -452,6 +454,52 @@ bool _mockFactoryVisible(LibraryElement library, ZorphyNodeIr node) {
   final declaringUri = node.qualifiedName.substring(0, separator);
   if (declaringUri == library.uri.toString()) return true;
   return _importableFrom(library, declaringUri, '${node.cleanName}MockData');
+}
+
+/// The archetype types declared OUTSIDE the resolved graph whose
+/// `<Name>MockData` [library] can name (arrrrny/zorphy#1262).
+///
+/// The mock seeder seeds a field by recursion when its type is a bare `$`
+/// contract, a contract of this run, or a registered interface. A field typed
+/// with the CONCRETE class of an archetype generated in another package
+/// (`ZfaMoney` from `zuraffa_core`) is none of those, so `MockData.single()`
+/// refused it even though that package ships `ZfaMoneyMockData`.
+///
+/// The `$<Name>` contract is the archetype proof: the annotation lives on it,
+/// never on the generated class. Both it and `<Name>MockData` are resolved in
+/// [library]'s scope, so an import combinator hiding either name keeps the
+/// type out of the set instead of emitting a reference that cannot compile.
+@visibleForTesting
+Set<String> foreignMockContracts(LibraryElement library, PolymorphicIr ir) {
+  final prefix = '${library.uri}#';
+  final known = {for (final node in ir.nodes.values) node.cleanName};
+  final names = <String>{};
+  for (final node in ir.nodes.values) {
+    if (!node.qualifiedName.startsWith(prefix)) continue;
+    for (final field in MockFixtureEmitter.payloadFields(node)) {
+      for (final match in _typeIdentifiers.allMatches(field.type)) {
+        final name = match.group(0)!;
+        if (known.contains(name)) continue;
+        if (_foreignMockVisible(library, name)) names.add(name);
+      }
+    }
+  }
+  return Set.unmodifiable(names);
+}
+
+/// Every identifier in a type spelling (`List<ZfaMoney?>` → `List`, `ZfaMoney`).
+final RegExp _typeIdentifiers = RegExp('[A-Za-z_][A-Za-z0-9_]*');
+
+bool _foreignMockVisible(LibraryElement library, String name) {
+  final scope = library.firstFragment.scope;
+  final mock = scope.lookup('${name}MockData').getter;
+  if (mock is! ClassElement) return false;
+  // The contract may be hidden by a combinator that still exposes the
+  // MockData, so fall back to the MockData's own library scope.
+  final contract =
+      scope.lookup('\$$name').getter ??
+      mock.library.firstFragment.scope.lookup('\$$name').getter;
+  return contract is ClassElement && ArchetypeParser.parse(contract) != null;
 }
 
 /// The node names [library] can actually ADDRESS in its own source.

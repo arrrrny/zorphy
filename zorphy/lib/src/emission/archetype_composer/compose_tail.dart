@@ -74,6 +74,7 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     List<ZorphyNodeIr> intentRoots,
     Set<String> knownNodes,
     Set<String>? visibleMockContracts, {
+    Set<String> foreignMockContracts = const {},
     Map<String, Method> resolvePaths = const {},
     Map<String, Field> lensRegistries = const {},
     Map<String, List<Field>> pointerConsts = const {},
@@ -96,7 +97,11 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
         MockFixtureEmitter().emit(
           root,
           mockSeeds: _mockSeedsFor(root),
-          knownContracts: _mockContracts(ir, visibleMockContracts),
+          knownContracts: _mockContracts(
+            ir,
+            visibleMockContracts,
+            foreign: foreignMockContracts,
+          ),
           interfaceContracts: _mockInterfaceContracts(ir, visibleMockContracts),
         ),
       );

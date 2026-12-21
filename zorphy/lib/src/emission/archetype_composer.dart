@@ -122,11 +122,18 @@ final class ArchetypeComposer {
   /// (see [visibleNodeNames] in `shared_part_builder.dart`): a hidden or
   /// shadowed archetype's name never turns an unrelated field into a nested
   /// node.
+  ///
+  /// [foreignMockContracts] names archetypes declared outside this run whose
+  /// `<Name>MockData` the emitting library can name (see
+  /// `foreignMockContracts` in `shared_part_builder.dart`): the mock seeder
+  /// seeds such a field through that MockData instead of refusing it
+  /// (arrrrny/zorphy#1262).
   String compose(
     PolymorphicIr ir, {
     Set<String>? onlyNodeQualNames,
     Set<String>? visibleMockContracts,
     Set<String>? visibleNodeNames,
+    Set<String> foreignMockContracts = const {},
   }) {
     if (ir.roots.isEmpty) return '';
 
@@ -205,6 +212,7 @@ final class ArchetypeComposer {
         pointerConsts: pointerConsts,
         pointerEmitter: pointerEmitter,
         visibleMockContracts: visibleMockContracts,
+        foreignMockContracts: foreignMockContracts,
         needsSentinel: needsSentinel,
       ),
     );
@@ -237,6 +245,7 @@ final class ArchetypeComposer {
       intentRoots,
       knownNodes,
       visibleMockContracts,
+      foreignMockContracts: foreignMockContracts,
       resolvePaths: resolvePaths,
       lensRegistries: lensRegistries,
       pointerConsts: pointerConsts,
