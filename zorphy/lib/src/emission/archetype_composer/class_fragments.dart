@@ -14,6 +14,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
     required Map<String, List<Field>> pointerConsts,
     required JsonPointerEmitter pointerEmitter,
     required Set<String>? visibleMockContracts,
+    required Set<String> foreignMockContracts,
     required bool needsSentinel,
   }) {
     final fragments = <String>[];
@@ -105,7 +106,11 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
           MockFixtureEmitter().emit(
             root,
             mockSeeds: _mockSeedsFor(root),
-            knownContracts: _mockContracts(ir, visibleMockContracts),
+            knownContracts: _mockContracts(
+              ir,
+              visibleMockContracts,
+              foreign: foreignMockContracts,
+            ),
             interfaceContracts: _mockInterfaceContracts(
               ir,
               visibleMockContracts,

@@ -276,6 +276,194 @@ void main() {
     });
   });
 
+  group('foreignMockContracts', () {
+    const seedMethods = '''
+  static ZfaMoney single({int seed = 0, int depth = 0}) =>
+      ZfaMoney(seed + 1000);
+
+  static ZfaMoney? maybeSingle({int seed = 0, int depth = 0}) =>
+      single(seed: seed, depth: depth);''';
+
+    /// `money.dart`: an archetype from a library the wallet imports but the
+    /// run does not resolve (the zuraffa_core shape of arrrrny/zorphy#1262).
+    void writeMoney({String methods = seedMethods}) {
+      write(
+        'money.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            '@ZorphyValue()\n'
+            r'abstract class $ZfaMoney {'
+            '\n'
+            '  int get amountMinor;\n'
+            '}\n'
+            '\n'
+            r'final class ZfaMoney implements $ZfaMoney {'
+            '\n'
+            '  @override\n'
+            '  final int amountMinor;\n'
+            '  const ZfaMoney(this.amountMinor);\n'
+            '}\n'
+            '\n'
+            'final class ZfaMoneyMockData {\n'
+            '  ZfaMoneyMockData._();\n'
+            '\n'
+            '$methods\n'
+            '}\n',
+      );
+    }
+
+    /// `nodes.dart`: a wallet whose field is typed with the foreign class.
+    void writeWallet({
+      String importLine = "import 'money.dart';",
+      String extra = '',
+    }) {
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '$importLine\n'
+            "part 'nodes.zorphy.dart';\n"
+            '\n'
+            '$extra'
+            '@ZorphyValue()\n'
+            r'abstract class $Wallet {'
+            '\n'
+            '  ZfaMoney get balance;\n'
+            '}\n',
+      );
+    }
+
+    Future<Set<String>> foreign() async =>
+        foreignMockContracts(await resolve('nodes.dart'), await irOfNodes());
+
+    test('a foreign archetype both halves can name is registered', () async {
+      writeMoney();
+      writeWallet();
+
+      expect(await foreign(), contains('ZfaMoney'));
+    });
+
+    test('a hidden contract falls back to the MockData library', () async {
+      writeMoney();
+      writeWallet(
+        importLine: "import 'money.dart' show ZfaMoney, ZfaMoneyMockData;",
+      );
+
+      expect(await foreign(), contains('ZfaMoney'));
+    });
+
+    test('a local class shadowing the MockData is not the archetype', () async {
+      writeMoney();
+      // The imported annotated `$ZfaMoney` is still in scope, but the seed
+      // would call the consumer's class, which has no seed builders.
+      writeWallet(extra: 'class ZfaMoneyMockData {}\n\n');
+
+      expect(await foreign(), isEmpty);
+    });
+
+    test('a local class shadowing the archetype is not seeded', () async {
+      writeMoney();
+      // The imported `$ZfaMoney` and `ZfaMoneyMockData` pass a MockData-only
+      // check, but the field is typed with the consumer's unrelated class.
+      writeWallet(extra: 'class ZfaMoney {\n  const ZfaMoney();\n}\n\n');
+
+      expect(await foreign(), isEmpty);
+    });
+
+    test(
+      'a shadowing class that implements the contract is not seeded',
+      () async {
+        writeMoney();
+        // The contract test alone accepts this class, but the imported
+        // `ZfaMoneyMockData.single()` returns the FOREIGN concrete
+        // `ZfaMoney`, which is not assignable to the consumer's
+        // implementation of the same contract.
+        writeWallet(
+          extra:
+              r'class ZfaMoney implements $ZfaMoney {'
+              '\n'
+              '  @override\n'
+              '  int get amountMinor => 0;\n'
+              '}\n\n',
+        );
+
+        expect(await foreign(), isEmpty);
+      },
+    );
+
+    test(
+      'a maybeSingle returning a non-assignable type is not registered',
+      () async {
+        writeMoney(
+          methods: '''
+  static ZfaMoney single({int seed = 0, int depth = 0}) =>
+      ZfaMoney(seed + 1000);
+
+  static Object? maybeSingle({int seed = 0, int depth = 0}) => null;''',
+        );
+        writeWallet();
+
+        expect(await foreign(), isEmpty);
+      },
+    );
+
+    test('a MockData without single is not registered', () async {
+      writeMoney(
+        methods: '''
+  static ZfaMoney? maybeSingle({int seed = 0, int depth = 0}) => null;''',
+      );
+      writeWallet();
+
+      expect(await foreign(), isEmpty);
+    });
+
+    test('a MockData without maybeSingle is not registered', () async {
+      writeMoney(
+        methods: '''
+  static ZfaMoney single({int seed = 0, int depth = 0}) => ZfaMoney(seed);''',
+      );
+      writeWallet();
+
+      expect(await foreign(), isEmpty);
+    });
+
+    test('an archetype of this run is not registered as foreign', () async {
+      // Declared by the wallet library itself: it is already in the IR's
+      // known contracts, so registering it as foreign would be redundant.
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "part 'nodes.zorphy.dart';\n"
+            '\n'
+            '@ZorphyValue()\n'
+            r'abstract class $ZfaMoney {'
+            '\n'
+            '  int get amountMinor;\n'
+            '}\n'
+            '\n'
+            r'final class ZfaMoney implements $ZfaMoney {'
+            '\n'
+            '  @override\n'
+            '  final int amountMinor;\n'
+            '  const ZfaMoney(this.amountMinor);\n'
+            '}\n'
+            '\n'
+            'final class ZfaMoneyMockData {\n'
+            '  ZfaMoneyMockData._();\n'
+            '\n'
+            '$seedMethods\n'
+            '}\n'
+            '\n'
+            '@ZorphyValue()\n'
+            r'abstract class $Wallet {'
+            '\n'
+            '  ZfaMoney get balance;\n'
+            '}\n',
+      );
+
+      expect(await foreign(), isEmpty);
+    });
+  });
+
   group('languageVersionOf', () {
     final packageConfig = PackageConfig([
       Package(

@@ -30,8 +30,6 @@ zorphy/lib/src/cli/services/version_checker_hooks.dart
 zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart
-zorphy/lib/src/emission/archetype_composer/class_fragments.dart
-zorphy/lib/src/emission/archetype_composer/node_helpers.dart
 zorphy/lib/src/emission/archetype_composer/patch_surface.dart
 zorphy/lib/src/emission/archetype_composer/payload_helpers.dart
 zorphy/lib/src/emission/archetype_composer/walk_helpers.dart

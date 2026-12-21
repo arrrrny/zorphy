@@ -60,4 +60,28 @@ void main() {
     expect(out, contains('class SkuIntentMockData'));
     expect(out, contains('class SkuIntentWireFixtures'));
   });
+
+  test('an intent forwards a foreign mock contract to its seeder', () {
+    // arrrrny/zorphy#1262: the intent tail is the SECOND emit site, and it
+    // must receive the foreign contracts the builder discovered.
+    final out = const ArchetypeComposer().compose(
+      _ir([
+        _intent([_fld('balance', 'ZfaMoney')]),
+      ]),
+      foreignMockContracts: {'ZfaMoney'},
+    );
+
+    expect(out, contains('ZfaMoneyMockData.single('));
+  });
+
+  test('without the foreign contract the intent mock keeps the fallback', () {
+    final out = const ArchetypeComposer().compose(
+      _ir([
+        _intent([_fld('balance', 'ZfaMoney')]),
+      ]),
+    );
+
+    expect(out, contains('has no seedable value'));
+    expect(out, isNot(contains('ZfaMoneyMockData')));
+  });
 }

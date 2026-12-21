@@ -107,11 +107,21 @@ extension _ArchetypeNodeHelpers on ArchetypeComposer {
   /// library with a `show`/`hide` combinator can expose a node's class while
   /// hiding its MockData, and registering it anyway emits source that cannot
   /// compile.
-  Set<String> _mockContracts(PolymorphicIr ir, Set<String>? visible) => {
+  ///
+  /// [foreign] adds the archetypes declared outside this run whose MockData
+  /// the emitting library can name (arrrrny/zorphy#1262): they are not
+  /// [PolymorphicIr.nodes], so the [visible] filter above cannot reach them,
+  /// and the caller has already checked their visibility.
+  Set<String> _mockContracts(
+    PolymorphicIr ir,
+    Set<String>? visible, {
+    Set<String> foreign = const {},
+  }) => {
     for (final node in ir.nodes.values)
       if (!_underGeneric(node) &&
           (visible == null || visible.contains(node.cleanName)))
         node.cleanName,
+    ...foreign,
   };
 
   /// The CONCRETE node each directly implemented wire interface resolves to,

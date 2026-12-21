@@ -9,6 +9,7 @@ import 'package:pub_semver/pub_semver.dart';
 import 'package:source_gen/source_gen.dart';
 
 import 'emission/archetype_composer.dart';
+import 'emission/mock_fixture_emitter.dart';
 import 'parser/archetype_parser.dart';
 import 'parser/hierarchy_resolver.dart';
 import 'parser/polymorphic_ir.dart';
@@ -112,6 +113,7 @@ class _ZorphySharedPartBuilder extends Builder {
       onlyNodeQualNames: localNames,
       visibleMockContracts: visibleMockContracts(inputLibrary, ir),
       visibleNodeNames: visibleNodeNames(inputLibrary, ir),
+      foreignMockContracts: foreignMockContracts(inputLibrary, localIr),
     );
     if (output.isEmpty) return;
 
@@ -452,6 +454,93 @@ bool _mockFactoryVisible(LibraryElement library, ZorphyNodeIr node) {
   final declaringUri = node.qualifiedName.substring(0, separator);
   if (declaringUri == library.uri.toString()) return true;
   return _importableFrom(library, declaringUri, '${node.cleanName}MockData');
+}
+
+/// The archetype types declared OUTSIDE the resolved graph whose
+/// `<Name>MockData` [library] can name (arrrrny/zorphy#1262).
+///
+/// The mock seeder seeds a field by recursion when its type is a bare `$`
+/// contract, a contract of this run, or a registered interface. A field typed
+/// with the CONCRETE class of an archetype generated in another package
+/// (`ZfaMoney` from `zuraffa_core`) is none of those, so `MockData.single()`
+/// refused it even though that package ships `ZfaMoneyMockData`.
+///
+/// The `$<Name>` contract is the archetype proof: the annotation lives on it,
+/// never on the generated class. Both it and `<Name>MockData` are resolved in
+/// [library]'s scope, so an import combinator hiding either name keeps the
+/// type out of the set instead of emitting a reference that cannot compile.
+@visibleForTesting
+Set<String> foreignMockContracts(LibraryElement library, PolymorphicIr ir) {
+  final prefix = '${library.uri}#';
+  final known = {for (final node in ir.nodes.values) node.cleanName};
+  final names = <String>{};
+  for (final node in ir.nodes.values) {
+    if (!node.qualifiedName.startsWith(prefix)) continue;
+    for (final field in MockFixtureEmitter.payloadFields(node)) {
+      for (final match in _typeIdentifiers.allMatches(field.type)) {
+        final name = match.group(0)!;
+        if (known.contains(name)) continue;
+        if (_foreignMockSeeds(library, name)) names.add(name);
+      }
+    }
+  }
+  return Set.unmodifiable(names);
+}
+
+/// Every identifier in a type spelling (`List<ZfaMoney?>` → `List`, `ZfaMoney`).
+final RegExp _typeIdentifiers = RegExp('[A-Za-z_][A-Za-z0-9_]*');
+
+/// Whether [name], resolved in [library], is an archetype the foreign
+/// `<Name>MockData` can honestly seed.
+///
+/// Three things must all hold, or registering the name emits a call that does
+/// not compile:
+///
+/// - the field's CONCRETE class belongs to the `$<Name>` contract: a local
+///   `class ZfaMoney {}` that shadows the imported archetype is a different
+///   type, and the foreign MockData's value is not assignable to it;
+/// - the MockData is the ARCHETYPE's own (declared beside the contract): a
+///   consumer's same-named `class ZfaMoneyMockData {}` shadows the imported
+///   one and carries none of the static seed builders;
+/// - the MockData's seed builders return values ASSIGNABLE to the field's
+///   resolved type: a consumer `class ZfaMoney implements $ZfaMoney` passes
+///   the contract test, yet the imported `ZfaMoneyMockData.single()` returns
+///   the foreign concrete class, which does not compile at that field;
+/// - the MockData exposes the seed builders the mock seeder calls (`single`
+///   for a required field, `maybeSingle` for a nullable one or a collection
+///   element).
+bool _foreignMockSeeds(LibraryElement library, String name) {
+  final scope = library.firstFragment.scope;
+  final fieldType = scope.lookup(name).getter;
+  if (fieldType is! ClassElement) return false;
+  final mock = scope.lookup('${name}MockData').getter;
+  if (mock is! ClassElement) return false;
+  // The contract may be hidden by a combinator that still exposes the
+  // MockData, so fall back to the MockData's own library scope.
+  final contract =
+      scope.lookup('\$$name').getter ??
+      mock.library.firstFragment.scope.lookup('\$$name').getter;
+  if (contract is! ClassElement) return false;
+  if (ArchetypeParser.parse(contract) == null) return false;
+  if (mock.library != contract.library) return false;
+  if (fieldType != contract &&
+      !fieldType.allSupertypes.any((type) => type.element == contract)) {
+    return false;
+  }
+  final single = mock.getMethod('single');
+  final maybeSingle = mock.getMethod('maybeSingle');
+  if (single == null || !single.isStatic) return false;
+  if (maybeSingle == null || !maybeSingle.isStatic) return false;
+  // Sharing the contract is not enough: the seed's static type must reach
+  // the field's type. `maybeSingle` may answer `null` (the seeder only uses
+  // it where a `null` can be carried), so its non-null payload is judged.
+  final typeSystem = library.typeSystem;
+  final resolved = fieldType.thisType;
+  if (!typeSystem.isSubtypeOf(single.returnType, resolved)) return false;
+  return typeSystem.isSubtypeOf(
+    typeSystem.promoteToNonNull(maybeSingle.returnType),
+    resolved,
+  );
 }
 
 /// The node names [library] can actually ADDRESS in its own source.
