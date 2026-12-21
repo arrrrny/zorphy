@@ -208,3 +208,88 @@ String uuidSeed(String slug, int seed) {
       '${((bits >> 12) & 0x3FF).toRadixString(16).padLeft(3, '0')}'
       '-$tail${hex.substring(0, 4)}';
 }
+
+/// The public emission pipeline, kept out of the library file so it stays
+/// under the #1026 module ceiling.
+extension MockFixtureEmitterPipeline on MockFixtureEmitter {
+  /// Emits one `<Name>MockData` class per node of [root]'s hierarchy — the
+  /// root and every concrete leaf below it, in depth-first pre-order — so a
+  /// root's rotation arms resolve against classes emitted by the same call.
+  ///
+  /// A node whose declaration carries type parameters is SKIPPED, along with
+  /// everything below it: `Box<T>MockData` and `Box<T>.fromTrusted(...)` are
+  /// not legal Dart, and `T` is not a type this seeder can produce a value for.
+  /// That is the same fail-closed posture the generator takes for a generic
+  /// hierarchy (`PatchGenerator.shouldGenerate`), and it is why a generator
+  /// calling this per node never sees a class it cannot compile.
+  ///
+  /// [mockSeeds] maps a FIELD name to its `@ZorphyMock` hint; the hint applies
+  /// wherever that name is seeded in this hierarchy.
+  String emit(
+    ZorphyNodeIr root, {
+    Map<String, ZorphyMock> mockSeeds = const {},
+    Set<String> knownContracts = const {},
+    Map<String, String> interfaceContracts = const {},
+  }) {
+    final specs = <Spec>[];
+    // Collect the CONCRETE names first: a field may reference a leaf that a
+    // depth-first walk has not reached yet, and the seed classifier must know
+    // every MockData this call emits before it decides a field is seedable.
+    // [knownContracts] carries the names emitted by the OTHER roots of the
+    // same library (a union root referenced from an entity), whose MockData
+    // classes land in the same shared part.
+    final contracts = <String>{...knownContracts};
+    void collect(ZorphyNodeIr node) {
+      if (node.typeParameters.isNotEmpty) return;
+      contracts.add(node.cleanName);
+      for (final child in node.directSubTypes) {
+        collect(child);
+      }
+    }
+
+    collect(root);
+    _knownContracts = contracts;
+    _interfaceContracts = interfaceContracts;
+    void walk(ZorphyNodeIr node) {
+      if (node.typeParameters.isNotEmpty) return;
+      specs.add(_classSpec(node, mockSeeds));
+      if (_supportsWireFixtures(node)) {
+        specs.add(_wireFixturesClassSpec(node));
+      }
+      for (final child in node.directSubTypes) {
+        walk(child);
+      }
+    }
+
+    walk(root);
+    return _emitter.emitSpecs(specs);
+  }
+
+  /// Emits the `<Name>MockData` class for [node] alone.
+  ///
+  /// A node with subtypes emits the rotation across them, so the caller must
+  /// also emit those leaves for the arms to resolve — use [emit] for a whole
+  /// hierarchy, or compose the per-node results into one library.
+  ///
+  /// A GENERIC node emits nothing (an empty string, like
+  /// `PolymorphicPatchEmitter.emitRoot` for an unemittable root): there is no
+  /// legal declaration to produce, and silently approximating one would hand
+  /// the caller source that does not compile.
+  String emitForNode(
+    ZorphyNodeIr node, {
+    Map<String, ZorphyMock> mockSeeds = const {},
+    Map<String, String> interfaceContracts = const {},
+  }) {
+    if (node.typeParameters.isNotEmpty) return '';
+    // Only this node's MockData is emitted, so a field may recurse into this
+    // node alone (a self-reference is depth-guarded); a child's MockData is
+    // not in this output and must not be named.
+    _knownContracts = {node.cleanName};
+    _interfaceContracts = interfaceContracts;
+    final specs = <Spec>[_classSpec(node, mockSeeds)];
+    if (_supportsWireFixtures(node)) {
+      specs.add(_wireFixturesClassSpec(node));
+    }
+    return _emitter.emitSpecs(specs);
+  }
+}
