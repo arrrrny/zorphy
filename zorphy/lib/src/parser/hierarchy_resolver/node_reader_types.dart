@@ -255,3 +255,72 @@ String _typeText(DartType type, [Fragment? fragment]) {
         hasQuestionMark || type.nullabilitySuffix == NullabilitySuffix.question,
   );
 }
+
+/// One type reference the source wrote: the import [qualifier] it was written
+/// under (`''` when unprefixed) and the bare type [name].
+typedef _UnresolvedReference = ({String qualifier, String name});
+
+/// [reference] exactly as the source wrote it (`Price` or `p.Price`) — the key
+/// the emitters look a recovered codec up by.
+String _writtenText(_UnresolvedReference reference) =>
+    reference.qualifier.isEmpty
+    ? reference.name
+    : '${reference.qualifier}.${reference.name}';
+
+/// Whether [found] is the declaration [target] names. The analyzer's namespace
+/// views are not guaranteed to hand back the identical element instance, so a
+/// match is also accepted on the library-qualified name.
+bool _namesDeclaration(Element? found, InterfaceElement target) {
+  if (found == null) return false;
+  if (found == target) return true;
+  final name = target.name;
+  return name != null &&
+      found.name == name &&
+      found.library?.uri == target.library.uri;
+}
+
+/// The type references [type]'s source text writes that its resolved elements
+/// do NOT name: the [InvalidType] leaves recovered from source
+/// ([declaredTypeText]), net of every name the type tree did resolve, each with
+/// the import qualifier it was written under (`p` in `p.Price`).
+Set<_UnresolvedReference> _unresolvedTypeReferences(
+  DartType type,
+  Fragment fragment,
+) {
+  final resolved = <String>{};
+  void collect(DartType current) {
+    final name = current.element?.name;
+    if (name != null) resolved.add(name);
+    if (current is InterfaceType) {
+      for (final argument in current.typeArguments) {
+        collect(argument);
+      }
+    }
+  }
+
+  collect(type);
+  final text = declaredTypeText(type, fragment);
+  final matches = _typeIdentifier.allMatches(text).toList(growable: false);
+  final references = <_UnresolvedReference>{};
+  for (var i = 0; i < matches.length; i++) {
+    final match = matches[i];
+    final name = match.group(0)!;
+    // A dotted name's head is a qualifier, not a type: `p` in `p.Price`.
+    if (i + 1 < matches.length &&
+        matches[i + 1].start == match.end + 1 &&
+        text[match.end] == '.') {
+      continue;
+    }
+    if (resolved.contains(name)) continue;
+    final qualifier =
+        i > 0 &&
+            matches[i - 1].end == match.start - 1 &&
+            text[match.start - 1] == '.'
+        ? matches[i - 1].group(0)!
+        : '';
+    references.add((qualifier: qualifier, name: name));
+  }
+  return references;
+}
+
+final _typeIdentifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');

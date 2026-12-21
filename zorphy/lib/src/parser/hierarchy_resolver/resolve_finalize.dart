@@ -236,3 +236,96 @@ String? _jsonKeyName(Element? element) {
   }
   return null;
 }
+
+/// For each type written in [type] that this build could not resolve, the ONE
+/// directly implemented wire interface of the archetype SPEC declaring it
+/// (arrrrny/zorphy#1257).
+///
+/// A generated `<library>.zorphy.dart` part is an output of the build phase
+/// that resolves its importers, so build_runner refuses to serve it while they
+/// resolve (`isReadableId` rejects a same-phase output) and a root declared
+/// there is an [InvalidType] with no element. The root's SPEC (`$Root`) lives
+/// in the source library, which DOES resolve, and the generated root carries
+/// the spec's interfaces, so the [_wireInterfaceCodecs] rule applied to the
+/// spec recovers the delegation without the part. The library's own scope
+/// resolves the spec exactly as the source does (imports, exports, `show` /
+/// `hide` and shadowing included), and a prefixed reference (`p.Price`) is
+/// resolved through that prefix's namespace.
+///
+/// The recovered codec is keyed by the text the source wrote (`p.Price`),
+/// because that is the text the emitters look it up by, and the interface is
+/// recorded only under a name the consuming library can actually see: a
+/// hidden or shadowed interface would emit a name the generated part cannot
+/// compile against, so the native fallback is kept instead.
+///
+/// Only names the source wrote but no element in [type] answered are
+/// considered, so a resolved type keeps its own interfaces. A spec with none
+/// or several candidate interfaces records nothing (fail closed).
+Map<String, String> _unresolvedWireInterfaceCodecs(
+  DartType type,
+  Fragment fragment,
+  LibraryElement library,
+) {
+  final unresolved = _unresolvedTypeReferences(type, fragment);
+  if (unresolved.isEmpty) return const {};
+  final scope = library.firstFragment.scope;
+  final codecs = <String, String>{};
+  for (final reference in unresolved) {
+    final spec = _specFor(reference, scope);
+    if (spec is! ClassElement) continue;
+    final interface = _singleWireInterface(spec.interfaces);
+    if (interface == null) continue;
+    final interfaceText = _visibleTypeText(
+      interface,
+      reference.qualifier,
+      scope,
+    );
+    if (interfaceText != null) {
+      codecs[_writtenText(reference)] = interfaceText;
+    }
+  }
+  return Map.unmodifiable(codecs);
+}
+
+/// The archetype spec `$<name>` of [reference], resolved through [scope] or,
+/// for a prefixed reference, through that prefix's namespace.
+ClassElement? _specFor(_UnresolvedReference reference, Scope scope) {
+  final namespace = _namespaceOf(reference.qualifier, scope);
+  if (namespace == null) return null;
+  final spec = namespace.lookup('\$${reference.name}').getter;
+  return spec is ClassElement ? spec : null;
+}
+
+/// The namespace [qualifier] names in [scope]: [scope] itself when the
+/// reference is unprefixed, the import prefix's namespace when it is, and null
+/// when the qualifier names no prefix.
+Scope? _namespaceOf(String qualifier, Scope scope) {
+  if (qualifier.isEmpty) return scope;
+  final prefix = scope.lookup(qualifier).getter;
+  return prefix is PrefixElement ? prefix.scope : null;
+}
+
+/// How [interface] can be written from [scope]: its bare name when the library
+/// sees it directly, `<qualifier>.<name>` when the reference's import prefix
+/// exposes it, and null when it is hidden or shadowed.
+///
+/// A `hide`d interface still leaves the root and its spec visible, so recovery
+/// would otherwise record a name the generated part cannot compile against.
+String? _visibleTypeText(
+  InterfaceType interface,
+  String qualifier,
+  Scope scope,
+) {
+  final text = _typeText(interface);
+  if (text.isEmpty) return null;
+  if (_namesDeclaration(scope.lookup(text).getter, interface.element)) {
+    return text;
+  }
+  if (qualifier.isEmpty) return null;
+  final namespace = _namespaceOf(qualifier, scope);
+  if (namespace != null &&
+      _namesDeclaration(namespace.lookup(text).getter, interface.element)) {
+    return '$qualifier.$text';
+  }
+  return null;
+}
