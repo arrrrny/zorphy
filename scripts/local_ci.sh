@@ -49,6 +49,13 @@
 #
 # The third path is what makes a fresh clone work: no sibling checkout, no
 # dependency in this repository's pubspec, one activation per machine.
+
+# The overall gate budget gate-run.sh (forklift) enforces around this script.
+# The full suite had only reached job 12/21 after 90 minutes of advancing CPU,
+# no hang, when the 5400s fallback killed it (issue #1234): declare 10800s so
+# one run can certify the suite.
+# gate-timeout: 10800
+
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
