@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.10.2] - 2026-12-21
+
+- union sealed-type + GraphQL codec fix, covariant lens cast, patch carrier cast, SDK 3.11 format fixed point, annotation floor bump. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.10.0] - 2026-12-20
 
 - add typed intent/union wire codec tables and fix patch wire routing, structured patch equality, intent digests, and filter decoding (#1188, #1194, #1183, #1206, #1205).

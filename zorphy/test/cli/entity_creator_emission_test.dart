@@ -5,6 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zorphy/zorphy.dart';
 
+import '../support/unclaimed_path.dart';
+
 void main() {
   group('EntityCreator source emission', () {
     late Directory tmp;
@@ -549,11 +551,11 @@ abstract class \$Todo {
       });
 
       test('a dir no package claims rebases at its last lib segment', () {
-        final loose = p.join(tmp.path, 'loose', 'lib', 'src');
+        final loose = unclaimedPath('loose/lib/src');
         expect(EntityCreator.packageRelativeOutputDir(loose), 'lib/src');
         // No lib segment at all: nothing to rebase against.
         expect(
-          EntityCreator.packageRelativeOutputDir(p.join(tmp.path, 'loose')),
+          EntityCreator.packageRelativeOutputDir(unclaimedPath('loose')),
           isEmpty,
         );
       });

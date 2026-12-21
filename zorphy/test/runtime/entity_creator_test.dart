@@ -5,6 +5,8 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/cli/entity_creator.dart';
 import 'package:zorphy/src/cli/models/entity_config.dart';
 
+import '../support/unclaimed_path.dart';
+
 void main() {
   // Every EntityCreator below is pinned to a throwaway dir. A mutant that
   // breaks the `dryRun` guard would otherwise write real files into the
@@ -69,19 +71,15 @@ void main() {
     });
 
     test('an unclaimed absolute path falls back to the last lib segment', () {
-      final root = Directory.systemTemp.createTempSync('zc68');
       final out = EntityCreator.packageRelativeOutputDir(
-        '${root.path}/lib/app/domain',
+        unclaimedPath('lib/app/domain'),
       );
       expect(out, 'lib/app/domain');
-      root.deleteSync(recursive: true);
     });
 
     test('an unclaimed absolute path with no lib segment yields empty', () {
-      final root = Directory.systemTemp.createTempSync('zc68');
-      final out = EntityCreator.packageRelativeOutputDir('${root.path}/a/b');
+      final out = EntityCreator.packageRelativeOutputDir(unclaimedPath('a/b'));
       expect(out, '');
-      root.deleteSync(recursive: true);
     });
   });
 
@@ -744,10 +742,10 @@ void main() {
     test('a lib segment at index 0 is kept (L65)', () {
       // `>= 0` vs `> 0`: a path whose FIRST segment is `lib` must rebase to
       // `lib/...`, not fall through to empty.
-      final root = Directory.systemTemp.createTempSync('zc68');
-      final out = EntityCreator.packageRelativeOutputDir('${root.path}/lib/x');
+      final out = EntityCreator.packageRelativeOutputDir(
+        unclaimedPath('lib/x'),
+      );
       expect(out, 'lib/x');
-      root.deleteSync(recursive: true);
     });
 
     test('generateSubtypes false skips subtype files (L123)', () async {
