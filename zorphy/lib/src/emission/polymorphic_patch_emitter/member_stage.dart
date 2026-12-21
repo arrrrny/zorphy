@@ -103,13 +103,13 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
     if (!_carriesDelta(field)) {
       final value = narrowedType == null
           ? 'this.$name.valueOrNull'
-          : helpers.narrowingCast('this.$name.valueOrNull', narrowedType);
+          : helpers.copyWithCarrierCast('this.$name.valueOrNull', narrowedType);
       return '$name: this.$name.isUnchanged ? target.$name : $value,';
     }
     final delta = 'this.$name.deltaOrNull!.apply(target.$name)';
     final written = narrowedType == null
         ? delta
-        : helpers.narrowingCast(delta, narrowedType);
+        : helpers.copyWithCarrierCast(delta, narrowedType);
     return '$name: this.$name.isUnchanged '
         '? target.$name '
         ': this.$name.isDelta '

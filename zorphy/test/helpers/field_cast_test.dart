@@ -21,4 +21,17 @@ void main() {
       expect(promotedCast('payload', 'int'), 'payload as int');
     });
   });
+
+  group('copyWithCarrierCast', () {
+    test('drops the cast for a nullable target (arrrrny/zorphy#1236)', () {
+      expect(copyWithCarrierCast('value', 'DateTime?'), 'value');
+      expect(copyWithCarrierCast('value', 'Map<String, Object?>?'), 'value');
+      expect(copyWithCarrierCast('value', ' Object? '), 'value');
+    });
+
+    test('keeps the narrowing cast for a non-nullable target', () {
+      expect(copyWithCarrierCast('value', 'String'), 'value as String');
+      expect(copyWithCarrierCast('value', 'Object'), 'value as Object');
+    });
+  });
 }
