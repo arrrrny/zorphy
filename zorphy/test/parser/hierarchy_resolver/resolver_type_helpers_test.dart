@@ -1,11 +1,11 @@
 // Paired test for lib/src/parser/hierarchy_resolver/resolver_type_helpers.dart:
-// the source-location lookup a diagnostic carries and the intent payload
-// encodability verdict.
+// the intent payload encodability verdict and the type predicates behind it.
 //
-// zorphy#1114 narrowed this file's `on Object` catch around the analyzer
-// session read to the expected `AnalysisException`, so an analyzer-API break
-// propagates instead of being masked; the location it protects is asserted
-// here (issue #599).
+// The diagnostic-location lookup (`_nameLocation`) this file used to pin moved
+// to resolve_phases.dart in the #1026 module split, so its assertion moved to
+// resolve_phases_test.dart with it. zorphy#1114 narrowed this file's `on Object`
+// catch around the analyzer session read to the expected `AnalysisException`,
+// so an analyzer-API break propagates instead of being masked.
 
 @Timeout(Duration(minutes: 3))
 library;
@@ -39,27 +39,6 @@ Future<PolymorphicIr> _resolve(String source) async {
 }
 
 void main() {
-  test('a non-prefixed archetype diagnostic carries its location', () async {
-    final ir = await _resolve('''
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-
-part 'probe.zorphy.dart';
-
-@ZorphyEntity(principalKey: #id)
-abstract class Probe {
-  String get id;
-}
-''');
-
-    final diagnostic = ir.diagnostics.singleWhere(
-      (diagnostic) =>
-          diagnostic.code == ZorphyDiagnosticCode.e001MissingPrincipalKey,
-    );
-    expect(diagnostic.line, isNotNull);
-    expect(diagnostic.column, isNotNull);
-    expect(diagnostic.message, contains('probe.dart'));
-  });
-
   test('an intent payload keeps only canonical command forms', () async {
     final ir = await _resolve('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
