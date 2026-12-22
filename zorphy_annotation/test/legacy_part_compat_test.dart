@@ -49,4 +49,168 @@ void main() {
     expect(const LegacyValue(), isA<ZorphyValueBase>());
     expect(const LegacyIntent(), isA<ZorphyIntentBase>());
   });
+
+  // Issue #1274's capability members (patchFromWire / keyDigestFromMap /
+  // keyDigestOf) are opt-in interfaces, NOT new required members on the
+  // descriptor family interfaces: a descriptor emitted before them still
+  // implements ZorphySingleKeyDescriptor in full. This class is the pin — if a
+  // capability ever leaks into a family interface as a required member, this
+  // FILE stops compiling.
+  test('a pre-capability descriptor part still compiles and instantiates', () {
+    final descriptor = LegacyDescriptor();
+    expect(descriptor, isA<ZorphySingleKeyDescriptor<LegacyEntity>>());
+    // The base-typed seam reports the stale part instead of failing silently,
+    // and each error names ITS OWN missing member and the regeneration path.
+    expect(
+      () => descriptor.keyDigestOf('a-1'),
+      throwsA(
+        isA<UnsupportedError>().having(
+          (error) => error.message,
+          'message',
+          allOf(contains('keyDigestOf'), contains('.zorphy.dart')),
+        ),
+      ),
+    );
+    final ZorphyEntityDescriptor<LegacyEntity> wide = descriptor;
+    expect(
+      () => wide.patchFromWire(const {}),
+      throwsA(
+        isA<UnsupportedError>().having(
+          (error) => error.message,
+          'message',
+          allOf(contains('patchFromWire'), contains('.zorphy.dart')),
+        ),
+      ),
+    );
+    expect(
+      () => wide.keyDigestFromMap(const {}),
+      throwsA(
+        isA<UnsupportedError>().having(
+          (error) => error.message,
+          'message',
+          allOf(contains('keyDigestFromMap'), contains('.zorphy.dart')),
+        ),
+      ),
+    );
+  });
+}
+
+final class LegacyEntity
+    implements ZorphyEntityBase<Object?>, ZorphyBoundedWireEncodable {
+  const LegacyEntity(this.id);
+
+  final String id;
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {'id': id};
+
+  @override
+  bool operator ==(Object other) => other is LegacyEntity && other.id == id;
+
+  @override
+  int get hashCode => Object.hash('LegacyEntity', id);
+}
+
+/// The descriptor an emitter BEFORE the #1274 capability interfaces produced:
+/// the full single-key surface, none of the new members.
+final class LegacyDescriptor
+    implements ZorphySingleKeyDescriptor<LegacyEntity> {
+  static final Field<LegacyEntity, Object?> _id = Field<LegacyEntity, Object?>(
+    'id',
+    (entity) => entity.id,
+  );
+
+  @override
+  String get typeName => 'LegacyEntity';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
+  get migrateWire => null;
+
+  @override
+  List<ZorphyIndex<LegacyEntity>> get indexes => const [];
+
+  @override
+  List<Field<LegacyEntity, Object?>> get principalKeyFields => [_id];
+
+  @override
+  List<Field<LegacyEntity, Object?>> get fields => [_id];
+
+  @override
+  Field<LegacyEntity, Object?> get principalKeyField => _id;
+
+  @override
+  Object principalKeyOf(LegacyEntity entity) => entity.id;
+
+  @override
+  Map<String, Object?> encodeKey(LegacyEntity entity) => {'id': entity.id};
+
+  @override
+  ZorphyBoundaryResult<void> validateKey(LegacyEntity entity) =>
+      const BoundaryOk<void>(null);
+
+  @override
+  String keyDigest(LegacyEntity entity) => entity.id;
+
+  @override
+  Object? keyComponent(LegacyEntity entity, String field) =>
+      field == 'id' ? entity.id : null;
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) =>
+      key['id'] is String
+      ? BoundaryOk<Object?>(key['id'])
+      : const BoundaryErr<Object?>(
+          targetType: 'LegacyEntity',
+          violations: [
+            FieldViolation(path: '/id', expected: 'String', actual: 'null'),
+          ],
+        );
+
+  @override
+  ZorphyPatch<LegacyEntity> diff(LegacyEntity previous, LegacyEntity next) =>
+      throw UnimplementedError();
+
+  @override
+  LegacyEntity applyPatch(
+    LegacyEntity entity,
+    ZorphyPatch<LegacyEntity> patch,
+  ) => throw UnimplementedError();
+
+  @override
+  Map<String, Object?> toWire(LegacyEntity entity) => entity.toWire();
+
+  @override
+  ZorphyBoundaryResult<LegacyEntity> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => raw['id'] is String
+      ? BoundaryOk<LegacyEntity>(LegacyEntity(raw['id']! as String))
+      : const BoundaryErr<LegacyEntity>(
+          targetType: 'LegacyEntity',
+          violations: [
+            FieldViolation(path: '/id', expected: 'String', actual: 'null'),
+          ],
+        );
+
+  @override
+  Field<LegacyEntity, Object?>? fieldByPath(String jsonPointer) =>
+      jsonPointer.substring(jsonPointer.startsWith('/') ? 1 : 0) == 'id'
+      ? _id
+      : null;
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<LegacyEntity> a,
+    ZorphyPatch<LegacyEntity> b,
+  ) => const {};
+
+  @override
+  ZorphyPatch<LegacyEntity> composePatches(
+    ZorphyPatch<LegacyEntity> a,
+    ZorphyPatch<LegacyEntity> b,
+  ) => throw UnimplementedError();
 }

@@ -62,12 +62,17 @@ void main() {
       ),
       reason: 'the principal key getter answers the typed record',
     );
+    // Whitespace-insensitive for the same reason as the CatalogItem class
+    // above: the implements clause now ALSO carries the #1274 capability
+    // interfaces, so dart_style wraps it past 80 columns.
     expect(
-      body,
+      body.replaceAll(RegExp(r'\s+'), ' '),
       contains(
-        'final class _CatalogItemDescriptor\n'
-        '    implements '
-        'ZorphyCompositeKeyDescriptor<CatalogItem, CatalogItemKey> {',
+        'final class _CatalogItemDescriptor implements '
+        'ZorphyCompositeKeyDescriptor<CatalogItem, CatalogItemKey>, '
+        'ZorphyPatchWireDecodable<CatalogItem>, '
+        'ZorphyKeyMapDigestible<CatalogItem>, '
+        'ZorphyCompositeKeyDigestible<CatalogItem, CatalogItemKey> {',
       ),
       reason: 'a composite descriptor is NOT a ZorphySingleKeyDescriptor',
     );

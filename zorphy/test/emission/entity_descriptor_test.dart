@@ -159,6 +159,96 @@ void main() {
       expect(run.stdout.toString(), contains('ALL CHECKS PASSED'));
     },
   );
+
+  test('descriptor.patchFromWire and keyDigestFromMap match the concrete seams (issue #1274)', () {
+    final probeParent = Directory('test/.issue_1274_$pid')
+      ..createSync(recursive: true);
+    final probe = probeParent.createTempSync('issue_1274_').absolute;
+    addTearDown(() {
+      final rootDir = probe.parent;
+      if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+    });
+
+    final annotationRoot = Directory.current.parent.uri
+        .resolve('zorphy_annotation/')
+        .toFilePath();
+
+    File('${probe.path}/pubspec.yaml').writeAsStringSync(
+      'name: issue_251_probe\n'
+      'environment:\n'
+      '  sdk: ">=3.11.0 <4.0.0"\n'
+      'dependencies:\n'
+      '  zorphy_annotation:\n'
+      '    path: $annotationRoot\n',
+    );
+    writeProbeAnalysisOptions(probe.path);
+    Directory('${probe.path}/lib').createSync();
+    Directory('${probe.path}/bin').createSync();
+    expect(
+      body,
+      allOf(contains('patchFromWire'), contains('keyDigestFromMap')),
+      reason:
+          'Stale example fixture: delete '
+          'example/lib/v3_archetypes/v3_archetypes.zorphy.dart and rerun '
+          'build_runner.',
+    );
+    File('${probe.path}/lib/generated.dart').writeAsStringSync(
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n$body",
+    );
+    File('${probe.path}/bin/main.dart').writeAsStringSync(_patchWireMainSource);
+
+    final pubGet = Process.runSync('dart', [
+      'pub',
+      'get',
+    ], workingDirectory: probe.path);
+    expect(
+      pubGet.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${pubGet.stdout}\n${pubGet.stderr}',
+    );
+
+    final analyze = Process.runSync('dart', [
+      'analyze',
+      '--no-fatal-warnings',
+      'lib/generated.dart',
+    ], workingDirectory: probe.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'generated part does not compile:\n'
+          '${analyze.stdout}\n${analyze.stderr}',
+    );
+
+    final compiled = Process.runSync('dart', [
+      'compile',
+      'exe',
+      'bin/main.dart',
+      '-o',
+      'main',
+    ], workingDirectory: probe.path);
+    expect(
+      compiled.exitCode,
+      0,
+      reason:
+          'dart compile exe failed:\n'
+          '${compiled.stdout}\n${compiled.stderr}',
+    );
+
+    final run = Process.runSync(
+      '${probe.path}/main',
+      const [],
+      workingDirectory: probe.path,
+    );
+    expect(
+      run.exitCode,
+      0,
+      reason:
+          'descriptor patch/key seams failed at runtime:\n'
+          '${run.stdout}\n${run.stderr}',
+    );
+    expect(run.stdout.toString(), contains('ALL PATCH WIRE CHECKS PASSED'));
+  });
 }
 
 /// The executed program: a single generic helper that operates ONLY on
@@ -467,5 +557,133 @@ void main() {
   );
 
   print('ALL CHECKS PASSED');
+}
+''';
+
+/// The executed program for the issue-#1274 seam: generic code holding ONLY
+/// [ZorphyEntityDescriptor] must (a) decode `patch.toWire()` identically to
+/// the concrete `<Entity>Patch.fromWire` and (b) digest an encoded key map
+/// byte-for-byte like `keyDigest(entity)` — for a single key and a composite
+/// one with a nullable component.
+const _patchWireMainSource = r'''
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:issue_251_probe/generated.dart';
+
+void _check(bool condition, String label) {
+  if (!condition) throw StateError('FAILED: $label');
+}
+
+void main() {
+  // AC1 — a standalone single-key entity: the descriptor's patchFromWire
+  // decodes exactly what the concrete static decodes, on the happy path AND
+  // on a corrupt envelope.
+  const alpha = Product.fromTrusted(id: 'p1', name: 'alpha');
+  const beta = Product.fromTrusted(id: 'p1', name: 'beta');
+  // The single-key static type: principalKeyOf and the keyDigestOf extension
+  // resolve on the KEY family, while patchFromWire/keyDigestFromMap resolve
+  // through the entity-descriptor extensions it inherits.
+  final ZorphySingleKeyDescriptor<Product> productDesc = Product.descriptor;
+  final productWire = productDesc.diff(alpha, beta).toWire();
+  final viaDescriptor = productDesc.patchFromWire(productWire).getOrThrow();
+  final viaConcrete = ProductPatch.fromWire(productWire).getOrThrow();
+  _check(
+    jsonEncode(viaDescriptor.toWire()) == jsonEncode(viaConcrete.toWire()),
+    'Product patch round-trip decodes identically',
+  );
+  const corrupt = <String, Object?>{'patchKind': 'bogus'};
+  final descriptorCorrupt = productDesc.patchFromWire(corrupt);
+  final concreteCorrupt = ProductPatch.fromWire(corrupt);
+  _check(!descriptorCorrupt.isOk, 'descriptor rejects corrupt');
+  _check(!concreteCorrupt.isOk, 'concrete rejects corrupt');
+  // Same failure shape as the concrete decoder: target type and violation
+  // count, not just the ok/err bit.
+  if (descriptorCorrupt
+      case BoundaryErr(:final targetType, :final violations)) {
+    if (concreteCorrupt
+        case BoundaryErr(
+          targetType: final expectedType,
+          violations: final expectedViolations,
+        )) {
+      _check(
+        targetType == expectedType &&
+            violations.length == expectedViolations.length,
+        'descriptor corrupt error matches the concrete one',
+      );
+    } else {
+      throw StateError('FAILED: concrete decoder must reject corrupt');
+    }
+  } else {
+    throw StateError('FAILED: descriptor must reject corrupt');
+  }
+
+  // AC2 — keyDigestFromMap parity, single key.
+  _check(
+    productDesc.keyDigestFromMap(productDesc.encodeKey(alpha)).getOrThrow() ==
+        productDesc.keyDigest(alpha),
+    'Product keyDigestFromMap matches keyDigest byte-for-byte',
+  );
+
+  // AC2 — composite key incl. a NULLABLE component, null and non-null.
+  const nullSku = CatalogItem.fromTrusted(
+    sellerId: 's1',
+    sku: null,
+    title: 't',
+  );
+  const knownSku = CatalogItem.fromTrusted(
+    sellerId: 's1',
+    sku: 'sku-9',
+    title: 't',
+  );
+  final ZorphyCompositeKeyDescriptor<CatalogItem, CatalogItemKey>
+  catalogDesc = CatalogItem.descriptor;
+  for (final item in const [nullSku, knownSku]) {
+    _check(
+      catalogDesc.keyDigestFromMap(catalogDesc.encodeKey(item)).getOrThrow() ==
+          catalogDesc.keyDigest(item),
+      'CatalogItem(${item.sku == null ? "null" : "non-null"} sku) '
+      'keyDigestFromMap matches keyDigest byte-for-byte',
+    );
+  }
+
+  // keyDigestOf parity, single and composite.
+  _check(
+    productDesc.keyDigestOf(productDesc.principalKeyOf(alpha)) ==
+        productDesc.keyDigest(alpha),
+    'Product keyDigestOf matches keyDigest',
+  );
+  // A wrongly typed single key is rejected like decodeKey rejects it, never
+  // hashed through toString into the valid String key's digest.
+  var wrongTypeRejected = false;
+  try {
+    productDesc.keyDigestOf(42);
+  } on ArgumentError {
+    wrongTypeRejected = true;
+  }
+  _check(wrongTypeRejected, 'Product keyDigestOf rejects a wrongly typed key');
+  final compositeKey = catalogDesc
+      .decodeKey(catalogDesc.encodeKey(knownSku))
+      .getOrThrow();
+  _check(
+    catalogDesc.keyDigestOf(compositeKey) == catalogDesc.keyDigest(knownSku),
+    'CatalogItem keyDigestOf matches keyDigest',
+  );
+  final nullCompositeKey = catalogDesc
+      .decodeKey(catalogDesc.encodeKey(nullSku))
+      .getOrThrow();
+  _check(
+    catalogDesc.keyDigestOf(nullCompositeKey) == catalogDesc.keyDigest(nullSku),
+    'CatalogItem null sku keyDigestOf matches keyDigest',
+  );
+
+  // A missing non-nullable component is a boundary error, not a throw.
+  _check(
+    !catalogDesc.keyDigestFromMap(const {'sku': 'sku-9'}).isOk,
+    'CatalogItem keyDigestFromMap rejects a missing component',
+  );
+
+  stdout.writeln('ALL PATCH WIRE CHECKS PASSED');
 }
 ''';

@@ -137,6 +137,22 @@ final class EntityDescriptorGenerator {
       c.name = '_${name}Descriptor';
       c.modifier = ClassModifier.final$;
       c.implements.add(referType(_descriptorType(node)));
+      // Issue #1274: the opt-in capability interfaces a CURRENT descriptor
+      // declares, so the #1041 extension seam reaches the new members on a
+      // fresh part while a part generated before them stays source-compatible.
+      // A @ZorphyValue has no identity and no patch, so it declares none.
+      if (identity) {
+        c.implements
+          ..add(referType('ZorphyPatchWireDecodable<$name>'))
+          ..add(referType('ZorphyKeyMapDigestible<$name>'))
+          ..add(
+            referType(
+              singleKey
+                  ? 'ZorphySingleKeyDigestible<$name>'
+                  : 'ZorphyCompositeKeyDigestible<$name, ${name}Key>',
+            ),
+          );
+      }
       c.docs.add(
         identity
             ? '/// The reflection-free descriptor for [$name] (issue #251).'

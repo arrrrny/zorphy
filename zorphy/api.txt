@@ -538,6 +538,8 @@ package:zorphy/zorphy.dart:
     hash (static method: int Function(Object?))
   ZorphyCompositeKeyDescriptor (class<T extends ZorphyEntityBase<Object?>, K extends Object?> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
     decodeKey (method: ZorphyBoundaryResult<K> Function(Map<String, Object?>))
+  ZorphyCompositeKeyDigestible (class<T extends ZorphyEntityBase<Object?>, K extends Object?> extends Object implements ZorphyCompositeKeyDescriptor<T, K>, abstract, interface):
+    keyDigestOf (method: String Function(K))
   ZorphyContains (class<T> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyContains<T> Function(ZorphyField<T, Object?>, String, {bool caseSensitive = true}))
     caseSensitive (getter: bool)
@@ -660,6 +662,8 @@ package:zorphy/zorphy.dart:
     field (getter: ZorphyField<T, Object?>)
     matches (method: bool Function(T))
     toWire (method: Map<String, Object?> Function())
+  ZorphyKeyMapDigestible (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
+    keyDigestFromMap (method: ZorphyBoundaryResult<String> Function(Map<String, Object?>))
   ZorphyKeySort (class<T> extends Object, final):
     new (const constructor: ZorphyKeySort<T> Function({required List<ZorphyField<T, Object?>> components, bool descending = false, bool nullsFirst = false}))
     components (getter: List<ZorphyField<T, Object?>>)
@@ -763,6 +767,8 @@ package:zorphy/zorphy.dart:
     principalKeyOf (static method: Object? Function(Map<String, Object?>))
     requireMember (static method: bool Function(Map<String, Object?>, String, String, List<FieldViolation>))
     stringKey (static method: String? Function(Object?, String, List<FieldViolation>))
+  ZorphyPatchWireDecodable (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
+    patchFromWire (method: ZorphyBoundaryResult<ZorphyPatch<T>> Function(Map<String, Object?>))
   ZorphyPlugin (class extends Object, abstract):
     new (const constructor: ZorphyPlugin Function())
     extraLibraryDirectives (method: List<Directive> Function(PluginContext))
@@ -776,6 +782,8 @@ package:zorphy/zorphy.dart:
   ZorphySingleKeyDescriptor (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
     principalKeyField (getter: Field@1<T, Object?>)
     principalKeyOf (method: Object Function(T))
+  ZorphySingleKeyDigestible (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphySingleKeyDescriptor<T>, abstract, interface):
+    keyDigestOf (method: String Function(Object))
   ZorphySort (class<T> extends Object, final):
     fromWire (static method: ZorphySort<T> Function<T>(Map<String, Object?>, ZorphyField<T, Object?>? Function(String)))
     new (const constructor: ZorphySort<T> Function({bool descending = false, required ZorphyField<T, Object?> field, bool nullsFirst = false}))
@@ -862,6 +870,11 @@ package:zorphy/zorphy.dart:
     lessOrEqual (method: ZorphyFilter<T> Function(V))
     lessThan (method: ZorphyFilter<T> Function(V))
     lessThanOrEqual (method: ZorphyFilter<T> Function(V))
+  ZorphyCompositeKeyDescriptorDigest (extension on ZorphyCompositeKeyDescriptor<T, K>):
+    keyDigestOf (method: String Function(K))
+  ZorphyDescriptorPatchWire (extension on ZorphyEntityDescriptor<T>):
+    keyDigestFromMap (method: ZorphyBoundaryResult<String> Function(Map<String, Object?>))
+    patchFromWire (method: ZorphyBoundaryResult<ZorphyPatch<T>> Function(Map<String, Object?>))
   ZorphyFieldListX (extension on List<ZorphyField<T, Object?>>):
     byPointer (method: ZorphyField<T, Object?>? Function(String))
   ZorphyIntentDigestCall (extension on ZorphyIntentBase):
@@ -883,6 +896,8 @@ package:zorphy/zorphy.dart:
   ZorphyQueryIterableExt (extension on Iterable<T>):
     filter (method: Iterable<T> Function(Filter<T>?))
     orderBy (method: List<T> Function(Sort<T>?))
+  ZorphySingleKeyDescriptorDigest (extension on ZorphySingleKeyDescriptor<T>):
+    keyDigestOf (method: String Function(Object))
   ZorphyStringFieldX (extension on ZorphyField<T, String>):
     contains (method: ZorphyFilter<T> Function(String, {bool caseSensitive = true}))
     startsWith (method: ZorphyFilter<T> Function(String))
@@ -1198,10 +1213,17 @@ package:zorphy_annotation/src/wire_codec_table.dart (^3.11.0):
   ZorphyWireCodecTable (see above)
 package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.11.0):
   ZorphyCompositeKeyDescriptor (see above)
+  ZorphyCompositeKeyDigestible (see above)
   ZorphyEntityDescriptor (see above)
+  ZorphyKeyMapDigestible (see above)
+  ZorphyPatchWireDecodable (see above)
   ZorphySingleKeyDescriptor (see above)
+  ZorphySingleKeyDigestible (see above)
   ZorphyTypeDescriptor (see above)
   ZorphyValueDescriptor (see above)
+  ZorphyCompositeKeyDescriptorDigest (see above)
+  ZorphyDescriptorPatchWire (see above)
+  ZorphySingleKeyDescriptorDigest (see above)
 package:zorphy_annotation/src/zorphy_field.dart (^3.11.0):
   ZorphyField (see above)
   ZorphyIndex (see above)

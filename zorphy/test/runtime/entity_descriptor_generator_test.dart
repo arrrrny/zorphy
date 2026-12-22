@@ -188,11 +188,16 @@ void main() {
     test('the class skeleton is a final private-const holder', () {
       final product = _node(r'$Product', fields: [_fld('id', 'String')]);
       final code = _render(_ir([product]));
+      // The implements clause carries the #1274 capability interfaces too, so
+      // dart_style wraps it: assert on a whitespace-collapsed view.
       expect(
-        code,
+        code.replaceAll(RegExp(r'\s+'), ' '),
         contains(
           'final class _ProductDescriptor implements '
-          'ZorphySingleKeyDescriptor<Product> {',
+          'ZorphySingleKeyDescriptor<Product>, '
+          'ZorphyPatchWireDecodable<Product>, '
+          'ZorphyKeyMapDigestible<Product>, '
+          'ZorphySingleKeyDigestible<Product> {',
         ),
       );
       expect(code, contains('const _ProductDescriptor._();'));

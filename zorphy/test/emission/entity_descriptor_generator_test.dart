@@ -157,4 +157,69 @@ void main() {
       expect(code, isNot(contains('principalKeyFields')));
     });
   });
+
+  group('EntityDescriptorGenerator capability implements (#1274)', () {
+    // The emitter wraps the implements clause; read a whitespace-collapsed
+    // view so the assertion pins the SET and ORDER, not the formatting.
+    String flat(String code) => code.replaceAll(RegExp(r'\s+'), ' ');
+
+    test('a single-key entity descriptor declares the wire and digest capabilities', () {
+      final code = flat(
+        _render(
+          _node(
+            r'$Product',
+            principalKeyFields: ['id'],
+            fields: [_fld('id', 'String')],
+          ),
+        ),
+      );
+
+      expect(
+        code,
+        contains(
+          'implements ZorphySingleKeyDescriptor<Product>, '
+          'ZorphyPatchWireDecodable<Product>, '
+          'ZorphyKeyMapDigestible<Product>, '
+          'ZorphySingleKeyDigestible<Product>',
+        ),
+      );
+    });
+
+    test('a composite-key entity descriptor declares the composite digest capability', () {
+      final code = flat(
+        _render(
+          _node(
+            r'$Listing',
+            principalKeyFields: ['sellerId', 'sku'],
+            fields: [_fld('sellerId', 'String'), _fld('sku', 'String?')],
+          ),
+        ),
+      );
+
+      expect(
+        code,
+        contains(
+          'implements ZorphyCompositeKeyDescriptor<Listing, ListingKey>, '
+          'ZorphyPatchWireDecodable<Listing>, '
+          'ZorphyKeyMapDigestible<Listing>, '
+          'ZorphyCompositeKeyDigestible<Listing, ListingKey>',
+        ),
+      );
+    });
+
+    test('a value descriptor declares no entity capability', () {
+      final code = _render(
+        _node(
+          r'$UpdateAddressInput',
+          archetype: ArchetypeKind.value,
+          principalKeyFields: const [],
+          fields: [_fld('street', 'String')],
+        ),
+      );
+
+      expect(code, isNot(contains('ZorphyPatchWireDecodable')));
+      expect(code, isNot(contains('ZorphyKeyMapDigestible')));
+      expect(code, isNot(contains('Digestible')));
+    });
+  });
 }
