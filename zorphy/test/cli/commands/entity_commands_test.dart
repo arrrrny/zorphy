@@ -309,9 +309,22 @@ void main() {
         'Payload',
         '--output',
         tmp.path,
-        '--dry-run',
       ]);
       expect(code, 0);
+
+      // The exit code only proves the command ran: read the scaffold to pin
+      // what the inference actually produced.
+      final generated = await File('${tmp.path}/payload/payload.dart')
+          .readAsString();
+      // A trailing `?` marks the field nullable instead of renaming it.
+      expect(generated, contains('int? get age;'));
+      // Scalar values keep their inferred kinds.
+      expect(generated, contains('double get score;'));
+      expect(generated, contains('bool get ok;'));
+      // Object lists become nested entities named by their singular.
+      expect(generated, contains(r'List<$PayloadCategory> get categories;'));
+      expect(generated, contains(r'List<$PayloadBox> get boxes;'));
+      expect(generated, contains(r'List<$PayloadItem> get items;'));
     });
   });
 
