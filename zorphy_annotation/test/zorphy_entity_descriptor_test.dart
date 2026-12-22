@@ -248,19 +248,6 @@ void main() {
         // The raw map is forwarded, not re-read or dropped.
         expect(capable.lastRaw, {'id': 'a-1'});
 
-        // The wire mode rides along to the capability, and the default is
-        // the transport policy (tolerant), not a re-read of the raw map.
-        expect(
-          descriptor
-              .patchFromWire({'id': 'a-1'}, mode: ZorphyWireMode.strict)
-              .getOrThrow()
-              .toWire(),
-          {'id': 'a-1'},
-        );
-        expect(capable.lastMode, ZorphyWireMode.strict);
-        descriptor.patchFromWire({'id': 'a-1'});
-        expect(capable.lastMode, ZorphyWireMode.tolerant);
-
         expect(descriptor.patchFromWire(const {}).isOk, isFalse);
       },
     );
@@ -408,7 +395,7 @@ final class _FakePatch implements ZorphyPatch<_Entity> {
 /// digest-of-key capability on top of the scalar surface, and records the
 /// key it was handed so the tests can pin the forwarding.
 final class _CapableSingleDescriptor extends _SingleDescriptor
-    implements ZorphySingleKeyDigestable<_Entity> {
+    implements ZorphySingleKeyDigestible<_Entity> {
   Object? lastKey;
 
   @override
@@ -424,17 +411,14 @@ final class _CapableSingleDescriptor extends _SingleDescriptor
 final class _CapableCompositeDescriptor extends _CompositeDescriptor
     implements
         ZorphyPatchWireDecodable<_Entity>,
-        ZorphyKeyMapDigestable<_Entity>,
-        ZorphyCompositeKeyDigestable<_Entity, Object?> {
-  ZorphyWireMode? lastMode;
+        ZorphyKeyMapDigestible<_Entity>,
+        ZorphyCompositeKeyDigestible<_Entity, Object?> {
   Map<String, Object?>? lastRaw;
 
   @override
   ZorphyBoundaryResult<ZorphyPatch<_Entity>> patchFromWire(
-    Map<String, Object?> raw, {
-    ZorphyWireMode mode = ZorphyWireMode.tolerant,
-  }) {
-    lastMode = mode;
+    Map<String, Object?> raw,
+  ) {
     lastRaw = raw;
     return raw['id'] is String
         ? BoundaryOk<ZorphyPatch<_Entity>>(_FakePatch(raw))

@@ -586,20 +586,30 @@ void main() {
     'Product patch round-trip decodes identically',
   );
   const corrupt = <String, Object?>{'patchKind': 'bogus'};
-  _check(!productDesc.patchFromWire(corrupt).isOk, 'descriptor rejects corrupt');
-  _check(!ProductPatch.fromWire(corrupt).isOk, 'concrete rejects corrupt');
-  // The mode is outcome-neutral on the patch envelope: both policies decode
-  // the same payload identically.
-  _check(
-    jsonEncode(
-          productDesc
-              .patchFromWire(productWire, mode: ZorphyWireMode.strict)
-              .getOrThrow()
-              .toWire(),
-        ) ==
-        jsonEncode(viaConcrete.toWire()),
-    'strict mode decodes identically',
-  );
+  final descriptorCorrupt = productDesc.patchFromWire(corrupt);
+  final concreteCorrupt = ProductPatch.fromWire(corrupt);
+  _check(!descriptorCorrupt.isOk, 'descriptor rejects corrupt');
+  _check(!concreteCorrupt.isOk, 'concrete rejects corrupt');
+  // Same failure shape as the concrete decoder: target type and violation
+  // count, not just the ok/err bit.
+  if (descriptorCorrupt
+      case BoundaryErr(:final targetType, :final violations)) {
+    if (concreteCorrupt
+        case BoundaryErr(
+          targetType: final expectedType,
+          violations: final expectedViolations,
+        )) {
+      _check(
+        targetType == expectedType &&
+            violations.length == expectedViolations.length,
+        'descriptor corrupt error matches the concrete one',
+      );
+    } else {
+      throw StateError('FAILED: concrete decoder must reject corrupt');
+    }
+  } else {
+    throw StateError('FAILED: descriptor must reject corrupt');
+  }
 
   // AC2 — keyDigestFromMap parity, single key.
   _check(
@@ -636,12 +646,28 @@ void main() {
         productDesc.keyDigest(alpha),
     'Product keyDigestOf matches keyDigest',
   );
+  // A wrongly typed single key is rejected like decodeKey rejects it, never
+  // hashed through toString into the valid String key's digest.
+  var wrongTypeRejected = false;
+  try {
+    productDesc.keyDigestOf(42);
+  } on ArgumentError {
+    wrongTypeRejected = true;
+  }
+  _check(wrongTypeRejected, 'Product keyDigestOf rejects a wrongly typed key');
   final compositeKey = catalogDesc
       .decodeKey(catalogDesc.encodeKey(knownSku))
       .getOrThrow();
   _check(
     catalogDesc.keyDigestOf(compositeKey) == catalogDesc.keyDigest(knownSku),
     'CatalogItem keyDigestOf matches keyDigest',
+  );
+  final nullCompositeKey = catalogDesc
+      .decodeKey(catalogDesc.encodeKey(nullSku))
+      .getOrThrow();
+  _check(
+    catalogDesc.keyDigestOf(nullCompositeKey) == catalogDesc.keyDigest(nullSku),
+    'CatalogItem null sku keyDigestOf matches keyDigest',
   );
 
   // A missing non-nullable component is a boundary error, not a throw.

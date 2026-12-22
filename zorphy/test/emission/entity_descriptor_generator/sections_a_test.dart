@@ -203,9 +203,28 @@ void main() {
         final code = _render(_ir([product]));
 
         expect(code, contains('String keyDigestOf(Object key)'));
+        // The parameter is `Object`, so the declared key type is checked at
+        // runtime: a wrongly typed key is an ArgumentError, never a digest
+        // that happens to match the String key of the same text.
+        expect(code, contains('if (key is! String) {'));
+        expect(
+          code,
+          contains("throw ArgumentError.value(key, 'id', 'expected String');"),
+        );
         expect(code, contains("return _keySegment('id', key);"));
       },
     );
+
+    test('a nullable single key checks the declared nullable type', () {
+      final product = _node(r'$Product', fields: [_fld('id', 'String?')]);
+      final code = _render(_ir([product]));
+
+      expect(code, contains('if (key is! String?) {'));
+      expect(
+        code,
+        contains("throw ArgumentError.value(key, 'id', 'expected String?');"),
+      );
+    });
 
     test(
       'a composite-key descriptor walks its components in declaration order',

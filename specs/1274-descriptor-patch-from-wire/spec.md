@@ -24,10 +24,10 @@ issue #1041) + base-typed extension dispatch, emitted by
 - `ZorphyPatchWireDecodable<T>.patchFromWire(raw, {mode})` — delegates to the
   generated `<Name>Patch.fromWire` static and folds the result into
   `ZorphyBoundaryResult<ZorphyPatch<T>>`.
-- `ZorphyKeyMapDigestable<T>.keyDigestFromMap(key)` — validates through
+- `ZorphyKeyMapDigestible<T>.keyDigestFromMap(key)` — validates through
   `decodeKey`, formats with the same `_keySegment` chain `keyDigest` builds.
-- `ZorphySingleKeyDigestable<T>.keyDigestOf(Object key)` /
-  `ZorphyCompositeKeyDigestable<T, K>.keyDigestOf(K key)` — the same encoding
+- `ZorphySingleKeyDigestible<T>.keyDigestOf(Object key)` /
+  `ZorphyCompositeKeyDigestible<T, K>.keyDigestOf(K key)` — the same encoding
   over a typed key, no entity required.
 
 Nothing new is required on the family interfaces, so a part generated before

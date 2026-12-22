@@ -12,9 +12,9 @@ the real build_runner output under AOT.
 ## Cycle 1 — the runtime seam: capability interfaces + extension dispatch
 
 `zorphy_annotation/lib/src/zorphy_entity_descriptor.dart` declares
-`ZorphyPatchWireDecodable` (`patchFromWire`), `ZorphyKeyMapDigestable`
-(`keyDigestFromMap`), `ZorphySingleKeyDigestable` /
-`ZorphyCompositeKeyDigestable` (`keyDigestOf`), each with a base-typed
+`ZorphyPatchWireDecodable` (`patchFromWire`), `ZorphyKeyMapDigestible`
+(`keyDigestFromMap`), `ZorphySingleKeyDigestible` /
+`ZorphyCompositeKeyDigestible` (`keyDigestOf`), each with a base-typed
 extension that dispatches on the capability and throws a named
 `UnsupportedError` for a descriptor generated before them.
 

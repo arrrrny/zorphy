@@ -173,7 +173,8 @@ void main() {
           code,
           contains('ZorphyBoundaryResult<ZorphyPatch<Product>> patchFromWire('),
         );
-        expect(code, contains('ZorphyWireMode mode = ZorphyWireMode.tolerant'));
+        // No wire mode: the concrete patch decoder owns the envelope policy.
+        expect(code, contains('patchFromWire( Map<String, Object?> raw, )'));
         expect(
           code,
           contains(
@@ -202,14 +203,23 @@ void main() {
           contains('ZorphyBoundaryResult<String> keyDigestFromMap('),
         );
         expect(code, contains('final decoded = decodeKey(key);'));
-        expect(code, contains('return BoundaryErr<String>'));
+        // The digest formats the DECODED key, never the raw map: a future
+        // normalizing decodeKey cannot break parity with keyDigest(entity).
+        expect(
+          code,
+          contains('return decoded.fold<ZorphyBoundaryResult<String>>('),
+        );
+        expect(code, contains('(value) => BoundaryOk<String>('));
         expect(
           code,
           contains(
-            "return BoundaryOk( _keySegment('sellerId', key['sellerId']) + "
-            "_keySegment('sku', key['sku'])",
+            "_keySegment('sellerId', value.sellerId) + "
+            "_keySegment('sku', value.sku)",
           ),
         );
+        expect(code, contains('(error) => BoundaryErr<String>('));
+        expect(code, contains('targetType: error.targetType,'));
+        expect(code, contains('violations: error.violations,'));
       });
 
       test('neither wire member is emitted for a value descriptor', () {

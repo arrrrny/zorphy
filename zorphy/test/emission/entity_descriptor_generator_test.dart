@@ -179,8 +179,8 @@ void main() {
         contains(
           'implements ZorphySingleKeyDescriptor<Product>, '
           'ZorphyPatchWireDecodable<Product>, '
-          'ZorphyKeyMapDigestable<Product>, '
-          'ZorphySingleKeyDigestable<Product>',
+          'ZorphyKeyMapDigestible<Product>, '
+          'ZorphySingleKeyDigestible<Product>',
         ),
       );
     });
@@ -201,8 +201,8 @@ void main() {
         contains(
           'implements ZorphyCompositeKeyDescriptor<Listing, ListingKey>, '
           'ZorphyPatchWireDecodable<Listing>, '
-          'ZorphyKeyMapDigestable<Listing>, '
-          'ZorphyCompositeKeyDigestable<Listing, ListingKey>',
+          'ZorphyKeyMapDigestible<Listing>, '
+          'ZorphyCompositeKeyDigestible<Listing, ListingKey>',
         ),
       );
     });
@@ -218,8 +218,8 @@ void main() {
       );
 
       expect(code, isNot(contains('ZorphyPatchWireDecodable')));
-      expect(code, isNot(contains('ZorphyKeyMapDigestable')));
-      expect(code, isNot(contains('Digestable')));
+      expect(code, isNot(contains('ZorphyKeyMapDigestible')));
+      expect(code, isNot(contains('Digestible')));
     });
   });
 }

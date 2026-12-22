@@ -242,16 +242,12 @@ abstract interface class ZorphyPatchWireDecodable<
   /// Decodes a patch envelope at the trust boundary — the generic seam over
   /// the generated `<Entity>Patch.fromWire` static.
   ///
-  /// [mode] is accepted for signature symmetry with
-  /// [ZorphyTypeDescriptor.fromWire]. A patch envelope's unknown-key policy is
-  /// stricter than either wire mode by construction — an op the patch cannot
-  /// express is a [FieldViolation] in both — so the outcome is identical in
-  /// tolerant and strict: this seam is held to "decodes exactly what
-  /// `<Entity>Patch.fromWire(raw)` decodes".
-  ZorphyBoundaryResult<ZorphyPatch<T>> patchFromWire(
-    Map<String, Object?> raw, {
-    ZorphyWireMode mode = ZorphyWireMode.tolerant,
-  });
+  /// No wire mode: the concrete patch decoder owns the envelope's unknown-key
+  /// policy (a hierarchy root rejects ops it cannot express; a bare patch map
+  /// reads only the fields it knows), and this seam is held to "decodes
+  /// exactly what `<Entity>Patch.fromWire(raw)` decodes" rather than
+  /// advertising a policy the delegate does not implement.
+  ZorphyBoundaryResult<ZorphyPatch<T>> patchFromWire(Map<String, Object?> raw);
 }
 
 /// Opt-in capability: digest an encoded identity map (issue #1274).
@@ -260,7 +256,7 @@ abstract interface class ZorphyPatchWireDecodable<
 /// persisted row, an outbox entry — and must bucket it by
 /// [ZorphyEntityDescriptor.keyDigest] without allocating a dummy entity just
 /// to reach the digest.
-abstract interface class ZorphyKeyMapDigestable<
+abstract interface class ZorphyKeyMapDigestible<
   T extends ZorphyEntityBase<Object?>
 >
     implements ZorphyEntityDescriptor<T> {
@@ -276,7 +272,7 @@ abstract interface class ZorphyKeyMapDigestable<
 }
 
 /// Opt-in capability: digest a TYPED SINGLE identity value (issue #1274).
-abstract interface class ZorphySingleKeyDigestable<
+abstract interface class ZorphySingleKeyDigestible<
   T extends ZorphyEntityBase<Object?>
 >
     implements ZorphySingleKeyDescriptor<T> {
@@ -287,7 +283,7 @@ abstract interface class ZorphySingleKeyDigestable<
 }
 
 /// Opt-in capability: digest a TYPED COMPOSITE identity record (issue #1274).
-abstract interface class ZorphyCompositeKeyDigestable<
+abstract interface class ZorphyCompositeKeyDigestible<
   T extends ZorphyEntityBase<Object?>,
   K extends Object?
 >
@@ -302,7 +298,7 @@ abstract interface class ZorphyCompositeKeyDigestable<
 /// the descriptor interfaces (issue #1041's shape).
 ///
 /// A generated descriptor that declares [ZorphyPatchWireDecodable] or
-/// [ZorphyKeyMapDigestable] answers exactly as the member did; an older
+/// [ZorphyKeyMapDigestible] answers exactly as the member did; an older
 /// generated part throws a named [UnsupportedError] instead of failing at
 /// compile time. The dispatch widens `this` to [Object] first: inside an
 /// extension, a promoted call on an alias of `this` keeps the receiver's
@@ -311,13 +307,10 @@ abstract interface class ZorphyCompositeKeyDigestable<
 extension ZorphyDescriptorPatchWire<T extends ZorphyEntityBase<Object?>>
     on ZorphyEntityDescriptor<T> {
   /// See [ZorphyPatchWireDecodable.patchFromWire].
-  ZorphyBoundaryResult<ZorphyPatch<T>> patchFromWire(
-    Map<String, Object?> raw, {
-    ZorphyWireMode mode = ZorphyWireMode.tolerant,
-  }) {
+  ZorphyBoundaryResult<ZorphyPatch<T>> patchFromWire(Map<String, Object?> raw) {
     final Object self = this;
     if (self is ZorphyPatchWireDecodable<T>) {
-      return self.patchFromWire(raw, mode: mode);
+      return self.patchFromWire(raw);
     }
     throw UnsupportedError(
       '${self.runtimeType} was generated before zorphy emitted '
@@ -325,10 +318,10 @@ extension ZorphyDescriptorPatchWire<T extends ZorphyEntityBase<Object?>>
     );
   }
 
-  /// See [ZorphyKeyMapDigestable.keyDigestFromMap].
+  /// See [ZorphyKeyMapDigestible.keyDigestFromMap].
   ZorphyBoundaryResult<String> keyDigestFromMap(Map<String, Object?> key) {
     final Object self = this;
-    if (self is ZorphyKeyMapDigestable<T>) {
+    if (self is ZorphyKeyMapDigestible<T>) {
       return self.keyDigestFromMap(key);
     }
     throw UnsupportedError(
@@ -342,10 +335,10 @@ extension ZorphyDescriptorPatchWire<T extends ZorphyEntityBase<Object?>>
 /// [ZorphyDescriptorPatchWire] for why this is an extension.
 extension ZorphySingleKeyDescriptorDigest<T extends ZorphyEntityBase<Object?>>
     on ZorphySingleKeyDescriptor<T> {
-  /// See [ZorphySingleKeyDigestable.keyDigestOf].
+  /// See [ZorphySingleKeyDigestible.keyDigestOf].
   String keyDigestOf(Object key) {
     final Object self = this;
-    if (self is ZorphySingleKeyDigestable<T>) {
+    if (self is ZorphySingleKeyDigestible<T>) {
       return self.keyDigestOf(key);
     }
     throw UnsupportedError(
@@ -362,10 +355,10 @@ extension ZorphyCompositeKeyDescriptorDigest<
   K extends Object?
 >
     on ZorphyCompositeKeyDescriptor<T, K> {
-  /// See [ZorphyCompositeKeyDigestable.keyDigestOf].
+  /// See [ZorphyCompositeKeyDigestible.keyDigestOf].
   String keyDigestOf(K key) {
     final Object self = this;
-    if (self is ZorphyCompositeKeyDigestable<T, K>) {
+    if (self is ZorphyCompositeKeyDigestible<T, K>) {
       return self.keyDigestOf(key);
     }
     throw UnsupportedError(

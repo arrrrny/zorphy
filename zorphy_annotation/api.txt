@@ -357,7 +357,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     hash (static method: int Function(Object?))
   ZorphyCompositeKeyDescriptor (class<T extends ZorphyEntityBase<Object?>, K extends Object?> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
     decodeKey (method: ZorphyBoundaryResult<K> Function(Map<String, Object?>))
-  ZorphyCompositeKeyDigestable (class<T extends ZorphyEntityBase<Object?>, K extends Object?> extends Object implements ZorphyCompositeKeyDescriptor<T, K>, abstract, interface):
+  ZorphyCompositeKeyDigestible (class<T extends ZorphyEntityBase<Object?>, K extends Object?> extends Object implements ZorphyCompositeKeyDescriptor<T, K>, abstract, interface):
     keyDigestOf (method: String Function(K))
   ZorphyContains (class<T> extends ZorphyFilter<T>, final):
     new (const constructor: ZorphyContains<T> Function(ZorphyField<T, Object?>, String, {bool caseSensitive = true}))
@@ -481,7 +481,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     field (getter: ZorphyField<T, Object?>)
     matches (method: bool Function(T))
     toWire (method: Map<String, Object?> Function())
-  ZorphyKeyMapDigestable (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
+  ZorphyKeyMapDigestible (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
     keyDigestFromMap (method: ZorphyBoundaryResult<String> Function(Map<String, Object?>))
   ZorphyKeySort (class<T> extends Object, final):
     new (const constructor: ZorphyKeySort<T> Function({required List<ZorphyField<T, Object?>> components, bool descending = false, bool nullsFirst = false}))
@@ -583,14 +583,14 @@ package:zorphy_annotation/zorphy_annotation.dart:
     requireMember (static method: bool Function(Map<String, Object?>, String, String, List<FieldViolation>))
     stringKey (static method: String? Function(Object?, String, List<FieldViolation>))
   ZorphyPatchWireDecodable (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
-    patchFromWire (method: ZorphyBoundaryResult<ZorphyPatch<T>> Function(Map<String, Object?>, {ZorphyWireMode mode = ZorphyWireMode.tolerant}))
+    patchFromWire (method: ZorphyBoundaryResult<ZorphyPatch<T>> Function(Map<String, Object?>))
   ZorphyPolymorphicBase (class extends Object, abstract, interface)
   ZorphyRedacted (class extends Object, final):
     new (const constructor: ZorphyRedacted Function())
   ZorphySingleKeyDescriptor (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
     principalKeyField (getter: Field<T, Object?>)
     principalKeyOf (method: Object Function(T))
-  ZorphySingleKeyDigestable (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphySingleKeyDescriptor<T>, abstract, interface):
+  ZorphySingleKeyDigestible (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphySingleKeyDescriptor<T>, abstract, interface):
     keyDigestOf (method: String Function(Object))
   ZorphySort (class<T> extends Object, final):
     fromWire (static method: ZorphySort<T> Function<T>(Map<String, Object?>, ZorphyField<T, Object?>? Function(String)))
@@ -682,7 +682,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     keyDigestOf (method: String Function(K))
   ZorphyDescriptorPatchWire (extension on ZorphyEntityDescriptor<T>):
     keyDigestFromMap (method: ZorphyBoundaryResult<String> Function(Map<String, Object?>))
-    patchFromWire (method: ZorphyBoundaryResult<ZorphyPatch<T>> Function(Map<String, Object?>, {ZorphyWireMode mode = ZorphyWireMode.tolerant}))
+    patchFromWire (method: ZorphyBoundaryResult<ZorphyPatch<T>> Function(Map<String, Object?>))
   ZorphyFieldListX (extension on List<ZorphyField<T, Object?>>):
     byPointer (method: ZorphyField<T, Object?>? Function(String))
   ZorphyIntentDigestCall (extension on ZorphyIntentBase):
@@ -786,7 +786,7 @@ package:zorphy_annotation/zorphy.dart:
   ZorphyBoundedWireEncodable (see above)
   ZorphyCollections (see above)
   ZorphyCompositeKeyDescriptor (see above)
-  ZorphyCompositeKeyDigestable (see above)
+  ZorphyCompositeKeyDigestible (see above)
   ZorphyDomainBool (see above)
   ZorphyEntity (see above)
   ZorphyEntityBase (see above)
@@ -795,7 +795,7 @@ package:zorphy_annotation/zorphy.dart:
   ZorphyIntentBase (see above)
   ZorphyIntentDescriptor (see above)
   ZorphyIntentDigestible (see above)
-  ZorphyKeyMapDigestable (see above)
+  ZorphyKeyMapDigestible (see above)
   ZorphyLens (see above)
   ZorphyMock (see above)
   ZorphyMockPresets (see above)
@@ -805,7 +805,7 @@ package:zorphy_annotation/zorphy.dart:
   ZorphyPolymorphicBase (see above)
   ZorphyRedacted (see above)
   ZorphySingleKeyDescriptor (see above)
-  ZorphySingleKeyDigestable (see above)
+  ZorphySingleKeyDigestible (see above)
   ZorphyState (see above)
   ZorphyStateBase (see above)
   ZorphyTypeDescriptor (see above)

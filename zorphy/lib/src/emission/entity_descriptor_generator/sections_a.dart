@@ -195,7 +195,17 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           )
           ..body = Code(
             singleKey
-                ? 'return _keySegment(${dartStringLiteral(keyFields.single)}, key);'
+                // The parameter is `Object` because a single-key family is not
+                // generic over the key type; reject a wrongly typed value the
+                // way `decodeKey` does, so both digest entry points agree on
+                // invalid input instead of `_keySegment`'s `toString` hashing
+                // an int as if it were the String key of the same text.
+                ? 'if (key is! ${keyDescriptors.single.type}) {\n'
+                      '  throw ArgumentError.value(key, '
+                      '${dartStringLiteral(keyDescriptors.single.name)}, '
+                      '${dartStringLiteral('expected ${keyDescriptors.single.type}')});\n'
+                      '}\n'
+                      'return _keySegment(${dartStringLiteral(keyFields.single)}, key);'
                 : 'return '
                       '${keyDescriptors.map((field) => "_keySegment(${dartStringLiteral(field.name)}, key.${field.name})").join(' + ')};',
           );

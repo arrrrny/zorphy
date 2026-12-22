@@ -144,12 +144,12 @@ final class EntityDescriptorGenerator {
       if (identity) {
         c.implements
           ..add(referType('ZorphyPatchWireDecodable<$name>'))
-          ..add(referType('ZorphyKeyMapDigestable<$name>'))
+          ..add(referType('ZorphyKeyMapDigestible<$name>'))
           ..add(
             referType(
               singleKey
-                  ? 'ZorphySingleKeyDigestable<$name>'
-                  : 'ZorphyCompositeKeyDigestable<$name, ${name}Key>',
+                  ? 'ZorphySingleKeyDigestible<$name>'
+                  : 'ZorphyCompositeKeyDigestible<$name, ${name}Key>',
             ),
           );
       }

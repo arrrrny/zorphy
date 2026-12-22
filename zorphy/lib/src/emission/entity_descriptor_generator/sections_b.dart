@@ -174,19 +174,13 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
                   ..type = referType('Map<String, Object?>'),
               ),
             )
-            ..optionalParameters.add(
-              Parameter(
-                (p) => p
-                  ..name = 'mode'
-                  ..named = true
-                  ..type = referType('ZorphyWireMode')
-                  ..defaultTo = const Code('ZorphyWireMode.tolerant'),
-              ),
-            )
-            // The envelope's unknown-key policy is stricter than either wire
-            // mode by construction, so the outcome is identical in both: this
-            // is exactly what `<Name>Patch.fromWire(raw)` answers, refolded
-            // into the descriptor's `ZorphyPatch<$name>` result type (a
+            // No wire mode: the concrete `<Name>Patch.fromWire` owns the
+            // envelope's unknown-key policy (a root rejects ops it cannot
+            // express; a bare patch map reads only the fields it knows), and
+            // this seam decodes EXACTLY what that decoder decodes. Advertising
+            // a `strict` mode here would be a no-op the caller could not tell
+            // apart from the real thing. The outcome is refolded into the
+            // descriptor's `ZorphyPatch<$name>` result type (a
             // `ZorphyBoundaryResult<NamePatch>` is not a
             // `ZorphyBoundaryResult<ZorphyPatch<$name>>` — the result wrapper
             // is invariant where the patch class is not).
@@ -214,18 +208,19 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
               ),
             )
             // Validate through decodeKey (one violation shape, one pointer
-            // policy), then format with the SAME `_keySegment` chain
-            // [keyDigest] builds over the entity — the two encodings agree
-            // byte-for-byte by construction.
+            // policy), then format the DECODED key with the SAME `_keySegment`
+            // chain [keyDigest] builds over the entity. Re-reading the raw map
+            // would silently break the byte-for-byte parity the day decodeKey
+            // normalizes a component (JSON int -> double, ISO string ->
+            // DateTime): the digest would see the wire text, the entity
+            // digest the normalized value.
             ..body = Code(
               'final decoded = decodeKey(key);\n'
-              'if (decoded case BoundaryErr(:final targetType, '
-              ':final violations)) {\n'
-              '  return BoundaryErr<String>('
-              'targetType: targetType, violations: violations);\n'
-              '}\n'
-              'return BoundaryOk('
-              '${keyDescriptors.map((field) => "_keySegment(${dartStringLiteral(field.name)}, key[${dartStringLiteral(field.name)}])").join(' + ')});',
+              'return decoded.fold<ZorphyBoundaryResult<String>>(\n'
+              '  (value) => BoundaryOk<String>('
+              '${keyDescriptors.map((field) => "_keySegment(${dartStringLiteral(field.name)}, value${singleKey ? '' : '.${field.name}'})").join(' + ')}),\n'
+              '  (error) => BoundaryErr<String>('
+              'targetType: error.targetType, violations: error.violations));',
             );
         }),
       );

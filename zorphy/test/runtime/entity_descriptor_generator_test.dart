@@ -196,8 +196,8 @@ void main() {
           'final class _ProductDescriptor implements '
           'ZorphySingleKeyDescriptor<Product>, '
           'ZorphyPatchWireDecodable<Product>, '
-          'ZorphyKeyMapDigestable<Product>, '
-          'ZorphySingleKeyDigestable<Product> {',
+          'ZorphyKeyMapDigestible<Product>, '
+          'ZorphySingleKeyDigestible<Product> {',
         ),
       );
       expect(code, contains('const _ProductDescriptor._();'));

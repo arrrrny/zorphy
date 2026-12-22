@@ -71,8 +71,8 @@ void main() {
         'final class _CatalogItemDescriptor implements '
         'ZorphyCompositeKeyDescriptor<CatalogItem, CatalogItemKey>, '
         'ZorphyPatchWireDecodable<CatalogItem>, '
-        'ZorphyKeyMapDigestable<CatalogItem>, '
-        'ZorphyCompositeKeyDigestable<CatalogItem, CatalogItemKey> {',
+        'ZorphyKeyMapDigestible<CatalogItem>, '
+        'ZorphyCompositeKeyDigestible<CatalogItem, CatalogItemKey> {',
       ),
       reason: 'a composite descriptor is NOT a ZorphySingleKeyDescriptor',
     );
