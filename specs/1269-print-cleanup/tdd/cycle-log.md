@@ -104,3 +104,16 @@ cd zorphy && dart test -j 2 test/cli test/emission/polymorphic_class_emitter \
 ```text
 +615: All tests passed!
 ```
+
+The first full-suite run (`cd zorphy && dart test -j 2`) reached 3698 tests with
+a single failure: this new spec directory had no `tdd/test-list.md`
+(`specs/*/ without tdd/test-list.md: 1269-print-cleanup`). The test list was
+added and its slice re-run:
+
+```bash
+cd zorphy && dart test -j 2 test/release/tdd_backfill_completeness_test.dart
+```
+
+```text
++4: All tests passed!
+```
