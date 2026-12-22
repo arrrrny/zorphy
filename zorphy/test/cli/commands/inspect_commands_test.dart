@@ -167,7 +167,7 @@ abstract class \$Thing {}
         '--dir',
         tmp.path,
       ]);
-      expect(validateCode, anyOf(0, 1));
+      expect(validateCode, 1); // no pubspec.yaml → validation error
 
       final (doctorCode, _, _) = await _run((_, _) => DoctorCommand(), [
         'doctor',
@@ -175,7 +175,7 @@ abstract class \$Thing {}
         tmp.path,
         '--dry-run',
       ]);
-      expect(doctorCode, anyOf(0, 1));
+      expect(doctorCode, 0); // nothing to diagnose in an empty project
     });
   });
 }
