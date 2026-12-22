@@ -108,4 +108,11 @@ void main() {
       );
     });
   });
+
+  group('FieldListFormatException', () {
+    test('toString names the exception and its message', () {
+      const error = FieldListFormatException('unmatched "("');
+      expect(error.toString(), 'FieldListFormatException: unmatched "("');
+    });
+  });
 }

@@ -44,7 +44,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CI_VERSION="${ZURAFFA_CI_VERSION:-^0.5.0}"
+CI_VERSION="${ZURAFFA_CI_VERSION:-^1.0.0}"
 
 # The measured package. `zorphy/` is the runtime — the one package in this
 # monorepo whose `lib/` carries hand-written behaviour. `zorphy_annotation`

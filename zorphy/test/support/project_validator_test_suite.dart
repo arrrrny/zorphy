@@ -1420,6 +1420,44 @@ abstract class \$Listing {
         expect(finding.message, contains('missing'));
       });
 
+      test('an empty @ZorphyIndex is E007', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([])
+abstract class \$Listing {
+  String get id;
+}
+''');
+        final finding = validate().findings.singleWhere(
+          (f) => f.message.contains('ZORPHY_E007'),
+        );
+        expect(finding.message, contains('empty'));
+        expect(finding.fixSuggestion, contains('at least one'));
+      });
+
+      test('an index on a subtype is E007: only the root owns a registry', () {
+        scaffold('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Parent {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#id)
+abstract class \$Child extends \$Parent {
+  String get id;
+}
+''');
+        expect(
+          validate().findings.where((f) => f.message.contains('ZORPHY_E007')),
+          isNotEmpty,
+        );
+      });
+
       test('a principal-key component is inherently covered', () {
         scaffold('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
