@@ -236,21 +236,18 @@ class \$Safe {
   String get s => 's';
   Object get o => 1;
   Object? get onull => null;
-  dynamic get dyn => 1;
-  Map get raw => const {};
   Map<String, Object?> get m => const {};
-  List get l => const [];
   List<String> get ls => const [];
 }
 ''';
 
 /// #600 — the `@ZorphyIntent` command-payload allowlist: scalars, `DateTime`,
-/// enums, a locally declared `@ZorphyValue` DTO, `ZorphyPatch<StandaloneEntity>`,
-/// and `List`/`Map<String, V>` of those are accepted; a raw `@ZorphyEntity` is
-/// fail-closed, and so are the shapes with no boundary wire codec (`Duration`,
-/// `Uri`, `Set`/`Iterable`, nested collections, generic/hierarchy-leaf patches,
-/// imported values) — issue #606 review narrowed the allowlist to exactly what
-/// the boundary codec round-trips.
+/// enums, a `@ZorphyValue` DTO (local or imported, arrrrny/zorphy#1272),
+/// `ZorphyPatch<StandaloneEntity>`, and `List`/`Map<String, V>` of those are
+/// accepted; a raw `@ZorphyEntity` is fail-closed, and so are the shapes with no
+/// boundary wire codec (`Duration`, `Uri`, `Set`/`Iterable`, nested
+/// collections, generic/hierarchy-leaf patches) — issue #606 review narrowed
+/// the allowlist to exactly what the boundary codec round-trips.
 const _commandIntentSource =
     '''
 $_annotationImport
@@ -1313,7 +1310,7 @@ abstract class \$Ratio {
     );
 
     test(
-      '#606 review rejects an imported @ZorphyValue without codec metadata',
+      '#1272 accepts an imported @ZorphyValue as an intent payload',
       () async {
         await _withLibraries(
           {
@@ -1327,12 +1324,19 @@ abstract class \$Ratio {
             final e004 = _diags(
               ir,
               ZorphyDiagnosticCode.e004FieldNotEncodable,
-            ).singleWhere((d) => d.nodeName == r'$UsesImported');
+            ).where((d) => d.nodeName == r'$UsesImported');
             expect(
-              e004.message,
-              contains('ImportedData'),
-              reason: 'an imported value has no codec metadata in knownNodes',
+              e004,
+              isEmpty,
+              reason:
+                  'an imported value carries its own generated wire codec, '
+                  'so the intent payload is canonical (arrrrny/zorphy#1272)',
             );
+            final field = ir
+                .nodeFor(r'$UsesImported')!
+                .fields
+                .singleWhere((field) => field.name == 'data');
+            expect(field.hasCanonicalCommandForm, isTrue);
           },
         );
       },

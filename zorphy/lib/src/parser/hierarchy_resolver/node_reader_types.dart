@@ -257,6 +257,17 @@ Set<String> _wireElementTypes(DartType type) {
     if (element is InterfaceElement && _declaresWireContract(element)) {
       final name = _typeText(current);
       if (name.isNotEmpty) names.add(name);
+    } else if (element is ClassElement && element.typeParameters.isEmpty) {
+      // A `@ZorphyValue`/`@ZorphyUnion` written as its `$Spec` carries the
+      // archetype annotation but not the generated wire contract (that lives
+      // on the generated class), so it is recorded under the CLEAN name the
+      // emitters actually call (arrrrny/zorphy#1272). Without this the intent
+      // codec classified the field as a scalar and wrote the raw object.
+      final declaration = ArchetypeParser.parse(element);
+      if (declaration != null && declaration.kind == ArchetypeKind.value) {
+        final name = _cleanName(_typeText(current));
+        if (name.isNotEmpty) names.add(name);
+      }
     }
     if (current is InterfaceType) {
       for (final argument in current.typeArguments) {

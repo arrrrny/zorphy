@@ -396,4 +396,50 @@ abstract class \$Holder {
           'candidates: the choice would be arbitrary',
     );
   });
+
+  // arrrrny/zorphy#1272: a value written as its `$Spec` has no generated
+  // `fromWire` of its own, but the clean class it becomes does. Recording the
+  // clean name is what makes the intent codec treat the field as a nested wire
+  // type instead of preserving the raw object.
+  test(
+    'a @ZorphyValue written as its spec is recorded by clean name',
+    () async {
+      final ir = await _resolve({
+        'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'contract.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$SellerKey {
+  String get id;
+}
+''',
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent()
+abstract class \$CarryIntent {
+  \$SellerKey get key;
+  List<\$SellerKey> get keys;
+  Map<String, \$SellerKey> get byRegion;
+}
+''',
+      });
+
+      final fields = ir.nodeFor(r'$CarryIntent')!.fields;
+      expect(fields, hasLength(3));
+      for (final field in fields) {
+        expect(
+          field.wireElementTypes,
+          contains('SellerKey'),
+          reason: '${field.name} must route through the generated codec',
+        );
+      }
+    },
+  );
 }

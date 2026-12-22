@@ -74,10 +74,7 @@ List<ZorphyFieldIr> _declaredFields(ClassElement element) {
     final type = getter.returnType;
     final declared = _declaredFieldType(type, getter.firstFragment);
     final enumValues = _enumValues(type);
-    final encodability = _intentEncodability(
-      type,
-      currentLibrary: element.library,
-    );
+    final encodability = _intentEncodability(type);
     // A root declared in an imported library's generated part is invisible to
     // this build (that part is a same-phase output), so its wire interface is
     // recovered from the spec the source library declares (#1257).

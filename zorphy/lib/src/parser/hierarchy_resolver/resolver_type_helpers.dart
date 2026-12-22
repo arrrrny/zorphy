@@ -10,17 +10,37 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
   'package:zorphy_annotation/src/boundary.dart#ZorphyBoundaryResult',
 );
 
+/// The family markers a GENERATED value/union class implements. The `$Spec`
+/// carries the archetype annotation, but a consumer imports the generated
+/// class (`SellerKey`, not `$SellerKey`), so the marker is what identifies it
+/// across a library boundary (arrrrny/zorphy#1272).
+const _valueBaseChecker = TypeChecker.fromUrl(
+  'package:zorphy_annotation/src/archetype_bases.dart#ZorphyValueBase',
+);
+const _unionBaseChecker = TypeChecker.fromUrl(
+  'package:zorphy_annotation/src/archetype_bases.dart#ZorphyUnionBase',
+);
+
+bool _implementsArchetypeBase(ClassElement element, TypeChecker checker) =>
+    element.allSupertypes.any(checker.isExactlyType);
+
 ({bool encodable, bool entity}) _intentEncodability(
   DartType type, {
-  LibraryElement? currentLibrary,
   Set<String> visited = const {},
 }) {
-  // The top type — `dynamic`, `Object`, `Object?`, `Null` — is a canonical
-  // JSON form wherever it appears (a bare value, a collection element, a map
-  // key). Checked by display string so `dynamic` (whose element is null) and
-  // an inferred `Map<dynamic, dynamic>` from `const {}` both resolve.
+  // The top type — `Object`, `Object?`, `Null` — is a canonical JSON form
+  // wherever it appears (a bare value, a collection element, a map key).
+  // Checked by display string so an inferred `Map<Object, Object>` from
+  // `const {}` resolves.
+  //
+  // `dynamic` is deliberately NOT canonical (#1024): it admits any value,
+  // including instances with no JSON form, so it can never be hashed
+  // deterministically. `canonical_json.dart`'s `hasCanonicalJsonForm` rejects
+  // it and this verdict must agree, or Layer 0 validation and the generator
+  // disagree about the same field (arrrrny/zorphy#1272).
   final selfName = type.getDisplayString().replaceAll(r'$', '');
-  if (const {'dynamic', 'Object', 'Object?', 'Null'}.contains(selfName)) {
+  if (selfName == 'dynamic') return (encodable: false, entity: false);
+  if (const {'Object', 'Object?', 'Null'}.contains(selfName)) {
     return (encodable: true, entity: false);
   }
   final element = type.element;
@@ -52,9 +72,10 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
     return (encodable: false, entity: false);
   }
   // Collections: a `List<T>`/`Map<String, V>` whose element/value is itself
-  // on the allowlist. A RAW `List`/`Set`/`Map`/`Iterable` (no type arguments)
-  // is accepted and its contents are checked at runtime, exactly as the
-  // pre-#600 allowlist did. `Set`/`Iterable` with a declared element are
+  // on the allowlist. A RAW `List`/`Set`/`Map`/`Iterable` is NOT: its implicit
+  // arguments are `dynamic`, which `canonical_json.dart` rejects (#1024), so
+  // `Map get raw` is the same non-canonical payload as `Map<dynamic, dynamic>`
+  // (arrrrny/zorphy#1272). `Set`/`Iterable` with a declared element are
   // rejected: the boundary codec has no Set/Iterable wire shape and
   // `ZorphyIntentDigest` rejects a Set (iteration-order leak), so an accepted
   // Set would pass generation then throw at `intentDigest()` (issue #606
@@ -75,15 +96,11 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
     if (display == 'Map') {
       if (args.length != 2) return (encodable: false, entity: false);
       final key = args[0].getDisplayString().replaceAll(r'$', '');
-      if (const {'String', 'dynamic', 'Object', 'Object?'}.contains(key)) {
+      if (const {'String', 'Object', 'Object?'}.contains(key)) {
         if (_isCollectionType(args[1])) {
           return (encodable: false, entity: false);
         }
-        return _intentEncodability(
-          args[1],
-          currentLibrary: currentLibrary,
-          visited: visited,
-        );
+        return _intentEncodability(args[1], visited: visited);
       }
       return (encodable: false, entity: false);
     }
@@ -93,49 +110,62 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
     if (_isCollectionType(args[0])) {
       return (encodable: false, entity: false);
     }
-    return _intentEncodability(
-      args[0],
-      currentLibrary: currentLibrary,
-      visited: visited,
-    );
+    return _intentEncodability(args[0], visited: visited);
   }
-  // A LOCALLY DECLARED `@ZorphyValue` DTO is a canonical command payload. An
-  // IMPORTED value is rejected: the composer's `knownNodes` does not contain
-  // it, so the boundary codec would treat it as a scalar, preserve the object
-  // on encode and reject the replayed map on decode (issue #606 review).
+  // A `@ZorphyValue`/`@ZorphyUnion` DTO is a canonical command payload,
+  // whichever library declares it (arrrrny/zorphy#1272): the field is emitted
+  // through the value's own generated `toWire()`/`fromWire(...)` (the
+  // boundary codec classifies it as a nested wire type), so a local and an
+  // imported declaration are the same contract. The declaration is read from
+  // the `$Spec` when the source names it; a consumer importing the GENERATED
+  // class is recognized by the family marker the part implements.
   if (element is ClassElement) {
     final declaration = ArchetypeParser.parse(element);
-    if (declaration != null && declaration.kind == ArchetypeKind.value) {
-      final isLocal =
-          currentLibrary != null &&
-          element.library.identifier == currentLibrary.identifier;
-      if (!isLocal) return (encodable: false, entity: false);
-      // A LOCAL `@ZorphyValue` is a canonical command payload only when its
-      // OWN fields are themselves encodable: the boundary codec classifies the
-      // value as a scalar and preserves the instance verbatim, so a nested
-      // `Duration`/`Set`/imported value would `toWire()` as a raw object
-      // `jsonEncode` cannot serialize and `fromWire` could not reconstruct
-      // (issue #606 review). Recurse through the value's fields with a cycle
-      // guard so a self-referential value type terminates.
-      final key = _qualifiedName(element);
-      if (!visited.contains(key)) {
-        visited = {...visited, key};
-      } else {
-        return (encodable: true, entity: false);
-      }
-      for (final field in element.fields) {
-        if (field.isStatic) continue;
-        final verdict = _intentEncodability(
-          field.type,
-          currentLibrary: currentLibrary,
-          visited: visited,
-        );
-        if (!verdict.encodable) return (encodable: false, entity: false);
-      }
-      return (encodable: true, entity: false);
-    }
     if (declaration != null && declaration.kind == ArchetypeKind.entity) {
       return (encodable: false, entity: true);
+    }
+    final isDeclaredValue =
+        declaration != null && declaration.kind == ArchetypeKind.value;
+    final isGeneratedValue =
+        declaration == null &&
+        _implementsArchetypeBase(element, _valueBaseChecker);
+    final isGeneratedUnion =
+        declaration == null &&
+        _implementsArchetypeBase(element, _unionBaseChecker);
+    if (isDeclaredValue || isGeneratedValue || isGeneratedUnion) {
+      // The payload is canonical only when the value's OWN fields are: the
+      // boundary codec preserves a value it does not classify as a scalar, so
+      // a nested `Duration`/`Set`/unencodable value would `toWire()` as a raw
+      // object `jsonEncode` cannot serialize and `fromWire` could not
+      // reconstruct (issue #606 review). Recurse with a cycle guard so a
+      // self-referential value type terminates.
+      //
+      // The SPEC carries the author's payload declarations; a GENERATED class
+      // adds non-payload members (`copyWith`, `toString`, …) to the same
+      // surface, so a generated type is resolved back to its `$Spec` first.
+      // A generated class with no readable spec is trusted: its own codec was
+      // generated (and validated) by zorphy in the library that declares it.
+      final spec = declaration != null ? element : _specOf(element);
+      final key = _qualifiedName(spec ?? element);
+      if (visited.contains(key)) return (encodable: true, entity: false);
+      final next = {...visited, key};
+      final specDeclaration = spec == null ? null : ArchetypeParser.parse(spec);
+      // A union's payload IS its variants' payloads: the root's dispatch
+      // encodes whichever variant it holds, so every variant is checked.
+      final targets = <ClassElement>[
+        ?spec,
+        if ((specDeclaration?.isUnion ?? false) || isGeneratedUnion)
+          ...ArchetypeParser.unionVariants(spec ?? element),
+      ];
+      for (final target in targets) {
+        for (final getter in target.getters) {
+          if (getter.isStatic) continue;
+          if (_isComputedGetter(getter, target)) continue;
+          final verdict = _intentEncodability(getter.returnType, visited: next);
+          if (!verdict.encodable) return (encodable: false, entity: false);
+        }
+      }
+      return (encodable: true, entity: false);
     }
   }
   // Anything else is an unknown class with no canonical command form.
@@ -182,6 +212,21 @@ String _qualifiedName(ClassElement element) {
   final name = element.name ?? '';
   final uri = element.library.uri.toString();
   return '$uri#$name';
+}
+
+/// The `$Spec` of a GENERATED [element] in the same library, or null when the
+/// library declares none under the conventional `$<Name>` name.
+///
+/// A generated part is `part of` the spec's library, so the declaration the
+/// author wrote is one `library.classes` walk away (arrrrny/zorphy#1272).
+ClassElement? _specOf(ClassElement element) {
+  final name = element.name;
+  if (name == null || name.isEmpty) return null;
+  for (final candidate in element.library.classes) {
+    if (candidate.name != '\$$name') continue;
+    if (ArchetypeParser.parse(candidate) != null) return candidate;
+  }
+  return null;
 }
 
 String _cleanName(String? name) => (name ?? '').replaceAll(r'$', '');
