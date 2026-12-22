@@ -12,10 +12,17 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/constant/value.dart';
 import 'package:analyzer/dart/element/element.dart';
+import 'package:logging/logging.dart';
 import 'package:source_gen/source_gen.dart';
 
 import 'declared_type_text.dart';
 import 'polymorphic_ir.dart';
+
+/// Non-fatal parser diagnostics (a dropped unnamed redirecting factory).
+///
+/// Routed through `package:logging` instead of `print` so a build integration
+/// or a test can listen on [Logger.root] and assert them (#1269).
+final Logger _log = Logger('zorphy.parser');
 
 /// A member body's source and whether it was an expression body (`=>`).
 final class ZorphyMemberBody {
@@ -423,8 +430,7 @@ final class ArchetypeParser {
       // about the variant set with no diagnostic (issue #468).
       if (name == null || name.isEmpty || name == 'new') {
         if (target.name != null) {
-          // ignore: avoid_print
-          print(
+          _log.warning(
             'zorphy: union ${element.name ?? r"$"} — skipped unnamed '
             'redirecting factory to ${target.name}: an unnamed redirect would '
             'emit an invalid `factory ${element.name ?? r"$"}.new()`',

@@ -1,24 +1,20 @@
-import 'dart:async';
-import 'dart:io';
+import 'dart:io' show ProcessResult, stdout;
 
 import 'package:args/command_runner.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/cli/commands/update_commands.dart';
 import 'package:zorphy/src/cli/services/version_checker.dart';
 
-/// Runs [SelfUpdateCommand] over [checker] and captures its `print`ed output.
+/// Runs [command] over an injected output sink and returns the exit code and
+/// everything the command wrote to it.
 Future<(int?, String)> _run(
   SelfUpdateCommand command,
   List<String> args,
 ) async {
   final buffer = StringBuffer();
-  final runner = CommandRunner<int>('zorphy_cli', '')..addCommand(command);
-  final code = await runZoned(
-    () => runner.run(args),
-    zoneSpecification: ZoneSpecification(
-      print: (self, parent, zone, line) => buffer.writeln(line),
-    ),
-  );
+  final runner = CommandRunner<int>('zorphy_cli', '')
+    ..addCommand(SelfUpdateCommand(checker: command.checker, output: buffer));
+  final code = await runner.run(args);
   return (code, buffer.toString());
 }
 
@@ -35,6 +31,10 @@ VersionChecker _checker({
 );
 
 void main() {
+  test('defaults to stdout when no sink is injected', () {
+    expect(SelfUpdateCommand().out, same(stdout));
+  });
+
   test('--check reports an available update and exits 0', () async {
     final (code, output) = await _run(
       SelfUpdateCommand(checker: _checker(latest: '2.0.0')),

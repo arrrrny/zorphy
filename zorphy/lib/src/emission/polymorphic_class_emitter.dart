@@ -49,6 +49,7 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:logging/logging.dart';
 
 import '../ast/type_ref.dart';
 import '../parser/bare_identifier.dart';
@@ -73,6 +74,12 @@ part 'polymorphic_class_emitter/variant_source_scan.dart';
 part 'polymorphic_class_emitter/class_value_members.dart';
 part 'polymorphic_class_emitter/class_equality_members.dart';
 part 'polymorphic_class_emitter/class_misc_helpers.dart';
+
+/// Non-fatal emission diagnostics (a skipped member or constructor).
+///
+/// Routed through `package:logging` instead of `print` so a build integration
+/// or a test can listen on [Logger.root] and assert them (#1269).
+final Logger _log = Logger('zorphy.emission');
 
 /// One declared field of a node: the name, its source type, nullability.
 ///

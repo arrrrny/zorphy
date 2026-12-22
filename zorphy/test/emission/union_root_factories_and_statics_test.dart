@@ -17,6 +17,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 
 import '../support/probe_analysis_options.dart';
@@ -744,6 +745,10 @@ class \$Ok implements \$Result {
   const \$Ok({required this.code});
 }
 ''';
+        final records = <LogRecord>[];
+        final subscription = Logger.root.onRecord.listen(records.add);
+        addTearDown(subscription.cancel);
+
         final (_, out) = await _compose({'nodes.dart': collision});
         final flat = out.replaceAll(RegExp(r'\s+'), ' ');
         // The user static survives; the colliding variant factory is dropped.
@@ -752,6 +757,10 @@ class \$Ok implements \$Result {
           flat,
           isNot(contains('factory Result.describe(')),
           reason: 'the colliding redirecting factory is skipped',
+        );
+        expect(
+          records.map((record) => record.message),
+          contains(contains('union Result — skipped member "describe"')),
         );
       },
     );
@@ -1058,6 +1067,10 @@ abstract class $Other {
 @ZorphyValue()
 class $OtherVariant implements $Other {}
 """;
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+
       final (_, out) = await _compose({'nodes.dart': unnamed});
       // Exactly one unnamed constructor survives — the generated const root.
       final unnamedCtorCount = RegExp(r'const\s+Other\s*\(\s*\)')
@@ -1069,6 +1082,10 @@ class $OtherVariant implements $Other {}
         reason:
             'the unnamed body factory must be skipped, leaving only the '
             'generated const root constructor:\n$out',
+      );
+      expect(
+        records.map((record) => record.message),
+        contains(contains('union Other — skipped unnamed body factory')),
       );
       final probe = Directory('test/.union468_tmp').absolute.path;
       Directory(probe).createSync(recursive: true);

@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:args/command_runner.dart';
 
@@ -12,7 +13,11 @@ import '../services/version_checker.dart';
 class SelfUpdateCommand extends Command<int> {
   final VersionChecker? checker;
 
-  SelfUpdateCommand({this.checker}) {
+  // Injectable output sink (stdout by default), matching the other commands.
+  final StringSink out;
+
+  SelfUpdateCommand({this.checker, StringSink? output})
+    : out = output ?? stdout {
     argParser.addFlag(
       'check',
       abbr: 'c',
@@ -56,20 +61,20 @@ class SelfUpdateCommand extends Command<int> {
             'newVersion': updateResult.newVersion,
         };
         if (!updateResult.success) {
-          print(const JsonEncoder.withIndent('  ').convert(output));
+          out.writeln(const JsonEncoder.withIndent('  ').convert(output));
           return 1;
         }
       }
       if (checkResult.latestVersion == null) {
-        print(const JsonEncoder.withIndent('  ').convert(output));
+        out.writeln(const JsonEncoder.withIndent('  ').convert(output));
         return 1;
       }
-      print(const JsonEncoder.withIndent('  ').convert(output));
+      out.writeln(const JsonEncoder.withIndent('  ').convert(output));
       return 0;
     }
 
     // Human-readable output
-    print(checkResult);
+    out.writeln(checkResult);
 
     if (checkResult.latestVersion == null) {
       return 1;
@@ -77,16 +82,16 @@ class SelfUpdateCommand extends Command<int> {
 
     if (checkOnly || !checkResult.updateAvailable) {
       if (checkOnly && checkResult.updateAvailable) {
-        print('');
-        print('Run without --check to perform the update.');
+        out.writeln('');
+        out.writeln('Run without --check to perform the update.');
       }
       return 0;
     }
 
-    print('');
-    print('Updating...');
+    out.writeln('');
+    out.writeln('Updating...');
     final updateResult = await resolvedChecker.performUpdateAndVerify();
-    print(updateResult);
+    out.writeln(updateResult);
     return updateResult.success ? 0 : 1;
   }
 }
