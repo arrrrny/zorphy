@@ -32,6 +32,25 @@ void main() {
   });
 
   group('runZorphyCli', () {
+    test('the default sinks are the process stdout/stderr', () async {
+      expect(await runZorphyCli(['-v']), 0);
+    });
+
+    test('an unexpected error is a runtime failure (exit 1)', () async {
+      final tmp = await Directory.systemTemp.createTemp('zorphy_runner_');
+      addTearDown(() => tmp.delete(recursive: true));
+      final file = File('${tmp.path}/payload.json');
+      await file.writeAsString('[1, 2, 3]');
+      final err = StringBuffer();
+      final code = await runZorphyCli(
+        ['from-json', file.path],
+        output: StringBuffer(),
+        errorOutput: err,
+      );
+      expect(code, 1);
+      expect(err.toString(), contains('Error:'));
+    });
+
     test('top-level -v prints the version to the output sink', () async {
       final out = StringBuffer();
       final err = StringBuffer();

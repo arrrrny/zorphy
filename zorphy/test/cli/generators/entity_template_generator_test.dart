@@ -90,6 +90,15 @@ void main() {
       expect(idDeclarations(source), 0);
     });
 
+    test('a bare interface name is normalized to its archetype symbol', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(name: 'Admin', extendsInterface: 'User'),
+        const [],
+      );
+
+      expect(source, contains('implements \$User'));
+    });
+
     test('subtype and inline subtype declare no id', () {
       final parent = const EntityConfig(name: 'Shape', isSealed: true);
       final subtype = EntityTemplateGenerator.generateSubtype(
