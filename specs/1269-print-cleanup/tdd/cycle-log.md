@@ -117,3 +117,13 @@ cd zorphy && dart test -j 2 test/release/tdd_backfill_completeness_test.dart
 ```text
 +4: All tests passed!
 ```
+
+A second full run after the test list landed:
+
+```bash
+cd zorphy && dart test -j 2
+```
+
+```text
++3699: All tests passed!
+```
