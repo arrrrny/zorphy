@@ -82,8 +82,7 @@ extension _PolymorphicNamedConstructors on PolymorphicClassEmitter {
   }
 
   void _logNamedSkipped(ZorphyNodeIr node, String name, String why) {
-    // ignore: avoid_print
-    print(
+    _log.warning(
       'zorphy: value ${node.cleanName} — skipped named constructor '
       '"$name": $why',
     );

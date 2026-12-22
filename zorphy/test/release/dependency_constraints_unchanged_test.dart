@@ -65,6 +65,11 @@ void main() {
         // consumer to the 2.x line for no reason.
         'package_config': '>=2.2.0 <4.0.0',
         'pub_semver': '^2.2.0',
+        // #1269: non-fatal code-generation diagnostics (a skipped
+        // member/constructor) go through `package:logging` instead of raw
+        // `print`, so a build integration or a test can route them. It is
+        // already in the resolution as a transitive dependency.
+        'logging': '^1.3.0',
       };
 
       final expectedAnnotationDeps = <String, String>{

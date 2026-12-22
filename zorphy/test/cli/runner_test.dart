@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zorphy/src/cli/commands/update_commands.dart';
 import 'package:zorphy/src/cli/runner.dart';
 
 void main() {
@@ -203,6 +204,16 @@ void main() {
       expect(code, 1);
       expect(out.toString(), isEmpty);
       expect(err.toString(), contains('File not found'));
+    });
+  });
+
+  group('buildZorphyRunner', () {
+    test('the self-update command receives the runner output sink', () {
+      final out = StringBuffer();
+      final runner = buildZorphyRunner(output: out);
+      final command = runner.commands['self-update'];
+      expect(command, isA<SelfUpdateCommand>());
+      expect((command! as SelfUpdateCommand).out, same(out));
     });
   });
 

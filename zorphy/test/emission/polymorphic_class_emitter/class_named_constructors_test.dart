@@ -2,6 +2,7 @@
 // zorphy/lib/src/emission/polymorphic_class_emitter/class_named_constructors.dart:
 // redirect mirroring and the constructor-signature compatibility it decides on.
 
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/emission_name_helpers.dart';
 import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
@@ -117,6 +118,38 @@ void main() {
 
     expect(code, isNot(contains('Config.alias(')));
   });
+
+  test(
+    'a skipped named constructor is reported on the emission logger',
+    () async {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+
+      _emit(
+        _value(r'$Config', [
+          _redirect(
+            'alias',
+            [_param('tags', 'List<String>')],
+            r'$Config.fromTrusted',
+            isConst: true,
+          ),
+        ]),
+        const [PolymorphicField(name: 'tags', type: 'List<String>')],
+      );
+      await pumpEventQueue();
+
+      expect(records, hasLength(1));
+      final record = records.single;
+      expect(record.level, Level.WARNING);
+      expect(record.loggerName, 'zorphy.emission');
+      expect(
+        record.message,
+        'zorphy: value Config — skipped named constructor "alias": '
+        'its parameter list is not compatible with its redirect target',
+      );
+    },
+  );
 
   test(
     'a redirect forwarding a named argument the target lacks is skipped',
