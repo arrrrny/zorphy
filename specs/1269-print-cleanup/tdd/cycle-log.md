@@ -127,3 +127,74 @@ cd zorphy && dart test -j 2
 ```text
 +3699: All tests passed!
 ```
+
+## Cycle 2 — review fix: route the loggers into the build log
+
+The #1276 review found the new loggers unreachable in a real build: with
+hierarchical logging off, a non-root logger publishes to `Logger.root`, and
+build_runner only listens on its own `log` zone logger. The builder now
+subscribes to `Logger.root.onRecord` for the duration of one build step,
+forwards zorphy's records to `log`, and cancels in `finally`.
+
+**RED evidence (commands run, outputs excerpted):**
+
+- The mirrored builder test, with the bridge absent (the build succeeds, the
+  record simply never reaches the build logger):
+
+  ```bash
+  cd zorphy && dart test -j 2 test/shared_part_builder_test.dart \
+    --name 'a parser warning is forwarded to the build log'
+  ```
+
+  ```text
+  +0 -1: generator diagnostics reach the build log a parser warning is forwarded to the build log [E]
+    Expected: non-empty
+      Actual: []
+
+    package:matcher                           expect
+    test/shared_part_builder_test.dart 168:7  main.<fn>.<fn>
+
+  +0 -1: Some tests failed.
+  ```
+
+**GREEN step.** `_ZorphySharedPartBuilder.build` bridges `Logger.root.onRecord`
+(filtered to `zorphy.*`) to package:build's `log` for one build step. The
+`_run` helper in `update_commands_test.dart` takes the `VersionChecker` it
+actually reuses instead of a whole `SelfUpdateCommand` it then discarded.
+
+**GREEN evidence.**
+
+```bash
+cd zorphy && dart test -j 2 test/shared_part_builder_test.dart \
+  test/parser/shared_part_builder_cache_test.dart \
+  test/emission/shared_part_builder_format_test.dart
+```
+
+```text
++32: All tests passed!
+```
+
+```bash
+cd zorphy && dart test -j 2 test/cli/commands/update_commands_test.dart
+```
+
+```text
++9: All tests passed!
+```
+
+```bash
+cd zorphy && dart test -j 2 test/emission/polymorphic_class_emitter/class_named_constructors_test.dart
+```
+
+```text
++14: All tests passed!
+```
+
+```bash
+cd zorphy && dart test -j 2 test/runtime/archetype_parser_evaluated_test.dart \
+  --name 'unnamed redirect|unnamed root|does not log when the dropped redirect'
+```
+
+```text
++3: All tests passed!
+```
