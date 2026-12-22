@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/element/element.dart';
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/parser/archetype_parser.dart';
 
@@ -283,5 +284,47 @@ final class \$Flags extends \$Base {
       expect(params.map((p) => p.name), ['id', 'plain']);
       expect(params.map((p) => p.isSuperFormal), [false, true]);
     });
+  });
+
+  group('non-fatal diagnostics (zorphy#1269)', () {
+    test(
+      'a dropped unnamed redirecting factory is reported on the parser logger',
+      () async {
+        final library = await _resolve(
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$Root {
+  factory \$Root(int value) = \$Target;
+}
+
+@ZorphyValue()
+class \$Target implements \$Root {
+  @override
+  final int value;
+  const \$Target(this.value);
+}
+''',
+        );
+        final records = <LogRecord>[];
+        final subscription = Logger.root.onRecord.listen(records.add);
+        addTearDown(subscription.cancel);
+
+        expect(
+          ArchetypeParser.unionVariantFactories(_class(library, r'$Root')),
+          isEmpty,
+        );
+        await pumpEventQueue();
+
+        expect(records, hasLength(1));
+        final record = records.single;
+        expect(record.level, Level.WARNING);
+        expect(record.loggerName, 'zorphy.parser');
+        expect(record.message, contains('skipped unnamed redirecting factory'));
+        expect(record.message, contains(r'to $Target'));
+      },
+    );
   });
 }
