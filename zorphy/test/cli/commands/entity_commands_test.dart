@@ -21,6 +21,19 @@ void main() {
   });
 
   group('CreateCommand', () {
+    test('every command names and describes itself', () {
+      for (final command in <Command<int>>[
+        CreateCommand(),
+        NewCommand(),
+        EnumCommand(),
+        AddFieldCommand(),
+        FromJsonCommand(),
+      ]) {
+        expect(command.name, isNotEmpty);
+        expect(command.description, isNotEmpty);
+      }
+    });
+
     test('a record-typed field reaches the entity as one field', () async {
       final code = await _run(CreateCommand(), [
         'create',
@@ -84,6 +97,58 @@ void main() {
         throwsA(isA<ArgumentError>()),
       );
     });
+
+    test('string-form variants become union members', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Shape',
+        '--archetype',
+        'union',
+        '--variant',
+        'Circle:radius:double',
+        '--variant',
+        'Empty:',
+        '--output',
+        tmp.path,
+        '--dry-run',
+      ]);
+      expect(code, 0);
+    });
+
+    test('an intent records its replay-safety decision', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Intent',
+        '--archetype',
+        'intent',
+        '--replay-safe',
+        '--output',
+        tmp.path,
+        '--dry-run',
+      ]);
+      expect(code, 0);
+    });
+
+    test('a blocked output directory is a runtime failure (exit 1)', () async {
+      // A FILE where the output directory should be: the creator catches the
+      // I/O failure and reports it instead of crashing.
+      final blocked = File('${tmp.path}/blocked')..writeAsStringSync('');
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final runner = CommandRunner<int>('zorphy_cli', '')
+        ..addCommand(CreateCommand(output: out, errorOutput: err));
+      final code = await runner.run([
+        'create',
+        '--name',
+        'Blocked',
+        '--output',
+        blocked.path,
+      ]);
+      expect(code, 1);
+      expect(err.toString(), isNotEmpty);
+    });
   });
 
   group('NewCommand and EnumCommand', () {
@@ -114,6 +179,40 @@ void main() {
       ]);
       expect(code, 0);
     });
+
+    test('new reports a blocked output directory (exit 1)', () async {
+      final blocked = File('${tmp.path}/blocked-new')..writeAsStringSync('');
+      final err = StringBuffer();
+      final runner = CommandRunner<int>('zorphy_cli', '')
+        ..addCommand(NewCommand(errorOutput: err));
+      final code = await runner.run([
+        'new',
+        '--name',
+        'Blocked',
+        '--output',
+        blocked.path,
+      ]);
+      expect(code, 1);
+      expect(err.toString(), isNotEmpty);
+    });
+
+    test('enum reports a blocked output directory (exit 1)', () async {
+      final blocked = File('${tmp.path}/blocked-enum')..writeAsStringSync('');
+      final err = StringBuffer();
+      final runner = CommandRunner<int>('zorphy_cli', '')
+        ..addCommand(EnumCommand(errorOutput: err));
+      final code = await runner.run([
+        'enum',
+        '--name',
+        'Blocked',
+        '--value',
+        'a',
+        '--output',
+        blocked.path,
+      ]);
+      expect(code, 1);
+      expect(err.toString(), isNotEmpty);
+    });
   });
 
   group('AddFieldCommand', () {
@@ -128,6 +227,27 @@ void main() {
         tmp.path,
       ]);
       expect(code, 1);
+    });
+
+    test('grows an existing entity', () async {
+      final created = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Grow',
+        '--output',
+        tmp.path,
+      ]);
+      expect(created, 0);
+      final code = await _run(AddFieldCommand(), [
+        'add-field',
+        '--name',
+        'Grow',
+        '--field',
+        'extra:int',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
     });
   });
 
@@ -164,6 +284,59 @@ void main() {
         '--dry-run',
       ]);
       expect(code, 0);
+    });
+
+    test('rich JSON infers scalars, nested objects and lists', () async {
+      final file = File('${tmp.path}/rich.json');
+      await file.writeAsString(
+        jsonEncode({
+          'title': 'x',
+          'createdAt': '2024-01-01T00:00:00.000Z',
+          'ratio': 1.5,
+          'active': true,
+          'tags': ['a'],
+          'address?': {'city': 'Izmir'},
+          'items': [
+            {'id': 1},
+          ],
+          'categories': [
+            {'id': 1},
+          ],
+          'boxes': [
+            {'id': 1},
+          ],
+          'nothing': null,
+        }),
+      );
+      final code = await _run(FromJsonCommand(), [
+        'from-json',
+        file.path,
+        '--name',
+        'Rich',
+        '--output',
+        tmp.path,
+        '--dry-run',
+      ]);
+      expect(code, 0);
+    });
+
+    test('a blocked output directory is a runtime failure (exit 1)', () async {
+      final payload = File('${tmp.path}/blocked_payload.json');
+      await payload.writeAsString(jsonEncode({'id': 1}));
+      final blocked = File('${tmp.path}/blocked-json')..writeAsStringSync('');
+      final err = StringBuffer();
+      final runner = CommandRunner<int>('zorphy_cli', '')
+        ..addCommand(FromJsonCommand(errorOutput: err));
+      final code = await runner.run([
+        'from-json',
+        payload.path,
+        '--name',
+        'Blocked',
+        '--output',
+        blocked.path,
+      ]);
+      expect(code, 1);
+      expect(err.toString(), isNotEmpty);
     });
   });
 

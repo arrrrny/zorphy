@@ -1,0 +1,562 @@
+// In-process coverage for the MCP server barrel and its part files.
+//
+// The stdio suites in `zorphy_mcp_server_test.dart` drive the real server as a
+// child process. That is the right shape for a client-visible contract, but a
+// child VM is invisible to `dart test --coverage`: the parent isolate is the
+// only thing measured. This suite runs the SAME `main` entrypoint inside the
+// test isolate through `IOOverrides` (fake stdin/stdout/stderr), so the stdio
+// loop, the JSON-RPC envelopes and every tool body are measured, and asserts
+// the exact lines the loop writes for each request.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zorphy/src/mcp/zorphy_mcp_server.dart' as server;
+import 'package:zorphy/src/version.dart';
+
+void main() {
+  group('in-process stdio loop', () {
+    late Directory workdir;
+    late Directory previous;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mcp_inproc_');
+      previous = Directory.current;
+      // The MCP workspace root is the server's working directory; the tools
+      // confine every path argument to it. Point it at the scratch project so
+      // the session can scaffold without touching this checkout.
+      Directory.current = workdir;
+    });
+
+    tearDown(() async {
+      Directory.current = previous;
+      await workdir.delete(recursive: true);
+    });
+
+    /// Runs the server's own `main` over [lines] and returns what it wrote to
+    /// stdout and stderr.
+    Future<({String out, String err})> run(
+      Iterable<String> lines, {
+      Object? stdinError,
+    }) async {
+      final stdin = _ScriptedStdin(lines, error: stdinError);
+      final out = _CapturedStdout();
+      final err = _CapturedStdout();
+      await IOOverrides.runZoned(
+        () => server.main(const <String>[]),
+        stdin: () => stdin,
+        stdout: () => out,
+        stderr: () => err,
+      );
+      await out.close();
+      await err.close();
+      return (out: out.text, err: err.text);
+    }
+
+    test('a broken stdin stream ends the session cleanly', () async {
+      final result = await run(const [], stdinError: StateError('pipe broke'));
+      expect(
+        result.err,
+        contains('stdin stream failed: Bad state: pipe broke'),
+      );
+      expect(
+        result.out,
+        isEmpty,
+        reason: 'nothing was requested, nothing answered',
+      );
+    });
+
+    test(
+      '--version identifies the server and returns before the loop',
+      () async {
+        final out = _CapturedStdout();
+        final err = _CapturedStdout();
+        await IOOverrides.runZoned(
+          () => server.main(const ['--version']),
+          stdout: () => out,
+          stderr: () => err,
+        );
+        await out.close();
+        await err.close();
+        expect(out.text.trim(), 'Zorphy MCP Server v$packageVersion');
+        expect(
+          err.text,
+          isEmpty,
+          reason: 'the version path never starts a loop',
+        );
+      },
+    );
+
+    test('serves protocol methods, notifications, and malformed input', () async {
+      final result = await run([
+        '{"jsonrpc":"2.0","id":1,"method":"initialize"}',
+        '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+        '{"jsonrpc":"2.0","id":2,"method":"tools/list"}',
+        // An id-bearing request for a notification-named method is a request:
+        // it must answer an envelope, not a bare `{}`.
+        '{"jsonrpc":"2.0","id":3,"method":"notifications/initialized"}',
+        '{"jsonrpc":"2.0","id":4,"method":"nope"}',
+        // Every invalid-request shape, each answered with a null id where the
+        // request's own id cannot be trusted.
+        '{"jsonrpc":"1.0","id":5,"method":"initialize"}',
+        '{"jsonrpc":"2.0","id":{"nested":1},"method":"initialize"}',
+        '{"jsonrpc":"2.0","id":6}',
+        '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":7}',
+        '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":null}',
+        '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":[]}',
+        '{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":42}}',
+        '{"jsonrpc":"2.0","id":11,"method":"tools/call",'
+            '"params":{"name":"list_entities","arguments":"nope"}}',
+        // Not JSON at all, JSON that is not a request object, blank lines.
+        'not json',
+        '[]',
+        '',
+      ]);
+      final parsed = responses(result.out);
+
+      expect(
+        (parsed.byId[1]!['result'] as Map)['protocolVersion'],
+        '2024-11-05',
+      );
+      expect((parsed.byId[2]!['result'] as Map)['tools'] as List, isNotEmpty);
+      expect(parsed.byId[3]!['result'], isEmpty);
+      expect((parsed.byId[4]!['error'] as Map)['code'], -32601);
+      for (final id in [6, 7, 8, 9, 10, 11]) {
+        expect(
+          (parsed.byId[id]!['error'] as Map)['code'],
+          id == 6 ? -32600 : -32602,
+          reason: 'id $id',
+        );
+      }
+      // The null-id answers: the invalid jsonrpc, the untrusted id, the parse
+      // error and the non-object request.
+      expect([
+        for (final response in parsed.unattributed)
+          (response['error'] as Map)['code'],
+      ], unorderedEquals([-32600, -32600, -32700, -32600]));
+      // The notification is work without an answer: nothing was written for
+      // it, and nothing for a blank line either.
+      expect(
+        parsed.byId.keys,
+        unorderedEquals([1, 2, 3, 4, 6, 7, 8, 9, 10, 11]),
+      );
+      expect(result.err, contains('starting'));
+      expect(result.err, isNot(contains('Unhandled exception')));
+    });
+
+    test('every declared tool runs end to end in the workspace', () async {
+      await File('${workdir.path}/probe.json').writeAsString(
+        jsonEncode({
+          'name': 'FromJson',
+          'archetype': 'value',
+          'fields': [
+            {'name': 'label', 'type': 'String'},
+          ],
+        }),
+      );
+      final result = await run([
+        // A dry run writes nothing and labels the path as a preview.
+        _call(10, 'create_entity', {
+          'name': 'Preview',
+          'archetype': 'entity',
+          'dryRun': true,
+        }),
+        _call(11, 'create_entity', {
+          'name': 'Probe',
+          'archetype': 'entity',
+          'fields': [
+            {'name': 'id', 'type': 'String'},
+          ],
+        }),
+        // A union with string-form and object-form variants.
+        _call(12, 'create_entity', {
+          'name': 'Shape',
+          'archetype': 'union',
+          'variants': [
+            'Circle:radius:double',
+            {
+              'name': 'Square',
+              'fields': [
+                {'name': 'side', 'type': 'double'},
+              ],
+            },
+          ],
+        }),
+        _call(13, 'create_enum', {
+          'name': 'Color',
+          'values': ['red', 'green'],
+        }),
+        _call(14, 'add_field', {
+          'name': 'Probe',
+          'fields': [
+            {'name': 'extra', 'type': 'int'},
+          ],
+        }),
+        _call(15, 'new_entity', {'name': 'Quick'}),
+        _call(16, 'create_entity_from_json', {'path': 'probe.json'}),
+        _call(17, 'list_entities', {}),
+        _call(18, 'migrate_v3', {'path': '.'}),
+        _call(19, 'validate', {'directory': '.'}),
+        _call(20, 'doctor', {'directory': '.'}),
+        // No pubspec here: the spawned build_runner fails fast and the
+        // failure is a bounded, fully drained tail.
+        _call(21, 'build', {}),
+        // An arguments-less call reaches the tool's default directory.
+        '{"jsonrpc":"2.0","id":22,"method":"tools/call",'
+            '"params":{"name":"list_entities"}}',
+      ]);
+      final parsed = responses(result.out);
+
+      String text(int id) =>
+          (((parsed.byId[id]!['result'] as Map)['content'] as List).single
+                  as Map)['text']
+              as String;
+      bool isError(int id) =>
+          (parsed.byId[id]!['result'] as Map)['isError'] == true;
+
+      expect(text(10), startsWith('Would create entity: Preview'));
+      expect(text(11), startsWith('Created entity: Probe'));
+      expect(text(12), startsWith('Created union: Shape'));
+      expect(text(13), contains('Created enum: Color'));
+      expect(text(14), contains('field(s) to Probe'));
+      expect(text(15), contains('Path:'));
+      expect(text(16), startsWith('Created value: FromJson'));
+      expect(text(17), contains('Probe'));
+      expect(isError(18), isFalse);
+      expect(isError(19), isFalse);
+      expect(text(19), anyOf(contains('problem'), contains('No problems')));
+      expect(text(20), contains('Health:'));
+      expect(isError(21), isTrue, reason: 'no pubspec means the build fails');
+      expect(isError(22), isNot(true));
+      for (final id in [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]) {
+        expect(isError(id), isFalse, reason: 'tool $id: ${text(id)}');
+      }
+    });
+
+    test('bad tool arguments are answered, never dropped requests', () async {
+      await File('${workdir.path}/array.json')
+          .writeAsString('["not", "an", "object"]');
+      final result = await run([
+        _call(30, 'create_entity', {}),
+        _call(31, 'create_entity', {'name': 'X', 'archetype': 'bogus'}),
+        _call(32, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'fields': 'nope',
+        }),
+        _call(33, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'fields': [
+            {'name': 1, 'type': 'String'},
+          ],
+        }),
+        _call(34, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'variants': [42],
+        }),
+        _call(35, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'variants': [
+            {'name': 'A', 'fields': 'nope'},
+          ],
+        }),
+        _call(36, 'create_enum', {
+          'name': 'E',
+          'values': [1],
+        }),
+        _call(37, 'add_field', {'name': 'Probe'}),
+        _call(38, 'new_entity', {'name': 42}),
+        // Confinement escapes are ArgumentErrors: a tool result, not -32602.
+        _call(39, 'list_entities', {'directory': '../escape'}),
+        _call(40, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'outputDir': '../escape',
+        }),
+        _call(41, 'create_entity_from_json', {'path': 'missing.json'}),
+        _call(42, 'migrate_v3', {}),
+        // The unknown tool is a tool failure too.
+        _call(43, 'no_such_tool', {}),
+        // Optional-argument type errors: each reader rejects a wrong type.
+        _call(44, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'principalKey': 42,
+        }),
+        _call(45, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'dryRun': 'yes',
+        }),
+        _call(46, 'create_enum', {'name': 'E', 'values': 'nope'}),
+        // A variant string without a name part is a decoder error, not a
+        // protocol error: it reaches `variantDefinitions` after validation.
+        _call(47, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'variants': [':x'],
+        }),
+        _call(48, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'fields': [
+            {'name': 'x', 'type': 1},
+          ],
+        }),
+        // Creator failures are tool results carrying the reason.
+        _call(49, 'add_field', {
+          'name': 'NoSuchEntity',
+          'fields': [
+            {'name': 'x', 'type': 'String'},
+          ],
+        }),
+        _call(50, 'new_entity', {'name': ''}),
+        // A JSON document that is not an object.
+        _call(51, 'create_entity_from_json', {'path': 'array.json'}),
+        _call(52, 'migrate_v3', {'path': 'no-such-dir', 'apply': true}),
+      ]);
+      final parsed = responses(result.out);
+
+      final invalidParams = <int>[];
+      for (final id in [
+        30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, //
+        44, 45, 46, 47, 48, 49, 50, 51, 52,
+      ]) {
+        final response = parsed.byId[id]!;
+        final error = response['error'] as Map?;
+        if (error != null) {
+          invalidParams.add(id);
+          expect(error['code'], -32602, reason: 'id $id');
+          expect(
+            error['message'],
+            startsWith('Invalid params'),
+            reason: 'id $id',
+          );
+        } else {
+          final part = ((response['result'] as Map)['content'] as List).single;
+          expect((part as Map)['text'], startsWith('Error:'), reason: 'id $id');
+        }
+      }
+      // Bad argument shapes are protocol errors; confinement and filesystem
+      // failures are tool results. Both classes are answered.
+      expect(invalidParams, isNotEmpty);
+      expect(invalidParams, isNot(contains(39)));
+      expect(invalidParams, isNot(contains(41)));
+      expect(invalidParams, isNot(contains(43)));
+    });
+
+    test('the workspace confinement refuses every escape shape', () {
+      final root = workdir.path;
+      final outside = Directory.systemTemp.createTempSync('zorphy_outside_');
+      addTearDown(() => outside.delete(recursive: true));
+      Directory('$root/inner').createSync();
+      Link('$root/escape').createSync(outside.path);
+
+      // Inside: a relative path, the root itself, and an absolute path.
+      expect(server.confineWorkspacePath('inner', argument: 'p'), isNotEmpty);
+      expect(
+        server.confineWorkspacePath('.', argument: 'p'),
+        Directory(root).resolveSymbolicLinksSync(),
+      );
+      expect(
+        server.confineWorkspacePath('$root/inner/a.dart', argument: 'p'),
+        '${Directory(root).resolveSymbolicLinksSync()}/inner/a.dart',
+      );
+
+      // Outside lexically, outside absolutely, and through a symlink.
+      expect(
+        () => server.confineWorkspacePath('../x', argument: 'p'),
+        throwsArgumentError,
+      );
+      expect(
+        () => server.confineWorkspacePath(outside.path, argument: 'p'),
+        throwsArgumentError,
+      );
+      expect(
+        () => server.confineWorkspacePath('escape/x.dart', argument: 'p'),
+        throwsArgumentError,
+      );
+      // A dangling symlink is followed by its written target: once created,
+      // a write through it would escape, so it is refused now.
+      Link('$root/dangling').createSync('${outside.path}/not-yet');
+      expect(
+        () => server.confineWorkspacePath('dangling', argument: 'p'),
+        throwsArgumentError,
+      );
+      // The same with a RELATIVE target, which is resolved against the
+      // link's own directory.
+      Link('$root/rel-dangling').createSync('../escape-target');
+      expect(
+        () => server.confineWorkspacePath('rel-dangling', argument: 'p'),
+        throwsArgumentError,
+      );
+      // A link cycle terminates instead of recursing forever.
+      Link('$root/cycle-a').createSync('cycle-b');
+      Link('$root/cycle-b').createSync('cycle-a');
+      expect(server.confineWorkspacePath('cycle-a', argument: 'p'), isNotEmpty);
+      // Not a path at all.
+      expect(
+        () => server.confineWorkspacePath(42, argument: 'p'),
+        throwsA(isA<Exception>()),
+      );
+      expect(
+        () => server.confineWorkspacePath('', argument: 'p'),
+        throwsA(isA<Exception>()),
+      );
+    });
+  });
+}
+
+String _call(int id, String tool, Map<String, dynamic> arguments) =>
+    jsonEncode({
+      'jsonrpc': '2.0',
+      'id': id,
+      'method': 'tools/call',
+      'params': {'name': tool, 'arguments': arguments},
+    });
+
+/// The JSON-RPC responses the server wrote, split by whether they carry a
+/// request id (a parse error or an untrusted id cannot be echoed).
+({Map<int, Map<String, dynamic>> byId, List<Map<String, dynamic>> unattributed})
+responses(String out) {
+  final byId = <int, Map<String, dynamic>>{};
+  final unattributed = <Map<String, dynamic>>[];
+  for (final line in const LineSplitter().convert(out)) {
+    final response = jsonDecode(line) as Map<String, dynamic>;
+    final id = response['id'];
+    if (id == null) {
+      unattributed.add(response);
+      continue;
+    }
+    expect(byId.containsKey(id), isFalse, reason: 'id $id answered twice');
+    byId[id as int] = response;
+  }
+  return (byId: byId, unattributed: unattributed);
+}
+
+/// A [Stdin] over a fixed script of lines (optionally failing at the end),
+/// installed through [IOOverrides].
+class _ScriptedStdin extends Stream<List<int>> implements Stdin {
+  _ScriptedStdin(Iterable<String> lines, {Object? error})
+    : _source = Stream<List<int>>.multi((controller) {
+        for (final line in lines) {
+          controller.add(utf8.encode('$line\n'));
+        }
+        if (error != null) controller.addError(error);
+        unawaited(controller.close());
+      });
+
+  final Stream<List<int>> _source;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => _source.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+
+  // The server loop only reads the stream; the sync surface is unused.
+  @override
+  int readByteSync() => throw UnsupportedError('readByteSync');
+
+  @override
+  String? readLineSync({
+    Encoding encoding = systemEncoding,
+    bool retainNewlines = false,
+  }) => throw UnsupportedError('readLineSync');
+
+  @override
+  bool get echoMode => true;
+
+  @override
+  set echoMode(bool echoMode) {}
+
+  @override
+  bool get echoNewlineMode => true;
+
+  @override
+  set echoNewlineMode(bool echoNewlineMode) {}
+
+  @override
+  bool get lineMode => true;
+
+  @override
+  set lineMode(bool lineMode) {}
+
+  @override
+  bool get hasTerminal => false;
+
+  @override
+  bool get supportsAnsiEscapes => false;
+}
+
+/// A [Stdout] that keeps what was written to it, installed through
+/// [IOOverrides] so the server loop's own writes are asserted.
+class _CapturedStdout implements Stdout {
+  final StringBuffer _buffer = StringBuffer();
+
+  String get text => _buffer.toString();
+
+  @override
+  Encoding encoding = utf8;
+
+  @override
+  String lineTerminator = '\n';
+
+  @override
+  bool get hasTerminal => false;
+
+  @override
+  int get terminalColumns => 80;
+
+  @override
+  int get terminalLines => 24;
+
+  @override
+  bool get supportsAnsiEscapes => false;
+
+  @override
+  IOSink get nonBlocking => this;
+
+  @override
+  void add(List<int> data) => _buffer.write(utf8.decode(data));
+
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) {}
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) async {}
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<void> get done async {}
+
+  @override
+  Future<void> flush() async {}
+
+  @override
+  void write(Object? object) => _buffer.write(object);
+
+  @override
+  void writeAll(Iterable<Object?> objects, [String separator = '']) =>
+      _buffer.writeAll(objects, separator);
+
+  @override
+  void writeCharCode(int charCode) => _buffer.writeCharCode(charCode);
+
+  @override
+  void writeln([Object? object = '']) => _buffer.writeln(object);
+}
