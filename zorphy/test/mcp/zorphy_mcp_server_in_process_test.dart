@@ -342,7 +342,7 @@ dev_dependencies:
           'name': 'X',
           'archetype': 'entity',
           'variants': [
-            {'fields': []},
+            {'fields': <Object?>[]},
           ],
         }),
         _call(55, 'create_entity', {
