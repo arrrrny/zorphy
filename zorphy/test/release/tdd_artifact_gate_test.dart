@@ -639,6 +639,77 @@ void main() {
       );
     });
 
+    test('a matched pair survives a pair list larger than a pipe buffer', () {
+      // #1267: the lock read was `printf … | grep -Fxq` under `pipefail`. When
+      // the pair MATCHES, `grep -q` exits at the first match, the writer takes
+      // SIGPIPE, and `pipefail` reports the pipeline as failed — a MATCHED
+      // pair read as a broken lock. That race turned the pair test above red
+      // once under host load and green on the identical rerun.
+      //
+      // The race is load-dependent because a real grep may drain the whole
+      // list into its buffer before scanning it. The shim below keeps grep's
+      // observable contract for this read (`-q` stops at the first match, and
+      // the first line IS the match) while the pair list is far larger than a
+      // pipe buffer, so the unread remainder is exactly what the writer blocks
+      // on: under the pipeline form, printf can never finish its write.
+      // Pad the file NAME, not the directory depth: macOS caps a path at
+      // MAXPATHLEN = 1024, so a deeply nested fixture dies in _write before
+      // the gate ever runs (NAME_MAX = 255 leaves plenty of room in the name).
+      const longSegment = 'a-very-long-directory-name-that-pads-the-pair-list';
+      final paddedName = List.filled(3, longSegment).join('-');
+      final head = <String, String>{
+        // Sorts first, so its pair is the first line of the pair list.
+        'zorphy/lib/src/aaa.dart': '// simplified\n',
+        'zorphy/test/aaa_test.dart': '// updated pair\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _behaviourPreservingRed,
+      };
+      for (var i = 0; i < 300; i++) {
+        head['zorphy/lib/src/bulk/file_${paddedName}_$i.dart'] = '// $i\n';
+      }
+      final baseCommit = commit({
+        'zorphy/test/aaa_test.dart': '// original pair\n',
+      }, 'chore: seed the pair that sorts first');
+      final headCommit = commit(
+        head,
+        'refactor: update the pair among many lib changes',
+      );
+
+      final realGrep = _run(root, ['bash', '-c', 'command -v grep']);
+      _write(root, '.shim/grep', '''
+#!/usr/bin/env bash
+# grep -q exits at the first match without draining stdin: read only the first
+# line (the pair list's first line IS the match) so the writer still blocks on
+# the unread remainder, and compare it to the pattern so a shim call that no
+# longer matches the pair is caught instead of passing on the flags alone.
+if [[ "\$1" == -* && "\$1" == *F* && "\$1" == *x* && "\$1" == *q* ]]; then
+  IFS= read -r first
+  [ "\$first" = "\$3" ] && exit 0
+  exit 1
+fi
+exec "$realGrep" "\$@"
+''');
+      _run(root, ['chmod', '+x', '.shim/grep']);
+
+      final result = Process.runSync(
+        'bash',
+        [gateScript, '--base', baseCommit, '--head', headCommit],
+        workingDirectory: root.path,
+        environment: {
+          'PATH': '${root.path}/.shim:${Platform.environment['PATH']}',
+        },
+      );
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'the changed source\'s own pair must stay matched however large '
+            'the pair list is (a printf|grep -q pipeline reads it as broken '
+            'under pipefail):\n$out',
+      );
+    });
+
     test(
       'a behaviour-preserving RED passes when the pair lives in test/runtime',
       () {
