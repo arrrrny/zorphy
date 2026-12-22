@@ -184,6 +184,14 @@ void main() {
     writeProbeAnalysisOptions(probe.path);
     Directory('${probe.path}/lib').createSync();
     Directory('${probe.path}/bin').createSync();
+    expect(
+      body,
+      allOf(contains('patchFromWire'), contains('keyDigestFromMap')),
+      reason:
+          'Stale example fixture: delete '
+          'example/lib/v3_archetypes/v3_archetypes.zorphy.dart and rerun '
+          'build_runner.',
+    );
     File('${probe.path}/lib/generated.dart').writeAsStringSync(
       "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n$body",
     );

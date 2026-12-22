@@ -21,9 +21,10 @@ Opt-in capability interfaces (the `ZorphyBoundedWireEncodable` shape from
 issue #1041) + base-typed extension dispatch, emitted by
 `EntityDescriptorGenerator`:
 
-- `ZorphyPatchWireDecodable<T>.patchFromWire(raw, {mode})` — delegates to the
+- `ZorphyPatchWireDecodable<T>.patchFromWire(raw)` — delegates to the
   generated `<Name>Patch.fromWire` static and folds the result into
-  `ZorphyBoundaryResult<ZorphyPatch<T>>`.
+  `ZorphyBoundaryResult<ZorphyPatch<T>>`; the concrete decoder owns the
+  envelope's unknown-key policy, so no wire mode is advertised at this seam.
 - `ZorphyKeyMapDigestible<T>.keyDigestFromMap(key)` — validates through
   `decodeKey`, formats with the same `_keySegment` chain `keyDigest` builds.
 - `ZorphySingleKeyDigestible<T>.keyDigestOf(Object key)` /

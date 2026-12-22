@@ -75,7 +75,7 @@ EntityDescriptorGenerator.patchFromWire + keyDigestFromMap (#1274) keyDigestFrom
 REAL `build_runner` output (`example/`, provisioned on demand, `dart compile
 exe`): a generic helper holding only the descriptor round-trips
 `patch.toWire()` → `descriptor.patchFromWire(wire)` identically to
-`ProductPatch.fromWire(wire)` (happy path, corrupt envelope, strict mode), and
+`ProductPatch.fromWire(wire)` (happy path, corrupt envelope), and
 `keyDigestFromMap(encodeKey(entity)) == keyDigest(entity)` byte-for-byte for
 `Product` (single key) and `CatalogItem` (composite, nullable `sku`, null and
 non-null), plus `keyDigestOf` parity on both key families.
