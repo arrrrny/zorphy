@@ -10,10 +10,12 @@
 @Timeout(Duration(minutes: 4))
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:analyzer/dart/element/element.dart';
 import 'package:build/build.dart';
+import 'package:logging/logging.dart';
 import 'package:package_config/package_config.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/builder.dart';
@@ -122,6 +124,90 @@ void main() {
       reason: 'the local Sibling declares no fromWire',
     );
   }
+
+  group('generator diagnostics reach the build log', () {
+    // A union whose unnamed redirecting factory the parser drops with a
+    // warning: the fixture that drives the forwarding below.
+    void writeUnnamedRedirectUnion() {
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "part 'nodes.zorphy.dart';\n\n"
+            '@ZorphyUnion()\n'
+            r'abstract class $Price {'
+            '\n'
+            r'  factory $Price(int min, int max) = $PriceRange;'
+            '\n'
+            '}\n\n'
+            r'class $PriceRange implements $Price {'
+            '\n'
+            '  final int min;\n'
+            '  final int max;\n'
+            r'  const $PriceRange(this.min, this.max);'
+            '\n'
+            '}\n',
+      );
+    }
+
+    Future<CapturingBuildStep> buildStepForNodes() async {
+      final root = await resolve('nodes.dart');
+      return CapturingBuildStep(SingleLibraryResolver(root), {
+        'lib/nodes.dart': 'd1',
+      });
+    }
+
+    // The emitter and the parser publish through `package:logging`; with
+    // hierarchical logging off a non-root logger publishes to `Logger.root`,
+    // which build_runner never listens on. The builder must forward those
+    // records to its own `log` zone logger, or `zorphy build` loses them.
+    test('a parser warning is forwarded to the build log', () async {
+      writeUnnamedRedirectUnion();
+      final buildStep = await buildStepForNodes();
+      // Detached: its records stay on its own stream instead of re-entering
+      // the root controller mid-dispatch the way a plain logger would.
+      final buildLogger = Logger.detached('build.bridge.test');
+      final forwarded = <LogRecord>[];
+      final subscription = buildLogger.onRecord.listen(forwarded.add);
+      addTearDown(subscription.cancel);
+
+      await runZoned(
+        () => zorphyBuilder(BuilderOptions.empty).build(buildStep),
+        zoneValues: {#buildLog: buildLogger},
+      );
+
+      expect(forwarded, isNotEmpty);
+      final record = forwarded.first;
+      expect(record.level, Level.WARNING);
+      expect(record.message, contains('skipped unnamed redirecting factory'));
+    });
+
+    test('a warning forwarded through a plain logger does not re-enter the '
+        'root stream mid-dispatch', () async {
+      writeUnnamedRedirectUnion();
+      final buildStep = await buildStepForNodes();
+      // A PLAIN logger publishes to `Logger.root` synchronously, exactly as
+      // build_runner's line-by-line display does from its `message` path.
+      // Forwarding inline would add to the root controller while it is
+      // still dispatching and raise `Cannot fire new event`.
+      final buildLogger = Logger('build.bridge.reentrant');
+      final forwarded = <LogRecord>[];
+      final subscription = Logger.root.onRecord
+          .where((record) => record.loggerName == buildLogger.fullName)
+          .listen(forwarded.add);
+      addTearDown(subscription.cancel);
+
+      await runZoned(
+        () => zorphyBuilder(BuilderOptions.empty).build(buildStep),
+        zoneValues: {#buildLog: buildLogger},
+      );
+
+      expect(forwarded, isNotEmpty);
+      expect(
+        forwarded.first.message,
+        contains('skipped unnamed redirecting factory'),
+      );
+    });
+  });
 
   group('the same-package closure and the names it addresses', () {
     test('a barrel export carries the sibling archetype', () async {

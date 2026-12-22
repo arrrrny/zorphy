@@ -9,6 +9,7 @@ import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/analysis/session.dart';
 import 'package:analyzer/dart/element/element.dart';
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/parser/archetype_parser.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
@@ -793,18 +794,18 @@ class \$PartBodies {
           methods: const [],
         );
 
-        final printed = <String>[];
-        await runZoned(
-          () async {
-            expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
-          },
-          zoneSpecification: ZoneSpecification(
-            print: (self, parent, zone, line) => printed.add(line),
-          ),
-        );
+        final records = <LogRecord>[];
+        final subscription = Logger.root.onRecord.listen(records.add);
+        addTearDown(subscription.cancel);
 
-        expect(printed, hasLength(1));
-        final message = printed.single;
+        expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
+        await pumpEventQueue();
+
+        expect(records, hasLength(1));
+        final record = records.single;
+        expect(record.level, Level.WARNING);
+        expect(record.loggerName, 'zorphy.parser');
+        final message = record.message;
         expect(message, contains('union \$Root'));
         expect(message, contains('skipped unnamed redirecting factory'));
         expect(message, contains('to \$Target'));
@@ -831,18 +832,19 @@ class \$PartBodies {
         methods: const [],
       );
 
-      final printed = <String>[];
-      await runZoned(
-        () async {
-          expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
-        },
-        zoneSpecification: ZoneSpecification(
-          print: (self, parent, zone, line) => printed.add(line),
-        ),
-      );
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
 
-      expect(printed.single, contains(r'union $ — skipped'));
-      expect(printed.single, endsWith(r'`factory $.new()`'));
+      expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
+      await pumpEventQueue();
+
+      expect(records, hasLength(1));
+      final record = records.single;
+      expect(record.level, Level.WARNING);
+      expect(record.loggerName, 'zorphy.parser');
+      expect(record.message, contains(r'union $ — skipped'));
+      expect(record.message, endsWith(r'`factory $.new()`'));
     });
 
     test(
@@ -866,17 +868,14 @@ class \$PartBodies {
           methods: const [],
         );
 
-        final printed = <String>[];
-        await runZoned(
-          () async {
-            expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
-          },
-          zoneSpecification: ZoneSpecification(
-            print: (self, parent, zone, line) => printed.add(line),
-          ),
-        );
+        final records = <LogRecord>[];
+        final subscription = Logger.root.onRecord.listen(records.add);
+        addTearDown(subscription.cancel);
 
-        expect(printed, isEmpty);
+        expect(ArchetypeParser.unionVariantFactories(root), isEmpty);
+        await pumpEventQueue();
+
+        expect(records, isEmpty);
       },
     );
   });

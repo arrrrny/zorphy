@@ -26,16 +26,14 @@ String _libraryPrefix(ZorphyNodeIr node) {
 extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
   /// Names a skipped forwarded member in the build log (issue #271 §3.4).
   void _logSkipped(ZorphyNodeIr node, String name) {
-    // ignore: avoid_print
-    print(
+    _log.warning(
       'zorphy: union ${node.cleanName} — skipped member "$name": the sealed '
       'root already declares a member with that name',
     );
   }
 
   void _logSkippedUnnamedFactory(ZorphyNodeIr node) {
-    // ignore: avoid_print
-    print(
+    _log.warning(
       'zorphy: union ${node.cleanName} — skipped unnamed body factory: the '
       'sealed root already declares the generated unnamed const constructor',
     );

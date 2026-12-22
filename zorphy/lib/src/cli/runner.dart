@@ -38,7 +38,7 @@ CommandRunner<int> buildZorphyRunner({
       ..addCommand(WatchCommand())
       ..addCommand(FromJsonCommand(output: output, errorOutput: errorOutput))
       ..addCommand(ValidateCommand(output: output, errorOutput: errorOutput))
-      ..addCommand(SelfUpdateCommand())
+      ..addCommand(SelfUpdateCommand(output: output))
       ..addCommand(DoctorCommand(output: output, errorOutput: errorOutput));
 
 /// Whether [args] asks for the CLI version at the TOP LEVEL only.

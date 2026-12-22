@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:build/build.dart' hide UnexpectedOutputException;
 import 'package:dart_style/dart_style.dart';
+import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:package_config/package_config.dart';
 import 'package:pub_semver/pub_semver.dart';
@@ -49,6 +50,45 @@ class _ZorphySharedPartBuilder extends Builder {
 
   @override
   Future<void> build(BuildStep buildStep) async {
+    // Route zorphy's `package:logging` diagnostics into the build log. With
+    // hierarchical logging off (the default), a non-root logger publishes to
+    // `Logger.root`, and build_runner only listens on its own `log` zone
+    // logger — without this bridge the emitter/parser warnings would never
+    // reach `zorphy build` output (#1276). Filtered to zorphy's own loggers so
+    // the subscription cannot swallow another package's records, and
+    // cancelled in `finally` so even a failing step leaves no listener behind.
+    //
+    // The forward is DEFERRED: `Logger.root` dispatches on a synchronous
+    // broadcast controller, and build_runner's line-by-line display logs the
+    // message back to `Logger.root` from inside that dispatch. Forwarding
+    // inline would add to a firing controller and raise
+    // `Cannot fire new event. Controller is already firing an event`
+    // (review finding on #1276). The queued forwards are drained before the
+    // step settles so no warning is dropped.
+    final pendingForwards = <Future<void>>[];
+    final logSubscription = Logger.root.onRecord
+        .where((record) => record.loggerName.startsWith('zorphy.'))
+        .listen((record) {
+          pendingForwards.add(
+            Future.microtask(
+              () => log.log(
+                record.level,
+                record.message,
+                record.error,
+                record.stackTrace,
+              ),
+            ),
+          );
+        });
+    try {
+      await _build(buildStep);
+    } finally {
+      await logSubscription.cancel();
+      await Future.wait(pendingForwards);
+    }
+  }
+
+  Future<void> _build(BuildStep buildStep) async {
     final resolver = buildStep.resolver;
     if (!await resolver.isLibrary(buildStep.inputId)) return;
 
