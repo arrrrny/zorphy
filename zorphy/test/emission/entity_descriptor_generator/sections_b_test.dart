@@ -156,4 +156,74 @@ void main() {
       expect(_render(_ir([input])), isNot(contains('principalKeyOf')));
     });
   });
+
+  group(
+    'EntityDescriptorGenerator.patchFromWire + keyDigestFromMap (#1274)',
+    () {
+      // The emitter formats long expressions across lines; the assertions on
+      // expression SHAPE therefore read a whitespace-collapsed view (single
+      // spaces, no newlines), while identifier-level `contains` stays verbatim.
+      String flat(String code) => code.replaceAll(RegExp(r'\s+'), ' ');
+
+      test('patchFromWire delegates to the entity patch static and folds to ZorphyPatch<T>', () {
+        final product = _node(r'$Product', fields: [_fld('id', 'String')]);
+        final code = flat(_render(_ir([product])));
+
+        expect(
+          code,
+          contains('ZorphyBoundaryResult<ZorphyPatch<Product>> patchFromWire('),
+        );
+        expect(code, contains('ZorphyWireMode mode = ZorphyWireMode.tolerant'));
+        expect(
+          code,
+          contains(
+            'return ProductPatch.fromWire(raw) '
+            '.fold<ZorphyBoundaryResult<ZorphyPatch<Product>>>(',
+          ),
+        );
+        expect(
+          code,
+          contains('(value) => BoundaryOk<ZorphyPatch<Product>>(value)'),
+        );
+        expect(code, contains('targetType: error.targetType'));
+        expect(code, contains('violations: error.violations'));
+      });
+
+      test('keyDigestFromMap validates through decodeKey and formats through _keySegment', () {
+        final listing = _node(
+          r'$Listing',
+          principalKeyFields: ['sellerId', 'sku'],
+          fields: [_fld('sellerId', 'String'), _fld('sku', 'String?')],
+        );
+        final code = flat(_render(_ir([listing])));
+
+        expect(
+          code,
+          contains('ZorphyBoundaryResult<String> keyDigestFromMap('),
+        );
+        expect(code, contains('final decoded = decodeKey(key);'));
+        expect(code, contains('return BoundaryErr<String>'));
+        expect(
+          code,
+          contains(
+            "return BoundaryOk( _keySegment('sellerId', key['sellerId']) + "
+            "_keySegment('sku', key['sku'])",
+          ),
+        );
+      });
+
+      test('neither wire member is emitted for a value descriptor', () {
+        final input = _node(
+          r'$Input',
+          archetype: ArchetypeKind.value,
+          fields: [_fld('street', 'String')],
+          principalKeyFields: const [],
+        );
+        final code = _render(_ir([input]));
+
+        expect(code, isNot(contains('patchFromWire')));
+        expect(code, isNot(contains('keyDigestFromMap')));
+      });
+    },
+  );
 }

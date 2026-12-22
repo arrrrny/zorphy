@@ -176,6 +176,32 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
       }),
     );
 
+    // Issue #1274: digest a TYPED key — the value `decodeKey` answers and the
+    // principal-key field carries — with the exact encoding [keyDigest] uses.
+    // One `_keySegment` call per component, in declaration order, so the two
+    // encodings agree byte-for-byte and no dummy entity is needed to reach
+    // the digest.
+    c.methods.add(
+      Method((m) {
+        m
+          ..name = 'keyDigestOf'
+          ..returns = referType('String')
+          ..requiredParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'key'
+                ..type = referType(singleKey ? 'Object' : '${name}Key'),
+            ),
+          )
+          ..body = Code(
+            singleKey
+                ? 'return _keySegment(${dartStringLiteral(keyFields.single)}, key);'
+                : 'return '
+                      '${keyDescriptors.map((field) => "_keySegment(${dartStringLiteral(field.name)}, key.${field.name})").join(' + ')};',
+          );
+      }),
+    );
+
     c.methods.add(
       Method((m) {
         m

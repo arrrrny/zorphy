@@ -194,4 +194,50 @@ void main() {
       expect(code, contains('intersection(theirs)'));
     });
   });
+
+  group('EntityDescriptorGenerator.keyDigestOf (issue #1274)', () {
+    test(
+      'a single-key descriptor digests the typed key through _keySegment',
+      () {
+        final product = _node(r'$Product', fields: [_fld('id', 'String')]);
+        final code = _render(_ir([product]));
+
+        expect(code, contains('String keyDigestOf(Object key)'));
+        expect(code, contains("return _keySegment('id', key);"));
+      },
+    );
+
+    test(
+      'a composite-key descriptor walks its components in declaration order',
+      () {
+        final listing = _node(
+          r'$Listing',
+          principalKeyFields: ['sellerId', 'sku'],
+          fields: [_fld('sellerId', 'String'), _fld('sku', 'String?')],
+        );
+        final code = _render(_ir([listing]));
+
+        expect(code, contains('String keyDigestOf(ListingKey key)'));
+        expect(
+          code,
+          contains(
+            "return _keySegment('sellerId', key.sellerId) + "
+            "_keySegment('sku', key.sku);",
+          ),
+        );
+      },
+    );
+
+    test('a value descriptor carries no key digest member', () {
+      final input = _node(
+        r'$Input',
+        archetype: ArchetypeKind.value,
+        fields: [_fld('street', 'String')],
+        principalKeyFields: const [],
+      );
+      final code = _render(_ir([input]));
+
+      expect(code, isNot(contains('keyDigestOf')));
+    });
+  });
 }

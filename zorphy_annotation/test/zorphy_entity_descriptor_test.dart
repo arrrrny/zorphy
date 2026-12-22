@@ -18,7 +18,7 @@ final class _Entity
 Field<_Entity, Object?> _field(String name, Object? Function(_Entity) read) =>
     Field<_Entity, Object?>(name, read);
 
-final class _SingleDescriptor implements ZorphySingleKeyDescriptor<_Entity> {
+base class _SingleDescriptor implements ZorphySingleKeyDescriptor<_Entity> {
   @override
   List<ZorphyIndex<_Entity>> get indexes => const <ZorphyIndex<_Entity>>[];
 
@@ -107,7 +107,7 @@ final class _SingleDescriptor implements ZorphySingleKeyDescriptor<_Entity> {
   ) => throw UnimplementedError();
 }
 
-final class _CompositeDescriptor implements ZorphyEntityDescriptor<_Entity> {
+base class _CompositeDescriptor implements ZorphyEntityDescriptor<_Entity> {
   @override
   List<ZorphyIndex<_Entity>> get indexes => const <ZorphyIndex<_Entity>>[];
 
@@ -235,6 +235,96 @@ void main() {
       expect(valueDescriptor, isNot(isA<ZorphyEntityDescriptor>()));
     });
   });
+
+  group('descriptor capability extensions (issue #1274)', () {
+    test(
+      'patchFromWire dispatches to a capable descriptor through the base type',
+      () {
+        final capable = _CapableCompositeDescriptor();
+        final ZorphyEntityDescriptor<_Entity> descriptor = capable;
+
+        final result = descriptor.patchFromWire({'id': 'a-1'});
+        expect(result.getOrThrow().toWire(), {'id': 'a-1'});
+        // The raw map is forwarded, not re-read or dropped.
+        expect(capable.lastRaw, {'id': 'a-1'});
+
+        // The wire mode rides along to the capability, and the default is
+        // the transport policy (tolerant), not a re-read of the raw map.
+        expect(
+          descriptor
+              .patchFromWire({'id': 'a-1'}, mode: ZorphyWireMode.strict)
+              .getOrThrow()
+              .toWire(),
+          {'id': 'a-1'},
+        );
+        expect(capable.lastMode, ZorphyWireMode.strict);
+        descriptor.patchFromWire({'id': 'a-1'});
+        expect(capable.lastMode, ZorphyWireMode.tolerant);
+
+        expect(descriptor.patchFromWire(const {}).isOk, isFalse);
+      },
+    );
+
+    test('keyDigestFromMap dispatches to a capable descriptor through the base type', () {
+      final ZorphyEntityDescriptor<_Entity> descriptor =
+          _CapableCompositeDescriptor();
+
+      expect(
+        descriptor.keyDigestFromMap({'id': 'a-1', 'sku': 's-9'}).getOrThrow(),
+        'id:a-1|sku:s-9',
+      );
+
+      // A component the digest cannot read is a boundary error, not a throw.
+      expect(descriptor.keyDigestFromMap({'sku': 's-9'}).isOk, isFalse);
+    });
+
+    test('keyDigestOf dispatches on the single-key family', () {
+      final capable = _CapableSingleDescriptor();
+      final ZorphySingleKeyDescriptor<_Entity> descriptor = capable;
+
+      expect(descriptor.keyDigestOf('a-1'), 'id:a-1');
+      // The key value is forwarded, not re-derived from a field read.
+      expect(capable.lastKey, 'a-1');
+    });
+
+    test('keyDigestOf dispatches on the composite-key family', () {
+      final ZorphyCompositeKeyDescriptor<_Entity, Object?> descriptor =
+          _CapableCompositeDescriptor();
+
+      expect(
+        descriptor.keyDigestOf(const {'id': 'a-1'}),
+        'composite:{id: a-1}',
+      );
+    });
+
+    test(
+      'a legacy descriptor without the capability throws UnsupportedError',
+      () {
+        final ZorphyEntityDescriptor<_Entity> legacy = _CompositeDescriptor();
+        expect(() => legacy.patchFromWire(const {}), throwsUnsupportedError);
+        expect(() => legacy.keyDigestFromMap(const {}), throwsUnsupportedError);
+
+        final ZorphySingleKeyDescriptor<_Entity> legacySingle =
+            _SingleDescriptor();
+        expect(() => legacySingle.keyDigestOf('a-1'), throwsUnsupportedError);
+      },
+    );
+
+    test('the error names the missing member and the regeneration path', () {
+      final ZorphyEntityDescriptor<_Entity> legacy = _CompositeDescriptor();
+
+      expect(
+        () => legacy.patchFromWire(const {}),
+        throwsA(
+          isA<UnsupportedError>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('patchFromWire'), contains('.zorphy.dart')),
+          ),
+        ),
+      );
+    });
+  });
 }
 
 final class _Value implements ZorphyValueBase, ZorphyBoundedWireEncodable {
@@ -283,4 +373,94 @@ final class _ValueDescriptor implements ZorphyValueDescriptor<_Value> {
     }
     return null;
   }
+}
+
+/// The minimal patch the capability results carry: only the wire surface the
+/// dispatch tests read.
+final class _FakePatch implements ZorphyPatch<_Entity> {
+  const _FakePatch(this.wire);
+
+  final Map<String, Object?> wire;
+
+  @override
+  bool get isEmpty => wire.isEmpty;
+
+  @override
+  bool get isNotEmpty => wire.isNotEmpty;
+
+  @override
+  _Entity apply(_Entity target) => target;
+
+  @override
+  ZorphyPatch<_Entity> compose(covariant ZorphyPatch<_Entity> next) => next;
+
+  @override
+  ZorphyPatch<_Entity> invert(_Entity before) => this;
+
+  @override
+  Map<String, Object?> toWire() => wire;
+
+  @override
+  Set<String> get changedPaths => wire.keys.map((key) => '/$key').toSet();
+}
+
+/// A single-key descriptor generated by a CURRENT emitter: it declares the
+/// digest-of-key capability on top of the scalar surface, and records the
+/// key it was handed so the tests can pin the forwarding.
+final class _CapableSingleDescriptor extends _SingleDescriptor
+    implements ZorphySingleKeyDigestable<_Entity> {
+  Object? lastKey;
+
+  @override
+  String keyDigestOf(Object key) {
+    lastKey = key;
+    return 'id:$key';
+  }
+}
+
+/// An entity descriptor generated by a CURRENT emitter: it declares the
+/// patch-wire and key-map capabilities on top of the composite surface, and
+/// records the wire mode it was handed so the tests can pin the forwarding.
+final class _CapableCompositeDescriptor extends _CompositeDescriptor
+    implements
+        ZorphyPatchWireDecodable<_Entity>,
+        ZorphyKeyMapDigestable<_Entity>,
+        ZorphyCompositeKeyDigestable<_Entity, Object?> {
+  ZorphyWireMode? lastMode;
+  Map<String, Object?>? lastRaw;
+
+  @override
+  ZorphyBoundaryResult<ZorphyPatch<_Entity>> patchFromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    lastMode = mode;
+    lastRaw = raw;
+    return raw['id'] is String
+        ? BoundaryOk<ZorphyPatch<_Entity>>(_FakePatch(raw))
+        : BoundaryErr<ZorphyPatch<_Entity>>(
+            targetType: '_Entity',
+            violations: [
+              const FieldViolation(
+                path: '/id',
+                expected: 'String',
+                actual: 'null',
+              ),
+            ],
+          );
+  }
+
+  @override
+  ZorphyBoundaryResult<String> keyDigestFromMap(Map<String, Object?> key) =>
+      key['id'] is String
+      ? BoundaryOk<String>('id:${key['id']}|sku:${key['sku']}')
+      : const BoundaryErr<String>(
+          targetType: '_Entity',
+          violations: [
+            FieldViolation(path: '/id', expected: 'String', actual: 'null'),
+          ],
+        );
+
+  @override
+  String keyDigestOf(Object? key) => 'composite:$key';
 }

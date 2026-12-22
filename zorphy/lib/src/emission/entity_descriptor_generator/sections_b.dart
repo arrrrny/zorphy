@@ -158,6 +158,79 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
       }),
     );
 
+    // Issue #1274: the generic seams over the patch envelope's static
+    // `fromWire` and over the key digest, so a runtime holding only the
+    // descriptor never names the concrete patch or entity.
+    if (identity) {
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'patchFromWire'
+            ..returns = referType('ZorphyBoundaryResult<ZorphyPatch<$name>>')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'raw'
+                  ..type = referType('Map<String, Object?>'),
+              ),
+            )
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'mode'
+                  ..named = true
+                  ..type = referType('ZorphyWireMode')
+                  ..defaultTo = const Code('ZorphyWireMode.tolerant'),
+              ),
+            )
+            // The envelope's unknown-key policy is stricter than either wire
+            // mode by construction, so the outcome is identical in both: this
+            // is exactly what `<Name>Patch.fromWire(raw)` answers, refolded
+            // into the descriptor's `ZorphyPatch<$name>` result type (a
+            // `ZorphyBoundaryResult<NamePatch>` is not a
+            // `ZorphyBoundaryResult<ZorphyPatch<$name>>` — the result wrapper
+            // is invariant where the patch class is not).
+            ..body = Code(
+              'return ${name}Patch.fromWire(raw)'
+              '.fold<ZorphyBoundaryResult<ZorphyPatch<$name>>>('
+              '(value) => BoundaryOk<ZorphyPatch<$name>>(value), '
+              '(error) => BoundaryErr<ZorphyPatch<$name>>('
+              'targetType: error.targetType, '
+              'violations: error.violations));',
+            );
+        }),
+      );
+
+      c.methods.add(
+        Method((m) {
+          m
+            ..name = 'keyDigestFromMap'
+            ..returns = referType('ZorphyBoundaryResult<String>')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'key'
+                  ..type = referType('Map<String, Object?>'),
+              ),
+            )
+            // Validate through decodeKey (one violation shape, one pointer
+            // policy), then format with the SAME `_keySegment` chain
+            // [keyDigest] builds over the entity — the two encodings agree
+            // byte-for-byte by construction.
+            ..body = Code(
+              'final decoded = decodeKey(key);\n'
+              'if (decoded case BoundaryErr(:final targetType, '
+              ':final violations)) {\n'
+              '  return BoundaryErr<String>('
+              'targetType: targetType, violations: violations);\n'
+              '}\n'
+              'return BoundaryOk('
+              '${keyDescriptors.map((field) => "_keySegment(${dartStringLiteral(field.name)}, key[${dartStringLiteral(field.name)}])").join(' + ')});',
+            );
+        }),
+      );
+    }
+
     if (identity && singleKey) {
       c.methods.add(
         Method((m) {
