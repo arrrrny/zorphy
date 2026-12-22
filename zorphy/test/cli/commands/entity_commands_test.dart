@@ -21,6 +21,19 @@ void main() {
   });
 
   group('CreateCommand', () {
+    test('every command names and describes itself', () {
+      for (final command in <Command<int>>[
+        CreateCommand(),
+        NewCommand(),
+        EnumCommand(),
+        AddFieldCommand(),
+        FromJsonCommand(),
+      ]) {
+        expect(command.name, isNotEmpty);
+        expect(command.description, isNotEmpty);
+      }
+    });
+
     test('a record-typed field reaches the entity as one field', () async {
       final code = await _run(CreateCommand(), [
         'create',
@@ -83,6 +96,69 @@ void main() {
         ]),
         throwsA(isA<ArgumentError>()),
       );
+    });
+
+    test('string-form variants become union members', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Shape',
+        '--archetype',
+        'union',
+        '--variant',
+        'Circle:radius:double',
+        '--variant',
+        'Empty:',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      // The exit code alone cannot tell both variants from one: assert the
+      // emitted factories, so a dropped or renamed member fails here.
+      final source = await File('${tmp.path}/shape/shape.dart').readAsString();
+      expect(
+        source,
+        contains(r'factory $Shape.circle({required double radius}) = $Circle;'),
+      );
+      expect(source, contains(r'factory $Shape.empty() = $Empty;'));
+    });
+
+    test('an intent records its replay-safety decision', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Intent',
+        '--archetype',
+        'intent',
+        '--replay-safe',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      // The flag must reach the annotation, not just parse: asserting the
+      // exit code alone passes when `--replay-safe` maps to false.
+      final source = await File('${tmp.path}/intent/intent.dart')
+          .readAsString();
+      expect(source, contains('@ZorphyIntent(replaySafe: true)'));
+    });
+
+    test('a blocked output directory is a runtime failure (exit 1)', () async {
+      // A FILE where the output directory should be: the creator catches the
+      // I/O failure and reports it instead of crashing.
+      final blocked = File('${tmp.path}/blocked')..writeAsStringSync('');
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final runner = CommandRunner<int>('zorphy_cli', '')
+        ..addCommand(CreateCommand(output: out, errorOutput: err));
+      final code = await runner.run([
+        'create',
+        '--name',
+        'Blocked',
+        '--output',
+        blocked.path,
+      ]);
+      expect(code, 1);
+      expect(err.toString(), isNotEmpty);
     });
 
     test('an explicit --replay-safe reaches an intent config', () async {
@@ -162,6 +238,40 @@ void main() {
       expect(code, 0);
     });
 
+    test('new reports a blocked output directory (exit 1)', () async {
+      final blocked = File('${tmp.path}/blocked-new')..writeAsStringSync('');
+      final err = StringBuffer();
+      final runner = CommandRunner<int>('zorphy_cli', '')
+        ..addCommand(NewCommand(errorOutput: err));
+      final code = await runner.run([
+        'new',
+        '--name',
+        'Blocked',
+        '--output',
+        blocked.path,
+      ]);
+      expect(code, 1);
+      expect(err.toString(), isNotEmpty);
+    });
+
+    test('enum reports a blocked output directory (exit 1)', () async {
+      final blocked = File('${tmp.path}/blocked-enum')..writeAsStringSync('');
+      final err = StringBuffer();
+      final runner = CommandRunner<int>('zorphy_cli', '')
+        ..addCommand(EnumCommand(errorOutput: err));
+      final code = await runner.run([
+        'enum',
+        '--name',
+        'Blocked',
+        '--value',
+        'a',
+        '--output',
+        blocked.path,
+      ]);
+      expect(code, 1);
+      expect(err.toString(), isNotEmpty);
+    });
+
     test('a failed new scaffold is a runtime failure (exit 1)', () async {
       // The output path is an existing FILE, so the entity directory cannot
       // be created and the creator returns a failure result.
@@ -203,6 +313,31 @@ void main() {
         tmp.path,
       ]);
       expect(code, 1);
+    });
+
+    test('grows an existing entity', () async {
+      final created = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Grow',
+        '--output',
+        tmp.path,
+      ]);
+      expect(created, 0);
+      final code = await _run(AddFieldCommand(), [
+        'add-field',
+        '--name',
+        'Grow',
+        '--field',
+        'extra:int',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      // The field must land in the entity: an add-field that silently
+      // appends nothing still exits 0.
+      final source = await File('${tmp.path}/grow/grow.dart').readAsString();
+      expect(source, contains('int get extra;'));
     });
 
     test('adds a field to an existing entity', () async {
@@ -263,6 +398,68 @@ void main() {
         '--dry-run',
       ]);
       expect(code, 0);
+    });
+
+    test('rich JSON infers scalars, nested objects and lists', () async {
+      final file = File('${tmp.path}/rich.json');
+      await file.writeAsString(
+        jsonEncode({
+          'title': 'x',
+          'createdAt': '2024-01-01T00:00:00.000Z',
+          'ratio': 1.5,
+          'active': true,
+          'tags': ['a'],
+          'address?': {'city': 'Izmir'},
+          'items': [
+            {'id': 1},
+          ],
+          'categories': [
+            {'id': 1},
+          ],
+          'boxes': [
+            {'id': 1},
+          ],
+          'nothing': null,
+        }),
+      );
+      final code = await _run(FromJsonCommand(), [
+        'from-json',
+        file.path,
+        '--name',
+        'Rich',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      // Representative inferred types: the JSON shape must reach the emitted
+      // fields, not merely run without error.
+      final source = await File('${tmp.path}/rich/rich.dart').readAsString();
+      expect(source, contains('String get title;'));
+      expect(source, contains('DateTime get createdAt;'));
+      expect(source, contains('double get ratio;'));
+      expect(source, contains('bool get active;'));
+      expect(source, contains(r'$RichAddress? get address;'));
+      expect(source, contains(r'List<$RichItem> get items;'));
+      expect(source, contains('dynamic? get nothing;'));
+    });
+
+    test('a blocked output directory is a runtime failure (exit 1)', () async {
+      final payload = File('${tmp.path}/blocked_payload.json');
+      await payload.writeAsString(jsonEncode({'id': 1}));
+      final blocked = File('${tmp.path}/blocked-json')..writeAsStringSync('');
+      final err = StringBuffer();
+      final runner = CommandRunner<int>('zorphy_cli', '')
+        ..addCommand(FromJsonCommand(errorOutput: err));
+      final code = await runner.run([
+        'from-json',
+        payload.path,
+        '--name',
+        'Blocked',
+        '--output',
+        blocked.path,
+      ]);
+      expect(code, 1);
+      expect(err.toString(), isNotEmpty);
     });
 
     test('a scaffold failure is a runtime failure (exit 1)', () async {
