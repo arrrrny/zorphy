@@ -70,8 +70,13 @@ Future<({int exitCode, String output})> runProcessCapturingOutput(
   String executable,
   List<String> args, {
   required Duration timeout,
+  String? workingDirectory,
 }) async {
-  final process = await Process.start(executable, args);
+  final process = await Process.start(
+    executable,
+    args,
+    workingDirectory: workingDirectory,
+  );
   final output = <String>[];
   final stdoutDone = process.stdout.transform(utf8.decoder).forEach(output.add);
   final stderrDone = process.stderr.transform(utf8.decoder).forEach(output.add);
@@ -105,11 +110,19 @@ Future<({int exitCode, String output})> runProcessCapturingOutput(
 }
 
 Future<String> _build(Map<String, Object?> arguments) async {
-  final result = await runProcessCapturingOutput('dart', [
-    'run',
-    'build_runner',
-    'build',
-  ], timeout: _buildTimeout);
+  final result = await runProcessCapturingOutput(
+    'dart',
+    [
+      'run',
+      'build_runner',
+      'build',
+      // The child must run in the workspace it builds, never in whatever
+      // directory the process happens to be in: a client (or a test) selects
+      // the workspace without a process-wide `chdir`.
+    ],
+    timeout: _buildTimeout,
+    workingDirectory: _workspaceRoot,
+  );
   // On a failed build the actionable diagnostic (the failing builder, the
   // error) is at the END of build_runner's output, so keep the LAST lines.
   final lines = result.output

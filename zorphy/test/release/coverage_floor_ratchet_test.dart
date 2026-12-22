@@ -30,7 +30,7 @@ import 'package:test/test.dart';
 ///
 /// Move it up in the same commit that raises `coverage-floor.txt`. It never
 /// decreases — that is the whole ratchet.
-const double recordedFloor = 95.85;
+const double recordedFloor = 98.0;
 
 /// The floor the gate is handed, as committed.
 double committedFloor() {

@@ -79,9 +79,20 @@ String _confinedOutputDir(Map<String, Object?> arguments) =>
     _optionalPath(arguments, 'outputDir') ??
     confineWorkspacePath(_defaultOutputDir, argument: 'outputDir');
 
+/// Test-only override of the workspace root.
+///
+/// `Directory.current` is process-wide state: a test that changes it races
+/// every suite running in another isolate of the same process. This override
+/// is isolate-local (top-level variables are not shared between isolates), so
+/// the in-process suite can point the tools at its scratch project without a
+/// `chdir`. `null` keeps the production root.
+@visibleForTesting
+String? workspaceRootOverride;
+
 /// The canonical workspace root every filesystem tool argument is confined
-/// to: the directory the MCP server was started in (the client's project).
-String get _workspaceRoot => Directory.current.path;
+/// to: the directory the MCP server was started in (the client's project),
+/// or [workspaceRootOverride] when a test injects one.
+String get _workspaceRoot => workspaceRootOverride ?? Directory.current.path;
 
 /// Canonical absolute path for a filesystem tool argument, confined to the
 /// MCP workspace root ([workspaceRoot], defaulting to the server's working

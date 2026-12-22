@@ -24,6 +24,17 @@ void main() {
       // `dart --version` is the cheapest real child: it exercises the actual
       // Process.start path without a build_runner run.
       expect(await runBuildRunner(['--version']), 0);
+      // A non-zero code must be forwarded too: `dart --bogus-flag` exits 64.
+      // Without this case a stub that always returned 0 would pass.
+      expect(await runBuildRunner(['--bogus-flag']), 64);
+    });
+  });
+
+  group('runBuildRunner', () {
+    test('runs the child and forwards its exit code', () async {
+      // `dart --version` is the cheapest real child: it exercises the actual
+      // Process.start path without a build_runner run.
+      expect(await runBuildRunner(['--version']), 0);
     });
   });
 

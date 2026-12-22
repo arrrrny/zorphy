@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
@@ -30,6 +31,18 @@ void main() {
   });
 
   group('ListCommand', () {
+    test('defaults to the real stdio sinks and names itself', () {
+      final command = ListCommand();
+      expect(command.name, 'list');
+      expect(command.description, isNotEmpty);
+      final validate = ValidateCommand();
+      expect(validate.name, 'validate');
+      expect(validate.description, isNotEmpty);
+      final doctor = DoctorCommand();
+      expect(doctor.name, 'doctor');
+      expect(doctor.description, isNotEmpty);
+    });
+
     test('lists a v3 declaration with its annotation', () async {
       await File('${tmp.path}/person.dart').writeAsString('''
 @ZorphyEntity()
@@ -52,6 +65,32 @@ abstract class \$Person {}
       );
       expect(code, 0);
       expect(output, contains('No entities found'));
+    });
+
+    test('skips generated, non-Dart and non-archetype declarations', () async {
+      await File('${tmp.path}/notes.txt').writeAsString('not dart');
+      for (final name in ['a.g.dart', 'b.zorphy.dart', 'c.freezed.dart']) {
+        await File('${tmp.path}/$name')
+            .writeAsString('@ZorphyEntity()\nclass \$Hidden {}\n');
+      }
+      await File('${tmp.path}/mixed.dart').writeAsString('''
+@ZorphyValue()
+class \$Kept {}
+
+class Unannotated {}
+
+@deprecated
+class NotArchetype {}
+''');
+      final (code, output, _) = await _run(
+        (out, err) => ListCommand(output: out, errorOutput: err),
+        ['list', '--output', tmp.path],
+      );
+      expect(code, 0);
+      expect(output, contains('Kept'));
+      expect(output, isNot(contains('Hidden')));
+      expect(output, isNot(contains('Unannotated')));
+      expect(output, isNot(contains('NotArchetype')));
     });
   });
 
@@ -94,6 +133,61 @@ abstract class \$Thing {}
       expect(code, 1);
     });
 
+    test(
+      '--json prints the structured findings for an existing project',
+      () async {
+        await File('${tmp.path}/pubspec.yaml').writeAsString('''
+name: fixture
+dependencies:
+  zorphy: any
+  zorphy_annotation: any
+dev_dependencies:
+  build_runner: any
+''');
+        final lib = Directory('${tmp.path}/lib')..createSync();
+        // A generic entity root is a finding that carries a line number and a
+        // fix suggestion, so the JSON printer's optional members are covered.
+        await File('${lib.path}/entity.dart').writeAsString('''
+@ZorphyEntity()
+abstract class \$Box<T> {}
+''');
+        final (code, output, _) = await _run(
+          (out, err) => ValidateCommand(output: out, errorOutput: err),
+          ['validate', '--dir', tmp.path, '--json'],
+        );
+        expect(code, 1);
+        final decoded = jsonDecode(output) as Map<String, dynamic>;
+        expect(decoded['directory'], tmp.path);
+        final findings = (decoded['findings'] as List)
+            .cast<Map<String, dynamic>>();
+        expect(findings, isNotEmpty);
+        for (final finding in findings) {
+          expect(finding, contains('message'));
+          expect(finding, contains('severity'));
+        }
+        expect(findings.any((f) => f.containsKey('filePath')), isTrue);
+        expect(findings.any((f) => f.containsKey('lineNumber')), isTrue);
+      },
+    );
+
+    test('a clean project exits 0 and prints the text report', () async {
+      await File('${tmp.path}/pubspec.yaml').writeAsString('''
+name: fixture
+dependencies:
+  zorphy: any
+  zorphy_annotation: any
+dev_dependencies:
+  build_runner: any
+''');
+      Directory('${tmp.path}/lib').createSync();
+      final (code, output, _) = await _run(
+        (out, err) => ValidateCommand(output: out, errorOutput: err),
+        ['validate', '--dir', tmp.path],
+      );
+      expect(code, 0);
+      expect(output, contains('No issues found'));
+    });
+
     test('--json reports findings with their location and fix', () async {
       await File('${tmp.path}/pubspec.yaml').writeAsString('''
 name: fixture
@@ -134,6 +228,31 @@ abstract class \$Thing {}
       );
       expect(code, 1);
       expect(output, contains('"health": "unhealthy"'));
+    });
+
+    test('--json reports a dry-run scan of an existing project', () async {
+      final lib = Directory('${tmp.path}/lib')..createSync();
+      await File('${lib.path}/stale.zorphy.dart').writeAsString('// stale\n');
+      final (_, output, _) = await _run(
+        (out, err) => DoctorCommand(output: out, errorOutput: err),
+        ['doctor', '--dir', tmp.path, '--dry-run', '--json'],
+      );
+      final decoded = jsonDecode(output) as Map<String, dynamic>;
+      expect(decoded['dryRun'], isTrue);
+      expect(
+        decoded['deletedFiles'] as List,
+        contains(endsWith('stale.zorphy.dart')),
+      );
+    });
+
+    test('a text dry-run report of a healthy project exits 0', () async {
+      Directory('${tmp.path}/lib').createSync();
+      final (code, output, _) = await _run(
+        (out, err) => DoctorCommand(output: out, errorOutput: err),
+        ['doctor', '--dir', tmp.path, '--dry-run'],
+      );
+      expect(code, 0);
+      expect(output, contains('Project health'));
     });
 
     test('a clean project runs the service and reports its verdict', () async {

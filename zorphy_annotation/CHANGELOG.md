@@ -1,3 +1,26 @@
+## [3.11.0] - 2026-12-22
+
+### Added
+
+- **An imported generated union root resolves through its spec (#1257).**
+- **A foreign-package archetype field seeds through its MockData**, judged by
+  assignability to the field type (#1262, #1263).
+
+### Changed
+
+- Three modules are decomposed under the 350-LOC ceiling (#1250), and the
+  hierarchy resolver is split into parts (#1265).
+- Shared dev dependencies move to `zuraffa_mutation_test` 2.0.3,
+  `zuraffa_mutation_gate` 0.18.5 and `benchmark_harness` 2.4.1.
+
+### Fixed
+
+- **The docs build reports INCONCLUSIVE-OFF-HOST on an older host Node (#1246).**
+- **The tdd gate reads the unchanged-test lock without a SIGPIPE-prone
+  pipeline (#1267).**
+- **`print()` diagnostics are routed through logging and an injectable sink
+  (#1269).**
+
 ## [3.10.2] - 2026-12-21
 
 ### Fixed
