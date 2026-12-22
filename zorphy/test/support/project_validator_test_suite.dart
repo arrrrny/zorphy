@@ -1452,10 +1452,11 @@ abstract class \$Child extends \$Parent {
   String get id;
 }
 ''');
-        expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E007')),
-          isNotEmpty,
+        final finding = validate().findings.singleWhere(
+          (f) => f.message.contains('ZORPHY_E007'),
         );
+        expect(finding.message, contains('entity root'));
+        expect(finding.fixSuggestion, contains('root entity'));
       });
 
       test('a principal-key component is inherently covered', () {

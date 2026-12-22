@@ -187,6 +187,28 @@ dev_dependencies:
       expect(code, 0);
       expect(output, contains('No issues found'));
     });
+
+    test('--json reports findings with their location and fix', () async {
+      await File('${tmp.path}/pubspec.yaml').writeAsString('''
+name: fixture
+dependencies:
+  zorphy: any
+  zorphy_annotation: any
+''');
+      final lib = Directory('${tmp.path}/lib')..createSync();
+      await File('${lib.path}/entity.dart').writeAsString('''
+@ZorphyEntity()
+abstract class \$Thing {}
+''');
+      final (code, output, _) = await _run(
+        (out, err) => ValidateCommand(output: out, errorOutput: err),
+        ['validate', '--dir', tmp.path, '--json'],
+      );
+      expect(code, 1);
+      expect(output, contains('"findings"'));
+      expect(output, contains('"filePath"'));
+      expect(output, contains('"fixSuggestion"'));
+    });
   });
 
   group('DoctorCommand', () {
@@ -231,6 +253,48 @@ dev_dependencies:
       );
       expect(code, 0);
       expect(output, contains('Project health'));
+    });
+
+    test('a clean project runs the service and reports its verdict', () async {
+      final (code, output, _) = await _run(
+        (out, err) => DoctorCommand(output: out, errorOutput: err),
+        ['doctor', '--dir', tmp.path, '--dry-run'],
+      );
+      expect(code, 0);
+      expect(output, isNotEmpty);
+    });
+
+    test('--json reports the service result as JSON', () async {
+      final (code, output, _) = await _run(
+        (out, err) => DoctorCommand(output: out, errorOutput: err),
+        ['doctor', '--dir', tmp.path, '--dry-run', '--json'],
+      );
+      expect(code, 0);
+      expect(output, contains('"health"'));
+    });
+
+    test('commands default to the process sinks', () async {
+      final (listCode, _, _) = await _run((_, _) => ListCommand(), [
+        'list',
+        '--output',
+        tmp.path,
+      ]);
+      expect(listCode, 0);
+
+      final (validateCode, _, _) = await _run((_, _) => ValidateCommand(), [
+        'validate',
+        '--dir',
+        tmp.path,
+      ]);
+      expect(validateCode, 1); // no pubspec.yaml → validation error
+
+      final (doctorCode, _, _) = await _run((_, _) => DoctorCommand(), [
+        'doctor',
+        '--dir',
+        tmp.path,
+        '--dry-run',
+      ]);
+      expect(doctorCode, 0); // nothing to diagnose in an empty project
     });
   });
 }
