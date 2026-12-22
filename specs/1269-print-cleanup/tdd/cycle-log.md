@@ -22,7 +22,7 @@ through `package:logging` and the command output through `output`.
     Failed to load "test/cli/commands/update_commands_test.dart":
     test/cli/commands/update_commands_test.dart:16:62: Error: No named parameter with the name 'output'.
     test/cli/commands/update_commands_test.dart:35:32: Error: The getter 'out' isn't defined for the type 'SelfUpdateCommand'.
-  +0 -1: Some tests failed.
+  → +0 -1: Some tests failed.
   ```
 
 - The emitter skip warning against the pre-fix `print(...)`:
@@ -36,7 +36,7 @@ through `package:logging` and the command output through `output`.
     Expected: an object with length of <1>
       Actual: []
        Which: has length of <0>
-  +13 -1: Some tests failed.
+  → +13 -1: Some tests failed.
   ```
 
 - The parser diagnostic capture against the pre-fix `print(...)`:
@@ -54,7 +54,7 @@ through `package:logging` and the command output through `output`.
     Expected: an object with length of <1>
       Actual: []
        Which: has length of <0>
-  +1 -2: Some tests failed.
+  → +1 -2: Some tests failed.
   ```
 
 **GREEN step.** The emitter and the parser warn through a `Logger`
