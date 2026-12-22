@@ -111,9 +111,16 @@ void main() {
         'Empty:',
         '--output',
         tmp.path,
-        '--dry-run',
       ]);
       expect(code, 0);
+      // The exit code alone cannot tell both variants from one: assert the
+      // emitted factories, so a dropped or renamed member fails here.
+      final source = await File('${tmp.path}/shape/shape.dart').readAsString();
+      expect(
+        source,
+        contains(r'factory $Shape.circle({required double radius}) = $Circle;'),
+      );
+      expect(source, contains(r'factory $Shape.empty() = $Empty;'));
     });
 
     test('an intent records its replay-safety decision', () async {
@@ -126,9 +133,13 @@ void main() {
         '--replay-safe',
         '--output',
         tmp.path,
-        '--dry-run',
       ]);
       expect(code, 0);
+      // The flag must reach the annotation, not just parse: asserting the
+      // exit code alone passes when `--replay-safe` maps to false.
+      final source = await File('${tmp.path}/intent/intent.dart')
+          .readAsString();
+      expect(source, contains('@ZorphyIntent(replaySafe: true)'));
     });
 
     test('a blocked output directory is a runtime failure (exit 1)', () async {
@@ -248,6 +259,10 @@ void main() {
         tmp.path,
       ]);
       expect(code, 0);
+      // The field must land in the entity: an add-field that silently
+      // appends nothing still exits 0.
+      final source = await File('${tmp.path}/grow/grow.dart').readAsString();
+      expect(source, contains('int get extra;'));
     });
   });
 
@@ -315,9 +330,18 @@ void main() {
         'Rich',
         '--output',
         tmp.path,
-        '--dry-run',
       ]);
       expect(code, 0);
+      // Representative inferred types: the JSON shape must reach the emitted
+      // fields, not merely run without error.
+      final source = await File('${tmp.path}/rich/rich.dart').readAsString();
+      expect(source, contains('String get title;'));
+      expect(source, contains('DateTime get createdAt;'));
+      expect(source, contains('double get ratio;'));
+      expect(source, contains('bool get active;'));
+      expect(source, contains(r'$RichAddress? get address;'));
+      expect(source, contains(r'List<$RichItem> get items;'));
+      expect(source, contains('dynamic? get nothing;'));
     });
 
     test('a blocked output directory is a runtime failure (exit 1)', () async {

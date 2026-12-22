@@ -26,8 +26,8 @@ for the Linux CI leg), in `coverage-floor.txt` and `recordedFloor`.
 | File | Change | Notes |
 |------|--------|-------|
 | `zorphy/test/mcp/zorphy_mcp_server_in_process_test.dart` | added | Runs the real MCP `main` in the test isolate with scripted stdin and captured stdout/stderr: protocol methods, notification semantics, malformed input, every declared tool, invalid-argument envelopes, creator failures, workspace confinement (lexical, absolute, symlink, dangling and relative-target links, link cycle), and a broken stdin stream. The MCP tree went from ~62 measured lines to 471/493. |
-| `zorphy/test/cli/commands/inspect_commands_test.dart` | modified | List filters (generated files, non-Dart, non-archetype declarations), the JSON validation report with optional members, a clean project (exit 0), doctor dry-run JSON and text output, and the default stdio sink constructors. 5 → 13 tests. |
-| `zorphy/test/cli/commands/entity_commands_test.dart` | modified | Union string-form variants, the intent `--replay-safe` flag, creator failure paths for create/new/enum/from-json, a successful add-field, and from-json inference of nullable keys, nested objects, object lists and scalar types. 10 → 21 tests. |
+| `zorphy/test/cli/commands/inspect_commands_test.dart` | modified | List filters (generated files, non-Dart, non-archetype declarations), the JSON validation report with optional members, a clean project (exit 0), doctor dry-run JSON and text output, and the default stdio sink constructors. 7 → 13 tests. |
+| `zorphy/test/cli/commands/entity_commands_test.dart` | modified | Union string-form variants, the intent `--replay-safe` flag, creator failure paths for create/new/enum/from-json, a successful add-field, and from-json inference of nullable keys, nested objects, object lists and scalar types. 12 → 21 tests. |
 | `zorphy/coverage-floor.txt` | modified | `95.85` → `98.0`: the floor ratchets up to the new measurement, never down. |
 | `zorphy/test/release/coverage_floor_ratchet_test.dart` | modified | `recordedFloor` moves with the floor, as the ratchet requires. |
 
@@ -55,7 +55,7 @@ templates (`.specify/extensions/chore/commands/`).
 
 ## Follow-ups
 
-- The remaining ~227 uncovered lines are single branches (emitter shape enums,
+- The remaining 184 uncovered lines are single branches (emitter shape enums,
   validator checks, migration scans); each is its own small test.
 - `lib/src/mcp/zorphy_mcp_server.dart`'s write-failure `exit(1)` path cannot be
   covered in-process (it would kill the runner); the subprocess contract suite

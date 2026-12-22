@@ -19,19 +19,19 @@ import 'package:zorphy/src/version.dart';
 void main() {
   group('in-process stdio loop', () {
     late Directory workdir;
-    late Directory previous;
 
     setUp(() async {
       workdir = await Directory.systemTemp.createTemp('zorphy_mcp_inproc_');
-      previous = Directory.current;
-      // The MCP workspace root is the server's working directory; the tools
-      // confine every path argument to it. Point it at the scratch project so
-      // the session can scaffold without touching this checkout.
-      Directory.current = workdir;
+      // The MCP workspace root is injectable for exactly this: `Directory`
+      // `.current` is process-wide, so changing it here would race every
+      // suite running in another isolate of the same process. The override
+      // is isolate-local, so it points the tools at the scratch project
+      // without touching this checkout or any concurrent suite.
+      server.workspaceRootOverride = workdir.path;
     });
 
     tearDown(() async {
-      Directory.current = previous;
+      server.workspaceRootOverride = null;
       await workdir.delete(recursive: true);
     });
 
@@ -226,7 +226,10 @@ void main() {
       expect(text(17), contains('Probe'));
       expect(isError(18), isFalse);
       expect(isError(19), isFalse);
-      expect(text(19), anyOf(contains('problem'), contains('No problems')));
+      // This workspace is deliberately not clean (no pubspec, ungenerated
+      // parts), so the finding is asserted by name: a clean answer would not
+      // carry it, and the old anyOf('problem' | 'No problems') matched both.
+      expect(text(19), contains('pubspec.yaml not found'), reason: text(19));
       expect(text(20), contains('Health:'));
       expect(isError(21), isTrue, reason: 'no pubspec means the build fails');
       expect(isError(22), isNot(true));
