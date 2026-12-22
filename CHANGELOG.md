@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.11.0] - 2026-12-22
+
+- generator fixes and the dev.59 fleet dependency refresh. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.10.2] - 2026-12-21
 
 - union sealed-type + GraphQL codec fix, covariant lens cast, patch carrier cast, SDK 3.11 format fixed point, annotation floor bump. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
