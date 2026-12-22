@@ -238,6 +238,19 @@ void main() {
     test('bad tool arguments are answered, never dropped requests', () async {
       await File('${workdir.path}/array.json')
           .writeAsString('["not", "an", "object"]');
+      await File('${workdir.path}/blocked-file').writeAsString('');
+      // A clean project so the default-directory calls reach their
+      // no-issues branches.
+      await File('${workdir.path}/pubspec.yaml').writeAsString('''
+name: probe
+environment:
+  sdk: ^3.9.0
+dependencies:
+  zorphy: any
+  zorphy_annotation: any
+dev_dependencies:
+  build_runner: any
+''');
       final result = await run([
         _call(30, 'create_entity', {}),
         _call(31, 'create_entity', {'name': 'X', 'archetype': 'bogus'}),
@@ -319,13 +332,54 @@ void main() {
         // A JSON document that is not an object.
         _call(51, 'create_entity_from_json', {'path': 'array.json'}),
         _call(52, 'migrate_v3', {'path': 'no-such-dir', 'apply': true}),
+        // Field and variant entries that are not objects.
+        _call(53, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'fields': [42],
+        }),
+        _call(54, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'variants': [
+            {'fields': []},
+          ],
+        }),
+        _call(55, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'variants': [
+            {
+              'name': 'A',
+              'fields': [42],
+            },
+          ],
+        }),
+        // A required array that is absent.
+        _call(56, 'create_enum', {'name': 'E'}),
+        // A FILE where the output directory should be: the creators catch
+        // the I/O failure and report it.
+        _call(57, 'create_entity', {
+          'name': 'X',
+          'archetype': 'entity',
+          'outputDir': 'blocked-file',
+        }),
+        _call(58, 'create_enum', {
+          'name': 'E',
+          'values': ['a'],
+          'outputDir': 'blocked-file',
+        }),
+        _call(59, 'new_entity', {'name': 'X', 'outputDir': 'blocked-file'}),
+        // The directory arguments default to the server's workspace.
+        _call(60, 'validate', {}),
+        _call(61, 'doctor', {}),
       ]);
       final parsed = responses(result.out);
 
       final invalidParams = <int>[];
       for (final id in [
         30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, //
-        44, 45, 46, 47, 48, 49, 50, 51, 52,
+        44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
       ]) {
         final response = parsed.byId[id]!;
         final error = response['error'] as Map?;
@@ -342,12 +396,23 @@ void main() {
           expect((part as Map)['text'], startsWith('Error:'), reason: 'id $id');
         }
       }
-      // Bad argument shapes are protocol errors; confinement and filesystem
-      // failures are tool results. Both classes are answered.
+      // Bad argument shapes are protocol errors; confinement, filesystem and
+      // creator failures are tool results. Both classes are answered.
       expect(invalidParams, isNotEmpty);
       expect(invalidParams, isNot(contains(39)));
       expect(invalidParams, isNot(contains(41)));
       expect(invalidParams, isNot(contains(43)));
+      expect(invalidParams, isNot(contains(57)));
+      expect(invalidParams, isNot(contains(58)));
+      expect(invalidParams, isNot(contains(59)));
+
+      // The default-directory calls reach a clean project.
+      String text(int id) =>
+          ((((parsed.byId[id]!['result'] as Map)['content'] as List).single
+                  as Map)['text']
+              as String);
+      expect(text(60), contains('No problems found'));
+      expect(text(61), contains('Health:'));
     });
 
     test('the workspace confinement refuses every escape shape', () {
