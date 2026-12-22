@@ -19,6 +19,14 @@ void main() {
     });
   });
 
+  group('runBuildRunner', () {
+    test('runs the child and forwards its exit code', () async {
+      // `dart --version` is the cheapest real child: it exercises the actual
+      // Process.start path without a build_runner run.
+      expect(await runBuildRunner(['--version']), 0);
+    });
+  });
+
   group('BuildCommand', () {
     test('passes the default build_runner arguments', () async {
       final seen = <List<String>>[];

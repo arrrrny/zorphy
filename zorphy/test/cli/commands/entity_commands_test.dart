@@ -84,6 +84,53 @@ void main() {
         throwsA(isA<ArgumentError>()),
       );
     });
+
+    test('an explicit --replay-safe reaches an intent config', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Command',
+        '--archetype',
+        'intent',
+        '--replay-safe',
+        '--output',
+        tmp.path,
+        '--dry-run',
+      ]);
+      expect(code, 0);
+    });
+
+    test('a valid variant list parses into union variants', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Shape',
+        '--archetype',
+        'union',
+        '--variant',
+        'Circle:radius:double',
+        '--variant',
+        'Bare:',
+        '--output',
+        tmp.path,
+        '--dry-run',
+      ]);
+      expect(code, 0);
+    });
+
+    test('a union with no variant is a failure result (exit 1)', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Shape',
+        '--archetype',
+        'union',
+        '--output',
+        tmp.path,
+        '--dry-run',
+      ]);
+      expect(code, 1);
+    });
   });
 
   group('NewCommand and EnumCommand', () {
@@ -114,6 +161,34 @@ void main() {
       ]);
       expect(code, 0);
     });
+
+    test('a failed new scaffold is a runtime failure (exit 1)', () async {
+      // The output path is an existing FILE, so the entity directory cannot
+      // be created and the creator returns a failure result.
+      final blocker = File('${tmp.path}/blocked')..writeAsStringSync('');
+      final code = await _run(NewCommand(), [
+        'new',
+        '--name',
+        'Person',
+        '--output',
+        blocker.path,
+      ]);
+      expect(code, 1);
+    });
+
+    test('a failed enum scaffold is a runtime failure (exit 1)', () async {
+      final blocker = File('${tmp.path}/blocked')..writeAsStringSync('');
+      final code = await _run(EnumCommand(), [
+        'enum',
+        '--name',
+        'Color',
+        '--value',
+        'red',
+        '--output',
+        blocker.path,
+      ]);
+      expect(code, 1);
+    });
   });
 
   group('AddFieldCommand', () {
@@ -128,6 +203,30 @@ void main() {
         tmp.path,
       ]);
       expect(code, 1);
+    });
+
+    test('adds a field to an existing entity', () async {
+      // add-field reads the entity from disk, so it is created for real.
+      final created = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Person',
+        '--field',
+        'name:String',
+        '--output',
+        tmp.path,
+      ]);
+      expect(created, 0);
+      final code = await _run(AddFieldCommand(), [
+        'add-field',
+        '--name',
+        'Person',
+        '--field',
+        'age:int',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
     });
   });
 
@@ -164,6 +263,68 @@ void main() {
         '--dry-run',
       ]);
       expect(code, 0);
+    });
+
+    test('a scaffold failure is a runtime failure (exit 1)', () async {
+      final file = File('${tmp.path}/payload.json');
+      await file.writeAsString(jsonEncode({'id': 1}));
+      final blocker = File('${tmp.path}/blocked')..writeAsStringSync('');
+      final code = await _run(FromJsonCommand(), [
+        'from-json',
+        file.path,
+        '--name',
+        'Payload',
+        '--output',
+        blocker.path,
+      ]);
+      expect(code, 1);
+    });
+
+    test('nullable keys, nested lists and scalar kinds are inferred', () async {
+      final file = File('${tmp.path}/payload.json');
+      await file.writeAsString(
+        jsonEncode({
+          // A trailing `?` marks the field nullable.
+          'age?': 3,
+          'score': 1.5,
+          'ok': true,
+          'tags': ['a'],
+          // A list of objects becomes a nested entity per singular name:
+          // -ies, -es and -s all reduce to the singular.
+          'categories': [
+            {'id': 1},
+          ],
+          'boxes': [
+            {'id': 2},
+          ],
+          'items': [
+            {'id': 3},
+          ],
+        }),
+      );
+      final code = await _run(FromJsonCommand(), [
+        'from-json',
+        file.path,
+        '--name',
+        'Payload',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+
+      // The exit code only proves the command ran: read the scaffold to pin
+      // what the inference actually produced.
+      final generated = await File('${tmp.path}/payload/payload.dart')
+          .readAsString();
+      // A trailing `?` marks the field nullable instead of renaming it.
+      expect(generated, contains('int? get age;'));
+      // Scalar values keep their inferred kinds.
+      expect(generated, contains('double get score;'));
+      expect(generated, contains('bool get ok;'));
+      // Object lists become nested entities named by their singular.
+      expect(generated, contains(r'List<$PayloadCategory> get categories;'));
+      expect(generated, contains(r'List<$PayloadBox> get boxes;'));
+      expect(generated, contains(r'List<$PayloadItem> get items;'));
     });
   });
 

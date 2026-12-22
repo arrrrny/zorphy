@@ -52,6 +52,21 @@ void main() {
       expect(signals.hasListener, isFalse);
     });
 
+    test('defaults to watching SIGINT and SIGTERM off Windows', () async {
+      final script = await writeScript('quick_default', '''
+import 'dart:io';
+
+void main() {
+  exit(3);
+}
+''');
+      final process = await Process.start('dart', [script.path]);
+      final code = await awaitWithSignalForwarding(process)
+          .timeout(const Duration(seconds: 120));
+
+      expect(code, 3);
+    }, skip: Platform.isWindows);
+
     test('forwards the signal to the child and reaps it', () async {
       final script = await writeScript('sleeper', '''
 import 'dart:io';
