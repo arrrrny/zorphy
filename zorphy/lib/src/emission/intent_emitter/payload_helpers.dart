@@ -67,6 +67,31 @@ extension _IntentPayloadHelpers on IntentEmitter {
     return field.emitsQuestionMark ? '$type?' : type;
   }
 
+  /// The snapshot expression for a declared collection field
+  /// (`List<String>.unmodifiable`, `Map<String, int>.unmodifiable`, …), or
+  /// `null` when [field] is not a `List`/`Set`/`Map`.
+  ///
+  /// The same policy `polymorphic_class_emitter/class_field_helpers.dart`
+  /// applies to every other archetype's `fromTrusted` (#1040, #1137): the outer
+  /// nullable suffix is dropped (an inner `?` belongs to the element type and
+  /// must survive), the element arguments are kept verbatim, and the
+  /// `$`-prefix is already lowered by [_dartType]. An intent has its own
+  /// constructor seam, so it restates the rule rather than reaching into the
+  /// other emitter's private helper.
+  String? _intentCollectionSnapshot(ZorphyFieldIr field) {
+    final bare = _stripQuestionMark(_dartType(field)).trim();
+    if (bare.startsWith('List<') && bare.endsWith('>')) {
+      return '$bare.unmodifiable';
+    }
+    if (bare.startsWith('Set<') && bare.endsWith('>')) {
+      return '$bare.unmodifiable';
+    }
+    if (bare.startsWith('Map<') && bare.endsWith('>')) {
+      return '$bare.unmodifiable';
+    }
+    return null;
+  }
+
   /// Strips the `$`/`$$` generator prefix from a type's source [text]
   /// (issue #600) wherever it introduces a generated class reference — at the
   /// start of the type or of any type argument — while leaving a `$` that is a
