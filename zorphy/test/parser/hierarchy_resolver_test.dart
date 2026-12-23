@@ -409,4 +409,74 @@ abstract class \$Order {
       },
     );
   });
+
+  group('intent digest identity phase (zorphy#1273)', () {
+    Future<PolymorphicIr> resolve(String source) async {
+      final root = Directory('test/.resolver_1273_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final fixture = Directory(root).createTempSync('fixture_');
+      addTearDown(() {
+        final rootDir = fixture.parent;
+        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+      });
+      final path = '${fixture.path}/nodes.dart';
+      File(path).writeAsStringSync(source);
+      final collection = AnalysisContextCollection(
+        includedPaths: [fixture.path],
+      );
+      final resolved =
+          await collection
+                  .contextFor(path)
+                  .currentSession
+                  .getResolvedLibrary(path)
+              as ResolvedLibraryResult;
+      final ir = HierarchyResolver.resolveLibrary(resolved.element);
+      await collection.dispose();
+      return ir;
+    }
+
+    test('a scoped identity resolves with no digest diagnostic', () async {
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#target])
+abstract class \$ScopedIntent {
+  String get target;
+  String get requestSlots;
+}
+''',
+      );
+
+      expect(ir.nodeFor(r'$ScopedIntent')!.identityFields, ['target']);
+      expect(
+        ir.diagnostics.map((diagnostic) => diagnostic.code),
+        isNot(contains(ZorphyDiagnosticCode.e009InvalidIntentIdentity)),
+      );
+      expect(
+        ir.diagnostics.map((diagnostic) => diagnostic.code),
+        isNot(contains(ZorphyDiagnosticCode.e010RedactedInDigest)),
+      );
+    });
+
+    test('an invalid identity is reported through the public entry', () async {
+      final ir = await resolve(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#missing])
+abstract class \$BrokenIntent {
+  String get target;
+}
+''',
+      );
+
+      expect(
+        ir.diagnostics.map((diagnostic) => diagnostic.code),
+        contains(ZorphyDiagnosticCode.e009InvalidIntentIdentity),
+      );
+    });
+  });
 }

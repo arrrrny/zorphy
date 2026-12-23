@@ -197,6 +197,10 @@ final class ArchetypeDeclaration {
   /// class name is the default, applied by [HierarchyResolver].
   final String? name;
 
+  /// `ZorphyIntent.identity` LOWERED to field names (zorphy#1273), in declared
+  /// order. Empty when the declaration names no identity (or is not an intent).
+  final List<String> identityFields;
+
   /// The explicit subtypes declared on the annotation (`List<Type>`), lowered
   /// to class elements. These are the subtypes the generator cannot infer from
   /// the same library — the cross-library escape hatch.
@@ -215,6 +219,7 @@ final class ArchetypeDeclaration {
     required this.explicitSubTypes,
     this.indexes = const [],
     this.name,
+    this.identityFields = const [],
     this.schemaVersion = 1,
     this.migrateWireName,
   });
@@ -272,9 +277,7 @@ final class ArchetypeParser {
     ZorphyArchetype archetype,
   ) {
     final reader = ConstantReader(annotation);
-    final principalKeyFields = _readPrincipalKeyFields(
-      reader.peek('principalKey'),
-    );
+    final principalKeyFields = _readSymbolFields(reader.peek('principalKey'));
 
     final migrateSymbol = reader.peek('migrateWireName');
     final migrateWireName = migrateSymbol == null || migrateSymbol.isNull
@@ -288,6 +291,7 @@ final class ArchetypeParser {
       discriminator: reader.peek('discriminator')?.stringValue ?? 'kind',
       replaySafe: reader.peek('replaySafe')?.boolValue,
       name: reader.peek('name')?.stringValue,
+      identityFields: _readSymbolFields(reader.peek('identity')),
       explicitSubTypes: _readExplicitSubTypes(reader),
       indexes: _readIndexes(element),
       schemaVersion: reader.peek('schemaVersion')?.intValue ?? 1,
@@ -295,15 +299,15 @@ final class ArchetypeParser {
     );
   }
 
-  /// Reads `ZorphyEntity.principalKey` in BOTH legal shapes — a single
-  /// `Symbol` (`#id`) and an ordered `List<Symbol>` (`[#sellerId, #sku]`) —
-  /// into the ordered component list the IR carries (issue #843).
+  /// Reads a `Symbol`/`List<Symbol>` annotation argument in BOTH legal shapes
+  /// into an ordered name list: `#id` is `['id']`, `[#sellerId, #sku]` keeps the
+  /// declared order (issue #843, reused by `identity` in #1273).
   ///
   /// `null`, an absent value and an explicitly `null` key all lower to the
   /// empty list. A non-symbol entry is dropped rather than stringified, so
   /// `[#a, 123]` reads as `['a']`; when no valid component remains the empty
   /// list fails the resolver's E001 exactly like an undeclared key.
-  static List<String> _readPrincipalKeyFields(ConstantReader? reader) {
+  static List<String> _readSymbolFields(ConstantReader? reader) {
     if (reader == null || reader.isNull) return const [];
     final value = reader.objectValue;
     final entries = value.toListValue();
