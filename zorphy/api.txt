@@ -636,7 +636,7 @@ package:zorphy/zorphy.dart:
     declared (getter: Object?)
     fields (getter: List<ZorphyField<T, Object?>>)
     name (getter: String)
-    paths (getter: List<String>?)
+    nestedPaths (getter: List<String>?)
     unique (getter: bool)
     toString (method: String Function())
   ZorphyIntent (class extends Object, final):
