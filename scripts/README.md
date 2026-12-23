@@ -187,6 +187,37 @@ the package directory. It stops at the first failing slice with that slice's
 exit code; `--keep-going` runs them all and exits non-zero if any failed,
 `--dry-run` prints the slices and runs nothing.
 
+### `gate_detached.sh`
+
+**Launch the merge gate detached from the agent step cap (issue #1279).**
+
+```bash
+./scripts/gate_detached.sh [--status <path>] [--log <path>] \
+    [--budget <seconds>] [--heartbeat-seconds 15] [--start-timeout 10] \
+    [--dry-run] [-- <local_ci args>...]
+```
+
+The agent harness caps one shell step (120s on a shared host), and that cap
+killed a healthy merge gate at 121s (exit 143) while the gate's own budget was
+10800s. The launcher starts `./scripts/local_ci.sh` from the monorepo root in
+its own session (`setsid`, `nohup`) under
+`zci run --status <path> --log <path>`, waits for the status document and
+returns at once:
+
+```
+gate detached (pid …)
+  status: /tmp/zorphy-gate-….json
+  poll:   dart pub global run zuraffa_ci:zci status --status-file … --json
+```
+
+Poll the document with `zci status --status-file <path> --json`; the log has
+the full gate output. `--budget` is the hard ceiling passed to
+`zci run --max-seconds`, defaulting to the `# gate-timeout:` header of
+`scripts/local_ci.sh` (5400s when undeclared). `--dry-run` prints the launch
+without running it, and everything after `--` goes to the gate
+(`--job test`, `--keep-going`, …).
+
+
 ### `check_lib_src_tree.sh`
 
 **Pre-publish guard against silent internal-module deletions (issue #358).**

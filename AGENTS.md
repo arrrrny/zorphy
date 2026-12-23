@@ -214,3 +214,20 @@ files by default, and runs every chunk as its own `dart test -j 2`, stopping at
 the first red slice (`--keep-going` runs them all, `--dry-run` prints the
 plan). The full suite is the merge gate's job (`scripts/local_ci.sh`), never
 one agent command.
+
+## Long gates run detached (hard rule)
+
+A long gate (`scripts/local_ci.sh`, a mutation sweep, any run measured in
+hours) is never started inside one agent shell call. The agent harness caps a
+single shell step (120s on a shared host), and that cap killed a healthy zorphy
+merge gate at 121s (exit 143, `Terminated`) while the gate's own budget was
+10800s — nothing was red, the cap was simply the invoking call's (issue
+#1279). The cap belongs to the harness, not this repository.
+
+`scripts/gate_detached.sh` is the launcher: it starts the gate in its own
+session (`setsid`), under `zci run --status <path> --log <path>`, and returns
+as soon as the status document exists. Poll that document with
+`zci status --status-file <path> --json` (never `ps` + log bytes by hand),
+and read the log for the full output. Never pipe a gate, and never hold a
+tool call open on one.
+
