@@ -48,6 +48,18 @@ enum ZorphyDiagnosticCode {
   /// fields from it (zorphy#1025 review).
   e008DuplicateWireKey,
 
+  /// `ZORPHY_E009` — a `@ZorphyIntent(identity: [...])` entry names no visible
+  /// payload field, names an ignored one, or contradicts
+  /// `@ZorphyField(includeInDigest: false)` (zorphy#1273). The identity is the
+  /// durable hash a replay is keyed on, so a silently dropped entry would make
+  /// two different intents digest alike.
+  e009InvalidIntentIdentity,
+
+  /// `ZORPHY_E010` — a `@ZorphyRedacted()` field is still hashed into the
+  /// intent's identity digest (zorphy#1273). A secret must never reach a
+  /// persisted digest, so the author has to exclude it explicitly.
+  e010RedactedInDigest,
+
   /// `ZORPHY_LINT_NO_BOOL_FLAGS` — a behavioral or lifecycle `bool` on a
   /// `@ZorphyState` / `@ZorphyIntent` / polymorphic variant (ISSUE-005, #180).
   ///
@@ -92,6 +104,8 @@ final class ZorphyDiagnostic {
     ZorphyDiagnosticCode.e006DuplicateIntentName => 'ZORPHY_E006',
     ZorphyDiagnosticCode.e007InvalidIndex => 'ZORPHY_E007',
     ZorphyDiagnosticCode.e008DuplicateWireKey => 'ZORPHY_E008',
+    ZorphyDiagnosticCode.e009InvalidIntentIdentity => 'ZORPHY_E009',
+    ZorphyDiagnosticCode.e010RedactedInDigest => 'ZORPHY_E010',
     ZorphyDiagnosticCode.lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
   };
 

@@ -286,6 +286,59 @@ final class \$Flags extends \$Base {
     });
   });
 
+  group('@ZorphyIntent identity lowering (zorphy#1273)', () {
+    late LibraryElement library;
+
+    setUpAll(() async {
+      library = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#target, #refreshKey])
+abstract class \$ScopedIntent {
+  String get target;
+  String get refreshKey;
+  String get requestSlots;
+}
+
+@ZorphyIntent(replaySafe: true, identity: [])
+abstract class \$UnscopedIntent {
+  String get target;
+}
+
+@ZorphyIntent(replaySafe: true, identity: [#target, 42])
+abstract class \$MixedIntent {
+  String get target;
+}
+''',
+      );
+    });
+
+    test('a symbol list lowers in declared order', () {
+      expect(
+        ArchetypeParser.parse(_class(library, r'$ScopedIntent'))!
+            .identityFields,
+        ['target', 'refreshKey'],
+      );
+    });
+
+    test('an empty identity lowers to the empty list', () {
+      expect(
+        ArchetypeParser.parse(_class(library, r'$UnscopedIntent'))!
+            .identityFields,
+        isEmpty,
+      );
+    });
+
+    test('a non-symbol entry is dropped, never stringified', () {
+      expect(
+        ArchetypeParser.parse(_class(library, r'$MixedIntent'))!.identityFields,
+        ['target'],
+      );
+    });
+  });
+
   group('non-fatal diagnostics (zorphy#1269)', () {
     test(
       'a dropped unnamed redirecting factory is reported on the parser logger',

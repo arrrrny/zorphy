@@ -49,6 +49,14 @@ final class ZorphyFieldIr {
   /// enum constant expression (`MyEnum.unknown`), or `null` (issue #1275).
   final String? unknownEnumValue;
 
+  /// Whether the field participates in an intent's `intentDigest()`
+  /// (`@ZorphyField(includeInDigest: false)` excludes it, zorphy#1273).
+  ///
+  /// Independent of [isIgnored]: an excluded field keeps its complete wire
+  /// form, so a crash-recovery checkpoint restores it, while the durable
+  /// identity hash skips it.
+  final bool includeInDigest;
+
   /// Whether the declaration carries `@ZorphyRedacted()` (zorphy#969).
   ///
   /// The generated `toString()` prints `<redacted>` for such a field instead
@@ -167,6 +175,7 @@ final class ZorphyFieldIr {
     this.isIgnored = false,
     this.includeIfNull,
     this.unknownEnumValue,
+    this.includeInDigest = true,
     this.constructorDefault,
     this.staticMemberNames = const {},
     this.isEnum = false,

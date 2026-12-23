@@ -1112,10 +1112,21 @@ void main() {
       expect(bare.pointer, '');
       expect(bare.wireName, isNull);
       expect(bare.ignore, isFalse);
+      expect(bare.includeInDigest, isTrue);
 
       const meta = ZorphyField(wireName: 'external_id', ignore: true);
       expect(meta.wireName, 'external_id');
       expect(meta.ignore, isTrue);
+    });
+
+    // Issue #1273: a field may stay on the wire (crash-recovery payload) while
+    // being excluded from the intent's durable identity digest.
+    test('includeInDigest is declarable and defaults to true', () {
+      expect(const ZorphyField().includeInDigest, isTrue);
+      expect(
+        const ZorphyField(includeInDigest: false).includeInDigest,
+        isFalse,
+      );
     });
 
     // Issue #1210: a consumer enabling `strict-inference` gets
@@ -1134,12 +1145,14 @@ void main() {
         pointer: '/product_id',
         wireName: 'product_id',
         ignore: true,
+        includeInDigest: false,
         get: ProductFields._getId,
         set: ProductFields._setId,
       );
       final erased = renamed.asObject;
       expect(erased.wireName, 'product_id');
       expect(erased.ignore, isTrue);
+      expect(erased.includeInDigest, isFalse);
       expect(erased.jsonKey, 'product_id');
       expect(erased.pointer, '/product_id');
     });

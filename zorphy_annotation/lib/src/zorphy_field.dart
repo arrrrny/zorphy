@@ -70,6 +70,17 @@ final class ZorphyField<T extends Object?, V extends Object?> {
   /// strict-by-name behavior.
   final Enum? unknownEnumValue;
 
+  /// Whether the field participates in a `@ZorphyIntent`'s identity digest
+  /// (`intentDigest()`), default `true` (zorphy#1273).
+  ///
+  /// `false` keeps the field COMPLETE on the wire (`toWire`/`fromWire`, so a
+  /// crash-recovery checkpoint still restores it) while leaving it out of the
+  /// durable identity hash: an ephemeral or sensitive payload (a refreshed
+  /// access slot, a nonce) survives the checkpoint without making two
+  /// logically identical intents digest differently. It is independent of
+  /// [ignore]: an ignored field is absent from both the wire and the digest.
+  final bool includeInDigest;
+
   final V Function(T instance)? _get;
 
   final T Function(T instance, V value)? _set;
@@ -100,6 +111,7 @@ final class ZorphyField<T extends Object?, V extends Object?> {
     this.ignore = false,
     this.includeIfNull,
     this.unknownEnumValue,
+    this.includeInDigest = true,
   });
 
   /// This field as a lens over the entity — the lens layer's accessor,
@@ -125,6 +137,7 @@ final class ZorphyField<T extends Object?, V extends Object?> {
     ignore: ignore,
     includeIfNull: includeIfNull,
     unknownEnumValue: unknownEnumValue,
+    includeInDigest: includeInDigest,
     get: (instance) => get(instance),
     set: (instance, value) => set(instance, value as V),
   );

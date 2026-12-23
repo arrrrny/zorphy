@@ -112,6 +112,11 @@ List<ZorphyFieldIr> _declaredFields(ClassElement element) {
         unknownEnumValue:
             _unknownEnumValue(getter) ??
             _unknownEnumValue(_declaringField(declaredByName, name)),
+        // Two declaration forms can carry the annotation (getter and the real
+        // field behind it): either saying `false` excludes the field.
+        includeInDigest:
+            _includeInDigest(getter) &&
+            _includeInDigest(_declaringField(declaredByName, name)),
         mockHint:
             _mockHint(getter) ??
             _mockHint(_declaringField(declaredByName, name)),

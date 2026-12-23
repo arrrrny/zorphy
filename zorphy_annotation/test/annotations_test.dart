@@ -140,10 +140,13 @@ void main() {
         'ZorphyUnion': {'discriminator'},
         // `name` is the declared identity name (zorphy#844), not a codegen
         // toggle: it changes the wire NAME a replay is keyed on, never whether
-        // a surface is generated.
+        // a surface is generated. `identity` (#1273) is the same kind of
+        // declaration: it scopes the durable digest to named payload fields
+        // and generates nothing conditionally.
         'ZorphyIntent': {
           'replaySafe',
           'name',
+          'identity',
           'discriminator',
           'explicitSubTypes',
         },
