@@ -145,9 +145,14 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
   // declared in this library or IMPORTED (#1272): the generated value carries
   // its own `toWire`/`fromWire`, so an intent in library B can carry a value
   // from library A (same package or a foreign package) exactly as it carries a
-  // local one. The old locality refusal assumed the composer's `knownNodes`
-  // was the only way the codec could classify a nested node; the field's wire
-  // metadata now records an imported contract too (see `_unresolvedWireTypes`).
+  // local one.
+  //
+  // An imported value qualifies only when its wire contract is readable, or
+  // its generated part is a same-phase output the library DECLARES, so the
+  // boundary codec classifies it as a nested node from `wireElementTypes` and
+  // calls its own `toWire`/`fromWire` (arrrrny/zorphy#1277). Without that
+  // contract the codec would treat it as a scalar, preserve the object on
+  // encode and reject the replayed map on decode (issue #606 review).
   if (element is ClassElement) {
     final declaration = ArchetypeParser.parse(element);
     if (declaration == null) {
@@ -168,6 +173,19 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
       // parameters (`Payload<T>.fromWire` is not valid Dart), so reject it
       // before reading its variants (#1287 review).
       if (element.typeParameters.isNotEmpty) {
+        return (encodable: false, entity: false);
+      }
+      final isLocal =
+          currentLibrary != null &&
+          element.library.identifier == currentLibrary.identifier;
+      // A sibling's generated part is a same-phase output this session cannot
+      // read (#1257), so the spec alone is accepted when its wire class is
+      // absent and the library declares that part; the recursive field check
+      // below still decides whether the payload has a canonical wire form
+      // (arrrrny/zorphy#1277).
+      if (!isLocal &&
+          _valueWirePair(element) == null &&
+          _samePhaseWireName(element) == null) {
         return (encodable: false, entity: false);
       }
       // A `@ZorphyUnion` is a canonical command payload when every variant it
@@ -201,6 +219,23 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
     }
     if (declaration != null && declaration.kind == ArchetypeKind.entity) {
       return (encodable: false, entity: true);
+    }
+    // A field may name the generated class instead of its `$` spec, because
+    // the annotation lives only on the spec. Only an IMPORTED one is admitted
+    // here: a local generated class is reachable through its spec spelling
+    // above, so the local contract stays exactly as it was.
+    final pair = _valueWirePair(element);
+    if (pair != null) {
+      final isLocal =
+          currentLibrary != null &&
+          pair.spec.library.identifier == currentLibrary.identifier;
+      if (!isLocal) {
+        return _encodableValueFields(
+          pair.spec,
+          currentLibrary: currentLibrary,
+          visited: visited,
+        );
+      }
     }
   }
   // Anything else is an unknown class with no canonical command form.
@@ -266,14 +301,6 @@ Iterable<ClassElement> _payloadAncestors(ClassElement element) sync* {
   }
 }
 
-/// Whether [type] is a `List`/`Set`/`Map`/`Iterable` (a nested collection
-/// element the boundary codec cannot recurse element codecs through).
-bool _isCollectionType(DartType type) {
-  final element = type.element;
-  return element != null &&
-      const {'List', 'Set', 'Map', 'Iterable'}.contains(element.name);
-}
-
 /// The top-level type arguments written in [text] (`List<A, B>` -> `[A, B]`),
 /// or empty when it has none. Each argument is trimmed: the analyzer's display
 /// string separates arguments with `, ` (`Map<String, Object?>`), and the
@@ -296,42 +323,6 @@ List<String> _typeArguments(String text) {
       argument.trim(),
   ];
 }
-
-/// Whether [type] is a `@ZorphyEntity` that is NOT a hierarchy leaf and NOT
-/// generic — the only entity shape whose `<T>Patch` implements
-/// `ZorphyPatch<T>` directly (issue #606 review).
-bool _isStandaloneEntity(DartType type) {
-  final element = type.element;
-  if (element is! ClassElement) return false;
-  final declaration = ArchetypeParser.parse(element);
-  if (declaration == null || declaration.kind != ArchetypeKind.entity) {
-    return false;
-  }
-  if (type is InterfaceType && type.typeArguments.isNotEmpty) return false;
-  return !_isHierarchyLeaf(element);
-}
-
-/// Whether [element] extends another `@ZorphyEntity` (a hierarchy leaf).
-bool _isHierarchyLeaf(ClassElement element) {
-  for (final supertype in element.allSupertypes) {
-    final superElement = supertype.element;
-    if (superElement is ClassElement && superElement != element) {
-      final declaration = ArchetypeParser.parse(superElement);
-      if (declaration != null && declaration.kind == ArchetypeKind.entity) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-String _qualifiedName(ClassElement element) {
-  final name = element.name ?? '';
-  final uri = element.library.uri.toString();
-  return '$uri#$name';
-}
-
-String _cleanName(String? name) => (name ?? '').replaceAll(r'$', '');
 
 /// One type reference the source wrote: the import [qualifier] it was written
 /// under (`''` when unprefixed) and the bare type [name].

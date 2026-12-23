@@ -181,6 +181,8 @@ lib/src/parser/hierarchy_resolver.dart 14
 lib/src/parser/hierarchy_resolver/node_reader.dart 51
 lib/src/parser/hierarchy_resolver/node_reader_fields.dart 17
 lib/src/parser/hierarchy_resolver/node_reader_types.dart 71
+lib/src/parser/hierarchy_resolver/node_reader_wire_types.dart 56
+lib/src/parser/hierarchy_resolver/resolver_value_helpers.dart 35
 lib/src/parser/hierarchy_resolver/resolve_finalize.dart 77
 lib/src/parser/hierarchy_resolver/resolve_phases.dart 43
 lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart 42

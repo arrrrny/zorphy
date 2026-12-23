@@ -74,6 +74,8 @@
     <file>lib/src/parser/hierarchy_resolver/resolver_type_helpers.dart</file>
     <file>lib/src/parser/hierarchy_resolver/node_reader_fields.dart</file>
     <file>lib/src/parser/hierarchy_resolver/node_reader_types.dart</file>
+    <file>lib/src/parser/hierarchy_resolver/node_reader_wire_types.dart</file>
+    <file>lib/src/parser/hierarchy_resolver/resolver_value_helpers.dart</file>
     <file>lib/src/parser/hierarchy_resolver/resolve_finalize.dart</file>
     <file>lib/src/ast/type_ref.dart</file>
     <file>lib/src/common/name_type.dart</file>

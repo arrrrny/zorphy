@@ -109,6 +109,212 @@ abstract class Probe {
     expect(both.wireInterfaceCodecs, isEmpty);
   });
 
+  // arrrrny/zorphy#1277: a @ZorphyValue declared in ANOTHER library is a
+  // canonical command payload once its generated class carries the wire
+  // contract (`fromWire`/`toWire`). The consumer may name the `$` spec or the
+  // generated class; the annotation only ever lives on the spec.
+  group('an imported @ZorphyValue', () {
+    const contract = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  String get note;
+}
+
+final class ImportedData implements \$ImportedData {
+  @override
+  final String note;
+  ImportedData({required this.note});
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'note': note};
+  static ZorphyBoundaryResult<ImportedData> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''';
+
+    Future<PolymorphicIr> resolveIntent(String fieldType) => _resolveFiles({
+      'contract.dart': contract,
+      'intents.dart':
+          '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  $fieldType get target;
+  String get refreshKey;
+}
+''',
+    });
+
+    Iterable<ZorphyDiagnostic> e004(PolymorphicIr ir) => ir.diagnostics.where(
+      (diagnostic) =>
+          diagnostic.code == ZorphyDiagnosticCode.e004FieldNotEncodable,
+    );
+
+    test('named by its generated class is a command payload', () async {
+      final ir = await resolveIntent('ImportedData');
+      expect(e004(ir), isEmpty);
+    });
+
+    test('named by its \$ spec is a command payload', () async {
+      final ir = await resolveIntent(r'$ImportedData');
+      expect(e004(ir), isEmpty);
+    });
+
+    test('whose own field has no wire codec is still refused', () async {
+      final ir = await _resolveFiles({
+        'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  Duration get ttl;
+}
+
+final class ImportedData implements \$ImportedData {
+  @override
+  final Duration ttl;
+  ImportedData({required this.ttl});
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'ttl': ttl.inMicroseconds};
+  static ZorphyBoundaryResult<ImportedData> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''',
+        'intents.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  \$ImportedData get target;
+}
+''',
+      });
+      expect(
+        e004(ir).single.message,
+        contains('ImportedData'),
+        reason: 'the imported value is still validated field by field',
+      );
+    });
+
+    // arrrrny/zorphy#1277: a sibling's generated part is a same-phase output
+    // the session cannot read, so the generated class is absent even though
+    // the build will write it. The spec's fields decide acceptance.
+    test('whose generated part is unreadable is a command payload', () async {
+      final ir = await _resolveFiles({
+        'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'contract.zorphy.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  String get note;
+}
+''',
+        'intents.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  \$ImportedData get target;
+}
+''',
+      });
+      expect(e004(ir), isEmpty);
+    });
+
+    // arrrrny/zorphy#1277 review: an absent clean-name class is only evidence
+    // of a same-phase output when the library DECLARES the generated part.
+    // Without the part, no class will ever be written and the codec would
+    // treat the value as a scalar (issue #606 review).
+    test('whose generated part is not declared is still refused', () async {
+      final ir = await _resolveFiles({
+        'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  String get note;
+}
+''',
+        'intents.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  \$ImportedData get target;
+}
+''',
+      });
+      expect(
+        e004(ir).single.message,
+        contains('ImportedData'),
+        reason: 'no declared part means the wire class never exists',
+      );
+    });
+
+    test(
+      'whose readable class carries no wire contract is still refused',
+      () async {
+        final ir = await _resolveFiles({
+          'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  String get note;
+}
+
+final class ImportedData implements \$ImportedData {
+  @override
+  final String note;
+  ImportedData({required this.note});
+}
+''',
+          'intents.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  \$ImportedData get target;
+}
+''',
+        });
+        expect(
+          e004(ir).single.message,
+          contains('ImportedData'),
+          reason:
+              'a readable generated class without a wire contract cannot '
+              'round-trip through the boundary codec',
+        );
+      },
+    );
+  });
   // #1287 review: the resolver must reach the same verdict as
   // `canonical_json.dart` for the top type and for written map arguments.
   test('the top type and map arguments agree with canonical_json', () async {

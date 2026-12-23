@@ -272,27 +272,6 @@ bool _forwardsRecursionPolicy(InterfaceElement element) {
   return false;
 }
 
-/// The names of types appearing in [type] (itself or as a type argument)
-/// that declare the Zorphy wire contract — a static `fromWire` returning
-/// `ZorphyBoundaryResult<…>`.
-///
-/// The boundary codec must decode these through their own codec; a reified
-/// `is` test can never succeed for a nested wire value (arrrrny/zorphy#1035).
-/// Generic types are excluded: a generic leaf's `fromWire` needs per-type-
-/// parameter codecs the node paths cannot forward, and `Box<T>.fromWire` is
-/// not valid Dart anyway (fail closed, mirroring `_known`). A type with an
-/// unrelated `static fromWire` (e.g. `ZorphyFilter<T>`) is not a wire type.
-Set<String> _wireElementTypes(DartType type, {String? written}) {
-  final names = <String>{};
-  for (final (current, name) in _writtenTypeTree(type, written)) {
-    final element = current.element;
-    if (element is InterfaceElement && _declaresWireContract(element)) {
-      if (name.isNotEmpty) names.add(name);
-    }
-  }
-  return Set.unmodifiable(names);
-}
-
 /// For each type in [type] (itself or a type argument) that declares the
 /// Zorphy wire contract, the name of the ONE directly implemented interface
 /// that declares the same contract, keyed by the type's source name
