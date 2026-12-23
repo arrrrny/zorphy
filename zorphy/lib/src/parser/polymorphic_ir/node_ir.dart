@@ -104,16 +104,6 @@ final class ZorphyNodeIr {
   /// wire payload is unaffected.
   final List<String> identityFields;
 
-  /// Whether [field] participates in this node's `intentDigest()`.
-  ///
-  /// One predicate for the emitter and the resolver's diagnostics: an ignored
-  /// field never participates, `@ZorphyField(includeInDigest: false)` excludes
-  /// it, and a declared [identityFields] allowlist narrows the rest.
-  bool digests(ZorphyFieldIr field) =>
-      !field.isIgnored &&
-      field.includeInDigest &&
-      (identityFields.isEmpty || identityFields.contains(field.name));
-
   /// Whether this node was lowered from a `@ZorphyUnion` factory variant.
   final bool isSyntheticLeaf;
 

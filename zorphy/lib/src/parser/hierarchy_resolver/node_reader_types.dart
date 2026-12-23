@@ -147,16 +147,6 @@ Set<String> _enumElementTypes(DartType type, {String? written}) {
   return Set.unmodifiable(names);
 }
 
-/// A field type as source text, WITHOUT a trailing `?`.
-///
-/// [DartType.getDisplayString] carries the nullability suffix itself; the
-/// IR keeps nullability in [ZorphyFieldIr.isNullable] so the emitter decides
-/// where the `?` goes (a type argument's `?` is not the field's).
-String _typeText(DartType type) {
-  final text = type.getDisplayString();
-  return text.endsWith('?') ? text.substring(0, text.length - 1) : text;
-}
-
 /// [type]'s tree paired with the spelling each level has in [written] (a
 /// declaration's type text as the source wrote it), falling back to the
 /// analyzer display text once the written text runs out.

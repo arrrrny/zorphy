@@ -95,3 +95,219 @@ String _qualifiedName(ClassElement element) {
 /// name for a spec `$Foo` (or `$Foo$Bar`) is what the pairing and the boundary
 /// classifier must match.
 String _cleanName(String? name) => (name ?? '').replaceAll(r'$', '');
+
+/// The type references [type]'s source text writes that its resolved elements
+/// do NOT name: the [InvalidType] leaves recovered from source
+/// ([declaredTypeText]), net of every name the type tree did resolve, each with
+/// the import qualifier it was written under (`p` in `p.Price`).
+Set<_UnresolvedReference> _unresolvedTypeReferences(
+  DartType type,
+  Fragment fragment,
+) {
+  final resolved = <String>{};
+  void collect(DartType current) {
+    final name = current.element?.name;
+    if (name != null) resolved.add(name);
+    if (current is InterfaceType) {
+      for (final argument in current.typeArguments) {
+        collect(argument);
+      }
+    }
+  }
+
+  collect(type);
+  final text = declaredTypeText(type, fragment);
+  final matches = _typeIdentifier.allMatches(text).toList(growable: false);
+  final references = <_UnresolvedReference>{};
+  for (var i = 0; i < matches.length; i++) {
+    final match = matches[i];
+    final name = match.group(0)!;
+    // A dotted name's head is a qualifier, not a type: `p` in `p.Price`.
+    if (i + 1 < matches.length &&
+        matches[i + 1].start == match.end + 1 &&
+        text[match.end] == '.') {
+      continue;
+    }
+    if (resolved.contains(name)) continue;
+    final qualifier =
+        i > 0 &&
+            matches[i - 1].end == match.start - 1 &&
+            text[match.start - 1] == '.'
+        ? matches[i - 1].group(0)!
+        : '';
+    references.add((qualifier: qualifier, name: name));
+  }
+  return references;
+}
+
+final _typeIdentifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
+
+/// A field type as source text, WITHOUT a trailing `?`.
+///
+/// [DartType.getDisplayString] carries the nullability suffix itself; the
+/// IR keeps nullability in [ZorphyFieldIr.isNullable] so the emitter decides
+/// where the `?` goes (a type argument's `?` is not the field's).
+String _typeText(DartType type) {
+  final text = type.getDisplayString();
+  return text.endsWith('?') ? text.substring(0, text.length - 1) : text;
+}
+
+/// Index components name a declared instance field, and one index lists a
+/// component once (the tuple would be ambiguous while `fields` listed it
+/// twice). Extracted from `_resolveSubtree`; same diagnostics, same order.
+void _checkIndexes(
+  ClassElement element,
+  ZorphyNodeIr node,
+  List<ZorphyDiagnostic> diagnostics,
+) {
+  // ZORPHY_E007 (issue #996) — an index component must name a declared
+  // instance field, and one index may not list a component twice (the tuple
+  // would be ambiguous while `fields` listed it twice).
+  if (node.archetype == ArchetypeKind.entity) {
+    for (final index in node.indexes) {
+      final name = index.effectiveName.isEmpty ? 'index' : index.effectiveName;
+      // The descriptor and `<Entity>Indexes` registry are emitted for the
+      // entity ROOT only, so a subtype declaration would be honored by mock
+      // seeding yet never reach a descriptor. Reject it at the declaration
+      // instead of dropping it silently.
+      if (node.superTypes.isNotEmpty) {
+        diagnostics.add(
+          ZorphyDiagnostic(
+            code: ZorphyDiagnosticCode.e007InvalidIndex,
+            nodeName: node.className,
+            message:
+                '${node.cleanName} index "$name" is declared on a subtype; '
+                '@ZorphyIndex is only supported on the entity root '
+                '--> fix: move the index to the root entity',
+          ),
+        );
+        continue;
+      }
+      if (index.malformed) {
+        diagnostics.add(
+          ZorphyDiagnostic(
+            code: ZorphyDiagnosticCode.e007InvalidIndex,
+            nodeName: node.className,
+            message:
+                '${node.cleanName} index "$name" lists a malformed component; '
+                'a component must be a #field, an ordered [#a, #b] list, '
+                'or a dot-separated nested @ZorphyValue getter path',
+          ),
+        );
+      }
+      if (index.fields.isEmpty) {
+        diagnostics.add(
+          ZorphyDiagnostic(
+            code: ZorphyDiagnosticCode.e007InvalidIndex,
+            nodeName: node.className,
+            message:
+                '${node.cleanName} index "$name" declares no components '
+                '--> fix: name at least one #field in @ZorphyIndex',
+          ),
+        );
+        continue;
+      }
+      final seen = <String>{};
+      for (final component in index.fields) {
+        if (!seen.add(component)) {
+          diagnostics.add(
+            ZorphyDiagnostic(
+              code: ZorphyDiagnosticCode.e007InvalidIndex,
+              nodeName: node.className,
+              message:
+                  '${node.cleanName} index "$name" lists '
+                  '"$component" more than once; declare each component once',
+            ),
+          );
+          continue;
+        }
+        final problem = component.contains('.')
+            ? _resolveNestedIndexPath(element, component).problem
+            : (_instanceFieldType(element, component) == null
+                  ? 'is not a declared instance field'
+                  : null);
+        if (problem != null) {
+          diagnostics.add(
+            ZorphyDiagnostic(
+              code: ZorphyDiagnosticCode.e007InvalidIndex,
+              nodeName: node.className,
+              message:
+                  '${node.cleanName} index "$name" names '
+                  '"$component", which $problem '
+                  '--> fix: add the field/getter or remove it from the index',
+            ),
+          );
+        }
+      }
+    }
+  }
+}
+
+/// The documentation comment lines of [declaration], verbatim (`///` kept).
+List<String> _documentationOf(ConstructorDeclaration declaration) {
+  final docs = declaration.documentationComment;
+  if (docs == null) return const [];
+  return List.unmodifiable(
+    docs.tokens
+        .map((token) => token.lexeme.trimRight())
+        .where((line) => line.isNotEmpty),
+  );
+}
+
+/// Whether [identifier] is the member part of a `.` access (`other.member`).
+bool _isQualifiedMember(SimpleIdentifier identifier) {
+  final parent = identifier.parent;
+  return (parent is PrefixedIdentifier &&
+          identical(parent.identifier, identifier)) ||
+      (parent is PropertyAccess &&
+          identical(parent.propertyName, identifier)) ||
+      (parent is MethodInvocation && identical(parent.methodName, identifier));
+}
+
+/// The `@ZorphyField(includeIfNull: …)` override on [element], or `null`.
+bool? _includeIfNull(Element? element) {
+  if (element == null) return null;
+  for (final annotation in zorphyFieldChecker.annotationsOf(element)) {
+    final value = ConstantReader(annotation).peek('includeIfNull');
+    if (value != null && !value.isNull) return value.boolValue;
+  }
+  return null;
+}
+
+/// The `@ZorphyField(unknownEnumValue: …)` enum constant on [element], lowered
+/// to the source expression the generated part can reference (`Tier.unknown`),
+/// or `null` (issue #1275).
+String? _unknownEnumValue(Element? element) {
+  if (element == null) return null;
+  for (final annotation in zorphyFieldChecker.annotationsOf(element)) {
+    final reader = ConstantReader(annotation).peek('unknownEnumValue');
+    if (reader == null || reader.isNull) continue;
+    final value = reader.objectValue;
+    final enumType = value.type?.element;
+    final member = value.variable?.name;
+    final enumName = value.type?.getDisplayString();
+    if (enumType != null && member != null && enumName != null) {
+      final prefix = _importPrefixFor(element, enumType);
+      return '${prefix == null ? '' : '$prefix.'}$enumName.$member';
+    }
+  }
+  return null;
+}
+
+/// The import prefix [from] uses to name [target]'s library, or `null` when
+/// the libraries are the same or the import is unprefixed.
+String? _importPrefixFor(Element from, Element target) {
+  final fromLib = from.library;
+  final targetLib = target.library;
+  if (fromLib == null || targetLib == null || fromLib == targetLib) {
+    return null;
+  }
+  for (final fragment in fromLib.fragments) {
+    for (final import in fragment.libraryImports) {
+      if (import.importedLibrary == targetLib && import.prefix != null) {
+        return import.prefix!.name;
+      }
+    }
+  }
+  return null;
+}
