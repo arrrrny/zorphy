@@ -1,8 +1,10 @@
 // Paired test for lib/src/parser/hierarchy_resolver/resolve_finalize.dart: the
-// element readers that finish a node's field metadata. `_includeInDigest`
+// element readers that finish a node's field metadata and the intent-digest
+// identity check that finalizes a node tree. `_includeInDigest`
 // (zorphy#1273) defaults to true and reads
 // `@ZorphyField(includeInDigest: false)` from whichever declaration carries
-// the annotation, asserted through the resolver's public entry point.
+// the annotation; `_checkIntentDigestIdentity` reports E009/E010 there too,
+// asserted through the resolver's public entry point.
 
 @Timeout(Duration(minutes: 3))
 library;
@@ -89,5 +91,130 @@ final class \$SeedDoc {
       expect(_field(ir, r'$SeedDoc', 'hidden').includeInDigest, isFalse);
       expect(_field(ir, r'$SeedDoc', 'plain').includeInDigest, isTrue);
     });
+  });
+
+  group('_checkIntentDigestIdentity (zorphy#1273)', () {
+    Iterable<ZorphyDiagnostic> digestDiagnostics(PolymorphicIr ir) =>
+        ir.diagnostics.where(
+          (diagnostic) =>
+              diagnostic.code ==
+                  ZorphyDiagnosticCode.e009InvalidIntentIdentity ||
+              diagnostic.code == ZorphyDiagnosticCode.e010RedactedInDigest,
+        );
+
+    Future<PolymorphicIr> resolveIntent(String body) => _resolve(
+      '$_annotationImport'
+      "part 'nodes.zorphy.dart';\n"
+      '$body',
+    );
+
+    test('a valid scoped identity is clean', () async {
+      final ir = await resolveIntent('''
+@ZorphyIntent(replaySafe: true, identity: [#target])
+abstract class \$ScopedIntent {
+  String get target;
+  String get requestSlots;
+}
+''');
+
+      expect(digestDiagnostics(ir), isEmpty);
+    });
+
+    test('an identity entry naming no payload field is E009', () async {
+      final ir = await resolveIntent('''
+@ZorphyIntent(replaySafe: true, identity: [#missing])
+abstract class \$MissingIntent {
+  String get target;
+}
+''');
+
+      final diagnostic = digestDiagnostics(ir).single;
+      expect(diagnostic.code, ZorphyDiagnosticCode.e009InvalidIntentIdentity);
+      expect(diagnostic.nodeName, r'$MissingIntent');
+      expect(diagnostic.message, contains('"missing"'));
+      expect(diagnostic.message, contains('not a payload field'));
+    });
+
+    test('an identity entry naming an ignored field is E009', () async {
+      final ir = await resolveIntent('''
+@ZorphyIntent(replaySafe: true, identity: [#nonce])
+abstract class \$IgnoredIntent {
+  @ZorphyField(ignore: true)
+  String get nonce;
+  String get target;
+}
+''');
+
+      final diagnostic = digestDiagnostics(ir).single;
+      expect(diagnostic.code, ZorphyDiagnosticCode.e009InvalidIntentIdentity);
+      expect(diagnostic.message, contains('ignored'));
+    });
+
+    test(
+      'an identity entry contradicting includeInDigest: false is E009',
+      () async {
+        final ir = await resolveIntent('''
+@ZorphyIntent(replaySafe: true, identity: [#requestSlots])
+abstract class \$ExcludedIntent {
+  @ZorphyField(includeInDigest: false)
+  String get requestSlots;
+  String get target;
+}
+''');
+
+        final diagnostic = digestDiagnostics(ir).single;
+        expect(diagnostic.code, ZorphyDiagnosticCode.e009InvalidIntentIdentity);
+        expect(diagnostic.message, contains('includeInDigest: false'));
+      },
+    );
+
+    test('a redacted field in the digest is E010', () async {
+      final ir = await resolveIntent('''
+@ZorphyIntent(replaySafe: true)
+abstract class \$SecretIntent {
+  @ZorphyRedacted()
+  String get token;
+  String get target;
+}
+''');
+
+      final diagnostic = digestDiagnostics(ir).single;
+      expect(diagnostic.code, ZorphyDiagnosticCode.e010RedactedInDigest);
+      expect(diagnostic.nodeName, r'$SecretIntent');
+      expect(diagnostic.message, contains('"token"'));
+    });
+
+    test(
+      'a descendant identity re-including an ancestor secret is E010',
+      () async {
+        final ir = await resolveIntent('''
+@ZorphyIntent(replaySafe: true, identity: [#target])
+abstract class \$BaseIntent {
+  @ZorphyRedacted()
+  String get token;
+  String get target;
+}
+
+@ZorphyIntent(replaySafe: true, identity: [#target, #token])
+abstract class \$LeafIntent implements \$BaseIntent {
+}
+''');
+
+        final e010 = digestDiagnostics(ir)
+            .where(
+              (diagnostic) =>
+                  diagnostic.code == ZorphyDiagnosticCode.e010RedactedInDigest,
+            )
+            .toList();
+        expect(
+          e010.map((diagnostic) => diagnostic.nodeName),
+          [r'$LeafIntent'],
+          reason:
+              'the base selection excludes the secret; only the leaf '
+              're-includes it',
+        );
+        expect(e010.single.message, contains('"token"'));
+      },
+    );
   });
 }

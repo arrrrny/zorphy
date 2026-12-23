@@ -163,4 +163,57 @@ abstract class \$ProbeIntent {
         .singleWhere((field) => field.name == 'data');
     expect(field.wireElementTypes, isEmpty);
   });
+
+  // arrrrny/zorphy#1277: the `$` spec may be imported under a prefix. The
+  // qualifier is a namespace, not a type name, so the codec must still resolve
+  // the spec through it and address the generated class by its clean name.
+  test('a prefixed \$ spec records its generated wire class', () async {
+    final ir = await _resolve({
+      'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Imported {
+  String get note;
+}
+
+final class Imported implements \$Imported {
+  @override
+  final String note;
+  Imported({required this.note});
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'note': note};
+  static ZorphyBoundaryResult<Imported> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''',
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart' as p;
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProbeIntent {
+  p.\$Imported get data;
+}
+''',
+    });
+
+    final field = ir
+        .nodeFor(r'$ProbeIntent')!
+        .fields
+        .singleWhere((field) => field.name == 'data');
+    expect(
+      field.wireElementTypes,
+      <String>{'p.Imported'},
+      reason:
+          'the prefix is a namespace, so the recorded text keeps the '
+          'qualifier the source wrote',
+    );
+  });
 }

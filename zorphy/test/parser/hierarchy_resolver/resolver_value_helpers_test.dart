@@ -1,10 +1,13 @@
 // Paired test for lib/src/parser/hierarchy_resolver/resolver_value_helpers.dart:
 // the recursive payload-field check and the small shape predicates behind the
-// intent-encodability verdict.
+// intent-encodability verdict, plus the source-text recovery
+// (`_unresolvedTypeReferences`) the wire-interface codec resolution reads.
 //
 // Pinned through the resolver's public entry point: a `@ZorphyValue` payload is
 // a canonical command payload only when its OWN fields are encodable, so a
 // nested `Duration` is still refused (issue #606 review, arrrrny/zorphy#1277).
+// A prefix-qualified type is written in source but resolved by element, so the
+// qualifier must be matched to the resolved interface, not read as a type.
 
 @Timeout(Duration(minutes: 3))
 library;
@@ -140,5 +143,44 @@ abstract class \$ScrapePageIntent {
           'the generated payload carries ancestor fields, so an inherited '
           'Duration must refuse exactly like one declared directly',
     );
+  });
+
+  // The type reference is written `p.CommandData` while the element resolves
+  // to `CommandData`: `_unresolvedTypeReferences` must treat `p` as the
+  // qualifier of the resolved name, never as a type of its own.
+  test('a prefix-only payload keeps its written spelling', () async {
+    final ir = await _resolveFiles({
+      'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class CommandData {
+  static ZorphyBoundaryResult<CommandData> fromWire(
+    Map<String, Object?> raw,
+  ) => throw UnimplementedError();
+  String get note;
+}
+''',
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart' as p;
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$Cmd {
+  p.CommandData get target;
+  List<p.CommandData> get targets;
+}
+''',
+    });
+
+    final fields = {
+      for (final field in ir.rootFor('Cmd')!.fields) field.name: field,
+    };
+    expect(fields['target']!.type, 'p.CommandData');
+    expect(fields['target']!.wireElementTypes, contains('p.CommandData'));
+    expect(fields['targets']!.type, 'List<p.CommandData>');
+    expect(fields['targets']!.wireElementTypes, contains('p.CommandData'));
   });
 }

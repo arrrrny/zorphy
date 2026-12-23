@@ -1,5 +1,6 @@
 // Paired test for zorphy/lib/src/parser/polymorphic_ir/field_ir.dart: the
-// per-field flags the emitters branch on. `includeInDigest` (zorphy#1273) is
+// per-field flags the emitters branch on and the digest-membership extension
+// that now lives beside the field it reads. `includeInDigest` (zorphy#1273) is
 // independent of `isIgnored` and of redaction: an excluded field stays complete
 // on the wire while leaving the durable identity hash. The `@ZorphyField`
 // wire-option overrides `includeIfNull` / `unknownEnumValue` (zorphy#1275)
@@ -7,6 +8,20 @@
 
 import 'package:test/test.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+ZorphyNodeIr _node() => ZorphyNodeIr(
+  className: r'$Config',
+  cleanName: 'Config',
+  archetype: ArchetypeKind.value,
+  isSealedRoot: true,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: true,
+  superTypes: const [],
+  directSubTypes: const [],
+  allConcreteLeaves: const [],
+  discriminatorKey: 'kind',
+  discriminatorValue: 'config',
+);
 
 void main() {
   test('the field IR carries @ZorphyField wire-option overrides', () {
@@ -64,6 +79,35 @@ void main() {
 
       expect(ignored.includeInDigest, isTrue);
       expect(excluded.isIgnored, isFalse);
+    });
+  });
+
+  group('ZorphyNodeDigest.digests (zorphy#1273)', () {
+    ZorphyFieldIr field({
+      String name = 'target',
+      bool ignored = false,
+      bool includeInDigest = true,
+    }) => ZorphyFieldIr(
+      name: name,
+      type: 'String',
+      isIgnored: ignored,
+      includeInDigest: includeInDigest,
+    );
+
+    test('no declared identity digests every eligible field', () {
+      final node = _node();
+
+      expect(node.identityFields, isEmpty);
+      expect(node.digests(field()), isTrue);
+      expect(node.digests(field(ignored: true)), isFalse);
+      expect(node.digests(field(includeInDigest: false)), isFalse);
+    });
+
+    test('a declared identity narrows the digest to its names', () {
+      final node = _node().copyWith(identityFields: const ['target']);
+
+      expect(node.digests(field(name: 'target')), isTrue);
+      expect(node.digests(field(name: 'requestSlots')), isFalse);
     });
   });
 }

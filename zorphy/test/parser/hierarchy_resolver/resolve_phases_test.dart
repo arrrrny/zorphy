@@ -395,6 +395,26 @@ abstract class \$PriceSnapshot {
       );
       expect(e007.message, contains('not a @ZorphyValue type'));
     });
+
+    test('a component listed twice reports E007', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([#id, #id], name: 'dup')
+abstract class \$PriceSnapshot {
+  String get id;
+}
+''',
+      );
+      final e007 = ir.diagnostics.singleWhere(
+        (d) => d.code == ZorphyDiagnosticCode.e007InvalidIndex,
+      );
+      expect(e007.message, contains('more than once'));
+      expect(e007.message, contains('"id"'));
+    });
   });
   group('intent identity inheritance (zorphy#1273)', () {
     late PolymorphicIr ir;
