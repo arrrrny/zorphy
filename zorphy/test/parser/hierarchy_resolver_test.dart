@@ -410,6 +410,134 @@ abstract class \$Order {
     );
   });
 
+  group('imported intent payloads (#1272)', () {
+    Future<PolymorphicIr> resolve(Map<String, String> sources) async {
+      final root = Directory('test/.resolver_1272_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final fixture = Directory(root).createTempSync('fixture_');
+      addTearDown(() {
+        final rootDir = fixture.parent;
+        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+      });
+      for (final entry in sources.entries) {
+        File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
+      }
+      final path = '${fixture.path}/intents.dart';
+      final collection = AnalysisContextCollection(
+        includedPaths: [fixture.path],
+      );
+      final resolved =
+          await collection
+                  .contextFor(path)
+                  .currentSession
+                  .getResolvedLibrary(path)
+              as ResolvedLibraryResult;
+      final ir = HierarchyResolver.resolveLibrary(resolved.element);
+      await collection.dispose();
+      return ir;
+    }
+
+    const header =
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
+
+    test(
+      'an imported \$ZorphyValue and \$ZorphyUnion are encodable payloads',
+      () async {
+        final ir = await resolve({
+          'contract.dart':
+              '$header'
+              "part 'contract.zorphy.dart';\n"
+              '@ZorphyValue()\n'
+              'abstract class \$Key {\n'
+              '  String get id;\n'
+              '}\n'
+              '@ZorphyUnion()\n'
+              'abstract class \$Outcome {\n'
+              '  factory \$Outcome.ok() = \$OutcomeOk;\n'
+              '}\n'
+              'class \$OutcomeOk implements \$Outcome {\n'
+              '  const \$OutcomeOk();\n'
+              '}\n',
+          'intents.dart':
+              '$header'
+              "import 'contract.dart';\n"
+              "part 'intents.zorphy.dart';\n"
+              '@ZorphyIntent(replaySafe: true)\n'
+              'abstract class \$Cmd {\n'
+              '  Key get key;\n'
+              '  Key? get maybeKey;\n'
+              '  List<Key> get keys;\n'
+              '  Map<String, Key> get byName;\n'
+              '  Outcome get outcome;\n'
+              '}\n',
+        });
+        expect(ir.diagnostics.map((d) => d.codeName), isEmpty);
+        expect(
+          {
+            for (final field in ir.rootFor('Cmd')!.fields)
+              field.name: field.hasCanonicalCommandForm,
+          },
+          {
+            'key': true,
+            'maybeKey': true,
+            'keys': true,
+            'byName': true,
+            'outcome': true,
+          },
+        );
+      },
+    );
+
+    test(
+      'dynamic is rejected at every position, like canonical_json',
+      () async {
+        final ir = await resolve({
+          'intents.dart':
+              '$header'
+              "part 'intents.zorphy.dart';\n"
+              '@ZorphyIntent(replaySafe: true)\n'
+              'abstract class \$Cmd {\n'
+              '  dynamic get anything;\n'
+              '  List<dynamic> get many;\n'
+              '  Map<String, dynamic> get byKey;\n'
+              '}\n',
+        });
+        expect(ir.diagnostics.map((d) => d.codeName), contains('ZORPHY_E004'));
+        expect(
+          {
+            for (final field in ir.rootFor('Cmd')!.fields)
+              field.name: field.hasCanonicalCommandForm,
+          },
+          {'anything': false, 'many': false, 'byKey': false},
+        );
+      },
+    );
+
+    test('a generic value payload is fail-closed', () async {
+      final ir = await resolve({
+        'contract.dart':
+            '$header'
+            "part 'contract.zorphy.dart';\n"
+            '@ZorphyValue()\n'
+            'abstract class \$Box<T> {\n'
+            '  T get value;\n'
+            '}\n',
+        'intents.dart':
+            '$header'
+            "import 'contract.dart';\n"
+            "part 'intents.zorphy.dart';\n"
+            '@ZorphyIntent(replaySafe: true)\n'
+            'abstract class \$Cmd {\n'
+            '  Box<int> get box;\n'
+            '}\n',
+      });
+      expect(
+        ir.diagnostics.map((d) => d.codeName),
+        contains('ZORPHY_E004'),
+        reason: 'a generic root has no addressable fromWire',
+      );
+    });
+  });
   group('intent digest identity phase (zorphy#1273)', () {
     Future<PolymorphicIr> resolve(String source) async {
       final root = Directory('test/.resolver_1273_tmp').absolute.path;

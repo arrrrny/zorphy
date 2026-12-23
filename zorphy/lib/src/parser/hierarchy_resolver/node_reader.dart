@@ -54,7 +54,10 @@ ZorphyNodeIr _nodeFor(
         : null,
     isSyntheticLeaf: isSyntheticLeaf,
     isUnion: isUnion || declaration.isUnion,
-    fields: _declaredFields(element),
+    fields: _declaredFields(
+      element,
+      topLevelPayload: declaration.kind == ArchetypeKind.intent,
+    ),
     typeParameters: List.unmodifiable(
       element.typeParameters.map((parameter) => parameter.toString()),
     ),

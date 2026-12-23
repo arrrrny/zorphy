@@ -267,6 +267,135 @@ abstract class \$Order implements \$Money {
     });
   });
 
+  group('nested @ZorphyIndex.path validation (issue #1275)', () {
+    test('a valid nested @ZorphyValue getter path has no E007', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$PriceCurrent {
+  int get observedAtMillis;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['current.observedAtMillis'])
+abstract class \$PriceSnapshot {
+  String get id;
+  \$PriceCurrent get current;
+}
+''',
+      );
+      expect(
+        ir.diagnostics.where(
+          (d) => d.code == ZorphyDiagnosticCode.e007InvalidIndex,
+        ),
+        isEmpty,
+      );
+      expect(ir.nodeFor(r'$PriceSnapshot')!.indexes.single.fields, [
+        'current.observedAtMillis',
+      ]);
+      final segments = ir
+          .nodeFor(r'$PriceSnapshot')!
+          .indexes
+          .single
+          .pathSegments['current.observedAtMillis']!;
+      expect(segments.map((segment) => segment.name), [
+        'current',
+        'observedAtMillis',
+      ]);
+      expect(segments.first.isNullable, isFalse);
+    });
+
+    test(
+      'a nullable intermediate keeps its nullability in the index IR',
+      () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$PriceCurrent {
+  int get observedAtMillis;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['current.observedAtMillis'])
+abstract class \$PriceSnapshot {
+  String get id;
+  \$PriceCurrent? get current;
+}
+''',
+        );
+        expect(
+          ir.diagnostics.where(
+            (d) => d.code == ZorphyDiagnosticCode.e007InvalidIndex,
+          ),
+          isEmpty,
+        );
+        final segments = ir
+            .nodeFor(r'$PriceSnapshot')!
+            .indexes
+            .single
+            .pathSegments['current.observedAtMillis']!;
+        expect(segments.first.isNullable, isTrue);
+        expect(segments.last.isNullable, isFalse);
+      },
+    );
+
+    test('an unknown leaf getter reports E007', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$PriceCurrent {
+  int get observedAtMillis;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['current.missing'])
+abstract class \$PriceSnapshot {
+  String get id;
+  \$PriceCurrent get current;
+}
+''',
+      );
+      final e007 = ir.diagnostics.singleWhere(
+        (d) => d.code == ZorphyDiagnosticCode.e007InvalidIndex,
+      );
+      expect(e007.message, contains('current.missing'));
+      expect(e007.message, contains('no instance getter "missing"'));
+    });
+
+    test('a non-@ZorphyValue intermediate type reports E007', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+class Plain {
+  final int observedAtMillis;
+  const Plain(this.observedAtMillis);
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['current.observedAtMillis'])
+abstract class \$PriceSnapshot {
+  String get id;
+  Plain get current;
+}
+''',
+      );
+      final e007 = ir.diagnostics.singleWhere(
+        (d) => d.code == ZorphyDiagnosticCode.e007InvalidIndex,
+      );
+      expect(e007.message, contains('not a @ZorphyValue type'));
+    });
+  });
   group('intent identity inheritance (zorphy#1273)', () {
     late PolymorphicIr ir;
 

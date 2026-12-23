@@ -13,19 +13,117 @@ List<List<String>>? _indexComponentsOf(ClassDeclaration declaration) {
   var isEntity = false;
   final indexes = <List<String>>[];
   for (final metadata in declaration.metadata) {
-    final decorator = metadata.name;
-    final typeName = decorator is PrefixedIdentifier
-        ? decorator.identifier.name
-        : decorator.name;
+    final (typeName, isPathForm) = _annotationTypeOf(metadata);
     if (typeName == 'ZorphyEntity') isEntity = true;
     if (typeName != 'ZorphyIndex') continue;
     final arguments = metadata.arguments?.arguments ?? const <Argument>[];
     if (arguments.isEmpty) continue;
     final first = arguments.first;
     if (first is! Expression) continue;
-    indexes.add(_symbolComponents(first));
+    indexes.add(isPathForm ? _pathComponents(first) : _symbolComponents(first));
   }
   return isEntity ? indexes : null;
+}
+
+/// The annotation's type name and whether it is the `.path` constructor
+/// (`@ZorphyIndex.path([...])`, issue #1275).
+(String, bool) _annotationTypeOf(Annotation metadata) {
+  // Source spelling covers every AST shape across analyzer versions:
+  // `ZorphyIndex`, `z.ZorphyIndex`, `ZorphyIndex.path`, `z.ZorphyIndex.path`.
+  final parts = metadata.name.toSource().trim().split('.');
+  if (parts.length >= 2 && parts.last == 'path') {
+    return (parts[parts.length - 2], true);
+  }
+  return (parts.last, false);
+}
+
+/// The dot-separated path components of `@ZorphyIndex.path([...])`.
+///
+/// A non-literal entry or empty list is represented as `['']`, which the
+/// index check reports as a malformed E007 instead of narrowing the index.
+List<String> _pathComponents(Expression expression) {
+  if (expression is! ListLiteral || expression.elements.isEmpty) {
+    return const [''];
+  }
+  final paths = <String>[];
+  for (final element in expression.elements) {
+    paths.add(element is StringLiteral ? (element.stringValue ?? '') : '');
+  }
+  return paths;
+}
+
+/// The reason the nested getter path [component] is invalid on [entityName],
+/// or `null` when it resolves (or the nested type lives in another library the
+/// AST-only validator cannot see — the generator resolves that with the
+/// analyzer).
+String? _nestedPathProblem(
+  String entityName,
+  String component,
+  Set<String> declared,
+  List<ClassDeclaration> classes,
+) {
+  final segments = component.split('.');
+  if (segments.any((segment) => segment.isEmpty)) {
+    return 'has an empty path segment';
+  }
+  if (!declared.contains(segments.first)) {
+    return 'the entity declares no field "${segments.first}"';
+  }
+  final entityOwner = _classNamed(classes, entityName);
+  if (entityOwner == null) return null;
+  var owner = entityOwner;
+  for (var i = 1; i < segments.length; i++) {
+    final typeName = _memberTypeName(owner, segments[i - 1]);
+    if (typeName == null) return null;
+    final valueOwner = _classNamed(classes, typeName);
+    if (valueOwner == null) return null;
+    if (!_hasArchetype(valueOwner, 'ZorphyValue')) {
+      return 'passes through "${segments.sublist(0, i).join('.')}", which is '
+          'not a @ZorphyValue type';
+    }
+    if (_memberTypeName(valueOwner, segments[i]) == null) {
+      return 'the @ZorphyValue $typeName declares no getter "${segments[i]}"';
+    }
+    owner = valueOwner;
+  }
+  return null;
+}
+
+ClassDeclaration? _classNamed(List<ClassDeclaration> classes, String name) {
+  final clean = name.replaceAll(r'$', '');
+  for (final owner in classes) {
+    final candidate = owner.namePart.typeName.lexeme.replaceAll(r'$', '');
+    if (candidate == clean) return owner;
+  }
+  return null;
+}
+
+String? _memberTypeName(ClassDeclaration owner, String member) {
+  for (final entry in owner.body.members) {
+    if (entry is FieldDeclaration &&
+        entry.fields.variables.any((v) => v.name.lexeme == member)) {
+      return _baseTypeName(entry.fields.type?.toSource());
+    }
+    if (entry is MethodDeclaration &&
+        entry.isGetter &&
+        entry.name.lexeme == member) {
+      return _baseTypeName(entry.returnType?.toSource());
+    }
+  }
+  return null;
+}
+
+String? _baseTypeName(String? source) {
+  if (source == null) return null;
+  final clean = source.replaceAll('?', '').split('<').first.trim();
+  return clean.split('.').last;
+}
+
+bool _hasArchetype(ClassDeclaration owner, String archetype) {
+  for (final metadata in owner.metadata) {
+    if (_annotationTypeOf(metadata).$1 == archetype) return true;
+  }
+  return false;
 }
 
 /// The principal-key components a `@ZorphyEntity` declares, both shapes.

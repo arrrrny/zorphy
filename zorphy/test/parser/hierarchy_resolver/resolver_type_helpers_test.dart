@@ -18,7 +18,14 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
-Future<PolymorphicIr> _resolve(String source) async {
+Future<PolymorphicIr> _resolve(String source) =>
+    _resolveFiles({'probe.dart': source}, entry: 'probe.dart');
+
+/// Resolves [sources] as one analyzer context and reads [entry].
+Future<PolymorphicIr> _resolveFiles(
+  Map<String, String> sources, {
+  String entry = 'intents.dart',
+}) async {
   final root = Directory('test/.issue_1114_helpers_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
@@ -27,8 +34,10 @@ Future<PolymorphicIr> _resolve(String source) async {
     final rootDir = Directory(root);
     if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
   });
-  final path = '${fixture.path}/probe.dart';
-  File(path).writeAsStringSync(source);
+  for (final file in sources.entries) {
+    File('${fixture.path}/${file.key}').writeAsStringSync(file.value);
+  }
+  final path = '${fixture.path}/$entry';
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
   final resolved =
       await collection.contextFor(path).currentSession.getResolvedLibrary(path)
@@ -98,5 +107,174 @@ abstract class Probe {
         .fields
         .singleWhere((field) => field.name == 'both');
     expect(both.wireInterfaceCodecs, isEmpty);
+  });
+
+  // #1287 review: the resolver must reach the same verdict as
+  // `canonical_json.dart` for the top type and for written map arguments.
+  test('the top type and map arguments agree with canonical_json', () async {
+    final ir = await _resolve('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$TopIntent {
+  Object get plain;
+  Object? get maybe;
+  Null get nothing;
+  List<Object?> get list;
+  Map<String, Object?> get map;
+}
+''');
+
+    expect(
+      {
+        for (final field in ir.rootFor('TopIntent')!.fields)
+          field.name: field.hasCanonicalCommandForm,
+      },
+      {
+        // `Object`/`Object?` is the JSON value type only in a value position;
+        // `Null` has no canonical form anywhere.
+        'plain': false,
+        'maybe': false,
+        'nothing': false,
+        'list': true,
+        'map': true,
+      },
+    );
+  });
+
+  test('a raw collection stays rejected, matching canonical_json', () async {
+    final ir = await _resolve('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$RawIntent {
+  List get rawList;
+  Map get rawMap;
+  Iterable get rawIterable;
+}
+''');
+
+    expect(
+      {
+        for (final field in ir.rootFor('RawIntent')!.fields)
+          field.name: field.hasCanonicalCommandForm,
+      },
+      {'rawList': false, 'rawMap': false, 'rawIterable': false},
+    );
+  });
+
+  // #1287 review: a resolved type imported only under a prefix must keep the
+  // source-written spelling in the field IR and in the wire metadata, because
+  // the generated part resolves names against the declaration library's
+  // imports.
+  test('a prefix-only payload keeps its written spelling', () async {
+    final ir = await _resolveFiles({
+      'contract.dart':
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          '@ZorphyValue()\n'
+          'abstract class CommandData {\n'
+          '  static ZorphyBoundaryResult<CommandData> fromWire(\n'
+          '    Map<String, Object?> raw,\n'
+          '  ) => throw UnimplementedError();\n'
+          '  String get note;\n'
+          '}\n',
+      'intents.dart':
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          "import 'contract.dart' as p;\n"
+          "part 'intents.zorphy.dart';\n"
+          '@ZorphyIntent(replaySafe: true)\n'
+          'abstract class \$Cmd {\n'
+          '  p.CommandData get target;\n'
+          '  List<p.CommandData> get targets;\n'
+          '}\n',
+    });
+
+    final fields = {
+      for (final field in ir.rootFor('Cmd')!.fields) field.name: field,
+    };
+    expect(fields['target']!.type, 'p.CommandData');
+    expect(fields['target']!.wireElementTypes, contains('p.CommandData'));
+    expect(fields['targets']!.type, 'List<p.CommandData>');
+    expect(fields['targets']!.wireElementTypes, contains('p.CommandData'));
+  });
+
+  // #1287 review: the value's generated wire includes inherited fields, so an
+  // imported payload inheriting a non-encodable one must stay fail-closed.
+  test('an imported payload judges its inherited fields too', () async {
+    final ir = await _resolveFiles({
+      'contract.dart':
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          '@ZorphyValue()\n'
+          'abstract class \$Base {\n'
+          '  Stream<int> get events;\n'
+          '  String get id;\n'
+          '}\n'
+          '@ZorphyValue()\n'
+          'abstract class \$Child extends \$Base {\n'
+          '  String get note;\n'
+          '}\n',
+      'intents.dart':
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          "import 'contract.dart';\n"
+          "part 'intents.zorphy.dart';\n"
+          '@ZorphyIntent(replaySafe: true)\n'
+          'abstract class \$Cmd {\n'
+          '  Child get child;\n'
+          '}\n',
+    });
+
+    expect(
+      ir.diagnostics.map((diagnostic) => diagnostic.codeName),
+      contains('ZORPHY_E004'),
+    );
+    expect(
+      ir
+          .rootFor('Cmd')!
+          .fields
+          .singleWhere((f) => f.name == 'child')
+          .hasCanonicalCommandForm,
+      isFalse,
+    );
+  });
+
+  // #1287 review: a generic union root's static fromWire cannot name its
+  // class type parameters, so it is rejected before its variants are read.
+  test('a generic union root is fail-closed', () async {
+    final ir = await _resolve('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$Payload<T> {
+  factory \$Payload.ok() = \$PayloadOk;
+}
+
+class \$PayloadOk implements \$Payload<int> {
+  const \$PayloadOk();
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$Cmd {
+  Payload<int> get payload;
+}
+''');
+
+    expect(
+      ir.diagnostics.map((diagnostic) => diagnostic.codeName),
+      contains('ZORPHY_E004'),
+    );
+    expect(
+      ir
+          .rootFor('Cmd')!
+          .fields
+          .singleWhere((f) => f.name == 'payload')
+          .hasCanonicalCommandForm,
+      isFalse,
+    );
   });
 }

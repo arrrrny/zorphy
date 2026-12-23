@@ -402,6 +402,35 @@ abstract class \$Doc {
     });
   });
 
+  group('@ZorphyField wire options (issue #1275)', () {
+    test(
+      'includeIfNull and unknownEnumValue are lowered into the IR',
+      () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+enum ProbeTier { free, unknown }
+
+@ZorphyValue()
+abstract class \$Record {
+  @ZorphyField(includeIfNull: false)
+  String? get note;
+  @ZorphyField(unknownEnumValue: ProbeTier.unknown)
+  ProbeTier get tier;
+}
+''',
+        );
+        expect(_field(ir, r'$Record', 'note').includeIfNull, isFalse);
+        expect(
+          _field(ir, r'$Record', 'tier').unknownEnumValue,
+          'ProbeTier.unknown',
+        );
+      },
+    );
+  });
+
   group(
     '@ZorphyField(includeInDigest:) on either declaration form (zorphy#1273)',
     () {

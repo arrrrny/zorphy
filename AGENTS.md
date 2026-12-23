@@ -197,3 +197,37 @@ the release commit, split into **two phases** around the publish (issue #325):
 A maintainer machine never proves the release: local locks, local overrides
 files, and local package resolution all differ from CI's clean checkout.
 Releasing base-red is a process failure even when the code is correct.
+
+---
+
+## Test-run slicing (hard rule)
+
+One `dart test` invocation carries at most ~6 test files, and all of them from
+one test area. A 12-file `dart test -j 2` slice was killed at the agent
+harness's 600s step cap on a shared host while every file passed in a narrower
+invocation
+(issue #1288) — the cap belongs to the harness, not this repository, so the
+repo-side rule is to never hand one command a wide slice.
+`scripts/test_slices.sh` is the runner: it expands files and directories,
+groups them by top-level test area (`test/<area>/…`), chunks each group at 6
+files by default, and runs every chunk as its own `dart test -j 2`, stopping at
+the first red slice (`--keep-going` runs them all, `--dry-run` prints the
+plan). The full suite is the merge gate's job (`scripts/local_ci.sh`), never
+one agent command.
+
+## Long gates run detached (hard rule)
+
+A long gate (`scripts/local_ci.sh`, a mutation sweep, any run measured in
+hours) is never started inside one agent shell call. The agent harness caps a
+single shell step (120s on a shared host), and that cap killed a healthy zorphy
+merge gate at 121s (exit 143, `Terminated`) while the gate's own budget was
+10800s — nothing was red, the cap was simply the invoking call's (issue
+#1279). The cap belongs to the harness, not this repository.
+
+`scripts/gate_detached.sh` is the launcher: it starts the gate in its own
+session (`setsid`), under `zci run --status <path> --log <path>`, and returns
+as soon as the status document exists. Poll that document with
+`zci status --status-file <path> --json` (never `ps` + log bytes by hand),
+and read the log for the full output. Never pipe a gate, and never hold a
+tool call open on one.
+

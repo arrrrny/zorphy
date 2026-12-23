@@ -63,6 +63,8 @@ extension _ArchetypePayloadHelpers on ArchetypeComposer {
                 wireInterfaceCodecs: field.wireInterfaceCodecs,
                 wireName: field.wireName,
                 ignore: field.isIgnored,
+                includeIfNull: field.includeIfNull,
+                unknownEnumValue: field.unknownEnumValue,
                 defaultValue:
                     PolymorphicClassEmitter.portableConstructorDefault(
                       field.constructorDefault,
