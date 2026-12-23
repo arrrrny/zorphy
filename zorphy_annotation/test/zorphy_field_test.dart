@@ -1194,7 +1194,7 @@ void main() {
         name: 'byObservedAt',
         unique: true,
       );
-      expect(index.paths, ['current.observedAtMillis']);
+      expect(index.nestedPaths, ['current.observedAtMillis']);
       expect(index.declared, ['current.observedAtMillis']);
       expect(index.name, 'byObservedAt');
       expect(index.unique, isTrue);
@@ -1203,13 +1203,13 @@ void main() {
 
     test('the symbol form has no declared paths', () {
       const index = ZorphyIndex([#sellerId, #sku]);
-      expect(index.paths, isNull);
+      expect(index.nestedPaths, isNull);
       expect(index.componentSymbols, [#sellerId, #sku]);
     });
 
     test('the path form has no component symbols', () {
       const index = ZorphyIndex.path(['current.observedAtMillis']);
-      expect(index.paths, ['current.observedAtMillis']);
+      expect(index.nestedPaths, ['current.observedAtMillis']);
       expect(index.componentSymbols, isEmpty);
     });
   });
