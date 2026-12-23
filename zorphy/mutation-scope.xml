@@ -243,7 +243,16 @@
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>
-    <!-- The CLI command modules and field splitter, second: cheapest after the
+    <!-- The resolver parts' paired unit tests, second: the runtime rung reaches
+         the resolver through the generator, but the spec/wire pairing branches
+         (a readable wire class, a declared same-phase part, a generated class
+         recovering its spec) are asserted only here. Measured on the #1277
+         parts: 11 mutants survived the runtime rung and every one of them is
+         killed by this file set (~2 s per mutant). Only files that are green on
+         the unmutated tree are named: a red one aborts the sweep as a gate
+         failure that no mutant caused. -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/parser/hierarchy_resolver/node_reader_wire_types_test.dart test/parser/hierarchy_resolver/resolver_value_helpers_test.dart test/parser/hierarchy_resolver/resolver_type_helpers_test.dart</command>
+    <!-- The CLI command modules and field splitter, third: cheapest after the
          runtime rung, and the only rung that runs their paired tests under
          `test/cli/commands` and `test/cli/utils/field_parser_test.dart`. Only
          the fast in-process tests are named (runner_test's subprocess cases and
