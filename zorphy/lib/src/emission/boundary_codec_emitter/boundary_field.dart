@@ -57,6 +57,14 @@ final class BoundaryField {
   /// never reads it (zorphy#1025).
   final bool ignore;
 
+  /// The declared `@ZorphyField(includeIfNull: …)` override, or `null` for
+  /// the default null-key policy (issue #1275).
+  final bool? includeIfNull;
+
+  /// The declared `@ZorphyField(unknownEnumValue: …)` enum constant
+  /// expression (`Tier.unknown`), or `null` (issue #1275).
+  final String? unknownEnumValue;
+
   const BoundaryField({
     required this.name,
     required this.type,
@@ -67,6 +75,8 @@ final class BoundaryField {
     this.defaultValue,
     this.wireName,
     this.ignore = false,
+    this.includeIfNull,
+    this.unknownEnumValue,
   });
 
   /// The key this field takes on the wire: the declared override, else [name].

@@ -29,6 +29,8 @@ extension _IntentClassMembers on IntentEmitter {
     wireInterfaceCodecs: field.wireInterfaceCodecs,
     wireName: field.wireName,
     ignore: field.isIgnored,
+    includeIfNull: field.includeIfNull,
+    unknownEnumValue: field.unknownEnumValue,
   );
 
   /// `InspectProductIntent({required this.productId, this.note});`

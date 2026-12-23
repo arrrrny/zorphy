@@ -50,6 +50,26 @@ final class ZorphyField<T extends Object?, V extends Object?> {
   /// member, but `toWire` never writes it and `fromWire` never reads it.
   final bool ignore;
 
+  /// Whether `toWire` writes an explicit `null` key for a nullable field
+  /// (`@ZorphyField(includeIfNull: false)`), or omits the key instead
+  /// (issue #1275).
+  ///
+  /// `null` leaves the emitter's existing rule in place (omit for a plain
+  /// nullable field, write `null` for a defaulted one). `false` guarantees
+  /// omission even when the field carries a constructor default; `true`
+  /// guarantees an explicit `null` key.
+  final bool? includeIfNull;
+
+  /// The fallback enum constant used when `fromWire` meets a wire enum name
+  /// that is not in the enum's values (`@ZorphyField(unknownEnumValue: …)`,
+  /// issue #1275).
+  ///
+  /// In tolerant mode an unrecognized wire string resolves to this constant
+  /// without recording a `FieldViolation`, so a forward-compatible consumer
+  /// can decode a payload carrying a newer enum member. `null` keeps the
+  /// strict-by-name behavior.
+  final Enum? unknownEnumValue;
+
   /// Whether the field participates in a `@ZorphyIntent`'s identity digest
   /// (`intentDigest()`), default `true` (zorphy#1273).
   ///
@@ -89,6 +109,8 @@ final class ZorphyField<T extends Object?, V extends Object?> {
     this._set,
     this.wireName,
     this.ignore = false,
+    this.includeIfNull,
+    this.unknownEnumValue,
     this.includeInDigest = true,
   });
 
@@ -113,6 +135,8 @@ final class ZorphyField<T extends Object?, V extends Object?> {
     pointer: pointer,
     wireName: wireName,
     ignore: ignore,
+    includeIfNull: includeIfNull,
+    unknownEnumValue: unknownEnumValue,
     includeInDigest: includeInDigest,
     get: (instance) => get(instance),
     set: (instance, value) => set(instance, value as V),
@@ -309,7 +333,8 @@ final class ZorphyIndex<T extends Object?> {
   /// Declares an index: `@ZorphyIndex(#price)` or
   /// `@ZorphyIndex([#sellerId, #sku], unique: true)`.
   const ZorphyIndex(Object? components, {String? name, this.unique = false})
-    : declared = components,
+    : paths = null,
+      declared = components,
       name = name ?? '',
       fields = const [];
 
@@ -318,14 +343,43 @@ final class ZorphyIndex<T extends Object?> {
     required this.name,
     required this.fields,
     this.unique = false,
-  }) : declared = null;
+  }) : paths = null,
+       declared = null;
+
+  /// The nested component paths declared via [ZorphyIndex.path], or `null`
+  /// for the symbol and runtime forms (issue #1275).
+  ///
+  /// Each entry is a dot-separated getter chain on the entity, e.g.
+  /// `'current.observedAtMillis'`.
+  final List<String>? paths;
+
+  /// Declares an index over nested `@ZorphyValue` getter paths:
+  /// `@ZorphyIndex.path(['current.observedAtMillis'])` (issue #1275).
+  ///
+  /// Each path is validated against the entity's nested getters at generation
+  /// time and emits a `ZorphyField` whose pointer is the RFC 6901 chain
+  /// (`/current/observedAtMillis`), so a store can range-query it without
+  /// hoisting the leaf onto the entity.
+  const ZorphyIndex.path(
+    List<String> paths, {
+    String? name,
+    this.unique = false,
+  }) : paths = paths,
+       declared = paths,
+       name = name ?? '',
+       fields = const [];
 
   /// The declared component symbols, normalized to an ordered list.
   ///
   /// `#id` is `[#id]` and `[#sellerId, #sku]` is itself; anything else is
   /// rejected rather than silently ignored, mirroring
-  /// `ZorphyEntity.principalKeyComponents`.
+  /// `ZorphyEntity.principalKeyComponents`. A [ZorphyIndex.path] annotation
+  /// carries [paths] instead and has no symbols.
   List<Symbol> get componentSymbols {
+    // The path form declares strings in [paths], not symbols: answer the
+    // empty list its documentation promises instead of falling through to
+    // the ArgumentError below.
+    if (paths != null) return const <Symbol>[];
     final value = declared;
     if (value == null) return const <Symbol>[];
     if (value is Symbol) return <Symbol>[value];
