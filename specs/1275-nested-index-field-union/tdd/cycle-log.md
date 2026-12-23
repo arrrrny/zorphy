@@ -61,3 +61,30 @@ The end-to-end probe compiles the generated part with
 `dart analyze --fatal-infos` and executes `dart run` to assert the nested
 range predicate, `includeIfNull: false` omission, tolerant enum fallback vs
 strict violation, and `DocumentLink.followUp({required List<SlotBinding> slots})`.
+
+---
+
+## Cycle 3 — default values lower their generic type arguments
+
+`_splitParams` (called by the union root factory emitter) routes a default
+value through the token-aware `_rewriteVariants` instead of splicing it
+verbatim.
+
+**RED evidence (commands run):**
+
+```
+$ cd zorphy && dart test -j 2 test/emission/union_root_factories_and_statics_test.dart --plain-name '#1275'
+  Expected: contains 'List<SlotBinding> slots = const <SlotBinding>[]'
+    Actual: '... factory DocumentLink.followUp({ List<SlotBinding> slots = const <$SlotBinding>[], String label = r\'$raw\', }) ...'
+  → 00:00 +1 -2: Some tests failed.
+```
+
+**GREEN evidence (commands run):**
+
+```
+$ cd zorphy && dart test -j 2 --timeout 10m test/emission/polymorphic_class_emitter/variant_factories_test.dart test/api/api_summary_golden_test.dart test/emission/union_root_factories_and_statics_test.dart
+  → +29: All tests passed!
+
+$ cd zorphy_annotation && dart test -j 2 test/api_summary_golden_test.dart
+  → +2: All tests passed!
+```
