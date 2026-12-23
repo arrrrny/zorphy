@@ -3,7 +3,7 @@ description: Monorepo dev tooling only (sip_cli tasks + hooksman git hooks); nev
 publish_to: none
 
 environment:
-  sdk: ">=3.13.0 <4.0.0"
+  sdk: ">=3.14.0 <4.0.0"
 
 dev_dependencies:
   hooksman: ^3.3.1
