@@ -167,6 +167,26 @@ Reads the monorepo root from its own location and execs
 `zorphy`, `zorphy_migrator` and `zorphy/example`. Requires `sip_cli`
 (`dart pub global activate sip_cli`).
 
+### `test_slices.sh`
+
+**Run a wide `dart test` selection as bounded slices (issue #1288).**
+
+```bash
+./scripts/test_slices.sh [--max-files 6] [--package zorphy] \
+    [--dry-run] [--keep-going] <test path>...
+```
+
+One 12-file `dart test -j 2` slice was killed at the agent harness's 600s step
+cap on a shared host, while every file passed in a narrower invocation. The
+cap is the harness's, so the repo-side rule is to never hand one command a
+wide slice: the script expands each path (a `*_test.dart` file or a directory,
+recursively), groups the files by top-level test area (`test/<area>/…`; files
+directly under `test/` form the `test` group), chunks every group at
+`--max-files` (default 6) and runs each chunk as its own `dart test -j 2` from
+the package directory. It stops at the first failing slice with that slice's
+exit code; `--keep-going` runs them all and exits non-zero if any failed,
+`--dry-run` prints the slices and runs nothing.
+
 ### `check_lib_src_tree.sh`
 
 **Pre-publish guard against silent internal-module deletions (issue #358).**
