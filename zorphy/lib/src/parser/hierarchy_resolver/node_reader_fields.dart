@@ -77,6 +77,7 @@ List<ZorphyFieldIr> _declaredFields(ClassElement element) {
     final encodability = _intentEncodability(
       type,
       currentLibrary: element.library,
+      written: declaredTypeText(type, getter.firstFragment),
     );
     // A root declared in an imported library's generated part is invisible to
     // this build (that part is a same-phase output), so its wire interface is
@@ -117,6 +118,7 @@ List<ZorphyFieldIr> _declaredFields(ClassElement element) {
         wireElementTypes: Set.unmodifiable({
           ..._wireElementTypes(type),
           ...unresolvedCodecs.keys,
+          ..._unresolvedWireTypes(type, getter.firstFragment, element.library),
         }),
         wireInterfaceCodecs: Map.unmodifiable({
           ..._wireInterfaceCodecs(type),

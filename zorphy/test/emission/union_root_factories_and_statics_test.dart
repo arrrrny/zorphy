@@ -365,7 +365,19 @@ class \$AsyncSliceFailed<T> implements \$AsyncSlice<T> {
         Directory('${fixture.path}/lib').createSync();
         File('${fixture.path}/lib/emitted.dart').writeAsStringSync(
           "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n"
-          'sealed class AppFailure {}\n\n'
+          // The emitted code classifies the cross-library union as a nested
+          // wire node (#1272), so the stand-in must carry the wire surface the
+          // real generated root has: without it the probe fails on members
+          // the generated `AppFailure` always declares.
+          'sealed class AppFailure {\n'
+          '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});\n'
+          '  static ZorphyBoundaryResult<AppFailure> fromWire(\n'
+          '    Map<String, Object?> raw, {\n'
+          '    ZorphyWireMode mode = ZorphyWireMode.tolerant,\n'
+          '    int depth = 0,\n'
+          '    int maxDepth = 64,\n'
+          '  }) => throw UnimplementedError();\n'
+          '}\n\n'
           '$out',
         );
         final pubGet = Process.runSync('dart', [

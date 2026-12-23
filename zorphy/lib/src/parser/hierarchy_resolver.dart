@@ -28,6 +28,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import '../utils/naming_utils.dart';
 import 'bare_identifier.dart';
 import '../lints/no_bool_flags_lint.dart';
+import '../canonical_json.dart';
 import 'archetype_parser.dart';
 import 'declared_type_text.dart';
 import 'polymorphic_ir.dart';

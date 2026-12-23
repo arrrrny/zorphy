@@ -14,17 +14,47 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
   DartType type, {
   LibraryElement? currentLibrary,
   Set<String> visited = const {},
+  String? written,
 }) {
-  // The top type — `dynamic`, `Object`, `Object?`, `Null` — is a canonical
-  // JSON form wherever it appears (a bare value, a collection element, a map
-  // key). Checked by display string so `dynamic` (whose element is null) and
-  // an inferred `Map<dynamic, dynamic>` from `const {}` both resolve.
-  final selfName = type.getDisplayString().replaceAll(r'$', '');
-  if (const {'dynamic', 'Object', 'Object?', 'Null'}.contains(selfName)) {
+  // The top type `Object`/`Object?`/`Null` is a canonical JSON form wherever
+  // it appears (a bare value, a collection element, a map key). Checked by
+  // display string so an inferred `Map<Object, Object>` from `const {}`
+  // resolves. `dynamic` is deliberately NOT accepted (#1024, #1272): it admits
+  // any value, including instances with no JSON form, so it has no canonical
+  // form anywhere — the same verdict `canonical_json.dart` reaches, so Layer 0
+  // validation and this resolver cannot disagree.
+  //
+  // [written] is the source text when the caller has the field's fragment:
+  // an unresolved type's display string is just `InvalidType`, so the written
+  // name is the only way to recover its spec (#1272).
+  final sourceText = written ?? type.getDisplayString();
+  final selfName = sourceText.replaceAll(r'$', '');
+  if (const {'Object', 'Object?', 'Null'}.contains(selfName)) {
     return (encodable: true, entity: false);
   }
   final element = type.element;
-  if (element == null) return (encodable: false, entity: false);
+  if (element == null) {
+    // A generated class declared in a sibling library's same-phase part is
+    // unreadable here (arrrrny/zorphy#1257), so the written name has no
+    // element even though its SPEC resolves. Recover the spec and judge it:
+    // a `@ZorphyValue`/`@ZorphyUnion` payload is canonical, a raw entity is
+    // not, and an unknown name stays fail-closed (#1272).
+    final recovered = _specForText(selfName, currentLibrary);
+    if (recovered != null) {
+      final declaration = ArchetypeParser.parse(recovered);
+      if (declaration != null && declaration.kind == ArchetypeKind.value) {
+        return _intentEncodability(
+          recovered.thisType,
+          currentLibrary: recovered.library,
+          visited: visited,
+        );
+      }
+      if (declaration != null && declaration.kind == ArchetypeKind.entity) {
+        return (encodable: false, entity: true);
+      }
+    }
+    return (encodable: false, entity: false);
+  }
   if (element is EnumElement) return (encodable: true, entity: false);
   final display = element.name ?? '';
   if (const {'String', 'int', 'double', 'num', 'bool'}.contains(display)) {
@@ -65,6 +95,9 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
   if (type is InterfaceType &&
       const {'List', 'Set', 'Map', 'Iterable'}.contains(display)) {
     final args = type.typeArguments;
+    final writtenArguments = _typeArguments(sourceText);
+    String? writtenAt(int index) =>
+        index < writtenArguments.length ? writtenArguments[index] : null;
     if (args.isEmpty) return (encodable: true, entity: false);
     if (display != 'Map' && display != 'List') {
       return (encodable: false, entity: false);
@@ -74,8 +107,11 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
     // `List<T>`: the single element recurses.
     if (display == 'Map') {
       if (args.length != 2) return (encodable: false, entity: false);
-      final key = args[0].getDisplayString().replaceAll(r'$', '');
-      if (const {'String', 'dynamic', 'Object', 'Object?'}.contains(key)) {
+      final key = (writtenAt(0) ?? args[0].getDisplayString()).replaceAll(
+        r'$',
+        '',
+      );
+      if (const {'String', 'Object', 'Object?'}.contains(key)) {
         if (_isCollectionType(args[1])) {
           return (encodable: false, entity: false);
         }
@@ -83,6 +119,7 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
           args[1],
           currentLibrary: currentLibrary,
           visited: visited,
+          written: writtenAt(1),
         );
       }
       return (encodable: false, entity: false);
@@ -97,42 +134,60 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
       args[0],
       currentLibrary: currentLibrary,
       visited: visited,
+      written: writtenAt(0),
     );
   }
-  // A LOCALLY DECLARED `@ZorphyValue` DTO is a canonical command payload. An
-  // IMPORTED value is rejected: the composer's `knownNodes` does not contain
-  // it, so the boundary codec would treat it as a scalar, preserve the object
-  // on encode and reject the replayed map on decode (issue #606 review).
+  // A `@ZorphyValue` DTO is a canonical command payload whether it is
+  // declared in this library or IMPORTED (#1272): the generated value carries
+  // its own `toWire`/`fromWire`, so an intent in library B can carry a value
+  // from library A (same package or a foreign package) exactly as it carries a
+  // local one. The old locality refusal assumed the composer's `knownNodes`
+  // was the only way the codec could classify a nested node; the field's wire
+  // metadata now records an imported contract too (see `_unresolvedWireTypes`).
   if (element is ClassElement) {
     final declaration = ArchetypeParser.parse(element);
-    if (declaration != null && declaration.kind == ArchetypeKind.value) {
-      final isLocal =
-          currentLibrary != null &&
-          element.library.identifier == currentLibrary.identifier;
-      if (!isLocal) return (encodable: false, entity: false);
-      // A LOCAL `@ZorphyValue` is a canonical command payload only when its
-      // OWN fields are themselves encodable: the boundary codec classifies the
-      // value as a scalar and preserves the instance verbatim, so a nested
-      // `Duration`/`Set`/imported value would `toWire()` as a raw object
-      // `jsonEncode` cannot serialize and `fromWire` could not reconstruct
-      // (issue #606 review). Recurse through the value's fields with a cycle
-      // guard so a self-referential value type terminates.
-      final key = _qualifiedName(element);
-      if (!visited.contains(key)) {
-        visited = {...visited, key};
-      } else {
-        return (encodable: true, entity: false);
-      }
-      for (final field in element.fields) {
-        if (field.isStatic) continue;
-        final verdict = _intentEncodability(
-          field.type,
-          currentLibrary: currentLibrary,
+    if (declaration == null) {
+      // A GENERATED archetype class carries no annotation of its own: the
+      // SPEC (`$Value`) in the same library does. Recover it so a foreign
+      // package's generated value is judged exactly like its spec (#1272).
+      final spec = _generatedSpec(element);
+      if (spec != null) {
+        return _intentEncodability(
+          spec.thisType,
+          currentLibrary: spec.library,
           visited: visited,
         );
-        if (!verdict.encodable) return (encodable: false, entity: false);
       }
-      return (encodable: true, entity: false);
+    }
+    if (declaration != null && declaration.kind == ArchetypeKind.value) {
+      // A `@ZorphyUnion` is a canonical command payload when every variant it
+      // dispatches to is one: the root's `fromWire` dispatches on the tag and
+      // each variant decodes through its own value codec (#1272).
+      if (declaration.isUnion) {
+        final key = _qualifiedName(element);
+        if (visited.contains(key)) return (encodable: true, entity: false);
+        visited = {...visited, key};
+        final variants = ArchetypeParser.unionVariants(element);
+        if (variants.isEmpty) return (encodable: false, entity: false);
+        for (final variant in variants) {
+          final variantDeclaration = ArchetypeParser.parse(variant);
+          if (variantDeclaration == null) {
+            // The resolver lowers an unannotated factory target to a
+            // synthetic value leaf, so its payload is checked like one.
+            final verdict = _payloadEncodability(variant, visited: visited);
+            if (!verdict.encodable) return (encodable: false, entity: false);
+            continue;
+          }
+          final verdict = _intentEncodability(
+            variant.thisType,
+            currentLibrary: currentLibrary,
+            visited: visited,
+          );
+          if (!verdict.encodable) return (encodable: false, entity: false);
+        }
+        return (encodable: true, entity: false);
+      }
+      return _payloadEncodability(element, visited: visited);
     }
     if (declaration != null && declaration.kind == ArchetypeKind.entity) {
       return (encodable: false, entity: true);
@@ -142,12 +197,61 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
   return (encodable: false, entity: false);
 }
 
+/// Whether [element]'s own payload is canonical-JSON encodable, treating it
+/// as a value DTO: every declared field recurses through
+/// [_intentEncodability] with cycle protection keyed by the qualified name.
+///
+/// Shared by a declared `@ZorphyValue` and an unannotated `@ZorphyUnion`
+/// variant (which the resolver lowers to a synthetic value leaf).
+({bool encodable, bool entity}) _payloadEncodability(
+  ClassElement element, {
+  Set<String> visited = const {},
+}) {
+  // A generic payload has no addressable codec: a static `fromWire` cannot
+  // name class type parameters (`Box<T>.fromWire` is not valid Dart), the same
+  // fail-closed rule `_wireElementTypes` applies. Never accept one just
+  // because its fields happen to look encodable (#1272).
+  if (element.typeParameters.isNotEmpty) {
+    return (encodable: false, entity: false);
+  }
+  final key = _qualifiedName(element);
+  if (visited.contains(key)) return (encodable: true, entity: false);
+  final next = {...visited, key};
+  for (final field in element.fields) {
+    if (field.isStatic) continue;
+    final verdict = _intentEncodability(
+      field.type,
+      currentLibrary: element.library,
+      visited: next,
+      written: declaredTypeText(field.type, field.firstFragment),
+    );
+    if (!verdict.encodable) return (encodable: false, entity: false);
+  }
+  return (encodable: true, entity: false);
+}
+
 /// Whether [type] is a `List`/`Set`/`Map`/`Iterable` (a nested collection
 /// element the boundary codec cannot recurse element codecs through).
 bool _isCollectionType(DartType type) {
   final element = type.element;
   return element != null &&
       const {'List', 'Set', 'Map', 'Iterable'}.contains(element.name);
+}
+
+/// The top-level type arguments written in [text] (`List<A, B>` -> `[A, B]`),
+/// or empty when it has none.
+///
+/// Shares [splitTypeArguments] with the canonical JSON allowlist so both read
+/// a nested type the same way; a trailing `?` is the field's nullability, not
+/// part of the arguments.
+List<String> _typeArguments(String text) {
+  var source = text.trim();
+  if (source.endsWith('?')) {
+    source = source.substring(0, source.length - 1).trim();
+  }
+  final open = source.indexOf('<');
+  if (open < 0 || !source.endsWith('>')) return const [];
+  return splitTypeArguments(source.substring(open + 1, source.length - 1));
 }
 
 /// Whether [type] is a `@ZorphyEntity` that is NOT a hierarchy leaf and NOT
@@ -247,6 +351,51 @@ Map<String, String> _unresolvedWireInterfaceCodecs(
   return Map.unmodifiable(codecs);
 }
 
+/// The names of types written in [type] that this build could not resolve but
+/// whose archetype SPEC is a `@ZorphyValue`/`@ZorphyUnion` (arrrrny/zorphy#1272).
+///
+/// Same same-phase-output problem as [_unresolvedWireInterfaceCodecs]: a
+/// generated value declared in a sibling library's `.zorphy.dart` part is
+/// unreadable while the importer resolves, so [_wireElementTypes] cannot see
+/// its `fromWire`. The SPEC (`$Value`) does resolve, and a value/union always
+/// generates the wire contract, so the written text is recorded as a nested
+/// node. Keyed by what the source wrote (`p.Value`), the text the boundary
+/// codec classifies.
+Set<String> _unresolvedWireTypes(
+  DartType type,
+  Fragment fragment,
+  LibraryElement library,
+) {
+  final unresolved = _unresolvedTypeReferences(type, fragment);
+  if (unresolved.isEmpty) return const {};
+  final scope = library.firstFragment.scope;
+  final names = <String>{};
+  for (final reference in unresolved) {
+    final spec = _specFor(reference, scope);
+    if (spec is! ClassElement) continue;
+    // A generic root's codec is not addressable by name (see
+    // `_wireElementTypes`), so it is never recorded as a nested node.
+    if (spec.typeParameters.isNotEmpty) continue;
+    final declaration = ArchetypeParser.parse(spec);
+    // `@ZorphyUnion` lowers to `value`, so one test covers both.
+    if (declaration == null || declaration.kind != ArchetypeKind.value) {
+      continue;
+    }
+    names.add(_writtenText(reference));
+  }
+  return Set.unmodifiable(names);
+}
+
+/// The archetype SPEC of a generated archetype class: `$<name>` in the same
+/// library's scope, when [element] is the clean generated class (which carries
+/// no annotation itself, #1272).
+ClassElement? _generatedSpec(ClassElement element) {
+  final name = element.name;
+  if (name == null || name.isEmpty || name.startsWith(r'$')) return null;
+  final spec = element.library.firstFragment.scope.lookup('\$$name').getter;
+  return spec is ClassElement ? spec : null;
+}
+
 /// The archetype spec `$<name>` of [reference], resolved through [scope] or,
 /// for a prefixed reference, through that prefix's namespace.
 ClassElement? _specFor(_UnresolvedReference reference, Scope scope) {
@@ -254,6 +403,28 @@ ClassElement? _specFor(_UnresolvedReference reference, Scope scope) {
   if (namespace == null) return null;
   final spec = namespace.lookup('\$${reference.name}').getter;
   return spec is ClassElement ? spec : null;
+}
+
+/// The archetype spec `$<name>` a written type [text] names, resolved through
+/// [library]'s own scope (the same recovery [_specFor] does for a field's
+/// fragment, for callers that only carry the analyzer's display text).
+ClassElement? _specForText(String text, LibraryElement? library) {
+  if (library == null) return null;
+  var name = text.trim();
+  if (name.endsWith('?')) name = name.substring(0, name.length - 1).trim();
+  final open = name.indexOf('<');
+  if (open >= 0) name = name.substring(0, open).trim();
+  while (name.startsWith(r'$')) {
+    name = name.substring(1);
+  }
+  final dot = name.lastIndexOf('.');
+  final qualifier = dot < 0 ? '' : name.substring(0, dot);
+  final bare = dot < 0 ? name : name.substring(dot + 1);
+  if (bare.isEmpty) return null;
+  return _specFor((
+    qualifier: qualifier,
+    name: bare,
+  ), library.firstFragment.scope);
 }
 
 /// The namespace [qualifier] names in [scope]: [scope] itself when the
