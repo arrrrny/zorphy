@@ -99,47 +99,77 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
       visited: visited,
     );
   }
-  // A LOCALLY DECLARED `@ZorphyValue` DTO is a canonical command payload. An
-  // IMPORTED value is rejected: the composer's `knownNodes` does not contain
-  // it, so the boundary codec would treat it as a scalar, preserve the object
-  // on encode and reject the replayed map on decode (issue #606 review).
+  // A `@ZorphyValue` DTO is a canonical command payload. A LOCALLY declared
+  // one is known to the composer through `knownNodes` (even before its
+  // generated part exists); an IMPORTED one qualifies only when its generated
+  // class carries the wire contract, so the boundary codec classifies it as a
+  // nested node from `wireElementTypes` and calls its own `toWire`/`fromWire`
+  // (arrrrny/zorphy#1277). Without that contract the codec would treat it as
+  // a scalar, preserve the object on encode and reject the replayed map on
+  // decode (issue #606 review).
   if (element is ClassElement) {
     final declaration = ArchetypeParser.parse(element);
     if (declaration != null && declaration.kind == ArchetypeKind.value) {
       final isLocal =
           currentLibrary != null &&
           element.library.identifier == currentLibrary.identifier;
-      if (!isLocal) return (encodable: false, entity: false);
-      // A LOCAL `@ZorphyValue` is a canonical command payload only when its
-      // OWN fields are themselves encodable: the boundary codec classifies the
-      // value as a scalar and preserves the instance verbatim, so a nested
-      // `Duration`/`Set`/imported value would `toWire()` as a raw object
-      // `jsonEncode` cannot serialize and `fromWire` could not reconstruct
-      // (issue #606 review). Recurse through the value's fields with a cycle
-      // guard so a self-referential value type terminates.
-      final key = _qualifiedName(element);
-      if (!visited.contains(key)) {
-        visited = {...visited, key};
-      } else {
-        return (encodable: true, entity: false);
+      if (!isLocal && _valueWirePair(element) == null) {
+        return (encodable: false, entity: false);
       }
-      for (final field in element.fields) {
-        if (field.isStatic) continue;
-        final verdict = _intentEncodability(
-          field.type,
-          currentLibrary: currentLibrary,
-          visited: visited,
-        );
-        if (!verdict.encodable) return (encodable: false, entity: false);
-      }
-      return (encodable: true, entity: false);
+      return _encodableValueFields(
+        element,
+        currentLibrary: currentLibrary,
+        visited: visited,
+      );
     }
     if (declaration != null && declaration.kind == ArchetypeKind.entity) {
       return (encodable: false, entity: true);
     }
+    // A field may name the generated class instead of its `$` spec, because
+    // the annotation lives only on the spec. Only an IMPORTED one is admitted
+    // here: a local generated class is reachable through its spec spelling
+    // above, so the local contract stays exactly as it was.
+    final pair = _valueWirePair(element);
+    if (pair != null) {
+      final isLocal =
+          currentLibrary != null &&
+          pair.spec.library.identifier == currentLibrary.identifier;
+      if (!isLocal) {
+        return _encodableValueFields(
+          pair.spec,
+          currentLibrary: currentLibrary,
+          visited: visited,
+        );
+      }
+    }
   }
   // Anything else is an unknown class with no canonical command form.
   return (encodable: false, entity: false);
+}
+
+/// The verdict for a `@ZorphyValue` payload whose OWN fields must each be
+/// encodable: a nested `Duration`/`Set`/unwireable value would `toWire()` as a
+/// raw object `jsonEncode` cannot serialize and `fromWire` could not
+/// reconstruct (issue #606 review). Recurses with a cycle guard so a
+/// self-referential value type terminates.
+({bool encodable, bool entity}) _encodableValueFields(
+  ClassElement element, {
+  LibraryElement? currentLibrary,
+  required Set<String> visited,
+}) {
+  final key = _qualifiedName(element);
+  if (visited.contains(key)) return (encodable: true, entity: false);
+  final next = {...visited, key};
+  for (final field in element.fields) {
+    if (field.isStatic) continue;
+    final verdict = _intentEncodability(
+      field.type,
+      currentLibrary: currentLibrary,
+      visited: next,
+    );
+    if (!verdict.encodable) return (encodable: false, entity: false);
+  }
+  return (encodable: true, entity: false);
 }
 
 /// Whether [type] is a `List`/`Set`/`Map`/`Iterable` (a nested collection

@@ -396,4 +396,52 @@ abstract class \$Holder {
           'candidates: the choice would be arbitrary',
     );
   });
+
+  // arrrrny/zorphy#1277: the field may name the `$` spec while the wire
+  // contract lives on the generated class beside it. The codec classifies a
+  // field by the CLEAN name, so the generated class's name is what must be
+  // recorded.
+  test('a \$ spec records its generated wire class by clean name', () async {
+    final ir = await _resolve({
+      'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Imported {
+  String get note;
+}
+
+final class Imported implements \$Imported {
+  @override
+  final String note;
+  Imported({required this.note});
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'note': note};
+  static ZorphyBoundaryResult<Imported> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''',
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProbeIntent {
+  \$Imported get data;
+}
+''',
+    });
+
+    final field = ir
+        .nodeFor(r'$ProbeIntent')!
+        .fields
+        .singleWhere((field) => field.name == 'data');
+    expect(field.wireElementTypes, <String>{'Imported'});
+  });
 }

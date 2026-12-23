@@ -250,6 +250,11 @@ bool _forwardsRecursionPolicy(InterfaceElement element) {
 /// parameter codecs the node paths cannot forward, and `Box<T>.fromWire` is
 /// not valid Dart anyway (fail closed, mirroring `_known`). A type with an
 /// unrelated `static fromWire` (e.g. `ZorphyFilter<T>`) is not a wire type.
+///
+/// A field may name a `@ZorphyValue`'s `$` spec (`$ScrapeTarget`) while the
+/// wire contract lives on the generated class beside it (`ScrapeTarget`).
+/// The codec classifies by the CLEAN name, so the generated class's name is
+/// recorded too (arrrrny/zorphy#1277).
 Set<String> _wireElementTypes(DartType type) {
   final names = <String>{};
   void walk(DartType current) {
@@ -257,6 +262,11 @@ Set<String> _wireElementTypes(DartType type) {
     if (element is InterfaceElement && _declaresWireContract(element)) {
       final name = _typeText(current);
       if (name.isNotEmpty) names.add(name);
+    }
+    if (element is ClassElement) {
+      final wire = _valueWirePair(element)?.wire;
+      final name = wire?.name;
+      if (name != null && name.isNotEmpty) names.add(name);
     }
     if (current is InterfaceType) {
       for (final argument in current.typeArguments) {
@@ -267,6 +277,69 @@ Set<String> _wireElementTypes(DartType type) {
 
   walk(type);
   return Set.unmodifiable(names);
+}
+
+/// The `@ZorphyValue` spec [element] belongs to and the class carrying its
+/// generated wire contract, when both resolve.
+///
+/// A consumer may name either the `$`-prefixed spec (`$ScrapeTarget`) or the
+/// generated class (`ScrapeTarget`); the archetype annotation lives only on
+/// the spec, and the `.zorphy.dart` part that emits `fromWire`/`toWire` is
+/// part of the same library. Resolving the pair through the analyzer's
+/// library is what lets a value imported from another package be classified
+/// exactly like a locally declared one (arrrrny/zorphy#1277).
+({ClassElement spec, ClassElement wire})? _valueWirePair(ClassElement element) {
+  final declaration = ArchetypeParser.parse(element);
+  if (declaration != null) {
+    if (declaration.kind != ArchetypeKind.value) return null;
+    final wire = _generatedWireClass(element);
+    return wire == null ? null : (spec: element, wire: wire);
+  }
+  // The generated spelling: find the annotated `$` spec it was emitted from.
+  final spec = _valueSpecFor(element);
+  if (spec == null || !_declaresWireContract(element)) return null;
+  return (spec: spec, wire: element);
+}
+
+/// The class carrying [spec]'s generated wire contract: [spec] itself when it
+/// declares one (an annotated class with no `$` split), else its clean-name
+/// sibling in the same library.
+ClassElement? _generatedWireClass(ClassElement spec) {
+  if (_declaresWireContract(spec)) return spec;
+  final clean = _cleanArchetypeName(spec.name ?? '');
+  if (clean.isEmpty) return null;
+  for (final candidate in spec.library.classes) {
+    if (candidate == spec) continue;
+    if (candidate.name == clean && _declaresWireContract(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/// The `@ZorphyValue` spec [generated] was emitted from, resolved by clean
+/// name in the same library.
+ClassElement? _valueSpecFor(ClassElement generated) {
+  final name = generated.name ?? '';
+  if (name.isEmpty) return null;
+  for (final candidate in generated.library.classes) {
+    if (candidate == generated) continue;
+    if (_cleanArchetypeName(candidate.name ?? '') != name) continue;
+    final declaration = ArchetypeParser.parse(candidate);
+    if (declaration != null && declaration.kind == ArchetypeKind.value) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/// [name] without its `$`/`$$` generator prefix.
+String _cleanArchetypeName(String name) {
+  var clean = name;
+  while (clean.startsWith(r'$')) {
+    clean = clean.substring(1);
+  }
+  return clean;
 }
 
 /// For each type in [type] (itself or a type argument) that declares the

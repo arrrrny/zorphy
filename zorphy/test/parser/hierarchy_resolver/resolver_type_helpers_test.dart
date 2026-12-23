@@ -18,7 +18,10 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
-Future<PolymorphicIr> _resolve(String source) async {
+Future<PolymorphicIr> _resolve(String source) =>
+    _resolveFiles({'probe.dart': source});
+
+Future<PolymorphicIr> _resolveFiles(Map<String, String> files) async {
   final root = Directory('test/.issue_1114_helpers_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
@@ -27,8 +30,10 @@ Future<PolymorphicIr> _resolve(String source) async {
     final rootDir = Directory(root);
     if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
   });
+  for (final entry in files.entries) {
+    File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
+  }
   final path = '${fixture.path}/probe.dart';
-  File(path).writeAsStringSync(source);
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
   final resolved =
       await collection.contextFor(path).currentSession.getResolvedLibrary(path)
@@ -98,5 +103,140 @@ abstract class Probe {
         .fields
         .singleWhere((field) => field.name == 'both');
     expect(both.wireInterfaceCodecs, isEmpty);
+  });
+
+  // arrrrny/zorphy#1277: a @ZorphyValue declared in ANOTHER library is a
+  // canonical command payload once its generated class carries the wire
+  // contract (`fromWire`/`toWire`). The consumer may name the `$` spec or the
+  // generated class; the annotation only ever lives on the spec.
+  group('an imported @ZorphyValue', () {
+    const contract = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  String get note;
+}
+
+final class ImportedData implements \$ImportedData {
+  @override
+  final String note;
+  ImportedData({required this.note});
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'note': note};
+  static ZorphyBoundaryResult<ImportedData> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''';
+
+    Future<PolymorphicIr> resolveIntent(String fieldType) => _resolveFiles({
+      'contract.dart': contract,
+      'probe.dart':
+          '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  $fieldType get target;
+  String get refreshKey;
+}
+''',
+    });
+
+    Iterable<ZorphyDiagnostic> e004(PolymorphicIr ir) => ir.diagnostics.where(
+      (diagnostic) =>
+          diagnostic.code == ZorphyDiagnosticCode.e004FieldNotEncodable,
+    );
+
+    test('named by its generated class is a command payload', () async {
+      final ir = await resolveIntent('ImportedData');
+      expect(e004(ir), isEmpty);
+    });
+
+    test('named by its \$ spec is a command payload', () async {
+      final ir = await resolveIntent(r'$ImportedData');
+      expect(e004(ir), isEmpty);
+    });
+
+    test('whose own field has no wire codec is still refused', () async {
+      final ir = await _resolveFiles({
+        'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  Duration get ttl;
+}
+
+final class ImportedData implements \$ImportedData {
+  @override
+  final Duration ttl;
+  ImportedData({required this.ttl});
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'ttl': ttl.inMicroseconds};
+  static ZorphyBoundaryResult<ImportedData> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''',
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  \$ImportedData get target;
+}
+''',
+      });
+      expect(
+        e004(ir).single.message,
+        contains('ImportedData'),
+        reason: 'the imported value is still validated field by field',
+      );
+    });
+
+    test('without a wire contract is still refused', () async {
+      final ir = await _resolveFiles({
+        'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  String get note;
+}
+''',
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  \$ImportedData get target;
+}
+''',
+      });
+      expect(
+        e004(ir).single.message,
+        contains('ImportedData'),
+        reason:
+            'an imported value with no generated wire surface cannot '
+            'round-trip through the boundary codec',
+      );
+    });
   });
 }
