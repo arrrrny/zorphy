@@ -29,6 +29,8 @@ extension _IntentClassMembers on IntentEmitter {
     wireInterfaceCodecs: field.wireInterfaceCodecs,
     wireName: field.wireName,
     ignore: field.isIgnored,
+    includeIfNull: field.includeIfNull,
+    unknownEnumValue: field.unknownEnumValue,
   );
 
   /// `InspectProductIntent({required this.productId, this.note});`
@@ -303,7 +305,7 @@ extension _IntentClassMembers on IntentEmitter {
           // The key is routed through `dartStringLiteral` (not `literalMap`,
           // which splices a `$`-bearing name raw) so the digest map matches
           // the toWire payload's escaping (zorphy#534).
-          CodeExpression(Code(_digestEntries(payload))),
+          CodeExpression(Code(_digestEntries(node, payload))),
         ]).code;
     });
   }

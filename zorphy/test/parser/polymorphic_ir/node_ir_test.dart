@@ -88,4 +88,41 @@ void main() {
       expect(_node().toString(), r'value:Config(kind=config)');
     });
   });
+
+  group('digest membership (zorphy#1273)', () {
+    ZorphyFieldIr field({
+      String name = 'target',
+      bool ignored = false,
+      bool includeInDigest = true,
+    }) => ZorphyFieldIr(
+      name: name,
+      type: 'String',
+      isIgnored: ignored,
+      includeInDigest: includeInDigest,
+    );
+
+    test('no declared identity digests every eligible field', () {
+      final node = _node();
+
+      expect(node.identityFields, isEmpty);
+      expect(node.digests(field()), isTrue);
+      expect(node.digests(field(ignored: true)), isFalse);
+      expect(node.digests(field(includeInDigest: false)), isFalse);
+    });
+
+    test('a declared identity narrows the digest to its names', () {
+      final node = _node().copyWith(identityFields: const ['target']);
+
+      expect(node.digests(field(name: 'target')), isTrue);
+      expect(node.digests(field(name: 'requestSlots')), isFalse);
+    });
+
+    test('copyWith replaces the identity list and preserves it otherwise', () {
+      final node = _node().copyWith(identityFields: const ['target']);
+
+      expect(node.identityFields, ['target']);
+      expect(node.copyWith(isUnion: true).identityFields, ['target']);
+      expect(node.copyWith(identityFields: const []).identityFields, isEmpty);
+    });
+  });
 }

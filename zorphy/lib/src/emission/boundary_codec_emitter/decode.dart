@@ -27,9 +27,17 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         return '_boundaryAs<$base>($rawVar, $path, violations)';
       case _Shape.enumValue:
         // Decode by NAME (mirrors the patch wire path), recording a
-        // `FieldViolation` at the field pointer when no constant matches.
-        return 'ZorphyPatchWire.enumByName<$base>('
-            '$base.values, $rawVar, $path, violations)';
+        // `FieldViolation` at the field pointer when no constant matches —
+        // unless `@ZorphyField(unknownEnumValue: …)` supplied a fallback, which
+        // resolves unrecognized names in tolerant mode without failing the
+        // whole object (issue #1275).
+        final fallback = field.unknownEnumValue;
+        return fallback == null
+            ? 'ZorphyPatchWire.enumByName<$base>('
+                  '$base.values, $rawVar, $path, violations)'
+            : 'ZorphyPatchWire.enumByName<$base>('
+                  '$base.values, $rawVar, $path, violations, '
+                  'unknownValue: $fallback, mode: mode)';
       case _Shape.typeParam:
       case _Shape.node:
       case _Shape.patch:

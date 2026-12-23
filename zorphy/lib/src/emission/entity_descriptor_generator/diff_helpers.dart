@@ -49,8 +49,14 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
   /// `copyWith` of its own, so the write dispatches on the runtime subtype the
   /// same way [JsonPointerEmitter] does — every concrete leaf below the root
   /// carries the root's visible fields.
-  String _rebuild(ZorphyNodeIr node, String field, String type) {
-    final valueExpr = helpers.narrowingCast('value', type);
+  String _rebuild(
+    ZorphyNodeIr node,
+    String field,
+    String type, {
+    String value = 'value',
+    bool cast = true,
+  }) {
+    final valueExpr = cast ? helpers.narrowingCast(value, type) : value;
     if (node.isConcreteLeaf) {
       return 'entity.copyWith($field: $valueExpr)';
     }

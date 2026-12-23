@@ -1112,10 +1112,21 @@ void main() {
       expect(bare.pointer, '');
       expect(bare.wireName, isNull);
       expect(bare.ignore, isFalse);
+      expect(bare.includeInDigest, isTrue);
 
       const meta = ZorphyField(wireName: 'external_id', ignore: true);
       expect(meta.wireName, 'external_id');
       expect(meta.ignore, isTrue);
+    });
+
+    // Issue #1273: a field may stay on the wire (crash-recovery payload) while
+    // being excluded from the intent's durable identity digest.
+    test('includeInDigest is declarable and defaults to true', () {
+      expect(const ZorphyField().includeInDigest, isTrue);
+      expect(
+        const ZorphyField(includeInDigest: false).includeInDigest,
+        isFalse,
+      );
     });
 
     // Issue #1210: a consumer enabling `strict-inference` gets
@@ -1134,14 +1145,77 @@ void main() {
         pointer: '/product_id',
         wireName: 'product_id',
         ignore: true,
+        includeInDigest: false,
         get: ProductFields._getId,
         set: ProductFields._setId,
       );
       final erased = renamed.asObject;
       expect(erased.wireName, 'product_id');
       expect(erased.ignore, isTrue);
+      expect(erased.includeInDigest, isFalse);
       expect(erased.jsonKey, 'product_id');
       expect(erased.pointer, '/product_id');
     });
   });
+
+  group('@ZorphyField wire metadata options (issue #1275)', () {
+    test(
+      'includeIfNull and unknownEnumValue are constant annotation values',
+      () {
+        const meta = ZorphyField(
+          includeIfNull: false,
+          unknownEnumValue: _Tier.unknown,
+        );
+        expect(meta.includeIfNull, isFalse);
+        expect(meta.unknownEnumValue, _Tier.unknown);
+      },
+    );
+
+    test('asObject preserves includeIfNull and unknownEnumValue', () {
+      const descriptor = ZorphyField<Product, _Tier>(
+        name: 'tier',
+        jsonKey: 'tier',
+        pointer: '/tier',
+        includeIfNull: false,
+        unknownEnumValue: _Tier.unknown,
+        get: _getTier,
+        set: _setTier,
+      );
+      final erased = descriptor.asObject;
+      expect(erased.includeIfNull, isFalse);
+      expect(erased.unknownEnumValue, _Tier.unknown);
+    });
+  });
+
+  group('@ZorphyIndex.path (issue #1275)', () {
+    test('declares nested paths alongside name and unique', () {
+      const index = ZorphyIndex.path(
+        ['current.observedAtMillis'],
+        name: 'byObservedAt',
+        unique: true,
+      );
+      expect(index.paths, ['current.observedAtMillis']);
+      expect(index.declared, ['current.observedAtMillis']);
+      expect(index.name, 'byObservedAt');
+      expect(index.unique, isTrue);
+      expect(index.fields, isEmpty);
+    });
+
+    test('the symbol form has no declared paths', () {
+      const index = ZorphyIndex([#sellerId, #sku]);
+      expect(index.paths, isNull);
+      expect(index.componentSymbols, [#sellerId, #sku]);
+    });
+
+    test('the path form has no component symbols', () {
+      const index = ZorphyIndex.path(['current.observedAtMillis']);
+      expect(index.paths, ['current.observedAtMillis']);
+      expect(index.componentSymbols, isEmpty);
+    });
+  });
 }
+
+_Tier _getTier(Product _) => _Tier.free;
+Product _setTier(Product instance, _Tier _) => instance;
+
+enum _Tier { free, unknown }

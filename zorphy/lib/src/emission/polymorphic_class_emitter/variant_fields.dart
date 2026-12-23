@@ -51,9 +51,13 @@ extension _PolymorphicVariantFields on PolymorphicClassEmitter {
         }
         final inferred = inferredDefaults[p.name];
         if (p.defaultValue != null) {
-          spec.defaultTo = Code(p.defaultValue!);
+          // The default is spliced into the ROOT factory, where a
+          // `$`-prefixed type name does not exist: `const <$SlotBinding>[]`
+          // must read `const <SlotBinding>[]` (issue #1275). The rewrite is
+          // token-aware, so a `$` inside a string literal survives.
+          spec.defaultTo = Code(_rewriteVariants(p.defaultValue!));
         } else if (inferred != null) {
-          spec.defaultTo = Code(inferred);
+          spec.defaultTo = Code(_rewriteVariants(inferred));
         }
       });
       (p.isOptionalPositional || p.isNamed ? optional : required).add(

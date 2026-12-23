@@ -203,16 +203,27 @@ String _mapKeyOf<K>(K key) {
 }
 
 /// [value] as one of [values] by name. See [ZorphyPatchWire.enumByName].
+///
+/// When [unknownValue] is given and [mode] is not strict, an unrecognized wire
+/// name resolves to [unknownValue] without recording a violation (issue #1275):
+/// a forward-compatible consumer can decode a payload carrying a newer enum
+/// member without failing the whole object. Strict mode still records the
+/// violation so strict validation never silently accepts unknown names.
 E? _enumByName<E extends Enum>(
   List<E> values,
   Object? value,
   String path,
-  List<FieldViolation> violations,
-) {
+  List<FieldViolation> violations, {
+  E? unknownValue,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
   if (value is E && values.contains(value)) return value;
   if (value is String) {
     for (final candidate in values) {
       if (candidate.name == value) return candidate;
+    }
+    if (unknownValue != null && mode != ZorphyWireMode.strict) {
+      return unknownValue;
     }
   }
   violations.add(

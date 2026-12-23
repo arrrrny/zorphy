@@ -401,4 +401,79 @@ abstract class \$Doc {
       expect(hidden.wireElementTypes, isNot(contains('Hidden')));
     });
   });
+
+  group('@ZorphyField wire options (issue #1275)', () {
+    test(
+      'includeIfNull and unknownEnumValue are lowered into the IR',
+      () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+enum ProbeTier { free, unknown }
+
+@ZorphyValue()
+abstract class \$Record {
+  @ZorphyField(includeIfNull: false)
+  String? get note;
+  @ZorphyField(unknownEnumValue: ProbeTier.unknown)
+  ProbeTier get tier;
+}
+''',
+        );
+        expect(_field(ir, r'$Record', 'note').includeIfNull, isFalse);
+        expect(
+          _field(ir, r'$Record', 'tier').unknownEnumValue,
+          'ProbeTier.unknown',
+        );
+      },
+    );
+  });
+
+  group(
+    '@ZorphyField(includeInDigest:) on either declaration form (zorphy#1273)',
+    () {
+      late PolymorphicIr ir;
+
+      setUpAll(() async {
+        ir = await _resolve(
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$DigestDoc {
+  @ZorphyField(includeInDigest: false)
+  String get listed;
+
+  String get plain;
+}
+
+@ZorphyValue()
+final class \$DigestSeed {
+  @ZorphyField(includeInDigest: false)
+  final String hidden = '';
+
+  final String plain = '';
+
+  const \$DigestSeed({required this.plain});
+}
+''',
+        );
+      });
+
+      test('a getter annotation excludes the field', () {
+        expect(_field(ir, r'$DigestDoc', 'listed').includeInDigest, isFalse);
+        expect(_field(ir, r'$DigestDoc', 'plain').includeInDigest, isTrue);
+      });
+
+      test('a field annotation excludes the field behind its getter', () {
+        // The getter is unannotated (true), the real field says false: the
+        // pair is ANDed, so the field is excluded.
+        expect(_field(ir, r'$DigestSeed', 'hidden').includeInDigest, isFalse);
+        expect(_field(ir, r'$DigestSeed', 'plain').includeInDigest, isTrue);
+      });
+    },
+  );
 }
