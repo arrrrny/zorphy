@@ -3,11 +3,17 @@ description: Monorepo dev tooling only (sip_cli tasks + hooksman git hooks); nev
 publish_to: none
 
 environment:
-  sdk: ">=3.13.0 <4.0.0"
+  sdk: ">=3.14.0 <4.0.0"
 
 dev_dependencies:
   hooksman: ^3.3.1
   sip_cli: ^0.20.1
+  # The mutation ratchet re-spells a cross-package manifest from the repository
+  # root (zuraffa_mutation_gate#78) and spawns `dart run zuraffa_mutation_test`
+  # there, so the engine must resolve from THIS package too, not only from
+  # zorphy/. Without it the census dies with "Could not find package
+  # zuraffa_mutation_test" before a batch can be chosen.
+  zuraffa_mutation_test: ^2.0.4
 
 # Held transitive dev-tooling upgrades (#1175). The parents (hooksman,
 # sip_cli, nocterm) still declare older ranges; each override below is
