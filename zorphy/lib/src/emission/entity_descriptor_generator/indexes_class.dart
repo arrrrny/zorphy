@@ -202,13 +202,14 @@ extension _EntityDescriptorIndexes on EntityDescriptorGenerator {
   /// `Object?`: a null-aware hop short-circuits to `null`, so the widened
   /// return type is what keeps the generated part compiling.
   String _nestedAccessor(List<ZorphyIndexPathSegment> path) {
-    final buffer = StringBuffer('entity.${path.first.name}');
+    var expression = refer('entity').property(path.first.name);
     for (var i = 1; i < path.length; i++) {
-      buffer
-        ..write(path[i - 1].isNullable ? '?.' : '.')
-        ..write(path[i].name);
+      final name = path[i].name;
+      expression = path[i - 1].isNullable
+          ? expression.nullSafeProperty(name)
+          : expression.property(name);
     }
-    return buffer.toString();
+    return expression.accept(DartEmitter()).toString();
   }
 
   /// The write bridge of a nested path (issue #1275): guard every nullable
