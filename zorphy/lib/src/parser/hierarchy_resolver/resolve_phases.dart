@@ -7,15 +7,16 @@ part of '../hierarchy_resolver.dart';
 /// Phase 3a — resolves [declaration] and its subtree bottom-up into
 /// [resolved].
 ///
-/// [inheritedPrincipalKeyFields], [inheritedReplaySafe] and
-/// [inheritedDiscriminatorKey] are what the walk carries DOWN; the node's
-/// own value wins where it has one. `root` is stamped in a separate
-/// top-down pass (Phase 3b) because the root's final node is not built
-/// until its children resolve here.
+/// [inheritedPrincipalKeyFields], [inheritedReplaySafe],
+/// [inheritedIdentityFields] and [inheritedDiscriminatorKey] are what the walk
+/// carries DOWN; the node's own value wins where it has one. `root` is
+/// stamped in a separate top-down pass (Phase 3b) because the root's final
+/// node is not built until its children resolve here.
 void _resolveSubtree(
   _Declaration declaration,
   List<String>? inheritedPrincipalKeyFields,
   bool? inheritedReplaySafe,
+  List<String>? inheritedIdentityFields,
   String? inheritedDiscriminatorKey,
   Map<ClassElement, ClassElement> parents,
   Map<ClassElement, List<_Declaration>> wiredChildren,
@@ -40,6 +41,13 @@ void _resolveSubtree(
   final replaySafe = node.archetype == ArchetypeKind.intent
       ? (node.replaySafe ?? inheritedReplaySafe)
       : null;
+  // The durable identity is inherited whole, like the entity's principal key:
+  // a field subset declared on the root scopes every leaf's digest (zorphy#1273).
+  final identityFields = node.archetype == ArchetypeKind.intent
+      ? (node.identityFields.isNotEmpty
+            ? node.identityFields
+            : (inheritedIdentityFields ?? const <String>[]))
+      : const <String>[];
 
   // ZORPHY_E001 (issue #599) — an archetype class declared without the `$`
   // prefix. The `$`-prefixed name is the DECLARATION vehicle: the generator
@@ -231,6 +239,7 @@ void _resolveSubtree(
       child,
       principalKeyFields,
       replaySafe,
+      identityFields,
       discriminatorKey,
       parents,
       wiredChildren,
@@ -263,6 +272,7 @@ void _resolveSubtree(
       discriminatorKey: discriminatorKey,
       principalKeyFields: principalKeyFields,
       replaySafe: replaySafe,
+      identityFields: identityFields,
       superTypes: List.unmodifiable(resolvedSuperTypes),
       directSubTypes: List.unmodifiable(resolvedChildren),
       allConcreteLeaves: List.unmodifiable(leaves),

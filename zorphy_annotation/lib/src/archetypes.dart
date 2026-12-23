@@ -140,11 +140,29 @@ final class ZorphyIntent {
   /// Subtypes the generator cannot infer from same-library declarations.
   final List<Type> explicitSubTypes;
 
+  /// The payload fields that make up this intent's DURABLE IDENTITY, or `null`
+  /// to let every digest-included field participate (zorphy#1273).
+  ///
+  /// Each entry is a `Symbol` naming a visible, non-ignored payload field
+  /// (`identity: [#target, #refreshKey]`). `intentDigest()` hashes only these
+  /// fields (plus the intent name), so it can equal a durable-task identity
+  /// such as `@ZfaDurableTask(identity: [#target, #refreshKey])` even when the
+  /// wire payload carries more (an ephemeral token, a refresh slot). The wire
+  /// form is unaffected: `toWire()`/`fromWire()` keep every field.
+  ///
+  /// `null` and the empty list both mean "no selection of my own": the
+  /// nearest ancestor's selection is inherited whole (a subtype that declares
+  /// one replaces it), and every digest-included field participates only when
+  /// no ancestor declares a selection either. A symbol that names no visible
+  /// field, or an ignored one, is rejected at generation (ZORPHY_E009).
+  final List<Symbol>? identity;
+
   const ZorphyIntent({
     required this.replaySafe,
     this.name,
     this.discriminator = 'kind',
     this.explicitSubTypes = const [],
+    this.identity,
   });
 }
 

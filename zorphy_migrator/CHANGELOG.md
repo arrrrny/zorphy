@@ -1,3 +1,20 @@
+## [3.11.1] - 2026-12-23
+
+### Added
+
+- **`ZorphyEntityDescriptor` gains reflection-free `patchFromWire` and
+  `keyDigestFromKey` (#1274).**
+
+### Changed
+
+- The test-coverage floor is ratcheted to 98.0 after a measured 98.45%.
+- Shared dev dependencies move to `zuraffa_mutation_test` 2.0.4 and
+  `zuraffa_mutation_gate` 0.18.6.
+
+### Fixed
+
+- `zorphy/api.txt` is regenerated for the merged descriptor surface.
+
 ## [3.11.0] - 2026-12-22
 
 ### Added

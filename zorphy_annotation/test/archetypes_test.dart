@@ -32,4 +32,27 @@ void main() {
       expect(const _Probe(token: 't'), isA<_Probe>());
     });
   });
+
+  // Issue #1273: the intent may narrow its durable identity to a declared
+  // field subset instead of hashing every payload field.
+  group('@ZorphyIntent identity (zorphy#1273)', () {
+    test('is absent by default and declarable as symbols', () {
+      expect(const ZorphyIntent(replaySafe: true).identity, isNull);
+      const scoped = ZorphyIntent(
+        replaySafe: true,
+        identity: [#target, #refreshKey],
+      );
+      expect(scoped.identity, [#target, #refreshKey]);
+    });
+
+    test('annotates a class the way a consumer writes it', () {
+      expect(_ScopedIntent(), isA<_ScopedIntent>());
+    });
+  });
+}
+
+@ZorphyIntent(replaySafe: true, identity: [#target])
+class _ScopedIntent {
+  final String target = '';
+  final List<String> requestSlots = const [];
 }

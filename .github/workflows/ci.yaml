@@ -301,17 +301,31 @@ jobs:
           echo "required=${{ needs.mutation_scope.outputs.sweep }}" >> "$GITHUB_OUTPUT"
       - name: Emit shard sweep config
         if: steps.mutation_scope.outputs.required == 'true'
+        # From the PACKAGE, with the manifest named in its own namespace: the
+        # shared gate re-spells a cross-package manifest from the repository
+        # root (zuraffa_mutation_gate#78), and only a package-anchored read
+        # resolves `../zorphy_annotation/...` to the sibling inside this repo.
+        # Emitted from the root, the same entry resolves one directory ABOVE
+        # the checkout and every shard dies on `Input file ... not found`.
+        working-directory: zorphy
         run: |
-          bash scripts/mutation_gate.sh \
-            --weights zorphy/mutation-weights.txt \
+          bash ../scripts/mutation_gate.sh \
+            --scope mutation-scope.xml \
+            --weights mutation-weights.txt \
             --emit-shard-config "${{ matrix.shard }}/$SHARD_COUNT" \
-            zorphy/shard-config.xml
+            shard-config.xml
       - name: Scoped mutation sweep (shard ${{ matrix.shard }}/$SHARD_COUNT)
         if: steps.mutation_scope.outputs.required == 'true'
         working-directory: zorphy
         run: |
           rm -rf shard-out
-          dart run zuraffa_mutation_test -f all -o shard-out shard-config.xml
+          # The emitted config is REPOSITORY-ROOT-relative and its commands
+          # carry working-directory="zorphy" (zuraffa_mutation_gate#78):
+          # mutation_test resolves every <file> against its own cwd, so the
+          # sweep starts at the root while this step keeps writing the report
+          # beside the package.
+          bash ../scripts/mutation_test_from_root.sh \
+            -f all -o zorphy/shard-out zorphy/shard-config.xml
           git rev-parse HEAD > shard-out/mutation-run.head
           # A shard owning ONLY zero-mutant files may leave report files
           # unwritten (mutation_test records mutants, not files); synthesize
@@ -415,7 +429,12 @@ jobs:
               > base-out/mutation-test.xunit.xml
             exit 0
           fi
-          dart run zuraffa_mutation_test -f all -o base-out \
+          # The BASE slice is emitted in the same repository-root spelling as
+          # the head shard (the manifest is anchored at zorphy/), so it is
+          # swept from the base worktree's root; the report still lands in
+          # this checkout for the artifact upload.
+          bash ../scripts/mutation_test_from_root.sh --root "$RUNNER_TEMP/base-tree" \
+            -f all -o "$PWD/base-out" \
             "$RUNNER_TEMP/base-shard-config.xml"
           if [ ! -f base-out/mutation-test.xunit.xml ]; then
             printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
@@ -525,6 +544,22 @@ jobs:
         with:
           pattern: mutation-shard-*
           path: shard-reports
+      - name: Install dependencies (zorphy)
+        if: steps.mutation_scope.outputs.required == 'true'
+        run: dart pub get
+        working-directory: zorphy
+      - name: Emit the scope in the sweep's spelling
+        if: steps.mutation_scope.outputs.required == 'true'
+        working-directory: zorphy
+        run: |
+          # The shard configs are repository-root-relative, because the shared
+          # gate re-spells a cross-package manifest for a sweep started at the
+          # root (zuraffa_mutation_gate#78). This is the same scope put through
+          # the same engine, so the union check compares one spelling instead
+          # of hard-coding the translation in the workflow.
+          bash ../scripts/mutation_gate.sh \
+            --scope mutation-scope.xml \
+            --emit-shard-config 0/1 sweep-spelled-scope.xml
       - name: Aggregate shard evidence (union == scope, reports fresh)
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
@@ -538,7 +573,7 @@ jobs:
           done
           [ "$count" -eq "$SHARD_COUNT" ] || { echo "expected $SHARD_COUNT shard artifacts, found $count"; exit 1; }
           cat shard-reports/mutation-shard-*/mutation-shard-files | LC_ALL=C sort > shard-union.txt
-          grep -o '<file>[^<]*</file>' zorphy/mutation-scope.xml \
+          grep -o '<file>[^<]*</file>' zorphy/sweep-spelled-scope.xml \
             | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort > scope-files.txt
           diff scope-files.txt shard-union.txt \
             || { echo "shard union does not cover the scope manifest exactly"; exit 1; }
@@ -645,6 +680,16 @@ jobs:
             base-shard-reports/base-mutation-shard-*/mutation-test.xunit.xml
           echo "head mutation testcases: $(grep -c '<testcase' head-mutation.xml || true)"
           echo "base mutation testcases: $(grep -c '<testcase' base-mutation.xml || true)"
+          # The reports name files in the sweep's spelling (repository-root-
+          # relative, zuraffa_mutation_gate#78) while the manifest is package-
+          # relative. The verified shard union IS the scope in that spelling, so
+          # the guard compares like with like instead of skipping every file.
+          {
+            printf '<mutations version="1.2">\n<files>\n'
+            cat shard-reports/mutation-shard-*/mutation-shard-files \
+              | LC_ALL=C sort -u | sed 's:.*:<file>&</file>:'
+            printf '</files>\n</mutations>\n'
+          } > sweep-scope.xml
       - name: Kill-set non-regression guard
         run: |
           set -euo pipefail
@@ -653,7 +698,7 @@ jobs:
             --head HEAD \
             --base-report base-mutation.xml \
             --head-report head-mutation.xml \
-            --scope zorphy/mutation-scope.xml
+            --scope sweep-scope.xml
 
   format:
     runs-on: ubuntu-latest

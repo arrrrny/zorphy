@@ -95,6 +95,25 @@ final class ZorphyNodeIr {
   /// snake_case whatever the class is called.
   final String? intentName;
 
+  /// The payload field names that make up this intent's DURABLE IDENTITY
+  /// (`@ZorphyIntent(identity: [#target, #refreshKey])`), inherited whole from
+  /// the nearest ancestor that declares one (zorphy#1273).
+  ///
+  /// Empty means "no declared identity": every digest-included payload field
+  /// participates. Non-empty is an allowlist for `intentDigest()` only; the
+  /// wire payload is unaffected.
+  final List<String> identityFields;
+
+  /// Whether [field] participates in this node's `intentDigest()`.
+  ///
+  /// One predicate for the emitter and the resolver's diagnostics: an ignored
+  /// field never participates, `@ZorphyField(includeInDigest: false)` excludes
+  /// it, and a declared [identityFields] allowlist narrows the rest.
+  bool digests(ZorphyFieldIr field) =>
+      !field.isIgnored &&
+      field.includeInDigest &&
+      (identityFields.isEmpty || identityFields.contains(field.name));
+
   /// Whether this node was lowered from a `@ZorphyUnion` factory variant.
   final bool isSyntheticLeaf;
 
@@ -229,6 +248,7 @@ final class ZorphyNodeIr {
     this.migrateWireName,
     this.replaySafe,
     this.intentName,
+    this.identityFields = const [],
     this.isSyntheticLeaf = false,
     this.isUnion = false,
     this.root,
@@ -263,6 +283,7 @@ final class ZorphyNodeIr {
     Object? migrateWire = _unset,
     Object? migrateWireName = _unset,
     Object? replaySafe = _unset,
+    List<String>? identityFields,
     ZorphyNodeIr? root,
     bool? isSealedRoot,
     bool? isAbstractIntermediate,
@@ -309,6 +330,7 @@ final class ZorphyNodeIr {
           ? this.replaySafe
           : replaySafe as bool?,
       intentName: intentName,
+      identityFields: identityFields ?? this.identityFields,
       isSyntheticLeaf: isSyntheticLeaf ?? this.isSyntheticLeaf,
       isUnion: isUnion ?? this.isUnion,
       root: root ?? this.root,
