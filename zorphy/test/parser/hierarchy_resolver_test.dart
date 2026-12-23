@@ -488,6 +488,41 @@ abstract class \$Order {
       },
     );
 
+    test('a union root is a payload only when EVERY variant is one', () async {
+      final ir = await resolve({
+        'contract.dart':
+            '$header'
+            "part 'contract.zorphy.dart';\n"
+            '@ZorphyUnion()\n'
+            'abstract class \$Mixed {\n'
+            '  factory \$Mixed.ok() = \$MixedOk;\n'
+            '  factory \$Mixed.bad() = \$MixedBad;\n'
+            '}\n'
+            'class \$MixedOk implements \$Mixed {\n'
+            '  const \$MixedOk();\n'
+            '}\n'
+            'class \$MixedBad implements \$Mixed {\n'
+            '  dynamic get anything;\n'
+            '}\n',
+        'intents.dart':
+            '$header'
+            "import 'contract.dart';\n"
+            "part 'intents.zorphy.dart';\n"
+            '@ZorphyIntent(replaySafe: true)\n'
+            'abstract class \$MixedCmd {\n'
+            '  Mixed get mixed;\n'
+            '}\n',
+      });
+      expect(
+        {
+          for (final field in ir.rootFor('MixedCmd')!.fields)
+            field.name: field.hasCanonicalCommandForm,
+        },
+        {'mixed': false},
+        reason: 'the second variant is not a payload, so the union is not',
+      );
+    });
+
     test(
       'dynamic is rejected at every position, like canonical_json',
       () async {

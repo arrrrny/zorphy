@@ -238,6 +238,9 @@ class \$Safe {
   List<String> get ls => const [];
 }
 
+// The top type and raw collections are NOT canonical (#1287 review): an
+// intent field typed `Object`/`dynamic`/raw `Map`/`List` has no wire form, so
+// it is rejected exactly as `canonical_json.dart` rejects it.
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
 class \$Unsafe {
   Object get o => 1;

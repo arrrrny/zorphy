@@ -207,3 +207,16 @@ final class ZorphyFieldIr {
 /// The sealed root re-emits it as a `const factory <Union>.<name>({...}) = <Variant>.fromTrusted;` so a consumer can construct a variant through the
 /// root — and Dart 3 dot-shorthand (`.network(...)`) resolves — without
 /// importing the variant class or hand-writing a top-level wrapper.
+
+/// Digest membership, kept beside the field it reads.
+extension ZorphyNodeDigest on ZorphyNodeIr {
+  /// Whether [field] participates in this node's `intentDigest()`.
+  ///
+  /// One predicate for the emitter and the resolver's diagnostics: an ignored
+  /// field never participates, `@ZorphyField(includeInDigest: false)` excludes
+  /// it, and a declared [identityFields] allowlist narrows the rest.
+  bool digests(ZorphyFieldIr field) =>
+      !field.isIgnored &&
+      field.includeInDigest &&
+      (identityFields.isEmpty || identityFields.contains(field.name));
+}

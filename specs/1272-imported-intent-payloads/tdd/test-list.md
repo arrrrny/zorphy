@@ -1,21 +1,28 @@
-# TDD Test List — 1272: imported `@ZorphyValue` / `@ZorphyUnion` intent payloads
+# TDD Test List — 1272: imported `@ZorphyValue`/`@ZorphyUnion` intent fields
 
-Backfilled from `tdd/cycle-log.md` (the spec shipped in #1287 without this list,
-which the release gate `test/release/tdd_backfill_completeness_test.dart`
-requires). Every row below is a behavior the cycle log records RED-then-GREEN;
-the failing command and output live in `tdd/cycle-log.md`.
+Feature: an `@ZorphyIntent` field may name a `@ZorphyValue`/`@ZorphyUnion`
+declared in ANOTHER library (same package or a foreign package); the payload is
+judged by its own fields and its wire contract is recorded in the field's wire
+metadata. Companion to `specs/1272-imported-intent-payloads/tdd/cycle-log.md`;
+RED→GREEN evidence lives there.
 
-- Source: `zorphy/lib/src/parser/hierarchy_resolver/resolver_type_helpers.dart` (`_intentEncodability`)
-- Source: `zorphy/lib/src/parser/hierarchy_resolver/node_reader_fields.dart` (wire element types)
-- Source: `zorphy/lib/src/parser/hierarchy_resolver.dart` (shared `splitTypeArguments`)
+## Acceptance behaviors → tests
 
-## Cycles → tests
+| # | Behavior | Test file | Status |
+|---|----------|-----------|--------|
+| 1 | An imported `@ZorphyValue` field is accepted and round-trips strictly (two resolved libraries, composed and RUN) | `zorphy/test/generation/issue_1272_imported_intent_fields_test.dart` | DONE |
+| 2 | A foreign-package imported value round-trips and keeps a deterministic digest | `zorphy/test/generation/issue_1272_imported_intent_fields_test.dart` | DONE |
+| 3 | `dynamic`, the top type and raw collections stay refused exactly as `canonical_json.dart` refuses them | `zorphy/test/generation/issue_1272_imported_intent_fields_test.dart`, `zorphy/test/runtime/hierarchy_resolver_evaluated_test.dart` | DONE |
+| 4 | A `@ZorphyUnion` root is a payload when every variant it dispatches to is one (a multi-variant union with one non-payload variant is refused) | `zorphy/test/parser/hierarchy_resolver_test.dart` | DONE |
+| 5 | Resolver verdicts for imported values/unions, generic roots and inherited payload fields | `zorphy/test/parser/hierarchy_resolver/resolver_type_helpers_test.dart` | DONE |
+| 6 | A prefix-only import keeps its source-written spelling in the field IR and wire metadata | `zorphy/test/parser/hierarchy_resolver/resolver_type_helpers_test.dart`, `zorphy/test/parser/declared_type_text_test.dart` | DONE |
 
-| # | Behavior | Test | Status |
-|---:|---|---|---|
-| 1 | An imported `@ZorphyValue` / `@ZorphyUnion` (same package and foreign, nullable and inside `List`/`Map`) is an accepted intent payload, round-trips `toWire`/`fromWire` strictly and keeps a deterministic digest | `zorphy/test/generation/issue_1272_imported_intent_fields_test.dart` | DONE |
-| 2 | `dynamic`, `List<dynamic>` and `Map<String, dynamic>` are rejected by the resolver exactly like `canonical_json.dart` | `zorphy/test/parser/hierarchy_resolver_test.dart`, `zorphy/test/canonical_json_test.dart` | DONE |
-| 3 | An imported payload's wire element type is recorded so the boundary codec emits `.toWire()` / `fromWire(...)` | `zorphy/test/generation/intent_wire_boundary_test.dart`, `zorphy/test/emission/intent_emitter_test.dart` | DONE |
-| 4 | The digest stays stable across the imported payload's field set | `zorphy/test/generation/polymorphic_intent_digest_test.dart` | DONE |
-| 5 | Layer 0 validation agrees with the resolver on the same payload types | `zorphy/test/validator_test.dart`, `zorphy/test/validator/archetype_validator_test.dart` | DONE |
-| 6 | The #1287 review findings: top type, trimming, prefix, inherited payload, generic union | `zorphy/test/parser/hierarchy_resolver/resolver_type_helpers_test.dart`, `zorphy/test/parser/declared_type_text_test.dart`, `zorphy/test/generation/issue_1272_imported_intent_fields_test.dart` | DONE |
+## Notes
+
+- Rows 1–2 compose the production emitter output into a program and RUN it, so
+  the imported value is proven to encode, decode and replay through the
+  boundary codec rather than merely to resolve.
+- Row 3 mirrors the `canonical_json` allowlist: a resolver that accepts more
+  than the serializer can write turns a source error into a runtime throw.
+- `@ZorphyUnion` variant lowering shares the cycle-guarded payload walk with
+  values, so a union field and a value field cannot drift apart.

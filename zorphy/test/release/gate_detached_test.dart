@@ -239,13 +239,17 @@ exit 0
     );
 
     expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+    // The gate resolves the checkout, so the expectation must too: on macOS
+    // the system temp dir is `/var/...`, a symlink to `/private/var/...`, and
+    // comparing the unresolved spelling fails on the host, not in the gate.
+    final resolved = Directory(pkg.path).resolveSymbolicLinksSync();
     expect(
       launches().single,
-      contains('run ${pkg.path}/bin/zci.dart run --cwd'),
+      contains('run $resolved/bin/zci.dart run --cwd'),
     );
     expect(
       calls(),
-      contains('env ZURAFFA_CI_PACKAGE=${pkg.path}'),
+      contains('env ZURAFFA_CI_PACKAGE=$resolved'),
       reason: 'the gate must inherit the normalized checkout path',
     );
   });

@@ -397,8 +397,13 @@ abstract class \$Doc {
 
     test('a hidden interface keeps the native fallback', () {
       final hidden = _field(ir, r'$Doc', 'hidden');
+      // The adapter interface is hidden, so it is never recorded as a codec:
+      // the root decodes through its own native `fromWire`.
       expect(hidden.wireInterfaceCodecs, isEmpty);
-      expect(hidden.wireElementTypes, isNot(contains('Hidden')));
+      // The union root itself is still a nested wire node (#1272 recovers it
+      // from the spec the source library declares), which is what makes the
+      // codec call that native fallback instead of preserving a raw object.
+      expect(hidden.wireElementTypes, contains('Hidden'));
     });
   });
 
