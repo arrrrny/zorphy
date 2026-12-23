@@ -40,20 +40,43 @@ extension _IntentClassMembers on IntentEmitter {
   /// field stays optional — `null` is itself a canonical form that
   /// `ZorphyIntentDigest` hashes as `"note":null`, so forcing `note: null` at
   /// every call site would only be noise.
+  ///
+  /// A declared collection field is DEFENSIVELY COPIED into an unmodifiable
+  /// one (#1280), exactly as every other archetype's constructor does: an
+  /// intent is a durable task's identity (`intentDigest()` re-reads its
+  /// fields), so aliasing the caller's map/list let a mutation after
+  /// construction silently re-key the task mid-run. A nullable collection
+  /// keeps an explicit `null`; a scalar field keeps its field formal.
   Constructor _constructor(List<ZorphyFieldIr> payload) {
     return Constructor((k) {
       for (final field in payload) {
         // A named parameter is an OPTIONAL parameter carrying `required`:
         // code_builder emits `requiredParameters` positionally whatever
         // `named` says, so a required named field lives in the optional list.
+        final snapshot = _intentCollectionSnapshot(field);
         k.optionalParameters.add(
           Parameter((p) {
             p
               ..name = field.name
               ..named = true
-              ..required = !field.isNullable
-              ..toThis = true;
+              ..required = !field.isNullable;
+            if (snapshot == null) {
+              p.toThis = true;
+            } else {
+              // A collection is taken as a plain parameter so the initializer
+              // list below can replace it with the snapshot.
+              p.type = refer(_dartType(field));
+            }
           }),
+        );
+        if (snapshot == null) continue;
+        final name = field.name;
+        k.initializers.add(
+          Code(
+            field.isNullable
+                ? '$name = $name == null ? null : $snapshot($name)'
+                : '$name = $snapshot($name)',
+          ),
         );
       }
     });

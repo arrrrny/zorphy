@@ -191,10 +191,15 @@ void main() {
       'MiddleIntent':
           'MiddleIntent({required this.count, '
           'required this.productId});',
+      // A collection field is a plain parameter snapshotted in the
+      // initializer list (#1280), so it is no longer a field formal.
       'DeleteProductIntent':
           'DeleteProductIntent({ required this.productId, '
-          'this.reason, required this.commands, this.labels, '
-          'required this.kind, });',
+          'this.reason, required List<CommandData> commands, '
+          'Map<String, CommandData?>? labels, required this.kind, }) '
+          ': commands = List<CommandData>.unmodifiable(commands), '
+          'labels = labels == null ? null : '
+          'Map<String, CommandData?>.unmodifiable(labels);',
       'InspectProductIntent':
           'InspectProductIntent({required this.count, '
           'required this.productId});',
