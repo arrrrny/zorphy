@@ -243,10 +243,7 @@ exit 0
     // the system temp dir is `/var/...`, a symlink to `/private/var/...`, and
     // comparing the unresolved spelling fails on the host, not in the gate.
     final resolved = Directory(pkg.path).resolveSymbolicLinksSync();
-    expect(
-      launches().single,
-      contains('run $resolved/bin/zci.dart run --cwd'),
-    );
+    expect(launches().single, contains('run $resolved/bin/zci.dart run --cwd'));
     expect(
       calls(),
       contains('env ZURAFFA_CI_PACKAGE=$resolved'),

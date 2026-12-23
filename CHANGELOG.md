@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.11.2] - 2026-12-23
+
+- intent digest scoping, nested index paths and the third dependency refresh. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.11.1] - 2026-12-23
 
 - descriptor patchFromWire/keyDigestFromKey and the second dependency refresh. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
