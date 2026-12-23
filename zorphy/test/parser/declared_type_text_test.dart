@@ -1,0 +1,125 @@
+// Paired test for lib/src/parser/declared_type_text.dart: the declared type
+// text a fragment's source wrote, recovered from source only when the
+// analyzer's display string cannot name the type from that library.
+//
+// The runtime recovery shapes (field/getter/parameter, nested invalid
+// arguments, mixins, extensions, enums) are asserted in
+// test/runtime/declared_type_text_evaluated_test.dart. This pair owns the
+// visibility rule: a type imported only under a prefix keeps that prefix,
+// because the generated part resolves names against the declaration
+// library's imports (arrrrny/zorphy#1287 review).
+
+@Timeout(Duration(minutes: 3))
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/element/element.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/parser/declared_type_text.dart';
+
+Future<void> _withLibrary(
+  Map<String, String> sources,
+  Future<void> Function(LibraryElement library) body, {
+  String entry = 'types.dart',
+}) async {
+  final root = Directory('test/.declared_type_text_pair_tmp').absolute.path;
+  Directory(root).createSync(recursive: true);
+  final fixture = Directory(root).createTempSync('fixture_');
+  try {
+    for (final source in sources.entries) {
+      File('${fixture.path}/${source.key}').writeAsStringSync(source.value);
+    }
+    final path = '${fixture.path}/$entry';
+    final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+    try {
+      final resolved =
+          await collection
+                  .contextFor(path)
+                  .currentSession
+                  .getResolvedLibrary(path)
+              as ResolvedLibraryResult;
+      await body(resolved.element);
+    } finally {
+      await collection.dispose();
+    }
+  } finally {
+    if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+  }
+}
+
+void main() {
+  test('a prefix-only type keeps its written spelling', () async {
+    await _withLibrary(
+      {
+        'contract.dart': 'class CommandData {}\n',
+        'types.dart':
+            "import 'contract.dart' as p;\n"
+            'class Holder {\n'
+            '  p.CommandData? direct;\n'
+            '  List<p.CommandData> many = const [];\n'
+            '}\n',
+      },
+      (library) async {
+        final holder = library.classes.singleWhere((c) => c.name == 'Holder');
+        final direct = holder.fields
+            .singleWhere((f) => f.name == 'direct')
+            .firstFragment;
+        final many = holder.fields
+            .singleWhere((f) => f.name == 'many')
+            .firstFragment;
+
+        expect(declaredTypeText(direct.element.type, direct), 'p.CommandData?');
+        expect(
+          declaredTypeText(many.element.type, many),
+          'List<p.CommandData>',
+        );
+      },
+    );
+  });
+
+  test('an unprefixed type keeps the analyzer display string', () async {
+    await _withLibrary(
+      {
+        'contract.dart': 'class CommandData {}\n',
+        'types.dart':
+            "import 'contract.dart';\n"
+            'class Holder {\n'
+            '  CommandData? direct;\n'
+            '}\n',
+      },
+      (library) async {
+        final holder = library.classes.singleWhere((c) => c.name == 'Holder');
+        final direct = holder.fields
+            .singleWhere((f) => f.name == 'direct')
+            .firstFragment;
+
+        expect(declaredTypeText(direct.element.type, direct), 'CommandData?');
+      },
+    );
+  });
+
+  test('a hidden name recovers the prefix spelling from source', () async {
+    await _withLibrary(
+      {
+        'contract.dart': 'class CommandData {}\n',
+        'types.dart':
+            "import 'contract.dart' hide CommandData;\n"
+            "import 'contract.dart' as p;\n"
+            'class Holder {\n'
+            '  p.CommandData direct = p.CommandData();\n'
+            '}\n',
+      },
+      (library) async {
+        final holder = library.classes.singleWhere((c) => c.name == 'Holder');
+        final direct = holder.fields
+            .singleWhere((f) => f.name == 'direct')
+            .firstFragment;
+
+        expect(declaredTypeText(direct.element.type, direct), 'p.CommandData');
+      },
+    );
+  });
+}

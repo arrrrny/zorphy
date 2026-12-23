@@ -47,3 +47,48 @@ boundary codec classifies it as a nested node.
 - after the generic-payload fail-closed guard was added to the same group:
   `cd zorphy && dart test -j 1 <the same eight files>`
   → `+124: All tests passed!`
+
+---
+
+## Cycle 2 — RED: the #1287 review findings (top type, trimming, prefix, inherited payload, generic union)
+
+**Test-first step.** Each fix got its assertion first and was run against the
+unfixed head:
+
+- `zorphy/test/parser/hierarchy_resolver/resolver_type_helpers_test.dart` (the
+  mirrored pair) gained: the top-type/map-argument agreement, raw collections,
+  a prefix-only payload's written spelling, inherited payload fields, and a
+  generic union root.
+- `zorphy/test/parser/declared_type_text_test.dart` is the new mirrored pair for
+  `lib/src/parser/declared_type_text.dart` (its baseline entry is removed).
+- `zorphy/test/generation/issue_1272_imported_intent_fields_test.dart` gained a
+  prefix-only foreign-import round trip.
+
+**RED evidence** (commands run, output excerpted):
+
+- `cd zorphy && dart test -j 2 test/parser/hierarchy_resolver/resolver_type_helpers_test.dart test/parser/declared_type_text_test.dart`
+  → `+4 -6: Some tests failed.`
+  - top type: `Expected: {'plain': false, 'maybe': false, 'nothing': false, 'list': true, 'map': true}` / `Actual: {'plain': true, 'maybe': true, 'nothing': true, 'list': true, 'map': false}`
+  - prefix: `Expected: 'p.CommandData'` / `Actual: 'CommandData'`
+  - inherited payload: `Expected: contains 'ZORPHY_E004'` / `Actual: []`
+  - generic union: `Expected: contains 'ZORPHY_E004'` / `Actual: []`
+  - declared type text: `Expected: 'p.CommandData?'` / `Actual: 'CommandData?'`
+- `cd zorphy && dart test -j 1 test/generation/issue_1272_imported_intent_fields_test.dart --plain-name 'a PREFIX-ONLY foreign import round-trips strict'`
+  → the generated part named the unprefixed type:
+  `intents.zorphy.dart:536:58: Error: 'CommandData' isn't a type.`
+
+**GREEN step.** `declaredTypeText` recovers the source text when the display
+spelling is not visible unprefixed; `_intentEncodability` takes a `topLevel`
+flag and rejects `Null` everywhere; `_typeArguments` trims each written
+argument; the wire/enum/interface readers pair the resolved tree with the
+written text; `_payloadEncodability` judges the nearest-first payload surface
+(ancestors included) and a generic union root is rejected before its variants.
+
+**GREEN evidence.**
+
+- `cd zorphy && dart test -j 2 test/parser/hierarchy_resolver/resolver_type_helpers_test.dart test/parser/declared_type_text_test.dart`
+  → `+10: All tests passed!`
+- `cd zorphy && dart test -j 1 test/generation/issue_1272_imported_intent_fields_test.dart`
+  → `+4: All tests passed!` (includes both foreign round trips, prefixed and unprefixed)
+- `cd zorphy && dart analyze --fatal-infos lib/src/parser/declared_type_text.dart lib/src/parser/hierarchy_resolver`
+  → `No issues found!`

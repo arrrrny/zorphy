@@ -15,23 +15,26 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
   LibraryElement? currentLibrary,
   Set<String> visited = const {},
   String? written,
+  bool topLevel = false,
 }) {
-  // The top type `Object`/`Object?`/`Null` is a canonical JSON form wherever
-  // it appears (a bare value, a collection element, a map key). Checked by
-  // display string so an inferred `Map<Object, Object>` from `const {}`
-  // resolves. `dynamic` is deliberately NOT accepted (#1024, #1272): it admits
-  // any value, including instances with no JSON form, so it has no canonical
-  // form anywhere — the same verdict `canonical_json.dart` reaches, so Layer 0
-  // validation and this resolver cannot disagree.
+  // `Object`/`Object?` is the JSON value type wherever it appears as a VALUE (a
+  // bare value, a collection element, a map key), but an intent field typed
+  // `Object?` is exactly as unconstrained as `dynamic`, so `canonical_json`
+  // rejects it at the TOP level and this resolver must agree (#1287 review).
+  // `Null` has no canonical form anywhere. Checked by display string so an
+  // inferred `Map<Object, Object>` from `const {}` resolves. `dynamic` is
+  // deliberately NOT accepted (#1024, #1272): it admits any value, including
+  // instances with no JSON form, so it has no canonical form anywhere.
   //
   // [written] is the source text when the caller has the field's fragment:
   // an unresolved type's display string is just `InvalidType`, so the written
   // name is the only way to recover its spec (#1272).
   final sourceText = written ?? type.getDisplayString();
   final selfName = sourceText.replaceAll(r'$', '');
-  if (const {'Object', 'Object?', 'Null'}.contains(selfName)) {
-    return (encodable: true, entity: false);
+  if (selfName == 'Object' || selfName == 'Object?') {
+    return (encodable: !topLevel, entity: false);
   }
+  if (selfName == 'Null') return (encodable: false, entity: false);
   final element = type.element;
   if (element == null) {
     // A generated class declared in a sibling library's same-phase part is
@@ -82,13 +85,15 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
     return (encodable: false, entity: false);
   }
   // Collections: a `List<T>`/`Map<String, V>` whose element/value is itself
-  // on the allowlist. A RAW `List`/`Set`/`Map`/`Iterable` (no type arguments)
-  // is accepted and its contents are checked at runtime, exactly as the
-  // pre-#600 allowlist did. `Set`/`Iterable` with a declared element are
-  // rejected: the boundary codec has no Set/Iterable wire shape and
-  // `ZorphyIntentDigest` rejects a Set (iteration-order leak), so an accepted
-  // Set would pass generation then throw at `intentDigest()` (issue #606
-  // review). Nested collections (`List<List<T>>`) are rejected: the boundary
+  // on the allowlist. A RAW `List`/`Set`/`Map`/`Iterable` is REJECTED: the
+  // analyzer instantiates it to its bounds (`List<dynamic>`,
+  // `Map<dynamic, dynamic>`), which has no canonical form, and
+  // `canonical_json.dart` rejects it too (#1287 review). `Set`/`Iterable`
+  // with a declared element are rejected: the boundary codec has no
+  // Set/Iterable wire shape and `ZorphyIntentDigest` rejects a Set
+  // (iteration-order leak), so an accepted Set would pass generation then
+  // throw at `intentDigest()` (issue #606 review). Nested collections
+  // (`List<List<T>>`) are rejected: the boundary
   // `_encodeElement`/`_elementDecode` do not recurse element codecs through
   // an inner collection, so a JSON replay could not reconstruct the inner
   // values (issue #606 review).
@@ -98,7 +103,6 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
     final writtenArguments = _typeArguments(sourceText);
     String? writtenAt(int index) =>
         index < writtenArguments.length ? writtenArguments[index] : null;
-    if (args.isEmpty) return (encodable: true, entity: false);
     if (display != 'Map' && display != 'List') {
       return (encodable: false, entity: false);
     }
@@ -160,6 +164,12 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
       }
     }
     if (declaration != null && declaration.kind == ArchetypeKind.value) {
+      // A generic root's static fromWire cannot name its class type
+      // parameters (`Payload<T>.fromWire` is not valid Dart), so reject it
+      // before reading its variants (#1287 review).
+      if (element.typeParameters.isNotEmpty) {
+        return (encodable: false, entity: false);
+      }
       // A `@ZorphyUnion` is a canonical command payload when every variant it
       // dispatches to is one: the root's `fromWire` dispatches on the tag and
       // each variant decodes through its own value codec (#1272).
@@ -197,9 +207,17 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
   return (encodable: false, entity: false);
 }
 
-/// Whether [element]'s own payload is canonical-JSON encodable, treating it
-/// as a value DTO: every declared field recurses through
-/// [_intentEncodability] with cycle protection keyed by the qualified name.
+/// Whether [element]'s effective payload is canonical-JSON encodable,
+/// treating it as a value DTO: every getter in its wire surface recurses
+/// through [_intentEncodability] with cycle protection keyed by the qualified
+/// name.
+///
+/// The surface is the nearest-first union the emitters use
+/// (`ArchetypeComposer._payloads`): the element's own getters, then each
+/// archetype ancestor's, the first declaration of a name winning and computed
+/// members excluded. A generic ancestor is skipped: its getters are spelled in
+/// terms of its type parameters and this phase has no instantiated type to
+/// substitute, so judging them here would reject a valid payload.
 ///
 /// Shared by a declared `@ZorphyValue` and an unannotated `@ZorphyUnion`
 /// variant (which the resolver lowers to a synthetic value leaf).
@@ -217,17 +235,35 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
   final key = _qualifiedName(element);
   if (visited.contains(key)) return (encodable: true, entity: false);
   final next = {...visited, key};
-  for (final field in element.fields) {
-    if (field.isStatic) continue;
-    final verdict = _intentEncodability(
-      field.type,
-      currentLibrary: element.library,
-      visited: next,
-      written: declaredTypeText(field.type, field.firstFragment),
-    );
-    if (!verdict.encodable) return (encodable: false, entity: false);
+  final seen = <String>{};
+  for (final owner in <ClassElement>[element, ..._payloadAncestors(element)]) {
+    for (final getter in owner.getters) {
+      if (getter.isStatic) continue;
+      final name = getter.name ?? '';
+      if (!seen.add(name)) continue;
+      if (_isComputedGetter(getter, owner)) continue;
+      final verdict = _intentEncodability(
+        getter.returnType,
+        currentLibrary: element.library,
+        visited: next,
+        written: declaredTypeText(getter.returnType, getter.firstFragment),
+      );
+      if (!verdict.encodable) return (encodable: false, entity: false);
+    }
   }
   return (encodable: true, entity: false);
+}
+
+/// [element]'s archetype ancestors, nearest first, in the order their payload
+/// is inherited. A generic ancestor is skipped (see [_payloadEncodability]).
+Iterable<ClassElement> _payloadAncestors(ClassElement element) sync* {
+  for (final supertype in element.allSupertypes) {
+    final superElement = supertype.element;
+    if (superElement is! ClassElement || superElement == element) continue;
+    if (ArchetypeParser.parse(superElement) == null) continue;
+    if (superElement.typeParameters.isNotEmpty) continue;
+    yield superElement;
+  }
 }
 
 /// Whether [type] is a `List`/`Set`/`Map`/`Iterable` (a nested collection
@@ -239,7 +275,9 @@ bool _isCollectionType(DartType type) {
 }
 
 /// The top-level type arguments written in [text] (`List<A, B>` -> `[A, B]`),
-/// or empty when it has none.
+/// or empty when it has none. Each argument is trimmed: the analyzer's display
+/// string separates arguments with `, ` (`Map<String, Object?>`), and the
+/// recursive verdict compares the text exactly (#1287 review).
 ///
 /// Shares [splitTypeArguments] with the canonical JSON allowlist so both read
 /// a nested type the same way; a trailing `?` is the field's nullability, not
@@ -251,7 +289,12 @@ List<String> _typeArguments(String text) {
   }
   final open = source.indexOf('<');
   if (open < 0 || !source.endsWith('>')) return const [];
-  return splitTypeArguments(source.substring(open + 1, source.length - 1));
+  return [
+    for (final argument in splitTypeArguments(
+      source.substring(open + 1, source.length - 1),
+    ))
+      argument.trim(),
+  ];
 }
 
 /// Whether [type] is a `@ZorphyEntity` that is NOT a hierarchy leaf and NOT

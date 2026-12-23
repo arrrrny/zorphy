@@ -93,7 +93,6 @@ zorphy/lib/src/migration/v3_codemod/codemod_codecs.dart
 zorphy/lib/src/migration/v3_codemod/codemod_entity_scan.dart
 zorphy/lib/src/migration/v3_codemod/codemod_helpers.dart
 zorphy/lib/src/migration/v3_codemod/codemod_nullability.dart
-zorphy/lib/src/parser/declared_type_text.dart
 zorphy/lib/src/parser/polymorphic_ir/archetype_kind.dart
 zorphy/lib/src/parser/polymorphic_ir/index_ir.dart
 zorphy/lib/src/parser/polymorphic_ir/library_ir.dart

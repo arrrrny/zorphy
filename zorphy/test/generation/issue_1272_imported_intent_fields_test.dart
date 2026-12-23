@@ -104,6 +104,26 @@ abstract class \$ScrapePageIntent {
 }
 ''';
 
+/// The foreign intent written against a PREFIX-ONLY import: the generated
+/// part must spell every payload `p.CommandData` / `p.Outcome`, because the
+/// unprefixed names are not in the intent library's scope (#1287 review).
+const _foreignPrefixedIntentSource =
+    '''
+$_annotationImport
+import 'package:contract_pkg/contract.dart' as p;
+
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$ScrapePageIntent {
+  p.CommandData get target;
+  p.CommandData? get maybeTarget;
+  List<p.CommandData> get targets;
+  Map<String, p.CommandData> get targetsByName;
+  p.Outcome get outcome;
+}
+''';
+
 /// The round-trip program: every imported payload shape constructed, encoded,
 /// decoded back in STRICT mode and digested twice.
 const _roundTripBody = r'''
@@ -167,7 +187,9 @@ void _expectRoundTrip(Map<String, String> lines) {
 /// its generated part is written FIRST, so the intent library resolves the
 /// foreign contract: the `wireElementTypes` path, not the same-package spec
 /// recovery.
-Future<Directory> _composeForeignFixture() async {
+Future<Directory> _composeForeignFixture({
+  String intentSource = _foreignIntentSource,
+}) async {
   final root = _tmpRoot.absolute;
   root.createSync(recursive: true);
   final dir = root.createTempSync('foreign_');
@@ -217,7 +239,7 @@ Future<Directory> _composeForeignFixture() async {
 
   // 2. The intent library resolves the now-readable foreign contract.
   final appDir = Directory('${dir.path}/app')..createSync(recursive: true);
-  File('${appDir.path}/intents.dart').writeAsStringSync(_foreignIntentSource);
+  File('${appDir.path}/intents.dart').writeAsStringSync(intentSource);
   await _composeLibraryInto(
     libraryPath: '${appDir.path}/intents.dart',
     partPath: '${appDir.path}/intents.zorphy.dart',
@@ -383,6 +405,25 @@ void main() {
 
     test('a value from a FOREIGN package round-trips strict', () async {
       final dir = await _composeForeignFixture();
+      final lines = _run(
+        dir,
+        _roundTripBody,
+        imports: '''
+import 'package:contract_pkg/contract.dart';
+import 'intents.dart';
+''',
+      );
+      _expectRoundTrip(lines);
+    });
+
+    test('a PREFIX-ONLY foreign import round-trips strict', () async {
+      // #1287 review: the intent library imports the contract as `p`, so the
+      // generated part can only name `p.CommandData` / `p.Outcome`. The
+      // resolver used the analyzer display string (`CommandData`), which the
+      // library does not bring into scope unprefixed.
+      final dir = await _composeForeignFixture(
+        intentSource: _foreignPrefixedIntentSource,
+      );
       final lines = _run(
         dir,
         _roundTripBody,
