@@ -87,4 +87,58 @@ abstract class \$ScrapePageIntent {
       reason: 'the imported value is still validated field by field',
     );
   });
+
+  test('whose INHERITED field has no wire codec is still refused', () async {
+    final ir = await _resolveFiles({
+      'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'contract.zorphy.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$BaseData {
+  Duration get ttl;
+}
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ChildData implements \$BaseData {
+  String get note;
+}
+
+final class ChildData implements \$ChildData {
+  @override
+  final Duration ttl;
+  @override
+  final String note;
+  ChildData({required this.ttl, required this.note});
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'ttl': ttl.inMicroseconds, 'note': note};
+  static ZorphyBoundaryResult<ChildData> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''',
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  \$ChildData get target;
+}
+''',
+    });
+    expect(
+      e004(ir).single.message,
+      contains('ChildData'),
+      reason:
+          'the generated payload carries ancestor fields, so an inherited '
+          'Duration must refuse exactly like one declared directly',
+    );
+  });
 }

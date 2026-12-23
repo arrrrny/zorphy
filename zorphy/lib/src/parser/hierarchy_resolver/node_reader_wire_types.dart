@@ -75,7 +75,7 @@ Set<String> _wireElementTypes(DartType type) {
 /// sibling in the same library.
 ClassElement? _generatedWireClass(ClassElement spec) {
   if (_declaresWireContract(spec)) return spec;
-  final clean = _cleanArchetypeName(spec.name ?? '');
+  final clean = _cleanName(spec.name);
   if (clean.isEmpty) return null;
   for (final candidate in spec.library.classes) {
     if (candidate == spec) continue;
@@ -110,7 +110,7 @@ String? _samePhaseWireName(ClassElement element) {
   }
   final name = element.name ?? '';
   if (!name.startsWith(r'$')) return null;
-  final clean = _cleanArchetypeName(name);
+  final clean = _cleanName(name);
   if (clean.isEmpty) return null;
   for (final candidate in element.library.classes) {
     if (candidate == element) continue;
@@ -150,26 +150,11 @@ ClassElement? _valueSpecFor(ClassElement generated) {
   if (name.isEmpty) return null;
   for (final candidate in generated.library.classes) {
     if (candidate == generated) continue;
-    if (_cleanArchetypeName(candidate.name ?? '') != name) continue;
+    if (_cleanName(candidate.name) != name) continue;
     final declaration = ArchetypeParser.parse(candidate);
     if (declaration != null && declaration.kind == ArchetypeKind.value) {
       return candidate;
     }
   }
   return null;
-}
-
-/// [name] without its leading `$`/`$$` generator prefix.
-///
-/// Deliberately NOT [_cleanName] (which removes every `$`): an archetype name
-/// is a Dart identifier, where `$` is legal INSIDE a name (`$Foo$Bar` is a
-/// spec named `Foo$Bar`), and this result is matched EXACTLY against a
-/// generated class name. Stripping an interior `$` would make that match
-/// impossible, so only the leading generator prefixes are removed.
-String _cleanArchetypeName(String name) {
-  var clean = name;
-  while (clean.startsWith(r'$')) {
-    clean = clean.substring(1);
-  }
-  return clean;
 }
