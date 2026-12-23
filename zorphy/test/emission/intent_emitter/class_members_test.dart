@@ -98,6 +98,46 @@ abstract class \$LeafIntent<U> implements \$RootIntent<U> {
     expect(out, contains('final encoder = encodeT;'));
   });
 
+  test('a collection payload field is snapshotted, never aliased '
+      '(#1280)', () async {
+    final ir = await _resolve('''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false, name: 'ScrapePage')
+abstract class \$ScrapePageIntent {
+  Map<String, Object?> get target;
+  String get refreshKey;
+  Map<String, String> get requestSlots;
+  List<String>? get tags;
+}
+''');
+
+    final out = flatSource(IntentEmitter().emitIntents(ir));
+
+    // The constructor copies every declared collection into an unmodifiable
+    // one, exactly as @ZorphyValue's fromTrusted does: a caller keeping the
+    // map it passed must not be able to re-key an already-built intent.
+    expect(
+      out,
+      contains('target = Map<String, Object?>.unmodifiable(target)'),
+      reason: 'a non-nullable map is snapshotted',
+    );
+    expect(
+      out,
+      contains('requestSlots = Map<String, String>.unmodifiable(requestSlots)'),
+    );
+    expect(
+      out,
+      contains('tags = tags == null ? null : List<String>.unmodifiable(tags)'),
+      reason: 'an explicit null stays null; a list is copied',
+    );
+    // The field formal is what aliases the caller's collection; it must be
+    // gone for a collection field and kept for a scalar one.
+    expect(out, isNot(contains('required this.target')));
+    expect(out, contains('required this.refreshKey'));
+  });
+
   test('the carrier sentinel is per field shape', () async {
     final ir = await _resolve('''
 $_annotationImport

@@ -38,23 +38,71 @@ extension _IntentClassMembers on IntentEmitter {
   /// field stays optional — `null` is itself a canonical form that
   /// `ZorphyIntentDigest` hashes as `"note":null`, so forcing `note: null` at
   /// every call site would only be noise.
+  ///
+  /// A declared collection field is DEFENSIVELY COPIED into an unmodifiable
+  /// one (#1280), exactly as every other archetype's constructor does: an
+  /// intent is a durable task's identity (`intentDigest()` re-reads its
+  /// fields), so aliasing the caller's map/list let a mutation after
+  /// construction silently re-key the task mid-run. A nullable collection
+  /// keeps an explicit `null`; a scalar field keeps its field formal.
   Constructor _constructor(List<ZorphyFieldIr> payload) {
     return Constructor((k) {
       for (final field in payload) {
         // A named parameter is an OPTIONAL parameter carrying `required`:
         // code_builder emits `requiredParameters` positionally whatever
         // `named` says, so a required named field lives in the optional list.
+        final snapshot = _intentCollectionSnapshot(field);
         k.optionalParameters.add(
           Parameter((p) {
             p
               ..name = field.name
               ..named = true
-              ..required = !field.isNullable
-              ..toThis = true;
+              ..required = !field.isNullable;
+            if (snapshot == null) {
+              p.toThis = true;
+            } else {
+              // A collection is taken as a plain parameter so the initializer
+              // list below can replace it with the snapshot.
+              p.type = refer(_dartType(field));
+            }
           }),
+        );
+        if (snapshot == null) continue;
+        final name = field.name;
+        k.initializers.add(
+          Code(
+            field.isNullable
+                ? '$name = $name == null ? null : $snapshot($name)'
+                : '$name = $snapshot($name)',
+          ),
         );
       }
     });
+  }
+
+  /// The snapshot expression for a declared collection field
+  /// (`List<String>.unmodifiable`, `Map<String, int>.unmodifiable`, …), or
+  /// `null` when [field] is not a `List`/`Set`/`Map`.
+  ///
+  /// The same policy `polymorphic_class_emitter/class_field_helpers.dart`
+  /// applies to every other archetype's `fromTrusted` (#1040, #1137): the outer
+  /// nullable suffix is dropped (an inner `?` belongs to the element type and
+  /// must survive), the element arguments are kept verbatim, and the
+  /// `$`-prefix is already lowered by [_dartType]. An intent has its own
+  /// constructor seam, so it restates the rule rather than reaching into the
+  /// other emitter's private helper.
+  String? _intentCollectionSnapshot(ZorphyFieldIr field) {
+    final bare = _stripQuestionMark(_dartType(field)).trim();
+    if (bare.startsWith('List<') && bare.endsWith('>')) {
+      return '$bare.unmodifiable';
+    }
+    if (bare.startsWith('Set<') && bare.endsWith('>')) {
+      return '$bare.unmodifiable';
+    }
+    if (bare.startsWith('Map<') && bare.endsWith('>')) {
+      return '$bare.unmodifiable';
+    }
+    return null;
   }
 
   /// The node's declared identity name (zorphy#844): `@ZorphyIntent(name:)`, or
