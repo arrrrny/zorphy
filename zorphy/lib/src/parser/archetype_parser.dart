@@ -334,7 +334,10 @@ final class ArchetypeParser {
     for (final annotation in zorphyIndexChecker.annotationsOf(element)) {
       final reader = ConstantReader(annotation);
       final declaredName = reader.peek('name')?.stringValue;
-      final declaredPaths = reader.peek('paths')?.objectValue.toListValue();
+      final declaredPaths = reader
+          .peek('nestedPaths')
+          ?.objectValue
+          .toListValue();
       final (fields, malformed) = declaredPaths != null
           ? _readIndexPathComponents(declaredPaths)
           : _readIndexComponents(reader.peek('declared'));
