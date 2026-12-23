@@ -21,6 +21,8 @@
 //     timing verdict;
 //   * the release gate (the `dart test` CI step) cannot close on INCONCLUSIVE.
 
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 import '../../benchmark/cost_guards.dart';
@@ -319,6 +321,23 @@ void main() {
   // the harness contract and the acceptance criteria's negative control.
   group('harness-backed measurement (#809)', () {
     test('one harness sample reports the per-call cost of the body', () {
+      // This is the one wall-clock measurement in an otherwise pure suite: on
+      // a loaded shared host the harness reads the per-call cost high, which
+      // is an ENVIRONMENTAL verdict, not a code regression. Probe the same
+      // admission check the cost-guard wrapper uses (#359) before measuring.
+      final load = classifyLoad(
+        loadAverage1m: readLoadAverage1m(),
+        cpuCount: Platform.numberOfProcessors,
+        maxLoadPerCore: maxLoadPerCoreFromEnv(),
+      );
+      if (!load.admitted) {
+        markTestSkipped(
+          'harness sample skipped under host overload (#1299): '
+          '${load.detail}. Environmental, not a code regression; the '
+          'authoritative measurement is a quiet CI runner.',
+        );
+        return;
+      }
       final bench = CostGuardBenchmark(
         name: 'control body: 20us of busy work',
         body: _busyFor(20),

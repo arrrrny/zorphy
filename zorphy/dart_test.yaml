@@ -1,0 +1,9 @@
+# Shared-host timeout headroom (arrrrny/zorphy#1299).
+#
+# The suite runs at the fleet's `-j 2` cap on shared 2-core hosts, where
+# analyzer-heavy tests regularly exceed the test package's 30 s default and
+# fail as TimeoutExceptions rather than assertion failures (measured: every
+# such test passes alone; see #1290/#1299). A factor only widens the
+# wall-clock guard on tests that do not set their own timeout - no assertion
+# changes, and a fast CI runner finishes far below it.
+timeout: 3x
