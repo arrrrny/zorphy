@@ -234,13 +234,17 @@ class \$Safe {
   double get d => 1.0;
   num get nn => 1;
   String get s => 's';
+  Map<String, Object?> get m => const {};
+  List<String> get ls => const [];
+}
+
+@ZorphyIntent(replaySafe: true, discriminator: 'kind')
+class \$Unsafe {
   Object get o => 1;
   Object? get onull => null;
   dynamic get dyn => 1;
   Map get raw => const {};
-  Map<String, Object?> get m => const {};
   List get l => const [];
-  List<String> get ls => const [];
 }
 ''';
 
@@ -1202,7 +1206,11 @@ abstract class \$Ratio {
       await _withLibrary({'intent.dart': _intentSource}, (library) async {
         final ir = HierarchyResolver.resolveLibrary(library);
         final e004 = _diags(ir, ZorphyDiagnosticCode.e004FieldNotEncodable);
-        expect(e004.map((d) => d.nodeName).toSet(), {r'$Base', r'$Leaf'});
+        expect(e004.map((d) => d.nodeName).toSet(), {
+          r'$Base',
+          r'$Leaf',
+          r'$Unsafe',
+        });
         final leafDiags = e004.where((d) => d.nodeName == r'$Leaf');
         // `stamp` is a `DateTime` — on the #600 allowlist, so no longer flagged;
         // only the unknown `WeirdRef` payload is rejected, with the new fix line.
@@ -1249,6 +1257,23 @@ abstract class \$Ratio {
           ).where((d) => d.nodeName == r'$Safe'),
           isEmpty,
         );
+      });
+    });
+
+    test('unconstrained intent field types are rejected', () async {
+      await _withLibrary({'intent.dart': _intentSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final messages = _diags(ir, ZorphyDiagnosticCode.e004FieldNotEncodable)
+            .where((d) => d.nodeName == r'$Unsafe')
+            .map((d) => d.message)
+            .join('\n');
+        for (final field in <String>['o', 'onull', 'dyn', 'raw', 'l']) {
+          expect(
+            messages,
+            contains('intent field "$field"'),
+            reason: '$field has no canonical JSON form',
+          );
+        }
       });
     });
 
@@ -1542,7 +1567,7 @@ abstract class \$Ratio {
           // An undeclared component.
           expect(
             messagesOf(r'$UnknownFieldRoot'),
-            contains('does not declare'),
+            contains('is not a declared instance field'),
           );
           // A repeated component.
           expect(messagesOf(r'$DuplicateRoot'), contains('more than once'));
@@ -1552,7 +1577,10 @@ abstract class \$Ratio {
             contains('declares no components'),
           );
           // A non-symbol component.
-          expect(messagesOf(r'$MalformedRoot'), contains('not a Symbol'));
+          expect(
+            messagesOf(r'$MalformedRoot'),
+            contains('lists a malformed component'),
+          );
           // An index below the entity root.
           expect(messagesOf(r'$IndexChild'), contains('subtype'));
         });
