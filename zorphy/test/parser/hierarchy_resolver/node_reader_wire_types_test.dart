@@ -1,0 +1,130 @@
+// Paired test for lib/src/parser/hierarchy_resolver/node_reader_wire_types.dart:
+// the wire element names the boundary codec classifies a field by.
+//
+// Both behaviours are pinned through the resolver's public entry point
+// (arrrrny/zorphy#1277): a field may name the `$` spec while the wire contract
+// lives on the generated class beside it, and a sibling's generated part is a
+// same-phase output the session cannot read, so the clean name is recorded
+// from the spec alone (#1257 has the same shape).
+
+@Timeout(Duration(minutes: 3))
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+Future<PolymorphicIr> _resolve(Map<String, String> files) async {
+  final root = Directory('test/.issue_1277_wire_types_tmp').absolute.path;
+  Directory(root).createSync(recursive: true);
+  final fixture = Directory(root).createTempSync('fixture_');
+  addTearDown(() {
+    if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+    final rootDir = Directory(root);
+    if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+  });
+  for (final entry in files.entries) {
+    File('${fixture.path}/${entry.key}')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(entry.value);
+  }
+  final path = '${fixture.path}/probe.dart';
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  final resolved =
+      await collection.contextFor(path).currentSession.getResolvedLibrary(path)
+          as ResolvedLibraryResult;
+  final ir = HierarchyResolver.resolveLibrary(resolved.element);
+  await collection.dispose();
+  return ir;
+}
+
+void main() {
+  // arrrrny/zorphy#1277: the field may name the `$` spec while the wire
+  // contract lives on the generated class beside it. The codec classifies a
+  // field by the CLEAN name, so the generated class's name is what must be
+  // recorded.
+  test('a \$ spec records its generated wire class by clean name', () async {
+    final ir = await _resolve({
+      'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Imported {
+  String get note;
+}
+
+final class Imported implements \$Imported {
+  @override
+  final String note;
+  Imported({required this.note});
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'note': note};
+  static ZorphyBoundaryResult<Imported> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''',
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProbeIntent {
+  \$Imported get data;
+}
+''',
+    });
+
+    final field = ir
+        .nodeFor(r'$ProbeIntent')!
+        .fields
+        .singleWhere((field) => field.name == 'data');
+    expect(field.wireElementTypes, <String>{'Imported'});
+  });
+
+  // arrrrny/zorphy#1277: in a real build the sibling's generated part is a
+  // same-phase output the analyzer cannot read, so the session sees the spec
+  // alone. The codec still addresses its class by clean name, which the part
+  // declares once the build writes it (#1257 has the same shape).
+  test(
+    'a \$ spec whose generated part is unreadable records its clean name',
+    () async {
+      final ir = await _resolve({
+        'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Imported {
+  String get note;
+}
+''',
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProbeIntent {
+  \$Imported get data;
+}
+''',
+      });
+
+      final field = ir
+          .nodeFor(r'$ProbeIntent')!
+          .fields
+          .singleWhere((field) => field.name == 'data');
+      expect(field.wireElementTypes, <String>{'Imported'});
+    },
+  );
+}

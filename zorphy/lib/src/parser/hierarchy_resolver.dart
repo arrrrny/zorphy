@@ -35,10 +35,12 @@ import 'polymorphic_ir.dart';
 part 'hierarchy_resolver/node_reader.dart';
 part 'hierarchy_resolver/node_reader_fields.dart';
 part 'hierarchy_resolver/node_reader_types.dart';
+part 'hierarchy_resolver/node_reader_wire_types.dart';
 part 'hierarchy_resolver/resolve_phases.dart';
 part 'hierarchy_resolver/resolve_finalize.dart';
 part 'hierarchy_resolver/resolver_graph_checks.dart';
 part 'hierarchy_resolver/resolver_type_helpers.dart';
+part 'hierarchy_resolver/resolver_value_helpers.dart';
 
 /// One declaration being resolved: the element it came from and the node
 /// built for it.
