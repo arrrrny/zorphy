@@ -376,6 +376,10 @@ final class ZorphyIndex<T extends Object?> {
   /// `ZorphyEntity.principalKeyComponents`. A [ZorphyIndex.path] annotation
   /// carries [paths] instead and has no symbols.
   List<Symbol> get componentSymbols {
+    // The path form declares strings in [paths], not symbols: answer the
+    // empty list its documentation promises instead of falling through to
+    // the ArgumentError below.
+    if (paths != null) return const <Symbol>[];
     final value = declared;
     if (value == null) return const <Symbol>[];
     if (value is Symbol) return <Symbol>[value];

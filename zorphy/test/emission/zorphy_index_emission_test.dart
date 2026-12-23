@@ -30,6 +30,7 @@ ZorphyNodeIr _listing({
       ZorphyFieldIr(name: 'sellerId', type: 'String'),
       ZorphyFieldIr(name: 'channel', type: 'String'),
       ZorphyFieldIr(name: 'sku', type: 'String'),
+      ZorphyFieldIr(name: 'current', type: r'$PriceCurrent'),
     ],
   );
 }
@@ -134,8 +135,24 @@ void main() {
   test('a nested path component emits a ZorphyField for the full pointer', () {
     final emitted = _compose(
       _listing(
-        indexes: const [
-          ZorphyIndexIr(fields: ['current.observedAtMillis']),
+        indexes: [
+          ZorphyIndexIr(
+            fields: const ['current.observedAtMillis'],
+            pathSegments: {
+              'current.observedAtMillis': [
+                ZorphyIndexPathSegment(
+                  name: 'current',
+                  type: r'$PriceCurrent',
+                  isNullable: false,
+                ),
+                ZorphyIndexPathSegment(
+                  name: 'observedAtMillis',
+                  type: 'int',
+                  isNullable: false,
+                ),
+              ],
+            },
+          ),
         ],
       ),
     );

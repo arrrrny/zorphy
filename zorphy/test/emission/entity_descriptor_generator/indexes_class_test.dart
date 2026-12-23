@@ -6,6 +6,12 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
+ZorphyIndexPathSegment _segment(
+  String name,
+  String type, {
+  bool nullable = false,
+}) => ZorphyIndexPathSegment(name: name, type: type, isNullable: nullable);
+
 ZorphyNodeIr _node(List<ZorphyIndexIr> indexes) => ZorphyNodeIr(
   className: r'$Listing',
   cleanName: 'Listing',
@@ -20,7 +26,11 @@ ZorphyNodeIr _node(List<ZorphyIndexIr> indexes) => ZorphyNodeIr(
   discriminatorValue: 'listing',
   principalKeyFields: const ['id'],
   indexes: indexes,
-  fields: const [ZorphyFieldIr(name: 'id', type: 'String')],
+  fields: const [
+    ZorphyFieldIr(name: 'id', type: 'String'),
+    ZorphyFieldIr(name: 'current', type: r'$PriceCurrent'),
+    ZorphyFieldIr(name: 'maybe', type: r'$PriceCurrent', isNullable: true),
+  ],
 );
 
 String _compose(ZorphyNodeIr node) => const ArchetypeComposer().compose(
@@ -47,7 +57,23 @@ void main() {
     () {
       final emitted = _compose(
         _node(const [
-          ZorphyIndexIr(fields: ['current.observedAtMillis']),
+          ZorphyIndexIr(
+            fields: ['current.observedAtMillis'],
+            pathSegments: {
+              'current.observedAtMillis': [
+                ZorphyIndexPathSegment(
+                  name: 'current',
+                  type: r'$PriceCurrent',
+                  isNullable: false,
+                ),
+                ZorphyIndexPathSegment(
+                  name: 'observedAtMillis',
+                  type: 'int',
+                  isNullable: false,
+                ),
+              ],
+            },
+          ),
         ]),
       );
       expect(emitted, contains("name: 'current.observedAtMillis',"));
@@ -56,4 +82,71 @@ void main() {
       expect(emitted, contains('currentObservedAtMillis ='));
     },
   );
+
+  test('a nested write rebuilds the chain instead of returning the entity', () {
+    final emitted = _compose(
+      _node([
+        ZorphyIndexIr(
+          fields: const ['current.observedAtMillis'],
+          pathSegments: {
+            'current.observedAtMillis': [
+              _segment('current', r'$PriceCurrent'),
+              _segment('observedAtMillis', 'int'),
+            ],
+          },
+        ),
+      ]),
+    );
+    expect(emitted, contains('static Listing _setCurrentObservedAtMillis'));
+    expect(
+      emitted,
+      contains(
+        'current: entity.current.copyWith(observedAtMillis: value as int),',
+      ),
+    );
+    expect(emitted, isNot(contains('(entity, value) => entity;')));
+  });
+
+  test('a nullable intermediate gets ?. on every hop and a guarded write', () {
+    final emitted = _compose(
+      _node([
+        ZorphyIndexIr(
+          fields: const ['maybe.observedAtMillis'],
+          pathSegments: {
+            'maybe.observedAtMillis': [
+              _segment('maybe', r'$PriceCurrent', nullable: true),
+              _segment('observedAtMillis', 'int'),
+            ],
+          },
+        ),
+      ]),
+    );
+    expect(emitted, contains('entity.maybe?.observedAtMillis;'));
+    expect(emitted, contains('final _maybe = entity.maybe;'));
+    expect(emitted, contains('if (_maybe == null) return entity;'));
+    expect(
+      emitted,
+      contains('maybe: _maybe.copyWith(observedAtMillis: value as int),'),
+    );
+  });
+
+  test('a nullable leaf keeps its ? in the narrowed cast', () {
+    final emitted = _compose(
+      _node([
+        ZorphyIndexIr(
+          fields: const ['current.note'],
+          pathSegments: {
+            'current.note': [
+              _segment('current', r'$PriceCurrent'),
+              _segment('note', 'String?', nullable: true),
+            ],
+          },
+        ),
+      ]),
+    );
+    expect(
+      emitted,
+      contains('current: entity.current.copyWith(note: value as String?),'),
+    );
+  });
 }

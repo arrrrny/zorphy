@@ -1206,6 +1206,12 @@ void main() {
       expect(index.paths, isNull);
       expect(index.componentSymbols, [#sellerId, #sku]);
     });
+
+    test('the path form has no component symbols', () {
+      const index = ZorphyIndex.path(['current.observedAtMillis']);
+      expect(index.paths, ['current.observedAtMillis']);
+      expect(index.componentSymbols, isEmpty);
+    });
   });
 }
 

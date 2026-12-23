@@ -34,9 +34,11 @@ abstract class $PriceCurrent {
 
 @ZorphyEntity(principalKey: #id)
 @ZorphyIndex.path(['current.observedAtMillis'])
+@ZorphyIndex.path(['maybe.observedAtMillis'], name: 'byMaybe')
 abstract class $PriceSnapshot {
   final String id;
   final $PriceCurrent current;
+  final $PriceCurrent? maybe;
   @ZorphyField(includeIfNull: false)
   final String? note;
   @ZorphyField(unknownEnumValue: ProbeTier.unknown)
@@ -45,6 +47,7 @@ abstract class $PriceSnapshot {
   const $PriceSnapshot({
     required this.id,
     required this.current,
+    this.maybe,
     this.note = 'default-note',
     required this.tier,
   });
@@ -69,7 +72,7 @@ class $FollowUpLink implements $DocumentLink {
 }
 
 void main() {
-  final index = PriceSnapshotIndexes.all.single;
+  final index = PriceSnapshotIndexes.currentObservedAtMillis;
   final field = index.fields.single;
   if (field.pointer != '/current/observedAtMillis') {
     throw StateError('wrong pointer: ${field.pointer}');
@@ -87,6 +90,34 @@ void main() {
   }
   if (range.toWire()['field'] != '/current/observedAtMillis') {
     throw StateError('range wire pointer wrong: ${range.toWire()}');
+  }
+  // The write bridge rebuilds the nested chain instead of no-oping.
+  final written = field.set(snapshot, 1700000000001);
+  if (written.current.observedAtMillis != 1700000000001) {
+    throw StateError(
+      'nested write lost: ${written.current.observedAtMillis}',
+    );
+  }
+  // A nullable intermediate reads as null, refuses the write when absent,
+  // and writes through when present.
+  final maybeField = PriceSnapshotIndexes.byMaybe.fields.single;
+  if (maybeField.pointer != '/maybe/observedAtMillis') {
+    throw StateError('wrong nullable pointer: ${maybeField.pointer}');
+  }
+  if (maybeField.get(snapshot) != null) {
+    throw StateError('nullable getter did not short-circuit');
+  }
+  if (!identical(maybeField.set(snapshot, 5), snapshot)) {
+    throw StateError('write through an absent container changed the entity');
+  }
+  final present = snapshot.copyWith(
+    maybe: PriceCurrent.fromTrusted(observedAtMillis: 1),
+  );
+  final writtenMaybe = maybeField.set(present, 2);
+  if (writtenMaybe.maybe?.observedAtMillis != 2) {
+    throw StateError(
+      'nullable nested write lost: ${writtenMaybe.maybe?.observedAtMillis}',
+    );
   }
 
   // includeIfNull: false omits the null note key even though the constructor

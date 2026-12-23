@@ -296,7 +296,54 @@ abstract class \$PriceSnapshot {
       expect(ir.nodeFor(r'$PriceSnapshot')!.indexes.single.fields, [
         'current.observedAtMillis',
       ]);
+      final segments = ir
+          .nodeFor(r'$PriceSnapshot')!
+          .indexes
+          .single
+          .pathSegments['current.observedAtMillis']!;
+      expect(segments.map((segment) => segment.name), [
+        'current',
+        'observedAtMillis',
+      ]);
+      expect(segments.first.isNullable, isFalse);
     });
+
+    test(
+      'a nullable intermediate keeps its nullability in the index IR',
+      () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$PriceCurrent {
+  int get observedAtMillis;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['current.observedAtMillis'])
+abstract class \$PriceSnapshot {
+  String get id;
+  \$PriceCurrent? get current;
+}
+''',
+        );
+        expect(
+          ir.diagnostics.where(
+            (d) => d.code == ZorphyDiagnosticCode.e007InvalidIndex,
+          ),
+          isEmpty,
+        );
+        final segments = ir
+            .nodeFor(r'$PriceSnapshot')!
+            .indexes
+            .single
+            .pathSegments['current.observedAtMillis']!;
+        expect(segments.first.isNullable, isTrue);
+        expect(segments.last.isNullable, isFalse);
+      },
+    );
 
     test('an unknown leaf getter reports E007', () async {
       final ir = await _resolve(

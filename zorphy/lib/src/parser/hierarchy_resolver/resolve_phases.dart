@@ -213,7 +213,7 @@ void _resolveSubtree(
           continue;
         }
         final problem = component.contains('.')
-            ? _nestedIndexPathProblem(declaration.element, component)
+            ? _resolveNestedIndexPath(declaration.element, component).problem
             : (_instanceFieldType(declaration.element, component) == null
                   ? 'is not a declared instance field'
                   : null);
@@ -232,6 +232,24 @@ void _resolveSubtree(
       }
     }
   }
+
+  // Attach the RESOLVED segments of every dotted path component (issue
+  // #1275): the emitter reads each hop's type and nullability from here, so a
+  // nullable intermediate becomes a `?.` hop and the write bridge casts the
+  // leaf to its real type. The analyzer walk above validated the same paths;
+  // a component with an E007 gets no metadata and blocks generation anyway.
+  final resolvedIndexes = <ZorphyIndexIr>[
+    for (final index in node.indexes)
+      index.copyWith(
+        pathSegments: {
+          for (final component in index.fields)
+            if (component.contains('.'))
+              if (_resolveNestedIndexPath(declaration.element, component)
+                  case (:final problem, :final segments) when problem == null)
+                component: segments,
+        },
+      ),
+  ];
 
   // Resolve each child first (bottom-up), from its wired declaration — the
   // element is already in hand, so a subtype in another library is found
@@ -275,6 +293,7 @@ void _resolveSubtree(
     node.copyWith(
       discriminatorKey: discriminatorKey,
       principalKeyFields: principalKeyFields,
+      indexes: resolvedIndexes,
       replaySafe: replaySafe,
       identityFields: identityFields,
       superTypes: List.unmodifiable(resolvedSuperTypes),
@@ -338,34 +357,51 @@ String _archetypeLabel(ArchetypeKind kind) => switch (kind) {
   ArchetypeKind.value => 'Value',
 };
 
-/// The reason the dot-separated nested getter path [component] cannot be
-/// indexed on [element], or `null` when every segment resolves.
+/// The dot-separated nested getter path [component] on [element], walked hop
+/// by hop: the reason it cannot be indexed (or `null` when every segment
+/// resolves) AND the resolved segment types the emitter consumes.
 ///
 /// Every intermediate container must be a `@ZorphyValue` class (issue #1275):
 /// that is the contract whose abstract getters describe nested wire fields,
 /// so a path into an arbitrary Dart class cannot be assumed to have a stable
 /// wire pointer.
-String? _nestedIndexPathProblem(ClassElement element, String component) {
-  final segments = component.split('.');
-  if (segments.any((segment) => segment.isEmpty)) {
-    return 'has an empty path segment';
+({String? problem, List<ZorphyIndexPathSegment> segments})
+_resolveNestedIndexPath(ClassElement element, String component) {
+  final names = component.split('.');
+  if (names.any((segment) => segment.isEmpty)) {
+    return (problem: 'has an empty path segment', segments: const []);
   }
   var owner = element;
   DartType? type;
-  for (var i = 0; i < segments.length; i++) {
+  final segments = <ZorphyIndexPathSegment>[];
+  for (var i = 0; i < names.length; i++) {
     if (i > 0) {
       final container = type?.element;
       if (container is! ClassElement ||
           !ZorphyArchetype.value.checker.hasAnnotationOfExact(container)) {
-        return 'passes through "${segments.sublist(0, i).join('.')}", which is '
-            'not a @ZorphyValue type';
+        return (
+          problem:
+              'passes through "${names.sublist(0, i).join('.')}", which is '
+              'not a @ZorphyValue type',
+          segments: List.unmodifiable(segments),
+        );
       }
       owner = container;
     }
-    type = _instanceFieldType(owner, segments[i]);
+    type = _instanceFieldType(owner, names[i]);
     if (type == null) {
-      return 'has no instance getter "${segments[i]}" on ${owner.name}';
+      return (
+        problem: 'has no instance getter "${names[i]}" on ${owner.name}',
+        segments: List.unmodifiable(segments),
+      );
     }
+    segments.add(
+      ZorphyIndexPathSegment(
+        name: names[i],
+        type: type.getDisplayString(),
+        isNullable: type.nullabilitySuffix == NullabilitySuffix.question,
+      ),
+    );
   }
-  return null;
+  return (problem: null, segments: List.unmodifiable(segments));
 }
