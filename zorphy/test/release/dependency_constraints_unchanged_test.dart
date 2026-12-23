@@ -42,7 +42,7 @@ void main() {
         // raises it (and this record) in the release commit, before the
         // pre-publish gate, so the published artifact never carries a floor
         // older than the annotation APIs its generated code uses (#1226).
-        'zorphy_annotation': '^3.11.0',
+        'zorphy_annotation': '^3.11.1',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',
