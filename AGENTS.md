@@ -197,3 +197,19 @@ the release commit, split into **two phases** around the publish (issue #325):
 A maintainer machine never proves the release: local locks, local overrides
 files, and local package resolution all differ from CI's clean checkout.
 Releasing base-red is a process failure even when the code is correct.
+
+---
+
+## Test-run slicing (hard rule)
+
+One `dart test` invocation carries at most ~6 test files, or one test area at a
+time. A 12-file `dart test -j 2` slice was killed at the agent harness's 600s
+step cap on a shared host while every file passed in a narrower invocation
+(issue #1288) — the cap belongs to the harness, not this repository, so the
+repo-side rule is to never hand one command a wide slice.
+`scripts/test_slices.sh` is the runner: it expands files and directories,
+groups them by top-level test area (`test/<area>/…`), chunks each group at 6
+files by default, and runs every chunk as its own `dart test -j 2`, stopping at
+the first red slice (`--keep-going` runs them all, `--dry-run` prints the
+plan). The full suite is the merge gate's job (`scripts/local_ci.sh`), never
+one agent command.
