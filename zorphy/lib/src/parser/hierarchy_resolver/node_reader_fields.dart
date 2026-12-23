@@ -282,17 +282,6 @@ List<ZorphyNamedConstructorIr> _namedConstructors(ClassElement element) {
   return List.unmodifiable(constructors);
 }
 
-/// The documentation comment lines of [declaration], verbatim (`///` kept).
-List<String> _documentationOf(ConstructorDeclaration declaration) {
-  final docs = declaration.documentationComment;
-  if (docs == null) return const [];
-  return List.unmodifiable(
-    docs.tokens
-        .map((token) => token.lexeme.trimRight())
-        .where((line) => line.isNotEmpty),
-  );
-}
-
 /// Whether [node] references a member the generated class cannot resolve.
 ///
 /// Type references are fine: the emitter lowers `$Child` to `Child` and the
@@ -351,62 +340,4 @@ bool _mentionsUnmirrorableMember(
 
   walk(node);
   return found;
-}
-
-/// Whether [identifier] is the member part of a `.` access (`other.member`).
-bool _isQualifiedMember(SimpleIdentifier identifier) {
-  final parent = identifier.parent;
-  return (parent is PrefixedIdentifier &&
-          identical(parent.identifier, identifier)) ||
-      (parent is PropertyAccess &&
-          identical(parent.propertyName, identifier)) ||
-      (parent is MethodInvocation && identical(parent.methodName, identifier));
-}
-
-/// The `@ZorphyField(includeIfNull: …)` override on [element], or `null`.
-bool? _includeIfNull(Element? element) {
-  if (element == null) return null;
-  for (final annotation in zorphyFieldChecker.annotationsOf(element)) {
-    final value = ConstantReader(annotation).peek('includeIfNull');
-    if (value != null && !value.isNull) return value.boolValue;
-  }
-  return null;
-}
-
-/// The `@ZorphyField(unknownEnumValue: …)` enum constant on [element], lowered
-/// to the source expression the generated part can reference (`Tier.unknown`),
-/// or `null` (issue #1275).
-String? _unknownEnumValue(Element? element) {
-  if (element == null) return null;
-  for (final annotation in zorphyFieldChecker.annotationsOf(element)) {
-    final reader = ConstantReader(annotation).peek('unknownEnumValue');
-    if (reader == null || reader.isNull) continue;
-    final value = reader.objectValue;
-    final enumType = value.type?.element;
-    final member = value.variable?.name;
-    final enumName = value.type?.getDisplayString();
-    if (enumType != null && member != null && enumName != null) {
-      final prefix = _importPrefixFor(element, enumType);
-      return '${prefix == null ? '' : '$prefix.'}$enumName.$member';
-    }
-  }
-  return null;
-}
-
-/// The import prefix [from] uses to name [target]'s library, or `null` when
-/// the libraries are the same or the import is unprefixed.
-String? _importPrefixFor(Element from, Element target) {
-  final fromLib = from.library;
-  final targetLib = target.library;
-  if (fromLib == null || targetLib == null || fromLib == targetLib) {
-    return null;
-  }
-  for (final fragment in fromLib.fragments) {
-    for (final import in fragment.libraryImports) {
-      if (import.importedLibrary == targetLib && import.prefix != null) {
-        return import.prefix!.name;
-      }
-    }
-  }
-  return null;
 }
