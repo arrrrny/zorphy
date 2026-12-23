@@ -1263,6 +1263,23 @@ abstract class \$Ratio {
       });
     });
 
+    test('unconstrained intent field types are rejected', () async {
+      await _withLibrary({'intent.dart': _intentSource}, (library) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        final messages = _diags(ir, ZorphyDiagnosticCode.e004FieldNotEncodable)
+            .where((d) => d.nodeName == r'$Unsafe')
+            .map((d) => d.message)
+            .join('\n');
+        for (final field in <String>['o', 'onull', 'dyn', 'raw', 'l']) {
+          expect(
+            messages,
+            contains('intent field "$field"'),
+            reason: '$field has no canonical JSON form',
+          );
+        }
+      });
+    });
+
     test(
       '#600 accepts ZorphyPatch/@ZorphyValue/scalar command payloads',
       () async {
@@ -1562,11 +1579,10 @@ abstract class \$Ratio {
             messagesOf(r'$EmptyIndexRoot'),
             contains('declares no components'),
           );
-          // A malformed component (neither a #field, an ordered list nor a
-          // nested-path String).
+          // A non-symbol component.
           expect(
             messagesOf(r'$MalformedRoot'),
-            contains('malformed component'),
+            contains('lists a malformed component'),
           );
           // An index below the entity root.
           expect(messagesOf(r'$IndexChild'), contains('subtype'));

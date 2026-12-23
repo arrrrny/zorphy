@@ -1,3 +1,24 @@
+## [3.11.2] - 2026-12-23
+
+### Added
+
+- **`@ZorphyIntent` digests are scoped by identity, with `includeInDigest`
+  opting a field in (#1273).**
+- **Nested index paths, field wire options and union generic lowering are
+  implemented (#1275).**
+
+### Fixed
+
+- **The parser accepts imported `@ZorphyValue`/`@ZorphyUnion` intent fields**
+  and aligns `dynamic` (#1272, #1277).
+- **`@ZorphyIntent` collection fields are snapshotted (#1280).**
+- The hierarchy resolver is split back under the 350-LOC ceiling.
+
+### Changed
+
+- Shared dev dependencies move to `zuraffa_mutation_test` 2.0.5 and
+  `zuraffa_mutation_gate` 0.18.7.
+
 ## [3.11.1] - 2026-12-23
 
 ### Added
