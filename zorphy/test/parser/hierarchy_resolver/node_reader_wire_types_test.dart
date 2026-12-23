@@ -102,6 +102,8 @@ abstract class \$ProbeIntent {
         'contract.dart': '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+part 'contract.zorphy.dart';
+
 @ZorphyValue()
 abstract class \$Imported {
   String get note;
@@ -127,4 +129,38 @@ abstract class \$ProbeIntent {
       expect(field.wireElementTypes, <String>{'Imported'});
     },
   );
+
+  // arrrrny/zorphy#1277 review: an absent clean-name class only signals a
+  // same-phase output when the library declares the generated part. With no
+  // part directive nothing will ever declare the wire contract, so the codec
+  // must not classify the field as a nested node.
+  test('a \$ spec with no declared generated part records nothing', () async {
+    final ir = await _resolve({
+      'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Imported {
+  String get note;
+}
+''',
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProbeIntent {
+  \$Imported get data;
+}
+''',
+    });
+
+    final field = ir
+        .nodeFor(r'$ProbeIntent')!
+        .fields
+        .singleWhere((field) => field.name == 'data');
+    expect(field.wireElementTypes, isEmpty);
+  });
 }

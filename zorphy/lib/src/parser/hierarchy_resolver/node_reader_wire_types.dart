@@ -96,10 +96,12 @@ ClassElement? _generatedWireClass(ClassElement spec) {
 /// build writes the part, so the `$` spec spelling is accepted from the spec
 /// alone (mirroring the imported-union-root recovery of #1257).
 ///
-/// Only an ABSENT class qualifies, and only for a non-generic spec: a
-/// readable class with the clean name that declares no wire contract keeps
-/// the fail-closed refusal, and a generic spec's generated class cannot
-/// declare a static `fromWire` at all ([_declaresWireContract]).
+/// Only an ABSENT class qualifies, only for a non-generic spec, and only when
+/// the library DECLARES the generated part: a readable class with the clean
+/// name that declares no wire contract keeps the fail-closed refusal, a
+/// generic spec's generated class cannot declare a static `fromWire` at all
+/// ([_declaresWireContract]), and an absent class in a library with no part is
+/// no evidence that one will ever be written (arrrrny/zorphy#1277 review).
 String? _samePhaseWireName(ClassElement element) {
   if (element.typeParameters.isNotEmpty) return null;
   final declaration = ArchetypeParser.parse(element);
@@ -114,7 +116,31 @@ String? _samePhaseWireName(ClassElement element) {
     if (candidate == element) continue;
     if (candidate.name == clean) return null;
   }
+  if (!_declaresGeneratedPart(element)) return null;
   return clean;
+}
+
+/// Whether [element]'s library declares a `.zorphy.dart` part.
+///
+/// An absent clean-name class alone does not prove a same-phase output: a
+/// spec with no generated part at all would be accepted on that assumption
+/// and the emitted intent would address a `fromWire` that never exists. The
+/// `part` directive is source-declared, so it stays visible even while
+/// build_runner refuses to serve the part itself. A `part` directive belongs
+/// to the library that owns it and the shared part builder names its output
+/// `<input>.zorphy.dart`, so any declared `.zorphy.dart` part IS this
+/// library's generated part.
+bool _declaresGeneratedPart(ClassElement element) {
+  for (final fragment in element.library.fragments) {
+    for (final include in fragment.partIncludes) {
+      final uri = include.uri;
+      if (uri is DirectiveUriWithRelativeUriString &&
+          uri.relativeUriString.endsWith('.zorphy.dart')) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /// The `@ZorphyValue` spec [generated] was emitted from, resolved by clean

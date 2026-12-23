@@ -216,6 +216,8 @@ abstract class \$ScrapePageIntent {
         'contract.dart': '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+part 'contract.zorphy.dart';
+
 @ZorphyValue(discriminator: 'kind')
 abstract class \$ImportedData {
   String get note;
@@ -234,6 +236,39 @@ abstract class \$ScrapePageIntent {
 ''',
       });
       expect(e004(ir), isEmpty);
+    });
+
+    // arrrrny/zorphy#1277 review: an absent clean-name class is only evidence
+    // of a same-phase output when the library DECLARES the generated part.
+    // Without the part, no class will ever be written and the codec would
+    // treat the value as a scalar (issue #606 review).
+    test('whose generated part is not declared is still refused', () async {
+      final ir = await _resolveFiles({
+        'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  String get note;
+}
+''',
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  \$ImportedData get target;
+}
+''',
+      });
+      expect(
+        e004(ir).single.message,
+        contains('ImportedData'),
+        reason: 'no declared part means the wire class never exists',
+      );
     });
 
     test(

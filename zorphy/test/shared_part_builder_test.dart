@@ -321,6 +321,7 @@ void main() {
       write(
         'contract.dart',
         "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "part 'contract.zorphy.dart';\n"
             '\n'
             '@ZorphyValue()\n'
             r'abstract class $Imported {'

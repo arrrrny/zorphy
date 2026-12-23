@@ -138,3 +138,61 @@ Cycle 3 also resolves the maintainability finding: `_cleanArchetypeName` is
 documented as the leading-prefix-only variant on purpose (`$` is legal
 INSIDE a Dart identifier, and the result is matched exactly against a
 generated class name, unlike the display-oriented `_cleanName`).
+
+---
+
+## Cycle 4 — the same-phase fallback requires a declared generated part
+
+CI on #1282 (run 51280495072) went red on
+`test/runtime/hierarchy_resolver_evaluated_test.dart`: the #606 review test
+rejects an imported `@ZorphyValue` without codec metadata, but
+`_samePhaseWireName` accepted any `$` spec whose clean-name class was absent —
+including a library that declares no generated part at all, where no class will
+ever carry the wire contract. The open review on #1282
+(`node_reader_wire_types.dart`, "Check that the library includes the expected
+generated part") names the same gap, and the mutation-scope inventory rejected
+the two new parts, which the PR never declared.
+
+**RED evidence** (before the fix):
+
+```
+$ dart test test/runtime/hierarchy_resolver_evaluated_test.dart --plain-name \
+    'diagnostics #606 review rejects an imported @ZorphyValue without codec metadata'
++0 -1: diagnostics #606 review rejects an imported @ZorphyValue without codec metadata [E]
+  Bad state: No element
+  dart:collection                                              ListBase.singleWhere
+  test/runtime/hierarchy_resolver_evaluated_test.dart 1330:15  main.<fn>.<fn>.<fn>
+
+$ dart test test/mutation_scope_inventory_test.dart
++0 -1: ... every hand-written source is swept, adapter-excluded, or declared [E]
+  Expected: empty
+    Actual: [
+              'zorphy/lib/src/parser/hierarchy_resolver/node_reader_wire_types.dart',
+              'zorphy/lib/src/parser/hierarchy_resolver/resolver_value_helpers.dart'
+            ]
+```
+
+**Fix:** `_declaresGeneratedPart` reads the source-declared `part` directives
+(`LibraryFragment.partIncludes`, still visible while build_runner refuses to
+serve the same-phase part) and `_samePhaseWireName` returns the clean name only
+when the library declares a `.zorphy.dart` part. The two new parts join
+`mutation-scope.xml` and `mutation-weights.txt` (56 and 35 mutants, measured by
+the gate's dry census), and `mutationUngradedBudget` rises 103 -> 105 for
+exactly those two files until the ratchet sweeps them.
+
+**GREEN:**
+
+```
+$ dart test -j 2 test/parser/hierarchy_resolver/node_reader_wire_types_test.dart \
+    test/parser/hierarchy_resolver/resolver_type_helpers_test.dart
++11: All tests passed!
+$ dart test test/runtime/hierarchy_resolver_evaluated_test.dart
++52: All tests passed!
+$ dart test test/shared_part_builder_test.dart
++22: All tests passed!
+$ dart test test/mutation_scope_inventory_test.dart
++12: All tests passed!
+$ dart format <the five touched Dart files>  -> Formatted 5 files (0 changed)
+$ dart analyze lib/src/parser/hierarchy_resolver/node_reader_wire_types.dart
+No issues found!
+```
