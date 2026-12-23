@@ -1,0 +1,63 @@
+# Issue #1275 — nested index paths, field wire options, generic arg lowering
+
+Feature: `@ZorphyIndex.path(['current.observedAtMillis'])` validates nested
+`@ZorphyValue` getter chains and emits `ZorphyField` descriptors with RFC 6901
+pointers; `@ZorphyField(includeIfNull:, unknownEnumValue:)` is honored by
+`BoundaryCodecEmitter`; `@ZorphyUnion` redirecting factories lower `$`-prefixed
+type names inside generic arguments.
+
+All commands were run in the `/var/tmp/issue-1275-e99136dc-a369-4dfd-b172-102f7916fe62`
+clone of `arrrrny/zorphy` on `feat/issue-1275`.
+
+---
+
+## Cycle 1 — RED: annotation options and nested path index
+
+Tests added first in `zorphy_annotation/test/zorphy_field_test.dart` and
+`zorphy/test/emission/zorphy_index_emission_test.dart`.
+
+**RED evidence (commands run):**
+
+```
+$ cd zorphy_annotation && dart test -j 2 test/zorphy_field_test.dart
+  test/zorphy_field_test.dart: Error: No named parameter with the name 'includeIfNull'.
+  test/zorphy_field_test.dart: Error: Member not found: 'ZorphyIndex.path'.
+  test/zorphy_field_test.dart: Error: The getter 'paths' isn't defined for the type 'ZorphyIndex<Object?>'.
+  +0 -1: Some tests failed.
+
+$ cd zorphy && dart test -j 2 test/emission/zorphy_index_emission_test.dart
+  +5 -1: a nested path component emits a ZorphyField for the full pointer [E]
+  Bad state: Listing index names "current.observedAtMillis", which is not a visible field; the resolver reports ZORPHY_E007 before emission
+  +5 -1: Some tests failed.
+```
+
+The failing assertions pin the missing annotation API and the emitter's
+top-level-only field lookup.
+
+## Cycle 2 — GREEN: implementation
+
+Added `includeIfNull`/`unknownEnumValue` to `ZorphyField` and
+`ZorphyIndex.path`/`paths` to `ZorphyIndex`; lowered `@ZorphyField` options
+through `ZorphyFieldIr` and `BoundaryField` into `BoundaryCodecEmitter`
+(`toWire` omission, `ZorphyPatchWire.enumByName` fallback in tolerant mode);
+read `@ZorphyIndex.path` in `ArchetypeParser`, validated nested `@ZorphyValue`
+getter chains in `HierarchyResolver` and `ProjectValidator`, and emitted
+nested `ZorphyField` descriptors in `<Entity>Indexes`.
+
+**GREEN evidence (commands run):**
+
+```
+$ cd zorphy_annotation && dart test -j 2 test/zorphy_field_test.dart
++60: All tests passed!
+
+$ cd zorphy && dart test -j 2 test/emission/zorphy_index_emission_test.dart
++6: All tests passed!
+
+$ cd zorphy && dart test -j 2 test/emission/issue_1275_index_field_union_test.dart
++1: All tests passed!
+```
+
+The end-to-end probe compiles the generated part with
+`dart analyze --fatal-infos` and executes `dart run` to assert the nested
+range predicate, `includeIfNull: false` omission, tolerant enum fallback vs
+strict violation, and `DocumentLink.followUp({required List<SlotBinding> slots})`.

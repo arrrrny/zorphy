@@ -327,4 +327,43 @@ class \$Target implements \$Root {
       },
     );
   });
+
+  group('@ZorphyIndex.path (issue #1275)', () {
+    test('nested paths are read into the index IR', () async {
+      final library = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['current.observedAtMillis'], name: 'byObserved')
+abstract class \$PriceSnapshot {
+  String get id;
+}
+''',
+      );
+      final indexes = ArchetypeParser.parse(_class(library, r'$PriceSnapshot'))!.indexes;
+      expect(indexes, hasLength(1));
+      expect(indexes.single.fields, ['current.observedAtMillis']);
+      expect(indexes.single.name, 'byObserved');
+      expect(indexes.single.malformed, isFalse);
+    });
+
+    test('a malformed path flags the index malformed', () async {
+      final library = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['current..observedAtMillis'])
+abstract class \$PriceSnapshot {
+  String get id;
+}
+''',
+      );
+      final indexes = ArchetypeParser.parse(_class(library, r'$PriceSnapshot'))!.indexes;
+      expect(indexes.single.malformed, isTrue);
+    });
+  });
 }

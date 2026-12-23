@@ -172,9 +172,9 @@ void _resolveSubtree(
             code: ZorphyDiagnosticCode.e007InvalidIndex,
             nodeName: node.className,
             message:
-                '${node.cleanName} index "$name" lists a component that is '
-                'not a Symbol; a component must be a #field or an ordered '
-                '[#a, #b] list of them',
+                '${node.cleanName} index "$name" lists a malformed component; '
+                'a component must be a #field, an ordered [#a, #b] list, '
+                'or a dot-separated nested @ZorphyValue getter path',
           ),
         );
       }
@@ -204,16 +204,20 @@ void _resolveSubtree(
           );
           continue;
         }
-        if (_instanceFieldType(declaration.element, component) == null) {
+        final problem = component.contains('.')
+            ? _nestedIndexPathProblem(declaration.element, component)
+            : (_instanceFieldType(declaration.element, component) == null
+                  ? 'is not a declared instance field'
+                  : null);
+        if (problem != null) {
           diagnostics.add(
             ZorphyDiagnostic(
               code: ZorphyDiagnosticCode.e007InvalidIndex,
               nodeName: node.className,
               message:
                   '${node.cleanName} index "$name" names '
-                  '"$component", which the entity does not declare as an '
-                  'instance field '
-                  '--> fix: add the field or remove it from @ZorphyIndex',
+                  '"$component", which $problem '
+                  '--> fix: add the field/getter or remove it from the index',
             ),
           );
         }
@@ -323,3 +327,35 @@ String _archetypeLabel(ArchetypeKind kind) => switch (kind) {
   ArchetypeKind.intent => 'Intent',
   ArchetypeKind.value => 'Value',
 };
+
+/// The reason the dot-separated nested getter path [component] cannot be
+/// indexed on [element], or `null` when every segment resolves.
+///
+/// Every intermediate container must be a `@ZorphyValue` class (issue #1275):
+/// that is the contract whose abstract getters describe nested wire fields,
+/// so a path into an arbitrary Dart class cannot be assumed to have a stable
+/// wire pointer.
+String? _nestedIndexPathProblem(ClassElement element, String component) {
+  final segments = component.split('.');
+  if (segments.any((segment) => segment.isEmpty)) {
+    return 'has an empty path segment';
+  }
+  var owner = element;
+  DartType? type;
+  for (var i = 0; i < segments.length; i++) {
+    if (i > 0) {
+      final container = type?.element;
+      if (container is! ClassElement ||
+          !ZorphyArchetype.value.checker.hasAnnotationOfExact(container)) {
+        return 'passes through "${segments.sublist(0, i).join('.')}", which is '
+            'not a @ZorphyValue type';
+      }
+      owner = container;
+    }
+    type = _instanceFieldType(owner, segments[i]);
+    if (type == null) {
+      return 'has no instance getter "${segments[i]}" on ${owner.name}';
+    }
+  }
+  return null;
+}

@@ -51,6 +51,7 @@ import 'dart:typed_data';
 
 import 'boundary.dart';
 import 'patch.dart';
+import 'zorphy_wire_mode.dart';
 
 part 'patch_wire/wire_value.dart';
 part 'patch_wire/wire_member.dart';
@@ -212,8 +213,17 @@ abstract final class ZorphyPatchWire {
     List<E> values,
     Object? value,
     String path,
-    List<FieldViolation> violations,
-  ) => _enumByName<E>(values, value, path, violations);
+    List<FieldViolation> violations, {
+    E? unknownValue,
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => _enumByName<E>(
+    values,
+    value,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 
   /// [value] as a `Map<String, Object?>`.
   ///

@@ -41,6 +41,14 @@ final class ZorphyFieldIr {
   /// (zorphy#1025).
   final bool isIgnored;
 
+  /// The declared `@ZorphyField(includeIfNull: …)` override, or `null` when
+  /// the emitter keeps its default null-key policy (issue #1275).
+  final bool? includeIfNull;
+
+  /// The declared `@ZorphyField(unknownEnumValue: …)` fallback, as the source
+  /// enum constant expression (`MyEnum.unknown`), or `null` (issue #1275).
+  final String? unknownEnumValue;
+
   /// Whether the declaration carries `@ZorphyRedacted()` (zorphy#969).
   ///
   /// The generated `toString()` prints `<redacted>` for such a field instead
@@ -157,6 +165,8 @@ final class ZorphyFieldIr {
     this.isRedacted = false,
     this.wireName,
     this.isIgnored = false,
+    this.includeIfNull,
+    this.unknownEnumValue,
     this.constructorDefault,
     this.staticMemberNames = const {},
     this.isEnum = false,

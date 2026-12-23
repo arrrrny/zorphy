@@ -330,7 +330,10 @@ final class ArchetypeParser {
     for (final annotation in zorphyIndexChecker.annotationsOf(element)) {
       final reader = ConstantReader(annotation);
       final declaredName = reader.peek('name')?.stringValue;
-      final (fields, malformed) = _readIndexComponents(reader.peek('declared'));
+      final declaredPaths = reader.peek('paths')?.objectValue.toListValue();
+      final (fields, malformed) = declaredPaths != null
+          ? _readIndexPathComponents(declaredPaths)
+          : _readIndexComponents(reader.peek('declared'));
       indexes.add(
         ZorphyIndexIr(
           name: declaredName == null || declaredName.isEmpty
@@ -343,6 +346,29 @@ final class ArchetypeParser {
       );
     }
     return List<ZorphyIndexIr>.unmodifiable(indexes);
+  }
+
+  /// Reads the `List<String> paths` of `@ZorphyIndex.path([...])` (issue #1275).
+  ///
+  /// A path is a dot-separated getter chain (`'current.observedAtMillis'`).
+  /// A non-string entry or an empty segment flags the index malformed so the
+  /// resolver reports ZORPHY_E007 instead of narrowing it silently.
+  static (List<String>, bool) _readIndexPathComponents(List<DartObject> paths) {
+    final fields = <String>[];
+    var malformed = false;
+    for (final entry in paths) {
+      final path = entry.type?.isDartCoreString ?? false
+          ? ConstantReader(entry).stringValue
+          : null;
+      if (path == null ||
+          path.isEmpty ||
+          path.split('.').any((s) => s.isEmpty)) {
+        malformed = true;
+        continue;
+      }
+      fields.add(path);
+    }
+    return (List.unmodifiable(fields), malformed);
   }
 
   /// Reads a `@ZorphyIndex` component value in BOTH legal shapes — a `Symbol`

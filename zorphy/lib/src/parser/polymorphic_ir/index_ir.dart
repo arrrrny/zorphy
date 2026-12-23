@@ -26,18 +26,28 @@ final class ZorphyIndexIr {
   });
 
   /// The effective Dart member name: the declared name, or the camel-joined
-  /// component names (`sellerId` + `channel` -> `sellerIdChannel`).
+  /// component names (`sellerId` + `channel` -> `sellerIdChannel`; a nested
+  /// path `current.observedAtMillis` -> `currentObservedAtMillis`).
+  ///
+  /// Dotted path segments are folded into the SAME identifier so a
+  /// `@ZorphyIndex.path(['current.observedAtMillis'])` never emits a '.' in a
+  /// Dart member name (issue #1275).
   String get effectiveName {
     final declared = name;
     if (declared != null && declared.isNotEmpty) return declared;
     if (fields.isEmpty) return '';
-    final buffer = StringBuffer(fields.first);
-    for (final field in fields.skip(1)) {
-      buffer
-        ..write(field.isEmpty ? '' : field[0].toUpperCase())
-        ..write(field.isEmpty ? '' : field.substring(1));
+    final words = <String>[];
+    for (final field in fields) {
+      for (final segment in field.split('.')) {
+        if (segment.isEmpty) continue;
+        words.add(
+          words.isEmpty
+              ? segment
+              : '${segment[0].toUpperCase()}${segment.substring(1)}',
+        );
+      }
     }
-    return buffer.toString();
+    return words.join();
   }
 }
 

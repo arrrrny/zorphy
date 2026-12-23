@@ -20,8 +20,6 @@ zorphy/lib/src/cli/services/doctor_service.dart
 zorphy/lib/src/cli/services/import_resolver.dart
 zorphy/lib/src/cli/services/project_validator.dart
 zorphy/lib/src/cli/services/project_validator/checks_annotation.dart
-zorphy/lib/src/cli/services/project_validator/checks_indexes.dart
-zorphy/lib/src/cli/services/project_validator/checks_indexes_helpers.dart
 zorphy/lib/src/cli/services/project_validator/checks_legacy_key.dart
 zorphy/lib/src/cli/services/project_validator/checks_parts.dart
 zorphy/lib/src/cli/services/project_validator/checks_prefix.dart
@@ -31,11 +29,8 @@ zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart
 zorphy/lib/src/emission/archetype_composer/patch_surface.dart
-zorphy/lib/src/emission/archetype_composer/payload_helpers.dart
 zorphy/lib/src/emission/archetype_composer/walk_helpers.dart
-zorphy/lib/src/emission/boundary_codec_emitter/boundary_field.dart
 zorphy/lib/src/emission/boundary_codec_emitter/classify.dart
-zorphy/lib/src/emission/boundary_codec_emitter/decode.dart
 zorphy/lib/src/emission/boundary_codec_emitter/decode_collections.dart
 zorphy/lib/src/emission/boundary_codec_emitter/emit_stage.dart
 zorphy/lib/src/emission/boundary_codec_emitter/encode.dart
@@ -43,11 +38,9 @@ zorphy/lib/src/emission/boundary_codec_emitter/fromwire_body.dart
 zorphy/lib/src/emission/boundary_codec_emitter/helper_specs.dart
 zorphy/lib/src/emission/boundary_codec_emitter/private_helpers.dart
 zorphy/lib/src/emission/boundary_codec_emitter/read_field.dart
-zorphy/lib/src/emission/boundary_codec_emitter/towire_body.dart
 zorphy/lib/src/emission/emission_name_helpers.dart
 zorphy/lib/src/emission/emitter.dart
 zorphy/lib/src/emission/entity_descriptor_generator/diff_helpers.dart
-zorphy/lib/src/emission/entity_descriptor_generator/indexes_class.dart
 zorphy/lib/src/emission/entity_descriptor_generator/key_helpers.dart
 zorphy/lib/src/emission/entity_descriptor_generator/public_api.dart
 zorphy/lib/src/emission/entity_descriptor_generator/statics.dart
@@ -64,7 +57,6 @@ zorphy/lib/src/emission/polymorphic_class_emitter/class_emit_stage.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_equality_members.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/polymorphic_field.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/variant_code_helpers.dart
-zorphy/lib/src/emission/polymorphic_class_emitter/variant_factories.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/variant_fields.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/variant_rewriter.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/variant_scanner.dart
@@ -97,8 +89,6 @@ zorphy/lib/src/parser/declared_type_text.dart
 zorphy/lib/src/parser/hierarchy_resolver/resolve_finalize.dart
 zorphy/lib/src/parser/polymorphic_ir/archetype_kind.dart
 zorphy/lib/src/parser/polymorphic_ir/diagnostic.dart
-zorphy/lib/src/parser/polymorphic_ir/field_ir.dart
-zorphy/lib/src/parser/polymorphic_ir/index_ir.dart
 zorphy/lib/src/parser/polymorphic_ir/library_ir.dart
 zorphy/lib/src/parser/polymorphic_ir/variant_factory_ir.dart
 zorphy/lib/src/plugin/plugin_context.dart
@@ -109,11 +99,9 @@ zorphy_annotation/lib/src/map_patch_op.dart
 zorphy_annotation/lib/src/patch.dart
 zorphy_annotation/lib/src/patch_base.dart
 zorphy_annotation/lib/src/patch_values.dart
-zorphy_annotation/lib/src/patch_wire.dart
 zorphy_annotation/lib/src/patch_wire/op_decode.dart
 zorphy_annotation/lib/src/patch_wire/patch_decode.dart
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
-zorphy_annotation/lib/src/patch_wire/wire_value.dart
 zorphy_annotation/lib/src/query/field.dart
 zorphy_annotation/lib/src/query/query_iterables.dart
 zorphy_annotation/lib/src/query/sort.dart

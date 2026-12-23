@@ -72,9 +72,15 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
         // output `map` local declared above, feeding the map into itself and
         // losing the field's value.
         body.add(Code('final $local = this.${field.name};'));
-        if (field.defaultValue != null) {
-          // A nullable defaulted field must write its null: omission decodes
-          // back to the default, so a null would not survive the round trip.
+        // `@ZorphyField(includeIfNull: false)` always omits a null key, even
+        // on a defaulted field; `true` always writes an explicit null. With no
+        // explicit override, a defaulted nullable field writes its null so the
+        // default is not substituted on decode, and every other nullable field
+        // omits null (issue #1275).
+        final writeExplicitNull =
+            field.includeIfNull == true ||
+            (field.includeIfNull == null && field.defaultValue != null);
+        if (writeExplicitNull) {
           body.add(
             Code(
               'map[${dartStringLiteral(field.wireKey)}] = '

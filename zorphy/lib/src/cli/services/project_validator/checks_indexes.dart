@@ -138,21 +138,27 @@ extension _ProjectValidatorIndexes on ProjectValidator {
             );
             continue;
           }
-          if (declared.contains(component)) continue;
-          findings.add(
-            ValidationFinding(
-              message:
-                  '[ZORPHY_E007] $entityName declares @ZorphyIndex(#$component) '
-                  'at $filePath:${location.lineNumber}:${location.columnNumber}, '
-                  'but the entity declares no field "$component".\n'
-                  '  --> fix: add the field or remove it from @ZorphyIndex.',
-              severity: ValidationSeverity.error,
-              filePath: filePath,
-              lineNumber: location.lineNumber,
-              fixSuggestion:
-                  'declare `$component` or remove it from @ZorphyIndex',
-            ),
-          );
+          final problem = component.contains('.') || component.isEmpty
+              ? _nestedPathProblem(entityName, component, declared, classes)
+              : (declared.contains(component)
+                    ? null
+                    : 'the entity declares no field "$component"');
+          if (problem != null) {
+            findings.add(
+              ValidationFinding(
+                message:
+                    '[ZORPHY_E007] $entityName index names "$component" '
+                    'at $filePath:${location.lineNumber}:${location.columnNumber}, '
+                    'but $problem.\n'
+                    '  --> fix: add the field/getter or remove it from the index.',
+                severity: ValidationSeverity.error,
+                filePath: filePath,
+                lineNumber: location.lineNumber,
+                fixSuggestion:
+                    'declare `$component` or remove it from the index',
+              ),
+            );
+          }
         }
       }
 

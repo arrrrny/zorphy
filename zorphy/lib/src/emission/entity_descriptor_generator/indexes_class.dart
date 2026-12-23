@@ -37,13 +37,21 @@ extension _EntityDescriptorIndexes on EntityDescriptorGenerator {
     final componentHelpers = <String, (String, String)>{};
     for (final index in node.indexes) {
       for (final component in index.fields) {
-        componentMembers.putIfAbsent(component, () => allocate(component));
+        final identifier = _indexIdentifier(component);
+        componentMembers.putIfAbsent(component, () => allocate(identifier));
         componentHelpers.putIfAbsent(component, () {
-          final pascal = _pascal(component);
+          final pascal = _pascal(identifier);
           return (allocate('_get$pascal'), allocate('_set$pascal'));
         });
       }
     }
+    // A nested path's first segment may be a nullable value container: the
+    // generated getter is typed `Object?`, so a null-short-circuiting chain
+    // still compiles and reads as `null` when the container is absent.
+    final firstSegmentNullable = <String, bool>{
+      for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
+        for (final field in owner.fields) field.name: field.isNullable,
+    };
 
     return Class((c) {
       c
@@ -60,7 +68,12 @@ extension _EntityDescriptorIndexes on EntityDescriptorGenerator {
         final component = entry.key;
         final member = entry.value;
         final stored = byName[component];
-        final field = stored ?? computedByName[component];
+        final field =
+            stored ??
+            computedByName[component] ??
+            (component.contains('.')
+                ? _DescriptorField(name: component, type: 'Object?')
+                : null);
         if (field == null) {
           throw StateError(
             '$name index names "$component", which is not a visible field; '
@@ -68,6 +81,17 @@ extension _EntityDescriptorIndexes on EntityDescriptorGenerator {
           );
         }
         final (getter, setter) = componentHelpers[component]!;
+        final segments = component.split('.');
+        // RFC 6901 pointer for a nested path: `/current/observedAtMillis`
+        // (issue #1275). Plain components keep their existing `/$name` pointer.
+        final pointer = segments.length == 1
+            ? '/$component'
+            : '/${segments.join('/')}';
+        final accessor = segments.length == 1
+            ? 'entity.$component'
+            : firstSegmentNullable[segments.first] == true
+            ? 'entity.${segments.first}?.${segments.skip(1).join('.')}'
+            : 'entity.${segments.join('.')}';
         c.fields.add(
           Field((f) {
             f
@@ -79,7 +103,7 @@ extension _EntityDescriptorIndexes on EntityDescriptorGenerator {
                 'ZorphyField<$name, Object?>('
                 'name: ${dartStringLiteral(component)}, '
                 'jsonKey: ${dartStringLiteral(component)}, '
-                'pointer: ${dartStringLiteral('/$component')}, '
+                'pointer: ${dartStringLiteral(pointer)}, '
                 'get: $getter, set: $setter)',
               );
           }),
@@ -89,7 +113,9 @@ extension _EntityDescriptorIndexes on EntityDescriptorGenerator {
             m
               ..name = getter
               ..static = true
-              ..returns = referType(field.type)
+              ..returns = referType(
+                segments.length == 1 ? field.type : 'Object?',
+              )
               ..requiredParameters.add(
                 Parameter(
                   (p) => p
@@ -98,7 +124,7 @@ extension _EntityDescriptorIndexes on EntityDescriptorGenerator {
                 ),
               )
               ..lambda = true
-              ..body = Code('entity.$component');
+              ..body = Code(accessor);
           }),
         );
         c.methods.add(

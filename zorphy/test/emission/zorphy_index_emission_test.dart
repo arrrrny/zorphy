@@ -130,4 +130,27 @@ void main() {
     );
     expect(emitted, isNot(contains('abstract final class ListingIndexes')));
   });
+
+  test('a nested path component emits a ZorphyField for the full pointer', () {
+    final emitted = _compose(
+      _listing(
+        indexes: const [
+          ZorphyIndexIr(fields: ['current.observedAtMillis']),
+        ],
+      ),
+    );
+    expect(
+      emitted,
+      contains(
+        'static const ZorphyIndex<Listing> '
+        'currentObservedAtMillis =',
+      ),
+    );
+    expect(emitted, contains("name: 'current.observedAtMillis',"));
+    expect(emitted, contains("jsonKey: 'current.observedAtMillis',"));
+    expect(emitted, contains("pointer: '/current/observedAtMillis',"));
+    expect(emitted, contains('get: _getCurrentObservedAtMillis,'));
+    expect(emitted, contains('set: _setCurrentObservedAtMillis,'));
+    expect(emitted, contains('entity.current.observedAtMillis;'));
+  });
 }
