@@ -137,21 +137,13 @@ List<String> _enumValues(DartType type) {
 /// [_enumValues] sees no enum for `List<AccountTier>`; the codec needs the
 /// element's name to take its enum decode/encode path. Nested collections are
 /// walked so `List<List<AccountTier>>` does not lose the inner enum either.
-Set<String> _enumElementTypes(DartType type) {
+Set<String> _enumElementTypes(DartType type, {String? written}) {
   final names = <String>{};
-  void walk(DartType current) {
-    if (current is! InterfaceType) return;
-    for (final argument in current.typeArguments) {
-      if (argument.element is EnumElement) {
-        final name = _typeText(argument);
-        if (name.isNotEmpty) names.add(name);
-      } else {
-        walk(argument);
-      }
-    }
+  // The first entry is the field's own type; only its ELEMENTS are recorded
+  // (a top-level enum field is `field.isEnum`, not an element type).
+  for (final (current, name) in _writtenTypeTree(type, written).skip(1)) {
+    if (current.element is EnumElement && name.isNotEmpty) names.add(name);
   }
-
-  walk(type);
   return Set.unmodifiable(names);
 }
 
@@ -160,11 +152,48 @@ Set<String> _enumElementTypes(DartType type) {
 /// [DartType.getDisplayString] carries the nullability suffix itself; the
 /// IR keeps nullability in [ZorphyFieldIr.isNullable] so the emitter decides
 /// where the `?` goes (a type argument's `?` is not the field's).
-String _typeText(DartType type, [Fragment? fragment]) {
-  final text = fragment == null
-      ? type.getDisplayString()
-      : declaredTypeText(type, fragment);
+String _typeText(DartType type) {
+  final text = type.getDisplayString();
   return text.endsWith('?') ? text.substring(0, text.length - 1) : text;
+}
+
+/// [type]'s tree paired with the spelling each level has in [written] (a
+/// declaration's type text as the source wrote it), falling back to the
+/// analyzer display text once the written text runs out.
+///
+/// `DartType.getDisplayString` drops an import prefix (`p.CommandData` ->
+/// `CommandData`), but every name recorded in the IR ends up in the generated
+/// part, which resolves names against the declaration library's imports. The
+/// walk pairs the resolved tree with the written text so a prefixed type keeps
+/// its prefix (arrrrny/zorphy#1287 review).
+Iterable<(DartType, String)> _writtenTypeTree(
+  DartType type,
+  String? written,
+) sync* {
+  var source = written?.trim() ?? '';
+  if (source.endsWith('?')) {
+    source = source.substring(0, source.length - 1).trim();
+  }
+  final open = source.indexOf('<');
+  final base = (open < 0 ? source : source.substring(0, open)).trim();
+  yield (type, base.isEmpty ? _typeText(type) : base);
+  if (type is! InterfaceType) return;
+  final arguments = open < 0 || !source.endsWith('>')
+      ? const <String>[]
+      : splitTypeArguments(source.substring(open + 1, source.length - 1));
+  for (var i = 0; i < type.typeArguments.length; i++) {
+    yield* _writtenTypeTree(
+      type.typeArguments[i],
+      i < arguments.length ? arguments[i] : null,
+    );
+  }
+}
+
+/// The import qualifier [text] is written under (`p` in `p.CommandData`), or
+/// empty for an unprefixed name.
+String _qualifierOf(String text) {
+  final dot = text.lastIndexOf('.');
+  return dot < 0 ? '' : text.substring(0, dot);
 }
 
 /// A field's declared type text (without the trailing `?`) AND whether the
@@ -180,11 +209,14 @@ String _typeText(DartType type, [Fragment? fragment]) {
 /// required non-null constructor parameter (zorphy#1013).
 ({String type, bool isNullable}) _declaredFieldType(
   DartType type,
-  Fragment? fragment,
-) {
-  final text = fragment == null
-      ? type.getDisplayString()
-      : declaredTypeText(type, fragment);
+  Fragment? fragment, {
+  String? written,
+}) {
+  final text =
+      written ??
+      (fragment == null
+          ? type.getDisplayString()
+          : declaredTypeText(type, fragment));
   final hasQuestionMark = text.endsWith('?');
   return (
     type: hasQuestionMark ? text.substring(0, text.length - 1) : text,
@@ -258,25 +290,24 @@ bool _forwardsRecursionPolicy(InterfaceElement element) {
 /// would be arbitrary, so only the type's own codec is recorded. A candidate
 /// whose `fromWire` cannot serve both call sites ([_forwardsRecursionPolicy])
 /// is not recorded either: the emitted code would not compile.
-Map<String, String> _wireInterfaceCodecs(DartType type) {
+Map<String, String> _wireInterfaceCodecs(
+  DartType type, {
+  String? written,
+  Scope? scope,
+}) {
   final codecs = <String, String>{};
-  void walk(DartType current) {
+  for (final (current, name) in _writtenTypeTree(type, written)) {
     final element = current.element;
-    if (element is InterfaceElement && _declaresWireContract(element)) {
-      final name = _typeText(current);
-      final interface = _singleWireInterface(element.interfaces);
-      if (name.isNotEmpty && interface != null) {
-        codecs[name] = _typeText(interface);
-      }
+    if (element is! InterfaceElement || !_declaresWireContract(element)) {
+      continue;
     }
-    if (current is InterfaceType) {
-      for (final argument in current.typeArguments) {
-        walk(argument);
-      }
-    }
+    final interface = _singleWireInterface(element.interfaces);
+    if (interface == null || name.isEmpty) continue;
+    final text = scope == null
+        ? _typeText(interface)
+        : _visibleTypeText(interface, _qualifierOf(name), scope);
+    if (text != null) codecs[name] = text;
   }
-
-  walk(type);
   return Map.unmodifiable(codecs);
 }
 

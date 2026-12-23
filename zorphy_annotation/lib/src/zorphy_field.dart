@@ -333,7 +333,7 @@ final class ZorphyIndex<T extends Object?> {
   /// Declares an index: `@ZorphyIndex(#price)` or
   /// `@ZorphyIndex([#sellerId, #sku], unique: true)`.
   const ZorphyIndex(Object? components, {String? name, this.unique = false})
-    : paths = null,
+    : nestedPaths = null,
       declared = components,
       name = name ?? '',
       fields = const [];
@@ -343,7 +343,7 @@ final class ZorphyIndex<T extends Object?> {
     required this.name,
     required this.fields,
     this.unique = false,
-  }) : paths = null,
+  }) : nestedPaths = null,
        declared = null;
 
   /// The nested component paths declared via [ZorphyIndex.path], or `null`
@@ -351,7 +351,12 @@ final class ZorphyIndex<T extends Object?> {
   ///
   /// Each entry is a dot-separated getter chain on the entity, e.g.
   /// `'current.observedAtMillis'`.
-  final List<String>? paths;
+  ///
+  /// Named `nestedPaths`, not `paths`: a downstream package extends
+  /// `ZorphyIndex` with an extension member named `paths`, and an instance
+  /// member shadows an extension member of the same name, which broke the
+  /// published `zuraffa_core` compile (the downstream-compat release gate).
+  final List<String>? nestedPaths;
 
   /// Declares an index over nested `@ZorphyValue` getter paths:
   /// `@ZorphyIndex.path(['current.observedAtMillis'])` (issue #1275).
@@ -364,7 +369,7 @@ final class ZorphyIndex<T extends Object?> {
     List<String> paths, {
     String? name,
     this.unique = false,
-  }) : paths = paths,
+  }) : nestedPaths = paths,
        declared = paths,
        name = name ?? '',
        fields = const [];
@@ -374,12 +379,12 @@ final class ZorphyIndex<T extends Object?> {
   /// `#id` is `[#id]` and `[#sellerId, #sku]` is itself; anything else is
   /// rejected rather than silently ignored, mirroring
   /// `ZorphyEntity.principalKeyComponents`. A [ZorphyIndex.path] annotation
-  /// carries [paths] instead and has no symbols.
+  /// carries [nestedPaths] instead and has no symbols.
   List<Symbol> get componentSymbols {
-    // The path form declares strings in [paths], not symbols: answer the
+    // The path form declares strings in [nestedPaths], not symbols: answer the
     // empty list its documentation promises instead of falling through to
     // the ArgumentError below.
-    if (paths != null) return const <Symbol>[];
+    if (nestedPaths != null) return const <Symbol>[];
     final value = declared;
     if (value == null) return const <Symbol>[];
     if (value is Symbol) return <Symbol>[value];

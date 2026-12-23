@@ -167,6 +167,66 @@ Reads the monorepo root from its own location and execs
 `zorphy`, `zorphy_migrator` and `zorphy/example`. Requires `sip_cli`
 (`dart pub global activate sip_cli`).
 
+### `test_slices.sh`
+
+**Run a wide `dart test` selection as bounded slices (issue #1288).**
+
+```bash
+./scripts/test_slices.sh [--max-files 6] [--package zorphy] \
+    [--dry-run] [--keep-going] <test path>...
+```
+
+One 12-file `dart test -j 2` slice was killed at the agent harness's 600s step
+cap on a shared host, while every file passed in a narrower invocation. The
+cap is the harness's, so the repo-side rule is to never hand one command a
+wide slice: the script expands each path (a `*_test.dart` file or a directory,
+recursively), groups the files by top-level test area (`test/<area>/…`; files
+directly under `test/` form the `test` group), chunks every group at
+`--max-files` (default 6) and runs each chunk as its own `dart test -j 2` from
+the package directory. It stops at the first failing slice with that slice's
+exit code; `--keep-going` runs them all and exits non-zero if any failed,
+`--dry-run` prints the slices and runs nothing.
+
+### `gate_detached.sh`
+
+**Launch the merge gate detached from the agent step cap (issue #1279).**
+
+```bash
+./scripts/gate_detached.sh [--status <path>] [--log <path>] \
+    [--budget <seconds>] [--heartbeat-seconds 15] [--start-timeout 10] \
+    [--dry-run] [-- <local_ci args>...]
+```
+
+The agent harness caps one shell step (120s on a shared host), and that cap
+killed a healthy merge gate at 121s (exit 143) while the gate's own budget was
+10800s. The launcher starts `./scripts/local_ci.sh` from the monorepo root in
+its own session (`setsid`, or a `python3` setsid fallback; `nohup` alone is not
+isolation and the launch is refused without either) under
+`zci run --status <path> --log <path>`, waits for the status document and
+returns at once:
+
+```
+gate detached (pid …)
+  status: /tmp/zorphy-gate-….json
+  poll:   dart pub global run zuraffa_ci:zci status --status-file … --json
+```
+
+Poll the document with `zci status --status-file <path> --json`; the log has
+the full gate output. `--budget` is the hard ceiling passed to
+`zci run --max-seconds`, defaulting to the `# gate-timeout:` header of
+`scripts/local_ci.sh` (5400s when undeclared). `--dry-run` prints the launch
+without running it (and without activating anything), and everything after
+`--` goes to the gate (`--job test`, `--keep-going`, …).
+
+Engine preparation (the `run --help` probe and `dart pub global activate`)
+runs inside the caller's step cap too, so it is bounded by
+`GATE_DETACHED_PREP_TIMEOUT` (default 60s): a timeout exits 2 with the setup to
+finish separately. A status document still owned by a running gate is refused
+rather than deleted, and a launch that misses `--start-timeout` is terminated
+and reaped before the launcher reports failure. An explicit
+`ZURAFFA_CI_PACKAGE` is normalized to an absolute path for the gate.
+
+
 ### `check_lib_src_tree.sh`
 
 **Pre-publish guard against silent internal-module deletions (issue #358).**

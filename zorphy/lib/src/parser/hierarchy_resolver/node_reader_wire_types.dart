@@ -20,31 +20,27 @@ part of '../hierarchy_resolver.dart';
 /// wire contract lives on the generated class beside it (`ScrapeTarget`).
 /// The codec classifies by the CLEAN name, so the generated class's name is
 /// recorded too (arrrrny/zorphy#1277).
-Set<String> _wireElementTypes(DartType type) {
+Set<String> _wireElementTypes(DartType type, {String? written}) {
   final names = <String>{};
-  void walk(DartType current) {
+  for (final (current, name) in _writtenTypeTree(type, written)) {
     final element = current.element;
     if (element is InterfaceElement && _declaresWireContract(element)) {
-      final name = _typeText(current);
       if (name.isNotEmpty) names.add(name);
     }
     if (element is ClassElement) {
       // A sibling's generated part is a same-phase output this session cannot
       // read (#1257), so the spec's clean name stands in for the wire class it
       // will declare: the emitted code compiles against it once the part
-      // exists (arrrrny/zorphy#1277).
-      final name =
+      // exists (arrrrny/zorphy#1277). The written qualifier is kept, because
+      // the generated part resolves the name against this library's imports.
+      final wire =
           _valueWirePair(element)?.wire.name ?? _samePhaseWireName(element);
-      if (name != null && name.isNotEmpty) names.add(name);
-    }
-    if (current is InterfaceType) {
-      for (final argument in current.typeArguments) {
-        walk(argument);
+      if (wire != null && wire.isNotEmpty) {
+        final qualifier = _qualifierOf(name);
+        names.add(qualifier.isEmpty ? wire : '$qualifier.$wire');
       }
     }
   }
-
-  walk(type);
   return Set.unmodifiable(names);
 }
 

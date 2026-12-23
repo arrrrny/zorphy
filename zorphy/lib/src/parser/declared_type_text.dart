@@ -6,21 +6,64 @@ import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
 String declaredTypeText(DartType type, Fragment fragment) {
-  // Recover from source whenever an `InvalidType` appears ANYWHERE in the
-  // type — not only at the top level. A cross-library union used as a type
-  // argument (`List<AppFailure>`) has a valid outer type whose argument is
-  // `InvalidType`; returning its display string would emit the invalid
-  // argument name and produce code that does not compile (#351 review).
-  if (!_containsInvalidType(type)) return type.getDisplayString();
+  final display = type.getDisplayString();
   final library = fragment.libraryFragment;
-  if (library == null) return type.getDisplayString();
+  // Source recovery covers an `InvalidType` ANYWHERE in the type, not only at
+  // the top level: a cross-library union used as a type argument
+  // (`List<AppFailure>`) has a valid outer type whose argument is invalid, and
+  // returning the display string would emit the invalid argument name and
+  // produce code that does not compile (#351 review).
+  //
+  // A display string is only usable when the library can name every type it
+  // mentions WITHOUT a prefix: `getDisplayString` drops the import prefix
+  // (`p.CommandData` -> `CommandData`), and the generated part resolves names
+  // against the declaration library's imports. Recover the written text when
+  // the display spelling is not in scope there (arrrrny/zorphy#1287 review).
+  if (!_containsInvalidType(type) && _isVisibleUnprefixed(type, library)) {
+    return display;
+  }
+  if (library == null) return display;
   final source = library.source;
   final parsed = parseString(
     content: source.contents.data,
     path: source.uri.toString(),
     throwIfDiagnostics: false,
   );
-  return _typeAt(parsed.unit, fragment.offset) ?? type.getDisplayString();
+  return _typeAt(parsed.unit, fragment.offset) ?? display;
+}
+
+/// Whether every type in [type]'s tree is nameable from [library]'s scope
+/// without an import prefix (the spelling [DartType.getDisplayString] uses).
+bool _isVisibleUnprefixed(DartType type, LibraryFragment? library) {
+  if (library == null) return true;
+  final scope = library.scope;
+  bool visible(DartType current) {
+    final element = current.element;
+    if (element is InterfaceElement) {
+      final name = element.name;
+      if (name != null &&
+          !_namesDeclaration(scope.lookup(name).getter, element)) {
+        return false;
+      }
+    }
+    if (current is InterfaceType) {
+      for (final argument in current.typeArguments) {
+        if (!visible(argument)) return false;
+      }
+    }
+    return true;
+  }
+
+  return visible(type);
+}
+
+/// Whether [found] is the declaration [target] names. The analyzer's
+/// namespace views are not guaranteed to hand back the identical element
+/// instance, so a match is also accepted on the library-qualified name.
+bool _namesDeclaration(Element? found, InterfaceElement target) {
+  if (found == null) return false;
+  if (found == target) return true;
+  return found.name == target.name && found.library?.uri == target.library.uri;
 }
 
 /// Whether [type] is, or transitively contains, an [InvalidType] — descending

@@ -88,3 +88,41 @@ $ cd zorphy && dart test -j 2 --timeout 10m test/emission/polymorphic_class_emit
 $ cd zorphy_annotation && dart test -j 2 test/api_summary_golden_test.dart
   → +2: All tests passed!
 ```
+
+## Cycle 4 — the `paths` member shadowed a downstream extension (base red, #1281)
+
+`ZorphyIndex` gained an instance field `paths`. The published
+`zuraffa_core 8.0.0-dev.61` extends `ZorphyIndex` with an extension member of
+the same name (`Set<String> get paths`), and in Dart an instance member
+shadows an extension member: the published downstream stopped compiling,
+which made `master` red and blocked every open PR's merge task.
+
+**RED evidence (command run, output excerpted):**
+
+```
+$ bash scripts/check_downstream_compat.sh
+check_downstream_compat: candidate zorphy_annotation 3.11.1 does NOT compile zuraffa_core 8.0.0-dev.61 (pub.dev)
+~/.pub-cache/hosted/pub.dev/zuraffa_core-8.0.0-dev.61/lib/src/durable/store/zfa_store_indexes.dart:376:11: Error: The argument type 'List<String>?' can't be assigned to the parameter type 'Set<String>'.
+    index.paths,
+          ^
+Bad state: Generating kernel failed!
+```
+
+**GREEN step.** The field is `nestedPaths`; the archetype parser reads
+`nestedPaths` off the const annotation object; the annotation's own test and
+the `api.txt` golden follow.
+
+**GREEN evidence (commands run):**
+
+```
+$ bash scripts/check_downstream_compat.sh
+OK: candidate zorphy_annotation 3.11.1 compiles zuraffa_core 8.0.0-dev.61 (pub.dev)
+wire contracts: OK
+OK: candidate zorphy 3.11.1 emitter smoke generated, analyzed and wire-checked zuraffa_core-shaped archetypes
+→ exit 0
+
+$ cd zorphy_annotation && dart test -j 2 test/zorphy_field_test.dart
+→ +62: All tests passed!
+$ cd zorphy && dart test -j 2 --timeout 120s test/emission/issue_1275_index_field_union_test.dart test/parser/archetype_parser_test.dart
+→ +20: All tests passed!
+```
