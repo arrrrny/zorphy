@@ -386,4 +386,43 @@ final class \$Kept {
       expect(copied.namedConstructors, same(node.namedConstructors));
     });
   });
+
+  group('intent identity reaches the node (zorphy#1273)', () {
+    test('a declared identity is carried onto the node', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#target, #refreshKey])
+abstract class \$ScopedIntent {
+  String get target;
+  String get refreshKey;
+  String get requestSlots;
+}
+''',
+      );
+
+      expect(ir.nodeFor(r'$ScopedIntent')!.identityFields, [
+        'target',
+        'refreshKey',
+      ]);
+    });
+
+    test('an intent with no identity carries the empty list', () async {
+      final ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$PlainIntent {
+  String get target;
+}
+''',
+      );
+
+      expect(ir.nodeFor(r'$PlainIntent')!.identityFields, isEmpty);
+    });
+  });
 }

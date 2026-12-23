@@ -148,9 +148,13 @@ final class ZorphyIntent {
   /// fields (plus the intent name), so it can equal a durable-task identity
   /// such as `@ZfaDurableTask(identity: [#target, #refreshKey])` even when the
   /// wire payload carries more (an ephemeral token, a refresh slot). The wire
-  /// form is unaffected: `toWire()`/`fromWire()` keep every field. An empty
-  /// list is the same as `null`. A symbol that names no visible field, or an
-  /// ignored one, is rejected at generation (ZORPHY_E009).
+  /// form is unaffected: `toWire()`/`fromWire()` keep every field.
+  ///
+  /// `null` and the empty list both mean "no selection of my own": the
+  /// nearest ancestor's selection is inherited whole (a subtype that declares
+  /// one replaces it), and every digest-included field participates only when
+  /// no ancestor declares a selection either. A symbol that names no visible
+  /// field, or an ignored one, is rejected at generation (ZORPHY_E009).
   final List<Symbol>? identity;
 
   const ZorphyIntent({
