@@ -240,19 +240,6 @@ void _checkIntentPayload(
   walk(root);
 }
 
-/// ZORPHY_E009/E010 — the intent's DIGEST configuration must be honest
-/// (zorphy#1273).
-///
-/// `intentDigest()` is the durable identity a replay is keyed on, while the
-/// wire payload is the crash-recovery checkpoint. A field may leave the digest
-/// (that is the feature), but it must never leave it by ACCIDENT:
-///
-///  * an `identity` entry naming no assembled payload field would silently
-///    hash less than the author believes (E009);
-///  * an `identity` entry naming an ignored field, or one the field annotation
-///    already excludes, is a contradiction between the two declarations
-///    (E009);
-///  * a `@ZorphyRedacted()` secret still hashed into the digest defeats the
 /// The `@ZorphyIntent` command-payload verdict for a field's declared [type]
 /// (issue #600): whether it is on the allowlist, and whether it is a raw
 /// `@ZorphyEntity` (which drives the diagnostic's fix line).
