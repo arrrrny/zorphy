@@ -192,6 +192,75 @@ abstract class \$AddProduct {
 }
 ''';
 
+/// arrrrny/zorphy#1277 — the contract package: a `@ZorphyValue` whose
+/// generated class carries the full wire contract, in ANOTHER library than
+/// the intent. The generated surface is hand-written here because this test
+/// resolves two libraries without running build_runner; the shape matches what
+/// the generator emits (`toWire({depth, maxDepth})` and a validating
+/// `fromWire(raw, {mode, depth, maxDepth})`).
+const _importedContractSource =
+    '''
+$_annotationImport
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ScrapeTarget {
+  String get host;
+  int get port;
+}
+
+final class ScrapeTarget implements \$ScrapeTarget {
+  @override
+  final String host;
+  @override
+  final int port;
+  ScrapeTarget({required this.host, required this.port});
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'host': host, 'port': port};
+
+  static ZorphyBoundaryResult<ScrapeTarget> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final host = raw['host'];
+    final port = raw['port'];
+    if (host is! String || port is! int) {
+      return BoundaryErr<ScrapeTarget>(
+        targetType: 'ScrapeTarget',
+        violations: <FieldViolation>[
+          if (host is! String)
+            FieldViolation(path: '/host', expected: 'String', actual: '\$host'),
+          if (port is! int)
+            FieldViolation(path: '/port', expected: 'int', actual: '\$port'),
+        ],
+      );
+    }
+    return BoundaryOk<ScrapeTarget>(ScrapeTarget(host: host, port: port));
+  }
+}
+''';
+
+/// The intent library imports the contract and names the value BOTH ways: the
+/// generated class (`ScrapeTarget`, the issue's reproduction) and the `\$` spec
+/// (`\$ScrapeTarget`, what a same-package consumer writes).
+const _importedValueIntentFixtures =
+    '''
+$_annotationImport
+import 'contract.dart';
+
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  ScrapeTarget get target;
+  \$ScrapeTarget get specTarget;
+  String get refreshKey;
+}
+''';
+
 void main() {
   late PolymorphicIr ir;
 
@@ -785,5 +854,69 @@ abstract class \$TierIntent {
         );
       },
     );
+
+    test('an imported @ZorphyValue round-trips as an intent field', () async {
+      final importedIr = await _resolve({
+        'contract.dart': _importedContractSource,
+        'intents.dart': _importedValueIntentFixtures,
+      });
+      expect(
+        importedIr.diagnostics.map((d) => d.codeName),
+        isEmpty,
+        reason: 'the imported value carries a generated wire contract',
+      );
+      final out = await _runComposed(
+        importedIr,
+        {
+          'contract.dart': _importedContractSource,
+          'intents.dart': _importedValueIntentFixtures,
+        },
+        '''
+  final intent = ScrapePageIntent(
+    target: ScrapeTarget(host: 'a.example', port: 80),
+    specTarget: ScrapeTarget(host: 'b.example', port: 443),
+    refreshKey: 'r-1',
+  );
+
+  final back = ScrapePageIntent.fromWire(intent.toWire());
+  stdout.writeln('roundTripOk=' + (back is BoundaryOk).toString());
+  if (back is BoundaryOk<ScrapePageIntent>) {
+    stdout.writeln('target=' +
+        back.value.target.host + ':' + back.value.target.port.toString());
+    stdout.writeln('specTarget=' +
+        back.value.specTarget.host + ':' +
+        back.value.specTarget.port.toString());
+    stdout.writeln('digestSame=' +
+        (back.value.intentDigest() == intent.intentDigest()).toString());
+  }
+
+  // The outbox journal is a JSON hop: a raw instance would throw here.
+  final journal = jsonEncode(intent.toWire());
+  final replayed = ScrapePageIntent.fromWire(
+      jsonDecode(journal) as Map<String, Object?>);
+  stdout.writeln('outboxOk=' + (replayed is BoundaryOk).toString());
+
+  final corrupt = ScrapePageIntent.fromWire(<String, Object?>{
+    ...intent.toWire(),
+    'target': <String, Object?>{'host': 7, 'port': 'eighty'},
+  });
+  stdout.writeln('corruptErr=' + (corrupt is BoundaryErr).toString());
+  if (corrupt is BoundaryErr<ScrapePageIntent>) {
+    stdout.writeln('corruptPaths=' +
+        corrupt.violations.map((v) => v.path).join(','));
+  }
+''',
+        preamble: "import 'contract.dart';",
+      );
+
+      final lines = _lines(out);
+      expect(lines['roundTripOk'], 'true');
+      expect(lines['target'], 'a.example:80');
+      expect(lines['specTarget'], 'b.example:443');
+      expect(lines['digestSame'], 'true');
+      expect(lines['outboxOk'], 'true');
+      expect(lines['corruptErr'], 'true');
+      expect(lines['corruptPaths'], contains('/target/host'));
+    });
   });
 }
