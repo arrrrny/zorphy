@@ -31,14 +31,19 @@ extension _IntentPayloadHelpers on IntentEmitter {
       .join();
 
   /// The `intentDigest` field map body (`{...}`) — the [toWireMethod] payload
-  /// minus the discriminator, with each key escaped through
-  /// [dartStringLiteral] so a `$`-bearing name stays one literal (zorphy#534).
+  /// minus the discriminator, restricted to the fields that make up the
+  /// intent's durable IDENTITY (zorphy#1273): [ZorphyNodeIr.digests] drops
+  /// ignored fields, `@ZorphyField(includeInDigest: false)` fields and any
+  /// field outside a declared `@ZorphyIntent(identity: […])`. The wire payload
+  /// is deliberately NOT narrowed: an excluded field still round-trips for
+  /// crash recovery. Each key is escaped through [dartStringLiteral] so a
+  /// `$`-bearing name stays one literal (zorphy#534).
   ///
   /// No caller encoder exists on this path (`intentDigest()` takes no
   /// arguments), so a type-parameter field contributes its
   /// encoder-independent wire form; see `_intentDigestMethod`'s contract.
-  String _digestEntries(List<ZorphyFieldIr> payload) =>
-      '{${payload.where((field) => !field.isIgnored).map((field) => '${dartStringLiteral(field.wireName ?? field.name)}: '
+  String _digestEntries(ZorphyNodeIr node, List<ZorphyFieldIr> payload) =>
+      '{${payload.where(node.digests).map((field) => '${dartStringLiteral(field.wireName ?? field.name)}: '
           '${_codec.wireExpression(_boundaryField(field), recursion: '', known: _knownNodes)}').join(', ')}}';
 
   /// The whole payload of [node], nearest declaration first: the node's own

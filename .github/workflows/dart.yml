@@ -178,10 +178,14 @@ jobs:
 
       - name: Scoped mutation sweep (pushed slice, #395)
         if: steps.slice.outputs.sweep == 'true'
-        working-directory: zorphy
         run: |
-          dart run zuraffa_mutation_test -f all -o mutation-out changed-scope.xml
-          git rev-parse HEAD > mutation-out/mutation-run.head
+          # The changed slice is repository-root-relative and its commands run
+          # in zorphy/ (the shared gate re-spells a cross-package manifest for a
+          # sweep started at the root), so the sweep starts at the root while
+          # the report stays beside the package.
+          bash scripts/mutation_test_from_root.sh \
+            -f all -o zorphy/mutation-out zorphy/changed-scope.xml
+          git rev-parse HEAD > zorphy/mutation-out/mutation-run.head
 
       - name: 100% mutation gate
         if: steps.slice.outputs.sweep == 'true'

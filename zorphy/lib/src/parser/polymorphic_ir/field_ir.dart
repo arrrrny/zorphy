@@ -41,6 +41,14 @@ final class ZorphyFieldIr {
   /// (zorphy#1025).
   final bool isIgnored;
 
+  /// Whether the field participates in an intent's `intentDigest()`
+  /// (`@ZorphyField(includeInDigest: false)` excludes it, zorphy#1273).
+  ///
+  /// Independent of [isIgnored]: an excluded field keeps its complete wire
+  /// form, so a crash-recovery checkpoint restores it, while the durable
+  /// identity hash skips it.
+  final bool includeInDigest;
+
   /// Whether the declaration carries `@ZorphyRedacted()` (zorphy#969).
   ///
   /// The generated `toString()` prints `<redacted>` for such a field instead
@@ -157,6 +165,7 @@ final class ZorphyFieldIr {
     this.isRedacted = false,
     this.wireName,
     this.isIgnored = false,
+    this.includeInDigest = true,
     this.constructorDefault,
     this.staticMemberNames = const {},
     this.isEnum = false,

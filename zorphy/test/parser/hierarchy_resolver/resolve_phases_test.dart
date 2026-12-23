@@ -266,4 +266,61 @@ abstract class \$Order implements \$Money {
       expect(mixed.message, contains('@ZorphyValue'));
     });
   });
+
+  group('intent identity inheritance (zorphy#1273)', () {
+    late PolymorphicIr ir;
+
+    setUpAll(() async {
+      ir = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#target])
+abstract class \$RootIntent {
+  String get target;
+  String get requestSlots;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$InheritingIntent implements \$RootIntent {
+  String get note;
+}
+
+@ZorphyIntent(replaySafe: true, identity: [#refreshKey])
+abstract class \$RedeclaringIntent implements \$RootIntent {
+  String get refreshKey;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$UnscopedIntent {
+  String get target;
+}
+''',
+      );
+    });
+
+    test('a leaf with no identity inherits the ancestor selection whole', () {
+      final leaf = ir.nodeFor(r'$InheritingIntent')!;
+
+      expect(leaf.identityFields, ['target']);
+      expect(
+        leaf.identityFields,
+        isNot(contains('note')),
+        reason: 'inheritance is the parent list, not the parent list plus mine',
+      );
+    });
+
+    test('a leaf that declares identity replaces the inherited list', () {
+      expect(ir.nodeFor(r'$RedeclaringIntent')!.identityFields, ['refreshKey']);
+    });
+
+    test('the root keeps its declared identity', () {
+      expect(ir.nodeFor(r'$RootIntent')!.identityFields, ['target']);
+    });
+
+    test('no ancestor selection leaves the list empty', () {
+      expect(ir.nodeFor(r'$UnscopedIntent')!.identityFields, isEmpty);
+    });
+  });
 }

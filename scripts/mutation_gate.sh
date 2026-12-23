@@ -16,6 +16,14 @@
 #   * `--lib-path` / `--exclude` speak the DIFF's namespace — repo-relative, the
 #     way git reports a changed path (`zorphy/lib/...`).
 #
+# A manifest that reaches into a sibling package (this one names
+# `../zorphy_annotation/...`) is the one exception: `mutation_test` 2.x refuses
+# `..`, so the gate re-spells the emitted config from the repository root. The
+# adapter normalizes `--emit-changed-config` to that spelling in every case
+# (the engine only re-roots when the slice itself escapes), so a sweep of an
+# emitted config always starts at the repository root while its commands run in
+# `zorphy/`.
+#
 # Usage (unchanged for CI and the release tests):
 #   scripts/mutation_gate.sh [--base <ref>] [--head <ref>] [--report <xml>]
 #                            [--scope <xml>] [--lib-path <path>]...
@@ -219,7 +227,48 @@ append_promoted_entries() {
     esac
     [ -f "$manifest" ] || return 0
 
-    local entry normalized path keep dup f files=()
+    local entry normalized stored path keep dup f files=()
+
+    # A cross-package manifest is emitted in TWO namespaces: the engine's
+    # ScopeNamespace re-spells from the repository root only when an entry in
+    # the document it translates escapes the manifest's directory, so a diff
+    # touching a sibling comes back root-relative while an in-package-only diff
+    # stays package-relative. The documented contract is root-relative
+    # (zuraffa_mutation_gate README, #78) and the sweep that consumes this file
+    # has ONE root, so both shapes are normalized to it here.
+    local cross=0 translated=0
+    if grep -q '<file>\.\./' "$manifest"; then
+        cross=1
+        if [ -f "$out" ]; then
+            local declared emitted
+            declared="$(sed -n 's:.*<command[^>]*working-directory="\([^"]*\)".*:\1:p' "$manifest" | head -1)"
+            emitted="$(sed -n 's:.*<command[^>]*working-directory="\([^"]*\)".*:\1:p' "$out" | head -1)"
+            if [ -n "$emitted" ] && [ "$emitted" != "$declared" ]; then
+                translated=1
+            fi
+        fi
+    fi
+    # One entry in the repository-root spelling. The engine's own slice is
+    # already there when it translated; anything else is anchored at $PKG.
+    # A manifest that never leaves its package keeps its spelling unchanged.
+    root_entry() {
+        if [ "$cross" -eq 0 ] || [ "$translated" -eq 1 ]; then
+            printf '%s' "$1"
+            return
+        fi
+        case "$1" in
+            ../*) printf '%s' "${1#../}" ;;
+            *) printf '%s/%s' "$PKG" "$1" ;;
+        esac
+    }
+    # A promotion is read from the manifest, so it is ALWAYS package-relative,
+    # never in the engine's translated spelling.
+    promotion_entry() {
+        case "$1" in
+            ../*) printf '%s' "${1#../}" ;;
+            *) printf '%s/%s' "$PKG" "$1" ;;
+        esac
+    }
 
     # The engine's own slice first, narrowed to the trees this gate owns. Since
     # zuraffa_mutation_gate 0.11.x the engine widens `--emit-changed-config`
@@ -227,18 +276,26 @@ append_promoted_entries() {
     # and it does not consult `--lib-path` while doing it: a manifest naming
     # another repo's file would hand this sweep a path outside its write
     # namespace - and `tree-guard` guards LIB_PATHS only, so
-    # nothing downstream would refuse the mutant write. The engine's entries
-    # are package-relative (`lib/src/x.dart`); a `../other-repo/...` entry is
-    # normalized exactly like the promotion filter below.
+    # nothing downstream would refuse the mutant write.
     if [ -f "$out" ]; then
         while IFS= read -r entry; do
             [ -n "$entry" ] || continue
             entry="${entry#<file>}"
             entry="${entry%</file>}"
-            case "$entry" in
-                ../*) normalized="${entry#../}" ;;
-                *) normalized="$PKG/$entry" ;;
-            esac
+            if [ "$cross" -eq 0 ]; then
+                # The manifest never leaves its package: the historical shape
+                # is unchanged -- filter in the diff namespace, store the
+                # manifest's own spelling.
+                case "$entry" in
+                    ../*) normalized="${entry#../}" ;;
+                    *) normalized="$PKG/$entry" ;;
+                esac
+                stored="$entry"
+            else
+                # One spelling for both: repository-root-relative.
+                normalized="$(root_entry "$entry")"
+                stored="$normalized"
+            fi
             keep=0
             for path in "${LIB_PATHS[@]}"; do
                 case "$normalized" in
@@ -248,9 +305,9 @@ append_promoted_entries() {
             [ "$keep" -eq 1 ] || continue
             dup=0
             for f in ${files[@]+"${files[@]}"}; do
-                if [ "$f" = "$entry" ]; then dup=1; break; fi
+                if [ "$f" = "$stored" ]; then dup=1; break; fi
             done
-            if [ "$dup" -eq 0 ]; then files+=("$entry"); fi
+            if [ "$dup" -eq 0 ]; then files+=("$stored"); fi
         done < <(grep -o '<file>[^<]*</file>' "$out" || true)
     fi
 
@@ -276,13 +333,13 @@ append_promoted_entries() {
         [ -n "$entry" ] || continue
         entry="${entry#<file>}"
         entry="${entry%</file>}"
-        case "$entry" in
-            ../*) normalized="${entry#../}" ;;
-            *) normalized="$PKG/$entry" ;;
-        esac
+        normalized="$(promotion_entry "$entry")"
         for path in "${LIB_PATHS[@]}"; do
             case "$normalized" in
-                "$path"/*) kept+=("$entry"); break ;;
+                "$path"/*)
+                    if [ "$cross" -eq 1 ]; then kept+=("$normalized")
+                    else kept+=("$entry"); fi
+                    break ;;
             esac
         done
     done <<< "$added"
@@ -308,12 +365,41 @@ append_promoted_entries() {
     # The command travels with the subset: a slice is swept by the scope's own
     # test command, never a re-derived one. The engine's slice already carries
     # it; a promotion-only slice borrows it from the manifest.
-    local commands=""
+    local commands="" commands_from_manifest=0
     if [ -f "$out" ]; then
         commands="$(sed -n '/<commands>/,/<\/commands>/p' "$out")"
     fi
     if [ -z "$commands" ]; then
         commands="$(sed -n '/<commands>/,/<\/commands>/p' "$manifest")"
+        commands_from_manifest=1
+    fi
+    # A root-relative sweep runs the package's commands from $PKG: the engine
+    # already moved them when it translated the document, and a document (or a
+    # borrow from the manifest) still written for the package directory is
+    # re-anchored here.
+    if [ "$cross" -eq 1 ] && [ -n "$commands" ] \
+        && { [ "$translated" -eq 0 ] || [ "$commands_from_manifest" -eq 1 ]; }; then
+        local rewritten="" line dir
+        while IFS= read -r line; do
+            case "$line" in
+                *'<commands'*) ;;
+                *'<command '*|*'<command>'*)
+                    case "$line" in
+                        *'working-directory="'*)
+                            dir="${line#*working-directory=\"}"
+                            dir="${dir%%\"*}"
+                            case "$dir" in
+                                "$PKG"|"$PKG"/*) ;;
+                                .) line="${line/working-directory=\".\"/working-directory=\"$PKG\"}" ;;
+                                *) line="${line/working-directory=\"$dir\"/working-directory=\"$PKG/$dir\"}" ;;
+                            esac ;;
+                        *)
+                            line="${line/<command/<command working-directory=\"$PKG\"}" ;;
+                    esac ;;
+            esac
+            rewritten+="$line"$'\n'
+        done <<< "$commands"
+        commands="${rewritten%$'\n'}"
     fi
 
     {

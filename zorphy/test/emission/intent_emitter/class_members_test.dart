@@ -160,4 +160,59 @@ abstract class \$LooseIntent {
     expect(out, contains('Object? extra = _sentinel'));
     expect(out, contains('note: _zorphyCopyWithIdentical(note, _sentinel)'));
   });
+
+  /// The `{...}` body of the emitted `intentDigest()` map.
+  String digestMap(String out) {
+    final match = RegExp(
+      r'intentDigest\(\) => ZorphyIntentDigest\.compute\(intentName, \{(.*?)\}\);',
+    ).firstMatch(out);
+    expect(match, isNotNull, reason: 'no intentDigest() in:\n$out');
+    return match!.group(1)!;
+  }
+
+  test('the digest map is narrowed by the declared identity', () async {
+    final ir = await _resolve('''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#target])
+abstract class \$ScopedIntent {
+  String get target;
+  String get requestSlots;
+}
+''');
+
+    final out = flatSource(IntentEmitter().emitIntents(ir));
+
+    expect(digestMap(out), contains("'target':"));
+    expect(digestMap(out), isNot(contains("'requestSlots':")));
+    expect(
+      out,
+      contains("'requestSlots':"),
+      reason: 'the wire payload keeps every field',
+    );
+  });
+
+  test(
+    'an excluded field leaves the digest without an identity list',
+    () async {
+      final ir = await _resolve('''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$ExcludedIntent {
+  String get target;
+  @ZorphyField(includeInDigest: false)
+  String get requestSlots;
+}
+''');
+
+      final out = flatSource(IntentEmitter().emitIntents(ir));
+
+      expect(digestMap(out), contains("'target':"));
+      expect(digestMap(out), isNot(contains("'requestSlots':")));
+      expect(out, contains("'requestSlots':"));
+    },
+  );
 }

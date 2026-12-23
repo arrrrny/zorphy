@@ -773,6 +773,61 @@ void main() {
       expect(text1, contains('mutation_test_command.sh'));
     });
 
+    test('an emitted shard from the package names a sibling from the root', () {
+      // The engine re-spells a cross-package manifest from the repository
+      // root, and zorphy_annotation is a sibling INSIDE this repo. The
+      // workflow emits from the package so `../zorphy_annotation` resolves to
+      // that sibling; emitted from the root it resolves one directory above
+      // the checkout and every shard dies on `Input file ... not found`.
+      _write(
+        root,
+        'zorphy/mutation-scope.xml',
+        '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '<file>../zorphy_annotation/lib/src/bbb.dart</file>\n'
+            '</files>\n'
+            '<commands>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh'
+            '</command>\n'
+            '</commands>\n'
+            '</mutations>\n',
+      );
+      _write(root, 'zorphy/lib/src/aaa.dart', '// aaa\n');
+      _write(root, 'zorphy_annotation/lib/src/bbb.dart', '// bbb\n');
+      final result = Process.runSync('bash', [
+        gateScript,
+        '--scope',
+        'mutation-scope.xml',
+        '--emit-shard-config',
+        '0/1',
+        'shard-cross.xml',
+      ], workingDirectory: '${root.path}/zorphy');
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      final text = File('${root.path}/zorphy/shard-cross.xml')
+          .readAsStringSync();
+      expect(text, contains('<file>zorphy/lib/src/aaa.dart</file>'));
+      expect(text, contains('<file>zorphy_annotation/lib/src/bbb.dart</file>'));
+      expect(text, isNot(contains('<file>..')));
+      expect(
+        text,
+        contains('working-directory="zorphy"'),
+        reason: 'the sweep starts at the root and the tests run in zorphy/',
+      );
+    });
+
+    test('the root sweep helper resolves the pinned mutation_test', () {
+      // A sweep of an emitted config runs from the checkout root, where
+      // `zuraffa_mutation_test` is not a dependency of the root package. The
+      // helper resolves it through zorphy's own package config.
+      final result = Process.runSync('bash', [
+        '$_repoRoot/scripts/mutation_test_from_root.sh',
+        '--help',
+      ]);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect('${result.stdout}', contains('mutation-test version:'));
+    });
+
     test('a weighted partition isolates the whale instead of a pinned shard', () {
       // A file's mass, not its name, decides where it lands: the census table
       // (`--measure-weights`) feeds `--weights`, and the partition is LPT. A
@@ -1063,6 +1118,74 @@ void main() {
         isFalse,
         reason: 'a promotion outside the gate\'s trees is not this sweep\'s',
       );
+    });
+
+    test('a cross-package slice is emitted repository-root-relative', () {
+      // The shared gate re-spells only when the DOCUMENT it translates escapes
+      // the manifest's directory, so the namespace used to flip with the diff:
+      // an in-package change stayed package-relative while a sibling change was
+      // re-rooted. The adapter normalizes every cross-package slice to the
+      // documented repository-root spelling, so one sweep root serves it.
+      final scope =
+          '<mutations version="1.2">\n'
+          '<files>\n'
+          '<file>lib/src/aaa.dart</file>\n'
+          '<file>../zorphy_annotation/lib/src/bbb.dart</file>\n'
+          '</files>\n'
+          '<commands>\n'
+          '<command group="test">bash ../scripts/mutation_test_command.sh'
+          '</command>\n'
+          '</commands>\n'
+          '</mutations>\n';
+      final base = commit({
+        'zorphy/mutation-scope.xml': scope,
+        'zorphy/lib/src/aaa.dart': '// aaa\n',
+        'zorphy_annotation/lib/src/bbb.dart': '// bbb\n',
+      }, 'cross-package scope');
+      final inPackage = commit({
+        'zorphy/lib/src/aaa.dart': '// aaa changed\n',
+      }, 'in-package change');
+      final sibling = commit({
+        'zorphy_annotation/lib/src/bbb.dart': '// bbb changed\n',
+      }, 'sibling change');
+
+      for (final (label, from, to, present, absent) in [
+        (
+          'in-package',
+          base,
+          inPackage,
+          '<file>zorphy/lib/src/aaa.dart</file>',
+          '<file>zorphy_annotation/',
+        ),
+        (
+          'sibling',
+          inPackage,
+          sibling,
+          '<file>zorphy_annotation/lib/src/bbb.dart</file>',
+          '<file>zorphy/lib/src/aaa.dart</file>',
+        ),
+      ]) {
+        final out = 'zorphy/cross-$label.xml';
+        final result = Process.runSync('bash', [
+          gateScript,
+          '--emit-changed-config',
+          out,
+          '--base',
+          from,
+          '--head',
+          to,
+        ], workingDirectory: root.path);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        final text = File('${root.path}/$out').readAsStringSync();
+        expect(text, contains(present), reason: '$label: expected entry');
+        expect(text, isNot(contains(absent)), reason: '$label: untouched file');
+        expect(
+          text,
+          contains('working-directory="zorphy"'),
+          reason: '$label: a root sweep runs the package commands from zorphy/',
+        );
+        expect(text, isNot(contains('<file>..')), reason: '$label: no dot-dot');
+      }
     });
 
     test('shard manifests union to exactly the scope manifest', () {

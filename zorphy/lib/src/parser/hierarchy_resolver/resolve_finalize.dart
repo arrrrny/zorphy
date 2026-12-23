@@ -223,6 +223,22 @@ bool _isIgnored(Element? element) {
   return false;
 }
 
+/// Whether [element]'s field participates in an intent digest
+/// (`@ZorphyField(includeInDigest: false)` excludes it, zorphy#1273).
+///
+/// Defaults to `true`: only the first-party annotation can exclude a field,
+/// and `@JsonKey` has no equivalent option.
+bool _includeInDigest(Element? element) {
+  if (element == null) return true;
+  for (final annotation in zorphyFieldChecker.annotationsOf(element)) {
+    final include = ConstantReader(annotation)
+        .peek('includeInDigest')
+        ?.boolValue;
+    if (include != null) return include;
+  }
+  return true;
+}
+
 /// The `name` declared by `@JsonKey(name: …)` on [element], or `null`.
 ///
 /// Recognized by analyzer URI only: `zorphy_annotation` does not depend on

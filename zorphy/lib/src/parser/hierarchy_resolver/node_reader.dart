@@ -42,6 +42,9 @@ ZorphyNodeIr _nodeFor(
     schemaVersion: declaration.schemaVersion,
     migrateWireName: declaration.migrateWireName,
     replaySafe: declaration.replaySafe,
+    // The intent's declared identity field names (zorphy#1273), inherited
+    // down the hierarchy by the resolver like `principalKey`.
+    identityFields: declaration.identityFields,
     // The intent's declared identity name (zorphy#844): the annotation's
     // `name:` or, by default, the generated class name — the exact value
     // `runtimeType.toString()` produced on the identity path before the

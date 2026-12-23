@@ -141,6 +141,151 @@ abstract class \$ClashIntent {
 }
 ''';
 
+/// #1273: a durable intent whose identity is the declared subset
+/// (`target`, `refreshKey`) while `requestSlots` must survive the wire for
+/// crash recovery but stay out of `intentDigest()`.
+const _digestIdentity =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#target, #refreshKey])
+abstract class \$ScrapePageIntent {
+  String get target;
+  String get refreshKey;
+  @ZorphyField(includeInDigest: false)
+  List<String> get requestSlots;
+}
+''';
+
+/// #1273: an `identity` symbol that names no payload field.
+const _badIdentity =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#missing])
+abstract class \$BadIntent {
+  String get id;
+}
+''';
+
+/// #1273: an `identity` symbol that names an ignored field.
+const _ignoredIdentity =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#hidden])
+abstract class \$IgnoredIntent {
+  @ZorphyField(ignore: true)
+  String get hidden;
+}
+''';
+
+/// #1273: a redacted secret that would enter the identity digest.
+const _leakyRedacted =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$LeakyIntent {
+  String get id;
+  @ZorphyRedacted()
+  String get token;
+}
+''';
+
+/// #1273: the same secret, explicitly excluded from the digest.
+const _scopedRedacted =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$ScopedIntent {
+  String get id;
+  @ZorphyRedacted()
+  @ZorphyField(includeInDigest: false)
+  String get token;
+}
+''';
+
+/// #1273: an identity declared on the ROOT is inherited whole, so it scopes
+/// every leaf's digest even though the leaf declares none of its own.
+const _inheritedIdentity =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#target])
+abstract class \$TargetIntent {
+  String get target;
+  String get noise;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$RefineTargetIntent implements \$TargetIntent {
+  String get extra;
+}
+''';
+
+/// #1273: a secret inherited from the base, re-included by the LEAF's own
+/// `identity` (inheritance is whole-list, so the base's exclusion does not
+/// protect the leaf).
+const _inheritedLeakyRedacted =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#id])
+abstract class \$ScopedBaseIntent {
+  String get id;
+  @ZorphyRedacted()
+  String get token;
+}
+
+@ZorphyIntent(replaySafe: true, identity: [#token])
+abstract class \$LeakyLeafIntent implements \$ScopedBaseIntent {
+  String get extra;
+}
+''';
+
+/// #1273: an `identity` symbol naming a name the leaf COMPUTES (#972): the
+/// emitter drops it from the payload, so it can never enter the digest.
+const _computedIdentity =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$SlotsBaseIntent {
+  String get slots;
+}
+
+@ZorphyIntent(replaySafe: true, identity: [#slots])
+abstract class \$ComputedSlotsIntent implements \$SlotsBaseIntent {
+  @override
+  String get slots => 'computed';
+}
+''';
+
+/// #1273: an `identity` symbol contradicted by
+/// `@ZorphyField(includeInDigest: false)`.
+const _excludedIdentity =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#hidden])
+abstract class \$ExcludedIntent {
+  String get id;
+  @ZorphyField(includeInDigest: false)
+  String get hidden;
+}
+''';
+
 /// Emits [ir]'s intent surface, writes it next to [sources] and runs [body]
 /// as a test program, returning the program's stdout.
 ///
@@ -567,6 +712,145 @@ void main() {
         }),
         '{"fields":{"productId":"p-1"},"intentName":"inspect_product"}',
       );
+    });
+  });
+
+  // #1273: identity-field scoping / digest exclusion. A field can stay on the
+  // wire (the crash-recovery checkpoint) while being excluded from the
+  // durable identity hash, so `intentDigest()` can match a `@ZfaDurableTask`
+  // identity over `[#target, #refreshKey]`.
+  group('#1273 — digest scoping', () {
+    test('identity fields hash, excluded fields still round-trip', () async {
+      final ir = await _resolve({'intents.dart': _digestIdentity});
+      expect(
+        ir.diagnostics.map((d) => d.codeName),
+        isNot(anyOf(contains('ZORPHY_E009'), contains('ZORPHY_E010'))),
+      );
+
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _digestIdentity},
+        '''
+  final a = ScrapePageIntent(
+      target: 't', refreshKey: 'r', requestSlots: ['slot-a']);
+  final b = ScrapePageIntent(
+      target: 't', refreshKey: 'r', requestSlots: ['slot-b']);
+  final c = ScrapePageIntent(
+      target: 'u', refreshKey: 'r', requestSlots: ['slot-a']);
+  final back = ScrapePageIntent.fromWire(a.toWire()).getOrThrow();
+  stdout.writeln('same=' + (a.intentDigest() == b.intentDigest()).toString());
+  stdout.writeln('changed=' + (a.intentDigest() != c.intentDigest()).toString());
+  stdout.writeln('slots=' + back.requestSlots.join(','));
+  stdout.writeln('roundtripDigest=' +
+      (back.intentDigest() == a.intentDigest()).toString());
+  stdout.writeln('wire=' + a.toWire().toString());
+''',
+      );
+
+      expect(
+        out,
+        contains('same=true'),
+        reason: 'a field outside the identity must not change the digest',
+      );
+      expect(
+        out,
+        contains('changed=true'),
+        reason: 'an identity field must change the digest',
+      );
+      expect(
+        out,
+        contains('slots=slot-a'),
+        reason: 'the excluded field still round-trips through toWire/fromWire',
+      );
+      expect(out, contains('roundtripDigest=true'));
+      expect(out, contains('requestSlots: [slot-a]'));
+    });
+
+    test('an invalid identity symbol is a ZORPHY_E009 diagnostic', () async {
+      final ir = await _resolve({'intents.dart': _badIdentity});
+      expect(ir.hasErrors, isTrue);
+      expect(ir.diagnostics.map((d) => d.codeName), contains('ZORPHY_E009'));
+    });
+
+    test('an ignored identity field is a ZORPHY_E009 diagnostic', () async {
+      final ir = await _resolve({'intents.dart': _ignoredIdentity});
+      expect(ir.hasErrors, isTrue);
+      expect(ir.diagnostics.map((d) => d.codeName), contains('ZORPHY_E009'));
+    });
+
+    test(
+      'a redacted field in the digest is a ZORPHY_E010 diagnostic',
+      () async {
+        final ir = await _resolve({'intents.dart': _leakyRedacted});
+        expect(ir.hasErrors, isTrue);
+        expect(ir.diagnostics.map((d) => d.codeName), contains('ZORPHY_E010'));
+      },
+    );
+
+    test('a redacted field excluded from the digest is accepted', () async {
+      final ir = await _resolve({'intents.dart': _scopedRedacted});
+      expect(
+        ir.diagnostics.map((d) => d.codeName),
+        isNot(anyOf(contains('ZORPHY_E009'), contains('ZORPHY_E010'))),
+      );
+    });
+
+    test('a root identity is inherited by every leaf', () async {
+      final ir = await _resolve({'intents.dart': _inheritedIdentity});
+      expect(
+        ir.diagnostics.map((d) => d.codeName),
+        isNot(anyOf(contains('ZORPHY_E009'), contains('ZORPHY_E010'))),
+      );
+
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _inheritedIdentity},
+        '''
+  final a = RefineTargetIntent(target: 't', noise: 'n1', extra: 'e1');
+  final b = RefineTargetIntent(target: 't', noise: 'n2', extra: 'e2');
+  final c = RefineTargetIntent(target: 'u', noise: 'n1', extra: 'e1');
+  stdout.writeln('same=' + (a.intentDigest() == b.intentDigest()).toString());
+  stdout.writeln('changed=' + (a.intentDigest() != c.intentDigest()).toString());
+''',
+      );
+      expect(
+        out,
+        contains('same=true'),
+        reason: 'the inherited identity excludes every non-identity field',
+      );
+      expect(
+        out,
+        contains('changed=true'),
+        reason: 'the inherited identity field still changes the digest',
+      );
+    });
+
+    test(
+      'an identity naming a computed member is a ZORPHY_E009 diagnostic',
+      () async {
+        final ir = await _resolve({'intents.dart': _computedIdentity});
+        expect(ir.hasErrors, isTrue);
+        expect(ir.diagnostics.map((d) => d.codeName), contains('ZORPHY_E009'));
+      },
+    );
+
+    test(
+      'an includeInDigest:false identity field is a ZORPHY_E009 diagnostic',
+      () async {
+        final ir = await _resolve({'intents.dart': _excludedIdentity});
+        expect(ir.hasErrors, isTrue);
+        expect(ir.diagnostics.map((d) => d.codeName), contains('ZORPHY_E009'));
+      },
+    );
+
+    test('an inherited redacted field re-included by a leaf identity is '
+        'a ZORPHY_E010 diagnostic', () async {
+      final ir = await _resolve({'intents.dart': _inheritedLeakyRedacted});
+      final e010 = ir.diagnostics
+          .where((d) => d.codeName == 'ZORPHY_E010')
+          .toList();
+      expect(e010, hasLength(1));
+      expect(e010.single.nodeName, r'$LeakyLeafIntent');
     });
   });
 }

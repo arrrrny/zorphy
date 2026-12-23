@@ -231,6 +231,7 @@ final class HierarchyResolver {
         null,
         null,
         null,
+        null,
         parents,
         wiredChildren,
         unionVariants,
@@ -266,6 +267,13 @@ final class HierarchyResolver {
     // wire tag) at call time.
     for (final root in resolvedRoots) {
       _checkIntentPayload(root, diagnostics);
+    }
+
+    // Phase 4b2 — the intent DIGEST is a persisted identity too (zorphy#1273):
+    // an identity entry that names nothing real, or a redacted secret hashed
+    // into it, must fail generation rather than silently weaken the identity.
+    for (final root in resolvedRoots) {
+      _checkIntentDigestIdentity(root, diagnostics);
     }
 
     // Phase 4d — duplicate wire keys within one node's wire surface. The wire
