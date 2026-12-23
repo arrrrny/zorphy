@@ -82,3 +82,59 @@ guard, so a value carrying a `Duration`/`Set`/unwireable field stays refused.
 - `dart test -j 2 test/generation` → `+91: All tests passed!`
 - `dart test -j 2 test/parser/hierarchy_resolver test/parser/hierarchy_resolver_test.dart test/parser/hierarchy_resolver_interfaces_test.dart test/runtime/hierarchy_resolver_evaluated_test.dart` → `+135 -1` on a 30s timeout in an unrelated `@ZorphyRedacted` test; that file re-run alone → `+11: All tests passed!` (host-load flake)
 - `dart analyze <the five touched files>` → `No issues found!`
+
+---
+
+## Cycle 3 — review fix: acceptance must not depend on a same-phase part
+
+Review finding on #1282 (functional correctness): `_valueWirePair` resolved
+the wire class by walking `spec.library.classes`, so an imported
+`@ZorphyValue` was accepted only while its generated class was
+analyzer-visible. But the `.zorphy.dart` part is a same-phase output of the
+very builder resolving the importing library (`isReadableId` refuses it) —
+exactly the shape #1257 measured for an imported union root. The tests
+hand-wrote `ImportedData` beside `$ImportedData`, so they could not catch it.
+
+The fix mirrors #1257: when the `$` spec is a non-generic `@ZorphyValue` and
+NO class with its clean name is readable at all, the spec alone is accepted
+(its fields are still validated recursively by `_encodableValueFields`), and
+`wireElementTypes` records the clean name the emitted part will declare. A
+READABLE class that declares no wire contract keeps the fail-closed refusal.
+
+**RED evidence** (the two lib files stashed, the new tests kept):
+
+```
+$ dart test -j 2 test/parser/hierarchy_resolver/node_reader_types_test.dart -n 'unreadable'
++0 -1: a $ spec whose generated part is unreadable records its clean name [E]
+  Expected: Set:['Imported']
+    Actual: Set:[]
+     Which: does not contain 'Imported'
+
+$ dart test -j 2 test/parser/hierarchy_resolver/resolver_type_helpers_test.dart -n 'unreadable'
++0 -1: an imported @ZorphyValue whose generated part is unreadable is a command payload [E]
+  Expected: empty
+    Actual: WhereIterable<ZorphyDiagnostic>:[
+              ZorphyDiagnostic:ZORPHY_E004: $ScrapePageIntent — intent field "target" has type "ImportedData" with no canonical command wire envelope.
+              --> fix: replace `ImportedData` with a `@ZorphyValue` command payload.
+            ]
+
+$ dart test -j 2 test/shared_part_builder_test.dart -n 'unreadable part'
++0 -1: an imported value with an unreadable part keeps its codec [E]
+  Zorphy v3 archetype diagnostics:
+  ZORPHY_E004: $ProbeIntent — intent field "data" has type "Imported" with no canonical command wire envelope.
+    --> fix: replace `Imported` with a `@ZorphyValue` command payload.
+```
+
+**GREEN:**
+
+```
+$ dart test -j 2 test/parser/hierarchy_resolver/node_reader_types_test.dart \
+    test/parser/hierarchy_resolver/resolver_type_helpers_test.dart \
+    test/shared_part_builder_test.dart
++40: All tests passed!
+```
+
+Cycle 3 also resolves the maintainability finding: `_cleanArchetypeName` is
+documented as the leading-prefix-only variant on purpose (`$` is legal
+INSIDE a Dart identifier, and the result is matched exactly against a
+generated class name, unlike the display-oriented `_cleanName`).

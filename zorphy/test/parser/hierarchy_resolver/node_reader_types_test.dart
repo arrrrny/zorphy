@@ -444,4 +444,41 @@ abstract class \$ProbeIntent {
         .singleWhere((field) => field.name == 'data');
     expect(field.wireElementTypes, <String>{'Imported'});
   });
+
+  // arrrrny/zorphy#1277: in a real build the sibling's generated part is a
+  // same-phase output the analyzer cannot read, so the session sees the spec
+  // alone. The codec still addresses its class by clean name, which the part
+  // declares once the build writes it (#1257 has the same shape).
+  test(
+    'a \$ spec whose generated part is unreadable records its clean name',
+    () async {
+      final ir = await _resolve({
+        'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Imported {
+  String get note;
+}
+''',
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProbeIntent {
+  \$Imported get data;
+}
+''',
+      });
+
+      final field = ir
+          .nodeFor(r'$ProbeIntent')!
+          .fields
+          .singleWhere((field) => field.name == 'data');
+      expect(field.wireElementTypes, <String>{'Imported'});
+    },
+  );
 }

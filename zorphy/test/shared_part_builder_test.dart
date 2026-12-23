@@ -312,6 +312,39 @@ void main() {
       expect(output, contains('PriceGraphqlWire.fromWire('));
       expect(output, isNot(contains('Price.fromWire(')));
     });
+
+    // arrrrny/zorphy#1277: the imported value's generated part is a
+    // same-phase output too, so the wire class is absent while the intent
+    // library resolves. The spec's fields decide acceptance, and the emitted
+    // intent still addresses the class by its clean name.
+    test('an imported value with an unreadable part keeps its codec', () async {
+      write(
+        'contract.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            '@ZorphyValue()\n'
+            r'abstract class $Imported {'
+            '\n'
+            '  String get note;\n'
+            '}\n',
+      );
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'contract.dart';\n"
+            "part 'nodes.zorphy.dart';\n\n"
+            '@ZorphyIntent(replaySafe: false)\n'
+            r'abstract class $ProbeIntent {'
+            '\n'
+            r'  $Imported get data;'
+            '\n'
+            '}\n',
+      );
+
+      final output = await buildNodes();
+      expect(output, contains('Imported.fromWire('));
+      expect(output, contains('this.data.toWire('));
+    });
   });
 
   group('visibleNodeNames', () {

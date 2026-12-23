@@ -113,7 +113,13 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
       final isLocal =
           currentLibrary != null &&
           element.library.identifier == currentLibrary.identifier;
-      if (!isLocal && _valueWirePair(element) == null) {
+      // A sibling's generated part is a same-phase output this session cannot
+      // read (#1257), so the spec alone is accepted when its wire class is
+      // absent; the recursive field check below still decides whether the
+      // payload has a canonical wire form (arrrrny/zorphy#1277).
+      if (!isLocal &&
+          _valueWirePair(element) == null &&
+          _samePhaseWireName(element) == null) {
         return (encodable: false, entity: false);
       }
       return _encodableValueFields(

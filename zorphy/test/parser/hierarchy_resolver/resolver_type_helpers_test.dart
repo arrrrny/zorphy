@@ -208,7 +208,10 @@ abstract class \$ScrapePageIntent {
       );
     });
 
-    test('without a wire contract is still refused', () async {
+    // arrrrny/zorphy#1277: a sibling's generated part is a same-phase output
+    // the session cannot read, so the generated class is absent even though
+    // the build will write it. The spec's fields decide acceptance.
+    test('whose generated part is unreadable is a command payload', () async {
       final ir = await _resolveFiles({
         'contract.dart': '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -230,13 +233,47 @@ abstract class \$ScrapePageIntent {
 }
 ''',
       });
-      expect(
-        e004(ir).single.message,
-        contains('ImportedData'),
-        reason:
-            'an imported value with no generated wire surface cannot '
-            'round-trip through the boundary codec',
-      );
+      expect(e004(ir), isEmpty);
     });
+
+    test(
+      'whose readable class carries no wire contract is still refused',
+      () async {
+        final ir = await _resolveFiles({
+          'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$ImportedData {
+  String get note;
+}
+
+final class ImportedData implements \$ImportedData {
+  @override
+  final String note;
+  ImportedData({required this.note});
+}
+''',
+          'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ScrapePageIntent {
+  \$ImportedData get target;
+}
+''',
+        });
+        expect(
+          e004(ir).single.message,
+          contains('ImportedData'),
+          reason:
+              'a readable generated class without a wire contract cannot '
+              'round-trip through the boundary codec',
+        );
+      },
+    );
   });
 }

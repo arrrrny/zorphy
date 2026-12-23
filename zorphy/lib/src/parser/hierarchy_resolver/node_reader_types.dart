@@ -264,8 +264,12 @@ Set<String> _wireElementTypes(DartType type) {
       if (name.isNotEmpty) names.add(name);
     }
     if (element is ClassElement) {
-      final wire = _valueWirePair(element)?.wire;
-      final name = wire?.name;
+      // A sibling's generated part is a same-phase output this session cannot
+      // read (#1257), so the spec's clean name stands in for the wire class it
+      // will declare: the emitted code compiles against it once the part
+      // exists (arrrrny/zorphy#1277).
+      final name =
+          _valueWirePair(element)?.wire.name ?? _samePhaseWireName(element);
       if (name != null && name.isNotEmpty) names.add(name);
     }
     if (current is InterfaceType) {
@@ -317,6 +321,37 @@ ClassElement? _generatedWireClass(ClassElement spec) {
   return null;
 }
 
+/// The clean name of the wire class [element]'s generated part will declare,
+/// when that part is a same-phase output this session cannot read.
+///
+/// build_runner refuses to serve a sibling library's generated part while its
+/// importers resolve (`isReadableId` rejects a same-phase output), so the wire
+/// class is simply absent from [ClassElement.library]'s classes. Its name is
+/// still the spec's clean name, and the emitted code addresses it once the
+/// build writes the part, so the `$` spec spelling is accepted from the spec
+/// alone (mirroring the imported-union-root recovery of #1257).
+///
+/// Only an ABSENT class qualifies, and only for a non-generic spec: a
+/// readable class with the clean name that declares no wire contract keeps
+/// the fail-closed refusal, and a generic spec's generated class cannot
+/// declare a static `fromWire` at all ([_declaresWireContract]).
+String? _samePhaseWireName(ClassElement element) {
+  if (element.typeParameters.isNotEmpty) return null;
+  final declaration = ArchetypeParser.parse(element);
+  if (declaration == null || declaration.kind != ArchetypeKind.value) {
+    return null;
+  }
+  final name = element.name ?? '';
+  if (!name.startsWith(r'$')) return null;
+  final clean = _cleanArchetypeName(name);
+  if (clean.isEmpty) return null;
+  for (final candidate in element.library.classes) {
+    if (candidate == element) continue;
+    if (candidate.name == clean) return null;
+  }
+  return clean;
+}
+
 /// The `@ZorphyValue` spec [generated] was emitted from, resolved by clean
 /// name in the same library.
 ClassElement? _valueSpecFor(ClassElement generated) {
@@ -333,7 +368,13 @@ ClassElement? _valueSpecFor(ClassElement generated) {
   return null;
 }
 
-/// [name] without its `$`/`$$` generator prefix.
+/// [name] without its leading `$`/`$$` generator prefix.
+///
+/// Deliberately NOT [_cleanName] (which removes every `$`): an archetype name
+/// is a Dart identifier, where `$` is legal INSIDE a name (`$Foo$Bar` is a
+/// spec named `Foo$Bar`), and this result is matched EXACTLY against a
+/// generated class name. Stripping an interior `$` would make that match
+/// impossible, so only the leading generator prefixes are removed.
 String _cleanArchetypeName(String name) {
   var clean = name;
   while (clean.startsWith(r'$')) {
