@@ -261,10 +261,14 @@ void _checkIntentDigestIdentity(
   void walk(ZorphyNodeIr node) {
     if (node.archetype == ArchetypeKind.intent) {
       final seen = <String>{};
+      // The SAME assembly the emitter's `_payloadFields` performs: a name hidden
+      // by a computed getter (#972) contributes nothing to `intentDigest()`, so
+      // an identity entry naming it must not pass validation either.
       final payload = <ZorphyFieldIr>[
         for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
           for (final field in owner.fields)
-            if (seen.add(field.name)) field,
+            if (!node.isComputedMember(field.name))
+              if (seen.add(field.name)) field,
       ];
       final byName = {for (final field in payload) field.name: field};
       for (final name in node.identityFields) {
@@ -296,9 +300,11 @@ void _checkIntentDigestIdentity(
           ),
         );
       }
-      // Only this node's OWN fields: each declaration is checked once, while
-      // the digest verdict already accounts for the identity allowlist.
-      for (final field in node.fields) {
+      // The ASSEMBLED payload, not only this node's own declarations: the
+      // digest hashes inherited fields too, and a descendant may redeclare
+      // `identity` to re-include a redacted ancestor field (inheritance is
+      // whole-list, so the base's exclusion does not protect the leaf).
+      for (final field in payload) {
         if (!field.isRedacted || !node.digests(field)) continue;
         diagnostics.add(
           ZorphyDiagnostic(

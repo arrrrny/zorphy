@@ -212,6 +212,80 @@ abstract class \$ScopedIntent {
 }
 ''';
 
+/// #1273: an identity declared on the ROOT is inherited whole, so it scopes
+/// every leaf's digest even though the leaf declares none of its own.
+const _inheritedIdentity =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#target])
+abstract class \$TargetIntent {
+  String get target;
+  String get noise;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$RefineTargetIntent implements \$TargetIntent {
+  String get extra;
+}
+''';
+
+/// #1273: a secret inherited from the base, re-included by the LEAF's own
+/// `identity` (inheritance is whole-list, so the base's exclusion does not
+/// protect the leaf).
+const _inheritedLeakyRedacted =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#id])
+abstract class \$ScopedBaseIntent {
+  String get id;
+  @ZorphyRedacted()
+  String get token;
+}
+
+@ZorphyIntent(replaySafe: true, identity: [#token])
+abstract class \$LeakyLeafIntent implements \$ScopedBaseIntent {
+  String get extra;
+}
+''';
+
+/// #1273: an `identity` symbol naming a name the leaf COMPUTES (#972): the
+/// emitter drops it from the payload, so it can never enter the digest.
+const _computedIdentity =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$SlotsBaseIntent {
+  String get slots;
+}
+
+@ZorphyIntent(replaySafe: true, identity: [#slots])
+abstract class \$ComputedSlotsIntent implements \$SlotsBaseIntent {
+  @override
+  String get slots => 'computed';
+}
+''';
+
+/// #1273: an `identity` symbol contradicted by
+/// `@ZorphyField(includeInDigest: false)`.
+const _excludedIdentity =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#hidden])
+abstract class \$ExcludedIntent {
+  String get id;
+  @ZorphyField(includeInDigest: false)
+  String get hidden;
+}
+''';
+
 /// Emits [ir]'s intent surface, writes it next to [sources] and runs [body]
 /// as a test program, returning the program's stdout.
 ///
@@ -719,6 +793,64 @@ void main() {
         ir.diagnostics.map((d) => d.codeName),
         isNot(anyOf(contains('ZORPHY_E009'), contains('ZORPHY_E010'))),
       );
+    });
+
+    test('a root identity is inherited by every leaf', () async {
+      final ir = await _resolve({'intents.dart': _inheritedIdentity});
+      expect(
+        ir.diagnostics.map((d) => d.codeName),
+        isNot(anyOf(contains('ZORPHY_E009'), contains('ZORPHY_E010'))),
+      );
+
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _inheritedIdentity},
+        '''
+  final a = RefineTargetIntent(target: 't', noise: 'n1', extra: 'e1');
+  final b = RefineTargetIntent(target: 't', noise: 'n2', extra: 'e2');
+  final c = RefineTargetIntent(target: 'u', noise: 'n1', extra: 'e1');
+  stdout.writeln('same=' + (a.intentDigest() == b.intentDigest()).toString());
+  stdout.writeln('changed=' + (a.intentDigest() != c.intentDigest()).toString());
+''',
+      );
+      expect(
+        out,
+        contains('same=true'),
+        reason: 'the inherited identity excludes every non-identity field',
+      );
+      expect(
+        out,
+        contains('changed=true'),
+        reason: 'the inherited identity field still changes the digest',
+      );
+    });
+
+    test(
+      'an identity naming a computed member is a ZORPHY_E009 diagnostic',
+      () async {
+        final ir = await _resolve({'intents.dart': _computedIdentity});
+        expect(ir.hasErrors, isTrue);
+        expect(ir.diagnostics.map((d) => d.codeName), contains('ZORPHY_E009'));
+      },
+    );
+
+    test(
+      'an includeInDigest:false identity field is a ZORPHY_E009 diagnostic',
+      () async {
+        final ir = await _resolve({'intents.dart': _excludedIdentity});
+        expect(ir.hasErrors, isTrue);
+        expect(ir.diagnostics.map((d) => d.codeName), contains('ZORPHY_E009'));
+      },
+    );
+
+    test('an inherited redacted field re-included by a leaf identity is '
+        'a ZORPHY_E010 diagnostic', () async {
+      final ir = await _resolve({'intents.dart': _inheritedLeakyRedacted});
+      final e010 = ir.diagnostics
+          .where((d) => d.codeName == 'ZORPHY_E010')
+          .toList();
+      expect(e010, hasLength(1));
+      expect(e010.single.nodeName, r'$LeakyLeafIntent');
     });
   });
 }
