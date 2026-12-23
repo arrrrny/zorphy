@@ -288,11 +288,14 @@ abstract class \$PriceSnapshot {
 ''',
       );
       expect(
-        ir.diagnostics.where((d) => d.code == ZorphyDiagnosticCode.e007InvalidIndex),
+        ir.diagnostics.where(
+          (d) => d.code == ZorphyDiagnosticCode.e007InvalidIndex,
+        ),
         isEmpty,
       );
-      expect(ir.nodeFor(r'$PriceSnapshot')!.indexes.single.fields,
-          ['current.observedAtMillis']);
+      expect(ir.nodeFor(r'$PriceSnapshot')!.indexes.single.fields, [
+        'current.observedAtMillis',
+      ]);
     });
 
     test('an unknown leaf getter reports E007', () async {

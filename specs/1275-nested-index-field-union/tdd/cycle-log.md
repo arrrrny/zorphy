@@ -23,12 +23,12 @@ $ cd zorphy_annotation && dart test -j 2 test/zorphy_field_test.dart
   test/zorphy_field_test.dart: Error: No named parameter with the name 'includeIfNull'.
   test/zorphy_field_test.dart: Error: Member not found: 'ZorphyIndex.path'.
   test/zorphy_field_test.dart: Error: The getter 'paths' isn't defined for the type 'ZorphyIndex<Object?>'.
-  +0 -1: Some tests failed.
+  → 00:00 +0 -1: Some tests failed.
 
 $ cd zorphy && dart test -j 2 test/emission/zorphy_index_emission_test.dart
-  +5 -1: a nested path component emits a ZorphyField for the full pointer [E]
+  → 00:00 +5 -1: a nested path component emits a ZorphyField for the full pointer [E]
   Bad state: Listing index names "current.observedAtMillis", which is not a visible field; the resolver reports ZORPHY_E007 before emission
-  +5 -1: Some tests failed.
+  → 00:00 +5 -1: Some tests failed.
 ```
 
 The failing assertions pin the missing annotation API and the emitter's

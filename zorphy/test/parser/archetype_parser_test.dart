@@ -342,7 +342,8 @@ abstract class \$PriceSnapshot {
 }
 ''',
       );
-      final indexes = ArchetypeParser.parse(_class(library, r'$PriceSnapshot'))!.indexes;
+      final indexes = ArchetypeParser.parse(_class(library, r'$PriceSnapshot'))!
+          .indexes;
       expect(indexes, hasLength(1));
       expect(indexes.single.fields, ['current.observedAtMillis']);
       expect(indexes.single.name, 'byObserved');
@@ -362,7 +363,8 @@ abstract class \$PriceSnapshot {
 }
 ''',
       );
-      final indexes = ArchetypeParser.parse(_class(library, r'$PriceSnapshot'))!.indexes;
+      final indexes = ArchetypeParser.parse(_class(library, r'$PriceSnapshot'))!
+          .indexes;
       expect(indexes.single.malformed, isTrue);
     });
   });
