@@ -240,6 +240,88 @@ void _checkIntentPayload(
   walk(root);
 }
 
+/// ZORPHY_E009/E010 — the intent's DIGEST configuration must be honest
+/// (zorphy#1273).
+///
+/// `intentDigest()` is the durable identity a replay is keyed on, while the
+/// wire payload is the crash-recovery checkpoint. A field may leave the digest
+/// (that is the feature), but it must never leave it by ACCIDENT:
+///
+///  * an `identity` entry naming no assembled payload field would silently
+///    hash less than the author believes (E009);
+///  * an `identity` entry naming an ignored field, or one the field annotation
+///    already excludes, is a contradiction between the two declarations
+///    (E009);
+///  * a `@ZorphyRedacted()` secret still hashed into the digest defeats the
+///    annotation's purpose at the persisted boundary (E010).
+void _checkIntentDigestIdentity(
+  ZorphyNodeIr root,
+  List<ZorphyDiagnostic> diagnostics,
+) {
+  void walk(ZorphyNodeIr node) {
+    if (node.archetype == ArchetypeKind.intent) {
+      final seen = <String>{};
+      final payload = <ZorphyFieldIr>[
+        for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
+          for (final field in owner.fields)
+            if (seen.add(field.name)) field,
+      ];
+      final byName = {for (final field in payload) field.name: field};
+      for (final name in node.identityFields) {
+        final field = byName[name];
+        final String problem;
+        if (field == null) {
+          problem =
+              'names "$name", which is not a payload field of '
+              '${node.cleanName}';
+        } else if (field.isIgnored) {
+          problem =
+              'names "$name", which is ignored by '
+              '@ZorphyField(ignore: true) and can never enter intentDigest()';
+        } else if (!field.includeInDigest) {
+          problem =
+              'names "$name", which @ZorphyField(includeInDigest: false) '
+              'already excludes from intentDigest()';
+        } else {
+          continue;
+        }
+        diagnostics.add(
+          ZorphyDiagnostic(
+            code: ZorphyDiagnosticCode.e009InvalidIntentIdentity,
+            nodeName: node.className,
+            message:
+                '${node.cleanName} @ZorphyIntent(identity:) $problem '
+                '--> fix: name a visible, digest-included field or remove it '
+                'from identity',
+          ),
+        );
+      }
+      // Only this node's OWN fields: each declaration is checked once, while
+      // the digest verdict already accounts for the identity allowlist.
+      for (final field in node.fields) {
+        if (!field.isRedacted || !node.digests(field)) continue;
+        diagnostics.add(
+          ZorphyDiagnostic(
+            code: ZorphyDiagnosticCode.e010RedactedInDigest,
+            nodeName: node.className,
+            message:
+                '${node.cleanName} field "${field.name}" is '
+                '@ZorphyRedacted() but still hashed into intentDigest(); a '
+                'secret must not enter the persisted identity digest '
+                '--> fix: @ZorphyField(includeInDigest: false), or exclude it '
+                'via @ZorphyIntent(identity: […])',
+          ),
+        );
+      }
+    }
+    for (final child in node.directSubTypes) {
+      walk(child);
+    }
+  }
+
+  walk(root);
+}
+
 /// The `@ZorphyIntent` command-payload verdict for a field's declared [type]
 /// (issue #600): whether it is on the allowlist, and whether it is a raw
 /// `@ZorphyEntity` (which drives the diagnostic's fix line).

@@ -114,12 +114,80 @@ abstract class \$BoxIntent<T> {
 
     // `intentDigest()` takes no arguments: it hashes the raw field, never a
     // caller encoder, so its map must not name `encodeT`.
-    final digest = out.substring(
-      out.indexOf('String intentDigest()'),
-      out.indexOf('}', out.indexOf('ZorphyIntentDigest.compute')),
-    );
+    final digest = _digestSection(out);
     expect(digest, contains("'label': this.label"));
     expect(digest, contains("'value': this.value"));
     expect(digest, isNot(contains('encodeT')));
   });
+
+  // Issue #1273: the digest is the intent's durable IDENTITY, so a field that
+  // must survive crash recovery on the wire may still be excluded from it.
+  group('#1273 — digest scoping keeps the wire complete', () {
+    test(
+      'includeInDigest: false drops the field from the digest only',
+      () async {
+        final ir = await _resolve('''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$ScrapeIntent {
+  String get target;
+  @ZorphyField(includeInDigest: false)
+  List<String> get requestSlots;
 }
+''');
+
+        final out = flatSource(IntentEmitter().emitIntents(ir));
+        final wire = _toWireSection(out);
+        final digest = _digestSection(out);
+
+        expect(wire, contains("'requestSlots':"));
+        expect(wire, contains("'target':"));
+        expect(digest, contains("'target': this.target"));
+        expect(
+          digest,
+          isNot(contains("'requestSlots':")),
+          reason: 'an excluded field must not enter the identity digest',
+        );
+      },
+    );
+
+    test('identity narrows the digest to the listed fields', () async {
+      final ir = await _resolve('''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#target, #refreshKey])
+abstract class \$ScrapeIntent {
+  String get target;
+  String get refreshKey;
+  List<String> get requestSlots;
+}
+''');
+
+      final out = flatSource(IntentEmitter().emitIntents(ir));
+      final wire = _toWireSection(out);
+      final digest = _digestSection(out);
+
+      expect(wire, contains("'requestSlots':"));
+      expect(digest, contains("'target': this.target"));
+      expect(digest, contains("'refreshKey': this.refreshKey"));
+      expect(
+        digest,
+        isNot(contains("'requestSlots':")),
+        reason: 'identity is an allowlist over the payload',
+      );
+    });
+  });
+}
+
+/// The emitted `toWire` body, from its signature to `intentDigest`.
+String _toWireSection(String out) =>
+    out.substring(out.indexOf('toWire('), out.indexOf('String intentDigest()'));
+
+/// The emitted `intentDigest` body, from its signature through the compute call.
+String _digestSection(String out) => out.substring(
+  out.indexOf('String intentDigest()'),
+  out.indexOf('}', out.indexOf('ZorphyIntentDigest.compute')),
+);
