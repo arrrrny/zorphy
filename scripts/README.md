@@ -200,7 +200,8 @@ exit code; `--keep-going` runs them all and exits non-zero if any failed,
 The agent harness caps one shell step (120s on a shared host), and that cap
 killed a healthy merge gate at 121s (exit 143) while the gate's own budget was
 10800s. The launcher starts `./scripts/local_ci.sh` from the monorepo root in
-its own session (`setsid`, `nohup`) under
+its own session (`setsid`, or a `python3` setsid fallback; `nohup` alone is not
+isolation and the launch is refused without either) under
 `zci run --status <path> --log <path>`, waits for the status document and
 returns at once:
 
@@ -214,8 +215,16 @@ Poll the document with `zci status --status-file <path> --json`; the log has
 the full gate output. `--budget` is the hard ceiling passed to
 `zci run --max-seconds`, defaulting to the `# gate-timeout:` header of
 `scripts/local_ci.sh` (5400s when undeclared). `--dry-run` prints the launch
-without running it, and everything after `--` goes to the gate
-(`--job test`, `--keep-going`, …).
+without running it (and without activating anything), and everything after
+`--` goes to the gate (`--job test`, `--keep-going`, …).
+
+Engine preparation (the `run --help` probe and `dart pub global activate`)
+runs inside the caller's step cap too, so it is bounded by
+`GATE_DETACHED_PREP_TIMEOUT` (default 60s): a timeout exits 2 with the setup to
+finish separately. A status document still owned by a running gate is refused
+rather than deleted, and a launch that misses `--start-timeout` is terminated
+and reaped before the launcher reports failure. An explicit
+`ZURAFFA_CI_PACKAGE` is normalized to an absolute path for the gate.
 
 
 ### `check_lib_src_tree.sh`
