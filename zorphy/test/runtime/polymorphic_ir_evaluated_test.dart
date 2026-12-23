@@ -71,6 +71,8 @@ void main() {
         ZorphyDiagnosticCode.e006DuplicateIntentName,
         ZorphyDiagnosticCode.e007InvalidIndex,
         ZorphyDiagnosticCode.e008DuplicateWireKey,
+        ZorphyDiagnosticCode.e009InvalidIntentIdentity,
+        ZorphyDiagnosticCode.e010RedactedInDigest,
         ZorphyDiagnosticCode.lintNoBoolFlags,
       ]);
       expect(ZorphyDiagnosticCode.values.map((code) => code.name), [
@@ -83,6 +85,8 @@ void main() {
         'e006DuplicateIntentName',
         'e007InvalidIndex',
         'e008DuplicateWireKey',
+        'e009InvalidIntentIdentity',
+        'e010RedactedInDigest',
         'lintNoBoolFlags',
       ]);
     });
