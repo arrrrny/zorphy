@@ -49,6 +49,13 @@ void main() {
     final dart = File('${tmp.path}/bin/dart')
       ..writeAsStringSync(r'''#!/usr/bin/env bash
 printf '%s\n' "$*" >> "$DART_LOG"
+count=0
+[ -f "$DART_LOG.count" ] && count="$(cat "$DART_LOG.count")"
+count=$((count + 1))
+printf '%s' "$count" > "$DART_LOG.count"
+if [ -n "${DART_FAIL_FIRST:-}" ] && [ "$count" -eq 1 ]; then
+  exit 3
+fi
 exit "${DART_EXIT:-0}"
 ''');
     Process.runSync('chmod', ['+x', dart.path]);
@@ -56,7 +63,11 @@ exit "${DART_EXIT:-0}"
 
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  ProcessResult run(List<String> args, {String dartExit = '0'}) {
+  ProcessResult run(
+    List<String> args, {
+    String dartExit = '0',
+    bool failFirst = false,
+  }) {
     return Process.runSync(
       'bash',
       ['${tmp.path}/repo/scripts/test_slices.sh', ...args],
@@ -64,6 +75,7 @@ exit "${DART_EXIT:-0}"
         'PATH': '${tmp.path}/bin:${Platform.environment['PATH']}',
         'DART_LOG': dartLog.path,
         'DART_EXIT': dartExit,
+        'DART_FAIL_FIRST': failFirst ? '1' : '',
         'HOME': tmp.path,
       },
     );
@@ -93,12 +105,15 @@ exit "${DART_EXIT:-0}"
   });
 
   test('--max-files overrides the chunk width', () {
-    final result = run(['--max-files', '2', 'test/parser', 'test/runtime']);
+    final result = run(['--max-files', '3', 'test/emission']);
 
     expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
     expect(calls(), [
-      'test -j 2 test/parser/p1_test.dart test/parser/p2_test.dart',
-      'test -j 2 test/runtime/r1_test.dart',
+      'test -j 2 test/emission/e0_test.dart test/emission/e1_test.dart '
+          'test/emission/e2_test.dart',
+      'test -j 2 test/emission/e3_test.dart test/emission/e4_test.dart '
+          'test/emission/e5_test.dart',
+      'test -j 2 test/emission/e6_test.dart test/emission/e7_test.dart',
     ]);
   });
 
@@ -114,6 +129,38 @@ exit "${DART_EXIT:-0}"
       'test -j 2 test/parser/nested/deep_test.dart test/parser/p1_test.dart '
           'test/parser/p2_test.dart',
     ]);
+  });
+
+  test('the same file under two spellings runs once', () {
+    final result = run(['test/parser', './test/parser/p1_test.dart']);
+
+    expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+    expect(calls(), [
+      'test -j 2 test/parser/p1_test.dart test/parser/p2_test.dart',
+    ]);
+  });
+
+  test('a path resolving outside the package is rejected', () {
+    Directory('${tmp.path}/repo/other').createSync();
+    File('${tmp.path}/repo/other/o_test.dart').writeAsStringSync('');
+
+    final result = run(['test/../../other/o_test.dart']);
+
+    expect(result.exitCode, 2);
+    expect(result.stderr, contains('outside the package'));
+    expect(calls(), isEmpty);
+  });
+
+  test('an explicit non-test file is rejected', () {
+    File('${tmp.path}/repo/zorphy/lib/helper.dart')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('');
+
+    final result = run(['lib/helper.dart']);
+
+    expect(result.exitCode, 2);
+    expect(result.stderr, contains('not a *_test.dart file'));
+    expect(calls(), isEmpty);
   });
 
   test('--dry-run prints the slices and runs nothing', () {
@@ -146,6 +193,20 @@ exit "${DART_EXIT:-0}"
       'test/parser',
       'test/runtime',
     ], dartExit: '3');
+
+    expect(result.exitCode, 3);
+    expect(calls(), [
+      'test -j 2 test/parser/p1_test.dart test/parser/p2_test.dart',
+      'test -j 2 test/runtime/r1_test.dart',
+    ]);
+  });
+
+  test('--keep-going keeps an earlier failure when a later slice passes', () {
+    final result = run([
+      '--keep-going',
+      'test/parser',
+      'test/runtime',
+    ], failFirst: true);
 
     expect(result.exitCode, 3);
     expect(calls(), [

@@ -67,34 +67,53 @@ esac
 PKG_DIR="$ROOT_DIR/$PACKAGE"
 [ -d "$PKG_DIR" ] || die "no package at $PKG_DIR"
 
-# Expand every argument to a package-relative test file path.
+# Expand every argument to a package-relative test file path. Each path is
+# canonicalized first (`./test/x`, `test/../test/x` and `test/x` are one file),
+# so containment, deduplication and area grouping all see one spelling.
+PKG_DIR="$(cd "$PKG_DIR" && pwd -P)"
 files=()
 for path in "$@"; do
     case "$path" in
         /*) abs="$path" ;;
         *)  abs="$PKG_DIR/$path" ;;
     esac
+    if [ -d "$abs" ]; then
+        abs="$(cd "$abs" && pwd -P)" || die "cannot resolve directory: $path"
+    elif [ -f "$abs" ]; then
+        abs="$(cd "$(dirname "$abs")" && pwd -P)/$(basename "$abs")" \
+            || die "cannot resolve file: $path"
+    else
+        die "no such test path in $PACKAGE: $path"
+    fi
     case "$abs" in
-        "$PKG_DIR"/*) ;;
+        "$PKG_DIR"|"$PKG_DIR"/*) ;;
         *) die "outside the package: $path" ;;
     esac
     if [ -d "$abs" ]; then
+        if ! found_list="$(find "$abs" -type f -name '*_test.dart' | LC_ALL=C sort)"; then
+            die "failed to list test files under: $path"
+        fi
         while IFS= read -r found; do
-            files+=("${found#"$PKG_DIR"/}")
-        done < <(find "$abs" -type f -name '*_test.dart' | LC_ALL=C sort)
+            [ -n "$found" ] && files+=("${found#"$PKG_DIR"/}")
+        done <<< "$found_list"
     elif [ -f "$abs" ]; then
+        case "$abs" in
+            *_test.dart) ;;
+            *) die "not a *_test.dart file: $path" ;;
+        esac
         files+=("${abs#"$PKG_DIR"/}")
-    else
-        die "no such test path in $PACKAGE: $path"
     fi
 done
 
 # Sorted, de-duplicated (a file named twice, or a file also inside a dir).
 sorted_files=()
 if [ "${#files[@]}" -gt 0 ]; then
+    if ! sorted_list="$(printf '%s\n' "${files[@]}" | LC_ALL=C sort -u)"; then
+        die "failed to sort the expanded test files"
+    fi
     while IFS= read -r f; do
         [ -n "$f" ] && sorted_files+=("$f")
-    done < <(printf '%s\n' "${files[@]}" | LC_ALL=C sort -u)
+    done <<< "$sorted_list"
 fi
 [ "${#sorted_files[@]}" -gt 0 ] || die "no *_test.dart matched the given paths"
 
