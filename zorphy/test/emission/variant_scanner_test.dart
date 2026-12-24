@@ -1,5 +1,5 @@
 // Paired test for
-// zorthand/lib/src/emission/polymorphic_class_emitter/variant_scanner.dart:
+// zorphy/lib/src/emission/polymorphic_class_emitter/variant_scanner.dart:
 // the `$Variant(...)` -> `Variant.fromTrusted(...)` retargeting — positional
 // binding and the argument splitter (nested brackets/braces and string
 // literals must not split the argument list).
