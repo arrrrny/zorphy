@@ -93,4 +93,24 @@ abstract class \$PriceSnapshot {
 ''';
     expect(validate(source).single.message, contains('empty path segment'));
   });
+
+  test('an index naming an undeclared component reports the field/getter fix (L153)',
+      () {
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#missing)
+abstract class \$Thing {
+  String get id;
+}
+''';
+    final findings = validate(source);
+    expect(findings, hasLength(1));
+    expect(
+      findings.single.message,
+      contains('add the field/getter'),
+      reason: 'the fix text must keep the "/" (the div mutant renders "field*getter")',
+    );
+  });
 }
