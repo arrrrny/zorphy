@@ -17,24 +17,23 @@ ZorphyNodeIr _node(
   String className, {
   List<String> typeParameters = const [],
   List<ZorphyFieldIr> fields = const [],
-}) =>
-    ZorphyNodeIr(
-      className: className,
-      qualifiedName: 'test.dart#$className',
-      cleanName: concreteTypeName(className),
-      archetype: ArchetypeKind.entity,
-      isSealedRoot: true,
-      isAbstractIntermediate: false,
-      isConcreteLeaf: true,
-      superTypes: const [],
-      directSubTypes: const [],
-      allConcreteLeaves: const [],
-      discriminatorKey: 'kind',
-      discriminatorValue: concreteTypeName(className).toLowerCase(),
-      principalKeyFields: const ['id'],
-      fields: fields,
-      typeParameters: typeParameters,
-    );
+}) => ZorphyNodeIr(
+  className: className,
+  qualifiedName: 'test.dart#$className',
+  cleanName: concreteTypeName(className),
+  archetype: ArchetypeKind.entity,
+  isSealedRoot: true,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: true,
+  superTypes: const [],
+  directSubTypes: const [],
+  allConcreteLeaves: const [],
+  discriminatorKey: 'kind',
+  discriminatorValue: concreteTypeName(className).toLowerCase(),
+  principalKeyFields: const ['id'],
+  fields: fields,
+  typeParameters: typeParameters,
+);
 
 PolymorphicIr _ir(List<ZorphyNodeIr> nodes) => PolymorphicIr(
   nodes: {for (final n in nodes) n.qualifiedName: n},
@@ -53,7 +52,8 @@ void expectThrowsForFieldType(String generic, String fieldType) {
   expect(
     () => const ArchetypeComposer().compose(ir),
     throwsA(isA<ArgumentError>()),
-    reason: 'field "$fieldType" bases on the pruned generic $generic and must throw',
+    reason:
+        'field "$fieldType" bases on the pruned generic $generic and must throw',
   );
 }
 
