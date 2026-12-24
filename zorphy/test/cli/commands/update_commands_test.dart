@@ -93,4 +93,57 @@ void main() {
     expect(code, 0);
     expect(output, contains('"updateAvailable": true'));
   });
+
+  test('--json --check with an available update does not perform the update', () async {
+    final (code, output) = await _run(_checker(latest: '2.0.0'), [
+      'self-update',
+      '--json',
+      '--check',
+    ]);
+    expect(code, 0);
+    expect(output, contains('"updateAvailable": true'));
+    // Line 55 `!checkOnly && updateAvailable` mutated to `||` would perform
+    // the update and add the nested 'success' field; the guarded path must not.
+    expect(output, isNot(contains('"success"')));
+  });
+
+  test('--json successful update includes the new version', () async {
+    final (code, output) = await _run(_checker(latest: '2.0.0'), [
+      'self-update',
+      '--json',
+    ]);
+    expect(code, 0);
+    // Line 60 `newVersion != null` mutated to `== null` would omit the key
+    // when newVersion is present (it is the empty string here, still non-null).
+    expect(output, contains('"newVersion"'));
+  });
+
+  test('--check with an available update says to re-run without --check and does not update', () async {
+    final (code, output) = await _run(_checker(latest: '2.0.0'), [
+      'self-update',
+      '--check',
+    ]);
+    expect(code, 0);
+    expect(output, contains('Run without --check to perform the update.'));
+    // Line 83 `checkOnly || !updateAvailable` mutated to `&&` would skip the
+    // hint and fall through to the update path ("Updating...").
+    expect(output, isNot(contains('Updating...')));
+  });
+
+  test(
+    '--check when up to date does not suggest running without --check',
+    () async {
+      final (code, output) = await _run(_checker(latest: '1.0.0'), [
+        'self-update',
+        '--check',
+      ]);
+      expect(code, 0);
+      // Line 84 `checkOnly && updateAvailable` mutated to `||` would print the
+      // hint even though no update is available.
+      expect(
+        output,
+        isNot(contains('Run without --check to perform the update.')),
+      );
+    },
+  );
 }

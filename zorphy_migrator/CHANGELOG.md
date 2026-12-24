@@ -1,3 +1,16 @@
+## [3.11.3] - 2026-12-24
+
+### Fixed
+
+- **An archetype's bases are matched by declaring library**, and a refusing
+  check is isolated (#1310, #1311, #1312, #1314, #1316, #1317).
+- **Ladder-extension cheap rung** for fast fixed test files (#1303).
+- Format the format-gate fixtures.
+
+### Changed
+
+- Shared dev dependencies move to `zuraffa_mutation_test` 2.0.6.
+
 ## [3.11.2] - 2026-12-23
 
 ### Added
