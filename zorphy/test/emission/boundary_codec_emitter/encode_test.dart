@@ -172,24 +172,44 @@ $methodSource}
 ''';
 }
 
+/// The repository root, resolved from this test's package config rather than
+/// `cwd`, so the probe works from any working directory.
+String _repoRoot() {
+  final packageConfig = Platform.packageConfig;
+  if (packageConfig == null) {
+    throw StateError('no package config — run this test via `dart test`');
+  }
+  var dir = Directory(Uri.parse(packageConfig).toFilePath())
+      .parent; // <pkg>/.dart_tool
+  while (true) {
+    if (File('${dir.path}/zorphy_annotation/pubspec.yaml').existsSync()) {
+      return dir.path;
+    }
+    final parent = dir.parent;
+    if (parent.path == dir.path) {
+      throw StateError(
+        'could not locate zorphy_annotation/pubspec.yaml above ${dir.path}',
+      );
+    }
+    dir = parent;
+  }
+}
+
 /// Writes the generated library [out] into a probe package and analyzes it
 /// under `--fatal-infos`; returns the analyzer's exit code and combined output.
 /// The generated library is self-contained (a class with a `toWire` method),
 /// so it is written verbatim — the annotation barrel is not needed and an
 /// unused import would trip the generated-code `unused_import` gate.
+/// The probe lives in `Directory.systemTemp` and is removed wholesale on
+/// teardown, so it leaves no directory in the source tree and the test runs
+/// from any cwd (review comment on #1339).
 Future<({int exitCode, String output})> _analyzeProbe(String out) async {
-  final root = Directory.current;
-  final repoRoot =
-      File('${root.path}/../zorphy_annotation/pubspec.yaml').existsSync()
-      ? root.parent.path
-      : root.path;
-  final probe = Directory('$repoRoot/test/.issue1329_tmp').absolute
-    ..createSync(recursive: true);
-  final fixture = probe.createTempSync('fixture_');
-  addTearDown(() {
-    if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+  final repoRoot = _repoRoot();
+  final probe = await Directory.systemTemp.createTemp('issue1329_probe_');
+  addTearDown(() async {
+    if (await probe.exists()) await probe.delete(recursive: true);
   });
-  File('${fixture.path}/pubspec.yaml').writeAsStringSync(
+  File('${probe.path}/pubspec.yaml').writeAsStringSync(
     'name: probe_nullable_list_map_node_1329\n'
     'environment:\n'
     '  sdk: ">=3.11.0 <4.0.0"\n'
@@ -197,19 +217,19 @@ Future<({int exitCode, String output})> _analyzeProbe(String out) async {
     '  zorphy_annotation:\n'
     '    path: ${Uri.file('$repoRoot/zorphy_annotation/').toFilePath()}\n',
   );
-  writeProbeAnalysisOptions(fixture.path);
-  Directory('${fixture.path}/lib').createSync();
-  File('${fixture.path}/lib/emitted.dart').writeAsStringSync(out);
+  writeProbeAnalysisOptions(probe.path);
+  Directory('${probe.path}/lib').createSync();
+  File('${probe.path}/lib/emitted.dart').writeAsStringSync(out);
   final pubGet = Process.runSync('dart', [
     'pub',
     'get',
-  ], workingDirectory: fixture.path);
+  ], workingDirectory: probe.path);
   expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}${pubGet.stderr}');
   final analyze = Process.runSync('dart', [
     'analyze',
     '--fatal-infos',
     'lib/emitted.dart',
-  ], workingDirectory: fixture.path);
+  ], workingDirectory: probe.path);
   return (
     exitCode: analyze.exitCode,
     output: '${analyze.stdout}${analyze.stderr}',
