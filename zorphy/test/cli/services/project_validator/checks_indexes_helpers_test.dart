@@ -99,4 +99,147 @@ abstract class \$PriceSnapshot {
       contains('empty path segment'),
     );
   });
+
+  test('a qualified non-path index is read as a symbol index, not a path', () {
+    // `z.ZorphyIndex` has two parts whose last is not `path`: the `&&` must be
+    // false, so the `||` mutant would misclassify it as a path and report an
+    // empty segment for the `#id` symbol argument.
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart' as z;
+
+@ZorphyEntity(principalKey: #id)
+@z.ZorphyIndex(#id)
+abstract class \$Thing {
+  String get id;
+}
+''';
+    expect(indexFindings(source), isEmpty);
+  });
+
+  test('a two-part path is treated as a path', () {
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Stamp {
+  int get seq;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['item.seq'])
+abstract class \$Item {
+  String get id;
+  \$Stamp get item;
+}
+''';
+    expect(indexFindings(source), isEmpty);
+  });
+
+  test('a nested path through a field to a non-Value is rejected', () {
+    // Exercises the field-name lookup in the nested-path walk: if the field
+    // match failed, the "not a @ZorphyValue" error would be suppressed.
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class PlainContainer {
+  final int seq;
+  const PlainContainer(this.seq);
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['container.seq'])
+abstract class \$Holder {
+  String get id;
+  PlainContainer get container;
+}
+''';
+    final findings = indexFindings(source);
+    expect(findings, hasLength(1));
+    expect(findings.single.message, contains('not a @ZorphyValue type'));
+  });
+
+  test('a three-part non-path qualified index is a symbol index, not a path', () {
+    // `x.y.ZorphyIndex` has three parts whose last is not `path`: `&&` must be
+    // false; the `||` mutant would take the path branch and report an empty
+    // segment for the `#id` symbol.
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@x.y.ZorphyIndex(#id)
+abstract class \$Thing {
+  String get id;
+}
+''';
+    expect(indexFindings(source), isEmpty);
+  });
+
+  test('a three-part path resolves at the >=3 boundary (not == 2)', () {
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Stamp {
+  int get seq;
+}
+
+@ZorphyEntity(principalKey: #id)
+@x.y.ZorphyIndex.path(['item.seq'])
+abstract class \$Item {
+  String get id;
+  \$Stamp get item;
+}
+''';
+    expect(indexFindings(source), isEmpty);
+  });
+
+  test('a nested path through a middle field to a non-Value is rejected', () {
+    // Three segments: the MIDDLE field `container` is looked up via the field
+    // name match; if that match failed the "not a @ZorphyValue" error would be
+    // suppressed and the path would silently pass.
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class Plain {
+  final int seq;
+  const Plain(this.seq);
+}
+
+@ZorphyValue()
+abstract class \$A {
+  \$Plain container;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['a.container.seq'])
+abstract class \$Root {
+  String get id;
+  \$A get a;
+}
+''';
+    final findings = indexFindings(source);
+    expect(findings, hasLength(1));
+    expect(findings.single.message, contains('not a @ZorphyValue type'));
+  });
+
+  test('a non-path index with a nested list argument stays a symbol index', () {
+    // `x.y.ZorphyIndex` (non-path) must not be read as a path; treating it as
+    // one would resolve `a.b` as a nested path and reject the non-Value `a`.
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class NotAValue {
+  final int b;
+  const NotAValue(this.b);
+}
+
+@ZorphyEntity(principalKey: #id)
+@x.y.ZorphyIndex(['a.b'])
+abstract class \$Root {
+  String get id;
+  NotAValue get a;
+}
+''';
+    expect(indexFindings(source), isEmpty);
+  });
 }
