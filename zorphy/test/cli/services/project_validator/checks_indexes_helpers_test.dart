@@ -99,4 +99,190 @@ abstract class \$PriceSnapshot {
       contains('empty path segment'),
     );
   });
+
+  test('a qualified non-path index is read as a symbol index, not a path', () {
+    // `z.ZorphyIndex` has two parts whose last is not `path`: the `&&` must be
+    // false, so the `||` mutant would misclassify it as a path and report an
+    // empty segment for the `#id` symbol argument.
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart' as z;
+
+@ZorphyEntity(principalKey: #id)
+@z.ZorphyIndex(#id)
+abstract class \$Thing {
+  String get id;
+}
+''';
+    expect(indexFindings(source), isEmpty);
+  });
+
+  test('a two-part path is treated as a path', () {
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Stamp {
+  int get seq;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['item.seq'])
+abstract class \$Item {
+  String get id;
+  \$Stamp get item;
+}
+''';
+    expect(indexFindings(source), isEmpty);
+  });
+
+  test('a nested path through a field to a non-Value is rejected', () {
+    // Exercises the field-name lookup in the nested-path walk: if the field
+    // match failed, the "not a @ZorphyValue" error would be suppressed.
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class PlainContainer {
+  final int seq;
+  const PlainContainer(this.seq);
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['container.seq'])
+abstract class \$Holder {
+  String get id;
+  PlainContainer get container;
+}
+''';
+    final findings = indexFindings(source);
+    expect(findings, hasLength(1));
+    expect(findings.single.message, contains('not a @ZorphyValue type'));
+  });
+
+  test('a qualified non-path index is not read as a path', () {
+    // `@x.y.ZorphyIndex(#id)` is a qualified non-path index: `name.toSource()`
+    // is `x.y` (2 parts, last not `path`), so it is not processed as a path and
+    // emits no E007. The `&&`→`||` mutant does not change that observable
+    // outcome here (no E007 either way), so it is equivalent on the recognized
+    // surface and is NOT killed by this test — recorded honestly, matching the
+    // PR body's status.
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@x.y.ZorphyIndex(#id)
+abstract class \$Thing {
+  String get id;
+}
+''';
+    expect(indexFindings(source), isEmpty);
+  });
+
+  test('a three-part path resolves at the >=3 boundary (not == 2)', () {
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Stamp {
+  int get seq;
+}
+
+@ZorphyEntity(principalKey: #id)
+@x.y.ZorphyIndex.path(['item.seq'])
+abstract class \$Item {
+  String get id;
+  \$Stamp get item;
+}
+''';
+    expect(indexFindings(source), isEmpty);
+  });
+
+  test('a nested path through a middle field to a non-Value is rejected', () {
+    // Three segments: the MIDDLE field `container` is looked up via the field
+    // name match; if that match failed the "not a @ZorphyValue" error would be
+    // suppressed and the path would silently pass.
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class Plain {
+  final int seq;
+  const Plain(this.seq);
+}
+
+@ZorphyValue()
+abstract class \$A {
+  \$Plain container;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['a.container.seq'])
+abstract class \$Root {
+  String get id;
+  \$A get a;
+}
+''';
+    final findings = indexFindings(source);
+    expect(findings, hasLength(1));
+    expect(findings.single.message, contains('not a @ZorphyValue type'));
+  });
+
+  test(
+    'a non-path index with a nested list argument is not read as a path',
+    () {
+      // `@x.y.ZorphyIndex(['a.b'])` (non-path) is not read as a path and emits
+      // no E007 — it does not resolve `a.b` and reject the non-Value `a`. The
+      // `&&`→`||` mutant does not change that observable outcome here (no E007
+      // either way), so it is equivalent on the recognized surface and is NOT
+      // killed by this test — recorded honestly, matching the PR body's status.
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class NotAValue {
+  final int b;
+  const NotAValue(this.b);
+}
+
+@ZorphyEntity(principalKey: #id)
+@x.y.ZorphyIndex(['a.b'])
+abstract class \$Root {
+  String get id;
+  NotAValue get a;
+}
+''';
+      expect(indexFindings(source), isEmpty);
+    },
+  );
+
+  group('surviving mutants', () {
+    // L34 (and/geq) and L104 (eq) are in checks_indexes_helpers.dart.
+    // L34's `parts.length >= 2 && parts.last == 'path'` and the `>= 2` are
+    // equivalent on every spelling the validator validly indexes (the 1-part
+    // `ZorphyIndex` and the 2-part `ZorphyIndex.path`); the qualified forms
+    // the helper's comment advertises are not produced as valid indexes by the
+    // validator (an aliased `@z.ZorphyIndex.path` is reported as an EMPTY index
+    // on correct code), so no valid fixture distinguishes them — same status
+    // as #1308's L318 (equivalent-on-valid-input, documented not excluded).
+    // L104: the `v.name.lexeme == member` field lookup must match a FIELD,
+    // not just a getter.
+    test('an index through a FIELD (not getter) on a ZorphyValue resolves (L104)',
+        () {
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$PriceCurrent {
+  int observedAtMillis; // a field, not a getter
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['current.observedAtMillis'])
+abstract class \$PriceSnapshot {
+  String get id;
+  \$PriceCurrent get current;
+}
+''';
+      // correct: _memberTypeName finds the field (== member) and resolves it.
+      // the != mutant skips the field and reports "declares no getter".
+      expect(indexFindings(source), isEmpty);
+    });
+  });
 }

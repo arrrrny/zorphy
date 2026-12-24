@@ -310,6 +310,13 @@ void main() {
     test('an ordinary string stays a plain literal', () {
       expect(emitted('hello'), contains("'hello'"));
     });
+
+    test('a non-fitting example does not seed the field (#1303)', () {
+      // The int example does not fit the String field: the hint is unusable
+      // and the type-derived default must be used instead. The `&&` -> `||`
+      // mutation of the fit check would splice the non-fitting example in.
+      expect(emitted(999), isNot(contains('999')));
+    });
   });
 
   group('Set fallback forwards depthExpression (zorphy#1076)', () {
@@ -420,4 +427,37 @@ void main() {
       });
     },
   );
+
+  group('a non-fitting mock example is ignored, not OR-ed in', () {
+    String emitHinted(String type, Object? example) =>
+        MockFixtureEmitter().emit(
+          _node(
+            className: r'$Parent',
+            fields: [
+              ZorphyFieldIr(
+                name: 'value',
+                type: type,
+                mockHint: ZorphyMock(example: example),
+              ),
+            ],
+          ),
+        );
+    String emitPlain(String type) => MockFixtureEmitter().emit(
+      _node(
+        className: r'$Parent',
+        fields: [ZorphyFieldIr(name: 'value', type: type)],
+      ),
+    );
+    test('a String example on an int field is ignored (not OR-ed in)', () {
+      // collection_seeds L137: `example != null && _exampleFitsType` mutated
+      // to `||` would use the non-fitting String example for the int field.
+      // The original ignores it and falls back to the int type seed, so the
+      // hinted emission equals the plain emission.
+      expect(
+        emitHinted('int', 'notAnInt'),
+        emitPlain('int'),
+        reason: 'a non-fitting example must be ignored, not OR-ed in',
+      );
+    });
+  });
 }

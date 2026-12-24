@@ -4,6 +4,31 @@ import 'package:build/build.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/builder.dart';
 
+/// The package root, located by walking up from the working directory and the
+/// script directory to the nearest ancestor holding the package manifest and
+/// barrel, rather than reading `lib/zorphy.dart` through one cwd-relative path —
+/// a concurrent suite may change the working directory (see #1304), so the root
+/// is located by search instead of assumed.
+Directory _packageRoot() {
+  final seeds = <Directory>[
+    File.fromUri(Platform.script).parent,
+    Directory.current,
+  ];
+  for (final seed in seeds) {
+    var dir = seed;
+    while (true) {
+      if (File('${dir.path}/pubspec.yaml').existsSync() &&
+          File('${dir.path}/lib/zorphy.dart').existsSync()) {
+        return dir;
+      }
+      final parent = dir.parent;
+      if (parent.path == dir.path) break;
+      dir = parent;
+    }
+  }
+  fail('could not locate the zorphy package root');
+}
+
 void main() {
   test('empty builder options construct the shared-part builder', () {
     expect(zorphyBuilder(BuilderOptions(const {})), isA<Builder>());
@@ -21,7 +46,8 @@ void main() {
   });
 
   test('the public barrel does not export the dead generator', () {
-    final source = File('lib/zorphy.dart').readAsStringSync();
+    final source = File('${_packageRoot().path}/lib/zorphy.dart')
+        .readAsStringSync();
     expect(source, isNot(contains('zorphy_generator.dart')));
   });
 
