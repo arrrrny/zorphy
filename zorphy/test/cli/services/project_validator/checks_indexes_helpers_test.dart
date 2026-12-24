@@ -263,9 +263,10 @@ abstract class \$Root {
     // as #1308's L318 (equivalent-on-valid-input, documented not excluded).
     // L104: the `v.name.lexeme == member` field lookup must match a FIELD,
     // not just a getter.
-    test('an index through a FIELD (not getter) on a ZorphyValue resolves (L104)',
-        () {
-      const source = '''
+    test(
+      'an index through a FIELD (not getter) on a ZorphyValue resolves (L104)',
+      () {
+        const source = '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyValue()
@@ -280,9 +281,10 @@ abstract class \$PriceSnapshot {
   \$PriceCurrent get current;
 }
 ''';
-      // correct: _memberTypeName finds the field (== member) and resolves it.
-      // the != mutant skips the field and reports "declares no getter".
-      expect(indexFindings(source), isEmpty);
-    });
+        // correct: _memberTypeName finds the field (== member) and resolves it.
+        // the != mutant skips the field and reports "declares no getter".
+        expect(indexFindings(source), isEmpty);
+      },
+    );
   });
 }

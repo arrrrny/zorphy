@@ -155,8 +155,7 @@ abstract class \$Item {
     expect(warnings.any((f) => f.message.contains('"name"')), isTrue);
   });
 
-  test('an index naming an undeclared component reports the field/getter fix (L153)',
-      () {
+  test('an index naming an undeclared component reports the field/getter fix (L153)', () {
     const source = '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
