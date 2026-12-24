@@ -1,5 +1,5 @@
 // Paired test for
-// zorthand/lib/src/emission/polymorphic_class_emitter/variant_scanner.dart:
+// zorphy/lib/src/emission/polymorphic_class_emitter/variant_scanner.dart:
 // the `$Variant(...)` -> `Variant.fromTrusted(...)` retargeting — positional
 // binding and the argument splitter (nested brackets/braces and string
 // literals must not split the argument list).
@@ -48,7 +48,9 @@ Future<String> _compose(String source) async {
 
 void main() {
   test(r'positional $Variant binds each positional to its field', () async {
-    const source = _annotationImport + r'''
+    const source =
+        _annotationImport +
+        r'''
 part 'nodes.zorphy.dart';
 
 @ZorphyUnion()
@@ -73,7 +75,9 @@ class $V implements $U {
   test('nested brackets/braces/parens with commas are not split', () async {
     // Commas inside nested collections/records must not split the argument
     // list (the bracket or-chain and the `&& depth == 0` comma guard).
-    const source = _annotationImport + r'''
+    const source =
+        _annotationImport +
+        r'''
 part 'nodes.zorphy.dart';
 
 @ZorphyUnion()
@@ -97,8 +101,16 @@ class $V implements $U {
     // Whitespace-tolerant: fail if a nested comma was split apart OR the
     // close-chain mutant (L64) merges args by not decrementing depth on a
     // close — so assert the FULL arg grouping, not just substrings.
-    expect(raw, contains(RegExp(r'data:\s*\[\s*1\s*,\s*2\s*,\s*3\s*\]')), reason: raw);
-    expect(raw, contains(RegExp(r"m:\s*\{\s*'a'\s*:\s*1\s*,\s*'b'\s*:\s*2\s*\}")), reason: raw);
+    expect(
+      raw,
+      contains(RegExp(r'data:\s*\[\s*1\s*,\s*2\s*,\s*3\s*\]')),
+      reason: raw,
+    );
+    expect(
+      raw,
+      contains(RegExp(r"m:\s*\{\s*'a'\s*:\s*1\s*,\s*'b'\s*:\s*2\s*\}")),
+      reason: raw,
+    );
     expect(raw, contains(RegExp(r'n:\s*\(\s*1\s*,\s*2\s*\)')), reason: raw);
     // The string literal with commas/brackets stays whole (not split, no depth
     // change).
@@ -109,14 +121,18 @@ class $V implements $U {
     final flat = raw.replaceAll(RegExp(r'\s+'), '');
     expect(
       flat,
-      contains("V.fromTrusted(data:[1,2,3],m:{'a':1,'b':2},n:(1,2),s:'x,y{z}[w](q)'"),
+      contains(
+        "V.fromTrusted(data:[1,2,3],m:{'a':1,'b':2},n:(1,2),s:'x,y{z}[w](q)'",
+      ),
       reason: flat,
     );
   });
 
   test('a string literal containing a bracket/comma is not a group', () async {
     // A `,` or bracket INSIDE a string literal must not affect splitting/depth.
-    const source = _annotationImport + r'''
+    const source =
+        _annotationImport +
+        r'''
 part 'nodes.zorphy.dart';
 
 @ZorphyUnion()
@@ -147,7 +163,9 @@ class $V implements $U {
   test(r'named $Variant args are forwarded and marked supplied', () async {
     // L22/L23: a named argument must be forwarded verbatim and recorded as
     // supplied (removing either `.add` drops or re-adds it).
-    const source = _annotationImport + r'''
+    const source =
+        _annotationImport +
+        r'''
 part 'nodes.zorphy.dart';
 
 @ZorphyUnion()
@@ -173,7 +191,9 @@ class $V implements $U {
     // L39: a non-nullable field with a constructor default that is omitted must
     // get the default injected via the default-fill add (removing that add
     // drops it).
-    const source = _annotationImport + r'''
+    const source =
+        _annotationImport +
+        r'''
 part 'nodes.zorphy.dart';
 
 @ZorphyUnion()
@@ -195,12 +215,15 @@ class $V implements $U {
     expect(flat, contains("V.fromTrusted(label:'x',retries:3)"), reason: flat);
   });
 
-  test(r'omitted nullable-with-default named arg is not defaulted (guard OR)',
-      () async {
-    // L35/L36: the default-fill guard is an OR (`isNullable || default == null ||
-    // supplied`). A NULLABLE field with a default that is omitted by name must be
-    // skipped (no default injected) — an AND mutant would wrongly inject it.
-    const source = _annotationImport + r'''
+  test(
+    r'omitted nullable-with-default named arg is not defaulted (guard OR)',
+    () async {
+      // L35/L36: the default-fill guard is an OR (`isNullable || default == null ||
+      // supplied`). A NULLABLE field with a default that is omitted by name must be
+      // skipped (no default injected) — an AND mutant would wrongly inject it.
+      const source =
+          _annotationImport +
+          r'''
 part 'nodes.zorphy.dart';
 
 @ZorphyUnion()
@@ -218,19 +241,28 @@ class $V implements $U {
   const $V({required this.label, this.note = 'none'});
 }
 ''';
-    final flat = (await _compose(source)).replaceAll(RegExp(r'\s+'), '');
-    // Clean skips the omitted nullable-with-default `note` in the make7 call:
-    // V.fromTrusted(label:'x') with NO note injected. An AND mutant (L35/L36)
-    // would append the default -> V.fromTrusted(label:'x',note:...).
-    expect(flat, contains("V.fromTrusted(label:'x')"), reason: flat);
-    expect(flat, isNot(contains("V.fromTrusted(label:'x',note")), reason: flat);
-  });
+      final flat = (await _compose(source)).replaceAll(RegExp(r'\s+'), '');
+      // Clean skips the omitted nullable-with-default `note` in the make7 call:
+      // V.fromTrusted(label:'x') with NO note injected. An AND mutant (L35/L36)
+      // would append the default -> V.fromTrusted(label:'x',note:...).
+      expect(flat, contains("V.fromTrusted(label:'x')"), reason: flat);
+      expect(
+        flat,
+        isNot(contains("V.fromTrusted(label:'x',note")),
+        reason: flat,
+      );
+    },
+  );
 
-  test(r'named arg that also has a default is forwarded and supplied', () async {
-    // L23: a named argument that has a constructor default must still be
-    // forwarded and recorded supplied (removing the second `.add` changes the
-    // forwarded list / re-adds a default).
-    const source = _annotationImport + r'''
+  test(
+    r'named arg that also has a default is forwarded and supplied',
+    () async {
+      // L23: a named argument that has a constructor default must still be
+      // forwarded and recorded supplied (removing the second `.add` changes the
+      // forwarded list / re-adds a default).
+      const source =
+          _annotationImport +
+          r'''
 part 'nodes.zorphy.dart';
 
 @ZorphyUnion()
@@ -248,17 +280,23 @@ class $V implements $U {
   const $V({required this.label, this.retries = 3});
 }
 ''';
-    final flat = (await _compose(source)).replaceAll(RegExp(r'\s+'), '');
-    // Supplied named `retries: 5` is forwarded as-is (not replaced by the default 3).
-    expect(flat, contains("V.fromTrusted(label:'x',retries:5)"), reason: flat);
-  });
+      final flat = (await _compose(source)).replaceAll(RegExp(r'\s+'), '');
+      // Supplied named `retries: 5` is forwarded as-is (not replaced by the default 3).
+      expect(
+        flat,
+        contains("V.fromTrusted(label:'x',retries:5)"),
+        reason: flat,
+      );
+    },
+  );
 
-  test(r'trailing comma in a $Variant arg list still retargets correctly',
-      () async {
+  test(r'trailing comma in a $Variant arg list still retargets correctly', () async {
     // L73: the tail-add condition (`pieces.isNotEmpty`) must not invert — a
     // trailing comma (empty tail after a split) must still retarget to a valid
     // fromTrusted (the mutant renders the tail condition inverted).
-    const source = _annotationImport + r'''
+    const source =
+        _annotationImport +
+        r'''
 part 'nodes.zorphy.dart';
 
 @ZorphyUnion()
