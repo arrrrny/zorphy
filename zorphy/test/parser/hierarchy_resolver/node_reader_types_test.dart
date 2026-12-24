@@ -398,17 +398,15 @@ abstract class \$Holder {
   });
 
   group('wire contract edge cases (surviving mutants)', () {
-    test(
-      'an unresolved nullable archetype keeps its source ? and a plain '
-      'non-nullable field does not',
-      () async {
-        // The #1013 shape: a field written `RetryStrategy?` where
-        // `RetryStrategy` is a not-yet-generated archetype resolves to an
-        // invalid type whose nullability suffix is `none`, so the nullability
-        // must be recovered from the source text (a `?`), while a plain
-        // non-nullable field must not be mistaken for nullable.
-        final ir = await _resolve({
-          'probe.dart': '''
+    test('an unresolved nullable archetype keeps its source ? and a plain '
+        'non-nullable field does not', () async {
+      // The #1013 shape: a field written `RetryStrategy?` where
+      // `RetryStrategy` is a not-yet-generated archetype resolves to an
+      // invalid type whose nullability suffix is `none`, so the nullability
+      // must be recovered from the source text (a `?`), while a plain
+      // non-nullable field must not be mistaken for nullable.
+      final ir = await _resolve({
+        'probe.dart': '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'probe.zorphy.dart';
@@ -424,29 +422,29 @@ abstract class \$ClientConfig {
   String get host;
 }
 ''',
-        });
+      });
 
-        final config = ir.nodeFor(r'$ClientConfig')!;
-        final retry = config.fields.singleWhere((f) => f.name == 'retry');
-        expect(retry.type, 'RetryStrategy');
-        expect(
-          retry.isNullable,
-          isTrue,
-          reason: 'the source ? wins over the unresolved suffix none',
-        );
-        final host = config.fields.singleWhere((f) => f.name == 'host');
-        expect(
-          host.isNullable,
-          isFalse,
-          reason: 'a plain non-nullable field stays non-nullable',
-        );
-      },
-    );
+      final config = ir.nodeFor(r'$ClientConfig')!;
+      final retry = config.fields.singleWhere((f) => f.name == 'retry');
+      expect(retry.type, 'RetryStrategy');
+      expect(
+        retry.isNullable,
+        isTrue,
+        reason: 'the source ? wins over the unresolved suffix none',
+      );
+      final host = config.fields.singleWhere((f) => f.name == 'host');
+      expect(
+        host.isNullable,
+        isFalse,
+        reason: 'a plain non-nullable field stays non-nullable',
+      );
+    });
 
-    test('an interface with a non-static fromWire is not a wire element',
-        () async {
-      final ir = await _resolve({
-        'probe.dart': '''
+    test(
+      'an interface with a non-static fromWire is not a wire element',
+      () async {
+        final ir = await _resolve({
+          'probe.dart': '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'probe.zorphy.dart';
@@ -465,25 +463,24 @@ abstract class \$Holder {
   Adapter get a;
 }
 ''',
-      });
+        });
 
-      final field = ir
-          .nodeFor(r'$Holder')!
-          .fields
-          .singleWhere((field) => field.name == 'a');
-      expect(
-        field.wireElementTypes,
-        isEmpty,
-        reason: 'a non-static fromWire does not declare the wire contract',
-      );
-    });
+        final field = ir
+            .nodeFor(r'$Holder')!
+            .fields
+            .singleWhere((field) => field.name == 'a');
+        expect(
+          field.wireElementTypes,
+          isEmpty,
+          reason: 'a non-static fromWire does not declare the wire contract',
+        );
+      },
+    );
 
-    test(
-      'a static helper that is not fromWire does not satisfy the recursion '
-      'policy',
-      () async {
-        final ir = await _resolve({
-          'probe.dart': '''
+    test('a static helper that is not fromWire does not satisfy the recursion '
+        'policy', () async {
+      final ir = await _resolve({
+        'probe.dart': '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'probe.zorphy.dart';
@@ -513,22 +510,21 @@ abstract class \$Holder {
   Root get r;
 }
 ''',
-        });
+      });
 
-        final field = ir
-            .nodeFor(r'$Holder')!
-            .fields
-            .singleWhere((field) => field.name == 'r');
-        expect(
-          field.wireInterfaceCodecs,
-          isEmpty,
-          reason:
-              'the fromWire has a String positional and fails the policy, so '
-              'Adapter is not a codec; a same-shaped helper with another name '
-              'must not stand in for it',
-        );
-      },
-    );
+      final field = ir
+          .nodeFor(r'$Holder')!
+          .fields
+          .singleWhere((field) => field.name == 'r');
+      expect(
+        field.wireInterfaceCodecs,
+        isEmpty,
+        reason:
+            'the fromWire has a String positional and fails the policy, so '
+            'Adapter is not a codec; a same-shaped helper with another name '
+            'must not stand in for it',
+      );
+    });
 
     test('nested and prefixed generics keep their written type tree', () async {
       // Exercises _writtenTypeTree on nested, nullable and prefixed generics:
