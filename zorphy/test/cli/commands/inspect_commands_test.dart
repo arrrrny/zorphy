@@ -95,15 +95,23 @@ class NotArchetype {}
     });
 
     test('defaults the output directory to lib/src/domain/entities when --output is omitted', () async {
-      final (code, output, _) = await _run(
-        (out, err) => ListCommand(output: out, errorOutput: err),
-        ['list'],
-      );
-      expect(code, 0);
-      expect(
-        output,
-        contains('No entities found. Directory does not exist: lib/src/domain/entities'),
-      );
+      // Isolate the working directory: the default path must not exist here,
+      // so run from the empty temp dir and restore the original cwd.
+      final original = Directory.current.path;
+      Directory.current = tmp.path;
+      try {
+        final (code, output, _) = await _run(
+          (out, err) => ListCommand(output: out, errorOutput: err),
+          ['list'],
+        );
+        expect(code, 0);
+        expect(
+          output,
+          contains('No entities found. Directory does not exist: lib/src/domain/entities'),
+        );
+      } finally {
+        Directory.current = original;
+      }
     });
   });
 
