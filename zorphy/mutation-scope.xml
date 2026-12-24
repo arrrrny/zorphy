@@ -250,6 +250,19 @@
          the signal-forwarding spawns are too costly per mutant), and they run
          before the analyzer rung so a CLI survivor does not pay ~76 s first. -->
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/cli/commands test/cli/utils/field_parser_test.dart</command>
+    <!--
+      Cheap rung for the #1303 per-file fixes: these four spawn-free unit test
+      files were NOT run by any ladder command, so their lib files
+      (entity_descriptor_generator/sections_b, contract_test boundary_rows,
+      boundary_codec_emitter encode_typeparams/towire_body) were ungraded and
+      their mutants showed up as CI survivors — a ladder gap, not a missing
+      assertion. Each file is a fast unit test (~2 s), so this rung stays cheap;
+      the analyzer-backed and subprocess suites are deliberately NOT pooled in.
+      (class_fragments and checks_indexes are excluded here: they still carry
+      equivalent-on-surface survivors that the gate must not be asked to grade
+      as kills.) No spawn-free runner test exists, so this rung claims no
+      runner coverage. -->
+    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 1 test/emission/entity_descriptor_generator/sections_b_test.dart test/contract_test/contract_test_ast_emitter/boundary_rows_test.dart test/emission/boundary_codec_emitter/encode_typeparams_test.dart test/emission/boundary_codec_emitter/towire_body_test.dart</command>
     <!-- The migration suite is the oracle for `lib/src/migration/v3_codemod.dart`'s
          text rewrites: the runtime leg reaches the codemod through the runner,
          but the `@JsonKey` bridge and its directive insertion are asserted by
@@ -339,6 +352,18 @@
          string-literal groups, named forwarding, default fill) — fast-ish and
          ahead of the slow contract test. -->
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/emission/variant_scanner_test.dart</command>
+
+<!-- `definitions_test.dart` pins the MCP field/variant decoders and the
+         validation `_fieldDefinitions` / `_variantDefinitions` run before any
+         creation, fast (~2 s), ahead of the contract test: those two private
+         helpers are only reachable through `create_entity`, so this is the
+         cheapest rung that covers them. -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/mcp/zorphy_mcp_server/definitions_test.dart</command>
+    <!-- `more_tools_test.dart` pins the more_tools handlers the fast suites
+         leave open (new_entity default field, list_entities generated/enum
+         filters, runProcessCapturingOutput kill-on-timeout, build/validate
+         rendering) — fast (~2 s), ahead of the slow contract test. -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/mcp/zorphy_mcp_server/more_tools_test.dart</command>
     <!-- The MCP barrel's own stdio loop, last: the `mcp/` part files are scoped
          individually, but nothing in the ladder above imports the barrel, so
          all 21 of its mutants were undetected (mutation-sweep-backlog.txt, #822).

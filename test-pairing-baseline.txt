@@ -67,7 +67,6 @@ zorphy/lib/src/emission/polymorphic_patch_emitter/class_builders.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/emit_stage.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/member_stage_apply.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/member_stage_envelope.dart
-zorphy/lib/src/emission/polymorphic_patch_emitter/method_helpers.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/subtype_stage.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/wire_stage.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart
