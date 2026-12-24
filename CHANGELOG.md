@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.11.3] - 2026-12-24
+
+- archetype base matching by declaring library, the ladder-extension cheap rung, and the mutation test 2.0.6 refresh. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.11.2] - 2026-12-23
 
 - intent digest scoping, nested index paths and the third dependency refresh. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
