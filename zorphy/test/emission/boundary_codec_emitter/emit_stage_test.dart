@@ -113,5 +113,27 @@ void main() {
       expect(_has(src, 'return map'), isTrue);
       expect(src, isNot(contains('abstract')));
     });
+
+    test('abstractRoot stays concrete across operand combinations (L235 chain)',
+        () {
+      // exercise the && chain with the middle/first operands flipped so a
+      // chain-reassociation or link flip changes the abstractRoot result
+      for (final combo in [
+        (isUnion: true, isSealedRoot: true, isConcreteLeaf: true),
+        (isUnion: true, isSealedRoot: false, isConcreteLeaf: true),
+        (isUnion: false, isSealedRoot: true, isConcreteLeaf: true),
+        (isUnion: false, isSealedRoot: false, isConcreteLeaf: true),
+      ]) {
+        final src = _emitToWire(
+          _node(
+            isUnion: combo.isUnion,
+            isSealedRoot: combo.isSealedRoot,
+            isConcreteLeaf: combo.isConcreteLeaf,
+          ),
+        );
+        // not a fully-abstract root (only all-three-true-negated is abstract)
+        expect(_has(src, 'final map'), isTrue, reason: 'combo $combo');
+      }
+    });
   });
 }
