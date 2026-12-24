@@ -26,10 +26,16 @@ NameTypeClassComment field(
 const _emitter = PolymorphicPatchEmitter();
 
 /// Whitespace-insensitive, token-exact containment: the builtin mutation rules
-/// flip operators and swap/clear tokens, never whitespace.
-bool has(String src, String expected) => src
+/// flip operators and swap/clear tokens, never whitespace. Formatter-only
+/// wrapping (`( ` and `, )` from an 80-col reflow) is stripped so the
+/// assertion stays token-exact across layouts.
+String _normalize(String s) => s
     .replaceAll(RegExp(r'\s+'), ' ')
-    .contains(expected.replaceAll(RegExp(r'\s+'), ' '));
+    .replaceAll(RegExp(r'\(\s'), '(')
+    .replaceAll(RegExp(r',\s*\)'), ')');
+
+bool has(String src, String expected) =>
+    _normalize(src).contains(_normalize(expected));
 
 void main() {
   group('map key encode/decode arms (#1303)', () {
