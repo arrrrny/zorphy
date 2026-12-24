@@ -62,13 +62,20 @@ void main() {
       );
     });
 
-    test('a dynamic key passes through only when it is a String', () {
+    test('a dynamic key passes through only when it is a String, and decodes '
+      'through as<dynamic>', () {
       final src = _emitter.emitStandalone(
         name: 'Doc',
         fields: [field('dynKey', 'Map<dynamic, String>')],
       );
       expect(
         has(src, 'MapEntry(key is String ? key : key.toString(), value)'),
+        isTrue,
+      );
+      // decode key: the dynamic arm of `_readKeyValue` (== 'String' ||
+      // == 'dynamic'), distinct from the String arm a String key pins
+      expect(
+        has(src, 'ZorphyPatchWire.as<dynamic>(key, keyPath, violations)'),
         isTrue,
       );
     });
