@@ -1271,6 +1271,20 @@ void main() {
         isTrue,
       );
     });
+
+    test('the intermediate carries its own compose method (#1303)', () {
+      final src = _emitter.emitIntermediatePatch(
+        name: 'SystemEvent',
+        rootName: 'Event',
+        basePatchName: 'EventPatch',
+        fields: [field('source', 'String')],
+        sharedFields: const [],
+        leafNames: const ['DeployEvent'],
+      );
+      // removing the concrete compose add (emit_stage L196) drops this
+      // method from the intermediate class
+      expect(has(src, 'compose(covariant EventPatch next)'), isTrue);
+    });
   });
 
   group('guards', () {
