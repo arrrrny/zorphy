@@ -40,6 +40,15 @@ void main() {
         .toList();
   }
 
+  List<ValidationFinding> validateAll(String content) {
+    File('${temp.path}/lib/entity.dart').writeAsStringSync(content);
+    return ProjectValidator(projectDir: temp.path).validate().findings;
+  }
+
+  List<ValidationFinding> w001(String content) => validateAll(content)
+      .where((f) => f.message.contains('ZORPHY_W001'))
+      .toList();
+
   test('a valid nested @ZorphyValue getter path has no E007', () {
     const source = '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -92,5 +101,56 @@ abstract class \$PriceSnapshot {
 }
 ''';
     expect(validate(source).single.message, contains('empty path segment'));
+  });
+
+  test('a duplicate top-level component reports E007 (L125)', () {
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([#id, #id])
+abstract class \$Thing {
+  String get id;
+}
+''';
+    final findings = validate(source);
+    expect(findings, hasLength(1));
+    expect(findings.single.message, contains('more than once'));
+  });
+
+  test('a truly empty index reports E007 (L108)', () {
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex([])
+abstract class \$Thing {
+  String get id;
+}
+''';
+    final findings = validate(source);
+    expect(findings, hasLength(1));
+    expect(findings.single.message, contains('empty @ZorphyIndex'));
+  });
+
+  test('an indexed field compared with equals is not warned (L166), a non-indexed one is', () {
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#price)
+abstract class \$Item {
+  String get id;
+  num get price;
+  String get name;
+
+  bool matchesPrice(Object o) => price.equals(o);
+  bool matchesName(Object o) => name.equals(o);
+}
+''';
+    final warnings = w001(source);
+    // `price` is indexed -> no W001; `name` is not indexed -> W001.
+    expect(warnings.any((f) => f.message.contains('"price"')), isFalse);
+    expect(warnings.any((f) => f.message.contains('"name"')), isTrue);
   });
 }
