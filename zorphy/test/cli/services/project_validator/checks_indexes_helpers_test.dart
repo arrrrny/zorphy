@@ -251,4 +251,38 @@ abstract class \$Root {
       expect(indexFindings(source), isEmpty);
     },
   );
+
+  group('surviving mutants', () {
+    // L34 (and/geq) and L104 (eq) are in checks_indexes_helpers.dart.
+    // L34's `parts.length >= 2 && parts.last == 'path'` and the `>= 2` are
+    // equivalent on every spelling the validator validly indexes (the 1-part
+    // `ZorphyIndex` and the 2-part `ZorphyIndex.path`); the qualified forms
+    // the helper's comment advertises are not produced as valid indexes by the
+    // validator (an aliased `@z.ZorphyIndex.path` is reported as an EMPTY index
+    // on correct code), so no valid fixture distinguishes them — same status
+    // as #1308's L318 (equivalent-on-valid-input, documented not excluded).
+    // L104: the `v.name.lexeme == member` field lookup must match a FIELD,
+    // not just a getter.
+    test('an index through a FIELD (not getter) on a ZorphyValue resolves (L104)',
+        () {
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$PriceCurrent {
+  int observedAtMillis; // a field, not a getter
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['current.observedAtMillis'])
+abstract class \$PriceSnapshot {
+  String get id;
+  \$PriceCurrent get current;
+}
+''';
+      // correct: _memberTypeName finds the field (== member) and resolves it.
+      // the != mutant skips the field and reports "declares no getter".
+      expect(indexFindings(source), isEmpty);
+    });
+  });
 }

@@ -135,4 +135,28 @@ void main() {
     expect(code, contains('ZorphyCollections.equals(this.value, other.value)'));
     expect(code, isNot(contains('unmodifiable')));
   });
+
+  test('a type-parameter field compares by content (#1303)', () {
+    final code = _emitParams(
+      const PolymorphicField(name: 'value', type: 'T'),
+      params: const ['T'],
+    );
+    expect(code, contains('ZorphyCollections.hash(value)'));
+  });
+
+  test('a bounded type-parameter field compares by content (#1303)', () {
+    final code = _emitParams(
+      const PolymorphicField(name: 'value', type: 'T'),
+      params: const ['T extends Comparable'],
+    );
+    expect(code, contains('ZorphyCollections.hash(value)'));
+  });
+
+  test('a non-collection type ending in > is not snapshotted or content-compared (#1303)', () {
+    final code = _emit(
+      const PolymorphicField(name: 'x', type: 'NotACollection<String>'),
+    );
+    expect(code, isNot(contains('unmodifiable')));
+    expect(code, isNot(contains('ZorphyCollections.hash')));
+  });
 }

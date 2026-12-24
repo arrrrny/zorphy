@@ -386,4 +386,99 @@ abstract class \$Box<T> {}
       expect(doctorCode, 0); // nothing to diagnose in an empty project
     });
   });
+
+  group('surviving mutants', () {
+    test('validate --json includes a non-null lineNumber for a located finding (L169)',
+        () async {
+      await File('${tmp.path}/pubspec.yaml').writeAsString('''
+name: fixture
+dependencies:
+  zorphy: any
+  zorphy_annotation: any
+''');
+      final lib = Directory('${tmp.path}/lib')..createSync();
+      // A generic entity root is a located finding (carries a line number).
+      await File('${lib.path}/entity.dart').writeAsString('@ZorphyEntity()\nabstract class \$Box<T> {}\n');
+      final (_, output, _) = await _run(
+        (out, err) => ValidateCommand(output: out, errorOutput: err),
+        ['validate', '--dir', tmp.path, '--json'],
+      );
+      final decoded = jsonDecode(output) as Map<String, dynamic>;
+      final findings = (decoded['findings'] as List).cast<Map<String, dynamic>>();
+      expect(
+        findings.any((f) => f['lineNumber'] is int),
+        isTrue,
+        reason: 'a located finding must serialize a non-null lineNumber (the == null mutant omits it)',
+      );
+    });
+
+    test('validate scans an extra --source directory beyond lib (L123)', () async {
+      await File('${tmp.path}/pubspec.yaml').writeAsString('''
+name: fixture
+dependencies:
+  zorphy: any
+  zorphy_annotation: any
+''');
+      Directory('${tmp.path}/lib').createSync(); // clean lib: no findings there
+      final extra = Directory('${tmp.path}/extra')..createSync();
+      await File('${extra.path}/entity.dart').writeAsString(
+        '@ZorphyEntity()\nabstract class \$Box<T> {}\n', // generic-root finding
+      );
+      final (_, output, _) = await _run(
+        (out, err) => ValidateCommand(output: out, errorOutput: err),
+        ['validate', '--dir', tmp.path, '--source', 'extra', '--json'],
+      );
+      final decoded = jsonDecode(output) as Map<String, dynamic>;
+      final findings = (decoded['findings'] as List).cast<Map<String, dynamic>>();
+      expect(
+        findings.any((f) => (f['filePath'] as String? ?? '').contains('extra')),
+        isTrue,
+        reason: 'the extra source dir must be scanned; the == lib mutant would skip it and report no such finding',
+      );
+    });
+
+    test('doctor --dry-run scans an extra --source directory beyond lib (L225)',
+        () async {
+      Directory('${tmp.path}/lib').createSync();
+      final extra = Directory('${tmp.path}/extra')..createSync();
+      await File('${extra.path}/stale.zorphy.dart').writeAsString('// stale\n');
+      final (_, output, _) = await _run(
+        (out, err) => DoctorCommand(output: out, errorOutput: err),
+        ['doctor', '--dir', tmp.path, '--source', 'extra', '--dry-run', '--json'],
+      );
+      final decoded = jsonDecode(output) as Map<String, dynamic>;
+      final deleted = (decoded['deletedFiles'] as List).cast<String>();
+      expect(
+        deleted.any((f) => f.contains('stale.zorphy.dart')),
+        isTrue,
+        reason: 'the extra source dir stale file must be found; the == lib mutant would skip it',
+      );
+    });
+
+    test('list with the default directory scans lib/src/domain/entities (L36)',
+        () async {
+      final proj = await Directory.systemTemp.createTemp('zorphy_list_default_');
+      try {
+        await Directory('${proj.path}/lib/src/domain/entities')
+            .create(recursive: true);
+        await File('${proj.path}/lib/src/domain/entities/person.dart').writeAsString(
+          '@ZorphyEntity()\nabstract class \$Person {}\n',
+        );
+        final pkgConfig = '${Directory.current.path}/.dart_tool/package_config.json';
+        final binPath = '${Directory.current.path}/bin/zorphy_cli.dart';
+        // Run the real CLI in a child whose cwd is proj, so the DEFAULT
+        // 'lib/src/domain/entities' (relative) resolves there. The / -> * mutants
+        // would point at a nonexistent default and find nothing.
+        final result = await Process.run(
+          'dart',
+          ['--packages=$pkgConfig', binPath, 'list'],
+          workingDirectory: proj.path,
+        );
+        expect(result.exitCode, 0);
+        expect(result.stdout, contains('Person'));
+      } finally {
+        if (proj.existsSync()) await proj.delete(recursive: true);
+      }
+    });
+  });
 }
