@@ -29,6 +29,29 @@ ZorphyNodeIr _value(String className, List<ZorphyFieldIr> fields) =>
       fields: fields,
     );
 
+ZorphyNodeIr _node(
+  String className,
+  ArchetypeKind archetype, {
+  List<String> typeParameters = const [],
+  List<ZorphyFieldIr>? fields,
+}) => ZorphyNodeIr(
+  className: className,
+  qualifiedName: 'test.dart#$className',
+  cleanName: concreteTypeName(className),
+  archetype: archetype,
+  isSealedRoot: true,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: true,
+  superTypes: const [],
+  directSubTypes: const [],
+  allConcreteLeaves: const [],
+  discriminatorKey: 'kind',
+  discriminatorValue: concreteTypeName(className).toLowerCase(),
+  principalKeyFields: const ['id'],
+  fields: fields ?? [_fld('id', 'String')],
+  typeParameters: typeParameters,
+);
+
 PolymorphicIr _ir(List<ZorphyNodeIr> nodes) => PolymorphicIr(
   nodes: {for (final n in nodes) n.qualifiedName: n},
   roots: nodes,
@@ -60,37 +83,93 @@ void main() {
     expect(out, isNot(contains('ZfaMoneyMockData')));
   });
 
-  group('surviving mutants', () {
-    // L86 (&&->|| in includeSentinelDeclarations), L94 (||/==/if in the
-    // entity||state patch dispatch) and L95 (==state->!=state) are in
-    // class_fragments.dart. An entity root must still get its patch surface and
-    // a value root must not: the ||->&& and the ==/negation mutants change
-    // whether the patches are emitted for those roots.
-    ZorphyNodeIr _entity(String cn, List<ZorphyFieldIr> f, {ArchetypeKind archetype = ArchetypeKind.entity}) => ZorphyNodeIr(
-      className: cn, qualifiedName: 'test.dart#$cn', cleanName: concreteTypeName(cn),
-      archetype: archetype, isSealedRoot: true, isAbstractIntermediate: false,
-      isConcreteLeaf: true, superTypes: const [], directSubTypes: const [],
-      allConcreteLeaves: const [], discriminatorKey: 'kind',
-      discriminatorValue: cn.toLowerCase(), principalKeyFields: const [], fields: f,
+  test('a non-generic entity root emits its patch (L94 entity side)', () {
+    // L93-95 guard: typeParameters empty && (entity || state). An entity root
+    // must emit <Root>Patch; the &&/invert/!= mutants suppress or re-emit it.
+    final out = const ArchetypeComposer().compose(
+      _ir([_node(r'$Order', ArchetypeKind.entity)]),
     );
-
-    test('an entity root still emits its patch surface (L94 or/eq/if)', () {
-      final out = const ArchetypeComposer().compose(
-        _ir([_entity(r'$E', [_fld('id', 'String')])]),
-      );
-      // correct: entity||state is true -> _emitEntityPatches runs -> 'Patch<' present.
-      // the ||->&&, ==->!= and negation mutants suppress it for an entity root.
-      expect(out, contains('Patch<'));
-    });
-
-    test('a state root still emits its patch surface (L94 or/if, L95 eq)', () {
-      final out = const ArchetypeComposer().compose(
-        _ir([_entity(r'$S', [_fld('id', 'String')], archetype: ArchetypeKind.state)]),
-      );
-      // correct: entity||state is true (state) -> _emitEntityPatches runs -> 'Patch<'.
-      // the ==state->!= mutant (L95) and the ||->&& / negation (L94 or/if)
-      // suppress it for a state root.
-      expect(out, contains('Patch<'));
-    });
+    expect(out, contains('OrderPatch'));
   });
+
+  test('a non-generic state root emits its patch (L94 state side)', () {
+    final out = const ArchetypeComposer().compose(
+      _ir([_node(r'$State', ArchetypeKind.state)]),
+    );
+    expect(out, contains('StatePatch'));
+  });
+
+  test('a non-generic value root emits no patch (L94/L95 != mutants)', () {
+    // value != entity and value != state are both false, so the inner guard is
+    // false and no patch is emitted; the ==/!= mutants flip this.
+    final out = const ArchetypeComposer().compose(
+      _ir([
+        _value(r'$Plain', [_fld('balance', 'String')]),
+      ]),
+    );
+    expect(out, isNot(contains('PlainPatch')));
+  });
+
+  test('a generic entity root emits no root patch (L93 outer guard)', () {
+    // typeParameters non-empty -> the outer guard is false, so no <Root>Patch;
+    // the L95 void-call mutant would wrongly emit one.
+    final out = const ArchetypeComposer().compose(
+      _ir([
+        _node(r'$Box', ArchetypeKind.entity, typeParameters: const ['T']),
+      ]),
+    );
+    expect(out, isNot(contains('BoxPatch')));
+  });
+
+  test('a multi-root nullable hierarchy declares the sentinel once (L86 &&->||)', () {
+    // needsSentinel is true (a dynamic leaf, #433), so the library-level
+    // sentinel must be emitted on the first root only; the || mutant repeats it
+    // on every root, duplicating the _ZorphyCopyWithSentinel declaration.
+    final out = const ArchetypeComposer().compose(
+      _ir([
+        _node(
+          r'$Order',
+          ArchetypeKind.entity,
+          fields: [_fld('id', 'String'), _fld('meta', 'dynamic')],
+        ),
+        _node(r'$Item', ArchetypeKind.entity),
+      ]),
+    );
+    expect(
+      RegExp(r'final class _ZorphyCopyWithSentinel\b').allMatches(out).length,
+      1,
+    );
+  });
+
+  test(
+    'a multi-root entity hierarchy emits per-root pointer constants (L77/L101)',
+    () {
+      // Every non-generic root gets per-field pointer constants; the L77
+      // extraFields append declares them on the class fragment and the L101
+      // pointerConstNames arg makes the patch read them instead of
+      // re-emitting the '/id' literal. A bare `contains('idPointer')` does
+      // not discriminate: the lens, boundary and mock emitters name the
+      // constant independently, so it still matches with either site
+      // removed (review F2). Assert the L77 declaration and the L101 patch
+      // reference separately.
+      final out = const ArchetypeComposer().compose(
+        _ir([
+          _node(r'$Order', ArchetypeKind.entity),
+          _node(r'$Item', ArchetypeKind.entity),
+        ]),
+      );
+      // L77: the class fragment declares one const per field, per root.
+      expect(
+        RegExp(r"static const String idPointer = '/id';")
+            .allMatches(out)
+            .length,
+        2,
+      );
+      // L101: each standalone patch's changedPaths reads its root's class
+      // constant; the literal-only form means the pointerConstNames arg
+      // never reached the emitter.
+      expect(out, contains('pointer.isEmpty ? Order.idPointer :'));
+      expect(out, contains('pointer.isEmpty ? Item.idPointer :'));
+    },
+  );
 }

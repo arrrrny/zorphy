@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io' show ProcessResult, stdout;
 
 import 'package:args/command_runner.dart';
@@ -95,65 +94,56 @@ void main() {
     expect(output, contains('"updateAvailable": true'));
   });
 
-  group('surviving mutants', () {
-    test('--json --check with an update available omits the update block (L55)',
-        () async {
-      final (code, output) = await _run(
-        _checker(latest: '2.0.0'),
-        ['self-update', '--check', '--json'],
-      );
-      expect(code, 0);
-      final decoded = jsonDecode(output) as Map<String, dynamic>;
-      expect(decoded['updateAvailable'], isTrue);
-      expect(
-        decoded.containsKey('update'),
-        isFalse,
-        reason: 'checkOnly must not perform the update; the || mutant would add the update block',
-      );
-    });
+  test('--json --check with an available update does not perform the update', () async {
+    final (code, output) = await _run(_checker(latest: '2.0.0'), [
+      'self-update',
+      '--json',
+      '--check',
+    ]);
+    expect(code, 0);
+    expect(output, contains('"updateAvailable": true'));
+    // Line 55 `!checkOnly && updateAvailable` mutated to `||` would perform
+    // the update and add the nested 'success' field; the guarded path must not.
+    expect(output, isNot(contains('"success"')));
+  });
 
-    test('--check with an update available prints the hint and does not update (L83/L84-if)',
-        () async {
-      final (code, output) = await _run(
-        _checker(latest: '2.0.0'),
-        ['self-update', '--check'],
-      );
-      expect(code, 0);
-      expect(output, contains('Run without --check to perform the update.'));
-      expect(
-        output,
-        isNot(contains('Updating...')),
-        reason: '--check must not perform the update; the && mutant would fall through and update',
-      );
-    });
+  test('--json successful update includes the new version', () async {
+    final (code, output) = await _run(_checker(latest: '2.0.0'), [
+      'self-update',
+      '--json',
+    ]);
+    expect(code, 0);
+    // Line 60 `newVersion != null` mutated to `== null` would omit the key
+    // when newVersion is present (it is the empty string here, still non-null).
+    expect(output, contains('"newVersion"'));
+  });
 
-    test('--check on an up-to-date CLI does not print the update hint (L84-and)',
-        () async {
-      final (code, output) = await _run(
-        _checker(latest: '1.0.0'),
-        ['self-update', '--check'],
-      );
+  test('--check with an available update says to re-run without --check and does not update', () async {
+    final (code, output) = await _run(_checker(latest: '2.0.0'), [
+      'self-update',
+      '--check',
+    ]);
+    expect(code, 0);
+    expect(output, contains('Run without --check to perform the update.'));
+    // Line 83 `checkOnly || !updateAvailable` mutated to `&&` would skip the
+    // hint and fall through to the update path ("Updating...").
+    expect(output, isNot(contains('Updating...')));
+  });
+
+  test(
+    '--check when up to date does not suggest running without --check',
+    () async {
+      final (code, output) = await _run(_checker(latest: '1.0.0'), [
+        'self-update',
+        '--check',
+      ]);
       expect(code, 0);
+      // Line 84 `checkOnly && updateAvailable` mutated to `||` would print the
+      // hint even though no update is available.
       expect(
         output,
         isNot(contains('Run without --check to perform the update.')),
-        reason: 'no update is available, so the hint must not print; the || mutant would print it',
       );
-    });
-
-    test('--json successful update includes the newVersion (L60)', () async {
-      final (code, output) = await _run(
-        _checker(latest: '2.0.0'),
-        ['self-update', '--json'],
-      );
-      expect(code, 0);
-      final decoded = jsonDecode(output) as Map<String, dynamic>;
-      final update = decoded['update'] as Map<String, dynamic>;
-      expect(
-        update['newVersion'],
-        isA<String>(),
-        reason: 'a successful update must serialize newVersion; the == null mutant omits it',
-      );
-    });
-  });
+    },
+  );
 }

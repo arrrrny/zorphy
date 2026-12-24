@@ -25,7 +25,7 @@ ZorphyNodeIr _leaf(String className) => ZorphyNodeIr(
 String _emit(PolymorphicField field) => const PolymorphicClassEmitter()
     .emitNode(node: _leaf(r'$Order'), fields: [field]);
 
-ZorphyNodeIr _typedNode(String className, List<String> typeParameters) =>
+ZorphyNodeIr _leafWithParams(String className, List<String> params) =>
     ZorphyNodeIr(
       className: className,
       cleanName: concreteTypeName(className),
@@ -39,11 +39,16 @@ ZorphyNodeIr _typedNode(String className, List<String> typeParameters) =>
       discriminatorKey: 'kind',
       discriminatorValue: concreteTypeName(className).toLowerCase(),
       principalKeyFields: const ['id'],
-      typeParameters: typeParameters,
+      typeParameters: params,
     );
 
-String _emitNode(ZorphyNodeIr node, PolymorphicField field) =>
-    const PolymorphicClassEmitter().emitNode(node: node, fields: [field]);
+String _emitParams(
+  PolymorphicField field, {
+  List<String> params = const [r'T extends Bound'],
+}) => const PolymorphicClassEmitter().emitNode(
+  node: _leafWithParams(r'$Order', params),
+  fields: [field],
+);
 
 void main() {
   test('a generator-prefixed element type is lowered in the snapshot', () {
@@ -81,25 +86,68 @@ void main() {
     expect(code, isNot(contains('unmodifiable')));
   });
 
-  test('a declared collection compares by content (#1303)', () {
+  test('a type-parameter field with an extends bound is content-compared', () {
+    // Kills the `\s+` -> `\s-` regex mutant (L23 add) and the `name == bare`
+    // -> `!=` mutant (L26): the bound must still split to the bare `T`.
+    final code = _emitParams(const PolymorphicField(name: 'value', type: 'T'));
+    expect(code, contains('ZorphyCollections.equals(this.value, other.value)'));
+    expect(code, isNot(contains('unmodifiable')));
+  });
+
+  test('a partial List<String (no close) is not treated as a collection', () {
+    // Kills the `&&` -> `||` and negated-`endsWith` mutants (L54 and/if.end):
+    // startsWith but not endsWith must NOT snapshot or content-compare.
+    final code = _emit(const PolymorphicField(name: 'x', type: 'List<String'));
+    expect(code, isNot(contains('unmodifiable')));
+    expect(code, contains('this.x == other.x'));
+  });
+
+  test('a partial Set<String (no close) is not treated as a collection', () {
+    final code = _emit(const PolymorphicField(name: 'x', type: 'Set<String'));
+    expect(code, isNot(contains('unmodifiable')));
+    expect(code, contains('this.x == other.x'));
+  });
+
+  test('a partial Map<String (no close) is not treated as a collection', () {
+    final code = _emit(const PolymorphicField(name: 'x', type: 'Map<String'));
+    expect(code, isNot(contains('unmodifiable')));
+    expect(code, contains('this.x == other.x'));
+  });
+
+  test('a collection field compares by content', () {
+    // Kills the `!= null` -> `== null` mutant (L33 neq): a collection-only
+    // field must still content-compare via the left disjunct.
     final code = _emit(
-      const PolymorphicField(name: 'tags', type: 'List<String>'),
+      const PolymorphicField(name: 'xs', type: 'List<String>'),
     );
-    expect(code, contains('ZorphyCollections.hash(tags)'));
+    expect(code, contains('ZorphyCollections.equals(this.xs, other.xs)'));
+  });
+
+  test('a type-parameter field with a super keyword is content-compared', () {
+    // Kills the `|super|` -> `|!(super)|` regex mutant (L23 or_chain): the
+    // `super` keyword must still split to the bare `T`. A full `super Bound`
+    // bound can't be emitted (the formatter rejects it), so the bare `super`
+    // keyword exercises the same split.
+    final code = _emitParams(
+      const PolymorphicField(name: 'value', type: 'T'),
+      params: const [r'T super'],
+    );
+    expect(code, contains('ZorphyCollections.equals(this.value, other.value)'));
+    expect(code, isNot(contains('unmodifiable')));
   });
 
   test('a type-parameter field compares by content (#1303)', () {
-    final code = _emitNode(
-      _typedNode(r'$Box', const ['T']),
+    final code = _emitParams(
       const PolymorphicField(name: 'value', type: 'T'),
+      params: const ['T'],
     );
     expect(code, contains('ZorphyCollections.hash(value)'));
   });
 
   test('a bounded type-parameter field compares by content (#1303)', () {
-    final code = _emitNode(
-      _typedNode(r'$Box2', const ['T extends Comparable']),
+    final code = _emitParams(
       const PolymorphicField(name: 'value', type: 'T'),
+      params: const ['T extends Comparable'],
     );
     expect(code, contains('ZorphyCollections.hash(value)'));
   });

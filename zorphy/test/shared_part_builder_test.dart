@@ -546,6 +546,279 @@ void main() {
       expect(await foreign(), isEmpty);
     });
 
+    test('a zorphy-generated concrete (ZorphyValueBase, not the archetype contract) is seeded', () async {
+      // The real emitter's shape: the concrete implements the archetype
+      // base, never its `$` contract (#1301). The old supertype-only check
+      // rejected this; the fix accepts it via the base interface.
+      write(
+        'money.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $ZfaMoney {'
+            '\n'
+            '  int get amountMinor;\n'
+            '}\n'
+            '\n'
+            r'final class ZfaMoney implements ZorphyValueBase {'
+            '\n'
+            '  @override\n'
+            '  final int amountMinor;\n'
+            '  const ZfaMoney(this.amountMinor);\n'
+            '}\n'
+            '\n'
+            'final class ZfaMoneyMockData {\n'
+            '  ZfaMoneyMockData._();\n'
+            '\n'
+            '  static ZfaMoney single({int seed = 0, int depth = 0}) =>\n'
+            '      ZfaMoney(seed + 1000);\n'
+            '\n'
+            '  static ZfaMoney? maybeSingle({int seed = 0, int depth = 0}) =>\n'
+            '      single(seed: seed, depth: depth);\n'
+            '}\n',
+      );
+      writeWallet();
+
+      expect(await foreign(), contains('ZfaMoney'));
+    });
+
+    test('a zorphy-generated entity concrete (ZorphyEntityBase, not the archetype contract) is seeded', () async {
+      // The real emitter's entity shape: the concrete implements
+      // ZorphyEntityBase<Id>, never its `$` contract (#1301). Without the
+      // entity base in _archetypeBaseNames this fixture would be refused.
+      write(
+        'money.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            r'@ZorphyEntity(principalKey: #id)'
+            '\n'
+            r'abstract class $ZfaEntity {'
+            '\n'
+            '  String get id;\n'
+            '}\n'
+            '\n'
+            r'final class ZfaEntity implements ZorphyEntityBase<String> {'
+            '\n'
+            '  @override\n'
+            '  final String id;\n'
+            '  const ZfaEntity(this.id);\n'
+            '}\n'
+            '\n'
+            'final class ZfaEntityMockData {\n'
+            '  ZfaEntityMockData._();\n'
+            '\n'
+            '  static ZfaEntity single({int seed = 0, int depth = 0}) =>\n'
+            '      ZfaEntity(seed.toString());\n'
+            '\n'
+            '  static ZfaEntity? maybeSingle({int seed = 0, int depth = 0}) =>\n'
+            '      single(seed: seed, depth: depth);\n'
+            '}\n',
+      );
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'money.dart';\n"
+            "part 'nodes.zorphy.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Wallet {'
+            '\n'
+            '  ZfaEntity get balance;\n'
+            '}\n',
+      );
+
+      expect(await foreign(), contains('ZfaEntity'));
+    });
+
+    test('a zorphy-generated union concrete (ZorphyUnionBase, not the archetype contract) is seeded', () async {
+      // The real emitter's union shape: the concrete implements
+      // ZorphyUnionBase, never its `$` contract (#1301). Without the union
+      // base in _archetypeBaseNames this fixture would be refused.
+      write(
+        'money.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            r'@ZorphyUnion()'
+            '\n'
+            r'abstract class $ZfaUnion {'
+            '\n'
+            '  int get id;\n'
+            '}\n'
+            '\n'
+            r'final class ZfaUnion implements ZorphyUnionBase {'
+            '\n'
+            '  @override\n'
+            '  final int id;\n'
+            '  const ZfaUnion(this.id);\n'
+            '}\n'
+            '\n'
+            'final class ZfaUnionMockData {\n'
+            '  ZfaUnionMockData._();\n'
+            '\n'
+            '  static ZfaUnion single({int seed = 0, int depth = 0}) =>\n'
+            '      ZfaUnion(seed + 1000);\n'
+            '\n'
+            '  static ZfaUnion? maybeSingle({int seed = 0, int depth = 0}) =>\n'
+            '      single(seed: seed, depth: depth);\n'
+            '}\n',
+      );
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'money.dart';\n"
+            "part 'nodes.zorphy.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Wallet {'
+            '\n'
+            '  ZfaUnion get balance;\n'
+            '}\n',
+      );
+
+      expect(await foreign(), contains('ZfaUnion'));
+    });
+
+    test('a non-archetype with a MockData is not registered', () async {
+      // No `$Plain` contract exists, so there is no archetype to seed through
+      // even though PlainMockData exposes the seed builders (#1301 criterion 2).
+      write(
+        'money.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            '/// Not an archetype: no \$Plain contract, so its MockData is refused.\n'
+            'final class Plain {}\n'
+            '\n'
+            'final class PlainMockData {\n'
+            '  PlainMockData._();\n'
+            '\n'
+            '  static Plain single({int seed = 0, int depth = 0}) => Plain();\n'
+            '\n'
+            '  static Plain? maybeSingle({int seed = 0, int depth = 0}) =>\n'
+            '      single(seed: seed, depth: depth);\n'
+            '}\n',
+      );
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'money.dart';\n"
+            "part 'nodes.zorphy.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Wallet {'
+            '\n'
+            '  Plain? get plain;\n'
+            '}\n',
+      );
+
+      expect(await foreign(), isEmpty);
+    });
+
+    test('a local look-alike base is not a zorphy archetype (#1301 hardening)', () async {
+      // A foreign library declares its OWN `ZorphyValueBase` and implements
+      // it with a non-archetype `Plain`, alongside a parseable annotated
+      // `$Plain` contract and assignable `PlainMockData` builders. A name-only
+      // base lookup would accept `Plain` and register it; the
+      // declaring-library check must refuse it. (money.dart is resolved, not
+      // built, in this unit test, so the annotated `$Plain` and the
+      // hand-written `Plain` coexist without a generated-concrete clash.)
+      write(
+        'money.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            '// Foreign look-alike base, shadowing the canonical\n'
+            '// zorphy_annotation base a generated concrete implements.\n'
+            'abstract class ZorphyValueBase {}\n'
+            '\n'
+            'final class Plain implements ZorphyValueBase {\n'
+            '  const Plain();\n'
+            '}\n'
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Plain {'
+            '\n'
+            '  int get value;\n'
+            '}\n'
+            '\n'
+            'final class PlainMockData {\n'
+            '  PlainMockData._();\n'
+            '\n'
+            '  static Plain single({int seed = 0, int depth = 0}) => Plain();\n'
+            '\n'
+            '  static Plain? maybeSingle({int seed = 0, int depth = 0}) =>\n'
+            '      single(seed: seed, depth: depth);\n'
+            '}\n',
+      );
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'money.dart';\n"
+            "part 'nodes.zorphy.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Wallet {'
+            '\n'
+            '  Plain? get plain;\n'
+            '}\n',
+      );
+
+      expect(await foreign(), isEmpty);
+    });
+
+    test('a non-archetype with a parseable contract is refused at the archetype '
+        'check, not the contract lookup (#1301 isolation)', () async {
+      // The contract lookup must PASS here: the contract is parseable and
+      // PlainMockData is its sibling in the same library. Plain implements
+      // neither the contract nor any archetype base, so the ONLY thing that
+      // can refuse it is the archetype check — isolating criterion 2 from
+      // the contract lookup. money.dart is resolved, not built, so the
+      // annotated $Plain emits no clashing concrete.
+      write(
+        'money.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Plain {'
+            '\n'
+            '  int get value;\n'
+            '}\n'
+            '\n'
+            '/// Not a zorphy archetype: implements no contract and no base\n'
+            '/// interface, so the archetype check refuses it.\n'
+            'final class Plain {}\n'
+            '\n'
+            'final class PlainMockData {\n'
+            '  PlainMockData._();\n'
+            '\n'
+            '  static Plain single({int seed = 0, int depth = 0}) => Plain();\n'
+            '\n'
+            '  static Plain? maybeSingle({int seed = 0, int depth = 0}) =>\n'
+            '      single(seed: seed, depth: depth);\n'
+            '}\n',
+      );
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'money.dart';\n"
+            "part 'nodes.zorphy.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Wallet {'
+            '\n'
+            '  Plain? get plain;\n'
+            '}\n',
+      );
+
+      expect(await foreign(), isEmpty);
+    });
+
     test('an archetype of this run is not registered as foreign', () async {
       // Declared by the wallet library itself: it is already in the IR's
       // known contracts, so registering it as foreign would be redundant.
