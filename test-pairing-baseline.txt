@@ -29,13 +29,9 @@ zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart
 zorphy/lib/src/emission/archetype_composer/patch_surface.dart
-zorphy/lib/src/emission/archetype_composer/walk_helpers.dart
 zorphy/lib/src/emission/boundary_codec_emitter/classify.dart
 zorphy/lib/src/emission/boundary_codec_emitter/decode_collections.dart
-zorphy/lib/src/emission/boundary_codec_emitter/emit_stage.dart
-zorphy/lib/src/emission/boundary_codec_emitter/encode.dart
 zorphy/lib/src/emission/boundary_codec_emitter/fromwire_body.dart
-zorphy/lib/src/emission/boundary_codec_emitter/helper_specs.dart
 zorphy/lib/src/emission/boundary_codec_emitter/private_helpers.dart
 zorphy/lib/src/emission/boundary_codec_emitter/read_field.dart
 zorphy/lib/src/emission/emission_name_helpers.dart
@@ -53,7 +49,6 @@ zorphy/lib/src/emission/mock_fixture_emitter/default_seeds.dart
 zorphy/lib/src/emission/mock_fixture_emitter/seed_helpers.dart
 zorphy/lib/src/emission/mock_fixture_emitter/type_fit.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_constants.dart
-zorphy/lib/src/emission/polymorphic_class_emitter/class_emit_stage.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_equality_members.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/polymorphic_field.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/variant_code_helpers.dart
@@ -67,7 +62,6 @@ zorphy/lib/src/emission/polymorphic_patch_emitter/class_builders.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/emit_stage.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/member_stage_apply.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/member_stage_envelope.dart
-zorphy/lib/src/emission/polymorphic_patch_emitter/method_helpers.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/subtype_stage.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/wire_stage.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart
@@ -75,9 +69,7 @@ zorphy/lib/src/helpers.dart
 zorphy/lib/src/helpers/enum_names.dart
 zorphy/lib/src/helpers/patch_class.dart
 zorphy/lib/src/helpers/type_text.dart
-zorphy/lib/src/mcp/zorphy_mcp_server/definitions.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/json_helpers.dart
-zorphy/lib/src/mcp/zorphy_mcp_server/more_tools.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/tools.dart
 zorphy/lib/src/migration/v3_codemod/codemod_ast.dart
 zorphy/lib/src/migration/v3_codemod/codemod_class_scan.dart

@@ -39,7 +39,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
         // known node names; re-classifying `type.inner` here would lose that
         // context and turn a `List<Child>` into a scalar list whose elements
         // are never converted through `toWire()`.
-        final element = _encodeElement(
+        final element = _encodeListMapElement(
           type.elementShape,
           type.inner,
           recursion: recursion,
@@ -49,7 +49,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
         );
         return element == null ? name : '$name.map((e) => $element).toList()';
       case _Shape.map:
-        final value = _encodeElement(
+        final value = _encodeListMapElement(
           type.elementShape,
           type.inner,
           recursion: recursion,
@@ -214,6 +214,35 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
         // recursion guard, which used the same `_ => name` fallback.
         return null;
     }
+  }
+
+  // The per-element encode expression for a `List`/`Map` element of [shape],
+  /// or `null` when the element needs no conversion.
+  ///
+  /// A nullable NODE element (`List<Node?>` / `Map<K, Node?>`) would dereference
+  /// a nullable local with no check, so it carries `e == null ? null : ...` —
+  /// mirroring the nullability the `Set` path guards. The `Set` path calls
+  /// [_encodeElement] directly and keeps its emission unchanged (issue #1329).
+  String? _encodeListMapElement(
+    _Shape shape,
+    String inner, {
+    String? recursion,
+    Set<String> enumTypes = const {},
+    List<String> encoders = const [],
+    Map<String, String> encoderNames = const {},
+  }) {
+    final element = _encodeElement(
+      shape,
+      inner,
+      recursion: recursion,
+      enumTypes: enumTypes,
+      encoders: encoders,
+      encoderNames: encoderNames,
+    );
+    if (element == null) return null;
+    return shape == _Shape.node && inner.endsWith('?')
+        ? 'e == null ? null : $element'
+        : element;
   }
 
   /// The sort to apply to a `Set` field's wire list, or null when it keeps

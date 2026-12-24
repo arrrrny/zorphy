@@ -452,4 +452,25 @@ void main() {
       });
     });
   });
+
+  group('different collection types are not equal (deep fallback)', () {
+    test('Eq between a List and a Map/Set is false (falls through to the != fallback)', () {
+      final listItem = Item(payload: [1, 2, 3]);
+      final mapItem = Item(payload: {'a': 1});
+      final setItem = Item(payload: {1, 2, 3});
+      // List vs Map, List vs Set, Map vs List reach the _compareCollections
+      // fallback (L109) with two different collection types, where `==` is
+      // false; the mutant `a != b` would wrongly report them equal.
+      expect(Eq<Item, Object?>(payload, {'a': 1}).matches(listItem), isFalse);
+      expect(Eq<Item, Object?>(payload, {1, 2, 3}).matches(listItem), isFalse);
+      expect(Eq<Item, Object?>(payload, [1]).matches(mapItem), isFalse);
+      expect(Eq<Item, Object?>(payload, [1]).matches(setItem), isFalse);
+      expect(Neq<Item, Object?>(payload, {'a': 1}).matches(listItem), isTrue);
+      // Neq for the reverse Map pairing and both Set pairings (List vs Map,
+      // Set vs List, List vs Set).
+      expect(Neq<Item, Object?>(payload, [1]).matches(mapItem), isTrue);
+      expect(Neq<Item, Object?>(payload, {1, 2, 3}).matches(listItem), isTrue);
+      expect(Neq<Item, Object?>(payload, [1]).matches(setItem), isTrue);
+    });
+  });
 }

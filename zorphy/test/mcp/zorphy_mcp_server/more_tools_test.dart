@@ -1,0 +1,395 @@
+// Paired suite for `lib/src/mcp/zorphy_mcp_server/more_tools.dart`
+// (AGENTS.md rule 9): the quick `new_entity` default field, the `list_entities`
+// generated-file/enum filters, and `runProcessCapturingOutput`'s kill-on-timeout.
+// The build/validate handlers that spawn processes need real project fixtures and
+// are covered by their own tests; this file pins the pure/stdio behaviours the
+// fast MCP suites leave open.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zorphy/src/mcp/zorphy_mcp_server.dart' as server;
+
+void main() {
+  group('new_entity default field (no fields given)', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_');
+      server.workspaceRootOverride = workdir.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    test('a new_entity with no fields gets the default id field', () async {
+      // L10: the fallback `fieldDefinitions(const [{'name':'id',...}])` must not
+      // be emptied — a field-less new_entity still creates the single identity
+      // field, so the result reports one field (not zero).
+      final response = await _callTool('new_entity', {'name': 'Quick'});
+      expect(_isError(response), isFalse, reason: _text(response));
+      expect(_text(response), contains('Fields: 1'), reason: _text(response));
+    });
+  });
+
+  group('list_entities filters', () {
+    late Directory workdir;
+    late Directory entities;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_list_');
+      entities = Directory('${workdir.path}/entities')..createSync();
+      server.workspaceRootOverride = workdir.path;
+      // A real annotated class (should be listed).
+      File('${entities.path}/model.dart').writeAsStringSync(
+        'import \'zorphy_annotation/zorphy_annotation.dart\';\n'
+        '@ZorphyEntity\nclass Model {}\n',
+      );
+      // An enum (should be listed by the EnumDeclaration branch).
+      File('${entities.path}/color.dart')
+          .writeAsStringSync('enum Color { red, green }\n');
+      // Generated files that MUST be skipped even though they carry an
+      // annotation — the .g.dart / .zorphy.dart / .freezed.dart filter.
+      File('${entities.path}/model.g.dart').writeAsStringSync(
+        'import \'zorphy_annotation/zorphy_annotation.dart\';\n'
+        '@ZorphyEntity\nclass GeneratedG {}\n',
+      );
+      File('${entities.path}/model.zorphy.dart').writeAsStringSync(
+        'import \'zorphy_annotation/zorphy_annotation.dart\';\n'
+        '@ZorphyEntity\nclass GeneratedZ {}\n',
+      );
+      File('${entities.path}/model.freezed.dart').writeAsStringSync(
+        'import \'zorphy_annotation/zorphy_annotation.dart\';\n'
+        '@ZorphyEntity\nclass GeneratedF {}\n',
+      );
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    test('list_entities lists the source class and enum but skips generated files', () async {
+      // L206/L207/L208: the skip chain (`|| endsWith .g.dart/.zorphy.dart/
+      // .freezed.dart`) must OR, not AND — a generated file must not be listed.
+      // L217: the enum must still be listed (its add is not removed).
+      final response = await _callTool('list_entities', {
+        'directory': entities.path,
+      });
+      final text = _text(response);
+      expect(_isError(response), isFalse, reason: text);
+      expect(text, contains('Model'), reason: text);
+      expect(text, contains('Color'), reason: 'the enum must be listed: $text');
+      expect(text, isNot(contains('GeneratedG')), reason: text);
+      expect(text, isNot(contains('GeneratedZ')), reason: text);
+      expect(text, isNot(contains('GeneratedF')), reason: text);
+    });
+  });
+
+  group('runProcessCapturingOutput', () {
+    test('kills a process that outlives the timeout and does not let it finish', () async {
+      // L99: the `process.kill(sigkill)` in the timeout catch must run — a
+      // child that would write a marker after the timeout must be killed before
+      // it can, and the call must report "was killed".
+      final marker =
+          '/tmp/zorphy_mt_marker_${DateTime.now().microsecondsSinceEpoch}';
+      await expectLater(
+        server.runProcessCapturingOutput('python3', [
+          '-c',
+          'import time; time.sleep(3); open("$marker", "w").close()',
+        ], timeout: const Duration(milliseconds: 400)),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.toString(),
+            'message',
+            contains('was killed'),
+          ),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(
+        File(marker).existsSync(),
+        isFalse,
+        reason: 'the child must be killed before its post-timeout write',
+      );
+    });
+  });
+
+  group('build handler (real subprocess failure)', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_build_');
+      server.workspaceRootOverride = workdir.path; // no pubspec
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    test('a failing build reports the real runner error, not a kill', () async {
+      // L53: `_buildTimeout` must be positive — a negative timeout would kill
+      // the child immediately and surface "was killed" instead of the runner's
+      // own diagnostic. Clean runs the (failing) build to completion and reports
+      // build_runner's real error.
+      final response = await _callTool('build', {});
+      final text = _text(response);
+      expect(_isError(response), isTrue, reason: text);
+      expect(text, contains('build_runner exited'), reason: text);
+      expect(text, isNot(contains('was killed')), reason: text);
+    });
+  });
+
+  group('validate handler (findings rendering)', () {
+    late Directory workdir;
+    late Directory pkg;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_val_');
+      pkg = Directory('${workdir.path}/pkg')..createSync();
+      File('${pkg.path}/pubspec.yaml')
+          .writeAsStringSync('name: pkg\nenvironment:\n  sdk: ^3.0.0\n');
+      Directory('${pkg.path}/lib').createSync();
+      File('${pkg.path}/lib/lib.dart')
+          .writeAsStringSync('int add(int a, int b) => a - b;\n');
+      server.workspaceRootOverride = workdir.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    test('validate renders each finding with its file path', () async {
+      // L156 (lines list not cleared), L160 (filePath branch not swapped — the
+      // mutant drops the " (path)" suffix) and L161 (the finding line not
+      // corrupted) all show up in a validate that has one finding with a path.
+      final response = await _callTool('validate', {'directory': pkg.path});
+      final text = _text(response);
+      expect(_isError(response), isFalse, reason: text);
+      expect(text, contains('problem(s)'), reason: text);
+      expect(text, contains('No dependencies section'), reason: text);
+      // The finding line must use the "- " bullet — L161's mutant renders "+ ".
+      expect(text, contains('- [error]'), reason: text);
+      // The finding must carry its file path in parentheses — L160's swapped
+      // branch would omit it. Use the symlink-resolved path (the tool resolves
+      // /private/var while the temp dir is /var/folders).
+      final realPubspec = File('${pkg.path}/pubspec.yaml')
+          .resolveSymbolicLinksSync();
+      expect(text, contains('($realPubspec)'), reason: text);
+    });
+  });
+
+  group('new_entity confinement', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_conf_');
+      server.workspaceRootOverride = workdir.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    test('new_entity rejects an entity dir that is a symlink out of the workspace', () async {
+      // L20: `_confineDerivedTargets` must confine the derived entity dir and
+      // its file — an outputDir inside the workspace whose entity dir is a
+      // symlink to outside must be rejected before anything is written outside.
+      final outside = await Directory.systemTemp.createTemp('zorphy_mt_out_');
+      Directory('${workdir.path}/out').createSync();
+      Link('${workdir.path}/out/evil').createSync(outside.path);
+      final response = await _callTool('new_entity', {
+        'name': 'Evil',
+        'archetype': 'entity',
+        'outputDir': '${workdir.path}/out',
+      });
+      expect(_isError(response), isTrue, reason: _text(response));
+      expect(
+        Directory('${outside.path}/evil').existsSync(),
+        isFalse,
+        reason: 'nothing may be written through the escaping symlink',
+      );
+      await outside.delete(recursive: true);
+    });
+  });
+}
+
+/// Drives one `tools/call` through the server's own `main` over scripted
+/// stdin/stdout (isolate-local, so it does not race other suites).
+Future<Map<String, Object?>> _callTool(
+  String tool,
+  Map<String, Object?> arguments,
+) async {
+  final stdin = _ScriptedStdin([
+    '{"jsonrpc":"2.0","id":1,"method":"initialize"}',
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call",'
+        '"params":{"name":"$tool","arguments":'
+        '${jsonEncode(arguments)}}}',
+  ]);
+  final out = _CapturedStdout();
+  final err = _CapturedStdout();
+  await IOOverrides.runZoned(
+    () => server.main(const <String>[]),
+    stdin: () => stdin,
+    stdout: () => out,
+    stderr: () => err,
+  );
+  await out.close();
+  await err.close();
+  final lines = const LineSplitter()
+      .convert(out.text)
+      .where((l) => l.isNotEmpty)
+      .toList();
+  for (final line in lines.reversed) {
+    final decoded = jsonDecode(line) as Map<String, Object?>;
+    if (decoded['id'] == 2) return decoded;
+  }
+  fail(
+    'no tools/call response for $tool; stdout: ${out.text} stderr: ${err.text}',
+  );
+}
+
+bool _isError(Map<String, Object?> response) {
+  final result = response['result'];
+  return result is Map && result['isError'] == true;
+}
+
+String _text(Map<String, Object?> response) {
+  final result = response['result'];
+  if (result is Map) {
+    final content = result['content'];
+    if (content is List && content.isNotEmpty) {
+      final first = content.first;
+      if (first is Map && first['text'] is String)
+        return first['text'] as String;
+    }
+  }
+  if (response['error'] is Map) return 'error: ${response['error']}';
+  return response.toString();
+}
+
+/// A [Stdin] over a fixed script of lines, installed through [IOOverrides].
+class _ScriptedStdin extends Stream<List<int>> implements Stdin {
+  _ScriptedStdin(Iterable<String> lines)
+    : _source = Stream<List<int>>.multi((controller) {
+        for (final line in lines) {
+          controller.add(utf8.encode('$line\n'));
+        }
+        unawaited(controller.close());
+      });
+
+  final Stream<List<int>> _source;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => _source.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+
+  @override
+  int readByteSync() => throw UnsupportedError('readByteSync');
+
+  @override
+  String? readLineSync({
+    Encoding encoding = systemEncoding,
+    bool retainNewlines = false,
+  }) => throw UnsupportedError('readLineSync');
+
+  @override
+  bool get echoMode => true;
+
+  @override
+  set echoMode(bool echoMode) {}
+
+  @override
+  bool get echoNewlineMode => true;
+
+  @override
+  set echoNewlineMode(bool echoNewlineMode) {}
+
+  @override
+  bool get lineMode => true;
+
+  @override
+  set lineMode(bool lineMode) {}
+
+  @override
+  bool get hasTerminal => false;
+
+  @override
+  bool get supportsAnsiEscapes => false;
+}
+
+/// A [Stdout] that keeps what was written, installed through [IOOverrides].
+class _CapturedStdout implements Stdout {
+  final StringBuffer _buffer = StringBuffer();
+
+  String get text => _buffer.toString();
+
+  @override
+  Encoding encoding = utf8;
+
+  @override
+  String lineTerminator = '\n';
+
+  @override
+  bool get hasTerminal => false;
+
+  @override
+  int get terminalColumns => 80;
+
+  @override
+  int get terminalLines => 24;
+
+  @override
+  bool get supportsAnsiEscapes => false;
+
+  @override
+  IOSink get nonBlocking => this;
+
+  @override
+  void add(List<int> data) => _buffer.write(utf8.decode(data));
+
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) {}
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) async {}
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<void> get done async {}
+
+  @override
+  Future<void> flush() async {}
+
+  @override
+  void write(Object? object) => _buffer.write(object);
+
+  @override
+  void writeAll(Iterable<dynamic> objects, [String separator = '']) =>
+      _buffer.writeAll(objects, separator);
+
+  @override
+  void writeCharCode(int charCode) => _buffer.writeCharCode(charCode);
+
+  @override
+  void writeln([Object? object = '']) => _buffer.writeln(object);
+}
