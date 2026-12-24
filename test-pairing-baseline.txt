@@ -29,7 +29,6 @@ zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart
 zorphy/lib/src/emission/archetype_composer/patch_surface.dart
-zorphy/lib/src/emission/archetype_composer/walk_helpers.dart
 zorphy/lib/src/emission/boundary_codec_emitter/classify.dart
 zorphy/lib/src/emission/boundary_codec_emitter/decode_collections.dart
 zorphy/lib/src/emission/boundary_codec_emitter/emit_stage.dart
@@ -74,9 +73,7 @@ zorphy/lib/src/helpers.dart
 zorphy/lib/src/helpers/enum_names.dart
 zorphy/lib/src/helpers/patch_class.dart
 zorphy/lib/src/helpers/type_text.dart
-zorphy/lib/src/mcp/zorphy_mcp_server/definitions.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/json_helpers.dart
-zorphy/lib/src/mcp/zorphy_mcp_server/more_tools.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/tools.dart
 zorphy/lib/src/migration/v3_codemod/codemod_ast.dart
 zorphy/lib/src/migration/v3_codemod/codemod_class_scan.dart
