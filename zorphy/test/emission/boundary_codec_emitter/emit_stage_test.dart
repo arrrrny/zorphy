@@ -1,0 +1,87 @@
+// Paired test for
+// zorphy/lib/src/emission/boundary_codec_emitter/emit_stage.dart (AGENTS.md
+// §3.9). Fast fixtures via BoundaryCodecEmitter.fromWire (no analyzer — the
+// full survey of this file hangs on a looping mutant, so the pinned
+// expressions are asserted directly).
+//
+// Each test pins one branch a builtin mutation flips:
+//  * L73 number.negative — the fromWire maxDepth default must stay 64;
+//  * L104 and/op.eq/op.neq — the
+//    `upcaster != null && node.migrateWireName == null` gate on the optional
+//    migrateWire parameter: a plain node must NOT emit it (the || mutant
+//    adds it, the == mutant inverts the gate and adds it);
+//  * L235 and/and_chain — the abstractRoot
+//    `isUnion && isSealedRoot && !isConcreteLeaf` gate: a union root that is
+//    a concrete leaf emits a concrete body, not an abstract declaration (the
+//    || mutant treats it as abstract).
+
+import 'package:code_builder/code_builder.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
+import 'package:zorphy/src/emission/emitter.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+ZorphyNodeIr _node({
+  String className = r'$Product',
+  bool isUnion = false,
+  bool isSealedRoot = true,
+  bool isConcreteLeaf = true,
+  Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
+      migrateWire,
+  String? migrateWireName,
+}) =>
+    ZorphyNodeIr(
+      className: className,
+      cleanName: className.replaceAll(r'$', ''),
+      archetype: ArchetypeKind.entity,
+      isSealedRoot: isSealedRoot,
+      isAbstractIntermediate: false,
+      isConcreteLeaf: isConcreteLeaf,
+      isUnion: isUnion,
+      superTypes: const [],
+      directSubTypes: const [],
+      allConcreteLeaves: const [],
+      discriminatorKey: 'kind',
+      discriminatorValue: className.replaceAll(r'$', ''),
+      principalKeyFields: const ['id'],
+      fields: const [],
+      replaySafe: null,
+      isSyntheticLeaf: false,
+      migrateWire: migrateWire,
+      migrateWireName: migrateWireName,
+    );
+
+String _emitFromWire(ZorphyNodeIr node) =>
+    ZorphyEmitter().emitSpecs([
+      const BoundaryCodecEmitter().fromWire(node, {node.cleanName: []}),
+    ]);
+
+bool _has(String src, String needle) =>
+    src.replaceAll(RegExp(r'\s+'), ' ').contains(needle);
+
+void main() {
+  group('fromWire emit_stage edges (#1303)', () {
+    test('fromWire defaults maxDepth to 64 (L73)', () {
+      final src = _emitFromWire(_node());
+      // the number.negative mutant (-64) changes this default
+      expect(_has(src, 'int maxDepth = 64'), isTrue);
+    });
+
+    test('a plain node emits no migrateWire parameter (L104)', () {
+      final src = _emitFromWire(_node());
+      // the || mutant adds it (false || true), the == mutant inverts the gate
+      // and adds it; both wrongly declare the optional upcaster parameter
+      expect(_has(src, 'migrateWire'), isFalse);
+    });
+
+    test('a union root that is a concrete leaf emits a concrete body, not an '
+        'abstract declaration (L235)', () {
+      final src =
+          _emitFromWire(_node(isUnion: true, isSealedRoot: true, isConcreteLeaf: true));
+      // correct abstractRoot = false (concrete leaf) -> concrete body; the ||
+      // mutant treats it as abstract and emits a bodiless declaration
+      expect(_has(src, 'if (depth > maxDepth)'), isTrue);
+      expect(src, isNot(contains('abstract')));
+    });
+  });
+}
