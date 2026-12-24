@@ -41,6 +41,7 @@ void main() {
       final doctor = DoctorCommand();
       expect(doctor.name, 'doctor');
       expect(doctor.description, isNotEmpty);
+      expect(doctor.description, contains('stale/corrupt'));
     });
 
     test('lists a v3 declaration with its annotation', () async {
@@ -91,6 +92,18 @@ class NotArchetype {}
       expect(output, isNot(contains('Hidden')));
       expect(output, isNot(contains('Unannotated')));
       expect(output, isNot(contains('NotArchetype')));
+    });
+
+    test('defaults the output directory to lib/src/domain/entities when --output is omitted', () async {
+      final (code, output, _) = await _run(
+        (out, err) => ListCommand(output: out, errorOutput: err),
+        ['list'],
+      );
+      expect(code, 0);
+      expect(
+        output,
+        contains('No entities found. Directory does not exist: lib/src/domain/entities'),
+      );
     });
   });
 
@@ -167,6 +180,10 @@ abstract class \$Box<T> {}
         }
         expect(findings.any((f) => f.containsKey('filePath')), isTrue);
         expect(findings.any((f) => f.containsKey('lineNumber')), isTrue);
+        // The `!=` -> `==` mutant at line 169 omits 'lineNumber' for findings
+        // that have one and adds it as null for those that do not, so require
+        // at least one finding with a genuinely non-null line number.
+        expect(findings.any((f) => f['lineNumber'] != null), isTrue);
       },
     );
 
@@ -208,6 +225,37 @@ abstract class \$Thing {}
       expect(output, contains('"findings"'));
       expect(output, contains('"filePath"'));
       expect(output, contains('"fixSuggestion"'));
+    });
+
+    test('scans a non-lib --source directory (ValidateCommand)', () async {
+      await File('${tmp.path}/pubspec.yaml').writeAsString('''
+name: fixture
+dependencies:
+  zorphy: any
+  zorphy_annotation: any
+''');
+      final lib = Directory('${tmp.path}/lib')..createSync();
+      final extra = Directory('${tmp.path}/extra')..createSync();
+      await File('${lib.path}/clean.dart').writeAsString('class Clean {}\n');
+      // A generic entity root in the extra source: only reported when the
+      // --source directory is part of the validator's sourceDirs.
+      await File('${extra.path}/bad.dart').writeAsString('''
+@ZorphyEntity()
+abstract class \$Box<T> {}
+''');
+      final (code, output, _) = await _run(
+        (out, err) => ValidateCommand(output: out, errorOutput: err),
+        ['validate', '--dir', tmp.path, '--source', extra.path, '--json'],
+      );
+      expect(code, 1);
+      final decoded = jsonDecode(output) as Map<String, dynamic>;
+      final findings = (decoded['findings'] as List).cast<Map<String, dynamic>>();
+      expect(
+        findings.any(
+          (f) => (f['filePath'] as String?)?.contains('bad.dart') ?? false,
+        ),
+        isTrue,
+      );
     });
   });
 
@@ -271,6 +319,23 @@ abstract class \$Thing {}
       );
       expect(code, 0);
       expect(output, contains('"health"'));
+    });
+
+    test('scans a non-lib --source directory for stale parts (DoctorCommand)', () async {
+      final lib = Directory('${tmp.path}/lib')..createSync();
+      final extra = Directory('${tmp.path}/extra')..createSync();
+      await File('${lib.path}/keep.dart').writeAsString('// lib\n');
+      await File('${extra.path}/stale.zorphy.dart').writeAsString('// stale\n');
+      final (_, output, _) = await _run(
+        (out, err) => DoctorCommand(output: out, errorOutput: err),
+        ['doctor', '--dir', tmp.path, '--source', extra.path, '--dry-run', '--json'],
+      );
+      final decoded = jsonDecode(output) as Map<String, dynamic>;
+      expect(
+        (decoded['deletedFiles'] as List)
+            .any((f) => f.toString().contains('stale.zorphy.dart')),
+        isTrue,
+      );
     });
 
     test('commands default to the process sinks', () async {
