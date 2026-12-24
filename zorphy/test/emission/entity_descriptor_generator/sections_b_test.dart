@@ -135,7 +135,18 @@ void main() {
       expect(code, contains('ZorphyWireMode.tolerant'));
     });
 
-    test('principalKeyOf is emitted for a scalar identity only', () {
+    test('an identity entity with a composite key emits no principalKeyOf (L229)', () {
+    // identity && singleKey must be false for a multi-key identity: the `||`
+    // mutant would wrongly emit principalKeyOf.
+    final composite = _node(
+      r'$Item',
+      fields: [_fld('id', 'String'), _fld('name', 'String')],
+      principalKeyFields: const ['id', 'name'],
+    );
+    expect(_render(_ir([composite])), isNot(contains('principalKeyOf')));
+  });
+
+  test('principalKeyOf is emitted for a scalar identity only', () {
       final single = _node(
         r'$Product',
         principalKeyFields: ['id'],
