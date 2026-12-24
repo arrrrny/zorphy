@@ -136,29 +136,29 @@ void main() {
     });
 
     test('an identity entity with a composite key emits no principalKeyOf (L229)', () {
-    // identity && singleKey must be false for a multi-key identity: the `||`
-    // mutant would wrongly emit principalKeyOf.
-    final composite = _node(
-      r'$Item',
-      fields: [_fld('id', 'String'), _fld('name', 'String')],
-      principalKeyFields: const ['id', 'name'],
-    );
-    expect(_render(_ir([composite])), isNot(contains('principalKeyOf')));
-  });
+      // identity && singleKey must be false for a multi-key identity: the `||`
+      // mutant would wrongly emit principalKeyOf.
+      final composite = _node(
+        r'$Item',
+        fields: [_fld('id', 'String'), _fld('name', 'String')],
+        principalKeyFields: const ['id', 'name'],
+      );
+      expect(_render(_ir([composite])), isNot(contains('principalKeyOf')));
+    });
 
-  test('a non-identity entity with a single key emits no principalKeyOf (L229 &&->||)', () {
-    // identity=false && singleKey=true must be false; the !()-mutant
-    // (!identity && singleKey) would wrongly emit principalKeyOf here.
-    final valueSingle = _node(
-      r'$Input',
-      archetype: ArchetypeKind.value,
-      fields: [_fld('id', 'String')],
-      principalKeyFields: const ['id'],
-    );
-    expect(_render(_ir([valueSingle])), isNot(contains('principalKeyOf')));
-  });
+    test('a non-identity entity with a single key emits no principalKeyOf (L229 &&->||)', () {
+      // identity=false && singleKey=true must be false; the !()-mutant
+      // (!identity && singleKey) would wrongly emit principalKeyOf here.
+      final valueSingle = _node(
+        r'$Input',
+        archetype: ArchetypeKind.value,
+        fields: [_fld('id', 'String')],
+        principalKeyFields: const ['id'],
+      );
+      expect(_render(_ir([valueSingle])), isNot(contains('principalKeyOf')));
+    });
 
-  test('principalKeyOf is emitted for a scalar identity only', () {
+    test('principalKeyOf is emitted for a scalar identity only', () {
       final single = _node(
         r'$Product',
         principalKeyFields: ['id'],
