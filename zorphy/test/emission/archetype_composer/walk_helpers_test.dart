@@ -42,39 +42,54 @@ PolymorphicIr _ir(List<ZorphyNodeIr> nodes) => PolymorphicIr(
   diagnostics: const [],
 );
 
-/// A generic pruned `Box<T>` plus a non-generic `Holder` whose single field is
-/// [fieldType]; composing must throw because the field's wire base is the
-/// pruned generic `Box`.
-void expectThrowsForFieldType(String fieldType) {
+/// A generic pruned `<generic><T>` plus a non-generic `Holder` whose single
+/// field is [fieldType] (written with [generic] in place of the bare type);
+/// composing must throw because the field's wire base is the pruned generic.
+void expectThrowsForFieldType(String generic, String fieldType) {
   final ir = _ir([
-    _node(r'$Box', typeParameters: const ['T']),
+    _node('\$$generic', typeParameters: const ['T']),
     _node(r'$Holder', fields: [_fld('value', fieldType)]),
   ]);
   expect(
     () => const ArchetypeComposer().compose(ir),
     throwsA(isA<ArgumentError>()),
-    reason: 'field "$fieldType" bases on the pruned generic Box and must throw',
+    reason: 'field "$fieldType" bases on the pruned generic $generic and must throw',
   );
 }
 
 void main() {
   test('nullable generic field is pruned (nullable strip)', () {
-    expectThrowsForFieldType('Box?');
+    expectThrowsForFieldType('Box', 'Box?');
   });
 
   test('Map<String, Generic> field is pruned (2-arg unwrap)', () {
-    expectThrowsForFieldType('Map<String, Box>');
+    expectThrowsForFieldType('Box', 'Map<String, Box>');
   });
 
   test('List<Generic> field is pruned (List unwrap)', () {
-    expectThrowsForFieldType('List<Box>');
+    expectThrowsForFieldType('Box', 'List<Box>');
   });
 
   test('List<Generic?> field is pruned (final nullable strip)', () {
-    expectThrowsForFieldType('List<Box?>');
+    expectThrowsForFieldType('Box', 'List<Box?>');
   });
 
   test('Map<String, Generic?> field is pruned (final strip + split)', () {
-    expectThrowsForFieldType('Map<String, Box?>');
+    expectThrowsForFieldType('Box', 'Map<String, Box?>');
+  });
+
+  // Longer generic names expose off-by-one/substring-argument mutations in the
+  // unwrap that a short name like `Box` can mask.
+  test('long generic: Map<String, PrunedGeneric> is pruned', () {
+    expectThrowsForFieldType('PrunedGeneric', 'Map<String, PrunedGeneric>');
+  });
+  test('long generic: List<PrunedGeneric> is pruned', () {
+    expectThrowsForFieldType('PrunedGeneric', 'List<PrunedGeneric>');
+  });
+  test('long generic: PrunedGeneric? is pruned', () {
+    expectThrowsForFieldType('PrunedGeneric', 'PrunedGeneric?');
+  });
+  test('long generic: Map<String, PrunedGeneric?> is pruned', () {
+    expectThrowsForFieldType('PrunedGeneric', 'Map<String, PrunedGeneric?>');
   });
 }
