@@ -27,39 +27,36 @@ ZorphyNodeIr _node({
   bool isSealedRoot = true,
   bool isConcreteLeaf = true,
   Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
-      migrateWire,
+  migrateWire,
   String? migrateWireName,
-}) =>
-    ZorphyNodeIr(
-      className: className,
-      cleanName: className.replaceAll(r'$', ''),
-      archetype: ArchetypeKind.entity,
-      isSealedRoot: isSealedRoot,
-      isAbstractIntermediate: false,
-      isConcreteLeaf: isConcreteLeaf,
-      isUnion: isUnion,
-      superTypes: const [],
-      directSubTypes: const [],
-      allConcreteLeaves: const [],
-      discriminatorKey: 'kind',
-      discriminatorValue: className.replaceAll(r'$', ''),
-      principalKeyFields: const ['id'],
-      fields: const [],
-      replaySafe: null,
-      isSyntheticLeaf: false,
-      migrateWire: migrateWire,
-      migrateWireName: migrateWireName,
-    );
+}) => ZorphyNodeIr(
+  className: className,
+  cleanName: className.replaceAll(r'$', ''),
+  archetype: ArchetypeKind.entity,
+  isSealedRoot: isSealedRoot,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: isConcreteLeaf,
+  isUnion: isUnion,
+  superTypes: const [],
+  directSubTypes: const [],
+  allConcreteLeaves: const [],
+  discriminatorKey: 'kind',
+  discriminatorValue: className.replaceAll(r'$', ''),
+  principalKeyFields: const ['id'],
+  fields: const [],
+  replaySafe: null,
+  isSyntheticLeaf: false,
+  migrateWire: migrateWire,
+  migrateWireName: migrateWireName,
+);
 
-String _emitFromWire(ZorphyNodeIr node) =>
-    ZorphyEmitter().emitSpecs([
-      const BoundaryCodecEmitter().fromWire(node, {node.cleanName: []}),
-    ]);
+String _emitFromWire(ZorphyNodeIr node) => ZorphyEmitter().emitSpecs([
+  const BoundaryCodecEmitter().fromWire(node, {node.cleanName: []}),
+]);
 
-String _emitToWire(ZorphyNodeIr node) =>
-    ZorphyEmitter().emitSpecs([
-      const BoundaryCodecEmitter().toWire(node, {node.cleanName: []}),
-    ]);
+String _emitToWire(ZorphyNodeIr node) => ZorphyEmitter().emitSpecs([
+  const BoundaryCodecEmitter().toWire(node, {node.cleanName: []}),
+]);
 
 bool _has(String src, String needle) =>
     src.replaceAll(RegExp(r'\s+'), ' ').contains(needle);
@@ -79,8 +76,7 @@ void main() {
       expect(_has(src, 'migrateWire'), isFalse);
     });
 
-    test('a migrateWire upcaster (no name) adds the typed migrateWire param (L104)',
-      () {
+    test('a migrateWire upcaster (no name) adds the typed migrateWire param (L104)', () {
       final src = _emitFromWire(_node(migrateWire: (raw, fromVersion) => raw));
       // the op.eq mutant on `migrateWireName == null` omits the parameter; pin
       // the typed parameter in the signature, not just the bare name (the body
@@ -90,8 +86,9 @@ void main() {
 
     test('a union root that is a concrete leaf emits a concrete body, not an '
         'abstract declaration (L235)', () {
-      final src =
-          _emitFromWire(_node(isUnion: true, isSealedRoot: true, isConcreteLeaf: true));
+      final src = _emitFromWire(
+        _node(isUnion: true, isSealedRoot: true, isConcreteLeaf: true),
+      );
       // correct abstractRoot = false (concrete leaf) -> concrete body; the ||
       // mutant treats it as abstract and emits a bodiless declaration. The
       // concrete body carries the violations initializer; the abstract form
@@ -101,8 +98,7 @@ void main() {
       expect(src, isNot(contains('abstract')));
     });
 
-    test('a union root that is a concrete leaf toWires a concrete body (L235)',
-        () {
+    test('a union root that is a concrete leaf toWires a concrete body (L235)', () {
       final src = _emitToWire(
         _node(isUnion: true, isSealedRoot: true, isConcreteLeaf: true),
       );
@@ -114,26 +110,30 @@ void main() {
       expect(src, isNot(contains('abstract')));
     });
 
-    test('abstractRoot stays concrete across operand combinations (L235 chain)',
-        () {
-      // exercise the && chain with the middle/first operands flipped so a
-      // chain-reassociation or link flip changes the abstractRoot result
-      for (final combo in [
-        (isUnion: true, isSealedRoot: true, isConcreteLeaf: true),
-        (isUnion: true, isSealedRoot: false, isConcreteLeaf: true),
-        (isUnion: false, isSealedRoot: true, isConcreteLeaf: true),
-        (isUnion: false, isSealedRoot: false, isConcreteLeaf: true),
-      ]) {
-        final src = _emitToWire(
-          _node(
-            isUnion: combo.isUnion,
-            isSealedRoot: combo.isSealedRoot,
-            isConcreteLeaf: combo.isConcreteLeaf,
-          ),
-        );
-        // not a fully-abstract root (only all-three-true-negated is abstract)
-        expect(_has(src, 'final map'), isTrue, reason: 'combo $combo');
-      }
-    });
+    test(
+      'abstractRoot stays concrete across operand combinations (L235 chain)',
+      () {
+        // exercise the && chain with the middle/first operands flipped: every
+        // combo keeps isConcreteLeaf true, so the gate stays false and the body
+        // is emitted — this pins the negation and a || insertion in the chain
+        // (a reassociation alone cannot change the observable)
+        for (final combo in [
+          (isUnion: true, isSealedRoot: true, isConcreteLeaf: true),
+          (isUnion: true, isSealedRoot: false, isConcreteLeaf: true),
+          (isUnion: false, isSealedRoot: true, isConcreteLeaf: true),
+          (isUnion: false, isSealedRoot: false, isConcreteLeaf: true),
+        ]) {
+          final src = _emitToWire(
+            _node(
+              isUnion: combo.isUnion,
+              isSealedRoot: combo.isSealedRoot,
+              isConcreteLeaf: combo.isConcreteLeaf,
+            ),
+          );
+          // not a fully-abstract root (only all-three-true-negated is abstract)
+          expect(_has(src, 'final map'), isTrue, reason: 'combo $combo');
+        }
+      },
+    );
   });
 }
