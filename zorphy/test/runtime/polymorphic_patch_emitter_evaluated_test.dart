@@ -1224,21 +1224,21 @@ void main() {
     });
 
     test('an intermediate private field sharing a member name with a shared '
-      'field overrides the shared one', () {
-    final src = _emitter.emitIntermediatePatch(
-      name: 'Mid',
-      rootName: 'Event',
-      basePatchName: 'EventPatch',
-      fields: [field('_foo', 'String')],
-      sharedFields: const ['foo'],
-      leafNames: const ['Leaf'],
-    );
-    // the patch member is the underscore-stripped `foo`, which the root also
-    // owns, so the intermediate must redeclare it as an override
-    expect(has(src, '@override final PatchValue<String> foo'), isTrue);
-  });
+        'field overrides the shared one', () {
+      final src = _emitter.emitIntermediatePatch(
+        name: 'Mid',
+        rootName: 'Event',
+        basePatchName: 'EventPatch',
+        fields: [field('_foo', 'String')],
+        sharedFields: const ['foo'],
+        leafNames: const ['Leaf'],
+      );
+      // the patch member is the underscore-stripped `foo`, which the root also
+      // owns, so the intermediate must redeclare it as an override
+      expect(has(src, '@override final PatchValue<String> foo'), isTrue);
+    });
 
-  test('an intermediate with no leaves always throws on apply', () {
+    test('an intermediate with no leaves always throws on apply', () {
       final src = _emitter.emitIntermediatePatch(
         name: 'Sys',
         rootName: 'Event',
