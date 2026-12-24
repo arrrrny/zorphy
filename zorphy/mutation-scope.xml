@@ -347,6 +347,12 @@
          at the first command that detects a mutant, so only its survivors pay
          for this rung, and the suite is 202 tests in ~15 s. -->
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_annotation_suite.sh</command>
+<!-- `definitions_test.dart` pins the MCP field/variant decoders and the
+         validation `_fieldDefinitions` / `_variantDefinitions` run before any
+         creation, fast (~2 s), ahead of the contract test: those two private
+         helpers are only reachable through `create_entity`, so this is the
+         cheapest rung that covers them. -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/mcp/zorphy_mcp_server/definitions_test.dart</command>
     <!-- `more_tools_test.dart` pins the more_tools handlers the fast suites
          leave open (new_entity default field, list_entities generated/enum
          filters, runProcessCapturingOutput kill-on-timeout, build/validate
