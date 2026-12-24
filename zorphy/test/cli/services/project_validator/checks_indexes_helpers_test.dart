@@ -158,10 +158,13 @@ abstract class \$Holder {
     expect(findings.single.message, contains('not a @ZorphyValue type'));
   });
 
-  test('a three-part non-path qualified index is a symbol index, not a path', () {
-    // `x.y.ZorphyIndex` has three parts whose last is not `path`: `&&` must be
-    // false; the `||` mutant would take the path branch and report an empty
-    // segment for the `#id` symbol.
+  test('a qualified non-path index is not read as a path', () {
+    // `@x.y.ZorphyIndex(#id)` is a qualified non-path index: `name.toSource()`
+    // is `x.y` (2 parts, last not `path`), so it is not processed as a path and
+    // emits no E007. The `&&`→`||` mutant does not change that observable
+    // outcome here (no E007 either way), so it is equivalent on the recognized
+    // surface and is NOT killed by this test — recorded honestly, matching the
+    // PR body's status.
     const source = '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -222,9 +225,12 @@ abstract class \$Root {
     expect(findings.single.message, contains('not a @ZorphyValue type'));
   });
 
-  test('a non-path index with a nested list argument stays a symbol index', () {
-    // `x.y.ZorphyIndex` (non-path) must not be read as a path; treating it as
-    // one would resolve `a.b` as a nested path and reject the non-Value `a`.
+  test('a non-path index with a nested list argument is not read as a path', () {
+    // `@x.y.ZorphyIndex(['a.b'])` (non-path) is not read as a path and emits
+    // no E007 — it does not resolve `a.b` and reject the non-Value `a`. The
+    // `&&`→`||` mutant does not change that observable outcome here (no E007
+    // either way), so it is equivalent on the recognized surface and is NOT
+    // killed by this test — recorded honestly, matching the PR body's status.
     const source = '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
