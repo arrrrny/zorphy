@@ -74,13 +74,23 @@ void main() {
       expect(_has(src, 'migrateWire'), isFalse);
     });
 
+    test('a migrateWire upcaster (no name) adds the migrateWire parameter (L104)',
+      () {
+      final src = _emitFromWire(_node(migrateWire: (raw, fromVersion) => raw));
+      // the op.eq mutant on `migrateWireName == null` omits the param here
+      expect(_has(src, 'migrateWire'), isTrue);
+    });
+
     test('a union root that is a concrete leaf emits a concrete body, not an '
         'abstract declaration (L235)', () {
       final src =
           _emitFromWire(_node(isUnion: true, isSealedRoot: true, isConcreteLeaf: true));
       // correct abstractRoot = false (concrete leaf) -> concrete body; the ||
-      // mutant treats it as abstract and emits a bodiless declaration
+      // mutant treats it as abstract and emits a bodiless declaration. The
+      // concrete body carries the violations initializer; the abstract form
+      // does not.
       expect(_has(src, 'if (depth > maxDepth)'), isTrue);
+      expect(_has(src, 'final violations'), isTrue);
       expect(src, isNot(contains('abstract')));
     });
   });
