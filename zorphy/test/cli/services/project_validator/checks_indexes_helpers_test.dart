@@ -225,13 +225,15 @@ abstract class \$Root {
     expect(findings.single.message, contains('not a @ZorphyValue type'));
   });
 
-  test('a non-path index with a nested list argument is not read as a path', () {
-    // `@x.y.ZorphyIndex(['a.b'])` (non-path) is not read as a path and emits
-    // no E007 — it does not resolve `a.b` and reject the non-Value `a`. The
-    // `&&`→`||` mutant does not change that observable outcome here (no E007
-    // either way), so it is equivalent on the recognized surface and is NOT
-    // killed by this test — recorded honestly, matching the PR body's status.
-    const source = '''
+  test(
+    'a non-path index with a nested list argument is not read as a path',
+    () {
+      // `@x.y.ZorphyIndex(['a.b'])` (non-path) is not read as a path and emits
+      // no E007 — it does not resolve `a.b` and reject the non-Value `a`. The
+      // `&&`→`||` mutant does not change that observable outcome here (no E007
+      // either way), so it is equivalent on the recognized surface and is NOT
+      // killed by this test — recorded honestly, matching the PR body's status.
+      const source = '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 class NotAValue {
@@ -246,6 +248,7 @@ abstract class \$Root {
   NotAValue get a;
 }
 ''';
-    expect(indexFindings(source), isEmpty);
-  });
+      expect(indexFindings(source), isEmpty);
+    },
+  );
 }
