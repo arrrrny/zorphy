@@ -1223,6 +1223,21 @@ void main() {
       );
     });
 
+    test('an intermediate private field sharing a member name with a shared '
+        'field overrides the shared one', () {
+      final src = _emitter.emitIntermediatePatch(
+        name: 'Mid',
+        rootName: 'Event',
+        basePatchName: 'EventPatch',
+        fields: [field('_foo', 'String')],
+        sharedFields: const ['foo'],
+        leafNames: const ['Leaf'],
+      );
+      // the patch member is the underscore-stripped `foo`, which the root also
+      // owns, so the intermediate must redeclare it as an override
+      expect(has(src, '@override final PatchValue<String> foo'), isTrue);
+    });
+
     test('an intermediate with no leaves always throws on apply', () {
       final src = _emitter.emitIntermediatePatch(
         name: 'Sys',
@@ -1255,6 +1270,20 @@ void main() {
         has(src, "'SystemEventPatch cannot invert \${before.runtimeType}',"),
         isTrue,
       );
+    });
+
+    test('the intermediate carries its own compose method (#1303)', () {
+      final src = _emitter.emitIntermediatePatch(
+        name: 'SystemEvent',
+        rootName: 'Event',
+        basePatchName: 'EventPatch',
+        fields: [field('source', 'String')],
+        sharedFields: const [],
+        leafNames: const ['DeployEvent'],
+      );
+      // removing the concrete compose add (emit_stage L196) drops this
+      // method from the intermediate class
+      expect(has(src, 'compose(covariant EventPatch next)'), isTrue);
     });
   });
 
