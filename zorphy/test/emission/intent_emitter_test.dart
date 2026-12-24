@@ -609,6 +609,24 @@ abstract class \$SkuIntent {
 
     expect(out, contains('class SkuIntentMockData'));
   });
+
+  test('no intents: no equality helper is injected (#1303)', () async {
+    final ir = await _resolve({
+      'intents.dart': '''
+part 'intents.zorphy.dart';
+
+class Plain { int get x => 1; }
+class Plain2 extends Plain { }
+''',
+    });
+
+    final out = flatSource(const ArchetypeComposer().compose(ir));
+
+    // The `_zorphyIntentIdentical` helper is emitted only when an intent root
+    // needs it; a library with no intents must not get it. This pins the
+    // `&&`->`||` mutation of the emitsEquality guard (#1303 L140).
+    expect(out, isNot(contains('_zorphyIntentIdentical')));
+  });
 }
 
 /// A throwaway package that depends on the local `zorphy_annotation`, so the
