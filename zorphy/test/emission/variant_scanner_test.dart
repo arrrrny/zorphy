@@ -183,4 +183,62 @@ class $V implements $U {
     final flat = (await _compose(source)).replaceAll(RegExp(r'\s+'), '');
     expect(flat, contains("V.fromTrusted(label:'x',retries:3)"), reason: flat);
   });
+
+  test(r'omitted nullable-with-default named arg is not defaulted (guard OR)',
+      () async {
+    // L35/L36: the default-fill guard is an OR (`isNullable || default == null ||
+    // supplied`). A NULLABLE field with a default that is omitted by name must be
+    // skipped (no default injected) — an AND mutant would wrongly inject it.
+    const source = _annotationImport + r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $U {
+  factory $U.make() = $V;
+  factory $U.make7() {
+    return $V(label: 'x');
+  }
+}
+
+@ZorphyValue()
+class $V implements $U {
+  final String label;
+  final String? note;
+  const $V({required this.label, this.note = 'none'});
+}
+''';
+    final flat = (await _compose(source)).replaceAll(RegExp(r'\s+'), '');
+    // Clean skips the omitted nullable-with-default `note` in the make7 call:
+    // V.fromTrusted(label:'x') with NO note injected. An AND mutant (L35/L36)
+    // would append the default -> V.fromTrusted(label:'x',note:...).
+    expect(flat, contains("V.fromTrusted(label:'x')"), reason: flat);
+    expect(flat, isNot(contains("V.fromTrusted(label:'x',note")), reason: flat);
+  });
+
+  test(r'named arg that also has a default is forwarded and supplied', () async {
+    // L23: a named argument that has a constructor default must still be
+    // forwarded and recorded supplied (removing the second `.add` changes the
+    // forwarded list / re-adds a default).
+    const source = _annotationImport + r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $U {
+  factory $U.make() = $V;
+  factory $U.make8() {
+    return $V(label: 'x', retries: 5);
+  }
+}
+
+@ZorphyValue()
+class $V implements $U {
+  final String label;
+  final int retries;
+  const $V({required this.label, this.retries = 3});
+}
+''';
+    final flat = (await _compose(source)).replaceAll(RegExp(r'\s+'), '');
+    // Supplied named `retries: 5` is forwarded as-is (not replaced by the default 3).
+    expect(flat, contains("V.fromTrusted(label:'x',retries:5)"), reason: flat);
+  });
 }
