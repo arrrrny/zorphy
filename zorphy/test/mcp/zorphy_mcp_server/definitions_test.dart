@@ -105,43 +105,40 @@ void main() {
       await workdir.delete(recursive: true);
     });
 
-    test('a malformed object field is invalid params, not a cast error', () async {
-      // L100: the `_validateFieldMembers` call in `_fieldDefinitions` must
-      // run — a non-string "name" is -32602 before any cast. Without the
-      // call the decoder would surface a raw cast error instead.
-      final response = await _callTool(
-        'create_entity',
-        {
+    test(
+      'a malformed object field is invalid params, not a cast error',
+      () async {
+        // L100: the `_validateFieldMembers` call in `_fieldDefinitions` must
+        // run — a non-string "name" is -32602 before any cast. Without the
+        // call the decoder would surface a raw cast error instead.
+        final response = await _callTool('create_entity', {
           'name': 'Bad',
           'archetype': 'entity',
           'fields': [
             {'name': 123, 'type': 'String'},
           ],
-        },
-      );
-      expect(_isInvalidParams(response), isTrue, reason: _text(response));
-      expect(_text(response), contains('string "name"'));
-    });
+        });
+        expect(_isInvalidParams(response), isTrue, reason: _text(response));
+        expect(_text(response), contains('string "name"'));
+      },
+    );
 
     test('a variant with a malformed field is invalid params', () async {
       // L139: the `_validateFieldMembers` call on
       // `variants[].fields` must run — a non-string "type" inside a variant
       // field is -32602, not a raw cast error.
-      final response = await _callTool(
-        'create_entity',
-        {
-          'name': 'BadUnion',
-          'archetype': 'union',
-          'variants': [
-            {
-              'name': 'Broken',
-              'fields': [
-                {'name': 'x', 'type': 42},
-              ],
-            },
-          ],
-        },
-      );
+      final response = await _callTool('create_entity', {
+        'name': 'BadUnion',
+        'archetype': 'union',
+        'variants': [
+          {
+            'name': 'Broken',
+            'fields': [
+              {'name': 'x', 'type': 42},
+            ],
+          },
+        ],
+      });
       expect(_isInvalidParams(response), isTrue, reason: _text(response));
       expect(_text(response), contains('variants[].fields'));
     });
@@ -150,18 +147,20 @@ void main() {
       // L128: `if (fields == null) continue;` — a variant object with no
       // "fields" key must be skipped over and accepted, not treated as a
       // non-list and rejected. A dry run writes nothing.
-      final response = await _callTool(
-        'create_entity',
-        {
-          'name': 'Shape',
-          'archetype': 'union',
-          'dryRun': true,
-          'variants': [
-            {'name': 'Empty'},
-            {'name': 'Filled', 'fields': [{'name': 'r', 'type': 'double'}]},
-          ],
-        },
-      );
+      final response = await _callTool('create_entity', {
+        'name': 'Shape',
+        'archetype': 'union',
+        'dryRun': true,
+        'variants': [
+          {'name': 'Empty'},
+          {
+            'name': 'Filled',
+            'fields': [
+              {'name': 'r', 'type': 'double'},
+            ],
+          },
+        ],
+      });
       expect(_isInvalidParams(response), isFalse, reason: _text(response));
       expect(_text(response), contains('union: Shape'));
     });
@@ -200,7 +199,9 @@ Future<Map<String, Object?>> _callTool(
     final decoded = jsonDecode(line) as Map<String, Object?>;
     if (decoded['id'] == 2) return decoded;
   }
-  fail('no tools/call response for $tool; stdout: ${out.text} stderr: ${err.text}');
+  fail(
+    'no tools/call response for $tool; stdout: ${out.text} stderr: ${err.text}',
+  );
 }
 
 bool _isInvalidParams(Map<String, Object?> response) {
@@ -214,7 +215,8 @@ String _text(Map<String, Object?> response) {
     final content = result['content'];
     if (content is List && content.isNotEmpty) {
       final first = content.first;
-      if (first is Map && first['text'] is String) return first['text'] as String;
+      if (first is Map && first['text'] is String)
+        return first['text'] as String;
     }
   }
   if (response['error'] is Map) {
@@ -226,12 +228,12 @@ String _text(Map<String, Object?> response) {
 /// A [Stdin] over a fixed script of lines, installed through [IOOverrides].
 class _ScriptedStdin extends Stream<List<int>> implements Stdin {
   _ScriptedStdin(Iterable<String> lines)
-      : _source = Stream<List<int>>.multi((controller) {
-          for (final line in lines) {
-            controller.add(utf8.encode('$line\n'));
-          }
-          unawaited(controller.close());
-        });
+    : _source = Stream<List<int>>.multi((controller) {
+        for (final line in lines) {
+          controller.add(utf8.encode('$line\n'));
+        }
+        unawaited(controller.close());
+      });
 
   final Stream<List<int>> _source;
 
@@ -241,8 +243,12 @@ class _ScriptedStdin extends Stream<List<int>> implements Stdin {
     Function? onError,
     void Function()? onDone,
     bool? cancelOnError,
-  }) =>
-      _source.listen(onData, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+  }) => _source.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
 
   @override
   int readByteSync() => throw UnsupportedError('readByteSync');
@@ -251,8 +257,7 @@ class _ScriptedStdin extends Stream<List<int>> implements Stdin {
   String? readLineSync({
     Encoding encoding = systemEncoding,
     bool retainNewlines = false,
-  }) =>
-      throw UnsupportedError('readLineSync');
+  }) => throw UnsupportedError('readLineSync');
 
   @override
   bool get echoMode => true;

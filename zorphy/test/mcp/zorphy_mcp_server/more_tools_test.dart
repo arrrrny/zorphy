@@ -50,9 +50,8 @@ void main() {
         '@ZorphyEntity\nclass Model {}\n',
       );
       // An enum (should be listed by the EnumDeclaration branch).
-      File('${entities.path}/color.dart').writeAsStringSync(
-        'enum Color { red, green }\n',
-      );
+      File('${entities.path}/color.dart')
+          .writeAsStringSync('enum Color { red, green }\n');
       // Generated files that MUST be skipped even though they carry an
       // annotation — the .g.dart / .zorphy.dart / .freezed.dart filter.
       File('${entities.path}/model.g.dart').writeAsStringSync(
@@ -74,12 +73,13 @@ void main() {
       await workdir.delete(recursive: true);
     });
 
-    test('list_entities lists the source class and enum but skips generated files',
-        () async {
+    test('list_entities lists the source class and enum but skips generated files', () async {
       // L206/L207/L208: the skip chain (`|| endsWith .g.dart/.zorphy.dart/
       // .freezed.dart`) must OR, not AND — a generated file must not be listed.
       // L217: the enum must still be listed (its add is not removed).
-      final response = await _callTool('list_entities', {'directory': entities.path});
+      final response = await _callTool('list_entities', {
+        'directory': entities.path,
+      });
       final text = _text(response);
       expect(_isError(response), isFalse, reason: text);
       expect(text, contains('Model'), reason: text);
@@ -91,18 +91,17 @@ void main() {
   });
 
   group('runProcessCapturingOutput', () {
-    test('kills a process that outlives the timeout and does not let it finish',
-        () async {
+    test('kills a process that outlives the timeout and does not let it finish', () async {
       // L99: the `process.kill(sigkill)` in the timeout catch must run — a
       // child that would write a marker after the timeout must be killed before
       // it can, and the call must report "was killed".
-      final marker = '/tmp/zorphy_mt_marker_${DateTime.now().microsecondsSinceEpoch}';
+      final marker =
+          '/tmp/zorphy_mt_marker_${DateTime.now().microsecondsSinceEpoch}';
       await expectLater(
-        server.runProcessCapturingOutput(
-          'python3',
-          ['-c', 'import time; time.sleep(3); open("$marker", "w").close()'],
-          timeout: const Duration(milliseconds: 400),
-        ),
+        server.runProcessCapturingOutput('python3', [
+          '-c',
+          'import time; time.sleep(3); open("$marker", "w").close()',
+        ], timeout: const Duration(milliseconds: 400)),
         throwsA(
           isA<StateError>().having(
             (e) => e.toString(),
@@ -153,13 +152,11 @@ void main() {
     setUp(() async {
       workdir = await Directory.systemTemp.createTemp('zorphy_mt_val_');
       pkg = Directory('${workdir.path}/pkg')..createSync();
-      File('${pkg.path}/pubspec.yaml').writeAsStringSync(
-        'name: pkg\nenvironment:\n  sdk: ^3.0.0\n',
-      );
+      File('${pkg.path}/pubspec.yaml')
+          .writeAsStringSync('name: pkg\nenvironment:\n  sdk: ^3.0.0\n');
       Directory('${pkg.path}/lib').createSync();
-      File('${pkg.path}/lib/lib.dart').writeAsStringSync(
-        'int add(int a, int b) => a - b;\n',
-      );
+      File('${pkg.path}/lib/lib.dart')
+          .writeAsStringSync('int add(int a, int b) => a - b;\n');
       server.workspaceRootOverride = workdir.path;
     });
 
@@ -182,7 +179,8 @@ void main() {
       // The finding must carry its file path in parentheses — L160's swapped
       // branch would omit it. Use the symlink-resolved path (the tool resolves
       // /private/var while the temp dir is /var/folders).
-      final realPubspec = File('${pkg.path}/pubspec.yaml').resolveSymbolicLinksSync();
+      final realPubspec = File('${pkg.path}/pubspec.yaml')
+          .resolveSymbolicLinksSync();
       expect(text, contains('($realPubspec)'), reason: text);
     });
   });
@@ -254,7 +252,9 @@ Future<Map<String, Object?>> _callTool(
     final decoded = jsonDecode(line) as Map<String, Object?>;
     if (decoded['id'] == 2) return decoded;
   }
-  fail('no tools/call response for $tool; stdout: ${out.text} stderr: ${err.text}');
+  fail(
+    'no tools/call response for $tool; stdout: ${out.text} stderr: ${err.text}',
+  );
 }
 
 bool _isError(Map<String, Object?> response) {
@@ -268,7 +268,8 @@ String _text(Map<String, Object?> response) {
     final content = result['content'];
     if (content is List && content.isNotEmpty) {
       final first = content.first;
-      if (first is Map && first['text'] is String) return first['text'] as String;
+      if (first is Map && first['text'] is String)
+        return first['text'] as String;
     }
   }
   if (response['error'] is Map) return 'error: ${response['error']}';
@@ -278,12 +279,12 @@ String _text(Map<String, Object?> response) {
 /// A [Stdin] over a fixed script of lines, installed through [IOOverrides].
 class _ScriptedStdin extends Stream<List<int>> implements Stdin {
   _ScriptedStdin(Iterable<String> lines)
-      : _source = Stream<List<int>>.multi((controller) {
-          for (final line in lines) {
-            controller.add(utf8.encode('$line\n'));
-          }
-          unawaited(controller.close());
-        });
+    : _source = Stream<List<int>>.multi((controller) {
+        for (final line in lines) {
+          controller.add(utf8.encode('$line\n'));
+        }
+        unawaited(controller.close());
+      });
 
   final Stream<List<int>> _source;
 
@@ -293,8 +294,12 @@ class _ScriptedStdin extends Stream<List<int>> implements Stdin {
     Function? onError,
     void Function()? onDone,
     bool? cancelOnError,
-  }) =>
-      _source.listen(onData, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+  }) => _source.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
 
   @override
   int readByteSync() => throw UnsupportedError('readByteSync');
@@ -303,8 +308,7 @@ class _ScriptedStdin extends Stream<List<int>> implements Stdin {
   String? readLineSync({
     Encoding encoding = systemEncoding,
     bool retainNewlines = false,
-  }) =>
-      throw UnsupportedError('readLineSync');
+  }) => throw UnsupportedError('readLineSync');
 
   @override
   bool get echoMode => true;

@@ -310,6 +310,13 @@ void main() {
     test('an ordinary string stays a plain literal', () {
       expect(emitted('hello'), contains("'hello'"));
     });
+
+    test('a non-fitting example does not seed the field (#1303)', () {
+      // The int example does not fit the String field: the hint is unusable
+      // and the type-derived default must be used instead. The `&&` -> `||`
+      // mutation of the fit check would splice the non-fitting example in.
+      expect(emitted(999), isNot(contains('999')));
+    });
   });
 
   group('Set fallback forwards depthExpression (zorphy#1076)', () {
