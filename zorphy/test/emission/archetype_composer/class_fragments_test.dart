@@ -33,6 +33,7 @@ ZorphyNodeIr _node(
   String className,
   ArchetypeKind archetype, {
   List<String> typeParameters = const [],
+  List<ZorphyFieldIr>? fields,
 }) =>
     ZorphyNodeIr(
       className: className,
@@ -48,7 +49,7 @@ ZorphyNodeIr _node(
       discriminatorKey: 'kind',
       discriminatorValue: concreteTypeName(className).toLowerCase(),
       principalKeyFields: const ['id'],
-      fields: [_fld('id', 'String')],
+      fields: fields ?? [_fld('id', 'String')],
       typeParameters: typeParameters,
     );
 
@@ -115,5 +116,34 @@ void main() {
       _ir([_node(r'$Box', ArchetypeKind.entity, typeParameters: const ['T'])]),
     );
     expect(out, isNot(contains('BoxPatch')));
+  });
+
+  test('a multi-root nullable hierarchy declares the sentinel once (L86 &&->||)', () {
+    // needsSentinel is true (a dynamic leaf, #433), so the library-level
+    // sentinel must be emitted on the first root only; the || mutant repeats it
+    // on every root, duplicating the _ZorphyCopyWithSentinel declaration.
+    final out = const ArchetypeComposer().compose(
+      _ir([
+        _node(r'$Order', ArchetypeKind.entity,
+            fields: [_fld('id', 'String'), _fld('meta', 'dynamic')]),
+        _node(r'$Item', ArchetypeKind.entity),
+      ]),
+    );
+    expect(
+      RegExp(r'final class _ZorphyCopyWithSentinel\b').allMatches(out).length,
+      1,
+    );
+  });
+
+  test('a multi-root entity hierarchy emits per-root pointer constants (L77/L101)', () {
+    // Every non-generic root gets per-field pointer constants; the L77
+    // extraFields append and the L101 mock pointerConstNames arg must fire.
+    final out = const ArchetypeComposer().compose(
+      _ir([
+        _node(r'$Order', ArchetypeKind.entity),
+        _node(r'$Item', ArchetypeKind.entity),
+      ]),
+    );
+    expect(out, contains('idPointer'));
   });
 }
