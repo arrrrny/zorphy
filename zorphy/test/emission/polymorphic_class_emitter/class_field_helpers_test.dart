@@ -42,8 +42,13 @@ ZorphyNodeIr _leafWithParams(String className, List<String> params) =>
       typeParameters: params,
     );
 
-String _emitParams(PolymorphicField field, {List<String> params = const [r'T extends Bound']}) =>
-    const PolymorphicClassEmitter().emitNode(node: _leafWithParams(r'$Order', params), fields: [field]);
+String _emitParams(
+  PolymorphicField field, {
+  List<String> params = const [r'T extends Bound'],
+}) => const PolymorphicClassEmitter().emitNode(
+  node: _leafWithParams(r'$Order', params),
+  fields: [field],
+);
 
 void main() {
   test('a generator-prefixed element type is lowered in the snapshot', () {
@@ -112,7 +117,9 @@ void main() {
   test('a collection field compares by content', () {
     // Kills the `!= null` -> `== null` mutant (L33 neq): a collection-only
     // field must still content-compare via the left disjunct.
-    final code = _emit(const PolymorphicField(name: 'xs', type: 'List<String>'));
+    final code = _emit(
+      const PolymorphicField(name: 'xs', type: 'List<String>'),
+    );
     expect(code, contains('ZorphyCollections.equals(this.xs, other.xs)'));
   });
 
