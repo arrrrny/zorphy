@@ -11,7 +11,6 @@
 // L253 (a subtraction in a date/time/uri helper) are pinned by emitting the
 // helpers that contain them.
 
-import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
 import 'package:zorphy/src/emission/emitter.dart';
@@ -53,18 +52,23 @@ void main() {
       expect(has(src, 'if (!strict) { return; }'), isTrue);
       // type-guard conditionals from the scalar/collection helpers
       expect(has(src, 'if (value is T) { return value; }'), isTrue);
-      expect(has(src, 'if (value is Map<String, Object?>) { return value; }'), isTrue);
+      expect(
+        has(src, 'if (value is Map<String, Object?>) { return value; }'),
+        isTrue,
+      );
       expect(has(src, 'if (value is List<Object?>) { return value; }'), isTrue);
       expect(has(src, 'if (value is double) { return value; }'), isTrue);
       expect(has(src, 'if (value is DateTime) { return value; }'), isTrue);
     });
 
-    test('the date/time helper emits its exact ISO-8601 expectation (L253)',
-        () {
-      final src = _emitHelpers();
-      // L253 arith.sub mutates the hyphen in the 'ISO-8601' string literal to
-      // 'ISO+8601'; pinning the exact expected string kills it
-      expect(has(src, 'DateTime (ISO-8601 String)'), isTrue);
-    });
+    test(
+      'the date/time helper emits its exact ISO-8601 expectation (L253)',
+      () {
+        final src = _emitHelpers();
+        // L253 arith.sub mutates the hyphen in the 'ISO-8601' string literal to
+        // 'ISO+8601'; pinning the exact expected string kills it
+        expect(has(src, 'DateTime (ISO-8601 String)'), isTrue);
+      },
+    );
   });
 }
