@@ -21,13 +21,7 @@ NameTypeClassComment field(
   String name,
   String type, {
   Set<String> enumElementTypes = const {},
-}) =>
-    NameTypeClassComment(
-      name,
-      type,
-      '',
-      enumElementTypes: enumElementTypes,
-    );
+}) => NameTypeClassComment(name, type, '', enumElementTypes: enumElementTypes);
 
 const _emitter = PolymorphicPatchEmitter();
 
@@ -63,7 +57,7 @@ void main() {
     });
 
     test('a dynamic key passes through only when it is a String, and decodes '
-      'through as<dynamic>', () {
+        'through as<dynamic>', () {
       final src = _emitter.emitStandalone(
         name: 'Doc',
         fields: [field('dynKey', 'Map<dynamic, String>')],
