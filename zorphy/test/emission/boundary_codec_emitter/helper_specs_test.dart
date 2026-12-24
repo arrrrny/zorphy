@@ -51,6 +51,12 @@ void main() {
       expect(has(src, 'if (value == null) { return \'null\'; }'), isTrue);
       expect(has(src, 'if (target.add(value)) { return; }'), isTrue);
       expect(has(src, 'if (!strict) { return; }'), isTrue);
+      // type-guard conditionals from the scalar/collection helpers
+      expect(has(src, 'if (value is T) { return value; }'), isTrue);
+      expect(has(src, 'if (value is Map<String, Object?>) { return value; }'), isTrue);
+      expect(has(src, 'if (value is List<Object?>) { return value; }'), isTrue);
+      expect(has(src, 'if (value is double) { return value; }'), isTrue);
+      expect(has(src, 'if (value is DateTime) { return value; }'), isTrue);
     });
 
     test('the date/time helper emits its exact ISO-8601 expectation (L253)',
