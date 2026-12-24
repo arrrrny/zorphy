@@ -94,13 +94,24 @@ class $V implements $U {
 }
 ''';
     final raw = await _compose(source);
-    // Whitespace-tolerant: fail if a nested comma was split apart.
+    // Whitespace-tolerant: fail if a nested comma was split apart OR the
+    // close-chain mutant (L64) merges args by not decrementing depth on a
+    // close — so assert the FULL arg grouping, not just substrings.
     expect(raw, contains(RegExp(r'data:\s*\[\s*1\s*,\s*2\s*,\s*3\s*\]')), reason: raw);
     expect(raw, contains(RegExp(r"m:\s*\{\s*'a'\s*:\s*1\s*,\s*'b'\s*:\s*2\s*\}")), reason: raw);
     expect(raw, contains(RegExp(r'n:\s*\(\s*1\s*,\s*2\s*\)')), reason: raw);
     // The string literal with commas/brackets stays whole (not split, no depth
     // change).
     expect(raw, contains(r"'x,y {z} [w] (q)'"), reason: raw);
+    // L64: the four args must be SEPARATE top-level args in this exact order
+    // (a close-chain `or`→`and` mutant merges them, so this full grouping is
+    // absent).
+    final flat = raw.replaceAll(RegExp(r'\s+'), '');
+    expect(
+      flat,
+      contains("V.fromTrusted(data:[1,2,3],m:{'a':1,'b':2},n:(1,2),s:'x,y{z}[w](q)'"),
+      reason: flat,
+    );
   });
 
   test('a string literal containing a bracket/comma is not a group', () async {
@@ -240,5 +251,34 @@ class $V implements $U {
     final flat = (await _compose(source)).replaceAll(RegExp(r'\s+'), '');
     // Supplied named `retries: 5` is forwarded as-is (not replaced by the default 3).
     expect(flat, contains("V.fromTrusted(label:'x',retries:5)"), reason: flat);
+  });
+
+  test(r'trailing comma in a $Variant arg list still retargets correctly',
+      () async {
+    // L73: the tail-add condition (`pieces.isNotEmpty`) must not invert — a
+    // trailing comma (empty tail after a split) must still retarget to a valid
+    // fromTrusted (the mutant renders the tail condition inverted).
+    const source = _annotationImport + r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $U {
+  factory $U.make() = $V;
+  factory $U.make9() {
+    return $V(a: 1, b: 2,);
+  }
+}
+
+@ZorphyValue()
+class $V implements $U {
+  final int a;
+  final int b;
+  const $V({required this.a, required this.b});
+}
+''';
+    final flat = (await _compose(source)).replaceAll(RegExp(r'\s+'), '');
+    expect(flat, contains('V.fromTrusted('), reason: flat);
+    expect(flat, contains('a:1'), reason: flat);
+    expect(flat, contains('b:2'), reason: flat);
   });
 }
