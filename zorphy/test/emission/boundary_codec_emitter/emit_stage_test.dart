@@ -74,11 +74,13 @@ void main() {
       expect(_has(src, 'migrateWire'), isFalse);
     });
 
-    test('a migrateWire upcaster (no name) adds the migrateWire parameter (L104)',
+    test('a migrateWire upcaster (no name) adds the typed migrateWire param (L104)',
       () {
       final src = _emitFromWire(_node(migrateWire: (raw, fromVersion) => raw));
-      // the op.eq mutant on `migrateWireName == null` omits the param here
-      expect(_has(src, 'migrateWire'), isTrue);
+      // the op.eq mutant on `migrateWireName == null` omits the parameter; pin
+      // the typed parameter in the signature, not just the bare name (the body
+      // can reference migrateWire even when the parameter is absent)
+      expect(_has(src, 'int fromVersion)? migrateWire'), isTrue);
     });
 
     test('a union root that is a concrete leaf emits a concrete body, not an '
