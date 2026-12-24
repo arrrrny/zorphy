@@ -347,6 +347,11 @@
          at the first command that detects a mutant, so only its survivors pay
          for this rung, and the suite is 202 tests in ~15 s. -->
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_annotation_suite.sh</command>
+    <!-- `variant_scanner_test.dart` pins the `$Variant` -> `fromTrusted`
+         retargeting scanner (positional binding, nested-bracket/comma splitting,
+         string-literal groups, named forwarding, default fill) — fast-ish and
+         ahead of the slow contract test. -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/emission/variant_scanner_test.dart</command>
 <!-- `definitions_test.dart` pins the MCP field/variant decoders and the
          validation `_fieldDefinitions` / `_variantDefinitions` run before any
          creation, fast (~2 s), ahead of the contract test: those two private
