@@ -25,21 +25,22 @@ ZorphyNodeIr _leaf(String className) => ZorphyNodeIr(
 String _emit(PolymorphicField field) => const PolymorphicClassEmitter()
     .emitNode(node: _leaf(r'$Order'), fields: [field]);
 
-ZorphyNodeIr _typedNode(String className, List<String> typeParameters) => ZorphyNodeIr(
-  className: className,
-  cleanName: concreteTypeName(className),
-  archetype: ArchetypeKind.entity,
-  isSealedRoot: true,
-  isAbstractIntermediate: false,
-  isConcreteLeaf: true,
-  superTypes: const [],
-  directSubTypes: const [],
-  allConcreteLeaves: const [],
-  discriminatorKey: 'kind',
-  discriminatorValue: concreteTypeName(className).toLowerCase(),
-  principalKeyFields: const ['id'],
-  typeParameters: typeParameters,
-);
+ZorphyNodeIr _typedNode(String className, List<String> typeParameters) =>
+    ZorphyNodeIr(
+      className: className,
+      cleanName: concreteTypeName(className),
+      archetype: ArchetypeKind.entity,
+      isSealedRoot: true,
+      isAbstractIntermediate: false,
+      isConcreteLeaf: true,
+      superTypes: const [],
+      directSubTypes: const [],
+      allConcreteLeaves: const [],
+      discriminatorKey: 'kind',
+      discriminatorValue: concreteTypeName(className).toLowerCase(),
+      principalKeyFields: const ['id'],
+      typeParameters: typeParameters,
+    );
 
 String _emitNode(ZorphyNodeIr node, PolymorphicField field) =>
     const PolymorphicClassEmitter().emitNode(node: node, fields: [field]);
@@ -81,7 +82,9 @@ void main() {
   });
 
   test('a declared collection compares by content (#1303)', () {
-    final code = _emit(const PolymorphicField(name: 'tags', type: 'List<String>'));
+    final code = _emit(
+      const PolymorphicField(name: 'tags', type: 'List<String>'),
+    );
     expect(code, contains('ZorphyCollections.hash(tags)'));
   });
 

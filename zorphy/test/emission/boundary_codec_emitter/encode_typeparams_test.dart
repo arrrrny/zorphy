@@ -40,14 +40,39 @@ void main() {
   test('the bounded fallback emits each exact guard line (#1303)', () {
     const emitter = BoundaryCodecEmitter(maxDepth: 64);
     final expression = emitter.wireExpression(_field, typeParams: const {'T'});
-    expect(expression, contains('plain.toWire(depth: depth + 1, maxDepth: maxDepth)'));
-    expect(expression, contains('e.toWire(depth: depth + 1, maxDepth: maxDepth)'));
+    expect(
+      expression,
+      contains('plain.toWire(depth: depth + 1, maxDepth: maxDepth)'),
+    );
+    expect(
+      expression,
+      contains('e.toWire(depth: depth + 1, maxDepth: maxDepth)'),
+    );
     expect(expression, contains('if (e == null) return null;'));
-    expect(expression, contains('if (e is BigInt || e is Uri) return e.toString();'));
-    expect(expression, contains('if (e is num || e is bool || e is String) return e;'));
-    expect(expression, contains('throw ArgumentError.value(key, "key", "Unsupported wire map key type");'));
-    expect(expression, contains('return MapEntry(key, encode(value, depth + 1));'));
-    expect(expression, contains('throw ArgumentError.value(e, "value", "Unsupported wire value type");'));
+    expect(
+      expression,
+      contains('if (e is BigInt || e is Uri) return e.toString();'),
+    );
+    expect(
+      expression,
+      contains('if (e is num || e is bool || e is String) return e;'),
+    );
+    expect(
+      expression,
+      contains(
+        'throw ArgumentError.value(key, "key", "Unsupported wire map key type");',
+      ),
+    );
+    expect(
+      expression,
+      contains('return MapEntry(key, encode(value, depth + 1));'),
+    );
+    expect(
+      expression,
+      contains(
+        'throw ArgumentError.value(e, "value", "Unsupported wire value type");',
+      ),
+    );
   });
 
   test('an injected encoder takes the encoder path (#1303)', () {
