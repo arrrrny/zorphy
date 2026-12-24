@@ -34,24 +34,23 @@ ZorphyNodeIr _node(
   ArchetypeKind archetype, {
   List<String> typeParameters = const [],
   List<ZorphyFieldIr>? fields,
-}) =>
-    ZorphyNodeIr(
-      className: className,
-      qualifiedName: 'test.dart#$className',
-      cleanName: concreteTypeName(className),
-      archetype: archetype,
-      isSealedRoot: true,
-      isAbstractIntermediate: false,
-      isConcreteLeaf: true,
-      superTypes: const [],
-      directSubTypes: const [],
-      allConcreteLeaves: const [],
-      discriminatorKey: 'kind',
-      discriminatorValue: concreteTypeName(className).toLowerCase(),
-      principalKeyFields: const ['id'],
-      fields: fields ?? [_fld('id', 'String')],
-      typeParameters: typeParameters,
-    );
+}) => ZorphyNodeIr(
+  className: className,
+  qualifiedName: 'test.dart#$className',
+  cleanName: concreteTypeName(className),
+  archetype: archetype,
+  isSealedRoot: true,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: true,
+  superTypes: const [],
+  directSubTypes: const [],
+  allConcreteLeaves: const [],
+  discriminatorKey: 'kind',
+  discriminatorValue: concreteTypeName(className).toLowerCase(),
+  principalKeyFields: const ['id'],
+  fields: fields ?? [_fld('id', 'String')],
+  typeParameters: typeParameters,
+);
 
 PolymorphicIr _ir(List<ZorphyNodeIr> nodes) => PolymorphicIr(
   nodes: {for (final n in nodes) n.qualifiedName: n},
@@ -104,7 +103,9 @@ void main() {
     // value != entity and value != state are both false, so the inner guard is
     // false and no patch is emitted; the ==/!= mutants flip this.
     final out = const ArchetypeComposer().compose(
-      _ir([_value(r'$Plain', [_fld('balance', 'String')])]),
+      _ir([
+        _value(r'$Plain', [_fld('balance', 'String')]),
+      ]),
     );
     expect(out, isNot(contains('PlainPatch')));
   });
@@ -113,7 +114,9 @@ void main() {
     // typeParameters non-empty -> the outer guard is false, so no <Root>Patch;
     // the L95 void-call mutant would wrongly emit one.
     final out = const ArchetypeComposer().compose(
-      _ir([_node(r'$Box', ArchetypeKind.entity, typeParameters: const ['T'])]),
+      _ir([
+        _node(r'$Box', ArchetypeKind.entity, typeParameters: const ['T']),
+      ]),
     );
     expect(out, isNot(contains('BoxPatch')));
   });
@@ -124,8 +127,11 @@ void main() {
     // on every root, duplicating the _ZorphyCopyWithSentinel declaration.
     final out = const ArchetypeComposer().compose(
       _ir([
-        _node(r'$Order', ArchetypeKind.entity,
-            fields: [_fld('id', 'String'), _fld('meta', 'dynamic')]),
+        _node(
+          r'$Order',
+          ArchetypeKind.entity,
+          fields: [_fld('id', 'String'), _fld('meta', 'dynamic')],
+        ),
         _node(r'$Item', ArchetypeKind.entity),
       ]),
     );
@@ -135,15 +141,35 @@ void main() {
     );
   });
 
-  test('a multi-root entity hierarchy emits per-root pointer constants (L77/L101)', () {
-    // Every non-generic root gets per-field pointer constants; the L77
-    // extraFields append and the L101 mock pointerConstNames arg must fire.
-    final out = const ArchetypeComposer().compose(
-      _ir([
-        _node(r'$Order', ArchetypeKind.entity),
-        _node(r'$Item', ArchetypeKind.entity),
-      ]),
-    );
-    expect(out, contains('idPointer'));
-  });
+  test(
+    'a multi-root entity hierarchy emits per-root pointer constants (L77/L101)',
+    () {
+      // Every non-generic root gets per-field pointer constants; the L77
+      // extraFields append declares them on the class fragment and the L101
+      // pointerConstNames arg makes the patch read them instead of
+      // re-emitting the '/id' literal. A bare `contains('idPointer')` does
+      // not discriminate: the lens, boundary and mock emitters name the
+      // constant independently, so it still matches with either site
+      // removed (review F2). Assert the L77 declaration and the L101 patch
+      // reference separately.
+      final out = const ArchetypeComposer().compose(
+        _ir([
+          _node(r'$Order', ArchetypeKind.entity),
+          _node(r'$Item', ArchetypeKind.entity),
+        ]),
+      );
+      // L77: the class fragment declares one const per field, per root.
+      expect(
+        RegExp(r"static const String idPointer = '/id';")
+            .allMatches(out)
+            .length,
+        2,
+      );
+      // L101: each standalone patch's changedPaths reads its root's class
+      // constant; the literal-only form means the pointerConstNames arg
+      // never reached the emitter.
+      expect(out, contains('pointer.isEmpty ? Order.idPointer :'));
+      expect(out, contains('pointer.isEmpty ? Item.idPointer :'));
+    },
+  );
 }
