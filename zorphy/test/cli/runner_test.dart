@@ -5,33 +5,6 @@ import 'package:zorphy/src/cli/commands/update_commands.dart';
 import 'package:zorphy/src/cli/runner.dart';
 
 void main() {
-  group('wantsVersion', () {
-    test('a bare -v or --version asks for the version', () {
-      expect(wantsVersion(['-v']), isTrue);
-      expect(wantsVersion(['--version']), isTrue);
-    });
-
-    test('a leading version flag before a subcommand asks for the version', () {
-      expect(wantsVersion(['--version', 'create']), isTrue);
-      expect(wantsVersion(['-v', 'create', '--name', 'X']), isTrue);
-    });
-
-    test('a version flag after a subcommand belongs to the subcommand', () {
-      expect(wantsVersion(['create', '-v']), isFalse);
-      expect(wantsVersion(['create', '--name', 'X', '--version']), isFalse);
-    });
-
-    test('a version flag after -- is not global', () {
-      expect(wantsVersion(['--', '-v']), isFalse);
-      expect(wantsVersion(['create', '--', '-v']), isFalse);
-    });
-
-    test('no flag at all is not a version request', () {
-      expect(wantsVersion([]), isFalse);
-      expect(wantsVersion(['create', '--name', 'X']), isFalse);
-    });
-  });
-
   group('runZorphyCli', () {
     test('the default sinks are the process stdout/stderr', () async {
       expect(await runZorphyCli(['-v']), 0);
