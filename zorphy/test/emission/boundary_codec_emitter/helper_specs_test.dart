@@ -46,6 +46,11 @@ void main() {
         ),
         isTrue,
       );
+      // pin conditionals from OTHER _if users with different shapes, so the
+      // surviving stray arg4 (which leaves the DateTime block intact) is caught
+      expect(has(src, 'if (value == null) { return \'null\'; }'), isTrue);
+      expect(has(src, 'if (target.add(value)) { return; }'), isTrue);
+      expect(has(src, 'if (!strict) { return; }'), isTrue);
     });
 
     test('the date/time helper emits its exact ISO-8601 expectation (L253)',
