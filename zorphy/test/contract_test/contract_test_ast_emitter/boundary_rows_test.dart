@@ -48,6 +48,10 @@ void main() {
     expect(emitted, contains('bad0.getOrThrow'));
     expect(emitted, contains('throwsStateError'));
     expect(emitted, contains('violations.any'));
+    // Pin the violation predicate so a cleared/rebuilt list in the row cannot
+    // slip through (L62). The emitter formats the closure across lines.
+    expect(emitted, contains("v.path == '/sequence'"));
+    expect(emitted, contains('v.expected.isNotEmpty'));
   });
 
   test('both shapes of an absent nullable key decode to null', () {
