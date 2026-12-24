@@ -25,6 +25,25 @@ ZorphyNodeIr _leaf(String className) => ZorphyNodeIr(
 String _emit(PolymorphicField field) => const PolymorphicClassEmitter()
     .emitNode(node: _leaf(r'$Order'), fields: [field]);
 
+ZorphyNodeIr _typedNode(String className, List<String> typeParameters) => ZorphyNodeIr(
+  className: className,
+  cleanName: concreteTypeName(className),
+  archetype: ArchetypeKind.entity,
+  isSealedRoot: true,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: true,
+  superTypes: const [],
+  directSubTypes: const [],
+  allConcreteLeaves: const [],
+  discriminatorKey: 'kind',
+  discriminatorValue: concreteTypeName(className).toLowerCase(),
+  principalKeyFields: const ['id'],
+  typeParameters: typeParameters,
+);
+
+String _emitNode(ZorphyNodeIr node, PolymorphicField field) =>
+    const PolymorphicClassEmitter().emitNode(node: node, fields: [field]);
+
 void main() {
   test('a generator-prefixed element type is lowered in the snapshot', () {
     // `List<$Address>` names a type the generated library cannot resolve, so
@@ -59,5 +78,34 @@ void main() {
     final code = _emit(const PolymorphicField(name: 'id', type: 'String'));
 
     expect(code, isNot(contains('unmodifiable')));
+  });
+
+  test('a declared collection compares by content (#1303)', () {
+    final code = _emit(const PolymorphicField(name: 'tags', type: 'List<String>'));
+    expect(code, contains('ZorphyCollections.hash(tags)'));
+  });
+
+  test('a type-parameter field compares by content (#1303)', () {
+    final code = _emitNode(
+      _typedNode(r'$Box', const ['T']),
+      const PolymorphicField(name: 'value', type: 'T'),
+    );
+    expect(code, contains('ZorphyCollections.hash(value)'));
+  });
+
+  test('a bounded type-parameter field compares by content (#1303)', () {
+    final code = _emitNode(
+      _typedNode(r'$Box2', const ['T extends Comparable']),
+      const PolymorphicField(name: 'value', type: 'T'),
+    );
+    expect(code, contains('ZorphyCollections.hash(value)'));
+  });
+
+  test('a non-collection type ending in > is not snapshotted or content-compared (#1303)', () {
+    final code = _emit(
+      const PolymorphicField(name: 'x', type: 'NotACollection<String>'),
+    );
+    expect(code, isNot(contains('unmodifiable')));
+    expect(code, isNot(contains('ZorphyCollections.hash')));
   });
 }
