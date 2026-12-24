@@ -396,4 +396,176 @@ abstract class \$Holder {
           'candidates: the choice would be arbitrary',
     );
   });
+
+  group('wire contract edge cases (surviving mutants)', () {
+    test(
+      'an unresolved nullable archetype keeps its source ? and a plain '
+      'non-nullable field does not',
+      () async {
+        // The #1013 shape: a field written `RetryStrategy?` where
+        // `RetryStrategy` is a not-yet-generated archetype resolves to an
+        // invalid type whose nullability suffix is `none`, so the nullability
+        // must be recovered from the source text (a `?`), while a plain
+        // non-nullable field must not be mistaken for nullable.
+        final ir = await _resolve({
+          'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$RetryStrategy {
+  int get attempts;
+}
+
+@ZorphyValue()
+abstract class \$ClientConfig {
+  RetryStrategy? get retry => null;
+  String get host;
+}
+''',
+        });
+
+        final config = ir.nodeFor(r'$ClientConfig')!;
+        final retry = config.fields.singleWhere((f) => f.name == 'retry');
+        expect(retry.type, 'RetryStrategy');
+        expect(
+          retry.isNullable,
+          isTrue,
+          reason: 'the source ? wins over the unresolved suffix none',
+        );
+        final host = config.fields.singleWhere((f) => f.name == 'host');
+        expect(
+          host.isNullable,
+          isFalse,
+          reason: 'a plain non-nullable field stays non-nullable',
+        );
+      },
+    );
+
+    test('an interface with a non-static fromWire is not a wire element',
+        () async {
+      final ir = await _resolve({
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+abstract interface class Adapter {
+  ZorphyBoundaryResult<Adapter> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  });
+}
+
+@ZorphyValue()
+abstract class \$Holder {
+  Adapter get a;
+}
+''',
+      });
+
+      final field = ir
+          .nodeFor(r'$Holder')!
+          .fields
+          .singleWhere((field) => field.name == 'a');
+      expect(
+        field.wireElementTypes,
+        isEmpty,
+        reason: 'a non-static fromWire does not declare the wire contract',
+      );
+    });
+
+    test(
+      'a static helper that is not fromWire does not satisfy the recursion '
+      'policy',
+      () async {
+        final ir = await _resolve({
+          'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'probe.zorphy.dart';
+
+abstract interface class Adapter {
+  static String parse(Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => '';
+
+  static ZorphyBoundaryResult<Adapter> fromWire(
+    String raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+
+class Root implements Adapter {
+  static ZorphyBoundaryResult<Root> fromWire(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+
+@ZorphyValue()
+abstract class \$Holder {
+  Root get r;
+}
+''',
+        });
+
+        final field = ir
+            .nodeFor(r'$Holder')!
+            .fields
+            .singleWhere((field) => field.name == 'r');
+        expect(
+          field.wireInterfaceCodecs,
+          isEmpty,
+          reason:
+              'the fromWire has a String positional and fails the policy, so '
+              'Adapter is not a codec; a same-shaped helper with another name '
+              'must not stand in for it',
+        );
+      },
+    );
+
+    test('nested and prefixed generics keep their written type tree', () async {
+      // Exercises _writtenTypeTree on nested, nullable and prefixed generics:
+      // every level keeps the spelling the source wrote, which the generated
+      // part resolves against this library's imports.
+      final ir = await _resolve({
+        'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class Wire<T> {
+  static ZorphyBoundaryResult<Wire<T>> fromWire<T>(Map<String, Object?> raw) =>
+      throw UnimplementedError();
+}
+''',
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart' as p;
+
+part 'probe.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Holder {
+  Map<String, List<int?>> get m;
+  p.Wire<int> get pw;
+  List<Map<String, Object?>?> get n;
+  List<Wire<int>?> get lw;
+}
+''',
+      });
+
+      final fields = {
+        for (final f in ir.nodeFor(r'$Holder')!.fields) f.name: f,
+      };
+      expect(fields['m']!.type, 'Map<String, List<int?>>');
+      expect(fields['pw']!.type, 'p.Wire<int>');
+      expect(fields['n']!.type, 'List<Map<String, Object?>?>');
+      expect(fields['lw']!.type, 'List<Wire<int>?>');
+    });
+  });
 }
