@@ -619,6 +619,108 @@ void main() {
       expect(await foreign(), isEmpty);
     });
 
+    test('a local look-alike base is not a zorphy archetype (#1301 hardening)', () async {
+      // A foreign library declares its OWN `ZorphyValueBase` and implements
+      // it with a non-archetype `Plain`, alongside a parseable annotated
+      // `$Plain` contract and assignable `PlainMockData` builders. A name-only
+      // base lookup would accept `Plain` and register it; the
+      // declaring-library check must refuse it. (money.dart is resolved, not
+      // built, in this unit test, so the annotated `$Plain` and the
+      // hand-written `Plain` coexist without a generated-concrete clash.)
+      write(
+        'money.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            '// Foreign look-alike base, shadowing the canonical\n'
+            '// zorphy_annotation base a generated concrete implements.\n'
+            'abstract class ZorphyValueBase {}\n'
+            '\n'
+            'final class Plain implements ZorphyValueBase {\n'
+            '  const Plain();\n'
+            '}\n'
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Plain {'
+            '\n'
+            '  int get value;\n'
+            '}\n'
+            '\n'
+            'final class PlainMockData {\n'
+            '  PlainMockData._();\n'
+            '\n'
+            '  static Plain single({int seed = 0, int depth = 0}) => Plain();\n'
+            '\n'
+            '  static Plain? maybeSingle({int seed = 0, int depth = 0}) =>\n'
+            '      single(seed: seed, depth: depth);\n'
+            '}\n',
+      );
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'money.dart';\n"
+            "part 'nodes.zorphy.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Wallet {'
+            '\n'
+            '  Plain? get plain;\n'
+            '}\n',
+      );
+
+      expect(await foreign(), isEmpty);
+    });
+
+    test('a non-archetype with a parseable contract is refused at the archetype '
+        'check, not the contract lookup (#1301 isolation)', () async {
+      // The contract lookup must PASS here: the contract is parseable and
+      // PlainMockData is its sibling in the same library. Plain implements
+      // neither the contract nor any archetype base, so the ONLY thing that
+      // can refuse it is the archetype check — isolating criterion 2 from
+      // the contract lookup. money.dart is resolved, not built, so the
+      // annotated $Plain emits no clashing concrete.
+      write(
+        'money.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Plain {'
+            '\n'
+            '  int get value;\n'
+            '}\n'
+            '\n'
+            '/// Not a zorphy archetype: implements no contract and no base\n'
+            '/// interface, so the archetype check refuses it.\n'
+            'final class Plain {}\n'
+            '\n'
+            'final class PlainMockData {\n'
+            '  PlainMockData._();\n'
+            '\n'
+            '  static Plain single({int seed = 0, int depth = 0}) => Plain();\n'
+            '\n'
+            '  static Plain? maybeSingle({int seed = 0, int depth = 0}) =>\n'
+            '      single(seed: seed, depth: depth);\n'
+            '}\n',
+      );
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'money.dart';\n"
+            "part 'nodes.zorphy.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Wallet {'
+            '\n'
+            '  Plain? get plain;\n'
+            '}\n',
+      );
+
+      expect(await foreign(), isEmpty);
+    });
+
     test('an archetype of this run is not registered as foreign', () async {
       // Declared by the wallet library itself: it is already in the IR's
       // known contracts, so registering it as foreign would be redundant.

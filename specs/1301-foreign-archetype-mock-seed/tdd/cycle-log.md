@@ -74,3 +74,63 @@ No-regression slices (all green, `dart test -j 2`):
 paths: "No issues found!". The wire-capability matrix needs no new row: the fix
 changes no field kind's emission on any consumption path — it unblocks a
 previously-throwing foreign seed, which is the bug itself.
+
+## Cycle 3 — RED/GREEN: #1301 hardening (declaring-library identity) + isolation
+
+Follow-up to the review findings on #1315. Two gaps were found and closed:
+
+1. `_isZorphyGeneratedArchetype` matched the archetype bases by NAME resolved in
+   the concrete's library scope, so a foreign library that declared its own
+   `ZorphyValueBase` and implemented it with a non-archetype class (alongside a
+   parseable annotated `$Plain` and assignable MockData) was wrongly accepted
+   and registered. It now matches the canonical bases by DECLARING-LIBRARY
+   identity (the base must be declared in `zorphy_annotation`), so a local
+   look-alike is refused.
+
+**RED evidence (the new refusal test against the old name-only source):**
+
+```bash
+cd zorphy && dart test -j 2 test/shared_part_builder_test.dart --name "local look-alike base"
+```
+
+  → 00:13 +0 -1: foreignMockContracts a local look-alike base is not a zorphy archetype (#1301 hardening) [E]
+
+  Expected: empty
+    Actual: Set:['Plain']
+
+  → 00:13 +0 -1: Some tests failed.
+
+(The old code accepted the look-alike — `Plain` was registered as a foreign
+seed — which is the bug.)
+
+**GREEN evidence (the same command, run after the declaring-library fix):**
+
+```bash
+cd zorphy && dart test -j 2 test/shared_part_builder_test.dart --name "local look-alike base"
+```
+
+  → 00:11 +1: All tests passed!
+
+2. The emission fixture's `Plain` refusal was asserted at the CONTRACT lookup
+   (no `$Plain` contract existed), not the archetype check. The isolation lives
+   in a new unit test, "a non-archetype with a parseable contract is refused at
+   the archetype check, not the contract lookup", which gives `Plain` a parseable
+   `$Plain` contract and a sibling MockData so the contract lookup passes and
+   only the archetype check can refuse it. (money.dart is resolved, not built, so
+   the annotated `$Plain` emits no clashing concrete.)
+
+Note on the emission test: the reviewer's same-library fixture (a parseable
+`$Plain` beside the hand-written non-archetype `Plain`) was attempted in
+`issue_1301_..._test.dart` and CONFIRMED to clash — the generator then treats
+`Plain` as a codec node and emits `Plain.fromWire`/`toWire`/`copyWith` wiring
+against the empty hand-written `Plain`, producing broken generated code. The
+emission test builds for real, so it cannot host that fixture without the clash;
+the isolation is therefore the unit test above, and the emission test retains
+the end-to-end runtime refusal (reverted to its original, still-green form).
+
+No-regression slices (all green, `dart test -j 2`):
+
+- `test/shared_part_builder_test.dart` (whole file) — both new tests pass and
+  every pre-existing refusal/acceptance still passes.
+- mock-seeding slice: `issue_1301`, `issue_1262`, `issue_1084_cross_library_union_mock_seed`,
+  `mock_fixture_emitter_test` → green.

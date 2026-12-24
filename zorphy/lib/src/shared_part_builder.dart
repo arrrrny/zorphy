@@ -539,19 +539,31 @@ const Set<String> _archetypeBaseNames = {
   'ZorphyUnionBase',
 };
 
+/// Whether [library] is the `zorphy_annotation` library that declares the
+/// canonical archetype bases — the identity a generated concrete must
+/// implement, not a foreign look-alike that merely shares the name.
+bool _isCanonicalArchetypeBaseLibrary(LibraryElement library) =>
+    library.uri.toString().startsWith('package:zorphy_annotation/');
+
 /// Whether [concrete] is a zorphy-generated archetype: one of its supertypes
-/// is a zorphy base interface.
+/// is a canonical zorphy base interface.
 ///
-/// The bases are resolved from [concrete]'s own library scope, which carries
-/// them because the generated `implements` clause names them. A class that
-/// merely shares the contract's name, or implements the `$` contract without
-/// being generated, is not one of these.
+/// The bases are resolved from [concrete]'s own library scope, but a base
+/// only counts when it is the canonical one declared by `zorphy_annotation`.
+/// A foreign library can declare its own `ZorphyValueBase` and implement it
+/// with a non-archetype class, which a name-only lookup would accept and
+/// wrongly register (arrrrny/zorphy#1301 hardening) — so the declaring
+/// library, not the resolved name, is the identity.
 bool _isZorphyGeneratedArchetype(ClassElement concrete) {
   final scope = concrete.library.firstFragment.scope;
   final bases = <ClassElement>{};
   for (final name in _archetypeBaseNames) {
     final base = scope.lookup(name).getter;
-    if (base is ClassElement) bases.add(base);
+    if (base is! ClassElement) continue;
+    // Match the canonical base by declaring-library identity: a local
+    // look-alike that shadows the real base in this scope is not one.
+    if (!_isCanonicalArchetypeBaseLibrary(base.library)) continue;
+    bases.add(base);
   }
   if (bases.isEmpty) return false;
   return concrete.allSupertypes.any((type) => bases.contains(type.element));
