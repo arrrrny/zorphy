@@ -107,7 +107,9 @@ class NotArchetype {}
         expect(code, 0);
         expect(
           output,
-          contains('No entities found. Directory does not exist: lib/src/domain/entities'),
+          contains(
+            'No entities found. Directory does not exist: lib/src/domain/entities',
+          ),
         );
       } finally {
         Directory.current = original;
@@ -257,7 +259,8 @@ abstract class \$Box<T> {}
       );
       expect(code, 1);
       final decoded = jsonDecode(output) as Map<String, dynamic>;
-      final findings = (decoded['findings'] as List).cast<Map<String, dynamic>>();
+      final findings = (decoded['findings'] as List)
+          .cast<Map<String, dynamic>>();
       expect(
         findings.any(
           (f) => (f['filePath'] as String?)?.contains('bad.dart') ?? false,
@@ -329,22 +332,35 @@ abstract class \$Box<T> {}
       expect(output, contains('"health"'));
     });
 
-    test('scans a non-lib --source directory for stale parts (DoctorCommand)', () async {
-      final lib = Directory('${tmp.path}/lib')..createSync();
-      final extra = Directory('${tmp.path}/extra')..createSync();
-      await File('${lib.path}/keep.dart').writeAsString('// lib\n');
-      await File('${extra.path}/stale.zorphy.dart').writeAsString('// stale\n');
-      final (_, output, _) = await _run(
-        (out, err) => DoctorCommand(output: out, errorOutput: err),
-        ['doctor', '--dir', tmp.path, '--source', extra.path, '--dry-run', '--json'],
-      );
-      final decoded = jsonDecode(output) as Map<String, dynamic>;
-      expect(
-        (decoded['deletedFiles'] as List)
-            .any((f) => f.toString().contains('stale.zorphy.dart')),
-        isTrue,
-      );
-    });
+    test(
+      'scans a non-lib --source directory for stale parts (DoctorCommand)',
+      () async {
+        final lib = Directory('${tmp.path}/lib')..createSync();
+        final extra = Directory('${tmp.path}/extra')..createSync();
+        await File('${lib.path}/keep.dart').writeAsString('// lib\n');
+        await File('${extra.path}/stale.zorphy.dart')
+            .writeAsString('// stale\n');
+        final (_, output, _) = await _run(
+          (out, err) => DoctorCommand(output: out, errorOutput: err),
+          [
+            'doctor',
+            '--dir',
+            tmp.path,
+            '--source',
+            extra.path,
+            '--dry-run',
+            '--json',
+          ],
+        );
+        final decoded = jsonDecode(output) as Map<String, dynamic>;
+        expect(
+          (decoded['deletedFiles'] as List).any(
+            (f) => f.toString().contains('stale.zorphy.dart'),
+          ),
+          isTrue,
+        );
+      },
+    );
 
     test('commands default to the process sinks', () async {
       final (listCode, _, _) = await _run((_, _) => ListCommand(), [
