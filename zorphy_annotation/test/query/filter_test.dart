@@ -466,6 +466,11 @@ void main() {
       expect(Eq<Item, Object?>(payload, [1]).matches(mapItem), isFalse);
       expect(Eq<Item, Object?>(payload, [1]).matches(setItem), isFalse);
       expect(Neq<Item, Object?>(payload, {'a': 1}).matches(listItem), isTrue);
+      // Neq for the reverse Map pairing and both Set pairings (List vs Map,
+      // Set vs List, List vs Set).
+      expect(Neq<Item, Object?>(payload, [1]).matches(mapItem), isTrue);
+      expect(Neq<Item, Object?>(payload, {1, 2, 3}).matches(listItem), isTrue);
+      expect(Neq<Item, Object?>(payload, [1]).matches(setItem), isTrue);
     });
   });
 }
