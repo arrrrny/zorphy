@@ -45,9 +45,10 @@ void main() {
     return ProjectValidator(projectDir: temp.path).validate().findings;
   }
 
-  List<ValidationFinding> w001(String content) => validateAll(content)
-      .where((f) => f.message.contains('ZORPHY_W001'))
-      .toList();
+  List<ValidationFinding> w001(String content) =>
+      validateAll(content)
+          .where((f) => f.message.contains('ZORPHY_W001'))
+          .toList();
 
   test('a valid nested @ZorphyValue getter path has no E007', () {
     const source = '''
