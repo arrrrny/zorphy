@@ -34,20 +34,18 @@ void main() {
 
     test('the helpers emit their conditional/branch structure (L10)', () {
       final src = _emitHelpers();
-      // _if builds a Conditional with a Branch; pinning a rendered conditional
-      // (the L10 arg4 mutant would change the emitted branch/condition)
-      expect(has(src, 'if ('), isTrue);
-      expect(has(src, ') {'), isTrue);
+      // pin a SPECIFIC conditional built through _if (the DateTime helper's
+      // string guard); the L10 arg4 mutants mangle the _if construction, so a
+      // weak `if (`/`) {` check survives but the real conditional does not
+      expect(has(src, 'if (value is String)'), isTrue);
     });
 
-    test('the date/time helper emits its parse-and-return structure (L253)',
+    test('the date/time helper emits its exact ISO-8601 expectation (L253)',
         () {
       final src = _emitHelpers();
-      // _dateTimeHelper parses a DateTime and returns it or reports a
-      // violation; pinning the tryParse/return path (the L253 arith.sub
-      // mutant would change the emitted arithmetic)
-      expect(has(src, 'tryParse'), isTrue);
-      expect(has(src, 'DateTime'), isTrue);
+      // L253 arith.sub mutates the hyphen in the 'ISO-8601' string literal to
+      // 'ISO+8601'; pinning the exact expected string kills it
+      expect(has(src, 'DateTime (ISO-8601 String)'), isTrue);
     });
   });
 }
