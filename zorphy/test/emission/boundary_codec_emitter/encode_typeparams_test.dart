@@ -82,18 +82,31 @@ void main() {
     );
     // The null guard and the scalar/type guards are emitted exactly, with `||`.
     expect(expression, contains('if (e == null) return null;'));
-    expect(expression, contains('if (e is BigInt || e is Uri) return e.toString();'));
-    expect(expression, contains('if (e is num || e is bool || e is String) return e;'));
+    expect(
+      expression,
+      contains('if (e is BigInt || e is Uri) return e.toString();'),
+    );
+    expect(
+      expression,
+      contains('if (e is num || e is bool || e is String) return e;'),
+    );
     // The map fallback rejects a non-String key, wraps the value, and rejects
     // any other residual value type.
     expect(
       expression,
-      contains('throw ArgumentError.value(key, "key", "Unsupported wire map key type")'),
+      contains(
+        'throw ArgumentError.value(key, "key", "Unsupported wire map key type")',
+      ),
     );
-    expect(expression, contains('return MapEntry(key, encode(value, depth + 1))'));
     expect(
       expression,
-      contains('throw ArgumentError.value(e, "value", "Unsupported wire value type")'),
+      contains('return MapEntry(key, encode(value, depth + 1))'),
+    );
+    expect(
+      expression,
+      contains(
+        'throw ArgumentError.value(e, "value", "Unsupported wire value type")',
+      ),
     );
   });
 
@@ -127,7 +140,11 @@ void main() {
     // it: the `root != node` guard must still walk the root.
     final circle0 = _ir(className: r'$Circle');
     final square0 = _ir(className: r'$Square');
-    final shape0 = _ir(className: r'$Shape', isSealedRoot: true, children: [circle0, square0]);
+    final shape0 = _ir(
+      className: r'$Shape',
+      isSealedRoot: true,
+      children: [circle0, square0],
+    );
     final circle = circle0.copyWith(root: shape0);
 
     final fields = <String, List<BoundaryField>>{
@@ -137,7 +154,11 @@ void main() {
     };
 
     final code = ZorphyEmitter().emitSpecs(
-      BoundaryCodecEmitter().emitCodec(circle, fields, additionalNodes: {'Shape', 'Circle'}),
+      BoundaryCodecEmitter().emitCodec(
+        circle,
+        fields,
+        additionalNodes: {'Shape', 'Circle'},
+      ),
     );
     // Correct: the root walk discovers $Square, so `shape` is emitted as a
     // nested Square node (fromWire/toWire). The `root != node` mutant skips
