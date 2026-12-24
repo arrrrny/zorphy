@@ -42,7 +42,7 @@ void main() {
         // raises it (and this record) in the release commit, before the
         // pre-publish gate, so the published artifact never carries a floor
         // older than the annotation APIs its generated code uses (#1226).
-        'zorphy_annotation': '^3.11.2',
+        'zorphy_annotation': '^3.11.3',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',
@@ -94,7 +94,7 @@ void main() {
         'yaml': '^3.1.3',
         // issue #1213: the scoped mutation sweep uses the published drop-in
         // replacement, which retains the `mutation_test` executable.
-        'zuraffa_mutation_test': '^2.0.5',
+        'zuraffa_mutation_test': '^2.0.6',
         // The shared merge gate (dev-only): `scripts/mutation_gate.sh` is an
         // adapter over it, so zorphy, zuraffa_core and zuraffa_codegen run one
         // model instead of three forked scripts. A 0.x caret cannot cross the

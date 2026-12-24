@@ -530,6 +530,45 @@ Set<String> foreignMockContracts(LibraryElement library, PolymorphicIr ir) {
 /// Every identifier in a type spelling (`List<ZfaMoney?>` → `List`, `ZfaMoney`).
 final RegExp _typeIdentifiers = RegExp('[A-Za-z_][A-Za-z0-9_]*');
 
+/// The zorphy archetype base interfaces every generated concrete carries:
+/// a value, an entity or a union root implements exactly one of them instead
+/// of its `$` contract (arrrrny/zorphy#1301).
+const Set<String> _archetypeBaseNames = {
+  'ZorphyValueBase',
+  'ZorphyEntityBase',
+  'ZorphyUnionBase',
+};
+
+/// Whether [library] is the `zorphy_annotation` library that declares the
+/// canonical archetype bases — the identity a generated concrete must
+/// implement, not a foreign look-alike that merely shares the name.
+bool _isCanonicalArchetypeBaseLibrary(LibraryElement library) =>
+    library.uri.toString().startsWith('package:zorphy_annotation/');
+
+/// Whether [concrete] is a zorphy-generated archetype: one of its supertypes
+/// is a canonical zorphy base interface.
+///
+/// The bases are resolved from [concrete]'s own library scope, but a base
+/// only counts when it is the canonical one declared by `zorphy_annotation`.
+/// A foreign library can declare its own `ZorphyValueBase` and implement it
+/// with a non-archetype class, which a name-only lookup would accept and
+/// wrongly register (arrrrny/zorphy#1301 hardening) — so the declaring
+/// library, not the resolved name, is the identity.
+bool _isZorphyGeneratedArchetype(ClassElement concrete) {
+  final scope = concrete.library.firstFragment.scope;
+  final bases = <ClassElement>{};
+  for (final name in _archetypeBaseNames) {
+    final base = scope.lookup(name).getter;
+    if (base is! ClassElement) continue;
+    // Match the canonical base by declaring-library identity: a local
+    // look-alike that shadows the real base in this scope is not one.
+    if (!_isCanonicalArchetypeBaseLibrary(base.library)) continue;
+    bases.add(base);
+  }
+  if (bases.isEmpty) return false;
+  return concrete.allSupertypes.any((type) => bases.contains(type.element));
+}
+
 /// Whether [name], resolved in [library], is an archetype the foreign
 /// `<Name>MockData` can honestly seed.
 ///
@@ -563,8 +602,18 @@ bool _foreignMockSeeds(LibraryElement library, String name) {
   if (contract is! ClassElement) return false;
   if (ArchetypeParser.parse(contract) == null) return false;
   if (mock.library != contract.library) return false;
-  if (fieldType != contract &&
-      !fieldType.allSupertypes.any((type) => type.element == contract)) {
+  // A zorphy-generated concrete archetype does not implement its `$`
+  // contract: the emitted class carries `ZorphyValueBase` /
+  // `ZorphyEntityBase` / `ZorphyUnionBase` instead
+  // (`final class ZfaMoney implements ZorphyValueBase, ...`), so the contract
+  // check alone would reject a real generated foreign archetype
+  // (arrrrny/zorphy#1301). Accept the concrete when it is the contract, a
+  // subtype of it, or a zorphy-generated archetype; the assignability check
+  // below still proves the seed fits the field.
+  final implementsContract =
+      fieldType == contract ||
+      fieldType.allSupertypes.any((type) => type.element == contract);
+  if (!implementsContract && !_isZorphyGeneratedArchetype(fieldType)) {
     return false;
   }
   final single = mock.getMethod('single');
