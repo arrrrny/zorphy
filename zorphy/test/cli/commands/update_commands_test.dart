@@ -130,14 +130,20 @@ void main() {
     expect(output, isNot(contains('Updating...')));
   });
 
-  test('--check when up to date does not suggest running without --check', () async {
-    final (code, output) = await _run(_checker(latest: '1.0.0'), [
-      'self-update',
-      '--check',
-    ]);
-    expect(code, 0);
-    // Line 84 `checkOnly && updateAvailable` mutated to `||` would print the
-    // hint even though no update is available.
-    expect(output, isNot(contains('Run without --check to perform the update.')));
-  });
+  test(
+    '--check when up to date does not suggest running without --check',
+    () async {
+      final (code, output) = await _run(_checker(latest: '1.0.0'), [
+        'self-update',
+        '--check',
+      ]);
+      expect(code, 0);
+      // Line 84 `checkOnly && updateAvailable` mutated to `||` would print the
+      // hint even though no update is available.
+      expect(
+        output,
+        isNot(contains('Run without --check to perform the update.')),
+      );
+    },
+  );
 }
