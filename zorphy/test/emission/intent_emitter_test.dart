@@ -623,8 +623,13 @@ class Plain2 extends Plain { }
     final out = flatSource(const ArchetypeComposer().compose(ir));
 
     // The `_zorphyIntentIdentical` helper is emitted only when an intent root
-    // needs it; a library with no intents must not get it. This pins the
-    // `&&`->`||` mutation of the emitsEquality guard (#1303 L140).
+    // needs it; a library with no intents must not get it. This test does NOT
+    // kill the `&&`->`||` mutation of the emitsEquality guard (#1303 L140):
+    // with no intents the correct code emits no helper either, so the
+    // assertion holds under the mutant too (verified by applying the mutant).
+    // L140 remains a documented survivor (see
+    // specs/1303-mutation-survivors/tdd/cycle-log.md); this test is still a
+    // valid regression test for the no-intents behavior.
     expect(out, isNot(contains('_zorphyIntentIdentical')));
   });
 }
