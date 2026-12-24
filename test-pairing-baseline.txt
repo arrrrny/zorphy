@@ -31,7 +31,6 @@ zorphy/lib/src/contract_test/zorphy_contract_spec.dart
 zorphy/lib/src/emission/archetype_composer/patch_surface.dart
 zorphy/lib/src/emission/boundary_codec_emitter/classify.dart
 zorphy/lib/src/emission/boundary_codec_emitter/decode_collections.dart
-zorphy/lib/src/emission/boundary_codec_emitter/encode.dart
 zorphy/lib/src/emission/boundary_codec_emitter/fromwire_body.dart
 zorphy/lib/src/emission/boundary_codec_emitter/private_helpers.dart
 zorphy/lib/src/emission/boundary_codec_emitter/read_field.dart
