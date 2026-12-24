@@ -134,3 +134,31 @@ No-regression slices (all green, `dart test -j 2`):
   every pre-existing refusal/acceptance still passes.
 - mock-seeding slice: `issue_1301`, `issue_1262`, `issue_1084_cross_library_union_mock_seed`,
   `mock_fixture_emitter_test` → green.
+## Cycle 4 — GREEN: Entity/Union generated-concrete seeding coverage (review nitpick)
+
+Review nitpick on PR #1315 (CodeRabbit, 2026-12-24T12:08:40Z): the
+generated-concrete coverage exercised only the `ZorphyValueBase` base; the
+`ZorphyEntityBase` / `ZorphyUnionBase` branches of `_archetypeBaseNames`
+(shared_part_builder.dart:536-540) had no visible test. Added two fixtures to
+the `foreignMockContracts` group in `zorphy/test/shared_part_builder_test.dart`,
+each a foreign package whose concrete implements the canonical base (never the
+`$` contract) with a sibling MockData, plus a wallet field typed by it, and a
+assertion that the contract is registered:
+
+- `a zorphy-generated entity concrete (ZorphyEntityBase, not the archetype contract) is seeded`
+- `a zorphy-generated union concrete (ZorphyUnionBase, not the archetype contract) is seeded`
+
+No lib change: `_isZorphyGeneratedArchetype` already resolved all three bases;
+this closes the coverage gap. Removing either base from `_archetypeBaseNames`
+now fails these two tests.
+
+**GREEN evidence:**
+
+```bash
+cd zorphy && dart test test/shared_part_builder_test.dart
+```
+  → `00:01:06 +28: All tests passed!` (incl. the two new entity/union cases;
+  all pre-existing refusals still pass)
+
+`dart format --set-exit-if-changed` clean on the touched path; `dart analyze`
+on it clean.

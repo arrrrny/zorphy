@@ -583,6 +583,104 @@ void main() {
       expect(await foreign(), contains('ZfaMoney'));
     });
 
+    test('a zorphy-generated entity concrete (ZorphyEntityBase, not the archetype contract) is seeded', () async {
+      // The real emitter's entity shape: the concrete implements
+      // ZorphyEntityBase<Id>, never its `$` contract (#1301). Without the
+      // entity base in _archetypeBaseNames this fixture would be refused.
+      write(
+        'money.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            r'@ZorphyEntity(principalKey: #id)'
+            '\n'
+            r'abstract class $ZfaEntity {'
+            '\n'
+            '  String get id;\n'
+            '}\n'
+            '\n'
+            r'final class ZfaEntity implements ZorphyEntityBase<String> {'
+            '\n'
+            '  @override\n'
+            '  final String id;\n'
+            '  const ZfaEntity(this.id);\n'
+            '}\n'
+            '\n'
+            'final class ZfaEntityMockData {\n'
+            '  ZfaEntityMockData._();\n'
+            '\n'
+            '  static ZfaEntity single({int seed = 0, int depth = 0}) =>\n'
+            '      ZfaEntity(seed.toString());\n'
+            '\n'
+            '  static ZfaEntity? maybeSingle({int seed = 0, int depth = 0}) =>\n'
+            '      single(seed: seed, depth: depth);\n'
+            '}\n',
+      );
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'money.dart';\n"
+            "part 'nodes.zorphy.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Wallet {'
+            '\n'
+            '  ZfaEntity get balance;\n'
+            '}\n',
+      );
+
+      expect(await foreign(), contains('ZfaEntity'));
+    });
+
+    test('a zorphy-generated union concrete (ZorphyUnionBase, not the archetype contract) is seeded', () async {
+      // The real emitter's union shape: the concrete implements
+      // ZorphyUnionBase, never its `$` contract (#1301). Without the union
+      // base in _archetypeBaseNames this fixture would be refused.
+      write(
+        'money.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            '\n'
+            r'@ZorphyUnion()'
+            '\n'
+            r'abstract class $ZfaUnion {'
+            '\n'
+            '  int get id;\n'
+            '}\n'
+            '\n'
+            r'final class ZfaUnion implements ZorphyUnionBase {'
+            '\n'
+            '  @override\n'
+            '  final int id;\n'
+            '  const ZfaUnion(this.id);\n'
+            '}\n'
+            '\n'
+            'final class ZfaUnionMockData {\n'
+            '  ZfaUnionMockData._();\n'
+            '\n'
+            '  static ZfaUnion single({int seed = 0, int depth = 0}) =>\n'
+            '      ZfaUnion(seed + 1000);\n'
+            '\n'
+            '  static ZfaUnion? maybeSingle({int seed = 0, int depth = 0}) =>\n'
+            '      single(seed: seed, depth: depth);\n'
+            '}\n',
+      );
+      write(
+        'nodes.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'money.dart';\n"
+            "part 'nodes.zorphy.dart';\n"
+            '\n'
+            r'@ZorphyValue()'
+            '\n'
+            r'abstract class $Wallet {'
+            '\n'
+            '  ZfaUnion get balance;\n'
+            '}\n',
+      );
+
+      expect(await foreign(), contains('ZfaUnion'));
+    });
+
     test('a non-archetype with a MockData is not registered', () async {
       // No `$Plain` contract exists, so there is no archetype to seed through
       // even though PlainMockData exposes the seed builders (#1301 criterion 2).
