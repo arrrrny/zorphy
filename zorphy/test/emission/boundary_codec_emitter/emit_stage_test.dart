@@ -56,6 +56,11 @@ String _emitFromWire(ZorphyNodeIr node) =>
       const BoundaryCodecEmitter().fromWire(node, {node.cleanName: []}),
     ]);
 
+String _emitToWire(ZorphyNodeIr node) =>
+    ZorphyEmitter().emitSpecs([
+      const BoundaryCodecEmitter().toWire(node, {node.cleanName: []}),
+    ]);
+
 bool _has(String src, String needle) =>
     src.replaceAll(RegExp(r'\s+'), ' ').contains(needle);
 
@@ -93,6 +98,19 @@ void main() {
       // does not.
       expect(_has(src, 'if (depth > maxDepth)'), isTrue);
       expect(_has(src, 'final violations'), isTrue);
+      expect(src, isNot(contains('abstract')));
+    });
+
+    test('a union root that is a concrete leaf toWires a concrete body (L235)',
+        () {
+      final src = _emitToWire(
+        _node(isUnion: true, isSealedRoot: true, isConcreteLeaf: true),
+      );
+      // toWire's abstractRoot gate is the same && chain; the || mutant marks a
+      // union concrete-leaf abstract and emits a bodiless declaration, dropping
+      // the concrete map body. Correct keeps the body.
+      expect(_has(src, 'final map'), isTrue);
+      expect(_has(src, 'return map'), isTrue);
       expect(src, isNot(contains('abstract')));
     });
   });
