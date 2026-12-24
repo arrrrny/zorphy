@@ -34,10 +34,18 @@ void main() {
 
     test('the helpers emit their conditional/branch structure (L10)', () {
       final src = _emitHelpers();
-      // pin a SPECIFIC conditional built through _if (the DateTime helper's
-      // string guard); the L10 arg4 mutants mangle the _if construction, so a
-      // weak `if (`/`) {` check survives but the real conditional does not
-      expect(has(src, 'if (value is String)'), isTrue);
+      // pin the FULL DateTime conditional built through _if (condition + body);
+      // the L10 arg4 mutants mangle the _if construction (stray paren/comma or
+      // a moved condition argument), so a weak `if (value is String)` check
+      // survives one but the full block does not
+      expect(
+        has(
+          src,
+          'if (value is String) { final parsed = DateTime.tryParse(value); '
+          'if (parsed != null) { return parsed; } }',
+        ),
+        isTrue,
+      );
     });
 
     test('the date/time helper emits its exact ISO-8601 expectation (L253)',
