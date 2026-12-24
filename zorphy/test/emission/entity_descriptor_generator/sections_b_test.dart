@@ -146,6 +146,18 @@ void main() {
     expect(_render(_ir([composite])), isNot(contains('principalKeyOf')));
   });
 
+  test('a non-identity entity with a composite key emits no principalKeyOf (L229 &&->||)', () {
+    // identity=false && !singleKey=false must be false; the &&->|| mutant
+    // (identity || !singleKey) would wrongly emit principalKeyOf here.
+    final valueComposite = _node(
+      r'$Input',
+      archetype: ArchetypeKind.value,
+      fields: [_fld('id', 'String'), _fld('name', 'String')],
+      principalKeyFields: const ['id', 'name'],
+    );
+    expect(_render(_ir([valueComposite])), isNot(contains('principalKeyOf')));
+  });
+
   test('principalKeyOf is emitted for a scalar identity only', () {
       final single = _node(
         r'$Product',
