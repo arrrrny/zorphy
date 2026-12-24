@@ -33,7 +33,6 @@ zorphy/lib/src/emission/boundary_codec_emitter/classify.dart
 zorphy/lib/src/emission/boundary_codec_emitter/decode_collections.dart
 zorphy/lib/src/emission/boundary_codec_emitter/encode.dart
 zorphy/lib/src/emission/boundary_codec_emitter/fromwire_body.dart
-zorphy/lib/src/emission/boundary_codec_emitter/helper_specs.dart
 zorphy/lib/src/emission/boundary_codec_emitter/private_helpers.dart
 zorphy/lib/src/emission/boundary_codec_emitter/read_field.dart
 zorphy/lib/src/emission/emission_name_helpers.dart
