@@ -66,6 +66,7 @@
     <file>lib/src/analysis/cross_entity_import_detector.dart</file>
     <file>lib/src/parser/archetype_parser.dart</file>
     <file>lib/src/parser/archetype_parser_resolution.dart</file>
+    <file>lib/src/parser/archetype_parser/model.dart</file>
     <file>lib/src/parser/bare_identifier.dart</file>
     <file>lib/src/parser/polymorphic_ir.dart</file>
     <file>lib/src/parser/hierarchy_resolver.dart</file>
