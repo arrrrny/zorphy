@@ -699,22 +699,25 @@ The decomposition itself is equivalent-mutant (no public behavior changes); its 
 
 Behavior-preserving extraction (issue #1346, epic #1344): `zorphy/lib/src/parser/archetype_parser.dart` (454 → 243 LOC) had its static data model — `ZorphyMemberBody`, `ZorphyArchetype`, the six checker constants, `ArchetypeDeclaration`, `ArchetypeLibraryIr` — moved verbatim into a new colocated `part` `zorphy/lib/src/parser/archetype_parser/model.dart` (213 LOC); the root keeps the doc/imports/`part` directives and the whole `ArchetypeParser` class. Zero public API / export / import-path changes. The PR adds the mirrored test `zorphy/test/parser/archetype_parser/model_test.dart`. This fixes round also withdraws the `zorphy/mutation-swept.txt` row for `model.dart` (a row is withdrawn, never kept, when a sweep finds a survivor — AGENTS.md rule 7).
 
-**RED evidence** (commands run):
+**RED evidence (behaviour-preserving)** (commands run):
 
-The extraction is equivalent-mutant (no runtime behavior change — confirmed by the PR and by the zuerrra-review bot, which reports 0 actionable findings). The mutation sweep of the root file is the executable falsification: the monolithic root on base carried the model block that the existing tests did not fully kill; after the extraction the root holds only the `ArchetypeParser` class and the moved model is pinned by the new mirrored test in the part.
+The extraction is equivalent-mutant (no runtime behavior change — confirmed by the PR and by the zuerrra-review bot, which reports 0 actionable findings). The mutation sweep of the root file is the executable falsification: the monolithic root on base carried the model block that the existing tests did not fully kill; after the extraction the root holds only the `ArchetypeParser` class and the moved model is pinned by the new mirrored test in the part. The line-207 `_readExplicitSubTypes` guard's `list.isNull` mutant is pinned by a focused regression added here (`test/parser/archetype_parser/explicit_sub_types_test.dart`, which reads a present `explicitSubTypes` list and fails on the flipped guard), and the `delegates to ArchetypeResolution` group is green on the base-updated branch after the base-green fix corrected its assertion to the real `$Target` ClassElement name.
 
 ```
-# base bc9b10f (pre-extraction, monolithic root), full-coverage detector on the root file
-$ cd zorphy && dart run zuraffa_mutation_test --allow-local-full -f all -o /tmp/mut-f-base /tmp/cfg-root-full.xml
+# base bc9b10f (pre-extraction root, model block present), parser-test detector
+#   (the delegates group was red there pre-assertion-fix, so excluded)
+$ cd zorphy && dart run zuraffa_mutation_test --allow-local-full -f all -o /tmp/mut-f-base /tmp/cfg-root-base.xml
   Planned 83 mutations!
   Undetected Mutations: 15 (18.07%)
 
-# HEAD db84f66 (extracted root; model now in the model.dart part), same detector, same config
-$ cd zorphy && dart run zuraffa_mutation_test --allow-local-full -f all -o /tmp/mut-f-head /tmp/cfg-root-full.xml
+# HEAD 3353aacc (base-updated branch; extracted root, model in the model.dart part),
+#   broadened detector: archetype_parser_test + model_test + explicit_sub_types_test;
+#   delegates green on the base-updated branch
+$ cd zorphy && dart run zuraffa_mutation_test --allow-local-full -f all -o /tmp/mut-f-head /tmp/cfg-root-full2.xml
   Planned 57 mutations!
-  Undetected Mutations: 2 (3.51%)
+  Undetected Mutations: 0 (0.00%)
 ```
 
-Detector: `dart test -j 2 test/parser/archetype_parser_test.dart -n '^(?!.*delegates to ArchetypeResolution)'` — the full parser test file minus its single pre-existing red group (`delegates to ArchetypeResolution`, red on pristine master and unrelated to #1346; including it would abort the sweep's unmodified-code check). The 2 HEAD survivors are mutants covered only by that excluded pre-existing-red group — an artifact of the exclusion, not survivors introduced by the extraction; the model block's survivors (the bulk of the base 15) moved to the part and are pinned by the new mirrored test. The part's own residual (model.dart 4 equivalent mutants per the PR's ladder run) is why the `mutation-swept.txt` row is withdrawn and the part's sweep is deferred to the merge gate, per the #1350 Cycle 24 precedent.
+Detector: `dart test -j 2 test/parser/archetype_parser_test.dart test/parser/archetype_parser/model_test.dart test/parser/archetype_parser/explicit_sub_types_test.dart` — the full parser suite, the new mirrored model test, and the new focused line-207 regression. The base run predates the base-green assertion fix and the new test, so its detector excluded the then-red delegates group; the HEAD run includes it (green) plus the new regression, reaching 0 undetected. The part's own residual (model.dart 4 equivalent mutants per the PR's ladder run) is why the `mutation-swept.txt` row is withdrawn and the part's sweep is deferred to the merge gate, per the #1350 Cycle 24 precedent.
 
 Sliced verification (the files this PR touches; the full suite is the merge gate's job): `dart test -j 2 test/parser/archetype_parser/model_test.dart test/parser/archetype_parser_resolution_test.dart` green; `dart analyze` clean on the PR's lib files; `dart format --set-exit-if-changed` clean. Full suite deferred to the merge gate.
