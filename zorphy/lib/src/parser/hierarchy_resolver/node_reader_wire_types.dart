@@ -33,8 +33,13 @@ Set<String> _wireElementTypes(DartType type, {String? written}) {
       // will declare: the emitted code compiles against it once the part
       // exists (arrrrny/zorphy#1277). The written qualifier is kept, because
       // the generated part resolves the name against this library's imports.
+      // A VALUE or an ENTITY spec both resolve to their clean wire class
+      // (#1357): the value-only helpers below miss an entity spec, which the
+      // boundary codec must still classify as a nested node.
       final wire =
-          _valueWirePair(element)?.wire.name ?? _samePhaseWireName(element);
+          _valueWirePair(element)?.wire.name ??
+          _samePhaseWireName(element) ??
+          _entitySpecWireName(element);
       if (wire != null && wire.isNotEmpty) {
         final qualifier = _qualifierOf(name);
         names.add(qualifier.isEmpty ? wire : '$qualifier.$wire');
@@ -42,6 +47,45 @@ Set<String> _wireElementTypes(DartType type, {String? written}) {
     }
   }
   return Set.unmodifiable(names);
+}
+
+/// The clean wire name a `$`-spec ENTITY records as a nested node (#1357).
+///
+/// `_wireElementTypes` must record a field typed as a foreign entity's `$`
+/// spec as a nested node and decode it through that entity's own `fromWire`,
+/// exactly like a value. The spec path used above (`_valueWirePair`,
+/// `_samePhaseWireName`) is value-only, so an entity spec fell through to
+/// `null`: the codec classified the field as a scalar and emitted a plain
+/// `_boundaryAs` cast that rejects the wire map (arrrrny/zorphy#1357 — the
+/// fetch checkpoint's foreign `$ScrapeTarget` field). This resolves the entity
+/// spec's clean generated class — which declares the wire contract — and
+/// records its name. The refusal stays fail-closed: nothing is recorded unless
+/// that class declares the contract (readable) or the library declares the
+/// part that will generate it (same-phase, non-generic).
+String? _entitySpecWireName(ClassElement element) {
+  final declaration = ArchetypeParser.parse(element);
+  if (declaration == null || declaration.kind != ArchetypeKind.entity) {
+    return null;
+  }
+  final readable = _generatedWireClass(element);
+  if (readable != null) return readable.name;
+  return _entitySamePhaseWireName(element);
+}
+
+/// The same-phase counterpart of [_entitySpecWireName] for an entity spec whose
+/// generated class is absent from the library scope this session (#1257/#1277).
+String? _entitySamePhaseWireName(ClassElement element) {
+  if (element.typeParameters.isNotEmpty) return null;
+  final name = element.name ?? '';
+  if (!name.startsWith(r'$')) return null;
+  final clean = _cleanName(name);
+  if (clean.isEmpty) return null;
+  for (final candidate in element.library.classes) {
+    if (candidate == element) continue;
+    if (candidate.name == clean) return null;
+  }
+  if (!_declaresGeneratedPart(element)) return null;
+  return clean;
 }
 
 /// The `@ZorphyValue` spec [element] belongs to and the class carrying its

@@ -177,8 +177,9 @@ lib/src/migration/v3_codemod/codemod_helpers.dart 12
 lib/src/migration/v3_codemod/codemod_json_key.dart 71
 lib/src/migration/v3_codemod/codemod_nullability.dart 45
 lib/src/migration/v3_codemod/codemod_scans.dart 27
-lib/src/parser/archetype_parser.dart 72
+lib/src/parser/archetype_parser.dart 57
 lib/src/parser/archetype_parser_resolution.dart 42
+lib/src/parser/archetype_parser/model.dart 26
 lib/src/parser/bare_identifier.dart 42
 lib/src/parser/declared_type_text.dart 16
 lib/src/parser/hierarchy_resolver.dart 14
