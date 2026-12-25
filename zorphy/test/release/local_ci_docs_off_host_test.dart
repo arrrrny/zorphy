@@ -72,6 +72,8 @@ void main() {
     Directory('${tmp.path}/repo/website').createSync(recursive: true);
     Directory('${tmp.path}/repo/.github/workflows').createSync(recursive: true);
     script.copySync('${tmp.path}/repo/scripts/local_ci.sh');
+    File('${Directory.current.parent.path}/scripts/zci_engine.sh')
+        .copySync('${tmp.path}/repo/scripts/zci_engine.sh');
     for (final name in ['ci.yaml', 'dart.yml', 'docs-build.yml']) {
       File('${tmp.path}/repo/.github/workflows/$name')
           .writeAsStringSync('name: $name\n');
