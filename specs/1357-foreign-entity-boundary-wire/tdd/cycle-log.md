@@ -28,6 +28,7 @@ cd zorphy && dart test test/parser/hierarchy_resolver/node_reader_wire_types_tes
 00:19 +4 -1: a $ spec of a foreign ENTITY records its clean wire class [E]
   Expected: Set:['ForeignEnt']
     Actual: Set:[]
+Some tests failed.
 ```
 
 The value-only helpers returned `null` for the entity spec, so the field's
@@ -60,6 +61,7 @@ cd zorphy && dart test test/emission/issue_1357_foreign_entity_boundary_test.dar
   Expected: <0>
     Actual: <1>
   ROUNDTRIP_FAIL=/entSpec
+Some tests failed.
 ```
 
 The emitted decode plain-cast `$ForeignEnt` and reported a `FieldViolation` at
