@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.11.4] - 2026-12-25
+
+- 3.11.4: mutation tooling refresh (zuraffa_mutation_test 2.0.7, zuraffa_mutation_gate 0.19.0), file decompositions and repair fixes, lock/scope refreshes. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.11.3] - 2026-12-24
 
 - archetype base matching by declaring library, the ladder-extension cheap rung, and the mutation test 2.0.6 refresh. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).

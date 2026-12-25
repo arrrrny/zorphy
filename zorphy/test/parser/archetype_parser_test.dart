@@ -31,7 +31,10 @@ Future<LibraryElement> _resolve(String source) async {
       await collection.contextFor(path).currentSession.getResolvedLibrary(path)
           as ResolvedLibraryResult;
   final element = resolved.element;
-  await collection.dispose();
+  // NOTE: do NOT dispose the collection here — classMemberBodies reads the
+  // parsed library AST via the live session, which a disposed collection no
+  // longer serves (it returned empty bodies). The collection is released with
+  // the test's analysis context; temp fixtures are cleaned by the teardown.
   return element;
 }
 
@@ -444,10 +447,13 @@ class \$Target implements \$Root {
       );
       final root = _class(library, r'$Root');
 
-      // The redirecting factory resolves to the variant class.
+      // The redirecting factory resolves to the variant class. The variant is
+      // named `$Target` (the file's `$`-prefix convention); the raw
+      // ClassElement name is what unionVariants returns and the resolver
+      // consumes, so the assertion pins that real name.
       expect(
         ArchetypeParser.unionVariants(root).map((c) => c.name),
-        contains('Target'),
+        contains(r'$Target'),
       );
 
       // The body map carries the static method's body.

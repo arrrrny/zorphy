@@ -1,3 +1,7 @@
+## [3.11.4] - 2026-12-25
+
+### Change
+- 3.11.4: mutation tooling refresh (zuraffa_mutation_test 2.0.7, zuraffa_mutation_gate 0.19.0), file decompositions and repair fixes, lock/scope refreshes.
 ## [3.11.3] - 2026-12-24
 
 ### Fixed

@@ -608,22 +608,22 @@ packages:
       path: "../zorphy_annotation"
       relative: true
     source: path
-    version: "3.11.3"
+    version: "3.11.4"
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_gate
-      sha256: a0e14d3692436deeec8f5fd4e7a040e82bb9f1fae08875469676cb006d3c52d4
+      sha256: cc630e33e91ddbfe6c9b9d8a13390090bb880df4c9aca067e1d2368c7a87df82
       url: "https://pub.dev"
     source: hosted
-    version: "0.18.8"
+    version: "0.19.0"
   zuraffa_mutation_test:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_test
-      sha256: "48315b0065a25e24999698d500d8dbec97e7f87ffefc7ce519a6c10f33174639"
+      sha256: be252d1d8f7d6b7dacca5640c95852891b0f7ba900ef5e30a059fc63216ca5bd
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.6"
+    version: "2.0.7"
 sdks:
   dart: ">=3.14.0 <4.0.0"
