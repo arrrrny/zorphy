@@ -669,3 +669,27 @@ assertions, and the header that no longer claims the location lookup lives in
 `resolver_type_helpers.dart`. Module sizes after the fixes:
 `node_reader_types.dart` 350, `resolver_type_helpers.dart` 349,
 `resolver_graph_checks.dart` 327, `resolve_phases.dart` 325.
+
+
+## Cycle 24 — #1344: three >600-LOC sources split into part files (+ the AND combinator fix)
+
+Pure decomposition: `shared_part_builder.dart` (56 → 34 + `shared_part_builder_emission.dart` 22), `archetype_parser.dart` (114 → 72 + `archetype_parser_resolution.dart` 42) and `zorphy_contract_extractor.dart` (155 → 115 + `zorphy_contract_extractor_helpers.dart` 40) move their inline helpers into sibling `part` files behind thin public delegates, so the public surface is byte-identical. The PR adds each part's mirrored asserting test, splits the three mutation weights (totals preserved) and raises `mutationUngradedBudget` 105 → 108 for the three newly scoped parts.
+
+One behavioral fix ships in the same PR: the moved `_combinatorsExpose` combined multiple `show` clauses with OR instead of AND, so a later `show` that omitted a name still exposed it (e.g. `show A, B show B` still exposed `A`). It now ANDs the clauses, and the new two-show test pins it.
+
+**RED evidence** (commands run):
+
+```
+# pre-fix: _combinatorsExpose combined show clauses with OR
+$ cd zorphy && dart test --reporter expanded -j 2 test/shared_part_builder_emission_test.dart --name "show clause narrows"
+  → 00:12 +0 -1: visibleNodeNames: a later show clause narrows the namespace [E]
+     Expected: not contains 'Alpha'
+       Actual: Set:['Holder', 'Alpha', 'Beta']
+     ...Some tests failed.
+
+# post-fix: the AND combination
+$ cd zorphy && dart test -j 2 test/shared_part_builder_emission_test.dart
+  → 00:18 +5: All tests passed!
+```
+
+The decomposition itself is equivalent-mutant (no public behavior changes); its sweep is deferred to the merge gate, and this PR also edits `mutation_scope_inventory_test.dart` (budget/comment), so the artifact gate's unchanged-test lock is not held and the shape-1 record above is the RED evidence `scripts/tdd_artifact_gate.sh` requires. Sliced verification (the files this PR touches; the full suite is the merge gate's job): `dart test -j 2` on the emission, archetype-parser, contract-extractor-helpers and mutation-scope-inventory files — all green; `dart analyze` clean on every changed file; `dart format --set-exit-if-changed` clean.

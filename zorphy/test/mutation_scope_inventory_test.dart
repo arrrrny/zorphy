@@ -52,12 +52,13 @@ const int mutationBacklogBudget = 0;
 ///
 /// It only goes down: `zmutation_gate ratchet --swept mutation-swept.txt
 /// --budget-constant mutationUngradedBudget` appends a batch to the ledger and
-/// rewrites this number in the same commit. Measured 2026-12-23: 221 scoped,
-/// 116 graded, 105 pending (`mutationBacklogBudget` sits at 0 beside it — the
-/// registry is empty, which says nothing about these 105). The 103 -> 105 rise
-/// is the two #1277 resolver parts, added to the scope in the PR that creates
-/// them; the ratchet lowers it again once they are swept.
-const int mutationUngradedBudget = 105;
+/// rewrites this number in the same commit. Measured 2026-12-23: 224 scoped,
+/// 116 graded, 108 pending (`mutationBacklogBudget` sits at 0 beside it — the
+/// registry is empty, which says nothing about these 108). The 105 -> 108 rise
+/// is the three #1344 decomposition parts (the two #1277 resolver parts were
+/// already counted in the base 105); the ratchet lowers it again once they are
+/// swept.
+const int mutationUngradedBudget = 108;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');

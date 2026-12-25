@@ -6,6 +6,8 @@ import 'package:meta/meta.dart';
 
 import 'zorphy_contract_spec.dart';
 
+part 'zorphy_contract_extractor_helpers.dart';
+
 /// Extracts [ZorphyContractSpec] descriptors from resolved libraries carrying
 /// `@ZorphyValue`, `@ZorphyEntity` or `@ZorphyUnion`.
 ///
@@ -54,7 +56,7 @@ final class ZorphyContractExtractor {
 
   /// The spec for one archetype, or `null` when it carries no Zorphy annotation.
   ZorphyContractSpec? extractFromClass(ClassElement element) {
-    final annotation = _zorphyAnnotation(element);
+    final annotation = ContractExtractionHelpers._zorphyAnnotation(element);
     if (annotation == null) return null;
     final rawName = element.name;
     if (rawName == null || rawName.isEmpty) return null;
@@ -69,17 +71,26 @@ final class ZorphyContractExtractor {
     // Every v3 archetype names the tag field `discriminator`, defaulting to
     // `kind` (`package:zorphy_annotation`'s `ZorphyUnion`/`ZorphyValue`/…).
     final discriminatorKey =
-        _stringField(annotation.constant, 'discriminator') ??
-        _stringField(annotation.constant, 'discriminatorKey') ??
+        ContractExtractionHelpers._stringField(
+          annotation.constant,
+          'discriminator',
+        ) ??
+        ContractExtractionHelpers._stringField(
+          annotation.constant,
+          'discriminatorKey',
+        ) ??
         'kind';
 
     if (annotation.kind == ZorphyArchetypeKind.union) {
       return ZorphyContractSpec(
         sourceLibraryUri: sourceLibraryUri,
-        archetypeName: _concreteName(rawName),
+        archetypeName: ContractExtractionHelpers._concreteName(rawName),
         kind: ZorphyArchetypeKind.union,
         discriminatorKey: discriminatorKey,
-        extraImports: _sortedImports(extraImports, sourceLibraryUri),
+        extraImports: ContractExtractionHelpers._sortedImports(
+          extraImports,
+          sourceLibraryUri,
+        ),
         variants: _unionVariants(
           union: element,
           annotation: annotation.constant,
@@ -93,17 +104,20 @@ final class ZorphyContractExtractor {
     // libraries the fields reference.
     final variant = _variant(
       element: element,
-      concreteClassName: _concreteName(rawName),
+      concreteClassName: ContractExtractionHelpers._concreteName(rawName),
       sourceLibraryUri: sourceLibraryUri,
       extraImports: extraImports,
       visited: <String>{rawName},
     );
     return ZorphyContractSpec(
       sourceLibraryUri: sourceLibraryUri,
-      archetypeName: _concreteName(rawName),
+      archetypeName: ContractExtractionHelpers._concreteName(rawName),
       kind: annotation.kind,
       discriminatorKey: discriminatorKey,
-      extraImports: _sortedImports(extraImports, sourceLibraryUri),
+      extraImports: ContractExtractionHelpers._sortedImports(
+        extraImports,
+        sourceLibraryUri,
+      ),
       variants: <ZorphyContractVariantSpec>[variant],
     );
   }
@@ -119,8 +133,11 @@ final class ZorphyContractExtractor {
     final seen = <String>{};
 
     for (final type in <DartType>[
-      ..._typeListField(annotation, 'explicitSubTypes'),
-      ..._typeListField(annotation, 'subTypes'),
+      ...ContractExtractionHelpers._typeListField(
+        annotation,
+        'explicitSubTypes',
+      ),
+      ...ContractExtractionHelpers._typeListField(annotation, 'subTypes'),
     ]) {
       final element = type.element;
       if (element is ClassElement &&
@@ -156,7 +173,9 @@ final class ZorphyContractExtractor {
         for (final member in members)
           _variant(
             element: member,
-            concreteClassName: _concreteName(member.name ?? ''),
+            concreteClassName: ContractExtractionHelpers._concreteName(
+              member.name ?? '',
+            ),
             sourceLibraryUri: sourceLibraryUri,
             extraImports: extraImports,
             visited: <String>{union.name ?? '', member.name ?? ''},
@@ -228,7 +247,7 @@ final class ZorphyContractExtractor {
         specs.add(
           _fieldSpec(
             name: name,
-            wireKey: _wireKey(getter, name),
+            wireKey: ContractExtractionHelpers._wireKey(getter, name),
             // `GetterElement.type` is the getter's *function* type
             // (`String Function()`), not the property's type.
             dartType: getter.returnType,
@@ -263,7 +282,9 @@ final class ZorphyContractExtractor {
     // element inherits the entry (`failuresItem` ->
     // `CompositeAbortFailure.failures`).
     final overrideName = _typeOverrideFor(ownerName, name);
-    final rawDisplay = _rewriteArchetype(dartType.getDisplayString());
+    final rawDisplay = ContractExtractionHelpers._rewriteArchetype(
+      dartType.getDisplayString(),
+    );
     final isContainer =
         rawDisplay.startsWith('List<') ||
         rawDisplay.startsWith('Set<') ||
@@ -274,7 +295,11 @@ final class ZorphyContractExtractor {
     final nonNullDisplay = display.endsWith('?')
         ? display.substring(0, display.length - 1)
         : display;
-    _recordImport(dartType, sourceLibraryUri, extraImports);
+    ContractExtractionHelpers._recordImport(
+      dartType,
+      sourceLibraryUri,
+      extraImports,
+    );
 
     ZorphyContractFieldSpec spec(ContractFieldTypeKind kind) =>
         ZorphyContractFieldSpec(
@@ -406,9 +431,9 @@ final class ZorphyContractExtractor {
     final ClassElement? classElement = element is ClassElement
         ? element
         : overrideName != null
-        ? _archetypeByName(library, overrideName)
+        ? ContractExtractionHelpers._archetypeByName(library, overrideName)
         : element == null
-        ? _archetypeByName(library, nonNullDisplay)
+        ? ContractExtractionHelpers._archetypeByName(library, nonNullDisplay)
         : null;
 
     if (classElement != null) {
@@ -417,10 +442,12 @@ final class ZorphyContractExtractor {
       // rather than the archetype (`$AppFailure`), which carries the annotation.
       // Resolve back to the annotated declaration so the element is sampled
       // concretely instead of degrading to `object`.
-      final annotated = _zorphyAnnotation(classElement) != null
+      final annotated =
+          ContractExtractionHelpers._zorphyAnnotation(classElement) != null
           ? classElement
-          : _annotatedArchetypeFor(classElement) ?? classElement;
-      final nested = _zorphyAnnotation(annotated);
+          : ContractExtractionHelpers._annotatedArchetypeFor(classElement) ??
+                classElement;
+      final nested = ContractExtractionHelpers._zorphyAnnotation(annotated);
       final isUnionField = nested?.kind == ZorphyArchetypeKind.union;
       final isCyclic = visited.contains(nestedName);
       if (nested != null && nestedName.isNotEmpty) {
@@ -469,50 +496,6 @@ final class ZorphyContractExtractor {
     return null;
   }
 
-  /// The archetype declaration for a bare generated-class [name], when the
-  /// analyzer could not resolve it (the part is a build output).
-  ClassElement? _archetypeByName(LibraryElement library, String name) {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) return null;
-    if (trimmed.contains(RegExp(r'[<>,?]'))) return null;
-    // The primary fragment is one of `library.fragments`, so this also sees
-    // main-library declarations while still covering part files.
-    for (final fragment in library.fragments) {
-      for (final classFragment in fragment.classes) {
-        final candidate = classFragment.element;
-        if (candidate.name == '\$$trimmed' &&
-            _zorphyAnnotation(candidate) != null) {
-          return candidate;
-        }
-      }
-    }
-    return null;
-  }
-
-  /// The annotated archetype that generates [element], when [element] names the
-  /// generated class (`AppFailure`) instead of the declaration (`$AppFailure`).
-  ///
-  /// Scans the library and each of its fragments: an archetype declared in the
-  /// library and one generated into a part of it are the same library element,
-  /// but a lookup restricted to the primary fragment misses part declarations.
-  ClassElement? _annotatedArchetypeFor(ClassElement element) {
-    final name = element.name ?? '';
-    if (name.isEmpty) return null;
-    final archetypeName = '\$$name';
-    bool matches(ClassElement candidate) =>
-        candidate.name == archetypeName && _zorphyAnnotation(candidate) != null;
-
-    for (final candidate in element.library.classes) {
-      if (matches(candidate)) return candidate;
-    }
-    for (final fragment in element.library.fragments) {
-      for (final classFragment in fragment.classes) {
-        if (matches(classFragment.element)) return classFragment.element;
-      }
-    }
-    return null;
-  }
-
   /// The variant a field of type [element] samples.
   ///
   /// A sealed union has no `fromTrusted` of its own, so a field typed as the
@@ -535,7 +518,7 @@ final class ZorphyContractExtractor {
         if (visited.contains(name)) continue;
         return _variant(
           element: member,
-          concreteClassName: _concreteName(name),
+          concreteClassName: ContractExtractionHelpers._concreteName(name),
           sourceLibraryUri: sourceLibraryUri,
           extraImports: extraImports,
           visited: <String>{...visited, name},
@@ -545,7 +528,9 @@ final class ZorphyContractExtractor {
     }
     return _variant(
       element: element,
-      concreteClassName: _concreteName(element.name ?? ''),
+      concreteClassName: ContractExtractionHelpers._concreteName(
+        element.name ?? '',
+      ),
       sourceLibraryUri: sourceLibraryUri,
       extraImports: extraImports,
       visited: visited,
@@ -568,99 +553,4 @@ final class ZorphyContractExtractor {
     visit(fields, '');
     return List<String>.unmodifiable(pointers);
   }
-
-  _ArchetypeAnnotation? _zorphyAnnotation(ClassElement element) {
-    for (final annotation in element.metadata.annotations) {
-      final constant = annotation.computeConstantValue();
-      final typeName = constant?.type?.element?.name ?? '';
-      if (!_archetypeAnnotations.contains(typeName)) continue;
-      return _ArchetypeAnnotation(
-        kind: switch (typeName) {
-          'ZorphyUnion' => ZorphyArchetypeKind.union,
-          'ZorphyEntity' => ZorphyArchetypeKind.entity,
-          _ => ZorphyArchetypeKind.value,
-        },
-        constant: constant,
-      );
-    }
-    return null;
-  }
-
-  /// The wire key [getter] serializes as.
-  ///
-  /// The v3 wire key IS the field name; `package:zorphy_annotation`'s
-  /// `ZorphyField` is a runtime descriptor, never an annotation, so
-  /// json_serializable's `JsonKey` is the one annotation that can rename a key.
-  String _wireKey(GetterElement getter, String fallback) {
-    for (final annotation in getter.metadata.annotations) {
-      final constant = annotation.computeConstantValue();
-      if (constant == null) continue;
-      if (constant.type?.element?.name != 'JsonKey') continue;
-      final wire = _stringField(constant, 'name');
-      if (wire != null && wire.isNotEmpty) return wire;
-    }
-    return fallback;
-  }
-
-  void _recordImport(
-    DartType dartType,
-    String sourceLibraryUri,
-    Set<String> extraImports,
-  ) {
-    final library = dartType.element?.library;
-    if (library != null && !library.isDartCore) {
-      extraImports.add(library.uri.toString());
-    }
-    if (dartType is ParameterizedType) {
-      for (final arg in dartType.typeArguments) {
-        _recordImport(arg, sourceLibraryUri, extraImports);
-      }
-    }
-  }
-
-  static List<String> _sortedImports(
-    Set<String> imports,
-    String sourceLibraryUri,
-  ) {
-    final sorted =
-        imports
-            .where((uri) => uri != sourceLibraryUri && uri != 'dart:core')
-            .toList(growable: false)
-          ..sort();
-    return List<String>.unmodifiable(sorted);
-  }
-
-  static String? _stringField(DartObject? object, String name) {
-    if (object == null) return null;
-    final field = object.getField(name);
-    if (field == null || field.isNull) return null;
-    return field.toStringValue();
-  }
-
-  static List<DartType> _typeListField(DartObject? object, String name) {
-    if (object == null) return const <DartType>[];
-    final list = object.getField(name)?.toListValue();
-    if (list == null) return const <DartType>[];
-    return <DartType>[
-      for (final entry in list)
-        if (entry.toTypeValue() case final DartType type) type,
-    ];
-  }
-
-  static String _concreteName(String archetypeName) =>
-      archetypeName.startsWith(r'$')
-      ? archetypeName.substring(1)
-      : archetypeName;
-
-  /// `List<$ZfaTaskCheckpoint>` -> `List<ZfaTaskCheckpoint>`.
-  static String _rewriteArchetype(String display) =>
-      display.replaceAll(r'$', '');
-}
-
-@immutable
-final class _ArchetypeAnnotation {
-  final ZorphyArchetypeKind kind;
-  final DartObject? constant;
-
-  const _ArchetypeAnnotation({required this.kind, required this.constant});
 }
