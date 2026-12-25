@@ -19,18 +19,28 @@ New resolver test (paired with the changed source):
 
 ```bash
 cd zorphy && dart test test/parser/hierarchy_resolver/node_reader_wire_types_test.dart \
-  -n "a \$ spec of a foreign ENTITY records its clean wire class"
+  -n 'a \$ spec of a foreign ENTITY records its clean wire class'
 ```
 
-**RED evidence** (with the fix stashed):
+The filter is single-quoted so the `\$` reaches `dart test` as a regex escape
+for a literal `$`. A double-quoted `-n "a \$ spec..."` would collapse to
+`a $ spec...` in Bash — and `dart test -n` treats its value as a regular
+expression, so a bare `$` anchors the end of the name and the filter selects
+no test (that was the defect in the first draft of this log).
+
+**RED evidence** (with the fix stashed, filtered to the named test — one
+test runs and fails):
 
 ```text
-00:19 +4 -1: a $ spec of a foreign ENTITY records its clean wire class [E]
+00:03 +0 -1: a $ spec of a foreign ENTITY records its clean wire class [E]
   Expected: Set:['ForeignEnt']
     Actual: Set:[]
-  → `00:19 +4 -1: Some tests failed.`
+     Which: does not contain 'ForeignEnt'
+  → `00:03 +0 -1: Some tests failed.`
 ```
 
+The full-file run (no filter, same stashed tree) is `00:06 +4 -1: Some tests
+failed.` — the four pre-existing #1277 tests pass, the new entity test fails.
 The value-only helpers returned `null` for the entity spec, so the field's
 `wireElementTypes` was empty and the codec would have emitted a plain cast.
 
@@ -38,11 +48,14 @@ The value-only helpers returned `null` for the entity spec, so the field's
 
 ```bash
 cd zorphy && dart test test/parser/hierarchy_resolver/node_reader_wire_types_test.dart \
-  -n "a \$ spec of a foreign ENTITY records its clean wire class"
+  -n 'a \$ spec of a foreign ENTITY records its clean wire class'
 ```
 
-  → `00:26 +5: All tests passed!` (all five, incl. the four pre-existing #1277
-  tests — no drift on the value/same-phase/refused paths)
+  → `00:04 +1: All tests passed!` (the filtered named test, with the fix).
+
+The full-file run (no filter, fix present) is `00:07 +5: All tests passed!`
+— all five, incl. the four pre-existing #1277 tests — no drift on the
+value/same-phase/refused paths.
 
 ## Cycle 3 — RED: the runtime round trip fails on the foreign entity spec field
 
