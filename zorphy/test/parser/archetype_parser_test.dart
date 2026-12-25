@@ -421,4 +421,44 @@ abstract class \$PriceSnapshot {
       expect(indexes.single.malformed, isTrue);
     });
   });
+
+  group('delegates to ArchetypeResolution (zorphy#1344)', () {
+    test('unionVariants / classMemberBodies / unionUserMembers reach the moved logic', () async {
+      final library = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$Root {
+  factory \$Root(int value) = \$Target;
+  static int twice(int value) => value * 2;
+}
+
+@ZorphyValue()
+class \$Target implements \$Root {
+  final int value;
+  \$Target(this.value);
+}
+''',
+      );
+      final root = _class(library, r'$Root');
+
+      // The redirecting factory resolves to the variant class.
+      expect(
+        ArchetypeParser.unionVariants(root).map((c) => c.name),
+        contains('Target'),
+      );
+
+      // The body map carries the static method's body.
+      final bodies = ArchetypeParser.classMemberBodies(root);
+      expect(bodies.keys, contains('twice'));
+
+      // The static member is a user member; the redirecting factory is a
+      // variant, not a user member.
+      final members = ArchetypeParser.unionUserMembers(root, bodies);
+      expect(members.map((m) => m.name), contains('twice'));
+      expect(members.any((m) => m.isFactory), isFalse);
+    });
+  });
 }

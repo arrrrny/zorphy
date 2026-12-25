@@ -111,7 +111,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyValue()
 abstract class \$ZfaTask {
-  String get id;
+  int get id;
   int get count;
 }
 ''',
