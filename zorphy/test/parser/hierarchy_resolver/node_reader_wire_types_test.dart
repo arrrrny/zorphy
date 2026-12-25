@@ -216,4 +216,69 @@ abstract class \$ProbeIntent {
           'qualifier the source wrote',
     );
   });
+
+  // arrrrny/zorphy#1357: the value-only spec helpers record a `$` spec's clean
+  // wire class for a VALUE, but not for an ENTITY — a field spelled with a
+  // foreign entity's `$` spec was classified as a scalar and emitted a plain
+  // `_boundaryAs` cast that rejects the wire map (the fetch checkpoint's
+  // foreign `$ScrapeTarget` field). The entity spec must resolve to its clean
+  // generated class and record that name.
+  test('a \$ spec of a foreign ENTITY records its clean wire class', () async {
+    final ir = await _resolve({
+      'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'contract.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$ForeignEnt {
+  String get id;
+}
+
+final class ForeignEnt implements \$ForeignEnt {
+  @override
+  final String id;
+  const ForeignEnt(this.id);
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+  static ZorphyBoundaryResult<ForeignEnt> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''',
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyEntity(principalKey: #rootKey)
+abstract class \$WalletRoot {
+  String get rootKey;
+}
+
+@ZorphyEntity(principalKey: #rootKey)
+abstract class \$WalletLeaf implements \$WalletRoot {
+  @override
+  String get rootKey;
+  \$ForeignEnt get target;
+}
+''',
+    });
+
+    final field = ir
+        .nodeFor(r'$WalletLeaf')!
+        .fields
+        .singleWhere((field) => field.name == 'target');
+    expect(
+      field.wireElementTypes,
+      <String>{'ForeignEnt'},
+      reason:
+          'a \$ spec of a foreign entity records the clean generated class so '
+          'the boundary codec decodes it through fromWire, not a plain cast',
+    );
+  });
 }
