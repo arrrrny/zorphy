@@ -77,14 +77,18 @@ Future<List<ZorphyContractSpec>> extract(
 }
 
 void main() {
-  test(
-    'variant: a union keeps explicitSubTypes first, then in-library \$ implementers',
-    () async {
-      final specs = await extract('''
+  test('variant: a union keeps explicitSubTypes first, then in-library \$ implementers', () async {
+    final specs = await extract('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyUnion(explicitSubTypes: [\$ZfaCircle, \$ZfaSquare])
 abstract class \$ZfaShape {
+}
+
+// A non-listed in-library implementer declared first: a library-order
+// inference would surface it before the explicit members.
+final class \$ZfaTriangle implements \$ZfaShape {
+  double get base;
 }
 
 final class \$ZfaCircle implements \$ZfaShape {
@@ -94,21 +98,16 @@ final class \$ZfaCircle implements \$ZfaShape {
 final class \$ZfaSquare implements \$ZfaShape {
   double get side;
 }
-
-// A non-listed in-library implementer: inferred into the union.
-final class \$ZfaTriangle implements \$ZfaShape {
-  double get base;
-}
 ''');
-      final shape = specs.singleWhere((s) => s.archetypeName == 'ZfaShape');
-      expect(shape.kind, ZorphyArchetypeKind.union);
-      // The variant list is the union members; assert via the extracted variants.
-      final names = shape.variants.map((v) => v.concreteClassName).toList();
-      // explicitSubTypes first, then inferred implementers in library order.
-      expect(names.take(2), ['ZfaCircle', 'ZfaSquare']);
-      expect(names.contains('ZfaTriangle'), isTrue);
-    },
-  );
+    final shape = specs.singleWhere((s) => s.archetypeName == 'ZfaShape');
+    expect(shape.kind, ZorphyArchetypeKind.union);
+    // The variant list is the union members; assert via the extracted variants.
+    final names = shape.variants.map((v) => v.concreteClassName).toList();
+    // explicitSubTypes first (Circle, Square), then the inferred implementer
+    // (Triangle) — not library order, since Triangle is declared first but
+    // still listed last.
+    expect(names, ['ZfaCircle', 'ZfaSquare', 'ZfaTriangle']);
+  });
 
   test(
     'variant: a union field samples its first concrete member, not the union',
@@ -147,18 +146,18 @@ abstract class \$ZfaOwner {
     },
   );
 
-  test(
-    'variant: explicitSubTypes are ordered before inferred implementers and generics are skipped',
-    () async {
-      final specs = await extract('''
+  test('variant: explicitSubTypes are ordered before inferred implementers and generics are skipped', () async {
+    final specs = await extract('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyUnion(explicitSubTypes: [\$ZfaB])
 abstract class \$ZfaU {
 }
 
-final class \$ZfaB implements \$ZfaU {
-  int get b;
+// An inferred implementer declared before the explicit member: a
+// library-order inference would surface it before ZfaB.
+final class \$ZfaC implements \$ZfaU {
+  int get c;
 }
 
 // Generic implementer: skipped (no type arguments in the wire).
@@ -166,16 +165,60 @@ final class \$ZfaGen<T> implements \$ZfaU {
   T get value;
 }
 
-final class \$ZfaC implements \$ZfaU {
-  int get c;
+final class \$ZfaB implements \$ZfaU {
+  int get b;
 }
 ''');
-      final u = specs.singleWhere((s) => s.archetypeName == 'ZfaU');
-      final names = u.variants.map((v) => v.concreteClassName).toList();
-      expect(names, ['ZfaB', 'ZfaC']);
-      expect(names.contains('ZfaGen'), isFalse, reason: 'generics are skipped');
-    },
-  );
+    final u = specs.singleWhere((s) => s.archetypeName == 'ZfaU');
+    final names = u.variants.map((v) => v.concreteClassName).toList();
+    // explicit [ZfaB] is not declaration order (C is declared first), so a
+    // library-order inference would yield [ZfaC, ZfaB] and fail here.
+    expect(names, ['ZfaB', 'ZfaC']);
+    expect(names.contains('ZfaGen'), isFalse, reason: 'generics are skipped');
+  });
+
+  test('variant: reports a union member collision by simple name instead of dropping it', () async {
+    // Two distinct classes sharing the simple name $ZfaFoo in different
+    // libraries, both named explicitly: the name-only dedupe used to drop
+    // the second silently; the extractor must report the collision.
+    const sources = <String, String>{
+      'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+      'collision|lib/a.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+final class \$ZfaFoo {
+  int get onlyInA;
+}
+''',
+      'collision|lib/b.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+final class \$ZfaFoo {
+  int get onlyInB;
+}
+''',
+      'collision|lib/union.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'a.dart' as a;
+import 'b.dart' as b;
+
+@ZorphyUnion(explicitSubTypes: [a.\$ZfaFoo, b.\$ZfaFoo])
+abstract class \$ZfaShape {
+}
+''',
+    };
+    const extractor = ZorphyContractExtractor();
+    await resolveSources<void>(sources, (Resolver resolver) async {
+      final library = await resolver.libraryFor(
+        AssetId('collision', 'lib/union.dart'),
+        allowSyntaxErrors: true,
+      );
+      expect(
+        () => extractor.extractFromLibrary(library),
+        throwsA(isA<StateError>()),
+      );
+    });
+  });
 
   test(
     'variant: a discriminator key override and the default kind are honoured',
@@ -204,10 +247,8 @@ abstract class \$ZfaPlain {
     },
   );
 
-  test(
-    'variant: a cyclic union member does not infinitely expand',
-    () async {
-      final specs = await extract('''
+  test('variant: a cyclic union member does not infinitely expand', () async {
+    final specs = await extract('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyUnion(explicitSubTypes: [\$ZfaNode])
@@ -220,21 +261,20 @@ abstract class \$ZfaNode {
   \$ZfaTree? next;
 }
 ''');
-      final tree = specs.singleWhere((s) => s.archetypeName == 'ZfaTree');
-      expect(tree.kind, ZorphyArchetypeKind.union);
-      expect(tree.variants, hasLength(1));
-      expect(tree.variants.single.concreteClassName, 'ZfaNode');
-      // The self-referential `next` keeps its shape but not its expansion.
-      final next = tree.variants.single.fields.firstWhere((f) => f.name == 'next');
-      expect(next.typeKind, ContractFieldTypeKind.nestedZorphy);
-      expect(next.nestedVariant, isNull);
-    },
-  );
+    final tree = specs.singleWhere((s) => s.archetypeName == 'ZfaTree');
+    expect(tree.kind, ZorphyArchetypeKind.union);
+    expect(tree.variants, hasLength(1));
+    expect(tree.variants.single.concreteClassName, 'ZfaNode');
+    // The self-referential `next` keeps its shape but not its expansion.
+    final next = tree.variants.single.fields.firstWhere(
+      (f) => f.name == 'next',
+    );
+    expect(next.typeKind, ContractFieldTypeKind.nestedZorphy);
+    expect(next.nestedVariant, isNull);
+  });
 
-  test(
-    'variant: entity and value kinds are distinguished and variants hold fields',
-    () async {
-      final specs = await extract('''
+  test('variant: entity and value kinds are distinguished and variants hold fields', () async {
+    final specs = await extract('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyEntity()
@@ -247,12 +287,11 @@ abstract class \$ZfaValue {
   int get count;
 }
 ''');
-      final entity = specs.singleWhere((s) => s.archetypeName == 'ZfaEntity');
-      expect(entity.kind, ZorphyArchetypeKind.entity);
-      expect(entity.variants.single.fields.map((f) => f.name), ['id']);
-      final value = specs.singleWhere((s) => s.archetypeName == 'ZfaValue');
-      expect(value.kind, ZorphyArchetypeKind.value);
-      expect(value.variants.single.fields.map((f) => f.name), ['count']);
-    },
-  );
+    final entity = specs.singleWhere((s) => s.archetypeName == 'ZfaEntity');
+    expect(entity.kind, ZorphyArchetypeKind.entity);
+    expect(entity.variants.single.fields.map((f) => f.name), ['id']);
+    final value = specs.singleWhere((s) => s.archetypeName == 'ZfaValue');
+    expect(value.kind, ZorphyArchetypeKind.value);
+    expect(value.variants.single.fields.map((f) => f.name), ['count']);
+  });
 }

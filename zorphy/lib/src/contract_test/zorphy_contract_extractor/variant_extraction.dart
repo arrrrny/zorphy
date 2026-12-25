@@ -14,7 +14,29 @@ extension _ZorphyContractExtractorVariants on ZorphyContractExtractor {
   }) {
     final unionName = union.name ?? '';
     final members = <ClassElement>[];
-    final seen = <String>{};
+    final seenByName = <String, ClassElement>{};
+
+    /// Adds [element] as a union member. A simple name already held by a
+    /// *different* class is a real collision: emitting both variants would
+    /// produce two groups with the same bare `concreteClassName` that
+    /// `variant_group.dart` refers to unprefixed, so the generated suite
+    /// would not compile. The member is reported rather than dropped
+    /// silently — the previous name-only dedupe skipped it with no signal.
+    void addMember(ClassElement element) {
+      final name = element.name ?? '';
+      final existing = seenByName[name];
+      if (existing == null) {
+        seenByName[name] = element;
+        members.add(element);
+      } else if (existing != element) {
+        throw StateError(
+          'ZorphyContractExtractor: union "${union.name ?? ''}" has two '
+          'distinct members named "$name"; union members must be '
+          'distinguishable by simple name so the generated contract suite '
+          'compiles — rename one of them.',
+        );
+      }
+    }
 
     for (final type in <DartType>[
       ...ContractExtractionHelpers._typeListField(
@@ -24,10 +46,8 @@ extension _ZorphyContractExtractorVariants on ZorphyContractExtractor {
       ...ContractExtractionHelpers._typeListField(annotation, 'subTypes'),
     ]) {
       final element = type.element;
-      if (element is ClassElement &&
-          element.typeParameters.isEmpty &&
-          seen.add(element.name ?? '')) {
-        members.add(element);
+      if (element is ClassElement && element.typeParameters.isEmpty) {
+        addMember(element);
       }
     }
     for (final candidate in union.library.classes) {
@@ -39,7 +59,7 @@ extension _ZorphyContractExtractorVariants on ZorphyContractExtractor {
       final implementsUnion = candidate.allSupertypes.any(
         (InterfaceType supertype) => supertype.element == union,
       );
-      if (implementsUnion && seen.add(name)) members.add(candidate);
+      if (implementsUnion) addMember(candidate);
     }
     return List<ClassElement>.unmodifiable(members);
   }

@@ -24,7 +24,9 @@ Directory _packageRoot() {
     }
     final parent = dir.parent;
     if (parent.path == dir.path) {
-      throw StateError('could not locate the zorphy package root from ${dir.path}');
+      throw StateError(
+        'could not locate the zorphy package root from ${dir.path}',
+      );
     }
     dir = parent;
   }
@@ -56,21 +58,36 @@ void main() {
   ];
 
   test('split: the two cohesive part files exist under the subdirectory', () {
-    expect(File('${_packageRoot().path}/$fieldPart').existsSync(), isTrue,
-        reason: 'field_extraction.dart part missing — the split is not applied');
-    expect(File('${_packageRoot().path}/$variantPart').existsSync(), isTrue,
-        reason: 'variant_extraction.dart part missing — the split is not applied');
+    expect(
+      File('${_packageRoot().path}/$fieldPart').existsSync(),
+      isTrue,
+      reason: 'field_extraction.dart part missing — the split is not applied',
+    );
+    expect(
+      File('${_packageRoot().path}/$variantPart').existsSync(),
+      isTrue,
+      reason: 'variant_extraction.dart part missing — the split is not applied',
+    );
   });
 
   test('split: the root is a facade — it declares no moved private method', () {
     final root = _read(rootLib);
     for (final signature in [...movedInFields, ...movedInVariants]) {
-      expect(root, isNot(contains(signature)),
-          reason: 'the facade still defines $signature — it should be in a part');
+      expect(
+        root,
+        isNot(contains(signature)),
+        reason: 'the facade still defines $signature — it should be in a part',
+      );
     }
     // The facade declares the parts and keeps the public entry points.
-    expect(root, contains("part 'zorphy_contract_extractor/field_extraction.dart';"));
-    expect(root, contains("part 'zorphy_contract_extractor/variant_extraction.dart';"));
+    expect(
+      root,
+      contains("part 'zorphy_contract_extractor/field_extraction.dart';"),
+    );
+    expect(
+      root,
+      contains("part 'zorphy_contract_extractor/variant_extraction.dart';"),
+    );
     expect(root, contains('List<ZorphyContractSpec> extractFromLibrary('));
     expect(root, contains('ZorphyContractSpec? extractFromClass('));
   });
@@ -78,21 +95,42 @@ void main() {
   test('split: each part holds its moved methods as extension members', () {
     final fields = _read(fieldPart);
     final variants = _read(variantPart);
-    expect(fields, contains('extension _ZorphyContractExtractorFields on ZorphyContractExtractor'));
-    expect(variants, contains('extension _ZorphyContractExtractorVariants on ZorphyContractExtractor'));
+    expect(
+      fields,
+      contains(
+        'extension _ZorphyContractExtractorFields on ZorphyContractExtractor',
+      ),
+    );
+    expect(
+      variants,
+      contains(
+        'extension _ZorphyContractExtractorVariants on ZorphyContractExtractor',
+      ),
+    );
     for (final signature in movedInFields) {
-      expect(fields, contains(signature), reason: '$signature missing from the fields part');
+      expect(
+        fields,
+        contains(signature),
+        reason: '$signature missing from the fields part',
+      );
     }
     for (final signature in movedInVariants) {
-      expect(variants, contains(signature), reason: '$signature missing from the variants part');
+      expect(
+        variants,
+        contains(signature),
+        reason: '$signature missing from the variants part',
+      );
     }
   });
 
   test('split: every file is under the 600-LOC ceiling', () {
     for (final path in [rootLib, fieldPart, variantPart]) {
       final lines = _read(path).split('\n').length;
-      expect(lines, lessThanOrEqualTo(ceiling),
-          reason: '$path is $lines lines, over the 600-LOC ceiling');
+      expect(
+        lines,
+        lessThanOrEqualTo(ceiling),
+        reason: '$path is $lines lines, over the 600-LOC ceiling',
+      );
     }
   });
 }
