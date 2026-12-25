@@ -1,0 +1,304 @@
+// Mirrored asserting test for
+// `lib/src/contract_test/zorphy_contract_extractor/field_extraction.dart`
+// (AGENTS.md §3.9): the field-extraction logic (`_fields`, `_fieldSpec`,
+// `_typeOverrideFor`, `_pointerPaths`) moved there in the #1347 split. Each
+// test drives `ZorphyContractExtractor.extractFromLibrary`, the public entry,
+// so the moved logic is pinned exactly as it was inline in the facade.
+@Timeout(Duration(minutes: 3))
+library;
+
+import 'package:build/build.dart';
+import 'package:build_test/build_test.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/contract_test/zorphy_contract_extractor.dart';
+import 'package:zorphy/src/contract_test/zorphy_contract_spec.dart';
+
+/// The real `package:zorphy_annotation` surface, stubbed in memory so
+/// `build_test` resolves the annotation constants without a pub resolution.
+const String _annotationStub = r'''
+library zorphy_annotation;
+
+final class ZorphyValue {
+  final String discriminator;
+  final List<Type> explicitSubTypes;
+  const ZorphyValue({
+    this.discriminator = 'kind',
+    this.explicitSubTypes = const <Type>[],
+  });
+}
+
+final class ZorphyEntity {
+  final Symbol? principalKey;
+  final String discriminator;
+  final List<Type> explicitSubTypes;
+  const ZorphyEntity({
+    this.principalKey,
+    this.discriminator = 'kind',
+    this.explicitSubTypes = const <Type>[],
+  });
+}
+
+final class ZorphyUnion {
+  final String discriminator;
+  final List<Type> explicitSubTypes;
+  final List<Type> subTypes;
+  const ZorphyUnion({
+    this.discriminator = 'kind',
+    this.explicitSubTypes = const <Type>[],
+    this.subTypes = const <Type>[],
+  });
+}
+
+final class JsonKey {
+  final String? name;
+  const JsonKey({this.name});
+}
+''';
+
+Future<List<ZorphyContractSpec>> extract(
+  String source, {
+  ZorphyContractExtractor extractor = const ZorphyContractExtractor(),
+}) async {
+  final specs = <ZorphyContractSpec>[];
+  await resolveSources<void>(
+    <String, String>{
+      'zorphy_annotation|lib/zorphy_annotation.dart': _annotationStub,
+      'sample_pkg|lib/src/sample.dart': source,
+    },
+    (Resolver resolver) async {
+      final library = await resolver.libraryFor(
+        AssetId('sample_pkg', 'lib/src/sample.dart'),
+        allowSyntaxErrors: true,
+      );
+      specs.addAll(extractor.extractFromLibrary(library));
+    },
+  );
+  return specs;
+}
+
+ZorphyContractFieldSpec _field(
+  List<ZorphyContractSpec> specs,
+  String archetype,
+  String name,
+) =>
+    specs.singleWhere((s) => s.archetypeName == archetype)
+        .variants
+        .single
+        .fields
+        .firstWhere((f) => f.name == name);
+
+void main() {
+  test(
+    'field: DartCore scalars and time kinds map to their wire kinds',
+    () async {
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaScalars {
+  String get text;
+  int get count;
+  double? ratio;
+  num? numField;
+  bool? flag;
+  DateTime? when;
+  Duration? lapse;
+  Uri? locator;
+  BigInt? big;
+}
+''');
+      final fields = specs.single.variants.single.fields;
+      expect(fields.firstWhere((f) => f.name == 'text').typeKind,
+          ContractFieldTypeKind.string);
+      expect(fields.firstWhere((f) => f.name == 'count').typeKind,
+          ContractFieldTypeKind.int);
+      expect(fields.firstWhere((f) => f.name == 'ratio').typeKind,
+          ContractFieldTypeKind.double);
+      expect(fields.firstWhere((f) => f.name == 'numField').typeKind,
+          ContractFieldTypeKind.num);
+      expect(fields.firstWhere((f) => f.name == 'flag').typeKind,
+          ContractFieldTypeKind.bool);
+      expect(fields.firstWhere((f) => f.name == 'when').typeKind,
+          ContractFieldTypeKind.dateTime);
+      expect(fields.firstWhere((f) => f.name == 'lapse').typeKind,
+          ContractFieldTypeKind.duration);
+      expect(fields.firstWhere((f) => f.name == 'locator').typeKind,
+          ContractFieldTypeKind.uri);
+      expect(fields.firstWhere((f) => f.name == 'big').typeKind,
+          ContractFieldTypeKind.bigInt);
+      // nullable scalars keep their nullability.
+      expect(fields.firstWhere((f) => f.name == 'ratio').isNullable, isTrue);
+    },
+  );
+
+  test(
+    'field: List/Set/Map containers build element/key/value sub-fields',
+    () async {
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaContainers {
+  List<int> ids;
+  Set<String> tags;
+  Map<String, int> lookup;
+}
+''');
+      final ids = _field(specs, 'ZfaContainers', 'ids');
+      expect(ids.typeKind, ContractFieldTypeKind.list);
+      expect(ids.dartTypeSource, 'List<int>');
+      expect(ids.elementType!.typeKind, ContractFieldTypeKind.int);
+      expect(ids.elementType!.name, 'idsItem');
+
+      final tags = _field(specs, 'ZfaContainers', 'tags');
+      expect(tags.typeKind, ContractFieldTypeKind.set);
+      expect(tags.elementType!.name, 'tagsItem');
+
+      final lookup = _field(specs, 'ZfaContainers', 'lookup');
+      expect(lookup.typeKind, ContractFieldTypeKind.map);
+      expect(lookup.keyType!.name, 'lookupKey');
+      expect(lookup.elementType!.name, 'lookupValue');
+    },
+  );
+
+  test(
+    'field: enums carry their constants and an enum-valued container keeps them',
+    () async {
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+enum ZfaLevel { low, medium, high }
+
+@ZorphyValue()
+abstract class \$ZfaEnums {
+  ZfaLevel level;
+  List<ZfaLevel> path;
+}
+''');
+      final level = _field(specs, 'ZfaEnums', 'level');
+      expect(level.typeKind, ContractFieldTypeKind.enumType);
+      expect(level.enumValues, ['low', 'medium', 'high']);
+      final path = _field(specs, 'ZfaEnums', 'path');
+      expect(path.typeKind, ContractFieldTypeKind.list);
+      expect(path.elementType!.typeKind, ContractFieldTypeKind.enumType);
+      expect(path.elementType!.enumValues, ['low', 'medium', 'high']);
+    },
+  );
+
+  test(
+    'field: a nested archetype samples a nested variant and a cycle does not expand',
+    () async {
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaNode {
+  String get id;
+  \$ZfaNode? child;
+}
+
+@ZorphyValue()
+abstract class \$ZfaTree {
+  \$ZfaNode root;
+}
+''');
+      final node = _field(specs, 'ZfaTree', 'root');
+      expect(node.typeKind, ContractFieldTypeKind.nestedZorphy);
+      expect(node.nestedVariant, isNotNull);
+      // The self-referencing `child` keeps its shape but not its expansion.
+      final child = node.nestedVariant!.fields.firstWhere((f) => f.name == 'child');
+      expect(child.typeKind, ContractFieldTypeKind.nestedZorphy);
+      expect(child.nestedVariant, isNull, reason: 'a cycle keeps shape, not expansion');
+    },
+  );
+
+  test(
+    'field: a container element inherits the owner.field override (Item/Key/Value)',
+    () async {
+      const overriding = ZorphyContractExtractor(
+        typeOverrides: {'ZfaContainers.ids': 'String'},
+      );
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaContainers {
+  List<int> ids;
+}
+''', extractor: overriding);
+      final ids = _field(specs, 'ZfaContainers', 'ids');
+      // The container keeps its name; the element inherits the override.
+      expect(ids.dartTypeSource, 'List<String>');
+      expect(ids.elementType!.dartTypeSource, 'String');
+    },
+  );
+
+  test(
+    'field: JsonKey renames the wire key and only a non-empty name wins',
+    () async {
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaJson {
+  @JsonKey(name: 'renamed')
+  String get original;
+  @JsonKey(name: '')
+  String get emptyRename;
+}
+''');
+      expect(_field(specs, 'ZfaJson', 'original').wireKey, 'renamed');
+      // An empty JsonKey name falls back to the field name.
+      expect(_field(specs, 'ZfaJson', 'emptyRename').wireKey, 'emptyRename');
+    },
+  );
+
+  test(
+    'field: pointer paths cover every nested key exactly once',
+    () async {
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaLeaf {
+  String get leafId;
+}
+
+@ZorphyValue()
+abstract class \$ZfaPointed {
+  String get id;
+  \$ZfaLeaf child;
+}
+''');
+      final pointers = specs.singleWhere((s) => s.archetypeName == 'ZfaPointed')
+          .variants
+          .single
+          .pointerPaths;
+      expect(pointers, contains('/id'));
+      expect(pointers, contains('/child'));
+      // A nested pointer is prefixed by the parent path (non-cyclic here).
+      expect(pointers, contains('/child/leafId'));
+      expect(pointers.toSet().length, pointers.length, reason: 'no duplicate pointers');
+    },
+  );
+
+  test(
+    'field: an unresolvable foreign type degrades to object and stays compilable',
+    () async {
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaForeign {
+  NotDefinedHere value;
+  List<NotDefinedHere> items;
+}
+''');
+      final value = _field(specs, 'ZfaForeign', 'value');
+      expect(value.typeKind, ContractFieldTypeKind.object);
+      final items = _field(specs, 'ZfaForeign', 'items');
+      expect(items.typeKind, ContractFieldTypeKind.list);
+      expect(items.elementType!.typeKind, ContractFieldTypeKind.object);
+    },
+  );
+}

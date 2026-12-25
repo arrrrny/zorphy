@@ -239,6 +239,8 @@
     <file>lib/src/contract_test/sample_value_ast_builder.dart</file>
     <file>lib/src/contract_test/zorphy_contract_extractor.dart</file>
     <file>lib/src/contract_test/zorphy_contract_extractor_helpers.dart</file>
+    <file>lib/src/contract_test/zorphy_contract_extractor/field_extraction.dart</file>
+    <file>lib/src/contract_test/zorphy_contract_extractor/variant_extraction.dart</file>
     <file>lib/src/contract_test/contract_test_ast_emitter.dart</file>
     <file>lib/src/emission/intent_emitter/class_members_copy_with.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_scans.dart</file>
