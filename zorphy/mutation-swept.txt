@@ -132,4 +132,3 @@ zorphy_migrator/lib/src/model.dart
 zorphy_migrator/lib/src/report.dart
 zorphy_migrator/lib/src/rewriter.dart
 zorphy_migrator/lib/zorphy_migrator.dart
-zorphy/lib/src/parser/archetype_parser/model.dart
