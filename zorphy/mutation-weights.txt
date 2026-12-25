@@ -73,7 +73,9 @@ lib/src/contract_test/contract_test_ast_emitter/library_builder.dart 19
 lib/src/contract_test/contract_test_ast_emitter/union_group.dart 8
 lib/src/contract_test/contract_test_ast_emitter/variant_group.dart 41
 lib/src/contract_test/sample_value_ast_builder.dart 82
-lib/src/contract_test/zorphy_contract_extractor.dart 115
+lib/src/contract_test/zorphy_contract_extractor.dart 11
+lib/src/contract_test/zorphy_contract_extractor/field_extraction.dart 81
+lib/src/contract_test/zorphy_contract_extractor/variant_extraction.dart 15
 lib/src/contract_test/zorphy_contract_extractor_helpers.dart 40
 lib/src/contract_test/zorphy_contract_spec.dart 1
 lib/src/contract_test/zorphy_contract_test_builder.dart 25
