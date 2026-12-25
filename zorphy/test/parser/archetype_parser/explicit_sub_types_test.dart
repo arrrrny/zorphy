@@ -57,9 +57,11 @@ abstract class \$Child implements \$Root {}
     );
   });
 
-  test('reads a present explicitSubTypes list (line-207 null-or-list guard)',
-      () {
-    final root = ArchetypeParser.parse(_class(library, r'$Root'))!;
-    expect(root.explicitSubTypes.map((t) => t.name), [r'$Child', 'String']);
-  });
+  test(
+    'reads a present explicitSubTypes list (line-207 null-or-list guard)',
+    () {
+      final root = ArchetypeParser.parse(_class(library, r'$Root'))!;
+      expect(root.explicitSubTypes.map((t) => t.name), [r'$Child', 'String']);
+    },
+  );
 }

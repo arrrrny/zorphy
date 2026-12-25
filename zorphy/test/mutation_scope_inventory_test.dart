@@ -56,9 +56,10 @@ const int mutationBacklogBudget = 0;
 /// 116 graded, 108 pending (`mutationBacklogBudget` sits at 0 beside it — the
 /// registry is empty, which says nothing about these 108). The 105 -> 108 rise
 /// is the three #1344 decomposition parts (the two #1277 resolver parts were
-/// already counted in the base 105); the ratchet lowers it again once they are
-/// swept.
-const int mutationUngradedBudget = 108;
+/// already counted in the base 105); the 108 -> 110 rise is the two #1347
+/// parts (`field_extraction.dart`, `variant_extraction.dart`). The ratchet
+/// lowers it again once they are swept.
+const int mutationUngradedBudget = 110;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
