@@ -129,6 +129,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
+  http:
+    dependency: transitive
+    description:
+      name: http
+      sha256: "79f17b885a65319586e991fd2a5adaf1cb5d42e2a5c284ed9eb214fb7fa0346c"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.7.0"
   http_multi_server:
     dependency: transitive
     description:
@@ -409,5 +417,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.4"
+  zuraffa_ci:
+    dependency: "direct dev"
+    description:
+      name: zuraffa_ci
+      sha256: "7835ad3c93f3709ec08bce70ae189006a831f29d395b64ff1c321adc92079ba9"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.9"
 sdks:
-  dart: ">=3.13.0 <4.0.0"
+  dart: ">=3.14.0 <4.0.0"

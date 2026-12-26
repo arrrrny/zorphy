@@ -18,6 +18,30 @@ permissions:
   contents: read
 
 jobs:
+  # The fleet's standardized dart gate (reusable-dart.yml): analyze
+  # (--fatal-infos), format, manifest-check (app profile), then the full
+  # suite at the shared-host concurrency cap. Pinned to the zuraffa_ci v1.5.7
+  # commit so an engine release cannot change this repository's gate unnoticed.
+  # Every repo-specific gate below stays alongside it.
+  #
+  # Target: zorphy_annotation under the `app` profile. Measured, not assumed:
+  # the root manifest is dev-tooling (no `test` dep; `dart analyze
+  # --fatal-infos` reports issues; manifest-check kernel fails on committed
+  # overrides), and zorphy/ needs build_runner prep (audit + example fixtures)
+  # plus path overrides that the single-package reusable workflow does not run,
+  # so a bare gate there is red on a fresh checkout. zorphy_annotation passes
+  # the whole standard gate under the profile its committed overrides warrant
+  # (analyze/format/manifest-check app/test all green). The reusable workflow
+  # runs `dart run zuraffa_ci:zci` from the target manifest, so zorphy_annotation
+  # carries the `zuraffa_ci: ^1.5.7` dev dependency below.
+  dart_gate:
+    name: dart_gate (reusable-dart)
+    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@b104cb46db9ba942a1c5b1728276f7532f0b2d0f # v1.5.7
+    with:
+      test-concurrency: 2
+      manifest-profile: app
+      working-directory: zorphy_annotation
+
   version_sync:
     runs-on: ubuntu-latest
     steps:

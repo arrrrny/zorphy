@@ -18,6 +18,11 @@ dependencies:
   # it along with the dependency.
   meta: ^1.17.0
 dev_dependencies:
+  # The shared CI engine (#1349): the canonical `scripts/zci_engine.sh` guard
+  # activates this pin and the reusable-dart gate (`dart_gate` in ci.yaml) runs
+  # `dart run zuraffa_ci:zci` from this manifest. Hosted from pub.dev — never a
+  # sibling path override.
+  zuraffa_ci: ^1.5.7
   # Generates/checks the committed `api.txt` public-API golden (issue #1113).
   api_summary: ^1.3.1
   lints: ^6.1.0
