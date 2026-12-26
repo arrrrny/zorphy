@@ -268,8 +268,9 @@ String _text(Map<String, Object?> response) {
     final content = result['content'];
     if (content is List && content.isNotEmpty) {
       final first = content.first;
-      if (first is Map && first['text'] is String)
+      if (first is Map && first['text'] is String) {
         return first['text'] as String;
+      }
     }
   }
   if (response['error'] is Map) return 'error: ${response['error']}';
