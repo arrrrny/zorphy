@@ -35,7 +35,7 @@ consumer gets the joined form, not the gate-clean split:
 
 ```
 $ dart test -j 2 test/emission/issue_1366_emitter_format_test.dart
-00:08 +0 -1: Some tests failed.
+→ 00:08 +0 -1: Some tests failed.
 
 Expected: contains 'expected:\n'
 Actual: '... expected: 'String (one of: zfa_column_node, zfa_row_node, ...)''   (joined on one line)
