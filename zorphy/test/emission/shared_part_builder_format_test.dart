@@ -89,10 +89,11 @@ void main() {
   // builder silently formatted with the latest style while a 3.11 consumer
   // re-wrapped the part. This drives the REAL builder with a real package
   // config at language version 3.11. The builder resolves that version (#1232)
-  // but formats the part at max(consumer, 3.13) (#1358), so a 3.11 consumer
-  // receives the repo-dart-format canonical output — valid at 3.11, but no
-  // longer the collapsed 3.11 pub fixed point.
-  group('shared-part builder formats 3.11 consumers repo-canonically (#1232/#1358)', () {
+  // and formats the part at the consumer's own language version (#1366 — the
+  // #1358 floor to 3.13 is removed, since it joined long `expected:` literals
+  // that the 3.11 gate splits), so a 3.11 consumer receives the 3.11-canonical
+  // output that is a fixed point of the gate formatter.
+  group('shared-part builder formats 3.11 consumers at the consumer langver (#1232/#1366)', () {
     late Directory tempDir;
 
     setUp(() {
@@ -162,25 +163,25 @@ void main() {
         reason: 'fixture emitted no long union discriminator literal',
       );
 
-      // #1358: the builder formats at max(consumer, 3.13), so a 3.11 consumer
-      // gets the repo-dart-format canonical (split) output — a fixed point of
-      // the repo formatter — not the collapsed 3.11 pub form.
-      final repoCanonical = DartFormatter(
-        languageVersion: Version.parse('3.13.0'),
+      // #1366: the builder formats at the consumer's language version (3.11),
+      // so a 3.11 consumer gets the 3.11-canonical output — a fixed point of
+      // the formatter at the gate langver — not the 3.13 join the old floor
+      // produced.
+      final consumerCanonical = DartFormatter(
+        languageVersion: Version.parse('3.11.0'),
       ).format(emitted);
       expect(
-        repoCanonical,
+        consumerCanonical,
         equals(emitted),
         reason:
-            'builder output is not the repo `dart format` canonical; it '
-            'emitted the collapsed 3.11 pub form the repo formatter reformats '
-            '(#1358)',
+            'builder output is not the canonical form at the consumer language '
+            'version 3.11; it emitted the 3.13 join the old floor produced '
+            '(#1366)',
       );
 
       // #1232: the output is still valid at the consumer's language version —
       // it parses at 3.11 (a 3.13-only syntax would throw here), and formatting
-      // introduces no syntax. It is simply no longer the collapsed 3.11 fixed
-      // point, which is the bug the repo gate exposed.
+      // introduces no syntax. It is the 3.11 fixed point asserted above.
       expect(
         () => DartFormatter(languageVersion: Version(3, 11, 0)).format(emitted),
         returnsNormally,
@@ -188,16 +189,19 @@ void main() {
             'emitted source does not parse at the consumer language '
             'version 3.11 (#1232)',
       );
+      // #1366: the output is the 3.11 form, not the 3.13 join the old floor
+      // forced.
       expect(
         emitted,
         isNot(
           equals(
-            DartFormatter(languageVersion: Version(3, 11, 0)).format(emitted),
+            DartFormatter(languageVersion: Version.parse('3.13.0'))
+                .format(emitted),
           ),
         ),
         reason:
-            'builder emitted the collapsed 3.11 pub form; the repo '
-            'formatter splits it (#1358)',
+            'builder still emitted the 3.13 join the removed floor forced '
+            '(#1366)',
       );
     });
   });
