@@ -1,3 +1,11 @@
+// Three full apiSummary resolutions (setUpAll + the two tests) cost more than
+// dart test's 30 s per-test default under host load — the same flake the zorphy
+// copy guards with a 3-minute @Timeout (Hard Rule 4: the clock is host load,
+// not a verdict). Without this the annotation-suite rung kills the golden at
+// 30 s and aborts the whole mutation baseline.
+@Timeout(Duration(minutes: 3))
+library;
+
 import 'dart:io';
 
 import 'package:api_summary/api_summary.dart';
