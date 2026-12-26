@@ -133,6 +133,8 @@ void main() {
       // `zorphy_annotation`'s own `api.txt` public-API golden, read by
       // `test/api_summary_golden_test.dart`. It is dev-only, like `test`.
       final expectedAnnotationDevDeps = <String, String>{
+        // #1349: the shared CI engine pin (scripts/zci_engine.sh) — dev-only.
+        'zuraffa_ci': '^1.5.7',
         'api_summary': '^1.3.1',
         // issue #1199: the A+ analysis baseline (dev-only).
         'lints': '^6.1.0',
