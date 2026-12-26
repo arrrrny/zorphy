@@ -159,3 +159,76 @@ class SingleLibraryResolver implements Resolver {
   Future<AssetId> assetIdForElement(Element element) async =>
       AssetId('test_pkg', 'lib/nodes.dart');
 }
+
+/// Resolves every [fileNames] in [dirPath] from ONE [AnalysisContextCollection],
+/// so the returned libraries share a session (the shared-part IR builder caches
+/// per session) and a sibling library can join the root's graph in one call.
+Future<List<LibraryElement>> resolveLibrariesFromSession(
+  String dirPath,
+  List<String> fileNames,
+) async {
+  final collection = AnalysisContextCollection(includedPaths: [dirPath]);
+  return [
+    for (final fileName in fileNames)
+      (await collection
+              .contextFor('$dirPath/$fileName')
+              .currentSession
+              .getResolvedLibrary('$dirPath/$fileName') as ResolvedLibraryResult)
+          .element,
+  ];
+}
+
+/// A [Resolver] over several already-resolved libraries, each under its own
+/// asset id, so the shared-part IR builder digests every library in the closure
+/// separately (one asset id for all would collapse them into a single cache
+/// entry and drop the siblings from the graph).
+class MultiLibraryResolver implements Resolver {
+  MultiLibraryResolver(this._byAssetId);
+
+  final Map<AssetId, LibraryElement> _byAssetId;
+
+  static Map<AssetId, LibraryElement> forLibraries(
+    List<LibraryElement> libraries,
+  ) => {
+        for (final library in libraries)
+          AssetId('test_pkg', 'lib/${library.uri.pathSegments.last}'): library,
+      };
+
+  @override
+  Future<bool> isLibrary(AssetId assetId) async =>
+      _byAssetId.containsKey(assetId);
+
+  @override
+  Stream<LibraryElement> get libraries async* {
+    for (final library in _byAssetId.values) {
+      yield library;
+    }
+  }
+
+  @override
+  Future<AstNode?> astNodeFor(Fragment fragment, {bool resolve = false}) async =>
+      null;
+
+  @override
+  Future<CompilationUnit> compilationUnitFor(
+    AssetId assetId, {
+    bool allowSyntaxErrors = false,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<LibraryElement> libraryFor(
+    AssetId assetId, {
+    bool allowSyntaxErrors = false,
+  }) async => _byAssetId[assetId]!;
+
+  @override
+  Future<LibraryElement?> findLibraryByName(String libraryName) async => null;
+
+  @override
+  Future<AssetId> assetIdForElement(Element element) async {
+    for (final entry in _byAssetId.entries) {
+      if (identical(entry.value, element)) return entry.key;
+    }
+    throw StateError('not a fixture library: $element');
+  }
+}

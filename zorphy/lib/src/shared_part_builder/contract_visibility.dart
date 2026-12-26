@@ -221,11 +221,13 @@ bool _importableFrom(LibraryElement library, String declaringUri, String name) {
 /// wins, and a `show` (when present) has to list it.
 bool _combinatorsExpose(List<NamespaceCombinator> combinators, String name) {
   var hasShow = false;
-  var shown = false;
+  var shown = true;
   for (final combinator in combinators) {
     if (combinator is ShowElementCombinator) {
       hasShow = true;
-      shown = shown || combinator.shownNames.contains(name);
+      // Successive `show` clauses intersect (a name must be in every one);
+      // `||` would wrongly union them and expose a name a later clause hides.
+      shown = shown && combinator.shownNames.contains(name);
     } else if (combinator is HideElementCombinator &&
         combinator.hiddenNames.contains(name)) {
       return false;
