@@ -220,18 +220,16 @@ bool _importableFrom(LibraryElement library, String declaringUri, String name) {
 /// Whether [combinators] leave the top-level [name] visible: a `hide` of it
 /// wins, and a `show` (when present) has to list it.
 bool _combinatorsExpose(List<NamespaceCombinator> combinators, String name) {
-  var hasShow = false;
-  var shown = false;
+  var shown = true;
   for (final combinator in combinators) {
     if (combinator is ShowElementCombinator) {
-      hasShow = true;
-      shown = shown || combinator.shownNames.contains(name);
+      shown = shown && combinator.shownNames.contains(name);
     } else if (combinator is HideElementCombinator &&
         combinator.hiddenNames.contains(name)) {
       return false;
     }
   }
-  return !hasShow || shown;
+  return shown;
 }
 
 /// Whether [library]'s exported namespace can carry [name] from

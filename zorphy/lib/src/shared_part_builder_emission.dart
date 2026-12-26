@@ -80,5 +80,3 @@ String _format(String source, {LanguageVersion? languageVersion}) {
     return source;
   }
 }
-
-
