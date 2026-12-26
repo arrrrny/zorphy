@@ -184,13 +184,19 @@ void main() {
       expect(
         () => DartFormatter(languageVersion: Version(3, 11, 0)).format(emitted),
         returnsNormally,
-        reason: 'emitted source does not parse at the consumer language '
+        reason:
+            'emitted source does not parse at the consumer language '
             'version 3.11 (#1232)',
       );
       expect(
         emitted,
-        isNot(equals(DartFormatter(languageVersion: Version(3, 11, 0)).format(emitted))),
-        reason: 'builder emitted the collapsed 3.11 pub form; the repo '
+        isNot(
+          equals(
+            DartFormatter(languageVersion: Version(3, 11, 0)).format(emitted),
+          ),
+        ),
+        reason:
+            'builder emitted the collapsed 3.11 pub form; the repo '
             'formatter splits it (#1358)',
       );
     });

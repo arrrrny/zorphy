@@ -5,17 +5,120 @@
 // repo-canonical split output instead of the collapsed 3.11 pub form — is
 // pinned by `test/emission/issue_1358_emitter_format_test.dart` and the
 // updated #1232 case in `test/emission/shared_part_builder_format_test.dart`.
+//
+// Restores the successive-show coverage the rewrite dropped: a later `show`
+// clause narrows the namespace the previous one produced (coderabbit nitpick
+// on #1363), from the base suite.
 
 @Timeout(Duration(minutes: 2))
 library;
 
+import 'dart:io';
+
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/element/element.dart';
+import 'package:build/build.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:package_config/package_config.dart';
 import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
 import 'package:zorphy/src/shared_part_builder.dart';
 
+import 'support/shared_part_builder_harness.dart';
+
+/// A resolver that maps each fixture library to its own asset id, so a
+/// multi-library IR graph keeps every library in the cache key and the parsed
+/// set. Mirrors the harness `SingleLibraryResolver` but per-library — the stock
+/// one collapses every element to `lib/nodes.dart`, which would drop a second
+/// library from the parsed set.
+class _MultiLibraryResolver implements Resolver {
+  _MultiLibraryResolver(this.dir, this._libraries);
+
+  final Directory dir;
+  final List<LibraryElement> _libraries;
+
+  static AssetId _assetIdFor(LibraryElement library, Directory dir) {
+    final file = Uri.parse(library.uri.toString()).toFilePath();
+    return AssetId('test_pkg', 'lib/${file.substring(dir.path.length + 1)}');
+  }
+
+  @override
+  Future<bool> isLibrary(AssetId assetId) async => true;
+
+  @override
+  Stream<LibraryElement> get libraries => Stream.value(_libraries.first);
+
+  @override
+  Future<AstNode?> astNodeFor(
+    Fragment fragment, {
+    bool resolve = false,
+  }) async => null;
+
+  @override
+  Future<CompilationUnit> compilationUnitFor(
+    AssetId assetId, {
+    bool allowSyntaxErrors = false,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<LibraryElement> libraryFor(
+    AssetId assetId, {
+    bool allowSyntaxErrors = false,
+  }) async => _libraries.firstWhere((l) => _assetIdFor(l, dir) == assetId);
+
+  @override
+  Future<LibraryElement?> findLibraryByName(String libraryName) async => null;
+
+  @override
+  Future<AssetId> assetIdForElement(Element element) async =>
+      _assetIdFor(element is LibraryElement ? element : element.library!, dir);
+}
+
 void main() {
+  late Directory tempDir;
+
+  setUp(() {
+    tempDir = makeSharedPartFixtureDir(
+      'test/.shared_part_builder_emission_tmp',
+    );
+  });
+  tearDown(() {
+    if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+  });
+
+  void write(String name, String content) =>
+      File('${tempDir.path}/$name').writeAsStringSync(content);
+
+  /// Resolves [source] as `nodes.dart` together with [extraFiles], passing all
+  /// of them to the IR resolver so imported nodes are in the graph before the
+  /// visibility filter — the old single-root helper never contained them.
+  Future<(LibraryElement, PolymorphicIr)> irOfMulti(
+    String source,
+    List<String> extraFiles,
+  ) async {
+    final path = '${tempDir.path}/nodes.dart';
+    File(path).writeAsStringSync(source);
+    final root = await resolveSharedPartRoot(tempDir.path, 'nodes.dart');
+    final extras = <LibraryElement>[];
+    final digests = <String, String>{'lib/nodes.dart': 'd1'};
+    for (final f in extraFiles) {
+      extras.add(await resolveSharedPartRoot(tempDir.path, f));
+      digests['lib/$f'] = 'd1';
+    }
+    final libraries = [root, ...extras];
+    final buildStep = CapturingBuildStep(
+      _MultiLibraryResolver(tempDir, libraries),
+      digests,
+    );
+    final ir = await resolveSharedPartIrWithCacheForTest(
+      buildStep,
+      libraries,
+      root,
+    );
+    return (root, ir);
+  }
+
   group('canonicalFormatVersion (#1358)', () {
     test('a 3.12 consumer formats at 3.13 (below the divergence point)', () {
       expect(
@@ -53,10 +156,47 @@ void main() {
     });
 
     test('falls back to latest when the language version is unknown', () {
-      expect(
-        canonicalFormatVersion(null),
-        DartFormatter.latestLanguageVersion,
+      expect(canonicalFormatVersion(null), DartFormatter.latestLanguageVersion);
+    });
+  });
+
+  group('visibleNodeNames: successive show (#1358)', () {
+    test('a later show clause narrows the namespace', () async {
+      write('shown.dart', '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Alpha {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Beta {
+  String get id;
+}
+''');
+      final (library, ir) = await irOfMulti(
+        '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'shown.dart' show Alpha, Beta show Beta;
+part 'nodes.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Holder {
+  String get id;
+}
+''',
+        ['shown.dart'],
       );
+      expect(
+        ir.nodes.values.map((n) => n.cleanName),
+        containsAll(['Alpha', 'Beta']),
+      );
+      // Each show combinator filters the namespace the previous one produced, so
+      // Beta (listed last) is visible while Alpha (dropped by the second clause)
+      // is not — the old OR kept Alpha.
+      expect(visibleNodeNames(library, ir), isNot(contains('Alpha')));
+      expect(visibleNodeNames(library, ir), contains('Beta'));
     });
   });
 }

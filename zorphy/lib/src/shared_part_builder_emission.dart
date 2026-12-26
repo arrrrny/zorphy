@@ -44,7 +44,8 @@ LanguageVersion? languageVersionOf(
 @visibleForTesting
 Version canonicalFormatVersion(LanguageVersion? languageVersion) {
   if (languageVersion == null) return DartFormatter.latestLanguageVersion;
-  final below313 = languageVersion.major < 3 ||
+  final below313 =
+      languageVersion.major < 3 ||
       (languageVersion.major == 3 && languageVersion.minor < 13);
   final target = below313 ? LanguageVersion(3, 13) : languageVersion;
   return Version.parse('${target.major}.${target.minor}.0');
