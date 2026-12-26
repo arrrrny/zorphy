@@ -80,7 +80,10 @@ lib/src/contract_test/contract_test_ast_emitter/library_builder.dart 19
 lib/src/contract_test/contract_test_ast_emitter/union_group.dart 8
 lib/src/contract_test/contract_test_ast_emitter/variant_group.dart 41
 lib/src/contract_test/sample_value_ast_builder.dart 82
-lib/src/contract_test/zorphy_contract_extractor.dart 156
+lib/src/contract_test/zorphy_contract_extractor.dart 11
+lib/src/contract_test/zorphy_contract_extractor/field_extraction.dart 81
+lib/src/contract_test/zorphy_contract_extractor/variant_extraction.dart 15
+lib/src/contract_test/zorphy_contract_extractor_helpers.dart 40
 lib/src/contract_test/zorphy_contract_spec.dart 1
 lib/src/contract_test/zorphy_contract_test_builder.dart 25
 lib/src/emission/archetype_composer/class_fragments.dart 22
@@ -181,7 +184,9 @@ lib/src/migration/v3_codemod/codemod_helpers.dart 12
 lib/src/migration/v3_codemod/codemod_json_key.dart 71
 lib/src/migration/v3_codemod/codemod_nullability.dart 45
 lib/src/migration/v3_codemod/codemod_scans.dart 27
-lib/src/parser/archetype_parser.dart 123
+lib/src/parser/archetype_parser.dart 57
+lib/src/parser/archetype_parser_resolution.dart 42
+lib/src/parser/archetype_parser/model.dart 26
 lib/src/parser/bare_identifier.dart 42
 lib/src/parser/declared_type_text.dart 35
 lib/src/parser/hierarchy_resolver.dart 14
@@ -206,7 +211,8 @@ lib/src/parser/polymorphic_ir/variant_factory_ir.dart 0
 lib/src/plugin/plugin_context.dart 0
 lib/src/plugin/plugin_context_from_node.dart 6
 lib/src/plugin/zorphy_plugin.dart 5
-lib/src/shared_part_builder.dart 97
+lib/src/shared_part_builder.dart 34
+lib/src/shared_part_builder_emission.dart 22
 lib/src/utils/naming_utils.dart 25
 lib/src/utils/string_utils.dart 29
 lib/src/version.dart 0

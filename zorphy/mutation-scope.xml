@@ -65,6 +65,8 @@
     <file>lib/src/plugin/zorphy_plugin.dart</file>
     <file>lib/src/analysis/cross_entity_import_detector.dart</file>
     <file>lib/src/parser/archetype_parser.dart</file>
+    <file>lib/src/parser/archetype_parser_resolution.dart</file>
+    <file>lib/src/parser/archetype_parser/model.dart</file>
     <file>lib/src/parser/bare_identifier.dart</file>
     <file>lib/src/parser/polymorphic_ir.dart</file>
     <file>lib/src/parser/hierarchy_resolver.dart</file>
@@ -155,6 +157,7 @@
     <file>lib/src/helpers/patch_class.dart</file>
     <file>lib/src/helpers/type_text.dart</file>
     <file>lib/src/shared_part_builder.dart</file>
+    <file>lib/src/shared_part_builder_emission.dart</file>
     <file>lib/src/cli/services/version_checker.dart</file>
     <file>lib/src/cli/services/version_checker_hooks.dart</file>
     <file>lib/validator.dart</file>
@@ -236,6 +239,9 @@
     <file>lib/src/contract_test/zorphy_contract_test_builder.dart</file>
     <file>lib/src/contract_test/sample_value_ast_builder.dart</file>
     <file>lib/src/contract_test/zorphy_contract_extractor.dart</file>
+    <file>lib/src/contract_test/zorphy_contract_extractor_helpers.dart</file>
+    <file>lib/src/contract_test/zorphy_contract_extractor/field_extraction.dart</file>
+    <file>lib/src/contract_test/zorphy_contract_extractor/variant_extraction.dart</file>
     <file>lib/src/contract_test/contract_test_ast_emitter.dart</file>
     <file>lib/src/emission/intent_emitter/class_members_copy_with.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_scans.dart</file>
