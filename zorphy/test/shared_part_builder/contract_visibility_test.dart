@@ -16,7 +16,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:analyzer/dart/element/element.dart';
-import 'package:build/build.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 import 'package:zorphy/src/shared_part_builder.dart';
