@@ -43,9 +43,9 @@
 # Where the engine comes from, in order:
 #   1. $ZURAFFA_CI_PACKAGE            — an explicit checkout
 #   2. a sibling `../zuraffa_ci`      — the usual development layout
-#   3. the published package          — `dart pub global activate` once, then
-#      `dart pub global run`. Pin it with a caret $ZURAFFA_CI_VERSION
-#      (default ^0.3.0).
+#   3. the published package          — the canonical `scripts/zci_engine.sh`
+#      guard, which activates $ZURAFFA_CI_VERSION (default ^1.5.7) when the
+#      activated engine does not satisfy it, then `dart pub global run`.
 #
 # The third path is what makes a fresh clone work: no sibling checkout, no
 # dependency in this repository's pubspec, one activation per machine.
@@ -59,7 +59,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CI_VERSION="${ZURAFFA_CI_VERSION:-^1.0.0}"
+# The pin the canonical guard enforces (scripts/zci_engine.sh reads it).
+: "${ZURAFFA_CI_VERSION:=^1.5.7}"
+export ZURAFFA_CI_VERSION
 
 # The full zorphy suite under coverage runs well past the engine's 45-minute
 # per-step default on a loaded host: it was SIGTERM'd at 2700s after 45m of
@@ -225,84 +227,12 @@ if [ -n "$PACKAGE_DIR" ]; then
     exec dart run zuraffa_ci:local_ci --repo "$ROOT_DIR" "$@"
 fi
 
-# `dart pub global activate` below accepts the whole pub constraint grammar,
-# but `satisfies()` can only judge a caret pin. Any other value would reach its
-# arithmetic, print `integer expression expected`, abort the enclosing `if` -
-# and so silently keep a stale activation instead of deciding (#921). The
-# guard sits here, after the checkout paths, because only this path reads the
-# pin; a local checkout ignores it.
-if ! printf '%s' "$CI_VERSION" | grep -Eq '^\^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
-    echo "local_ci: ZURAFFA_CI_VERSION must be a caret pin like ^0.3.0 (got: $CI_VERSION)" >&2
-    exit 2
-fi
-
-# 3. the published package. Activate once (the same remedy the fleet applies to
-# the `zorphy` CLI), then run it; nothing is added to this repository.
-#
-# `dart pub global activate` accepts the whole pub constraint grammar, but the
-# satisfies() check below parses only ^X.Y.Z. Any other shape (>=0.2.0, 0.2.x,
-# any) would make its arithmetic abort the enclosing `if` and silently keep a
-# stale activation, so reject the pin here, loudly. The check lives on this
-# path only: a checkout-based run never reads the pin. The anchored [[ =~ ]]
-# matches the WHOLE value, so a multiline pin (^0.3.0\nany) is rejected too.
-if ! [[ "$CI_VERSION" =~ ^\^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "local_ci: ZURAFFA_CI_VERSION must be a caret pin like ^0.3.0 (got: $CI_VERSION)" >&2
-    exit 2
-fi
-
-# The activation is checked against $CI_VERSION rather than merely for presence.
-# A machine that once activated an older release would otherwise keep running
-# that release forever - `--help` succeeds, so nothing re-activates - and the
-# fleet splits into engines that disagree about what CI means.
-ge() { # $1 >= $2, as major.minor.patch
-    local want_i have_i
-    for i in 1 2 3; do
-        have_i="$(printf '%s' "$1" | cut -d. -f"$i")"
-        want_i="$(printf '%s' "$2" | cut -d. -f"$i")"
-        have_i="${have_i%%[!0-9]*}"; have_i="${have_i:-0}"
-        want_i="${want_i%%[!0-9]*}"; want_i="${want_i:-0}"
-        [ "$have_i" -gt "$want_i" ] && return 0
-        [ "$have_i" -lt "$want_i" ] && return 1
-    done
-    return 0
-}
-satisfies() { # $1 = activated, $2 = the ^X.Y.Z requirement
-    # A prerelease never satisfies a caret pin: pub_semver sorts 0.2.0-dev.1
-    # BELOW 0.2.0, so ^0.2.0 does not allow it, while the numeric comparison
-    # below would read it as 0.2.0 and keep it. Re-activating is always safe.
-    case "$1" in *-*) return 1 ;; esac
-    local want="${2#^}" w_major="${2#^}"
-    w_major="${w_major%%.*}"
-    local w_rest="${2#^}"; w_rest="${w_rest#*.}"
-    local w_minor="${w_rest%%.*}"
-    local w_patch="${w_rest#*.}"
-    local upper
-    ge "$1" "$want" || return 1
-    # The upper bound is exclusive: ^0.2.0 means < 0.3.0, not <= 0.3.0.
-    # For ^0.0.x pub_semver keeps only the patch line (^0.0.3 = >=0.0.3 <0.0.4),
-    # so the minor bump used for ^0.x applies only from ^0.1.0 on.
-    if [ "$w_major" -eq 0 ] && [ "$w_minor" -eq 0 ]; then
-        upper="0.0.$((w_patch + 1))"
-    elif [ "$w_major" -eq 0 ]; then
-        upper="0.$((w_minor + 1)).0"
-    else
-        upper="$((w_major + 1)).0.0"
-    fi
-    ! ge "$1" "$upper"
-}
-
-runnable() { # the activation is present AND actually runs
-    # A right-version activation can still be unusable (a --source path
-    # activation whose checkout was deleted, a damaged cache entry). The
-    # version check alone would keep it and the script would die at the exec.
-    dart pub global run zuraffa_ci:local_ci --help >/dev/null 2>&1
-}
-
-activated="$(dart pub global list 2>/dev/null | awk '$1=="zuraffa_ci"{print $2; exit}')"
-if [ -z "$activated" ] || ! satisfies "$activated" "$CI_VERSION" || ! runnable; then
-    echo "local_ci: activating zuraffa_ci $CI_VERSION (had ${activated:-none})" >&2
-    dart pub global activate zuraffa_ci "$CI_VERSION"
-fi
+# 3. the published engine. The canonical guard in scripts/zci_engine.sh asks
+# the engine itself (`zci version --satisfies <pin>`), activates the pin when
+# the activated engine does not satisfy it, and fails closed with the remedy
+# instead of running a stranger (#1349).
+. "$ROOT_DIR/scripts/zci_engine.sh"
+zci_engine_guard || exit 2
 
 cd "$ROOT_DIR"
 exec dart pub global run zuraffa_ci:local_ci --repo "$ROOT_DIR" "$@"
