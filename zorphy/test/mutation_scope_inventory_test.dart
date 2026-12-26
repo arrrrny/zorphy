@@ -57,7 +57,7 @@ const int mutationBacklogBudget = 0;
 /// registry is empty, which says nothing about these 105). The 103 -> 105 rise
 /// is the two #1277 resolver parts, added to the scope in the PR that creates
 /// them; the ratchet lowers it again once they are swept.
-const int mutationUngradedBudget = 105;
+const int mutationUngradedBudget = 102;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
