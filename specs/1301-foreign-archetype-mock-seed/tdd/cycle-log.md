@@ -162,3 +162,38 @@ cd zorphy && dart test test/shared_part_builder_test.dart
 
 `dart format --set-exit-if-changed` clean on the touched path; `dart analyze`
 on it clean.
+
+## Cycle 5 — RED→GREEN: intersect repeated `show` clauses (CodeRabbit finding on #1365)
+
+CodeRabbit on PR #1365 (`contract_visibility.dart:235`): `_combinatorsExpose`
+combined successive `show` clauses with `||`, but Dart intersects them — a name
+must be in EVERY clause, so a name hidden by a later clause was wrongly
+exposed. The test helper also resolved only `[root]`, so the hidden node never
+entered the IR and the negative assertion passed without exercising the filter.
+
+**RED evidence (commands run, outputs excerpted):** the regression test and the
+multi-library IR helper were added against the old `||` implementation:
+
+```bash
+cd zorphy && dart test test/shared_part_builder/contract_visibility_test.dart
+```
+  → `00:10 +1 -1: combinatorsExpose intersects repeated show clauses [E]`
+  ```
+  Expected: not contains 'SiblingMockData'
+  Actual: Set:['Holder', 'Sibling', 'SiblingMockData']
+  ```
+  → `Some tests failed.`
+
+(The union admitted `SiblingMockData`, which the second `show` clause hides.)
+
+**GREEN step.** `_combinatorsExpose` now starts `shown = true` and combines
+each clause with `&&` (intersecting), and the test builds the IR from both
+libraries in one analysis session and asserts the sibling is present in the IR
+before the exclusion check.
+
+**GREEN evidence:**
+
+```bash
+cd zorphy && dart test test/shared_part_builder/contract_visibility_test.dart
+```
+  → `00:13 +3: All tests passed!`
