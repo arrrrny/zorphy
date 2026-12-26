@@ -15,7 +15,6 @@
 //    a concrete leaf emits a concrete body, not an abstract declaration (the
 //    || mutant treats it as abstract).
 
-import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
 import 'package:zorphy/src/emission/emitter.dart';
