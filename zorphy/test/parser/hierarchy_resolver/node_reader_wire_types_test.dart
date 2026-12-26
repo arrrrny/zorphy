@@ -216,4 +216,194 @@ abstract class \$ProbeIntent {
           'qualifier the source wrote',
     );
   });
+
+  // arrrrny/zorphy#1357: the value-only spec helpers record a `$` spec's clean
+  // wire class for a VALUE, but not for an ENTITY — a field spelled with a
+  // foreign entity's `$` spec was classified as a scalar and emitted a plain
+  // `_boundaryAs` cast that rejects the wire map (the fetch checkpoint's
+  // foreign `$ScrapeTarget` field). The entity spec must resolve to its clean
+  // generated class and record that name.
+  test('a \$ spec of a foreign ENTITY records its clean wire class', () async {
+    final ir = await _resolve({
+      'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'contract.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$ForeignEnt {
+  String get id;
+}
+
+final class ForeignEnt implements \$ForeignEnt {
+  @override
+  final String id;
+  const ForeignEnt(this.id);
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+  static ZorphyBoundaryResult<ForeignEnt> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''',
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyEntity(principalKey: #rootKey)
+abstract class \$WalletRoot {
+  String get rootKey;
+}
+
+@ZorphyEntity(principalKey: #rootKey)
+abstract class \$WalletLeaf implements \$WalletRoot {
+  @override
+  String get rootKey;
+  \$ForeignEnt get target;
+}
+''',
+    });
+
+    final field = ir
+        .nodeFor(r'$WalletLeaf')!
+        .fields
+        .singleWhere((field) => field.name == 'target');
+    expect(
+      field.wireElementTypes,
+      <String>{'ForeignEnt'},
+      reason:
+          'a \$ spec of a foreign entity records the clean generated class so '
+          'the boundary codec decodes it through fromWire, not a plain cast',
+    );
+  });
+
+  // arrrrny/zorphy#1357 review: the same-phase entity branch of
+  // `_entitySamePhaseWireName` (node_reader_wire_types.dart:77-89) had no
+  // coverage — the only entity case declared its clean class, so it reached
+  // `_generatedWireClass` only. These three cases pin that branch's
+  // fail-closed contract: an entity spec with an absent clean class and a
+  // declared generated part records its clean name; a generic entity spec
+  // records nothing; an entity spec with no declared generated part records
+  // nothing. The first is red without the fix (the value-only helpers miss
+  // an entity spec); the latter two keep the refusal if the guards regress.
+  test('a \$ entity spec with an absent clean class and a declared part records its clean name', () async {
+    final ir = await _resolve({
+      'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'contract.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$EntA {
+  String get id;
+}
+''',
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProbeIntent {
+  \$EntA get data;
+}
+''',
+    });
+
+    final field = ir
+        .nodeFor(r'$ProbeIntent')!
+        .fields
+        .singleWhere((field) => field.name == 'data');
+    expect(
+      field.wireElementTypes,
+      <String>{'EntA'},
+      reason:
+          'an entity spec with an absent clean class and a declared generated '
+          'part records its clean name so the boundary codec decodes it '
+          'through fromWire',
+    );
+  });
+
+  test('a generic \$ entity spec records nothing', () async {
+    final ir = await _resolve({
+      'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'contract.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$GenEnt<T> {
+  T get value;
+}
+''',
+      'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProbeIntent {
+  \$GenEnt<String> get data;
+}
+''',
+    });
+
+    final field = ir
+        .nodeFor(r'$ProbeIntent')!
+        .fields
+        .singleWhere((field) => field.name == 'data');
+    expect(
+      field.wireElementTypes,
+      isEmpty,
+      reason:
+          'a generic entity spec has no addressable codec, so the '
+          'same-phase branch refuses (fail closed)',
+    );
+  });
+
+  test(
+    'a \$ entity spec with no declared generated part records nothing',
+    () async {
+      final ir = await _resolve({
+        'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$EntC {
+  String get id;
+}
+''',
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ProbeIntent {
+  \$EntC get data;
+}
+''',
+      });
+
+      final field = ir
+          .nodeFor(r'$ProbeIntent')!
+          .fields
+          .singleWhere((field) => field.name == 'data');
+      expect(
+        field.wireElementTypes,
+        isEmpty,
+        reason:
+            'an entity spec with no declared generated part has no wire '
+            'class to address, so the same-phase branch refuses (fail closed)',
+      );
+    },
+  );
 }

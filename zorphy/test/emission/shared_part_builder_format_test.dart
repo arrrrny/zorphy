@@ -88,9 +88,11 @@ void main() {
   // null for (it resolves filesystem uris against each package root) — so the
   // builder silently formatted with the latest style while a 3.11 consumer
   // re-wrapped the part. This drives the REAL builder with a real package
-  // config at language version 3.11 and asserts the written bytes are a fixed
-  // point of the 3.11 formatter.
-  group('shared-part builder honors the consumer language version (#1232)', () {
+  // config at language version 3.11. The builder resolves that version (#1232)
+  // but formats the part at max(consumer, 3.13) (#1358), so a 3.11 consumer
+  // receives the repo-dart-format canonical output — valid at 3.11, but no
+  // longer the collapsed 3.11 pub fixed point.
+  group('shared-part builder formats 3.11 consumers repo-canonically (#1232/#1358)', () {
     late Directory tempDir;
 
     setUp(() {
@@ -135,7 +137,7 @@ void main() {
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
 
-    test('a 3.11 package writes a 3.11 fixed point', () async {
+    test('a 3.11 package writes repo-canonical output valid at 3.11', () async {
       final root = await resolveSharedPartRoot(tempDir.path, 'nodes.dart');
       // The real package config shape `dart pub get` writes: the package
       // that owns the input, at the language version its pubspec resolves.
@@ -160,14 +162,42 @@ void main() {
         reason: 'fixture emitted no long union discriminator literal',
       );
 
-      final formatter = DartFormatter(languageVersion: Version(3, 11, 0));
+      // #1358: the builder formats at max(consumer, 3.13), so a 3.11 consumer
+      // gets the repo-dart-format canonical (split) output — a fixed point of
+      // the repo formatter — not the collapsed 3.11 pub form.
+      final repoCanonical = DartFormatter(
+        languageVersion: Version.parse('3.13.0'),
+      ).format(emitted);
       expect(
-        formatter.format(emitted),
+        repoCanonical,
         equals(emitted),
         reason:
-            'builder output is not a fixed point at the consumer language '
-            'version (3.11) — the consumer `dart format` would re-wrap the '
-            'part and its --set-exit-if-changed gate would fail (#1232)',
+            'builder output is not the repo `dart format` canonical; it '
+            'emitted the collapsed 3.11 pub form the repo formatter reformats '
+            '(#1358)',
+      );
+
+      // #1232: the output is still valid at the consumer's language version —
+      // it parses at 3.11 (a 3.13-only syntax would throw here), and formatting
+      // introduces no syntax. It is simply no longer the collapsed 3.11 fixed
+      // point, which is the bug the repo gate exposed.
+      expect(
+        () => DartFormatter(languageVersion: Version(3, 11, 0)).format(emitted),
+        returnsNormally,
+        reason:
+            'emitted source does not parse at the consumer language '
+            'version 3.11 (#1232)',
+      );
+      expect(
+        emitted,
+        isNot(
+          equals(
+            DartFormatter(languageVersion: Version(3, 11, 0)).format(emitted),
+          ),
+        ),
+        reason:
+            'builder emitted the collapsed 3.11 pub form; the repo '
+            'formatter splits it (#1358)',
       );
     });
   });

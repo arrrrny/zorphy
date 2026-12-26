@@ -311,3 +311,40 @@ String? _importPrefixFor(Element from, Element target) {
   }
   return null;
 }
+
+/// How [interface] can be written from [scope]: its bare name when the library
+/// sees it directly, `<qualifier>.<name>` when the reference's import prefix
+/// exposes it, and null when it is hidden or shadowed.
+///
+/// A `hide`d interface still leaves the root and its spec visible, so recovery
+/// would otherwise record a name the generated part cannot compile against.
+String? _visibleTypeText(
+  InterfaceType interface,
+  String qualifier,
+  Scope scope,
+) {
+  final text = _typeText(interface);
+  if (text.isEmpty) return null;
+  if (_namesDeclaration(scope.lookup(text).getter, interface.element)) {
+    return text;
+  }
+  if (qualifier.isEmpty) return null;
+  final namespace = _namespaceOf(qualifier, scope);
+  if (namespace != null &&
+      _namesDeclaration(namespace.lookup(text).getter, interface.element)) {
+    return '$qualifier.$text';
+  }
+  return null;
+}
+
+/// Whether [found] is the declaration [target] names. The analyzer's namespace
+/// views are not guaranteed to hand back the identical element instance, so a
+/// match is also accepted on the library-qualified name.
+bool _namesDeclaration(Element? found, InterfaceElement target) {
+  if (found == null) return false;
+  if (found == target) return true;
+  final name = target.name;
+  return name != null &&
+      found.name == name &&
+      found.library?.uri == target.library.uri;
+}

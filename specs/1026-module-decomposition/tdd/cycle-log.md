@@ -669,3 +669,76 @@ assertions, and the header that no longer claims the location lookup lives in
 `resolver_type_helpers.dart`. Module sizes after the fixes:
 `node_reader_types.dart` 350, `resolver_type_helpers.dart` 349,
 `resolver_graph_checks.dart` 327, `resolve_phases.dart` 325.
+
+
+## Cycle 24 — #1344: three >600-LOC sources split into part files (+ the AND combinator fix)
+
+Pure decomposition: `shared_part_builder.dart` (56 → 34 + `shared_part_builder_emission.dart` 22), `archetype_parser.dart` (114 → 72 + `archetype_parser_resolution.dart` 42) and `zorphy_contract_extractor.dart` (155 → 115 + `zorphy_contract_extractor_helpers.dart` 40) move their inline helpers into sibling `part` files behind thin public delegates, so the public surface is byte-identical. The PR adds each part's mirrored asserting test, splits the three mutation weights (totals preserved) and raises `mutationUngradedBudget` 105 → 108 for the three newly scoped parts.
+
+One behavioral fix ships in the same PR: the moved `_combinatorsExpose` combined multiple `show` clauses with OR instead of AND, so a later `show` that omitted a name still exposed it (e.g. `show A, B show B` still exposed `A`). It now ANDs the clauses, and the new two-show test pins it.
+
+**RED evidence** (commands run):
+
+```
+# pre-fix: _combinatorsExpose combined show clauses with OR
+$ cd zorphy && dart test --reporter expanded -j 2 test/shared_part_builder_emission_test.dart --name "show clause narrows"
+  → 00:12 +0 -1: visibleNodeNames: a later show clause narrows the namespace [E]
+     Expected: not contains 'Alpha'
+       Actual: Set:['Holder', 'Alpha', 'Beta']
+     ...Some tests failed.
+
+# post-fix: the AND combination
+$ cd zorphy && dart test -j 2 test/shared_part_builder_emission_test.dart
+  → 00:18 +5: All tests passed!
+```
+
+The decomposition itself is equivalent-mutant (no public behavior changes); its sweep is deferred to the merge gate, and this PR also edits `mutation_scope_inventory_test.dart` (budget/comment), so the artifact gate's unchanged-test lock is not held and the shape-1 record above is the RED evidence `scripts/tdd_artifact_gate.sh` requires. Sliced verification (the files this PR touches; the full suite is the merge gate's job): `dart test -j 2` on the emission, archetype-parser, contract-extractor-helpers and mutation-scope-inventory files — all green; `dart analyze` clean on every changed file; `dart format --set-exit-if-changed` clean.
+
+
+## Cycle 25 — #1346: archetype_parser data model extracted to a colocated part (review fixes for #1355)
+
+Behavior-preserving extraction (issue #1346, epic #1344): `zorphy/lib/src/parser/archetype_parser.dart` (454 → 243 LOC) had its static data model — `ZorphyMemberBody`, `ZorphyArchetype`, the six checker constants, `ArchetypeDeclaration`, `ArchetypeLibraryIr` — moved verbatim into a new colocated `part` `zorphy/lib/src/parser/archetype_parser/model.dart` (213 LOC); the root keeps the doc/imports/`part` directives and the whole `ArchetypeParser` class. Zero public API / export / import-path changes. The PR adds the mirrored test `zorphy/test/parser/archetype_parser/model_test.dart`. This fixes round also withdraws the `zorphy/mutation-swept.txt` row for `model.dart` (a row is withdrawn, never kept, when a sweep finds a survivor — AGENTS.md rule 7).
+
+**RED evidence (behaviour-preserving)** (commands run):
+
+The extraction is equivalent-mutant (no runtime behavior change — confirmed by the PR and by the zuerrra-review bot, which reports 0 actionable findings). The mutation sweep of the root file is the executable falsification: the monolithic root on base carried the model block that the existing tests did not fully kill; after the extraction the root holds only the `ArchetypeParser` class and the moved model is pinned by the new mirrored test in the part. The line-207 `_readExplicitSubTypes` guard's `list.isNull` mutant is pinned by a focused regression added here (`test/parser/archetype_parser/explicit_sub_types_test.dart`, which reads a present `explicitSubTypes` list and fails on the flipped guard), and the `delegates to ArchetypeResolution` group is green on the base-updated branch after the base-green fix corrected its assertion to the real `$Target` ClassElement name.
+
+```
+# base bc9b10f (pre-extraction root, model block present), parser-test detector
+#   (the delegates group was red there pre-assertion-fix, so excluded)
+$ cd zorphy && dart run zuraffa_mutation_test --allow-local-full -f all -o /tmp/mut-f-base /tmp/cfg-root-base.xml
+  Planned 83 mutations!
+  Undetected Mutations: 15 (18.07%)
+
+# HEAD 3353aacc (base-updated branch; extracted root, model in the model.dart part),
+#   broadened detector: archetype_parser_test + model_test + explicit_sub_types_test;
+#   delegates green on the base-updated branch
+$ cd zorphy && dart run zuraffa_mutation_test --allow-local-full -f all -o /tmp/mut-f-head /tmp/cfg-root-full2.xml
+  Planned 57 mutations!
+  Undetected Mutations: 0 (0.00%)
+```
+
+Detector: `dart test -j 2 test/parser/archetype_parser_test.dart test/parser/archetype_parser/model_test.dart test/parser/archetype_parser/explicit_sub_types_test.dart` — the full parser suite, the new mirrored model test, and the new focused line-207 regression. The base run predates the base-green assertion fix and the new test, so its detector excluded the then-red delegates group; the HEAD run includes it (green) plus the new regression, reaching 0 undetected. The part's own residual (model.dart 4 equivalent mutants per the PR's ladder run) is why the `mutation-swept.txt` row is withdrawn and the part's sweep is deferred to the merge gate, per the #1350 Cycle 24 precedent.
+
+Sliced verification (the files this PR touches; the full suite is the merge gate's job): `dart test -j 2 test/parser/archetype_parser/model_test.dart test/parser/archetype_parser_resolution_test.dart` green; `dart analyze` clean on the PR's lib files; `dart format --set-exit-if-changed` clean. Full suite deferred to the merge gate.
+## Cycle 25 — #1347: split zorphy_contract_extractor.dart into cohesive <=600-LOC part files
+
+Pure decomposition, no behavior change: the 556-LOC `zorphy_contract_extractor.dart` becomes a 134-LOC facade (public entry points `extractFromLibrary`/`extractFromClass` + the private const/field, verbatim) and its eight private methods move verbatim into two sibling `part` files under `zorphy/lib/src/contract_test/zorphy_contract_extractor/` as library-private extensions on the class — `field_extraction.dart` (313 LOC: `_fields`, `_fieldSpec`, `_typeOverrideFor`, `_pointerPaths`) and `variant_extraction.dart` (135 LOC: `_unionMembers`, `_unionVariants`, `_variant`, `_nestedVariant`). The public import path and every public signature are unchanged (all are `part`s of one library). The PR registers the two new parts in `mutation-scope.xml`, raises `mutationUngradedBudget` 108 → 110, adds a paired test per new part (driving the public entry) plus a structural decomposition guard, and splits the mutation weights.
+
+**RED evidence** (commands run):
+
+```
+# pre-split: the part files do not exist and the facade still defines the moved methods
+$ cd zorphy && dart test -j 1 test/contract_test/zorphy_contract_extractor/split_test.dart
+  → 00:00 +0 -4: Some tests failed.
+     split: the two cohesive part files exist under the subdirectory
+       Expected: true   Actual: false
+       field_extraction.dart part missing — the split is not applied
+     ... (the facade-defines-a-moved-method and LOC assertions fail the same way)
+
+# post-split: the same guard against the split tree
+$ cd zorphy && dart test -j 1 test/contract_test/zorphy_contract_extractor/split_test.dart
+  → 00:00 +4: All tests passed!
+```
+
+The decomposition itself is equivalent-mutant (no public behavior changes); its sweep is deferred to the merge gate, and this PR also edits `mutation_scope_inventory_test.dart` (budget/comment), so the artifact gate's unchanged-test lock is not held and the shape-1 record above is the RED evidence `scripts/tdd_artifact_gate.sh` requires. Sliced verification (the files this PR touches; the full suite runs once before the final push): `dart test -j 2` on the extractor, helpers, both paired parts and the split guard — all green (43 tests); `dart analyze` clean on every changed file; `dart format --set-exit-if-changed` clean; `mutation_scope_inventory_test.dart` green (+12) with the two new parts scoped and the budget raised.

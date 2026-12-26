@@ -17,6 +17,7 @@ import 'parser/polymorphic_ir.dart';
 
 part 'shared_part_builder/builder_core.dart';
 part 'shared_part_builder/contract_visibility.dart';
+part 'shared_part_builder_emission.dart';
 
 /// A [Builder] that emits generated source into a single colocated part file
 /// per library, rather than one output file per annotated class.
@@ -36,66 +37,6 @@ part 'shared_part_builder/contract_visibility.dart';
 /// colocated with the source is the v2 shape, carrying the v3 content.
 Builder zorphySharedPartBuilder(BuilderOptions options) {
   return _ZorphySharedPartBuilder();
-}
-
-/// The `// ignore_for_file` header `PartBuilder` used to prepend.
-///
-/// Without this every consumer would lint generated code it cannot edit, under
-/// its own `analysis_options.yaml`. A comment is not a directive, so it does
-/// not disturb the `part of` header the file carries.
-///
-/// `UNNECESSARY_CAST` is deliberately NOT suppressed (issue #1113): a cast the
-/// analyzer can prove redundant is an emitter defect, and AGENTS.md §3.2
-/// requires the emitted code to be clean of it without a blanket ignore.
-String _withLintHeader(String output) =>
-    '// ignore_for_file: type=lint\n'
-    '$output';
-
-/// The language version of the package that owns [inputId], or null when the
-/// package config does not list it.
-///
-/// [PackageConfig.packageOf] resolves FILESYSTEM uris against each package's
-/// root directory, but a build asset's [AssetId.uri] is a `package:` uri (or
-/// `asset:` outside `lib/`), which it always answers null for. The null then
-/// silently fell back to [DartFormatter.latestLanguageVersion], so the part was
-/// written in the latest style while a consumer on an older language version
-/// re-formatted it (issue #1232). The asset already carries its package name,
-/// so look that up directly.
-@visibleForTesting
-LanguageVersion? languageVersionOf(
-  PackageConfig packageConfig,
-  AssetId inputId,
-) => packageConfig[inputId.package]?.languageVersion;
-
-/// Formats assembled generated source so the written part is a fixed point of
-/// [DartFormatter] (issue #584).
-///
-/// The composer emits each fragment already formatted, but joins them with a
-/// blank line and the `part of` header adds another, leaving two blank lines
-/// between top-level declarations. Formatting the whole library once at the
-/// write boundary collapses that to the canonical layout, so a regeneration is
-/// a byte-clean no-op against the committed part.
-///
-/// [languageVersion] is the consumer's resolved language version (from its
-/// package config); it falls back to [DartFormatter.latestLanguageVersion] only
-/// when the lookup fails, matching dart_style's CLI resolution so the
-/// consumer's own `dart format` produces the same bytes (#585).
-///
-/// Both [FormatterException] (the source is not a parseable library — never
-/// expected for a composed part) and [UnexpectedOutputException] (the
-/// formatter's internal "only whitespace changed" sanity check failed) fall
-/// back to the raw source rather than failing the build.
-String _format(String source, {LanguageVersion? languageVersion}) {
-  final version = languageVersion == null
-      ? DartFormatter.latestLanguageVersion
-      : Version.parse('${languageVersion.major}.${languageVersion.minor}.0');
-  try {
-    return DartFormatter(languageVersion: version).format(source);
-  } on FormatterException {
-    return source;
-  } on UnexpectedOutputException {
-    return source;
-  }
 }
 
 @visibleForTesting

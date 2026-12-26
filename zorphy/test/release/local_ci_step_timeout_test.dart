@@ -26,6 +26,8 @@ void main() {
     Directory('${tmp.path}/bin').createSync();
     Directory('${tmp.path}/repo/scripts').createSync(recursive: true);
     script.copySync('${tmp.path}/repo/scripts/local_ci.sh');
+    File('${Directory.current.parent.path}/scripts/zci_engine.sh')
+        .copySync('${tmp.path}/repo/scripts/zci_engine.sh');
     dartLog = File('${tmp.path}/dart.log');
     final dart = File('${tmp.path}/bin/dart')
       ..writeAsStringSync(r'''#!/usr/bin/env bash

@@ -31,7 +31,10 @@ Future<LibraryElement> _resolve(String source) async {
       await collection.contextFor(path).currentSession.getResolvedLibrary(path)
           as ResolvedLibraryResult;
   final element = resolved.element;
-  await collection.dispose();
+  // NOTE: do NOT dispose the collection here — classMemberBodies reads the
+  // parsed library AST via the live session, which a disposed collection no
+  // longer serves (it returned empty bodies). The collection is released with
+  // the test's analysis context; temp fixtures are cleaned by the teardown.
   return element;
 }
 
@@ -419,6 +422,49 @@ abstract class \$PriceSnapshot {
       final indexes = ArchetypeParser.parse(_class(library, r'$PriceSnapshot'))!
           .indexes;
       expect(indexes.single.malformed, isTrue);
+    });
+  });
+
+  group('delegates to ArchetypeResolution (zorphy#1344)', () {
+    test('unionVariants / classMemberBodies / unionUserMembers reach the moved logic', () async {
+      final library = await _resolve(
+        '$_annotationImport'
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class \$Root {
+  factory \$Root(int value) = \$Target;
+  static int twice(int value) => value * 2;
+}
+
+@ZorphyValue()
+class \$Target implements \$Root {
+  final int value;
+  \$Target(this.value);
+}
+''',
+      );
+      final root = _class(library, r'$Root');
+
+      // The redirecting factory resolves to the variant class. The variant is
+      // named `$Target` (the file's `$`-prefix convention); the raw
+      // ClassElement name is what unionVariants returns and the resolver
+      // consumes, so the assertion pins that real name.
+      expect(
+        ArchetypeParser.unionVariants(root).map((c) => c.name),
+        contains(r'$Target'),
+      );
+
+      // The body map carries the static method's body.
+      final bodies = ArchetypeParser.classMemberBodies(root);
+      expect(bodies.keys, contains('twice'));
+
+      // The static member is a user member; the redirecting factory is a
+      // variant, not a user member.
+      final members = ArchetypeParser.unionUserMembers(root, bodies);
+      expect(members.map((m) => m.name), contains('twice'));
+      expect(members.any((m) => m.isFactory), isFalse);
     });
   });
 }
