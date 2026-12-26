@@ -126,6 +126,21 @@ while [ $# -gt 0 ]; do
             # machine sweeping several shards at once does not turn verdicts into
             # timeouts. Falls back to $MUTATION_COMMAND_TIMEOUT in the package.
             args+=(--command-timeout "$2"); shift 2 ;;
+        --changed-since)
+            # Merge-gate guard: prove the changed slice (merge base..HEAD) and
+            # sweep it. The engine owns this flag and narrows the sweep to that
+            # slice once — do NOT also pass --base/--head here (that would
+            # double-narrow).
+            args+=(--changed-since "$2"); shift 2 ;;
+        --allow-local-full)
+            # Local consent for a full-scope run; the harness refuses one without
+            # it. The engine owns the flag and reads it top-level — passing it
+            # via --engine-arg does NOT reach the gate (the engine treats
+            # --engine-arg as per-mutant test args), so forward it directly.
+            args+=(--allow-local-full); shift ;;
+        --engine-arg)
+            # One extra mutation_test argument, forwarded verbatim and in order.
+            args+=(--engine-arg "$2"); shift 2 ;;
         *)
             echo "mutation_gate: unknown argument: $1" >&2; exit 2 ;;
     esac

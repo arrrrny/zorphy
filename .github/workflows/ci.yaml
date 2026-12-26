@@ -209,6 +209,7 @@ jobs:
                zorphy_annotation/pubspec.yaml \
                zorphy/lib/builder.dart \
                zorphy/lib/src/shared_part_builder.dart \
+               zorphy/lib/src/shared_part_builder/ \
                zorphy/lib/src/analysis \
                zorphy/lib/src/emission \
                scripts/check_downstream_compat.sh \

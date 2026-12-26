@@ -157,6 +157,8 @@
     <file>lib/src/helpers/patch_class.dart</file>
     <file>lib/src/helpers/type_text.dart</file>
     <file>lib/src/shared_part_builder.dart</file>
+    <file>lib/src/shared_part_builder/builder_core.dart</file>
+    <file>lib/src/shared_part_builder/contract_visibility.dart</file>
     <file>lib/src/shared_part_builder_emission.dart</file>
     <file>lib/src/cli/services/version_checker.dart</file>
     <file>lib/src/cli/services/version_checker_hooks.dart</file>

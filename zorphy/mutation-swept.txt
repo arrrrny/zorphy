@@ -97,6 +97,8 @@ zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/plugin_context_from_node.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
 zorphy/lib/src/shared_part_builder.dart
+zorphy/lib/src/shared_part_builder/builder_core.dart
+zorphy/lib/src/shared_part_builder/contract_visibility.dart
 zorphy/lib/src/utils/naming_utils.dart
 zorphy/lib/src/version.dart
 zorphy/lib/validator.dart
