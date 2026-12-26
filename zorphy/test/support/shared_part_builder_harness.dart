@@ -171,9 +171,10 @@ Future<List<LibraryElement>> resolveLibrariesFromSession(
   return [
     for (final fileName in fileNames)
       (await collection
-              .contextFor('$dirPath/$fileName')
-              .currentSession
-              .getResolvedLibrary('$dirPath/$fileName') as ResolvedLibraryResult)
+                  .contextFor('$dirPath/$fileName')
+                  .currentSession
+                  .getResolvedLibrary('$dirPath/$fileName')
+              as ResolvedLibraryResult)
           .element,
   ];
 }
@@ -190,9 +191,9 @@ class MultiLibraryResolver implements Resolver {
   static Map<AssetId, LibraryElement> forLibraries(
     List<LibraryElement> libraries,
   ) => {
-        for (final library in libraries)
-          AssetId('test_pkg', 'lib/${library.uri.pathSegments.last}'): library,
-      };
+    for (final library in libraries)
+      AssetId('test_pkg', 'lib/${library.uri.pathSegments.last}'): library,
+  };
 
   @override
   Future<bool> isLibrary(AssetId assetId) async =>
@@ -206,8 +207,10 @@ class MultiLibraryResolver implements Resolver {
   }
 
   @override
-  Future<AstNode?> astNodeFor(Fragment fragment, {bool resolve = false}) async =>
-      null;
+  Future<AstNode?> astNodeFor(
+    Fragment fragment, {
+    bool resolve = false,
+  }) async => null;
 
   @override
   Future<CompilationUnit> compilationUnitFor(
