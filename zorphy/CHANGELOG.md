@@ -1,3 +1,7 @@
+## [3.11.5] - 2026-12-26
+
+### Change
+- fix(zorphy): format generated parts at >=3.13 so emitter output matches repo dart format canonical (#1363, closes #1358)
 ## [3.11.4] - 2026-12-25
 
 ### Change
