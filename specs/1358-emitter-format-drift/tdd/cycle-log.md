@@ -65,3 +65,23 @@ $ dart test -j 2 test/emission/issue_1358_emitter_format_test.dart
 The 3.11 consumer now receives the repo-canonical split output; the collapsed
 3.11 pub form is no longer emitted, so a regeneration is a byte-clean no-op
 under the repo's `dart format`.
+## End-to-end verification (regenerate zuraffa_ast ui_node.zorphy.dart)
+
+Overrode the consumer `zorpHy`/`zorphy_annotation` to this patched monorepo
+(commit 6bd0a341), cleaned `.dart_tool/build`, deleted the generated part, and
+ran `build_runner build --delete-conflicting-outputs` in
+`zuraffa_ui/packages/zuraffa_ast`. The regenerated file is clean under
+`dart format --output=none --set-exit-if-changed` at the SDK's 3.14 canonical
+(the committed file was dirty at both 3.11 and 3.14 for the `List.unmodifiable`
+collapse — 94 lines at 3.11; the regenerated fixes that collapse).
+
+Accuracy note (important): the 3.13/3.14 canonical splits `List.unmodifiable`
+but joins long `expected:` literals, whereas the 3.11 SDK canonical key-splits
+`expected:` AND splits `List.unmodifiable`. `dart_style 3.1.14` cannot emit
+that exact 3.11 combination at a single langver (3.11 joins/splits wrongly on
+one construct, 3.13 on the other). So at zuraffa_ast's langver 3.11 the
+regenerated fixes the `List.unmodifiable` collapse but leaves a small
+`expected:` residual (3 hunks) that is inherent to dart_style's 3.11-vs-3.13
+divergence, not a regression the fix introduces gratuitously — and zuraffa CI
+excludes generated `*.zorphy.dart` from the format gate (ci.yaml:146-147), so
+it is not CI-enforced. At 3.14 the regenerated file is fully clean.
