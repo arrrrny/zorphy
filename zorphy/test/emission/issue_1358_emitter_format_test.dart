@@ -1,20 +1,17 @@
-// Regression for arrrrny/zorphy#1358: the emitter must write generated parts
-// that are a fixed point of the repo's `dart format`, not just of pub
-// `dart_style 3.1.14` at the consumer's language version.
+// Regression for arrrrny/zorphy#1358 / #1366: the emitter must write generated
+// parts that are a fixed point of the repo's `dart format` at the file's
+// language version — the version the gate actually formats at.
 //
-// #1232 pinned the builder to format at the consumer language version (3.11).
-// But at 3.11, pub `dart_style 3.1.14` emits a *collapsed* canonical form for
-// long `expected:` / `List.unmodifiable([...])` constructs, while the repo's
-// `dart format` (the SDK, currently 3.14 — what the format gate runs) emits
-// the *split* form and immediately reformats the collapsed output. So a 3.11
-// consumer regenerating a part got bytes its own `dart format` rewrote — the
-// regenerated file was dirty, and the gate went red (#1358).
+// #1358 floored the builder to format at >= 3.13, but pub `dart_style 3.1.14`
+// at 3.13 JOINS long `expected:` literals while the repo gate (at the file's
+// 3.11 language version) SPLITS them — so the 3.13 floor itself made 3.11
+// consumers emit joined text the gate rewrites (#1366). The 3.11 premise in
+// the #1358 write-up (that 3.11 collapsed these) did not hold: at 3.11 the
+// formatter splits them and matches the gate.
 //
-// The fix: format at a language version where `dart_style 3.1.14` matches the
-// repo's formatter (>= 3.13), emitting the repo-canonical split output, which
-// is valid at the consumer's language version (formatting introduces no
-// syntax). This test fails on the current builder (collapsed output) and passes
-// once the builder emits the repo-canonical split output.
+// The fix: format at the consumer's language version (no floor). This test
+// fails on the old builder (3.13 join) and passes once the builder emits the
+// 3.11-canonical split that the gate accepts.
 
 @Timeout(Duration(minutes: 4))
 library;
@@ -76,7 +73,7 @@ void main() {
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
 
-    test('a 3.11 consumer writes the repo-dart-format canonical (split), not the 3.11 pub collapsed form', () async {
+    test('a 3.11 consumer writes the 3.11-canonical split the gate wants, not the 3.13 floor join (#1366)', () async {
       final root = await resolveSharedPartRoot(tempDir.path, 'nodes.dart');
       final packageConfig = PackageConfig([
         Package(
@@ -94,33 +91,31 @@ void main() {
       expect(written, isNotNull, reason: 'builder wrote no output');
       final emitted = written!;
 
-      // The repo's `dart format` canonical for these constructs is the split
-      // form, which `dart_style 3.1.14` reproduces at language version >= 3.13
-      // (where it matches the SDK). The builder must emit that, so a
-      // regeneration is a byte-clean no-op under the repo's formatter.
-      final repoCanonical = DartFormatter(
-        languageVersion: Version.parse('3.13.0'),
-      ).format(emitted);
-      expect(
-        repoCanonical,
-        equals(emitted),
-        reason:
-            'builder output is not a fixed point of the repo\'s `dart format` '
-            'canonical: it emitted the collapsed 3.11 pub form that the repo '
-            'formatter rewrites to the split form (#1358)',
-      );
-
-      // And it must NOT be the collapsed 3.11 pub form — that is the exact
-      // bytes the repo formatter reformats.
-      final collapsed311 = DartFormatter(
+      // #1366: the repo gate formats at the file's language version (3.11), so the
+      // emitted part must be the 3.11-canonical split — a fixed point of the
+      // formatter at 3.11 — not the 3.13 join the old floor forced.
+      final consumerCanonical = DartFormatter(
         languageVersion: Version.parse('3.11.0'),
       ).format(emitted);
       expect(
-        emitted,
-        isNot(equals(collapsed311)),
+        consumerCanonical,
+        equals(emitted),
         reason:
-            'builder emitted the collapsed 3.11 pub form; the repo `dart '
-            'format` splits it, so regeneration is not clean (#1358)',
+            'builder output is not the canonical form at the consumer language '
+            'version 3.11: it emitted the 3.13 join the removed floor forced '
+            '(#1366)',
+      );
+
+      // And it must NOT be the 3.13 join — that is the exact bytes the 3.11
+      // gate reformats back to the split (#1366).
+      final joined313 = DartFormatter(languageVersion: Version.parse('3.13.0'))
+          .format(emitted);
+      expect(
+        emitted,
+        isNot(equals(joined313)),
+        reason:
+            'builder emitted the 3.13 join the removed floor forced; the 3.11 '
+            'gate splits it, so regeneration is not clean (#1366)',
       );
     });
   });

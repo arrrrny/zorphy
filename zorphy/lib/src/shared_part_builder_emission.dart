@@ -29,26 +29,20 @@ LanguageVersion? languageVersionOf(
   AssetId inputId,
 ) => packageConfig[inputId.package]?.languageVersion;
 
-/// The language version to format generated parts at (#1358).
+/// The language version to format generated parts at.
 ///
-/// `dart_style 3.1.14` — what pub resolves for zorpHy — diverges from the
-/// repo's `dart format` below language version 3.13: at <= 3.12 it collapses
-/// long `expected:` / `List.unmodifiable([...])` constructs where the SDK
-/// formatter splits them, so a consumer on an older language version
-/// regenerated a part its own `dart format` rewrote and the repo's
-/// --set-exit-if-changed gate went red (#1358). Formatting at >= 3.13
-/// reproduces the SDK canonical (verified byte-identical to the repo formatter
-/// at 3.13/3.14) and, because formatting adds no syntax, stays valid at the
-/// consumer's language version. Format at max(consumer, 3.13); a 3.13+
-/// consumer is unchanged.
+/// Format at the CONSUMER's language version: the repo gate writes the part
+/// with `dart format`, which applies the file's language version, so the
+/// emitted bytes must be canonical there. Flooring up to 3.13 (#1358) made
+/// 3.11/3.12 consumers emit the 3.13 form, which joins long `expected:`
+/// literals that their 3.11/3.12 gate splits — regeneration was dirty
+/// (#1366). pub `dart_style 3.1.14` at the consumer langver matches the SDK
+/// gate there (it splits those long literals), so no floor is needed; a
+/// 3.13+ consumer is unchanged (the floor was a no-op for them).
 @visibleForTesting
 Version canonicalFormatVersion(LanguageVersion? languageVersion) {
   if (languageVersion == null) return DartFormatter.latestLanguageVersion;
-  final below313 =
-      languageVersion.major < 3 ||
-      (languageVersion.major == 3 && languageVersion.minor < 13);
-  final target = below313 ? LanguageVersion(3, 13) : languageVersion;
-  return Version.parse('${target.major}.${target.minor}.0');
+  return Version.parse('${languageVersion.major}.${languageVersion.minor}.0');
 }
 
 /// Formats assembled generated source so the written part is a fixed point of
@@ -61,10 +55,11 @@ Version canonicalFormatVersion(LanguageVersion? languageVersion) {
 /// a byte-clean no-op against the committed part.
 ///
 /// [languageVersion] is the consumer's resolved language version (from its
-/// package config); it is formatted at [canonicalFormatVersion] of it — at
-/// least 3.13 (#1358) — falling back to [DartFormatter.latestLanguageVersion]
-/// only when the lookup fails, matching dart_style's CLI resolution so the
-/// consumer's own `dart format` produces the same bytes (#585).
+/// package config); it is formatted at [canonicalFormatVersion] of it — the
+/// consumer's own language version, which is what the repo gate formats at —
+/// falling back to [DartFormatter.latestLanguageVersion] only when the lookup
+/// fails, matching dart_style's CLI resolution so the consumer's own
+/// `dart format` produces the same bytes (#585).
 ///
 /// Both [FormatterException] (the source is not a parseable library — never
 /// expected for a composed part) and [UnexpectedOutputException] (the

@@ -119,18 +119,18 @@ void main() {
     return (root, ir);
   }
 
-  group('canonicalFormatVersion (#1358)', () {
-    test('a 3.12 consumer formats at 3.13 (below the divergence point)', () {
+  group('canonicalFormatVersion (#1366: format at the consumer langver)', () {
+    test('a 3.12 consumer formats at 3.12', () {
       expect(
         canonicalFormatVersion(LanguageVersion(3, 12)),
-        Version.parse('3.13.0'),
+        Version.parse('3.12.0'),
       );
     });
 
-    test('a 3.11 consumer formats at 3.13', () {
+    test('a 3.11 consumer formats at 3.11', () {
       expect(
         canonicalFormatVersion(LanguageVersion(3, 11)),
-        Version.parse('3.13.0'),
+        Version.parse('3.11.0'),
       );
     });
 
