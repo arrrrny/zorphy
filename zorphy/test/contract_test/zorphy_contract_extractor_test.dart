@@ -491,6 +491,42 @@ abstract class $Box<T> {
       );
     });
 
+    test('facade: extractFromClass returns null for an unannotated class and a spec for an annotated one', () async {
+      const source = r"""
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $ZfaAnnotated {
+  String get id;
+}
+
+// No annotation: the facade entry point must not emit a spec for it.
+final class Plain {
+  String get value;
+}
+""";
+      await withLibrary(
+        <String, String>{'sample_pkg|lib/src/annotated.dart': source},
+        (resolver) async {
+          final library = await libraryOf(resolver, 'lib/src/annotated.dart');
+          final annotated = library.classes.firstWhere(
+            (c) => c.name == '\$ZfaAnnotated',
+          );
+          final plain = library.classes.firstWhere((c) => c.name == 'Plain');
+
+          // The facade's own entry point (kept in the facade root by the
+          // split): null for the unannotated class, a spec for the
+          // annotated one.
+          expect(extractor.extractFromClass(plain), isNull);
+          final spec = extractor.extractFromClass(annotated);
+          expect(spec, isNotNull);
+          expect(spec!.archetypeName, equals('ZfaAnnotated'));
+          expect(spec.kind, ZorphyArchetypeKind.value);
+          expect(spec.variants.single.concreteClassName, 'ZfaAnnotated');
+        },
+      );
+    });
+
     test('reads a custom discriminator', () async {
       const source = r"""
 import 'package:zorphy_annotation/zorphy_annotation.dart';

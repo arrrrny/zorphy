@@ -41,6 +41,7 @@ zorphy/lib/src/cli/services/project_validator/checks_annotation.dart
 zorphy/lib/src/cli/services/version_checker.dart
 zorphy/lib/src/cli/services/version_checker_hooks.dart
 zorphy/lib/src/cli/utils/index.dart
+zorphy/lib/src/cli/utils/signal_forwarding.dart
 zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
 zorphy/lib/src/contract_test/contract_test_ast_emitter.dart
@@ -66,6 +67,7 @@ zorphy/lib/src/emission/polymorphic_class_emitter/class_misc_helpers.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_named_constructors.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/polymorphic_field.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter.dart
+zorphy/lib/src/emission/wire_codec_table_emitter.dart
 zorphy/lib/src/emission/wire_kind.dart
 zorphy/lib/src/helpers.dart
 zorphy/lib/src/helpers/enum_names.dart
@@ -117,6 +119,7 @@ zorphy_annotation/lib/src/query/field.dart
 zorphy_annotation/lib/src/query/filter.dart
 zorphy_annotation/lib/src/query/query_iterables.dart
 zorphy_annotation/lib/src/query/sort.dart
+zorphy_annotation/lib/src/wire_codec_table.dart
 zorphy_annotation/lib/src/zorphy_entity_descriptor.dart
 zorphy_annotation/lib/src/zorphy_field.dart
 zorphy_annotation/lib/src/zorphy_intent_descriptor.dart
@@ -132,3 +135,4 @@ zorphy_migrator/lib/src/model.dart
 zorphy_migrator/lib/src/report.dart
 zorphy_migrator/lib/src/rewriter.dart
 zorphy_migrator/lib/zorphy_migrator.dart
+zorphy/lib/src/utils/string_utils.dart

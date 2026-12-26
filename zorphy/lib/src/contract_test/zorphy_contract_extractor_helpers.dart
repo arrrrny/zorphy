@@ -1,0 +1,144 @@
+part of 'zorphy_contract_extractor.dart';
+
+class ContractExtractionHelpers {
+  /// The archetype declaration for a bare generated-class [name], when the
+  /// analyzer could not resolve it (the part is a build output).
+  static ClassElement? _archetypeByName(LibraryElement library, String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.contains(RegExp(r'[<>,?]'))) return null;
+    // The primary fragment is one of `library.fragments`, so this also sees
+    // main-library declarations while still covering part files.
+    for (final fragment in library.fragments) {
+      for (final classFragment in fragment.classes) {
+        final candidate = classFragment.element;
+        if (candidate.name == '\$$trimmed' &&
+            _zorphyAnnotation(candidate) != null) {
+          return candidate;
+        }
+      }
+    }
+    return null;
+  }
+
+  /// The annotated archetype that generates [element], when [element] names the
+  /// generated class (`AppFailure`) instead of the declaration (`$AppFailure`).
+  ///
+  /// Scans the library and each of its fragments: an archetype declared in the
+  /// library and one generated into a part of it are the same library element,
+  /// but a lookup restricted to the primary fragment misses part declarations.
+  static ClassElement? _annotatedArchetypeFor(ClassElement element) {
+    final name = element.name ?? '';
+    if (name.isEmpty) return null;
+    final archetypeName = '\$$name';
+    bool matches(ClassElement candidate) =>
+        candidate.name == archetypeName && _zorphyAnnotation(candidate) != null;
+
+    for (final candidate in element.library.classes) {
+      if (matches(candidate)) return candidate;
+    }
+    for (final fragment in element.library.fragments) {
+      for (final classFragment in fragment.classes) {
+        if (matches(classFragment.element)) return classFragment.element;
+      }
+    }
+    return null;
+  }
+
+  static _ArchetypeAnnotation? _zorphyAnnotation(ClassElement element) {
+    for (final annotation in element.metadata.annotations) {
+      final constant = annotation.computeConstantValue();
+      final typeName = constant?.type?.element?.name ?? '';
+      if (!ZorphyContractExtractor._archetypeAnnotations.contains(typeName)) {
+        continue;
+      }
+      return _ArchetypeAnnotation(
+        kind: switch (typeName) {
+          'ZorphyUnion' => ZorphyArchetypeKind.union,
+          'ZorphyEntity' => ZorphyArchetypeKind.entity,
+          _ => ZorphyArchetypeKind.value,
+        },
+        constant: constant,
+      );
+    }
+    return null;
+  }
+
+  /// The wire key [getter] serializes as.
+  ///
+  /// The v3 wire key IS the field name; `package:zorphy_annotation`'s
+  /// `ZorphyField` is a runtime descriptor, never an annotation, so
+  /// json_serializable's `JsonKey` is the one annotation that can rename a key.
+  static String _wireKey(GetterElement getter, String fallback) {
+    for (final annotation in getter.metadata.annotations) {
+      final constant = annotation.computeConstantValue();
+      if (constant == null) continue;
+      if (constant.type?.element?.name != 'JsonKey') continue;
+      final wire = _stringField(constant, 'name');
+      if (wire != null && wire.isNotEmpty) return wire;
+    }
+    return fallback;
+  }
+
+  static void _recordImport(
+    DartType dartType,
+    String sourceLibraryUri,
+    Set<String> extraImports,
+  ) {
+    final library = dartType.element?.library;
+    if (library != null && !library.isDartCore) {
+      extraImports.add(library.uri.toString());
+    }
+    if (dartType is ParameterizedType) {
+      for (final arg in dartType.typeArguments) {
+        _recordImport(arg, sourceLibraryUri, extraImports);
+      }
+    }
+  }
+
+  static List<String> _sortedImports(
+    Set<String> imports,
+    String sourceLibraryUri,
+  ) {
+    final sorted =
+        imports
+            .where((uri) => uri != sourceLibraryUri && uri != 'dart:core')
+            .toList(growable: false)
+          ..sort();
+    return List<String>.unmodifiable(sorted);
+  }
+
+  static String? _stringField(DartObject? object, String name) {
+    if (object == null) return null;
+    final field = object.getField(name);
+    if (field == null || field.isNull) return null;
+    return field.toStringValue();
+  }
+
+  static List<DartType> _typeListField(DartObject? object, String name) {
+    if (object == null) return const <DartType>[];
+    final list = object.getField(name)?.toListValue();
+    if (list == null) return const <DartType>[];
+    return <DartType>[
+      for (final entry in list)
+        if (entry.toTypeValue() case final DartType type) type,
+    ];
+  }
+
+  static String _concreteName(String archetypeName) =>
+      archetypeName.startsWith(r'$')
+      ? archetypeName.substring(1)
+      : archetypeName;
+
+  /// `List<$ZfaTaskCheckpoint>` -> `List<ZfaTaskCheckpoint>`.
+  static String _rewriteArchetype(String display) =>
+      display.replaceAll(r'$', '');
+}
+
+@immutable
+final class _ArchetypeAnnotation {
+  final ZorphyArchetypeKind kind;
+  final DartObject? constant;
+
+  const _ArchetypeAnnotation({required this.kind, required this.constant});
+}
