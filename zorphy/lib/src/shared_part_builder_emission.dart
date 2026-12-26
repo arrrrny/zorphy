@@ -29,6 +29,27 @@ LanguageVersion? languageVersionOf(
   AssetId inputId,
 ) => packageConfig[inputId.package]?.languageVersion;
 
+/// The language version to format generated parts at (#1358).
+///
+/// `dart_style 3.1.14` — what pub resolves for zorpHy — diverges from the
+/// repo's `dart format` below language version 3.13: at <= 3.12 it collapses
+/// long `expected:` / `List.unmodifiable([...])` constructs where the SDK
+/// formatter splits them, so a consumer on an older language version
+/// regenerated a part its own `dart format` rewrote and the repo's
+/// --set-exit-if-changed gate went red (#1358). Formatting at >= 3.13
+/// reproduces the SDK canonical (verified byte-identical to the repo formatter
+/// at 3.13/3.14) and, because formatting adds no syntax, stays valid at the
+/// consumer's language version. Format at max(consumer, 3.13); a 3.13+
+/// consumer is unchanged.
+@visibleForTesting
+Version canonicalFormatVersion(LanguageVersion? languageVersion) {
+  if (languageVersion == null) return DartFormatter.latestLanguageVersion;
+  final below313 = languageVersion.major < 3 ||
+      (languageVersion.major == 3 && languageVersion.minor < 13);
+  final target = below313 ? LanguageVersion(3, 13) : languageVersion;
+  return Version.parse('${target.major}.${target.minor}.0');
+}
+
 /// Formats assembled generated source so the written part is a fixed point of
 /// [DartFormatter] (issue #584).
 ///
@@ -39,8 +60,9 @@ LanguageVersion? languageVersionOf(
 /// a byte-clean no-op against the committed part.
 ///
 /// [languageVersion] is the consumer's resolved language version (from its
-/// package config); it falls back to [DartFormatter.latestLanguageVersion] only
-/// when the lookup fails, matching dart_style's CLI resolution so the
+/// package config); it is formatted at [canonicalFormatVersion] of it — at
+/// least 3.13 (#1358) — falling back to [DartFormatter.latestLanguageVersion]
+/// only when the lookup fails, matching dart_style's CLI resolution so the
 /// consumer's own `dart format` produces the same bytes (#585).
 ///
 /// Both [FormatterException] (the source is not a parseable library — never
@@ -48,9 +70,7 @@ LanguageVersion? languageVersionOf(
 /// formatter's internal "only whitespace changed" sanity check failed) fall
 /// back to the raw source rather than failing the build.
 String _format(String source, {LanguageVersion? languageVersion}) {
-  final version = languageVersion == null
-      ? DartFormatter.latestLanguageVersion
-      : Version.parse('${languageVersion.major}.${languageVersion.minor}.0');
+  final version = canonicalFormatVersion(languageVersion);
   try {
     return DartFormatter(languageVersion: version).format(source);
   } on FormatterException {

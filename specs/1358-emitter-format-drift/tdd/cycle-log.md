@@ -1,0 +1,67 @@
+# Cycle log — #1358 emitter output not dart-format clean
+
+Bug: arrrrny/zorphy#1358. Regenerating `packages/zuraffa_ast/lib/src/ast/ui_node.zorphy.dart`
+emits bytes the repo's `dart format --set-exit-if-changed` gate rewrites (the
+part is dirty, so regeneration is not a no-op).
+
+## Root cause (pinned)
+
+The shared-part builder formats the generated part with pub `dart_style 3.1.14`
+at the consumer's language version. Below 3.13 that version diverges from the
+repo's `dart format` (SDK 3.14): it *collapses* long `expected:` /
+`List.unmodifiable([...])` constructs where the SDK *splits* them. The repo
+gate runs the SDK formatter and reformats the collapsed output, so regeneration
+is dirty. At >= 3.13, `dart_style 3.1.14` matches the SDK and emits the
+SDK-canonical (split) form, byte-identical to the repo formatter; formatting
+adds no syntax, so that output stays valid at the consumer's older language
+version. Fix: format at max(consumer, 3.13).
+
+## Cycle 1 — RED: a 3.11 consumer gets the collapsed 3.11 pub form
+
+**RED evidence (command run, output excerpted):**
+
+- `dart test -j 2 test/emission/issue_1358_emitter_format_test.dart` → `00:09 +0 -1: Some tests failed.`
+
+```bash
+$ dart test -j 2 test/emission/issue_1358_emitter_format_test.dart
+00:09 +0 -1: Some tests failed.
+
+Failing tests:
+  test/emission/issue_1358_emitter_format_test.dart: shared-part builder output is a fixed point of the repo dart format (#1358) a 3.11 consumer writes the repo-dart-format canonical (split), not the 3.11 pub collapsed form
+    builder output is not a fixed point of the repo's `dart format` canonical: it emitted the collapsed 3.11 pub form that the repo formatter rewrites to the split form (#1358)
+    Expected: ...  expected:\n         ...
+    Actual: ...  expected: 'String ( ...
+    Differ at offset 3613
+```
+
+The test drives the real builder with a 3.11 package config and a union whose
+boundary codec emits an over-long `expected:` literal, and asserts the emitted
+part is a fixed point of the repo formatter (3.13 canonical) and NOT the
+collapsed 3.11 pub form. It fails on the current builder, which formats at the
+consumer's 3.11 and therefore emits the collapsed form.
+
+## Cycle 2 — GREEN: the builder formats at max(consumer, 3.13)
+
+Fix in `zorphy/lib/src/shared_part_builder_emission.dart`: `_format` now formats
+at `canonicalFormatVersion(consumer)`, which bumps a consumer below 3.13 up to
+3.13 (and leaves 3.13+ unchanged), so the emitted part is the repo-canonical
+split form — a fixed point of the repo formatter and valid at the consumer's
+language version (formatting adds no syntax). A paired unit test
+(`test/shared_part_builder_emission_test.dart`) pins the version choice; the
+#1232 case in `test/emission/shared_part_builder_format_test.dart` is updated
+to expect the repo-canonical output valid at 3.11 instead of the collapsed 3.11
+fixed point.
+
+**GREEN evidence (command run, output excerpted):**
+
+- `dart test -j 2 test/emission/issue_1358_emitter_format_test.dart` → `00:09 +1: All tests passed!`
+- `dart test -j 2 test/emission/issue_1358_emitter_format_test.dart test/emission/shared_part_builder_format_test.dart test/shared_part_builder_emission_test.dart test/shared_part_builder_test.dart` → `All tests passed!` (37 tests)
+
+```bash
+$ dart test -j 2 test/emission/issue_1358_emitter_format_test.dart
+00:09 +1: All tests passed!
+```
+
+The 3.11 consumer now receives the repo-canonical split output; the collapsed
+3.11 pub form is no longer emitted, so a regeneration is a byte-clean no-op
+under the repo's `dart format`.
