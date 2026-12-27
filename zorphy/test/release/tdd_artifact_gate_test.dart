@@ -1055,31 +1055,28 @@ exec "$realGrep" "\$@"
       );
     });
 
-    test(
-      'a clean analyze plus an unrelated count elsewhere FAILS (count must bind)',
-      () {
-        // Regression for the review: three independent greps let a clean analyze
-        // pass on an unrelated count later in the log ("Closed 3 issues"). The
-        // count must bind to the analyze command, so this must still fail.
-        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
-        final head = commit({
-          'zorphy/lib/src/placeholder.dart': '// changed, with test\n',
-          'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
-              _cleanAnalyzeWithUnrelatedCount,
-        }, 'feat: clean analyze with an unrelated count elsewhere');
+    test('a clean analyze plus an unrelated count elsewhere FAILS (count must bind)', () {
+      // Regression for the review: three independent greps let a clean analyze
+      // pass on an unrelated count later in the log ("Closed 3 issues"). The
+      // count must bind to the analyze command, so this must still fail.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, with test\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+            _cleanAnalyzeWithUnrelatedCount,
+      }, 'feat: clean analyze with an unrelated count elsewhere');
 
-        final result = runGate(base, head);
-        final out = '${result.stdout}\n${result.stderr}';
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
 
-        expect(
-          result.exitCode,
-          isNot(0),
-          reason:
-              'a clean analyze must not pass on an unrelated issue count later '
-              'in the log — the count must bind to the analyze command:\n$out',
-        );
-      },
-    );
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a clean analyze must not pass on an unrelated issue count later '
+            'in the log — the count must bind to the analyze command:\n$out',
+      );
+    });
 
     test('a lib change with a shape-1 RED cycle-log under zorphy_annotation/specs/ PASSES', () {
       // Nitpick from the review: the pathspec fix added the
