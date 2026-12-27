@@ -34,9 +34,13 @@ not part of the revert chain.
 1. **Assess** — `/skill:speckit-workaround-assess <slug>`. Confirm the verdict is
    `ready` (upstream issue closed, workaround sites still present). If `blocked`,
    stop and report why; do not proceed.
-2. **Revert** — `/skill:speckit-workaround-revert <slug>`. In TDD mode this drives
-   the red-green-refactor loop and logs `.workarounds/<slug>/tdd/cycle-log.md`.
-   Land on an isolated `workaround/<slug>` branch when the config asks for one.
+2. **Revert** — `/skill:speckit-workaround-revert <slug> --branch`. The `--branch`
+   flag creates the isolated `<branch_prefix>/<slug>` branch (default
+   `workaround/<slug>`, named from `branch_prefix` in `workaround-config.yml`)
+   before any change, so the revert and the PR land on that branch (the config
+   has no key that requests a branch on its own — `--branch` is what creates it).
+   In TDD mode this drives the red-green-refactor loop and logs
+   `.workarounds/<slug>/tdd/cycle-log.md`.
 3. **Verify** — `/skill:speckit-workaround-verify <slug>`. Must show zero
    `WORKAROUND(<slug>)` markers and every exit criterion met; in TDD mode
    `speckit.tdd.verify` must pass. A red verify is a stop, not a retry loop.

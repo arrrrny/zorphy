@@ -4,7 +4,7 @@ description: "Assess whether a tracked workaround is ready to be removed and rep
 
 # Assess Workaround Revert Readiness
 
-Inspect a tracked workaround in `.workarounds/<slug>/workaround.md`, check whether its blocking upstream issue is resolved, verify the workaround sites still exist in the codebase, check `.specify/constitution.md`, and write `.workarounds/<slug>/assessment.md`.
+Inspect a tracked workaround in `.workarounds/<slug>/workaround.md`, check whether its blocking upstream issue is resolved, verify the workaround sites still exist in the codebase, check `.specify/memory/constitution.md`, and write `.workarounds/<slug>/assessment.md`.
 
 ## User Input
 
@@ -41,7 +41,7 @@ Set `WORKAROUND_SLUG` and `WORKAROUND_DIR = <workarounds_dir>/<WORKAROUND_SLUG>`
 3. **Locate current workaround sites**
    - Search for `WORKAROUND(<WORKAROUND_SLUG>)` and every path listed in `files` / **What**.
    - If zero markers and none of the workaround code remain, verdict is `already-removed` (note that `workaround.md` status should be reconciled).
-4. **Consult `.specify/constitution.md`** (if present)
+4. **Consult `.specify/memory/constitution.md`** (if present)
    - Confirm the proper implementation plan honors all project constitution principles.
 5. **Determine verdict**
    - `ready` — upstream issue is closed (or unblock condition verified / `--force` set), workaround code is present, proper implementation plan is clear and constitution-compliant.

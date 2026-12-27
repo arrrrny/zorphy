@@ -7,7 +7,7 @@
 # Keep this false when driving chores through `speckit.chore.fetch`: that command
 # loads issues that already exist on GitHub, so an extra issue would be a
 # duplicate.
-auto_create_issue: true
+auto_create_issue: false
 
 # Branch prefix used by `speckit.chore.implement --branch` / `--worktree`.
 # The chore branch is named `<branch_prefix>/<slug>` (e.g. `chore/logo-swap`).
