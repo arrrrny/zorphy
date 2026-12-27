@@ -179,8 +179,8 @@ final class _SampleEntity
 
   static _SampleValue _childFromWire(Object? raw) =>
       raw is Map<String, Object?> && raw['label'] is String
-          ? _SampleValue(raw['label'] as String)
-          : const _SampleValue('default');
+      ? _SampleValue(raw['label'] as String)
+      : const _SampleValue('default');
 
   _SampleEntity copyWith({
     String? title,
