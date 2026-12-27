@@ -1,3 +1,10 @@
+## [3.11.6] - 2026-12-27
+
+### Change
+- Release 3.11.6
+- Format generated parts at the consumer's language version, reversing the
+  >=3.13 floor from 3.11.5 (#1366)
+
 ## [3.11.5] - 2026-12-26
 
 ### Change
