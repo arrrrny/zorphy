@@ -29,8 +29,12 @@
 # Usage:
 #   bash scripts/check_cycle_log_structure.sh [<cycle-log.md>…]
 #
-# With no arguments it checks every `specs/*/tdd/cycle-log.md` under the current
-# directory (CI runs it from the repo root).
+# With no arguments it checks every cycle-log under the current directory
+# across all three recognized trees — root `specs/`, `zorphy/specs/` and
+# `zorphy_annotation/specs/` (CI runs it from the repo root). The artifact gate
+# (#1404) now accepts logs under the package-local trees, so this check must
+# cover them too or a package-local log could pass both while being structurally
+# broken.
 #
 # Exit 0 = pass. Exit 1 = a structural defect (every defect is printed with its
 # file:line). Exit 2 = cannot evaluate (no cycle-log to check, or a file that
@@ -45,12 +49,12 @@ else
     # `nullglob` so an unmatched glob expands to nothing instead of a literal
     # path that would then read as a missing file.
     shopt -s nullglob
-    LOGS=(specs/*/tdd/cycle-log.md)
+    LOGS=(specs/*/tdd/cycle-log.md zorphy/specs/*/tdd/cycle-log.md zorphy_annotation/specs/*/tdd/cycle-log.md)
     shopt -u nullglob
 fi
 
 if [ ${#LOGS[@]} -eq 0 ]; then
-    echo "check_cycle_log_structure: FAIL — no specs/*/tdd/cycle-log.md to check." >&2
+    echo "check_cycle_log_structure: FAIL — no cycle-log.md under specs/, zorphy/specs/ or zorphy_annotation/specs/ to check." >&2
     echo "  Run this from the repository root, or name the logs explicitly." >&2
     exit 2
 fi
