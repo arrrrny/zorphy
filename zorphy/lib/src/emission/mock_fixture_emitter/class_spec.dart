@@ -46,9 +46,12 @@ extension _MockClassSpec on MockFixtureEmitter {
         ),
       );
       c.methods.add(_maybeSingle(node));
-      c.methods.add(_list(node));
-
-      if (node.archetype == ArchetypeKind.entity) {
+      // #1400 review: a non-leaf with no local concrete leaf gets the
+      // throwing namespace only (_single/_maybeSingle throw for the
+      // empty-local-leaf case); list/samplePatch are omitted because they
+      // would reference a patch this part does not emit.
+      if (leaves.isNotEmpty) c.methods.add(_list(node));
+      if (leaves.isNotEmpty && node.archetype == ArchetypeKind.entity) {
         c.methods.add(
           _samplePatch(
             node: node,

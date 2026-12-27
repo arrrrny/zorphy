@@ -65,8 +65,9 @@ closure):
 - `dart test test/generation/issue_278_cross_library_base_merge_test.dart` → all tests pass
   (the four #1383 compile errors are gone; the hermetic probe executes `use_circle.dart`).
 - `dart analyze --fatal-infos lib/crosslib` (example, no `.zorphy.dart` exclusion) → `No issues found`.
-- Full local gate `./scripts/local_ci.sh` on the merge result → `dart_gate__analyze` PASS,
-  `dart_gate__test` PASS (includes the hermetic probe), `tdd_artifact_gate` PASS.
+- Full merge-result gate (`./scripts/local_ci.sh`): full-gate validation is
+  PENDING in this record — it carries the focused evidence above only; the
+  merge-task gate run records the actual result and revision.
 
 No behavior-preserving (mutation-sweep) RED shape is needed here: this is a real
 behavior change (emitted class modifiers + constructor chaining), recorded as a

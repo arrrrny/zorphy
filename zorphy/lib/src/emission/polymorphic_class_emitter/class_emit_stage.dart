@@ -106,6 +106,7 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
               fields[node.className] ?? const <PolymorphicField>[],
               fields,
             ),
+            ownFieldsByClass: fields,
           ).take(1),
         );
       }

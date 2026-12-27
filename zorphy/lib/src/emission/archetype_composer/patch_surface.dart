@@ -22,6 +22,7 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
     required ZorphyEmitter emitter,
     Set<String> nodeTypes = const {},
     Map<String, Map<String, String>> pointerConstNames = const {},
+    Set<String>? localQualNames,
   }) {
     final patchEmitter = PolymorphicPatchEmitter.withEmitter(
       emitter,
@@ -44,7 +45,19 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
         pointerConstNames: pointerConstNames[root.className] ?? const {},
       );
     }
-    final leaves = _concreteLeaves(root);
+    final allLeaves = _concreteLeaves(root);
+    if (allLeaves.isEmpty) return '';
+    // #1400 review: filter the patch surface to the types this library
+    // declares — a cross-library descendant is emitted in its own part, and
+    // naming it here would make the generated part fail analysis. A root
+    // whose leaves are all foreign emits no patch in this part (fail closed,
+    // never naming a foreign type); its mock carries no samplePatch either,
+    // so nothing references a missing patch.
+    final leaves = localQualNames == null
+        ? allLeaves
+        : allLeaves
+              .where((l) => localQualNames.contains(l.qualifiedName))
+              .toList();
     if (leaves.isEmpty) return '';
 
     final fragments = <String>[
@@ -86,6 +99,11 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
     ) {
       for (final child in node.directSubTypes) {
         if (child.typeParameters.isNotEmpty) continue;
+        // #1400 review: a cross-library child is emitted in its own part.
+        if (localQualNames != null &&
+            !localQualNames.contains(child.qualifiedName)) {
+          continue;
+        }
         final childPatchName = '${child.cleanName}Patch';
         final childOwnNames = [for (final field in child.fields) field.name];
         final childInherited = [...inheritedFieldNames, ...childOwnNames];
@@ -104,7 +122,12 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
           // A real intermediate patch: it extends the nearest patch base and
           // carries the intermediate's own fields, and the leaves below extend
           // IT. `apply` dispatches to those leaves through their `copyWith`.
-          final leaves = _concreteLeaves(child);
+          // #1400 review: only this library's leaves are named here.
+          final childLeaves = localQualNames == null
+              ? _concreteLeaves(child)
+              : _concreteLeaves(child)
+                    .where((l) => localQualNames.contains(l.qualifiedName))
+                    .toList();
           fragments.add(
             patchEmitter.emitIntermediatePatch(
               name: child.cleanName,
@@ -113,9 +136,9 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
               fields: _patchFields(_payloadFields(child), ir),
               sharedFields: inheritedFieldNames,
               pointerConstNames: pointerConstNames[child.className] ?? const {},
-              leafNames: [for (final leaf in leaves) leaf.cleanName],
+              leafNames: [for (final leaf in childLeaves) leaf.cleanName],
               leafFieldTypes: {
-                for (final leaf in leaves)
+                for (final leaf in childLeaves)
                   leaf.cleanName: {
                     // The leaf's OWN payload, not the intermediate's: the
                     // intermediate `apply` dispatches through each leaf's

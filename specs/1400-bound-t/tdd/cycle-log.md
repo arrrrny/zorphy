@@ -7,15 +7,19 @@ Issue: arrrrny/zorphy#1400. Externalized remediation for the blocked merge task
 emitter declared a `boundT` boundary helper on the `descriptorFor` dispatch path
 and never referenced it.
 
-**Changed source:** `zorphy/lib/src/emission/intent_emitter/decode.dart`
-(`_dispatchDecodeBody` — a descriptor-bearing generic leaf must bind the plain
-decoder inline and emit only the presence check, not the unused `boundT`
+**Changed source:** the `boundT` fix lives in
+`zorphy/lib/src/emission/intent_emitter/decode.dart`
+(`_dispatchDecodeBody` — a descriptor-bearing generic leaf binds the plain
+decoder inline and emits only the presence check, not the unused `boundT`
 helper; the helper is still emitted, and used, by the static-fromWire branch for
-a leaf with no descriptor).
+a leaf with no descriptor). It was merged through PR #1398 (commit f77f6925
+under #1397); this PR (#1391) does not change `decode.dart`.
 
-**Paired test (added):** `zorphy/test/emission/intent_emitter/decode_test.dart`
-(behavior: the descriptorFor dispatch path analyzes clean under
-`--fatal-infos` with the exclusion removed, and still round-trips).
+**Paired test:** `zorphy/test/emission/intent_emitter/decode_test.dart` is
+already present (added under #1397, merged via #1398); this PR (#1391) only
+updates its issue label from #1397 to #1400. Behavior: the descriptorFor
+dispatch path analyzes clean under `--fatal-infos` with the exclusion removed,
+and still round-trips.
 
 ---
 

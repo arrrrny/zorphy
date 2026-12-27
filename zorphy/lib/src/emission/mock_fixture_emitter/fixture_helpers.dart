@@ -19,9 +19,9 @@ bool _supportsWireFixtures(ZorphyNodeIr node) =>
     node.archetype == ArchetypeKind.entity ||
     node.archetype == ArchetypeKind.intent;
 
-Code _corruptMapsBody(ZorphyNodeIr node) {
+Code _corruptMapsBody(MockFixtureEmitter emitter, ZorphyNodeIr node) {
   final leaves = [
-    for (final leaf in MockFixtureEmitter.leavesOf(node))
+    for (final leaf in emitter._localLeaves(node))
       if (leaf.typeParameters.isEmpty) leaf,
   ];
   final isDispatch = leaves.isNotEmpty && !node.isConcreteLeaf;
@@ -175,7 +175,7 @@ extension _MockFixtureHelpers on MockFixtureEmitter {
             ..name = 'corruptMaps'
             ..static = true
             ..returns = refer('List<Map<String, Object?>>')
-            ..body = _corruptMapsBody(node);
+            ..body = _corruptMapsBody(this, node);
         }),
       );
     });
@@ -258,10 +258,14 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
       // Issue #1383: a cross-library node is mocked in its own part; do not
       // emit it here or descend (its local descendants are their own roots).
       if (local != null && !local.contains(node.qualifiedName)) return;
-      // An abstract local root with no local concrete leaf has no mockable
-      // value in this part (emitting one would call the abstract root's
-      // non-existent `fromTrusted`); its leaves mock in their own parts.
+      // #1400 review: a local abstract root with no local concrete leaf still
+      // gets its MockData namespace so dependent seeders in this part resolve
+      // it; _single/_maybeSingle throw for the empty-local-leaf case instead
+      // of calling the abstract root's non-existent fromTrusted, and
+      // list/samplePatch are omitted (no patch is emitted for such a root).
+      // Its leaves mock in their own parts.
       if (local != null && !node.isConcreteLeaf && _localLeaves(node).isEmpty) {
+        specs.add(_classSpec(node, mockSeeds));
         for (final child in node.directSubTypes) {
           walk(child);
         }

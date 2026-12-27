@@ -105,6 +105,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
               emitter: emitter,
               nodeTypes: knownNodes,
               pointerConstNames: pointerEmitter.pointerConstNames(),
+              localQualNames: localQualNames,
             ),
           );
         }

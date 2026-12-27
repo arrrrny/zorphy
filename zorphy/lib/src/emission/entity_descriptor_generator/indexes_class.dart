@@ -153,7 +153,12 @@ extension _EntityDescriptorIndexes on EntityDescriptorGenerator {
                       )
                     : stored == null
                     ? 'entity'
-                    : _rebuild(node, component, field!.type),
+                    : _rebuild(
+                        node,
+                        component,
+                        field!.type,
+                        localQualNames: localQualNames,
+                      ),
               );
           }),
         );
@@ -255,7 +260,7 @@ extension _EntityDescriptorIndexes on EntityDescriptorGenerator {
       inner = '${containers[i]}.copyWith(${path[i + 1].name}: $inner)';
     }
     lines.add(
-      'return ${_rebuild(node, path.first.name, concreteTypeName(path.first.type), value: inner, cast: false)};',
+      'return ${_rebuild(node, path.first.name, concreteTypeName(path.first.type), value: inner, cast: false, localQualNames: localQualNames)};',
     );
     return lines.join('\n');
   }

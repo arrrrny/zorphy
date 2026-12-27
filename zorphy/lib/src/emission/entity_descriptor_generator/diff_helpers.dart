@@ -24,19 +24,38 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
   /// [ArgumentError] rather than return a patch that silently loses the change.
   Code _diffBody(ZorphyNodeIr node) {
     final name = node.cleanName;
-    final leaves = [
+    // The standalone decision is based on ALL non-generic concrete leaves,
+    // before locality filtering (#1400 review): a root with no emittable leaf
+    // at all uses the root patch, but a root whose leaves are all foreign
+    // must NOT fall through to it — this part cannot name those leaves, so the
+    // diff keeps the unsupported ArgumentError instead of dropping leaf-only
+    // changes.
+    final allLeafNodes = [
       for (final leaf in node.allConcreteLeaves)
-        if (leaf.typeParameters.isEmpty) leaf.cleanName,
+        if (leaf.typeParameters.isEmpty) leaf,
     ];
-    if (leaves.isEmpty) {
+    if (allLeafNodes.isEmpty) {
       // Standalone entity (or a root with no emittable leaf patch): the
       // root's own patch is the only surface, and it diffs every field.
       return Code('return ${name}Patch.diff(previous, next);');
     }
+    final leaves = localQualNames == null
+        ? allLeafNodes
+        : allLeafNodes
+              .where((l) => localQualNames!.contains(l.qualifiedName))
+              .toList();
+    if (leaves.isEmpty) {
+      // Every concrete leaf is foreign: this part cannot name any of them.
+      return Code(
+        "throw ArgumentError.value(next, 'next', '$name.descriptor.diff cannot "
+        'represent a change from \${previous.runtimeType} to '
+        "\${next.runtimeType}: a patch cannot change the runtime subtype.');",
+      );
+    }
     final lines = <String>[
       for (final leaf in leaves)
-        'if (previous is $leaf && next is $leaf) { '
-            'return ${leaf}Patch.diff(previous, next); }',
+        'if (previous is ${leaf.cleanName} && next is ${leaf.cleanName}) { '
+            'return ${leaf.cleanName}Patch.diff(previous, next); }',
       "throw ArgumentError.value(next, 'next', '$name.descriptor.diff cannot "
           'represent a change from \${previous.runtimeType} to '
           "\${next.runtimeType}: a patch cannot change the runtime subtype.');",

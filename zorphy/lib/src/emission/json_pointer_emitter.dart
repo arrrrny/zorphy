@@ -351,7 +351,9 @@ final class JsonPointerEmitter {
     // already-exhaustive switch.
     final fallback =
         (node != null &&
-                (_omitsGenericLeaf(node) || _hasUnsealedDispatch(node))) ||
+                (_omitsGenericLeaf(node) ||
+                    _hasUnsealedDispatch(node) ||
+                    _hasOpenParent(node))) ||
             leaves.length < allLeaves.length
         ? ' _ => root'
         : '';
@@ -374,6 +376,30 @@ final class JsonPointerEmitter {
     for (final child in node.directSubTypes) {
       if (child.typeParameters.isNotEmpty) return true;
       if (_omitsGenericLeaf(child)) return true;
+    }
+    return false;
+  }
+
+  /// Whether [node]'s subtree contains a node in another library — i.e. the
+  /// class emitter emits [node] `base` (open) rather than `sealed`
+  /// (cross-library open parent, #1400 review). A `switch` over an open parent
+  /// needs a wildcard arm even when every concrete leaf is local, so the
+  /// no-op fallback cannot be dropped on the strength of a complete leaf list.
+  bool _hasOpenParent(ZorphyNodeIr node) {
+    final sep = node.qualifiedName.indexOf('#');
+    final ownLibrary = sep < 0
+        ? node.qualifiedName
+        : node.qualifiedName.substring(0, sep);
+    final seen = <ZorphyNodeIr>{node};
+    final queue = <ZorphyNodeIr>[...node.directSubTypes];
+    while (queue.isNotEmpty) {
+      final subtype = queue.removeLast();
+      final ssep = subtype.qualifiedName.indexOf('#');
+      final subLibrary = ssep < 0
+          ? subtype.qualifiedName
+          : subtype.qualifiedName.substring(0, ssep);
+      if (subLibrary != ownLibrary) return true;
+      if (seen.add(subtype)) queue.addAll(subtype.directSubTypes);
     }
     return false;
   }
@@ -453,7 +479,8 @@ final class JsonPointerEmitter {
     final node = ir.rootFor(className) ?? _nodeByName(className);
     return node == null ||
         _hasUnsealedDispatch(node) ||
-        _omitsGenericLeaf(node);
+        _omitsGenericLeaf(node) ||
+        _hasOpenParent(node);
   }
 
   bool _coversEveryLeaf(String className, _Field field) {

@@ -87,7 +87,7 @@ class _ZorphySharedPartBuilder extends Builder {
     final buildConfig = await buildStep.packageConfig;
     for (final package in buildConfig.packages) {
       if (package.name != packageName) continue;
-      final root = package.packageUriRoot;
+      final root = package.root;
       if (Directory('${root.path}/lib').existsSync()) return root;
     }
     var dir = Directory.current;
