@@ -1,0 +1,13 @@
+name: zorphy_annotation_example
+description: Self-verifying runnable example for zorphy_annotation covering REQ-01..REQ-07.
+publish_to: none
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  zorphy_annotation:
+    path: ../
+
+dev_dependencies:
+  lints: ^6.1.0
