@@ -4,7 +4,7 @@
 /// Run from `zorphy/example/`:
 /// ```bash
 /// dart pub get
-/// dart run build_runner build --delete-conflicting-outputs
+/// dart run build_runner build
 /// dart format --output=none --set-exit-if-changed .
 /// dart analyze --fatal-infos
 /// dart test

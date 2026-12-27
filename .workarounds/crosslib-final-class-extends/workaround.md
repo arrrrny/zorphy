@@ -12,7 +12,7 @@ Root cause: `builder_core.dart` resolves only the upward import closure, so `Sha
 
 ## What
 - File: `zorphy/example/test/example_verification_test.dart`
-- Removed imports of `package:zorphy_example/crosslib/base_shape.dart` and `package:zorphy_example/crosslib/use_circle.dart` and logged `[BLOCKED arrrrny/zorphy#1383]` inside `REQ-08` so all remaining `REQ-08..REQ-17` assertions still execute.
+- The example does not import `package:zorphy_example/crosslib/use_circle.dart`; `REQ-08` logs `[BLOCKED arrrrny/zorphy#1383]` and runs all remaining `REQ-08..REQ-17` assertions.
 - No package `lib/` files or existing `zorphy/example/lib/crosslib/` sources were modified.
 
 ## Issue

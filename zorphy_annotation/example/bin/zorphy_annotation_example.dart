@@ -172,9 +172,15 @@ final class _SampleEntity
         active: (raw['active'] as bool?) ?? true,
         tags: (raw['tags'] as List<Object?>?)?.cast<String>() ?? const [],
         meta: (raw['meta'] as Map<String, Object?>?) ?? const {},
+        child: _childFromWire(raw['child']),
       ),
     );
   }
+
+  static _SampleValue _childFromWire(Object? raw) =>
+      raw is Map<String, Object?> && raw['label'] is String
+          ? _SampleValue(raw['label'] as String)
+          : const _SampleValue('default');
 
   _SampleEntity copyWith({
     String? title,
