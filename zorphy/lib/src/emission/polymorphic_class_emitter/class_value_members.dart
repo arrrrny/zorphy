@@ -155,6 +155,20 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
     bool usesSentinel(PolymorphicField field) =>
         field.isNullable || PolymorphicClassEmitter.isDynamicField(field);
 
+    /// Whether [field]'s type is one of the node's generic type parameters
+    /// (e.g. the `T` in `T? staleData`).
+    ///
+    /// Such a field keeps the strict `T?` interface parameter (issue #432
+    /// compile-time rejection); widening it to `Object?` would reintroduce the
+    /// runtime-cast hole #432 fixed and break its compile-time negative test.
+    /// Concrete nullable/dynamic fields are widened instead (issue #1387).
+    bool isTypeParameterField(ZorphyNodeIr node, PolymorphicField field) {
+      final type = field.type.endsWith('?')
+          ? field.type.substring(0, field.type.length - 1)
+          : field.type;
+      return node.typeParameters.contains(type);
+    }
+
     return [
       Class((c) {
         c.name = interfaceName;
@@ -171,11 +185,24 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
             m.name = 'call';
             m.returns = referType(selfType);
             for (final field in fields) {
+              // Issue #1387: a concrete nullable/dynamic field's interface
+              // parameter must not imply the `null` default — the carrier
+              // defaults it to `_sentinel`, so an explicit `null` clears the
+              // field, and the analyzer must not flag `copyWith(field: null)`
+              // as redundant. Emitting `Object? = _sentinel` (a valid
+              // contravariant override of the carrier's own signature) removes
+              // the implicit null default. A generic type-parameter field
+              // (`T? staleData`) keeps the strict `T?` (issue #432).
+              final widenToSentinel =
+                  usesSentinel(field) && !isTypeParameterField(node, field);
               m.optionalParameters.add(
                 Parameter((p) {
                   p.name = field.name;
                   p.named = true;
-                  p.type = referType(paramType(field));
+                  p.type = referType(
+                    widenToSentinel ? 'Object?' : paramType(field),
+                  );
+                  if (widenToSentinel) p.defaultTo = Code(sentinel);
                 }),
               );
             }
