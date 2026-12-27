@@ -74,6 +74,10 @@ void main() {
         // `print`, so a build integration or a test can route them. It is
         // already in the resolution as a transitive dependency.
         'logging': '^1.3.0',
+        // #1372: a real direct dependency (shared_part_builder.dart imports
+        // package:yaml for the trailing-commas read), so it belongs in the
+        // frozen set like its neighbours.
+        'yaml': '^3.1.3',
       };
 
       final expectedAnnotationDeps = <String, String>{
