@@ -100,10 +100,20 @@ void main() {
   group('trailing-commas policy matches the consumer (#1372)', () {
     late Directory tempDir;
 
+    setUp(() {
+      tempDir = makeSharedPartFixtureDir('test/.shared_part_1372_tmp');
+    });
+    tearDown(() {
+      // makeSharedPartFixtureDir creates the named container and returns an
+      // inner fixture_* subdir; remove the container so no leftover
+      // test/.shared_part_1372_tmp survives the run (review nit, #1381).
+      final container = Directory('test/.shared_part_1372_tmp');
+      if (container.existsSync()) container.deleteSync(recursive: true);
+    });
+
     /// Builds the wide entity through the real shared-part builder with the
     /// fixture package root carrying [analysisOptions] (null = default automate).
     Future<String> buildEntity({String? analysisOptions}) async {
-      tempDir = makeSharedPartFixtureDir('test/.shared_part_1372_tmp');
       if (analysisOptions != null) {
         File('${tempDir.path}/analysis_options.yaml')
             .writeAsStringSync(analysisOptions);
