@@ -31,7 +31,7 @@ Set `WORKAROUND_SLUG` and `WORKAROUND_DIR = <workarounds_dir>/<WORKAROUND_SLUG>`
 ## Execution
 
 1. **Verify zero leftover markers**
-   - Run `git grep -n "WORKAROUND(<WORKAROUND_SLUG>)" -- ':!.workarounds' ':!.specify'` (or `rg`).
+   - Run the marker search over tracked AND untracked files, excluding `.workarounds/`/`.specify/` — `git grep` alone misses untracked files, so include them, e.g. `rg -n "WORKAROUND(<WORKAROUND_SLUG>)" --glob '!.workarounds/**' --glob '!.specify/**'` (rg covers untracked non-ignored files) or `git grep -n "WORKAROUND(<WORKAROUND_SLUG>)" -- ':!.workarounds' ':!.specify' $(git ls-files --others --exclude-standard -- ':!.workarounds' ':!.specify')`.
    - Any match outside `.workarounds/` / `.specify/` is an immediate **`FAIL`**.
 
 2. **Check every exit criterion in `WORKAROUND_DIR/workaround.md`**
@@ -39,10 +39,10 @@ Set `WORKAROUND_SLUG` and `WORKAROUND_DIR = <workarounds_dir>/<WORKAROUND_SLUG>`
    - Verify no temporary mock, skipped test (`skip:`), weakened assertion, or pinned override described in **What** remains.
 
 3. **Run TDD audit** (when `tdd_enabled: true`)
-   - Save current `.specify/feature.json` (if present).
-   - Pin `feature_directory` to `WORKAROUND_DIR` in `.specify/feature.json`.
+   - Save current `.specify/feature.json` (if present) and the prior `SPECIFY_FEATURE_DIRECTORY` (if set) so both can be restored (even on failure).
+   - Pin `feature_directory` to `WORKAROUND_DIR` in `.specify/feature.json`, and explicitly resolve `WORKAROUND_DIR`: when `SPECIFY_FEATURE_DIRECTORY` is set it takes precedence over `.specify/feature.json` (spec-kit resolver, `common.sh:190-204`), so the pin alone does not force the audit onto `WORKAROUND_DIR` — point `SPECIFY_FEATURE_DIRECTORY` at `WORKAROUND_DIR` (or unset the override for the audit) so the verification cannot run against another feature.
    - Run `__SPECKIT_COMMAND_TDD_VERIFY__` (which also invokes `zfa tdd verify` on Dart/Flutter repos).
-   - Restore `.specify/feature.json` to its saved value (even on failure).
+   - Restore `.specify/feature.json` and the prior `SPECIFY_FEATURE_DIRECTORY` to their saved values (even on failure).
    - Map `PASS` / `PASS_WITH_GAPS` → eligible to pass; `FAIL` / `BLOCKED` → propagate verbatim.
 
 4. **Run targeted verification checks** (when `tdd_enabled: false`, or to confirm full suite/analyzer health)
