@@ -364,8 +364,10 @@ class FromJsonCommand extends Command<int> {
 
     // Generate every nested entity the root (and its descendants) references
     // before the root, so the root's imports resolve to real files (#1385).
+    // A nested failure aborts before the root is emitted: the root would
+    // otherwise import missing files while exiting 0 (#1389).
     for (final entry in nested) {
-      await _generateNestedTree(
+      final code = await _generateNestedTree(
         creator,
         entry['json'] as Map<String, dynamic>,
         entry['name'] as String,
@@ -374,6 +376,7 @@ class FromJsonCommand extends Command<int> {
         generateFilter: argResults!['filter'] as bool,
         dryRun: argResults!['dry-run'] as bool,
       );
+      if (code != 0) return code;
     }
 
     final result = await creator.create(config);
@@ -391,7 +394,7 @@ class FromJsonCommand extends Command<int> {
   /// entity reachable from [json], each written as
   /// `<outputDir>/<snakeName>/<snakeName>.dart` — the files the referencing
   /// entity imports (#1385).
-  Future<void> _generateNestedTree(
+  Future<int> _generateNestedTree(
     EntityCreator creator,
     Map<String, dynamic> json,
     String name, {
@@ -404,7 +407,7 @@ class FromJsonCommand extends Command<int> {
     final children = <Map<String, dynamic>>[];
     _parseJsonFields(json, fields, children, prefix: name);
 
-    await creator.create(
+    final result = await creator.create(
       EntityConfig(
         name: name,
         outputDir: outputDir,
@@ -415,8 +418,13 @@ class FromJsonCommand extends Command<int> {
       ),
     );
 
+    if (!result.isSuccess) {
+      err.writeln(result.error);
+      return 1;
+    }
+
     for (final child in children) {
-      await _generateNestedTree(
+      final code = await _generateNestedTree(
         creator,
         child['json'] as Map<String, dynamic>,
         child['name'] as String,
@@ -425,7 +433,9 @@ class FromJsonCommand extends Command<int> {
         generateFilter: generateFilter,
         dryRun: dryRun,
       );
+      if (code != 0) return code;
     }
+    return 0;
   }
 
   void _parseJsonFields(

@@ -74,3 +74,42 @@ brief's named blast radius (`entity_commands.dart`, `FieldDefinition.fullType`,
   test; updates the line-443 assertion that pinned the old `dynamic?`).
 - `specs/1385-from-json-nested-entities/tdd/cycle-log.md` (this file; added in
   the same PR as the `zorphy/lib/**` change, per the TDD artifact gate).
+
+## Cycle 3 — RED: a nested scaffold failure leaves the root emitted and exits 0
+
+Follow-up review finding (PR #1389, `zuraffa-review[bot]` on
+`zorphy/lib/src/cli/commands/entity_commands.dart:407`): `_generateNestedTree`
+discards the nested `creator.create(...)` result, so a nested failure leaves
+the root emitted with dangling imports while exiting 0.
+
+`test/cli/commands/entity_commands_test.dart` — "a nested entity scaffold
+failure is a runtime failure (exit 1)" runs `{"id":1,"address":{"city":"Izmir"}}`
+with `--name Order` and blocks the nested `order_address` dir by placing a
+regular file there, so the nested create fails while the root's own dir is
+free. On the unfixed tree it fails: exit 0 and `order/order.dart` is written.
+
+**RED evidence (commands run, output excerpted):**
+
+- `dart test -j 2 test/cli/commands/entity_commands_test.dart --plain-name "a
+  nested entity scaffold failure"` on the unfixed tree →
+  ```
+  00:00 +0: FromJsonCommand a nested entity scaffold failure is a runtime failure (exit 1)
+  Created entity: .../tmp/zorphy_entity_cmd_EGCOYY/order/order.dart
+  00:00 +0 -1: FromJsonCommand a nested entity scaffold failure is a runtime failure (exit 1) [E]
+    Expected: <1>
+      Actual: <0>
+    test/cli/commands/entity_commands_test.dart 506:7
+  00:00 +0 -1: Some tests failed.
+  ```
+
+### Cycle 3 — GREEN: nested scaffold failure exits 1, root not emitted
+
+After the fix (`_generateNestedTree` returns the nested create result, writes
+`result.error` to `err` and returns 1; the caller aborts before the root
+create):
+
+- `dart test -j 2 test/cli/commands/entity_commands_test.dart` → `+31: All
+  tests passed!` (includes the new test, reported at +25).
+- The new test alone: exit 1, non-empty error sink, and
+  `order/order.dart` absent — the root is no longer emitted after a nested
+  failure.
