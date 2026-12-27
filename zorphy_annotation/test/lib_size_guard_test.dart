@@ -11,11 +11,14 @@ import 'package:test/test.dart';
 /// `zorphy_query_predicates.dart` (674 LOC) and green after it is divided
 /// into cohesive <=450-LOC part files.
 void main() {
-  test('no hand-written file under zorphy_annotation/lib/ exceeds 600 LOC',
-      () {
+  test('no hand-written file under zorphy_annotation/lib/ exceeds 600 LOC', () {
     final lib = 'lib';
     final files = _handWrittenDartFiles(lib);
-    expect(files, isNotEmpty, reason: 'expected hand-written sources under lib/');
+    expect(
+      files,
+      isNotEmpty,
+      reason: 'expected hand-written sources under lib/',
+    );
 
     final oversized = <String>[
       for (final f in files)
@@ -39,7 +42,8 @@ List<File> _handWrittenDartFiles(String libPath) {
 }
 
 void _walk(Directory dir, List<File> out) {
-  for (final entity in dir.listSync()..sort((a, b) => a.path.compareTo(b.path))) {
+  for (final entity
+      in dir.listSync()..sort((a, b) => a.path.compareTo(b.path))) {
     if (entity is Directory) {
       _walk(entity, out);
     } else if (entity is File && entity.path.endsWith('.dart')) {

@@ -53,29 +53,50 @@ final class ItemFields {
 void main() {
   final item = const Item('a1', 3, 'widget');
 
-  test('operators part: equality/inequality/membership/null match and encode',
-      () {
-    expect(ZorphyEquals(ItemFields.id, 'a1').matches(item), isTrue);
-    expect(ZorphyEquals(ItemFields.id, 'a1').toWire(),
-        {'field': '/id', 'op': 'eq', 'value': 'a1'});
-    expect(ZorphyNotEquals(ItemFields.id, 'a1').matches(item), isFalse);
-    expect(ZorphyNotEquals(ItemFields.id, 'zz').toWire(),
-        {'field': '/id', 'op': 'neq', 'value': 'zz'});
-    expect(ZorphyIn(ItemFields.qty, [1, 2, 3]).matches(item), isTrue);
-    expect(ZorphyIn(ItemFields.qty, const [1, 2]).toWire(),
-        {'field': '/qty', 'op': 'in', 'value': [1, 2]});
-    expect(ZorphyIsNull(ItemFields.note).matches(const Item('x', 1, 'present')), isFalse);
-    expect(ZorphyIsNull(ItemFields.note).toWire(),
-        {'field': '/note', 'op': 'isNull'});
-    expect(ZorphyIsNotNull(ItemFields.note).matches(item), isTrue);
-    expect(ZorphyIsNotNull(ItemFields.note).toWire(),
-        {'field': '/note', 'op': 'isNotNull'});
-  });
+  test(
+    'operators part: equality/inequality/membership/null match and encode',
+    () {
+      expect(ZorphyEquals(ItemFields.id, 'a1').matches(item), isTrue);
+      expect(ZorphyEquals(ItemFields.id, 'a1').toWire(), {
+        'field': '/id',
+        'op': 'eq',
+        'value': 'a1',
+      });
+      expect(ZorphyNotEquals(ItemFields.id, 'a1').matches(item), isFalse);
+      expect(ZorphyNotEquals(ItemFields.id, 'zz').toWire(), {
+        'field': '/id',
+        'op': 'neq',
+        'value': 'zz',
+      });
+      expect(ZorphyIn(ItemFields.qty, [1, 2, 3]).matches(item), isTrue);
+      expect(ZorphyIn(ItemFields.qty, const [1, 2]).toWire(), {
+        'field': '/qty',
+        'op': 'in',
+        'value': [1, 2],
+      });
+      expect(
+        ZorphyIsNull(ItemFields.note).matches(const Item('x', 1, 'present')),
+        isFalse,
+      );
+      expect(ZorphyIsNull(ItemFields.note).toWire(), {
+        'field': '/note',
+        'op': 'isNull',
+      });
+      expect(ZorphyIsNotNull(ItemFields.note).matches(item), isTrue);
+      expect(ZorphyIsNotNull(ItemFields.note).toWire(), {
+        'field': '/note',
+        'op': 'isNotNull',
+      });
+    },
+  );
 
   test('operators part: ordering/containment/prefix match and encode', () {
     expect(ZorphyLessThan(ItemFields.qty, 5).matches(item), isTrue);
-    expect(ZorphyLessThan(ItemFields.qty, 5).toWire(),
-        {'field': '/qty', 'op': 'lt', 'value': 5});
+    expect(ZorphyLessThan(ItemFields.qty, 5).toWire(), {
+      'field': '/qty',
+      'op': 'lt',
+      'value': 5,
+    });
     expect(ZorphyLessThanOrEqual(ItemFields.qty, 3).matches(item), isTrue);
     expect(ZorphyGreaterThan(ItemFields.qty, 2).matches(item), isTrue);
     expect(ZorphyGreaterThanOrEqual(ItemFields.qty, 3).matches(item), isTrue);
@@ -84,12 +105,21 @@ void main() {
     expect(ZorphyGreaterThanOrEqual(ItemFields.qty, 2).matches(item), isTrue);
     expect(ZorphyLessThanOrEqual(ItemFields.qty, 5).matches(item), isTrue);
     expect(ZorphyContains(ItemFields.note, 'wid').matches(item), isTrue);
-    expect(ZorphyContains(ItemFields.note, 'wid', caseSensitive: false).toWire(),
-        {'field': '/note', 'op': 'contains', 'value': 'wid',
-            'caseSensitive': false});
+    expect(
+      ZorphyContains(ItemFields.note, 'wid', caseSensitive: false).toWire(),
+      {
+        'field': '/note',
+        'op': 'contains',
+        'value': 'wid',
+        'caseSensitive': false,
+      },
+    );
     expect(ZorphyStartsWith(ItemFields.id, 'a').matches(item), isTrue);
-    expect(ZorphyStartsWith(ItemFields.id, 'a').toWire(),
-        {'field': '/id', 'op': 'startsWith', 'value': 'a'});
+    expect(ZorphyStartsWith(ItemFields.id, 'a').toWire(), {
+      'field': '/id',
+      'op': 'startsWith',
+      'value': 'a',
+    });
     // non-matching ordering / containment / prefix
     expect(ZorphyLessThan(ItemFields.qty, 1).matches(item), isFalse);
     expect(ZorphyContains(ItemFields.note, 'zzz').matches(item), isFalse);
