@@ -55,12 +55,18 @@ void main() {
       reason: 'the hierarchy is parameterized with its typed key, not a map',
     );
     expect(
-      body,
-      contains(
-        'CatalogItemKey get principalKey => '
-        '(sellerId: sellerId, sku: sku);',
-      ),
-      reason: 'the principal key getter answers the typed record',
+      body.replaceAll(RegExp(r'\s+'), ' '),
+      contains('Map<String, Object?> get principalKey'),
+    );
+    expect(
+      body.replaceAll(RegExp(r'\s+'), ' '),
+      contains("'sellerId': sellerId"),
+    );
+    expect(body.replaceAll(RegExp(r'\s+'), ' '), contains("'sku': sku"));
+    expect(
+      body.replaceAll(RegExp(r'\s+'), ' '),
+      isNot(contains('=> (sellerId: sellerId, sku: sku)')),
+      reason: 'the #843 record literal is gone from the getter (issue #1392)',
     );
     // Whitespace-insensitive for the same reason as the CatalogItem class
     // above: the implements clause now ALSO carries the #1274 capability
@@ -387,8 +393,10 @@ void main() {
   _check(keyA.hashCode == keyB.hashCode, 'equal keys hash alike');
   _check(<CatalogItemKey>{keyA, keyB}.length == 1, 'a key works in a Set');
   _check(
-    item.principalKey == (sellerId: 'seller-1', sku: 'sku-1'),
-    'principalKey is the typed record',
+    item.principalKey is Map<String, Object?> &&
+        item.principalKey['sellerId'] == 'seller-1' &&
+        item.principalKey['sku'] == 'sku-1',
+    'principalKey is the component map the store keys by (#1392)',
   );
 
   // 7. decodeKey is the typed inverse of encodeKey.

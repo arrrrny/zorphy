@@ -74,7 +74,8 @@ void main() {
       expect(code, isNot(contains('(id: id)')));
     });
 
-    test('a COMPOSITE identity is one key record in declaration order', () {
+    test('a COMPOSITE identity is the component MAP the store keys by '
+        '(not a record literal)', () {
       final code = _emitNode(
         _node(
           principalKeyFields: const ['sellerId', 'sku'],
@@ -89,18 +90,26 @@ void main() {
         ],
       );
 
-      // One declared key TYPE, spelling each component's nullability.
+      // One declared key TYPE (the predicate key), spelling each component's
+      // nullability — kept for the typed-predicate path (issue #1392).
       expect(
         code,
         contains('typedef OrderKey = ({String sellerId, String? sku});'),
       );
-      expect(
-        code,
-        contains(
-          'OrderKey get principalKey => (sellerId: sellerId, sku: sku);',
-        ),
-      );
-      // The identity is still ONE value: the entity base takes the record.
+      // The getter yields the ordered COMPONENT MAP — the form
+      // `ZfaStore.read`/`delete` address rows by (issue #1392). A record
+      // literal would be rejected with `key.unsupported`. Whitespace-insensitive
+      // because dart_style may wrap the long map literal.
+      final flat = code.replaceAll(RegExp(r'\s+'), ' ');
+      expect(flat, contains('Map<String, Object?> get principalKey'));
+      expect(flat, contains('<String, Object?>{'));
+      expect(flat, contains("'sellerId': sellerId"));
+      expect(flat, contains("'sku': sku"));
+      // The getter is NOT the record literal (the #843 shape, the #1392 bug).
+      expect(flat, isNot(contains('get principalKey => (sellerId: sellerId')));
+      // The identity is still ONE value for the base: the entity base takes the
+      // record typedef (the marker is pure; the KeyField predicates are the
+      // typed path).
       expect(code, contains('implements ZorphyEntityBase<OrderKey>'));
     });
   });

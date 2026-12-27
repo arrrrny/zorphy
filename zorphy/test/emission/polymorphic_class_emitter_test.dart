@@ -291,14 +291,15 @@ void main() {
       expect(out, isNot(contains('ZorphyEntityBase<Map<String, Object?>>')));
     });
 
-    test('principalKey answers the record literal', () {
-      expect(
-        out,
-        contains(
-          'CatalogItemKey get principalKey => '
-          '(sellerId: sellerId, sku: sku);',
-        ),
-      );
+    test('principalKey answers the component map the store keys by, '
+        'not the record literal', () {
+      final flat = out.replaceAll(RegExp(r'\s+'), ' ');
+      expect(flat, contains('Map<String, Object?> get principalKey'));
+      expect(flat, contains('<String, Object?>{'));
+      expect(flat, contains("'sellerId': sellerId"));
+      expect(flat, contains("'sku': sku"));
+      // The #843 record literal is gone from the getter (issue #1392).
+      expect(flat, isNot(contains('get principalKey => (sellerId: sellerId')));
     });
   });
 
