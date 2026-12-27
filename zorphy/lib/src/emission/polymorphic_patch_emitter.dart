@@ -90,7 +90,18 @@ class PolymorphicPatchEmitter {
   /// `toWire` instead of treating it as an atomic live instance (zorphy#1035).
   /// The default is empty: a caller with no hierarchy (the golden suites)
   /// keeps the scalar `is`-test behavior.
-  const PolymorphicPatchEmitter({this.nodeTypes = const {}});
+  const PolymorphicPatchEmitter({this.nodeTypes = const {}})
+    : _emitterOverride = null;
+
+  /// Creates an emitter that formats through [emitter], so a composer can
+  /// thread the consumer's formatter policy (arrrrny/zorphy#1372).
+  PolymorphicPatchEmitter.withEmitter(
+    ZorphyEmitter emitter, {
+    this.nodeTypes = const {},
+  }) : _emitterOverride = emitter;
+
+  /// The injected formatter, or the shared default when none was injected.
+  final ZorphyEmitter? _emitterOverride;
 
   /// The Zorphy node type names that carry a boundary codec in this library.
   final Set<String> nodeTypes;
@@ -104,13 +115,16 @@ class PolymorphicPatchEmitter {
   /// Suffix of the concrete class [sharedConstructorName] redirects to.
   static const String sharedPatchSuffix = 'SharedPatch';
 
+  /// The formatter every patch fragment is formatted with.
+  ZorphyEmitter get _emitter => _emitterOverride ?? ZorphyEmitter.shared;
+
   /// Formats each spec individually and joins them.
   ///
   /// [ZorphyEmitter.emitSpecs] formats only when it receives a single spec and
   /// otherwise hands the specs through unformatted, so a multi-class emission
   /// (root + shared) goes out one formatted class at a time.
-  static String _emit(List<Spec> specs) => specs
-      .map((spec) => ZorphyEmitter.shared.emitSpecs([spec]).trim())
+  String _emit(List<Spec> specs) => specs
+      .map((spec) => _emitter.emitSpecs([spec]).trim())
       .where((source) => source.isNotEmpty)
       .join('\n\n');
 }
