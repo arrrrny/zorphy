@@ -197,6 +197,41 @@ const _analyzeGreenCycleLog = '''
 - `dart analyze lib/` → `No issues found!`
 ''';
 
+/// Analyze-based RED whose count is singular ("1 issue found.") — the exact
+/// form the review found rejected by the `issues`-only pattern. The count must
+/// bind to the analyze command (same line) and be non-zero; the singular and
+/// plural forms are both accepted, `0 issues` is not.
+const _analyzeRedSingularCycleLog = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — analyze-based red
+
+**RED evidence (before the fix):**
+
+- generated `base_shape.zorphy.dart` called `Shape.fromTrusted(...)` on an
+  abstract base; `dart analyze lib/crosslib/` (parts un-excluded) → `1 issue found`
+  before the fix.
+''';
+
+/// The review's exploit for the binding: a RED marker and a CLEAN analyze
+/// result, plus an unrelated "3 issues" tally in a later section. Three
+/// independent greps over the added lines matched all three and the gate passed
+/// a log with no real red. The count must bind to the analyze command, so this
+/// must FAIL.
+const _cleanAnalyzeWithUnrelatedCount = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — claims a red but analyzes clean
+
+**RED evidence (before the fix):**
+
+- `dart analyze lib/` → `No issues found!`
+
+## Cycle 2 — housekeeping
+
+Closed 3 issues in the tracker.
+''';
+
 void main() {
   group('TDD artifact gate (issue #392)', () {
     late Directory root;
@@ -995,5 +1030,78 @@ exec "$realGrep" "\$@"
         );
       },
     );
+
+    test('an analyze-based RED with a singular issue count PASSES', () {
+      // Regression for the review: the count expression accepted `issues` but
+      // not `issue`, so a genuine "1 issue found." red was rejected. The gate
+      // must accept it (the count still binds to the analyze command and is
+      // non-zero; the plural is not required).
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, analyze red\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+            _analyzeRedSingularCycleLog,
+      }, 'feat: lib change with an analyze-based RED, singular count');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a non-zero analyze count in the singular form ("1 issue found.") '
+            'must be accepted as RED evidence:\n$out',
+      );
+    });
+
+    test(
+      'a clean analyze plus an unrelated count elsewhere FAILS (count must bind)',
+      () {
+        // Regression for the review: three independent greps let a clean analyze
+        // pass on an unrelated count later in the log ("Closed 3 issues"). The
+        // count must bind to the analyze command, so this must still fail.
+        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+        final head = commit({
+          'zorphy/lib/src/placeholder.dart': '// changed, with test\n',
+          'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+              _cleanAnalyzeWithUnrelatedCount,
+        }, 'feat: clean analyze with an unrelated count elsewhere');
+
+        final result = runGate(base, head);
+        final out = '${result.stdout}\n${result.stderr}';
+
+        expect(
+          result.exitCode,
+          isNot(0),
+          reason:
+              'a clean analyze must not pass on an unrelated issue count later '
+              'in the log — the count must bind to the analyze command:\n$out',
+        );
+      },
+    );
+
+    test('a lib change with a shape-1 RED cycle-log under zorphy_annotation/specs/ PASSES', () {
+      // Nitpick from the review: the pathspec fix added the
+      // zorphy_annotation/specs/ prefix but no test covered it. This is the
+      // zorphy/specs shape-1 case relocated to the annotation package, so it
+      // pins that prefix the same way.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, with test\n',
+        'zorphy_annotation/specs/999-annotation-pathspec/tdd/cycle-log.md':
+            _shape1RedZorphySpecsCycleLog,
+      }, 'feat: lib change with a zorphy_annotation/specs cycle-log');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a cycle-log under zorphy_annotation/specs/ must be recognized:\n$out',
+      );
+    });
   });
 }

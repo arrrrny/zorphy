@@ -348,17 +348,41 @@ while IFS= read -r log; do
     # Shape 3 — analyze-based RED (#1404). A generator/emitter change can be
     # red because the GENERATED code did not analyze before the fix; the
     # cycle-log records `dart analyze` reporting a NON-ZERO issue count (e.g.
-    # `19 issues`, `12 errors`) that the fix cleans. That is a real red — the
-    # code did not compile — so it is accepted WITHOUT the unchanged-test lock:
-    # the analyze red is about generated code compiling, not a weakened test
-    # (PR #1401/#1399 carries exactly this: `dart analyze lib/crosslib/` → 19
-    # issues before, clean after). The NON-ZERO count is what keeps a clean
-    # analyze (`No issues found`, `0 issues`) from passing as a red.
-    if printf '%s\n' "$ADDED" | grep -q '\*\*RED evidence' \
-        && printf '%s\n' "$ADDED" \
-            | grep -Eq '(dart|flutter) analyze([^a-z]|$)' \
-        && printf '%s\n' "$ADDED" \
-            | grep -Eq '(^|[^0-9])([1-9][0-9]*) (issues|errors?)([^a-z0-9]|$)'; then
+    # `19 issues`, `1 issue`, `12 errors`) that the fix cleans. That is a real
+    # red — the code did not compile — so it is accepted WITHOUT the
+    # unchanged-test lock: the analyze red is about generated code compiling,
+    # not a weakened test (PR #1401/#1399 carries exactly this: `dart analyze
+    # lib/crosslib/` → 19 issues before, clean after).
+    #
+    # The count must BIND to the analyze command: the non-zero issue/error
+    # count has to sit on the analyze line or on the line immediately after it.
+    # Three independent greps over all added lines let a clean analyze pass on
+    # an unrelated count later in the log (a "Closed 3 issues" tally beside a
+    # clean `No issues found!` result) — bind them (#coderabbit 16fa88fed5).
+    # A clean analyze (`No issues found`, `0 issues`) still never matches: the
+    # count is non-zero and adjacent to the command, so the singular form
+    # ("1 issue found") is accepted while the plural is not required.
+    ANALYZE_RED=0
+    prev_analyze=0
+    while IFS= read -r line; do
+        if [ "$prev_analyze" -eq 1 ] \
+            && printf '%s' "$line" \
+                | grep -Eq '(^|[^0-9])([1-9][0-9]*) (issues?|errors?)([^a-z0-9]|$)'; then
+            ANALYZE_RED=1
+            break
+        fi
+        if printf '%s' "$line" | grep -Eq '(dart|flutter) analyze([^a-z]|$)'; then
+            if printf '%s' "$line" \
+                | grep -Eq '(^|[^0-9])([1-9][0-9]*) (issues?|errors?)([^a-z0-9]|$)'; then
+                ANALYZE_RED=1
+                break
+            fi
+            prev_analyze=1
+        else
+            prev_analyze=0
+        fi
+    done <<< "$ADDED"
+    if printf '%s\n' "$ADDED" | grep -q '\*\*RED evidence' && [ "$ANALYZE_RED" -eq 1 ]; then
         RED_FOUND=1
         break
     fi
@@ -387,7 +411,7 @@ if [ "$RED_FOUND" -ne 1 ]; then
     echo "       with N > 0, and a HEAD '0 (0.00%)'. The unchanged-test lock $LOCK_STATE." >&2
     echo "    3. an analyze-based RED — the **RED evidence** marker, a 'dart" >&2
     echo "       analyze'/'flutter analyze' command, and a NON-ZERO pre-fix" >&2
-    echo "       issue/error count (e.g. '19 issues', '12 errors'). A clean" >&2
+    echo "       issue/error count (e.g. '19 issues', '1 issue', '12 errors'). A clean" >&2
     echo "       analyze ('No issues found', '0 issues') is not a red. No" >&2
     echo "       unchanged-test lock: the analyze red is about generated code" >&2
     echo "       compiling, not a weakened test." >&2
