@@ -230,8 +230,10 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
     Map<String, ZorphyMock> mockSeeds = const {},
     Set<String> knownContracts = const {},
     Map<String, String> interfaceContracts = const {},
+    Set<String>? localQualNames,
   }) {
     final specs = <Spec>[];
+    _localQualNames = localQualNames;
     // Collect the CONCRETE names first: a field may reference a leaf that a
     // depth-first walk has not reached yet, and the seed classifier must know
     // every MockData this call emits before it decides a field is seedable.
@@ -252,6 +254,19 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
     _interfaceContracts = interfaceContracts;
     void walk(ZorphyNodeIr node) {
       if (node.typeParameters.isNotEmpty) return;
+      final local = _localQualNames;
+      // Issue #1383: a cross-library node is mocked in its own part; do not
+      // emit it here or descend (its local descendants are their own roots).
+      if (local != null && !local.contains(node.qualifiedName)) return;
+      // An abstract local root with no local concrete leaf has no mockable
+      // value in this part (emitting one would call the abstract root's
+      // non-existent `fromTrusted`); its leaves mock in their own parts.
+      if (local != null && !node.isConcreteLeaf && _localLeaves(node).isEmpty) {
+        for (final child in node.directSubTypes) {
+          walk(child);
+        }
+        return;
+      }
       specs.add(_classSpec(node, mockSeeds));
       if (_supportsWireFixtures(node)) {
         specs.add(_wireFixturesClassSpec(node));
@@ -279,8 +294,10 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
     ZorphyNodeIr node, {
     Map<String, ZorphyMock> mockSeeds = const {},
     Map<String, String> interfaceContracts = const {},
+    Set<String>? localQualNames,
   }) {
     if (node.typeParameters.isNotEmpty) return '';
+    _localQualNames = localQualNames;
     // Only this node's MockData is emitted, so a field may recurse into this
     // node alone (a self-reference is depth-guarded); a child's MockData is
     // not in this output and must not be named.

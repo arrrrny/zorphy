@@ -8,6 +8,7 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     required Map<String, List<BoundaryField>> payloads,
     required Set<String> knownNodes,
     required PolymorphicIr topLevelIr,
+    Set<String>? onlyNodeQualNames,
   }) {
     if (codecNodes.isNotEmpty) {
       // Intent decoders disable numeric widening (#232), so their `num`
@@ -15,14 +16,22 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
       // Tell helper selection which nodes those are: classifying every node
       // with the entity/value configuration would omit `_boundaryAs` from a
       // library whose only numeric field is an intent's (#242 review).
+      // Issue #1383: the helper selection must mirror the filtered dispatch
+      // (local leaves only), so helpers used solely by cross-library leaves
+      // are not emitted into this part (they would be unused_element).
+      final helperNodes = onlyNodeQualNames == null
+          ? codecNodes
+          : codecNodes
+              .where((n) => onlyNodeQualNames.contains(n.qualifiedName))
+              .toList();
       final noWidenClassNames = {
-        for (final node in codecNodes)
+        for (final node in helperNodes)
           if (node.archetype == ArchetypeKind.intent) node.className,
       };
       fragments.add(
         ZorphyEmitter.shared.emitSpecs(
           BoundaryCodecEmitter.usedHelperSpecs(
-            codecNodes,
+            helperNodes,
             payloads,
             additionalNodes: knownNodes,
             noWidenClassNames: noWidenClassNames,

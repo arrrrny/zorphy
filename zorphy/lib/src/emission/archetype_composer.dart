@@ -165,10 +165,11 @@ final class ArchetypeComposer {
     // declared `static const`, so it references the constant instead of
     // re-emitting the literal — one `'/field'` per field, not two (review
     // finding on #803).
-    final pointerEmitter = JsonPointerEmitter(ir);
+    final pointerEmitter = JsonPointerEmitter(ir, localQualNames: onlyNodeQualNames);
     final codec = BoundaryCodecEmitter(
       maxDepth: 64,
       pointerConstNames: pointerEmitter.pointerConstNames(),
+      localQualNames: onlyNodeQualNames,
     );
     // The top-level per-node surfaces iterate `ir.nodes`; scope them to the
     // locally-emitted nodes when a filter is given (issue #278), so a
@@ -196,6 +197,7 @@ final class ArchetypeComposer {
     final descriptorGenerator = EntityDescriptorGenerator(
       topLevelIr,
       pointerConstNames: pointerEmitter.pointerConstNames(),
+      localQualNames: onlyNodeQualNames,
     );
     final descriptorFields = descriptorGenerator.descriptorFields();
     final needsSentinel = _needsSentinel(ir, ownFields);
@@ -214,6 +216,7 @@ final class ArchetypeComposer {
         visibleMockContracts: visibleMockContracts,
         foreignMockContracts: foreignMockContracts,
         needsSentinel: needsSentinel,
+        localQualNames: onlyNodeQualNames,
       ),
     );
     // The sentinel declaration normally rides the first non-intent hierarchy,
@@ -237,6 +240,7 @@ final class ArchetypeComposer {
       payloads: payloads,
       knownNodes: knownNodes,
       topLevelIr: topLevelIr,
+      onlyNodeQualNames: onlyNodeQualNames,
     );
     _addTopLevelSurfaceFragments(fragments, descriptorGenerator);
     _addIntentFragments(

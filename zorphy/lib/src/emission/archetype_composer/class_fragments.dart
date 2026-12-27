@@ -16,6 +16,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
     required Set<String>? visibleMockContracts,
     required Set<String> foreignMockContracts,
     required bool needsSentinel,
+    Set<String>? localQualNames,
   }) {
     final fragments = <String>[];
     var firstRoot = true;
@@ -81,6 +82,9 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
           fields: ownFields,
           extraMethods: extraMethods,
           extraFields: extraFields,
+          // Issue #1383: emit only this library's locally-declared nodes; a
+          // cross-library descendant is emitted in its own part, not here.
+          localQualNames: localQualNames,
           // The `_sentinel` declarations are one-per-library: only the first
           // hierarchy carries them, or the duplicates are a compile error.
           includeSentinelDeclarations: firstRoot && needsSentinel,
@@ -115,6 +119,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
               ir,
               visibleMockContracts,
             ),
+            localQualNames: localQualNames,
           ),
         );
       }

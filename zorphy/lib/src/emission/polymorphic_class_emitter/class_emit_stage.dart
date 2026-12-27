@@ -31,6 +31,7 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
     Map<String, List<Method>> extraMethods = const {},
     Map<String, List<Field>> extraFields = const {},
     bool includeSentinelDeclarations = true,
+    Set<String>? localQualNames,
   }) {
     final specs = <Spec>[];
     // The parent comes from the TRAVERSAL, not from `node.superTypes`: the
@@ -43,6 +44,16 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
     // root has empty `superTypes`, so this seed is empty there and the
     // traversal stays the sole authority for every descendant.
     void walk(ZorphyNodeIr node, List<ZorphyNodeIr> ancestors) {
+      // Issue #1383: when a locality filter is active (a per-library part
+      // emits only the classes its own library declares), a cross-library
+      // node is NOT re-emitted here and is not descended into — its
+      // locally-declared descendants are emitted as their own roots by the
+      // composer. The root being emitted is always local, so this only
+      // prunes cross-library descendants (and their subtrees) from the part.
+      if (localQualNames != null &&
+          !localQualNames.contains(node.qualifiedName)) {
+        return;
+      }
       // A composite identity's key TYPE is declared once, on the hierarchy
       // root, as a record typedef in component order (zorphy#997). Every node
       // below the root parameterizes `ZorphyEntityBase` with the same name, so
@@ -76,6 +87,25 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
       // pair is emitted right after the leaf (issue #432).
       if (node.isConcreteLeaf) {
         specs.addAll(copyWithCarrierSpecs(node, allFields!));
+      } else if (localQualNames != null &&
+          node.directSubTypes.isNotEmpty &&
+          localQualNames.contains(node.qualifiedName)) {
+        // Issue #1383: an abstract interior/root's `CopyWith` INTERFACE must
+        // exist in the part that declares it, because a cross-library leaf's
+        // `CopyWith` implements it. Emit the interface only — not the carrier
+        // impl, which would call the abstract root's non-existent
+        // `fromTrusted`. Same-lib hierarchies emit these through their
+        // full-subtree emission, so scoped to the locality-filtered path.
+        specs.addAll(
+          copyWithCarrierSpecs(
+            node,
+            _withInheritedFields(
+              node,
+              fields[node.className] ?? const <PolymorphicField>[],
+              fields,
+            ),
+          ).take(1),
+        );
       }
       for (final child in node.directSubTypes) {
         // Issue #231: a child is pruned only when it cannot NAME its parent —

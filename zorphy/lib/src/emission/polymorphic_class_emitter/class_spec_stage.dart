@@ -3,6 +3,34 @@
 /// Part of `polymorphic_class_emitter.dart`; see the facade for the emitter.
 part of '../polymorphic_class_emitter.dart';
 
+/// The library a qualified name (`libraryUri#ClassName`) belongs to (#1383).
+String _libraryOfQualifiedName(String qualifiedName) {
+  final sep = qualifiedName.indexOf('#');
+  return sep < 0 ? qualifiedName : qualifiedName.substring(0, sep);
+}
+
+/// Whether [node] has any subtype (intermediate or leaf, directly or
+/// transitively) declared outside its own library (#1383).
+///
+/// A sealed class cannot be extended or implemented outside its library, so a
+/// node with a cross-library subtype must be emitted `base` (extendable across
+/// the boundary) instead of `sealed`; the same applies to every ancestor with
+/// such a descendant, which this per-node check sees because each node walks
+/// its own subtree.
+bool _hasCrossLibrarySubtype(ZorphyNodeIr node) {
+  final ownLibrary = _libraryOfQualifiedName(node.qualifiedName);
+  final seen = <ZorphyNodeIr>{node};
+  final queue = <ZorphyNodeIr>[...node.directSubTypes];
+  while (queue.isNotEmpty) {
+    final subtype = queue.removeLast();
+    if (_libraryOfQualifiedName(subtype.qualifiedName) != ownLibrary) {
+      return true;
+    }
+    if (seen.add(subtype)) queue.addAll(subtype.directSubTypes);
+  }
+  return false;
+}
+
 extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
   /// The `typedef <Root>Key = (…);` of a composite identity (zorphy#997).
   ///
@@ -83,14 +111,29 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
         // always satisfiable.
         c.implements.add(referType(wireCapability));
       } else {
-        // Roots and intermediates are `sealed`: Dart 3 forbids a subtype
-        // outside the library, which is exactly the closed hierarchy the
-        // archetypes describe.
-        c.sealed = true;
-        // An intermediate extends its nearest sealed ancestor for the same
-        // reason a leaf does — without the edge it is not a subtype of the
-        // root, and a leaf's `extends Intermediate` would not make it one
-        // either. Only the ROOT has no ancestor and therefore no superclass.
+        // Roots and intermediates are `sealed` for a closed, same-library
+        // hierarchy. Once a subtype lives in another library the hierarchy
+        // cannot be sealed — Dart 3 forbids extending or implementing a sealed
+        // class outside its library — so the node is emitted `base` instead:
+        // still not implementable outside its library, but extendable across
+        // the boundary (#1383). The same applies to every ancestor with a
+        // cross-library descendant, which this per-node check sees because it
+        // walks the node's own subtree.
+        if (_hasCrossLibrarySubtype(node)) {
+          c.modifier = ClassModifier.base;
+        } else {
+          c.sealed = true;
+        }
+        // Issue #1383: a non-leaf declares abstract getters for its own fields
+        // (the hierarchy contract) and must therefore be `abstract` — without
+        // it the class is concrete with unimplemented abstract members. This
+        // was latent: a non-leaf misclassified as a concrete leaf was emitted
+        // with a body and no abstract members.
+        c.abstract = true;
+        // An intermediate extends its nearest ancestor for the same reason a
+        // leaf does — without the edge it is not a subtype of the root, and a
+        // leaf's `extends Intermediate` would not make it one either. Only the
+        // ROOT has no ancestor and therefore no superclass.
         if (ancestors.isNotEmpty) {
           c.extend = referType(_superTypeName(ancestors.first, node));
         }

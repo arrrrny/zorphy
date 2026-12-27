@@ -23,7 +23,7 @@ extension _MockClassSpec on MockFixtureEmitter {
     // leaf is skipped, so naming its MockData would reference an undefined
     // class.
     final leaves = [
-      for (final leaf in MockFixtureEmitter.leavesOf(node))
+      for (final leaf in _localLeaves(node))
         if (leaf.typeParameters.isEmpty) leaf,
     ];
     final isDispatch = leaves.isNotEmpty && !node.isConcreteLeaf;

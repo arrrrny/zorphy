@@ -39,10 +39,18 @@ final class JsonPointerEmitter {
   /// Creates a pointer emitter over [ir], the whole library graph — a node's
   /// resolver dispatches into its subtypes and nested types, so the emitter
   /// needs every node, not just the one it is emitting.
-  JsonPointerEmitter(this.ir);
+  ///
+  /// [localQualNames], when non-null, restricts emitted `resolvePath` rebuild
+  /// switches to the nodes this library declares (issue #1383): a
+  /// cross-library leaf is left to a fallback arm instead of being named in a
+  /// part that does not declare it.
+  JsonPointerEmitter(this.ir, {this.localQualNames});
 
   /// The whole resolved library graph.
   final PolymorphicIr ir;
+
+  /// The locally-declared node qualified names, or null for no filter (#1383).
+  final Set<String>? localQualNames;
 
   /// The clean names that will carry a `resolvePath` — the only legal targets
   /// of a nested delegation (`<Type>.resolvePath(remainder)`).
@@ -319,8 +327,16 @@ final class JsonPointerEmitter {
     // A leaf that COMPUTES the member as a getter has no `copyWith` parameter
     // for it (issue #972), so its arm would not compile: leave it to the
     // no-op fallback.
+    final localLeaves = localQualNames == null
+        ? allLeaves
+        : allLeaves
+            .where((l) => localQualNames!.contains(l.qualifiedName))
+            .toList();
+    // A leaf that COMPUTES the member as a getter has no `copyWith` parameter
+    // for it (issue #972), so its arm would not compile: leave it to the
+    // no-op fallback.
     final leaves = [
-      for (final leaf in allLeaves)
+      for (final leaf in localLeaves)
         if (!leaf.isComputedMember(field)) leaf,
     ];
     final arms = [
@@ -476,7 +492,16 @@ final class JsonPointerEmitter {
   Map<String, _Field> _subtypeOnlyFields(ZorphyNodeIr node) {
     final visible = _visibleFields(node).keys.toSet();
     final result = <String, _Field>{};
-    for (final leaf in _concreteLeavesBelow(node.cleanName)) {
+    // Issue #1383: restrict the subtype map to the leaves this library
+    // declares, so the generated subtype switches don't name a cross-library
+    // leaf (its part does not declare it); the fallback arm covers it.
+    final allLeaves = _concreteLeavesBelow(node.cleanName);
+    final leaves = localQualNames == null
+        ? allLeaves
+        : allLeaves
+            .where((l) => localQualNames!.contains(l.qualifiedName))
+            .toList();
+    for (final leaf in leaves) {
       for (final field in _visibleFields(leaf).entries) {
         if (visible.contains(field.key)) continue;
         final type = field.value.type;

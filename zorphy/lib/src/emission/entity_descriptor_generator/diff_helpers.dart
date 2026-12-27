@@ -55,12 +55,18 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
     String type, {
     String value = 'value',
     bool cast = true,
+    Set<String>? localQualNames,
   }) {
     final valueExpr = cast ? helpers.narrowingCast(value, type) : value;
     if (node.isConcreteLeaf) {
       return 'entity.copyWith($field: $valueExpr)';
     }
-    final leaves = _concreteLeavesBelow(node);
+    final allLeaves = _concreteLeavesBelow(node);
+    final leaves = (localQualNames == null)
+        ? allLeaves
+        : allLeaves
+            .where((l) => localQualNames.contains(l.qualifiedName))
+            .toList();
     if (leaves.isEmpty) return 'entity';
     final arms = [
       for (final leaf in leaves)
@@ -70,9 +76,37 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
     // A non-generic root also admits generic (type-parameterized) leaves that
     // [_concreteLeavesBelow] omits, so the switch is not exhaustive without a
     // fallback; add the no-op arm ONLY when such a subtree was skipped, else it
-    // would be an unreachable case on an already-exhaustive switch.
-    final fallback = _omitsGenericLeaf(node) ? ' _ => entity' : '';
+    // would be an unreachable case on an already-exhaustive switch. A parent
+    // emitted `base` (a cross-library subtype exists, #1383) is open, so a
+    // switch over it needs the fallback even when every local leaf is listed.
+    final needsFallback = !_emitsSealed(node) ||
+        _omitsGenericLeaf(node) ||
+        (localQualNames != null &&
+            allLeaves.any((l) => !localQualNames.contains(l.qualifiedName)));
+    final fallback = needsFallback ? ' _ => entity' : '';
     return 'switch (entity) { ${arms.join(' ')}$fallback }';
+  }
+
+  /// Whether [node] is emitted `sealed` — i.e. it has no subtype declared
+  /// outside its own library (#1383). The class emitter seals a hierarchy node
+  /// only when the whole subtree stays in one library; a node with a
+  /// cross-library descendant is emitted `base` (open), and a switch over an
+  /// open type needs a fallback arm to be exhaustive.
+  bool _emitsSealed(ZorphyNodeIr node) {
+    final sep = node.qualifiedName.indexOf('#');
+    final ownLibrary =
+        sep < 0 ? node.qualifiedName : node.qualifiedName.substring(0, sep);
+    final seen = <ZorphyNodeIr>{node};
+    final queue = <ZorphyNodeIr>[...node.directSubTypes];
+    while (queue.isNotEmpty) {
+      final subtype = queue.removeLast();
+      final ssep = subtype.qualifiedName.indexOf('#');
+      final subLibrary =
+          ssep < 0 ? subtype.qualifiedName : subtype.qualifiedName.substring(0, ssep);
+      if (subLibrary != ownLibrary) return false;
+      if (seen.add(subtype)) queue.addAll(subtype.directSubTypes);
+    }
+    return true;
   }
 
   /// Whether [node]'s subtree contains a generic (type-parameterized) child that
