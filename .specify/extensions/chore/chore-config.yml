@@ -4,8 +4,8 @@
 # Auto-create a GitHub issue immediately after `speckit.chore.assess` writes the
 # assessment (the "report" phase). When false (the default), assess only SUGGESTS
 # the issue step; pass `--issue` to assess to trigger it for a single run.
-# Keep this false when driving chores through gh-triage: gh-triage loads issues
-# that already exist on GitHub via `chore.fetch`, so an extra issue would be a
+# Keep this false when driving chores through `speckit.chore.fetch`: that command
+# loads issues that already exist on GitHub, so an extra issue would be a
 # duplicate.
 auto_create_issue: true
 
