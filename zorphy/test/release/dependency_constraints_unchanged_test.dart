@@ -70,6 +70,10 @@ void main() {
         // `print`, so a build integration or a test can route them. It is
         // already in the resolution as a transitive dependency.
         'logging': '^1.3.0',
+        // #1372: a real direct dependency (shared_part_builder.dart imports
+        // package:yaml for the trailing-commas read), so it belongs in the
+        // frozen set like its neighbours.
+        'yaml': '^3.1.3',
       };
 
       final expectedAnnotationDeps = <String, String>{
@@ -91,7 +95,6 @@ void main() {
         'json_serializable': '^6.14.0',
         'json_annotation': '^4.12.0',
         'test': '^1.31.1',
-        'yaml': '^3.1.3',
         // issue #1213: the scoped mutation sweep uses the published drop-in
         // replacement, which retains the `mutation_test` executable.
         'zuraffa_mutation_test': '^2.0.7',
