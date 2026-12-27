@@ -8,7 +8,9 @@ ship in lockstep. Per-package detail lives in each package's own
 
 ## [3.11.6] - 2026-12-27
 
-- Release 3.11.6. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+- Release 3.11.6. Generated parts are formatted at the consumer's language
+  version, reversing the >=3.13 floor from 3.11.5 (#1366). Detail:
+  [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
 
 ## [3.11.5] - 2026-12-26
 
