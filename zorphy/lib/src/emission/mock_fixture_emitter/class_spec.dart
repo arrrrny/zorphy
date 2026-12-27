@@ -18,15 +18,28 @@ Code _unsupported(ZorphyNodeIr node, String reason) {
 
 extension _MockClassSpec on MockFixtureEmitter {
   /// The `<Name>MockData` class of [node].
-  Class _classSpec(ZorphyNodeIr node, Map<String, ZorphyMock> mockSeeds) {
+  ///
+  /// #1399: [fullIr] is the full same-package graph. A non-leaf base whose
+  /// subtypes are all foreign (other libraries) gets a throwing stub — it is
+  /// abstract and this part has no leaf to build, so a `fromTrusted` call
+  /// would not compile. Dispatch arms stay LOCAL leaves (this part may only
+  /// reference them); a full-graph leaf constructs itself as before.
+  Class _classSpec(
+    ZorphyNodeIr node,
+    Map<String, ZorphyMock> mockSeeds,
+    PolymorphicIr? fullIr,
+  ) {
     // Only leaves this emitter actually emits can be rotation arms: a generic
     // leaf is skipped, so naming its MockData would reference an undefined
-    // class.
-    final leaves = [
-      for (final leaf in MockFixtureEmitter.leavesOf(node))
+    // class. #1399: the arms are DESCENDANT leaves, never the node itself (a
+    // cross-library base has no local children and must stub, not recurse).
+    final arms = [
+      for (final leaf in descendantLeaves(node))
         if (leaf.typeParameters.isEmpty) leaf,
     ];
-    final isDispatch = leaves.isNotEmpty && !node.isConcreteLeaf;
+    final mode = constructMode(node, fullIr);
+    final isDispatch = mode == ConstructMode.dispatchLocal;
+    final isForeignBase = mode == ConstructMode.foreignBase;
     final payload = MockFixtureEmitter.payloadFields(node);
 
     return Class((c) {
@@ -40,8 +53,9 @@ extension _MockClassSpec on MockFixtureEmitter {
         _single(
           node: node,
           payload: payload,
-          leaves: leaves,
+          leaves: arms,
           isDispatch: isDispatch,
+          isForeignBase: isForeignBase,
           mockSeeds: mockSeeds,
         ),
       );
@@ -53,8 +67,9 @@ extension _MockClassSpec on MockFixtureEmitter {
           _samplePatch(
             node: node,
             payload: payload,
-            leaves: leaves,
+            leaves: arms,
             isDispatch: isDispatch,
+            isForeignBase: isForeignBase,
             mockSeeds: mockSeeds,
           ),
         );
@@ -82,6 +97,7 @@ extension _MockClassSpec on MockFixtureEmitter {
     required List<ZorphyFieldIr> payload,
     required List<ZorphyNodeIr> leaves,
     required bool isDispatch,
+    required bool isForeignBase,
     required Map<String, ZorphyMock> mockSeeds,
   }) {
     final keyType = _compositeKeyType(node);
@@ -115,13 +131,15 @@ extension _MockClassSpec on MockFixtureEmitter {
         return;
       }
 
-      if (!node.isConcreteLeaf && leaves.isEmpty) {
-        // Every subtype below this node is one this emitter cannot emit, so
-        // there is no arm to rotate into and the node cannot construct itself.
+      if (isForeignBase) {
+        // #1399: an abstract base with no concrete subtype in this library
+        // cannot construct itself; a documented throw beats a `fromTrusted`
+        // call that would not compile on an abstract type.
         body(
           _unsupported(
             node,
-            'no concrete subtype is emittable (a generic subtype is skipped)',
+            'no concrete subtype is emittable in this library '
+            '(a cross-library base with all-foreign subtypes)',
           ),
         );
         return;
