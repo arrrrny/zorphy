@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.11.7] - 2026-12-27
+
+- Release 3.11.7. Carries the #1372 `List.unmodifiable` langver-3.11 emitter fix and the #1379 build-context analysis_options resolution (#1381). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.11.6] - 2026-12-27
 
 - Release 3.11.6. Generated parts are formatted at the consumer's language
