@@ -202,23 +202,34 @@ import 'intents.dart';
 void main() {
   Map<String, Object?> decode(Object? raw) =>
       Map<String, Object?>.from(raw as Map);
-  final payload = <String, Object?>{
-    'kind': 'leaf_intent',
-    'productId': 'p-1',
-    'item': <String, Object?>{'cents': 7},
-  };
+  // Encode a generic leaf, then route the ENCODED wire through the root
+  // dispatch: a broken root dispatch or an incorrect emitted `kind` stamp
+  // must fail here, not pass via a hand-built payload. (The static
+  // RootIntent.fromWire carries the empty const decoder and cannot decode a
+  // generic leaf, so the round trip goes through the root descriptor with
+  // the leaf's decoder registered — the same dispatch, decoder supplied.)
+  final leaf = LeafIntent<Map<String, Object?>>(
+    item: {'cents': 7},
+    productId: 'p-1',
+  );
+  final wired = leaf.toWire();
+  stdout.writeln('wiredKind=' + (wired['kind'] ?? '').toString());
   final routed = RootIntent.descriptorFor<Map<String, Object?>>(
     decodeT: decode,
-  ).fromWire(payload);
+  ).fromWire(wired);
   stdout.writeln('routedOk=' + routed.isOk.toString());
-  final leaf = routed.valueOrNull;
-  stdout.writeln('isLeaf=' + (leaf is LeafIntent<Map<String, Object?>>).toString());
-  stdout.writeln('item=' + (leaf is LeafIntent<Map<String, Object?>>
-      ? (leaf.item['cents'] ?? -1).toString()
+  final decoded = routed.valueOrNull;
+  stdout.writeln('isLeaf=' + (decoded is LeafIntent<Map<String, Object?>>).toString());
+  stdout.writeln('item=' + (decoded is LeafIntent<Map<String, Object?>>
+      ? (decoded.item['cents'] ?? -1).toString()
       : 'n/a'));
+  stdout.writeln('pid=' + (decoded is LeafIntent<Map<String, Object?>>
+      ? decoded.productId
+      : 'n/a'));
+  // The missing-decoder presence check on the same encoded wire.
   final missing = RootIntent.descriptorFor<Map<String, Object?>>(
     decodeT: decode,
-  ).fromWireWith(payload, <Type, Object? Function(Object?)>{});
+  ).fromWireWith(wired, <Type, Object? Function(Object?)>{});
   stdout.writeln('missingErr=' + (!missing.isOk).toString());
   stdout.writeln('missingTarget=' +
       missing.fold((value) => 'ok', (error) => error.targetType));
@@ -229,9 +240,11 @@ void main() {
           0,
           reason: 'emitted program failed\n${result.stderr}',
         );
+        expect(result.stdout, contains('wiredKind=leaf_intent'));
         expect(result.stdout, contains('routedOk=true'));
         expect(result.stdout, contains('isLeaf=true'));
         expect(result.stdout, contains('item=7'));
+        expect(result.stdout, contains('pid=p-1'));
         expect(result.stdout, contains('missingErr=true'));
         expect(result.stdout, contains('missingTarget=T'));
       },
