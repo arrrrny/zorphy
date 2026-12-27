@@ -35,7 +35,7 @@ Read `.specify/extensions/workaround/workaround-config.yml` if present:
 
 ## Prerequisites
 
-1. Verify `workarounds_dir` is NOT gitignored (`git check-ignore -q .workarounds/`). If ignored, warn loudly so the record is not silently lost.
+1. Verify the configured `workarounds_dir` (from `workaround-config.yml`, default `.workarounds`) is NOT gitignored — e.g. `git check-ignore -q <workarounds_dir>` using the configured path, not the hardcoded default. If ignored, warn loudly so the record is not silently lost (a custom `workarounds_dir` can itself be gitignored — the repo's `**` rule can exclude it — which would drop the new record from a commit).
 2. When `require_issue_url` is `true`, require a real GitHub issue URL (`https://github.com/<owner>/<repo>/issues/<number>`). Resolve `#n` or `owner/repo#n` against `origin` if needed. If no issue has been opened yet, STOP and remind the caller to file the misfire issue first (per the AGENTS.md misfire rule) before recording.
 3. Resolve the template through spec-kit's template stack, first match wins:
    - `.specify/templates/overrides/workaround-template.md`

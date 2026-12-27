@@ -16,6 +16,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
     required Set<String>? visibleMockContracts,
     required Set<String> foreignMockContracts,
     required bool needsSentinel,
+    required ZorphyEmitter emitter,
   }) {
     final fragments = <String>[];
     var firstRoot = true;
@@ -76,7 +77,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
         }
       }
       fragments.add(
-        const PolymorphicClassEmitter().emit(
+        PolymorphicClassEmitter.withEmitter(emitter).emit(
           root: root,
           fields: ownFields,
           extraMethods: extraMethods,
@@ -97,13 +98,14 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
             _emitEntityPatches(
               root,
               ir,
+              emitter: emitter,
               nodeTypes: knownNodes,
               pointerConstNames: pointerEmitter.pointerConstNames(),
             ),
           );
         }
         fragments.add(
-          MockFixtureEmitter().emit(
+          MockFixtureEmitter(emitter: emitter).emit(
             root,
             mockSeeds: _mockSeedsFor(root),
             knownContracts: _mockContracts(

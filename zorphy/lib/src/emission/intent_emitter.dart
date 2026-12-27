@@ -99,11 +99,12 @@ final class IntentEmitter {
   /// (the shared `defaultPageWidth` by default).
   IntentEmitter({
     int pageWidth = ZorphyEmitter.defaultPageWidth,
+    ZorphyEmitter? emitter,
     this._knownNodes = const {},
     this._resolvePaths = const {},
     this._lensRegistries = const {},
     this._pointerConsts = const {},
-  }) : _emitter = ZorphyEmitter.withPageWidth(pageWidth);
+  }) : _emitter = emitter ?? ZorphyEmitter.withPageWidth(pageWidth);
 
   /// Emits every `@ZorphyIntent` node in [ir] as one formatted source block.
   ///

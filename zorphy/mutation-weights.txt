@@ -26,7 +26,9 @@
 ../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart 13
 ../zorphy_annotation/lib/src/zorphy_field.dart 18
 ../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart 2
-../zorphy_annotation/lib/src/zorphy_query_predicates.dart 156
+../zorphy_annotation/lib/src/zorphy_predicates_combinators.dart 83
+../zorphy_annotation/lib/src/zorphy_predicates_operators.dart 31
+../zorphy_annotation/lib/src/zorphy_query_predicates.dart 42
 ../zorphy_annotation/lib/src/zorphy_wire_mode.dart 0
 ../zorphy_annotation/lib/zorphy.dart 0
 ../zorphy_annotation/lib/zorphy_annotation.dart 0

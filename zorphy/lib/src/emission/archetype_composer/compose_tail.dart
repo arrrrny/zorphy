@@ -8,6 +8,7 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     required Map<String, List<BoundaryField>> payloads,
     required Set<String> knownNodes,
     required PolymorphicIr topLevelIr,
+    required ZorphyEmitter emitter,
   }) {
     if (codecNodes.isNotEmpty) {
       // Intent decoders disable numeric widening (#232), so their `num`
@@ -20,7 +21,7 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
           if (node.archetype == ArchetypeKind.intent) node.className,
       };
       fragments.add(
-        ZorphyEmitter.shared.emitSpecs(
+        emitter.emitSpecs(
           BoundaryCodecEmitter.usedHelperSpecs(
             codecNodes,
             payloads,
@@ -33,29 +34,33 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
       // node, emitted once per library after the classes that own the registry
       // field referencing them (ISSUE-0230).
       final lensClasses = const LensEmitter().lensClasses(topLevelIr);
-      fragments.add(ZorphyEmitter.shared.emitSpecs(lensClasses));
+      fragments.add(emitter.emitSpecs(lensClasses));
       // The `<Name>Fields` descriptor classes ride the same seam (issue
       // #247): top-level, one per concrete entity/value node, emitted once
       // per library — they name the node's `copyWith` and the
       // `ZorphyField`/`ZorphyLens` runtime types the owning library imports.
+      // The `all` registry in these classes is the arrrrny/zorphy#1372 fix:
+      // it is formatted with the consumer's trailing-commas policy so a
+      // `preserve` consumer receives the expanded form its gate expects.
       final fieldsClasses = const EntityFieldsGenerator().fieldsClasses(
         topLevelIr,
       );
-      fragments.add(ZorphyEmitter.shared.emitSpecs(fieldsClasses));
+      fragments.add(emitter.emitSpecs(fieldsClasses));
     }
   }
 
   /// The top-level descriptor and indexes classes.
   void _addTopLevelSurfaceFragments(
     List<String> fragments,
-    EntityDescriptorGenerator descriptorGenerator,
-  ) {
+    EntityDescriptorGenerator descriptorGenerator, {
+    required ZorphyEmitter emitter,
+  }) {
     // The `_<Entity>Descriptor` classes (issue #251) are top-level, one per
     // emittable entity, emitted once per library after the entity classes that
     // own the `descriptor` registry field referencing them.
     final descriptorClasses = descriptorGenerator.descriptorClasses();
     if (descriptorClasses.isNotEmpty) {
-      fragments.add(ZorphyEmitter.shared.emitSpecs(descriptorClasses));
+      fragments.add(emitter.emitSpecs(descriptorClasses));
     }
 
     // The `<Entity>Indexes` registries (issue #996) are top-level too, and
@@ -63,7 +68,7 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     // `ZorphyIndex` constants and the erased component fields they reference.
     final indexesClasses = descriptorGenerator.indexesClasses();
     if (indexesClasses.isNotEmpty) {
-      fragments.add(ZorphyEmitter.shared.emitSpecs(indexesClasses));
+      fragments.add(emitter.emitSpecs(indexesClasses));
     }
   }
 
@@ -78,6 +83,7 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     Map<String, Method> resolvePaths = const {},
     Map<String, Field> lensRegistries = const {},
     Map<String, List<Field>> pointerConsts = const {},
+    required ZorphyEmitter emitter,
   }) {
     // Intent hierarchies emit their own class surface (see the library doc) —
     // now WITH the validated `fromWire` (#232) and, since #1137, the same
@@ -86,6 +92,7 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     // across every concrete leaf and `<Intent>WireFixtures.validMap/
     // corruptMaps`, the same surface every non-intent root already receives.
     final intents = IntentEmitter(
+      emitter: emitter,
       knownNodes: knownNodes,
       resolvePaths: resolvePaths,
       lensRegistries: lensRegistries,
@@ -94,7 +101,7 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     if (intents.isNotEmpty) fragments.add(intents);
     for (final root in intentRoots) {
       fragments.add(
-        MockFixtureEmitter().emit(
+        MockFixtureEmitter(emitter: emitter).emit(
           root,
           mockSeeds: _mockSeedsFor(root),
           knownContracts: _mockContracts(
@@ -117,32 +124,34 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
   void _addWireCodecTableFragments(
     List<String> fragments,
     PolymorphicIr ir,
-    Set<String>? onlyNodeQualNames,
-  ) {
+    Set<String>? onlyNodeQualNames, {
+    required ZorphyEmitter emitter,
+  }) {
     final tables = const WireCodecTableEmitter().tableSpecs(
       ir,
       onlyNodeQualNames: onlyNodeQualNames,
     );
     if (tables.isEmpty) return;
-    fragments.add(ZorphyEmitter.shared.emitSpecs(tables));
+    fragments.add(emitter.emitSpecs(tables));
   }
 
   /// Union matchers and sibling morphing (#231).
   void _addUnionContractFragments(
     List<String> fragments,
     PolymorphicIr ir,
-    Map<String, List<PolymorphicField>> ownFields,
-  ) {
+    Map<String, List<PolymorphicField>> ownFields, {
+    required ZorphyEmitter emitter,
+  }) {
     // Issue #231 — the rest of the union contract, unconditional:
     // `when`/`maybeWhen` matchers on the union roots and `changeTo<Sibling>`
     // morphing on every hierarchy with a sibling pair. Neither rides a
-    // `generate*` toggle.
-    const matcher = PolymorphicMatcherEmitter();
+    // `generate*` toggle. Formatted with the consumer's policy (#1372).
+    final matcher = PolymorphicMatcherEmitter.withEmitter(emitter);
     for (final root in ir.roots) {
       final fragment = matcher.emit(root: root, fields: ownFields);
       if (fragment.isNotEmpty) fragments.add(fragment);
     }
-    const morphing = PolymorphicMorphingEmitter();
+    final morphing = PolymorphicMorphingEmitter.withEmitter(emitter);
     for (final root in ir.roots) {
       if (root.archetype == ArchetypeKind.intent) continue;
       final fragment = morphing.emit(root: root, fields: ownFields);

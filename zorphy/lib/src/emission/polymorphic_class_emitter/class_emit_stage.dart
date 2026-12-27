@@ -75,7 +75,9 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
       // A concrete leaf's `copyWith` getter names its carrier pair, so the
       // pair is emitted right after the leaf (issue #432).
       if (node.isConcreteLeaf) {
-        specs.addAll(copyWithCarrierSpecs(node, allFields!));
+        specs.addAll(
+          copyWithCarrierSpecs(node, allFields!, ownFieldsByClass: fields),
+        );
       }
       for (final child in node.directSubTypes) {
         // Issue #231: a child is pruned only when it cannot NAME its parent —

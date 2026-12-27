@@ -89,8 +89,24 @@ final Logger _log = Logger('zorphy.emission');
 /// caller may write `String` + `isNullable: true` without the `?` and still
 /// get a nullable parameter in `copyWith`.
 final class PolymorphicClassEmitter {
-  /// Creates an emitter with the default page width.
-  const PolymorphicClassEmitter();
+  /// Creates an emitter with the default page width (80) and the default
+  /// trailing-commas policy ([TrailingCommas.automate]) at the latest
+  /// language version — the historical behavior for direct callers.
+  const PolymorphicClassEmitter() : _emitterOverride = null;
+
+  /// Creates an emitter that formats through [emitter], so a composer can
+  /// thread the consumer's formatter policy (arrrrny/zorphy#1372). The
+  /// configured emitter keeps the default page width; the composer is the only
+  /// caller that injects one, with the consumer's trailing-commas/language
+  /// version resolved from its package config.
+  PolymorphicClassEmitter.withEmitter(ZorphyEmitter emitter)
+    : _emitterOverride = emitter;
+
+  /// The injected formatter, or the shared default when none was injected.
+  final ZorphyEmitter? _emitterOverride;
+
+  /// The formatter every fragment this emitter produces is formatted with.
+  ZorphyEmitter get _emitter => _emitterOverride ?? _defaultEmitter;
 
   /// Whether [child] can be emitted as a class directly under [parent]
   /// (issue #231).

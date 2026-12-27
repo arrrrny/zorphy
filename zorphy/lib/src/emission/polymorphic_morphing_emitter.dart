@@ -52,11 +52,23 @@ import 'polymorphic_class_emitter.dart';
 
 /// Emits the `changeTo<Sibling>` extensions of one hierarchy.
 final class PolymorphicMorphingEmitter {
-  /// The shared emission pipeline (`code_builder` -> `dart_style`).
-  static final ZorphyEmitter _emitter = ZorphyEmitter();
+  /// The default formatter, used when no emitter was injected
+  /// ([PolymorphicMorphingEmitter.withEmitter]).
+  static final ZorphyEmitter _sharedEmitter = ZorphyEmitter();
 
-  /// Creates the morphing emitter.
-  const PolymorphicMorphingEmitter();
+  /// The injected formatter, or the shared default when none was injected.
+  final ZorphyEmitter? _emitterOverride;
+
+  /// Creates the morphing emitter with the default pipeline.
+  const PolymorphicMorphingEmitter() : _emitterOverride = null;
+
+  /// Creates the morphing emitter that formats through [emitter], so a composer
+  /// can thread the consumer's formatter policy (arrrrny/zorphy#1372).
+  PolymorphicMorphingEmitter.withEmitter(ZorphyEmitter emitter)
+    : _emitterOverride = emitter;
+
+  /// The formatter every morphing fragment is formatted with.
+  ZorphyEmitter get _emitter => _emitterOverride ?? _sharedEmitter;
 
   /// Emits every source extension of the hierarchy under [root] as one
   /// formatted fragment, or an empty string when the hierarchy has fewer
