@@ -15,6 +15,28 @@ file and the fleet file disagree, the fleet file wins unless this file is
 MORE restrictive for this repo.
 <!-- fleet-agents-pointer:end -->
 
+<!-- misfire-rule:begin -->
+## ZURAFFA MISFIRE RULE (HARD, NON-NEGOTIABLE — HARDCODED TOP RULE)
+
+**On ANY misfire (test failure, compilation error, runtime crash, unexpected output) related to zuraffa:**
+
+1. **STOP IMMEDIATELY** on the first misfire.
+2. **Report the issue** to zuraffa GitHub (`arrrrny/zuraffa`) with: the command that failed, expected vs actual output, and root cause.
+3. **Continue with a workaround** to make the task pass (e.g., skip the failing test, use an alternative approach, or mock the failing component).
+4. **Track the workaround rigidly** in the git-tracked `.workarounds/<slug>/workaround.md` folder (prefer `/skill:speckit-workaround-record`) with **why** (the misfire + root cause), **what** (exact files, lines, symbols, or skipped tests changed), the **opened GitHub issue link**, the **proper implementation plan**, and **exit criteria** — AND add an inline `WORKAROUND(<slug>): <issue-url> — .workarounds/<slug>/workaround.md` comment at every workaround site in the code.
+
+**On ANY misfire related to the repo itself (not zuraffa):**
+
+1. **STOP IMMEDIATELY** on the first misfire.
+2. **Report the issue** to the repo's GitHub with full details.
+3. **Continue with a workaround** to make the task pass.
+4. **Track the workaround rigidly** in the git-tracked `.workarounds/<slug>/workaround.md` folder (prefer `/skill:speckit-workaround-record`) with **why**, **what**, the **opened GitHub issue link**, the **proper implementation plan**, and **exit criteria** — AND add an inline `WORKAROUND(<slug>): <issue-url> — .workarounds/<slug>/workaround.md` comment at every workaround site in the code.
+
+When the upstream/tracking issue is resolved, remove the workaround and land the proper implementation with `/skill:workaround-whole <slug>`.
+
+This rule takes precedence over all other rules. Never skip a misfire, rationalize it away, or leave an untracked workaround in code.
+<!-- misfire-rule:end -->
+
 > **Fleet-governance rules:** The `misfire-rule`, `pool-pr`, `tmp-clone`,
 > `local-ci`, `test-concurrency` and `dependency-bump-rule` blocks that were
 > copied into this file are intentionally not duplicated in this constitution.
@@ -230,4 +252,3 @@ as soon as the status document exists. Poll that document with
 `zci status --status-file <path> --json` (never `ps` + log bytes by hand),
 and read the log for the full output. Never pipe a gate, and never hold a
 tool call open on one.
-
