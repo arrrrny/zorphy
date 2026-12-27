@@ -1,3 +1,8 @@
+## [3.11.7] - 2026-12-27
+
+### Change
+- Lockstep release 3.11.7 with zorphy and zorphy_migrator; no annotation API change (internal constraint floor for dependents raised to ^3.11.7 per #1226)
+
 ## [3.11.6] - 2026-12-27
 
 ### Change
