@@ -85,3 +85,46 @@ regenerated fixes the `List.unmodifiable` collapse but leaves a small
 divergence, not a regression the fix introduces gratuitously — and zuraffa CI
 excludes generated `*.zorphy.dart` from the format gate (ci.yaml:146-147), so
 it is not CI-enforced. At 3.14 the regenerated file is fully clean.
+
+## Review follow-up (#1376): `package:`-URI library path must not double `lib/`
+
+The review nitpick on #1376: `_resolveConsumerLibraryPath` built
+`<root>/lib/<uri-tail>` for every `package:` URI, doubling `lib/` under the
+standard `package:pkg/lib/x.dart` form (build_runner's AssetId path carries
+`lib/`). The paired test
+(`test/shared_part_builder_emission_test.dart`) now pins both URI forms with a
+decoy `lib/lib/analysis_options.yaml` at the doubled path, so the standard
+form fails on the unfixed resolver and the lib-relative form guards the
+existing convention.
+
+**RED evidence (commands run):**
+
+On the unfixed resolver (the source fix stashed), the new paired case fails —
+the standard `package:pkg/lib/nodes.dart` URI walks the doubled `lib/lib/`
+decoy (`automate`) instead of `lib/` (`preserve`):
+
+```
+$ dart test -j 2 test/shared_part_builder_emission_test.dart
+→ 00:11 +8 -1: Some tests failed.
+
+  Expected: TrailingCommas:<TrailingCommas.preserve>
+    Actual: TrailingCommas:<TrailingCommas.automate>
+  the standard package: URI must resolve through <root>/lib, not the doubled <root>/lib/lib path (review of #1376)
+```
+
+(the lib-relative case passes on the unfixed resolver — it is the regression
+guard for the existing convention.)
+
+**GREEN evidence (after the fix):**
+
+The resolver now prefers the standard form when the URI tail already starts
+with `lib/` and the lib-relative form otherwise, so both forms resolve to
+`<root>/lib/x.dart`:
+
+```
+$ dart test -j 2 test/shared_part_builder_emission_test.dart test/shared_part_builder_test.dart test/emission/issue_1372_trailing_commas_test.dart
+02:39 +39: All tests passed!
+```
+
+`dart analyze` on the changed source and pair test: `No issues found!`;
+`dart format --set-exit-if-changed` on both: clean.

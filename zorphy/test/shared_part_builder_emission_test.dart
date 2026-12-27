@@ -199,4 +199,55 @@ abstract class \$Holder {
       expect(visibleNodeNames(library, ir), contains('Beta'));
     });
   });
+
+  group('package:-URI library path does not double lib/ (review of #1376)', () {
+    /// Fixture: the real library at `lib/nodes.dart` carries a `preserve`
+    /// policy, and a decoy `lib/lib/analysis_options.yaml` (automate) sits at
+    /// the DOUBLED path the old resolver constructed for a standard
+    /// `package:pkg/lib/x.dart` URI — so the standard form fails on the old
+    /// code and passes on the fix, while the lib-relative form passes on both.
+    PackageConfig preserveWithDoubledDecoy() {
+      Directory('${tempDir.path}/lib').createSync(recursive: true);
+      Directory('${tempDir.path}/lib/lib').createSync();
+      File('${tempDir.path}/lib/nodes.dart')
+          .writeAsStringSync('part of unused;');
+      File('${tempDir.path}/lib/analysis_options.yaml')
+          .writeAsStringSync('formatter:\n  trailing_commas: preserve\n');
+      File('${tempDir.path}/lib/lib/analysis_options.yaml')
+          .writeAsStringSync('formatter:\n  trailing_commas: automate\n');
+      return PackageConfig([Package('test_pkg', Uri.directory(tempDir.path))]);
+    }
+
+    test(
+      'a standard package:pkg/lib/x.dart URI resolves to <root>/lib/x.dart',
+      () {
+        final resolved = consumerTrailingCommas(
+          preserveWithDoubledDecoy(),
+          AssetId('test_pkg', 'lib/nodes.dart'),
+          Uri.parse('package:test_pkg/lib/nodes.dart'),
+        );
+        expect(
+          resolved,
+          TrailingCommas.preserve,
+          reason:
+              'the standard package: URI must resolve through <root>/lib, '
+              'not the doubled <root>/lib/lib path (review of #1376)',
+        );
+      },
+    );
+
+    test('a lib-relative package:pkg/x.dart URI still resolves to <root>/lib/x.dart', () {
+      final resolved = consumerTrailingCommas(
+        preserveWithDoubledDecoy(),
+        AssetId('test_pkg', 'lib/nodes.dart'),
+        Uri.parse('package:test_pkg/nodes.dart'),
+      );
+      expect(
+        resolved,
+        TrailingCommas.preserve,
+        reason:
+            'a lib-relative package: URI must still map to <root>/lib/x.dart',
+      );
+    });
+  });
 }

@@ -138,11 +138,12 @@ TrailingCommas consumerTrailingCommas(
 /// `analysis_options.yaml` can be found by walking upward.
 ///
 /// Prefers [inputLibraryUri]: build runners hand `package:` URIs for library
-/// inputs rather than `file:` ones, and a `package:` URI is relative to the
-/// package's `lib/` directory, so it maps to `<root>/lib/<path>` via the
-/// package config. Falls back to the asset id's package root for
-/// `asset:`/other schemes, and returns null when neither resolves so the
-/// caller defaults to automate (arrrrny/zorphy#1372).
+/// inputs rather than `file:` ones. A `package:` URI is either lib-relative
+/// (`package:pkg/x.dart`) or absolute to the package root
+/// (`package:pkg/lib/x.dart`, build_runner's AssetId path includes `lib/`); both
+/// map to `<root>/lib/<path>` without doubling `lib/`. Falls back to the asset
+/// id's package root for `asset:`/other schemes, and returns null when neither
+/// resolves so the caller defaults to automate (arrrrny/zorphy#1372).
 String? _resolveConsumerLibraryPath(
   PackageConfig packageConfig,
   AssetId inputId,
@@ -154,7 +155,13 @@ String? _resolveConsumerLibraryPath(
     if (segments.length < 2) return null;
     final package = packageConfig[segments.first];
     if (package == null || package.root.scheme != 'file') return null;
-    return '${package.root.toFilePath()}/lib/${segments.skip(1).join('/')}';
+    final rootPath = package.root.toFilePath();
+    final tail = segments.skip(1).join('/');
+    // The standard form (`package:pkg/lib/x.dart`) already carries `lib/`; the
+    // lib-relative form (`package:pkg/x.dart`) does not. Prefer the standard
+    // form when the tail starts with `lib/` so the constructed path never
+    // doubles it (review of #1376).
+    return tail.startsWith('lib/') ? '$rootPath/$tail' : '$rootPath/lib/$tail';
   }
   final root = packageConfig[inputId.package]?.root;
   if (root == null || root.scheme != 'file') return null;
