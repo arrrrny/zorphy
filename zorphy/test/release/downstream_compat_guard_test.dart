@@ -78,6 +78,10 @@ dependencies:
 ''');
   File('${downstream.path}/lib/zuraffa_core.dart').writeAsStringSync('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+// Mirror the real zuraffa_core 8.0.0-dev.68, which re-exports
+// zorphy_annotation, so the smoke shapes resolve their annotations via
+// zuraffa_core (no redundant direct import in shapes.dart).
+export 'package:zorphy_annotation/zorphy_annotation.dart';
 
 class AppFailure {
   const AppFailure(this.message);
@@ -297,6 +301,10 @@ dependencies:
       // as one.
       File('${downstream.path}/lib/zuraffa_core.dart').writeAsStringSync('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+// Mirror the real zuraffa_core 8.0.0-dev.68, which re-exports
+// zorphy_annotation, so the smoke shapes resolve their annotations via
+// zuraffa_core (no redundant direct import in shapes.dart).
+export 'package:zorphy_annotation/zorphy_annotation.dart';
 
 class AppFailure {
   const AppFailure();
