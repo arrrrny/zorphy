@@ -115,3 +115,34 @@ when it decodes the nested type.
 - touched slice (`zorphy_query_predicates_test.dart`, `zorphy_nested_filter_test.dart`,
   `zorphy_field_test.dart`, `api_summary_golden_test.dart`)
   → `00:21 +87: All tests passed!`
+
+---
+
+## zorphy#1371 — split zorphy_query_predicates.dart (674 LOC) into <=450-LOC parts
+
+**RED evidence:**
+
+- `cd zorphy_annotation && dart test test/lib_size_guard_test.dart -j 2`
+  → `00:00 +0 -1: Some tests failed.` against the pre-split tree:
+  - `no hand-written file under zorphy_annotation/lib/ exceeds 600 LOC` —
+    `Expected: empty` / `Actual: ['src/zorphy_query_predicates.dart (674 LOC)']`
+
+**GREEN step.** Split the single 674-LOC library into the library entry
+`zorphy_query_predicates.dart` (262 LOC — `ZorphyFilter` + the wire decoder and
+depth/cycle guards) and two cohesive part files: `zorphy_predicates_operators.dart`
+(207 LOC — the atomic operator classes) and `zorphy_predicates_combinators.dart`
+(221 LOC — `ZorphyAnd`/`ZorphyOr`/`ZorphyNot`/`ZorphyNested`, `ZorphySort`,
+`ZorphyKeySort`). Public symbols, the `api.txt` golden and every existing test
+are unchanged; the split is a pure move. Each new part carries a mirrored
+asserting test (pairing gate, AGENTS.md §3.9).
+
+**GREEN evidence:**
+
+- `cd zorphy_annotation && dart test test/lib_size_guard_test.dart -j 2`
+  → `All tests passed!`
+- `cd zorphy_annotation && dart test -j 2 test/zorphy_predicates_operators_test.dart test/zorphy_predicates_combinators_test.dart test/zorphy_query_predicates_test.dart test/zorphy_key_sort_test.dart test/zorphy_nested_filter_test.dart test/lib_size_guard_test.dart`
+  → `00:01 +49: All tests passed!`
+- `dart analyze --fatal-infos` on the 3 lib files + 2 new pair tests + the guard
+  → `No issues found!`
+- `cd zorphy_annotation && dart test test/api_summary_golden_test.dart -j 2`
+  → `All tests passed!` (api.txt unchanged)
