@@ -179,7 +179,10 @@ final class ArchetypeComposer {
     // declared `static const`, so it references the constant instead of
     // re-emitting the literal — one `'/field'` per field, not two (review
     // finding on #803).
-    final pointerEmitter = JsonPointerEmitter(ir, localQualNames: onlyNodeQualNames);
+    final pointerEmitter = JsonPointerEmitter(
+      ir,
+      localQualNames: onlyNodeQualNames,
+    );
     final codec = BoundaryCodecEmitter(
       maxDepth: 64,
       pointerConstNames: pointerEmitter.pointerConstNames(),

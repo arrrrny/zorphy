@@ -65,8 +65,8 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
     final leaves = (localQualNames == null)
         ? allLeaves
         : allLeaves
-            .where((l) => localQualNames.contains(l.qualifiedName))
-            .toList();
+              .where((l) => localQualNames.contains(l.qualifiedName))
+              .toList();
     if (leaves.isEmpty) return 'entity';
     final arms = [
       for (final leaf in leaves)
@@ -79,7 +79,8 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
     // would be an unreachable case on an already-exhaustive switch. A parent
     // emitted `base` (a cross-library subtype exists, #1383) is open, so a
     // switch over it needs the fallback even when every local leaf is listed.
-    final needsFallback = !_emitsSealed(node) ||
+    final needsFallback =
+        !_emitsSealed(node) ||
         _omitsGenericLeaf(node) ||
         (localQualNames != null &&
             allLeaves.any((l) => !localQualNames.contains(l.qualifiedName)));
@@ -94,15 +95,17 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
   /// open type needs a fallback arm to be exhaustive.
   bool _emitsSealed(ZorphyNodeIr node) {
     final sep = node.qualifiedName.indexOf('#');
-    final ownLibrary =
-        sep < 0 ? node.qualifiedName : node.qualifiedName.substring(0, sep);
+    final ownLibrary = sep < 0
+        ? node.qualifiedName
+        : node.qualifiedName.substring(0, sep);
     final seen = <ZorphyNodeIr>{node};
     final queue = <ZorphyNodeIr>[...node.directSubTypes];
     while (queue.isNotEmpty) {
       final subtype = queue.removeLast();
       final ssep = subtype.qualifiedName.indexOf('#');
-      final subLibrary =
-          ssep < 0 ? subtype.qualifiedName : subtype.qualifiedName.substring(0, ssep);
+      final subLibrary = ssep < 0
+          ? subtype.qualifiedName
+          : subtype.qualifiedName.substring(0, ssep);
       if (subLibrary != ownLibrary) return false;
       if (seen.add(subtype)) queue.addAll(subtype.directSubTypes);
     }

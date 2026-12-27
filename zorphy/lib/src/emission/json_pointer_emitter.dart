@@ -330,8 +330,8 @@ final class JsonPointerEmitter {
     final localLeaves = localQualNames == null
         ? allLeaves
         : allLeaves
-            .where((l) => localQualNames!.contains(l.qualifiedName))
-            .toList();
+              .where((l) => localQualNames!.contains(l.qualifiedName))
+              .toList();
     // A leaf that COMPUTES the member as a getter has no `copyWith` parameter
     // for it (issue #972), so its arm would not compile: leave it to the
     // no-op fallback.
@@ -499,8 +499,8 @@ final class JsonPointerEmitter {
     final leaves = localQualNames == null
         ? allLeaves
         : allLeaves
-            .where((l) => localQualNames!.contains(l.qualifiedName))
-            .toList();
+              .where((l) => localQualNames!.contains(l.qualifiedName))
+              .toList();
     for (final leaf in leaves) {
       for (final field in _visibleFields(leaf).entries) {
         if (visible.contains(field.key)) continue;

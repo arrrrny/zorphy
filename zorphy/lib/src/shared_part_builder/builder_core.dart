@@ -530,6 +530,7 @@ class _ZorphySharedPartBuilder extends Builder {
 class _PkgGraph {
   _PkgGraph(this.libraries, this.importers);
   final List<LibraryElement> libraries;
+
   /// Reverse edges: importers[target] = same-package libraries importing target.
   final Map<LibraryElement, List<LibraryElement>> importers;
 }

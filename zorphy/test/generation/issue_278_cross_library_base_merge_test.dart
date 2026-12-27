@@ -242,25 +242,30 @@ void main() {
       // Prefer a hermetic resolve from the shared pub cache, like the #436
       // probe; fall back to a networked resolve only when offline cannot
       // satisfy the path dependency.
-      var pubGet = Process.runSync('dart', ['pub', 'get', '--offline'],
-          workingDirectory: probe.path);
+      var pubGet = Process.runSync('dart', [
+        'pub',
+        'get',
+        '--offline',
+      ], workingDirectory: probe.path);
       if (pubGet.exitCode != 0) {
-        pubGet = Process.runSync('dart', ['pub', 'get'],
-            workingDirectory: probe.path);
+        pubGet = Process.runSync('dart', [
+          'pub',
+          'get',
+        ], workingDirectory: probe.path);
       }
       if (pubGet.exitCode != 0) {
         fail('probe pub get failed:\n${pubGet.stdout}\n${pubGet.stderr}');
       }
-      final analyze = Process.runSync(
-        'dart',
-        ['analyze', 'lib'],
-        workingDirectory: probe.path,
-      );
+      final analyze = Process.runSync('dart', [
+        'analyze',
+        'lib',
+      ], workingDirectory: probe.path);
       final output = '${analyze.stdout}\n${analyze.stderr}';
       expect(
         analyze.exitCode,
         0,
-        reason: 'the generated cross-library hierarchy must compile with ZERO '
+        reason:
+            'the generated cross-library hierarchy must compile with ZERO '
             'errors (no final-class-extends / missing-super-ctor):\n$output',
       );
       expect(output.contains("can't be extended"), isFalse, reason: output);
@@ -269,8 +274,10 @@ void main() {
         isFalse,
         reason: output,
       );
-      final run = Process.runSync('dart', ['run', 'lib/main.dart'],
-          workingDirectory: probe.path);
+      final run = Process.runSync('dart', [
+        'run',
+        'lib/main.dart',
+      ], workingDirectory: probe.path);
       expect(
         run.exitCode,
         0,

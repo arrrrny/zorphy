@@ -23,8 +23,8 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
       final helperNodes = onlyNodeQualNames == null
           ? codecNodes
           : codecNodes
-              .where((n) => onlyNodeQualNames.contains(n.qualifiedName))
-              .toList();
+                .where((n) => onlyNodeQualNames.contains(n.qualifiedName))
+                .toList();
       final noWidenClassNames = {
         for (final node in helperNodes)
           if (node.archetype == ArchetypeKind.intent) node.className,
