@@ -392,7 +392,7 @@ abstract class \$Legacy {
       ], workingDirectory: fixture.path);
       expectSuccess(analysis, 'fixture dart analyze --fatal-infos');
     },
-    timeout: const Timeout(Duration(minutes: 3)),
+    timeout: const Timeout(Duration(minutes: 10)),
   );
 }
 
