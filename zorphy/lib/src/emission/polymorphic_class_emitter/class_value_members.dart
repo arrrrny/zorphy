@@ -122,6 +122,11 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
     ZorphyNodeIr node,
     List<PolymorphicField> fields, {
     bool includeSuperInterface = true,
+    // The hierarchy's OWN-field map (className -> its declared PolymorphicField
+    // list), needed to tell whether an ANCESTOR widened a field the child
+    // redeclared non-nullable (review finding on #1388). Null for a single-node
+    // fragment with no ancestors (emitNode).
+    Map<String, List<PolymorphicField>>? ownFieldsByClass,
   }) {
     final interfaceName = '${node.cleanName}CopyWith';
     final carrierName = '_${node.cleanName}CopyWith';
@@ -155,18 +160,52 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
     bool usesSentinel(PolymorphicField field) =>
         field.isNullable || PolymorphicClassEmitter.isDynamicField(field);
 
-    /// Whether [field]'s type is one of the node's generic type parameters
-    /// (e.g. the `T` in `T? staleData`).
+    /// Whether [field]'s type references ANY of [node]'s generic type
+    /// parameters — bare (`T? staleData`), a bounded declaration (`T extends
+    /// num`, compared by bare name), or inside a compound type (`List<T>?`,
+    /// `Map<String, T>?`).
     ///
-    /// Such a field keeps the strict `T?` interface parameter (issue #432
+    /// Such a field keeps the strict interface parameter (issue #432
     /// compile-time rejection); widening it to `Object?` would reintroduce the
-    /// runtime-cast hole #432 fixed and break its compile-time negative test.
-    /// Concrete nullable/dynamic fields are widened instead (issue #1387).
+    /// runtime-cast hole #432 fixed and break its compile-time negative test
+    /// (review findings on #1388). Concrete nullable/dynamic fields are widened
+    /// instead (issue #1387). The comparison is textual and word-boundary
+    /// based, matching the facade's conservative textual style; it errs toward
+    /// strict, which is the safe direction for #432.
     bool isTypeParameterField(ZorphyNodeIr node, PolymorphicField field) {
-      final type = field.type.endsWith('?')
-          ? field.type.substring(0, field.type.length - 1)
-          : field.type;
-      return node.typeParameters.contains(type);
+      final parameters = PolymorphicClassEmitter.bareParameterNames(
+        node.typeParameters,
+      );
+      if (parameters.isEmpty) return false;
+      final alternation = parameters.map(RegExp.escape).join('|');
+      final reference = RegExp(r'\b(?:' + alternation + r')\b');
+      return reference.hasMatch(field.type);
+    }
+
+    /// Whether an ANCESTOR declares [field]'s name with a sentinel-widened
+    /// parameter (issue #1387 widening: nullable/dynamic, not a type-param
+    /// field), so the child interface must stay at least `Object?` for that
+    /// inherited name to remain a valid contravariant override of the parent
+    /// interface (review finding on #1388). The ancestor's OWN scope decides
+    /// its interface parameter.
+    bool widenedByAncestor(
+      ZorphyNodeIr node,
+      PolymorphicField field,
+      Map<String, List<PolymorphicField>>? ownFieldsByClass,
+    ) {
+      if (ownFieldsByClass == null) return false;
+      for (final ancestor in node.superTypes) {
+        for (final ancestorField
+            in ownFieldsByClass[ancestor.className] ??
+                const <PolymorphicField>[]) {
+          if (ancestorField.name != field.name) continue;
+          if (usesSentinel(ancestorField) &&
+              !isTypeParameterField(ancestor, ancestorField)) {
+            return true;
+          }
+        }
+      }
+      return false;
     }
 
     return [
@@ -192,15 +231,32 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
               // as redundant. Emitting `Object? = _sentinel` (a valid
               // contravariant override of the carrier's own signature) removes
               // the implicit null default. A generic type-parameter field
-              // (`T? staleData`) keeps the strict `T?` (issue #432).
+              // (`T? staleData`, including bounded/compound) keeps the strict
+              // parameter (issue #432, review findings on #1388).
               final widenToSentinel =
                   usesSentinel(field) && !isTypeParameterField(node, field);
+              // #1388 follow-on: a cross-library child (one whose interface implements a
+              // parent interface) that redeclares a widened parent field
+              // non-nullable must still emit that inherited parameter as
+              // `Object?` (NO default, matching the child carrier's keep-on-null
+              // form) to stay a valid contravariant override of the parent
+              // interface, which widened it to `Object? = _sentinel`. The
+              // narrower child type would be an invalid_override. Scoped to
+              // nodes that implement a parent interface — same-library sealed
+              // children stay unchanged (review finding on #1388).
+              final forcedObject =
+                  superInterface != null &&
+                  !widenToSentinel &&
+                  !isTypeParameterField(node, field) &&
+                  widenedByAncestor(node, field, ownFieldsByClass);
               m.optionalParameters.add(
                 Parameter((p) {
                   p.name = field.name;
                   p.named = true;
                   p.type = referType(
-                    widenToSentinel ? 'Object?' : paramType(field),
+                    (widenToSentinel || forcedObject)
+                        ? 'Object?'
+                        : paramType(field),
                   );
                   if (widenToSentinel) p.defaultTo = Code(sentinel);
                 }),

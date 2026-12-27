@@ -24,6 +24,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 
 import 'package:zorphy/src/emission/archetype_composer.dart';
+import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
@@ -117,10 +118,22 @@ Directory _probePackage(
   for (final entry in extra.entries) {
     File('${probe.path}/lib/${entry.key}').writeAsStringSync(entry.value);
   }
-  final pubGet = Process.runSync('dart', [
+  // Resolve the probe's dependencies. A fresh online resolution can hit a
+  // stale pub.dev credential in some environments (this sandbox has one); the
+  // warm pub cache makes `--offline` a reliable fallback, so try online first
+  // and fall back rather than failing the probe on a transient credential
+  // error.
+  var pubGet = Process.runSync('dart', [
     'pub',
     'get',
   ], workingDirectory: probe.path);
+  if (pubGet.exitCode != 0) {
+    pubGet = Process.runSync('dart', [
+      'pub',
+      'get',
+      '--offline',
+    ], workingDirectory: probe.path);
+  }
   if (pubGet.exitCode != 0) {
     fail('dart pub get failed:\n${pubGet.stdout}\n${pubGet.stderr}');
   }
@@ -172,6 +185,76 @@ Future<PolymorphicIr> _resolve(String source) async {
   } finally {
     if (fixture.existsSync()) fixture.deleteSync(recursive: true);
   }
+}
+
+/// Emits the cross-library parent/child pair from the #1388 review finding:
+/// the parent `$Shape` (library base.dart) has nullable `String? nickname` (so
+/// its interface widens it to `Object? nickname = _sentinel`); the child
+/// `$Circle` (library child.dart — FOREIGN, so the parent is a local leaf and
+/// the child's interface implements `ShapeCopyWith`) redeclares `nickname`
+/// non-nullable `String nickname` and adds `radius`. Returns the emitted
+/// source (both interfaces + carriers + concrete classes).
+String _emitCrossLibraryPair() {
+  final parentFields = <PolymorphicField>[
+    const PolymorphicField(name: 'id', type: 'String'),
+    const PolymorphicField(name: 'nickname', type: 'String', isNullable: true),
+  ];
+  final childFields = <PolymorphicField>[
+    const PolymorphicField(
+      name: 'nickname',
+      type: 'String',
+    ), // redeclared non-nullable
+    const PolymorphicField(name: 'radius', type: 'double'),
+  ];
+
+  ZorphyNodeIr leaf({
+    required String className,
+    required String qualifiedName,
+    required String cleanName,
+    required List<ZorphyNodeIr> superTypes,
+    required List<ZorphyNodeIr> directSubTypes,
+  }) => ZorphyNodeIr(
+    className: className,
+    qualifiedName: qualifiedName,
+    cleanName: cleanName,
+    archetype: ArchetypeKind.entity,
+    isSealedRoot: false,
+    isAbstractIntermediate: false,
+    isConcreteLeaf: true,
+    superTypes: superTypes,
+    directSubTypes: directSubTypes,
+    allConcreteLeaves: const [],
+    discriminatorKey: 'kind',
+    discriminatorValue: cleanName.toLowerCase(),
+    principalKeyFields: const ['id'],
+    fields: const <ZorphyFieldIr>[],
+    typeParameters: const [],
+    computedGetters: const [],
+  );
+
+  // Growable slot so the parent can list the child before the child exists
+  // (the hierarchy is a cycle).
+  final childSlots = <ZorphyNodeIr>[];
+  final parent = leaf(
+    className: r'$Shape',
+    qualifiedName: r'package:fixture/base.dart#$Shape',
+    cleanName: 'Shape',
+    superTypes: const [],
+    directSubTypes: childSlots,
+  );
+  final child = leaf(
+    className: r'$Circle',
+    qualifiedName: r'package:fixture/child.dart#$Circle',
+    cleanName: 'Circle',
+    superTypes: [parent],
+    directSubTypes: const [],
+  );
+  childSlots.add(child);
+  return const PolymorphicClassEmitter().emit(
+    root: parent,
+    fields: {r'$Shape': parentFields, r'$Circle': childFields},
+    includeSentinelDeclarations: true,
+  );
 }
 
 void main() {
@@ -279,6 +362,160 @@ void main() {
         reason: 'runtime probe failed:\n${run.stdout}\n${run.stderr}',
       );
       expect('${run.stdout}', contains('RUNTIME OK'));
+    });
+  });
+
+  group('issue #1388 review follow-ups — compile-level proof', () {
+    test('bounded/compound generic fields stay strict at the consumer: a '
+        'wrong-typed argument is a compile error (#432 boundary extended)', () async {
+      // Box<T extends num> with `T? staleData` (bounded), `List<T>? items` and
+      // `Map<String, T>? lookup` (compound) and a concrete nullable `note`.
+      // The interface must keep the bounded/compound generics strict (not
+      // widen to Object? = _sentinel) while widening the concrete `note`, so a
+      // wrong-typed argument on a generic field is a compile-time error.
+      const source =
+          '$_annotationImport'
+          r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+sealed class $Box<T extends num> {
+  const $Box();
+}
+
+@ZorphyValue()
+final class $BoxFilled<T extends num> implements $Box<T> {
+  final T? staleData;
+  final List<T>? items;
+  final Map<String, T>? lookup;
+  final String? note; // concrete nullable -> widens
+  const $BoxFilled({this.staleData, this.items, this.lookup, this.note});
+}
+''';
+      final ir = await _resolve(source);
+      final emitted = const ArchetypeComposer().compose(ir);
+
+      // Interface shape: bounded/compound generics strict, concrete widened.
+      expect(emitted, contains('T? staleData'));
+      expect(emitted, contains('List<T>? items'));
+      expect(emitted, contains('Map<String, T>? lookup'));
+      expect(emitted, contains('Object? note = _sentinel'));
+
+      final probe = _probePackage(
+        emitted,
+        extra: {
+          'main.dart': '''
+import 'emitted.dart';
+
+void main() {
+  final orig = BoxFilled<int>.fromTrusted(
+    staleData: 1,
+    items: [1, 2],
+    lookup: {'a': 1},
+    note: 'n',
+  );
+  // Wrong-typed values on the generic fields must be compile-time errors.
+  final bad1 = orig.copyWith(staleData: 'wrong');
+  final bad2 = orig.copyWith(items: <String>['wrong']);
+  final bad3 = orig.copyWith(lookup: {'a': 'wrong'});
+  print(bad1); // never reached
+}
+''',
+        },
+      );
+      final analyze = _run([
+        'analyze',
+        '--fatal-infos',
+        'lib/main.dart',
+      ], workingDirectory: probe.path);
+      expect(
+        analyze.exitCode,
+        isNonZero,
+        reason:
+            'generic wrong-typed args must be compile errors, but analyze passed:\n'
+            '${analyze.stdout}',
+      );
+      expect(
+        '${analyze.stdout}\n${analyze.stderr}',
+        contains('argument_type_not_assignable'),
+        reason:
+            'expected argument_type_not_assignable, got:\n${analyze.stdout}',
+      );
+    });
+
+    test('cross-library child redeclaring the widened parent field non-nullable: '
+        'the emitted interfaces compile (override valid)', () {
+      final emitted = _emitCrossLibraryPair();
+      final parentIface = _interfaceBlock(emitted, 'ShapeCopyWith');
+      final childIface = _interfaceBlock(emitted, 'CircleCopyWith');
+      // The child interface must not narrow the inherited widened param.
+      expect(childIface, isNot(contains('String? nickname')));
+      expect(childIface, contains('Object? nickname'));
+
+      // Compile the REAL emitted interfaces (with minimal stub types for the
+      // return types and the sentinel) in a probe. Before the fix the child
+      // interface carried the narrowed `String? nickname`, an invalid_override
+      // of the parent's `Object? nickname = _sentinel`; after the fix it is
+      // `Object? nickname` (no default) and the override compiles.
+      final library =
+          '''
+const _sentinel = Object();
+
+class Shape {
+  const Shape();
+}
+
+class Circle extends Shape {
+  const Circle();
+}
+
+$parentIface
+
+$childIface
+''';
+      // Probe without the annotation prepend (the stubs don't import it, so the
+      // prepended import would be an unused-import warning under --fatal-infos).
+      final probeParent = Directory('test/.issue1387_probe_$pid')
+        ..createSync(recursive: true);
+      final probe = probeParent.createTempSync('probe_');
+      addTearDown(() {
+        if (probe.existsSync()) probe.deleteSync(recursive: true);
+        if (probeParent.existsSync() && probeParent.listSync().isEmpty) {
+          probeParent.deleteSync();
+        }
+      });
+      File('${probe.path}/pubspec.yaml').writeAsStringSync(
+        'name: fix1388_probe\n'
+        'environment:\n'
+        '  sdk: ">=3.11.0 <4.0.0"\n'
+        'dependencies:\n'
+        '  zorphy_annotation:\n'
+        '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
+      );
+      Directory('${probe.path}/lib').createSync();
+      File('${probe.path}/lib/emitted.dart').writeAsStringSync(library);
+      final pubGet = Process.runSync('dart', [
+        'pub',
+        'get',
+        '--offline',
+      ], workingDirectory: probe.path);
+      expect(
+        pubGet.exitCode,
+        0,
+        reason: 'probe pub get failed:\n${pubGet.stdout}\n${pubGet.stderr}',
+      );
+      final analyze = _run([
+        'analyze',
+        '--fatal-infos',
+        'lib/emitted.dart',
+      ], workingDirectory: probe.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'emitted cross-library interfaces must compile (invalid_override?):\n'
+            '${analyze.stdout}\n${analyze.stderr}',
+      );
     });
   });
 }
