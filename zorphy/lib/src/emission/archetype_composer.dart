@@ -63,6 +63,8 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:dart_style/dart_style.dart';
+import 'package:pub_semver/pub_semver.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart' show ZorphyMock;
 
 import '../common/name_type.dart';
@@ -134,8 +136,20 @@ final class ArchetypeComposer {
     Set<String>? visibleMockContracts,
     Set<String>? visibleNodeNames,
     Set<String> foreignMockContracts = const {},
+    TrailingCommas? trailingCommas,
+    Version? languageVersion,
   }) {
     if (ir.roots.isEmpty) return '';
+
+    // Format every fragment with the consumer's formatter policy
+    // (arrrrny/zorphy#1372): a `trailing_commas: preserve` consumer must not
+    // receive the automated attached-multiline `all` registry its gate
+    // rewrites to the expanded form. Null args keep the historical default
+    // (automate at the latest language version) for direct callers.
+    final emitter = ZorphyEmitter(
+      trailingCommas: trailingCommas ?? TrailingCommas.automate,
+      languageVersion: languageVersion,
+    );
 
     final fragments = <String>[];
 
@@ -214,6 +228,7 @@ final class ArchetypeComposer {
         visibleMockContracts: visibleMockContracts,
         foreignMockContracts: foreignMockContracts,
         needsSentinel: needsSentinel,
+        emitter: emitter,
       ),
     );
     // The sentinel declaration normally rides the first non-intent hierarchy,
@@ -221,7 +236,7 @@ final class ArchetypeComposer {
     // it (issue #1137), so the composer declares it once here instead.
     if (needsSentinel && codecRoots.isEmpty) {
       fragments.add(
-        ZorphyEmitter.shared.emitSpecs(
+        emitter.emitSpecs(
           const PolymorphicClassEmitter().sentinelDeclarations(),
         ),
       );
@@ -237,8 +252,13 @@ final class ArchetypeComposer {
       payloads: payloads,
       knownNodes: knownNodes,
       topLevelIr: topLevelIr,
+      emitter: emitter,
     );
-    _addTopLevelSurfaceFragments(fragments, descriptorGenerator);
+    _addTopLevelSurfaceFragments(
+      fragments,
+      descriptorGenerator,
+      emitter: emitter,
+    );
     _addIntentFragments(
       fragments,
       ir,
@@ -249,9 +269,15 @@ final class ArchetypeComposer {
       resolvePaths: resolvePaths,
       lensRegistries: lensRegistries,
       pointerConsts: pointerConsts,
+      emitter: emitter,
     );
-    _addUnionContractFragments(fragments, ir, ownFields);
-    _addWireCodecTableFragments(fragments, ir, onlyNodeQualNames);
+    _addUnionContractFragments(fragments, ir, ownFields, emitter: emitter);
+    _addWireCodecTableFragments(
+      fragments,
+      ir,
+      onlyNodeQualNames,
+      emitter: emitter,
+    );
 
     return fragments.where((fragment) => fragment.isNotEmpty).join('\n\n');
   }

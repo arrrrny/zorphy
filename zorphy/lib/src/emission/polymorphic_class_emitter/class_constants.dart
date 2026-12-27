@@ -47,7 +47,8 @@ const String sentinelType = '_ZorphyCopyWithSentinel';
 
 /// The shared emission pipeline (`code_builder` -> `dart_style`).
 ///
-/// One instance per call is what a fresh [ZorphyEmitter] would already cost;
-/// being a field keeps the emitter itself `const` while still reusing the
-/// pipeline's single formatting path.
-final ZorphyEmitter _emitter = ZorphyEmitter();
+/// The default a [PolymorphicClassEmitter] falls back to when no emitter was
+/// injected ([PolymorphicClassEmitter.withEmitter]); being a field keeps a
+/// default-constructed emitter `const` while still reusing the pipeline's
+/// single formatting path.
+final ZorphyEmitter _defaultEmitter = ZorphyEmitter();

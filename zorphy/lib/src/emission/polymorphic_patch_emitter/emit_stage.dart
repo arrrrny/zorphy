@@ -25,7 +25,7 @@ extension PolymorphicPatchEmitStage on PolymorphicPatchEmitter {
   }) {
     _requireSubtypes(subtypeNames);
     _requireNoReservedFields(fields);
-    return PolymorphicPatchEmitter._emit([
+    return _emit([
       buildRootClass(
         rootName: rootName,
         fields: fields,
@@ -55,7 +55,7 @@ extension PolymorphicPatchEmitStage on PolymorphicPatchEmitter {
     Map<String, String> pointerConstNames = const {},
   }) {
     _requireNoReservedFields(fields);
-    return PolymorphicPatchEmitter._emit([
+    return _emit([
       buildSubtypeClass(
         subtypeName: subtypeName,
         rootName: rootName,
@@ -81,7 +81,7 @@ extension PolymorphicPatchEmitStage on PolymorphicPatchEmitter {
     Map<String, String> pointerConstNames = const {},
   }) {
     _requireNoReservedFields(fields);
-    return PolymorphicPatchEmitter._emit([
+    return _emit([
       buildSubtypeClass(
         subtypeName: name,
         rootName: name,
@@ -119,7 +119,7 @@ extension PolymorphicPatchEmitStage on PolymorphicPatchEmitter {
     Map<String, String> pointerConstNames = const {},
   }) {
     _requireNoReservedFields(fields);
-    return PolymorphicPatchEmitter._emit([
+    return _emit([
       buildIntermediateClass(
         name: name,
         rootName: rootName,

@@ -1,5 +1,6 @@
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 /// Emits formatted Dart source from a [Library] spec.
 ///
@@ -22,21 +23,42 @@ class ZorphyEmitter {
   /// The underlying formatter instance (created once, reused).
   final DartFormatter _formatter;
 
-  /// Creates a new emitter with the default page width (80).
-  ZorphyEmitter()
-    : pageWidth = defaultPageWidth,
-      _formatter = DartFormatter(
-        languageVersion: DartFormatter.latestLanguageVersion,
-        pageWidth: defaultPageWidth,
-      );
+  /// Creates a new emitter with the default page width (80) and the default
+  /// trailing-commas policy ([TrailingCommas.automate]) at the latest
+  /// language version.
+  ///
+  /// [trailingCommas] and [languageVersion] let a caller pin the consumer's
+  /// formatter policy (arrrrny/zorphy#1372): a fragment formatted with the
+  /// consumer's `trailing_commas` is a fixed point of that consumer's own
+  /// `dart format`, while the default keeps the historical automated output
+  /// for every existing caller.
+  ZorphyEmitter({
+    int pageWidth = defaultPageWidth,
+    TrailingCommas trailingCommas = TrailingCommas.automate,
+    Version? languageVersion,
+  }) : pageWidth = pageWidth,
+       _formatter = DartFormatter(
+         languageVersion:
+             languageVersion ?? DartFormatter.latestLanguageVersion,
+         pageWidth: pageWidth,
+         trailingCommas: trailingCommas,
+       );
 
   /// Creates a new emitter with a custom page width.
-  ZorphyEmitter.withPageWidth(int width)
-    : pageWidth = width,
-      _formatter = DartFormatter(
-        languageVersion: DartFormatter.latestLanguageVersion,
-        pageWidth: width,
-      );
+  ///
+  /// [trailingCommas] and [languageVersion] are optional and default to the
+  /// automated policy and the latest language version, matching [ZorphyEmitter].
+  ZorphyEmitter.withPageWidth(
+    int width, {
+    TrailingCommas trailingCommas = TrailingCommas.automate,
+    Version? languageVersion,
+  }) : pageWidth = width,
+       _formatter = DartFormatter(
+         languageVersion:
+             languageVersion ?? DartFormatter.latestLanguageVersion,
+         pageWidth: width,
+         trailingCommas: trailingCommas,
+       );
 
   /// Emits the given [library] spec to a formatted Dart source string.
   ///
