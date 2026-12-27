@@ -138,6 +138,65 @@ const _mutationUnderPlainMarker = '''
   → `Undetected Mutations: 3 (2.63%)` on the base; `0 (0.00%)` on HEAD.
 ''';
 
+/// An analyze-based RED record (issue #1404): the GENERATED code did not
+/// analyze before the fix — `dart analyze` reported a non-zero issue count —
+/// and the cycle-log records that count. This is the evidence PR #1401's
+/// cycle-log carries for #1399. The gate must accept it as shape 3. Root
+/// `specs/` path, so this test isolates the shape-3 fix from the pathspec fix.
+const _analyzeRedCycleLog = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — analyze-based red
+
+**RED evidence (before the fix):**
+
+- generated `base_shape.zorphy.dart` called `Shape.fromTrusted(...)` on an
+  abstract base; `dart analyze lib/crosslib/` (parts un-excluded) → `19 issues`
+  (12 errors, 2 unused `_XCopyWith` warnings) before the fix.
+''';
+
+/// A shape-1 (test-failure) RED placed under `zorphy/specs/` — the real
+/// convention (e.g. `zorphy/specs/1399-.../tdd/cycle-log.md`). The
+/// shape-1 evidence isolates the PATHSPEC fix: before the pathspec fix the
+/// root-anchored pathspec never sees a `zorphy/specs/` cycle-log at all, so
+/// this fails for the pathspec reason alone.
+const _shape1RedZorphySpecsCycleLog = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — a behavior
+
+**RED evidence (commands run, outputs excerpted):**
+
+- `dart test test/runtime/example_test.dart` → `00:00 +0 -1: Some tests failed`
+''';
+
+/// The full PR #1401 shape: a cycle-log under `zorphy/specs/` carrying an
+/// analyze-based RED. Both the pathspec fix AND the shape-3 fix are needed for
+/// this to pass — the integration case.
+const _analyzeRedZorphySpecsCycleLog = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — analyze-based red
+
+**RED evidence (before the fix):**
+
+- generated `base_shape.zorphy.dart` called `Shape.fromTrusted(...)`;
+  `dart analyze lib/crosslib/` (parts un-excluded) → `19 issues` before the fix.
+''';
+
+/// A RED marker plus an analyze command but a CLEAN result — no non-zero issue
+/// count, no error line. The gate must REJECT this: shape 3 requires a real
+/// red (a pre-fix issue count), not a clean analyze wearing a RED marker.
+const _analyzeGreenCycleLog = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — claims a red but analyzes clean
+
+**RED evidence (before the fix):**
+
+- `dart analyze lib/` → `No issues found!`
+''';
+
 void main() {
   group('TDD artifact gate (issue #392)', () {
     late Directory root;
@@ -815,5 +874,126 @@ exec "$realGrep" "\$@"
             'behaviour-preserving RED:\n$out',
       );
     });
+
+    test('a lib change with a shape-1 RED cycle-log under zorphy/specs/ PASSES', () {
+      // Isolates the PATHSPEC fix (#1404): the cycle-log sits at the real
+      // `zorphy/specs/<feature>/tdd/cycle-log.md` convention with a shape-1
+      // (test-failure) red, so only the pathspec can gate this. Before the
+      // pathspec fix the root-anchored pathspec never sees it and the gate
+      // fails; after, it is found and the shape-1 red satisfies it.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, with test\n',
+        'zorphy/specs/999-pathspec-isolation/tdd/cycle-log.md':
+            _shape1RedZorphySpecsCycleLog,
+      }, 'feat: lib change with a zorphy/specs cycle-log');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a cycle-log under zorphy/specs/ must be recognized (root-anchored '
+            'pathspec bug):\n$out',
+      );
+    });
+
+    test('a lib change with an analyze-based RED cycle-log at root specs/ PASSES', () {
+      // Isolates the SHAPE-3 fix (#1404): root `specs/` path (pathspec already
+      // works), but the RED is analyze-based, which shapes 1/2 do not accept.
+      // Before the shape-3 fix the gate fails; after, it accepts the analyze
+      // red (a non-zero `dart analyze` issue count is a real red: the generated
+      // code did not compile).
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, analyze red\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _analyzeRedCycleLog,
+      }, 'feat: lib change with an analyze-based RED');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'an analyze-based RED (non-zero dart analyze issue count) must be '
+            'accepted as a RED record:\n$out',
+      );
+    });
+
+    test('a lib change with an analyze-based RED under zorphy/specs/ PASSES (PR #1401 shape)', () {
+      // Integration: the real PR #1401 shape — a cycle-log under
+      // `zorphy/specs/` carrying an analyze-based RED. Needs BOTH the pathspec
+      // fix and the shape-3 fix. Before either, the gate fails.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed, analyze red\n',
+        'zorphy/specs/1399-crosslib-abstract-base/tdd/cycle-log.md':
+            _analyzeRedZorphySpecsCycleLog,
+      }, 'feat: lib change with a zorphy/specs analyze-based RED');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a zorphy/specs cycle-log with an analyze-based RED must pass '
+            '(the PR #1401 case):\n$out',
+      );
+    });
+
+    test('an analyze-based RED with a clean (green) analyze result FAILS', () {
+      // Precision guard for shape 3: a RED marker plus `dart analyze` but a
+      // CLEAN result (`No issues found!`, no non-zero count) is not a red. The
+      // gate must reject it rather than accept any log mentioning analyze.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// changed\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _analyzeGreenCycleLog,
+      }, 'feat: lib change with a green analyze logged as RED');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a RED marker with a clean analyze result (no non-zero issue count) '
+            'must NOT satisfy the gate:\n$out',
+      );
+    });
+
+    test(
+      'a cycle-log outside the recognized locations does not satisfy the gate',
+      () {
+        // Precision guard for the pathspec fix: the fix adds the zorphy/specs/
+        // and zorphy_annotation/specs/ prefixes but must NOT accept arbitrary
+        // cycle-log paths (e.g. docs/…/tdd/cycle-log.md). A shape-1 red in a
+        // non-cycle-log location must still fail.
+        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+        final head = commit({
+          'zorphy/lib/src/placeholder.dart': '// changed, with test\n',
+          'docs/999-not-a-cycle-log/tdd/cycle-log.md':
+              _shape1RedZorphySpecsCycleLog,
+        }, 'feat: lib change with a cycle-log at a non-recognized path');
+
+        final result = runGate(base, head);
+        final out = '${result.stdout}\n${result.stderr}';
+
+        expect(
+          result.exitCode,
+          isNot(0),
+          reason:
+              'a cycle-log outside specs/, zorphy/specs/ and '
+              'zorphy_annotation/specs/ must not satisfy the gate:\n$out',
+        );
+      },
+    );
   });
 }

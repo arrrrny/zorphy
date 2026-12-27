@@ -2,11 +2,16 @@
 # tdd_artifact_gate.sh — TDD artifact merge gate (issue #392, scope A).
 #
 # A PR that touches `zorphy/lib/**` or `zorphy_annotation/lib/**` MUST carry at
-# least one `specs/*/tdd/cycle-log.md` entry ADDED in the same PR, with a RED
-# record (a `**RED evidence**` marker plus the failing command/output) for each
-# behavior it adds or changes. zorphy was ~85% TDD because the discipline was
-# opt-in and unaudited; this gate makes it mechanical — CI, not memory, enforces
-# it.
+# least one cycle-log ADDED in the same PR, in any location the repo uses —
+# `specs/*/tdd/cycle-log.md`, `zorphy/specs/*/tdd/cycle-log.md`, or
+# `zorphy_annotation/specs/*/tdd/cycle-log.md` — with a RED record (a
+# `**RED evidence**` marker plus the failing command/output) for each behavior
+# it adds or changes. A RED record is one of three shapes: (1) a test failure,
+# (2) a behaviour-preserving mutation sweep under the unchanged-test lock, or
+# (3) an analyze-based red (`dart analyze` reporting a non-zero issue count
+# before the fix — the generated code did not compile; no unchanged-test lock).
+# zorphy was ~85% TDD because the discipline was opt-in and unaudited; this gate
+# makes it mechanical — CI, not memory, enforces it.
 #
 # Deterministic, no LLM: it diffs the PR's changed paths against the cycle-log
 # diff and fails closed — missing evidence is a gap, never an assumption.
@@ -203,12 +208,19 @@ if [ -z "$CHANGED_LIB" ]; then
     exit 0
 fi
 
-# cycle-log.md files ADDED (or modified) in the same PR. `--diff-filter=AM`
-# selects additions and modifications; a RED entry must be added in THIS PR, not
-# merely present in the tree from an earlier commit.
+# cycle-log.md files ADDED (or modified) in the same PR, in any location the
+# repo actually uses: the root `specs/<feature>/tdd/cycle-log.md` (the majority
+# of the record) and the package-local `zorphy/specs/...` and
+# `zorphy_annotation/specs/...` (e.g. `zorphy/specs/1399-crosslib-abstract-base/
+# tdd/cycle-log.md`, the convention #1387/#1399 use). `--diff-filter=AM` selects
+# additions and modifications; a RED entry must be added in THIS PR, not merely
+# present in the tree from an earlier commit. The pathspec is NOT root-anchored
+# to `specs/` alone, or a `zorphy/specs/` cycle-log would be invisible (#1404).
 CHANGED_LOGS="$(
     git -C "$ROOT_DIR" diff --name-only --diff-filter=AM "$BASE..$HEAD" \
-        -- 'specs/*/tdd/cycle-log.md' 2>/dev/null || true
+        -- 'specs/*/tdd/cycle-log.md' \
+           'zorphy/specs/*/tdd/cycle-log.md' \
+           'zorphy_annotation/specs/*/tdd/cycle-log.md' 2>/dev/null || true
 )"
 
 if [ -z "$CHANGED_LOGS" ]; then
@@ -332,6 +344,24 @@ while IFS= read -r log; do
         RED_FOUND=1
         break
     fi
+
+    # Shape 3 — analyze-based RED (#1404). A generator/emitter change can be
+    # red because the GENERATED code did not analyze before the fix; the
+    # cycle-log records `dart analyze` reporting a NON-ZERO issue count (e.g.
+    # `19 issues`, `12 errors`) that the fix cleans. That is a real red — the
+    # code did not compile — so it is accepted WITHOUT the unchanged-test lock:
+    # the analyze red is about generated code compiling, not a weakened test
+    # (PR #1401/#1399 carries exactly this: `dart analyze lib/crosslib/` → 19
+    # issues before, clean after). The NON-ZERO count is what keeps a clean
+    # analyze (`No issues found`, `0 issues`) from passing as a red.
+    if printf '%s\n' "$ADDED" | grep -q '\*\*RED evidence' \
+        && printf '%s\n' "$ADDED" \
+            | grep -Eq '(dart|flutter) analyze([^a-z]|$)' \
+        && printf '%s\n' "$ADDED" \
+            | grep -Eq '(^|[^0-9])([1-9][0-9]*) (issues|errors?)([^a-z0-9]|$)'; then
+        RED_FOUND=1
+        break
+    fi
 done <<< "$CHANGED_LOGS"
 
 if [ "$RED_FOUND" -ne 1 ]; then
@@ -346,7 +376,7 @@ if [ "$RED_FOUND" -ne 1 ]; then
         LOCK_STATE="is BROKEN (an existing test was modified), so shape 2 is unavailable"
     fi
     echo "tdd_artifact_gate: FAIL — lib/ changed and a cycle-log was touched, but no" >&2
-    echo "  acceptable RED record was added to it. A record is one of two shapes:" >&2
+    echo "  acceptable RED record was added to it. A record is one of three shapes:" >&2
     echo "    1. a test failure — the **RED evidence** marker, a 'dart test' or" >&2
     echo "       'flutter test' command, and a line showing it fail: '→ +0 -1'," >&2
     echo "       'Some tests failed', 'FAIL', or 'Error:'." >&2
@@ -355,9 +385,15 @@ if [ "$RED_FOUND" -ne 1 ]; then
     echo "       zuraffa_mutation_test' command (the pre-rename 'mutation_test'" >&2
     echo "       spelling is still accepted), a base 'Undetected Mutations: <N>'" >&2
     echo "       with N > 0, and a HEAD '0 (0.00%)'. The unchanged-test lock $LOCK_STATE." >&2
+    echo "    3. an analyze-based RED — the **RED evidence** marker, a 'dart" >&2
+    echo "       analyze'/'flutter analyze' command, and a NON-ZERO pre-fix" >&2
+    echo "       issue/error count (e.g. '19 issues', '12 errors'). A clean" >&2
+    echo "       analyze ('No issues found', '0 issues') is not a red. No" >&2
+    echo "       unchanged-test lock: the analyze red is about generated code" >&2
+    echo "       compiling, not a weakened test." >&2
     echo "  The marker's parenthetical SELECTS the shape: mutation-sweep" >&2
     echo "  evidence under the plain marker matches neither shape and reads here" >&2
-    echo "  as absent." >&2
+    echo "  as absent; a zero analyze count is likewise not a red." >&2
     echo "  Touched logs:" >&2
     printf '%s\n' "$CHANGED_LOGS" | sed 's/^/    /' >&2
     exit 1
