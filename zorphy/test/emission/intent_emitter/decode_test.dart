@@ -1,10 +1,6 @@
 // Paired test for zorphy/lib/src/emission/intent_emitter/decode.dart:
 // the dispatch body of a generic leaf that carries a descriptor must not
-<<<<<<< HEAD
 // declare an unreferenced `boundT` helper (#1400).
-=======
-// declare an unreferenced `boundT` helper (#1397).
->>>>>>> origin/master
 //
 // `_dispatchDecodeBody` routes a generic leaf through the leaf's own
 // `descriptorFor`, which binds the plain decoders inline (`decodeT: (wire) =>
