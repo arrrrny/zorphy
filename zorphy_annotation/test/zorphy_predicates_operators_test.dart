@@ -79,6 +79,10 @@ void main() {
     expect(ZorphyLessThanOrEqual(ItemFields.qty, 3).matches(item), isTrue);
     expect(ZorphyGreaterThan(ItemFields.qty, 2).matches(item), isTrue);
     expect(ZorphyGreaterThanOrEqual(ItemFields.qty, 3).matches(item), isTrue);
+    // strictly-greater / strictly-less must still match: the `== 0` mutants
+    // of the `>=` / `<=` guards would drop these.
+    expect(ZorphyGreaterThanOrEqual(ItemFields.qty, 2).matches(item), isTrue);
+    expect(ZorphyLessThanOrEqual(ItemFields.qty, 5).matches(item), isTrue);
     expect(ZorphyContains(ItemFields.note, 'wid').matches(item), isTrue);
     expect(ZorphyContains(ItemFields.note, 'wid', caseSensitive: false).toWire(),
         {'field': '/note', 'op': 'contains', 'value': 'wid',

@@ -10,8 +10,9 @@ final class Item {
   final String id;
   final int qty;
   final String? note;
+  final Object? mixed;
 
-  const Item(this.id, this.qty, [this.note]);
+  const Item(this.id, this.qty, [this.note, this.mixed]);
 }
 
 final class ItemFields {
@@ -38,6 +39,13 @@ final class ItemFields {
     get: _getNote,
     set: _setNote,
   );
+  static const mixed = ZorphyField<Item, Object?>(
+    name: 'mixed',
+    jsonKey: 'mixed',
+    pointer: '/mixed',
+    get: _getMixed,
+    set: _setMixed,
+  );
 
   static final List<ZorphyField<Item, Object?>> all = List.unmodifiable([
     id.asObject,
@@ -47,13 +55,16 @@ final class ItemFields {
 
   static String _getId(Item instance) => instance.id;
   static Item _setId(Item instance, String value) =>
-      Item(value, instance.qty, instance.note);
+      Item(value, instance.qty, instance.note, instance.mixed);
   static int _getQty(Item instance) => instance.qty;
   static Item _setQty(Item instance, int value) =>
-      Item(instance.id, value, instance.note);
+      Item(instance.id, value, instance.note, instance.mixed);
   static String? _getNote(Item instance) => instance.note;
   static Item _setNote(Item instance, Object? value) =>
-      Item(instance.id, instance.qty, value as String?);
+      Item(instance.id, instance.qty, value as String?, instance.mixed);
+  static Object? _getMixed(Item instance) => instance.mixed;
+  static Item _setMixed(Item instance, Object? value) =>
+      Item(instance.id, instance.qty, instance.note, value);
 }
 
 void main() {
@@ -109,6 +120,34 @@ void main() {
     );
     expect(decoded.descending, isTrue);
     expect(decoded.nullsFirst, isTrue);
+  });
+
+  test('combinators part: ZorphySort.compare nulls and bool/mixed edges', () {
+    // exactly-one-null must not early-return 0: the null-only and negated
+    // mutants of the `valA == null && valB == null` guard are killed here.
+    final nullSort =
+        ZorphySort<Item>(field: ItemFields.note, nullsFirst: true);
+    expect(nullSort.compare(b, a), -1); // b.note null, a.note 'x': null first
+    expect(nullSort.compare(a, b), 1);
+    // bool vs non-bool falls through to 0 (kills the `valB is bool` negation
+    // mutants); equal bools compare equal and true orders after false
+    // (kills the `!=` ternary mutant).
+    final mixedSort = ZorphySort<Item>(field: ItemFields.mixed);
+    expect(
+      mixedSort.compare(const Item('t1', 1, null, true),
+          const Item('i5', 3, null, 5)),
+      0,
+    );
+    expect(
+      mixedSort.compare(const Item('t1', 1, null, true),
+          const Item('t2', 2, null, true)),
+      0,
+    );
+    expect(
+      mixedSort.compare(const Item('t1', 1, null, true),
+          const Item('f1', 4, null, false)),
+      1,
+    );
   });
 
   test('combinators part: ZorphyKeySort compares components lexicographically', () {
