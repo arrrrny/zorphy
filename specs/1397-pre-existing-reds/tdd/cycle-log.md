@@ -6,7 +6,7 @@ reds on the base). Two reds, fixed at their source.
 
 ---
 
-## RED 1 — unused_element on a dead `boundT` helper in the generated intent part (intent emitter)
+## RED 1 — dead `boundT` helper in the generated intent part (intent emitter)
 
 Before the fix, regenerating `zorphy/example` with the base emitter and
 analyzing the generated part with the `.zorphy.dart` exclusion removed (the
@@ -26,18 +26,22 @@ decoder inline (`decodeT: (wire) => decodeT(wire) as T`) — the helper was
 never referenced, so the generated part carried dead code and failed
 `dart analyze --fatal-infos`.
 
-Regression test: `zorphy/test/emission/intent_emitter/decode_test.dart`.
-On the base emitter it FAILS with the same `unused_element` on `boundT`; with
-the fix it passes (part analyzes clean under `--fatal-infos` with the exclusion
-removed, the inline closure and presence check are kept, and routing a generic
-leaf through the root still decodes and round-trips).
+**RED evidence (before the fix, base emitter):**
+
+    $ cd zorphy && dart test -j 2 test/emission/intent_emitter/decode_test.dart
+    → 00:17 +2 -1: Some tests failed.
+      warning - intents.zorphy.dart:652:31 - The declaration 'boundT' isn't
+      referenced. Try removing the declaration of 'boundT'. - unused_element
+
+The paired test `zorphy/test/emission/intent_emitter/decode_test.dart` fails on
+the base emitter with that `unused_element` on `boundT`; it passes with the
+fix (see GREEN 1).
 
 ## GREEN 1
 
 ```
-$ dart test -j 2 test/emission/intent_emitter/decode_test.dart
-00:17 +3: All tests passed!          # with the fix
-# base emitter: +2 -1, the analyze test fails on unused_element boundT
+$ cd zorphy && dart test -j 2 test/emission/intent_emitter/decode_test.dart
+00:16 +3: All tests passed!
 ```
 
 Existing intent-emitter slices stay green (no behavior change):
@@ -46,9 +50,10 @@ Existing intent-emitter slices stay green (no behavior change):
 `test/runtime/intent_emitter_evaluated_test.dart` (18, incl #998 routing).
 
 Regenerated `zorphy/example` with the fixed emitter: with the exclusion
-removed the generated `v3_archetypes.zorphy.dart` has no dead `boundT`
-(the remaining 4 crosslib errors are #1383, which PR #1391 fixes — out of
-scope for this chore).
+removed the generated `v3_archetypes.zorphy.dart` has no dead `boundT` (the
+remaining 4 crosslib errors are #1383, which PR #1391 fixes — out of scope
+for this chore). `dart analyze` on `decode.dart` → `No issues found!`;
+`dart format --set-exit-if-changed` clean.
 
 ## RED 2 — unnecessary_import in the emitter-smoke fixture
 
@@ -66,7 +71,9 @@ Root cause: `scripts/emitter_smoke/shapes.dart` imported `zorphy_annotation`
 redundantly — `zuraffa_core` re-exports those elements, so the fixture's
 direct annotation import was dead. Dropped it (import alignment); the fixture
 still resolves the annotations through `zuraffa_core` (and the probe's
-`zorphy_annotation` path override still supplies the candidate).
+`zorphy_annotation` path override still supplies the candidate). This is a
+`scripts/` fixture fix, not a `lib/` behavior change, so it is not a gated RED
+record; it is documented here for completeness.
 
 ## GREEN 2
 
@@ -77,6 +84,3 @@ wire contracts: OK
 OK: candidate zorphy 3.11.6 emitter smoke generated, analyzed and wire-checked zuraffa_core-shaped archetypes
 EXIT=0
 ```
-
-Also: `dart analyze` on `decode.dart` → `No issues found!`; `dart format
---set-exit-if-changed` clean on the changed Dart files.
