@@ -440,7 +440,76 @@ void main() {
       expect(source, contains('bool get active;'));
       expect(source, contains(r'$RichAddress? get address;'));
       expect(source, contains(r'List<$RichItem> get items;'));
-      expect(source, contains('dynamic? get nothing;'));
+      expect(source, contains('Object? get nothing;'));
+    });
+
+    test('generates nested entity files and emits dynamic (not dynamic?) for null', () async {
+      // The issue's exact fixture: a nested object, an object array, and a null.
+      final file = File('${tmp.path}/order.json');
+      await file.writeAsString(
+        jsonEncode({
+          'id': '1',
+          'address': {'city': 'Izmir'},
+          'items': [
+            {'sku': 'A1'},
+          ],
+          'note': null,
+        }),
+      );
+      final code = await _run(FromJsonCommand(), [
+        'from-json',
+        file.path,
+        '--name',
+        'Order',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+
+      // The nested entities the root imports are generated alongside the root.
+      expect(
+        File('${tmp.path}/order_address/order_address.dart').existsSync(),
+        isTrue,
+        reason: 'order_address/order_address.dart must be generated',
+      );
+      expect(
+        File('${tmp.path}/order_item/order_item.dart').existsSync(),
+        isTrue,
+        reason: 'order_item/order_item.dart must be generated',
+      );
+
+      final root = await File('${tmp.path}/order/order.dart').readAsString();
+      // A null JSON value is an allowed `Object?` inference, never `dynamic?`.
+      expect(root, contains('Object? get note;'));
+      expect(root, isNot(contains('dynamic? get note;')));
+    });
+
+    test('a nested entity scaffold failure is a runtime failure (exit 1)', () async {
+      // #1389: a failing nested create must not leave the root emitted with
+      // dangling imports while exiting 0. Block the nested `order_address`
+      // dir by placing a regular file there, so the nested create fails while
+      // the root's own dir is free.
+      final file = File('${tmp.path}/order.json');
+      await file.writeAsString(jsonEncode({'id': 1, 'address': {'city': 'Izmir'}}));
+      File('${tmp.path}/order_address').writeAsStringSync('');
+      final err = StringBuffer();
+      final runner = CommandRunner<int>('zorphy_cli', '')
+        ..addCommand(FromJsonCommand(errorOutput: err));
+      final code = await runner.run([
+        'from-json',
+        file.path,
+        '--name',
+        'Order',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 1);
+      expect(err.toString(), isNotEmpty);
+      expect(
+        File('${tmp.path}/order/order.dart').existsSync(),
+        isFalse,
+        reason: 'the root must not be emitted when a nested entity failed',
+      );
     });
 
     test('a blocked output directory is a runtime failure (exit 1)', () async {

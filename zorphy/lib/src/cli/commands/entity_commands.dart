@@ -361,6 +361,24 @@ class FromJsonCommand extends Command<int> {
     final creator = EntityCreator(
       baseOutputDir: argResults!['output'] as String?,
     );
+
+    // Generate every nested entity the root (and its descendants) references
+    // before the root, so the root's imports resolve to real files (#1385).
+    // A nested failure aborts before the root is emitted: the root would
+    // otherwise import missing files while exiting 0 (#1389).
+    for (final entry in nested) {
+      final code = await _generateNestedTree(
+        creator,
+        entry['json'] as Map<String, dynamic>,
+        entry['name'] as String,
+        outputDir: argResults!['output'] as String?,
+        prefixNested: argResults!['prefix-nested'] as bool,
+        generateFilter: argResults!['filter'] as bool,
+        dryRun: argResults!['dry-run'] as bool,
+      );
+      if (code != 0) return code;
+    }
+
     final result = await creator.create(config);
 
     if (result.isSuccess) {
@@ -370,6 +388,54 @@ class FromJsonCommand extends Command<int> {
       err.writeln('${result.error}');
       return 1;
     }
+  }
+
+  /// Generates [name] and, recursively, every nested object / object-array
+  /// entity reachable from [json], each written as
+  /// `<outputDir>/<snakeName>/<snakeName>.dart` — the files the referencing
+  /// entity imports (#1385).
+  Future<int> _generateNestedTree(
+    EntityCreator creator,
+    Map<String, dynamic> json,
+    String name, {
+    required String? outputDir,
+    required bool prefixNested,
+    required bool generateFilter,
+    required bool dryRun,
+  }) async {
+    final fields = <FieldDefinition>[];
+    final children = <Map<String, dynamic>>[];
+    _parseJsonFields(json, fields, children, prefix: name);
+
+    final result = await creator.create(
+      EntityConfig(
+        name: name,
+        outputDir: outputDir,
+        fields: fields,
+        generateFilter: generateFilter,
+        prefixNested: prefixNested,
+        dryRun: dryRun,
+      ),
+    );
+
+    if (!result.isSuccess) {
+      err.writeln(result.error);
+      return 1;
+    }
+
+    for (final child in children) {
+      final code = await _generateNestedTree(
+        creator,
+        child['json'] as Map<String, dynamic>,
+        child['name'] as String,
+        outputDir: outputDir,
+        prefixNested: prefixNested,
+        generateFilter: generateFilter,
+        dryRun: dryRun,
+      );
+      if (code != 0) return code;
+    }
+    return 0;
   }
 
   void _parseJsonFields(
@@ -410,11 +476,21 @@ class FromJsonCommand extends Command<int> {
         );
       } else {
         final type = _inferType(value);
+        // A null JSON value has no concrete type. Emit `Object?` rather than
+        // `dynamic`: the build_runner builder re-emits a `dynamic` field as
+        // `dynamic?` in the generated part, an `unnecessary_question_mark`
+        // that fails the clean-build acceptance (#1385). `Object?` is an
+        // allowed inference for null and stays clean through the builder.
+        // Non-null values keep their inferred kind; a non-null `dynamic` (not
+        // reachable from JSON) is not marked nullable.
+        final isNull = value == null;
+        final resolvedType = isNull ? 'Object' : type;
+        final nullable = isNullable || isNull;
         fields.add(
           FieldDefinition(
             name: fieldName,
-            type: type,
-            nullable: isNullable || value == null,
+            type: resolvedType,
+            nullable: nullable,
           ),
         );
       }
