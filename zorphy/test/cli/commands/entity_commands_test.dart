@@ -484,33 +484,41 @@ void main() {
       expect(root, isNot(contains('dynamic? get note;')));
     });
 
-    test('a nested entity scaffold failure is a runtime failure (exit 1)', () async {
-      // #1389: a failing nested create must not leave the root emitted with
-      // dangling imports while exiting 0. Block the nested `order_address`
-      // dir by placing a regular file there, so the nested create fails while
-      // the root's own dir is free.
-      final file = File('${tmp.path}/order.json');
-      await file.writeAsString(jsonEncode({'id': 1, 'address': {'city': 'Izmir'}}));
-      File('${tmp.path}/order_address').writeAsStringSync('');
-      final err = StringBuffer();
-      final runner = CommandRunner<int>('zorphy_cli', '')
-        ..addCommand(FromJsonCommand(errorOutput: err));
-      final code = await runner.run([
-        'from-json',
-        file.path,
-        '--name',
-        'Order',
-        '--output',
-        tmp.path,
-      ]);
-      expect(code, 1);
-      expect(err.toString(), isNotEmpty);
-      expect(
-        File('${tmp.path}/order/order.dart').existsSync(),
-        isFalse,
-        reason: 'the root must not be emitted when a nested entity failed',
-      );
-    });
+    test(
+      'a nested entity scaffold failure is a runtime failure (exit 1)',
+      () async {
+        // #1389: a failing nested create must not leave the root emitted with
+        // dangling imports while exiting 0. Block the nested `order_address`
+        // dir by placing a regular file there, so the nested create fails while
+        // the root's own dir is free.
+        final file = File('${tmp.path}/order.json');
+        await file.writeAsString(
+          jsonEncode({
+            'id': 1,
+            'address': {'city': 'Izmir'},
+          }),
+        );
+        File('${tmp.path}/order_address').writeAsStringSync('');
+        final err = StringBuffer();
+        final runner = CommandRunner<int>('zorphy_cli', '')
+          ..addCommand(FromJsonCommand(errorOutput: err));
+        final code = await runner.run([
+          'from-json',
+          file.path,
+          '--name',
+          'Order',
+          '--output',
+          tmp.path,
+        ]);
+        expect(code, 1);
+        expect(err.toString(), isNotEmpty);
+        expect(
+          File('${tmp.path}/order/order.dart').existsSync(),
+          isFalse,
+          reason: 'the root must not be emitted when a nested entity failed',
+        );
+      },
+    );
 
     test('a blocked output directory is a runtime failure (exit 1)', () async {
       final payload = File('${tmp.path}/blocked_payload.json');
