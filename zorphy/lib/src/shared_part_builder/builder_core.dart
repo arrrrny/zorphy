@@ -85,12 +85,10 @@ class _ZorphySharedPartBuilder extends Builder {
     // fixture packages the test harness builds), falling back to a walk-up
     // from the working directory for standalone builds (#1383).
     final buildConfig = await buildStep.packageConfig;
-    if (buildConfig != null) {
-      for (final package in buildConfig.packages) {
-        if (package.name != packageName) continue;
-        final root = package.packageUriRoot;
-        if (Directory('${root.path}/lib').existsSync()) return root;
-      }
+    for (final package in buildConfig.packages) {
+      if (package.name != packageName) continue;
+      final root = package.packageUriRoot;
+      if (Directory('${root.path}/lib').existsSync()) return root;
     }
     var dir = Directory.current;
     for (var i = 0; i < 16; i++) {
