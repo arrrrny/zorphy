@@ -19,10 +19,14 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
   String _emitEntityPatches(
     ZorphyNodeIr root,
     PolymorphicIr ir, {
+    required ZorphyEmitter emitter,
     Set<String> nodeTypes = const {},
     Map<String, Map<String, String>> pointerConstNames = const {},
   }) {
-    final emitter = PolymorphicPatchEmitter(nodeTypes: nodeTypes);
+    final patchEmitter = PolymorphicPatchEmitter.withEmitter(
+      emitter,
+      nodeTypes: nodeTypes,
+    );
     // A generic entity has no compilable patch surface: `T` would be an
     // unbound type parameter in `BoxPatch` and in `ZorphyPatch<Box>`. Fail
     // closed the same way `MockFixtureEmitter` does for generic nodes — that
@@ -34,7 +38,7 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
     // answer `[root]` and emit a hierarchy whose one subtype patch extends
     // itself.
     if (root.isConcreteLeaf) {
-      return emitter.emitStandalone(
+      return patchEmitter.emitStandalone(
         name: root.cleanName,
         fields: _patchFields(root.fields, ir),
         pointerConstNames: pointerConstNames[root.className] ?? const {},
@@ -44,7 +48,7 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
     if (leaves.isEmpty) return '';
 
     final fragments = <String>[
-      emitter.emitRoot(
+      patchEmitter.emitRoot(
         rootName: root.cleanName,
         fields: _patchFields(root.fields, ir),
         pointerConstNames: pointerConstNames[root.className] ?? const {},
@@ -87,7 +91,7 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
         final childInherited = [...inheritedFieldNames, ...childOwnNames];
         if (child.isConcreteLeaf) {
           fragments.add(
-            emitter.emitSubtypePatch(
+            patchEmitter.emitSubtypePatch(
               subtypeName: child.cleanName,
               rootName: root.cleanName,
               fields: _patchFields(_payloadFields(child), ir),
@@ -102,7 +106,7 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
           // IT. `apply` dispatches to those leaves through their `copyWith`.
           final leaves = _concreteLeaves(child);
           fragments.add(
-            emitter.emitIntermediatePatch(
+            patchEmitter.emitIntermediatePatch(
               name: child.cleanName,
               rootName: root.cleanName,
               basePatchName: basePatchName,

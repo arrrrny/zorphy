@@ -77,11 +77,23 @@ final class _Arm {
 
 /// Emits the `when` / `maybeWhen` extension of one union root.
 final class PolymorphicMatcherEmitter {
-  /// The shared emission pipeline (`code_builder` -> `dart_style`).
-  static final ZorphyEmitter _emitter = ZorphyEmitter();
+  /// The default formatter, used when no emitter was injected
+  /// ([PolymorphicMatcherEmitter.withEmitter]).
+  static final ZorphyEmitter _sharedEmitter = ZorphyEmitter();
 
-  /// Creates the matcher emitter.
-  const PolymorphicMatcherEmitter();
+  /// The injected formatter, or the shared default when none was injected.
+  final ZorphyEmitter? _emitterOverride;
+
+  /// Creates the matcher emitter with the default pipeline.
+  const PolymorphicMatcherEmitter() : _emitterOverride = null;
+
+  /// Creates the matcher emitter that formats through [emitter], so a composer
+  /// can thread the consumer's formatter policy (arrrrny/zorphy#1372).
+  PolymorphicMatcherEmitter.withEmitter(ZorphyEmitter emitter)
+    : _emitterOverride = emitter;
+
+  /// The formatter every matcher fragment is formatted with.
+  ZorphyEmitter get _emitter => _emitterOverride ?? _sharedEmitter;
 
   /// Emits the extension for [root] as one formatted fragment, or an empty
   /// string when the root carries no matcher surface: a non-union root, a

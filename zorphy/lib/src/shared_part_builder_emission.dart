@@ -61,17 +61,121 @@ Version canonicalFormatVersion(LanguageVersion? languageVersion) {
 /// fails, matching dart_style's CLI resolution so the consumer's own
 /// `dart format` produces the same bytes (#585).
 ///
+/// [trailingCommas] is the consumer's formatter policy, read from its
+/// `analysis_options.yaml` `formatter.trailing_commas` (default
+/// [TrailingCommas.automate]); the formatter is built with it so the emitted
+/// bytes are a fixed point of the consumer's own `dart format`. A
+/// `trailing_commas: preserve` consumer must not receive the automated
+/// `List.unmodifiable([…])` form its gate rewrites to the expanded form
+/// (arrrrny/zorphy#1372).
+///
 /// Both [FormatterException] (the source is not a parseable library — never
 /// expected for a composed part) and [UnexpectedOutputException] (the
 /// formatter's internal "only whitespace changed" sanity check failed) fall
 /// back to the raw source rather than failing the build.
-String _format(String source, {LanguageVersion? languageVersion}) {
+String _format(
+  String source, {
+  LanguageVersion? languageVersion,
+  TrailingCommas trailingCommas = TrailingCommas.automate,
+}) {
   final version = canonicalFormatVersion(languageVersion);
   try {
-    return DartFormatter(languageVersion: version).format(source);
+    return DartFormatter(
+      languageVersion: version,
+      trailingCommas: trailingCommas,
+    ).format(source);
   } on FormatterException {
     return source;
   } on UnexpectedOutputException {
     return source;
+  }
+}
+
+/// The trailing-commas policy the consumer's formatter config asks for.
+///
+/// Reads the effective `analysis_options.yaml` nearest the consumer library
+/// and returns its `formatter.trailing_commas` (`preserve` or `automate`),
+/// defaulting to [TrailingCommas.automate] when the file is absent, does not
+/// set it, or cannot be parsed — so a consumer that never configured it keeps
+/// the historical behavior and the fix does not force a policy on it. The
+/// generated part sits beside the input library, so the analysis options that
+/// govern it are the ones nearest the input file; the input library's URI is
+/// used (not the package-config root) because some build contexts hand asset:
+/// roots rather than `file:` ones. As with the analyzer, this reads the
+/// nearest `analysis_options.yaml` and does not chase `include:` directives; a
+/// consumer setting the policy only through an included file is out of scope
+/// (not the shape of the consumers this serves).
+TrailingCommas consumerTrailingCommas(
+  PackageConfig packageConfig,
+  AssetId inputId,
+  Uri inputLibraryUri,
+) {
+  // Resolve the input library's filesystem path (its own URI when it is a
+  // real source file; otherwise via the package config — build runners hand
+  // `package:` URIs, which are lib-relative). See
+  // _resolveConsumerLibraryPath (#1372: the asset-id path silently missed the
+  // consumer's analysis_options.yaml and defaulted to automate).
+  final String? inputFilePath = _resolveConsumerLibraryPath(
+    packageConfig,
+    inputId,
+    inputLibraryUri,
+  );
+  if (inputFilePath == null) return TrailingCommas.automate;
+  var dir = File(inputFilePath).parent;
+  while (true) {
+    final options = File('${dir.path}/analysis_options.yaml');
+    if (options.existsSync()) {
+      return _parseTrailingCommas(options) ?? TrailingCommas.automate;
+    }
+    final parent = dir.parent;
+    if (parent.path == dir.path) break; // filesystem root
+    dir = parent;
+  }
+  return TrailingCommas.automate;
+}
+
+/// Resolves the consumer library's filesystem path so its
+/// `analysis_options.yaml` can be found by walking upward.
+///
+/// Prefers [inputLibraryUri]: build runners hand `package:` URIs for library
+/// inputs rather than `file:` ones, and a `package:` URI is relative to the
+/// package's `lib/` directory, so it maps to `<root>/lib/<path>` via the
+/// package config. Falls back to the asset id's package root for
+/// `asset:`/other schemes, and returns null when neither resolves so the
+/// caller defaults to automate (arrrrny/zorphy#1372).
+String? _resolveConsumerLibraryPath(
+  PackageConfig packageConfig,
+  AssetId inputId,
+  Uri inputLibraryUri,
+) {
+  if (inputLibraryUri.scheme == 'file') return inputLibraryUri.toFilePath();
+  if (inputLibraryUri.scheme == 'package') {
+    final segments = inputLibraryUri.pathSegments;
+    if (segments.length < 2) return null;
+    final package = packageConfig[segments.first];
+    if (package == null || package.root.scheme != 'file') return null;
+    return '${package.root.toFilePath()}/lib/${segments.skip(1).join('/')}';
+  }
+  final root = packageConfig[inputId.package]?.root;
+  if (root == null || root.scheme != 'file') return null;
+  return '${root.toFilePath()}/${inputId.pathSegments.join('/')}';
+}
+
+/// Reads `formatter.trailing_commas` from [options]; null when the file does
+/// not set it (the effective policy then defaults to automate, matching the
+/// consumer's own `dart format`).
+TrailingCommas? _parseTrailingCommas(File options) {
+  try {
+    final doc = loadYaml(options.readAsStringSync());
+    if (doc is! YamlMap) return null;
+    final formatter = doc['formatter'];
+    if (formatter is! YamlMap) return null;
+    return switch (formatter['trailing_commas']) {
+      'preserve' => TrailingCommas.preserve,
+      'automate' => TrailingCommas.automate,
+      _ => null,
+    };
+  } catch (_) {
+    return null;
   }
 }
