@@ -37,25 +37,26 @@ Set `WORKAROUND_SLUG` and `WORKAROUND_DIR = <workarounds_dir>/<WORKAROUND_SLUG>`
 ## Branch Isolation (Optional)
 
 - For `--branch`: `git checkout -b <branch_prefix>/<WORKAROUND_SLUG>` (stop and ask if branch already exists).
-- For `--worktree`: `git worktree add ../<repo>-<WORKAROUND_SLUG> -b <branch_prefix>/<WORKAROUND_SLUG>`.
+- For `--worktree`: `git worktree add ../<repo>-<WORKAROUND_SLUG> -b <branch_prefix>/<WORKAROUND_SLUG>` then `cd ../<repo>-<WORKAROUND_SLUG>` — `git worktree add` creates the checkout but does not change the current directory, so `cd` into the new worktree before the TDD and record steps; otherwise they run in the original checkout, not on the workaround branch.
 
 ## TDD Mode (when `tdd_enabled: true`)
 
 Mirror `bug.fix` and `spec-whole` — treat `WORKAROUND_DIR` as the active TDD feature:
 
-1. **Save `.specify/feature.json`** (if present) so it can be restored when done.
+1. **Save `.specify/feature.json`** (if present) and the prior `SPECIFY_FEATURE_DIRECTORY` (if set) so both can be restored when done.
 2. **Ensure TDD stack profile exists**: if `.specify/memory/tdd-profile.md` is missing, run `__SPECKIT_COMMAND_TDD_SETUP__`.
 3. **Synthesize `WORKAROUND_DIR/spec.md`** from `workaround.md` + `assessment.md`:
    - Required proper behavior and **Exit Criteria** become acceptance criteria.
    - Removal of every temporary shim / skipped test / fallback in **What** becomes explicit requirements.
-4. **Pin `WORKAROUND_DIR`** in `.specify/feature.json`:
+4. **Pin `WORKAROUND_DIR`** in `.specify/feature.json`, accounting for the feature-directory override:
    ```bash
    jq -cn --arg fd "$WORKAROUND_DIR" '{feature_directory:$fd}' > .specify/feature.json
    ```
+   Note: when `SPECIFY_FEATURE_DIRECTORY` is set, the spec-kit resolver uses it BEFORE `.specify/feature.json` (`.specify/scripts/bash/common.sh:190-204`), so this pin alone does not force the TDD commands onto `WORKAROUND_DIR`. Before running the TDD steps, explicitly resolve `WORKAROUND_DIR` — point `SPECIFY_FEATURE_DIRECTORY` at `WORKAROUND_DIR` (or unset the override for the handoff) — so planning and execution cannot slip onto another feature.
 5. **Plan tests**: run `__SPECKIT_COMMAND_TDD_PLAN__` (use `outer-only` if no `plan.md` exists).
 6. **Drive the loop**: run `__SPECKIT_COMMAND_TDD_RUN__ all` (writes failing test proving the proper behavior without the workaround, proves RED, removes the workaround and lands the proper implementation, proves GREEN, refactors, logs evidence in `WORKAROUND_DIR/tdd/cycle-log.md`).
-7. **Non-behavior tasks**: run `__SPECKIT_COMMAND_IMPLEMENT__` for any remaining cleanup/config/wiring tasks.
-8. **Restore `.specify/feature.json`** to its saved value (or delete if it did not exist before).
+7. **Non-behavior tasks**: run `__SPECKIT_COMMAND_IMPLEMENT__` for any remaining cleanup/config/wiring tasks — but first ensure both `plan.md` and `tasks.md` exist: a new workaround may have none, and the implement command requires both files and stops when either is absent (even though outer-only planning is allowed). Create them, or use a cleanup path that does not require them.
+8. **Restore `.specify/feature.json`** and the prior `SPECIFY_FEATURE_DIRECTORY` (or unset it if it was not set before) — restore both to their pre-handoff values (or delete `feature.json` if it did not exist before).
 
 ## Classic Mode (when `tdd_enabled: false`)
 
@@ -65,7 +66,7 @@ Mirror `bug.fix` and `spec-whole` — treat `WORKAROUND_DIR` as the active TDD f
 
 ## Finalize Record
 
-1. **Confirm zero markers remain**: run `git grep -n "WORKAROUND(<WORKAROUND_SLUG>)"` (or `rg`). If any marker remains in code, status MUST be `partial` (not `applied`).
+1. **Confirm zero markers remain**: run the marker search over tracked AND untracked files — `git grep` alone misses untracked files, so include them, e.g. `rg -n "WORKAROUND(<WORKAROUND_SLUG>)"` (rg covers untracked non-ignored files) or `git grep -n "WORKAROUND(<WORKAROUND_SLUG>)" $(git ls-files --others --exclude-standard)`. Any marker remaining in code or in an untracked file, status MUST be `partial` (not `applied`).
 2. **Update `WORKAROUND_DIR/workaround.md` frontmatter** ONLY when status is `applied`:
    - `status: reverted`
    - `reverted_at: "<YYYY-MM-DD>"`

@@ -42,8 +42,11 @@ Set `WORKAROUND_SLUG` and `WORKAROUND_DIR = <workarounds_dir>/<WORKAROUND_SLUG>`
 3. **Write `WORKAROUND_DIR/pr-body.md`**:
    - Imperative title: `Revert workaround <WORKAROUND_SLUG>: <short summary>` (or `chore(workaround): ...`).
    - Body includes: **Summary**, **Workaround Removed** (from `workaround.md` **What**), **Changes** table, **Verification** (marker check + `verify.md` verdict + TDD / `zfa tdd verify` output if applicable), link to `.workarounds/<WORKAROUND_SLUG>/workaround.md`, and issue linkage line.
-4. **Push & open PR** (live path; do NOT use `--json` on `gh pr create`):
+4. **Commit, then push & open PR** (live path; do NOT use `--json` on `gh pr create`):
+   - `git push` does not include working-tree changes and this workflow has no commit or clean-tree gate before pushing — gate on it first: if the intended workaround changes are uncommitted, stage and commit them; if the tree has unrelated/unintended changes, stop and ask the user to commit them rather than including them. Never push with a dirty tree or with unrelated staged changes.
    ```bash
+   git status --porcelain            # must be empty or contain only intended changes
+   # commit intended changes if the tree is dirty (stop and ask if unrelated)
    git push -u origin <current-branch>
    gh pr create --base <base> --title "<title>" --body-file <WORKAROUND_DIR>/pr-body.md
    ```

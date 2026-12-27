@@ -298,12 +298,26 @@ class _ZorphySharedPartBuilder extends Builder {
       roots: localRoots,
       diagnostics: ir.diagnostics,
     );
+    // Resolve the consumer's formatter policy from its package config BEFORE
+    // composing, so the composer formats every fragment with the same
+    // trailing-commas/language-version policy the whole part is formatted
+    // with — the emitter must not hand the composer an automated form the
+    // consumer's `trailing_commas: preserve` gate rewrites (#1372).
+    final packageConfig = await buildStep.packageConfig;
+    final languageVersion = languageVersionOf(packageConfig, buildStep.inputId);
+    final trailingCommas = consumerTrailingCommas(
+      packageConfig,
+      buildStep.inputId,
+      inputLibrary.uri,
+    );
     final output = const ArchetypeComposer().compose(
       localIr,
       onlyNodeQualNames: localNames,
       visibleMockContracts: visibleMockContracts(inputLibrary, ir),
       visibleNodeNames: visibleNodeNames(inputLibrary, ir),
       foreignMockContracts: foreignMockContracts(inputLibrary, localIr),
+      trailingCommas: trailingCommas,
+      languageVersion: canonicalFormatVersion(languageVersion),
     );
     if (output.isEmpty) return;
 
@@ -336,11 +350,10 @@ class _ZorphySharedPartBuilder extends Builder {
     // hardcoded latest would emit bytes the consumer's own `dart format`
     // re-formats. Falling back to latest only when the lookup fails mirrors
     // dart_style's own CLI resolution.
-    final packageConfig = await buildStep.packageConfig;
-    final languageVersion = languageVersionOf(packageConfig, buildStep.inputId);
     final source = _format(
       '$partOf${_withLintHeader(output)}',
       languageVersion: languageVersion,
+      trailingCommas: trailingCommas,
     );
     await buildStep.writeAsString(outputId, source);
   }
