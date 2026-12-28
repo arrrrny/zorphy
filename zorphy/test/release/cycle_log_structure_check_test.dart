@@ -263,7 +263,7 @@ void main() {
             'a gate that cannot see its input must never report a pass:\n'
             '$out',
       );
-      expect(out, contains('no specs/*/tdd/cycle-log.md'));
+      expect(out, contains('no cycle-log.md under specs/, zorphy/specs/ or zorphy_annotation/specs/ to check'));
     });
 
     test('an explicitly named log is checked on its own', () {
