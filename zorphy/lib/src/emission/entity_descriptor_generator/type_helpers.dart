@@ -86,16 +86,38 @@ extension _EntityDescriptorTypes on EntityDescriptorGenerator {
     // prunes generic children), so the descriptor must gate on that same set —
     // using allConcreteLeaves admits a root whose only local leaf sits under a
     // generic node, emitting a descriptor for a patch that was never emitted
-    // (review finding #1391: gate the descriptor on the leaves the patch walk
-    // emits). Single library: true only when the patch walk names a leaf, else
+    // (review finding #1391). Single library: true only when the patch walk names a leaf, else
     // the same missing-patch case would remain.
     final leaves = _concreteLeavesBelow(node);
     final local = localQualNames;
-    if (local == null) return leaves.isNotEmpty;
-    return leaves.any(
-      (leaf) =>
-          leaf.typeParameters.isEmpty && local.contains(leaf.qualifiedName),
-    );
+    final hasVisibleLocalLeaf = local == null
+        ? leaves.isNotEmpty
+        : leaves.any(
+            (leaf) =>
+                leaf.typeParameters.isEmpty && local.contains(leaf.qualifiedName),
+          );
+    if (hasVisibleLocalLeaf) return true;
+    // No patch-walk-visible local leaf. Two cases: (a) the whole subtree is
+    // generic — no non-generic leaf anywhere — so the root's own patch is
+    // self-contained and emitted and the root IS emittable (an all-generic
+    // root's descriptor diff delegates to <Root>Patch.diff / SlicePatch.diff);
+    // or (b) a non-generic leaf sits under a generic node and the patch walk
+    // pruned it (#1391) — that patch was never emitted, so skip the descriptor.
+    return !_hasNonGenericLeafAnywhere(node);
+  }
+
+  /// Whether [node]'s whole subtree — descending through generic nodes too —
+  /// contains any non-generic concrete leaf. Contrast with
+  /// [_concreteLeavesBelow], which prunes generic branches: this finds the
+  /// #1391 case (a non-generic leaf hidden under a generic node, pruned from
+  /// the patch walk) versus a genuinely all-generic root (no non-generic leaf
+  /// anywhere, so the root patch is self-contained and the root is emittable).
+  bool _hasNonGenericLeafAnywhere(ZorphyNodeIr node) {
+    if (node.isConcreteLeaf && node.typeParameters.isEmpty) return true;
+    for (final child in node.directSubTypes) {
+      if (_hasNonGenericLeafAnywhere(child)) return true;
+    }
+    return false;
   }
 
   /// The JSON-Pointer expression a key violation reports for [field]: the

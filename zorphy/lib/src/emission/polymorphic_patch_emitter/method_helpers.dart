@@ -21,12 +21,10 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
     m.annotations.add(refer('override'));
 
     if (leafNames.isEmpty) {
-      // No concrete leaf to dispatch to: an empty patch is the no-op the shared
-      // patch uses; a non-empty patch cannot name any leaf here, so it keeps
-      // the loud failure (review finding #1391: return the empty intermediate
-      // patch unchanged for foreign targets).
+      // No concrete leaf to dispatch to: the intermediate cannot apply to any
+      // runtime type, so the apply always throws (there is no leaf to no-op
+      // onto — the loud failure is the whole body).
       m.body = Code(
-        'if (isEmpty) return target;\n'
         'throw ArgumentError.value(target, \'target\', '
         '\'${intermediate}Patch cannot apply to \${target.runtimeType}\');',
       );

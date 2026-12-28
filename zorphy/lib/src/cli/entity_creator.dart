@@ -11,21 +11,7 @@ import 'generators/entity_template_generator.dart';
 part 'entity_creator/creation_helpers.dart';
 part 'entity_creator/enum_helpers.dart';
 part 'entity_creator/field_helpers.dart';
-
-/// Result for subtype generation
-class SubtypeResult {
-  final String className;
-  final String filePath;
-  final String content;
-  final List<FieldDefinition> fields;
-
-  const SubtypeResult({
-    required this.className,
-    required this.filePath,
-    required this.content,
-    required this.fields,
-  });
-}
+part 'entity_creator/subtype_result.dart';
 
 /// Main orchestrator for creating Zorphy entities
 class EntityCreator {
