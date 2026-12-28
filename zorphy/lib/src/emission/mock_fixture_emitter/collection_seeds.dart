@@ -86,6 +86,18 @@ extension _MockCollectionSeeds on MockFixtureEmitter {
       }
 
       if (isDispatch) {
+        if (leaves.isEmpty) {
+          // A dispatch node with no emittable concrete leaf in this library has
+          // no samplePatch to build — mirror the isForeignBase guard instead
+          // of crashing on `leaves.first` (generic dispatch child under a
+          // non-generic root, #1399 cross-library bases).
+          m.body = _unsupported(
+            node,
+            'a dispatch node has no concrete leaf that is emittable in this '
+            'library',
+          );
+          return;
+        }
         m.body = Code(
           'return ${MockFixtureEmitter.mockDataName(leaves.first)}.samplePatch();',
         );
