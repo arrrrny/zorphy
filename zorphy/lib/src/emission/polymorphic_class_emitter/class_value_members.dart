@@ -3,39 +3,6 @@
 /// Part of `polymorphic_class_emitter.dart`; see the facade for the emitter.
 part of '../polymorphic_class_emitter.dart';
 
-/// Whether [node] is a concrete leaf WITHIN its own library — no subtype is
-/// declared in the same library. A cross-library base whose only subtypes are
-/// foreign is a local leaf (it emits its own `copyWith` getter); a base with
-/// a same-library subtype is a sealed intermediate (no getter).
-bool _isLocalLeaf(ZorphyNodeIr node) {
-  final prefix = _libraryPrefix(node);
-  for (final child in node.directSubTypes) {
-    if (_libraryPrefix(child) == prefix) return false;
-  }
-  return true;
-}
-
-/// Whether [node] is a NON-LEAF base that is extended from ANOTHER library:
-/// it has at least one subtype declared in a different library. Such a base
-/// must be emitted `base` (not `sealed`/`final`) and gets an abstract
-/// `copyWith` getter + its `XCopyWith` interface — but NO concrete carrier
-/// impl, because the impl would call the base's non-existent `fromTrusted`
-/// (an abstract type cannot be constructed). #1399.
-bool _isCrosslibBase(ZorphyNodeIr node) {
-  if (node.isConcreteLeaf) return false;
-  return node.directSubTypes.any(
-    (child) => _libraryPrefix(child) != _libraryPrefix(node),
-  );
-}
-
-/// The `libraryUri` part of a node's `qualifiedName` (`libraryUri#ClassName`).
-String _libraryPrefix(ZorphyNodeIr node) {
-  final separator = node.qualifiedName.indexOf('#');
-  return separator == -1
-      ? node.qualifiedName
-      : node.qualifiedName.substring(0, separator);
-}
-
 extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
   /// Names a skipped forwarded member in the build log (issue #271 §3.4).
   void _logSkipped(ZorphyNodeIr node, String name) {

@@ -1,86 +1,61 @@
-# Cycle Log — 1397: pre-existing reds blocking PR #1391 merge
+# TDD cycle log — PRISTINE BASE GREEN repair (task 0c800ab3)
 
-Issue: arrrrny/zorphy#1397. Externalized remediation for the blocked merge
-task 951167ab-e238-44dd-ba02-df463d8eb066 (PR #1391 blocked by pre-existing
-reds on the base). Two reds, fixed at their source.
+Base-repair lane for `arrrrny/zorphy` (branch `fix/backfill-1397`). Restores
+the pre-existing reds that blocked PR #1395's merge without touching #1395
+itself. Records the RED evidence for the `zorphy/lib` behaviors this PR adds
+or changes.
 
----
+## 1. `lib/src/emission/mock_fixture_emitter/collection_seeds.dart` — empty-leaves guard in `_samplePatch` (was an uncaught crash)
 
-## RED 1 — dead `boundT` helper in the generated intent part (intent emitter)
+Before: a generic dispatch child under a non-generic root emitted a mock
+fixture that crashed with an uncaught `StateError` — `_samplePatch` called
+`leaves.first` on the empty leaf list. After: the empty-leaves case emits the
+`_unsupported` spec, mirroring the existing `isForeignBase` guard, so the
+archetype composer emits instead of crashing.
 
-Before the fix, regenerating `zorphy/example` with the base emitter and
-analyzing the generated part with the `.zorphy.dart` exclusion removed (the
-PR #1391 merge-result state) reported:
+**RED evidence (test failure):**
 
-```
-$ dart analyze --fatal-infos lib/v3_archetypes/v3_archetypes.zorphy.dart
-warning - v3_archetypes.zorphy.dart:13150:31 - The declaration 'boundT'
-isn't referenced. Try removing the declaration of 'boundT'. - unused_element
-1 issue found.
-```
-
-Root cause: `zorphy/lib/src/emission/intent_emitter/decode.dart`,
-`_dispatchDecodeBody`, declared a `boundT` boundary helper for a generic leaf
-routed through the leaf's own `descriptorFor`, but that branch binds the plain
-decoder inline (`decodeT: (wire) => decodeT(wire) as T`) — the helper was
-never referenced, so the generated part carried dead code and failed
-`dart analyze --fatal-infos`.
-
-**RED evidence (before the fix, base emitter):**
-
-    $ cd zorphy && dart test -j 2 test/emission/intent_emitter/decode_test.dart
-    → 00:17 +2 -1: Some tests failed.
-      warning - intents.zorphy.dart:652:31 - The declaration 'boundT' isn't
-      referenced. Try removing the declaration of 'boundT'. - unused_element
-
-The paired test `zorphy/test/emission/intent_emitter/decode_test.dart` fails on
-the base emitter with that `unused_element` on `boundT`; it passes with the
-fix (see GREEN 1).
-
-## GREEN 1
+Command, run on the pre-fix tree (guard reverted):
 
 ```
-$ cd zorphy && dart test -j 2 test/emission/intent_emitter/decode_test.dart
-00:16 +3: All tests passed!
+dart test test/golden/archetype_composer_golden_test.dart
 ```
 
-Existing intent-emitter slices stay green (no behavior change):
-`test/emission/intent_emitter/` (16), `test/emitters/intent_emitter_test.dart`
-(10, incl #998), `test/runtime/intent_descriptor_generic_test.dart` +
-`test/runtime/intent_emitter_evaluated_test.dart` (18, incl #998 routing).
-
-Regenerated `zorphy/example` with the fixed emitter: with the exclusion
-removed the generated `v3_archetypes.zorphy.dart` has no dead `boundT` (the
-remaining 4 crosslib errors are #1383, which PR #1391 fixes — out of scope
-for this chore). `dart analyze` on `decode.dart` → `No issues found!`;
-`dart format --set-exit-if-changed` clean.
-
-## RED 2 — unnecessary_import in the emitter-smoke fixture
-
-Before the fix, `bash scripts/check_downstream_compat.sh` phase 2 reported:
+Output:
 
 ```
-info - zuraffa_shapes.dart:1:8 - The import of
-'package:zorphy_annotation/zorphy_annotation.dart' is unnecessary because all
-of the used elements are also provided by the import of
-'package:zuraffa_core/zuraffa_core.dart'. - unnecessary_import
-1 issue found.
+→ 00:00 +8 -1: Some tests failed.
+
+Failing tests:
+  test/golden/archetype_composer_golden_test.dart: ArchetypeComposer — review findings on #226 a generic dispatch child under a non-generic root still satisfies toWire on its concrete leaves
+
+  Bad state: No element
+  dart:core                                 List.first
+  package:zorphy/src/emission/mock_fixture_emitter/collection_seeds.dart 90:60  _MockCollectionSeeds._samplePatch.<fn>
+  package:code_builder/src/specs/method.g.dart 310:33                  _$MethodBuilder.update
+  ...
+  package:zorphy/src/emission/archetype_composer.dart 218:7             ArchetypeComposer.compose
+  test/golden/archetype_composer_golden_test.dart 232:49                main.<fn>.<fn>
 ```
 
-Root cause: `scripts/emitter_smoke/shapes.dart` imported `zorphy_annotation`
-redundantly — `zuraffa_core` re-exports those elements, so the fixture's
-direct annotation import was dead. Dropped it (import alignment); the fixture
-still resolves the annotations through `zuraffa_core` (and the probe's
-`zorphy_annotation` path override still supplies the candidate). This is a
-`scripts/` fixture fix, not a `lib/` behavior change, so it is not a gated RED
-record; it is documented here for completeness.
+After restoring the guard: `dart test test/golden/archetype_composer_golden_test.dart` passes 12/12, and
+`dart test test/release/module_size_test.dart` stays green.
 
-## GREEN 2
+## 2. `lib/src/shared_part_builder/builder_core.dart` — named caught types in bare catches (lint fix, behavior-preserving)
 
-```
-$ bash scripts/check_downstream_compat.sh
-OK: candidate zorphy_annotation 3.11.6 compiles zuraffa_core 8.0.0-dev.68 (pub.dev)
-wire contracts: OK
-OK: candidate zorphy 3.11.6 emitter smoke generated, analyzed and wire-checked zuraffa_core-shaped archetypes
-EXIT=0
-```
+Three bare `catch (_)` clauses were replaced with `on Object catch (_)`.
+Behavior-preserving: a bare catch and `on Object` both catch every thrown
+object; the audit lint forbids the bare form. No behavior change is asserted
+beyond the lint rule; `test/audit/no_bare_catch_audit_test.dart` passes 1/1
+after the change.
+
+## 3. Module splits (#1026 ceiling, no behavior change)
+
+`class_value_members.dart` (368 → 335 LOC) and
+`boundary_codec_emitter/emit_stage.dart` (358 → 346 LOC) were decomposed to
+the 350-LOC module ceiling by moving leaf-classification helpers into
+`class_misc_helpers.dart` and the `_foreignBaseStub` helper into
+`private_helpers.dart` (same-library parts; private helpers, no public API
+change). Emitted output is unchanged; the paired emitter and golden tests pass
+and `module_size_test` is green. No RED record is owed for a pure move with no
+behavior change.

@@ -269,18 +269,6 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
     ..._defaultMethods(node, fields[node.className] ?? const <BoundaryField>[]),
   ];
 
-  /// A documented throw for a non-leaf base with no local concrete subtype
-  /// (#1399): this part cannot deserialize an abstract base, and a
-  /// `fromTrusted` call would not compile on it. The signature (knobs,
-  /// generic decoders) is the normal [fromWire]'s; only the body throws.
-  List<Code> _foreignBaseStub(ZorphyNodeIr node) {
-    final message =
-        '${node.cleanName} is an abstract base with no concrete subtype in '
-                'this library; deserialize a concrete subtype instead.'
-            .replaceAll(r'$', r'\$');
-    return [Code("throw UnsupportedError('$message');")];
-  }
-
   /// The `dart:convert` / ecosystem-compat `toJson` alias over [toWire] (#310).
   ///
   /// Emitted ONLY where a zero-arg `toJson() => toWire()` typechecks: a
