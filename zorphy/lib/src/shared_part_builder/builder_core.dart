@@ -298,7 +298,7 @@ class _ZorphySharedPartBuilder extends Builder {
           AssetId(packageName, relative),
         );
         discovered.add(library);
-      } catch (_) {
+      } on Object catch (_) {
         // Not in this build step's asset graph — skip; the forward closure
         // still covers the import edge.
       }
@@ -338,7 +338,7 @@ class _ZorphySharedPartBuilder extends Builder {
               }
             }
           }
-        } catch (e) {
+        } on Object catch (_) {
           // A config that will not resolve is skipped, not fatal.
         }
       }
@@ -363,7 +363,7 @@ class _ZorphySharedPartBuilder extends Builder {
       // result is a clean directory path.
       final resolved = Uri.file('$configDir/').resolve(rootUri).toFilePath();
       return resolved.replaceAll(RegExp(r'/+$'), '');
-    } catch (_) {
+    } on Object catch (_) {
       return null;
     }
   }
