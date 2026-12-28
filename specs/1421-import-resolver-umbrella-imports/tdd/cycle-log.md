@@ -26,6 +26,17 @@ genuine-sibling-still-relative + no-overreach, for both `resolveImports` and
 
 **RED evidence**
 
+- `cd zorphy && dart test -j 2 test/cli/services/import_resolver_test.dart` → `00:00 +3 -2: Some tests failed.`
+
+  Two failures, both the reported defect (original resolver, new test):
+  - `resolveImports` with `$ZfaMoney` (no local sibling) emitted
+    `import '../zfa_money/zfa_money.dart';` instead of the umbrella import.
+  - `resolveSubtypeImports` with `$ZfaMoney` (no local sibling) emitted
+    `import '../enums/index.dart';` — the dead `r'\$'` branch misrouted it
+    to the enum fallback.
+
+Full output:
+
 ```
 $ cd zorphy && dart test -j 2 test/cli/services/import_resolver_test.dart
 00:00 +0 -1: resolveImports — umbrella-provided $-#1421 umbrella-provided $ZfaMoney with no local sibling emits the umbrella, not a relative import [E]
