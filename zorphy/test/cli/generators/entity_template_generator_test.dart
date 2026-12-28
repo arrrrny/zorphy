@@ -625,4 +625,207 @@ void main() {
       );
     });
   });
+
+  group('the annotation import surface (issue #1418)', () {
+    // A consumer on zuraffa_core >= 8.0.0-dev.68 gets the umbrella barrel,
+    // which re-exports the zorro annotation surface (zuraffa_core#564), so the
+    // redundant direct `zorro_annotation` import must be dropped and the
+    // umbrella emitted once. Below dev.68 the direct import is preserved.
+    EntityConfig cartLine() => const EntityConfig(
+      name: 'CartLine',
+      fields: [FieldDefinition(name: 'id', type: 'String')],
+    );
+
+    test('dev.68+ drops zorro_annotation and imports zuraffa_core once', () {
+      final source = EntityTemplateGenerator.generate(
+        cartLine(),
+        const [
+          "import 'package:zuraffa_core/zuraffa_core.dart';",
+        ], // ZfaMoney field type
+        coreVersion: '8.0.0-dev.68',
+      );
+
+      expect(
+        source,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
+      expect(
+        source,
+        isNot(
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        ),
+      );
+      // deduped: the umbrella is emitted exactly once, not twice alongside a
+      // redundant annotation import
+      expect(
+        source.split("package:zuraffa_core/zuraffa_core.dart").length - 1,
+        1,
+      );
+    });
+
+    test('below dev.68 keeps the direct annotation import (and the umbrella for fields)', () {
+      final source = EntityTemplateGenerator.generate(cartLine(), const [
+        "import 'package:zuraffa_core/zuraffa_core.dart';",
+      ], coreVersion: '8.0.0-dev.67');
+
+      expect(
+        source,
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+      );
+      // below dev.68 the umbrella does not re-export annotations, so BOTH the
+      // direct annotation import and the field-type umbrella are correct.
+      expect(
+        source,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
+    });
+
+    test('a null coreVersion keeps the direct annotation import (default)', () {
+      final source = EntityTemplateGenerator.generate(cartLine(), const [
+        "import 'package:zuraffa_core/zuraffa_core.dart';",
+      ]);
+
+      expect(
+        source,
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+      );
+    });
+
+    test('dev.68+ adds the umbrella when no field type already needs it', () {
+      final source = EntityTemplateGenerator.generate(
+        cartLine(),
+        const [], // no zuraffa_core field-type import
+        coreVersion: '8.0.0-dev.68',
+      );
+
+      expect(
+        source,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
+      expect(
+        source,
+        isNot(
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        ),
+      );
+    });
+
+    test(
+      'unparsable coreVersion keeps the direct import (safe degradation)',
+      () {
+        final source = EntityTemplateGenerator.generate(cartLine(), const [
+          "import 'package:zuraffa_core/zuraffa_core.dart';",
+        ], coreVersion: 'not-a-version');
+
+        expect(
+          source,
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        );
+      },
+    );
+
+    test(
+      'lockedZuraffaCoreVersion reads the lock and answers null without one',
+      () {
+        final dir = Directory.systemTemp.createTempSync('zorro_lock_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        File(p.join(dir.path, 'pubspec.lock')).writeAsStringSync('''
+packages:
+  zuraffa_core:
+    version: "8.0.0-dev.68"
+''');
+        expect(lockedZuraffaCoreVersion(dir.path), '8.0.0-dev.68');
+
+        File(p.join(dir.path, 'pubspec.lock')).writeAsStringSync('''
+packages:
+  zuraffa_core:
+    version: "8.0.0-dev.67"
+''');
+        expect(lockedZuraffaCoreVersion(dir.path), '8.0.0-dev.67');
+
+        File(p.join(dir.path, 'pubspec.lock'))
+            .writeAsStringSync('packages:\n  other:\n    version: "1.0.0"\n');
+        expect(lockedZuraffaCoreVersion(dir.path), isNull);
+
+        final noLock = Directory.systemTemp.createTempSync('zorro_nolock_');
+        addTearDown(() => noLock.deleteSync(recursive: true));
+        expect(lockedZuraffaCoreVersion(noLock.path), isNull);
+      },
+    );
+
+    test(
+      'lockedZuraffaCoreVersion reads the workspace root lock for a member',
+      () {
+        final root = Directory.systemTemp.createTempSync('zorro_ws_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync('''
+name: ws_root
+workspace:
+  - member
+''');
+        File(p.join(root.path, 'pubspec.lock')).writeAsStringSync('''
+packages:
+  zuraffa_core:
+    version: "8.0.0-dev.68"
+''');
+        final member = Directory(p.join(root.path, 'member'))..createSync();
+        File(p.join(member.path, 'pubspec.yaml'))
+            .writeAsStringSync('name: member_pkg\n');
+        // A workspace member has no pubspec.lock of its own — the workspace
+        // root holds the one lock; the member must still see dev.68.
+
+        expect(lockedZuraffaCoreVersion(member.path), '8.0.0-dev.68');
+
+        // A member lock that names zuraffa_core still wins over the workspace.
+        File(p.join(member.path, 'pubspec.lock')).writeAsStringSync('''
+packages:
+  zuraffa_core:
+    version: "8.0.0-dev.67"
+''');
+        expect(lockedZuraffaCoreVersion(member.path), '8.0.0-dev.67');
+
+        // No applicable lock anywhere → null (direct-import fallback kept).
+        final orphan = Directory.systemTemp.createTempSync('zorro_ws_orphan_');
+        addTearDown(() => orphan.deleteSync(recursive: true));
+        File(p.join(orphan.path, 'pubspec.yaml'))
+            .writeAsStringSync('name: orphan\n');
+        expect(lockedZuraffaCoreVersion(orphan.path), isNull);
+      },
+    );
+
+    test(
+      'dev.68+ dedupes a double-quoted umbrella import to a single directive',
+      () {
+        final source = EntityTemplateGenerator.generate(cartLine(), [
+          'import "package:zuraffa_core/zuraffa_core.dart";',
+        ], coreVersion: '8.0.0-dev.68');
+
+        expect(
+          source,
+          contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+        );
+        expect(
+          source.split("package:zuraffa_core/zuraffa_core.dart").length - 1,
+          1,
+          reason:
+              'the double-quoted consumer import must be recognised and '
+              'deduped, not emitted alongside the umbrella',
+        );
+        expect(
+          source,
+          isNot(
+            contains(
+              "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+            ),
+          ),
+        );
+      },
+    );
+  });
 }
