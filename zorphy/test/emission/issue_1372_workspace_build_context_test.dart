@@ -29,10 +29,8 @@ import 'package:zorphy/src/shared_part_builder.dart';
 /// holds the .dart_tool/package_config.json.
 void main() {
   late Directory tempDir;
-  late String originalCwd;
 
   setUp(() {
-    originalCwd = Directory.current.path;
     tempDir = Directory.systemTemp.createTempSync('issue1372_ws_');
     // The consumer package, mirroring zuraffa_ast: analysis_options with
     // trailing_commas: preserve and a lib/ entry point.
@@ -61,43 +59,55 @@ void main() {
     // The build cwd is the CONSUMER PACKAGE dir (zuraffa_ast), one level
     // under the workspace root holding the .dart_tool/package_config.json.
     Directory('${tempDir.path}/packages/test_pkg').createSync(recursive: true);
-    Directory.current = '${tempDir.path}/packages/test_pkg';
   });
 
+  /// Runs [body] with the build working directory overridden to the consumer
+  /// package dir through a zone-local [IOOverrides] — the walk-up resolves the
+  /// on-disk package root from there — without changing the process-wide cwd,
+  /// so concurrent suites keep their repository-relative paths
+  /// (review of #1424).
+  T withBuildCwd<T>(T Function() body) => IOOverrides.runZoned(
+    body,
+    getCurrentDirectory: () => Directory('${tempDir.path}/packages/test_pkg'),
+  );
+
   tearDown(() {
-    Directory.current = originalCwd;
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
   });
 
   group('workspace build context: asset: in-memory root + on-disk file root '
       '(#1372)', () {
-    test('resolves preserve through the cwd walk-up to the on-disk file root',
-        () {
-      // The build-step PackageConfig maps the root to asset: (no filesystem
-      // path) — the shape build_step_impl `_transformToAssetUris` produces.
-      final assetPkgConfig = PackageConfig([
-        Package(
-          'test_pkg',
-          Uri.parse('asset:test_pkg/'),
-          languageVersion: LanguageVersion(3, 11),
-        ),
-      ]);
-      final resolved = consumerTrailingCommas(
-        assetPkgConfig,
-        AssetId('test_pkg', 'lib/nodes.dart'),
-        Uri.parse('asset:packages/test_pkg/lib/nodes.dart'),
-      );
-      expect(
-        resolved,
-        TrailingCommas.preserve,
-        reason:
-            'the asset: in-memory root has no filesystem path, but the '
-            'on-disk .dart_tool/package_config.json (reachable via the cwd '
-            'walk-up from the package dir) carries the file root; the '
-            'emitter must recover it and honor trailing_commas: preserve '
-            '(#1372 workspace build-context gap)',
-      );
-    });
+    test(
+      'resolves preserve through the cwd walk-up to the on-disk file root',
+      () {
+        // The build-step PackageConfig maps the root to asset: (no filesystem
+        // path) — the shape build_step_impl `_transformToAssetUris` produces.
+        final assetPkgConfig = PackageConfig([
+          Package(
+            'test_pkg',
+            Uri.parse('asset:test_pkg/'),
+            languageVersion: LanguageVersion(3, 11),
+          ),
+        ]);
+        final resolved = withBuildCwd(
+          () => consumerTrailingCommas(
+            assetPkgConfig,
+            AssetId('test_pkg', 'lib/nodes.dart'),
+            Uri.parse('asset:packages/test_pkg/lib/nodes.dart'),
+          ),
+        );
+        expect(
+          resolved,
+          TrailingCommas.preserve,
+          reason:
+              'the asset: in-memory root has no filesystem path, but the '
+              'on-disk .dart_tool/package_config.json (reachable via the cwd '
+              'walk-up from the package dir) carries the file root; the '
+              'emitter must recover it and honor trailing_commas: preserve '
+              '(#1372 workspace build-context gap)',
+        );
+      },
+    );
 
     test('a package absent from the on-disk config still defaults to '
         'automate (never guess)', () {
@@ -108,15 +118,18 @@ void main() {
           languageVersion: LanguageVersion(3, 11),
         ),
       ]);
-      final resolved = consumerTrailingCommas(
-        assetPkgConfig,
-        AssetId('unknown_pkg', 'lib/nodes.dart'),
-        Uri.parse('asset:packages/unknown_pkg/lib/nodes.dart'),
+      final resolved = withBuildCwd(
+        () => consumerTrailingCommas(
+          assetPkgConfig,
+          AssetId('unknown_pkg', 'lib/nodes.dart'),
+          Uri.parse('asset:packages/unknown_pkg/lib/nodes.dart'),
+        ),
       );
       expect(
         resolved,
         TrailingCommas.automate,
-        reason: 'no on-disk config lists the package, so there is no options '
+        reason:
+            'no on-disk config lists the package, so there is no options '
             'file to read; the builder must not guess preserve',
       );
     });
