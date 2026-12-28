@@ -424,7 +424,7 @@ final raw = user.toJson();
 
   // ── REQ-14: zorphy_cli.dart Programmatic Entity/Enum Creator API ───────────
   test('REQ-14: programmatic EntityCreator models & packageVersion', () async {
-    expect(cli.packageVersion, equals('3.11.6'));
+    expect(cli.packageVersion, equals('3.11.7'));
     final tempDir = Directory.systemTemp.createTempSync('zorphy_ex_creator_');
     try {
       final entitiesDir = p.join(tempDir.path, 'lib', 'entities');
@@ -502,9 +502,9 @@ name: sample_app
 environment:
   sdk: ">=3.13.0 <4.0.0"
 dependencies:
-  zorphy_annotation: ^3.11.6
+  zorphy_annotation: ^3.11.7
 dev_dependencies:
-  zorphy: ^3.11.6
+  zorphy: ^3.11.7
   build_runner: ^2.17.2
 ''');
         final entityDir = Directory(p.join(tempDir.path, 'lib'))..createSync();
@@ -608,9 +608,9 @@ name: cli_temp_app
 environment:
   sdk: ">=3.13.0 <4.0.0"
 dependencies:
-  zorphy_annotation: ^3.11.6
+  zorphy_annotation: ^3.11.7
 dev_dependencies:
-  zorphy: ^3.11.6
+  zorphy: ^3.11.7
   build_runner: ^2.17.2
 ''');
       final entitiesDir = p.join(tempDir.path, 'lib', 'entities');
