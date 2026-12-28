@@ -1,3 +1,8 @@
+## [3.11.8] - 2026-12-28
+
+### Change
+- fix: ImportResolver emits the zuraffa_core umbrella import for umbrella-provided field types (#1421)
+
 ## [3.11.7] - 2026-12-27
 
 ### Change
