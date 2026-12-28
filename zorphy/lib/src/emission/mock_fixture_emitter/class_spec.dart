@@ -35,8 +35,14 @@ extension _MockClassSpec on MockFixtureEmitter {
     // reference its own library's leaves), never the node itself (#1399: a
     // cross-library base has no local children and must stub, not recurse).
     final local = _localQualNames;
+    // Arms are the LOCAL leaves INCLUDING the node itself when it is a leaf
+    // (issue #1383 locality — this part may only reference its own library's
+    // leaves), matching the pre-#1399 `_localLeaves` semantics so a leaf keeps
+    // its `list`/`samplePatch`. The dispatch/MODE uses descendantLeaves
+    // (never the node itself) via constructMode, so a cross-library base still
+    // stubs instead of dispatching to itself (#1399).
     final arms = [
-      for (final leaf in descendantLeaves(node))
+      for (final leaf in MockFixtureEmitter.leavesOf(node))
         if ((local == null || local.contains(leaf.qualifiedName)) &&
             leaf.typeParameters.isEmpty)
           leaf,
