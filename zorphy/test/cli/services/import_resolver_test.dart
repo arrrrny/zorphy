@@ -110,18 +110,15 @@ void main() {
       },
     );
 
-    test(
-      '\$ -prefixed sibling with a directory still resolves as a sibling in '
-      'subtypes',
-      () {
-        sibling('zfa_money');
-        final imports = resolver.resolveSubtypeImports('Admin', 'User', [
-          const FieldDefinition(name: 'total', type: r'$ZfaMoney'),
-        ]);
+    test('\$ -prefixed sibling with a directory still resolves as a sibling in '
+        'subtypes', () {
+      sibling('zfa_money');
+      final imports = resolver.resolveSubtypeImports('Admin', 'User', [
+        const FieldDefinition(name: 'total', type: r'$ZfaMoney'),
+      ]);
 
-        expect(imports, contains("import '../zfa_money/zfa_money.dart';"));
-        expect(imports, isNot(contains(_umbrellaImport)));
-      },
-    );
+      expect(imports, contains("import '../zfa_money/zfa_money.dart';"));
+      expect(imports, isNot(contains(_umbrellaImport)));
+    });
   });
 }
