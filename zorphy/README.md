@@ -18,10 +18,10 @@ constraints are in [`../AGENTS.md`](../AGENTS.md).
 
 ```yaml
 dependencies:
-  zorphy_annotation: ^3.11.5
+  zorphy_annotation: ^3.11.7
 
 dev_dependencies:
-  zorphy: ^3.11.5
+  zorphy: ^3.11.7
   build_runner: ^2.4.0
 ```
 

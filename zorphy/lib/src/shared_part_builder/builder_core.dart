@@ -113,12 +113,38 @@ class _ZorphySharedPartBuilder extends Builder {
       roots: localRoots,
       diagnostics: ir.diagnostics,
     );
+    // Resolve the consumer's formatter policy from its package config BEFORE
+    // composing, so the composer formats every fragment with the same
+    // trailing-commas/language-version policy the whole part is formatted
+    // with — the emitter must not hand the composer an automated form the
+    // consumer's `trailing_commas: preserve` gate rewrites (#1372).
+    final packageConfig = await buildStep.packageConfig;
+    final languageVersion = languageVersionOf(packageConfig, buildStep.inputId);
+    final trailingCommas = consumerTrailingCommas(
+      packageConfig,
+      buildStep.inputId,
+      inputLibrary.uri,
+    );
+    final classIr = await _fullGraphLocalIr(
+      buildStep,
+      inputLibrary,
+      localRoots,
+    );
     final output = const ArchetypeComposer().compose(
       localIr,
+      // #1399: the CLASS emitter gets the full same-package graph (with
+      // cross-library children) so a parent extended from another library is
+      // not emitted as a finalized leaf; every other emitter keeps the
+      // forward-closure `localIr` and is unaffected. When the full graph is
+      // unavailable (`classIr == null`) the class emitter falls back to
+      // `localIr`, i.e. the pre-#1399 emission.
+      classIr: classIr,
       onlyNodeQualNames: localNames,
       visibleMockContracts: visibleMockContracts(inputLibrary, ir),
       visibleNodeNames: visibleNodeNames(inputLibrary, ir),
       foreignMockContracts: foreignMockContracts(inputLibrary, localIr),
+      trailingCommas: trailingCommas,
+      languageVersion: canonicalFormatVersion(languageVersion),
     );
     if (output.isEmpty) return;
 
@@ -151,11 +177,10 @@ class _ZorphySharedPartBuilder extends Builder {
     // hardcoded latest would emit bytes the consumer's own `dart format`
     // re-formats. Falling back to latest only when the lookup fails mirrors
     // dart_style's own CLI resolution.
-    final packageConfig = await buildStep.packageConfig;
-    final languageVersion = languageVersionOf(packageConfig, buildStep.inputId);
     final source = _format(
       '$partOf${_withLintHeader(output)}',
       languageVersion: languageVersion,
+      trailingCommas: trailingCommas,
     );
     await buildStep.writeAsString(outputId, source);
   }
@@ -191,6 +216,180 @@ class _ZorphySharedPartBuilder extends Builder {
       }
     }
     return result;
+  }
+
+  // arrrrny/zorphy#1399: the forward import closure cannot reach a
+  // cross-library CHILD (a child imports its parent; the parent does not
+  // import the child), so a parent built from the closure alone is emitted
+  // as a finalized leaf with no chaining constructor — invalid Dart 3 when
+  // the child in another library extends it. Enumerate the whole package and
+  // resolve it as ONE graph so the class emitter sees every child and can
+  // choose a valid cross-library modifier. Every other emitter keeps the
+  // forward-closure graph ([localIr]); only class emission uses this.
+  Future<PolymorphicIr?> _fullGraphLocalIr(
+    BuildStep buildStep,
+    LibraryElement inputLibrary,
+    List<ZorphyNodeIr> closureLocalRoots,
+  ) async {
+    final fullLibraries = await _packageLibraries(buildStep, inputLibrary);
+    // Enumeration failed (nothing beyond the input): fall back to the
+    // closure graph so generation still works, just without the #1399 fix
+    // for this build step.
+    if (fullLibraries.length <= 1) return null;
+    final fullIr = await resolveWithCache(
+      buildStep,
+      fullLibraries,
+      inputLibrary,
+    );
+    // Re-root at the input library's topmost nodes USING THE FULL GRAPH's
+    // node objects (with their real cross-library children); the closure
+    // roots carry a pruned child list.
+    final fullRoots = _topmostLocalRoots(fullIr, inputLibrary);
+    if (fullRoots.isEmpty) return null;
+    return PolymorphicIr(
+      nodes: fullIr.nodes,
+      roots: fullRoots,
+      diagnostics: fullIr.diagnostics,
+    );
+  }
+
+  /// Every library in [inputLibrary]'s package, resolved through the build
+  /// resolver. The package root comes from the ON-DISK package_config.json
+  /// (build_runner's in-memory config exposes asset URIs, not file paths, so
+  /// the disk file is read for globbing). Returns just [inputLibrary] when
+  /// enumeration is unavailable, which the caller treats as "degrade to the
+  /// closure graph".
+  Future<List<LibraryElement>> _packageLibraries(
+    BuildStep buildStep,
+    LibraryElement inputLibrary,
+  ) async {
+    final uriString = inputLibrary.uri.toString();
+    if (!uriString.startsWith('package:')) {
+      return <LibraryElement>[inputLibrary];
+    }
+    final packageName = uriString.substring(
+      'package:'.length,
+      uriString.indexOf('/', 'package:'.length),
+    );
+    final inputLibRelative = uriString.substring(
+      uriString.indexOf('/', 'package:'.length) + 1,
+    ); // e.g. lib/crosslib/base_shape.dart
+    final packageRoot = _onDiskPackageRoot(packageName, inputLibRelative);
+    if (packageRoot == null) return <LibraryElement>[inputLibrary];
+    final discovered = <LibraryElement>{inputLibrary};
+    final libDir = Directory('$packageRoot/lib');
+    if (!libDir.existsSync()) return discovered.toList();
+    final dartFiles = <String>[];
+    void walk(String dir) {
+      for (final entity in Directory(dir).listSync()) {
+        if (entity is File && entity.path.endsWith('.dart')) {
+          dartFiles.add(entity.path);
+        } else if (entity is Directory) {
+          walk(entity.path);
+        }
+      }
+    }
+
+    walk(libDir.path);
+    for (final file in dartFiles) {
+      final relative = file.substring(packageRoot.length + 1);
+      try {
+        final library = await buildStep.resolver.libraryFor(
+          AssetId(packageName, relative),
+        );
+        discovered.add(library);
+      } catch (_) {
+        // Not in this build step's asset graph — skip; the forward closure
+        // still covers the import edge.
+      }
+    }
+    return discovered.toList();
+  }
+
+  /// The on-disk package root (file path) for [packageName], read from the
+  /// nearest `.dart_tool/package_config.json` walking up from the build root.
+  /// The config's `rootUri` is relative to the `.dart_tool` dir that holds
+  /// the config; the entry is accepted only when it resolves to a directory
+  /// containing [inputLibRelative]. Returns null when no file-root entry is
+  /// found (caller degrades to the closure graph).
+  String? _onDiskPackageRoot(String packageName, String inputLibRelative) {
+    var dir = Directory.current;
+    for (var depth = 0; depth < 8; depth++) {
+      final config = File('${dir.path}/.dart_tool/package_config.json');
+      if (config.existsSync()) {
+        try {
+          final decoded =
+              jsonDecode(config.readAsStringSync()) as Map<String, dynamic>;
+          final packages = decoded['packages'] as List<dynamic>?;
+          if (packages != null) {
+            for (final raw in packages) {
+              final entry = raw as Map<String, dynamic>;
+              if (entry['name'] != packageName) continue;
+              final rootUri = entry['rootUri'] as String?;
+              if (rootUri == null) continue;
+              final packageRoot = _resolveRootUri(rootUri, config.parent.path);
+              if (packageRoot == null) continue;
+              // The analyzer's library URI may omit the `lib/` prefix (build
+              // assets), so accept either form when verifying the root holds
+              // this library.
+              if (File('$packageRoot/$inputLibRelative').existsSync() ||
+                  File('$packageRoot/lib/$inputLibRelative').existsSync()) {
+                return packageRoot;
+              }
+            }
+          }
+        } catch (e) {
+          // A config that will not resolve is skipped, not fatal.
+        }
+      }
+      final parent = dir.parent;
+      if (parent.path == dir.path) break;
+      dir = parent;
+    }
+    return null;
+  }
+
+  /// Resolve a package_config `rootUri` to a filesystem path. `rootUri` is
+  /// relative to the directory containing package_config.json (the `.dart_tool/`
+  /// dir), not to the package root.
+  String? _resolveRootUri(String rootUri, String configDir) {
+    try {
+      if (rootUri.startsWith('file:')) return Uri.parse(rootUri).toFilePath();
+      // configDir is the directory CONTAINING package_config.json (.dart_tool/);
+      // rootUri is relative to it. Uri.resolve treats the base's last segment
+      // as a file, so a trailing slash makes .dart_tool count as a directory
+      // and '../' climb to the package root instead of past it. The trailing
+      // slash is an internal artifact of that resolution — strip it so the
+      // result is a clean directory path.
+      final resolved = Uri.file('$configDir/').resolve(rootUri).toFilePath();
+      return resolved.replaceAll(RegExp(r'/+$'), '');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The input library's topmost nodes in [fullIr], using the full graph's
+  /// node objects (with their real cross-library children).
+  List<ZorphyNodeIr> _topmostLocalRoots(
+    PolymorphicIr fullIr,
+    LibraryElement inputLibrary,
+  ) {
+    final prefix = '${inputLibrary.uri.toString()}#';
+    bool isLocal(ZorphyNodeIr node) => node.qualifiedName.startsWith(prefix);
+    final roots = <ZorphyNodeIr>[];
+    for (final root in fullIr.roots) {
+      void collect(ZorphyNodeIr node, ZorphyNodeIr? parent) {
+        if (isLocal(node)) {
+          if (parent == null || !isLocal(parent)) roots.add(node);
+        }
+        for (final child in node.directSubTypes) {
+          collect(child, node);
+        }
+      }
+
+      collect(root, null);
+    }
+    return roots;
   }
 
   /// Final root graphs retained for incremental rebuilds.

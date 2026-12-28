@@ -75,12 +75,11 @@ handle the commands share.
   disambiguating suffix needed (`-2`, `-3`, …) or a short date (`-20260605`).
   Existing chore directories are never overwritten.
 
-## Integration with gh-triage
+## Issue loading
 
-The [`gh-triage`](../gh-triage) extension classifies open issues as `bug`,
-`feature`, `chore`, or `unknown`. Chores are loaded and assessed by default
-(`chore.fetch` + `chore.assess`); `gh-triage` never implements a chore or opens a
-PR unless its `auto_implement` config is `true`.
+Chores are loaded and assessed with `speckit.chore.fetch` + `speckit.chore.assess`.
+The extension never implements a chore or opens a PR by itself;
+`speckit.chore.issue` and `speckit.chore.pr` are the opt-in external steps.
 
 ## Installation
 
@@ -96,7 +95,7 @@ The extension reads `.specify/extensions/chore/chore-config.yml` (copied from
 
 - `auto_create_issue` (`false`) — when `true`, `speckit.chore.assess` files the
   GitHub issue automatically after writing the assessment. The `--issue` flag
-  overrides this per run. Keep `false` when driving chores through `gh-triage`
+  overrides this per run. Keep `false` when driving chores through `speckit.chore.fetch`
   (it loads issues that already exist, so an extra issue would be a duplicate).
 - `branch_prefix` (`"chore"`) — prefix for the chore branch created by
   `speckit.chore.implement --branch` / `--worktree` (branch is `<prefix>/<slug>`,
@@ -122,4 +121,4 @@ The extension reads `.specify/extensions/chore/chore-config.yml` (copied from
 
 ## Hooks
 
-This extension registers no hooks. The commands are always invoked explicitly by the user (or routed by `gh-triage`).
+This extension registers no hooks. The commands are always invoked explicitly by the user.

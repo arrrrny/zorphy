@@ -4,6 +4,8 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
   /// The class, patch and mock fragments of every non-intent hierarchy.
   List<String> _classFragments({
     required PolymorphicIr ir,
+    required PolymorphicIr? classIr,
+    required Set<String>? onlyNodeQualNames,
     required Map<String, List<PolymorphicField>> ownFields,
     required Map<String, List<BoundaryField>> payloads,
     required Set<String> knownNodes,
@@ -16,6 +18,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
     required Set<String>? visibleMockContracts,
     required Set<String> foreignMockContracts,
     required bool needsSentinel,
+    required ZorphyEmitter emitter,
   }) {
     final fragments = <String>[];
     var firstRoot = true;
@@ -45,7 +48,12 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
         };
         final methods = <Method>[
           ...codec
-              .emitJsonAliases(node, payloads, additionalNodes: knownNodes)
+              .emitJsonAliases(
+                node,
+                payloads,
+                additionalNodes: knownNodes,
+                fullIr: classIr,
+              )
               .where(
                 (m) =>
                     (m.name != 'fromJson' && m.name != 'toJson') ||
@@ -75,15 +83,19 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
           ];
         }
       }
+      // #1399: emit from the FULL-graph root (so cross-library children are
+      // visible to the modifier) but emit only local nodes. The extraMethods /
+      // extraFields / fields maps are className-keyed and closure-correct for
+      // the local classes; only the MODIFIER needs the full graph.
+      final emitRoot = classIr?.nodes[root.qualifiedName] ?? root;
       fragments.add(
-        const PolymorphicClassEmitter().emit(
-          root: root,
+        PolymorphicClassEmitter.withEmitter(emitter).emit(
+          root: emitRoot,
           fields: ownFields,
           extraMethods: extraMethods,
           extraFields: extraFields,
-          // The `_sentinel` declarations are one-per-library: only the first
-          // hierarchy carries them, or the duplicates are a compile error.
           includeSentinelDeclarations: firstRoot && needsSentinel,
+          onlyNodeQualNames: onlyNodeQualNames,
         ),
       );
       firstRoot = false;
@@ -97,13 +109,14 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
             _emitEntityPatches(
               root,
               ir,
+              emitter: emitter,
               nodeTypes: knownNodes,
               pointerConstNames: pointerEmitter.pointerConstNames(),
             ),
           );
         }
         fragments.add(
-          MockFixtureEmitter().emit(
+          MockFixtureEmitter(emitter: emitter).emit(
             root,
             mockSeeds: _mockSeedsFor(root),
             knownContracts: _mockContracts(
@@ -115,6 +128,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
               ir,
               visibleMockContracts,
             ),
+            fullIr: classIr,
           ),
         );
       }

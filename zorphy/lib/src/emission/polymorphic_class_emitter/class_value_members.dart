@@ -15,6 +15,19 @@ bool _isLocalLeaf(ZorphyNodeIr node) {
   return true;
 }
 
+/// Whether [node] is a NON-LEAF base that is extended from ANOTHER library:
+/// it has at least one subtype declared in a different library. Such a base
+/// must be emitted `base` (not `sealed`/`final`) and gets an abstract
+/// `copyWith` getter + its `XCopyWith` interface — but NO concrete carrier
+/// impl, because the impl would call the base's non-existent `fromTrusted`
+/// (an abstract type cannot be constructed). #1399.
+bool _isCrosslibBase(ZorphyNodeIr node) {
+  if (node.isConcreteLeaf) return false;
+  return node.directSubTypes.any(
+    (child) => _libraryPrefix(child) != _libraryPrefix(node),
+  );
+}
+
 /// The `libraryUri` part of a node's `qualifiedName` (`libraryUri#ClassName`).
 String _libraryPrefix(ZorphyNodeIr node) {
   final separator = node.qualifiedName.indexOf('#');
@@ -44,10 +57,11 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
   List<Method> _valueMethods(
     ZorphyNodeIr node,
     List<PolymorphicField> fields,
-    bool isEntity,
-  ) {
+    bool isEntity, {
+    bool copyWithOverride = false,
+  }) {
     final methods = <Method>[
-      _copyWithGetter(node, fields),
+      _copyWithGetter(node, fields, copyWithOverride: copyWithOverride),
       _equals(node, fields),
       _hashCode(node, fields),
       _toString(node, fields),
@@ -122,6 +136,17 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
     ZorphyNodeIr node,
     List<PolymorphicField> fields, {
     bool includeSuperInterface = true,
+    // A non-leaf base gets its `XCopyWith` interface but NO carrier impl: the
+    // impl would call the base's non-existent `fromTrusted` (an abstract type
+    // cannot be constructed). The abstract getter on the class is the contract
+    // the cross-library child's interface implements and the descriptor/lenses
+    // call on the base type. #1399.
+    bool includeCarrierImpl = true,
+    // The hierarchy's OWN-field map (className -> its declared PolymorphicField
+    // list), needed to tell whether an ANCESTOR widened a field the child
+    // redeclared non-nullable (review finding on #1388). Null for a single-node
+    // fragment with no ancestors (emitNode).
+    Map<String, List<PolymorphicField>>? ownFieldsByClass,
   }) {
     final interfaceName = '${node.cleanName}CopyWith';
     final carrierName = '_${node.cleanName}CopyWith';
@@ -155,7 +180,55 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
     bool usesSentinel(PolymorphicField field) =>
         field.isNullable || PolymorphicClassEmitter.isDynamicField(field);
 
-    return [
+    /// Whether [field]'s type references ANY of [node]'s generic type
+    /// parameters — bare (`T? staleData`), a bounded declaration (`T extends
+    /// num`, compared by bare name), or inside a compound type (`List<T>?`,
+    /// `Map<String, T>?`).
+    ///
+    /// Such a field keeps the strict interface parameter (issue #432
+    /// compile-time rejection); widening it to `Object?` would reintroduce the
+    /// runtime-cast hole #432 fixed and break its compile-time negative test
+    /// (review findings on #1388). Concrete nullable/dynamic fields are widened
+    /// instead (issue #1387). The comparison is textual and word-boundary
+    /// based, matching the facade's conservative textual style; it errs toward
+    /// strict, which is the safe direction for #432.
+    bool isTypeParameterField(ZorphyNodeIr node, PolymorphicField field) {
+      final parameters = PolymorphicClassEmitter.bareParameterNames(
+        node.typeParameters,
+      );
+      if (parameters.isEmpty) return false;
+      final alternation = parameters.map(RegExp.escape).join('|');
+      final reference = RegExp(r'\b(?:' + alternation + r')\b');
+      return reference.hasMatch(field.type);
+    }
+
+    /// Whether an ANCESTOR declares [field]'s name with a sentinel-widened
+    /// parameter (issue #1387 widening: nullable/dynamic, not a type-param
+    /// field), so the child interface must stay at least `Object?` for that
+    /// inherited name to remain a valid contravariant override of the parent
+    /// interface (review finding on #1388). The ancestor's OWN scope decides
+    /// its interface parameter.
+    bool widenedByAncestor(
+      ZorphyNodeIr node,
+      PolymorphicField field,
+      Map<String, List<PolymorphicField>>? ownFieldsByClass,
+    ) {
+      if (ownFieldsByClass == null) return false;
+      for (final ancestor in node.superTypes) {
+        for (final ancestorField
+            in ownFieldsByClass[ancestor.className] ??
+                const <PolymorphicField>[]) {
+          if (ancestorField.name != field.name) continue;
+          if (usesSentinel(ancestorField) &&
+              !isTypeParameterField(ancestor, ancestorField)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    final specs = <Spec>[
       Class((c) {
         c.name = interfaceName;
         c.abstract = true;
@@ -171,88 +244,125 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
             m.name = 'call';
             m.returns = referType(selfType);
             for (final field in fields) {
+              // Issue #1387: a concrete nullable/dynamic field's interface
+              // parameter must not imply the `null` default — the carrier
+              // defaults it to `_sentinel`, so an explicit `null` clears the
+              // field, and the analyzer must not flag `copyWith(field: null)`
+              // as redundant. Emitting `Object? = _sentinel` (a valid
+              // contravariant override of the carrier's own signature) removes
+              // the implicit null default. A generic type-parameter field
+              // (`T? staleData`, including bounded/compound) keeps the strict
+              // parameter (issue #432, review findings on #1388).
+              final widenToSentinel =
+                  usesSentinel(field) && !isTypeParameterField(node, field);
+              // #1388 follow-on: a cross-library child (one whose interface implements a
+              // parent interface) that redeclares a widened parent field
+              // non-nullable must still emit that inherited parameter as
+              // `Object?` (NO default, matching the child carrier's keep-on-null
+              // form) to stay a valid contravariant override of the parent
+              // interface, which widened it to `Object? = _sentinel`. The
+              // narrower child type would be an invalid_override. Scoped to
+              // nodes that implement a parent interface — same-library sealed
+              // children stay unchanged (review finding on #1388).
+              final forcedObject =
+                  superInterface != null &&
+                  !widenToSentinel &&
+                  !isTypeParameterField(node, field) &&
+                  widenedByAncestor(node, field, ownFieldsByClass);
               m.optionalParameters.add(
                 Parameter((p) {
                   p.name = field.name;
                   p.named = true;
-                  p.type = referType(paramType(field));
+                  p.type = referType(
+                    (widenToSentinel || forcedObject)
+                        ? 'Object?'
+                        : paramType(field),
+                  );
+                  if (widenToSentinel) p.defaultTo = Code(sentinel);
                 }),
               );
             }
-          }),
-        );
-      }),
-      Class((c) {
-        c.name = carrierName;
-        c.modifier = ClassModifier.final$;
-        for (final parameter in typeParams) {
-          c.types.add(PolymorphicClassEmitter.genericParameterSpec(parameter));
-        }
-        c.implements.add(referType('$interfaceName$typeArgs'));
-        c.fields.add(
-          Field((f) {
-            f.name = '_value';
-            f.modifier = FieldModifier.final$;
-            f.type = referType(selfType);
-          }),
-        );
-        c.constructors.add(
-          Constructor((ctor) {
-            ctor.constant = true;
-            ctor.requiredParameters.add(
-              Parameter((p) {
-                p.name = '_value';
-                p.toThis = true;
-              }),
-            );
-          }),
-        );
-        c.methods.add(
-          Method((m) {
-            m.name = 'call';
-            m.returns = referType(selfType);
-            m.annotations.add(refer('override'));
-            for (final field in fields) {
-              m.optionalParameters.add(
-                Parameter((p) {
-                  p.name = field.name;
-                  p.named = true;
-                  // The carrier widens the interface's typed parameter to
-                  // `Object?` — a valid contravariant override, since
-                  // `T? <: Object?` for every `T`. A nullable field (or a
-                  // plain `dynamic` field, which admits null) defaults to the
-                  // sentinel so an explicit `null` still means "clear"; a
-                  // non-nullable field takes a plain `Object?` (omitted or
-                  // `null` both mean "keep", as `?? this.field` did).
-                  p.type = referType('Object?');
-                  if (usesSentinel(field)) p.defaultTo = Code(sentinel);
-                }),
-              );
-            }
-            // The `== null` check promotes the parameter to non-null, so the
-            // cast goes through `promotedCast` (issue #1160) — unlike a site
-            // where the value is not promoted, such as the field-detail
-            // setter, which still casts.
-            final args = [
-              for (final field in fields)
-                if (usesSentinel(field))
-                  '${field.name}: _zorphyCopyWithIdentical(${field.name}, $sentinel) '
-                      '? _value.${field.name} : ${helpers.narrowingCast(field.name, _lowerType(field.emittedType))}'
-                else
-                  '${field.name}: ${field.name} == null '
-                      '? _value.${field.name} : ${helpers.promotedCast(field.name, _lowerType(field.type))}',
-            ];
-            // A zero-field leaf still reads `_value` here, so the carrier's
-            // field is never `unused_field` in the generated library. The bare
-            // `_value;` expression statement is that read — `_value` is a
-            // FIELD, not a local, so no `unused_local_variable` ignore applies.
-            final body = args.isEmpty
-                ? 'return $selfType.fromTrusted();'
-                : 'return $selfType.fromTrusted(${args.join(', ')});';
-            m.body = Code('_value;\n$body');
           }),
         );
       }),
     ];
+    if (includeCarrierImpl) {
+      specs.add(
+        Class((c) {
+          c.name = carrierName;
+          c.modifier = ClassModifier.final$;
+          for (final parameter in typeParams) {
+            c.types.add(
+              PolymorphicClassEmitter.genericParameterSpec(parameter),
+            );
+          }
+          c.implements.add(referType('$interfaceName$typeArgs'));
+          c.fields.add(
+            Field((f) {
+              f.name = '_value';
+              f.modifier = FieldModifier.final$;
+              f.type = referType(selfType);
+            }),
+          );
+          c.constructors.add(
+            Constructor((ctor) {
+              ctor.constant = true;
+              ctor.requiredParameters.add(
+                Parameter((p) {
+                  p.name = '_value';
+                  p.toThis = true;
+                }),
+              );
+            }),
+          );
+          c.methods.add(
+            Method((m) {
+              m.name = 'call';
+              m.returns = referType(selfType);
+              m.annotations.add(refer('override'));
+              for (final field in fields) {
+                m.optionalParameters.add(
+                  Parameter((p) {
+                    p.name = field.name;
+                    p.named = true;
+                    // The carrier widens the interface's typed parameter to
+                    // `Object?` — a valid contravariant override, since
+                    // `T? <: Object?` for every `T`. A nullable field (or a
+                    // plain `dynamic` field, which admits null) defaults to the
+                    // sentinel so an explicit `null` still means "clear"; a
+                    // non-nullable field takes a plain `Object?` (omitted or
+                    // `null` both mean "keep", as `?? this.field` did).
+                    p.type = referType('Object?');
+                    if (usesSentinel(field)) p.defaultTo = Code(sentinel);
+                  }),
+                );
+              }
+              // The `== null` check promotes the parameter to non-null, so the
+              // cast goes through `promotedCast` (issue #1160) — unlike a site
+              // where the value is not promoted, such as the field-detail
+              // setter, which still casts.
+              final args = [
+                for (final field in fields)
+                  if (usesSentinel(field))
+                    '${field.name}: _zorphyCopyWithIdentical(${field.name}, $sentinel) '
+                        '? _value.${field.name} : ${helpers.narrowingCast(field.name, _lowerType(field.emittedType))}'
+                  else
+                    '${field.name}: ${field.name} == null '
+                        '? _value.${field.name} : ${helpers.promotedCast(field.name, _lowerType(field.type))}',
+              ];
+              // A zero-field leaf still reads `_value` here, so the carrier's
+              // field is never `unused_field` in the generated library. The bare
+              // `_value;` expression statement is that read — `_value` is a
+              // FIELD, not a local, so no `unused_local_variable` ignore applies.
+              final body = args.isEmpty
+                  ? 'return $selfType.fromTrusted();'
+                  : 'return $selfType.fromTrusted(${args.join(', ')});';
+              m.body = Code('_value;\n$body');
+            }),
+          );
+        }),
+      );
+    }
+    return specs;
   }
 }

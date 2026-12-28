@@ -42,7 +42,7 @@ void main() {
         // raises it (and this record) in the release commit, before the
         // pre-publish gate, so the published artifact never carries a floor
         // older than the annotation APIs its generated code uses (#1226).
-        'zorphy_annotation': '^3.11.5',
+        'zorphy_annotation': '^3.11.7',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',
@@ -65,6 +65,10 @@ void main() {
         // consumer to the 2.x line for no reason.
         'package_config': '>=2.2.0 <4.0.0',
         'pub_semver': '^2.2.0',
+        // #1372: the emitter reads the consumer's analysis_options.yaml at
+        // runtime, so yaml moved from dev_dependencies to a real dependency;
+        // pin it here (it is no longer a dev dependency).
+        'yaml': '^3.1.3',
         // #1269: non-fatal code-generation diagnostics (a skipped
         // member/constructor) go through `package:logging` instead of raw
         // `print`, so a build integration or a test can route them. It is
@@ -91,7 +95,6 @@ void main() {
         'json_serializable': '^6.14.0',
         'json_annotation': '^4.12.0',
         'test': '^1.31.1',
-        'yaml': '^3.1.3',
         // issue #1213: the scoped mutation sweep uses the published drop-in
         // replacement, which retains the `mutation_test` executable.
         'zuraffa_mutation_test': '^2.0.7',

@@ -40,7 +40,6 @@ zorphy/lib/src/emission/entity_descriptor_generator/diff_helpers.dart
 zorphy/lib/src/emission/entity_descriptor_generator/key_helpers.dart
 zorphy/lib/src/emission/entity_descriptor_generator/public_api.dart
 zorphy/lib/src/emission/entity_descriptor_generator/statics.dart
-zorphy/lib/src/emission/intent_emitter/decode.dart
 zorphy/lib/src/emission/intent_emitter/descriptor.dart
 zorphy/lib/src/emission/intent_emitter/type_helpers.dart
 zorphy/lib/src/emission/mock_fixture_emitter/class_spec.dart

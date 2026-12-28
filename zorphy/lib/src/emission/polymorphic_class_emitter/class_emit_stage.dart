@@ -31,6 +31,13 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
     Map<String, List<Method>> extraMethods = const {},
     Map<String, List<Field>> extraFields = const {},
     bool includeSentinelDeclarations = true,
+    // #1399: when set, only these qualified names are EMITTED, but the walk
+    // still reads the FULL graph's `directSubTypes` so a local parent that is
+    // extended from another library is recognised and emitted `base` (a
+    // `sealed`/`final` class cannot be extended outside its library). The
+    // graph passed in must therefore be the full same-package graph; the
+    // closure graph degrades to the pre-#1399 emission when this is null.
+    Set<String>? onlyNodeQualNames,
   }) {
     final specs = <Spec>[];
     // The parent comes from the TRAVERSAL, not from `node.superTypes`: the
@@ -62,20 +69,68 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
               fields,
             )
           : null;
-      specs.add(
-        _classSpec(
-          node,
-          fields,
-          ancestors,
-          extraMethods: extraMethods[node.className] ?? const [],
-          extraFields: extraFields[node.className] ?? const [],
-          allFields: allFields,
-        ),
-      );
-      // A concrete leaf's `copyWith` getter names its carrier pair, so the
-      // pair is emitted right after the leaf (issue #432).
-      if (node.isConcreteLeaf) {
-        specs.addAll(copyWithCarrierSpecs(node, allFields!));
+      // #1399: with a locality filter, emit only local nodes but read the FULL
+      // graph's children for the modifier (a local parent extended from
+      // another library must be `base`, not `sealed`/`final`). Foreign
+      // children are present in the node's `directSubTypes` (full graph) but
+      // neither emitted nor recursed — they live in their own parts.
+      final localOnly = onlyNodeQualNames != null;
+      bool isLocal(ZorphyNodeIr node) {
+        final names = onlyNodeQualNames;
+        return names == null || names.contains(node.qualifiedName);
+      }
+
+      if (isLocal(node)) {
+        // #1399: a non-leaf base extended from another library is abstract and
+        // gets an abstract `XCopyWith get copyWith` (the contract the
+        // cross-library child's interface implements and the descriptor/lenses
+        // call on the base type) plus its interface-only carrier — no impl,
+        // which would call the base's non-existent `fromTrusted`.
+        final crosslibBase = _isCrosslibBase(node);
+        final copyWithOverride =
+            node.isConcreteLeaf &&
+            ancestors.isNotEmpty &&
+            _isCrosslibBase(ancestors.first);
+        specs.add(
+          _classSpec(
+            node,
+            fields,
+            ancestors,
+            extraMethods: extraMethods[node.className] ?? const [],
+            extraFields: extraFields[node.className] ?? const [],
+            allFields: allFields,
+            onlyNodeQualNames: onlyNodeQualNames,
+            abstractCopyWith: crosslibBase,
+            copyWithOverride: copyWithOverride,
+          ),
+        );
+        // A concrete leaf's `copyWith` getter names its carrier pair, so the
+        // pair is emitted right after the leaf (issue #432). A cross-library
+        // base (#1399) also needs its `CopyWith` interface: the cross-library
+        // child's CopyWith implements this class's interface, so the interface
+        // must exist here — but with NO impl (the base is abstract).
+        if (node.isConcreteLeaf || crosslibBase) {
+          // A non-leaf cross-library base (#1399) needs its carrier's field
+          // union too (the inherited fields the child CopyWith exposes);
+          // `allFields` is only computed for leaves, so compute it here.
+          final carrierAllFields =
+              allFields ??
+              _withInheritedFields(
+                node,
+                fields[node.className] ?? const <PolymorphicField>[],
+                fields,
+              );
+          specs.addAll(
+            copyWithCarrierSpecs(
+              node,
+              carrierAllFields,
+              ownFieldsByClass: fields,
+              // A non-leaf base gets the interface only; its impl would call
+              // the base's non-existent fromTrusted (#1399).
+              includeCarrierImpl: node.isConcreteLeaf,
+            ),
+          );
+        }
       }
       for (final child in node.directSubTypes) {
         // Issue #231: a child is pruned only when it cannot NAME its parent —
@@ -86,6 +141,10 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
         // non-matching one (and its subtree) stays pruned, because the parent
         // class it would extend does not exist in the generated library.
         if (!PolymorphicClassEmitter.isEmittableChild(child, node)) continue;
+        // Recurse into local children only; a foreign child is emitted in its
+        // own part but still visible to this node's modifier via the full
+        // graph's `directSubTypes`.
+        if (localOnly && !isLocal(child)) continue;
         walk(child, [node, ...ancestors]);
       }
     }

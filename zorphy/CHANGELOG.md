@@ -1,3 +1,16 @@
+## [3.11.7] - 2026-12-27
+
+### Change
+- Carry the #1372 emitter fix: generated parts honor the consumer's `trailing_commas`/language version, so `List.unmodifiable([...])` emits gate-canonical at langver 3.11 instead of collapsing (#1372 via #1376/#1381)
+- Resolve the consumer `analysis_options` in the build-context asset path (#1379 via #1381)
+
+## [3.11.6] - 2026-12-27
+
+### Change
+- Release 3.11.6
+- Format generated parts at the consumer's language version, reversing the
+  >=3.13 floor from 3.11.5 (#1366)
+
 ## [3.11.5] - 2026-12-26
 
 ### Change

@@ -212,12 +212,21 @@ final class EntityFieldsGenerator {
             // placed here directly compiles and throws on the first `.set`.
             // The LIST is unmodifiable so a caller cannot remove an entry and
             // break later `byPointer` lookups; writes THROUGH the erased
-            // descriptors remain supported.
+            // descriptors remain supported. Emitted expanded (argument list
+            // split, trailing comma) so that a consumer formatting with
+            // `trailing_commas: preserve` keeps this form — the automated
+            // attached-multiline form its gate rewrites (arrrrny/zorphy#1372)
+            // — while an `automate` consumer collapses it back to the
+            // attached form, so default consumers are unaffected (the
+            // formatter normalizes to the consumer's policy either way).
             f.modifier = FieldModifier.final$;
             f.type = referType('List<ZorphyField<$className, Object?>>');
             f.assignment = Code(
-              'List.unmodifiable(['
-              '${fieldNames.map((n) => '$n.asObject').join(', ')}])',
+              'List.unmodifiable(\n'
+              '  [\n'
+              '${fieldNames.map((n) => '    $n.asObject').join(',\n')},\n'
+              '  ],\n'
+              ')',
             );
           }),
         );

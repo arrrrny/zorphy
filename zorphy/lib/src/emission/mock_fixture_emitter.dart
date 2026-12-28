@@ -143,6 +143,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../ast/type_ref.dart';
 import '../parser/polymorphic_ir.dart';
+import 'construct_mode.dart';
 import 'emission_name_helpers.dart';
 import 'emitter.dart';
 import 'wire_kind.dart';
@@ -190,8 +191,10 @@ final class MockFixtureEmitter {
 
   /// Creates an emitter that formats through [ZorphyEmitter] at [pageWidth]
   /// (the shared `defaultPageWidth` by default).
-  MockFixtureEmitter({int pageWidth = ZorphyEmitter.defaultPageWidth})
-    : _emitter = ZorphyEmitter.withPageWidth(pageWidth);
+  MockFixtureEmitter({
+    int pageWidth = ZorphyEmitter.defaultPageWidth,
+    ZorphyEmitter? emitter,
+  }) : _emitter = emitter ?? ZorphyEmitter.withPageWidth(pageWidth);
 
   /// The `<Name>MockData` class name for [node].
   static String mockDataName(ZorphyNodeIr node) => '${node.cleanName}MockData';

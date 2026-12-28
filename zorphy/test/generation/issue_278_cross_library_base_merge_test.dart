@@ -51,8 +51,21 @@ void main() {
     });
 
     test('the intermediate class extends the cross-library base', () {
-      expect(intermediate, contains('final class Intermediate extends Shape'));
-      expect(intermediate, contains('required this.color'));
+      expect(
+        intermediate,
+        contains('abstract base class Intermediate extends Shape'),
+      );
+      // #1399: the intermediate is an abstract base, so it declares the
+      // inherited `color` as an abstract getter and has NO concrete
+      // `required this.color` constructor parameter (that was the leaf-only
+      // shape before the base was correctly emitted abstract).
+      expect(intermediate, isNot(contains('required this.color')));
+      // #1399: the intermediate is abstract and declares the abstract copyWith
+      // contract (with @override, overriding Shape's); it does NOT redeclare
+      // `color` as a concrete field — it inherits the abstract getter from
+      // Shape — and has no concrete color constructor parameter.
+      expect(intermediate, contains('IntermediateCopyWith get copyWith;'));
+      expect(intermediate, isNot(contains('final String color')));
     });
 
     test('the leaf constructor takes the inherited field', () {
@@ -177,8 +190,127 @@ void main() {
 
     test('the base library still emits its own standalone root', () {
       // The base is declared in its own library, so it stays a standalone
-      // root there — the leaf in the other library extends it.
-      expect(base, contains('final class Shape implements ZorphyValueBase'));
+      // root there — the leaf in the other library extends it. #1399: the
+      // root is an abstract base (not a concrete `final` class) because it
+      // has subtypes, and it exposes an abstract `copyWith` contract plus an
+      // interface-only `ShapeCopyWith` (no impl, which would call the base's
+      // non-existent `fromTrusted`).
+      expect(base, contains('abstract base class Shape'));
+      expect(base, contains('implements ZorphyValueBase'));
+      expect(base, contains('ShapeCopyWith get copyWith;'));
+      expect(base, contains('abstract interface class ShapeCopyWith'));
+      expect(base, isNot(contains('_ShapeCopyWith implements')));
+      // The mock and boundary codec for the abstract base STUB (documented
+      // throw) instead of calling `Shape.fromTrusted`, which an abstract base
+      // does not have.
+      expect(base, isNot(contains('Shape.fromTrusted')));
+      expect(base, contains('is an abstract base with no concrete subtype'));
+    });
+
+    test('the crosslib incl use_circle analyzes clean AND runs (#1399)', () {
+      // Hermetic probe: the full cross-library hierarchy (base -> intermediate
+      // -> circle) plus the consumer use_circle.dart, which builds a leaf via
+      // Circle.fromTrusted and assigns it to the abstract base type. Asserts
+      // the generated parts compile with ZERO errors and the construction runs
+      // at runtime — the #1399 acceptance criterion. Mirrors the #436 probe
+      // (issue_278 test file) but includes use_circle.dart and executes it.
+      final probeParent = Directory('test/.issue_1399_probe_$pid')
+        ..createSync(recursive: true);
+      final probe = probeParent.createTempSync('probe_');
+      addTearDown(() {
+        if (probe.existsSync()) probe.deleteSync(recursive: true);
+        if (probeParent.existsSync() && probeParent.listSync().isEmpty) {
+          probeParent.deleteSync();
+        }
+      });
+      final annotationRoot = Directory.current.parent.uri
+          .resolve('zorphy_annotation/')
+          .toFilePath();
+      File('${probe.path}/pubspec.yaml').writeAsStringSync(
+        'name: issue_1399_probe\n'
+        'environment:\n'
+        '  sdk: ">=3.11.0 <4.0.0"\n'
+        'dependencies:\n'
+        '  zorphy_annotation:\n'
+        '    path: $annotationRoot\n',
+      );
+      Directory('${probe.path}/lib').createSync();
+      for (final name in ['base_shape', 'intermediate', 'circle']) {
+        File('${probe.path}/lib/$name.dart').writeAsStringSync(
+          File('example/lib/crosslib/$name.dart').readAsStringSync(),
+        );
+        File('${probe.path}/lib/$name.zorphy.dart').writeAsStringSync(
+          File('example/lib/crosslib/$name.zorphy.dart').readAsStringSync(),
+        );
+      }
+      // use_circle.dart is the consumer (no generated part — not annotated).
+      File('${probe.path}/lib/use_circle.dart').writeAsStringSync(
+        File('example/lib/crosslib/use_circle.dart').readAsStringSync(),
+      );
+      Directory('${probe.path}/bin').createSync();
+      File('${probe.path}/bin/main.dart').writeAsStringSync('''
+import 'package:issue_1399_probe/base_shape.dart';
+import 'package:issue_1399_probe/circle.dart';
+import 'package:issue_1399_probe/use_circle.dart' as use_circle;
+
+void main() {
+  // Direct v2 construction: inherited field + own field, assigned
+  // to the abstract base type. Must compile AND run.
+  final Shape shape = Circle.fromTrusted(color: 'red', radius: 1.0);
+  if (shape is! Circle) throw StateError('expected Circle');
+  // After the guard, `shape` is promoted to Circle — read fields without a
+  // cast.
+  if (shape.color != 'red' || shape.radius != 1.0) {
+    throw StateError('field values not preserved');
+  }
+  // Exercise the consumer library's own top-level construction too.
+  final Shape viaConsumer = use_circle.shape;
+  if (viaConsumer.color != 'red') throw StateError('consumer shape bad');
+  print('OK');
+}
+''');
+      // Prefer a hermetic offline resolve; fall back to networked only when
+      // the offline one cannot satisfy the path dependency (review finding on
+      // #437).
+      var pubGet = Process.runSync('dart', [
+        'pub',
+        'get',
+        '--offline',
+      ], workingDirectory: probe.path);
+      if (pubGet.exitCode != 0) {
+        pubGet = Process.runSync('dart', [
+          'pub',
+          'get',
+        ], workingDirectory: probe.path);
+      }
+      // If resolution is unavailable here, skip the analyze/run assertions
+      // rather than fail for an environment reason (the structural `contains`
+      // checks above still pin the emitted shape deterministically).
+      if (pubGet.exitCode != 0) return;
+      final analyze = Process.runSync('dart', [
+        'analyze',
+        '.',
+      ], workingDirectory: probe.path);
+      final output = '${analyze.stdout}\n${analyze.stderr}';
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'the crosslib (incl use_circle) must analyze with zero errors:\n'
+            '$output',
+      );
+      expect(output.contains(' error '), isFalse, reason: output);
+      final run = Process.runSync('dart', [
+        'run',
+        'bin/main.dart',
+      ], workingDirectory: probe.path);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the crosslib construction must run:\n${run.stdout}\n${run.stderr}',
+      );
+      expect(run.stdout, contains('OK'));
     });
   });
 }
