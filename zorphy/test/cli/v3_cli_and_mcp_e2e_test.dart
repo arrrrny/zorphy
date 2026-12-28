@@ -392,6 +392,10 @@ abstract class \$Legacy {
       ], workingDirectory: fixture.path);
       expectSuccess(analysis, 'fixture dart analyze --fatal-infos');
     },
+    // Cold e2e: fresh fixture runs pub get + scaffold + build_runner build +
+    // analyze --fatal-infos + an MCP subprocess. 3 min was too tight under
+    // host load (measured ~2m40s cold alone, >3 min concurrent); 10 min
+    // keeps headroom while still failing a genuine hang.
     timeout: const Timeout(Duration(minutes: 10)),
   );
 }
