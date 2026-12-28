@@ -31,6 +31,9 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
     Map<String, List<Method>> extraMethods = const {},
     Map<String, List<Field>> extraFields = const {},
     bool includeSentinelDeclarations = true,
+    // #1383: per-part locality — when set, only these qualified names are
+    // EMITTED (a cross-library descendant is emitted in its own part).
+    Set<String>? localQualNames,
     // #1399: when set, only these qualified names are EMITTED, but the walk
     // still reads the FULL graph's `directSubTypes` so a local parent that is
     // extended from another library is recognised and emitted `base` (a
@@ -50,6 +53,16 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
     // root has empty `superTypes`, so this seed is empty there and the
     // traversal stays the sole authority for every descendant.
     void walk(ZorphyNodeIr node, List<ZorphyNodeIr> ancestors) {
+      // Issue #1383: when a locality filter is active (a per-library part
+      // emits only the classes its own library declares), a cross-library
+      // node is NOT re-emitted here and is not descended into — its
+      // locally-declared descendants are emitted as their own roots by the
+      // composer. The root being emitted is always local, so this only
+      // prunes cross-library descendants (and their subtrees) from the part.
+      if (localQualNames != null &&
+          !localQualNames.contains(node.qualifiedName)) {
+        return;
+      }
       // A composite identity's key TYPE is declared once, on the hierarchy
       // root, as a record typedef in component order (zorphy#997). Every node
       // below the root parameterizes `ZorphyEntityBase` with the same name, so
@@ -99,7 +112,6 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
             extraMethods: extraMethods[node.className] ?? const [],
             extraFields: extraFields[node.className] ?? const [],
             allFields: allFields,
-            onlyNodeQualNames: onlyNodeQualNames,
             abstractCopyWith: crosslibBase,
             copyWithOverride: copyWithOverride,
           ),

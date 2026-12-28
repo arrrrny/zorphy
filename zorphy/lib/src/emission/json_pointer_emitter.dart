@@ -39,10 +39,18 @@ final class JsonPointerEmitter {
   /// Creates a pointer emitter over [ir], the whole library graph — a node's
   /// resolver dispatches into its subtypes and nested types, so the emitter
   /// needs every node, not just the one it is emitting.
-  JsonPointerEmitter(this.ir);
+  ///
+  /// [localQualNames], when non-null, restricts emitted `resolvePath` rebuild
+  /// switches to the nodes this library declares (issue #1383): a
+  /// cross-library leaf is left to a fallback arm instead of being named in a
+  /// part that does not declare it.
+  JsonPointerEmitter(this.ir, {this.localQualNames});
 
   /// The whole resolved library graph.
   final PolymorphicIr ir;
+
+  /// The locally-declared node qualified names, or null for no filter (#1383).
+  final Set<String>? localQualNames;
 
   /// The clean names that will carry a `resolvePath` — the only legal targets
   /// of a nested delegation (`<Type>.resolvePath(remainder)`).
@@ -319,8 +327,16 @@ final class JsonPointerEmitter {
     // A leaf that COMPUTES the member as a getter has no `copyWith` parameter
     // for it (issue #972), so its arm would not compile: leave it to the
     // no-op fallback.
+    final localLeaves = localQualNames == null
+        ? allLeaves
+        : allLeaves
+              .where((l) => localQualNames!.contains(l.qualifiedName))
+              .toList();
+    // A leaf that COMPUTES the member as a getter has no `copyWith` parameter
+    // for it (issue #972), so its arm would not compile: leave it to the
+    // no-op fallback.
     final leaves = [
-      for (final leaf in allLeaves)
+      for (final leaf in localLeaves)
         if (!leaf.isComputedMember(field)) leaf,
     ];
     final arms = [
@@ -333,12 +349,29 @@ final class JsonPointerEmitter {
     // the switch is not exhaustive without a fallback; add the no-op arm ONLY
     // when such a case was skipped, else it would be an unreachable case on an
     // already-exhaustive switch.
-    final fallback =
-        (node != null &&
-                (_omitsGenericLeaf(node) || _hasUnsealedDispatch(node))) ||
-            leaves.length < allLeaves.length
-        ? ' _ => root'
-        : '';
+    // A visible field is carried by EVERY descendant. Two different gaps share
+    // "a leaf has no arm": a FOREIGN leaf (this part cannot name the receiver —
+    // locality filtering) must refuse loudly, while a COMPUTED member on a
+    // LOCAL leaf is a legitimate no-op (the getter computes it, copyWith has no
+    // parameter, so returning the receiver unchanged preserves the value —
+    // review finding #1391: do not classify computed getters as foreign
+    // leaves). Only a locality gap throws; a computed-only gap no-ops.
+    final uncovered = allLeaves.where((l) => !leaves.contains(l)).toList();
+    final lq = localQualNames;
+    final foreignGap = uncovered.any(
+      (l) => lq != null && !lq.contains(l.qualifiedName),
+    );
+    final computedGap = uncovered.any(
+      (l) => lq == null || lq.contains(l.qualifiedName),
+    );
+    final otherGap =
+        node != null &&
+        (_omitsGenericLeaf(node) ||
+            _hasUnsealedDispatch(node) ||
+            _hasOpenParent(node));
+    final fallback = foreignGap
+        ? ' _ => throw StateError("cannot rebuild a receiver this part cannot name for a visible field; refusing to return it unchanged")'
+        : (otherGap || computedGap ? ' _ => root' : '');
     return 'switch (root) { ${arms.join(' ')}$fallback }';
   }
 
@@ -358,6 +391,30 @@ final class JsonPointerEmitter {
     for (final child in node.directSubTypes) {
       if (child.typeParameters.isNotEmpty) return true;
       if (_omitsGenericLeaf(child)) return true;
+    }
+    return false;
+  }
+
+  /// Whether [node]'s subtree contains a node in another library — i.e. the
+  /// class emitter emits [node] `base` (open) rather than `sealed`
+  /// (cross-library open parent, #1400 review). A `switch` over an open parent
+  /// needs a wildcard arm even when every concrete leaf is local, so the
+  /// no-op fallback cannot be dropped on the strength of a complete leaf list.
+  bool _hasOpenParent(ZorphyNodeIr node) {
+    final sep = node.qualifiedName.indexOf('#');
+    final ownLibrary = sep < 0
+        ? node.qualifiedName
+        : node.qualifiedName.substring(0, sep);
+    final seen = <ZorphyNodeIr>{node};
+    final queue = <ZorphyNodeIr>[...node.directSubTypes];
+    while (queue.isNotEmpty) {
+      final subtype = queue.removeLast();
+      final ssep = subtype.qualifiedName.indexOf('#');
+      final subLibrary = ssep < 0
+          ? subtype.qualifiedName
+          : subtype.qualifiedName.substring(0, ssep);
+      if (subLibrary != ownLibrary) return true;
+      if (seen.add(subtype)) queue.addAll(subtype.directSubTypes);
     }
     return false;
   }
@@ -437,7 +494,8 @@ final class JsonPointerEmitter {
     final node = ir.rootFor(className) ?? _nodeByName(className);
     return node == null ||
         _hasUnsealedDispatch(node) ||
-        _omitsGenericLeaf(node);
+        _omitsGenericLeaf(node) ||
+        _hasOpenParent(node);
   }
 
   bool _coversEveryLeaf(String className, _Field field) {
@@ -476,7 +534,16 @@ final class JsonPointerEmitter {
   Map<String, _Field> _subtypeOnlyFields(ZorphyNodeIr node) {
     final visible = _visibleFields(node).keys.toSet();
     final result = <String, _Field>{};
-    for (final leaf in _concreteLeavesBelow(node.cleanName)) {
+    // Issue #1383: restrict the subtype map to the leaves this library
+    // declares, so the generated subtype switches don't name a cross-library
+    // leaf (its part does not declare it); the fallback arm covers it.
+    final allLeaves = _concreteLeavesBelow(node.cleanName);
+    final leaves = localQualNames == null
+        ? allLeaves
+        : allLeaves
+              .where((l) => localQualNames!.contains(l.qualifiedName))
+              .toList();
+    for (final leaf in leaves) {
       for (final field in _visibleFields(leaf).entries) {
         if (visible.contains(field.key)) continue;
         final type = field.value.type;

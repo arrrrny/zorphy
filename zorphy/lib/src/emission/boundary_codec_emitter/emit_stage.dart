@@ -118,7 +118,7 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
           }),
         );
       }
-      final mode = constructMode(node, fullIr);
+      final mode = constructMode(node, fullIr, localQualNames: localQualNames);
       m.body = Block.of(
         mode == ConstructMode.self
             ? _leafFromWireBody(

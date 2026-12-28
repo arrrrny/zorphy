@@ -138,12 +138,19 @@ class BoundaryCodecEmitter {
   /// literal (the pre-#802 form); an empty map is the whole pre-#802 behaviour.
   final Map<String, Map<String, String>> pointerConstNames;
 
+  /// The locally-declared node qualified names, or null for no filter (#1383).
+  /// The fromWire/toWire dispatch arms reference only these leaves; a
+  /// cross-library leaf is left to the unknown-tag error path (its part does
+  /// not declare it).
+  final Set<String>? localQualNames;
+
   const BoundaryCodecEmitter({
     this.trustedConstructor = 'fromTrusted',
     this.widenNumbers = true,
     this.maxDepth,
     this.migrateWire,
     this.pointerConstNames = const {},
+    this.localQualNames,
   });
 
   // ── Public API ────────────────────────────────────────────────────

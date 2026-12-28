@@ -189,6 +189,11 @@ final class MockFixtureEmitter {
   /// would not compile.
   Map<String, String> _interfaceContracts = const {};
 
+  /// When non-null, the mock emitter emits only the nodes declared in this
+  /// library (issue #1383): a cross-library leaf's MockData is emitted in its
+  /// own part, and this part's rotations reference only local leaves.
+  Set<String>? _localQualNames;
+
   /// Creates an emitter that formats through [ZorphyEmitter] at [pageWidth]
   /// (the shared `defaultPageWidth` by default).
   MockFixtureEmitter({
@@ -249,6 +254,15 @@ final class MockFixtureEmitter {
 
     walk(node);
     return out;
+  }
+
+  /// The concrete leaves of [node] that this library declares (issue #1383),
+  /// or every leaf when no locality filter is active.
+  List<ZorphyNodeIr> _localLeaves(ZorphyNodeIr node) {
+    final leaves = MockFixtureEmitter.leavesOf(node);
+    final local = _localQualNames;
+    if (local == null) return leaves;
+    return leaves.where((l) => local.contains(l.qualifiedName)).toList();
   }
 
   /// The field name as a patch member: a private field's underscore is dropped

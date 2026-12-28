@@ -3,6 +3,34 @@
 /// Part of `polymorphic_class_emitter.dart`; see the facade for the emitter.
 part of '../polymorphic_class_emitter.dart';
 
+/// The library a qualified name (`libraryUri#ClassName`) belongs to (#1383).
+String _libraryOfQualifiedName(String qualifiedName) {
+  final sep = qualifiedName.indexOf('#');
+  return sep < 0 ? qualifiedName : qualifiedName.substring(0, sep);
+}
+
+/// Whether [node] has any subtype (intermediate or leaf, directly or
+/// transitively) declared outside its own library (#1383).
+///
+/// A sealed class cannot be extended or implemented outside its library, so a
+/// node with a cross-library subtype must be emitted `base` (extendable across
+/// the boundary) instead of `sealed`; the same applies to every ancestor with
+/// such a descendant, which this per-node check sees because each node walks
+/// its own subtree.
+bool _hasCrossLibrarySubtype(ZorphyNodeIr node) {
+  final ownLibrary = _libraryOfQualifiedName(node.qualifiedName);
+  final seen = <ZorphyNodeIr>{node};
+  final queue = <ZorphyNodeIr>[...node.directSubTypes];
+  while (queue.isNotEmpty) {
+    final subtype = queue.removeLast();
+    if (_libraryOfQualifiedName(subtype.qualifiedName) != ownLibrary) {
+      return true;
+    }
+    if (seen.add(subtype)) queue.addAll(subtype.directSubTypes);
+  }
+  return false;
+}
+
 extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
   /// The `typedef <Root>Key = (…);` of a composite identity (zorphy#997).
   ///
@@ -38,11 +66,6 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
     List<Method> extraMethods = const [],
     List<Field> extraFields = const [],
     List<PolymorphicField>? allFields,
-    // #1399: when set, a non-leaf that is extended from ANOTHER library is
-    // emitted `base` instead of `sealed` — a `sealed` class cannot be
-    // extended outside its library, which is exactly the cross-library
-    // compile error (#1399). Leaves stay `final` (nothing extends them).
-    Set<String>? onlyNodeQualNames,
     // #1399: a non-leaf base extended from another library declares an
     // ABSTRACT `XCopyWith get copyWith` (the contract its cross-library
     // children implement and the descriptor/lenses call on the base type).
@@ -67,18 +90,6 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
     // Computed once: the same reference is emitted on `implements` and seeded
     // into the declared-interface dedupe set, so the two can never drift.
     final base = _archetypeBase(node, fields);
-
-    // #1399: a non-leaf extended from another library must be `base`, not
-    // `sealed` — a sealed class cannot be extended outside its library, which
-    // is the cross-library compile error. A leaf stays `final` (nothing
-    // extends it; when it is the extended one it is the parent and gets the
-    // `base` treatment on its own library's pass).
-    final crossLibraryBase =
-        onlyNodeQualNames != null &&
-        !node.isConcreteLeaf &&
-        node.directSubTypes.any(
-          (child) => !onlyNodeQualNames.contains(child.qualifiedName),
-        );
 
     return Class((c) {
       c.name = node.cleanName;
@@ -107,20 +118,17 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
         // always satisfiable.
         c.implements.add(referType(wireCapability));
       } else {
-        // Roots and intermediates are `sealed` (Dart 3 forbids a subtype
-        // outside the library — the closed hierarchy the archetypes describe),
-        // EXCEPT a non-leaf extended from another library (#1399), which must
-        // be `base` to be extendable cross-library.
+        // #1383/#1399: a non-leaf with a cross-library descendant is emitted
+        // `base` (extendable across the library boundary — a sealed/final class
+        // cannot be extended outside its library); otherwise `sealed`. A
+        // non-leaf declares abstract getters for its fields, so it is `abstract`.
+        // An intermediate extends its nearest ancestor; only the ROOT has none.
         c.abstract = true;
-        if (crossLibraryBase) {
+        if (_hasCrossLibrarySubtype(node)) {
           c.modifier = ClassModifier.base;
         } else {
           c.sealed = true;
         }
-        // An intermediate extends its nearest sealed ancestor for the same
-        // reason a leaf does — without the edge it is not a subtype of the
-        // root, and a leaf's `extends Intermediate` would not make it one
-        // either. Only the ROOT has no ancestor and therefore no superclass.
         if (ancestors.isNotEmpty) {
           c.extend = referType(_superTypeName(ancestors.first, node));
         }

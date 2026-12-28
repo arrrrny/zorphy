@@ -31,7 +31,9 @@ extension _EntityDescriptorTypes on EntityDescriptorGenerator {
   bool _emittable(ZorphyNodeIr node) {
     if (node.typeParameters.isNotEmpty) return false;
     if (node.archetype == ArchetypeKind.entity) {
-      return node.superTypes.isEmpty && node.principalKeyFields.isNotEmpty;
+      return node.superTypes.isEmpty &&
+          node.principalKeyFields.isNotEmpty &&
+          _hasLocalPatch(node);
     }
     if (node.archetype == ArchetypeKind.value) {
       return !node.isUnion &&
@@ -69,6 +71,31 @@ extension _EntityDescriptorTypes on EntityDescriptorGenerator {
     return node.principalKeyFields.length == 1
         ? '${_descriptorInterface(node)}<$name>'
         : '${_descriptorInterface(node)}<$name, ${name}Key>';
+  }
+
+  /// Whether [node] can carry an emitted patch: a concrete leaf (its own
+  /// standalone patch) or a root with at least one local concrete leaf (so
+  /// patch_surface.dart emits `<Root>Patch`). A root whose leaves are all
+  /// foreign has no patch in this part, so it must not get a descriptor that
+  /// references `<Root>Patch` — that would leave the decoder referencing an
+  /// undefined class and the parent part would not compile (review finding
+  /// #1391: coordinate patch omission with descriptor capability).
+  bool _hasLocalPatch(ZorphyNodeIr node) {
+    if (node.isConcreteLeaf) return true;
+    // The patch walk emits only the leaves [_concreteLeavesBelow] names (it
+    // prunes generic children), so the descriptor must gate on that same set —
+    // using allConcreteLeaves admits a root whose only local leaf sits under a
+    // generic node, emitting a descriptor for a patch that was never emitted
+    // (review finding #1391: gate the descriptor on the leaves the patch walk
+    // emits). Single library: true only when the patch walk names a leaf, else
+    // the same missing-patch case would remain.
+    final leaves = _concreteLeavesBelow(node);
+    final local = localQualNames;
+    if (local == null) return leaves.isNotEmpty;
+    return leaves.any(
+      (leaf) =>
+          leaf.typeParameters.isEmpty && local.contains(leaf.qualifiedName),
+    );
   }
 
   /// The JSON-Pointer expression a key violation reports for [field]: the

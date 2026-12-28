@@ -1,6 +1,6 @@
 // Paired test for zorphy/lib/src/emission/intent_emitter/decode.dart:
 // the dispatch body of a generic leaf that carries a descriptor must not
-// declare an unreferenced `boundT` helper (#1397).
+// declare an unreferenced `boundT` helper (#1400).
 //
 // `_dispatchDecodeBody` routes a generic leaf through the leaf's own
 // `descriptorFor`, which binds the plain decoders inline (`decodeT: (wire) =>
@@ -146,7 +146,7 @@ void main() {
     if (_tmpRoot.existsSync()) _tmpRoot.deleteSync(recursive: true);
   });
 
-  group('#1397 — the descriptorFor dispatch path declares no dead helper', () {
+  group('#1400 — the descriptorFor dispatch path declares no dead helper', () {
     test('the descriptorFor branch binds the plain decoder inline and keeps '
         'the presence check', () async {
       final ir = await _resolve(_richHierarchy);

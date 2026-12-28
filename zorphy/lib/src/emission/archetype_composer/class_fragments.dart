@@ -18,6 +18,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
     required Set<String>? visibleMockContracts,
     required Set<String> foreignMockContracts,
     required bool needsSentinel,
+    Set<String>? localQualNames,
     required ZorphyEmitter emitter,
   }) {
     final fragments = <String>[];
@@ -94,6 +95,11 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
           fields: ownFields,
           extraMethods: extraMethods,
           extraFields: extraFields,
+          // Issue #1383: emit only this library's locally-declared nodes; a
+          // cross-library descendant is emitted in its own part, not here.
+          localQualNames: localQualNames,
+          // The `_sentinel` declarations are one-per-library: only the first
+          // hierarchy carries them, or the duplicates are a compile error.
           includeSentinelDeclarations: firstRoot && needsSentinel,
           onlyNodeQualNames: onlyNodeQualNames,
         ),
@@ -112,6 +118,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
               emitter: emitter,
               nodeTypes: knownNodes,
               pointerConstNames: pointerEmitter.pointerConstNames(),
+              localQualNames: localQualNames,
             ),
           );
         }
@@ -128,6 +135,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
               ir,
               visibleMockContracts,
             ),
+            localQualNames: localQualNames,
             fullIr: classIr,
           ),
         );
