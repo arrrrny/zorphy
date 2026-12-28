@@ -98,7 +98,7 @@ class _ZorphySharedPartBuilder extends Builder {
         try {
           config =
               jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
-        } catch (_) {
+        } on Object catch (_) {
           config = const <String, dynamic>{};
         }
         for (final raw in (config['packages'] as List<dynamic>? ?? const [])) {
@@ -139,7 +139,7 @@ class _ZorphySharedPartBuilder extends Builder {
     for (final path in <String>[rel, 'lib/$rel']) {
       try {
         return await resolver.libraryFor(AssetId(packageName, path));
-      } catch (_) {
+      } on Object catch (_) {
         // Try the other asset-id form; fall through to null when neither
         // resolves (the library is skipped from the graph).
       }
