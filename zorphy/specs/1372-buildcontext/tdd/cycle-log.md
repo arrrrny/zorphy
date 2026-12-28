@@ -74,3 +74,25 @@ walk-up only adds a fallback when the in-memory root is not a filesystem path):
 
 Sliced scope: the walk-up lib source, its paired build-context regression test,
 and this cycle log. The full zorphy suite is deferred to the merge gate.
+
+---
+
+## Review-hardening round — pool task a34cb2f4-32bd-4edb-80df-9de9efe44efe (Apply review fixes #1424)
+
+Follow-up round resolving the five inline review findings on this branch
+(coderabbitai minor nits + the zuraffa-review[bot] format nit), on top of the
+#1372 fix above. All applied; none skipped as stale.
+
+| Finding | Fix | Evidence |
+|---|---|---|
+| formatter nit on `issue_1372_workspace_build_context_test.dart` (lines 74–124, no trailing newline) | `dart format` the file | `dart format --set-exit-if-changed` exit 0 (all 3 changed files clean) |
+| `_filesystemRootFromCwd`: `Directory.current` throws when the build cwd is removed, escaping `_resolveConsumerLibraryPath` | wrap the getter in try/catch → `return null` | `dart analyze` clean; emission slice green |
+| fs-root candidate order: `<root>/<rest>` preferred over `<root>/lib/<rest>` for a non-lib/ rest | reorder: prefer the lib-relative candidate, keep the root-level one second as fallback | NEW test in `test/shared_part_builder_emission_test.dart` ('fs-root candidate order prefers lib/') — proven to FAIL on the pre-fix order (`Expected: preserve, Actual: automate`) and pass with the fix |
+| root/alt `lib/` existence checks used the percent-encoded `Uri.path` (spaces in cwd/root → false null → automate) | validate `scheme == 'file'` and check `toFilePath()` before appending `/lib` | `dart analyze` clean; emission slice green |
+| test set the process-wide `Directory.current` (races concurrent suites under `-j 2`) | zone-local `IOOverrides.runZoned(getCurrentDirectory: …)` around the resolver call; no process cwd change | regression slice 8/8 (incl. both walk-up tests) |
+
+Sliced scope: the emission 1372/1379 neighbor slice (8/8) and the paired test
+with the new ordering case (13/13), `dart analyze` on the changed files
+(no issues), format check, `scripts/check_test_pairing.sh` (OK), 
+`scripts/tdd_artifact_gate.sh` (pass), `dart run api_summary --check` (exit 0
+— no public API change). The full zorphy suite is deferred to the merge gate.

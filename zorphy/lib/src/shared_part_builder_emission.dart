@@ -213,9 +213,17 @@ String? _resolveConsumerLibraryPath(
     final segments = inputLibraryUri.pathSegments;
     if (segments.isNotEmpty && segments.first == inputId.package) {
       final rest = segments.skip(1).join('/');
-      candidates.add('${fsRoot.toFilePath()}/$rest');
-      if (!rest.startsWith('lib/')) {
+      if (rest.startsWith('lib/')) {
+        // A path that already starts with lib/ keeps the single
+        // lib-relative candidate.
+        candidates.add('${fsRoot.toFilePath()}/$rest');
+      } else {
+        // Prefer the lib-relative form: when both <root>/<rest> and
+        // <root>/lib/<rest> exist the resolver must pick the package's
+        // lib/ file (review of #1424). The root-level candidate is kept
+        // second so the fallback still resolves when only it exists.
         candidates.add('${fsRoot.toFilePath()}/lib/$rest');
+        candidates.add('${fsRoot.toFilePath()}/$rest');
       }
     } else if (inputId.package.isNotEmpty) {
       candidates.add(
@@ -233,7 +241,15 @@ String? _resolveConsumerLibraryPath(
 /// `.dart_tool/package_config.json` walking up from the build working
 /// directory. Returns null when no config lists the package with a file root.
 Uri? _filesystemRootFromCwd(String packageName) {
-  var dir = Directory.current;
+  final Directory start;
+  try {
+    start = Directory.current;
+  } on FileSystemException {
+    // The build working directory was removed mid-build: there is no cwd to
+    // walk up from, so there is no on-disk root to recover (review of #1424).
+    return null;
+  }
+  var dir = start;
   for (var i = 0; i < 32; i++) {
     final configFile = File('${dir.path}/.dart_tool/package_config.json');
     if (configFile.existsSync()) {
@@ -248,9 +264,15 @@ Uri? _filesystemRootFromCwd(String packageName) {
           // (i.e. <dir>/.dart_tool/); resolve it there, verifying lib/ exists.
           final base = Uri.file('${dir.path}/.dart_tool/');
           final root = rootUri.isAbsolute ? rootUri : base.resolveUri(rootUri);
-          if (Directory('${root.path}/lib').existsSync()) return root;
+          if (root.scheme == 'file' &&
+              Directory('${root.toFilePath()}/lib').existsSync()) {
+            return root;
+          }
           final alt = Uri.file(dir.path).resolveUri(rootUri);
-          if (Directory('${alt.path}/lib').existsSync()) return alt;
+          if (alt.scheme == 'file' &&
+              Directory('${alt.toFilePath()}/lib').existsSync()) {
+            return alt;
+          }
         }
       } catch (_) {
         // malformed/unreadable config: keep walking up
