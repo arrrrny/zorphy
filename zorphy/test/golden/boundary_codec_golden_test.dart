@@ -692,15 +692,30 @@ void main() {
       expect(names, contains('_boundaryPrefix'));
     });
 
-    test('a dispatch node keeps describe even with no fields at all', () {
+    test('a leafless dispatch root gets no dead describe helper (#1415)', () {
+      // A root part with no local concrete leaf (a cross-library base) throws
+      // from fromWire and never references `_boundaryDescribe`; emitting it
+      // would be an unused_element in the regenerated part.
       final fixture = _notification();
       final helpers = BoundaryCodecEmitter.usedHelperSpecs([
         fixture.root,
       ], const {});
       final names = helpers.map((m) => m.name).toList();
 
-      expect(names, contains('_boundaryDescribe'));
+      expect(names, isNot(contains('_boundaryDescribe')));
       expect(names, isNot(contains('_boundaryAs')));
+    });
+
+    test('a root with a local leaf keeps describe', () {
+      final fixture = _notification();
+      final helpers = BoundaryCodecEmitter.usedHelperSpecs([
+        fixture.root,
+        fixture.order,
+        fixture.priceDrop,
+      ], fixture.fields);
+      final names = helpers.map((m) => m.name).toList();
+
+      expect(names, contains('_boundaryDescribe'));
     });
   });
 }
