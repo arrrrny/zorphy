@@ -231,6 +231,10 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
     Set<String> knownContracts = const {},
     Map<String, String> interfaceContracts = const {},
     Set<String>? localQualNames,
+    // #1399: the FULL same-package graph so a non-leaf base whose subtypes
+    // are all foreign is stubbed rather than emitting a `fromTrusted` an
+    // abstract base does not have.
+    PolymorphicIr? fullIr,
   }) {
     final specs = <Spec>[];
     _localQualNames = localQualNames;
@@ -258,20 +262,16 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
       // Issue #1383: a cross-library node is mocked in its own part; do not
       // emit it here or descend (its local descendants are their own roots).
       if (local != null && !local.contains(node.qualifiedName)) return;
-      // #1400 review: a local abstract root with no local concrete leaf still
-      // gets its MockData namespace so dependent seeders in this part resolve
-      // it; _single/_maybeSingle throw for the empty-local-leaf case instead
-      // of calling the abstract root's non-existent fromTrusted, and
-      // list/samplePatch are omitted (no patch is emitted for such a root).
-      // Its leaves mock in their own parts.
+      // #1400: a local abstract root with no local concrete leaf still gets
+      // its MockData namespace (throwing); its leaves mock in their own parts.
       if (local != null && !node.isConcreteLeaf && _localLeaves(node).isEmpty) {
-        specs.add(_classSpec(node, mockSeeds));
+        specs.add(_classSpec(node, mockSeeds, fullIr));
         for (final child in node.directSubTypes) {
           walk(child);
         }
         return;
       }
-      specs.add(_classSpec(node, mockSeeds));
+      specs.add(_classSpec(node, mockSeeds, fullIr));
       if (_supportsWireFixtures(node)) {
         specs.add(_wireFixturesClassSpec(node));
       }
@@ -299,6 +299,10 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
     Map<String, ZorphyMock> mockSeeds = const {},
     Map<String, String> interfaceContracts = const {},
     Set<String>? localQualNames,
+    // #1399: the FULL same-package graph so a non-leaf base whose subtypes
+    // are all foreign is stubbed rather than emitting a `fromTrusted` an
+    // abstract base does not have.
+    PolymorphicIr? fullIr,
   }) {
     if (node.typeParameters.isNotEmpty) return '';
     _localQualNames = localQualNames;
@@ -307,7 +311,7 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
     // not in this output and must not be named.
     _knownContracts = {node.cleanName};
     _interfaceContracts = interfaceContracts;
-    final specs = <Spec>[_classSpec(node, mockSeeds)];
+    final specs = <Spec>[_classSpec(node, mockSeeds, fullIr)];
     if (_supportsWireFixtures(node)) {
       specs.add(_wireFixturesClassSpec(node));
     }

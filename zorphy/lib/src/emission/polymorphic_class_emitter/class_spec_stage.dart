@@ -66,6 +66,13 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
     List<Method> extraMethods = const [],
     List<Field> extraFields = const [],
     List<PolymorphicField>? allFields,
+    // #1399: a non-leaf base extended from another library declares an
+    // ABSTRACT `XCopyWith get copyWith` (the contract its cross-library
+    // children implement and the descriptor/lenses call on the base type).
+    bool abstractCopyWith = false,
+    // #1399: a leaf whose parent is such a base overrides the parent's
+    // abstract getter, so its concrete getter carries `@override`.
+    bool copyWithOverride = false,
   }) {
     final ownFields = fields[node.className] ?? const <PolymorphicField>[];
     // A leaf redeclares its inherited fields (`@override final String id;`),
@@ -111,29 +118,17 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
         // always satisfiable.
         c.implements.add(referType(wireCapability));
       } else {
-        // Roots and intermediates are `sealed` for a closed, same-library
-        // hierarchy. Once a subtype lives in another library the hierarchy
-        // cannot be sealed — Dart 3 forbids extending or implementing a sealed
-        // class outside its library — so the node is emitted `base` instead:
-        // still not implementable outside its library, but extendable across
-        // the boundary (#1383). The same applies to every ancestor with a
-        // cross-library descendant, which this per-node check sees because it
-        // walks the node's own subtree.
+        // #1383/#1399: a non-leaf with a cross-library descendant is emitted
+        // `base` (extendable across the library boundary — a sealed/final class
+        // cannot be extended outside its library); otherwise `sealed`. A
+        // non-leaf declares abstract getters for its fields, so it is `abstract`.
+        // An intermediate extends its nearest ancestor; only the ROOT has none.
+        c.abstract = true;
         if (_hasCrossLibrarySubtype(node)) {
           c.modifier = ClassModifier.base;
         } else {
           c.sealed = true;
         }
-        // Issue #1383: a non-leaf declares abstract getters for its own fields
-        // (the hierarchy contract) and must therefore be `abstract` — without
-        // it the class is concrete with unimplemented abstract members. This
-        // was latent: a non-leaf misclassified as a concrete leaf was emitted
-        // with a body and no abstract members.
-        c.abstract = true;
-        // An intermediate extends its nearest ancestor for the same reason a
-        // leaf does — without the edge it is not a subtype of the root, and a
-        // leaf's `extends Intermediate` would not make it one either. Only the
-        // ROOT has no ancestor and therefore no superclass.
         if (ancestors.isNotEmpty) {
           c.extend = referType(_superTypeName(ancestors.first, node));
         }
@@ -189,7 +184,14 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
         // A no-arg constructor can only exist when every final field has an
         // initializer, i.e. when the leaf declares none.
         if (resolvedAllFields.isEmpty) c.constructors.add(_constConstructor());
-        c.methods.addAll(_valueMethods(node, resolvedAllFields, isEntity));
+        c.methods.addAll(
+          _valueMethods(
+            node,
+            resolvedAllFields,
+            isEntity,
+            copyWithOverride: copyWithOverride,
+          ),
+        );
       } else {
         // A sealed root/intermediate declares the contract as abstract
         // getters and supplies the `const` primary constructor subclasses
@@ -216,6 +218,25 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
           _emitVariantFactories(c, node, fields);
           _emitUserMembers(c, node, fields);
         }
+      }
+
+      // #1399: a cross-library abstract base declares the `copyWith` contract
+      // as an ABSTRACT getter (no body — the base cannot construct itself).
+      // The cross-library child's `XCopyWith` interface implements this
+      // interface and the descriptor/lenses call `copyWith` on the base type,
+      // resolving to the child's implementation at runtime.
+      if (abstractCopyWith) {
+        final getter = Method((m) {
+          m.type = MethodType.getter;
+          m.name = 'copyWith';
+          m.returns = referType('${node.cleanName}CopyWith');
+          // `@override` when the parent is itself a cross-library base (it
+          // declares the same getter); a root base has no parent getter.
+          if (ancestors.isNotEmpty && _isCrosslibBase(ancestors.first)) {
+            m.annotations.add(refer('override'));
+          }
+        });
+        c.methods.add(getter);
       }
 
       // A getter the source COMPUTED (a body, not a stored field) is emitted

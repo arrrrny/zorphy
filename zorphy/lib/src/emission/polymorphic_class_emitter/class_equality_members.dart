@@ -20,11 +20,20 @@ extension _PolymorphicClassEqualityMembers on PolymorphicClassEmitter {
   /// `fromTrusted` call (`SliceLoadingCopyWith<T> get copyWith`): the bare
   /// name would re-instantiate them as `dynamic` and lose the receiver's
   /// argument.
-  Method _copyWithGetter(ZorphyNodeIr node, List<PolymorphicField> fields) {
+  Method _copyWithGetter(
+    ZorphyNodeIr node,
+    List<PolymorphicField> fields, {
+    bool copyWithOverride = false,
+  }) {
     final typeArgs = PolymorphicClassEmitter.typeArgumentList(node);
     return Method((m) {
       m.type = MethodType.getter;
       m.name = 'copyWith';
+      // #1399: a leaf whose parent is a cross-library base overrides that
+      // base's abstract `copyWith` getter — the return type is covariant
+      // (`<Leaf>CopyWith implements <Parent>CopyWith`), so the override is
+      // valid and lint-clean under `--fatal-infos`.
+      if (copyWithOverride) m.annotations.add(refer('override'));
       m.returns = referType('${node.cleanName}CopyWith$typeArgs');
       m.lambda = true;
       m.body = Code('_${node.cleanName}CopyWith$typeArgs(this)');
