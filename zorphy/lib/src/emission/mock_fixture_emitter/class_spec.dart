@@ -48,8 +48,15 @@ extension _MockClassSpec on MockFixtureEmitter {
           leaf,
     ];
     final mode = constructMode(node, fullIr, localQualNames: _localQualNames);
-    final isDispatch = mode == ConstructMode.dispatchLocal;
-    final isForeignBase = mode == ConstructMode.foreignBase;
+    // An empty arm list is the foreign-base stub: a non-generic parent whose
+    // only local descendant is generic has no dispatch arms, and leaving
+    // isDispatch true would emit `switch (seed % 0)` (IntegerDivisionByZero).
+    // The shared constructMode is untouched (the boundary codec relies on its
+    // generic-leaf dispatch); this guard is mock-path only.
+    final isDispatch = mode == ConstructMode.dispatchLocal && arms.isNotEmpty;
+    final isForeignBase =
+        mode == ConstructMode.foreignBase ||
+        (mode == ConstructMode.dispatchLocal && arms.isEmpty);
     final payload = MockFixtureEmitter.payloadFields(node);
 
     return Class((c) {
