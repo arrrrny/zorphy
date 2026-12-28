@@ -68,7 +68,7 @@ Example regeneration + analyze with the exclusion removed (PR #1391 merge-result
 state) — the generated `v3_archetypes.zorphy.dart` has no dead `boundT`:
 
     $ cd zorphy/example && dart run build_runner build
-    $ cd zorphy/example && dart analyze --fatal-infos
+    $ dart analyze --fatal-infos
     Analyzing example...
     No issues found!
 
