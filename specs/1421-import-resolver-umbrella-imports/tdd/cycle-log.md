@@ -24,7 +24,7 @@ were misrouted to the enum import instead.
 genuine-sibling-still-relative + no-overreach, for both `resolveImports` and
 `resolveSubtypeImports`) BEFORE the fix.
 
-**RED evidence (command run on the unfixed tree):**
+**RED evidence**
 
 ```
 $ cd zorphy && dart test -j 2 test/cli/services/import_resolver_test.dart
