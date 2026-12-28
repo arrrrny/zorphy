@@ -98,12 +98,16 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
     // would be an unreachable case on an already-exhaustive switch. A parent
     // emitted `base` (a cross-library subtype exists, #1383) is open, so a
     // switch over it needs the fallback even when every local leaf is listed.
-    final needsFallback =
-        !_emitsSealed(node) ||
-        _omitsGenericLeaf(node) ||
-        (localQualNames != null &&
-            allLeaves.any((l) => !localQualNames.contains(l.qualifiedName)));
-    final fallback = needsFallback ? ' _ => entity' : '';
+    // A visible field is carried by every descendant, so a foreign leaf this
+    // part cannot name must not silently fall back to the unchanged entity —
+    // that drops the write. Refuse loudly instead. Open-parent/generic-only
+    // gaps (no foreign leaf) keep the no-op fallback.
+    final foreignGap = localQualNames != null &&
+        allLeaves.any((l) => !localQualNames.contains(l.qualifiedName));
+    final otherGap = !_emitsSealed(node) || _omitsGenericLeaf(node);
+    final fallback = foreignGap
+        ? ' _ => throw StateError("cannot rebuild a receiver this part cannot name for a visible field; refusing to return it unchanged")'
+        : (otherGap ? ' _ => entity' : '');
     return 'switch (entity) { ${arms.join(' ')}$fallback }';
   }
 

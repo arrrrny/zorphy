@@ -1,5 +1,11 @@
 // Paired test for zorphy/lib/src/emission/json_pointer_emitter.dart: the
 // subtype read/write fallbacks and the rebuild wildcard.
+//
+// The locality-dependent cases pass `localQualNames` explicitly — the PR did
+// not previously, so the open-parent fallback had no direct emitter assertion
+// (review finding #1391): a cross-library descendant must keep a write
+// fallback (the part cannot rebuild a receiver it cannot name), while a
+// fully-local hierarchy stays an exhaustive switch with no fallback.
 
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
@@ -13,6 +19,7 @@ ZorphyFieldIr _fld(String name, String type) =>
 
 ZorphyNodeIr _node(
   String className, {
+  String lib = 'test.dart',
   bool concreteLeaf = true,
   List<String> typeParameters = const [],
   List<ZorphyNodeIr> directSubTypes = const [],
@@ -20,7 +27,7 @@ ZorphyNodeIr _node(
   List<ZorphyFieldIr> fields = const [],
 }) => ZorphyNodeIr(
   className: className,
-  qualifiedName: 'test.dart#$className',
+  qualifiedName: '$lib#$className',
   cleanName: concreteTypeName(className),
   archetype: ArchetypeKind.entity,
   isSealedRoot: !concreteLeaf,
@@ -47,6 +54,22 @@ String _render(PolymorphicIr ir) => ZorphyEmitter().emitSpecs([
   Class((c) {
     c.name = '_Probe';
     c.methods.addAll(JsonPointerEmitter(ir).resolvePathMethods().values);
+  }),
+]);
+
+/// Renders with an explicit locality set (this part can only name these
+/// leaves), pinning the locality-dependent fallback behaviour.
+String _renderWithLocal(
+  PolymorphicIr ir,
+  Set<String> localQualNames,
+) => ZorphyEmitter().emitSpecs([
+  Class((c) {
+    c.name = '_Probe';
+    c.methods.addAll(
+      JsonPointerEmitter(ir, localQualNames: localQualNames)
+          .resolvePathMethods()
+          .values,
+    );
   }),
 ]);
 
@@ -96,6 +119,53 @@ void main() {
       contains('Hover _node => _node.copyWith(id: value as String)'),
     );
     expect(code, isNot(contains('_ => root')));
+  });
+
+  test('a fully local hierarchy with localQualNames stays exhaustive (no fallback)', () {
+    final click = _node(r'$Click', fields: [_fld('id', 'String')]);
+    final hover = _node(r'$Hover', fields: [_fld('id', 'String')]);
+    final root = _node(
+      r'$UiEvent',
+      concreteLeaf: false,
+      directSubTypes: [click, hover],
+      allConcreteLeaves: [click, hover],
+      fields: [_fld('id', 'String')],
+    );
+
+    final code = _renderWithLocal(_ir([root]), {
+      click.qualifiedName,
+      hover.qualifiedName,
+    });
+
+    // Every leaf is local and the switch is exhaustive: no write-fallback arm
+    // (`_ => root` / `_ => throw`) is emitted, so a write dispatches to the
+    // exact leaf. The pointer switch's own `_ => null` default is not a write
+    // fallback and is expected (review finding #1391).
+    expect(code, isNot(contains('_ => root')));
+    expect(code, isNot(contains('_ => throw')));
+  });
+
+  test('a cross-library descendant keeps a write fallback when localQualNames is set', () {
+    // The root is local; one leaf is foreign (another library). A visible-field
+    // write must not silently return the foreign receiver unchanged — the part
+    // emits a fallback that refuses to rebuild what it cannot name
+    // (review finding #1391: no silent data loss).
+    final square = _node(r'$Square', fields: [_fld('color', 'String')]);
+    final circle =
+        _node(r'$Circle', fields: [_fld('color', 'String')], lib: 'other.dart');
+    final root = _node(
+      r'$Shape',
+      concreteLeaf: false,
+      directSubTypes: [square, circle],
+      allConcreteLeaves: [square, circle],
+      fields: [_fld('color', 'String')],
+    );
+
+    final code = _renderWithLocal(_ir([root]), {square.qualifiedName});
+
+    // The foreign leaf has no arm in this part, so the write has a fallback
+    // that throws instead of silently no-op'ing.
+    expect(code, contains('throw StateError'));
   });
 
   test('a covariant-narrowed field casts each arm to the leaf declaration', () {

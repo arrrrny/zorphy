@@ -349,14 +349,18 @@ final class JsonPointerEmitter {
     // the switch is not exhaustive without a fallback; add the no-op arm ONLY
     // when such a case was skipped, else it would be an unreachable case on an
     // already-exhaustive switch.
-    final fallback =
-        (node != null &&
-                (_omitsGenericLeaf(node) ||
-                    _hasUnsealedDispatch(node) ||
-                    _hasOpenParent(node))) ||
-            leaves.length < allLeaves.length
-        ? ' _ => root'
-        : '';
+    // A visible field is carried by EVERY descendant, so an uncovered receiver
+    // that this part cannot name (a cross-library leaf) must not silently fall
+    // back to the unchanged receiver — that drops the write. Refuse loudly
+    // instead. Generic/open-parent-only gaps (no foreign leaf) keep the no-op.
+    final foreignGap = leaves.length < allLeaves.length;
+    final otherGap = node != null &&
+        (_omitsGenericLeaf(node) ||
+            _hasUnsealedDispatch(node) ||
+            _hasOpenParent(node));
+    final fallback = foreignGap
+        ? ' _ => throw StateError("cannot rebuild a receiver this part cannot name for a visible field; refusing to return it unchanged")'
+        : (otherGap ? ' _ => root' : '');
     return 'switch (root) { ${arms.join(' ')}$fallback }';
   }
 
