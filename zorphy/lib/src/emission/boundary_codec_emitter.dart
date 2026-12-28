@@ -193,7 +193,6 @@ class BoundaryCodecEmitter {
     final shapes = <_Shape>{};
     final elementShapes = <_Shape>{};
     var hasNonStringKeyMap = false;
-    var hasDispatch = false;
     // An interface-delegated wire value is cast back tolerantly through
     // `_boundaryAs`, whatever shape carries it (a node field or a collection
     // element).
@@ -209,7 +208,6 @@ class BoundaryCodecEmitter {
         // must not select a helper. Counting them emitted `_boundaryAs` for a
         // hierarchy whose only stored field is computed by its leaf, where no
         // leaf references it (issue #972).
-        hasDispatch = true;
         continue;
       }
       hasLeaf = true;
@@ -252,10 +250,13 @@ class BoundaryCodecEmitter {
     final usesTypeParam = uses(_Shape.typeParam);
 
     return [
-      // Every typed helper reports a mismatch through `_boundaryDescribe`, a
-      // dispatch node's unknown-tag error does too, and every concrete leaf's
-      // schemaVersion envelope check calls it — so any node with a codec uses it.
-      if (shapes.isNotEmpty || hasDispatch || hasLeaf) _describeHelper(),
+      // Every typed helper reports a mismatch through `_boundaryDescribe`, and
+      // every concrete leaf's schemaVersion envelope check calls it (#542) — so
+      // the helper is emitted when a typed field shape or a local concrete leaf
+      // exists. A leafless abstract root/intermediate throws (or forwards) and
+      // never references it, so it must not be emitted for them (unused_element,
+      // #1415).
+      if (shapes.isNotEmpty || hasLeaf) _describeHelper(),
       if (uses(_Shape.node) || uses(_Shape.patch) || usesTypeParam)
         _prefixHelper(),
       // A nested collection element decodes through the reified `is` test,
