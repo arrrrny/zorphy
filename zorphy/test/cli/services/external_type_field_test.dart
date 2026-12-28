@@ -122,6 +122,13 @@ void main() {
     test(
       'external field next to entity field keeps sibling prefixing',
       () async {
+        // The sibling entity must genuinely exist on disk: with the #1421
+        // umbrella rule, a `$`-prefixed type only gets the relative import
+        // when its sibling directory is real (an umbrella-provided type with
+        // no directory must NOT get one).
+        File('${tmp.path}/sibling_entity/sibling_entity.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('abstract class \$SiblingEntity;\n');
         final creator = EntityCreator(baseOutputDir: tmp.path);
         final result = await creator.create(
           EntityConfig(
