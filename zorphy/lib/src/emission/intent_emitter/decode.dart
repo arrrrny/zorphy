@@ -25,10 +25,15 @@ extension _IntentDecode on IntentEmitter {
     return lines.join('\n');
   }
 
-  /// The declaration and presence check of one type parameter's decoder, plus
-  /// the adapter that lifts a plain `Object? Function(Object?)` into the
-  /// codec-parameterized decoder the generated static expects.
-  List<String> _boundDecoderLines(
+  /// The presence check of one type parameter's decoder, without the
+  /// `bound$parameter` boundary helper: the adapter that lifts a plain
+  /// `Object? Function(Object?)` into the codec-parameterized decoder the
+  /// generated static expects is emitted by [_boundDecoderLines] only where
+  /// that static is actually called with it (issue #1397 — declaring the
+  /// helper on a path that passes the plain decoder inline left an unused
+  /// `bound$parameter` in the generated part, failing
+  /// `dart analyze --fatal-infos` with `unused_element`).
+  List<String> _decoderPresenceLines(
     String parameter,
     String targetType, {
     required String path,
@@ -43,6 +48,17 @@ extension _IntentDecode on IntentEmitter {
     '    ],',
     '  );',
     '}',
+  ];
+
+  /// The declaration and presence check of one type parameter's decoder, plus
+  /// the adapter that lifts a plain `Object? Function(Object?)` into the
+  /// codec-parameterized decoder the generated static expects.
+  List<String> _boundDecoderLines(
+    String parameter,
+    String targetType, {
+    required String path,
+  }) => [
+    ..._decoderPresenceLines(parameter, targetType, path: path),
     'ZorphyBoundaryResult<$parameter> bound$parameter(',
     '  Map<String, Object?> wire, {',
     '  ZorphyWireMode mode = ZorphyWireMode.tolerant,',
@@ -114,17 +130,26 @@ extension _IntentDecode on IntentEmitter {
       final parameters = [
         for (final parameter in leaf.typeParameters) _bareTypeName(parameter),
       ];
+      final hasDescriptor = _descriptorFieldName(leaf) != null;
       lines
         ..add('if (tag == ${dartStringLiteral(leaf.discriminatorValue)}) {')
         ..addAll(
           parameters.expand(
-            (p) => _boundDecoderLines(p, nodeType, path: '/$key'),
+            // A descriptor leaf is decoded through its own `descriptorFor`,
+            // which binds the plain decoders inline — so only the presence
+            // check is emitted there. The `bound$parameter` helper is owed
+            // only by the static-fromWire branch that consumes it; declaring
+            // it on the descriptorFor path left an unused helper in the
+            // generated part (issue #1397).
+            (p) => hasDescriptor
+                ? _decoderPresenceLines(p, nodeType, path: '/$key')
+                : _boundDecoderLines(p, nodeType, path: '/$key'),
           ),
         )
         ..add(
           // A leaf that occupies both registry names has no descriptor (and no
           // factory), so it is decoded through its own static instead.
-          _descriptorFieldName(leaf) != null
+          hasDescriptor
               ? '  return ${leaf.cleanName}.descriptorFor<'
                     '${parameters.join(', ')}>('
                     '${parameters.map((p) => 'decode$p: (wire) => decode$p(wire) as $p').join(', ')}).'

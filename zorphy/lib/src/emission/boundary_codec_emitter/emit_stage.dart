@@ -14,6 +14,10 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
     ZorphyNodeIr node,
     Map<String, List<BoundaryField>> fields, {
     Set<String> additionalNodes = const {},
+    // #1399: the full same-package graph, so a non-leaf base whose subtypes
+    // are all foreign stubs instead of emitting a `fromTrusted` on an abstract
+    // base (which has no such constructor).
+    PolymorphicIr? fullIr,
   }) {
     // Every generic node emits a codec-parameterized `fromWire` (ZRP-009,
     // #272; generalized to dispatch nodes by #1060): a static member cannot
@@ -114,15 +118,18 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
           }),
         );
       }
+      final mode = constructMode(node, fullIr);
       m.body = Block.of(
-        node.isConcreteLeaf
+        mode == ConstructMode.self
             ? _leafFromWireBody(
                 node,
                 fields,
                 _known(node, additionalNodes),
                 typeParams,
               )
-            : _dispatchFromWireBody(node, typeParams),
+            : mode == ConstructMode.dispatchLocal
+            ? _dispatchFromWireBody(node, typeParams)
+            : _foreignBaseStub(node),
       );
     });
   }
@@ -255,8 +262,9 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
     ZorphyNodeIr node,
     Map<String, List<BoundaryField>> fields, {
     Set<String> additionalNodes = const {},
+    PolymorphicIr? fullIr,
   }) => [
-    fromWire(node, fields, additionalNodes: additionalNodes),
+    fromWire(node, fields, additionalNodes: additionalNodes, fullIr: fullIr),
     toWire(node, fields, additionalNodes: additionalNodes, maxDepth: maxDepth),
     ..._defaultMethods(node, fields[node.className] ?? const <BoundaryField>[]),
   ];
@@ -324,8 +332,14 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
     ZorphyNodeIr node,
     Map<String, List<BoundaryField>> fields, {
     Set<String> additionalNodes = const {},
+    PolymorphicIr? fullIr,
   }) => [
-    ...emitCodec(node, fields, additionalNodes: additionalNodes),
+    ...emitCodec(
+      node,
+      fields,
+      additionalNodes: additionalNodes,
+      fullIr: fullIr,
+    ),
     ?fromJson(node, fields, additionalNodes: additionalNodes),
     ?toJson(node, fields, additionalNodes: additionalNodes),
   ];

@@ -132,6 +132,7 @@ final class ArchetypeComposer {
   /// (arrrrny/zorphy#1262).
   String compose(
     PolymorphicIr ir, {
+    PolymorphicIr? classIr,
     Set<String>? onlyNodeQualNames,
     Set<String>? visibleMockContracts,
     Set<String>? visibleNodeNames,
@@ -216,6 +217,8 @@ final class ArchetypeComposer {
     fragments.addAll(
       _classFragments(
         ir: ir,
+        classIr: classIr,
+        onlyNodeQualNames: onlyNodeQualNames,
         ownFields: ownFields,
         payloads: payloads,
         knownNodes: knownNodes,

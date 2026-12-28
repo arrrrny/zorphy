@@ -1,0 +1,253 @@
+// Paired test for zorphy/lib/src/emission/intent_emitter/decode.dart:
+// the dispatch body of a generic leaf that carries a descriptor must not
+// declare an unreferenced `boundT` helper (#1397).
+//
+// `_dispatchDecodeBody` routes a generic leaf through the leaf's own
+// `descriptorFor`, which binds the plain decoders inline (`decodeT: (wire) =>
+// decodeT(wire) as T`). The emitter used to also declare a `boundT` boundary
+// helper on that path and never reference it, so the generated part carried an
+// `unused_element` and failed `dart analyze --fatal-infos` — the red that
+// blocked PR #1391's merge once the `.zorphy.dart` exclusion was removed.
+// The helper is still emitted, and still used, by the static-fromWire branch
+// for a leaf with no descriptor.
+
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
+import 'package:zorphy/src/emission/emitter.dart';
+import 'package:zorphy/src/emission/intent_emitter.dart';
+import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
+import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+import '../../support/flat_source.dart';
+
+const _annotationImport =
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
+
+/// A sealed root with scalar payload (so every boundary helper and the
+/// sentinel pair the composition emits is referenced — no helper noise) and one
+/// generic leaf that carries a descriptor, so the root's dispatch body routes
+/// it through `descriptorFor` — the branch that used to declare an unreferenced
+/// `boundT`. `keyed` is a non-string-key map, which is what pulls in the
+/// entries helper.
+const _richHierarchy =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$RootIntent {
+  String get productId;
+  double get ratio;
+  DateTime? get when;
+  Uri? get link;
+  Map<String, int> get counts;
+  Map<int, String> get keyed;
+  Set<String> get tags;
+  List<String> get items;
+  String? get maybe;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$LeafIntent<T> implements \$RootIntent {
+  T get item;
+}
+''';
+
+/// The same routing shape with a minimal payload, for the behavior test (the
+/// rich fixture's wire format is not the point here).
+const _minimalHierarchy =
+    '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$RootIntent {
+  String get productId;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$LeafIntent<T> implements \$RootIntent {
+  T get item;
+}
+''';
+
+final _tmpRoot = Directory('test/.intent_decode_tmp');
+
+/// Resolves [source] into a [PolymorphicIr] the way the generator sees a
+/// library — resolved analyzer elements, no string scanning.
+Future<PolymorphicIr> _resolve(String source) async {
+  final root = _tmpRoot.absolute;
+  root.createSync(recursive: true);
+  final fixture = root.createTempSync('fixture_');
+  File('${fixture.path}/intents.dart').writeAsStringSync(source);
+  final libraryPath = '${fixture.path}/intents.dart';
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+  final resolved =
+      await collection
+              .contextFor(libraryPath)
+              .currentSession
+              .getResolvedLibrary(libraryPath)
+          as ResolvedLibraryResult;
+  final ir = HierarchyResolver.resolveLibrary(resolved.element);
+  await collection.dispose();
+  return ir;
+}
+
+/// The emitted surface composed the way the generator composes a library: the
+/// intent part plus the boundary-codec helpers and the sentinel pair the
+/// decode bodies reference.
+String _compose(PolymorphicIr ir) =>
+    '${IntentEmitter().emitIntents(ir)}\n\n'
+    '${ZorphyEmitter().emitSpecs(BoundaryCodecEmitter.helperSpecs())}\n\n'
+    '${ZorphyEmitter().emitSpecs(const PolymorphicClassEmitter().sentinelDeclarations())}';
+
+/// Writes [source]'s surface into a fresh fixture dir that analyzes it WITH the
+/// `*.zorphy.dart` exclusion removed (the PR #1391 merge-result state), and
+/// returns that dir.
+Directory _writeAnalyzeFixture(String source, PolymorphicIr ir) {
+  final root = _tmpRoot.absolute;
+  root.createSync(recursive: true);
+  final fixture = root.createTempSync('analyze_');
+  File('${fixture.path}/intents.dart').writeAsStringSync(source);
+  File('${fixture.path}/intents.zorphy.dart')
+      .writeAsStringSync("part of 'intents.dart';\n\n${_compose(ir)}");
+  // No `exclude: lib/**/*.zorphy.dart` — the generated part is analyzed, as
+  // the example is once PR #1391 drops its exclusion.
+  File('${fixture.path}/analysis_options.yaml')
+      .writeAsStringSync('analyzer:\n');
+  return fixture;
+}
+
+Future<ProcessResult> _runIn(
+  String source,
+  PolymorphicIr ir,
+  String body,
+) async {
+  final root = _tmpRoot.absolute;
+  root.createSync(recursive: true);
+  final fixture = root.createTempSync('run_');
+  File('${fixture.path}/intents.dart').writeAsStringSync(source);
+  File('${fixture.path}/intents.zorphy.dart')
+      .writeAsStringSync("part of 'intents.dart';\n\n${_compose(ir)}");
+  File('${fixture.path}/main.dart').writeAsStringSync(body);
+  return Process.run(Platform.resolvedExecutable, [
+    'run',
+    'main.dart',
+  ], workingDirectory: fixture.path);
+}
+
+void main() {
+  tearDownAll(() {
+    if (_tmpRoot.existsSync()) _tmpRoot.deleteSync(recursive: true);
+  });
+
+  group('#1397 — the descriptorFor dispatch path declares no dead helper', () {
+    test('the descriptorFor branch binds the plain decoder inline and keeps '
+        'the presence check', () async {
+      final ir = await _resolve(_richHierarchy);
+      final out = flatSource(_compose(ir));
+      expect(
+        out,
+        contains('decodeT: (wire) => decodeT(wire) as T'),
+        reason:
+            'the descriptorFor branch must still bind the plain decoder '
+            'inline',
+      );
+      expect(out, contains('final decodeT = decoders[T]'));
+      expect(
+        out,
+        contains("expected: 'a decoder for T', actual: 'none'"),
+        reason: 'the missing-decoder presence check must be preserved',
+      );
+    });
+
+    test('the generated dispatch part analyzes clean under --fatal-infos '
+        'with the exclusion removed', () async {
+      // Before the fix this reported
+      // `unused_element` on the root dispatch's `boundT`; after the fix the
+      // part is clean. This is the merge-result state (PR #1391 drops the
+      // example's `.zorphy.dart` exclusion).
+      final ir = await _resolve(_richHierarchy);
+      final fixture = _writeAnalyzeFixture(_richHierarchy, ir);
+      final result = await Process.run(Platform.resolvedExecutable, [
+        'analyze',
+        '--fatal-infos',
+        '.',
+      ], workingDirectory: fixture.path);
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'the generated dispatch part must analyze clean under '
+            '--fatal-infos\n--- stdout ---\n${result.stdout}\n'
+            '--- stderr ---\n${result.stderr}',
+      );
+      expect(result.stdout, isNot(contains('boundT')));
+    });
+
+    test(
+      'routing a generic leaf through the root still decodes and round-trips',
+      () async {
+        final ir = await _resolve(_minimalHierarchy);
+        final result = await _runIn(_minimalHierarchy, ir, '''
+import 'dart:io';
+
+import 'intents.dart';
+
+void main() {
+  Map<String, Object?> decode(Object? raw) =>
+      Map<String, Object?>.from(raw as Map);
+  // Encode a generic leaf, then route the ENCODED wire through the root
+  // dispatch: a broken root dispatch or an incorrect emitted `kind` stamp
+  // must fail here, not pass via a hand-built payload. (The static
+  // RootIntent.fromWire carries the empty const decoder and cannot decode a
+  // generic leaf, so the round trip goes through the root descriptor with
+  // the leaf's decoder registered — the same dispatch, decoder supplied.)
+  final leaf = LeafIntent<Map<String, Object?>>(
+    item: {'cents': 7},
+    productId: 'p-1',
+  );
+  final wired = leaf.toWire();
+  stdout.writeln('wiredKind=' + (wired['kind'] ?? '').toString());
+  final routed = RootIntent.descriptorFor<Map<String, Object?>>(
+    decodeT: decode,
+  ).fromWire(wired);
+  stdout.writeln('routedOk=' + routed.isOk.toString());
+  final decoded = routed.valueOrNull;
+  stdout.writeln('isLeaf=' + (decoded is LeafIntent<Map<String, Object?>>).toString());
+  stdout.writeln('item=' + (decoded is LeafIntent<Map<String, Object?>>
+      ? (decoded.item['cents'] ?? -1).toString()
+      : 'n/a'));
+  stdout.writeln('pid=' + (decoded is LeafIntent<Map<String, Object?>>
+      ? decoded.productId
+      : 'n/a'));
+  // The missing-decoder presence check on the same encoded wire.
+  final missing = RootIntent.descriptorFor<Map<String, Object?>>(
+    decodeT: decode,
+  ).fromWireWith(wired, <Type, Object? Function(Object?)>{});
+  stdout.writeln('missingErr=' + (!missing.isOk).toString());
+  stdout.writeln('missingTarget=' +
+      missing.fold((value) => 'ok', (error) => error.targetType));
+}
+''');
+        expect(
+          result.exitCode,
+          0,
+          reason: 'emitted program failed\n${result.stderr}',
+        );
+        expect(result.stdout, contains('wiredKind=leaf_intent'));
+        expect(result.stdout, contains('routedOk=true'));
+        expect(result.stdout, contains('isLeaf=true'));
+        expect(result.stdout, contains('item=7'));
+        expect(result.stdout, contains('pid=p-1'));
+        expect(result.stdout, contains('missingErr=true'));
+        expect(result.stdout, contains('missingTarget=T'));
+      },
+    );
+  });
+}

@@ -12,10 +12,10 @@ build_runner as dev dependencies, then run the build:
 ```yaml
 # pubspec.yaml
 dependencies:
-  zorphy_annotation: ^3.11.6
+  zorphy_annotation: ^3.11.7
 
 dev_dependencies:
-  zorphy: ^3.11.6
+  zorphy: ^3.11.7
   build_runner: ^2.17.1
 ```
 
