@@ -59,19 +59,18 @@ String _render(PolymorphicIr ir) => ZorphyEmitter().emitSpecs([
 
 /// Renders with an explicit locality set (this part can only name these
 /// leaves), pinning the locality-dependent fallback behaviour.
-String _renderWithLocal(
-  PolymorphicIr ir,
-  Set<String> localQualNames,
-) => ZorphyEmitter().emitSpecs([
-  Class((c) {
-    c.name = '_Probe';
-    c.methods.addAll(
-      JsonPointerEmitter(ir, localQualNames: localQualNames)
-          .resolvePathMethods()
-          .values,
-    );
-  }),
-]);
+String _renderWithLocal(PolymorphicIr ir, Set<String> localQualNames) =>
+    ZorphyEmitter().emitSpecs([
+      Class((c) {
+        c.name = '_Probe';
+        c.methods.addAll(
+          JsonPointerEmitter(
+            ir,
+            localQualNames: localQualNames,
+          ).resolvePathMethods().values,
+        );
+      }),
+    ]);
 
 void main() {
   test('a pruned generic leaf keeps the subtype read/write fallbacks', () {
@@ -124,9 +123,16 @@ void main() {
   test('a foreign receiver still throws (locality gap retained, #1391)', () {
     // The fix narrows the throw to FOREIGN (locality) omissions; a cross-library
     // receiver this part cannot name must still refuse loudly (not no-op).
-    final local = _node(r'$Local', lib: 'a.dart', fields: [_fld('id', 'String')]);
-    final foreign =
-        _node(r'$Foreign', lib: 'b.dart', fields: [_fld('id', 'String')]);
+    final local = _node(
+      r'$Local',
+      lib: 'a.dart',
+      fields: [_fld('id', 'String')],
+    );
+    final foreign = _node(
+      r'$Foreign',
+      lib: 'b.dart',
+      fields: [_fld('id', 'String')],
+    );
     final root = _node(
       r'$Root',
       concreteLeaf: false,
@@ -134,10 +140,10 @@ void main() {
       allConcreteLeaves: [local, foreign],
       fields: [_fld('id', 'String')],
     );
-    final code = _renderWithLocal(
-      _ir([root]),
-      {root.qualifiedName, local.qualifiedName},
-    );
+    final code = _renderWithLocal(_ir([root]), {
+      root.qualifiedName,
+      local.qualifiedName,
+    });
     expect(code, contains('cannot rebuild a receiver this part cannot name'));
   });
 
@@ -171,8 +177,11 @@ void main() {
     // emits a fallback that refuses to rebuild what it cannot name
     // (review finding #1391: no silent data loss).
     final square = _node(r'$Square', fields: [_fld('color', 'String')]);
-    final circle =
-        _node(r'$Circle', fields: [_fld('color', 'String')], lib: 'other.dart');
+    final circle = _node(
+      r'$Circle',
+      fields: [_fld('color', 'String')],
+      lib: 'other.dart',
+    );
     final root = _node(
       r'$Shape',
       concreteLeaf: false,

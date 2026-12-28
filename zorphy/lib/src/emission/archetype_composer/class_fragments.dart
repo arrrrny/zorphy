@@ -95,7 +95,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
           fields: ownFields,
           extraMethods: extraMethods,
           extraFields: extraFields,
-// Issue #1383: emit only this library's locally-declared nodes; a
+          // Issue #1383: emit only this library's locally-declared nodes; a
           // cross-library descendant is emitted in its own part, not here.
           localQualNames: localQualNames,
           // The `_sentinel` declarations are one-per-library: only the first
@@ -135,7 +135,7 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
               ir,
               visibleMockContracts,
             ),
-localQualNames: localQualNames,
+            localQualNames: localQualNames,
             fullIr: classIr,
           ),
         );

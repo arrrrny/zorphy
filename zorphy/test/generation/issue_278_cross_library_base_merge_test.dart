@@ -191,7 +191,6 @@ void main() {
       expect(circle, contains("name: 'radius'"));
     });
 
-    
     test('the base library still emits its own standalone root', () {
       // The base is declared in its own library, so it stays a standalone
       // root there — the leaf in the other library implements/extends it

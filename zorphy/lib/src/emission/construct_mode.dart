@@ -68,5 +68,7 @@ ConstructMode constructMode(
     (leaf) =>
         localQualNames == null || localQualNames.contains(leaf.qualifiedName),
   );
-  return leaves.isEmpty ? ConstructMode.foreignBase : ConstructMode.dispatchLocal;
+  return leaves.isEmpty
+      ? ConstructMode.foreignBase
+      : ConstructMode.dispatchLocal;
 }

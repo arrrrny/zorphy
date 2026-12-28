@@ -99,7 +99,8 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
     ) {
       for (final child in node.directSubTypes) {
         if (child.typeParameters.isNotEmpty) continue;
-        final isLocal = localQualNames == null ||
+        final isLocal =
+            localQualNames == null ||
             localQualNames.contains(child.qualifiedName);
         if (!isLocal) {
           // Cross-library intermediate: its patch is emitted in its own part

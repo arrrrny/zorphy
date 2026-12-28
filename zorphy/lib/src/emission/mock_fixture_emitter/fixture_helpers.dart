@@ -253,7 +253,8 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
       // imported with `show`), so a local sibling could be misclassified as
       // seedable against it. Local names are still collected, recursing
       // through foreign nodes so local descendants are not dropped.
-      if (localQualNames == null || localQualNames.contains(node.qualifiedName)) {
+      if (localQualNames == null ||
+          localQualNames.contains(node.qualifiedName)) {
         contracts.add(node.cleanName);
       }
       for (final child in node.directSubTypes) {

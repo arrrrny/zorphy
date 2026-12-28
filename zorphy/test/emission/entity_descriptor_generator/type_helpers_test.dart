@@ -124,10 +124,16 @@ void main() {
       // — its descriptor would reference a patch that was never emitted
       // (review finding #1391). Pre-fix this was described (single-library
       // returned true unconditionally).
-      final genericLeaf = _node(r'$GL', typeParameters: ['T'],
-          fields: [_fld('id', 'String')]);
-      final root = _node(r'$Root', concreteLeaf: false,
-          directSubTypes: [genericLeaf]);
+      final genericLeaf = _node(
+        r'$GL',
+        typeParameters: ['T'],
+        fields: [_fld('id', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        directSubTypes: [genericLeaf],
+      );
       expect(_fields(_ir([root])).isNotEmpty, isFalse);
     });
 

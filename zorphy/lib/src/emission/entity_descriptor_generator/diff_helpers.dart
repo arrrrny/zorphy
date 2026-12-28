@@ -102,7 +102,8 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
     // part cannot name must not silently fall back to the unchanged entity —
     // that drops the write. Refuse loudly instead. Open-parent/generic-only
     // gaps (no foreign leaf) keep the no-op fallback.
-    final foreignGap = localQualNames != null &&
+    final foreignGap =
+        localQualNames != null &&
         allLeaves.any((l) => !localQualNames.contains(l.qualifiedName));
     final otherGap = !_emitsSealed(node) || _omitsGenericLeaf(node);
     final fallback = foreignGap

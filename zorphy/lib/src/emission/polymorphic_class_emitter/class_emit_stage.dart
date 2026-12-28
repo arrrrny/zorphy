@@ -31,7 +31,7 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
     Map<String, List<Method>> extraMethods = const {},
     Map<String, List<Field>> extraFields = const {},
     bool includeSentinelDeclarations = true,
-// #1383: per-part locality — when set, only these qualified names are
+    // #1383: per-part locality — when set, only these qualified names are
     // EMITTED (a cross-library descendant is emitted in its own part).
     Set<String>? localQualNames,
     // #1399: when set, only these qualified names are EMITTED, but the walk
@@ -116,7 +116,7 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
             copyWithOverride: copyWithOverride,
           ),
         );
-// A concrete leaf's `copyWith` getter names its carrier pair, so the
+        // A concrete leaf's `copyWith` getter names its carrier pair, so the
         // pair is emitted right after the leaf (issue #432). A cross-library
         // base (#1399) also needs its `CopyWith` interface: the cross-library
         // child's CopyWith implements this class's interface, so the interface
