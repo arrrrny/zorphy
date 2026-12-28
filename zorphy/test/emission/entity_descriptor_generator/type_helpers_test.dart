@@ -95,14 +95,40 @@ void main() {
 
     test('a hierarchy leaf below its root is not described', () {
       // A leaf's patch extends the root patch, so it is a
-      // `ZorphyPatch<Root>` and never a `ZorphyPatch<Leaf>`.
-      final root = _node(r'$Base', concreteLeaf: false);
+      // `ZorphyPatch<Root>` and never a `ZorphyPatch<Leaf>`. Wire BOTH links
+      // (root.directSubTypes and leaf.superTypes) through mutable lists
+      // populated after construction: the new `_hasLocalPatch` gate reads the
+      // root's patch-walk leaf set via directSubTypes, so the fixture must be a
+      // real two-node hierarchy, not just a superType back-reference.
+      final leafRefs = <ZorphyNodeIr>[];
+      final rootRefs = <ZorphyNodeIr>[];
       final leaf = _node(
         r'$Child',
-        superTypes: [root],
+        superTypes: rootRefs,
         fields: [_fld('id', 'String')],
       );
+      final root = _node(
+        r'$Base',
+        concreteLeaf: false,
+        directSubTypes: leafRefs,
+      );
+      rootRefs.add(root);
+      leafRefs.add(leaf);
       expect(_fields(_ir([root, leaf])).keys, [r'$Base']);
+    });
+
+    test('a root whose only leaf is under a generic node is not described', () {
+      // `_hasLocalPatch` gates on `_concreteLeavesBelow(node)` (the patch-walk
+      // leaf set, which prunes generic children), so a root whose only concrete
+      // leaf sits under a generic node gets no patch and must not be described
+      // — its descriptor would reference a patch that was never emitted
+      // (review finding #1391). Pre-fix this was described (single-library
+      // returned true unconditionally).
+      final genericLeaf = _node(r'$GL', typeParameters: ['T'],
+          fields: [_fld('id', 'String')]);
+      final root = _node(r'$Root', concreteLeaf: false,
+          directSubTypes: [genericLeaf]);
+      expect(_fields(_ir([root])).isNotEmpty, isFalse);
     });
 
     test('an entity root without a principal key is not described', () {

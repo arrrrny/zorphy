@@ -72,3 +72,48 @@ closure):
 No behavior-preserving (mutation-sweep) RED shape is needed here: this is a real
 behavior change (emitted class modifiers + constructor chaining), recorded as a
 test-failure RED above.
+
+## Cycle 3 — RED → GREEN: patch / descriptor / rebuild locality fixes (PR #1391 round 3)
+
+RED (pre-fix behavior, from review finding #1391 and the emitters before this
+cycle's fixes):
+
+- `polymorphic_patch_emitter/method_helpers.dart` `_intermediateApplyMethod`: an
+  intermediate with no local leaves emitted only a throw, so an empty patch
+  applied to a foreign target raised `ArgumentError` instead of returning the
+  target.
+- `entity_descriptor_generator/type_helpers.dart` `_hasLocalPatch` used
+  `allConcreteLeaves` (and returned `true` unconditionally single-library), so a
+  root whose only local leaf sat under a generic node could get a descriptor for
+  a patch the patch walk did not emit (generated part would not compile), and
+  the single-library path did not gate on the patch-walk leaf set at all.
+- `json_pointer_emitter.dart` `_rebuild` classified ANY uncovered leaf as a
+  foreign gap (`leaves.length < allLeaves.length`), so a COMPUTED member on a
+  local leaf (no `copyWith` parameter) threw instead of preserving the
+  computed-getter no-op.
+
+FIX (this cycle, minimal diffs):
+- `method_helpers.dart`: empty-leaf branch emits `if (isEmpty) return target;`
+  before the loud throw; non-empty patches still throw.
+- `type_helpers.dart`: `_hasLocalPatch` gates on `_concreteLeavesBelow(node)`
+  (the patch-walk leaf set, pruning generic children); single-library returns
+  true only when non-empty.
+- `json_pointer_emitter.dart`: `foreignGap` is now a FOREIGN (locality) omission
+  only; computed-member omissions on local leaves no-op (`_ => root`); foreign
+  receivers still throw.
+
+GREEN (focused, after the fixes — all green):
+- `dart test test/emission/polymorphic_patch_emitter/method_helpers_test.dart
+  test/emission/polymorphic_patch_emitter/member_stage_test.dart` → all pass.
+- `dart test test/emission/entity_descriptor_generator/type_helpers_test.dart
+  .../sections_a_test.dart .../sections_b_test.dart
+  test/emission/polymorphic_class_emitter/class_spec_stage_test.dart` → all pass
+  (the two-node hierarchy fixture wired via both `directSubTypes`/`superTypes`).
+- `dart test test/emission/json_pointer_emitter_test.dart
+  test/emission/issue_972_computed_getter_test.dart` → all pass (#972 computed
+  getter no-op retained; foreign locality throw retained).
+- `dart analyze` on the three changed libraries → no issues.
+- The computed-no-op path is additionally covered end-to-end by
+  `issue_972_computed_getter_test.dart` (slice C green); a dedicated
+  computed-marking fixture in `json_pointer_emitter_test.dart` would need a
+  helper extension (recorded here rather than growing the pair's helpers).

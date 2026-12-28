@@ -121,6 +121,26 @@ void main() {
     expect(code, isNot(contains('_ => root')));
   });
 
+  test('a foreign receiver still throws (locality gap retained, #1391)', () {
+    // The fix narrows the throw to FOREIGN (locality) omissions; a cross-library
+    // receiver this part cannot name must still refuse loudly (not no-op).
+    final local = _node(r'$Local', lib: 'a.dart', fields: [_fld('id', 'String')]);
+    final foreign =
+        _node(r'$Foreign', lib: 'b.dart', fields: [_fld('id', 'String')]);
+    final root = _node(
+      r'$Root',
+      concreteLeaf: false,
+      directSubTypes: [local, foreign],
+      allConcreteLeaves: [local, foreign],
+      fields: [_fld('id', 'String')],
+    );
+    final code = _renderWithLocal(
+      _ir([root]),
+      {root.qualifiedName, local.qualifiedName},
+    );
+    expect(code, contains('cannot rebuild a receiver this part cannot name'));
+  });
+
   test('a fully local hierarchy with localQualNames stays exhaustive (no fallback)', () {
     final click = _node(r'$Click', fields: [_fld('id', 'String')]);
     final hover = _node(r'$Hover', fields: [_fld('id', 'String')]);

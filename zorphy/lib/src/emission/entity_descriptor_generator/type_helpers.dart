@@ -82,9 +82,17 @@ extension _EntityDescriptorTypes on EntityDescriptorGenerator {
   /// #1391: coordinate patch omission with descriptor capability).
   bool _hasLocalPatch(ZorphyNodeIr node) {
     if (node.isConcreteLeaf) return true;
+    // The patch walk emits only the leaves [_concreteLeavesBelow] names (it
+    // prunes generic children), so the descriptor must gate on that same set —
+    // using allConcreteLeaves admits a root whose only local leaf sits under a
+    // generic node, emitting a descriptor for a patch that was never emitted
+    // (review finding #1391: gate the descriptor on the leaves the patch walk
+    // emits). Single library: true only when the patch walk names a leaf, else
+    // the same missing-patch case would remain.
+    final leaves = _concreteLeavesBelow(node);
     final local = localQualNames;
-    if (local == null) return true; // single library: every leaf local
-    return node.allConcreteLeaves.any(
+    if (local == null) return leaves.isNotEmpty;
+    return leaves.any(
       (leaf) =>
           leaf.typeParameters.isEmpty && local.contains(leaf.qualifiedName),
     );

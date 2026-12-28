@@ -349,18 +349,29 @@ final class JsonPointerEmitter {
     // the switch is not exhaustive without a fallback; add the no-op arm ONLY
     // when such a case was skipped, else it would be an unreachable case on an
     // already-exhaustive switch.
-    // A visible field is carried by EVERY descendant, so an uncovered receiver
-    // that this part cannot name (a cross-library leaf) must not silently fall
-    // back to the unchanged receiver — that drops the write. Refuse loudly
-    // instead. Generic/open-parent-only gaps (no foreign leaf) keep the no-op.
-    final foreignGap = leaves.length < allLeaves.length;
-    final otherGap = node != null &&
+    // A visible field is carried by EVERY descendant. Two different gaps share
+    // "a leaf has no arm": a FOREIGN leaf (this part cannot name the receiver —
+    // locality filtering) must refuse loudly, while a COMPUTED member on a
+    // LOCAL leaf is a legitimate no-op (the getter computes it, copyWith has no
+    // parameter, so returning the receiver unchanged preserves the value —
+    // review finding #1391: do not classify computed getters as foreign
+    // leaves). Only a locality gap throws; a computed-only gap no-ops.
+    final uncovered = allLeaves.where((l) => !leaves.contains(l)).toList();
+    final lq = localQualNames;
+    final foreignGap = uncovered.any(
+      (l) => lq != null && !lq.contains(l.qualifiedName),
+    );
+    final computedGap = uncovered.any(
+      (l) => lq == null || lq.contains(l.qualifiedName),
+    );
+    final otherGap =
+        node != null &&
         (_omitsGenericLeaf(node) ||
             _hasUnsealedDispatch(node) ||
             _hasOpenParent(node));
     final fallback = foreignGap
         ? ' _ => throw StateError("cannot rebuild a receiver this part cannot name for a visible field; refusing to return it unchanged")'
-        : (otherGap ? ' _ => root' : '');
+        : (otherGap || computedGap ? ' _ => root' : '');
     return 'switch (root) { ${arms.join(' ')}$fallback }';
   }
 
