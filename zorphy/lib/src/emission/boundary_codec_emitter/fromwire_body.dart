@@ -21,7 +21,9 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
     final leaves = [
       for (final leaf in BoundaryCodecEmitter.leavesOf(node))
         if ((leaf.typeParameters.isEmpty || typeParams.isNotEmpty) &&
-            _canNameAt(node, leaf))
+            _canNameAt(node, leaf) &&
+            (localQualNames == null ||
+                localQualNames!.contains(leaf.qualifiedName)))
           leaf,
     ];
     final tags = leaves.map((leaf) => leaf.discriminatorValue).join(', ');
@@ -89,11 +91,15 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
     final leaves = [
       for (final leaf in BoundaryCodecEmitter.leavesOf(node))
         if ((leaf.typeParameters.isEmpty || encoders.isNotEmpty) &&
-            _canNameAt(node, leaf))
+            _canNameAt(node, leaf) &&
+            (localQualNames == null ||
+                localQualNames!.contains(leaf.qualifiedName)))
           leaf,
     ];
     final key = node.discriminatorKey;
-    final body = <Code>[const Code('final value = this;')];
+    final body = <Code>[
+      if (leaves.isNotEmpty) const Code('final value = this;'),
+    ];
     // `is` promotion, not an `as` cast: the dispatch is total and the
     // promotion is what hands the leaf's own `toWire` the call.
     // Dispatch forwards the policy UNCHANGED, exactly as the decode side does:

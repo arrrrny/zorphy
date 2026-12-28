@@ -24,19 +24,38 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
   /// [ArgumentError] rather than return a patch that silently loses the change.
   Code _diffBody(ZorphyNodeIr node) {
     final name = node.cleanName;
-    final leaves = [
+    // The standalone decision is based on ALL non-generic concrete leaves,
+    // before locality filtering (#1400 review): a root with no emittable leaf
+    // at all uses the root patch, but a root whose leaves are all foreign
+    // must NOT fall through to it — this part cannot name those leaves, so the
+    // diff keeps the unsupported ArgumentError instead of dropping leaf-only
+    // changes.
+    final allLeafNodes = [
       for (final leaf in node.allConcreteLeaves)
-        if (leaf.typeParameters.isEmpty) leaf.cleanName,
+        if (leaf.typeParameters.isEmpty) leaf,
     ];
-    if (leaves.isEmpty) {
+    if (allLeafNodes.isEmpty) {
       // Standalone entity (or a root with no emittable leaf patch): the
       // root's own patch is the only surface, and it diffs every field.
       return Code('return ${name}Patch.diff(previous, next);');
     }
+    final leaves = localQualNames == null
+        ? allLeafNodes
+        : allLeafNodes
+              .where((l) => localQualNames!.contains(l.qualifiedName))
+              .toList();
+    if (leaves.isEmpty) {
+      // Every concrete leaf is foreign: this part cannot name any of them.
+      return Code(
+        "throw ArgumentError.value(next, 'next', '$name.descriptor.diff cannot "
+        'represent a change from \${previous.runtimeType} to '
+        "\${next.runtimeType}: a patch cannot change the runtime subtype.');",
+      );
+    }
     final lines = <String>[
       for (final leaf in leaves)
-        'if (previous is $leaf && next is $leaf) { '
-            'return ${leaf}Patch.diff(previous, next); }',
+        'if (previous is ${leaf.cleanName} && next is ${leaf.cleanName}) { '
+            'return ${leaf.cleanName}Patch.diff(previous, next); }',
       "throw ArgumentError.value(next, 'next', '$name.descriptor.diff cannot "
           'represent a change from \${previous.runtimeType} to '
           "\${next.runtimeType}: a patch cannot change the runtime subtype.');",
@@ -55,12 +74,18 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
     String type, {
     String value = 'value',
     bool cast = true,
+    Set<String>? localQualNames,
   }) {
     final valueExpr = cast ? helpers.narrowingCast(value, type) : value;
     if (node.isConcreteLeaf) {
       return 'entity.copyWith($field: $valueExpr)';
     }
-    final leaves = _concreteLeavesBelow(node);
+    final allLeaves = _concreteLeavesBelow(node);
+    final leaves = (localQualNames == null)
+        ? allLeaves
+        : allLeaves
+              .where((l) => localQualNames.contains(l.qualifiedName))
+              .toList();
     if (leaves.isEmpty) return 'entity';
     final arms = [
       for (final leaf in leaves)
@@ -70,9 +95,45 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
     // A non-generic root also admits generic (type-parameterized) leaves that
     // [_concreteLeavesBelow] omits, so the switch is not exhaustive without a
     // fallback; add the no-op arm ONLY when such a subtree was skipped, else it
-    // would be an unreachable case on an already-exhaustive switch.
-    final fallback = _omitsGenericLeaf(node) ? ' _ => entity' : '';
+    // would be an unreachable case on an already-exhaustive switch. A parent
+    // emitted `base` (a cross-library subtype exists, #1383) is open, so a
+    // switch over it needs the fallback even when every local leaf is listed.
+    // A visible field is carried by every descendant, so a foreign leaf this
+    // part cannot name must not silently fall back to the unchanged entity —
+    // that drops the write. Refuse loudly instead. Open-parent/generic-only
+    // gaps (no foreign leaf) keep the no-op fallback.
+    final foreignGap =
+        localQualNames != null &&
+        allLeaves.any((l) => !localQualNames.contains(l.qualifiedName));
+    final otherGap = !_emitsSealed(node) || _omitsGenericLeaf(node);
+    final fallback = foreignGap
+        ? ' _ => throw StateError("cannot rebuild a receiver this part cannot name for a visible field; refusing to return it unchanged")'
+        : (otherGap ? ' _ => entity' : '');
     return 'switch (entity) { ${arms.join(' ')}$fallback }';
+  }
+
+  /// Whether [node] is emitted `sealed` — i.e. it has no subtype declared
+  /// outside its own library (#1383). The class emitter seals a hierarchy node
+  /// only when the whole subtree stays in one library; a node with a
+  /// cross-library descendant is emitted `base` (open), and a switch over an
+  /// open type needs a fallback arm to be exhaustive.
+  bool _emitsSealed(ZorphyNodeIr node) {
+    final sep = node.qualifiedName.indexOf('#');
+    final ownLibrary = sep < 0
+        ? node.qualifiedName
+        : node.qualifiedName.substring(0, sep);
+    final seen = <ZorphyNodeIr>{node};
+    final queue = <ZorphyNodeIr>[...node.directSubTypes];
+    while (queue.isNotEmpty) {
+      final subtype = queue.removeLast();
+      final ssep = subtype.qualifiedName.indexOf('#');
+      final subLibrary = ssep < 0
+          ? subtype.qualifiedName
+          : subtype.qualifiedName.substring(0, ssep);
+      if (subLibrary != ownLibrary) return false;
+      if (seen.add(subtype)) queue.addAll(subtype.directSubTypes);
+    }
+    return true;
   }
 
   /// Whether [node]'s subtree contains a generic (type-parameterized) child that

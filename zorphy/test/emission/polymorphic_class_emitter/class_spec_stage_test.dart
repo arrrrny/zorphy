@@ -131,5 +131,47 @@ void main() {
       expect(code, contains('sealed class Route'));
       expect(code, isNot(contains('Route.named(')));
     });
+
+    test('a root with a cross-library subtype is emitted base, not sealed', () {
+      // #1391 review: the cross-library base/sealed path. A root whose subtype
+      // lives in another library must emit `base` (extendable across the
+      // boundary) and never `sealed`; the sealed-root assertion above covers
+      // the same-library case.
+      final foreignLeaf = ZorphyNodeIr(
+        className: r'$Circle',
+        cleanName: 'Circle',
+        archetype: ArchetypeKind.value,
+        isSealedRoot: false,
+        isAbstractIntermediate: false,
+        isConcreteLeaf: true,
+        superTypes: const [],
+        directSubTypes: const [],
+        allConcreteLeaves: const [],
+        discriminatorKey: 'kind',
+        discriminatorValue: 'circle',
+        fields: const [],
+        qualifiedName: 'package:fixture/child.dart#Circle',
+      );
+      final root = ZorphyNodeIr(
+        className: r'$Route',
+        cleanName: 'Route',
+        archetype: ArchetypeKind.value,
+        isSealedRoot: true,
+        isAbstractIntermediate: false,
+        isConcreteLeaf: false,
+        superTypes: const [],
+        directSubTypes: [foreignLeaf],
+        allConcreteLeaves: const [],
+        discriminatorKey: 'kind',
+        discriminatorValue: 'route',
+        fields: const [],
+        namedConstructors: const [],
+        constConstructorParams: const [],
+        qualifiedName: 'package:fixture/base.dart#Route',
+      );
+      final code = _emit(root);
+      expect(code, contains('base class Route'));
+      expect(code, isNot(contains('sealed class Route')));
+    });
   });
 }

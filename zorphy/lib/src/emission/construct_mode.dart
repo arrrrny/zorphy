@@ -53,13 +53,22 @@ List<ZorphyNodeIr> descendantLeaves(ZorphyNodeIr node) {
 
 /// The [ConstructMode] for [node] given the full graph [fullIr] and the
 /// locality-filtered node (whose `directSubTypes` are the local children).
-ConstructMode constructMode(ZorphyNodeIr node, PolymorphicIr? fullIr) {
+ConstructMode constructMode(
+  ZorphyNodeIr node,
+  PolymorphicIr? fullIr, {
+  Set<String>? localQualNames,
+}) {
   final full = fullIr?.nodes[node.qualifiedName];
   final fullLeaf = full?.isConcreteLeaf ?? node.isConcreteLeaf;
   if (fullLeaf) return ConstructMode.self;
-  // Dispatch only on DESCENDANT leaves, never the node itself (see
-  // [descendantLeaves] — a cross-library base has no local children).
-  return descendantLeaves(node).isEmpty
+  // Dispatch only on LOCAL descendant leaves, never the node itself (see
+  // [descendantLeaves] — a cross-library base has no local children and must
+  // stub, not recurse, when the locality filter drops its foreign children).
+  final leaves = descendantLeaves(node).where(
+    (leaf) =>
+        localQualNames == null || localQualNames.contains(leaf.qualifiedName),
+  );
+  return leaves.isEmpty
       ? ConstructMode.foreignBase
       : ConstructMode.dispatchLocal;
 }
