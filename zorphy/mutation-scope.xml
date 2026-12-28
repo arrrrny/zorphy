@@ -60,7 +60,6 @@
     <file>lib/src/parser/declared_type_text.dart</file>
     <file>lib/src/common/classes.dart</file>
     <file>lib/src/emission/wire_kind.dart</file>
-    <file>lib/src/emission/construct_mode.dart</file>
     <file>lib/src/emission/wire_codec_table_emitter.dart</file>
     <file>lib/src/emission/intent_emitter.dart</file>
     <file>lib/src/plugin/plugin_context.dart</file>
