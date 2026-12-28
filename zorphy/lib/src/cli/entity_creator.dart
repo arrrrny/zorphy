@@ -43,15 +43,15 @@ class EntityCreator {
   /// host scaffold imports the umbrella instead of the redundant direct
   /// annotation package. A null/absent lock answers `null` and keeps the direct
   /// import — the shape that compiled before the re-export.
-  String? get coreVersion {
-    final root = _packageRootOf(baseOutputDir);
-    return root == null ? null : lockedZuraffaCoreVersion(root);
-  }
+  String? get coreVersion => _lockedCoreVersionOf(baseOutputDir);
 
   /// The nearest ancestor of [dir] (or itself) holding a `pubspec.yaml` — the
   /// package root — or `null` when none claims the path.
   String? _packageRootOf(String dir) {
-    var current = Directory(p.posix.normalize(dir));
+    // Resolve to absolute BEFORE walking: a relative dir must be anchored at
+    // the cwd, or the walk stops at "." and never sees a package root above
+    // it (a relative output from a package subdirectory would report no lock).
+    var current = Directory(p.posix.normalize(p.absolute(dir)));
     while (true) {
       if (File(p.join(current.path, 'pubspec.yaml')).existsSync()) {
         return current.path;
@@ -96,6 +96,15 @@ class EntityCreator {
     final libIndex = segments.lastIndexOf('lib');
     if (libIndex == -1) return '';
     return p.posix.joinAll(segments.sublist(libIndex));
+  }
+
+  /// The consumer's LOCKED `zuraffa_core` version for the package owning
+  /// [dir]. The effective output dir can name a different package than
+  /// [baseOutputDir] for programmatic callers, and the annotation gate must
+  /// read the lock of the package the scaffold is actually written for.
+  String? _lockedCoreVersionOf(String dir) {
+    final root = _packageRootOf(dir);
+    return root == null ? null : lockedZuraffaCoreVersion(root);
   }
 
   /// Create an entity and return the result

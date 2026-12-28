@@ -102,11 +102,12 @@ package:zorphy/zorphy.dart:
     parseSubtypeSpec (static method: ({String name, String? wireValue}) Function(String))
     new (constructor: EntityCreator Function({String? baseOutputDir}))
     baseOutputDir (getter: String)
+    coreVersion (getter: String?)
     addFields (method: Future<EntityResult> Function(String, List<FieldDefinition>, {bool dryRun = false, String? outputDir}))
     create (method: Future<EntityResult> Function(EntityConfig))
     createEnum (method: Future<EnumResult> Function(EnumConfig))
     generateInlineSubtypes (method: Future<List<SubtypeResult>> Function(EntityConfig, Map<String, List<FieldDefinition>>))
-    generateSubtypeFiles (method: Future<List<EntityResult>> Function(EntityConfig, Map<String, List<FieldDefinition>>))
+    generateSubtypeFiles (method: Future<List<EntityResult>> Function(EntityConfig, Map<String, List<FieldDefinition>>, {String? coreVersion}))
   EntityResult (class extends Object):
     new (const constructor: EntityResult Function({required String className, required String content, bool created = true, String? error, List<FieldDefinition> fields = [], required String filePath, List<String> imports = [], String? stackTrace}))
     failure (const constructor: EntityResult Function(String?, {String? stackTrace}))

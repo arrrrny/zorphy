@@ -71,6 +71,9 @@ extension _EntityCreatorCreation on EntityCreator {
   Future<EntityResult> _createImpl(EntityConfig config) async {
     try {
       final effectiveOutputDir = config.outputDir ?? baseOutputDir;
+      // The gate reads the lock of the effective output package — for a
+      // programmatic caller that can differ from baseOutputDir.
+      final effectiveCoreVersion = _lockedCoreVersionOf(effectiveOutputDir);
       _validateConfig(config);
       final normalizer = FieldNormalizer(baseOutputDir: effectiveOutputDir);
       final resolver = ImportResolver(baseOutputDir: effectiveOutputDir);
@@ -112,7 +115,7 @@ extension _EntityCreatorCreation on EntityCreator {
       final content = EntityTemplateGenerator.generate(
         generatorConfig,
         imports.toList(),
-        coreVersion: coreVersion,
+        coreVersion: effectiveCoreVersion,
       );
 
       final entityDir = p.join(effectiveOutputDir, normalizedConfig.snakeName);
@@ -127,7 +130,7 @@ extension _EntityCreatorCreation on EntityCreator {
           await generateSubtypeFiles(
             normalizedConfig,
             {},
-            coreVersion: coreVersion,
+            coreVersion: effectiveCoreVersion,
           );
         }
       }

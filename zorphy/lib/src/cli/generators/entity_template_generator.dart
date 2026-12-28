@@ -55,8 +55,38 @@ String zorroAnnotationSurfaceUri(String? coreVersion) =>
 /// or names no `zuraffa_core`. An absent lock answers `null`, which the gate
 /// treats as "unknown" and keeps the direct import — the degradation that
 /// preserves the pre-reexport shape.
+///
+/// A pub workspace member keeps the single lock at the workspace root, so a
+/// member without its own lock falls back to the owning workspace's lock; a
+/// member lock that names `zuraffa_core` still wins. When no applicable lock
+/// exists the answer is `null` and the direct import is kept.
 String? lockedZuraffaCoreVersion(String packageRoot) {
-  final lock = File(p.join(packageRoot, 'pubspec.lock'));
+  final own = _lockedVersionInLockDir(packageRoot);
+  if (own != null) {
+    return own;
+  }
+  // Pub workspaces keep one lock at the workspace root: walk up to the nearest
+  // ancestor that declares a `workspace:` and read its lock.
+  var dir = Directory(packageRoot);
+  while (true) {
+    final pubspec = File(p.join(dir.path, 'pubspec.yaml'));
+    if (pubspec.existsSync() && _isWorkspaceRoot(pubspec)) {
+      final fromWorkspace = _lockedVersionInLockDir(dir.path);
+      if (fromWorkspace != null) {
+        return fromWorkspace;
+      }
+    }
+    final parent = dir.parent;
+    if (parent.path == dir.path) break;
+    dir = parent;
+  }
+  return null;
+}
+
+/// The `zuraffa_core` version [dir]/`pubspec.lock` pins, or `null` when the
+/// lock is absent/unreadable or names no `zuraffa_core`.
+String? _lockedVersionInLockDir(String dir) {
+  final lock = File(p.join(dir, 'pubspec.lock'));
   if (!lock.existsSync()) return null;
   final Object? document;
   try {
@@ -71,6 +101,17 @@ String? lockedZuraffaCoreVersion(String packageRoot) {
   if (entry is! YamlMap) return null;
   final version = entry['version'];
   return version is String && version.trim().isNotEmpty ? version.trim() : null;
+}
+
+/// Whether [pubspec] declares a pub workspace root (`workspace:` key).
+bool _isWorkspaceRoot(File pubspec) {
+  final Object? document;
+  try {
+    document = loadYaml(pubspec.readAsStringSync());
+  } on Exception {
+    return false;
+  }
+  return document is YamlMap && document['workspace'] != null;
 }
 
 /// Generates entity template code.
@@ -236,8 +277,9 @@ class EntityTemplateGenerator {
         rest.add(i);
         continue;
       }
-      if (seen.contains(uri))
+      if (seen.contains(uri)) {
         continue; // dedupe plain imports, incl. the surface
+      }
       seen.add(uri);
       rest.add(i);
     }
@@ -250,11 +292,20 @@ class EntityTemplateGenerator {
   /// The URI a consumer import string refers to: the URI inside a full
   /// `import '...';` directive, or a bare package URI, or `null` when the
   /// string is not a plain import (preserved verbatim elsewhere).
+  /// A full `import '...';` / `import "...";` directive — single or double
+  /// quoted. The quote style must not matter for deduplication: a
+  /// double-quoted umbrella import has to match the surface URI, or it
+  /// survives the filter and the umbrella is emitted twice.
   static String? _importUriOf(String import) {
-    final full = RegExp(r"""^\s*import\s+'?([^'"]+)'?(;)?\s*$""")
+    final full = RegExp(r"""^\s*import\s+['"]([^'"]+)['"]\s*;?\s*$""")
         .firstMatch(import.trim());
-    if (full != null) return full.group(1);
-    return RegExp(r"""^'?([^'"]+)'?$""").firstMatch(import.trim())?.group(1);
+    if (full != null) {
+      return full.group(1);
+    }
+    // A bare URI, single- or double-quoted, or unquoted.
+    final bare = RegExp(r"""^(?:['"]([^'"]+)['"]|([^'"\s]+))$""")
+        .firstMatch(import.trim());
+    return bare?.group(1) ?? bare?.group(2);
   }
 
   static Spec _importSpec(String import) {
