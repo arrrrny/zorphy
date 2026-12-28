@@ -64,6 +64,9 @@ void main() {
     });
 
     test('\$-prefixed type resolves as a sibling', () {
+      // Genuine local sibling on disk — the resolver must keep the relative
+      // import for it (issue #1421 did not change sibling resolution).
+      entity('country');
       final imports = resolver.resolveImports('User', [
         const FieldDefinition(name: 'country', type: r'$Country'),
       ]);
