@@ -13,6 +13,61 @@ import '../../utils/naming_utils.dart';
 const String _zuraffaCoreUmbrellaImport =
     "import 'package:zuraffa_core/zuraffa_core.dart';";
 
+/// The zorphy archetype types that `zuraffa_core` itself supplies (its
+/// generated archetypes; `zuraffa_core` 8.0.0-dev.69-.70, stable across that
+/// range). A `$`-prefixed type with no local sibling directory is umbrella -
+/// and gets the umbrella import - only when it is one of these. Any OTHER
+/// `$`-prefixed type with no sibling is a LOCAL forward reference (an entity
+/// created later, `field_normalizer` #308): a missing directory does not
+/// make it umbrella-provided, so it keeps its relative import, which resolves
+/// once the sibling is written. Umbrella-ing every no-directory `$`-type
+/// broke exactly that forward-reference workflow (review of #1422).
+///
+/// Extend this set when `zuraffa_core` adds an archetype; a type not listed
+/// here and not on disk is treated as a local forward reference.
+const Set<String> _zuraffaCoreEntityTypes = {
+  'ZfaAppVersionPolicy',
+  'ZfaBackgroundSchedule',
+  'ZfaDiBootstrapDescriptor',
+  'ZfaDiffReport',
+  'ZfaDiffRow',
+  'ZfaFeatureFlag',
+  'ZfaFlightRecord',
+  'ZfaFuzzCase',
+  'ZfaFuzzOutcome',
+  'ZfaFuzzRejection',
+  'ZfaFuzzReport',
+  'ZfaFxRate',
+  'ZfaIdempotencyRecord',
+  'ZfaIncidentBundle',
+  'ZfaLayerSpec',
+  'ZfaLeakReport',
+  'ZfaMarketContext',
+  'ZfaMoney',
+  'ZfaMutantRow',
+  'ZfaOutboxEntry',
+  'ZfaPersistenceDescriptor',
+  'ZfaPersistenceDescriptorWireCodecs',
+  'ZfaPluginContract',
+  'ZfaPoolStats',
+  'ZfaPrincipal',
+  'ZfaProofReport',
+  'ZfaProofSuiteReport',
+  'ZfaReplayDeclaringIntent',
+  'ZfaRecoveryPolicy',
+  'ZfaRecoveryPolicyWireCodecs',
+  'ZfaRoute',
+  'ZfaRouteState',
+  'ZfaSingletonPolicy',
+  'ZfaSingletonPolicyWireCodecs',
+  'ZfaTaskCheckpoint',
+  'ZfaTaskRecord',
+  'ZfaTaskRecoveryOutcome',
+  'ZfaTestingContract',
+  'ZfaWalRecord',
+  'ZfaWidgetBridgeDescriptor',
+};
+
 /// Resolves imports for entity files
 class ImportResolver {
   final String baseOutputDir;
@@ -57,15 +112,24 @@ class ImportResolver {
           // Truly external types stay user-imported.
         } else if (typeRef.startsWith(r'$')) {
           // A `$`-prefixed type is either a local zorro sibling (relative
-          // import) or umbrella-provided (e.g. `$ZfaMoney` from the
-          // zuraffa_core barrel, which has no local entity directory).
-          // Emitting a relative import for the umbrella case produced a
-          // broken path in every regenerated host (issue #1421) — the
-          // umbrella barrel provides the type instead.
+          // import) or a known zuraffa_core archetype with no directory
+          // (umbrella import, issue #1421). Any other `$`-prefixed type with
+          // no directory is a LOCAL forward reference (created later, #308)
+          // and keeps its relative import — a missing directory does not
+          // make it umbrella-provided (review of #1422).
           if (Directory(potentialEntityPath).existsSync()) {
             imports.add("import '../$typeSnakeName/$typeSnakeName.dart';");
-          } else {
+          } else if (_zuraffaCoreEntityTypes.contains(cleanTypeRef)) {
+            // A KNOWN zuraffa_core archetype with no local sibling is
+            // umbrella-provided; the barrel supplies it (issue #1421).
             imports.add(_zuraffaCoreUmbrellaImport);
+          } else {
+            // Any other `$`-prefixed type with no sibling is a LOCAL forward
+            // reference (an entity created later, #308): a missing directory
+            // does not make it umbrella-provided, so preserve the relative
+            // import, which resolves once the sibling is written (review of
+            // #1422).
+            imports.add("import '../$typeSnakeName/$typeSnakeName.dart';");
           }
         } else if (Directory(potentialEntityPath).existsSync()) {
           imports.add("import '../$typeSnakeName/$typeSnakeName.dart';");
@@ -137,14 +201,25 @@ class ImportResolver {
           }
           // Truly external types stay user-imported.
         } else if (typeRef.startsWith(r'$')) {
-          // Same umbrella rule as resolveImports: a `$`-prefixed type with
-          // no local sibling directory is umbrella-provided (issue #1421),
-          // not a local sibling — the dead `r'\$'` branch that used to
-          // shadow it is gone.
+          // Same rule as resolveImports: a `$`-prefixed type with a local
+          // sibling directory keeps the relative import; a KNOWN zuraffa_core
+          // archetype with no directory gets the umbrella (issue #1421); any
+          // other `$`-prefixed type with no directory is a LOCAL forward
+          // reference that keeps the relative import (review of #1422). The
+          // dead `r'\$'` branch that used to shadow the `$` branch is gone.
           if (Directory(potentialEntityPath).existsSync()) {
             imports.add("import '../$typeSnakeName/$typeSnakeName.dart';");
-          } else {
+          } else if (_zuraffaCoreEntityTypes.contains(cleanTypeRef)) {
+            // A KNOWN zuraffa_core archetype with no local sibling is
+            // umbrella-provided; the barrel supplies it (issue #1421).
             imports.add(_zuraffaCoreUmbrellaImport);
+          } else {
+            // Any other `$`-prefixed type with no sibling is a LOCAL forward
+            // reference (an entity created later, #308): a missing directory
+            // does not make it umbrella-provided, so preserve the relative
+            // import, which resolves once the sibling is written (review of
+            // #1422).
+            imports.add("import '../$typeSnakeName/$typeSnakeName.dart';");
           }
         } else if (Directory(potentialEntityPath).existsSync()) {
           imports.add("import '../$typeSnakeName/$typeSnakeName.dart';");

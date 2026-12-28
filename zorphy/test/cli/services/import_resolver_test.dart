@@ -121,4 +121,41 @@ void main() {
       expect(imports, isNot(contains(_umbrellaImport)));
     });
   });
+
+  group('local forward references keep the relative import (review #1422)', () {
+    test('\$Customer (a local entity created later) with no sibling directory '
+        'keeps the relative import, not the umbrella', () {
+      // No customer/ directory yet: Customer is a forward reference that
+      // will be created later (FieldNormalizer #308). A missing directory
+      // does NOT make it umbrella-provided — it is local, so the relative
+      // import must be preserved and resolve once the sibling exists.
+      // Pre-fix this wrongly emitted the umbrella (umbrella-everything).
+      final imports = resolver.resolveImports('Order', [
+        const FieldDefinition(name: 'customer', type: r'$Customer'),
+      ]);
+
+      expect(imports, contains("import '../customer/customer.dart';"));
+      expect(
+        imports,
+        isNot(contains(_umbrellaImport)),
+        reason:
+            'A local forward reference must not be classified as '
+            'umbrella-provided (review #1422).',
+      );
+    });
+
+    test('\$Customer subtype forward reference with no sibling keeps the '
+        'relative import, not the umbrella', () {
+      final imports = resolver.resolveSubtypeImports('Order', 'Base', [
+        const FieldDefinition(name: 'customer', type: r'$Customer'),
+      ]);
+
+      expect(imports, contains("import '../customer/customer.dart';"));
+      expect(
+        imports,
+        isNot(contains(_umbrellaImport)),
+        reason: 'Same local-forward-reference rule in subtypes (review #1422).',
+      );
+    });
+  });
 }

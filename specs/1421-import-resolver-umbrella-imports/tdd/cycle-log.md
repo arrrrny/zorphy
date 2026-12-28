@@ -85,3 +85,51 @@ $ cd zorphy && dart test -j 2 test/cli/services/external_type_field_test.dart
 
 The full suite / merge gate (`./scripts/local_ci.sh`, run detached via
 `scripts/gate_detached.sh` + `zci`) is reported in the PR body.
+
+---
+
+## #1422 — forward references must not be umbrella-classified (review of #1422)
+
+The #1421 umbrella fallback umbrella-ed EVERY `$`-prefixed type with no local
+sibling directory. That misclassifies a LOCAL forward reference (an entity
+created later, `field_normalizer` #308) as umbrella-provided: `Order` with
+`customer:Customer?` generated before `Customer` kept the
+`package:zuraffa_core/zuraffa_core.dart` import and could not resolve its local
+`$Customer` until regenerated. Fix: umbrella only for KNOWN zuraffa_core
+archetypes (`_zuraffaCoreEntityTypes`); any other no-directory `$`-type keeps
+its relative import.
+
+**Test-first.** Added the forward-reference regression to
+`zorphy/test/cli/services/import_resolver_test.dart` (both `resolveImports`
+and `resolveSubtypeImports`, `$Customer` with no sibling directory → relative).
+
+**RED evidence (pre-fix code, umbrella-everything):**
+
+```
+$ cd zorphy && dart test -j 2 test/cli/services/import_resolver_test.dart
+00:00 +5 -1: local forward references keep the relative import (review #1422) $Customer (a local entity created later) with no sibling directory keeps the relative import, not the umbrella [E]
+  Expected: contains 'import '../customer/customer.dart';'
+    Actual: Set:['import 'package:zuraffa_core/zuraffa_core.dart';']
+      Which: does not contain 'import '../customer/customer.dart';'
+00:00 +5 -2: local forward references keep the relative import (review #1422) $Customer subtype forward reference with no sibling keeps the relative import, not the umbrella [E]
+  Expected: contains 'import '../customer/customer.dart';'
+    Actual: Set:['import 'package:zuraffa_core/zuraffa_core.dart';']
+00:00 +5 -2: Some tests failed.
+```
+
+→ `00:00 +5 -2: Some tests failed.` (both failures are the reported defect:
+the forward reference got the umbrella import instead of the relative one)
+
+**GREEN evidence (after the fix):**
+
+```
+$ cd zorphy && dart test -j 2 test/cli/services/import_resolver_test.dart test/cli/services/external_type_field_test.dart
+00:00 +14: All tests passed!
+$ cd zorphy && dart test -j 2 test/runtime/import_resolver_test.dart
+00:00 +24: All tests passed!
+$ dart analyze lib/src/cli/services/import_resolver.dart
+No issues found!
+```
+
+sliced: cli/services + runtime resolver tests and the `external_type_field`
+fixture; full suite deferred to the merge gate.
