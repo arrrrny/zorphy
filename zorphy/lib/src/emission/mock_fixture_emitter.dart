@@ -143,6 +143,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../ast/type_ref.dart';
 import '../parser/polymorphic_ir.dart';
+import 'construct_mode.dart';
 import 'emission_name_helpers.dart';
 import 'emitter.dart';
 import 'wire_kind.dart';
