@@ -274,8 +274,8 @@ void main() {
       expect(code, contains('a patch cannot change the runtime subtype.'));
     });
 
-    test('generic leaves take no diff arm — an all-generic root delegates to '
-        'its own patch', () {
+    test('generic leaves take no diff arm — an all-generic root gets no '
+        'descriptor (no unemitted patch)', () {
       final leaf = _node(
         r'$Data',
         typeParameters: ['T'],
@@ -288,9 +288,13 @@ void main() {
         allConcreteLeaves: [leaf],
         fields: [_fld('id', 'String')],
       );
-      final code = _render(_ir([root]));
-      expect(code, contains('return SlicePatch.diff(previous, next);'));
-      expect(code, isNot(contains('previous is Data')));
+      final ir = _ir([root]);
+      // The patch walk prunes generic children, so an all-generic root emits
+      // no SlicePatch; the descriptor must not be emitted either — it would
+      // reference a patch that was never emitted (issue #1383 / review finding
+      // #1391; see entity_descriptor_generator/type_helpers_test.dart).
+      expect(_fields(ir), isEmpty);
+      expect(_render(ir), isEmpty);
     });
 
     test('a sealed root rebuilds through a switch over concrete leaves below '
@@ -354,7 +358,7 @@ void main() {
     });
 
     test(
-      'a root with no emittable leaf writes through the entity unchanged',
+      'a root with no emittable leaf gets no descriptor (no unemitted patch)',
       () {
         final leaf = _node(
           r'$Only',
@@ -367,8 +371,9 @@ void main() {
           directSubTypes: [leaf],
           fields: [_fld('id', 'String')],
         );
-        final code = _render(_ir([root]));
-        expect(code, contains('(entity, value) => entity,'));
+        final ir = _ir([root]);
+        expect(_fields(ir), isEmpty);
+        expect(_render(ir), isEmpty);
       },
     );
 

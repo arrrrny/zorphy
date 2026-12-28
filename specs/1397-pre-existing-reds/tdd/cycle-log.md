@@ -59,3 +59,49 @@ the 350-LOC module ceiling by moving leaf-classification helpers into
 change). Emitted output is unchanged; the paired emitter and golden tests pass
 and `module_size_test` is green. No RED record is owed for a pure move with no
 behavior change.
+## 4. PRISTINE BASE GREEN repair (task 8d3d9c3c): remaining bare catches and the module ceiling
+
+Base master e8b69c70 was still red after PR #1391 merged: the full suite flagged
+two bare `catch (_)` clauses that survived the merge in
+`lib/src/shared_part_builder/builder_core.dart` (lines 101, 142) and
+`lib/src/cli/entity_creator.dart` at 362 LOC (> the 350-LOC #1026/#1116
+ceiling).
+
+**RED evidence**
+
+```
+$ cd zorphy && dart test -j 2 test/audit/no_bare_catch_audit_test.dart
+00:01 +0 -1: no bare catch clause remains in any package lib/ [E]
+  Expected: empty
+    Actual: [
+              'zorphy/lib/src/shared_part_builder/builder_core.dart:101',
+              'zorphy/lib/src/shared_part_builder/builder_core.dart:142'
+            ]
+→ 00:01 +0 -1: Some tests failed.
+```
+
+```
+$ cd zorphy && dart test -j 2 test/release/module_size_test.dart
+00:00 +17 -1: every module of the nine monoliths is <= 350 LOC [E]
+  Actual: ['zorphy/lib/src/cli/entity_creator.dart: 362']
+→ 00:00 +17 -1: Some tests failed.
+```
+
+**What changed (behavior-preserving):**
+
+- `builder_core.dart`: the two remaining bare catches became
+  `on Object catch (_)`, matching the three sibling catches already converted in
+  section 2 above.
+- `entity_creator.dart`: the `packageRelativeOutputDir` implementation moved to
+  the same-library part `entity_creator/creation_helpers.dart` as the private
+  `_packageRelativeOutputDir`; the public static method keeps its exact
+  signature and delegates. The library file is back under the 350-LOC ceiling
+  with no public API change.
+- Test reconciliations (no lib behavior change): `entity_descriptor_generator_test.dart`
+  and `polymorphic_patch_emitter_evaluated_test.dart` expectations updated for
+  the intentional #1391 behavior (an all-generic root gets no descriptor; an
+  empty intermediate patch returns the target on `apply`), matching
+  `entity_descriptor_generator/type_helpers_test.dart` and
+  `polymorphic_patch_emitter/method_helpers_test.dart`.
+- Backfilled `tdd/test-list.md` for specs 1383, 1400, 1415 and 1421 (the
+  `tdd_backfill_completeness_test` red).

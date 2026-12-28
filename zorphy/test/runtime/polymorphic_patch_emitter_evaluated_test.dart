@@ -1250,7 +1250,7 @@ void main() {
       expect(
         has(
           src,
-          "Sys apply(covariant Sys target) { throw ArgumentError.value( target, 'target', 'SysPatch cannot apply to \${target.runtimeType}', ); }",
+          "Sys apply(covariant Sys target) { if (isEmpty) return target; throw ArgumentError.value( target, 'target', 'SysPatch cannot apply to \${target.runtimeType}', ); }",
         ),
         isTrue,
       );
@@ -1686,7 +1686,8 @@ void main() {
       expect(
         has(
           empty,
-          'Sys apply(covariant Sys target) { throw ArgumentError.value(',
+          'Sys apply(covariant Sys target) { if (isEmpty) return target; '
+          'throw ArgumentError.value(',
         ),
         isTrue,
       );
