@@ -112,6 +112,7 @@ extension _EntityCreatorCreation on EntityCreator {
       final content = EntityTemplateGenerator.generate(
         generatorConfig,
         imports.toList(),
+        coreVersion: coreVersion,
       );
 
       final entityDir = p.join(effectiveOutputDir, normalizedConfig.snakeName);
@@ -123,7 +124,11 @@ extension _EntityCreatorCreation on EntityCreator {
 
         if (normalizedConfig.generateSubtypes &&
             normalizedConfig.explicitSubtypes.isNotEmpty) {
-          await generateSubtypeFiles(normalizedConfig, {});
+          await generateSubtypeFiles(
+            normalizedConfig,
+            {},
+            coreVersion: coreVersion,
+          );
         }
       }
 

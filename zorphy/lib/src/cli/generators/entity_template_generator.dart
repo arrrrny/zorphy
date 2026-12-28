@@ -1,8 +1,77 @@
+import 'dart:io';
+
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:meta/meta.dart' show visibleForTesting;
+import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
+import 'package:yaml/yaml.dart';
 
 import '../models/entity_config.dart';
+
+/// The annotation package barrel — used when the consumer's `zuraffa_core`
+/// does NOT re-export the zorro surface (below `8.0.0-dev.68`).
+const String zorroAnnotationPackageUri =
+    'package:zorphy_annotation/zorphy_annotation.dart';
+
+/// The zuraffa_core umbrella barrel — from `8.0.0-dev.68` it re-exports the
+/// zorro annotation surface (zuraffa_core#564), so it replaces the redundant
+/// direct `zorro_annotation` import (arrrrny/zuraffa_codegen#2004).
+const String zuraffaCoreBarrelUri = 'package:zuraffa_core/zuraffa_core.dart';
+
+/// The first zuraffa_core release that re-exports the `zorphy_annotation`
+/// surface from its umbrella barrel (zuraffa_core#564).
+final Version zorroAnnotationReexportFrom = Version(8, 0, 0, pre: 'dev.68');
+
+/// Whether [coreVersion]'s zuraffa_core umbrella re-exports the zorro
+/// annotation surface, making an explicit annotation import redundant.
+///
+/// An absent (`null`) or unparsable target answers `false`: the import stays,
+/// which is the shape that compiled before the re-export and cannot lose a
+/// symbol. This mirrors zuraffa_codegen's `kernelReexportsZorphyAnnotation`.
+bool zorroKernelReexportsAnnotation(String? coreVersion) {
+  if (coreVersion == null) return false;
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed >= zorroAnnotationReexportFrom;
+}
+
+/// The barrel the zorro annotation surface is imported from and referenced by
+/// for [coreVersion]: the zuraffa_core umbrella once it re-exports the zorro
+/// surface (dev.68+), else the annotation package. Emitters resolve every
+/// annotation reference and its import through this so the redundant
+/// `package:zorphy_annotation/...` import cannot come back.
+String zorroAnnotationSurfaceUri(String? coreVersion) =>
+    zorroKernelReexportsAnnotation(coreVersion)
+    ? zuraffaCoreBarrelUri
+    : zorroAnnotationPackageUri;
+
+/// The consumer's LOCKED `zuraffa_core` version, read from
+/// [packageRoot]/`pubspec.lock`, or `null` when the lock is absent/unreadable
+/// or names no `zuraffa_core`. An absent lock answers `null`, which the gate
+/// treats as "unknown" and keeps the direct import — the degradation that
+/// preserves the pre-reexport shape.
+String? lockedZuraffaCoreVersion(String packageRoot) {
+  final lock = File(p.join(packageRoot, 'pubspec.lock'));
+  if (!lock.existsSync()) return null;
+  final Object? document;
+  try {
+    document = loadYaml(lock.readAsStringSync());
+  } on Exception {
+    return null;
+  }
+  if (document is! YamlMap) return null;
+  final packages = document['packages'];
+  if (packages is! YamlMap) return null;
+  final entry = packages['zuraffa_core'];
+  if (entry is! YamlMap) return null;
+  final version = entry['version'];
+  return version is String && version.trim().isNotEmpty ? version.trim() : null;
+}
 
 /// Generates entity template code.
 ///
@@ -32,11 +101,21 @@ class EntityTemplateGenerator {
   }
 
   /// Generate entity file content.
-  static String generate(EntityConfig config, List<String> imports) {
+  /// Generates an entity host library, importing the zorro annotation surface
+  /// from [coreVersion]'s zuraffa_core umbrella once it re-exports the zorro
+  /// surface (dev.68+, arrrrny/zuraffa_codegen#2004) and deduping it against
+  /// [imports] — the consumer's field-type imports — so the redundant
+  /// `package:zorphy_annotation/zorphy_annotation.dart` import cannot appear.
+  /// Below dev.68 (or with no resolved version) the direct annotation import
+  /// is kept, the pre-reexport shape.
+  static String generate(
+    EntityConfig config,
+    List<String> imports, {
+    String? coreVersion,
+  }) {
     return _emit([
       _headerSpec(),
-      _annotationImportSpec(),
-      ..._importSpecs(imports),
+      ..._annotationImports(imports, coreVersion),
       Directive.part(sharedPartUri(config)),
       _classSpec(config),
       if (config.effectiveArchetype == ZorphyArchetype.union)
@@ -52,12 +131,12 @@ class EntityTemplateGenerator {
     EntityConfig subtypeConfig,
     String parentClassName,
     bool isSealed,
-    List<String> imports,
-  ) {
+    List<String> imports, {
+    String? coreVersion,
+  }) {
     return _emit([
       _headerSpec(),
-      _annotationImportSpec(),
-      ..._importSpecs(imports),
+      ..._annotationImports(imports, coreVersion),
       Directive.part(sharedPartUri(subtypeConfig)),
       _subtypeClassSpec(subtypeConfig, parentClassName, isSealed),
     ]);
@@ -135,15 +214,47 @@ class EntityTemplateGenerator {
     '// Generated at: ${DateTime.now().toIso8601String()}\n',
   );
 
-  static Spec _annotationImportSpec() =>
-      Directive.import('package:zorphy_annotation/zorphy_annotation.dart');
+  /// The host's import directives: the annotation surface for [coreVersion]
+  /// first, then [imports] deduplicated against it and sorted.
+  ///
+  /// From zuraffa_core dev.68 the surface is the umbrella barrel, which the
+  /// field-type imports usually already carry — so the direct
+  /// `package:zorphy_annotation/zorphy_annotation.dart` import is dropped and
+  /// the umbrella is emitted once (issue #1418). Below dev.68 the annotation
+  /// package is the surface and the imports are unchanged.
+  static List<Spec> _annotationImports(
+    List<String> imports,
+    String? coreVersion,
+  ) {
+    final annotationUri = zorroAnnotationSurfaceUri(coreVersion);
+    final rest = <String>[];
+    final seen = <String>{annotationUri};
+    for (final i in imports) {
+      final uri = _importUriOf(i);
+      if (uri == null) {
+        // Not a plain import (conditional / re-quoted URI): preserve verbatim.
+        rest.add(i);
+        continue;
+      }
+      if (seen.contains(uri))
+        continue; // dedupe plain imports, incl. the surface
+      seen.add(uri);
+      rest.add(i);
+    }
+    rest.sort();
+    // The annotation surface is a bare package URI; the consumer imports are
+    // full `import '...'` strings, so they go through different emitters.
+    return [Directive.import(annotationUri), ...rest.map(_importSpec)];
+  }
 
-  /// Converts the caller's `import '<uri>';` strings into code_builder
-  /// import directives. A string that is not a plain import is preserved
-  /// verbatim as a `Code` span rather than dropped.
-  static Iterable<Spec> _importSpecs(List<String> imports) {
-    final sorted = imports.toList()..sort();
-    return sorted.map(_importSpec);
+  /// The URI a consumer import string refers to: the URI inside a full
+  /// `import '...';` directive, or a bare package URI, or `null` when the
+  /// string is not a plain import (preserved verbatim elsewhere).
+  static String? _importUriOf(String import) {
+    final full = RegExp(r"""^\s*import\s+'?([^'"]+)'?(;)?\s*$""")
+        .firstMatch(import.trim());
+    if (full != null) return full.group(1);
+    return RegExp(r"""^'?([^'"]+)'?$""").firstMatch(import.trim())?.group(1);
   }
 
   static Spec _importSpec(String import) {

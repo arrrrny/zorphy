@@ -34,6 +34,34 @@ class EntityCreator {
   EntityCreator({String? baseOutputDir})
     : baseOutputDir = baseOutputDir ?? 'lib/src/domain/entities';
 
+  /// The consumer's LOCKED `zuraffa_core` version for the package owning
+  /// [baseOutputDir], read from its `pubspec.lock`, or `null` when the package
+  /// root has no lock naming it.
+  ///
+  /// Drives the scaffold's annotation-import gate (arrrrny/zuraffa_codegen#2004):
+  /// from zuraffa_core dev.68 the umbrella re-exports the zorro surface, so the
+  /// host scaffold imports the umbrella instead of the redundant direct
+  /// annotation package. A null/absent lock answers `null` and keeps the direct
+  /// import — the shape that compiled before the re-export.
+  String? get coreVersion {
+    final root = _packageRootOf(baseOutputDir);
+    return root == null ? null : lockedZuraffaCoreVersion(root);
+  }
+
+  /// The nearest ancestor of [dir] (or itself) holding a `pubspec.yaml` — the
+  /// package root — or `null` when none claims the path.
+  String? _packageRootOf(String dir) {
+    var current = Directory(p.posix.normalize(dir));
+    while (true) {
+      if (File(p.join(current.path, 'pubspec.yaml')).existsSync()) {
+        return current.path;
+      }
+      final parent = current.parent;
+      if (parent.path == current.path) return null;
+      current = parent;
+    }
+  }
+
   /// Resolve an on-disk output dir to the package-relative form the
   /// template generator needs for the v3 shared-part URI.
   ///
@@ -243,8 +271,9 @@ class EntityCreator {
   /// Generate subtypes as separate files
   Future<List<EntityResult>> generateSubtypeFiles(
     EntityConfig parentConfig,
-    Map<String, List<FieldDefinition>> subtypeFields,
-  ) async {
+    Map<String, List<FieldDefinition>> subtypeFields, {
+    String? coreVersion,
+  }) async {
     final results = <EntityResult>[];
     final effectiveOutputDir = parentConfig.outputDir ?? baseOutputDir;
     final resolver = ImportResolver(baseOutputDir: effectiveOutputDir);
@@ -285,6 +314,7 @@ class EntityCreator {
         parentConfig.className,
         parentConfig.isSealed,
         imports.toList(),
+        coreVersion: coreVersion,
       );
 
       final entityDir = p.join(effectiveOutputDir, snakeName);
