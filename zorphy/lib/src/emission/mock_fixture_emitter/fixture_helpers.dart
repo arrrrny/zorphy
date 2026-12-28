@@ -247,16 +247,15 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
     final contracts = <String>{...knownContracts};
     void collect(ZorphyNodeIr node) {
       if (node.typeParameters.isNotEmpty) return;
-      // Only contracts this emitter actually emits in this part land in the
-      // seed namespace: a cross-library node is mocked in its own part
-      // (#1383), so naming it here would advertise a MockData this part does
-      // not emit, and a local sibling could be misclassified as seedable
-      // against a class that is not in this library. Mirrors the locality
-      // guard in `walk` below — a foreign node is not added AND not
-      // descended, so the set equals exactly what `emit` emits.
-      final local = _localQualNames;
-      if (local != null && !local.contains(node.qualifiedName)) return;
-      contracts.add(node.cleanName);
+      // A foreign node is seeded only through `knownContracts` when its
+      // MockData is importable (contract_visibility.dart); naming it here
+      // would advertise a MockData this part may not export (e.g. the type is
+      // imported with `show`), so a local sibling could be misclassified as
+      // seedable against it. Local names are still collected, recursing
+      // through foreign nodes so local descendants are not dropped.
+      if (localQualNames == null || localQualNames.contains(node.qualifiedName)) {
+        contracts.add(node.cleanName);
+      }
       for (final child in node.directSubTypes) {
         collect(child);
       }

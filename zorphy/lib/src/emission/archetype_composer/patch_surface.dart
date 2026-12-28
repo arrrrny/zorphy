@@ -99,9 +99,16 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
     ) {
       for (final child in node.directSubTypes) {
         if (child.typeParameters.isNotEmpty) continue;
-        // #1400 review: a cross-library child is emitted in its own part.
-        if (localQualNames != null &&
-            !localQualNames.contains(child.qualifiedName)) {
+        final isLocal = localQualNames == null ||
+            localQualNames.contains(child.qualifiedName);
+        if (!isLocal) {
+          // Cross-library intermediate: its patch is emitted in its own part
+          // and is not nameable here. Recurse into it keeping the nearest
+          // LOCAL patch base so a local leaf below it extends that base once —
+          // never dropped and never re-rooted standalone — preserving the
+          // descendant's patch ancestry across the foreign intermediate
+          // (review finding #1391).
+          walk(child, basePatchName, inheritedFieldNames);
           continue;
         }
         final childPatchName = '${child.cleanName}Patch';
