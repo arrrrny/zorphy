@@ -1,3 +1,8 @@
+## [3.11.8] - 2026-12-29
+
+### Change
+- Lockstep release 3.11.8 with zorphy and zorphy_migrator; no annotation API change (`zorphy_query_predicates.dart` split into parts, #1371; internal constraint floor for dependents raised to ^3.11.8 per #1226)
+
 ## [3.11.7] - 2026-12-27
 
 ### Change

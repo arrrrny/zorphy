@@ -1,3 +1,30 @@
+## [3.11.8] - 2026-12-29
+
+### Fixed
+
+- **Cross-library sealed hierarchies and abstract bases compile under Dart 3**:
+  cross-library bases emit `copyWith`/stubs instead of `fromTrusted`, with
+  foreign-intermediate ancestry, patch/descriptor consistency, and mock-arm
+  leaf emission repaired (#1383, #1391, #1399, #1401).
+- **`fromJson` generates nested entities and emits `Object?` (not `dynamic?`)
+  for nulls (#1385).**
+- **`CopyWith` interface sentinel default for null-clearing calls (#1387).**
+- **ImportResolver emits umbrella imports for `$`-prefixed field types and
+  preserves relative imports for local forward references (#1421, #1422).**
+- **Emitter dead-code cleanups**: no unused `boundT` helper on the
+  `descriptorFor` dispatch path (#1397, #1398, #1400), no dead
+  `_boundaryDescribe` helper on leafless root/intermediate parts (#1415,
+  #1416), and no redundant `zorphy_annotation` import for consumers on
+  `zuraffa_core >= 8.0.0-dev.68` (#1418, #1419).
+
+### Changed
+
+- `zorphy_query_predicates.dart` is split into `<=450`-LOC parts (#1371).
+- `zorphy/api.txt` records the `EntityCreator.coreVersion` getter and the
+  optional `coreVersion` parameter on `generateSubtypeFiles` (#1418/#1419).
+- Shared dev dependencies move to `zuraffa_ci` ^1.5.12 and
+  `zuraffa_mutation_test` ^2.0.8.
+
 ## [3.11.7] - 2026-12-27
 
 ### Change
