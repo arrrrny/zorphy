@@ -181,7 +181,7 @@ final class _ParamShape {
     : name = parameter.name,
       required = parameter.required,
       type =
-          parameter.type?.symbol ??
+          _typeSource(parameter.type) ??
           (parameter.toThis ? fieldTypes[parameter.name] : null);
 
   final String name;
@@ -192,12 +192,30 @@ final class _ParamShape {
   final String? type;
 }
 
+/// The full source text of a code_builder [type] (`List<int>`, `String?`), or
+/// `null` when the parameter carries no explicit type.
+///
+/// [Reference.symbol] alone is only the base name of a non-nullable generic
+/// (`List<int>` stores `symbol = 'List'` and the arguments in `types`), so the
+/// arguments are rendered back for the comparator to see them.
+String? _typeSource(Reference? type) {
+  if (type == null) return null;
+  final symbol = type.symbol;
+  if (symbol == null || symbol.isEmpty) return null;
+  if (type is TypeReference && type.types.isNotEmpty) {
+    final base = '$symbol<${type.types.map(_typeSource).join(', ')}>';
+    return type.isNullable == true ? '$base?' : base;
+  }
+  return symbol;
+}
+
 /// Whether a value of type [from] can be passed where [to] is expected.
 ///
 /// Both are source text. An exact match (or an absent type on either side,
 /// which is `dynamic`) is assignable. Beyond that this compares GENERIC
-/// parameter shapes (#1506): a top target (`Object?`/`Object`/`dynamic`) accepts
-/// any source, a `dynamic` source is assignable to any target, covariant
+/// parameter shapes (#1506): `Object?`/`dynamic` targets accept any source, an
+/// `Object` target accepts any non-nullable source (never a nullable one or
+/// `Null`), a `dynamic` source is assignable to any target, covariant
 /// collection generics recurse into their type arguments with the same rules
 /// (Dart generics are covariant), and the numeric subtyping `int`/`double` <:
 /// `num` is honored. Nullability must agree (a nullable source does not flow to
@@ -211,9 +229,15 @@ bool _assignableType(String? from, String? to) {
   final f = from.trim();
   final t = to.trim();
   if (f == t) return true;
-  // Tops: a top target accepts any source; a dynamic source flows to any target.
+  // Tops: `Object?`/`dynamic` accept any source; a dynamic source flows to any
+  // target. `Object` is handled separately: it accepts non-nullable sources
+  // only (never a nullable source or `Null`).
   if (_isTopType(t) || f == 'dynamic') return true;
-  if (_isTopType(f)) return false; // an Object?/Object source is not concrete-assignable
+  if (_isTopType(f)) {
+    // An Object? source is not concrete-assignable.
+    return false;
+  }
+  if (t == 'Object') return !f.endsWith('?') && f != 'Null';
   // Nullability must agree for a redirect.
   if (f.endsWith('?') != t.endsWith('?')) return false;
   final fBase = _stripNullable(f);
@@ -247,11 +271,7 @@ const _covariantGenericBases = <String>{
   'Queue',
 };
 
-bool _isTopType(String type) =>
-    type == 'dynamic' ||
-    type == 'Object?' ||
-    type == 'Object' ||
-    type == 'Null';
+bool _isTopType(String type) => type == 'dynamic' || type == 'Object?';
 
 String _stripNullable(String type) =>
     type.endsWith('?') ? type.substring(0, type.length - 1) : type;
@@ -266,7 +286,7 @@ bool _isNumericSubtype(String from, String to) =>
   final open = type.indexOf('<');
   if (open <= 0) return null;
   final close = _matchingAngle(type, open);
-  if (close < 0) return null;
+  if (close != type.length - 1) return null;
   final base = type.substring(0, open);
   if (!_isIdentifier(base)) return null;
   final inner = type.substring(open + 1, close);

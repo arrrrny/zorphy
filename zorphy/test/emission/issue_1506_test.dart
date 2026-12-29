@@ -30,9 +30,10 @@ Future<(PolymorphicIr, String)> _compose(Map<String, String> sources) async {
   final libraryPath = '${fixture.path}/nodes.dart';
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
   final resolved =
-      await collection.contextFor(libraryPath).currentSession.getResolvedLibrary(
-            libraryPath,
-          )
+      await collection
+              .contextFor(libraryPath)
+              .currentSession
+              .getResolvedLibrary(libraryPath)
           as ResolvedLibraryResult;
   final ir = HierarchyResolver.resolveLibrary(resolved.element);
   final composed = const ArchetypeComposer().compose(ir);
@@ -59,8 +60,7 @@ String _memberBody(String out, String name) {
 
 void main() {
   group('#1506 item 1 — _rewriteVariants on computed getter bodies', () {
-    test('a leaf computed getter referencing a variant is rewritten in the output',
-        () async {
+    test('a leaf computed getter referencing a variant is rewritten in the output', () async {
       final (_, out) = await _composeSource(
         '$_annotationImport'
         '''
@@ -89,14 +89,34 @@ class \$Circle implements \$Shape {
       expect(body, isNot(contains(r'$')));
       expect(out, isNot(contains(r'$Circle')));
     });
+
+    test('an unrelated local \$ binding and its interpolated reference are '
+        'preserved verbatim', () async {
+      final (_, out) = await _composeSource(
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+class $Label {
+  final int n;
+  const $Label(this.n);
+  String get label {
+    final $value = 1;
+    return 'v=${$value}';
+  }
+}
+''',
+      );
+      expect(out, contains(r'$value = 1'));
+      expect(out, contains(r'${$value}'));
+    });
   });
 
   group('#1506 item 3 — _ParamShape.of generic comparison', () {
     test('an INVALID generic redirect List<String> -> List<int> is NOT emitted '
-        '(end-to-end guard; the comparator is sound — the valid case is '
-        're-recorded: the resolver does not capture redirect targets)',
-        () async {
-      final (_, out) = await _composeSource(
+        '(legal redirecting-factory fixture; target reaches IR)', () async {
+      final (ir, out) = await _composeSource(
         '$_annotationImport'
         '''
 part 'nodes.zorphy.dart';
@@ -105,19 +125,27 @@ part 'nodes.zorphy.dart';
 class \$BadBox {
   final List<int> items;
   const \$BadBox(this.items);
-  factory \$BadBox.str(List<String> items) : this(items);
+  factory \$BadBox.str(List<String> items) = \$BadBox;
 }
 ''',
+      );
+      final alias = ir
+          .nodeFor(r'$BadBox')!
+          .namedConstructors
+          .singleWhere((c) => c.name == 'str');
+      expect(
+        alias.redirectTarget,
+        r'$BadBox',
+        reason: 'the redirecting-factory target reaches the IR',
       );
       // Soundness: String is not a subtype of int, so the redirect must stay
       // un-emitted. A wrongly-accepted redirect would emit uncompilable code.
       expect(out, isNot(contains('BadBox.str')));
     });
 
-    test('re-recorded: the resolver does not capture a factory redirect target, '
-        'so the end-to-end generic redirect is blocked even though the '
-        '_assignableType comparator is fixed', () async {
-      final (ir, _) = await _composeSource(
+    test('a VALID generic factory redirect List<int> -> List<num> is carried '
+        'to IR and emitted', () async {
+      final (ir, out) = await _composeSource(
         '$_annotationImport'
         '''
 part 'nodes.zorphy.dart';
@@ -126,33 +154,31 @@ part 'nodes.zorphy.dart';
 class \$NumBox {
   final List<num> items;
   const \$NumBox(this.items);
-  factory \$NumBox.int(List<int> items) : this(items);
+  factory \$NumBox.int(List<int> items) = \$NumBox;
 }
 ''',
       );
-      final n = ir.nodeFor(r'$NumBox')!;
-      final alias = n.namedConstructors.where((c) => c.name == 'int');
-      expect(alias, isNotEmpty,
-          reason: 'the alias constructor is carried onto the node');
-      // Re-recorded (exit criterion: implement OR re-record with reason+owner):
-      // the resolver does not populate ZorphyNamedConstructorIr.redirectTarget
-      // for factory redirects (verified for both unnamed and named targets), so
-      // the alias never reaches _assignableType/canRedirectTo and is not
-      // emitted. The generic comparison in _assignableType IS fixed (covariant
-      // List<int> -> List<num> accepted, List<String> -> List<int> rejected by
-      // the test above). End-to-end emission is re-recorded pending resolver
-      // redirect-target capture (owner: resolver factory-redirect capture).
-      expect(alias.first.redirectTarget, isNull,
-          reason: 're-recorded gap: the resolver drops the factory redirect '
-              'target, so the end-to-end redirect cannot be emitted; the '
-              '_assignableType generic comparator is fixed');
+      final alias = ir
+          .nodeFor(r'$NumBox')!
+          .namedConstructors
+          .singleWhere((c) => c.name == 'int');
+      expect(
+        alias.redirectTarget,
+        r'$NumBox',
+        reason: 'the redirecting-factory target reaches the IR',
+      );
+      expect(
+        out,
+        contains('NumBox.int('),
+        reason:
+            'List<int> is assignable to List<num> (covariant), so the '
+            'mirrored redirect is emitted',
+      );
     });
   });
 
-  group('#1506 item 4 — field-formal annotations on field-formal parameters',
-      () {
-    test('annotations on a field-formal parameter reach the field IR',
-        () async {
+  group('#1506 item 4 — field-formal annotations on field-formal parameters', () {
+    test('annotations on a field-formal parameter reach the field IR', () async {
       final (ir, _) = await _composeSource(
         '$_annotationImport'
         "import 'package:json_annotation/json_annotation.dart';\n"
@@ -185,15 +211,58 @@ class \$Cred {
       expect(fields['nick']!.wireName, 'nick_name');
       expect(fields['tag']!.mockHint, isNotNull);
     });
-  });
 
-  group('#1506 item 5 — constructor default priority (unnamed-first), pinned',
-      () {
-    test('the unnamed const constructor carries the spec defaults and fromTrusted '
-        'mirrors them (no drift)', () async {
-      final (_, out) = await _composeSource(
+    test('field-formal annotations survive an unannotated constructor in '
+        'either declaration order', () async {
+      final (ir, _) = await _composeSource(
         '$_annotationImport'
         '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+class \$Before {
+  final String password;
+  \$Before({@ZorphyRedacted() required this.password});
+  \$Before.other(this.password);
+}
+
+@ZorphyValue()
+class \$After {
+  final String password;
+  \$After(this.password);
+  \$After.other({@ZorphyRedacted() required this.password});
+}
+''',
+      );
+      expect(
+        ir
+            .nodeFor(r'$Before')!
+            .fields
+            .singleWhere((f) => f.name == 'password')
+            .isRedacted,
+        isTrue,
+        reason: 'a later unannotated constructor must not erase redaction',
+      );
+      expect(
+        ir
+            .nodeFor(r'$After')!
+            .fields
+            .singleWhere((f) => f.name == 'password')
+            .isRedacted,
+        isTrue,
+        reason: 'an earlier unannotated constructor must not hide redaction',
+      );
+    });
+  });
+
+  group('#1506 item 5 — constructor default priority (unnamed-first), pinned', () {
+    test(
+      'the unnamed const constructor carries the spec defaults and fromTrusted '
+      'mirrors them (no drift)',
+      () async {
+        final (_, out) = await _composeSource(
+          '$_annotationImport'
+          '''
 part 'nodes.zorphy.dart';
 
 @ZorphyValue()
@@ -201,6 +270,11 @@ class \$NetCfg {
   final String host;
   final int port;
   final Duration timeout;
+  const \$NetCfg.named({
+    this.host = 'competing',
+    this.port = 1,
+    this.timeout = const Duration(seconds: 1),
+  });
   const \$NetCfg({
     this.host = 'localhost',
     this.port = 8080,
@@ -208,20 +282,24 @@ class \$NetCfg {
   });
 }
 ''',
-      );
-      final t = tight(out);
-      // The unnamed const constructor is emitted (unnamed-first) with the
-      // declared defaults intact.
-      expect(t, contains('constNetCfg({'));
-      expect(t, contains("host='localhost'"));
-      expect(t, contains('port=8080'));
-      expect(t, contains('constDuration(seconds:30)'));
-      // fromTrusted (the snapshotting seam) carries the same defaults — no
-      // drift between the unnamed seam and the trusted seam.
-      expect(t, contains('host'));
-      expect(t, contains('port'));
-      expect(t, contains('timeout'));
-    });
+        );
+        final t = tight(out);
+        // The unnamed const constructor is emitted (unnamed-first) with the
+        // declared defaults intact, even though a named constructor declaring
+        // competing defaults appears earlier in the source.
+        expect(t, contains('constNetCfg({'));
+        expect(t, contains("host='localhost'"));
+        expect(t, contains('port=8080'));
+        expect(t, contains('constDuration(seconds:30)'));
+        // fromTrusted (the snapshotting seam) carries the SAME unnamed defaults
+        // — no drift between the unnamed seam and the trusted seam, and no
+        // last/first-constructor bleed from the competing named defaults.
+        final fromTrusted = _memberBody(out, 'NetCfg.fromTrusted');
+        expect(tight(fromTrusted), contains("host='localhost'"));
+        expect(tight(fromTrusted), contains('port=8080'));
+        expect(tight(fromTrusted), isNot(contains('competing')));
+      },
+    );
   });
 
   group('#1506 item 2 — BigInt/matrix re-record: Duration/Uri/Uint8List/Set '
@@ -244,12 +322,21 @@ class \$Mixed {
 ''',
       );
       expect(
-        ir.diagnostics.where((d) => d.message.toLowerCase().contains('not encodable')),
+        ir.diagnostics.where(
+          (d) => d.message.toLowerCase().contains('not encodable'),
+        ),
         isEmpty,
-        reason: 'the plain entity path must not reject these as non-encodable '
+        reason:
+            'the plain entity path must not reject these as non-encodable '
             '(the #606 matrix/BigInt context is re-recorded, owner #606)',
       );
-      for (final type in ['Duration', 'Uri', 'Uint8List', 'Set<int>', 'BigInt']) {
+      for (final type in [
+        'Duration',
+        'Uri',
+        'Uint8List',
+        'Set<int>',
+        'BigInt',
+      ]) {
         expect(out, contains(type), reason: 'emitted codec must mention $type');
       }
     });
@@ -257,12 +344,13 @@ class \$Mixed {
 
   group('#1506 item 6 — unknownEnumValue re-export prefix: pinned decode', () {
     test('a prefixed-import unknownEnumValue decodes through the prefixed '
-        'constant', () async {
+        'constant (via a barrel re-export)', () async {
       final (_, out) = await _compose({
         'enums.dart': 'enum Tier { low, high, unknown }\n',
+        'barrel.dart': "export 'enums.dart';\n",
         'nodes.dart': '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'enums.dart' as e;
+import 'barrel.dart' as e;
 part 'nodes.zorphy.dart';
 
 @ZorphyValue()

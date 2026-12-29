@@ -183,4 +183,29 @@ abstract class \$Cmd {
     expect(fields['targets']!.type, 'List<p.CommandData>');
     expect(fields['targets']!.wireElementTypes, contains('p.CommandData'));
   });
+
+  test(
+    'a prefix that reaches the enum through a barrel re-export is kept',
+    () async {
+      final ir = await _resolveFiles({
+        'enums.dart': 'enum Tier { low, unknown }\n',
+        'barrel.dart': "export 'enums.dart';\n",
+        'probe.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'barrel.dart' as e;
+
+part 'probe.zorphy.dart';
+
+@ZorphyValue()
+class \$Level {
+  @ZorphyField(unknownEnumValue: e.Tier.unknown)
+  final e.Tier tier;
+}
+''',
+      });
+
+      final field = ir.nodeFor(r'$Level')!.fields.single;
+      expect(field.unknownEnumValue, 'e.Tier.unknown');
+    },
+  );
 }

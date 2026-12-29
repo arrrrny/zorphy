@@ -43,22 +43,32 @@ List<ZorphyFieldIr> _declaredFields(
   // nor [_declaringField] can see them. The field IR below falls back to these
   // elements (#1506), so a field-formal parameter's annotations reach the
   // generated wire/seam.
-  final constructorDefaults = <String, String>{};
-  final formalParamsByField = <String, FieldFormalParameterElement>{};
+  final unnamedDefaults = <String, String>{};
+  final namedDefaults = <String, String>{};
+  final formalParamsByField = <String, List<FieldFormalParameterElement>>{};
   for (final constructor in element.constructors) {
+    final isUnnamed = constructor.name == null || constructor.name == 'new';
+    final defaults = isUnnamed ? unnamedDefaults : namedDefaults;
     for (final fragment in constructor.firstFragment.formalParameters) {
       final parameter = fragment.element;
       var name = parameter.name ?? '';
       if (name.startsWith('this.')) name = name.substring(5);
       if (name.isEmpty) continue;
       if (parameter is FieldFormalParameterElement) {
-        formalParamsByField[parameter.field?.name ?? name] = parameter;
+        final fieldName = parameter.field?.name ?? name;
+        (formalParamsByField[fieldName] ??= []).add(parameter);
       }
       final code = parameter.defaultValueCode;
       if (code == null) continue;
-      constructorDefaults.putIfAbsent(name, () => code);
+      defaults.putIfAbsent(name, () => code);
     }
   }
+  // The unnamed constructor's defaults win over a named constructor's
+  // competing default for the same field (#1506 item 5).
+  final constructorDefaults = <String, String>{
+    ...namedDefaults,
+    ...unnamedDefaults,
+  };
   // The leaf's own static-member names (#609). A forwarded field-formal
   // default that names one of these would not resolve in the generated union
   // factory's scope, so the emitter refuses it — while a library-level
@@ -114,7 +124,7 @@ List<ZorphyFieldIr> _declaredFields(
       element.library,
     );
     _checkUnknownEnumValueType(getter, type, element.name ?? '', diagnostics);
-final declaringField = _declaringField(declaredByName, name);
+    final declaringField = _declaringField(declaredByName, name);
     if (declaringField != null) {
       _checkUnknownEnumValueType(
         declaringField,
@@ -124,14 +134,29 @@ final declaringField = _declaringField(declaredByName, name);
       );
     }
     // A field-formal parameter's annotations live on the parameter, not the
-    // field (#1506): fall back to the parameter element for any annotation the
-    // getter/field does not carry. includeInDigest keeps its AND semantics and
-    // is not extended here (it is not a field-formal parameter annotation).
-    final formal = formalParamsByField[name];
+    // field (#1506): fall back to every parameter element that initializes
+    // this field, so an unannotated constructor never overwrites an annotated
+    // one. Boolean flags are unioned (`any`); value annotations pick the first
+    // non-null, preserving getter/field precedence. includeInDigest keeps its
+    // AND semantics and is not extended here (it is not a field-formal
+    // parameter annotation).
+    final formals =
+        formalParamsByField[name] ?? const <FieldFormalParameterElement>[];
+    for (final formal in formals) {
+      _checkUnknownEnumValueType(formal, type, element.name ?? '', diagnostics);
+    }
     bool annAny(bool Function(Element?) t) =>
-        t(getter) || t(declaringField) || (formal != null && t(formal));
-    T? annFirst<T>(T? Function(Element?) f) =>
-        f(getter) ?? f(declaringField) ?? (formal == null ? null : f(formal));
+        t(getter) || t(declaringField) || formals.any(t);
+    T? annFirst<T>(T? Function(Element?) f) {
+      final own = f(getter) ?? f(declaringField);
+      if (own != null) return own;
+      for (final formal in formals) {
+        final value = f(formal);
+        if (value != null) return value;
+      }
+      return null;
+    }
+
     fields.add(
       ZorphyFieldIr(
         name: name,
