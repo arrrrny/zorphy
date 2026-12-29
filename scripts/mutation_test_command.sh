@@ -42,6 +42,14 @@ if [ "${TEST_TARGET}" = "$ANALYZER_TARGET" ]; then
   exit 0
 fi
 
+# The example package must be resolved before the mock_fixture_emitter tests:
+# they write and run generated programs inside example/ and need its package
+# config. Resolve it on first use in a fresh checkout; skip once present so the
+# common (CI) path stays a no-op.
+if [ ! -f "$ROOT_DIR/zorphy/example/.dart_tool/package_config.json" ]; then
+  (cd "$ROOT_DIR/zorphy/example" && dart pub get >/dev/null 2>&1) || echo "warning: failed to resolve example/; mock_fixture_emitter tests may fail" >&2
+fi
+
 # --- Rung 1: fast pure-unit runtime (the bulk kill, ~2 s per mutant) ---------
 dart test -j 2 --exclude-tags analyzer "$TEST_TARGET"
 
