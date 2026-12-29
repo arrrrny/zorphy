@@ -92,8 +92,7 @@ extension _ProjectValidatorPubspec on ProjectValidator {
           message: "'zorphy' not found in dependencies or dev_dependencies",
           severity: ValidationSeverity.error,
           filePath: pubspecPath,
-          fixSuggestion:
-              "Add 'zorphy' to dependencies or dev_dependencies in pubspec.yaml",
+          fixSuggestion: "Add 'zorphy' to dependencies or dev_dependencies in pubspec.yaml",
         ),
       );
     }
@@ -103,12 +102,10 @@ extension _ProjectValidatorPubspec on ProjectValidator {
         !_hasKey(devDependencies, 'zorphy_annotation')) {
       findings.add(
         ValidationFinding(
-          message:
-              "'zorphy_annotation' not found in dependencies or dev_dependencies",
+          message: "'zorphy_annotation' not found in dependencies or dev_dependencies",
           severity: ValidationSeverity.error,
           filePath: pubspecPath,
-          fixSuggestion:
-              "Add 'zorphy_annotation' to dependencies or dev_dependencies in pubspec.yaml",
+          fixSuggestion: "Add 'zorphy_annotation' to dependencies or dev_dependencies in pubspec.yaml",
         ),
       );
     }
@@ -117,8 +114,7 @@ extension _ProjectValidatorPubspec on ProjectValidator {
     if (!_hasKey(devDependencies, 'build_runner')) {
       findings.add(
         ValidationFinding(
-          message:
-              "'build_runner' not found in dev_dependencies (required for code generation)",
+          message: "'build_runner' not found in dev_dependencies (required for code generation)",
           severity: ValidationSeverity.warning,
           filePath: pubspecPath,
           fixSuggestion: 'Add dev dependency: dart pub add dev:build_runner',

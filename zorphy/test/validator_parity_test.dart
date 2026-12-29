@@ -33,8 +33,7 @@ Future<PolymorphicIr> _resolve(String source) async {
   });
   File('${fixture.path}/nodes.dart').writeAsStringSync(source);
   final path = '${fixture.path}/nodes.dart';
-  final collection =
-      AnalysisContextCollection(includedPaths: [fixture.path]);
+  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
   final resolved =
       await collection.contextFor(path).currentSession.getResolvedLibrary(path)
           as ResolvedLibraryResult;
@@ -52,7 +51,8 @@ const _matrix = <String, String>{
   'mo': 'Map<Object, Object?>', // canonical in both after the fix
   'l': 'List<String>', // canonical in both
   'nested': 'List<Map<String, Object?>>', // nested: non-canonical in both
-  'mapList': 'Map<String, List<int>>', // Map with a collection value: both reject
+  'mapList':
+      'Map<String, List<int>>', // Map with a collection value: both reject
   'set': 'Set<String>', // non-canonical in both
   'nestedList': 'List<List<String>>', // nested: non-canonical in both
   'obj': 'Object?', // non-canonical at the top level in both
@@ -108,7 +108,8 @@ void main() {
     expect(
       layer0Flagged,
       resolverFlagged,
-      reason: 'Layer 0 flagged: ${layer0Flagged.join(', ')}; '
+      reason:
+          'Layer 0 flagged: ${layer0Flagged.join(', ')}; '
           'generator flagged: ${resolverFlagged.join(', ')}',
     );
   });
@@ -124,15 +125,30 @@ void main() {
     expect(resolverFlagged, isNot(contains('at')));
     expect(layer0Flagged, isNot(contains('at')));
     // Duration / dynamic / nested / Set / top-level Object? are rejected by both.
-    for (final f in ['every', 'dyn', 'nested', 'mapList', 'set', 'nestedList',
-        'obj']) {
+    for (final f in [
+      'every',
+      'dyn',
+      'nested',
+      'mapList',
+      'set',
+      'nestedList',
+      'obj',
+    ]) {
       expect(resolverFlagged, contains(f), reason: 'resolver should flag $f');
       expect(layer0Flagged, contains(f), reason: 'Layer 0 should flag $f');
     }
     // The single-level canonical forms are accepted by both.
     for (final f in ['id', 'm', 'mo', 'l']) {
-      expect(resolverFlagged, isNot(contains(f)), reason: 'resolver should accept $f');
-      expect(layer0Flagged, isNot(contains(f)), reason: 'Layer 0 should accept $f');
+      expect(
+        resolverFlagged,
+        isNot(contains(f)),
+        reason: 'resolver should accept $f',
+      );
+      expect(
+        layer0Flagged,
+        isNot(contains(f)),
+        reason: 'Layer 0 should accept $f',
+      );
     }
   });
 
@@ -175,6 +191,10 @@ abstract class \$Entity {
           filePath: 'lib/entity.dart',
         )
         .any((d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE');
-    expect(layer0, isTrue, reason: 'Layer 0 must report the missing part directive');
+    expect(
+      layer0,
+      isTrue,
+      reason: 'Layer 0 must report the missing part directive',
+    );
   });
 }

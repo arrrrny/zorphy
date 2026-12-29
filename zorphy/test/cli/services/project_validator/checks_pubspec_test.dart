@@ -27,14 +27,15 @@ void main() {
     return ProjectValidator(projectDir: temp.path)
         .validate()
         .findings
-        .where((f) =>
-            f.message.contains('not found in dependencies') ||
-            f.message.contains('No dependencies section'))
+        .where(
+          (f) =>
+              f.message.contains('not found in dependencies') ||
+              f.message.contains('No dependencies section'),
+        )
         .toList();
   }
 
-  test('a column-0 # comment inside dependencies does not hide later keys',
-      () {
+  test('a column-0 # comment inside dependencies does not hide later keys', () {
     // Regression: the hand-rolled `_yamlSectionLines` broke the section at the
     // column-0 comment (indent 0 == headerIndent 0) and reported zorphy as
     // missing. `package:yaml` must parse it and find every key.
@@ -54,14 +55,16 @@ dev_dependencies:
     expect(
       findings,
       isEmpty,
-      reason: 'keys after a column-0 comment must still be found; got: '
+      reason:
+          'keys after a column-0 comment must still be found; got: '
           '${findings.map((f) => f.message).join(' | ')}',
     );
   });
 
-  test('a column-0 comment between dependency entries still finds all keys',
-      () {
-    const pubspec = '''
+  test(
+    'a column-0 comment between dependency entries still finds all keys',
+    () {
+      const pubspec = '''
 name: pubspec_comment_probe2
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -72,13 +75,14 @@ dependencies:
 dev_dependencies:
   build_runner: ^2.0.0
 ''';
-    final findings = depFindings(pubspec);
-    expect(
-      findings,
-      isEmpty,
-      reason: 'got: ${findings.map((f) => f.message).join(' | ')}',
-    );
-  });
+      final findings = depFindings(pubspec);
+      expect(
+        findings,
+        isEmpty,
+        reason: 'got: ${findings.map((f) => f.message).join(' | ')}',
+      );
+    },
+  );
 
   test('a genuinely missing dependency still reports an error', () {
     const pubspec = '''
@@ -94,7 +98,8 @@ dev_dependencies:
     expect(
       findings.any((f) => f.message.contains('zorphy_annotation')),
       isTrue,
-      reason: 'removing zorphy_annotation must still be reported (no false '
+      reason:
+          'removing zorphy_annotation must still be reported (no false '
           "negative from the YAML rewrite)",
     );
   });

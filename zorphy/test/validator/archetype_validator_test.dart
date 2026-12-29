@@ -72,7 +72,9 @@ class $Invoice {
       );
 
       expect(
-        diagnostics.any((d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        diagnostics.any(
+          (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        ),
         isTrue,
       );
     });
@@ -93,7 +95,9 @@ class $Invoice {
       );
 
       expect(
-        diagnostics.any((d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        diagnostics.any(
+          (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        ),
         isFalse,
       );
     });
@@ -113,7 +117,9 @@ class $Invoice {
       );
 
       expect(
-        diagnostics.any((d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        diagnostics.any(
+          (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        ),
         isFalse,
       );
     });
@@ -150,7 +156,9 @@ class $Invoice {
         );
 
         expect(
-          diagnostics.any((d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+          diagnostics.any(
+            (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+          ),
           isFalse,
         );
       },
@@ -236,7 +244,9 @@ class $Charge {
           filePath: 'nodes.dart',
         );
 
-        final e004 = diagnostics.where((d) => d.codeName == 'ZORPHY_E004').toList();
+        final e004 = diagnostics
+            .where((d) => d.codeName == 'ZORPHY_E004')
+            .toList();
         expect(e004, hasLength(2));
       });
     },
@@ -360,7 +370,9 @@ class $Invoice {
         filePath: '/tmp/dir/',
       );
       expect(
-        diagnostics.any((d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        diagnostics.any(
+          (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        ),
         isFalse,
       );
     });
@@ -372,7 +384,9 @@ class $Invoice {
         filePath: '',
       );
       expect(
-        diagnostics.any((d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        diagnostics.any(
+          (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        ),
         isFalse,
       );
     });

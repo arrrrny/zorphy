@@ -345,7 +345,9 @@ void main() {
 
     test('a non-intent archetype does not check fields', () {
       final diagnostics = validator.validateSource(
-        _archetypeSource(members: '  String get id;\n  DateTime when = DateTime(2020);'),
+        _archetypeSource(
+          members: '  String get id;\n  DateTime when = DateTime(2020);',
+        ),
         filePath: 'lib/nodes.dart',
       );
       expect(diagnostics, isEmpty);
@@ -377,7 +379,10 @@ void main() {
       );
       final e001 = diagnostics.where((d) => d.codeName == 'ZORPHY_E001');
       expect(e001, hasLength(1));
-      expect(e001.single.message, contains('missing the required "principalKey"'));
+      expect(
+        e001.single.message,
+        contains('missing the required "principalKey"'),
+      );
     });
 
     test('a valid principalKey root is clean', () {

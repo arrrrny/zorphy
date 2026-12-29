@@ -42,9 +42,9 @@ void main() {
   }) {
     File('${temp.path}/lib/entity.dart').writeAsStringSync(entitySource);
     if (staleGeneratedFile) {
-      File('${temp.path}/lib/entity.zorphy.dart').writeAsStringSync(
-        '// stale generated part, older than the source\n',
-      );
+      File(
+        '${temp.path}/lib/entity.zorphy.dart',
+      ).writeAsStringSync('// stale generated part, older than the source\n');
     }
     return ProjectValidator(projectDir: temp.path)
         .validate()
@@ -53,8 +53,7 @@ void main() {
         .toList();
   }
 
-  test('missing part directive WITH a stale generated file is an error',
-      () {
+  test('missing part directive WITH a stale generated file is an error', () {
     // Regression: the old `!hasZorphyPart && !hasZorphyFile` guard treated a
     // present stale .zorphy.dart as satisfying the check and reported PASS.
     const source = '''
@@ -72,15 +71,15 @@ abstract class \$Entity {
     expect(
       findings,
       isNotEmpty,
-      reason: 'a missing part directive must be an error even when a stale '
+      reason:
+          'a missing part directive must be an error even when a stale '
           '.zorphy.dart exists on disk',
     );
     expect(findings.first.severity, ValidationSeverity.error);
     expect(findings.first.message, contains("'entity.zorphy.dart'"));
   });
 
-  test('missing part directive and no generated file is still an error',
-      () {
+  test('missing part directive and no generated file is still an error', () {
     const source = '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -89,7 +88,10 @@ abstract class \$Entity {
   String get id;
 }
 ''';
-    final findings = partFindings(entitySource: source, staleGeneratedFile: false);
+    final findings = partFindings(
+      entitySource: source,
+      staleGeneratedFile: false,
+    );
     expect(findings, isNotEmpty);
     expect(findings.first.severity, ValidationSeverity.error);
   });

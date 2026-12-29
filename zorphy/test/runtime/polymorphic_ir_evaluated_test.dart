@@ -111,9 +111,11 @@ void main() {
       ZorphyDiagnosticCode.e009InvalidIntentIdentity: 'ZORPHY_E009',
       ZorphyDiagnosticCode.e010RedactedInDigest: 'ZORPHY_E010',
       ZorphyDiagnosticCode.e011InterfaceTypeParameter: 'ZORPHY_E011',
-      ZorphyDiagnosticCode.l0MissingDollarPrefix: 'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
+      ZorphyDiagnosticCode.l0MissingDollarPrefix:
+          'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
       ZorphyDiagnosticCode.l0MissingReplaySafe: 'ZORPHY_L0_MISSING_REPLAY_SAFE',
-      ZorphyDiagnosticCode.l0MissingPartDirective: 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+      ZorphyDiagnosticCode.l0MissingPartDirective:
+          'ZORPHY_L0_MISSING_PART_DIRECTIVE',
       ZorphyDiagnosticCode.lintNoBoolFlags: 'ZORPHY_LINT_NO_BOOL_FLAGS',
     };
 
@@ -164,23 +166,37 @@ void main() {
 
     test('the registry is non-colliding: no two conditions share a wire code '
         '(issue #1453)', () {
-      final wireCodes =
-          ZorphyDiagnosticCode.values.map((c) => c.codeName).toList();
-      expect(wireCodes.toSet().length, wireCodes.length,
-          reason: 'no two diagnostic conditions may share a wire code');
+      final wireCodes = ZorphyDiagnosticCode.values
+          .map((c) => c.codeName)
+          .toList();
+      expect(
+        wireCodes.toSet().length,
+        wireCodes.length,
+        reason: 'no two diagnostic conditions may share a wire code',
+      );
       // The E006 collision is gone: duplicate intent name stays E006, the
       // interface-type-parameter condition is E011.
-      expect(ZorphyDiagnosticCode.e006DuplicateIntentName.codeName,
-          'ZORPHY_E006');
-      expect(ZorphyDiagnosticCode.e011InterfaceTypeParameter.codeName,
-          'ZORPHY_E011');
+      expect(
+        ZorphyDiagnosticCode.e006DuplicateIntentName.codeName,
+        'ZORPHY_E006',
+      );
+      expect(
+        ZorphyDiagnosticCode.e011InterfaceTypeParameter.codeName,
+        'ZORPHY_E011',
+      );
       // The Layer 0 validator codes are present in the central registry.
-      expect(ZorphyDiagnosticCode.l0MissingDollarPrefix.codeName,
-          'ZORPHY_L0_MISSING_DOLLAR_PREFIX');
-      expect(ZorphyDiagnosticCode.l0MissingReplaySafe.codeName,
-          'ZORPHY_L0_MISSING_REPLAY_SAFE');
-      expect(ZorphyDiagnosticCode.l0MissingPartDirective.codeName,
-          'ZORPHY_L0_MISSING_PART_DIRECTIVE');
+      expect(
+        ZorphyDiagnosticCode.l0MissingDollarPrefix.codeName,
+        'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
+      );
+      expect(
+        ZorphyDiagnosticCode.l0MissingReplaySafe.codeName,
+        'ZORPHY_L0_MISSING_REPLAY_SAFE',
+      );
+      expect(
+        ZorphyDiagnosticCode.l0MissingPartDirective.codeName,
+        'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+      );
       // E* errors and the LINT* warning are in separate namespaces.
       final eCodes = ZorphyDiagnosticCode.values
           .where((c) => c.codeName.startsWith('ZORPHY_E'))
