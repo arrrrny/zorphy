@@ -496,10 +496,8 @@ class AddVariantCommand extends Command<int> {
   }
 
   /// Parses one "Name:field:type[:field:type...]" variant spec, splitting at
-  /// the first colon only (the field list may contain colons in types? no —
-  /// types use ':' only in the meta, so the first colon separates name from
-  /// fields; the meta's ':' is inside a field, which parseFieldList/FieldDefinition
-  /// handle). Reuses the create command's variant grammar.
+  /// the first colon only; metas may contain colons and are handled by
+  /// FieldDefinition.parse. Reuses the create command's variant grammar.
   UnionVariantDefinition _parseVariant(String input) {
     final separator = input.indexOf(':');
     if (separator <= 0) {

@@ -49,29 +49,32 @@ class EntityCreator {
   EntityCreator({String? baseOutputDir, this.umbrella, this.packageConfigPath})
     : baseOutputDir = baseOutputDir ?? 'lib/src/domain/entities';
 
-  /// The effective umbrella config: the explicit override, else the project
-  /// pubspec's `zorphy.umbrella`, else the default zuraffa_core umbrella
-  /// (types discovered by scanning the installed package).
-  UmbrellaConfig get _effectiveUmbrella {
-    if (umbrella != null) return umbrella!;
-    return _pubspecUmbrella() ?? UmbrellaConfig.zuraffaCore;
-  }
+  /// The effective umbrella config for an output dir: the explicit override,
+  /// else the project pubspec's `zorphy.umbrella` for THAT dir, else the
+  /// default zuraffa_core umbrella. The implicit config is resolved from the
+  /// effective output package, not [baseOutputDir] (review of #1497, #8);
+  /// an explicit constructor override still wins.
+  UmbrellaConfig _effectiveUmbrellaFor(String dir) =>
+      umbrella ?? _pubspecUmbrellaFor(dir) ?? UmbrellaConfig.zuraffaCore;
 
-  /// The effective package config path for the umbrella scan: the explicit
-  /// override, else the project root's `.dart_tool/package_config.json`
-  /// when present, else null (the resolver falls back to the cwd default).
-  String? get _effectivePackageConfigPath {
+  /// The effective package config path for an output dir: the explicit
+  /// override, else that dir's package root `.dart_tool/package_config.json`,
+  /// else null (the resolver falls back to the cwd default). (review #1497,
+  /// #8 — the implicit config belongs to the effective output package, not
+  /// [baseOutputDir].)
+  String? _effectivePackageConfigPathFor(String dir) {
     if (packageConfigPath != null) return packageConfigPath;
-    final root = _packageRootOf(baseOutputDir);
+    final root = _packageRootOf(dir);
     if (root == null) return null;
     final config = p.join(root, '.dart_tool', 'package_config.json');
     return File(config).existsSync() ? config : null;
   }
 
-  /// The optional `zorphy.umbrella` section of the project pubspec, or null
-  /// when absent/unreadable — the opt-in config hook.
-  UmbrellaConfig? _pubspecUmbrella() {
-    final root = _packageRootOf(baseOutputDir);
+  /// The optional `zorphy.umbrella` section of the package owning [dir], or
+  /// null when absent/unreadable — the opt-in config hook, resolved for the
+  /// package that actually owns [dir] (review of #1497, #8).
+  UmbrellaConfig? _pubspecUmbrellaFor(String dir) {
+    final root = _packageRootOf(dir);
     if (root == null) return null;
     final pubspec = File(p.join(root, 'pubspec.yaml'));
     if (!pubspec.existsSync()) return null;
@@ -250,8 +253,8 @@ class EntityCreator {
 
       final importResolver = ImportResolver(
         baseOutputDir: effectiveOutputDir,
-        umbrella: _effectiveUmbrella,
-        packageConfigPath: _effectivePackageConfigPath,
+        umbrella: _effectiveUmbrellaFor(effectiveOutputDir),
+        packageConfigPath: _effectivePackageConfigPathFor(effectiveOutputDir),
       );
       final inserted = _insertFields(
         content,
@@ -312,36 +315,54 @@ class EntityCreator {
       }
 
       ast.ClassMember? member;
+      ast.FieldDeclaration? multiVarDeclaration;
+      ast.VariableDeclaration? targetVariable;
       for (final candidate in target.body.members) {
+        if (candidate is ast.FieldDeclaration &&
+            candidate.fields.variables.length > 1) {
+          // A multi-variable declaration: remove ONLY the requested variable
+          // (review of #1497, #11 — never delete an unrequested field).
+          ast.VariableDeclaration? hit;
+          for (final v in candidate.fields.variables) {
+            if (v.name.lexeme == fieldName) {
+              hit = v;
+              break;
+            }
+          }
+          if (hit != null) {
+            multiVarDeclaration = candidate;
+            targetVariable = hit;
+            break;
+          }
+          continue; // the requested name is not in this declaration
+        }
         if (_memberName(candidate) == fieldName) {
           member = candidate;
           break;
         }
       }
-      if (member == null) {
+      if (member == null && multiVarDeclaration == null) {
         return EntityResult.failure(
           'Field "$fieldName" not found on $className',
         );
       }
 
-      final withoutMember = _removeMemberText(content, member);
-      // Re-parse the reduced source and resolve imports for the getters that
-      // remain, so the import block reflects exactly what is left.
+      final withoutMember = multiVarDeclaration != null
+          ? _removeVariableFromFieldDeclaration(
+              content,
+              multiVarDeclaration,
+              targetVariable!,
+            )
+          : _removeMemberText(content, member!);
+      // Prune the imports the remaining library no longer references — decided
+      // from the WHOLE remaining file (review of #1497, #12/#13/#14). No
+      // imports are added: a removal never creates a new import need.
       final remainingUnit = parseString(content: withoutMember).unit;
       final remainingTarget = _findEntityClass(remainingUnit, className);
       final remaining = remainingTarget == null
           ? const <FieldDefinition>[]
           : _classGetters(remainingTarget.body);
-      final rewritten = _rewriteImports(
-        withoutMember,
-        className,
-        remaining,
-        ImportResolver(
-          baseOutputDir: effectiveOutputDir,
-          umbrella: _effectiveUmbrella,
-          packageConfigPath: _effectivePackageConfigPath,
-        ),
-      );
+      final rewritten = _rewriteImports(withoutMember);
       final formatted = DartFormatter(
         languageVersion: DartFormatter.latestLanguageVersion,
       ).format(rewritten);
@@ -400,9 +421,59 @@ class EntityCreator {
         );
       }
 
+      // Review of #1497, #4: the class-name check is not enough — a union can
+      // already carry a factory with the variant's factory name
+      // (`factory $Result.none() = $NoContent;` with no `$None` class), and
+      // generating another would be a duplicate constructor. Reject an
+      // existing constructor with that factory name before generating.
+      final factoryName = variant.factoryName;
+      for (final member in target.body.members) {
+        if (member is ast.ConstructorDeclaration &&
+            member.name?.lexeme == factoryName) {
+          return EntityResult.failure(
+            'A constructor "$factoryName" already exists on $className',
+          );
+        }
+      }
+
       // The union's common fields, read from its getters, feed the same merge
       // the create path uses (variant wins a name clash).
       final commonFields = _classGetters(target.body);
+
+      // Review of #1497, #5: the variant fields must go through the same
+      // FieldNormalizer + ImportResolver pipeline as creation, and the imports
+      // they need must be added to the union library while preserving its
+      // existing imports.
+      final normalizer = FieldNormalizer(baseOutputDir: effectiveOutputDir);
+      final normalizedVariant = UnionVariantDefinition(
+        name: variant.name,
+        fields: variant.fields.map((f) => normalizer.normalizeField(f)).toList(),
+      );
+      final resolver = ImportResolver(
+        baseOutputDir: effectiveOutputDir,
+        umbrella: _effectiveUmbrellaFor(effectiveOutputDir),
+        packageConfigPath: _effectivePackageConfigPathFor(effectiveOutputDir),
+      );
+      final neededImports = resolver
+          .resolveImports(className, [
+            ...commonFields,
+            ...normalizedVariant.fields,
+          ])
+          .toList();
+      final existingUris = <String>{};
+      for (final directive in unit.directives) {
+        if (directive is ast.ImportDirective) {
+          final uri = _importUriOf(
+            content.substring(directive.offset, directive.end),
+          );
+          if (uri != null) existingUris.add(uri);
+        }
+      }
+      final newImportLines = <String>[
+        for (final i in neededImports)
+          if (_importUriOf(i) != null && !existingUris.contains(_importUriOf(i)!)) i,
+      ]..sort();
+
       final rootConfig = EntityConfig(
         name: className,
         fields: commonFields,
@@ -411,15 +482,17 @@ class EntityCreator {
 
       final variantSource = EntityTemplateGenerator.generateUnionVariantSource(
         rootConfig,
-        variant,
+        normalizedVariant,
       );
       final factorySource = EntityTemplateGenerator.generateUnionFactory(
         rootConfig,
-        variant,
+        normalizedVariant,
       );
 
       // Insert the factory into the union class: after the last existing
-      // factory, or at the start of the body when it has none.
+      // factory, or at the start of the body when it has none. For an EMPTY
+      // body the offset is the opening brace — insert after it so the factory
+      // lands INSIDE the body (review of #1497, #6).
       final body = target.body;
       ast.ConstructorDeclaration? lastFactory;
       for (final member in body.members) {
@@ -428,13 +501,22 @@ class EntityCreator {
           lastFactory = member;
         }
       }
-      final factoryOffset =
-          lastFactory?.end ??
-          (body.members.isEmpty ? body.offset : body.members.first.offset);
-      final merged = _splice(content, factoryOffset, '\n$factorySource');
+      final factoryOffset = lastFactory?.end ??
+          (body.members.isEmpty ? body.offset + 1 : body.members.first.offset);
+      var result = _splice(content, factoryOffset, '\n$factorySource');
+      // Append the variant class after the factory.
+      result = _splice(result, result.length, '\n$variantSource\n');
+      // Add the imports the variant needs, after the existing imports (the
+      // import region is above the class edits, so this offset is still
+      // valid), preserving the union's existing imports (review #1497, #5).
+      if (newImportLines.isNotEmpty) {
+        final importOffset = _importInsertionOffset(unit);
+        result =
+            _splice(result, importOffset, '${newImportLines.join('\n')}\n');
+      }
       final formatted = DartFormatter(
         languageVersion: DartFormatter.latestLanguageVersion,
-      ).format('$merged\n$variantSource\n');
+      ).format(result);
 
       if (!dryRun) {
         await file.writeAsString(formatted);
@@ -443,7 +525,7 @@ class EntityCreator {
         className: className,
         filePath: filePath,
         content: formatted,
-        fields: [...commonFields, ...variant.fields],
+        fields: [...commonFields, ...normalizedVariant.fields],
         created: true,
       );
     } on ArgumentError catch (e, st) {
@@ -484,19 +566,19 @@ class EntityCreator {
       final newAnnotation = EntityTemplateGenerator.generateIndexAnnotation(
         index,
       );
-      final componentsSource = EntityTemplateGenerator.indexComponentsSource(
-        index,
-      );
-
-      // Duplicate check: an existing @ZorphyIndex on the class carrying the
-      // same components (and uniqueness) is a no-op error, not a duplicate.
+      // Duplicate check: an existing @ZorphyIndex carrying the same ordered
+      // components and uniqueness is a no-op error, not a duplicate —
+      // compared structurally (review of #1497, #7: a substring compare
+      // treated `#sku` as matching `#skuCode` and `unique:true` as matching
+      // `unique: true`).
+      final newComponents = index.paths ?? index.fields;
       for (final annotation in target.metadata) {
         final source = content.substring(annotation.offset, annotation.end);
-        if (source.contains('ZorphyIndex') &&
-            source
-                .replaceAll(' ', '')
-                .contains(componentsSource.replaceAll(' ', '')) &&
-            source.contains('unique: true') == index.unique) {
+        if (!source.contains('ZorphyIndex')) continue;
+        final parsed = _parseIndexAnnotation(source);
+        if (parsed == null) continue;
+        if (_sameComponentList(parsed.components, newComponents) &&
+            parsed.unique == index.unique) {
           return EntityResult.failure(
             'An identical @ZorphyIndex already exists on $className',
           );
@@ -572,8 +654,8 @@ class EntityCreator {
     final effectiveOutputDir = parentConfig.outputDir ?? baseOutputDir;
     final resolver = ImportResolver(
       baseOutputDir: effectiveOutputDir,
-      umbrella: _effectiveUmbrella,
-      packageConfigPath: _effectivePackageConfigPath,
+      umbrella: _effectiveUmbrellaFor(effectiveOutputDir),
+      packageConfigPath: _effectivePackageConfigPathFor(effectiveOutputDir),
     );
 
     for (final subtype in parentConfig.explicitSubtypes) {
@@ -648,4 +730,118 @@ class EntityCreator {
       wireValue: subtype.substring(separator + 1).trim(),
     );
   }
+}
+
+/// Parses an `@ZorphyIndex(...)` annotation source into its ordered
+/// components and uniqueness, structurally (review of #1497, #7). Returns
+/// null when [annotationSource] is not a parseable index annotation. The
+/// inner text is parsed as a function-call argument list so symbol literals
+/// (`#a`), string lists (`['a.b']`) and the named `unique:` argument all
+/// resolve; a substring compare treated `#sku` as matching `#skuCode` and
+/// `unique:true` as matching `unique: true`.
+({List<String> components, bool unique})? _parseIndexAnnotation(
+  String annotationSource,
+) {
+  final open = annotationSource.indexOf('(');
+  final close = annotationSource.lastIndexOf(')');
+  if (open < 0 || close <= open) return null;
+  final inner = annotationSource.substring(open + 1, close).trim();
+  if (inner.isEmpty) return null;
+  final parts = _splitTopLevel(inner);
+  if (parts == null) return null;
+  final components = <String>[];
+  var unique = false;
+  for (final part in parts) {
+    if (part.startsWith('unique:')) {
+      final v = part.substring('unique:'.length).trim();
+      if (v == 'true') {
+        unique = true;
+      } else if (v == 'false') {
+        unique = false;
+      } else {
+        return null;
+      }
+    } else if (part.startsWith('#')) {
+      components.add(part.substring(1).trim());
+    } else if (part.startsWith('[')) {
+      if (!part.endsWith(']')) return null;
+      final items = _splitTopLevel(part.substring(1, part.length - 1));
+      if (items == null) return null;
+      for (final e in items) {
+        if (e.startsWith('#')) {
+          components.add(e.substring(1).trim());
+        } else if (_isQuoted(e)) {
+          components.add(_unquote(e));
+        } else {
+          return null;
+        }
+      }
+    } else if (_isQuoted(part)) {
+      components.add(_unquote(part));
+    } else {
+      return null;
+    }
+  }
+  return (components: components, unique: unique);
+}
+
+/// Splits [source] on top-level commas (respecting `[...]` groups and quoted
+/// strings); null when brackets are unbalanced or a quote is open.
+List<String>? _splitTopLevel(String source) {
+  final parts = <String>[];
+  final buf = StringBuffer();
+  var depth = 0;
+  var inQuote = false;
+  for (var i = 0; i < source.length; i++) {
+    final c = source[i];
+    if (inQuote) {
+      buf.write(c);
+      if (c == r'\') {
+        if (i + 1 < source.length) buf.write(source[++i]);
+      } else if (c == '"') {
+        inQuote = false;
+      }
+      continue;
+    }
+    switch (c) {
+      case '"':
+        inQuote = true;
+        buf.write(c);
+      case '[':
+        depth++;
+        buf.write(c);
+      case ']':
+        depth--;
+        buf.write(c);
+      case ',':
+        if (depth == 0) {
+          parts.add(buf.toString().trim());
+          buf.clear();
+        } else {
+          buf.write(c);
+        }
+      default:
+        buf.write(c);
+    }
+  }
+  if (inQuote || depth != 0) return null;
+  if (buf.isNotEmpty || parts.isNotEmpty) parts.add(buf.toString().trim());
+  return parts;
+}
+
+bool _isQuoted(String s) =>
+    s.length >= 2 &&
+    ((s.startsWith('"') && s.endsWith('"')) ||
+        (s.startsWith("'") && s.endsWith("'")));
+
+String _unquote(String s) => s.substring(1, s.length - 1);
+
+/// Ordered list equality for two component lists (components cannot contain
+/// the separator; no package:collection dependency).
+bool _sameComponentList(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }

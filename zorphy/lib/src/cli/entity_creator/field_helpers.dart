@@ -108,24 +108,29 @@ part of '../entity_creator.dart';
   return (content: formatted, addedImports: addedImports);
 }
 
-/// The entity class declaration named [className]: the `$`-prefixed archetype
-/// class first, the bare class as a fallback. `null` when the unit declares
-/// neither (the caller turns that into "Could not find class definition").
+/// The entity class declaration named [className]: the first-order
+/// `$`-prefixed archetype (`$Foo`), else the second-order `$$Foo` the
+/// normalizer also supports. `null` when the unit declares neither (the
+/// caller turns that into "Could not find class definition").
+///
+/// A bare (non-`$`) class with the same name is deliberately NOT matched —
+/// editing it would silently modify a non-archetype class (issue #1456
+/// regression: `addFields('other')` on bare `class Other {}` must be a clean
+/// failure, not a silent edit; pinned by the runtime test). (Review of #1497:
+/// the old comment promised a bare-class fallback that does not exist, and
+/// the lookup did not accept the supported second-order `$$Foo` — #9.)
 ast.ClassDeclaration? _findEntityClass(
   ast.CompilationUnit unit,
   String className,
 ) {
-  // The entity is the `$`-prefixed archetype (e.g. `$Foo` for entity `Foo`).
-  // A bare (non-`$`) class with the same name is NOT the entity — matching
-  // it would silently edit a non-archetype class (issue #1456 regression:
-  // `addFields('other')` on bare `class Other {}` must be a clean failure,
-  // not a silent edit). Pre-existing runtime test pins this.
-  for (final declaration in unit.declarations) {
-    if (declaration is! ast.ClassDeclaration) continue;
-    // analyzer 14: the name lives on `namePart.typeName` (a Token), not a
-    // legacy `Identifier.name`.
-    final name = declaration.namePart.typeName.lexeme;
-    if (name == '\$$className') return declaration;
+  // analyzer 14: the name lives on `namePart.typeName` (a Token), not a
+  // legacy `Identifier.name`.
+  for (final prefix in [r'$', r'$$']) {
+    for (final declaration in unit.declarations) {
+      if (declaration is! ast.ClassDeclaration) continue;
+      final name = declaration.namePart.typeName.lexeme;
+      if (name == '$prefix$className') return declaration;
+    }
   }
   return null;
 }
@@ -155,21 +160,30 @@ Set<String> _classMemberNames(ast.ClassBody body) {
 
 /// The offset at which new imports are inserted: after the last import
 /// directive when the file has one, otherwise before the `part` directive
-/// (imports must precede it), otherwise offset 0.
+/// (imports must precede it), otherwise after the `library` directive when
+/// there is one, otherwise offset 0.
+///
+/// A file with only a `library` directive (no import, no part) must not get
+/// the new import at offset 0 — that precedes the library directive and is
+/// invalid Dart (LIBRARY_DIRECTIVE_NOT_FIRST) (review of #1497, #10).
 ///
 /// analyzer 14 exposes directives through `CompilationUnit.directives`.
 int _importInsertionOffset(ast.CompilationUnit unit) {
   ast.ImportDirective? lastImport;
   ast.PartDirective? part;
+  ast.LibraryDirective? library;
   for (final directive in unit.directives) {
     if (directive is ast.ImportDirective) {
       lastImport = directive;
     } else if (directive is ast.PartDirective && part == null) {
       part = directive;
+    } else if (directive is ast.LibraryDirective) {
+      library = directive;
     }
   }
   if (lastImport != null) return lastImport.end;
   if (part != null) return part.offset;
+  if (library != null) return library.end;
   return 0;
 }
 
@@ -273,59 +287,112 @@ bool _isManagedImport(String? uri) {
   return uri.startsWith('../');
 }
 
-/// Recomputes the file's import block for [fields] and returns the new
-/// source: adds the imports the remaining fields need and prunes the
-/// resolver-owned imports (relative sibling/enum paths and the umbrella) that
-/// are no longer referenced. Unmanaged `package:` imports are preserved, so
-/// removing a field never drops a third-party import the file still needs.
-String _rewriteImports(
-  String source,
-  String className,
-  List<FieldDefinition> fields,
-  ImportResolver resolver,
-) {
+/// Recomputes the file's import block after a field REMOVAL and returns the
+/// new source: prunes the resolver-owned imports the remaining library no
+/// longer references and adds nothing.
+///
+/// A removal can never make a previously-referenced import newly needed (the
+/// retained members were already compiled), and re-resolving from the getters
+/// reconstructed from the reduced source would lose external-type markers —
+/// inventing an enum import for a retained `Uri` getter — and would treat
+/// only the target class as the whole library, pruning the umbrella import a
+/// retained `@ZorphyEntity` still needs (review of #1497, findings #12/#13).
+/// Pruning is therefore decided from the WHOLE remaining file and conservatively:
+/// a relative sibling is pruned only when its entity type is referenced
+/// nowhere; the umbrella and the enums barrel are retained (their absence
+/// would leave annotations/enums unresolved — "retain when unsure"). Each
+/// pruned import is removed by its own range, so exports, intervening comments
+/// and the other imports survive (finding #14).
+String _rewriteImports(String source) {
   final unit = parseString(content: source).unit;
   final existing = <ast.ImportDirective>[
     for (final d in unit.directives)
       if (d is ast.ImportDirective) d,
   ];
-  final needed = resolver.resolveImports(className, fields).toSet();
-  final neededUris = needed.map(_importUriOf).whereType<String>().toSet();
+  if (existing.isEmpty) return source;
 
-  final kept = <String>[];
-  final keptUris = <String>{};
+  final pruned = <ast.ImportDirective>[];
   for (final directive in existing) {
-    final text = source.substring(directive.offset, directive.end);
-    final uri = _importUriOf(text);
-    // Compare by URI, not by full text: the resolver canonicalizes quote
-    // style, so a double-quoted import the remaining fields still need must
-    // not be re-added, and one no field needs must be pruned regardless of
-    // quote style (issue #1456 import pruning).
-    if (_isManagedImport(uri) && !neededUris.contains(uri)) {
-      // pruned: a managed import no remaining field needs
-    } else {
-      kept.add(text);
-      if (uri != null) keptUris.add(uri);
+    final uri = _importUriOf(source.substring(directive.offset, directive.end));
+    if (_isManagedImport(uri) && _isPrunableManagedImport(uri, source)) {
+      pruned.add(directive);
     }
   }
-  final missing =
-      needed.where((i) => !keptUris.contains(_importUriOf(i))).toList()..sort();
+  if (pruned.isEmpty) return source;
 
-  if (existing.isEmpty) {
-    final insertOffset = _importInsertionOffset(unit);
-    return missing.isEmpty
-        ? source
-        : _splice(source, insertOffset, '${missing.join('\n')}\n');
+  // Remove each pruned import by its own range, last-first so offsets stay
+  // valid; exports, intervening comments and the other imports survive.
+  var result = source;
+  final ordered = [...pruned]..sort((a, b) => b.offset.compareTo(a.offset));
+  for (final directive in ordered) {
+    result = _removeRange(result, directive.offset, directive.end);
   }
+  return result;
+}
 
-  // Replace the contiguous import block (first import offset .. last import
-  // end); the `part` directive and declarations after it are untouched.
-  // (Range replacement — not the insert-at-offset `_splice`, which would
-  // duplicate the tail.)
-  final newBlock = [...kept, ...missing].join('\n');
-  return source.substring(0, existing.first.offset) +
-      newBlock +
-      source.substring(existing.last.end);
+/// Whether a managed import [uri] is safe to prune from the remaining
+/// [source]. The zuraffa_core umbrella and the enums barrel are retained
+/// (never pruned on removal — review #1497, #12/#13: a retained `@ZorphyEntity`
+/// or a real enum must not lose them, and an unneeded one is the safe
+/// direction to over-hold). A relative sibling is pruned only when its entity
+/// type is referenced NOWHERE in the remaining file — a whole-word match, so
+/// a same-file class, an `implements` clause, a method signature and a
+/// method-body static reference all count as "used" (review #1497, #13).
+bool _isPrunableManagedImport(String? uri, String source) {
+  if (uri == null) return false;
+  if (uri == 'package:zuraffa_core/zuraffa_core.dart') return false;
+  if (uri.contains('/enums/index.dart')) return false;
+  final pascal = _formatClassName(uri.split('/').last.replaceAll('.dart', ''));
+  return !RegExp('\\b${RegExp.escape(pascal)}\\b').hasMatch(source);
+}
+
+/// Removes the source range [start]..[end] (no line/newline extension — the
+/// caller formats the result).
+String _removeRange(String source, int start, int end) =>
+    source.substring(0, start) + source.substring(end);
+
+/// Removes a single variable from a multi-variable
+/// `final a = .., b = ..;` declaration, leaving the sibling variables and
+/// their comments intact (review of #1497, #11: the old code removed the
+/// whole declaration for the first variable and reported the later ones as
+/// missing — never delete an unrequested field).
+String _removeVariableFromFieldDeclaration(
+  String source,
+  ast.FieldDeclaration declaration,
+  ast.VariableDeclaration target,
+) {
+  final variables = declaration.fields.variables;
+  final isLast = variables.indexOf(target) == variables.length - 1;
+  int removeStart;
+  int removeEnd;
+  if (isLast) {
+    // Drop the preceding comma too, so no dangling comma is left behind.
+    var comma = -1;
+    for (var i = target.offset - 1; i >= 0; i--) {
+      final c = source[i];
+      if (c == ',') {
+        comma = i;
+        break;
+      }
+      if (c != ' ' && c != '\t' && c != '\n') break;
+    }
+    removeStart = comma >= 0 ? comma : target.offset;
+    removeEnd = target.end;
+  } else {
+    // Drop the variable and the following comma.
+    var comma = -1;
+    for (var i = target.end; i < source.length; i++) {
+      final c = source[i];
+      if (c == ',') {
+        comma = i;
+        break;
+      }
+      if (c != ' ' && c != '\t' && c != '\n') break;
+    }
+    removeStart = target.offset;
+    removeEnd = comma >= 0 ? comma + 1 : target.end;
+  }
+  return _removeRange(source, removeStart, removeEnd);
 }
 
 String _formatClassName(String name) {

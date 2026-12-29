@@ -83,6 +83,32 @@ void main() {
       );
     });
 
+    test('rejects a bare comma inside a meta token (meta is semicolon-separated)',
+        () {
+      // Review of #1497: `json=a,b` was silently accepted as the wire name
+      // 'a,b'. A bare comma in a token is a typo — split the --field list at
+      // the CLI level instead.
+      expect(
+        () => FieldDefinition.parse('foo:String:json=a,b'),
+        throwsA(isA<ArgumentError>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('comma'), contains('semicolon')),
+        )),
+      );
+    });
+
+    test('preserves colons inside a mockExample URL / map literal', () {
+      // Review of #1497: the full split() cut the URL/map into extra parts
+      // and rejected the field before the mockExample branch ran.
+      final url = FieldDefinition.parse(
+        'url:String:mockExample="https://example.com"',
+      );
+      expect(url.mockExample, contains('https://example.com'));
+      final map = FieldDefinition.parse('m:String:mockExample={"a":1,"b":2}');
+      expect(map.mockExample, contains('{"a":1,"b":2}'));
+    });
+
     test('hasZorphyFieldFlags / hasExtraAnnotations reflect the flags', () {
       expect(
         FieldDefinition.parse('a:String').hasZorphyFieldFlags,

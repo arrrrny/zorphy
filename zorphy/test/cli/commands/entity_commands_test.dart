@@ -739,7 +739,7 @@ void main() {
       expect(code, 0);
       final content =
           File('${tmp.path}/order3/order3.dart').readAsStringSync();
-      expect(content, contains("@ZorphyIndex(['current.observedAtMillis'])"));
+      expect(content, contains("@ZorphyIndex.path(['current.observedAtMillis'])"));
     });
 
     test('an invalid --schema-version is a clean argument error', () async {

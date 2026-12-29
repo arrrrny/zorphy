@@ -472,19 +472,33 @@ class FieldDefinition {
   /// The type is never split on `:` (generics, records and function types
   /// carry none), so the meta is always the third colon-separated part.
   factory FieldDefinition.parse(String definition) {
-    final parts = definition.split(':');
-    if (parts.length < 2 || parts.length > 3) {
+    // Split only the name/type separators (the first two colons). The meta is
+    // everything after the second colon and may itself contain colons —
+    // mockExample URLs / map literals — which the old full split() chopped
+    // apart and rejected (review of #1497, finding #17).
+    final firstColon = definition.indexOf(':');
+    if (firstColon < 0) {
       throw ArgumentError(
         'Invalid field format: "$definition". '
         'Expected "name:type" or "name:type:<meta>" where meta is a '
-        'comma-separated list of json=<wire>, ignore, '
+        'semicolon-separated list of json=<wire>, ignore, '
         'includeIfNull=true|false, unknownEnumValue=<expr>, '
         'includeInDigest=true|false, redacted, domainBool, mock=<preset>, '
         'mockExample=<expr>',
       );
     }
-    final fieldName = parts[0].trim();
-    var fieldType = parts[1].trim();
+    final fieldName = definition.substring(0, firstColon).trim();
+    final remainder = definition.substring(firstColon + 1);
+    final secondColon = remainder.indexOf(':');
+    String fieldType;
+    final String? meta;
+    if (secondColon < 0) {
+      fieldType = remainder;
+      meta = null;
+    } else {
+      fieldType = remainder.substring(0, secondColon);
+      meta = remainder.substring(secondColon + 1);
+    }
     final isExternal = fieldType.startsWith('!');
     if (isExternal) {
       fieldType = fieldType.substring(1);
@@ -510,17 +524,24 @@ class FieldDefinition {
     String? mockPresetRaw;
     String? mockExampleRaw;
 
-    if (parts.length == 3) {
-      final meta = parts[2].trim();
-      if (meta.isEmpty) {
+    if (meta != null) {
+      final metaTrimmed = meta.trim();
+      if (metaTrimmed.isEmpty) {
         throw ArgumentError(
-          'Invalid field meta: "$meta". Expected a meta token such as '
+          'Invalid field meta: "$metaTrimmed". Expected a meta token such as '
           'json=<wire> or ignore',
         );
       }
-      for (final rawToken in meta.split(';')) {
+      for (final rawToken in metaTrimmed.split(';')) {
         final token = rawToken.trim();
         if (token.isEmpty) continue;
+        if (_hasStructuralComma(token)) {
+          throw ArgumentError(
+            'Invalid field meta: "$token" in "$definition". Meta tokens are '
+            'semicolon-separated and may not contain a comma; split the '
+            '--field list at the CLI level instead.',
+          );
+        }
         if (token == 'ignore') {
           ignore = true;
         } else if (token == 'redacted') {
@@ -604,6 +625,40 @@ class FieldDefinition {
     throw ArgumentError(
       'Invalid field meta: "$token" in "$definition". Expected true or false',
     );
+  }
+
+  /// Whether [token] holds a comma OUTSIDE a quoted string or a `{}`/`[]`
+  /// group — the rejected form (review of #1497: the meta is
+  /// semicolon-separated, so a bare comma is a typo). Commas inside a
+  /// `mockExample` map literal or quoted URL are part of the value and stay
+  /// allowed (finding #17).
+  static bool _hasStructuralComma(String token) {
+    var inQuote = false;
+    var depth = 0;
+    for (var i = 0; i < token.length; i++) {
+      final c = token[i];
+      if (inQuote) {
+        if (c == r'\') {
+          i++; // skip the escaped char
+        } else if (c == '"') {
+          inQuote = false;
+        }
+        continue;
+      }
+      switch (c) {
+        case '"':
+          inQuote = true;
+        case '{':
+        case '[':
+          depth++;
+        case '}':
+        case ']':
+          if (depth > 0) depth--;
+        case ',':
+          if (depth == 0) return true;
+      }
+    }
+    return false;
   }
 
   FieldDefinition copyWith({

@@ -80,15 +80,18 @@ String? _umbrellaRoot(String packageName, String? packageConfigPath) {
   }
   final packages = config['packages'];
   if (packages is! List) return null;
-  final base = p.dirname(configPath);
   for (final entry in packages) {
     if (entry is! Map) continue;
     if (entry['name'] != packageName) continue;
     final rootUri = entry['rootUri']?.toString();
     if (rootUri == null) return null;
-    // `rootUri` may carry a `packageUri`; the package root is the parent of
-    // the lib/ directory the entries live under.
-    return p.canonicalize(p.join(base, rootUri));
+    // Resolve rootUri as a URI relative to the package-config file URI, then
+    // to a filesystem path — an absolute `file:///` rootUri is not a
+    // filesystem path (review of #1497, #19). Relative roots
+    // (`../zuraffa_core`) still resolve against the config file.
+    final resolved =
+        Uri.file(p.absolute(configPath)).resolve(rootUri).toFilePath();
+    return p.canonicalize(resolved);
   }
   return null;
 }
@@ -125,7 +128,10 @@ Set<String> _scanUmbrellaTypes(String root) {
     } catch (_) {
       continue;
     }
-    final parsed = parseString(content: content);
+    // Disable diagnostic throwing so a syntactically invalid umbrella file is
+    // skipped by the error check instead of throwing before it (review of
+    // #1497, #20).
+    final parsed = parseString(content: content, throwIfDiagnostics: false);
     if (parsed.errors.any((e) => e.severity.name == 'error')) continue;
     for (final declaration in parsed.unit.declarations) {
       // analyzer 14: class/mixin names are reachable; EnumDeclaration.name is

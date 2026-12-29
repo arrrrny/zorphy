@@ -392,7 +392,7 @@ class EntityTemplateGenerator {
     if (config.effectiveArchetype == ZorphyArchetype.entity)
       for (final index in config.indexes)
         index.paths != null
-            ? refer('ZorphyIndex').call(
+            ? refer('ZorphyIndex.path').call(
                 [CodeExpression(Code(_indexPathsExpression(index.paths!)))],
                 {if (index.unique) 'unique': literal(true)},
               )
@@ -777,12 +777,18 @@ class EntityTemplateGenerator {
   /// annotation context, not standalone); the `add-index` caller splices it
   /// into the class and formats the whole file, exactly like the create path.
   static String generateIndexAnnotation(IndexDefinition index) {
-    final components = index.paths != null
+    final isPath = index.paths != null;
+    final components = isPath
         ? _indexPathsExpression(index.paths!)
         : _indexComponentsExpression(index.fields);
     final args = <String>[components];
     if (index.unique) args.add('unique: true');
-    return '@ZorphyIndex(${args.join(', ')})';
+    // Review of #1497, #15: a path index must use the named `.path`
+    // constructor (the unnamed one expects symbol components and leaves
+    // nestedPaths null → malformed, ZORPHY_E007). The unnamed constructor
+    // stays for symbol indexes.
+    final ctor = isPath ? 'ZorphyIndex.path' : 'ZorphyIndex';
+    return '@$ctor(${args.join(', ')})';
   }
 
   /// The source of a single union variant class (`\$Name implements \$Union`,
@@ -807,12 +813,16 @@ class EntityTemplateGenerator {
     UnionVariantDefinition variant,
   ) {
     final fields = _mergedVariantFields(root, variant);
+    // Review of #1497, #16: type-before-name (`required String message`),
+    // not the invalid name-before-type the old emitter produced; and an
+    // empty merged set emits `()` rather than an empty named group.
     final params = fields
-        .map((f) => '${f.nullable ? '' : 'required '}${f.name}: ${f.fullType}')
+        .map((f) => '${f.nullable ? '' : 'required '}${f.fullType} ${f.name}')
         .join(', ');
+    final paramGroup = fields.isEmpty ? '' : '{$params}';
     final source =
         'factory \$${root.className}.${variant.factoryName}'
-        '({ $params}) = \$${variant.className};';
+        '($paramGroup) = \$${variant.className};';
     // Returned unformatted: a factory is class-member-only, so it cannot be
     // formatted standalone (the caller formats the merged file, where it
     // sits inside the union class and the formatter normalizes spacing).

@@ -938,7 +938,7 @@ packages:
         const [],
       );
       expect(source, contains('@ZorphyIndex([#customerId, #orderNo], unique: true)'));
-      expect(source, contains("@ZorphyIndex(['current.observedAtMillis'])"));
+      expect(source, contains("@ZorphyIndex.path(['current.observedAtMillis'])"));
     });
   });
 }
