@@ -70,6 +70,9 @@ import 'package:zorphy_annotation/zorphy_annotation.dart' show ZorphyMock;
 import '../common/name_type.dart';
 import '../parser/polymorphic_ir.dart';
 import 'emission_name_helpers.dart';
+import '../plugin/plugin_context.dart';
+import '../plugin/plugin_context_from_node.dart';
+import '../plugin/zorphy_plugin.dart';
 import 'intent_emitter.dart';
 import 'mock_fixture_emitter.dart';
 import 'wire_codec_table_emitter.dart';
@@ -94,9 +97,21 @@ part 'archetype_composer/compose_tail.dart';
 
 /// Composes a resolved [PolymorphicIr] into the v3 source fragment of one
 /// library.
+///
+/// When a [registry] is provided the composer routes every emitted class
+/// through the plugin pipeline (#1461, option A — wire it up): a union root
+/// through [ZorphyPlugin.transformClass] then
+/// [ZorphyPlugin.transformUnionRoot], patches through
+/// [ZorphyPlugin.transformPatch], descriptors through
+/// [ZorphyPlugin.transformDescriptor], and everything else through
+/// [ZorphyPlugin.transformClass]. An empty or null registry is the identity.
 final class ArchetypeComposer {
+  /// The plugin pipeline applied to every emitted class, or `null` for the
+  /// plain emission (the default — byte-identical to no registry).
+  final PluginRegistry? registry;
+
   /// Creates a composer with the default emission pipeline.
-  const ArchetypeComposer();
+  const ArchetypeComposer({this.registry});
 
   /// Emits every hierarchy in [ir] as one formatted source fragment, or an
   /// empty string when the library carries no archetype annotations — so the
@@ -140,7 +155,17 @@ final class ArchetypeComposer {
     Set<String> foreignMockContracts = const {},
     TrailingCommas? trailingCommas,
     Version? languageVersion,
+
+    /// The owning library's imported/exported URIs, used to validate a
+    /// registry's [ZorphyPlugin.requiredImports] (#1461). When `null` (a
+    /// direct composer caller without builder context) the import validation
+    /// is skipped; transforms still apply when [registry] is set.
+    Set<String>? providedImportUris,
   }) {
+    // A local, so the null check promotes (the public `registry` field
+    // cannot be promoted — Dart non-promo public fields).
+    final pluginRegistry = registry;
+
     if (ir.roots.isEmpty) return '';
 
     // Format every fragment with the consumer's formatter policy
@@ -151,6 +176,11 @@ final class ArchetypeComposer {
     final emitter = ZorphyEmitter(
       trailingCommas: trailingCommas ?? TrailingCommas.automate,
       languageVersion: languageVersion,
+      // The plugin seam (#1461): route emitted classes through the registry.
+      // `null` registry = the identity transform (byte-identical emission).
+      transformSpecs: pluginRegistry == null
+          ? null
+          : _pluginTransform(pluginRegistry, ir),
     );
 
     final fragments = <String>[];
@@ -299,6 +329,117 @@ final class ArchetypeComposer {
       emitter: emitter,
     );
 
-    return fragments.where((fragment) => fragment.isNotEmpty).join('\n\n');
+    final composed = fragments
+        .where((fragment) => fragment.isNotEmpty)
+        .join('\n\n');
+
+    // Required-import validation (#1461): a part file cannot carry imports,
+    // so any required import the owning library does not provide becomes a
+    // diagnostic comment in the part instead of a compile error or a silently
+    // ignored directive. Skipped when no registry or no builder-provided
+    // import set is available (direct composer callers).
+    if (pluginRegistry == null || providedImportUris == null) return composed;
+    return _withImportDiagnostics(
+      composed,
+      registry: pluginRegistry,
+      ir: ir,
+      providedImportUris: providedImportUris,
+    );
+  }
+
+  /// Routes every emitted [Class] through the registry's typed hooks.
+  ///
+  /// Dispatch follows the plugin contract: a node name is an archetype class
+  /// (union roots additionally through [ZorphyPlugin.transformUnionRoot]); a
+  /// `<Node>Patch` goes to [ZorphyPlugin.transformPatch] and a
+  /// `_<Node>Descriptor` to [ZorphyPlugin.transformDescriptor]; helper
+  /// classes (the sentinel, etc.) are not nodes and pass through untouched.
+  List<Spec> Function(List<Spec> specs)? _pluginTransform(
+    PluginRegistry registry,
+    PolymorphicIr ir,
+  ) {
+    final contexts = <String, PluginContext>{
+      for (final node in ir.nodes.values)
+        node.cleanName: pluginContextFromNode(node),
+    };
+    final nodeNames = contexts.keys.toSet();
+    final unionRootNames = {
+      for (final node in ir.nodes.values)
+        if (node.isUnion && node.isSealedRoot) node.cleanName,
+    };
+
+    return (List<Spec> specs) => [
+      for (final spec in specs)
+        if (spec is Class)
+          _routeClass(registry, spec, contexts, nodeNames, unionRootNames)
+        else
+          spec,
+    ];
+  }
+
+  Spec _routeClass(
+    PluginRegistry registry,
+    Class spec,
+    Map<String, PluginContext> contexts,
+    Set<String> nodeNames,
+    Set<String> unionRootNames,
+  ) {
+    final name = spec.name;
+    // Node names win over the patch/descriptor conventions, so a hypothetical
+    // archetype literally named `FooPatch` is still an archetype class.
+    if (nodeNames.contains(name)) {
+      final context = contexts[name]!;
+      if (unionRootNames.contains(name)) {
+        return registry.transformUnionRoot(
+          registry.transformClass(spec, context),
+          context,
+        );
+      }
+      return registry.transformClass(spec, context);
+    }
+    if (name.endsWith('Patch')) {
+      final base = name.substring(0, name.length - 'Patch'.length);
+      if (nodeNames.contains(base)) {
+        return registry.transformPatch(spec, contexts[base]!);
+      }
+    }
+    if (name.startsWith('_') && name.endsWith('Descriptor')) {
+      final base = name.substring(1, name.length - 'Descriptor'.length);
+      if (nodeNames.contains(base)) {
+        return registry.transformDescriptor(spec, contexts[base]!);
+      }
+    }
+    return spec; // helper class — not an archetype surface
+  }
+
+  /// Prepends a diagnostic comment per required import the owning library
+  /// does not provide (#1461).
+  String _withImportDiagnostics(
+    String output, {
+    required PluginRegistry registry,
+    required PolymorphicIr ir,
+    required Set<String> providedImportUris,
+  }) {
+    final missing = <String>{};
+    for (final node in ir.nodes.values) {
+      final context = pluginContextFromNode(node);
+      for (final plugin in registry.plugins) {
+        for (final directive in plugin.requiredImports(context)) {
+          if (!providedImportUris.contains(directive.url)) {
+            missing.add(
+              'plugin ${plugin.runtimeType} requires import '
+              "'${directive.url}', which the owning library does not "
+              'import; a zorphy part file cannot carry imports — add the '
+              'import to the source library if the generated code needs it.',
+            );
+          }
+        }
+      }
+    }
+    if (missing.isEmpty) return output;
+    final header = missing
+        .map((m) => '// zorphy plugin diagnostic: $m')
+        .join('\n');
+    return '$header\n\n$output';
   }
 }
