@@ -79,7 +79,8 @@ final class ZorphyWireCodecEntry<T> {
     Map<String, Object?> wire, {
     ZorphyWireMode? mode,
     int? maxDepth,
-  })? decodeResult;
+  })?
+  decodeResult;
 
   const ZorphyWireCodecEntry({
     required this.typeName,
@@ -172,7 +173,12 @@ final class ZorphyWireCodecTable<Base> {
     ZorphyWireMode? mode,
     int? maxDepth,
   }) {
-    final result = decodeWireResult(typeName, wire, mode: mode, maxDepth: maxDepth);
+    final result = decodeWireResult(
+      typeName,
+      wire,
+      mode: mode,
+      maxDepth: maxDepth,
+    );
     return result is BoundaryOk<Base> ? result.value : null;
   }
 

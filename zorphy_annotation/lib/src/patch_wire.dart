@@ -368,7 +368,11 @@ abstract final class ZorphyPatchWire {
     String path,
     List<FieldViolation> violations, {
     required bool strict,
-    required E? Function(Object? value, String path, List<FieldViolation> violations)
+    required E? Function(
+      Object? value,
+      String path,
+      List<FieldViolation> violations,
+    )
     decodeElement,
   }) {
     final list = _listValue<E>(raw, path, violations, decodeElement);
@@ -377,12 +381,14 @@ abstract final class ZorphyPatchWire {
       final seen = <E>{};
       for (var i = 0; i < list.length; i++) {
         if (!seen.add(list[i])) {
-          violations.add(FieldViolation(
-            path: '$path[$i]',
-            expected: 'unique Set element (strict mode)',
-            actual: _describe(list[i]),
-            code: 'duplicateElement',
-          ));
+          violations.add(
+            FieldViolation(
+              path: '$path[$i]',
+              expected: 'unique Set element (strict mode)',
+              actual: _describe(list[i]),
+              code: 'duplicateElement',
+            ),
+          );
           return null;
         }
       }
