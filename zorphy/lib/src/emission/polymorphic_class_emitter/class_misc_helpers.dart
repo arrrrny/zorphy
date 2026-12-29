@@ -132,3 +132,24 @@ String _libraryPrefix(ZorphyNodeIr node) {
       ? node.qualifiedName
       : node.qualifiedName.substring(0, separator);
 }
+
+/// Split a type-argument list on top-level commas (one level of nesting is
+/// enough for bounds; a nested generic is compared as its own text).
+List<String> _splitTypeArgs(String inner) {
+  final parts = <String>[];
+  final buffer = StringBuffer();
+  var depth = 0;
+  for (final char in inner.split('')) {
+    if (char == '<') depth++;
+    if (char == '>') depth--;
+    if (char == ',' && depth == 0) {
+      parts.add(buffer.toString().trim());
+      buffer.clear();
+    } else {
+      buffer.write(char);
+    }
+  }
+  final last = buffer.toString().trim();
+  if (last.isNotEmpty) parts.add(last);
+  return parts;
+}

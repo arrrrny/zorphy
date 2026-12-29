@@ -131,7 +131,10 @@ final class PolymorphicClassEmitter {
   /// Box-of-int under Box-of-a-type-param (#1452). Without the binding recorded
   /// on the node, a non-generic child of a generic parent was pruned with zero
   /// diagnostic.
-  static bool _isConcreteInstantiation(ZorphyNodeIr child, ZorphyNodeIr parent) {
+  static bool _isConcreteInstantiation(
+    ZorphyNodeIr child,
+    ZorphyNodeIr parent,
+  ) {
     if (child.typeParameters.isNotEmpty) return false;
     final args = child.superTypeArguments[parent.cleanName];
     if (args == null || args.isEmpty) return false;
@@ -207,8 +210,12 @@ final class PolymorphicClassEmitter {
       final subBase = sub.substring(0, subOpen).trim();
       final superBase = super_.substring(0, superOpen).trim();
       if (subBase != superBase) return false;
-      final subArgs = _splitTypeArgs(sub.substring(subOpen + 1, sub.lastIndexOf('>')));
-      final superArgs = _splitTypeArgs(super_.substring(superOpen + 1, super_.lastIndexOf('>')));
+      final subArgs = _splitTypeArgs(
+        sub.substring(subOpen + 1, sub.lastIndexOf('>')),
+      );
+      final superArgs = _splitTypeArgs(
+        super_.substring(superOpen + 1, super_.lastIndexOf('>')),
+      );
       if (subArgs.length != superArgs.length) return false;
       for (var i = 0; i < subArgs.length; i++) {
         if (!boundSubtype(subArgs[i], superArgs[i])) return false;
@@ -216,27 +223,6 @@ final class PolymorphicClassEmitter {
       return true;
     }
     return false;
-  }
-
-  /// Split a type-argument list on top-level commas (one level of nesting is
-  /// enough for bounds; a nested generic is compared as its own text).
-  static List<String> _splitTypeArgs(String inner) {
-    final parts = <String>[];
-    final buffer = StringBuffer();
-    var depth = 0;
-    for (final char in inner.split('')) {
-      if (char == '<') depth++;
-      if (char == '>') depth--;
-      if (char == ',' && depth == 0) {
-        parts.add(buffer.toString().trim());
-        buffer.clear();
-      } else {
-        buffer.write(char);
-      }
-    }
-    final last = buffer.toString().trim();
-    if (last.isNotEmpty) parts.add(last);
-    return parts;
   }
 
   /// [type] with every identifier in [from] replaced by the name at the same

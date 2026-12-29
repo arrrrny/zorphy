@@ -7,12 +7,9 @@
 // RED first: `pluginContextFromNode` does not yet populate these, and
 // `PluginContext`/`PluginField` do not yet declare them.
 
-import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zorphy/src/archetype.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
-import 'package:zorphy/src/plugin/plugin_context.dart';
 import 'package:zorphy/src/plugin/plugin_context_from_node.dart';
 
 ZorphyFieldIr _field(
