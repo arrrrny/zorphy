@@ -155,3 +155,6 @@ hooks/_/
 
 # Tracked Spec Kit extensions & workaround records
 !.workarounds/
+
+# Prepared-workspace archive (CI artifact, never committed)
+prepared-workspace.tar.gz
