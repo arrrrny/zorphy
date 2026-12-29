@@ -24,7 +24,7 @@
 
 # The pin to satisfy.
 zci_engine_pin() {
-  printf '%s' "${ZURAFFA_CI_VERSION:-^1.0.0}"
+  printf '%s' "${ZURAFFA_CI_VERSION:-^1.5.7}"
 }
 
 # The globally activated zuraffa_ci version, empty when none is.

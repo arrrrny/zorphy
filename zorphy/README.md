@@ -22,7 +22,7 @@ dependencies:
 
 dev_dependencies:
   zorphy: ^3.11.8
-  build_runner: ^2.4.0
+  build_runner: ^2.17.2
 ```
 
 The CLI and the MCP server ship in the same package:
@@ -114,8 +114,8 @@ Every archetype gets the same unconditional surface.
 
 | Surface | Types | What it gives you |
 | --- | --- | --- |
-| Immutable class | `<Name>` from `abstract class $<Name>` | `copyWith`, `copyWithField`, `==`, `hashCode`, `toString`, `fromTrusted` |
-| Patches | `<Name>Patch` extends `PatchBase<Name, Name$>` | `diff` / `apply`, `compose` / `invert`, `changedPaths` (a changed nested object is a whole-value `PatchValue.set`, not a leaf sub-patch) |
+| Immutable class | `<Name>` from `abstract class $<Name>` | `copyWith`, `==`, `hashCode`, `toString`, `fromTrusted` |
+| Patches | `<Name>Patch` implements `ZorphyPatch<Name>` (a hierarchy leaf's patch extends the root patch) | `diff` / `apply`, `compose` / `invert`, `changedPaths` (a changed nested object is a whole-value `PatchValue.set`, not a leaf sub-patch) |
 | Wire codecs | `toWire()`, `fromWire()` → `ZorphyBoundaryResult<T>` | decode at a trust boundary without leaking a raw `TypeError` |
 | Descriptor | `<Name>.descriptor` → `ZorphyEntityDescriptor<Name>` | principal key, fields, indexes, `diff`, `applyPatch`, wire seams — no reflection |
 | Filters and sorts | `<Name>Fields` (`ZorphyField<E, T>`) | typed predicates, `asc()` / `desc()` |

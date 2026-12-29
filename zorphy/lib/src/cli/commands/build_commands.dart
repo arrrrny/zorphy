@@ -41,19 +41,16 @@ class BuildCommand extends Command<int> {
     final isClean = argResults!['clean'] as bool;
 
     if (isClean) {
-      // build_runner dispatches on the first subcommand, so `clean build` in
-      // one invocation runs clean only. Run clean, then build as two
-      // invocations; a clean failure short-circuits before building.
+      // `build_runner clean` is a separate process: build_runner 2.17 removed
+      // `--delete-conflicting-outputs`, and `clean` cannot be chained into the
+      // build invocation (`build_runner clean build` is not a valid command).
+      // Run clean, then build as two invocations; a clean failure short-circuits
+      // before building.
       final cleanCode = await _buildRunner(['run', 'build_runner', 'clean']);
       if (cleanCode != 0) return cleanCode;
     }
 
-    return _buildRunner([
-      'run',
-      'build_runner',
-      'build',
-      '--delete-conflicting-outputs',
-    ]);
+    return _buildRunner(['run', 'build_runner', 'build']);
   }
 }
 
@@ -72,11 +69,6 @@ class WatchCommand extends Command<int> {
 
   @override
   Future<int> run() {
-    return _buildRunner([
-      'run',
-      'build_runner',
-      'watch',
-      '--delete-conflicting-outputs',
-    ]);
+    return _buildRunner(['run', 'build_runner', 'watch']);
   }
 }

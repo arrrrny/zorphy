@@ -375,6 +375,85 @@ dependencies:
       );
     });
   });
+
+  group('create_entity_from_json input guards', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_json_');
+      server.workspaceRootOverride = workdir.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    test('a missing JSON file is reported as not found', () async {
+      final response = await _callTool('create_entity_from_json', {
+        'path': '${workdir.path}/missing.json',
+      });
+      expect(_isError(response), isTrue, reason: _text(response));
+      expect(_text(response), contains('JSON file not found'));
+    });
+
+    test('a JSON array is rejected as not an object', () async {
+      final file = File('${workdir.path}/array.json')
+        ..writeAsStringSync('[1, 2, 3]');
+      final response = await _callTool('create_entity_from_json', {
+        'path': file.path,
+      });
+      expect(_isError(response), isTrue, reason: _text(response));
+      expect(_text(response), contains('Expected a JSON object'));
+    });
+  });
+
+  group('list_entities default directory', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_default_');
+      server.workspaceRootOverride = workdir.path;
+      final entities = Directory('${workdir.path}/lib/src/domain/entities')
+        ..createSync(recursive: true);
+      File('${entities.path}/default_model.dart')
+          .writeAsStringSync('@ZorphyEntity\nclass DefaultModel {}\n');
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    test('omitting directory scans lib/src/domain/entities', () async {
+      final response = await _callTool('list_entities', {});
+      expect(_isError(response), isFalse, reason: _text(response));
+      expect(_text(response), contains('DefaultModel'));
+    });
+  });
+
+  group('migrate_v3 failure', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_mig_');
+      server.workspaceRootOverride = workdir.path;
+      Directory('${workdir.path}/empty').createSync();
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    test('a non-zero migrate exit is reported as an error', () async {
+      final response = await _callTool('migrate_v3', {
+        'path': '${workdir.path}/empty',
+      });
+      expect(_isError(response), isTrue, reason: _text(response));
+      expect(_text(response), contains('migrate_v3 exited 2'));
+    });
+  });
 }
 
 /// Drives one `tools/call` through the server's own `main` over scripted

@@ -8,21 +8,25 @@ void main() {
     archetype: ZorphyArchetype.entity,
     cleanName: 'Product',
     principalKey: 'id',
+    principalKeyFields: ['id'],
     fields: [],
     isUnionRoot: false,
     isUnionVariant: false,
   );
 
-  test('plugin hook defaults are identity and contribute no directives', () {
-    const plugin = _IdentityPlugin();
-    final spec = Class((builder) => builder.name = 'Product');
+  test(
+    'plugin hook defaults are identity and contribute no required imports',
+    () {
+      const plugin = _IdentityPlugin();
+      final spec = Class((builder) => builder.name = 'Product');
 
-    expect(plugin.transformClass(spec, context), same(spec));
-    expect(plugin.transformUnionRoot(spec, context), same(spec));
-    expect(plugin.transformPatch(spec, context), same(spec));
-    expect(plugin.transformDescriptor(spec, context), same(spec));
-    expect(plugin.extraLibraryDirectives(context), isEmpty);
-  });
+      expect(plugin.transformClass(spec, context), same(spec));
+      expect(plugin.transformUnionRoot(spec, context), same(spec));
+      expect(plugin.transformPatch(spec, context), same(spec));
+      expect(plugin.transformDescriptor(spec, context), same(spec));
+      expect(plugin.requiredImports(context), isEmpty);
+    },
+  );
 
   test('empty registry is the identity at every seam', () {
     const registry = PluginRegistry();
@@ -34,7 +38,7 @@ void main() {
     expect(registry.transformUnionRoot(spec, context), same(spec));
     expect(registry.transformPatch(spec, context), same(spec));
     expect(registry.transformDescriptor(spec, context), same(spec));
-    expect(registry.extraLibraryDirectives(context), isEmpty);
+    expect(registry.requiredImports(context), isEmpty);
   });
 
   test('registry folds every transform hook in plugin order', () {
@@ -59,12 +63,12 @@ void main() {
     expect(second.contexts, everyElement(same(context)));
   });
 
-  test('registry concatenates extra directives in plugin order', () {
+  test('registry concatenates required imports in plugin order', () {
     final first = _DirectivePlugin('first');
     final second = _DirectivePlugin('second');
     final registry = PluginRegistry([first, second]);
 
-    final directives = registry.extraLibraryDirectives(context);
+    final directives = registry.requiredImports(context);
 
     expect(directives, hasLength(2));
     expect(directives[0], isA<Directive>());
@@ -117,7 +121,7 @@ final class _DirectivePlugin extends ZorphyPlugin {
   _DirectivePlugin(this.label);
 
   @override
-  List<Directive> extraLibraryDirectives(PluginContext context) {
+  List<Directive> requiredImports(PluginContext context) {
     contexts.add(context);
     return [Directive.import('package:$label/$label.dart')];
   }

@@ -96,4 +96,128 @@ void main() {
     expect(varying, contains(variance));
     expect(fixed, isNot(contains(variance)));
   });
+
+  test('seed variance covers double, num and multi-value enums', () {
+    const doubleField = ZorphyContractFieldSpec(
+      name: 'ratio',
+      dartTypeSource: 'double',
+      typeKind: ContractFieldTypeKind.double,
+    );
+    const numField = ZorphyContractFieldSpec(
+      name: 'amount',
+      dartTypeSource: 'num',
+      typeKind: ContractFieldTypeKind.num,
+    );
+    const multiEnum = ZorphyContractFieldSpec(
+      name: 'mode',
+      dartTypeSource: 'Mode',
+      typeKind: ContractFieldTypeKind.enumType,
+      enumValues: <String>['a', 'b'],
+    );
+    const singleEnum = ZorphyContractFieldSpec(
+      name: 'solo',
+      dartTypeSource: 'Solo',
+      typeKind: ContractFieldTypeKind.enumType,
+      enumValues: <String>['only'],
+    );
+    const dateField = ZorphyContractFieldSpec(
+      name: 'at',
+      dartTypeSource: 'DateTime',
+      typeKind: ContractFieldTypeKind.dateTime,
+    );
+    final variance = RegExp(
+      r'isNot\(equals\(RecordMockData\.single\(seed: 9\)\)\)',
+    );
+
+    expect(
+      ContractTestAstEmitter().emit(
+        spec(<ZorphyContractFieldSpec>[doubleField]),
+      ),
+      contains(variance),
+    );
+    expect(
+      ContractTestAstEmitter().emit(spec(<ZorphyContractFieldSpec>[numField])),
+      contains(variance),
+    );
+    expect(
+      ContractTestAstEmitter().emit(spec(<ZorphyContractFieldSpec>[multiEnum])),
+      contains(variance),
+    );
+    expect(
+      ContractTestAstEmitter().emit(
+        spec(<ZorphyContractFieldSpec>[singleEnum]),
+      ),
+      isNot(contains(variance)),
+    );
+    expect(
+      ContractTestAstEmitter().emit(spec(<ZorphyContractFieldSpec>[dateField])),
+      isNot(contains(variance)),
+    );
+  });
+
+  test('map-entry rows follow the rejectability predicate', () {
+    const keySpec = ZorphyContractFieldSpec(
+      name: 'key',
+      dartTypeSource: 'String',
+      typeKind: ContractFieldTypeKind.string,
+    );
+    const intKey = ZorphyContractFieldSpec(
+      name: 'key',
+      dartTypeSource: 'int',
+      typeKind: ContractFieldTypeKind.int,
+    );
+    const intValue = ZorphyContractFieldSpec(
+      name: 'value',
+      dartTypeSource: 'int',
+      typeKind: ContractFieldTypeKind.int,
+    );
+    const objectValue = ZorphyContractFieldSpec(
+      name: 'value',
+      dartTypeSource: 'Object?',
+      typeKind: ContractFieldTypeKind.object,
+    );
+    const rejectable = ZorphyContractFieldSpec(
+      name: 'counts',
+      dartTypeSource: 'Map<String, int>',
+      typeKind: ContractFieldTypeKind.map,
+      keyType: keySpec,
+      elementType: intValue,
+    );
+    const nullKey = ZorphyContractFieldSpec(
+      name: 'scores',
+      dartTypeSource: 'Map<Object?, int>',
+      typeKind: ContractFieldTypeKind.map,
+      elementType: intValue,
+    );
+    const nonStringKey = ZorphyContractFieldSpec(
+      name: 'byId',
+      dartTypeSource: 'Map<int, int>',
+      typeKind: ContractFieldTypeKind.map,
+      keyType: intKey,
+      elementType: intValue,
+    );
+    const objectMap = ZorphyContractFieldSpec(
+      name: 'raw',
+      dartTypeSource: 'Map<String, Object?>',
+      typeKind: ContractFieldTypeKind.map,
+      keyType: keySpec,
+      elementType: objectValue,
+    );
+    const listOfInt = ZorphyContractFieldSpec(
+      name: 'items',
+      dartTypeSource: 'List<int>',
+      typeKind: ContractFieldTypeKind.list,
+      elementType: intValue,
+    );
+    const title = 'names the offending entry path inside a map-typed field';
+    String emit(ZorphyContractFieldSpec field) =>
+        ContractTestAstEmitter().emit(spec(<ZorphyContractFieldSpec>[field]));
+
+    expect(emit(rejectable), contains(title));
+    expect(emit(rejectable), contains("badEntry0Wire['counts'] ="));
+    expect(emit(nullKey), contains(title));
+    expect(emit(nonStringKey), isNot(contains(title)));
+    expect(emit(objectMap), isNot(contains(title)));
+    expect(emit(listOfInt), isNot(contains(title)));
+  });
 }

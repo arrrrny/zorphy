@@ -43,7 +43,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CI_VERSION="${ZURAFFA_CI_VERSION:-^1.0.0}"
+CI_VERSION="${ZURAFFA_CI_VERSION:-^1.5.7}"
 PREP_TIMEOUT="${GATE_DETACHED_PREP_TIMEOUT:-60}"
 
 STATUS=""

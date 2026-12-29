@@ -8,6 +8,12 @@ final class _CachedIr {
 }
 
 class _ZorphySharedPartBuilder extends Builder {
+  /// The plugin pipeline wired into every composed part (#1461), or `null`
+  /// for the plain emission (the default — `zorphyBuilder`).
+  final PluginRegistry? registry;
+
+  _ZorphySharedPartBuilder({this.registry});
+
   @override
   Map<String, List<String>> get buildExtensions => const {
     '.dart': ['.zorphy.dart'],
@@ -55,8 +61,11 @@ class _ZorphySharedPartBuilder extends Builder {
 
   // #1383: hierarchy-component helpers; _PkgGraph is top-level at the end of this file.
 
-  static final Map<String, _PkgGraph> _packageGraphCache =
-      <String, _PkgGraph>{};
+  // #1438: keyed on the analysis SESSION object — `session.toString()` is a
+  // constant ("Instance of 'AnalysisSessionImpl'"), so the old string key never
+  // invalidated across sessions and leaked/stale. The value maps package root
+  // -> graph, preserving the per-root dimension of the old key.
+  static Expando<Map<String, _PkgGraph>> _packageGraphCache = Expando();
 
   static bool _isGeneratedPart(String path) {
     final base = path.split('/').last;
@@ -77,52 +86,68 @@ class _ZorphySharedPartBuilder extends Builder {
   /// so the root cannot be derived from a source uri; the package config maps
   /// the package name to its root. Walking up handles both a standalone
   /// package (cwd = package root) and a workspace-root config.
-  static Future<Uri?> _packageRootFromConfig(
-    BuildStep buildStep,
-    String packageName,
-  ) async {
-    // Prefer the build's own package config (cwd-independent — works for
-    // fixture packages the test harness builds), falling back to a walk-up
-    // from the working directory for standalone builds (#1383).
-    final buildConfig = await buildStep.packageConfig;
-    for (final package in buildConfig.packages) {
-      if (package.name != packageName) continue;
-      final root = package.root;
-      if (Directory('${root.path}/lib').existsSync()) return root;
+  /// The filesystem root of [packageName] as a PATH, from the build's own
+  /// package config (preferred — cwd-independent) or a walk-up from the working
+  /// directory. Returns null when unresolvable; the caller then degrades to the
+  /// closure-only build.
+  ///
+  /// #1439: this replaces the old `_packageRootFromConfig` /
+  /// `_onDiskPackageRoot` / `_resolveRootUri` trio, which each walked up with a
+  /// different depth and read `.path` off a `Uri` (mangling Windows `/C:/...`
+  /// and leaving `%20`-encoded spaces). One resolution here, via
+  /// `Uri.toFilePath()`, treating a URI as a filesystem path only when it is
+  /// `file:` — an `asset:` root is not a directory — and normalizing the
+  /// trailing slash so lib-relative AssetIds are exact.
+  Future<String?> _packageRoot(BuildStep buildStep, String packageName) async {
+    Future<String?> fromConfig(PackageConfig cfg) async {
+      for (final package in cfg.packages) {
+        if (package.name != packageName) continue;
+        final root = package.root;
+        if (root.scheme != 'file') continue; // asset:/other roots aren't dirs
+        final path = root.toFilePath().replaceAll(RegExp(r'/+$'), '');
+        if (Directory('$path/lib').existsSync()) return path;
+      }
+      return null;
     }
+
+    final fromBuild = await fromConfig(await buildStep.packageConfig);
+    if (fromBuild != null) return fromBuild;
+
+    // Walk-up fallback for standalone builds / fixtures the build config omits.
     var dir = Directory.current;
-    for (var i = 0; i < 16; i++) {
+    while (true) {
       final configFile = File('${dir.path}/.dart_tool/package_config.json');
       if (configFile.existsSync()) {
-        Map<String, dynamic> config = const <String, dynamic>{};
         try {
-          config =
+          final decoded =
               jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
+          for (final raw
+              in (decoded['packages'] as List<dynamic>? ?? const [])) {
+            final entry = raw as Map<String, dynamic>;
+            if (entry['name'] != packageName) continue;
+            final rootUri = entry['rootUri'];
+            if (rootUri is! String) continue;
+            // rootUri is relative to the .dart_tool/ dir holding the config;
+            // the trailing slash makes it resolve as a directory, and the
+            // trailing slash is stripped from the result below.
+            final base = Uri.file('${dir.path}/.dart_tool/');
+            for (final root in <Uri>[
+              base.resolveUri(Uri.parse(rootUri)),
+              Uri.file(dir.path).resolveUri(Uri.parse(rootUri)),
+            ]) {
+              if (root.scheme != 'file') continue;
+              final path = root.toFilePath().replaceAll(RegExp(r'/+$'), '');
+              if (Directory('$path/lib').existsSync()) return path;
+            }
+          }
         } on Object catch (_) {
-          config = const <String, dynamic>{};
-        }
-        for (final raw in (config['packages'] as List<dynamic>? ?? const [])) {
-          final entry = raw as Map<String, dynamic>;
-          if (entry['name'] != packageName) continue;
-          final rootUri = Uri.parse(entry['rootUri'] as String);
-          // rootUri is relative to the directory holding package_config.json
-          // (i.e. <dir>/.dart_tool/); resolve it there, verifying lib/ exists.
-          final base = Uri.file('${dir.path}/.dart_tool/');
-          final root = rootUri.isAbsolute ? rootUri : base.resolveUri(rootUri);
-          if (Directory('${root.path}/lib').existsSync()) return root;
-          final alt = Uri.file(dir.path).resolveUri(rootUri);
-          if (Directory('${alt.path}/lib').existsSync()) return alt;
+          // A config that will not resolve is skipped, not fatal.
         }
       }
       final parent = dir.parent;
       if (parent.path == dir.path) break; // reached the filesystem root
       dir = parent;
     }
-    // The package root could not be determined (e.g. a test harness with an
-    // empty package config). Fall back to the downstream-only closure instead
-    // of throwing: a single-library fixture still emits correctly, and real
-    // builds always resolve the input package so they get the full reverse
-    // closure (issue #1383).
     return null;
   }
 
@@ -147,52 +172,116 @@ class _ZorphySharedPartBuilder extends Builder {
     return null;
   }
 
-  static Future<_PkgGraph> _packageGraph(
+  /// The input package's library graph, enumerated ONCE per
+  /// (session, package root): every non-generated `.dart` under `lib/` plus the
+  /// input library when it lives outside `lib/` (a `test/`/`bin/` input), with
+  /// reverse-import edges built from the analyzer's resolved imports (no URI
+  /// string comparison — so the graph edges are scheme-correct by
+  /// construction). Cached per (session, root).
+  ///
+  /// #1439: this unifies the old `_packageGraph` (#1383) and `_packageLibraries`
+  /// (#1399) into ONE helper — the old two walked the package twice per build
+  /// step, the second without generated-part filtering or caching. The input is
+  /// added when it is outside `lib/` (the old `_packageLibraries` bailed entirely
+  /// on non-`package:` URIs, silently dropping the #1399 fix for `test/`
+  /// inputs).
+  Future<_PkgGraph> _packageGraph(
     BuildStep buildStep,
     LibraryElement inputLibrary,
   ) async {
     final packageName = buildStep.inputId.package;
-    // #1383: source uris are `package:` URIs in a build, so the root comes
-    // from the nearest .dart_tool/package_config.json (name -> root), not a
-    // source uri.
-    final packageRoot = await _packageRootFromConfig(buildStep, packageName);
-    if (packageRoot == null) {
-      // Unresolvable package root (e.g. a test harness with an empty package
-      // config): fall back to the downstream-only closure. A single-library
-      // fixture still emits correctly, and real builds always resolve the
-      // input package so they get the full reverse closure (#1383).
-      return _PkgGraph(const <LibraryElement>[], const {});
+    final rootPath = (await _packageRoot(
+      buildStep,
+      packageName,
+    ))?.replaceAll(RegExp(r'/+$'), '');
+    if (rootPath == null) {
+      // Unresolvable package root: degrade to the downstream-only closure.
+      return _PkgGraph(const <LibraryElement>[], const {}, const {});
     }
-    // Normalize away any trailing slash so libDir.path matches the paths
-    // listSync returns and the lib-relative AssetId rel is exact (#1383).
-    final rootPath = packageRoot.path.replaceAll(RegExp(r'/+$'), '');
-    final cacheKey = '${inputLibrary.session}|$rootPath';
-    final cached = _packageGraphCache[cacheKey];
+    final perRoot = _packageGraphCache[inputLibrary.session] ??=
+        <String, _PkgGraph>{};
+    final cached = perRoot[rootPath];
     if (cached != null) return cached;
+    final base = await _enumerateLibGraph(buildStep, packageName, rootPath);
+    perRoot[rootPath] = base;
+    // The input is normally under lib/ (in the cached graph). A test/ or bin/
+    // input is not: add it to a per-call graph so its hierarchy still resolves.
+    if (base.libraries.contains(inputLibrary)) return base;
+    return _withLibrary(base, inputLibrary, buildStep, packageName, rootPath);
+  }
+
+  /// Enumerates `lib/` (generated parts filtered) and builds the reverse
+  /// import/export edges. Returns an empty graph when the package root has no
+  /// readable `lib/` (never null — the graph is non-nullable by contract).
+  Future<_PkgGraph> _enumerateLibGraph(
+    BuildStep buildStep,
+    String packageName,
+    String rootPath,
+  ) async {
     final resolver = buildStep.resolver;
     final libraries = <LibraryElement>[];
     final byUri = <String, LibraryElement>{};
     final byFileUri = <String, LibraryElement>{};
     final importers = <LibraryElement, List<LibraryElement>>{};
+    final exporters = <LibraryElement, List<LibraryElement>>{};
     final libDir = Directory('$rootPath/lib');
-    if (libDir.existsSync()) {
-      for (final entity in libDir.listSync(recursive: true)) {
-        if (entity is! File || !entity.path.endsWith('.dart')) continue;
-        if (_isGeneratedPart(entity.path)) continue;
-        // AssetId paths are relative to the package's lib/ directory, so strip
-        // the "<root>/lib/" prefix — not the root alone (#1383).
-        final rel = entity.path.substring(libDir.path.length + 1);
-        final lib = await _resolveLibrary(resolver, packageName, rel);
-        if (lib == null) continue;
-        libraries.add(lib);
-        byUri[lib.uri.toString()] = lib;
-        // A relative import resolves to a file: uri, not the package: uri the
-        // enumeration keys on, so index both forms and match either (#1383).
-        byFileUri[lib.firstFragment.source.uri.toString()] = lib;
-        importers[lib] = <LibraryElement>[];
-      }
+    if (!libDir.existsSync()) return _PkgGraph(libraries, importers, exporters);
+    for (final entity in libDir.listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      if (_isGeneratedPart(entity.path)) continue;
+      // #1439: POSIX-relative via p.posix.relative (not a raw OS-separator
+      // substring) so AssetId paths are correct on Windows.
+      final rel = p.posix.relative(entity.path, from: libDir.path);
+      final lib = await _resolveLibrary(resolver, packageName, rel);
+      if (lib == null) continue;
+      libraries.add(lib);
+      byUri[lib.uri.toString()] = lib;
+      // A relative import resolves to a file: uri, not the package: uri the
+      // enumeration keys on, so index both forms and match either (#1383).
+      byFileUri[lib.firstFragment.source.uri.toString()] = lib;
+      importers[lib] = <LibraryElement>[];
     }
+    _buildEdges(libraries, byUri, byFileUri, importers, exporters);
+    return _PkgGraph(libraries, importers, exporters);
+  }
+
+  /// Adds [inputLibrary] (outside `lib/`, e.g. a `test/` input) to [base] and
+  /// recomputes the reverse edges over the enlarged set.
+  _PkgGraph _withLibrary(
+    _PkgGraph base,
+    LibraryElement inputLibrary,
+    BuildStep buildStep,
+    String packageName,
+    String rootPath,
+  ) {
+    final libraries = <LibraryElement>[...base.libraries, inputLibrary];
+    final byUri = <String, LibraryElement>{};
+    final byFileUri = <String, LibraryElement>{};
     for (final lib in libraries) {
+      byUri[lib.uri.toString()] = lib;
+      byFileUri[lib.firstFragment.source.uri.toString()] = lib;
+    }
+    final importers = <LibraryElement, List<LibraryElement>>{};
+    final exporters = <LibraryElement, List<LibraryElement>>{};
+    _buildEdges(libraries, byUri, byFileUri, importers, exporters);
+    return _PkgGraph(libraries, importers, exporters);
+  }
+
+  /// Builds reverse import/export edges (`importers[target] += importer`,
+  /// `exporters[target] += exporter`) from the analyzer's resolved imports and
+  /// exports — no URI string comparison, so the graph edges are scheme-correct
+  /// by construction (#1439). Exports are recorded so the reverse closure can
+  /// cross an export-only barrel (#1485).
+  void _buildEdges(
+    List<LibraryElement> libraries,
+    Map<String, LibraryElement> byUri,
+    Map<String, LibraryElement> byFileUri,
+    Map<LibraryElement, List<LibraryElement>> importers,
+    Map<LibraryElement, List<LibraryElement>> exporters,
+  ) {
+    for (final lib in libraries) {
+      importers.putIfAbsent(lib, () => <LibraryElement>[]);
+      exporters.putIfAbsent(lib, () => <LibraryElement>[]);
       for (final fragment in lib.fragments) {
         for (final import in fragment.libraryImports) {
           final target = import.importedLibrary;
@@ -203,11 +292,19 @@ class _ZorphySharedPartBuilder extends Builder {
             importers.putIfAbsent(targetLib, () => <LibraryElement>[]).add(lib);
           }
         }
+        for (final export in fragment.libraryExports) {
+          final target = export.exportedLibrary;
+          if (target == null) continue;
+          final targetLib =
+              byUri[target.uri.toString()] ?? byFileUri[target.uri.toString()];
+          if (targetLib != null) {
+            // [lib] re-exports [targetLib]; the reverse closure must cross this
+            // edge so a child reached through an export-only barrel is found.
+            exporters.putIfAbsent(targetLib, () => <LibraryElement>[]).add(lib);
+          }
+        }
       }
     }
-    final graph = _PkgGraph(libraries, importers);
-    _packageGraphCache[cacheKey] = graph;
-    return graph;
   }
 
   /// The input library's hierarchy COMPONENT: the downstream closure plus every
@@ -223,8 +320,15 @@ class _ZorphySharedPartBuilder extends Builder {
     final queue = <LibraryElement>[...downstream];
     while (queue.isNotEmpty) {
       final lib = queue.removeLast();
-      for (final importer in graph.importers[lib] ?? const <LibraryElement>[]) {
-        if (included.add(importer)) queue.add(importer);
+      // Both reverse edge directions: who imports [lib] AND who re-exports
+      // [lib]. The export edge is what closes the barrel gap — a child that
+      // reaches [lib] through an export-only barrel is found via the barrel
+      // (#1485).
+      for (final neighbor in <LibraryElement>[
+        ...graph.importers[lib] ?? const <LibraryElement>[],
+        ...graph.exporters[lib] ?? const <LibraryElement>[],
+      ]) {
+        if (included.add(neighbor)) queue.add(neighbor);
       }
     }
     return included.toList();
@@ -239,12 +343,21 @@ class _ZorphySharedPartBuilder extends Builder {
       allowSyntaxErrors: true,
     );
     // #1383: resolve the hierarchy COMPONENT (downstream closure + reverse
-    // import closure), not just the downstream closure — the latter misses the
+    // import/export closure), not just the downstream closure — the latter misses the
     // libraries that declare subtypes of the input's classes, so a class with
     // cross-library children was wrongly emitted as a final leaf with no
     // unnamed constructor. The full component gives the resolver correct
     // leaf-ness while keeping the graph scoped to the input's hierarchy.
-    final downstream = _samePackageClosure(inputLibrary);
+    // #1439: ONE package-graph enumeration (cached, generated-filtered) and ONE
+    // IR resolution per build step. The hierarchy component (downstream closure
+    // + reverse-import closure) already contains every cross-library child (the
+    // reverse edge), so this single IR serves both emitters — the old code
+    // resolved twice over two different walks (`_packageGraph` +
+    // `_packageLibraries`) with the second without generated-part filtering.
+    final downstream = _samePackageClosure(
+      inputLibrary,
+      buildStep.inputId.package,
+    );
     final graph = await _packageGraph(buildStep, inputLibrary);
     final libraries = _hierarchyComponent(graph, downstream);
     final ir = await resolveWithCache(buildStep, libraries, inputLibrary);
@@ -260,30 +373,16 @@ class _ZorphySharedPartBuilder extends Builder {
     // cross-library class into a second part — a duplicate-definition error.
     //
     // A cross-library leaf is NOT a graph root (the base is), so filtering the
-    // roots alone would drop it. Walk every root's subtree, keep the nodes
-    // declared in the input library, and re-root at the input library's
-    // topmost kept node (the one whose parent is declared elsewhere) — the
-    // composer then emits that node and its input-local descendants, with the
-    // cross-library base already resolved into `superTypes` for the field
-    // merge and the `extends` edge.
+    // roots alone would drop it. Re-root at the input library's topmost kept
+    // node (the one whose parent is declared elsewhere) — the composer then
+    // emits that node and its input-local descendants, with the cross-library
+    // base already resolved into `superTypes` for the field merge and the
+    // `extends` edge. Deduped into _topmostLocalRoots (the old inline copy is
+    // gone; #1439).
     final inputPrefix = '${inputLibrary.uri.toString()}#';
     bool isLocal(ZorphyNodeIr node) =>
         node.qualifiedName.startsWith(inputPrefix);
-    final localRoots = <ZorphyNodeIr>[];
-    for (final root in ir.roots) {
-      void collect(ZorphyNodeIr node, ZorphyNodeIr? parent) {
-        if (isLocal(node)) {
-          if (parent == null || !isLocal(parent)) localRoots.add(node);
-        }
-        // Always descend: a cross-library base is not local, but its local
-        // leaf children are exactly what this library must emit.
-        for (final child in node.directSubTypes) {
-          collect(child, node);
-        }
-      }
-
-      collect(root, null);
-    }
+    final roots = _topmostLocalRoots(ir, inputLibrary);
     // The full graph stays in `nodes` so the leaf's field merge and `extends`
     // edge resolve against the base; only the locally-declared nodes are
     // emitted as top-level surfaces (issue #278).
@@ -291,9 +390,12 @@ class _ZorphySharedPartBuilder extends Builder {
       for (final node in ir.nodes.values)
         if (isLocal(node)) node.qualifiedName,
     };
-    final localIr = PolymorphicIr(
+    // The single resolved IR, re-rooted at the input's topmost local nodes —
+    // used for BOTH the local and class emission (the component carries every
+    // cross-library child via the reverse closure, so no second resolution).
+    final resolvedIr = PolymorphicIr(
       nodes: ir.nodes,
-      roots: localRoots,
+      roots: roots,
       diagnostics: ir.diagnostics,
     );
     // Resolve the consumer's formatter policy from its package config BEFORE
@@ -308,26 +410,29 @@ class _ZorphySharedPartBuilder extends Builder {
       buildStep.inputId,
       inputLibrary.uri,
     );
-    final classIr = await _fullGraphLocalIr(
-      buildStep,
-      inputLibrary,
-      localRoots,
-    );
-    final output = const ArchetypeComposer().compose(
-      localIr,
-      // #1399: the CLASS emitter gets the full same-package graph (with
-      // cross-library children) so a parent extended from another library is
-      // not emitted as a finalized leaf; every other emitter keeps the
-      // forward-closure `localIr` and is unaffected. When the full graph is
-      // unavailable (`classIr == null`) the class emitter falls back to
-      // `localIr`, i.e. the pre-#1399 emission.
-      classIr: classIr,
+    final providedImportUris = registry == null
+        ? null
+        : <String>{
+            for (final fragment in inputLibrary.fragments)
+              for (final import in fragment.libraryImports)
+                import.uri.toString(),
+            for (final fragment in inputLibrary.fragments)
+              for (final export in fragment.libraryExports)
+                export.uri.toString(),
+          };
+    final output = ArchetypeComposer(registry: registry).compose(
+      resolvedIr,
+      // #1439: the CLASS emitter gets the same single IR (re-rooted above) —
+      // the hierarchy component includes every cross-library child, so the
+      // full-package re-resolution the old code did is gone.
+      classIr: resolvedIr,
       onlyNodeQualNames: localNames,
       visibleMockContracts: visibleMockContracts(inputLibrary, ir),
       visibleNodeNames: visibleNodeNames(inputLibrary, ir),
-      foreignMockContracts: foreignMockContracts(inputLibrary, localIr),
+      foreignMockContracts: foreignMockContracts(inputLibrary, resolvedIr),
       trailingCommas: trailingCommas,
       languageVersion: canonicalFormatVersion(languageVersion),
+      providedImportUris: providedImportUris,
     );
     if (output.isEmpty) return;
 
@@ -338,6 +443,65 @@ class _ZorphySharedPartBuilder extends Builder {
     // `_br_/` mirror tree.
     final libraryFileName = buildStep.inputId.pathSegments.last;
     final outputId = buildStep.inputId.changeExtension('.zorphy.dart');
+
+    // #1490: refuse to write an orphan part. A library zorphy builds must
+    // declare `part '<library>.zorphy.dart';`; otherwise the emitted part is a
+    // file nothing imports (never pulled into any compilation) — the silent
+    // orphan this guards. The expected part URI is derived from the RESOLVED
+    // input library URI so it is scheme/package-consistent. The declared part
+    // directives are read from the RESOLVED COMPILATION UNIT (not a fragment):
+    // the generated part may not exist yet on a first build (it is the output),
+    // and analyzer 14.8.0's fragment API exposes no part URI (the DirectiveUri
+    // is empty and LibraryFragment has no `uri`), so only the AST can read the
+    // declared part regardless of whether the file exists.
+    final expectedPartName = libraryFileName.replaceFirst(
+      RegExp(r'\.dart$'),
+      '.zorphy.dart',
+    );
+    final inputUri = inputLibrary.uri;
+    final lastDot = inputUri.path.lastIndexOf('.');
+    final expectedPartUri = lastDot < 0
+        ? inputUri
+        : inputUri.replace(
+            path: '${inputUri.path.substring(0, lastDot)}.zorphy.dart',
+          );
+    // Reading the declared part URIs needs the AST. Real build_runner resolvers
+    // implement `compilationUnitFor`; a stub that does not (e.g. the emitter
+    // smoke in the downstream-compat gate) cannot inspect declarations at all,
+    // so there is nothing to refuse — but we also must not crash on such a
+    // resolver. Any other error from resolving the unit propagates (fail loudly).
+    var declaresPart = false;
+    var canInspect = false;
+    try {
+      final compilationUnit = await buildStep.resolver.compilationUnitFor(
+        buildStep.inputId,
+      );
+      canInspect = true;
+      for (final directive in compilationUnit.directives) {
+        final uriString = directive is PartDirective
+            ? directive.uri.stringValue
+            : null;
+        if (uriString != null &&
+            inputUri.resolve(uriString) == expectedPartUri) {
+          declaresPart = true;
+          break;
+        }
+      }
+    } on UnsupportedError catch (_) {
+      // UnimplementedError is a subtype of UnsupportedError, so this covers a
+      // resolver with no AST inspection (e.g. an emitter-smoke stub) — there
+      // is nothing to refuse. Any other error from resolving the unit
+      // propagates (fail loudly).
+      canInspect = false;
+    }
+    if (canInspect && !declaresPart) {
+      throw InvalidGenerationSourceError(
+        'Library $libraryFileName is built by zorphy but does not declare '
+        "'part $expectedPartName;' --> fix: add the part directive to the "
+        'library and re-run build_runner.',
+      );
+    }
+
     // Pin the format width in the emitted file itself (#585). The builder
     // formats at the default width (80); a consumer whose formatter config
     // sets `page_width: 120` would otherwise re-wrap generated signatures on
@@ -365,11 +529,67 @@ class _ZorphySharedPartBuilder extends Builder {
       languageVersion: languageVersion,
       trailingCommas: trailingCommas,
     );
+    // #1439: validate the generated part is wired into its input (the input
+    // must declare `part '<generated>';`); log a warning via package:logging
+    // if it is not (an orphan part would not be included). Skips silently when
+    // the resolver cannot hand back the AST (test harnesses).
+    await _validatePartDirective(buildStep, outputId);
     await buildStep.writeAsString(outputId, source);
   }
 
-  List<LibraryElement> _samePackageClosure(LibraryElement root) {
-    final rootPackage = root.uri.pathSegments.first;
+  /// Logs a warning via `package:logging` when the input library's source does
+  /// not declare a part directive for [outputId], i.e. the emitted part would
+  /// be an orphan and not included by the input. #1439: the old code emitted
+  /// the part without checking the wiring. Skips silently when the input source
+  /// cannot be read (test harnesses), so it never fails a build or pollutes
+  /// their logs.
+  Future<void> _validatePartDirective(
+    BuildStep buildStep,
+    AssetId outputId,
+  ) async {
+    final generatedName = outputId.pathSegments.last;
+    String source;
+    try {
+      source = await buildStep.readAsString(buildStep.inputId);
+    } on Object catch (_) {
+      return;
+    }
+    if (source.isEmpty) return; // harness stub; nothing to check against
+    final partDirective = RegExp(
+      "part\\s+['\"][^'\"]*${RegExp.escape(generatedName)}[^'\"]*['\"]",
+    );
+    if (!partDirective.hasMatch(source)) {
+      log.warning(
+        'zorphy: input library does not declare a part for the generated '
+        '$generatedName; the emitted part may be an orphan and not included.',
+      );
+    }
+  }
+
+  /// The input library's same-package closure: [root] plus every library it
+  /// (transitively) imports or re-exports within the same package.
+  ///
+  /// #1439: scheme-aware package identity. The old code compared
+  /// `uri.pathSegments.first`, which for a `file:` URI is the first PATH
+  /// segment (`'Users'` for `file:///Users/...`) — matching unrelated packages
+  /// and dropping same-package `package:` imports. Now a `package:` target
+  /// matches when its package segment equals [packageName] (from
+  /// `buildStep.inputId.package`), and a `file:` target (a relative import) is
+  /// same-package by construction.
+  List<LibraryElement> _samePackageClosure(
+    LibraryElement root,
+    String packageName,
+  ) {
+    bool isSamePackage(LibraryElement lib) {
+      final uri = lib.uri;
+      if (uri.scheme == 'package') {
+        return uri.pathSegments.isNotEmpty &&
+            uri.pathSegments.first == packageName;
+      }
+      // A relative (file:) import stays within the importing package.
+      return uri.scheme == 'file';
+    }
+
     final seen = <LibraryElement>{root};
     final pending = <LibraryElement>[root];
     final result = <LibraryElement>[];
@@ -393,7 +613,7 @@ class _ZorphySharedPartBuilder extends Builder {
         ];
         for (final target in reachable) {
           if (target == null) continue;
-          if (target.uri.pathSegments.first != rootPackage) continue;
+          if (!isSamePackage(target)) continue;
           if (seen.add(target)) pending.add(target);
         }
       }
@@ -409,158 +629,17 @@ class _ZorphySharedPartBuilder extends Builder {
   // resolve it as ONE graph so the class emitter sees every child and can
   // choose a valid cross-library modifier. Every other emitter keeps the
   // forward-closure graph ([localIr]); only class emission uses this.
-  Future<PolymorphicIr?> _fullGraphLocalIr(
-    BuildStep buildStep,
-    LibraryElement inputLibrary,
-    List<ZorphyNodeIr> closureLocalRoots,
-  ) async {
-    final fullLibraries = await _packageLibraries(buildStep, inputLibrary);
-    // Enumeration failed (nothing beyond the input): fall back to the
-    // closure graph so generation still works, just without the #1399 fix
-    // for this build step.
-    if (fullLibraries.length <= 1) return null;
-    final fullIr = await resolveWithCache(
-      buildStep,
-      fullLibraries,
-      inputLibrary,
-    );
-    // Re-root at the input library's topmost nodes USING THE FULL GRAPH's
-    // node objects (with their real cross-library children); the closure
-    // roots carry a pruned child list.
-    final fullRoots = _topmostLocalRoots(fullIr, inputLibrary);
-    if (fullRoots.isEmpty) return null;
-    return PolymorphicIr(
-      nodes: fullIr.nodes,
-      roots: fullRoots,
-      diagnostics: fullIr.diagnostics,
-    );
-  }
-
-  /// Every library in [inputLibrary]'s package, resolved through the build
-  /// resolver. The package root comes from the ON-DISK package_config.json
-  /// (build_runner's in-memory config exposes asset URIs, not file paths, so
-  /// the disk file is read for globbing). Returns just [inputLibrary] when
-  /// enumeration is unavailable, which the caller treats as "degrade to the
-  /// closure graph".
-  Future<List<LibraryElement>> _packageLibraries(
-    BuildStep buildStep,
-    LibraryElement inputLibrary,
-  ) async {
-    final uriString = inputLibrary.uri.toString();
-    if (!uriString.startsWith('package:')) {
-      return <LibraryElement>[inputLibrary];
-    }
-    final packageName = uriString.substring(
-      'package:'.length,
-      uriString.indexOf('/', 'package:'.length),
-    );
-    final inputLibRelative = uriString.substring(
-      uriString.indexOf('/', 'package:'.length) + 1,
-    ); // e.g. lib/crosslib/base_shape.dart
-    final packageRoot = _onDiskPackageRoot(packageName, inputLibRelative);
-    if (packageRoot == null) return <LibraryElement>[inputLibrary];
-    final discovered = <LibraryElement>{inputLibrary};
-    final libDir = Directory('$packageRoot/lib');
-    if (!libDir.existsSync()) return discovered.toList();
-    final dartFiles = <String>[];
-    void walk(String dir) {
-      for (final entity in Directory(dir).listSync()) {
-        if (entity is File && entity.path.endsWith('.dart')) {
-          dartFiles.add(entity.path);
-        } else if (entity is Directory) {
-          walk(entity.path);
-        }
-      }
-    }
-
-    walk(libDir.path);
-    for (final file in dartFiles) {
-      final relative = file.substring(packageRoot.length + 1);
-      try {
-        final library = await buildStep.resolver.libraryFor(
-          AssetId(packageName, relative),
-        );
-        discovered.add(library);
-      } on Object catch (_) {
-        // Not in this build step's asset graph — skip; the forward closure
-        // still covers the import edge.
-      }
-    }
-    return discovered.toList();
-  }
-
-  /// The on-disk package root (file path) for [packageName], read from the
-  /// nearest `.dart_tool/package_config.json` walking up from the build root.
-  /// The config's `rootUri` is relative to the `.dart_tool` dir that holds
-  /// the config; the entry is accepted only when it resolves to a directory
-  /// containing [inputLibRelative]. Returns null when no file-root entry is
-  /// found (caller degrades to the closure graph).
-  String? _onDiskPackageRoot(String packageName, String inputLibRelative) {
-    var dir = Directory.current;
-    for (var depth = 0; depth < 8; depth++) {
-      final config = File('${dir.path}/.dart_tool/package_config.json');
-      if (config.existsSync()) {
-        try {
-          final decoded =
-              jsonDecode(config.readAsStringSync()) as Map<String, dynamic>;
-          final packages = decoded['packages'] as List<dynamic>?;
-          if (packages != null) {
-            for (final raw in packages) {
-              final entry = raw as Map<String, dynamic>;
-              if (entry['name'] != packageName) continue;
-              final rootUri = entry['rootUri'] as String?;
-              if (rootUri == null) continue;
-              final packageRoot = _resolveRootUri(rootUri, config.parent.path);
-              if (packageRoot == null) continue;
-              // The analyzer's library URI may omit the `lib/` prefix (build
-              // assets), so accept either form when verifying the root holds
-              // this library.
-              if (File('$packageRoot/$inputLibRelative').existsSync() ||
-                  File('$packageRoot/lib/$inputLibRelative').existsSync()) {
-                return packageRoot;
-              }
-            }
-          }
-        } on Object catch (_) {
-          // A config that will not resolve is skipped, not fatal.
-        }
-      }
-      final parent = dir.parent;
-      if (parent.path == dir.path) break;
-      dir = parent;
-    }
-    return null;
-  }
-
-  /// Resolve a package_config `rootUri` to a filesystem path. `rootUri` is
-  /// relative to the directory containing package_config.json (the `.dart_tool/`
-  /// dir), not to the package root.
-  String? _resolveRootUri(String rootUri, String configDir) {
-    try {
-      if (rootUri.startsWith('file:')) return Uri.parse(rootUri).toFilePath();
-      // configDir is the directory CONTAINING package_config.json (.dart_tool/);
-      // rootUri is relative to it. Uri.resolve treats the base's last segment
-      // as a file, so a trailing slash makes .dart_tool count as a directory
-      // and '../' climb to the package root instead of past it. The trailing
-      // slash is an internal artifact of that resolution — strip it so the
-      // result is a clean directory path.
-      final resolved = Uri.file('$configDir/').resolve(rootUri).toFilePath();
-      return resolved.replaceAll(RegExp(r'/+$'), '');
-    } on Object catch (_) {
-      return null;
-    }
-  }
-
-  /// The input library's topmost nodes in [fullIr], using the full graph's
-  /// node objects (with their real cross-library children).
+  /// The input library's topmost nodes in [ir]: the local nodes whose parent is
+  /// declared outside the input library (or null), using [ir]'s node objects.
+  /// Single implementation — the old inline copy in `_build` is gone (#1439).
   List<ZorphyNodeIr> _topmostLocalRoots(
-    PolymorphicIr fullIr,
+    PolymorphicIr ir,
     LibraryElement inputLibrary,
   ) {
     final prefix = '${inputLibrary.uri.toString()}#';
     bool isLocal(ZorphyNodeIr node) => node.qualifiedName.startsWith(prefix);
     final roots = <ZorphyNodeIr>[];
-    for (final root in fullIr.roots) {
+    for (final root in ir.roots) {
       void collect(ZorphyNodeIr node, ZorphyNodeIr? parent) {
         if (isLocal(node)) {
           if (parent == null || !isLocal(parent)) roots.add(node);
@@ -598,25 +677,6 @@ class _ZorphySharedPartBuilder extends Builder {
   @visibleForTesting
   static int libraryIrCacheLimit = 512;
 
-  /// Whether the retained entries belong to [root] under [session].
-  ///
-  /// The analysis session identifies the analyzer state; when a root exposes
-  /// none, the root library itself is the identity.
-  static bool _cacheValidFor(
-    Object? session,
-    LibraryElement root,
-    Object? previous,
-  ) {
-    // The retained entry is keyed by the analysis SESSION when the root
-    // exposes one, and by the root library itself otherwise. Comparing one
-    // `retained` value keeps the comparison single-sited: `identical(a, b)`'s
-    // argument swap is behaviorally identical (identical is symmetric), an
-    // equivalent mutant no test can kill, so the source is written so that
-    // rule has nothing to rewrite.
-    final Object retained = session ?? root;
-    return retained == previous;
-  }
-
   @visibleForTesting
   Future<PolymorphicIr> resolveWithCache(
     BuildStep buildStep,
@@ -624,7 +684,7 @@ class _ZorphySharedPartBuilder extends Builder {
     LibraryElement root,
   ) async {
     final Object session = root.session;
-    if (!_cacheValidFor(session, root, _irCacheKey)) {
+    if (!_BuilderCoreSupport._cacheValidFor(session, root, _irCacheKey)) {
       _irCacheKey = session;
       _irCache.clear();
       _libraryIrCache.clear();
@@ -712,9 +772,14 @@ class _ZorphySharedPartBuilder extends Builder {
 /// #1383: the input package's full library set plus reverse import edges,
 /// enumerated once per (analysis session, package root) and cached.
 class _PkgGraph {
-  _PkgGraph(this.libraries, this.importers);
+  _PkgGraph(this.libraries, this.importers, this.exporters);
   final List<LibraryElement> libraries;
 
-  /// Reverse edges: importers[target] = same-package libraries importing target.
+  /// Reverse import edges: importers[target] = same-package libraries importing target.
   final Map<LibraryElement, List<LibraryElement>> importers;
+
+  /// Reverse export edges: exporters[target] = same-package libraries that
+  /// re-export target. The hierarchy closure walks these too so a library
+  /// reached only through an export-only barrel is not dropped (#1485).
+  final Map<LibraryElement, List<LibraryElement>> exporters;
 }
