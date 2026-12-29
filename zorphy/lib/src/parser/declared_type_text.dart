@@ -50,6 +50,20 @@ bool _isVisibleUnprefixed(DartType type, LibraryFragment? library) {
       for (final argument in current.typeArguments) {
         if (!visible(argument)) return false;
       }
+    } else if (current is RecordType) {
+      // Recurse into record fields so a record holding a prefix-only or
+      // invalid argument is not mistaken for visible (issue #1440).
+      for (final field in current.positionalFields) {
+        if (!visible(field.type)) return false;
+      }
+      for (final field in current.namedFields) {
+        if (!visible(field.type)) return false;
+      }
+    } else if (current is FunctionType) {
+      if (!visible(current.returnType)) return false;
+      for (final parameter in current.formalParameters) {
+        if (!visible(parameter.type)) return false;
+      }
     }
     return true;
   }
@@ -73,6 +87,19 @@ bool _containsInvalidType(DartType type) {
   if (type is InvalidType) return true;
   if (type is InterfaceType) {
     return type.typeArguments.any(_containsInvalidType);
+  }
+  if (type is RecordType) {
+    // Recurse into record fields (issue #1440).
+    return type.positionalFields.any(
+          (field) => _containsInvalidType(field.type),
+        ) ||
+        type.namedFields.any((field) => _containsInvalidType(field.type));
+  }
+  if (type is FunctionType) {
+    if (_containsInvalidType(type.returnType)) return true;
+    return type.formalParameters.any(
+      (parameter) => _containsInvalidType(parameter.type),
+    );
   }
   return false;
 }

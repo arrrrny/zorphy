@@ -3,77 +3,102 @@
 /// Part of `helpers.dart`; see the facade for the shared emission utilities.
 part of '../helpers.dart';
 
-String replaceDollarTypesWithConcrete(String type) {
-  // Handle outer nullability
-  final isOuterNullable = type.endsWith('?');
-  final baseType = isOuterNullable ? type.substring(0, type.length - 1) : type;
+String replaceDollarTypesWithConcrete(String type) => _processDollarType(type);
 
-  // Recursively process nested generics
-  String processNestedType(String input) {
-    // 1. If it's a generic type like List<...>, Map<...>, or Prefixed.Type<...>
-    // First find the last top-level generic bracket pair
-    final firstBracket = input.indexOf('<');
-    final lastBracket = input.lastIndexOf('>');
-
-    if (firstBracket != -1 && lastBracket > firstBracket) {
-      final baseType = input.substring(0, firstBracket);
-      final innerContent = input.substring(firstBracket + 1, lastBracket);
-
-      // Split inner content by commas, but only at top level (not inside nested brackets)
-      final arguments = <String>[];
-      var bracketDepth = 0;
-      var currentArgument = <String>[];
-
-      for (var i = 0; i < innerContent.length; i++) {
-        final char = innerContent[i];
-        if (char == '<') {
-          bracketDepth++;
-          currentArgument.add(char);
-        } else if (char == '>') {
-          bracketDepth--;
-          currentArgument.add(char);
-        } else if (char == ',') {
-          switch (bracketDepth) {
-            case 0:
-              arguments.add(currentArgument.join());
-              currentArgument = <String>[];
-              break;
-            default:
-              currentArgument.add(char);
-          }
-        } else {
-          currentArgument.add(char);
-        }
-      }
-      arguments.add(currentArgument.join());
-
-      final processedArgs = arguments
-          .map((arg) => processNestedType(arg))
-          .join(',');
-
-      // Remove $ only from the base type name if it has a prefix
-      final cleanedBase = baseType.contains('.')
-          ? baseType.substring(0, baseType.lastIndexOf('.') + 1) +
-                baseType
-                    .substring(baseType.lastIndexOf('.') + 1)
-                    .replaceAll('\$', '')
-          : baseType.replaceAll('\$', '');
-
-      return '$cleanedBase<$processedArgs>';
-    }
-
-    // 2. Simple types (potentially with prefix and nullability)
-    final isNullable = input.endsWith('?');
-    final base = isNullable ? input.substring(0, input.length - 1) : input;
-
-    final cleanedBase = base.contains('.')
-        ? base.substring(0, base.lastIndexOf('.') + 1) +
-              base.substring(base.lastIndexOf('.') + 1).replaceAll('\$', '')
-        : base.replaceAll('\$', '');
-
-    return '$cleanedBase${isNullable ? '?' : ''}';
-  }
-
-  final result = processNestedType(baseType);
-  return '$result${isOuterNullable ? '?' : ''}';
+/// Strips `$` from every identifier in [type], preserving all Record/Function
+/// group syntax and nested generics.
+///
+/// A `<...>` is treated as a generic argument list only when it sits at
+/// top-level bracket depth and closes at the end; a parenthesized Record or
+/// Function group is a leaf, so its inner `<...>` is never sliced out
+/// (issue #1440: `($Foo<int>, $Bar)` -> `(Foo<int>, Bar)`, not `(Foo<int>`).
+String _processDollarType(String input) {
+  final isNullable = input.endsWith('?');
+  final base = isNullable ? input.substring(0, input.length - 1) : input;
+  final processed = _processDollarTypeBase(base);
+  return '$processed${isNullable ? '?' : ''}';
 }
+
+String _processDollarTypeBase(String input) {
+  final genStart = _topLevelGenericStart(input);
+  if (genStart == -1) return _stripDollarLeaf(input);
+  final end = input.length - 1;
+  final base = input.substring(0, genStart);
+  final args = input.substring(genStart + 1, end);
+  final cleanedBase = _stripDollarBase(base);
+  final processedArgs = _splitDollarArgs(args)
+      .map(_processDollarType)
+      .join(',');
+  return '$cleanedBase<$processedArgs>';
+}
+
+/// The index of the `<` starting [input]'s trailing generic, or `-1` when
+/// [input] is not one: the `<` must sit at top-level bracket depth (not inside
+/// a Record/Function group) and its matching `>` must be the final character.
+int _topLevelGenericStart(String input) {
+  var depth = 0;
+  for (var i = 0; i < input.length; i++) {
+    final char = input[i];
+    if (char == '(' || char == '{' || char == '[') {
+      depth++;
+      continue;
+    }
+    if (char == ')' || char == '}' || char == ']') {
+      depth--;
+      continue;
+    }
+    if (char == '<' && depth == 0) {
+      var angleDepth = 1;
+      var j = i + 1;
+      while (j < input.length) {
+        final argChar = input[j];
+        if (argChar == '<') {
+          angleDepth++;
+        } else if (argChar == '>') {
+          angleDepth--;
+          if (angleDepth == 0) {
+            return j == input.length - 1 ? i : -1;
+          }
+        }
+        j++;
+      }
+      return -1;
+    }
+  }
+  return -1;
+}
+
+/// Splits [args] on top-level commas, tracking every bracket kind so a Record
+/// or Function group inside the arguments does not split its own commas.
+List<String> _splitDollarArgs(String args) {
+  final parts = <String>[];
+  var depth = 0;
+  var start = 0;
+  for (var i = 0; i < args.length; i++) {
+    final char = args[i];
+    if (char == '<' || char == '(' || char == '{' || char == '[') {
+      depth++;
+    } else if (char == '>' || char == ')' || char == '}' || char == ']') {
+      depth--;
+    } else if (char == ',' && depth == 0) {
+      parts.add(args.substring(start, i));
+      start = i + 1;
+    }
+  }
+  parts.add(args.substring(start));
+  return parts;
+}
+
+/// Removes `$` from [base]'s identifiers, matching the original rule: a dotted
+/// base keeps its prefix and strips `$` from the last segment only; a
+/// non-dotted base strips every `$`.
+String _stripDollarBase(String base) {
+  if (base.contains('.')) {
+    final lastDot = base.lastIndexOf('.');
+    return base.substring(0, lastDot + 1) +
+        base.substring(lastDot + 1).replaceAll('\$', '');
+  }
+  return base.replaceAll('\$', '');
+}
+
+String _stripDollarLeaf(String input) => _stripDollarBase(input);
