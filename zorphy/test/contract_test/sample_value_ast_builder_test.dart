@@ -920,5 +920,17 @@ void main() {
         '100',
       );
     });
+
+    test('uint8List fields synthesize unequal byte-list pairs', () {
+      const field = ZorphyContractFieldSpec(
+        name: 'bytes',
+        dartTypeSource: 'Uint8List',
+        typeKind: ContractFieldTypeKind.uint8List,
+      );
+      final pair = builder.buildPair(field);
+      expect(_source(pair.baseline), contains('Uint8List.fromList'));
+      expect(_source(pair.mutated), contains('Uint8List.fromList'));
+      expect(_source(pair.baseline), isNot(_source(pair.mutated)));
+    });
   });
 }

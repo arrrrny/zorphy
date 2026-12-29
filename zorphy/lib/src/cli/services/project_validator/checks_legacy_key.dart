@@ -114,7 +114,7 @@ extension _ProjectValidatorLegacyKey on ProjectValidator {
         findings.add(
           ValidationFinding(
             message:
-                '[ZORPHY_E007] '
+                '[ZORPHY_W007] '
                 '${declaration.namePart.typeName.lexeme} still parameterizes '
                 'its archetype base with the untyped composite key '
                 '`Map<String, Object?>` at '

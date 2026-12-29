@@ -179,4 +179,53 @@ void main() {
       expect(visibleMockContracts(root, ir), contains('Local'));
     },
   );
+
+  test(
+    'foreignMockContracts preserves an import prefix on the field type',
+    () async {
+      // #1439: a foreign archetype referenced through an import prefix
+      // (`p.ZfaMoney`) must register under the prefixed spelling so the emitter
+      // seeds `p.ZfaMoneyMockData`, not the bare (unresolved) name.
+      write(
+        'foreign.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n"
+            '@ZorphyValue()\n'
+            r'abstract class $ZfaMoney {'
+            '\n'
+            '  int get amountMinor;\n'
+            '}\n\n'
+            r'final class ZfaMoney implements $ZfaMoney {'
+            '\n'
+            '  const ZfaMoney(this.amountMinor);'
+            '\n'
+            '  @override\n'
+            '  final int amountMinor;\n'
+            '}\n\n'
+            'final class ZfaMoneyMockData {\n'
+            '  ZfaMoneyMockData._();\n\n'
+            '  static ZfaMoney single({int seed = 0, int depth = 0}) =>\n'
+            '      ZfaMoney(seed + 1000);\n\n'
+            '  static ZfaMoney? maybeSingle({int seed = 0, int depth = 0}) =>\n'
+            '      single(seed: seed, depth: depth);\n'
+            '}\n',
+      );
+      write(
+        'consumer.dart',
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'foreign.dart' as p;\n"
+            "part 'consumer.zorphy.dart';\n\n"
+            '@ZorphyValue()\n'
+            r'abstract class $Holder {'
+            '\n'
+            '  p.ZfaMoney get money;\n'
+            '}\n',
+      );
+      final libraries = await resolveAll(['foreign.dart', 'consumer.dart']);
+      final root = libraries.firstWhere(
+        (l) => l.uri.pathSegments.last == 'consumer.dart',
+      );
+      final ir = await irOfLibraries(root, libraries);
+      expect(foreignMockContracts(root, ir), contains('p.ZfaMoney'));
+    },
+  );
 }
