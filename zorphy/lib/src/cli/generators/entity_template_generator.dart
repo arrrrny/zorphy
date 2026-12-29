@@ -289,4 +289,73 @@ class EntityTemplateGenerator {
     }
     return match.group(1)!;
   }
+
+  /// The components expression source for [index] — `#a`/`[#a, #b]` for a
+  /// symbol index or `['a.b', 'c.d']` for a path index (issue #1456).
+  /// Public so the `add-index` duplicate guard compares the same emission.
+  static String indexComponentsSource(IndexDefinition index) =>
+      index.paths != null
+      ? _EntityTemplateSpecsA._indexPathsExpression(index.paths!)
+      : _EntityTemplateSpecsA._indexComponentsExpression(index.fields);
+
+  /// The `@ZorphyIndex(...)` annotation source for [index] — the symbol form
+  /// `@ZorphyIndex([#a, #b], unique: true)` or the nested-path form
+  /// `@ZorphyIndex(['a.b', 'c.d'])` (issue #1456, `zorphy add-index`).
+  ///
+  /// Returned unformatted (a `#symbol` argument is only valid in a constant
+  /// annotation context, not standalone); the `add-index` caller splices it
+  /// into the class and formats the whole file, exactly like the create path.
+  static String generateIndexAnnotation(IndexDefinition index) {
+    final isPath = index.paths != null;
+    final components = isPath
+        ? _EntityTemplateSpecsA._indexPathsExpression(index.paths!)
+        : _EntityTemplateSpecsA._indexComponentsExpression(index.fields);
+    final args = <String>[components];
+    if (index.unique) args.add('unique: true');
+    // Review of #1497, #15: a path index must use the named `.path`
+    // constructor (the unnamed one expects symbol components and leaves
+    // nestedPaths null → malformed, ZORPHY_E007). The unnamed constructor
+    // stays for symbol indexes.
+    final ctor = isPath ? 'ZorphyIndex.path' : 'ZorphyIndex';
+    return '@$ctor(${args.join(', ')})';
+  }
+
+  /// The source of a single union variant class (`\$Name implements \$Union`,
+  /// final fields + a const constructor), ready to append to the union
+  /// library — the same emission `create --variant` uses inline (issue #1456,
+  /// `zorphy add-variant`).
+  static String generateUnionVariantSource(
+    EntityConfig root,
+    UnionVariantDefinition variant,
+  ) {
+    return _emit([_EntityTemplateSpecsB._unionVariantClassSpec(root, variant)])
+        .trim();
+  }
+
+  /// The factory declaration source for [variant] on the union [root], matching
+  /// the emission `create --variant` uses — a factory on the union named after
+  /// the variant (lowercase), redirecting to the variant class, over the
+  /// merged common+variant fields (issue #1456, `zorphy add-variant`). Built
+  /// as source (a code_builder `Constructor` is not a standalone `Spec`) and
+  /// formatted.
+  static String generateUnionFactory(
+    EntityConfig root,
+    UnionVariantDefinition variant,
+  ) {
+    final fields = _EntityTemplateSpecsB._mergedVariantFields(root, variant);
+    // Review of #1497, #16: type-before-name (`required String message`),
+    // not the invalid name-before-type the old emitter produced; and an
+    // empty merged set emits `()` rather than an empty named group.
+    final params = fields
+        .map((f) => '${f.nullable ? '' : 'required '}${f.fullType} ${f.name}')
+        .join(', ');
+    final paramGroup = fields.isEmpty ? '' : '{$params}';
+    final source =
+        'factory \$${root.className}.${variant.factoryName}'
+        '($paramGroup) = \$${variant.className};';
+    // Returned unformatted: a factory is class-member-only, so it cannot be
+    // formatted standalone (the caller formats the merged file, where it
+    // sits inside the union class and the formatter normalizes spacing).
+    return source;
+  }
 }

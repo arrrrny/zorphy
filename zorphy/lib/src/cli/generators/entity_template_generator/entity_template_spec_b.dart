@@ -162,20 +162,68 @@ class _EntityTemplateSpecsB {
             ..name = field.name
             ..type = MethodType.getter
             ..returns = refer(field.fullType);
-          if (field.jsonName != null) {
-            m.annotations.add(
-              refer('ZorphyField').call([], {
-                'wireName': CodeExpression(
-                  Code(
-                    "'${EntityTemplateGenerator.escapeDartStringLiteral(field.jsonName!)}'",
-                  ),
-                ),
-              }),
-            );
-          }
+          // Issue #1456: the full v3 field surface — one combined
+          // `@ZorphyField(...)` for the wire flags plus the standalone
+          // `@ZorphyRedacted()` / `@ZorphyDomainBool()` / `@ZorphyMock(...)`
+          // annotations the create CLI now accepts in the field meta.
+          m.annotations.addAll(_fieldAnnotations(field));
         }),
       );
     }
+  }
+
+  /// The annotations to emit on [field]'s getter: one combined
+  /// `@ZorphyField(...)` carrying every set wire flag (wireName, ignore,
+  /// includeIfNull, unknownEnumValue, includeInDigest), plus the standalone
+  /// `@ZorphyRedacted()` / `@ZorphyDomainBool()` / `@ZorphyMock(...)` when the
+  /// field declares them. Defaults emit nothing, so the pre-#1456 output for
+  /// a plain field is byte-identical.
+  static List<Expression> _fieldAnnotations(FieldDefinition field) {
+    final annotations = <Expression>[];
+    if (field.hasZorphyFieldFlags) {
+      final args = <String, Expression>{};
+      if (field.jsonName != null) {
+        args['wireName'] = CodeExpression(
+          Code(
+            "'${EntityTemplateGenerator.escapeDartStringLiteral(field.jsonName!)}'",
+          ),
+        );
+      }
+      if (field.ignore) {
+        args['ignore'] = literal(true);
+      }
+      if (field.includeIfNull != null) {
+        args['includeIfNull'] = literal(field.includeIfNull!);
+      }
+      if (field.unknownEnumValue != null) {
+        args['unknownEnumValue'] = refer(field.unknownEnumValue!);
+      }
+      if (field.includeInDigest != null) {
+        args['includeInDigest'] = literal(field.includeInDigest!);
+      }
+      annotations.add(refer('ZorphyField').call([], args));
+    }
+    if (field.redacted) {
+      annotations.add(refer('ZorphyRedacted').call([]));
+    }
+    if (field.domainBool) {
+      annotations.add(refer('ZorphyDomainBool').call([]));
+    }
+    if (field.mockPreset != null || field.mockExample != null) {
+      final args = <String, Expression>{};
+      if (field.mockPreset != null) {
+        args['preset'] = CodeExpression(
+          Code(
+            "'${EntityTemplateGenerator.escapeDartStringLiteral(field.mockPreset!)}'",
+          ),
+        );
+      }
+      if (field.mockExample != null) {
+        args['example'] = refer(field.mockExample!);
+      }
+      annotations.add(refer('ZorphyMock').call([], args));
+    }
+    return annotations;
   }
 
   /// Emits static final class members in "name:type:value" format.

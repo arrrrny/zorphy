@@ -76,7 +76,11 @@ extension _EntityCreatorCreation on EntityCreator {
       final effectiveCoreVersion = _lockedCoreVersionOf(effectiveOutputDir);
       _validateConfig(config);
       final normalizer = FieldNormalizer(baseOutputDir: effectiveOutputDir);
-      final resolver = ImportResolver(baseOutputDir: effectiveOutputDir);
+      final resolver = ImportResolver(
+        baseOutputDir: effectiveOutputDir,
+        umbrella: _effectiveUmbrellaFor(effectiveOutputDir),
+        packageConfigPath: _effectivePackageConfigPathFor(effectiveOutputDir),
+      );
 
       final normalizedFields = config.fields
           .map((f) => normalizer.normalizeField(f))

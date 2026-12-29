@@ -173,11 +173,26 @@ class _EntityTemplateSpecsA {
     _annotationSpec(config),
     if (config.effectiveArchetype == ZorphyArchetype.entity)
       for (final index in config.indexes)
-        refer('ZorphyIndex').call(
-          [CodeExpression(Code(_indexComponentsExpression(index.fields)))],
-          {if (index.unique) 'unique': literal(true)},
-        ),
+        index.paths != null
+            ? refer('ZorphyIndex.path').call(
+                [CodeExpression(Code(_indexPathsExpression(index.paths!)))],
+                {if (index.unique) 'unique': literal(true)},
+              )
+            : refer('ZorphyIndex').call(
+                [
+                  CodeExpression(
+                    Code(_indexComponentsExpression(index.fields)),
+                  ),
+                ],
+                {if (index.unique) 'unique': literal(true)},
+              ),
   ];
+
+  /// The `@ZorphyIndex.path(...)` argument: a list literal of the nested
+  /// getter-path chains (issue #1275), e.g. `['current.observedAtMillis']`
+  /// or `['a.b', 'c.d']`.
+  static String _indexPathsExpression(List<String> paths) =>
+      '[${paths.map((path) => "'${EntityTemplateGenerator.escapeDartStringLiteral(path)}'").join(', ')}]';
 
   /// The `@ZorphyIndex(...)` component argument: `#price` for one field,
   /// `[#sellerId, #sku]` for an ordered composite (issue #996).
@@ -208,6 +223,20 @@ class _EntityTemplateSpecsA {
             'explicitSubTypes': CodeExpression(
               Code(_explicitSubTypesArg(explicitSubTypes)),
             ),
+          // Issue #1456: the v3 entity knobs, emitted only when the caller
+          // sets them so the default scaffolds stay byte-identical.
+          if (config.discriminator != null)
+            'discriminator': CodeExpression(
+              Code(
+                "'${EntityTemplateGenerator.escapeDartStringLiteral(config.discriminator!)}'",
+              ),
+            ),
+          if (config.schemaVersion != null)
+            'schemaVersion': literal(config.schemaVersion!),
+          if (config.migrateWireName != null)
+            'migrateWireName': CodeExpression(
+              Code('#${config.migrateWireName}'),
+            ),
         };
         return refer('ZorphyEntity').call([], args);
       case ZorphyArchetype.value:
@@ -230,6 +259,21 @@ class _EntityTemplateSpecsA {
           if (explicitSubTypes.isNotEmpty)
             'explicitSubTypes': CodeExpression(
               Code(_explicitSubTypesArg(explicitSubTypes)),
+            ),
+          // Issue #1456: the durable identity name and the digest component
+          // symbols (`identity: [#target, #refreshKey]`, zorphy#1273).
+          if (config.intentName != null)
+            'name': CodeExpression(
+              Code(
+                "'${EntityTemplateGenerator.escapeDartStringLiteral(config.intentName!)}'",
+              ),
+            ),
+          if (config.intentIdentity != null &&
+              config.intentIdentity!.isNotEmpty)
+            'identity': CodeExpression(
+              Code(
+                '[${config.intentIdentity!.map((field) => '#$field').join(', ')}]',
+              ),
             ),
         });
     }
