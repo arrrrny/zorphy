@@ -37,7 +37,7 @@ test file:
 
 ```
 $ dart test -j 2 test/emission/issue_1447_multilib_key_collision_test.dart
-01:36 +1 -1: Some tests failed.
+→ 01:36 +1 -1: Some tests failed.
 Failing tests:
   test/emission/issue_1447_multilib_key_collision_test.dart: identical $State/$Item names in two libraries do not collide in composer maps (issue #1447)
   Expected: not contains 'betaValue'
