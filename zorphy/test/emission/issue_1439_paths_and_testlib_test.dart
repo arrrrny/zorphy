@@ -15,6 +15,7 @@ library;
 import 'dart:io';
 
 import 'package:build/build.dart';
+import 'package:package_config/package_config.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/builder.dart';
 
@@ -116,5 +117,56 @@ abstract class $Other extends Node {
     expect(nodesPart, contains('Node'));
     final otherPart = await _buildInput(pkg, 'lib/other.dart');
     expect(otherPart, contains('Other'));
+  });
+
+  test('an asset:-scoped package root is not treated as a filesystem dir',
+      () async {
+    // #1439: the old code passed a root through Uri.path / a raw substring and
+    // would treat an asset: root as a bogus relative filesystem directory.
+    // The guard must skip a non-file: root and degrade to the closure (or the
+    // walk-up) — never build a bogus path from the asset: URI. A single-library
+    // fixture still emits correctly via the closure.
+    final pkg = await buildFixturePackage(
+      parent: Directory('test/.issue_1439_paths_tmp/assetpkg').absolute.path,
+      packageName: 'assetpkg',
+      libFiles: {
+        'lib/nodes.dart': r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class $Node {
+  String get id;
+}
+''',
+      },
+    );
+    addTearDown(() {
+      if (pkg.dir.existsSync()) pkg.dir.deleteSync(recursive: true);
+    });
+
+    // A build-step package config whose root for the package is an asset: URI
+    // (not file:) — the builder must not treat it as a directory.
+    final assetConfig = PackageConfig([
+      Package(
+        'assetpkg',
+        Uri.parse('asset:assetpkg/'),
+        packageUriRoot: Uri.parse('asset:assetpkg/lib/'),
+        languageVersion: LanguageVersion.parse('3.0'),
+      ),
+    ]);
+    final buildStep = CapturingBuildStep(
+      pkg.resolver,
+      {'lib/nodes.dart': 'd1'},
+      inputId: AssetId(pkg.packageName, 'lib/nodes.dart'),
+      packageConfig: assetConfig,
+    );
+    await zorphyBuilder(BuilderOptions.empty).build(buildStep);
+    final part = buildStep.written.values.single;
+    // Either it builds via the closure/walk-up (correct output) or degrades —
+    // but it must not crash and must not emit a bogus asset:-derived path.
+    expect(part, contains('Node'));
+    expect(part, isNot(contains('asset:')));
   });
 }
