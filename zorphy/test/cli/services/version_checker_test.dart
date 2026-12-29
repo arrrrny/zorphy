@@ -373,14 +373,14 @@ void main() {
       final checker = _checker(
         run: (executable, args) async {
           calls.add('$executable ${args.join(' ')}');
-          if (executable == 'zorphy_cli') return _result(0, stdout: '9.9.9\n');
+          if (executable == 'zorphy') return _result(0, stdout: '9.9.9\n');
           return _result(0);
         },
       );
       final result = await checker.performUpdateAndVerify();
       expect(calls, [
         'dart pub global activate zorphy',
-        'zorphy_cli --version',
+        'zorphy --version',
       ]);
       expect(result.success, isTrue);
       expect(result.newVersion, '9.9.9');
@@ -390,7 +390,7 @@ void main() {
     test('a failing verify keeps the update but says so', () async {
       final checker = _checker(
         run: (executable, args) async =>
-            executable == 'zorphy_cli' ? _result(3) : _result(0),
+            executable == 'zorphy' ? _result(3) : _result(0),
       );
       final result = await checker.performUpdateAndVerify();
       expect(result.success, isTrue);
@@ -400,7 +400,7 @@ void main() {
     test('a throwing verify keeps the update but says so', () async {
       final checker = _checker(
         run: (executable, args) async =>
-            executable == 'zorphy_cli' ? throw StateError('boom') : _result(0),
+            executable == 'zorphy' ? throw StateError('boom') : _result(0),
       );
       final result = await checker.performUpdateAndVerify();
       expect(result.success, isTrue);

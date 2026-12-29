@@ -249,7 +249,7 @@ class DoctorCommand extends Command<int> {
     final service = DoctorService(
       projectDir: dir,
       sourceDirs: sourceDirs,
-      log: out.writeln,
+      log: asJson ? err.writeln : out.writeln,
     );
     final result = await service.run(dryRun: dryRun);
 

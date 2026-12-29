@@ -197,7 +197,7 @@ class VersionChecker {
 
     // Verify by running zorphy_cli --version
     try {
-      final verifyResult = await _runProcess('zorphy_cli', ['--version']);
+      final verifyResult = await _runProcess('zorphy', ['--version']);
       if (verifyResult.exitCode == 0) {
         final newVersion = verifyResult.stdout.toString().trim();
         return UpdateResult(
@@ -210,7 +210,7 @@ class VersionChecker {
           success: true,
           message:
               'Update applied but version verification failed. '
-              'Run `zorphy_cli --version` to check manually.',
+              'Run `zorphy --version` to check manually.',
         );
       }
     } on Object catch (e, st) {

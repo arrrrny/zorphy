@@ -35,7 +35,6 @@ class CreateCommand extends Command<int> {
       help: 'Entity name',
     );
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
-    argParser.addOption('package', abbr: 'p', help: 'Package name');
     argParser.addOption(
       'archetype',
       defaultsTo: 'entity',
@@ -55,7 +54,6 @@ class CreateCommand extends Command<int> {
       defaultsTo: false,
       help: 'Replay-safety decision for an intent (use --no-replay-safe for false)',
     );
-    argParser.addFlag('filter', help: 'Enable type-safe filters');
     argParser.addMultiOption(
       'field',
       splitCommas: false,
@@ -92,7 +90,6 @@ class CreateCommand extends Command<int> {
     final config = EntityConfig(
       name: name,
       outputDir: output,
-      packageName: argResults!['package'] as String?,
       fields: fields,
       archetype: ZorphyArchetype.values.byName(
         argResults!['archetype'] as String,
@@ -106,7 +103,6 @@ class CreateCommand extends Command<int> {
         for (final raw in argResults!['index'] as List<String>)
           IndexDefinition.parse(raw),
       ],
-      generateFilter: argResults!['filter'] as bool,
       extendsInterface: argResults!['extends'] as String?,
       explicitSubtypes: argResults!['subtypes'] as List<String>,
       generateSubtypes: argResults!['generate-subs'] as bool,
@@ -171,7 +167,6 @@ class NewCommand extends Command<int> {
       help: 'Entity name',
     );
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
-    argParser.addFlag('filter', help: 'Enable filters');
     argParser.addFlag('dry-run', help: 'Preview without writing');
   }
 
@@ -180,7 +175,6 @@ class NewCommand extends Command<int> {
     final config = EntityConfig(
       name: argResults!['name'] as String,
       outputDir: argResults!['output'] as String?,
-      generateFilter: argResults!['filter'] as bool,
       dryRun: argResults!['dry-run'] as bool,
     );
 
@@ -323,7 +317,6 @@ class FromJsonCommand extends Command<int> {
       defaultsTo: true,
       help: 'Prefix nested entities',
     );
-    argParser.addFlag('filter', help: 'Enable filters');
     argParser.addFlag('dry-run', help: 'Preview without writing');
   }
 
@@ -353,7 +346,6 @@ class FromJsonCommand extends Command<int> {
       name: name,
       outputDir: argResults!['output'] as String?,
       fields: fields,
-      generateFilter: argResults!['filter'] as bool,
       prefixNested: argResults!['prefix-nested'] as bool,
       dryRun: argResults!['dry-run'] as bool,
     );
@@ -373,7 +365,6 @@ class FromJsonCommand extends Command<int> {
         entry['name'] as String,
         outputDir: argResults!['output'] as String?,
         prefixNested: argResults!['prefix-nested'] as bool,
-        generateFilter: argResults!['filter'] as bool,
         dryRun: argResults!['dry-run'] as bool,
       );
       if (code != 0) return code;
@@ -400,7 +391,6 @@ class FromJsonCommand extends Command<int> {
     String name, {
     required String? outputDir,
     required bool prefixNested,
-    required bool generateFilter,
     required bool dryRun,
   }) async {
     final fields = <FieldDefinition>[];
@@ -412,7 +402,11 @@ class FromJsonCommand extends Command<int> {
         name: name,
         outputDir: outputDir,
         fields: fields,
-        generateFilter: generateFilter,
+        // #1455: from-json nested objects are data, not entities — emit them
+        // as @ZorphyValue() with no principalKey/phantom id, so fromWire does
+        // not demand a JSON key the input does not carry (the /address/id
+        // BoundaryErr).
+        archetype: ZorphyArchetype.value,
         prefixNested: prefixNested,
         dryRun: dryRun,
       ),
@@ -430,7 +424,6 @@ class FromJsonCommand extends Command<int> {
         child['name'] as String,
         outputDir: outputDir,
         prefixNested: prefixNested,
-        generateFilter: generateFilter,
         dryRun: dryRun,
       );
       if (code != 0) return code;
