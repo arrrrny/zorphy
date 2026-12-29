@@ -221,6 +221,245 @@ class EntityCreator {
     }
   }
 
+  /// Remove a field from an existing entity (issue #1456, `zorphy remove-field`).
+  ///
+  /// AST-based: the exact member is removed by position (not a regex), the
+  /// remaining getters drive an import-block recompute that prunes only the
+  /// resolver-owned imports the field no longer needs (never a third-party
+  /// `package:` import), and the result is formatted. A missing field or
+  /// entity is a clean failure.
+  Future<EntityResult> removeField(
+    String entityName,
+    String fieldName, {
+    String? outputDir,
+    bool dryRun = false,
+  }) async {
+    try {
+      final effectiveOutputDir = outputDir ?? baseOutputDir;
+      final className = _formatClassName(entityName);
+      final snakeName = _toSnakeCase(className);
+      final filePath = p.join(effectiveOutputDir, snakeName, '$snakeName.dart');
+      final file = File(filePath);
+      if (!file.existsSync()) {
+        return EntityResult.failure('Entity not found at $filePath');
+      }
+
+      final content = await file.readAsString();
+      final unit = parseString(content: content).unit;
+      final target = _findEntityClass(unit, className);
+      if (target == null) {
+        return EntityResult.failure('Could not find class definition');
+      }
+
+      ast.ClassMember? member;
+      for (final candidate in target.body.members) {
+        if (_memberName(candidate) == fieldName) {
+          member = candidate;
+          break;
+        }
+      }
+      if (member == null) {
+        return EntityResult.failure(
+          'Field "$fieldName" not found on $className',
+        );
+      }
+
+      final withoutMember = _removeMemberText(content, member);
+      // Re-parse the reduced source and resolve imports for the getters that
+      // remain, so the import block reflects exactly what is left.
+      final remainingUnit = parseString(content: withoutMember).unit;
+      final remainingTarget = _findEntityClass(remainingUnit, className);
+      final remaining = remainingTarget == null
+          ? const <FieldDefinition>[]
+          : _classGetters(remainingTarget.body);
+      final rewritten = _rewriteImports(
+        withoutMember,
+        className,
+        remaining,
+        ImportResolver(baseOutputDir: effectiveOutputDir),
+      );
+      final formatted = DartFormatter(
+        languageVersion: DartFormatter.latestLanguageVersion,
+      ).format(rewritten);
+
+      if (!dryRun) {
+        await file.writeAsString(formatted);
+      }
+      return EntityResult(
+        className: className,
+        filePath: filePath,
+        content: formatted,
+        fields: remaining,
+        created: true,
+      );
+    } on ArgumentError catch (e, st) {
+      return EntityResult.failure(e.toString(), stackTrace: st.toString());
+    } on Exception catch (e, st) {
+      return EntityResult.failure(e.toString(), stackTrace: st.toString());
+    }
+  }
+
+  /// Add a variant to an existing union (issue #1456, `zorphy add-variant`).
+  ///
+  /// Appends the variant class (`\$Name implements \$Union`, final fields +
+  /// const constructor) and its redirecting factory on the union, both
+  /// emitted by the same generator path `create --variant` uses, then formats.
+  /// A duplicate variant name is a clean failure.
+  Future<EntityResult> addVariant(
+    String unionName,
+    UnionVariantDefinition variant, {
+    String? outputDir,
+    bool dryRun = false,
+  }) async {
+    try {
+      final effectiveOutputDir = outputDir ?? baseOutputDir;
+      final className = _formatClassName(unionName);
+      final snakeName = _toSnakeCase(className);
+      final filePath = p.join(effectiveOutputDir, snakeName, '$snakeName.dart');
+      final file = File(filePath);
+      if (!file.existsSync()) {
+        return EntityResult.failure('Entity not found at $filePath');
+      }
+
+      final content = await file.readAsString();
+      final unit = parseString(content: content).unit;
+      final target = _findEntityClass(unit, className);
+      if (target == null) {
+        return EntityResult.failure('Could not find class definition');
+      }
+
+      final variantClassName = _formatClassName(variant.name);
+      if (_topLevelClassNames(unit).contains('\$$variantClassName') ||
+          _topLevelClassNames(unit).contains(variantClassName)) {
+        return EntityResult.failure(
+          'Variant "$variantClassName" already exists in $className',
+        );
+      }
+
+      // The union's common fields, read from its getters, feed the same merge
+      // the create path uses (variant wins a name clash).
+      final commonFields = _classGetters(target.body);
+      final rootConfig = EntityConfig(
+        name: className,
+        fields: commonFields,
+        archetype: ZorphyArchetype.union,
+      );
+
+      final variantSource = EntityTemplateGenerator.generateUnionVariantSource(
+        rootConfig,
+        variant,
+      );
+      final factorySource = EntityTemplateGenerator.generateUnionFactory(
+        rootConfig,
+        variant,
+      );
+
+      // Insert the factory into the union class: after the last existing
+      // factory, or at the start of the body when it has none.
+      final body = target.body;
+      ast.ConstructorDeclaration? lastFactory;
+      for (final member in body.members) {
+        if (member is ast.ConstructorDeclaration &&
+            member.factoryKeyword != null) {
+          lastFactory = member;
+        }
+      }
+      final factoryOffset = lastFactory?.end ??
+          (body.members.isEmpty ? body.offset : body.members.first.offset);
+      final merged = _splice(content, factoryOffset, '\n$factorySource');
+      final formatted = DartFormatter(
+        languageVersion: DartFormatter.latestLanguageVersion,
+      ).format('$merged\n$variantSource\n');
+
+      if (!dryRun) {
+        await file.writeAsString(formatted);
+      }
+      return EntityResult(
+        className: className,
+        filePath: filePath,
+        content: formatted,
+        fields: [...commonFields, ...variant.fields],
+        created: true,
+      );
+    } on ArgumentError catch (e, st) {
+      return EntityResult.failure(e.toString(), stackTrace: st.toString());
+    } on Exception catch (e, st) {
+      return EntityResult.failure(e.toString(), stackTrace: st.toString());
+    }
+  }
+
+  /// Add an `@ZorphyIndex` annotation to an existing entity (issue #1456,
+  /// `zorphy add-index`). The annotation is spliced after the class's existing
+  /// annotations (or before its modifiers) using the generator's index
+  /// emission, then the file is formatted. An index with the same components
+  /// already present is a clean failure.
+  Future<EntityResult> addIndex(
+    String entityName,
+    IndexDefinition index, {
+    String? outputDir,
+    bool dryRun = false,
+  }) async {
+    try {
+      final effectiveOutputDir = outputDir ?? baseOutputDir;
+      final className = _formatClassName(entityName);
+      final snakeName = _toSnakeCase(className);
+      final filePath = p.join(effectiveOutputDir, snakeName, '$snakeName.dart');
+      final file = File(filePath);
+      if (!file.existsSync()) {
+        return EntityResult.failure('Entity not found at $filePath');
+      }
+
+      final content = await file.readAsString();
+      final unit = parseString(content: content).unit;
+      final target = _findEntityClass(unit, className);
+      if (target == null) {
+        return EntityResult.failure('Could not find class definition');
+      }
+
+      final newAnnotation =
+          EntityTemplateGenerator.generateIndexAnnotation(index);
+      final componentsSource = EntityTemplateGenerator.indexComponentsSource(index);
+
+      // Duplicate check: an existing @ZorphyIndex on the class carrying the
+      // same components (and uniqueness) is a no-op error, not a duplicate.
+      for (final annotation in target.metadata) {
+        final source = content.substring(annotation.offset, annotation.end);
+        if (source.contains('ZorphyIndex') &&
+            source.replaceAll(' ', '').contains(componentsSource.replaceAll(' ', '')) &&
+            source.contains('unique: true') == index.unique) {
+          return EntityResult.failure(
+            'An identical @ZorphyIndex already exists on $className',
+          );
+        }
+      }
+
+      // Insert after the last existing annotation, or before the modifiers /
+      // class keyword when the class has none (analyzer 14: metadata, not
+      // annotations; target.offset is the first annotation/modifier/keyword).
+      final int insertOffset = target.metadata.isEmpty
+          ? target.offset
+          : target.metadata.last.end;
+      final merged = _splice(content, insertOffset, '\n$newAnnotation');
+      final formatted = DartFormatter(
+        languageVersion: DartFormatter.latestLanguageVersion,
+      ).format(merged);
+
+      if (!dryRun) {
+        await file.writeAsString(formatted);
+      }
+      return EntityResult(
+        className: className,
+        filePath: filePath,
+        content: formatted,
+        created: true,
+      );
+    } on ArgumentError catch (e, st) {
+      return EntityResult.failure(e.toString(), stackTrace: st.toString());
+    } on Exception catch (e, st) {
+      return EntityResult.failure(e.toString(), stackTrace: st.toString());
+    }
+  }
+
   /// Generate subtypes for a sealed class (inline in same file)
   Future<List<SubtypeResult>> generateInlineSubtypes(
     EntityConfig parentConfig,
