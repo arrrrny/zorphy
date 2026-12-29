@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:zorphy_annotation/zorphy.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 const _unset = Object();
 
@@ -1085,9 +1085,15 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
               )
               .toWireSteps();
     if (this.statusSet.isSet)
-      wire['statusSet'] = this.statusSet.valueOrNull
-          ?.map((element) => EnumName(element).name)
-          .toList();
+      wire['statusSet'] = (() {
+        final _src = this.statusSet.valueOrNull?.map(
+          (element) => EnumName(element).name,
+        );
+        if (_src == null) return null;
+        final _l = List<Object?>.of(_src, growable: false);
+        _l.sort();
+        return _l;
+      })();
     if (this.optionalStatus.isSet)
       wire['optionalStatus'] = this.optionalStatus.valueOrNull == null
           ? null
@@ -1248,8 +1254,11 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
   }
 
   static ZorphyBoundaryResult<PatchProbePatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1412,6 +1421,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           rawValue,
           '$prefix/status',
           violations,
+          mode: mode,
         );
         return statusDecoded == null
             ? null
@@ -1473,6 +1483,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
                 element,
                 elementPath,
                 violations,
+                mode: mode,
               ),
         );
         return statusesDecoded == null
@@ -1501,6 +1512,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
                   entry,
                   entryPath,
                   violations,
+                  mode: mode,
                 ),
           );
           return decoded == null
@@ -1520,6 +1532,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
                   entry,
                   entryPath,
                   violations,
+                  mode: mode,
                 ),
           );
           return decoded == null
@@ -1544,18 +1557,20 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         violations,
       );
       statusSetValue = (() {
-        final statusSetDecoded = ZorphyPatchWire.listValue<PatchProbeStatus>(
+        final statusSetDecoded = ZorphyPatchWire.setValue<PatchProbeStatus>(
           rawValue,
           '$prefix/statusSet',
           violations,
-          (element, elementPath, violations) =>
+          strict: mode == ZorphyWireMode.strict,
+          decodeElement: (element, elementPath, violations) =>
               ZorphyPatchWire.enumByName<PatchProbeStatus>(
                 PatchProbeStatus.values,
                 element,
                 elementPath,
                 violations,
+                mode: mode,
               ),
-        )?.toSet();
+        );
         return statusSetDecoded == null
             ? null
             : PatchValue<Set<PatchProbeStatus>>.set(statusSetDecoded);
@@ -1576,6 +1591,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
               rawValue,
               '$prefix/optionalStatus',
               violations,
+              mode: mode,
             );
         return optionalStatusDecoded == null
             ? null
@@ -1609,6 +1625,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
                             element,
                             elementPath,
                             violations,
+                            mode: mode,
                           ),
                     ),
               );
@@ -1635,6 +1652,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
                             element,
                             elementPath,
                             violations,
+                            mode: mode,
                           ),
                     ),
               );
@@ -1671,6 +1689,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
                   key,
                   keyPath,
                   violations,
+                  mode: mode,
                 ),
             decodeValue: (entry, entryPath, violations) =>
                 ZorphyPatchWire.as<String>(entry, entryPath, violations),
@@ -1690,6 +1709,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
                   key,
                   keyPath,
                   violations,
+                  mode: mode,
                 ),
             decodeValue: (entry, entryPath, violations) =>
                 ZorphyPatchWire.as<String>(entry, entryPath, violations),
