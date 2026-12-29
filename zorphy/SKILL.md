@@ -290,7 +290,7 @@ A single-field `principalKey: #id` keeps its scalar `Id` type and
 
 The no-boolean-flags lint (`ZORPHY_LINT_NO_BOOL_FLAGS`) flags behavioral mode
 switches and lifecycle flags modelled as booleans on `@ZorphyState`,
-`@ZorphyUnion`, and polymorphic subtypes:
+`@ZorphyUnion`, `@ZorphyIntent`, and polymorphic subtypes:
 
 - **Lifecycle flags** on `@ZorphyState` / `@ZorphyUnion` (`isLoading`,
   `isFetching`, `isCreating`, `isUpdating`, `isDeleting`, `hasError`,
