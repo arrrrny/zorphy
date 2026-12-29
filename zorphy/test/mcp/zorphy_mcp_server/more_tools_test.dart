@@ -171,9 +171,16 @@ dev_dependencies:
 ''');
       Directory('${pkg.path}/lib').createSync();
       File('${pkg.path}/lib/seed.dart').writeAsStringSync('int seed = 1;\n');
-      final get = await Process.run('dart', ['pub', 'get', '--offline'],
-          workingDirectory: pkg.path);
-      expect(get.exitCode, 0, reason: 'fixture pub get --offline: ${get.stderr}');
+      final get = await Process.run('dart', [
+        'pub',
+        'get',
+        '--offline',
+      ], workingDirectory: pkg.path);
+      expect(
+        get.exitCode,
+        0,
+        reason: 'fixture pub get --offline: ${get.stderr}',
+      );
       server.workspaceRootOverride = pkg.path;
     });
 
@@ -182,15 +189,15 @@ dev_dependencies:
       await workdir.delete(recursive: true);
     });
 
-    test('build clean:true runs clean then build and surfaces the build failure',
-        () async {
+    test('build clean:true runs clean then build and surfaces the build failure', () async {
       // Buggy: one `clean build` invocation -> clean only -> spurious success.
       // Fixed: clean, then build -> the build failure is surfaced.
       final response = await _callTool('build', {'clean': true});
       expect(
         _isError(response),
         isTrue,
-        reason: 'clean:true must run build and surface its failure, not '
+        reason:
+            'clean:true must run build and surface its failure, not '
             'report success from clean alone: ${_text(response)}',
       );
       expect(_text(response), isNot(contains('was killed')));

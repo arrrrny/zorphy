@@ -556,25 +556,22 @@ dev_dependencies:
       },
     );
 
-    test(
-      'a malformed create_entity indexes spec returns JSON-RPC -32602, not isError',
-      () async {
-        final resp = await call(1001, 'create_entity', {
-          'name': 'BadIndex',
-          'archetype': 'entity',
-          'fields': [
-            {'name': 'id', 'type': 'String'},
-          ],
-          'indexes': ['id,id'],
-        });
-        expect(
-          resp['result'],
-          isNull,
-          reason: 'malformed index params are a JSON-RPC error, not an isError result',
-        );
-        expect((resp['error'] as Map)['code'], -32602);
-      },
-    );
+    test('a malformed create_entity indexes spec returns JSON-RPC -32602, not isError', () async {
+      final resp = await call(1001, 'create_entity', {
+        'name': 'BadIndex',
+        'archetype': 'entity',
+        'fields': [
+          {'name': 'id', 'type': 'String'},
+        ],
+        'indexes': ['id,id'],
+      });
+      expect(
+        resp['result'],
+        isNull,
+        reason: 'malformed index params are a JSON-RPC error, not an isError result',
+      );
+      expect((resp['error'] as Map)['code'], -32602);
+    });
 
     test('notifications/cancelled is accepted and a cancelled call is not executed', () async {
       final result = await run([
