@@ -726,8 +726,9 @@ void main() {
       if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
     });
 
-    final annotationRoot =
-        Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath();
+    final annotationRoot = Directory.current.parent.uri
+        .resolve('zorphy_annotation/')
+        .toFilePath();
     final zorphyRoot = Directory.current.uri.toFilePath();
 
     File('${probe.path}/pubspec.yaml').writeAsStringSync(
@@ -813,35 +814,41 @@ void main() {
 }
 ''');
 
-    final pubGet =
-        Process.runSync('dart', ['pub', 'get', '--offline'], workingDirectory: probe.path);
+    final pubGet = Process.runSync('dart', [
+      'pub',
+      'get',
+      '--offline',
+    ], workingDirectory: probe.path);
     expect(
       pubGet.exitCode,
       0,
       reason: 'dart pub get failed:\n${pubGet.stdout}\n${pubGet.stderr}',
     );
 
-    final build = Process.runSync(
-      'dart',
-      ['run', 'build_runner', 'build', '--delete-conflicting-outputs'],
-      workingDirectory: probe.path,
-    );
+    final build = Process.runSync('dart', [
+      'run',
+      'build_runner',
+      'build',
+      '--delete-conflicting-outputs',
+    ], workingDirectory: probe.path);
     expect(
       build.exitCode,
       0,
       reason: 'build_runner failed:\n${build.stdout}\n${build.stderr}',
     );
 
-    final run = Process.runSync(
-      'dart',
-      ['run', 'bin/main.dart'],
-      workingDirectory: probe.path,
-    );
+    final run = Process.runSync('dart', [
+      'run',
+      'bin/main.dart',
+    ], workingDirectory: probe.path);
     expect(
       run.exitCode,
       0,
       reason: 'nested pointer resolution failed:\n${run.stdout}\n${run.stderr}',
     );
-    expect(run.stdout.toString(), contains('NESTED SLASH POINTER RESOLVES: OK'));
+    expect(
+      run.stdout.toString(),
+      contains('NESTED SLASH POINTER RESOLVES: OK'),
+    );
   });
 }
