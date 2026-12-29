@@ -91,6 +91,23 @@ String _format(
   }
 }
 
+/// Test seam exposing [_format] so its formatter-failure path can be driven
+/// directly ([_format] is private; the repo's other emission seams —
+/// [languageVersionOf], [canonicalFormatVersion] — follow this
+/// @visibleForTesting pattern). Added for issue #1490's regression test; the
+/// rethrow itself lives in [_format].
+@visibleForTesting
+String formatSourceForTest(
+  String source, {
+  LanguageVersion? languageVersion,
+  TrailingCommas trailingCommas = TrailingCommas.automate,
+}) =>
+    _format(
+      source,
+      languageVersion: languageVersion,
+      trailingCommas: trailingCommas,
+    );
+
 /// The trailing-commas policy the consumer's formatter config asks for.
 ///
 /// Reads the effective `analysis_options.yaml` nearest the consumer library

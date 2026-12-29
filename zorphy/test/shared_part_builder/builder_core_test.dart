@@ -95,4 +95,49 @@ abstract class $Shape {
     ], root);
     expect(identical(first, second), isFalse);
   });
+
+  test('a library without the part directive is refused (--> fix:) and writes no output', () async {
+    write('nodes.dart', r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $Shape {
+  String get id;
+}
+'''); // deliberately no `part 'nodes.zorphy.dart';`
+    final root = await resolve('nodes.dart');
+    final buildStep = CapturingBuildStep(SingleLibraryResolver(root), {
+      'lib/nodes.dart': 'd1',
+    });
+
+    await expectLater(
+      zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep),
+      throwsA(predicate(
+        (e) => (e as dynamic).message.toString().contains('--> fix:'),
+        'refusal message mentions --> fix:',
+      )),
+    );
+    expect(buildStep.written, isEmpty,
+        reason: 'no orphan .zorphy.dart may be written');
+  });
+
+  test('a library with the part directive builds and writes its part (negative control)', () async {
+    write('nodes.dart', r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class $Shape {
+  String get id;
+}
+''');
+    final root = await resolve('nodes.dart');
+    final buildStep = CapturingBuildStep(SingleLibraryResolver(root), {
+      'lib/nodes.dart': 'd1',
+    });
+
+    await zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep);
+    expect(buildStep.written, isNotEmpty);
+    expect(buildStep.written.values.single, contains("part of 'nodes.dart';"));
+  });
 }
