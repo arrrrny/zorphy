@@ -274,7 +274,7 @@ Uri? _filesystemRootFromCwd(String packageName) {
             return alt;
           }
         }
-      } catch (_) {
+      } on Object catch (_) {
         // malformed/unreadable config: keep walking up
       }
     }

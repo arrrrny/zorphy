@@ -164,7 +164,10 @@ K? _mapKey<K>(
     } else if (K == Uri) {
       parsed = Uri.tryParse(value);
     } else if (K == DateTime) {
-      parsed = DateTime.tryParse(value);
+      // DateTime.tryParse normalizes an out-of-range calendar component
+      // ('2020-01-42' -> 2020-02-11), so a map KEY is validated for calendar
+      // range before its parse is trusted (#1445), as _asDateTime already does.
+      parsed = _hasValidIsoCalendar(value) ? DateTime.tryParse(value) : null;
     } else if (enumValues != null) {
       for (final candidate in enumValues) {
         if (candidate is Enum && candidate.name == value) return candidate;
@@ -336,6 +339,27 @@ Map<K, V>? _mapValue<K, V>(
 /// (#215). A string whose format `tryParse` accepts but this matcher does not
 /// recognize is left to `tryParse`'s own validation.
 bool _hasValidIsoCalendar(String value) {
+  // Compact basic format YYYYMMDD / YYYYMMDDHHMMSS. The extended regex below
+  // does not recognise a dash-less string, so a compact out-of-range day
+  // ('20200142') would otherwise bypass validation (#1445).
+  final compact14 = RegExp(r'^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$')
+      .firstMatch(value);
+  final compact8 = RegExp(r'^(\d{4})(\d{2})(\d{2})$').firstMatch(value);
+  final compact = compact14 ?? compact8;
+  if (compact != null) {
+    final year = int.parse(compact.group(1)!);
+    final month = int.parse(compact.group(2)!);
+    final day = int.parse(compact.group(3)!);
+    if (month < 1 || month > 12) return false;
+    if (day < 1 || day > DateTime(year, month + 1, 0).day) return false;
+    if (compact14 != null) {
+      final hour = int.parse(compact.group(4)!);
+      final minute = int.parse(compact.group(5)!);
+      final second = int.parse(compact.group(6)!);
+      if (hour > 23 || minute > 59 || second > 59) return false;
+    }
+    return true;
+  }
   final match = RegExp(
     r'^(\d{4})-(\d{2})-(\d{2})'
     r'(?:[T ](\d{2})(?::(\d{2})(?::(\d{2}))?)?)?',
