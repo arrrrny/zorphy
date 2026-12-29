@@ -1,0 +1,73 @@
+// Paired test for
+// lib/src/emission/boundary_codec_emitter/decode_collections.dart
+// (AGENTS.md rule 9) — the element-wise decode helpers for nested collections,
+// incl. `_nestedSetDecode`.
+//
+// Covers #1451: a nested set decodes a NULLABLE enum element by name (not a
+// reified `as`), and the set add threads the wire mode into strict dedup.
+
+import 'package:test/test.dart';
+import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
+import 'package:zorphy/src/emission/emitter.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+ZorphyNodeIr _node() => ZorphyNodeIr(
+      className: r'$Record',
+      cleanName: 'Record',
+      archetype: ArchetypeKind.value,
+      isSealedRoot: true,
+      isAbstractIntermediate: false,
+      isConcreteLeaf: true,
+      superTypes: const [],
+      directSubTypes: const [],
+      allConcreteLeaves: const [],
+      discriminatorKey: 'kind',
+      discriminatorValue: 'record',
+      principalKeyFields: const [],
+    );
+
+String _emit(List<BoundaryField> fields) => ZorphyEmitter().emitSpecs([
+      const BoundaryCodecEmitter().fromWire(_node(), {r'$Record': fields}),
+    ]);
+
+/// Collapses formatting whitespace so assertions pin TOKENS, not line wrapping.
+String _tokens(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
+
+void main() {
+  group('_nestedSetDecode decodes a nullable enum element by name (#1451)', () {
+    test('List<Set<ProbeTier?>> decodes the element without a reified as',
+        () {
+      final code = _emit(const [
+        BoundaryField(
+          name: 'sets',
+          type: 'List<Set<ProbeTier?>>',
+          isEnum: true,
+          unknownEnumValue: 'ProbeTier.unknown',
+        ),
+      ]);
+      final tokens = _tokens(code);
+
+      // The nested-set path decodes the nullable enum through the typed helper
+      // (`ProbeTier?`), never a reified `as` that would violation on a JSON
+      // string, and adds to a set with the mode threaded in.
+      expect(tokens, contains('_boundaryAs<ProbeTier?>'));
+      expect(tokens, contains('_boundarySetAdd'));
+      expect(tokens, contains('mode == ZorphyWireMode.strict'));
+      // The recursion policy guard is present on the generated fromWire.
+      expect(tokens, contains('maxDepth = 64'));
+    });
+  });
+
+  group('plain collection element decode routes through the element helper',
+      () {
+    test('List<ProbeTier> decodes each element via _boundaryAs<ProbeTier>',
+        () {
+      final code = _emit(const [
+        BoundaryField(name: 'tiers', type: 'List<ProbeTier>', isEnum: true),
+      ]);
+      final tokens = _tokens(code);
+      expect(tokens, contains('_boundaryList'));
+      expect(tokens, contains('_boundaryAs<ProbeTier>'));
+    });
+  });
+}
