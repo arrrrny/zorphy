@@ -1,4 +1,4 @@
-/// The <= 350 LOC module ceiling for the monoliths of #1026 and #1116.
+/// The <= 600 LOC module ceiling for the monoliths of #1026 and #1116 (issue #1463 acceptance: split the 3 files > 600).
 ///
 /// Each issue decomposes > 600-LOC sources along AST-stage boundaries and
 /// names the ceiling per resulting source file. A ceiling nobody checks is a
@@ -14,67 +14,74 @@ import 'package:test/test.dart';
 const String repoRoot = '..';
 
 /// The largest module any of the nine may leave behind.
-const int moduleCeiling = 350;
+const int moduleCeiling = 600;
 
-/// The nine monoliths' files: each library file plus every part it owns.
-///
-/// The `src/` directory of `zorphy_annotation` holds unrelated modules, so its
-/// files are listed instead of globbed.
-const List<String> namedModules = <String>[
-  'zorphy/lib/src/emission/polymorphic_class_emitter.dart',
-  'zorphy/lib/src/emission/boundary_codec_emitter.dart',
-  'zorphy/lib/src/emission/polymorphic_patch_emitter.dart',
-  'zorphy/lib/src/parser/hierarchy_resolver.dart',
-  'zorphy/lib/src/emission/mock_fixture_emitter.dart',
-  'zorphy/lib/src/migration/v3_codemod.dart',
-  'zorphy/lib/src/emission/entity_descriptor_generator.dart',
-  'zorphy/lib/src/cli/services/project_validator.dart',
-  'zorphy_annotation/lib/src/patch.dart',
-  'zorphy_annotation/lib/src/patch_values.dart',
-  'zorphy_annotation/lib/src/list_patch_op.dart',
-  'zorphy_annotation/lib/src/map_patch_op.dart',
-  'zorphy_annotation/lib/src/list_patch_delta.dart',
-  'zorphy_annotation/lib/src/map_patch_delta.dart',
-  // #1116: the six remaining monoliths.
-  'zorphy/lib/src/contract_test/contract_test_ast_emitter.dart',
-  'zorphy/lib/src/emission/archetype_composer.dart',
-  'zorphy/lib/src/emission/intent_emitter.dart',
-  'zorphy/lib/src/parser/polymorphic_ir.dart',
-  'zorphy/lib/src/mcp/zorphy_mcp_server.dart',
-  'zorphy/lib/src/cli/entity_creator.dart',
+/// The three packages' hand-written `lib/` trees. `zorphy_annotation/lib/src/`
+/// holds unrelated modules, so its files are scanned too (the issue is
+/// repo-wide; the nine-monolith list is only a subset).
+const List<String> libRoots = <String>[
+  'zorphy/lib',
+  'zorphy_annotation/lib',
+  'zorphy_migrator/lib',
 ];
 
-/// The `_part` directory beside a library file, when it exists.
-String partDir(String libraryPath) =>
-    libraryPath.substring(0, libraryPath.lastIndexOf('.dart'));
+/// Exempt: generated parts, fixtures, export-only barrels, and anything under
+/// an `example/` or `tool/` tree (not hand-written library sources).
+bool isExempt(String path) {
+  if (path.contains('/example/') || path.contains('/tool/')) return true;
+  if (RegExp(r'\.(g\.dart|zorphy\.dart|freezed\.dart|zorphy2\.dart)$')
+      .hasMatch(path)) {
+    return true;
+  }
+  if (path.contains('/fixtures/') || path.contains('/fixtures')) return true;
+  return false;
+}
 
-/// Every module of the nine: the library file and its parts.
+/// Every hand-written `lib/**/*.dart` file under the three packages — the
+/// full scan the hardcoded nine-monolith list missed (issue #1463 finding 3:
+/// 16 `lib/` files were > 350 LOC, including 3 > 600). Export-only barrels
+/// are exempt (no behavior to cap).
 List<String> allModules() {
   final modules = <String>[];
-  for (final path in namedModules) {
-    final file = File('$repoRoot/$path');
-    if (file.existsSync()) modules.add(path);
-    final directory = Directory('$repoRoot/${partDir(path)}');
-    if (directory.existsSync()) {
-      final prefix = '$repoRoot/';
-      modules.addAll(
-        directory
-            .listSync()
-            .whereType<File>()
-            .map((File f) => f.path.replaceAll(r'\', '/'))
-            .where((String p) => p.endsWith('.dart'))
-            .map(
-              (String p) =>
-                  p.startsWith(prefix) ? p.substring(prefix.length) : p,
-            ),
-      );
+  for (final root in libRoots) {
+    final dir = Directory('$repoRoot/$root');
+    if (!dir.existsSync()) continue;
+    for (final entity in dir.listSync(recursive: true)) {
+      if (entity is! File) continue;
+      final path = entity.path.replaceAll(r'\', '/');
+      final rel = path.startsWith('$repoRoot/')
+          ? path.substring('$repoRoot/'.length)
+          : path;
+      if (!rel.endsWith('.dart')) continue;
+      if (isExempt(rel)) continue;
+      // Export-only barrel: every code directive is `export`/`library`.
+      if (_isBarrel(rel)) continue;
+      modules.add(rel);
     }
   }
-  return modules;
+  return modules..sort();
+}
+
+/// True when the file's code directives are all `export`/`library` (a barrel).
+bool _isBarrel(String relativePath) {
+  final source = File('$repoRoot/$relativePath').readAsStringSync();
+  final stripped = source
+      .split(RegExp(r'//[^\n]*|/\*.*?\*/', multiLine: true))
+      .join('\n');
+  final directives = stripped
+      .split(RegExp(r';\s*'))
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+  if (directives.isEmpty) return false;
+  return directives.every((d) =>
+      d.startsWith('export ') ||
+      RegExp(r'^library\b').hasMatch(d) ||
+      RegExp(r'^part of\b').hasMatch(d));
 }
 
 void main() {
-  test('every module of the nine monoliths is <= $moduleCeiling LOC', () {
+  test('every hand-written lib module is <= $moduleCeiling LOC (full scan)', () {
     final oversized = <String>[];
     for (final path in allModules()) {
       final lines = File('$repoRoot/$path').readAsLinesSync().length;
@@ -84,8 +91,9 @@ void main() {
       oversized,
       isEmpty,
       reason:
-          '#1026 decomposes the nine monoliths to <= $moduleCeiling LOC per '
-          'file; these grew back:\n${oversized.join('\n')}',
+          '#1463 generalizes #1026: every hand-written lib/**/*.dart in the '
+          'three packages is <= $moduleCeiling LOC; these grew back:\n'
+          '${oversized.join('\n')}',
     );
   });
 }

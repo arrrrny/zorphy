@@ -22,6 +22,7 @@ import 'parser/polymorphic_ir.dart';
 import 'plugin/zorphy_plugin.dart';
 
 part 'shared_part_builder/builder_core.dart';
+part 'shared_part_builder/builder_core_support.dart';
 part 'shared_part_builder/contract_visibility.dart';
 part 'shared_part_builder_emission.dart';
 
@@ -76,7 +77,7 @@ class SharedPartCacheDebug {
     Object? session,
     LibraryElement root,
     Object? previous,
-  ) => _ZorphySharedPartBuilder._cacheValidFor(session, root, previous);
+  ) => _BuilderCoreSupport._cacheValidFor(session, root, previous);
 
   static int get irLimit => _ZorphySharedPartBuilder.irCacheLimit;
 

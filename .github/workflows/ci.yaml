@@ -78,7 +78,8 @@ jobs:
         run: bash scripts/check_lockstep_consumer.sh
       - name: Enforce lockfiles (each committed pubspec.lock must match its pubspec.yaml)
         run: |
-          for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
+          for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example \
+                     zorphy_annotation/example zorphy_migrator/example; do
             echo "== $pkg"
             (cd "$pkg" && dart pub get --enforce-lockfile)
           done
@@ -249,11 +250,35 @@ jobs:
       # its own `dart pub get` (scripts/publish.sh, pre_publish_gate). Without
       # this, the job has no package config, formats short-style, and disagrees
       # with the gate on the committed tall-style tree (issue #327).
+      # Every package and example must be formatted clean (issue #1463 finding 7:
+      # the format check used to cover only zorphy/). Deps are resolved first so
+      # the formatter sees each package's language version (issue #327).
+      - name: Check formatting (all packages + examples)
+        run: |
+          set -euo pipefail
+          for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example \
+                     zorphy_annotation/example zorphy_migrator/example; do
+            echo "== format: $pkg"
+            ( cd "$pkg" && dart pub get && dart format --output=none --set-exit-if-changed . )
+          done
+
+  # Cost-guard benchmarks: a DEDICATED non-skipping job (issue #1463 finding 10).
+  # CI=true turns the benchmark's INCONCLUSIVE / host-overload skips into
+  # failures (cost_guards_test.dart), so the authoritative measurement can't be
+  # masked by a skip on a quiet runner. Gated to the files that can move the
+  # cost numbers; the default suite keeps the local-host skips for agents.
+  cost_guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: stable
       - name: Install dependencies (zorphy)
         run: dart pub get
         working-directory: zorphy
-      - name: Check formatting
-        run: dart format --output=none --set-exit-if-changed .
+      - name: Cost-guard benchmarks (non-skipping, CI=true)
+        run: CI=true dart test test/benchmark/cost_guards_test.dart -j 2
         working-directory: zorphy
 
   # Runs the shared pub-get + example build_runner work once and uploads the
@@ -424,8 +449,14 @@ jobs:
         run: dart analyze
         working-directory: zorphy/example
       - name: Run example runtime tests (v3 union contract, issue #231)
-        run: dart test
+        run: dart test -j 2
         working-directory: zorphy/example
+      - name: Analyze (zorphy_annotation/example)
+        run: dart analyze
+        working-directory: zorphy_annotation/example
+      - name: Analyze (zorphy_migrator/example)
+        run: dart analyze
+        working-directory: zorphy_migrator/example
 
   analyzer_compat:
     if: github.event.action != 'closed'
@@ -461,12 +492,6 @@ jobs:
               '    url: https://github.com/google/json_serializable.dart' \
               '    path: json_serializable' \
               | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
-          else
-            printf '%s\n' \
-              'zorphy_annotation:' \
-              '  path: ../zorphy_annotation' \
-              'analyzer: ^13.0.0' \
-              | python3 ../scripts/ci_overrides.py pubspec_overrides.yaml
           fi
           cat pubspec_overrides.yaml
       - name: Install dependencies
@@ -493,7 +518,7 @@ jobs:
         run: dart analyze lib
         working-directory: zorphy
       - name: Run tests (analyzer ${{ matrix.analyzer }})
-        run: dart test
+        run: dart test -j 2
         working-directory: zorphy
 
   migrator:
@@ -515,7 +540,7 @@ jobs:
         run: tool/api_summary_regenerate.sh --check
         working-directory: zorphy_migrator
       - name: Run tests (zorphy_migrator)
-        run: dart test
+        run: dart test -j 2
         working-directory: zorphy_migrator
 
   # Generated-code contract across the supported SDK matrix (#365). Each leg

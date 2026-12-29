@@ -14,6 +14,8 @@ import 'report.dart';
 import 'rewriter.dart';
 import 'version.dart';
 
+part 'cli/migrator_cli_internal.dart';
+
 /// Model detection used by [MigratorCli.run] when none is injected: a
 /// failure in here is what the CLI reports as an analysis error, and no
 /// portable input makes the real detectors throw.
@@ -227,7 +229,12 @@ class MigratorCli {
       final prepared = <({File temp, File target})>[];
       try {
         for (final entry in planned.entries) {
-          prepared.add(_prepareTemp(File(entry.key), entry.value.revised));
+          prepared.add(
+            _MigratorCliInternal._prepareTemp(
+              File(entry.key),
+              entry.value.revised,
+            ),
+          );
         }
         for (final entry in prepared) {
           entry.temp.renameSync(entry.target.path);

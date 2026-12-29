@@ -232,6 +232,92 @@ void main() {
       final result = await runGuard(headReport: 'missing.xml');
       expect(result.exitCode, 2, reason: '${result.stdout}\n${result.stderr}');
     });
+
+    // A9: FR-003 translation. The scoped production file is referenced by its
+    // PACKAGE URI (`package:zorphy_migrator/src/x.dart` — the `lib/` segment is
+    // stripped in package URIs) from a test in a DIFFERENT package's test tree
+    // (zorphy_migrator/test). The old guard grepped the root-relative needle
+    // (`zorphy_migrator/lib/src/x.dart`) in zorphy/test only, so it never
+    // matched and read 0 assertions on both sides — a real assertion reduction
+    // (2 -> 1) slipped through as no-drop. The fix translates to the package
+    // form and searches all three trees. This test fails on the unfixed script
+    // (exit 0, no REGRESSION) and passes after (exit 1, REGRESSION + assertion).
+    test('A9: package:-URI reference in zorphy_migrator/test is counted (translation)', () async {
+      final t = Directory.systemTemp.createTempSync('zorphy_kill_set_trans_');
+      try {
+        void git2(List<String> args) {
+          final r = Process.runSync('git', args, workingDirectory: t.path);
+          expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+        }
+
+        void commit2(String message) {
+          Process.runSync('git', ['add', '-A'], workingDirectory: t.path);
+          final c = Process.runSync(
+            'git',
+            ['commit', '-q', '-m', message],
+            workingDirectory: t.path,
+          );
+          expect(c.exitCode, 0, reason: '${c.stdout}${c.stderr}');
+        }
+
+        Future<ProcessResult> runTrans() => Process.run('bash', [
+          '-c',
+          'bash scripts/check_kill_set_non_regression.sh --base base --head head '
+              '--base-report base.xml --head-report head.xml '
+              '--scope mutation-scope.xml',
+        ], workingDirectory: t.path);
+
+        git2(['init', '-q']);
+        git2(['config', 'user.email', 'test@example.com']);
+        git2(['config', 'user.name', 'Test']);
+        git2(['config', 'commit.gpgsign', 'false']);
+        File('${t.path}/scripts/check_kill_set_non_regression.sh')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(_read('scripts/check_kill_set_non_regression.sh'));
+        File('${t.path}/mutation-scope.xml').writeAsStringSync(
+          '<?xml version="1.0"?><mutations><files>'
+          '<file>zorphy_migrator/lib/src/x.dart</file></files></mutations>',
+        );
+        File('${t.path}/zorphy_migrator/lib/src/x.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('int x() => 1;\n');
+
+        // Kill-set test referencing the package URI (not the root-relative path).
+        String killTest(int asserts) {
+          final b = StringBuffer("import 'package:zorphy_migrator/src/x.dart';\n")
+            ..writeln('void main() {');
+          for (var i = 0; i < asserts; i++) {
+            b.writeln("  test('t$i', () { expect($i, $i); });");
+          }
+          b.writeln('}');
+          return b.toString();
+        }
+
+        File('${t.path}/zorphy_migrator/test/x_test.dart')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(killTest(2));
+        commit2('base');
+        git2(['branch', 'base']);
+        git2(['checkout', '-q', '-b', 'head']);
+
+        // Identical mutant totals and killed counts base->head: the only signal
+        // is the FR-003 assertion drop, which the old guard could not see.
+        final r = _report([_killed('a', 'zorphy_migrator/lib/src/x.dart')]);
+        File('${t.path}/base.xml').writeAsStringSync(r);
+        File('${t.path}/head.xml').writeAsStringSync(r);
+        File('${t.path}/zorphy_migrator/test/x_test.dart')
+            .writeAsStringSync(killTest(1));
+        commit2('drop assertion');
+
+        final result = await runTrans();
+        final out = '${result.stdout}\n${result.stderr}';
+        expect(result.exitCode, 1, reason: out);
+        expect(out, contains('REGRESSION'), reason: out);
+        expect(out, contains('assertion'), reason: out);
+      } finally {
+        t.deleteSync(recursive: true);
+      }
+    });
   });
 
   group('kill-set non-regression guard (unit U1-U5)', () {
