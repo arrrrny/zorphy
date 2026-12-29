@@ -68,7 +68,7 @@ package:zorphy/zorphy.dart:
     matches (method: bool Function(TEntity))
     toJson (method: Map<String, Object?> Function())
   EntityConfig (class extends Object):
-    new (const constructor: EntityConfig Function({ZorphyArchetype? archetype, bool dryRun = false, List<String> explicitSubtypes = [], String? extendsInterface, List<FieldDefinition> fields = [], bool generateCompareTo = true, bool generateCopyWithFn = false, bool generateFilter = false, bool generateJson = true, bool generateSubtypes = false, List<IndexDefinition> indexes = [], bool isNonSealed = false, bool isSealed = false, ZorphyKind kind = ZorphyKind.entity, required String name, String? outputDir, String? packageName, bool prefixNested = true, String principalKey = 'id', bool? replaySafe, List<String> staticMembers = [], String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition> variants = []}))
+    new (const constructor: EntityConfig Function({ZorphyArchetype? archetype, bool dryRun = false, List<String> explicitSubtypes = [], String? extendsInterface, List<FieldDefinition> fields = [], bool generateCompareTo = true, bool generateCopyWithFn = false, bool generateFilter = false, bool generateJson = true, bool generateSubtypes = false, List<IndexDefinition> indexes = [], bool isNonSealed = false, bool isSealed = false, ZorphyKind kind = ZorphyKind.entity, required String name, String? outputDir, String? packageName, bool prefixNested = true, String principalKey = 'id', bool? replaySafe, List<String> staticMembers = [], String? subtypeWireValue, String? typeKey, List<String> typeParams = [], List<UnionVariantDefinition> variants = []}))
     archetype (getter: ZorphyArchetype?)
     className (getter: String)
     defaultOutputDir (getter: String)
@@ -97,8 +97,9 @@ package:zorphy/zorphy.dart:
     staticMembers (getter: List<String>)
     subtypeWireValue (getter: String?)
     typeKey (getter: String?)
+    typeParams (getter: List<String>)
     variants (getter: List<UnionVariantDefinition>)
-    copyWith (method: EntityConfig Function({ZorphyArchetype? archetype, bool? dryRun, List<String>? explicitSubtypes, String? extendsInterface, List<FieldDefinition>? fields, bool? generateCompareTo, bool? generateCopyWithFn, bool? generateFilter, bool? generateJson, bool? generateSubtypes, List<IndexDefinition>? indexes, bool? isNonSealed, bool? isSealed, ZorphyKind? kind, String? name, String? outputDir, String? packageName, bool? prefixNested, String? principalKey, bool? replaySafe, List<String>? staticMembers, String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition>? variants}))
+    copyWith (method: EntityConfig Function({ZorphyArchetype? archetype, bool? dryRun, List<String>? explicitSubtypes, String? extendsInterface, List<FieldDefinition>? fields, bool? generateCompareTo, bool? generateCopyWithFn, bool? generateFilter, bool? generateJson, bool? generateSubtypes, List<IndexDefinition>? indexes, bool? isNonSealed, bool? isSealed, ZorphyKind? kind, String? name, String? outputDir, String? packageName, bool? prefixNested, String? principalKey, bool? replaySafe, List<String>? staticMembers, String? subtypeWireValue, String? typeKey, List<String>? typeParams, List<UnionVariantDefinition>? variants}))
   EntityCreator (class extends Object):
     packageRelativeOutputDir (static method: String Function(String?))
     parseSubtypeSpec (static method: ({String name, String? wireValue}) Function(String))
@@ -1074,8 +1075,6 @@ package:zorphy/zorphy_cli.dart:
     warning (enum constant: ValidationSeverity)
   VersionChecker (class extends Object):
     httpDeadline (static const getter: Duration = Duration(seconds: 10))
-    maxResponseBytes (static const getter: int = 1048576)
-    tryParseVersion (static method: Version? Function(String))
     new (constructor: VersionChecker Function({String apiBaseUrl = 'https://pub.dev', required String currentVersion, Future<String> Function(String, {Duration? timeout})? fetchJson, String packageName = 'zorphy', Future<ProcessResult> Function(String, List<String>)? processRunner}))
     apiBaseUrl (getter: String)
     currentVersion (getter: String)
@@ -1153,8 +1152,6 @@ package:meta/meta.dart (^1.17.0):
   Immutable (see above)
   RecordUse (see above)
   UseResult (see above)
-package:pub_semver/src/version.dart (^2.2.0):
-  Version (referenced)
 package:zorphy_annotation/src/archetype_bases.dart (^3.11.8):
   zorphyWireMaxDepth (see above)
   ZorphyBoundedWireEncodable (see above)

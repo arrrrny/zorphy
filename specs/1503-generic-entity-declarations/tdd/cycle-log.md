@@ -54,4 +54,24 @@ emit the generic declaration.
   → pass: this cycle-log carries the RED record (marker + failing command +
     failure output) added in this PR.
 
+## Cycle 4 — API golden + pairing baseline + gates
+
+- `cd zorphy && ./tool/api_summary_regenerate.sh`; the committed `api.txt`
+  matches the regenerated public API: `dart test test/api/api_summary_golden_test.dart`
+  → `+3: All tests passed!`. The regeneration adds the new
+  `EntityConfig.typeParams` constructor/getter/copyWith member and drops two
+  `VersionChecker` members (`maxResponseBytes`, `tryParseVersion`, both in
+  `version_checker_internal.dart`, not public API) that appeared only in the
+  prior stale golden — pre-existing golden drift corrected by the authoritative
+  regeneration, required for the gate to pass.
+- `bash scripts/check_test_pairing.sh --base origin/master --head HEAD`
+  → OK. Also removed two pre-existing stale baseline entries
+  (`entity_template_spec_a/b.dart` — files that never existed at master; renamed
+  in the #1463 split, baseline not updated) so the baseline is clean and
+  shrink-only. `entity_config.dart` was un-grandfathered with its new mirror
+  test (`zorphy/test/cli/models/entity_config_test.dart`).
+- `dart test -j 2 test/cli/build_contract_test.dart` alone → `+4: All tests
+  passed!` (an earlier full-suite run showed its JIT-compile test red under
+  host load — the test documents that sensitivity; it is not this change).
+
 The full zorphy suite result is recorded in the PR body (brief §5/§7).
