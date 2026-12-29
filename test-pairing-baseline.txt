@@ -100,3 +100,5 @@ zorphy_annotation/lib/src/zorphy_entity_descriptor/key_and_value_descriptors.dar
 zorphy_migrator/lib/src/cli/migrator_cli_internal.dart
 zorphy/lib/src/cli/services/version_checker_internal.dart
 zorphy/lib/src/emission/entity_fields_generator/entity_fields_generator_internal.dart
+zorphy/lib/src/cli/generators/entity_template_generator/entity_template_spec_a.dart
+zorphy/lib/src/cli/generators/entity_template_generator/entity_template_spec_b.dart
