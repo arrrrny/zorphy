@@ -81,8 +81,22 @@ sealed class PatchValue<V> {
     if (next.isUnchanged) return this;
     if (next.isSet) return next;
     final nextDelta = next.deltaOrNull!;
+    // The empty delta is the identity: short-circuit it as a no-op. This also
+    // means composing it onto a null set never applies, so no null-target
+    // type check is needed (#1445).
+    if (nextDelta.isEmpty) return this;
     if (isUnchanged) return next;
     if (isDelta) return PatchValue<V>.delta(deltaOrNull!.compose(nextDelta));
+    // A non-empty delta onto a null value has no defined result (#1445): the
+    // delta was written for a populated collection and applying it to null
+    // would throw a raw TypeError/NoSuchMethodError. Fail with a descriptive
+    // StateError instead.
+    if (valueOrNull == null) {
+      throw StateError(
+        'cannot compose a non-empty delta onto a null value: '
+        'PatchValue<$V>.set(null).compose($next)',
+      );
+    }
     return PatchValue<V>.set(nextDelta.apply(valueOrNull as V));
   }
 
@@ -225,25 +239,44 @@ final class PatchNested<Sub, SubPatch extends ZorphyPatch<Sub>>
   @override
   Sub apply(Sub target) => patch.apply(target);
 
-  /// Composes exactly like the wrapped patch: a [next] that is itself a
-  /// [PatchNested] of the same [Sub] is unwrapped first, so a delegate
-  /// narrowing [compose]'s parameter to its own patch type still receives a
-  /// patch of that type instead of the wrapper.
+  /// Composes exactly like the wrapped patch, keeping the [PatchNested]
+  /// wrapper.
+  ///
+  /// The composed inner is carried as a [ZorphyPatch] rather than cast to
+  /// [SubPatch]: a nested patch's `compose` need not narrow to its concrete
+  /// type, so the unchecked `as` that used to sit here surfaced as a raw
+  /// TypeError. The result is still a [PatchNested] — and therefore still
+  /// resolves through the [ZorphyPatch] interface — whatever the inner patch
+  /// type.
   @override
-  ZorphyPatch<Sub> compose(ZorphyPatch<Sub> next) => patch.compose(
-    next is PatchNested<Sub, ZorphyPatch<Sub>> ? next.patch : next,
-  );
+  PatchNested<Sub, ZorphyPatch<Sub>> compose(ZorphyPatch<Sub> next) =>
+      PatchNested<Sub, ZorphyPatch<Sub>>(
+        patch.compose(
+          next is PatchNested<Sub, ZorphyPatch<Sub>> ? next.patch : next,
+        ),
+      );
 
   /// Composes another carry of the same nested field, keeping THIS wrapper's
   /// static type parameters.
   ///
-  /// A generated patch's `compose` narrows its result to the concrete nested
-  /// patch, so the cast is safe for generated carries; preserving the type
-  /// matters because generated `invert` narrows the carry back to
-  /// `PatchNested<Sub, SubPatch>`.
+  /// The inner `compose` result is cast to [SubPatch] through a checked test:
+  /// a generated patch narrows its compose to its own type, but an arbitrary
+  /// [SubPatch] need not, and the unchecked cast used to surface as a raw
+  /// TypeError. When the inner patch does not narrow, a descriptive [StateError]
+  /// is thrown instead.
   PatchNested<Sub, SubPatch> composeNested(
     covariant PatchNested<Sub, SubPatch> next,
-  ) => PatchNested<Sub, SubPatch>(patch.compose(next.patch) as SubPatch);
+  ) => PatchNested<Sub, SubPatch>(_asSubPatch(patch.compose(next.patch)));
+
+  /// The composed patch as [SubPatch], or a descriptive [StateError] when the
+  /// inner compose produced a different patch type (issue #1445).
+  SubPatch _asSubPatch(ZorphyPatch<Sub> composed) {
+    if (composed is SubPatch) return composed;
+    throw StateError(
+      'PatchNested.composeNested: composed a ${composed.runtimeType}, '
+      'not the expected $SubPatch; the nested patch type cannot be preserved',
+    );
+  }
 
   @override
   ZorphyPatch<Sub> invert(Sub before) => patch.invert(before);
