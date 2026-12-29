@@ -416,3 +416,280 @@ green; `dart format --output=none --set-exit-if-changed .` and
 - `test/runtime/entity_config_test.dart` — the obsolete four-colon rejection
   becomes an unknown extra meta token rejection under #1497's `;`-separated
   meta grammar.
+
+## 11. PRISTINE BASE GREEN repair (task d8dfaaf3): audit, module-ceiling, manifest and backfill reconciliation for #1497/#1456/#1457/#1444/#1464
+
+The full sliced suite (run 9 on `c8bb1d62`) failed 7 of 80 slices after
+concurrent merges changed `zorphy/lib` without the matching guards: #1497/#1456
+added bare `catch (_)` clauses and a `StringBuffer` splitter to the CLI, grew
+`entity_creator.dart` and `entity_config.dart` past the 600-LOC module ceiling,
+and left `zorphy/api.txt` stale; #1497's `;`-separated meta grammar made the
+old four-colon `FieldDefinition.parse` rejection test obsolete; #1464 deleted
+two lib sources without dropping their `mutation-weights.txt` rows and left
+four spec dirs without `tdd/test-list.md`; #1444 scoped a new
+`zorphy_annotation/lib/src/query/compare.dart` without a weight row; and the
+`#1457` merge (`a4d69af7`) dropped the `from_json_pipeline.dart` import from
+`entity_commands.dart` while its new `json_to_entity/` sources also landed
+without manifest rows.
+
+**RED evidence**
+
+```
+$ cd zorphy && dart test -j 2 test/audit/class_name_convention_test.dart test/audit/deterministic_structural_guards_test.dart test/audit/no_bare_catch_audit_test.dart test/audit/source_emitter_stringbuffer_audit_test.dart
+00:18 +13 -1: test/audit/no_bare_catch_audit_test.dart: no bare catch clause remains in any package lib/ [E]
+  Expected: empty
+    Actual: [
+              'zorphy/lib/src/cli/entity_creator.dart:94',
+              'zorphy/lib/src/cli/services/import_resolver.dart:78',
+              'zorphy/lib/src/cli/services/import_resolver.dart:129'
+            ]
+00:19 +125 -2: test/audit/source_emitter_stringbuffer_audit_test.dart: Dart-source emitters carry no StringBuffer (#368, #385) lib/src/cli/entity_creator.dart builds source without StringBuffer [E]
+  Expected: empty
+    Actual: [785]
+→ 01:10 +130 -2: Some tests failed.
+```
+
+```
+$ cd zorphy && dart test -j 2 test/api/api_summary_golden_test.dart test/api/public_surface_test.dart
+00:19 +3 -1: Some tests failed.
+Failing tests:
+  test/api/api_summary_golden_test.dart: the committed api.txt is the API this tree generates
+```
+
+```
+$ cd zorphy && dart test -j 2 test/enum_keyword_escape_test.dart test/field_definition_test.dart
+00:00 +7 -1: test/field_definition_test.dart: FieldDefinition.parse rejects definitions with too many parts [E]
+  Expected: throws <Instance of 'ArgumentError'>
+    Actual: <Closure: () => FieldDefinition>
+     Which: returned <Instance of 'FieldDefinition'>
+→ 00:00 +13 -1: Some tests failed.
+```
+
+```
+$ cd zorphy && dart test -j 2 test/release/local_ci_gate_timeout_test.dart test/release/local_ci_step_timeout_test.dart test/release/local_ci_version_pin_test.dart test/release/module_size_test.dart test/release/monorepo_tooling_test.dart test/release/mutation_engine_workflow_test.dart
+00:05 +14 -1: test/release/module_size_test.dart: every hand-written lib module is <= 600 LOC (full scan) [E]
+  Expected: empty
+    Actual: [
+              'zorphy/lib/src/cli/entity_creator.dart: 840',
+              'zorphy/lib/src/cli/models/entity_config.dart: 800'
+            ]
+→ 00:06 +29 -1: Some tests failed.
+```
+
+```
+$ cd zorphy && dart test -j 2 test/release/mutation_gate_test.dart test/release/mutation_scope_commands_test.dart test/release/mutation_scope_delta_test.dart test/release/mutation_scope_format_test.dart test/release/mutation_scope_guard_test.dart test/release/mutation_weights_inventory_test.dart
+01:10 +45 -1: test/release/mutation_weights_inventory_test.dart: mutation-weights.txt describes exactly the scope every scoped file has a measured mass, and every row names a scoped file [E]
+  Expected: empty
+    Actual: WhereIterable<String>:[
+              'lib/src/analysis/cross_entity_import_detector.dart',
+              'lib/src/helpers/patch_class.dart'
+            ]
+→ 01:25 +49 -1: Some tests failed.
+```
+
+```
+$ cd zorphy && dart test -j 2 test/release/skill_v2_token_guard_test.dart test/release/stacked_pr_integrity_test.dart test/release/tdd_artifact_gate_test.dart test/release/tdd_backfill_completeness_test.dart test/release/test_pairing_gate_test.dart test/release/test_slices_test.dart
+00:20 +37 -1: test/release/tdd_backfill_completeness_test.dart: TDD backfill completeness (issue #392, scope B) every specs/*/ carries a tdd/test-list.md [E]
+  Expected: empty
+    Actual: [
+              '1464-dead-v2-cleanup',
+              '1456-add-field-ast-umbrella',
+              '1506-emitter-followup',
+              '1437-listupsert-append-conflict'
+            ]
+→ 00:49 +80 -1: Some tests failed.
+```
+
+On the newer base `b8c7f988` the same guards also surfaced the two unregistered
+`#1457` sources and the lost import:
+
+```
+$ cd zorphy && dart analyze --fatal-infos
+  error - lib/src/cli/commands/entity_commands/mutating_commands.dart:317:26 - Undefined name 'FromJsonPipeline'.
+1 issue found.
+```
+
+```
+$ cd zorphy && dart test -j 2 test/mutation_scope_inventory_test.dart
+  A hand-written lib/**/*.dart source must be added to zorphy/mutation-scope.xml in the PR that adds it:
+  zorphy/lib/src/json_to_entity/engine.dart
+  zorphy/lib/src/json_to_entity/from_json_pipeline.dart
+```
+
+**GREEN evidence**
+
+After the fixes, `dart test -j 2` passed every affected file/slice:
+`test/audit/no_bare_catch_audit_test.dart` + `source_emitter_stringbuffer_audit_test.dart`
+(`+116: All tests passed!`), `test/api/api_summary_golden_test.dart` +
+`public_surface_test.dart` (`+4: All tests passed!`), `test/field_definition_test.dart`
+(`+10: All tests passed!`), the cli/runtime batches for `entity_config`,
+`entity_creator`, `creation_helpers`, `field_helpers`, `import_resolver` and
+`entity_commands` (`+34`, `+46`, `+176: All tests passed!`), and
+`test/release/module_size_test.dart`, `mutation_weights_inventory_test.dart`,
+`tdd_backfill_completeness_test.dart` + `test/mutation_scope_inventory_test.dart`
+(`+20: All tests passed!`). `dart analyze --fatal-infos` is clean in all three
+packages and `dart format --output=none --set-exit-if-changed .` passes.
+
+**What changed:**
+
+- `zorphy/lib/src/cli/entity_creator.dart` — `_pubspecUmbrellaFor` catch is
+  `on Object catch (_)`; moved `SubtypeResult`, the umbrella/config helpers
+  (`_EntityCreatorConfig` extension), the `addVariant` import/splice helpers
+  and the member lookup into the existing `entity_creator/creation_helpers.dart`
+  part (840 → 581 LOC; `creation_helpers.dart` 484 LOC) with lines preserved.
+- `zorphy/lib/src/cli/entity_creator/creation_helpers.dart` —
+  `_splitTopLevel` now slices on top-level commas with `substring`/`trim` and
+  no `StringBuffer` (same quote/escape/bracket semantics); `_isQuoted`/
+  `_unquote` moved to `field_helpers.dart` (503 LOC) so both parts stay under
+  the 160-mutant slice cap (152 each).
+- `zorphy/lib/src/cli/services/import_resolver.dart` — both bare catches in
+  `_umbrellaRoot` and `_scanUmbrellaTypes` are `on Object catch (_)`.
+- `zorphy/lib/src/cli/models/entity_config.dart` (800 → 473 LOC) — `FieldDefinition`
+  moved into the new part `entity_config/field_definition.dart` (330 LOC) with
+  its paired asserting test `zorphy/test/cli/models/entity_config/field_definition_test.dart`.
+- `zorphy/lib/src/cli/commands/entity_commands.dart` — restored the
+  `../../json_to_entity/from_json_pipeline.dart` import the `#1457` merge
+  dropped (the `#1457` sources are untouched).
+- `zorphy/api.txt` — regenerated with `tool/api_summary_regenerate.sh` for the
+  #1497/#1456 public API changes (`EntityConfig`/`FieldDefinition`/
+  `IndexDefinition` fields and `EntityCreator` mutation methods).
+- `zorphy/mutation-scope.xml` + `zorphy/mutation-weights.txt` — registered the
+  new part, `query/compare.dart` and the two `#1457` sources; re-measured those
+  rows plus the modified lib files; dropped the two stale #1464 rows;
+  `mutationUngradedBudget` 124 → 126 (250 scoped, 124 graded, 126 pending).
+- `specs/1437-listupsert-append-conflict`, `1456-add-field-ast-umbrella`,
+  `1457-json-to-entity-unify`, `1464-dead-v2-cleanup`, `1506-emitter-followup`
+  — backfilled `tdd/test-list.md`.
+- `zorphy/test/field_definition_test.dart` — the obsolete four-colon rejection
+  becomes an unknown extra meta token rejection (`a:String:json=x;extra`).
+
+## 12. PRISTINE BASE GREEN repair (task d8dfaaf3): restore from-json nested @ZorphyValue() after #1457, reconcile the #1444/#1517 stale tests
+
+Verify10 (the full sliced suite on `74335e51`) failed 4 slices:
+
+1. `test/cli/issue_1455_regression_test.dart` — after #1457 unified the three
+   JSON-to-entity paths on `FromJsonPipeline`, the pipeline built every
+   `EntityConfig` without an `archetype`, so nested from-json objects emitted
+   `@ZorphyEntity(principalKey: #id)` with a phantom `String get id` instead of
+   the `@ZorphyValue()` #1455 restored.
+2. `test/runtime/zorphy_query_predicates_evaluated_test.dart` — three stale
+   expectations from before #1444 (f48a4e5b): `_wireBoolFlag` now rejects a
+   non-bool `caseSensitive`/`descending`/`nullsFirst` with `FormatException`,
+   while the `zorphy`-package runtime test still expected the old coercion.
+3. `test/release/mutation_scope_guard_test.dart` — its `test/runtime/` exit-code
+   gate failed only because of the red runtime test in (2).
+4. `test/release/dependency_constraints_unchanged_test.dart` — the recorded
+   `zuraffa_mutation_gate` pin still read `^0.19.0` after #1517 bumped the
+   dev dependency to `^0.20.1`.
+
+**RED evidence** (verify10 slices on `74335e51`, before the fixes):
+
+```
+$ dart test -j 2 test/cli/generators/entity_template_generator_test.dart test/cli/issue_1455_regression_test.dart test/cli/json_to_entity_parity_test.dart test/cli/mcp_parity_tools_test.dart test/cli/mcp_tool_catalog_test.dart test/cli/mcp_tools_test.dart
+00:00 +34 -1: test/cli/issue_1455_regression_test.dart: item 3: from-json nested objects emit as @ZorphyValue() nested objects/arrays are values without a phantom principalKey [E]
+  Expected: contains '@ZorphyValue()'
+    Actual: '// Auto-generated by Zorphy\n'
+              'import \'package:zorphy_annotation/zorphy_annotation.dart\';\n'
+              'part \'order_address.zorphy.dart\';\n'
+              '\n'
+              '/// OrderAddress entity\n'
+              '@ZorphyEntity(principalKey: #id)\n'
+              'abstract class $OrderAddress {\n'
+              '  String get id;\n'
+              '  String get city;\n'
+              '  String get zip;\n'
+              '}\n'
+              ''
+     Which: does not contain '@ZorphyValue()'
+→ 03:48 +92 -1: Some tests failed.
+```
+
+```
+$ dart test -j 2 test/runtime/zorphy_contract_spec_survivors_test.dart test/runtime/zorphy_contract_test_builder_survivors_test.dart test/runtime/zorphy_field_evaluated_test.dart test/runtime/zorphy_plugin_evaluated_test.dart test/runtime/zorphy_query_predicates_evaluated_test.dart
+00:43 +581 -1: test/runtime/zorphy_query_predicates_evaluated_test.dart: fromWire preserves caseSensitive false and defaults non-bool to true [E]
+  FormatException: Invalid ZorphyFilter wire (caseSensitive must be a bool, got String): {field: /id, op: contains, value: P, caseSensitive: false}
+00:43 +582 -2: test/runtime/zorphy_query_predicates_evaluated_test.dart: sort fromWire preserves direction and rejects malformed pointers [E]
+  FormatException: Invalid ZorphyFilter wire (descending must be a bool, got String): {field: /price, descending: true}
+00:43 +585 -3: test/runtime/zorphy_query_predicates_evaluated_test.dart: issue #845 — sort states null placement instead of implying it [E]
+  FormatException: Invalid ZorphyFilter wire (nullsFirst must be a bool, got String): {field: /note, descending: false, nullsFirst: true}
+→ 01:20 +1244 -3: Some tests failed.
+```
+
+```
+$ dart test -j 2 test/release/mutation_gate_test.dart test/release/mutation_scope_commands_test.dart test/release/mutation_scope_delta_test.dart test/release/mutation_scope_format_test.dart test/release/mutation_scope_guard_test.dart test/release/mutation_weights_inventory_test.dart
+01:33 +48 -1: test/release/mutation_scope_guard_test.dart: fast mutation scope (issue #392) dart test test/runtime/ passes (exit code) [E]
+→ 01:33 +49 -1: Some tests failed.
+```
+
+```
+$ dart test -j 2 test/release/coverage_floor_ratchet_test.dart test/release/cycle_log_structure_check_test.dart test/release/dependency_constraints_unchanged_test.dart test/release/downstream_compat_guard_test.dart test/release/format_env_parity_test.dart test/release/gate_detached_test.dart
+00:00 +12 -1: test/release/dependency_constraints_unchanged_test.dart: 3.0.0 dependency constraint pins zorphy and zorphy_annotation pin the 3.0.0 dependency constraints [E]
+  Expected: {..., 'zuraffa_mutation_gate': '^0.19.0', ...}
+    Actual: {..., 'zuraffa_mutation_gate': '^0.20.1', ...}
+     Which: at location ['zuraffa_mutation_gate'] is '^0.20.1' instead of '^0.19.0'
+→ 01:08 +42 -1: Some tests failed.
+```
+
+Root cause of (1): pre-#1457 `FromJsonCommand._generateNestedTree` passed
+`archetype: ZorphyArchetype.value` for nested entities (and left the root on
+the default entity archetype), but the shared `FromJsonPipeline.configFor`
+omitted `archetype` for both nested and root entities.
+
+**GREEN evidence**
+
+`from_json_pipeline.dart` now passes `archetype: nested ?
+ZorphyArchetype.value : ZorphyArchetype.entity`, and the paired
+`test/json_to_entity/from_json_pipeline_test.dart` asserts the nested files
+carry `@ZorphyValue()` with no `principalKey` / `String get id` while the root
+carries `@ZorphyEntity(principalKey: #id)`. The runtime predicate test now
+expects `throwsFormatException` for the three non-bool wire flags (matching
+the #1444 `zorphy_annotation` tests), and the dependency-constraint record
+reads `^0.20.1`.
+
+GREEN test output (exact commands/counts recorded after the fix):
+
+```
+$ dart test -j 2 test/cli/issue_1455_regression_test.dart test/cli/json_to_entity_parity_test.dart test/cli/commands/entity_commands_test.dart test/cli/mcp_parity_tools_test.dart test/cli/mcp_tools_test.dart
+03:48 +78: All tests passed!
+
+$ dart test -j 2 test/json_to_entity/from_json_pipeline_test.dart test/json_to_entity/engine_test.dart test/json_to_entity_test.dart
+00:00 +37: All tests passed!
+
+$ dart test -j 2 test/mcp/zorphy_mcp_server/more_tools_test.dart test/mcp/zorphy_mcp_server_contract_test.dart
+01:39 +21: All tests passed!
+
+$ dart test -j 2 test/runtime/zorphy_contract_spec_survivors_test.dart test/runtime/zorphy_contract_test_builder_survivors_test.dart test/runtime/zorphy_field_evaluated_test.dart test/runtime/zorphy_plugin_evaluated_test.dart test/runtime/zorphy_query_predicates_evaluated_test.dart
+00:10 +37: All tests passed!
+
+$ dart test -j 2 test/release/dependency_constraints_unchanged_test.dart test/release/mutation_scope_guard_test.dart test/release/mutation_weights_inventory_test.dart test/release/tdd_backfill_completeness_test.dart test/mutation_scope_inventory_test.dart test/release/module_size_test.dart
+01:02 +24: All tests passed!
+
+$ dart test -j 2 test/ast/type_ref_test.dart  # 10 passed
+$ dart test -j 2 test/helpers/type_text_test.dart  # 8 passed
+$ dart test -j 2 test/parser/declared_type_text_test.dart  # 4 passed
+$ dart test -j 2 test/emission/boundary_codec_emitter/classify_test.dart  # 7 passed
+```
+
+`dart analyze --fatal-infos` is clean in `zorphy`, `zorphy_annotation` and
+`zorphy_migrator`; `dart format --output=none --set-exit-if-changed .` is clean
+in all three; `scripts/check_cycle_log_structure.sh` passes.
+
+**What changed:**
+
+- `zorphy/lib/src/json_to_entity/from_json_pipeline.dart` — `configFor` takes
+  `{required bool nested}` and sets `archetype: nested ?
+  ZorphyArchetype.value : ZorphyArchetype.entity`; nested loop passes
+  `nested: true`, root passes `nested: false`. Both CLI and MCP sample mode use
+  this pipeline, so both restore the #1455 value-archetype nested output.
+- `zorphy/test/json_to_entity/from_json_pipeline_test.dart` — asserts root
+  `@ZorphyEntity(principalKey: #id)` and nested `@ZorphyValue()` without
+  `principalKey` or `String get id`.
+- `zorphy/test/runtime/zorphy_query_predicates_evaluated_test.dart` — the three
+  non-bool wire flag cases (`caseSensitive: 'false'`, `descending: 'true'`,
+  `nullsFirst: 'true'`) expect `throwsFormatException` per #1444.
+- `zorphy/test/release/dependency_constraints_unchanged_test.dart` — the
+  recorded `zuraffa_mutation_gate` dev-dependency pin is `^0.20.1` (#1517).
+- `zorphy/mutation-weights.txt` — refreshed the `from_json_pipeline.dart`
+  per-line/blocks (17 mutants, shifted line numbers) from a measured subset.
+- `specs/1440-record-function-types/tdd/test-list.md` — backfilled test list
+  for #1480's cycle-log (every `specs/*/` needs one).

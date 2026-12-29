@@ -102,7 +102,7 @@ void main() {
         // adapter over it, so zorphy, zuraffa_core and zuraffa_codegen run one
         // model instead of three forked scripts. A 0.x caret cannot cross the
         // minor, so the pin moves with each released gate line.
-        'zuraffa_mutation_gate': '^0.19.0',
+        'zuraffa_mutation_gate': '^0.20.1',
         // `build_test` resolves annotations in memory for the
         // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
         // archetype-extraction tests never need a real pub resolution.
