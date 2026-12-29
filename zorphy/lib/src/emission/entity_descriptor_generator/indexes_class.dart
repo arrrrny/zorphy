@@ -85,6 +85,7 @@ extension _EntityDescriptorIndexes on EntityDescriptorGenerator {
           );
         }
         final field = stored ?? computed;
+        final firstWritable = nested && byName[path!.first.name] != null;
         final (getter, setter) = componentHelpers[component]!;
         // RFC 6901 pointer for a nested path: `/current/observedAtMillis`
         // (issue #1275). Plain components keep their existing `/$name` pointer.
@@ -143,14 +144,12 @@ extension _EntityDescriptorIndexes on EntityDescriptorGenerator {
                     ..type = referType('Object?'),
                 ),
               ])
-              ..lambda = !nested
+              ..lambda = !(nested && firstWritable)
               ..body = Code(
-                nested
-                    ? _nestedSetter(
-                        node,
-                        path!,
-                        firstWritable: byName[path.first.name] != null,
-                      )
+                nested && !firstWritable
+                    ? 'entity'
+                    : nested
+                    ? _nestedSetter(node, path!, firstWritable: firstWritable)
                     : stored == null
                     ? 'entity'
                     : _rebuild(
