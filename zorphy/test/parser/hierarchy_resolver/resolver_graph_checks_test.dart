@@ -137,4 +137,89 @@ abstract class \$Doc {
       );
     });
   });
+
+  group('ancestry resolution (issue #1448)', () {
+    test('a diamond of archetype parents is refused with E002', () async {
+      final ir = await _resolveIr(
+        '$header'
+        '''
+@ZorphyEntity(principalKey: #id)
+abstract class \$X { String get id; }
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$A extends \$X { String get a; }
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$B extends \$X { String get b; }
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$D extends \$A implements \$B { String get d; }
+''',
+      );
+
+      expect(
+        ir.diagnostics.map((d) => d.code),
+        contains(ZorphyDiagnosticCode.e002MixedArchetypes),
+        reason:
+            'a diamond has two disjoint archetype parents (\$A, \$B); the '
+            'second must not be silently dropped',
+      );
+    });
+
+    test(
+      'a single chain (extends Mid implements Root) is not a diamond',
+      () async {
+        final ir = await _resolveIr(
+          '$header'
+          '''
+@ZorphyEntity(principalKey: #id)
+abstract class \$Root { String get id; }
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Mid extends \$Root { String get m; }
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Leaf extends \$Mid implements \$Root { String get l; }
+''',
+        );
+
+        expect(
+          ir.diagnostics.map((d) => d.code),
+          isNot(contains(ZorphyDiagnosticCode.e002MixedArchetypes)),
+          reason:
+              '\$Root is on \$Mid\'s chain, so it is not a disjoint second '
+              'parent — the common single-inheritance chain must stay clean',
+        );
+        expect(
+          _node(ir, r'$Leaf').superTypes.map((n) => n.className),
+          containsAll([r'$Mid', r'$Root']),
+          reason: 'the chain \$Leaf -> \$Mid -> \$Root is intact',
+        );
+      },
+    );
+
+    test('mixed archetypes (entity + value) are refused with E002', () async {
+      final ir = await _resolveIr(
+        '$header'
+        '''
+@ZorphyEntity(principalKey: #id)
+abstract class \$E { String get id; }
+
+@ZorphyValue()
+abstract class \$V { int get n; }
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$D implements \$E, \$V { String get id; int get n; }
+''',
+      );
+
+      expect(
+        ir.diagnostics.map((d) => d.code),
+        contains(ZorphyDiagnosticCode.e002MixedArchetypes),
+        reason:
+            'an entity implementing a disjoint value archetype mixes '
+            'archetypes and must be refused, not silently narrowed',
+      );
+    });
+  });
 }

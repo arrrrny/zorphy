@@ -4,22 +4,88 @@
 /// Part of `hierarchy_resolver.dart`; see the facade for the resolver.
 part of '../hierarchy_resolver.dart';
 
-/// The `$Parent` an [element] implements, as a declared class, or `null`.
+/// The archetype ancestors of [element] that are in the resolved graph
+/// ([declaredSet]), nearest first — every one is a valid parent candidate.
 ///
-/// `allSupertypes` is ordered nearest-first, so this is the CLOSEST
-/// archetype-annotated ancestor — a three-level tree links
-/// `$ZfaButtonNode -> $InteractiveUiNode`, never straight to the root.
-ClassElement? _nearestAnnotatedSupertype(
+/// `allSupertypes` is ordered nearest-first, so this is the full ancestor
+/// chain, not just the nearest: the caller picks the nearest and refuses any
+/// disjoint ancestor beyond it (a diamond or mixed archetypes) instead of
+/// dropping it. Anything in [declaredSet] is an archetype declaration or a
+/// synthetic union leaf — the same notion the old nearest-only lookup used.
+List<ClassElement> _archetypeAncestorsInGraph(
   ClassElement element,
   Set<ClassElement> declaredSet,
 ) {
+  final result = <ClassElement>[];
   for (final supertype in element.allSupertypes) {
     final superElement = supertype.element;
     if (superElement is! ClassElement) continue;
     if (identical(superElement, element)) continue;
-    if (declaredSet.contains(superElement)) return superElement;
+    if (declaredSet.contains(superElement)) result.add(superElement);
+  }
+  return result;
+}
+
+/// The nearest archetype-annotated ancestor of [element] (nearest-first per
+/// `allSupertypes`), or `null` when it has none.
+///
+/// The cross-package refusal keys off THIS, not any foreign ancestor: an
+/// element with a local parent and a foreign *grandparent* resolves through
+/// its local parent, so only a foreign nearest ancestor means the element
+/// would be emitted standalone having lost its parent (issue #1448).
+ClassElement? _nearestArchetypeAncestor(ClassElement element) {
+  for (final supertype in element.allSupertypes) {
+    final superElement = supertype.element;
+    if (superElement is! ClassElement) continue;
+    if (identical(superElement, element)) continue;
+    if (ArchetypeParser.parse(superElement) != null) return superElement;
   }
   return null;
+}
+
+/// ZORPHY_E002 for an `explicitSubTypes` entry that cannot be wired as a
+/// subtype of [parent]: it is not an archetype in the resolved graph (foreign
+/// package, or not an archetype at all). Refused, never dropped silently
+/// (issue #1448).
+ZorphyDiagnostic _unresolvedSubtypeDiagnostic(
+  ClassElement parent,
+  ClassElement subtype,
+) {
+  final parentName = _cleanName(parent.name ?? '');
+  final subtypeName = _cleanName(subtype.name ?? '');
+  final reason = ArchetypeParser.parse(subtype) != null
+      ? '$subtypeName is an archetype from outside the resolved hierarchy '
+            '(a foreign package the builder did not resolve)'
+      : '$subtypeName is not a Zorphy archetype';
+  return ZorphyDiagnostic(
+    code: ZorphyDiagnosticCode.e002MixedArchetypes,
+    nodeName: parentName,
+    message:
+        '$parentName declares explicitSubTypes: [$subtypeName], but $reason; '
+        'the subtype edge cannot be wired, so refusing instead of emitting '
+        '$parentName without it',
+  );
+}
+
+/// ZORPHY_E002 for an archetype ancestor in a FOREIGN package that is not
+/// part of the resolved graph (issue #1448: cross-package inheritance used to
+/// be dropped silently). Refusing keeps the generated code honest — the child
+/// is not emitted as a standalone class that lost its parent.
+ZorphyDiagnostic _crossPackageDiagnostic(
+  ClassElement element,
+  ClassElement foreignParent,
+) {
+  final name = _cleanName(element.name ?? '');
+  final parentName = _cleanName(foreignParent.name ?? '');
+  return ZorphyDiagnostic(
+    code: ZorphyDiagnosticCode.e002MixedArchetypes,
+    nodeName: name,
+    message:
+        '$name has the archetype $parentName from a package outside the '
+        'resolved hierarchy; cross-package archetype inheritance is not '
+        'resolved, so refusing to emit $name without its parent '
+        '(cross-package)',
+  );
 }
 
 /// Every declared ancestor of [element], nearest first — the transitive
