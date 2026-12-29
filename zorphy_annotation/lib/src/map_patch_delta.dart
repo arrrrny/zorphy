@@ -151,7 +151,8 @@ final class MapPatchDelta<K, V> implements ZorphyPatch<Map<K, V>> {
   /// A replacement map may legitimately contain a literal `ops` key, so a
   /// wrapper keyed `ops` would make the two shapes ambiguous (#215). A map
   /// field therefore carries the bare list; `ZorphyPatchWire.mapDelta` reads a
-  /// list as steps and a map as a replacement.
+  /// list as steps, a wrapped `{"ops": [...]}` envelope as its ops sequence
+  /// (issue #1445), and any other map as a replacement.
   List<Object?> toWireSteps() => <Object?>[
     for (final op in ops)
       switch (op) {

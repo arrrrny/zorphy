@@ -76,7 +76,7 @@ abstract class \$BoxIntent<T> implements Holder<T> {
       expect(_node(ir, r'$BoxIntent').declaredInterfaces, isEmpty);
       expect(
         ir.diagnostics.map((d) => d.code),
-        contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter),
+        contains(ZorphyDiagnosticCode.e011InterfaceTypeParameter),
       );
     });
 
@@ -101,7 +101,7 @@ abstract class \$BoxIntent<T> implements StaticOnly<T> {
       expect(_node(ir, r'$BoxIntent').declaredInterfaces, ['StaticOnly<T>']);
       expect(
         ir.diagnostics.map((d) => d.code),
-        isNot(contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter)),
+        isNot(contains(ZorphyDiagnosticCode.e011InterfaceTypeParameter)),
         reason:
             'static-only members are not instance members, so the '
             'generated intent is still provably a StaticOnly<T>',

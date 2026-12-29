@@ -45,6 +45,30 @@ final class ZorphyUnion {
   });
 }
 
+final class ZorphyState {
+  final String discriminator;
+  final List<Type> explicitSubTypes;
+  const ZorphyState({
+    this.discriminator = 'kind',
+    this.explicitSubTypes = const <Type>[],
+  });
+}
+
+final class ZorphyIntent {
+  final bool replaySafe;
+  final String? name;
+  final String discriminator;
+  final List<Type> explicitSubTypes;
+  final List<Symbol>? identity;
+  const ZorphyIntent({
+    required this.replaySafe,
+    this.name,
+    this.discriminator = 'kind',
+    this.explicitSubTypes = const <Type>[],
+    this.identity,
+  });
+}
+
 final class JsonKey {
   final String? name;
   const JsonKey({this.name});
@@ -1067,6 +1091,103 @@ abstract class $Holder {
           expect(field.dartTypeSource, equals('Overridden'));
         },
       );
+    });
+
+    group('issue 1454: state/intent archetypes and uint8List', () {
+      test('extracts @ZorphyState and @ZorphyIntent with their kinds and intent metadata', () async {
+        const source = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyState()
+abstract class $ZfaStateNode {
+  String get id;
+  int get revision;
+}
+
+@ZorphyIntent(replaySafe: false, name: 'RefreshSession')
+abstract class $ZfaRefreshIntent {
+  String get target;
+  int get attempt;
+}
+''';
+        await withExtractor(
+          extractor,
+          <String, String>{'sample_pkg|lib/src/state_intent.dart': source},
+          (resolver) async {
+            final library = await libraryOf(
+              resolver,
+              'lib/src/state_intent.dart',
+            );
+            final specs = extractor.extractFromLibrary(library);
+            final state = specs.firstWhere(
+              (s) => s.archetypeName == 'ZfaStateNode',
+            );
+            final intent = specs.firstWhere(
+              (s) => s.archetypeName == 'ZfaRefreshIntent',
+            );
+            expect(state.kind, equals(ZorphyArchetypeKind.state));
+            expect(intent.kind, equals(ZorphyArchetypeKind.intent));
+            expect(intent.replaySafe, isFalse);
+            expect(intent.intentName, equals('RefreshSession'));
+            expect(
+              intent.digestFieldNames,
+              isEmpty,
+            ); // no identity -> every field digests
+          },
+        );
+      });
+
+      test('honours the intent identity symbols and defaults the name to the class', () async {
+        const source = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyIntent(replaySafe: true, identity: [#target])
+abstract class $ZfaScopedIntent {
+  String get target;
+  String get ephemeral;
+}
+''';
+        await withExtractor(
+          extractor,
+          <String, String>{'sample_pkg|lib/src/scoped.dart': source},
+          (resolver) async {
+            final library = await libraryOf(resolver, 'lib/src/scoped.dart');
+            final intent = extractor
+                .extractFromLibrary(library)
+                .singleWhere((s) => s.archetypeName == 'ZfaScopedIntent');
+            expect(intent.replaySafe, isTrue);
+            expect(intent.intentName, equals('ZfaScopedIntent'));
+            expect(intent.digestFieldNames, equals(<String>['target']));
+          },
+        );
+      });
+
+      test('types a Uint8List field as uint8List, not object', () async {
+        const source = r'''
+import 'dart:typed_data';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $ZfaBlob {
+  Uint8List get bytes;
+}
+''';
+        await withExtractor(
+          extractor,
+          <String, String>{'sample_pkg|lib/src/blob.dart': source},
+          (resolver) async {
+            final library = await libraryOf(resolver, 'lib/src/blob.dart');
+            final field = extractor
+                .extractFromLibrary(library)
+                .single
+                .variants
+                .single
+                .fields
+                .single;
+            expect(field.typeKind, equals(ContractFieldTypeKind.uint8List));
+          },
+        );
+      });
     });
   });
 }

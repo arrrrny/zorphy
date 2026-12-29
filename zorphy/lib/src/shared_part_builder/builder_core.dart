@@ -55,8 +55,11 @@ class _ZorphySharedPartBuilder extends Builder {
 
   // #1383: hierarchy-component helpers; _PkgGraph is top-level at the end of this file.
 
-  static final Map<String, _PkgGraph> _packageGraphCache =
-      <String, _PkgGraph>{};
+  // #1438: keyed on the analysis SESSION object — `session.toString()` is a
+  // constant ("Instance of 'AnalysisSessionImpl'"), so the old string key never
+  // invalidated across sessions and leaked/stale. The value maps package root
+  // -> graph, preserving the per-root dimension of the old key.
+  static Expando<Map<String, _PkgGraph>> _packageGraphCache = Expando();
 
   static bool _isGeneratedPart(String path) {
     final base = path.split('/').last;
@@ -181,16 +184,20 @@ class _ZorphySharedPartBuilder extends Builder {
     LibraryElement inputLibrary,
   ) async {
     final packageName = buildStep.inputId.package;
-    final rootPath = await _packageRoot(buildStep, packageName);
+    final rootPath = (await _packageRoot(
+      buildStep,
+      packageName,
+    ))?.replaceAll(RegExp(r'/+$'), '');
     if (rootPath == null) {
       // Unresolvable package root: degrade to the downstream-only closure.
       return _PkgGraph(const <LibraryElement>[], const {}, const {});
     }
-    final cacheKey = '${inputLibrary.session}|$rootPath';
-    final base =
-        _packageGraphCache[cacheKey] ??
-        await _enumerateLibGraph(buildStep, packageName, rootPath);
-    _packageGraphCache[cacheKey] = base;
+    final perRoot = _packageGraphCache[inputLibrary.session] ??=
+        <String, _PkgGraph>{};
+    final cached = perRoot[rootPath];
+    if (cached != null) return cached;
+    final base = await _enumerateLibGraph(buildStep, packageName, rootPath);
+    perRoot[rootPath] = base;
     // The input is normally under lib/ (in the cached graph). A test/ or bin/
     // input is not: add it to a per-call graph so its hierarchy still resolves.
     if (base.libraries.contains(inputLibrary)) return base;
