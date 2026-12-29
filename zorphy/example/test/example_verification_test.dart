@@ -304,12 +304,14 @@ abstract class $User {
       isEmpty,
     );
 
+    // #1435 admitted Uri/Duration as canonical JSON on @ZorphyIntent; Payload
+    // is still non-canonical and keeps ZORPHY_E004 covered here.
     const invalidSource = r'''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyIntent()
 abstract class BadIntent {
-  Duration get when;
+  Payload get when;
 }
 ''';
     final diags = validator.validateSource(
@@ -507,7 +509,12 @@ final raw = user.toJson();
       );
       expect(enumRes.isSuccess, isTrue);
       expect(enumRes.content, contains('enum OrderStatus'));
-      expect(enumRes.content, contains("JsonValue('PAID')"));
+      // #1455: the boundary codec addresses enum values by their Dart member
+      // (.name), so member:wire pairs emit plain members with no @JsonValue.
+      expect(enumRes.content, contains('pending'));
+      expect(enumRes.content, contains('paid'));
+      expect(enumRes.content, isNot(contains('JsonValue')));
+      expect(enumRes.content, isNot(contains('json_annotation')));
       markPass('REQ-14', 'CLI Models & Entity Creator API');
     } finally {
       tempDir.deleteSync(recursive: true);
