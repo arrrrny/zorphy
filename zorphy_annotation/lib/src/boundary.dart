@@ -74,8 +74,13 @@ sealed class ZorphyBoundaryResult<T> {
         ..write(' expected ')
         ..write(violation.expected)
         ..write(' but got ')
-        ..write(violation.actual)
-        ..write(';');
+        ..write(violation.actual);
+      if (violation.code != null) {
+        // Surface the machine-readable reason so a caller can branch on the
+        // cause without parsing prose (#1445).
+        buffer.write(' [${violation.code}]');
+      }
+      buffer.write(';');
     }
     return buffer.toString();
   }
@@ -108,6 +113,9 @@ final class BoundaryOk<T> extends ZorphyBoundaryResult<T> {
 
   @override
   int get hashCode => Object.hash(BoundaryOk, value);
+
+  @override
+  String toString() => 'BoundaryOk<$T>($value)';
 }
 
 /// A failed boundary decode.
@@ -123,10 +131,21 @@ final class BoundaryErr<T> extends ZorphyBoundaryResult<T> {
   /// The type the wire data was being decoded into.
   final String targetType;
 
-  /// Every field that failed to decode, in traversal order.
-  final List<FieldViolation> violations;
+  final List<FieldViolation> _violations;
 
-  const BoundaryErr({required this.targetType, required this.violations});
+  // The private backing field keeps the public `violations:` named argument
+  // and const construction; the unmodifiable [violations] getter wraps it, so
+  // the lint's initializing-formal form is not expressible here (issue #1445).
+  const BoundaryErr({
+    required this.targetType,
+    required List<FieldViolation> violations,
+  }) : _violations = violations; // ignore: prefer_initializing_formals
+
+  /// Every field that failed to decode, in traversal order.
+  ///
+  /// Unmodifiable: a boundary result is a snapshot and a consumer must not be
+  /// able to append to or reorder it after the fact (#1445).
+  List<FieldViolation> get violations => List.unmodifiable(_violations);
 
   static const ListEquality<FieldViolation> _violationsEquality =
       ListEquality<FieldViolation>();
@@ -140,16 +159,27 @@ final class BoundaryErr<T> extends ZorphyBoundaryResult<T> {
       other is BoundaryErr<T> &&
           runtimeType == other.runtimeType &&
           targetType == other.targetType &&
-          _violationsEquality.equals(violations, other.violations);
+          _violationsEquality.equals(_violations, other._violations);
 
   @override
   int get hashCode =>
-      Object.hash(targetType, _violationsEquality.hash(violations));
+      // The runtime type is part of the hash so `BoundaryErr<int>` and
+      // `BoundaryErr<String>` with equal target/violations do not collide,
+      // consistent with `==` which distinguishes them (#1445).
+      Object.hash(
+        runtimeType,
+        targetType,
+        _violationsEquality.hash(_violations),
+      );
+
+  @override
+  String toString() => ZorphyBoundaryResult._describeError(this);
 }
 
 /// A single field-level decode failure at a trust boundary.
 final class FieldViolation {
-  /// JSON pointer to the offending field, e.g. `/items[2]/price`.
+  /// JSON pointer to the offending field, e.g. `/items/2/price` (RFC 6901:
+  /// array indices are plain tokens, not bracketed subscripts).
   final String path;
 
   /// The expected type/shape, e.g. `double`.

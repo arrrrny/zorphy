@@ -110,32 +110,38 @@ Future<({int exitCode, String output})> runProcessCapturingOutput(
 }
 
 Future<String> _build(Map<String, Object?> arguments) async {
+  final bool clean = _optionalBool(arguments, 'clean') ?? false;
+  if (clean) {
+    // build_runner dispatches on the first subcommand, so `clean build` in a
+    // single invocation runs clean only and never builds (the CLI had the same
+    // latent bug). Run clean and build as two invocations; surface a clean
+    // failure instead of masking it behind the build.
+    final cleanResult = await runProcessCapturingOutput(
+      'dart',
+      ['run', 'build_runner', 'clean'],
+      timeout: _buildTimeout,
+      workingDirectory: _workspaceRoot,
+    );
+    if (cleanResult.exitCode != 0) {
+      throw StateError(
+        'build_runner exited ${cleanResult.exitCode} (clean):\n'
+        '${cleanResult.output.trim()}',
+      );
+    }
+  }
   final result = await runProcessCapturingOutput(
     'dart',
-    [
-      'run',
-      'build_runner',
-      'build',
-      // The child must run in the workspace it builds, never in whatever
-      // directory the process happens to be in: a client (or a test) selects
-      // the workspace without a process-wide `chdir`.
-    ],
+    ['run', 'build_runner', 'build', '--delete-conflicting-outputs'],
     timeout: _buildTimeout,
     workingDirectory: _workspaceRoot,
   );
-  // On a failed build the actionable diagnostic (the failing builder, the
-  // error) is at the END of build_runner's output, so keep the LAST lines.
-  final lines = result.output
-      .trim()
-      .split('\n')
-      .where((line) => line.isNotEmpty)
-      .toList();
-  final tail = (lines.length > 5 ? lines.sublist(lines.length - 5) : lines)
-      .join('\n');
+  // The full output, not a 5-line tail: the runner diagnostic is multi-line
+  // and the actionable lines are not always the last five.
+  final output = result.output.trim();
   if (result.exitCode != 0) {
-    throw StateError('build_runner exited ${result.exitCode}:\n$tail');
+    throw StateError('build_runner exited ${result.exitCode}:\n$output');
   }
-  return 'Build succeeded.\n$tail';
+  return 'Build succeeded.\n$output';
 }
 
 Future<String> _validate(Map<String, Object?> arguments) async {
@@ -146,9 +152,12 @@ Future<String> _validate(Map<String, Object?> arguments) async {
   // linked outside is followed by existsSync/listSync before any descendant
   // check runs.
   confineWorkspacePath(p.join(directory, 'lib'), argument: 'directory');
+  // Parity with the CLI `validate --source` (default: lib).
+  final List<String> scannedDirs = _stringList(arguments, 'sourceDirs');
+  final effectiveSourceDirs = scannedDirs.isEmpty ? const ['lib'] : scannedDirs;
   final result = ProjectValidator(
     projectDir: directory,
-    sourceDirs: const ['lib'],
+    sourceDirs: effectiveSourceDirs,
   ).validate();
   if (!result.hasIssues) {
     return 'No problems found (${result.filesScanned} files scanned).';
@@ -158,7 +167,13 @@ Future<String> _validate(Map<String, Object?> arguments) async {
   ];
   for (final finding in result.findings) {
     final where = finding.filePath == null ? '' : ' (${finding.filePath})';
-    lines.add('- [${finding.severity.name}] ${finding.message}$where');
+    // Full finding metadata: the line number and the suggested fix, which the
+    // old handler omitted.
+    final line = finding.lineNumber != null ? ':${finding.lineNumber}' : '';
+    lines.add('- [${finding.severity.name}] ${finding.message}$where$line');
+    if (finding.fixSuggestion != null) {
+      lines.add('  Fix: ${finding.fixSuggestion}');
+    }
   }
   return lines.join('\n');
 }
@@ -167,11 +182,16 @@ Future<String> _doctor(Map<String, Object?> arguments) async {
   final directory =
       _optionalPath(arguments, 'directory') ??
       confineWorkspacePath(_workspaceRoot, argument: 'directory');
+  // Confine the scanned `lib/` tree too, as `_validate` does: a `lib` symlink
+  // pointing outside the workspace must not be followed by the doctor.
+  confineWorkspacePath(p.join(directory, 'lib'), argument: 'directory');
+  // Optional dryRun, defaulting to the CLI doctor's behaviour (repair).
+  final bool dryRun = _optionalBool(arguments, 'dryRun') ?? false;
   final result = await DoctorService(
     projectDir: directory,
     sourceDirs: const ['lib'],
     log: stderr.writeln,
-  ).run(dryRun: true);
+  ).run(dryRun: dryRun);
   return 'Project: ${result.projectDir}\n'
       // The SDK version alone: `Platform.version` also carries the host OS,
       // architecture and build date, which do not belong in a tool response.
@@ -220,7 +240,14 @@ Future<String> _listEntities(Map<String, Object?> arguments) async {
       }
       if (declaration is! ClassDeclaration) continue;
       for (final annotation in declaration.metadata) {
-        if (archetypes.contains(annotation.name.name)) {
+        // Strip an import prefix (`@z.ZorphyEntity` → `ZorphyEntity`) so a
+        // prefixed annotation is recognized like the unprefixed one. The raw
+        // `annotation.name.name` is `z.ZorphyEntity` for a prefixed annotation.
+        final rawName = annotation.name.name;
+        final simpleName = rawName.contains('.')
+            ? rawName.substring(rawName.lastIndexOf('.') + 1)
+            : rawName;
+        if (archetypes.contains(simpleName)) {
           final name = declaration.namePart.typeName.lexeme.replaceAll(
             r'$',
             '',

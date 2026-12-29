@@ -59,8 +59,7 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
     // rather than `const`; its `ops` list is the canonical const one.
     final empty = ListPatchDelta<E>.empty();
     if (identical(previous, next)) return empty;
-    if (previous.length == next.length &&
-        _listEquality.equals(previous, next)) {
+    if (_listEquality.equals(previous, next)) {
       return empty;
     }
 

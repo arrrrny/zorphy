@@ -168,7 +168,7 @@ void main() {
       expect(result.exitCode, 0, reason: output(result));
     });
 
-    test('a changed unpaired source listed in the baseline PASSES', () {
+    test('a changed unpaired source listed in the baseline FAILS (must un-grandfather)', () {
       final base = commit({
         'test-pairing-baseline.txt':
             '# grandfathered\nzorphy/lib/src/placeholder.dart\n',
@@ -178,24 +178,55 @@ void main() {
       }, 'chore: change the grandfathered source');
 
       final result = runGate(base: base, head: head);
-      expect(result.exitCode, 0, reason: output(result));
+      final out = output(result);
+
+      // AGENTS.md §3.9: the PR that touches an unpaired source un-grandfathers
+      // it. A modified source that is still in the baseline and still unpaired
+      // must not slip through — the gate now forces the pair (or the revert).
+      expect(result.exitCode, isNot(0), reason: out);
+      expect(out, contains('still grandfathered and unpaired'), reason: out);
+      expect(out, contains('placeholder.dart'), reason: out);
     });
 
     test(
-      'the baseline may not grow: a new entry relative to the base FAILS',
+      'a new file may be grandfathered via a new baseline entry (split part)',
       () {
         final base = _run(root, ['git', 'rev-parse', 'HEAD']);
         final head = commit({
-          'zorphy/lib/src/unpaired.dart': 'class Unpaired {}\n',
+          'zorphy/lib/src/split_part.dart': 'class SplitPart {}\n',
           'test-pairing-baseline.txt':
-              '# grandfathered\nzorphy/lib/src/unpaired.dart\n',
-        }, 'chore: silence the gate with a baseline line');
+              '# grandfathered\nzorphy/lib/src/split_part.dart\n',
+        }, 'chore: grandfather a new split part');
+
+        final result = runGate(base: base, head: head);
+        expect(result.exitCode, 0, reason: output(result));
+      },
+    );
+
+    test(
+      'the baseline may not grow: an existing source gaining an entry FAILS',
+      () {
+        // The defect: the old gate checked only cardinality (HEAD > BASE), so a
+        // 1-for-1 swap — or growing the baseline with an EXISTING source — passed.
+        // A new baseline entry naming a file that already exists at the merge
+        // base is growth on the existing set and must fail (set-subset).
+        final base = commit({
+          'zorphy/lib/src/existing.dart': 'class Existing {}\n',
+        }, 'base: an existing unpaired source');
+        final head = commit({
+          'test-pairing-baseline.txt':
+              '# grandfathered\nzorphy/lib/src/existing.dart\n',
+        }, 'chore: add an existing source to the baseline');
 
         final result = runGate(base: base, head: head);
         final out = output(result);
 
         expect(result.exitCode, isNot(0), reason: out);
-        expect(out, contains('baseline grew'));
+        expect(
+          out,
+          contains('gained an entry for an existing source'),
+          reason: out,
+        );
       },
     );
 

@@ -16,6 +16,7 @@ on:
       - "website/**"
       - ".github/workflows/docs-build.yml"
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches: [master]
     paths:
       - "website/**"
@@ -23,7 +24,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: docs-${{ github.ref }}
+  # The PR number keys every pull_request action (including `closed`) to the
+  # same group, so merging a PR cancels the queued or running run for it.
+  group: docs-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # Least privilege: these jobs only read the repository. No token is
@@ -34,6 +37,7 @@ permissions:
 jobs:
   build:
     name: Build Starlight site
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

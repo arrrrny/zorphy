@@ -185,4 +185,60 @@ void main() {
       expect(d1.compose(d2).apply(base), [a2, b2]);
     });
   });
+  group('ListPatchDelta operations and wire shape', () {
+    test('a non-append structural change replaces all', () {
+      final delta = ListPatchDelta.diff<int>(<int>[1, 2], <int>[1, 3, 4]);
+      expect(delta.ops, hasLength(1));
+      expect(delta.ops.single, isA<ListReplaceAll<int>>());
+      expect(delta.apply(<int>[1, 2]), <int>[1, 3, 4]);
+    });
+
+    test('content-equal deltas compare equal across instances', () {
+      final first = ListPatchDelta<int>(<ListPatchOp<int>>[
+        ListPatchOp<int>.append(3),
+      ]);
+      final second = ListPatchDelta<int>(<ListPatchOp<int>>[
+        ListPatchOp<int>.append(3),
+      ]);
+      expect(identical(first, second), isFalse);
+      expect(first == second, isTrue);
+      expect(first == first, isTrue);
+    });
+
+    test('compose concatenates ops and applies both', () {
+      final first = ListPatchDelta<int>(<ListPatchOp<int>>[
+        ListPatchOp<int>.append(3),
+      ]);
+      final second = ListPatchDelta<int>(<ListPatchOp<int>>[
+        ListPatchOp<int>.updateAt(0, 9),
+      ]);
+      final composed = first.compose(second);
+      expect(composed.ops, hasLength(2));
+      expect(composed.apply(<int>[1, 2]), <int>[9, 2, 3]);
+    });
+
+    test('invert restores the original list', () {
+      final delta = ListPatchDelta.diff<int>(<int>[1, 2], <int>[1, 3]);
+      final inverse = delta.invert(<int>[1, 2]);
+      expect(inverse.apply(delta.apply(<int>[1, 2])), <int>[1, 2]);
+    });
+
+    test('changedPaths of an updateAt is the element pointer', () {
+      final delta = ListPatchDelta<int>(<ListPatchOp<int>>[
+        ListPatchOp<int>.updateAt(1, 7),
+      ]);
+      expect(delta.changedPaths, <String>{'/1'});
+    });
+
+    test('toWire carries every op', () {
+      final delta = ListPatchDelta<int>(<ListPatchOp<int>>[
+        ListPatchOp<int>.append(3),
+        ListPatchOp<int>.updateAt(0, 9),
+      ]);
+      final ops = delta.toWire()['ops'] as List<Object?>;
+      expect(ops, hasLength(2));
+      expect((ops[0] as Map<String, Object?>)['op'], 'append');
+      expect((ops[1] as Map<String, Object?>)['op'], 'updateAt');
+    });
+  });
 }

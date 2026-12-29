@@ -4,24 +4,6 @@
 /// Part of `hierarchy_resolver.dart`; see the facade for the resolver.
 part of '../hierarchy_resolver.dart';
 
-/// The `$Parent` an [element] implements, as a declared class, or `null`.
-///
-/// `allSupertypes` is ordered nearest-first, so this is the CLOSEST
-/// archetype-annotated ancestor — a three-level tree links
-/// `$ZfaButtonNode -> $InteractiveUiNode`, never straight to the root.
-ClassElement? _nearestAnnotatedSupertype(
-  ClassElement element,
-  Set<ClassElement> declaredSet,
-) {
-  for (final supertype in element.allSupertypes) {
-    final superElement = supertype.element;
-    if (superElement is! ClassElement) continue;
-    if (identical(superElement, element)) continue;
-    if (declaredSet.contains(superElement)) return superElement;
-  }
-  return null;
-}
-
 /// Every declared ancestor of [element], nearest first — the transitive
 /// `$Parent` chain the issue calls `superTypes`.
 ///

@@ -25,11 +25,11 @@ class Invoice {
       );
 
       expect(
-        diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_DOLLAR_PREFIX'),
+        diagnostics.any((d) => d.codeName == 'ZORPHY_L0_MISSING_DOLLAR_PREFIX'),
         isTrue,
       );
       final diagnostic = diagnostics.firstWhere(
-        (d) => d.code == 'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
+        (d) => d.codeName == 'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
       );
       expect(diagnostic.severity, ZorphyDiagnosticSeverity.error);
       expect(diagnostic.line, greaterThan(0));
@@ -51,7 +51,7 @@ class $Invoice {
       );
 
       expect(
-        diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_DOLLAR_PREFIX'),
+        diagnostics.any((d) => d.codeName == 'ZORPHY_L0_MISSING_DOLLAR_PREFIX'),
         isFalse,
       );
     });
@@ -72,7 +72,9 @@ class $Invoice {
       );
 
       expect(
-        diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        diagnostics.any(
+          (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        ),
         isTrue,
       );
     });
@@ -93,7 +95,9 @@ class $Invoice {
       );
 
       expect(
-        diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        diagnostics.any(
+          (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        ),
         isFalse,
       );
     });
@@ -113,7 +117,9 @@ class $Invoice {
       );
 
       expect(
-        diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        diagnostics.any(
+          (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        ),
         isFalse,
       );
     });
@@ -150,7 +156,9 @@ class $Invoice {
         );
 
         expect(
-          diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+          diagnostics.any(
+            (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+          ),
           isFalse,
         );
       },
@@ -169,15 +177,17 @@ class $Invoice {
                 r'''
 part 'nodes.zorphy.dart';
 
+class Payload;
+
 @ZorphyIntent(replaySafe: true)
 class $Charge {
-  DateTime get chargedAt;
+  Payload get chargedAt;
 }
 ''',
             filePath: 'nodes.dart',
           );
 
-          expect(diagnostics.any((d) => d.code == 'ZORPHY_E004'), isTrue);
+          expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isTrue);
         },
       );
 
@@ -198,7 +208,7 @@ class $Charge {
             filePath: 'nodes.dart',
           );
 
-          expect(diagnostics.any((d) => d.code == 'ZORPHY_E004'), isTrue);
+          expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isTrue);
         },
       );
 
@@ -218,7 +228,7 @@ class $Charge {
           filePath: 'nodes.dart',
         );
 
-        expect(diagnostics.any((d) => d.code == 'ZORPHY_E004'), isFalse);
+        expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isFalse);
       });
 
       test('flags every variable of a multi-variable field declaration', () {
@@ -228,15 +238,19 @@ class $Charge {
               r'''
 part 'nodes.zorphy.dart';
 
+class Payload;
+
 @ZorphyIntent(replaySafe: true)
 class $Charge {
-  DateTime first, second;
+  Payload first, second;
 }
 ''',
           filePath: 'nodes.dart',
         );
 
-        final e004 = diagnostics.where((d) => d.code == 'ZORPHY_E004').toList();
+        final e004 = diagnostics
+            .where((d) => d.codeName == 'ZORPHY_E004')
+            .toList();
         expect(e004, hasLength(2));
       });
     },
@@ -259,7 +273,7 @@ class $Charge {
       );
 
       expect(
-        diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_REPLAY_SAFE'),
+        diagnostics.any((d) => d.codeName == 'ZORPHY_L0_MISSING_REPLAY_SAFE'),
         isTrue,
       );
     });
@@ -280,7 +294,7 @@ class $Charge {
       );
 
       expect(
-        diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_REPLAY_SAFE'),
+        diagnostics.any((d) => d.codeName == 'ZORPHY_L0_MISSING_REPLAY_SAFE'),
         isFalse,
       );
     });
@@ -332,7 +346,7 @@ class $Invoice {
         filePath: '/tmp/dir/user.dart',
       );
       final part = diagnostics.firstWhere(
-        (d) => d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
       );
       expect(part.message, contains("'user.zorphy.dart'"));
     });
@@ -346,7 +360,7 @@ class $Invoice {
       expect(
         diagnostics.any(
           (d) =>
-              d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE' &&
+              d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE' &&
               d.message.contains("'user.zorphy.dart'"),
         ),
         isTrue,
@@ -360,7 +374,9 @@ class $Invoice {
         filePath: '/tmp/dir/',
       );
       expect(
-        diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        diagnostics.any(
+          (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        ),
         isFalse,
       );
     });
@@ -372,7 +388,9 @@ class $Invoice {
         filePath: '',
       );
       expect(
-        diagnostics.any((d) => d.code == 'ZORPHY_L0_MISSING_PART_DIRECTIVE'),
+        diagnostics.any(
+          (d) => d.codeName == 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        ),
         isFalse,
       );
     });
@@ -383,16 +401,17 @@ class $Invoice {
         _annotationImport +
             r'''
 part 'go.zorphy.dart';
+class Payload;
 @ZorphyIntent(replaySafe: true)
 class $Go {
-  DateTime get when;
+  Payload get when;
 }
 ''',
         filePath: 'go.dart',
       );
-      final e004 = diagnostics.firstWhere((d) => d.code == 'ZORPHY_E004');
+      final e004 = diagnostics.firstWhere((d) => d.codeName == 'ZORPHY_E004');
       expect(e004.message, contains('"when"'));
-      expect(e004.message, contains('DateTime'));
+      expect(e004.message, contains('Payload'));
     });
 
     test('a field declaration with no type is skipped', () {
@@ -413,7 +432,7 @@ class $Go {
 
     test('render includes the file path when known and omits it otherwise', () {
       const withPath = ZorphyDiagnostic(
-        code: 'ZORPHY_E004',
+        code: ZorphyDiagnosticCode.e004FieldNotEncodable,
         severity: ZorphyDiagnosticSeverity.error,
         message: 'm',
         fixHint: 'f',
@@ -424,14 +443,87 @@ class $Go {
       expect(withPath.render(), 'ZORPHY_E004 [error] a.dart:2:3 — m (fix: f)');
       expect(withPath.toString(), withPath.render());
       const withoutPath = ZorphyDiagnostic(
-        code: 'X',
+        code: ZorphyDiagnosticCode.e002MixedArchetypes,
         severity: ZorphyDiagnosticSeverity.warning,
         message: 'm',
         fixHint: 'f',
         line: 1,
         column: 1,
       );
-      expect(withoutPath.render(), 'X [warning] 1:1 — m (fix: f)');
+      expect(withoutPath.render(), 'ZORPHY_E002 [warning] 1:1 — m (fix: f)');
     });
+  });
+
+  group('ZorphyArchetypeValidator — #1435 Uri/Duration admitted', () {
+    test(
+      'accepts @ZorphyIntent fields typed Uri, Uri?, Duration, Duration?, '
+      'List<Uri> and Map<String, Duration> with zero ZORPHY_E004 (#1435)',
+      () {
+        const validator = ZorphyArchetypeValidator();
+        final diagnostics = validator.validateSource(
+          _annotationImport +
+              r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+class $Charge {
+  Uri get homepage;
+  Uri? maybeUri;
+  Duration get timeout;
+  Duration? maybeDuration;
+  List<Uri> endpoints;
+  Map<String, Duration> limits;
+}
+''',
+          filePath: 'nodes.dart',
+        );
+
+        expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isFalse);
+      },
+    );
+
+    test('negative control: a dynamic-typed field still emits ZORPHY_E004', () {
+      const validator = ZorphyArchetypeValidator();
+      final diagnostics = validator.validateSource(
+        _annotationImport +
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+class $Charge {
+  dynamic get payload;
+}
+''',
+        filePath: 'nodes.dart',
+      );
+
+      expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isTrue);
+    });
+
+    test(
+      'negative control: a raw @ZorroEntity field still emits ZORPHY_E004',
+      () {
+        const validator = ZorphyArchetypeValidator();
+        final diagnostics = validator.validateSource(
+          _annotationImport +
+              r'''
+part 'nodes.zorphy.dart';
+
+@ZorroEntity(principalKey: #id)
+class $LineItem {
+  String get id;
+}
+
+@ZorphyIntent(replaySafe: true)
+class $Order {
+  $LineItem get lineItem;
+}
+''',
+          filePath: 'nodes.dart',
+        );
+
+        expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isTrue);
+      },
+    );
   });
 }

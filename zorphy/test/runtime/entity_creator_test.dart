@@ -894,8 +894,11 @@ void main() {
           dryRun: true,
         );
         expect(r.isSuccess, isTrue);
-        // The field anchors at the CLASS body's `{`, so it precedes the
-        // static field's map literal instead of landing inside it.
+        // Append behavior (criterion 1): the new field is the LAST member,
+        // after the static field and its map literal — not inserted inside
+        // the nested brace and not before the existing member. The old
+        // regex prepended here; the cli field_helpers_test pins this
+        // corrected append (and the test name says "inserts after it").
         final classBrace = r.content.indexOf('{');
         final mapBrace = r.content.indexOf(
           '{',
@@ -903,8 +906,12 @@ void main() {
         );
         final zz = r.content.indexOf('zz');
         expect(mapBrace, isNonNegative);
-        expect(zz, greaterThan(classBrace));
-        expect(zz, lessThan(mapBrace));
+        expect(zz, greaterThan(classBrace)); // inside the class, after `{`
+        expect(zz, greaterThan(mapBrace)); // append: after the static field
+        // The existing static field is intact (not clobbered or split by
+        // the insertion).
+        expect(r.content, contains('static const m = <String, int>{};'));
+        expect(r.content.trim().endsWith('int get zz;\n}'), isTrue);
       },
     );
 

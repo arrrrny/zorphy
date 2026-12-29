@@ -49,7 +49,7 @@ List<String> _declaredInterfaces(
       if (named != null && _hasMembers(interface)) {
         diagnostics.add(
           ZorphyDiagnostic(
-            code: ZorphyDiagnosticCode.e006InterfaceTypeParameter,
+            code: ZorphyDiagnosticCode.e011InterfaceTypeParameter,
             nodeName: element.name ?? '',
             message:
                 '${_cleanName(element.name ?? '')} implements $text, which '

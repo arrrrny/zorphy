@@ -156,4 +156,52 @@ void main() {
       expect(script, contains('sip run analyze'));
     });
   });
+
+  group('scripts/check_internal_constraints.sh SemVer key (issue #1463 finding 9)', () {
+    test('key orders pre-releases below release and keeps dev/rc distinct', () {
+      // The old key flattened the pre-release into a numeric 4th group, which
+      // inverted `3.0.0-dev.5 > 3.0.0` and equated `-dev.1` with `-rc.1`.
+      // Extract key() from the script (not sourceable — it executes on source)
+      // and assert the ordering via the emitted key strings (fixed-width, so
+      // Dart's lexicographic compare equals numeric order).
+      final script = _read('scripts/check_internal_constraints.sh');
+      final start = script.indexOf('key() {');
+      expect(start, greaterThan(-1), reason: 'key() not found in the script');
+      final end = script.indexOf('\n}', start);
+      expect(end, greaterThan(-1), reason: 'key() closing brace not found');
+      final keyFn = script.substring(start, end + 2);
+
+      String keyOf(String version) {
+        final ProcessResult r = Process.runSync('bash', <String>[
+          '-c',
+          '$keyFn\nkey "$version"',
+        ]);
+        expect(r.exitCode, 0, reason: r.stderr as String);
+        return (r.stdout as String).trim();
+      }
+
+      final dev5 = keyOf('3.0.0-dev.5');
+      final rel = keyOf('3.0.0');
+      final dev1 = keyOf('3.0.0-dev.1');
+      final rc1 = keyOf('3.0.0-rc.1');
+      expect(dev5, isNotEmpty);
+      expect(
+        dev5.compareTo(rel),
+        lessThan(0),
+        reason: '3.0.0-dev.5 must be BELOW 3.0.0 (old key inverted this)',
+      );
+      expect(
+        dev1,
+        isNot(equals(rc1)),
+        reason: '3.0.0-dev.1 must not equal 3.0.0-rc.1 (old key equated this)',
+      );
+      expect(
+        dev1.compareTo(rc1),
+        lessThan(0),
+        reason: '3.0.0-dev.1 < 3.0.0-rc.1',
+      );
+      expect(rel.compareTo(keyOf('3.0.0')), isZero);
+      expect((keyOf('3.0.0')).compareTo(keyOf('3.0.1')), lessThan(0));
+    });
+  });
 }

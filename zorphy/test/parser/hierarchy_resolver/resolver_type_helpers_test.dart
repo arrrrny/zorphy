@@ -169,6 +169,48 @@ abstract class \$ScrapePageIntent {
       expect(e004(ir), isEmpty);
     });
 
+    test(
+      'a foreign generated class paired by clean name is graded field by field',
+      () async {
+        final ir = await _resolveFiles({
+          'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$\$ForeignPair {
+  String get note;
+}
+
+final class ForeignPair implements \$\$ForeignPair {
+  @override
+  final String note;
+  ForeignPair({required this.note});
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'note': note};
+  static ZorphyBoundaryResult<ForeignPair> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''',
+          'intents.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ForeignPairIntent {
+  ForeignPair get target;
+}
+''',
+        });
+        expect(e004(ir), isEmpty);
+      },
+    );
+
     test('whose own field has no wire codec is still refused', () async {
       final ir = await _resolveFiles({
         'contract.dart': '''

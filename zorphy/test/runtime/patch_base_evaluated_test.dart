@@ -216,10 +216,11 @@ void main() {
       });
     });
 
-    test('invokes a Function value and encodes its result', () {
-      expect(_TestPatch({_Field.name_: () => 'lazy'}).toWire(), {
-        'name': 'lazy',
-      });
+    test('refuses a Function value (no wire form)', () {
+      expect(
+        () => _TestPatch({_Field.name_: () => 'lazy'}).toWire(),
+        throwsArgumentError,
+      );
     });
 
     test('stringifies non-String map keys', () {
