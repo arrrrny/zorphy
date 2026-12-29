@@ -23,13 +23,16 @@ enum ZorphyDiagnosticCode {
   /// collide and the intent name would be lost from `toWire()`.
   e005DiscriminatorCollision,
 
-  /// `ZORPHY_E006` — an `@ZorphyIntent` declaration implements an interface
+  /// `ZORPHY_E011` — an `@ZorphyIntent` declaration implements an interface
   /// that both names its own type parameters (`Holder<T>` on `$Box<T>`) and
   /// declares members. The generated intent cannot prove it conforms to the
   /// substituted member types, so the clause is dropped rather than producing
   /// code that may not compile (#864 review). A marker generic interface is
   /// kept, since binding the type parameters is all it needs.
-  e006InterfaceTypeParameter,
+  ///
+  /// Split out of `ZORPHY_E006` (issue #1453): E006 is reserved for the
+  /// duplicate-intent-name condition so no wire code carries two meanings.
+  e011InterfaceTypeParameter,
 
   /// `ZORPHY_E006` — two intent nodes in one hierarchy resolve to the same
   /// durable intent name, or an intent resolves an empty one. The name is the
@@ -60,12 +63,49 @@ enum ZorphyDiagnosticCode {
   /// persisted digest, so the author has to exclude it explicitly.
   e010RedactedInDigest,
 
+  /// `ZORPHY_L0_MISSING_DOLLAR_PREFIX` — an archetype class is declared
+  /// without the `$` prefix (Layer 0, `validator.dart`; issue #599).
+  l0MissingDollarPrefix,
+
+  /// `ZORPHY_L0_MISSING_REPLAY_SAFE` — an `@ZorphyIntent` omits the required
+  /// `replaySafe` argument (Layer 0, `validator.dart`).
+  l0MissingReplaySafe,
+
+  /// `ZORPHY_L0_MISSING_PART_DIRECTIVE` — a file declaring an archetype has
+  /// no matching `part '<base>.zorphy.dart';` directive (Layer 0,
+  /// `validator.dart`; issue #1453).
+  l0MissingPartDirective,
+
   /// `ZORPHY_LINT_NO_BOOL_FLAGS` — a behavioral or lifecycle `bool` on a
   /// `@ZorphyState` / `@ZorphyIntent` / polymorphic variant (ISSUE-005, #180).
   ///
   /// A LINT code rather than an `E00N`: the namespace is the rule's, so a
   /// consumer matching on it is not tied to this generator's numbering.
-  lintNoBoolFlags,
+  lintNoBoolFlags;
+
+  /// The wire code (`ZORPHY_E001`, ...), stable across releases.
+  ///
+  /// The mapping lives on the enum so every layer — the Layer 0 validator and
+  /// the generation-time resolver — derives its wire code from this one
+  /// registry (issue #1453): no two conditions share a code, and the `E*`
+  /// errors are kept distinct from the `LINT*` warning namespace.
+  String get codeName => switch (this) {
+    e001MissingPrincipalKey => 'ZORPHY_E001',
+    e002MixedArchetypes => 'ZORPHY_E002',
+    e003DuplicateDiscriminator => 'ZORPHY_E003',
+    e004FieldNotEncodable => 'ZORPHY_E004',
+    e005DiscriminatorCollision => 'ZORPHY_E005',
+    e006DuplicateIntentName => 'ZORPHY_E006',
+    e007InvalidIndex => 'ZORPHY_E007',
+    e008DuplicateWireKey => 'ZORPHY_E008',
+    e009InvalidIntentIdentity => 'ZORPHY_E009',
+    e010RedactedInDigest => 'ZORPHY_E010',
+    e011InterfaceTypeParameter => 'ZORPHY_E011',
+    l0MissingDollarPrefix => 'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
+    l0MissingReplaySafe => 'ZORPHY_L0_MISSING_REPLAY_SAFE',
+    l0MissingPartDirective => 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+    lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
+  };
 }
 
 /// One diagnostic raised while resolving a hierarchy.
@@ -93,21 +133,8 @@ final class ZorphyDiagnostic {
     this.column,
   });
 
-  /// The wire code (`ZORPHY_E001`, ...), stable across releases.
-  String get codeName => switch (code) {
-    ZorphyDiagnosticCode.e001MissingPrincipalKey => 'ZORPHY_E001',
-    ZorphyDiagnosticCode.e002MixedArchetypes => 'ZORPHY_E002',
-    ZorphyDiagnosticCode.e003DuplicateDiscriminator => 'ZORPHY_E003',
-    ZorphyDiagnosticCode.e004FieldNotEncodable => 'ZORPHY_E004',
-    ZorphyDiagnosticCode.e005DiscriminatorCollision => 'ZORPHY_E005',
-    ZorphyDiagnosticCode.e006InterfaceTypeParameter => 'ZORPHY_E006',
-    ZorphyDiagnosticCode.e006DuplicateIntentName => 'ZORPHY_E006',
-    ZorphyDiagnosticCode.e007InvalidIndex => 'ZORPHY_E007',
-    ZorphyDiagnosticCode.e008DuplicateWireKey => 'ZORPHY_E008',
-    ZorphyDiagnosticCode.e009InvalidIntentIdentity => 'ZORPHY_E009',
-    ZorphyDiagnosticCode.e010RedactedInDigest => 'ZORPHY_E010',
-    ZorphyDiagnosticCode.lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
-  };
+  /// The wire code, derived from the central registry (issue #1453).
+  String get codeName => code.codeName;
 
   /// Whether this diagnostic blocks generation.
   ///

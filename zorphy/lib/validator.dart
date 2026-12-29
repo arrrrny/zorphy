@@ -15,14 +15,18 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/source/line_info.dart';
 
 import 'src/canonical_json.dart';
+import 'src/parser/polymorphic_ir.dart' show ZorphyDiagnosticCode;
+
+export 'src/parser/polymorphic_ir.dart' show ZorphyDiagnosticCode;
 
 /// How serious a [ZorphyDiagnostic] is.
 enum ZorphyDiagnosticSeverity { error, warning }
 
 /// One problem the validator found in a source file.
 final class ZorphyDiagnostic {
-  /// The stable wire code (`ZORPHY_E004`, `ZORPHY_L0_MISSING_DOLLAR_PREFIX`, ...).
-  final String code;
+  /// The stable wire code, from the central registry
+  /// ([ZorphyDiagnosticCode]; issue #1453).
+  final ZorphyDiagnosticCode code;
 
   /// The severity of this diagnostic.
   final ZorphyDiagnosticSeverity severity;
@@ -52,10 +56,14 @@ final class ZorphyDiagnostic {
     required this.column,
   });
 
+  /// The wire code (`ZORPHY_E001`, ...), derived from the central registry
+  /// (issue #1453).
+  String get codeName => code.codeName;
+
   /// `ZORPHY_E004 [error] nodes.dart:5:3 — message (fix: hint)`
   String render() {
     final where = filePath == null ? '' : '$filePath:';
-    return '$code [${severity.name}] $where$line:$column — $message '
+    return '${code.codeName} [${severity.name}] $where$line:$column — $message '
         '(fix: $fixHint)';
   }
 
@@ -144,6 +152,15 @@ final class ZorphyArchetypeValidator {
         filePath,
         diagnostics,
       );
+      if (_annotationSimpleName(annotation) == 'ZorphyEntity') {
+        _validatePrincipalKey(
+          declaration,
+          annotation,
+          lineInfo,
+          filePath,
+          diagnostics,
+        );
+      }
       _validateIntent(declaration, annotation, lineInfo, filePath, diagnostics);
     }
     return hasArchetype;
@@ -162,7 +179,7 @@ final class ZorphyArchetypeValidator {
     final offset = declaration.namePart.typeName.offset;
     diagnostics.add(
       ZorphyDiagnostic(
-        code: 'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
+        code: ZorphyDiagnosticCode.l0MissingDollarPrefix,
         severity: ZorphyDiagnosticSeverity.error,
         message:
             'archetype class "$name" must carry the v3 "\$" prefix '
@@ -183,7 +200,7 @@ final class ZorphyArchetypeValidator {
     String? filePath,
     List<ZorphyDiagnostic> diagnostics,
   ) {
-    if (annotation.name.name != 'ZorphyIntent') return;
+    if (_annotationSimpleName(annotation) != 'ZorphyIntent') return;
 
     _validateReplaySafe(
       declaration,
@@ -195,6 +212,7 @@ final class ZorphyArchetypeValidator {
 
     for (final member in declaration.body.members) {
       if (member is FieldDeclaration) {
+        if (member.isStatic) continue; // static members are not payload
         final type = member.fields.type;
         if (type == null) continue;
         // A field declaration may bind several variables (`DateTime x, y;`);
@@ -210,6 +228,7 @@ final class ZorphyArchetypeValidator {
           );
         }
       } else if (member is MethodDeclaration && member.isGetter) {
+        if (member.isStatic) continue; // static getters are not payload
         final type = member.returnType;
         if (type == null) continue;
         _validateFieldType(
@@ -237,7 +256,7 @@ final class ZorphyArchetypeValidator {
     if (hasCanonicalJsonForm(typeText)) return;
     diagnostics.add(
       ZorphyDiagnostic(
-        code: 'ZORPHY_E004',
+        code: ZorphyDiagnosticCode.e004FieldNotEncodable,
         severity: ZorphyDiagnosticSeverity.error,
         message:
             'intent field "$memberName" has type "$typeText" with no '
@@ -271,7 +290,7 @@ final class ZorphyArchetypeValidator {
     final offset = annotation.offset;
     diagnostics.add(
       ZorphyDiagnostic(
-        code: 'ZORPHY_L0_MISSING_REPLAY_SAFE',
+        code: ZorphyDiagnosticCode.l0MissingReplaySafe,
         severity: ZorphyDiagnosticSeverity.error,
         message:
             '@ZorphyIntent on "${declaration.namePart.typeName.lexeme}" is '
@@ -282,6 +301,144 @@ final class ZorphyArchetypeValidator {
         column: lineInfo.getLocation(offset).columnNumber,
       ),
     );
+  }
+
+  /// ZORPHY_E001 — an `@ZorphyEntity` root must declare a `principalKey`
+  /// naming a non-nullable `String`/`int` field (issue #1453; mirrors the
+  /// resolver's `e001MissingPrincipalKey`).
+  void _validatePrincipalKey(
+    ClassDeclaration declaration,
+    Annotation annotation,
+    LineInfo lineInfo,
+    String? filePath,
+    List<ZorphyDiagnostic> diagnostics,
+  ) {
+    final argumentList = annotation.arguments;
+    final args = <Argument>[
+      if (argumentList != null) ...argumentList.arguments,
+    ];
+    NamedArgument? keyArg;
+    for (final a in args) {
+      if (a is NamedArgument && a.name.lexeme == 'principalKey') {
+        keyArg = a;
+        break;
+      }
+    }
+    if (keyArg == null) {
+      final offset = annotation.offset;
+      diagnostics.add(
+        ZorphyDiagnostic(
+          code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
+          severity: ZorphyDiagnosticSeverity.error,
+          message:
+              '@ZorphyEntity on "${declaration.namePart.typeName.lexeme}" is '
+              'missing the required "principalKey"; declare one (e.g. '
+              'principalKey: #id, or a composite principalKey: '
+              '[#sellerId, #sku])',
+          fixHint: 'add principalKey: #id (or a list of components)',
+          filePath: filePath,
+          line: lineInfo.getLocation(offset).lineNumber,
+          column: lineInfo.getLocation(offset).columnNumber,
+        ),
+      );
+      return;
+    }
+    for (final key in _principalKeyComponents(keyArg.argumentExpression)) {
+      if (key.isEmpty) {
+        _principalKeyProblem(
+          declaration,
+          annotation,
+          lineInfo,
+          filePath,
+          diagnostics,
+          'principalKey is not a #field symbol or a list of them',
+        );
+        continue;
+      }
+      final typeSrc = _memberTypeSource(declaration, key);
+      if (typeSrc == null) {
+        _principalKeyProblem(
+          declaration,
+          annotation,
+          lineInfo,
+          filePath,
+          diagnostics,
+          'principalKey "$key" names no field on the entity',
+        );
+        continue;
+      }
+      final base = typeSrc.replaceAll('?', '').split('<').first.trim();
+      if (typeSrc.contains('?') || (base != 'String' && base != 'int')) {
+        _principalKeyProblem(
+          declaration,
+          annotation,
+          lineInfo,
+          filePath,
+          diagnostics,
+          'principalKey "$key" must be a non-nullable String or int field',
+        );
+      }
+    }
+  }
+
+  void _principalKeyProblem(
+    ClassDeclaration declaration,
+    Annotation annotation,
+    LineInfo lineInfo,
+    String? filePath,
+    List<ZorphyDiagnostic> diagnostics,
+    String problem,
+  ) {
+    final offset = annotation.offset;
+    diagnostics.add(
+      ZorphyDiagnostic(
+        code: ZorphyDiagnosticCode.e001MissingPrincipalKey,
+        severity: ZorphyDiagnosticSeverity.error,
+        message:
+            '@ZorphyEntity on "${declaration.namePart.typeName.lexeme}" '
+            'principalKey is invalid: $problem',
+        fixHint: 'declare principalKey over non-nullable String/int fields',
+        filePath: filePath,
+        line: lineInfo.getLocation(offset).lineNumber,
+        column: lineInfo.getLocation(offset).columnNumber,
+      ),
+    );
+  }
+
+  /// The component names of a `principalKey` argument: a `#field` symbol or a
+  /// `[#a, #b]` list. `['']` when the argument is not a symbol/list.
+  List<String> _principalKeyComponents(Expression expression) {
+    String? nameOf(Expression node) {
+      if (node is! SymbolLiteral) return null;
+      final src = node.toSource().trim();
+      return src.startsWith('#') ? src.substring(1) : src;
+    }
+
+    if (expression is ListLiteral) {
+      return [
+        for (final e in expression.elements)
+          e is Expression ? (nameOf(e) ?? '') : '',
+      ];
+    }
+    final single = nameOf(expression);
+    return single == null ? [''] : [single];
+  }
+
+  /// The declared type source of the member named [name] (field or getter) on
+  /// [declaration], or `null` when no such member exists.
+  String? _memberTypeSource(ClassDeclaration declaration, String name) {
+    for (final member in declaration.body.members) {
+      if (member is FieldDeclaration) {
+        for (final v in member.fields.variables) {
+          if (v.name.lexeme == name) return member.fields.type?.toSource();
+        }
+      } else if (member is MethodDeclaration &&
+          member.isGetter &&
+          member.name.lexeme == name) {
+        return member.returnType?.toSource();
+      }
+    }
+    return null;
   }
 
   /// A file declaring an archetype must declare the matching part directive.
@@ -301,7 +458,7 @@ final class ZorphyArchetypeValidator {
     final offset = unit.directives.isEmpty ? 0 : unit.directives.first.offset;
     diagnostics.add(
       ZorphyDiagnostic(
-        code: 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+        code: ZorphyDiagnosticCode.l0MissingPartDirective,
         severity: ZorphyDiagnosticSeverity.error,
         message:
             "file declares a Zorphy archetype but has no part directive for "
@@ -315,9 +472,19 @@ final class ZorphyArchetypeValidator {
   }
 
   /// The archetype annotation on [declaration], or `null` when it carries none.
+  /// The annotation's simple name with any import prefix stripped
+  /// (`z.ZorphyIntent` -> `ZorphyIntent`, issue #1453: the validator must not
+  /// skip a prefixed archetype annotation).
+  String _annotationSimpleName(Annotation annotation) {
+    final name = annotation.name;
+    if (name is PrefixedIdentifier) return name.identifier.name;
+    if (name is SimpleIdentifier) return name.name;
+    return name.toSource().split('.').last;
+  }
+
   Annotation? _archetypeAnnotationOf(ClassDeclaration declaration) {
     for (final metadata in declaration.metadata) {
-      if (_archetypeAnnotations.contains(metadata.name.name)) {
+      if (_archetypeAnnotations.contains(_annotationSimpleName(metadata))) {
         return metadata;
       }
     }

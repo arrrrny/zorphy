@@ -67,12 +67,15 @@ void main() {
         ZorphyDiagnosticCode.e003DuplicateDiscriminator,
         ZorphyDiagnosticCode.e004FieldNotEncodable,
         ZorphyDiagnosticCode.e005DiscriminatorCollision,
-        ZorphyDiagnosticCode.e006InterfaceTypeParameter,
+        ZorphyDiagnosticCode.e011InterfaceTypeParameter,
         ZorphyDiagnosticCode.e006DuplicateIntentName,
         ZorphyDiagnosticCode.e007InvalidIndex,
         ZorphyDiagnosticCode.e008DuplicateWireKey,
         ZorphyDiagnosticCode.e009InvalidIntentIdentity,
         ZorphyDiagnosticCode.e010RedactedInDigest,
+        ZorphyDiagnosticCode.l0MissingDollarPrefix,
+        ZorphyDiagnosticCode.l0MissingReplaySafe,
+        ZorphyDiagnosticCode.l0MissingPartDirective,
         ZorphyDiagnosticCode.lintNoBoolFlags,
       ]);
       expect(ZorphyDiagnosticCode.values.map((code) => code.name), [
@@ -81,12 +84,15 @@ void main() {
         'e003DuplicateDiscriminator',
         'e004FieldNotEncodable',
         'e005DiscriminatorCollision',
-        'e006InterfaceTypeParameter',
+        'e011InterfaceTypeParameter',
         'e006DuplicateIntentName',
         'e007InvalidIndex',
         'e008DuplicateWireKey',
         'e009InvalidIntentIdentity',
         'e010RedactedInDigest',
+        'l0MissingDollarPrefix',
+        'l0MissingReplaySafe',
+        'l0MissingPartDirective',
         'lintNoBoolFlags',
       ]);
     });
@@ -99,10 +105,15 @@ void main() {
       ZorphyDiagnosticCode.e003DuplicateDiscriminator: 'ZORPHY_E003',
       ZorphyDiagnosticCode.e004FieldNotEncodable: 'ZORPHY_E004',
       ZorphyDiagnosticCode.e005DiscriminatorCollision: 'ZORPHY_E005',
-      ZorphyDiagnosticCode.e006InterfaceTypeParameter: 'ZORPHY_E006',
       ZorphyDiagnosticCode.e006DuplicateIntentName: 'ZORPHY_E006',
       ZorphyDiagnosticCode.e007InvalidIndex: 'ZORPHY_E007',
       ZorphyDiagnosticCode.e008DuplicateWireKey: 'ZORPHY_E008',
+      ZorphyDiagnosticCode.e009InvalidIntentIdentity: 'ZORPHY_E009',
+      ZorphyDiagnosticCode.e010RedactedInDigest: 'ZORPHY_E010',
+      ZorphyDiagnosticCode.e011InterfaceTypeParameter: 'ZORPHY_E011',
+      ZorphyDiagnosticCode.l0MissingDollarPrefix: 'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
+      ZorphyDiagnosticCode.l0MissingReplaySafe: 'ZORPHY_L0_MISSING_REPLAY_SAFE',
+      ZorphyDiagnosticCode.l0MissingPartDirective: 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
       ZorphyDiagnosticCode.lintNoBoolFlags: 'ZORPHY_LINT_NO_BOOL_FLAGS',
     };
 
@@ -149,6 +160,37 @@ void main() {
         column: 7,
       );
       expect(columnOnly.render(), r'ZORPHY_E001: $Product — detail');
+    });
+
+    test('the registry is non-colliding: no two conditions share a wire code '
+        '(issue #1453)', () {
+      final wireCodes =
+          ZorphyDiagnosticCode.values.map((c) => c.codeName).toList();
+      expect(wireCodes.toSet().length, wireCodes.length,
+          reason: 'no two diagnostic conditions may share a wire code');
+      // The E006 collision is gone: duplicate intent name stays E006, the
+      // interface-type-parameter condition is E011.
+      expect(ZorphyDiagnosticCode.e006DuplicateIntentName.codeName,
+          'ZORPHY_E006');
+      expect(ZorphyDiagnosticCode.e011InterfaceTypeParameter.codeName,
+          'ZORPHY_E011');
+      // The Layer 0 validator codes are present in the central registry.
+      expect(ZorphyDiagnosticCode.l0MissingDollarPrefix.codeName,
+          'ZORPHY_L0_MISSING_DOLLAR_PREFIX');
+      expect(ZorphyDiagnosticCode.l0MissingReplaySafe.codeName,
+          'ZORPHY_L0_MISSING_REPLAY_SAFE');
+      expect(ZorphyDiagnosticCode.l0MissingPartDirective.codeName,
+          'ZORPHY_L0_MISSING_PART_DIRECTIVE');
+      // E* errors and the LINT* warning are in separate namespaces.
+      final eCodes = ZorphyDiagnosticCode.values
+          .where((c) => c.codeName.startsWith('ZORPHY_E'))
+          .map((c) => c.codeName)
+          .toSet();
+      final lintCodes = ZorphyDiagnosticCode.values
+          .where((c) => c.codeName.startsWith('ZORPHY_LINT'))
+          .map((c) => c.codeName)
+          .toSet();
+      expect(eCodes.intersection(lintCodes), isEmpty);
     });
   });
 

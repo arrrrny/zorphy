@@ -20,6 +20,10 @@ const canonicalJsonTypeNames = <String>{
   'double',
   'num',
   'String',
+  // `DateTime` has an ISO-8601 boundary codec, so it is canonical like the
+  // other scalars — the generator accepts it and the validator must agree
+  // (issue #1453: the validator used to reject it).
+  'DateTime',
 };
 
 /// Whether [type] (source text) has a canonical JSON form an intent field can
@@ -61,15 +65,35 @@ bool _hasCanonicalJsonForm(String type, {required bool topLevel}) {
       // `List<Object?>`), never as the intent field's own type.
       return arguments.isEmpty && !topLevel;
     case 'Map':
-      return arguments.length == 2 &&
-          arguments[0].trim() == 'String' &&
-          _hasCanonicalJsonForm(arguments[1], topLevel: false);
+      // `Map<K, V>`: the key is `String`/`Object`/`Object?` and the VALUE must
+      // not be a collection — the boundary codec has no Map-inside-Map wire
+      // shape, so a nested collection is rejected exactly as the resolver
+      // rejects it (issue #1453 reconciliation; #606/#1287).
+      if (arguments.length != 2) return false;
+      final key = arguments[0].trim();
+      if (!const {'String', 'Object', 'Object?'}.contains(key)) return false;
+      final value = arguments[1].trim();
+      if (_isCollectionTypeName(value)) return false;
+      return _hasCanonicalJsonForm(value, topLevel: false);
     case 'List':
     case 'Iterable':
-      return arguments.length == 1 &&
-          _hasCanonicalJsonForm(arguments[0], topLevel: false);
+      // A single-level sequence: the element must not itself be a collection
+      // (no `List<List<T>>`/`List<Map<…>>`), matching the resolver.
+      if (arguments.length != 1) return false;
+      final element = arguments[0].trim();
+      if (_isCollectionTypeName(element)) return false;
+      return _hasCanonicalJsonForm(element, topLevel: false);
   }
   return false;
+}
+
+/// Whether [text] names a collection type (`List`/`Set`/`Map`/`Iterable`,
+/// optionally generic). Used to reject nested collections, which the boundary
+/// codec cannot round-trip (issue #1453).
+bool _isCollectionTypeName(String text) {
+  final open = text.indexOf('<');
+  final name = (open < 0 ? text : text.substring(0, open)).trim();
+  return const {'List', 'Set', 'Map', 'Iterable'}.contains(name);
 }
 
 /// Splits `A, B<C, D>` into `['A', 'B<C, D>']` on top-level commas.

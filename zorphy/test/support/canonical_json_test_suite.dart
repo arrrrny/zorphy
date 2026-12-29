@@ -33,6 +33,8 @@ void canonicalJsonTests() {
     test('the exact allowlisted source text matches', () {
       expect(hasCanonicalJsonForm('Map<String, Object?>'), isTrue);
       expect(hasCanonicalJsonForm('String'), isTrue);
+      expect(hasCanonicalJsonForm('DateTime'), isTrue);
+      expect(hasCanonicalJsonForm('Map<Object, Object?>'), isTrue);
       // `Object?` is the JSON VALUE type: legal as a type argument, rejected
       // as the intent field's own type (it constrains nothing, exactly like
       // `dynamic`).
@@ -44,8 +46,11 @@ void canonicalJsonTests() {
       expect(hasCanonicalJsonForm('List<dynamic>'), isFalse);
       expect(hasCanonicalJsonForm('Map<String, dynamic>'), isFalse);
       expect(hasCanonicalJsonForm('Map<int, String>'), isFalse);
-      expect(hasCanonicalJsonForm('List<Map<String, Object?>>'), isTrue);
-      expect(hasCanonicalJsonForm('Iterable<List<int>>'), isTrue);
+      expect(hasCanonicalJsonForm('List<Map<String, Object?>>'), isFalse);
+      expect(hasCanonicalJsonForm('Iterable<List<int>>'), isFalse);
+      expect(hasCanonicalJsonForm('Map<String, List<int>>'), isFalse);
+      expect(hasCanonicalJsonForm('List'), isFalse);
+      expect(hasCanonicalJsonForm('Map'), isFalse);
       expect(hasCanonicalJsonForm('List'), isFalse);
       expect(hasCanonicalJsonForm('Map'), isFalse);
     });
@@ -58,7 +63,6 @@ void canonicalJsonTests() {
     test('a non-canonical type is rejected, never negated into acceptance', () {
       // The second survivor negates the exact-text arm (`|| !contains(trimmed)`),
       // which turns every REJECTED type into an accepted one.
-      expect(hasCanonicalJsonForm('DateTime'), isFalse);
       expect(hasCanonicalJsonForm('void'), isFalse);
       expect(hasCanonicalJsonForm(''), isFalse);
       // `dynamic` has no canonical JSON form: its value can be anything,
