@@ -18,7 +18,6 @@
 # records evidence, not ambition.
 zorphy/lib/builder.dart
 zorphy/lib/json_to_entity.dart
-zorphy/lib/src/analysis/cross_entity_import_detector.dart
 zorphy/lib/src/archetype.dart
 zorphy/lib/src/ast/type_ref.dart
 zorphy/lib/src/canonical_json.dart

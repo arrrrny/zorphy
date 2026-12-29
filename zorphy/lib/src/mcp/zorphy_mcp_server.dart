@@ -40,29 +40,6 @@ const String _version = packageVersion;
 /// a cancelled id is dropped before its tool body runs. Reset per `main()` so
 /// in-process test runs start clean (the real server calls `main` once).
 final Set<Object?> _cancelledRequestIds = <Object?>{};
-
-/// Singleton retained for compatibility with the original server lifecycle.
-class SharedResources {
-  static SharedResources? _instance;
-  static bool _initializing = false;
-
-  SharedResources._();
-
-  static Future<SharedResources> get instance async {
-    if (_instance != null) return _instance!;
-    while (_initializing) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-    if (_instance != null) return _instance!;
-    _initializing = true;
-    try {
-      return _instance = SharedResources._();
-    } finally {
-      _initializing = false;
-    }
-  }
-}
-
 Future<void> main(List<String> args) async {
   if (args.contains('--version')) {
     stdout.writeln('Zorphy MCP Server v$_version');
@@ -73,7 +50,6 @@ Future<void> main(List<String> args) async {
   // cancelled ids).
   _cancelledRequestIds.clear();
 
-  await SharedResources.instance;
   stderr.writeln('Zorphy MCP Server v$_version starting...');
 
   // Serialize request handling. The stdio listener fires an async callback per

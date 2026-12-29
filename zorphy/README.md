@@ -227,8 +227,8 @@ Tools: `create_entity`, `create_enum`, `add_field`, `list_entities`,
 `migrate_v3`, `new_entity`, `create_entity_from_json`, `build`, `validate` and
 `doctor`. `watch` and `self-update` are deliberately absent: a blocking watch
 loop never returns a result, and self-update would replace the running binary
-mid-session. `zorphy/build_mcp.sh` compiles the server to a native executable
-for a desktop MCP client.
+mid-session. The MCP server runs from the Dart entry point
+(`dart run zorphy:zorphy_mcp_server`); there is no separate build script.
 
 ## Migrating v2 → v3
 

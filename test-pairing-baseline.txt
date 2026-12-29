@@ -57,7 +57,6 @@ zorphy/lib/src/emission/polymorphic_patch_emitter/subtype_stage.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/wire_stage.dart
 zorphy/lib/src/helpers.dart
 zorphy/lib/src/helpers/enum_names.dart
-zorphy/lib/src/helpers/patch_class.dart
 zorphy/lib/src/helpers/type_text.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/json_helpers.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/tools.dart
