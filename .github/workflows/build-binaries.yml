@@ -35,7 +35,7 @@ jobs:
             platform: macos-arm64
             cli_output: zorphy-macos-arm64
             mcp_output: zorphy_mcp_server-macos-arm64
-          - os: macos-13
+          - os: macos-14
             platform: macos-x64
             cli_output: zorphy-macos-x64
             mcp_output: zorphy_mcp_server-macos-x64

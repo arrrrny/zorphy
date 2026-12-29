@@ -34,6 +34,8 @@ import '../helpers.dart' as helpers;
 import '../parser/polymorphic_ir.dart';
 import 'emission_name_helpers.dart';
 
+part 'json_pointer_emitter_internal.dart';
+
 /// Emits the v3 `resolvePath` static method for every non-generic node.
 final class JsonPointerEmitter {
   /// Creates a pointer emitter over [ir], the whole library graph — a node's
@@ -44,13 +46,18 @@ final class JsonPointerEmitter {
   /// switches to the nodes this library declares (issue #1383): a
   /// cross-library leaf is left to a fallback arm instead of being named in a
   /// part that does not declare it.
-  JsonPointerEmitter(this.ir, {this.localQualNames});
+  JsonPointerEmitter(this.ir, {this.localQualNames}) {
+    _fields = _JsonPointerFields(this);
+  }
 
   /// The whole resolved library graph.
   final PolymorphicIr ir;
 
   /// The locally-declared node qualified names, or null for no filter (#1383).
   final Set<String>? localQualNames;
+
+  /// Expression/field classification helpers (issue #1463).
+  late final _JsonPointerFields _fields;
 
   /// The clean names that will carry a `resolvePath` — the only legal targets
   /// of a nested delegation (`<Type>.resolvePath(remainder)`).
@@ -100,8 +107,8 @@ final class JsonPointerEmitter {
       final constNames = allocations[nodeMapKey(node)];
       if (constNames == null) continue;
       final fields = <String, _Field>{
-        ..._visibleFields(node),
-        ..._subtypeOnlyFields(node),
+        ..._fields._visibleFields(node),
+        ..._fields._subtypeOnlyFields(node),
       };
       result[nodeMapKey(node)] = <Field>[
         for (final entry in constNames.entries)
@@ -135,8 +142,8 @@ final class JsonPointerEmitter {
   Map<String, Map<String, String>> pointerConstNames() {
     final result = <String, Map<String, String>>{};
     for (final node in _constBearingNodes) {
-      final visible = _visibleFields(node);
-      final subtypeOnly = _subtypeOnlyFields(node);
+      final visible = _fields._visibleFields(node);
+      final subtypeOnly = _fields._subtypeOnlyFields(node);
       final all = <String, _Field>{...visible, ...subtypeOnly};
       if (all.isEmpty) continue;
       result[nodeMapKey(node)] = allocatePointerConstNames(
@@ -165,8 +172,8 @@ final class JsonPointerEmitter {
   /// safe-null contract and the issue's scope, but explicit for future callers.
   Method _buildResolvePath(ZorphyNodeIr node) {
     final className = node.cleanName;
-    final visible = _visibleFields(node);
-    final subtypeOnly = _subtypeOnlyFields(node);
+    final visible = _fields._visibleFields(node);
+    final subtypeOnly = _fields._subtypeOnlyFields(node);
     // A nullable nested value (`Address?`) is NOT a descent head: the composed
     // lens would have to be `ZorphyLens<Node, Address?>` while the child
     // resolver is `ZorphyLens<Address, …>`, and `then` requires the outer
@@ -177,7 +184,7 @@ final class JsonPointerEmitter {
         .where(
           (entry) =>
               !entry.value.type.endsWith('?') &&
-              _nestedTarget(entry.value.type) != null,
+              _fields._nestedTarget(entry.value.type) != null,
         )
         .toList();
     final constNames = _constNames(
@@ -244,7 +251,7 @@ final class JsonPointerEmitter {
       lines.add('final remainder = pointer.substring(separator);');
       for (final entry in nested) {
         final field = entry.value;
-        final target = _nestedTarget(field.type)!;
+        final target = _fields._nestedTarget(field.type)!;
         lines.add(
           "if (pointer.startsWith("
           "${dartStringLiteral('/${field.name}/')})) {",
@@ -314,11 +321,11 @@ final class JsonPointerEmitter {
     String valueExpr,
     String valueType,
   ) {
-    final node = ir.rootFor(className) ?? _nodeByName(className);
+    final node = ir.rootFor(className) ?? _fields._nodeByName(className);
     if (node != null && node.isConcreteLeaf) {
       return 'root.copyWith($field: ${_writeCast(valueExpr, type, valueType)})';
     }
-    final allLeaves = _concreteLeavesBelow(className);
+    final allLeaves = _fields._concreteLeavesBelow(className);
     if (allLeaves.isEmpty) {
       // No concrete leaf to dispatch to (a childless non-leaf should not exist,
       // but fail closed to a no-op rebuild rather than emit a broken switch).
@@ -342,7 +349,7 @@ final class JsonPointerEmitter {
     final arms = [
       for (final leaf in leaves)
         '${leaf.cleanName} _node => '
-            '_node.copyWith($field: ${_writeCast(valueExpr, _visibleFields(leaf)[field]?.type ?? type, valueType)}),',
+            '_node.copyWith($field: ${_writeCast(valueExpr, _fields._visibleFields(leaf)[field]?.type ?? type, valueType)}),',
     ];
     // A non-generic root also admits generic (type-parameterized) leaves that
     // [_concreteLeavesBelow] omits, and a computed leaf has no arm above, so
@@ -491,7 +498,7 @@ final class JsonPointerEmitter {
   /// possible pattern (#1137), and a generic leaf is omitted from the arms yet
   /// remains a possible runtime value (the same fallback [_rebuild] adds).
   bool _needsWildcard(String className) {
-    final node = ir.rootFor(className) ?? _nodeByName(className);
+    final node = ir.rootFor(className) ?? _fields._nodeByName(className);
     return node == null ||
         _hasUnsealedDispatch(node) ||
         _omitsGenericLeaf(node) ||
@@ -499,130 +506,10 @@ final class JsonPointerEmitter {
   }
 
   bool _coversEveryLeaf(String className, _Field field) {
-    final leaves = _concreteLeavesBelow(className);
+    final leaves = _fields._concreteLeavesBelow(className);
     return leaves.isNotEmpty &&
         leaves.every((leaf) => field.subtypes.containsKey(leaf.cleanName));
   }
 
   // ── Field classification ──────────────────────────────────────────
-
-  /// The node's whole visible payload — own fields first, then each ancestor's,
-  /// the first declaration of a name winning.
-  Map<String, _Field> _visibleFields(ZorphyNodeIr node) {
-    final result = <String, _Field>{};
-    for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
-      for (final field in owner.fields) {
-        if (node.isComputedMember(field.name)) continue;
-        result.putIfAbsent(
-          field.name,
-          () => _Field(
-            name: field.name,
-            wireName: field.wireName,
-            type: concreteTypeName(
-              field.emitsQuestionMark ? '${field.type}?' : field.type,
-            ),
-          ),
-        );
-      }
-    }
-    return result;
-  }
-
-  /// Fields carried by a STRICT subtype but not visible on this node, keyed by
-  /// segment name. Each entry records the concrete leaf clean name -> the field
-  /// type AS DECLARED there (a covariant narrowing keeps the leaf's type).
-  Map<String, _Field> _subtypeOnlyFields(ZorphyNodeIr node) {
-    final visible = _visibleFields(node).keys.toSet();
-    final result = <String, _Field>{};
-    // Issue #1383: restrict the subtype map to the leaves this library
-    // declares, so the generated subtype switches don't name a cross-library
-    // leaf (its part does not declare it); the fallback arm covers it.
-    final allLeaves = _concreteLeavesBelow(node.cleanName);
-    final leaves = localQualNames == null
-        ? allLeaves
-        : allLeaves
-              .where((l) => localQualNames!.contains(l.qualifiedName))
-              .toList();
-    for (final leaf in leaves) {
-      for (final field in _visibleFields(leaf).entries) {
-        if (visible.contains(field.key)) continue;
-        final type = field.value.type;
-        // A static member cannot name a type parameter, so a field a generic
-        // leaf types with its own `T` is not advertised — the segment still
-        // resolves through any non-generic declarer (handled by the generic
-        // leaf being pruned from the composed library anyway).
-        result.putIfAbsent(
-          field.key,
-          () => _Field(
-            name: field.key,
-            wireName: field.value.wireName,
-            type: type,
-          ),
-        );
-        result[field.key]!.subtypes[leaf.cleanName] = type;
-      }
-    }
-    return result;
-  }
-
-  /// The concrete leaves strictly below [className], depth-first.
-  List<ZorphyNodeIr> _concreteLeavesBelow(String className) {
-    final node = ir.rootFor(className) ?? _nodeByName(className);
-    if (node == null) return const [];
-    final out = <ZorphyNodeIr>[];
-    void walk(ZorphyNodeIr current) {
-      for (final child in current.directSubTypes) {
-        if (child.typeParameters.isNotEmpty) continue;
-        if (child.isConcreteLeaf) {
-          out.add(child);
-        } else {
-          walk(child);
-        }
-      }
-    }
-
-    walk(node);
-    return out;
-  }
-
-  /// The clean name of the composed class a field's type names, when that type
-  /// is another node that will carry a `resolvePath` — the nested-delegation
-  /// target. `null` for a scalar, a collection, a generic or an unknown type.
-  String? _nestedTarget(String type) {
-    var base = type;
-    if (base.endsWith('?')) base = base.substring(0, base.length - 1);
-    // Only a BARE class reference is a nested target: a `List<T>` / `Map<K, V>`
-    // is a collection the pointer does not descend into.
-    if (base.contains('<') || base.contains(',')) return null;
-    base = concreteTypeName(base);
-    return _resolverNames.contains(base) ? base : null;
-  }
-
-  /// First node in [ir] whose `cleanName` matches, or `null`.
-  ///
-  /// This assumes a single-library graph where `cleanName` is unique. A
-  /// multi-library `PolymorphicIr` with two libraries sharing a name would
-  /// silently pick the first — the same first-match caveat `nodeFor`/`rootFor`
-  /// document.
-  ZorphyNodeIr? _nodeByName(String cleanName) {
-    for (final node in ir.nodes.values) {
-      if (node.cleanName == cleanName) return node;
-    }
-    return null;
-  }
-}
-
-/// One pointer segment: its name, its declared type on the emitting node, and —
-/// for a subtype-only field — the concrete leaf clean name -> declared type.
-final class _Field {
-  final String name;
-  final String type;
-
-  /// The declared wire key (`@ZorphyField(wireName: …)`), or [name]
-  /// (zorphy#1025).
-  final String wireName;
-  final Map<String, String> subtypes = {};
-
-  _Field({required this.name, required this.type, String? wireName})
-    : wireName = wireName ?? name;
 }

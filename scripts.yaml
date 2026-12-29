@@ -6,9 +6,11 @@
 #   sip run test                        # dart test in all four packages
 #   sip run pub get                     # dart pub get in all four packages
 #
-# The four packages are zorphy_annotation, zorphy, zorphy_migrator and
-# zorphy/example. sip always executes from this file's directory (the monorepo
-# root), so every package command starts with an explicit `cd`.
+# The packages are zorphy_annotation, zorphy, zorphy_migrator and zorphy/example,
+# plus the examples zorphy_annotation/example and zorphy_migrator/example (wired for
+# pub get/upgrade/analyze/format; they carry no test dir, so `test` covers the three
+# packages and zorphy/example). sip always executes from this file's directory (the
+# monorepo root), so every package command starts with an explicit `cd`.
 #
 # Concurrency: `(+)` runs commands concurrently. It is used only for the
 # network-bound pub tasks; analyze/test stay sequential and each test command
@@ -22,12 +24,16 @@ pub:
       - cd zorphy && dart pub get ${{ --enforce-lockfile }}
       - cd zorphy_migrator && dart pub get ${{ --enforce-lockfile }}
       - cd zorphy/example && dart pub get ${{ --enforce-lockfile }}
+      - cd zorphy_annotation/example && dart pub get ${{ --enforce-lockfile }}
+      - cd zorphy_migrator/example && dart pub get ${{ --enforce-lockfile }}
   upgrade:
     (command):
       - (+) cd zorphy_annotation && dart pub upgrade
       - (+) cd zorphy && dart pub upgrade
       - (+) cd zorphy_migrator && dart pub upgrade
       - (+) cd zorphy/example && dart pub upgrade
+      - (+) cd zorphy_annotation/example && dart pub upgrade
+      - (+) cd zorphy_migrator/example && dart pub upgrade
 
 analyze:
   (command):
@@ -35,6 +41,8 @@ analyze:
     - cd zorphy && dart analyze
     - cd zorphy_migrator && dart analyze
     - cd zorphy/example && dart analyze
+    - cd zorphy_annotation/example && dart analyze
+    - cd zorphy_migrator/example && dart analyze
 
 format:
   (command):
@@ -42,12 +50,16 @@ format:
     - cd zorphy && dart format .
     - cd zorphy_migrator && dart format .
     - cd zorphy/example && dart format .
+    - cd zorphy_annotation/example && dart format .
+    - cd zorphy_migrator/example && dart format .
   check:
     (command):
       - cd zorphy_annotation && dart format --output=none --set-exit-if-changed .
       - cd zorphy && dart format --output=none --set-exit-if-changed .
       - cd zorphy_migrator && dart format --output=none --set-exit-if-changed .
       - cd zorphy/example && dart format --output=none --set-exit-if-changed .
+      - cd zorphy_annotation/example && dart format --output=none --set-exit-if-changed .
+      - cd zorphy_migrator/example && dart format --output=none --set-exit-if-changed .
 
 test:
   (command):

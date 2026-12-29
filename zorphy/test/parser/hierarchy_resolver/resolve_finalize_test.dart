@@ -133,6 +133,10 @@ abstract class \$MissingIntent {
       expect(diagnostic.nodeName, r'$MissingIntent');
       expect(diagnostic.message, contains('"missing"'));
       expect(diagnostic.message, contains('not a payload field'));
+      expect(
+        diagnostic.message,
+        contains('--> fix: name a visible, digest-included field or remove it'),
+      );
     });
 
     test('an identity entry naming an ignored field is E009', () async {

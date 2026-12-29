@@ -31,6 +31,13 @@ if [ "$1" = pub ] && [ "$2" = global ] && [ "$3" = list ]; then
   printf '%s\n' "${FAKE_ACTIVATED:-}"
   exit 0
 fi
+case " $* " in
+  *" janitor --help "*)
+    if [ "${FAKE_ENGINE_SUPPORTS_MAX_AGE:-0}" = 1 ]; then
+      echo "    --max-age-hours  Cancel active runs older than this many hours (0 disables)."
+    fi
+    exit 0 ;;
+esac
 if { [ "$1" = pub ] && [ "$2" = global ] && [ "$3" = run ]; } || [ "$1" = run ]; then
   sleep "${FAKE_ENGINE_SLEEP:-0}"
   exit "${FAKE_ENGINE_EXIT:-0}"
@@ -50,6 +57,7 @@ exit 0
     String engineExit = '0',
     String engineSleep = '0',
     String timeoutSeconds = '600',
+    String supportsMaxAge = '0',
     List<String> args = const ['--repo', 'arrrrny/zorphy'],
   }) {
     return Process.runSync(
@@ -61,6 +69,7 @@ exit 0
         'FAKE_ACTIVATED': activated,
         'FAKE_ENGINE_EXIT': engineExit,
         'FAKE_ENGINE_SLEEP': engineSleep,
+        'FAKE_ENGINE_SUPPORTS_MAX_AGE': supportsMaxAge,
         'ZURAFFA_CI_VERSION': pin,
         'ZURAFFA_CI_PACKAGE': '',
         'JANITOR_TIMEOUT_SECONDS': timeoutSeconds,
@@ -160,7 +169,7 @@ exit 0
       expect(setup, lessThan(invoke));
     });
 
-    test('the max_age_hours input says it is deprecated and has no effect', () {
+    test('the max_age_hours input defaults to 24 hours and is wired', () {
       final lines = workflow.readAsLinesSync();
       final start = lines.indexWhere(
         (l) => l.trim().startsWith('max_age_hours:'),
@@ -172,10 +181,49 @@ exit 0
             (l) => l.trim().startsWith('description:'),
             orElse: () => '',
           );
+      final defaultLine = lines
+          .skip(start + 1)
+          .firstWhere((l) => l.trim().startsWith('default:'), orElse: () => '');
 
-      expect(description, contains('eprecated'));
-      expect(description.toLowerCase(), contains('no effect'));
-      expect(description.toLowerCase(), isNot(contains('also cancel')));
+      expect(description, contains('Cancel active runs older than'));
+      expect(defaultLine, contains("'24'"));
+      expect(
+        lines.where((l) => l.contains('MAX_AGE_HOURS:')),
+        contains(contains("|| '24'")),
+      );
+    });
+
+    test(
+      '--max-age-hours is forwarded only when the engine knows the flag',
+      () {
+        final supported = run(
+          supportsMaxAge: '1',
+          args: const ['--repo', 'arrrrny/zorphy', '--max-age-hours', '24'],
+        );
+        expect(supported.exitCode, 0, reason: '${supported.stderr}');
+        expect(dartLog.readAsLinesSync().last, contains('--max-age-hours 24'));
+
+        final unsupported = run(
+          args: const ['--repo', 'arrrrny/zorphy', '--max-age-hours', '24'],
+        );
+        expect(unsupported.exitCode, 0, reason: '${unsupported.stderr}');
+        expect(
+          unsupported.stderr,
+          contains('does not support --max-age-hours'),
+        );
+        expect(
+          dartLog.readAsLinesSync().last,
+          isNot(contains('--max-age-hours')),
+        );
+      },
+    );
+
+    test('--owner without --repo cleans every repo the owner owns', () {
+      final result = run(args: const ['--owner', 'arrrrny']);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      final call = dartLog.readAsLinesSync().last;
+      expect(call, contains('janitor --owner arrrrny '));
+      expect(call, isNot(contains('--repos')));
     });
   });
 }

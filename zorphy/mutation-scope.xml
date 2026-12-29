@@ -49,9 +49,12 @@
     <file>../zorphy_annotation/lib/src/zorphy_wire_mode.dart</file>
     <file>../zorphy_annotation/lib/src/wire_codec_table.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor/key_and_value_descriptors.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_field.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_field/extensions_and_index.dart</file>
     <file>../zorphy_annotation/lib/src/query/filter.dart</file>
+    <file>../zorphy_annotation/lib/src/query/filter/leaf_filters.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_query_predicates.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_predicates_operators.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_predicates_combinators.dart</file>
@@ -74,6 +77,7 @@
     <file>lib/src/parser/hierarchy_resolver.dart</file>
     <file>lib/src/parser/hierarchy_resolver/node_reader.dart</file>
     <file>lib/src/parser/hierarchy_resolver/resolve_phases.dart</file>
+    <file>lib/src/parser/hierarchy_resolver/resolver_checks.dart</file>
     <file>lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart</file>
     <file>lib/src/parser/hierarchy_resolver/resolver_type_helpers.dart</file>
     <file>lib/src/parser/hierarchy_resolver/node_reader_fields.dart</file>
@@ -274,6 +278,40 @@
       as kills.) No spawn-free runner test exists, so this rung claims no
       runner coverage. -->
     <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 1 test/emission/entity_descriptor_generator/sections_b_test.dart test/contract_test/contract_test_ast_emitter/boundary_rows_test.dart test/emission/boundary_codec_emitter/encode_typeparams_test.dart test/emission/boundary_codec_emitter/towire_body_test.dart</command>
+    <!--
+      Cheap pure-unit rungs for the paired tests exposed by CI run 52089913294
+      (#1373 / #1375): their lib files were graded by commands that never ran
+      the paired tests, so mutants those tests already assert survived as
+      false survivors (a ladder gap, exactly the #1264/#1303 pattern). Every
+      file in these three rungs is analyzer-free and runs in a few seconds
+      each, so they stay ahead of the expensive legs.
+
+      - contract_test_ast_emitter/{ast_helpers,union_group,descriptor_rows,
+        variant_group} + entity_descriptor_generator/{sections_a,type_helpers}:
+        six paired suites, one invocation (the #1373 rung widened).
+      - project_validator/{checks_indexes,checks_indexes_helpers} +
+        zorphy_contract_extractor/field_extraction + archetype_composer/
+        {walk_helpers,class_fragments}: five paired suites.
+      - utils/{naming_utils,string_utils} + the validator tests: four suites.
+    -->
+    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 1 test/contract_test/contract_test_ast_emitter/ast_helpers_test.dart test/contract_test/contract_test_ast_emitter/union_group_test.dart test/contract_test/contract_test_ast_emitter/descriptor_rows_test.dart test/contract_test/contract_test_ast_emitter/variant_group_test.dart test/emission/entity_descriptor_generator/sections_a_test.dart test/emission/entity_descriptor_generator/type_helpers_test.dart</command>
+    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 1 test/cli/services/project_validator/checks_indexes_test.dart test/cli/services/project_validator/checks_indexes_helpers_test.dart test/contract_test/zorphy_contract_extractor/field_extraction_test.dart test/emission/archetype_composer/walk_helpers_test.dart test/emission/archetype_composer/class_fragments_test.dart</command>
+    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 1 test/utils/naming_utils_test.dart test/utils/string_utils_test.dart test/validator_test.dart test/validator/archetype_validator_test.dart</command>
+    <!-- The boundary-codec and polymorphic-patch emitter paired parts, pure
+         unit and cheap: the boundary encode/emit_stage/decode parts and the
+         patch emitter's wire_stage_encode/member_stage/method_helpers parts.
+         No rung ran these files' paired tests, so their mutants were graded
+         by unrelated suites (#1375 survivors). wire_stage_encode's paired
+         test also pins the nullable Map read branch a delta-capable Map
+         never reaches. -->
+    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 1 test/emission/boundary_codec_emitter/encode_test.dart test/emission/boundary_codec_emitter/emit_stage_test.dart test/emission/boundary_codec_emitter/decode_test.dart</command>
+    <!-- The boundary codec's decode_collections and fromwire_body parts emit
+         collection decode arms and `fromWire` bodies that only the golden and
+         boundary-field suites assert: the paired decode/encode tests left 56
+         survivors there in CI run 52089913294. These six pure suites killed
+         all 117 mutants of both scoped files (0 undetected). -->
+    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 1 test/golden/boundary_codec_golden_test.dart test/emission/generic_boundary_codec_test.dart test/emission/boundary_codec_emitter/helper_specs_test.dart test/emission/boundary_codec_emitter/boundary_field_test.dart test/emission/boundary_codec_emitter/emit_stage_test.dart test/emission/boundary_codec_emitter/encode_test.dart</command>
+    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 1 test/emission/polymorphic_patch_emitter_test.dart test/emission/polymorphic_patch_emitter/wire_stage_encode_test.dart test/emission/polymorphic_patch_emitter/member_stage_test.dart test/emission/polymorphic_patch_emitter/method_helpers_test.dart</command>
     <!-- The paired test for lib/src/emission/wire_codec_table_emitter.dart
          (AGENTS.md rule 9). No rung above reaches this file, so its mutants
          (or_0 / op.eq_0 on L119 of _isCodecFamily) survived the sweep as false
@@ -381,6 +419,36 @@
          filters, runProcessCapturingOutput kill-on-timeout, build/validate
          rendering) — fast (~2 s), ahead of the slow contract test. -->
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/mcp/zorphy_mcp_server/more_tools_test.dart</command>
+    <!--
+      Analyzer-backed rungs for the CI run 52089913294 survivors whose
+      covering suites were not named anywhere in the ladder (#1373 / #1375).
+      Placed here, after the cheap and pure rungs, so only mutants that
+      survive every earlier leg pay for them.
+
+      - entity_creator_emission_test.dart grades creation_helpers.dart's
+        validation messages: the runtime leg already runs
+        test/runtime/entity_creator_test.dart and still misses the exact
+        `--principal-key` message and the entity-only --index guards.
+      - polymorphic_class_emitter_test.dart grades variant_rewriter.dart
+        (61/61 killed with it); the pure paired-directory rung above covers
+        the other class-emitter parts.
+      - contract_visibility_test.dart is the paired test for
+        shared_part_builder/contract_visibility.dart; its foreign-archetype
+        fixtures grade the generated-archetype acceptance and the local
+        shadow rejection.
+      - mock_fixture_emitter_test.dart + fixture_helpers_test.dart grade
+        type_fit.dart and seed_helpers.dart; test/runtime/mock_presets_test.dart
+        already ran in leg 1.
+    -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 1 test/cli/entity_creator_emission_test.dart</command>
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 1 test/emission/polymorphic_class_emitter_test.dart</command>
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 1 test/shared_part_builder/contract_visibility_test.dart</command>
+    <!-- The hierarchy-resolver paired suite and the intent-emitter descriptor
+         paired suite: both are analyzer-backed and were absent from every
+         earlier leg, so their scoped sources were graded only by unrelated
+         runtime tests (CI run 52089913294 survivors). Six files, one rung. -->
+    <command group="test" expected-return="0" working-directory="." timeout="1200">dart test -j 1 test/emission/intent_emitter/class_spec_test.dart test/emission/intent_emitter/decode_test.dart test/parser/hierarchy_resolver/node_reader_fields_test.dart test/parser/hierarchy_resolver/resolve_finalize_test.dart test/parser/hierarchy_resolver/resolve_phases_test.dart test/parser/hierarchy_resolver/resolver_type_helpers_test.dart</command>
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 1 test/emission/mock_fixture_emitter_test.dart test/emission/mock_fixture_emitter/fixture_helpers_test.dart</command>
     <!-- The MCP barrel's own stdio loop, last: the `mcp/` part files are scoped
          individually, but nothing in the ladder above imports the barrel, so
          all 21 of its mutants were undetected (mutation-sweep-backlog.txt, #822).

@@ -41,6 +41,15 @@ void main() {
         .toList();
   }
 
+  List<ValidationFinding> w001Findings(String content) {
+    File('${temp.path}/lib/entity.dart').writeAsStringSync(content);
+    return ProjectValidator(projectDir: temp.path)
+        .validate()
+        .findings
+        .where((f) => f.message.contains('ZORPHY_W001'))
+        .toList();
+  }
+
   test('symbol components and path components are both read', () {
     const source = '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -302,6 +311,157 @@ abstract class \$PriceSnapshot {
         expect(indexFindings(source), isEmpty);
       },
     );
+
+    test('an index on a non-entity class is ignored (L17)', () {
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyIndex(#missing)
+abstract class \$Thing {
+  String get id;
+}
+''';
+      expect(indexFindings(source), isEmpty);
+    });
+
+    test(
+      'a qualified non-path index with an unknown field still reports E007',
+      () {
+        // `z.ZorphyIndex` has two parts whose last is not `path`: the `&&` must
+        // hold so it is read as a symbol index, not skipped as a path.
+        const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@z.ZorphyIndex(#missing)
+abstract class \$Thing {
+  String get id;
+}
+''';
+        final findings = indexFindings(source);
+        expect(findings, hasLength(1));
+        expect(
+          findings.single.message,
+          contains('declares no field "missing"'),
+        );
+      },
+    );
+
+    test('a qualified path index resolves like the unqualified one', () {
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart' as z;
+
+@ZorphyValue()
+abstract class \$PriceCurrent {
+  int observedAtMillis;
+}
+
+@ZorphyEntity(principalKey: #id)
+@z.ZorphyIndex.path(['current.observedAtMillis'])
+abstract class \$PriceSnapshot {
+  String get id;
+  \$PriceCurrent get current;
+}
+''';
+      expect(indexFindings(source), isEmpty);
+    });
+
+    test('an equals query through <Entity>Fields.<field> warns (L173)', () {
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Thing {
+  String get id;
+  int get price;
+  bool byFields(Object o) => ThingFields.price.equals(o);
+}
+''';
+      final warnings = w001Findings(source);
+      expect(warnings.any((f) => f.message.contains('"price"')), isTrue);
+    });
+
+    test('an equals query through <Entity>Fields.<x>.<field> warns (L179)', () {
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Thing {
+  String get id;
+  int get price;
+  bool byPath(Object o) => ThingFields.outer.price.equals(o);
+}
+''';
+      final warnings = w001Findings(source);
+      expect(warnings.any((f) => f.message.contains('"price"')), isTrue);
+    });
+
+    test(
+      'a principal-key field compared with equals is covered (L136/L140)',
+      () {
+        const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Thing {
+  String get id;
+  bool sameId(Object o) => id.equals(o);
+}
+''';
+        final warnings = w001Findings(source);
+        expect(warnings.any((f) => f.message.contains('"id"')), isFalse);
+      },
+    );
+
+    test('a field-declaration name is not a local shadow (L220)', () {
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Thing {
+  String get id;
+  final String tag = 'x';
+  bool sameTag(Object o) => tag.equals(o);
+}
+''';
+      final warnings = w001Findings(source);
+      expect(warnings.any((f) => f.message.contains('"tag"')), isTrue);
+    });
+
+    test('a local variable shadows an entity field in an equals query', () {
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Thing {
+  String get id;
+  int get price;
+  bool check(Object o) {
+    final price = 2;
+    return price.equals(o);
+  }
+}
+''';
+      final warnings = w001Findings(source);
+      expect(warnings.any((f) => f.message.contains('"price"')), isFalse);
+    });
+
+    test('a top-level variable is not a local shadow (L221)', () {
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+const String tag = 'top';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Thing {
+  String get id;
+  String get tag;
+  bool sameTag(Object o) => tag.equals(o);
+}
+''';
+      final warnings = w001Findings(source);
+      expect(warnings.any((f) => f.message.contains('"tag"')), isTrue);
+    });
   });
 
   group('prefixed two-part @ZorphyIndex.path (issue #1453 exact scenario)', () {

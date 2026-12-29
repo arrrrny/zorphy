@@ -32,7 +32,10 @@ const _annotationImport =
 Future<PolymorphicIr> _resolve(String source) =>
     _resolveFiles({'nodes.dart': source}, 'nodes.dart');
 
-Future<PolymorphicIr> _resolveFiles(Map<String, String> files, String entry) async {
+Future<PolymorphicIr> _resolveFiles(
+  Map<String, String> files,
+  String entry,
+) async {
   final root = Directory('test/.issue1452_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
@@ -67,16 +70,21 @@ Future<String> _compose(String source) async {
 
 ZorphyNodeIr _node(PolymorphicIr ir, String name) => ir.nodeFor(name)!;
 
-bool _hasDiagnostic(PolymorphicIr ir, String messageFragment) => ir.diagnostics.any(
+bool _hasDiagnostic(PolymorphicIr ir, String messageFragment) =>
+    ir.diagnostics.any(
       (d) => d.message.toLowerCase().contains(messageFragment.toLowerCase()),
     );
 
 void main() {
-  group('#1452 criterion 1 — private fields are rejected, not silently stored', () {
-    test('a private field on an archetype yields a clear diagnostic', () async {
-      final ir = await _resolve(
-        '$_annotationImport'
-        '''
+  group(
+    '#1452 criterion 1 — private fields are rejected, not silently stored',
+    () {
+      test(
+        'a private field on an archetype yields a clear diagnostic',
+        () async {
+          final ir = await _resolve(
+            '$_annotationImport'
+            '''
 part 'nodes.zorphy.dart';
 
 @ZorphyEntity()
@@ -86,26 +94,31 @@ class \$Private {
   \$Private(this.id, this._secret);
 }
 ''',
+          );
+          expect(
+            _hasDiagnostic(ir, '_secret') || _hasDiagnostic(ir, 'private'),
+            isTrue,
+            reason:
+                'a private field must be rejected with a clear diagnostic, '
+                'not silently collected as a stored payload field',
+          );
+          expect(
+            _node(ir, r'$Private').fields.where((f) => f.name == '_secret'),
+            isEmpty,
+            reason: 'the private field must not enter the stored field list',
+          );
+        },
       );
-      expect(
-        _hasDiagnostic(ir, '_secret') || _hasDiagnostic(ir, 'private'),
-        isTrue,
-        reason: 'a private field must be rejected with a clear diagnostic, '
-            'not silently collected as a stored payload field',
-      );
-      expect(
-        _node(ir, r'$Private').fields.where((f) => f.name == '_secret'),
-        isEmpty,
-        reason: 'the private field must not enter the stored field list',
-      );
-    });
-  });
+    },
+  );
 
   group('#1452 criterion 2 — a body getter is never a discarded stored field', () {
-    test('a standalone body getter stays a getter, not a required field', () async {
-      final out = await _compose(
-        '$_annotationImport'
-        '''
+    test(
+      'a standalone body getter stays a getter, not a required field',
+      () async {
+        final out = await _compose(
+          '$_annotationImport'
+          '''
 part 'nodes.zorphy.dart';
 
 @ZorphyEntity()
@@ -115,20 +128,38 @@ class \$Person {
   String get fullName => '\$first \$last';
 }
 ''',
-      );
-      final tight = _tight(out);
-      expect(tight, contains('StringgetfullName=>'), reason: 'the body getter '
-          'must be emitted verbatim, not discarded');
-      expect(tight, isNot(contains('this.fullName')), reason: 'a body getter '
-          'must not become a constructor parameter');
-      expect(tight, isNot(contains('finalStringfullName;')), reason: 'a body '
-          'getter must not be stored as a required field');
-    });
+        );
+        final tight = _tight(out);
+        expect(
+          tight,
+          contains('StringgetfullName=>'),
+          reason:
+              'the body getter '
+              'must be emitted verbatim, not discarded',
+        );
+        expect(
+          tight,
+          isNot(contains('this.fullName')),
+          reason:
+              'a body getter '
+              'must not become a constructor parameter',
+        );
+        expect(
+          tight,
+          isNot(contains('finalStringfullName;')),
+          reason:
+              'a body '
+              'getter must not be stored as a required field',
+        );
+      },
+    );
 
-    test('a body-less abstract redeclaration stays payload (#972 preserved)', () async {
-      final out = await _compose(
-        '$_annotationImport'
-        '''
+    test(
+      'a body-less abstract redeclaration stays payload (#972 preserved)',
+      () async {
+        final out = await _compose(
+          '$_annotationImport'
+          '''
 part 'nodes.zorphy.dart';
 
 abstract class \$Root {
@@ -144,10 +175,16 @@ class \$Leaf implements \$Root {
   String? get documentId;
 }
 ''',
-      );
-      expect(_tight(out), contains('this.documentId'), reason: 'a body-less '
-          'redeclaration still promises the value and stays a stored field');
-    });
+        );
+        expect(
+          _tight(out),
+          contains('this.documentId'),
+          reason:
+              'a body-less '
+              'redeclaration still promises the value and stays a stored field',
+        );
+      },
+    );
   });
 
   group('#1452 criterion 3 — BigInt is encodable across the matrix/emitters', () {
@@ -164,7 +201,10 @@ class \$WithBig {
 ''',
       );
       expect(
-        _node(ir, r'$WithBig').fields.where((f) => f.name == 'value').single.type,
+        _node(
+          ir,
+          r'$WithBig',
+        ).fields.where((f) => f.name == 'value').single.type,
         contains('BigInt'),
         reason: 'the BigInt field must keep its type',
       );
@@ -175,10 +215,12 @@ class \$WithBig {
       );
     });
 
-    test('a BigInt field on an @ZorphyIntent is encodable (not E004)', () async {
-      final ir = await _resolve(
-        '$_annotationImport'
-        '''
+    test(
+      'a BigInt field on an @ZorphyIntent is encodable (not E004)',
+      () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
 part 'nodes.zorphy.dart';
 
 @ZorphyIntent()
@@ -186,19 +228,23 @@ abstract class \$IntentBig {
   BigInt get value;
 }
 ''',
-      );
-      expect(
-        _hasDiagnostic(ir, 'not encodable'),
-        isFalse,
-        reason: 'BigInt must be encodable on an intent too (criterion 3: '
-            'reconcile @ZorphyIntent + encode_typeparams)',
-      );
-    });
+        );
+        expect(
+          _hasDiagnostic(ir, 'not encodable'),
+          isFalse,
+          reason:
+              'BigInt must be encodable on an intent too (criterion 3: '
+              'reconcile @ZorphyIntent + encode_typeparams)',
+        );
+      },
+    );
 
-    test('the composed wire codec serializes a BigInt (not dropped/thrown)', () async {
-      final out = await _compose(
-        '$_annotationImport'
-        '''
+    test(
+      'the composed wire codec serializes a BigInt (not dropped/thrown)',
+      () async {
+        final out = await _compose(
+          '$_annotationImport'
+          '''
 part 'nodes.zorphy.dart';
 
 @ZorphyValue()
@@ -206,22 +252,37 @@ class \$WithBig2 {
   final BigInt value;
 }
 ''',
-      );
-      final tight = _tight(out);
-      expect(tight, contains('BigInt'), reason: 'the boundary codec must handle '
-          'BigInt on the wire');
-      // The mock seeder must also produce a BigInt seed (it previously threw
-      // "cannot seed" — the concrete #1452 gap).
-      expect(tight, isNot(contains('cannot seed')), reason: 'the mock seeder '
-          'must seed a BigInt, not throw UnsupportedError');
-    });
+        );
+        final tight = _tight(out);
+        expect(
+          tight,
+          contains('BigInt'),
+          reason:
+              'the boundary codec must handle '
+              'BigInt on the wire',
+        );
+        // The mock seeder must also produce a BigInt seed (it previously threw
+        // "cannot seed" — the concrete #1452 gap).
+        expect(
+          tight,
+          isNot(contains('cannot seed')),
+          reason:
+              'the mock seeder '
+              'must seed a BigInt, not throw UnsupportedError',
+        );
+      },
+    );
   });
 
-  group('#1452 criterion 4 — generic parents and extension/mixin diagnosis', () {
-    test('a concrete instantiation of a generic parent is not pruned', () async {
-      final ir = await _resolve(
-        '$_annotationImport'
-        '''
+  group(
+    '#1452 criterion 4 — generic parents and extension/mixin diagnosis',
+    () {
+      test(
+        'a concrete instantiation of a generic parent is not pruned',
+        () async {
+          final ir = await _resolve(
+            '$_annotationImport'
+            '''
 part 'nodes.zorphy.dart';
 
 @ZorphyEntity()
@@ -235,36 +296,49 @@ class \$IntBox implements \$Box<int> {
   int get value => 0;
 }
 ''',
+          );
+          expect(
+            _node(ir, r'$IntBox'),
+            isNotNull,
+            reason:
+                'a concrete instantiation of a generic parent must not be '
+                'pruned with zero diagnostic',
+          );
+          expect(
+            _hasDiagnostic(ir, 'IntBox') || _hasDiagnostic(ir, 'prun'),
+            isFalse,
+            reason: 'pruning \$IntBox must be reported, not silent',
+          );
+        },
       );
-      expect(
-        _node(ir, r'$IntBox'),
-        isNotNull,
-        reason: 'a concrete instantiation of a generic parent must not be '
-            'pruned with zero diagnostic',
-      );
-      expect(
-        _hasDiagnostic(ir, 'IntBox') || _hasDiagnostic(ir, 'prun'),
-        isFalse,
-        reason: 'pruning \$IntBox must be reported, not silent',
-      );
-    });
 
-    test('isEmittableChild accepts a concretely-bound child of a generic parent', () {
-      final parent = _nodeStub('\$Box', typeParameters: ['T']);
-      final child = _nodeStub('\$IntBox', typeParameters: const [],
-          superTypeArguments: {'Box': ['int']});
-      expect(
-        PolymorphicClassEmitter.isEmittableChild(child, parent),
-        isTrue,
-        reason: '\$IntBox implements \$Box<int> — a concrete instantiation — '
-            'is emittable',
+      test(
+        'isEmittableChild accepts a concretely-bound child of a generic parent',
+        () {
+          final parent = _nodeStub('\$Box', typeParameters: ['T']);
+          final child = _nodeStub(
+            '\$IntBox',
+            typeParameters: const [],
+            superTypeArguments: {
+              'Box': ['int'],
+            },
+          );
+          expect(
+            PolymorphicClassEmitter.isEmittableChild(child, parent),
+            isTrue,
+            reason:
+                '\$IntBox implements \$Box<int> — a concrete instantiation — '
+                'is emittable',
+          );
+        },
       );
-    });
 
-    test('a mixin contributing fields is diagnosed, not silently dropped', () async {
-      final ir = await _resolve(
-        '$_annotationImport'
-        '''
+      test(
+        'a mixin contributing fields is diagnosed, not silently dropped',
+        () async {
+          final ir = await _resolve(
+            '$_annotationImport'
+            '''
 part 'nodes.zorphy.dart';
 
 mixin \$Tagged {
@@ -274,19 +348,25 @@ mixin \$Tagged {
 @ZorphyEntity()
 class \$WithMixin = Object with \$Tagged;
 ''',
+          );
+          expect(
+            ir.diagnostics.where(
+              (d) =>
+                  d.code ==
+                  ZorphyDiagnosticCode.e013UnsupportedMixInOrExtension,
+            ),
+            isNotEmpty,
+            reason:
+                'a mixin contributing instance fields must be explicitly '
+                'diagnosed, not silently dropped',
+          );
+        },
       );
-      expect(
-        ir.diagnostics.where((d) => d.code == ZorphyDiagnosticCode.e013UnsupportedMixInOrExtension),
-        isNotEmpty,
-        reason: 'a mixin contributing instance fields must be explicitly '
-            'diagnosed, not silently dropped',
-      );
-    });
 
-    test('an extension-typed field is diagnosed, not mis-emitted', () async {
-      final ir = await _resolve(
-        '$_annotationImport'
-        '''
+      test('an extension-typed field is diagnosed, not mis-emitted', () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
 part 'nodes.zorphy.dart';
 
 extension type const \$Wrap(int _) {}
@@ -296,39 +376,55 @@ class \$WithExt {
   final \$Wrap value;
 }
 ''',
-      );
-      expect(
-        ir.diagnostics.where((d) => d.code == ZorphyDiagnosticCode.e013UnsupportedMixInOrExtension),
-        isNotEmpty,
-        reason: 'an extension-typed field must be explicitly diagnosed, not '
-            'mis-emitted',
-      );
-    });
-  });
+        );
+        expect(
+          ir.diagnostics.where(
+            (d) =>
+                d.code == ZorphyDiagnosticCode.e013UnsupportedMixInOrExtension,
+          ),
+          isNotEmpty,
+          reason:
+              'an extension-typed field must be explicitly diagnosed, not '
+              'mis-emitted',
+        );
+      });
+    },
+  );
 
   group('#1452 criterion 5 — generics, annotations, defaults, enums, E006', () {
     test('typeParameterSatisfies understands int <: num', () {
       expect(
-        PolymorphicClassEmitter.typeParameterSatisfies('T extends int', 'T extends num'),
+        PolymorphicClassEmitter.typeParameterSatisfies(
+          'T extends int',
+          'T extends num',
+        ),
         isTrue,
         reason: 'int satisfies num — the textual comparison wrongly refused it',
       );
       expect(
-        PolymorphicClassEmitter.typeParameterSatisfies('T extends num', 'T extends int'),
+        PolymorphicClassEmitter.typeParameterSatisfies(
+          'T extends num',
+          'T extends int',
+        ),
         isFalse,
         reason: 'num does not satisfy int',
       );
       expect(
-        PolymorphicClassEmitter.typeParameterSatisfies('T extends T', 'T extends T'),
+        PolymorphicClassEmitter.typeParameterSatisfies(
+          'T extends T',
+          'T extends T',
+        ),
         isTrue,
         reason: 'identical bounds satisfy',
       );
     });
 
-    test('unknownEnumValue validates the constant matches the field enum type', () async {
-      final ir = await _resolve(
-        '$_annotationImport'
-        '''
+    test(
+      'unknownEnumValue validates the constant matches the field enum type',
+      () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
 part 'nodes.zorphy.dart';
 
 enum \$Color { red, green }
@@ -340,14 +436,16 @@ class \$Mismatched {
   final \$Color color;
 }
 ''',
-      );
-      expect(
-        _hasDiagnostic(ir, 'unknownEnumValue') || _hasDiagnostic(ir, 'color'),
-        isTrue,
-        reason: 'an unknownEnumValue from a different enum must be rejected '
-            'with a diagnostic, not emitted as a wrong-typed constant',
-      );
-    });
+        );
+        expect(
+          _hasDiagnostic(ir, 'unknownEnumValue') || _hasDiagnostic(ir, 'color'),
+          isTrue,
+          reason:
+              'an unknownEnumValue from a different enum must be rejected '
+              'with a diagnostic, not emitted as a wrong-typed constant',
+        );
+      },
+    );
 
     test('a stale ZORPHY_E006 is superseded by the E011 interface-type-parameter drop', () async {
       final ir = await _resolve(
@@ -367,9 +465,12 @@ abstract class \$Box<T> implements \$Holder<T> {
 ''',
       );
       expect(
-        ir.diagnostics.where((d) => d.code == ZorphyDiagnosticCode.e011InterfaceTypeParameter),
+        ir.diagnostics.where(
+          (d) => d.code == ZorphyDiagnosticCode.e011InterfaceTypeParameter,
+        ),
         isNotEmpty,
-        reason: 'master drops the generic intent interface via E011 (#1453) - the '
+        reason:
+            'master drops the generic intent interface via E011 (#1453) - the '
             'emitter cannot regenerate a kept member; stale E006 is superseded',
       );
     });
