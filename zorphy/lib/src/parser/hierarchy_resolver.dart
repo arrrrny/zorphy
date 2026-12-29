@@ -39,6 +39,7 @@ part 'hierarchy_resolver/node_reader_types.dart';
 part 'hierarchy_resolver/node_reader_wire_types.dart';
 part 'hierarchy_resolver/resolve_phases.dart';
 part 'hierarchy_resolver/resolve_finalize.dart';
+part 'hierarchy_resolver/resolver_checks.dart';
 part 'hierarchy_resolver/resolver_graph_checks.dart';
 part 'hierarchy_resolver/resolver_type_helpers.dart';
 part 'hierarchy_resolver/resolver_value_helpers.dart';
@@ -50,10 +51,14 @@ part 'hierarchy_resolver/resolver_value_helpers.dart';
 /// can be keyed by ELEMENT (two libraries may declare same-named classes)
 /// while the public IR exposes names only.
 final class _Declaration {
-  _Declaration(this.element, this.node);
+  _Declaration(this.element, this.node, this.declaration);
 
   final ClassElement element;
   final ZorphyNodeIr node;
+
+  /// The parsed annotation, kept so the parent phase can read
+  /// `explicitSubTypes` (issue #1448) — the node IR does not carry it.
+  final ArchetypeDeclaration declaration;
 }
 
 /// Builds [PolymorphicIr] graphs from analyzer elements.
@@ -95,6 +100,7 @@ final class HierarchyResolver {
               isSyntheticLeaf: false,
               diagnostics: diagnostics,
             ),
+            declaration,
           ),
         );
         if (!declaration.isUnion) continue;
@@ -103,22 +109,24 @@ final class HierarchyResolver {
           unionVariants.putIfAbsent(variant, () => element);
           // A union variant IS a leaf of the union's hierarchy even when the
           // variant class carries no archetype annotation of its own.
+          final syntheticLeaf = ArchetypeDeclaration(
+            archetype: ZorphyArchetype.value,
+            isUnion: false,
+            discriminator: declaration.discriminator,
+            replaySafe: null,
+            explicitSubTypes: const <ClassElement>[],
+          );
           declarations.putIfAbsent(
             variant,
             () => _Declaration(
               variant,
               _nodeFor(
                 variant,
-                ArchetypeDeclaration(
-                  archetype: ZorphyArchetype.value,
-                  isUnion: false,
-                  discriminator: declaration.discriminator,
-                  replaySafe: null,
-                  explicitSubTypes: const <ClassElement>[],
-                ),
+                syntheticLeaf,
                 isSyntheticLeaf: true,
                 diagnostics: diagnostics,
               ),
+              syntheticLeaf,
             ),
           );
         }
@@ -127,20 +135,34 @@ final class HierarchyResolver {
 
     if (declarations.isEmpty) return PolymorphicIr.empty;
 
-    // Phase 1 — the parent/child edges. A class's polymorphic parent is the
-    // NEAREST archetype-annotated supertype it implements; `allSupertypes`
-    // is nearest-first, so the first match wins and transitivity falls out
-    // of the graph rather than out of a second walk.
+    // Phase 1 — the parent/child edges (issue #1448).
+    //
+    // The old walk took only the NEAREST archetype supertype and dropped
+    // everything else silently. Three things are explicit declarations and
+    // must be honoured here:
+    //  * a parent's `explicitSubTypes` names its children even when they do
+    //    not `implements` it in source — register those edges (and refuse an
+    //    entry that cannot be wired);
+    //  * a SECOND disjoint archetype ancestor (a diamond or mixed archetypes)
+    //    is a real conflict — refuse it with ZORPHY_E002 rather than drop it;
+    //  * a FOREIGN-package nearest ancestor outside the resolved graph cannot
+    //    be wired — refuse with ZORPHY_E002 rather than emit the child
+    //    standalone.
     final parents = <ClassElement, ClassElement>{};
     final children = <ClassElement, List<ClassElement>>{};
-    // Records every parent that was requested for a child but refused because
-    // the child already had one — a union variant that also `implements`
-    // another root is the case that matters (finding: silently dropped edge).
+    // Records the REFUSED parent for a child that already carries a different
+    // one (a diamond/mixed second parent, or a union variant that also
+    // implements another root). The finalize message names this entry as the
+    // dropped parent, so it must hold the attempted/refused parent, not the
+    // kept one — with an idempotent `link` the #223 same-root shape is not a
+    // refusal.
     final refusedParents = <ClassElement, ClassElement>{};
     void link(ClassElement child, ClassElement parent) {
       if (identical(child, parent)) return;
-      if (parents.containsKey(child)) {
-        refusedParents.putIfAbsent(child, () => parents[child]!);
+      final existing = parents[child];
+      if (existing != null) {
+        if (identical(existing, parent)) return; // idempotent: same edge
+        refusedParents.putIfAbsent(child, () => parent);
         return;
       }
       parents[child] = parent;
@@ -149,15 +171,71 @@ final class HierarchyResolver {
 
     // Reused across every supertype walk.
     final declaredSet = declarations.keys.toSet();
+    // The libraries the resolver was actually given. An archetype ancestor
+    // whose library is not among them cannot be wired — a foreign package the
+    // builder did not resolve (or a partial closure) — and issue #1448 refuses
+    // that instead of dropping the parent silently.
+    final resolvedLibraries = libraries.toSet();
+
+    // explicitSubTypes first: a parent annotation names its children
+    // explicitly, so the edge exists without an `implements` clause.
     for (final element in declarations.keys) {
-      final parent = _nearestAnnotatedSupertype(element, declaredSet);
-      if (parent != null) link(element, parent);
+      for (final subtype
+          in declarations[element]!.declaration.explicitSubTypes) {
+        if (identical(subtype, element)) continue;
+        if (declarations.containsKey(subtype)) {
+          link(subtype, element);
+          continue;
+        }
+        diagnostics.add(_unresolvedSubtypeDiagnostic(element, subtype));
+      }
+    }
+
+    // Then the `extends`/`implements` ancestry: link the nearest in-graph
+    // ancestor, refuse every disjoint one beyond it (diamond/mixed, or a
+    // foreign ancestor the graph does not contain), and refuse a foreign
+    // nearest ancestor the graph does not contain. The disjoint scan walks
+    // ALL archetype ancestors — foreign ones included — because a foreign
+    // ancestor that is not the nearest is invisible to the in-graph-only
+    // list and would otherwise be dropped with no diagnostic (#1448 review).
+    for (final element in declarations.keys) {
+      final nearest = _nearestArchetypeAncestor(element);
+      final inGraphAncestors = _archetypeAncestorsInGraph(element, declaredSet);
+      final chosenParent = inGraphAncestors.isEmpty
+          ? null
+          : inGraphAncestors.first;
+      if (nearest != null &&
+          (chosenParent == null || !identical(nearest, chosenParent))) {
+        diagnostics.add(_crossPackageDiagnostic(element, nearest));
+        continue; // the direct parent is outside the resolved graph
+      }
+      if (chosenParent == null) continue; // no archetype ancestor at all
+      link(element, chosenParent);
+      for (final other in _archetypeAncestorsAll(
+        element,
+        declaredSet,
+      ).skip(1)) {
+        // An ancestor on the chosen parent's own chain (e.g.
+        // `extends $Mid implements $Root` where `$Mid extends $Root`) is the
+        // same hierarchy transitively, not a disjoint second parent.
+        if (chosenParent.allSupertypes.any(
+          (t) => identical(t.element, other),
+        )) {
+          continue;
+        }
+        if (!resolvedLibraries.contains(other.library)) {
+          // A disjoint foreign ancestor beyond the chosen parent: refuse it
+          // with the cross-package diagnostic instead of dropping it.
+          diagnostics.add(_crossPackageDiagnostic(element, other));
+        } else {
+          refusedParents.putIfAbsent(element, () => other);
+        }
+      }
     }
     // Union factory targets are leaves of their union ROOT even though the
-    // target class may not implement it, so the edge is added explicitly. A
-    // variant that already declares its own `implements $OtherRoot` keeps
-    // that parent — the refused second edge is reported as a diagnostic
-    // rather than dropped silently.
+    // target class may not implement it, so the edge is added explicitly.
+    // `link` is idempotent, so a variant already carrying that root (via
+    // explicitSubTypes or its own `implements`) is not re-refused.
     for (final entry in unionVariants.entries) {
       link(entry.key, entry.value);
     }
@@ -211,7 +289,7 @@ final class HierarchyResolver {
         // non-leaf, leaving the v3 surface with no instantiable node (#223).
         isConcreteLeaf: wiredChildrenList.isEmpty,
       );
-      final result = _Declaration(element, node);
+      final result = _Declaration(element, node, definition.declaration);
       wired[element] = result;
       return result;
     }
@@ -250,84 +328,9 @@ final class HierarchyResolver {
       for (final root in wiredRoots) resolved[root.element]!.node,
     ];
 
-    // Phase 4 — duplicate discriminator values within one hierarchy.
-    for (final root in resolvedRoots) {
-      _checkDuplicateDiscriminators(root, diagnostics);
-    }
-
-    // Phase 4a — the durable intent name is an identity too: it is folded
-    // into `intentDigest()` and read by descriptor-based registration, so an
-    // empty or shared name makes two intents indistinguishable. Same
-    // uniqueness contract as the wire tag above.
-    for (final root in resolvedRoots) {
-      _checkIntentNames(root, diagnostics);
-    }
-
-    // Phase 4b — intent payload checks. An intent's payload is replayed across
-    // a trust boundary, so a field that cannot be canonicalized, or one whose
-    // name collides with the wire discriminator, must fail GENERATION rather
-    // than emit a method that compiles and then throws (or silently loses the
-    // wire tag) at call time.
-    for (final root in resolvedRoots) {
-      _checkIntentPayload(root, diagnostics);
-    }
-
-    // Phase 4b2 — the intent DIGEST is a persisted identity too (zorphy#1273):
-    // an identity entry that names nothing real, or a redacted secret hashed
-    // into it, must fail generation rather than silently weaken the identity.
-    for (final root in resolvedRoots) {
-      _checkIntentDigestIdentity(root, diagnostics);
-    }
-
-    // Phase 4d — duplicate wire keys within one node's wire surface. The wire
-    // key is user-declared now (`@ZorphyField(wireName:)`), so a typo would
-    // silently make two fields share one key: `toWire` writes it twice (last
-    // wins) and `fromWire` reads both fields from it.
-    for (final root in resolvedRoots) {
-      _checkDuplicateWireKeys(root, diagnostics);
-    }
-
-    // Phase 4c — `ZORPHY_LINT_NO_BOOL_FLAGS` (ISSUE-005, #180). A behavioral
-    // or lifecycle `bool` on a state/intent/union node flattens a polymorphic
-    // variant back into a flag, so it is reported here alongside the other
-    // generation-blocking diagnostics instead of being emitted and discovered
-    // at runtime. The rule itself lives in `lints/no_bool_flags_lint.dart` so
-    // it can be unit-tested without a build step.
-    diagnostics.addAll(
-      NoBoolFlagsLint.check(
-        PolymorphicIr(
-          nodes: const {},
-          roots: List.unmodifiable(resolvedRoots),
-          diagnostics: const [],
-        ),
-      ),
-    );
-
-    // A union variant that also declares its own `implements` parent was
-    // refused its union edge in Phase 1 — report it rather than letting the
-    // union silently lose a declared variant.
-    for (final entry in refusedParents.entries) {
-      final unionRoot = unionVariants[entry.key];
-      if (unionRoot == null) continue;
-      // A variant that implements its OWN union root is the normal
-      // real-consumer shape: a redirecting factory (`factory $U.v() = $V;`)
-      // requires its target to be a subtype of the union, so the variant MUST
-      // implement the root — and then the implements edge and the union edge
-      // agree. There is no conflict to report (#223). Only a variant whose
-      // `implements` parent is a DIFFERENT root loses its union edge.
-      if (identical(entry.value, unionRoot)) continue;
-      diagnostics.add(
-        ZorphyDiagnostic(
-          code: ZorphyDiagnosticCode.e002MixedArchetypes,
-          nodeName: _cleanName(unionRoot.name ?? ''),
-          message:
-              '${_cleanName(entry.key.name)} is a variant of '
-              '${_cleanName(unionRoot.name ?? '')} but also implements '
-              '${_cleanName(entry.value.name ?? '')}; the union edge is '
-              'dropped',
-        ),
-      );
-    }
+    // Phase 4 — post-wiring checks: duplicate discriminators, intent
+    // identity and payload, wire keys, bool flags, refused parents.
+    _runResolvedChecks(resolvedRoots, parents, refusedParents, diagnostics);
 
     // `nodes` is keyed by qualified name so two libraries may declare
     // same-named classes without one silently winning (finding: keying by
@@ -342,9 +345,3 @@ final class HierarchyResolver {
     );
   }
 }
-
-/// PascalCase / camelCase to snake_case, delegating to
-/// `NamingUtils.toSnakeCase` so the resolver and the CLI share ONE source of
-/// truth for the wire value (`ZfaButtonNode` -> `zfa_button_node`,
-/// `Ui_Node` -> `ui_node`).
-String snakeCaseName(String name) => NamingUtils.toSnakeCase(name);

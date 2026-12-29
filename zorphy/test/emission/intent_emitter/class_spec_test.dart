@@ -73,4 +73,37 @@ abstract class \$LeafIntent implements \$MidIntent {
     // (a subclass would compare equal while hashing a different runtimeType).
     expect(out, contains('final class LeafIntent'));
   });
+
+  test('@override lands only on computed getters that override an '
+      'archetype ancestor', () async {
+    final ir = await _resolve('''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+abstract class Contract {
+  String get label;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$RootIntent implements Contract {
+  String get id;
+  String get label => 'root-' + id;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$LeafIntent implements \$RootIntent {
+  String get id;
+  String get label => 'leaf-' + id;
+}
+''');
+
+    final out = flatSource(IntentEmitter().emitIntents(ir));
+
+    // The root's computed getter answers a plain interface, not an archetype
+    // ancestor: @override there would be an analyzer error.
+    expect(out, contains("String get label => 'root-' + id;"));
+    expect(out, isNot(contains("@override String get label => 'root-' + id;")));
+    // The leaf's computed getter redeclares its archetype ancestor's getter.
+    expect(out, contains("@override String get label => 'leaf-' + id;"));
+  });
 }

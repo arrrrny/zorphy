@@ -33,16 +33,33 @@ abstract final class ZorphyIntentDigest {
   /// [fields] is the intent's payload as a name -> value map; nested maps and
   /// lists are canonicalized the same way, so a nested identity cannot depend
   /// on iteration order either.
-  static String compute(String intentName, Map<String, Object?> fields) =>
-      sha256.convert(utf8.encode(canonicalJson(intentName, fields))).toString();
+  ///
+  /// [maxDepth] caps container nesting and defaults to [zorphyWireMaxDepth].
+  static String compute(
+    String intentName,
+    Map<String, Object?> fields, {
+    int maxDepth = zorphyWireMaxDepth,
+  }) => sha256
+      .convert(
+        utf8.encode(canonicalJson(intentName, fields, maxDepth: maxDepth)),
+      )
+      .toString();
 
   /// The canonical JSON payload the digest is taken over.
   ///
   /// Exposed because a replay can be diagnosed far more cheaply by diffing
   /// two payloads than by comparing two opaque hashes: the digest tells you
   /// THAT two intents differ, this tells you WHERE.
-  static String canonicalJson(String intentName, Map<String, Object?> fields) =>
-      _canonicalJson({'intentName': intentName, 'fields': fields});
+  ///
+  /// [maxDepth] caps container nesting and defaults to [zorphyWireMaxDepth].
+  static String canonicalJson(
+    String intentName,
+    Map<String, Object?> fields, {
+    int maxDepth = zorphyWireMaxDepth,
+  }) => _canonicalJson({
+    'intentName': intentName,
+    'fields': fields,
+  }, maxDepth: maxDepth);
 
   /// Canonicalizes [value] with alphabetically sorted object keys.
   ///
@@ -86,7 +103,7 @@ abstract final class ZorphyIntentDigest {
           }
           keys.add(key);
         }
-        keys.sort();
+        _sortKeysByUtf8(keys);
         return '{${keys.map((k) => '${jsonEncode(k)}:${_canonicalJson(value[k], depth: depth + 1, maxDepth: maxDepth, active: path)}').join(',')}}';
       } finally {
         path.remove(value);
@@ -135,6 +152,25 @@ abstract final class ZorphyIntentDigest {
         'an intent field is a cyclic container: it contains itself',
       );
     }
+  }
+
+  /// Sorts [keys] by their UTF-8 byte sequence — the documented canonical
+  /// order — instead of UTF-16 code units.
+  ///
+  /// The two orders invert for keys mixing supplementary-plane code points
+  /// (`U+10000+`, whose UTF-16 form starts with a surrogate in 0xD800..0xDBFF)
+  /// with BMP code points `U+E000..U+FFFF`; sorting by bytes keeps the digest
+  /// identical across runtimes (issue #1446).
+  static void _sortKeysByUtf8(List<String> keys) {
+    keys.sort((a, b) {
+      final ab = utf8.encode(a);
+      final bb = utf8.encode(b);
+      final shared = ab.length < bb.length ? ab.length : bb.length;
+      for (var i = 0; i < shared; i++) {
+        if (ab[i] != bb[i]) return ab[i] < bb[i] ? -1 : 1;
+      }
+      return ab.length == bb.length ? 0 : (ab.length < bb.length ? -1 : 1);
+    });
   }
 
   /// Shortest round-trip form of a finite double, with the `.0` of a

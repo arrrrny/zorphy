@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/source/line_info.dart';
+import 'package:yaml/yaml.dart';
 
 import '../models/validation_result.dart';
 

@@ -21,7 +21,7 @@ abstract class $PaymentMethod {
 Concrete variants implement the union root:
 
 ```dart
-@ZorphyEntity()
+@ZorphyEntity(principalKey: #cardNumber)
 abstract class $CreditCard implements $PaymentMethod {
   String get cardNumber;
 }

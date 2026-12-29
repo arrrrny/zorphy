@@ -1,6 +1,7 @@
 import 'package:code_builder/code_builder.dart';
 
 import 'zorphy_contract_spec.dart';
+part 'sample_value_ast_builder_internal.dart';
 
 /// A baseline and a mutated value for one field: equal-typed, unequal-valued.
 final class SampleExpressionPair {
@@ -96,6 +97,14 @@ final class SampleValueAstBuilder {
       baseline: literalString('${field.name}-alpha-$salt'),
       mutated: literalString('${field.name}-beta-${salt + 1}'),
     ),
+    ContractFieldTypeKind.uint8List => SampleExpressionPair(
+      baseline: refer('Uint8List').newInstanceNamed('fromList', <Expression>[
+        literalList(<Expression>[literalNum(1000 + salt)], refer('int')),
+      ]),
+      mutated: refer('Uint8List').newInstanceNamed('fromList', <Expression>[
+        literalList(<Expression>[literalNum(9000 + salt)], refer('int')),
+      ]),
+    ),
   };
 
   /// Whether a value of [field]'s type can be synthesized at all.
@@ -169,24 +178,9 @@ final class SampleValueAstBuilder {
     _ => true,
   };
 
-  /// Whether [spec] is a cyclic reference the extractor stopped expanding.
-  static bool _isUnexpandedNested(
-    ZorphyContractFieldSpec spec,
-    Set<String> activeTypes,
-  ) {
-    if (spec.typeKind != ContractFieldTypeKind.nestedZorphy) return false;
-    final nested = spec.nestedVariant;
-    return nested == null || activeTypes.contains(nested.concreteClassName);
-  }
-
   /// Whether every required field of [variant] can be synthesized.
   bool canInstantiate(ZorphyContractVariantSpec variant) =>
       variant.fields.where((f) => !f.isNullable).every(canSynthesize);
-
-  static bool _isObjectLike(String source) {
-    final type = _nonNullable(source);
-    return type == 'Object' || type == 'dynamic';
-  }
 
   /// `ConcreteClass.fromTrusted(field: <expr>, ...)` — the emitted constructor.
   Expression buildFromTrusted(
@@ -355,27 +349,6 @@ final class SampleValueAstBuilder {
         salt: salt + 3,
         activeTypes: next,
       ),
-    );
-  }
-
-  /// [source] without its trailing nullable marker (`Reason?` → `Reason`).
-  static String _nonNullable(String source) {
-    final trimmed = source.trim();
-    return trimmed.endsWith('?')
-        ? trimmed.substring(0, trimmed.length - 1)
-        : trimmed;
-  }
-
-  static Reference _referType(String source) {
-    final trimmed = source.trim();
-    final nullable = trimmed.endsWith('?');
-    final symbol = nullable
-        ? trimmed.substring(0, trimmed.length - 1)
-        : trimmed;
-    return TypeReference(
-      (b) => b
-        ..symbol = symbol
-        ..isNullable = nullable,
     );
   }
 }

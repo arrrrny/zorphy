@@ -30,13 +30,13 @@ on:
         type: boolean
         default: false
       max_age_hours:
-        description: 'Deprecated, no effect: the adapter only warns; age-based cancellation is not performed'
+        description: 'Cancel active runs older than this many hours too (0 = off)'
         required: false
-        default: '0'
+        default: '24'
 
 concurrency:
   group: ${{ github.workflow }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 # No job-level `timeout-minutes`: a wall-clock cap cannot tell a hung API call
 # from a slow queue walk, and a killed janitor run cancels nothing. The bound
@@ -56,7 +56,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
       DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
-      MAX_AGE_HOURS: ${{ github.event.inputs.max_age_hours || '0' }}
+      MAX_AGE_HOURS: ${{ github.event.inputs.max_age_hours || '24' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # The adapter runs `zuraffa_ci`, a Dart package; the runner has no Dart

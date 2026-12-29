@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/file_system/physical_file_system.dart';
 import 'package:args/args.dart';
 import 'package:path/path.dart' as p;
 
@@ -10,13 +12,30 @@ import 'mapping.dart';
 import 'model.dart';
 import 'report.dart';
 import 'rewriter.dart';
+import 'version.dart';
+
+part 'cli/migrator_cli_internal.dart';
 
 /// Model detection used by [MigratorCli.run] when none is injected: a
 /// failure in here is what the CLI reports as an analysis error, and no
 /// portable input makes the real detectors throw.
 Future<List<FreezedClassModel>> _detectModels(List<String> files) async {
-  final freezedModels = await FreezedDetector().detect(files);
-  final exchangeableModels = await ExchangeableDetector().detect(files);
+  // ONE AnalysisContextCollection for the whole run: both detectors analyze
+  // the same files, so sharing the collection avoids 2x analysis time/memory
+  // (issue #1459).
+  final roots = <String>{for (final f in files) p.dirname(f)}.toList();
+  final collection = AnalysisContextCollection(
+    includedPaths: roots,
+    resourceProvider: PhysicalResourceProvider.INSTANCE,
+  );
+  final freezedModels = await FreezedDetector().detect(
+    files,
+    collection: collection,
+  );
+  final exchangeableModels = await ExchangeableDetector().detect(
+    files,
+    collection: collection,
+  );
   return [...freezedModels, ...exchangeableModels];
 }
 
@@ -60,8 +79,18 @@ class MigratorCli {
   ///
   /// A generated part names every class in its library, which would make all
   /// of them look used, so these files must be recognized however long the
-  /// license header in front of the directive is.
+  /// license header in front of the directive is. BUT a hand-written part
+  /// holding real models must not be skipped (issue #1459) — the skip below
+  /// now requires a generation marker on top of the `part of` header.
   static final _partOfPattern = RegExp(r'^part\s+of\s');
+
+  /// A generation banner in a part file's header, marking it as generated
+  /// (and therefore safe to skip). Hand-written parts carry no such banner.
+  static final _generatedMarker = RegExp(
+    r'^//\s*(@generated|generated|auto[- ]?generated)\b',
+    multiLine: true,
+    caseSensitive: false,
+  );
 
   Future<int> run(List<String> arguments) async {
     final parser = ArgParser()
@@ -76,7 +105,8 @@ class MigratorCli {
         'fail-on-manual',
         help: 'Exit 1 when any construct needs manual attention.',
       )
-      ..addFlag('help', abbr: 'h', negatable: false);
+      ..addFlag('help', abbr: 'h', negatable: false)
+      ..addFlag('version', abbr: 'v', negatable: false);
 
     final ArgResults args;
     try {
@@ -90,8 +120,14 @@ class MigratorCli {
       stdout.writeln(
         'Usage:\n'
         '  zorphy_migrator migrate <path> [--dry-run] [--apply] '
-        '[--report <file>] [--fail-on-manual]\n',
+        '[--report <file>] [--fail-on-manual]\n'
+        '  zorphy_migrator --version\n',
       );
+      return exitClean;
+    }
+
+    if (args['version'] as bool) {
+      stdout.writeln(packageVersion);
       return exitClean;
     }
 
@@ -180,9 +216,7 @@ class MigratorCli {
       if (replacements.isEmpty) continue;
       planned[file] = (
         source: source,
-        revised: rewriter.ensureJsonAnnotationImport(
-          rewriter.applySpans(source, replacements),
-        ),
+        revised: rewriter.revise(source, replacements),
       );
     }
 
@@ -195,7 +229,12 @@ class MigratorCli {
       final prepared = <({File temp, File target})>[];
       try {
         for (final entry in planned.entries) {
-          prepared.add(_prepareTemp(File(entry.key), entry.value.revised));
+          prepared.add(
+            _MigratorCliInternal._prepareTemp(
+              File(entry.key),
+              entry.value.revised,
+            ),
+          );
         }
         for (final entry in prepared) {
           entry.temp.renameSync(entry.target.path);
@@ -310,7 +349,14 @@ class MigratorCli {
       } on FileSystemException {
         return false;
       }
-      return _partOfPattern.hasMatch(_stripLeadingTrivia(head));
+      final stripped = _stripLeadingTrivia(head);
+      // Skip GENERATED `part of` files only. A hand-written part holding
+      // real models is scanned and migrated, not skipped (issue #1459) —
+      // the old blanket `part of` skip dropped it.
+      if (!_partOfPattern.hasMatch(stripped)) return false;
+      // The banner lives in the raw header (it is leading trivia), so it is
+      // matched against `head`, not the stripped form.
+      return _generatedMarker.hasMatch(head);
     });
     return files.toSet().toList()..sort();
   }
@@ -369,43 +415,4 @@ class MigratorCli {
       codeUnit == 0x09 || // tab
       codeUnit == 0x0A || // line feed
       codeUnit == 0x0D; // carriage return
-
-  /// Writes [contents] beside [file] as a temp file and returns the pair a
-  /// later rename completes.
-  ///
-  /// The destination is resolved first: a symlinked target is written through
-  /// (the link stays a link) instead of being replaced by the rename. The
-  /// original's permission bits are restored on the temp file before the
-  /// rename, because a rename swaps the inode and the temp would otherwise
-  /// carry `0666 & ~umask` (a `0600` source silently widening to `0644`).
-  /// Ownership and ACLs/xattrs cannot be restored without privileges.
-  ({File temp, File target}) _prepareTemp(File file, String contents) {
-    final target = File(file.resolveSymbolicLinksSync());
-    final originalMode = target.existsSync()
-        ? target.statSync().mode & 0xFFF
-        : null;
-    final temp = File(
-      p.join(
-        target.parent.path,
-        '.${p.basename(target.path)}.$pid.'
-        '${DateTime.now().microsecondsSinceEpoch}.tmp',
-      ),
-    );
-    try {
-      temp.writeAsStringSync(contents, flush: true);
-      if (originalMode != null && !Platform.isWindows) {
-        Process.runSync('chmod', [originalMode.toRadixString(8), temp.path]);
-      }
-    } on FileSystemException {
-      if (temp.existsSync()) {
-        try {
-          temp.deleteSync();
-        } on FileSystemException {
-          // Best effort: the original file is untouched either way.
-        }
-      }
-      rethrow;
-    }
-    return (temp: temp, target: target);
-  }
 }

@@ -104,12 +104,13 @@ ListPatchDelta<E>? _listDelta<E>(
         ops.add(ListPatchOp<E>.updateAt(index, decoded as E));
       case 'upsert':
         // An element-level upsert replaces when its index is in range and
-        // appends exactly one element otherwise, so a known length stays
-        // known: a replace keeps it, an append grows it by one. Clearing it
-        // (as an earlier revision did) disabled the bounds check for every
-        // later step, letting a delta that throws on apply decode cleanly
+        // appends when it equals the known length, so a known length stays
+        // known: a replace keeps it, an append grows it by one. The index is
+        // upper-bounded by the known length here — an index beyond it would
+        // silently skip elements, so it is a decode violation (#1445). The
+        // length is never cleared now, so every later step stays bounds-checked
         // (#846).
-        final index = _listIndex(op, opPath, null, violations);
+        final index = _upsertIndex(op, opPath, knownLength, violations);
         if (!_requireMember(op, 'value', opPath, violations)) continue;
         final elementBefore = violations.length;
         final decoded = decodeElement(op['value'], '$opPath/value', violations);
@@ -169,6 +170,37 @@ int? _listIndex(
   return index;
 }
 
+/// Reads an `index` for an `upsert` step, upper-bounded by [knownLength] when
+/// it is known.
+///
+/// An upsert replaces in range and appends at `index == knownLength`, but an
+/// index beyond a known length would silently skip elements, so it is a decode
+/// violation (#1445). While the length is unknown there is no upper bound; the
+/// index must still be a non-negative int.
+int? _upsertIndex(
+  Map<String, Object?> op,
+  String opPath,
+  int? knownLength,
+  List<FieldViolation> violations,
+) {
+  if (!_requireMember(op, 'index', opPath, violations)) return null;
+  final index = _as<int>(op['index'], '$opPath/index', violations);
+  if (index == null) return null;
+  if (index < 0 || (knownLength != null && index > knownLength)) {
+    violations.add(
+      FieldViolation(
+        path: '$opPath/index',
+        expected: knownLength == null
+            ? 'non-negative int'
+            : 'int in 0..$knownLength',
+        actual: _describe(index),
+      ),
+    );
+    return null;
+  }
+  return index;
+}
+
 /// The delta [raw] carries for a map field. See [ZorphyPatchWire.mapDelta].
 MapPatchDelta<K, V>? _mapDelta<K, V>(
   Object? raw,
@@ -188,6 +220,15 @@ MapPatchDelta<K, V>? _mapDelta<K, V>(
   decodeValue,
 }) {
   final before = violations.length;
+
+  // An envelope `{"ops": [...]}` — the form MapPatchDelta.toWire() emits —
+  // decodes to its ops sequence, not to a replacement keyed 'ops' (#1445).
+  // Mirrors _listDelta, which already accepts the wrapped form; a map without
+  // the ops key stays a literal replacement, and replacements route through
+  // mapValue rather than mapDelta.
+  if (raw is Map && raw[ZorphyPatchWire.opsKey] is List) {
+    raw = raw[ZorphyPatchWire.opsKey];
+  }
 
   if (raw is Map) {
     final entries = <K, V>{};

@@ -4,6 +4,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 
 import 'model.dart';
+part 'mapping_internal.dart';
 
 /// Renders a [FreezedClassModel] as zorphy v3 source text.
 ///
@@ -68,16 +69,6 @@ class ZorphyRenderer {
     return _emit(specs).trimRight();
   }
 
-  /// Formats [specs] as one Dart library, formatted once.
-  String _emit(List<Spec> specs) {
-    final library = Library((b) => b.body.addAll(specs));
-    final raw = library
-        .accept(DartEmitter(useNullSafetySyntax: true))
-        .toString();
-    return DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
-        .format(raw);
-  }
-
   /// Rewrites a field type for the exchangeable dialect: references to
   /// classes being converted in the same run drop the codegen `_` suffix
   /// (`URLRequest_` → `URLRequest`). Non-sibling types pass through.
@@ -85,7 +76,7 @@ class ZorphyRenderer {
     var result = type;
     for (final name in siblingClassNames) {
       result = result.replaceAllMapped(
-        RegExp('(?<!\\w)${name}_(?!\\w)'),
+        RegExp('(?<!\\w)${RegExp.escape(name)}_(?!\\w)'),
         (m) => name,
       );
     }
@@ -121,12 +112,118 @@ class ZorphyRenderer {
   }
 
   /// The zero-preset archetype annotation for a plain (non-union) class:
-  /// `@ZorphyEntity(principalKey: #id)` when the class carries a `String id`
-  /// field, otherwise `@ZorphyValue()`.
-  Expression _annotationFor(FreezedClassModel model) => model.hasStringId
+  /// `@ZorphyEntity(principalKey: #id)` when the class is an aggregate root
+  /// (a non-generic class with a `String`/`int id` field), otherwise
+  /// `@ZorphyValue()`. Generic classes are never entity roots (issue #1459).
+  Expression _annotationFor(FreezedClassModel model) => model.hasEntityId
       ? refer('ZorphyEntity')
             .call([], {'principalKey': CodeExpression(Code('#id'))})
       : refer('ZorphyValue').call([]);
+
+  /// Builds constructor parameters from [fields], preserving (when
+  /// [preserveForm]) or forcing (named) the named/positional form and
+  /// carrying defaults. [thisAssignment] marks `this.x` parameters (a
+  /// concrete constructor, types inferred from the fields) rather than
+  /// forwarded redirecting-factory parameters (which carry explicit types).
+  ///
+  /// code_builder emits `requiredParameters` as POSITIONAL and only braces
+  /// `optionalParameters`, so named params are placed in `optionalParameters`
+  /// (flagged `required` when they have no default) — putting a required
+  /// named param in `requiredParameters` emits invalid positional `required`.
+  void _addCtorParameters(
+    ConstructorBuilder cb,
+    List<FreezedField> fields, {
+    required bool preserveForm,
+    required bool thisAssignment,
+    required bool withTypes,
+  }) {
+    for (final field in fields) {
+      final named = preserveForm ? field.isNamedParam : true;
+      final hasDefault = field.defaultExpression != null;
+      final isRequired = field.isRequired && !hasDefault;
+      final param = Parameter(
+        (p) => p
+          ..name = field.name
+          ..named = named
+          ..toThis = thisAssignment
+          ..required = named && isRequired
+          ..defaultTo = hasDefault
+              ? Code(_constDefault(field.defaultExpression!))
+              : null
+          ..type = withTypes ? refer(convertType(field.type)) : null,
+      );
+      if (named) {
+        cb.optionalParameters.add(param);
+      } else if (isRequired) {
+        cb.requiredParameters.add(param);
+      } else {
+        cb.optionalParameters.add(param);
+      }
+    }
+  }
+
+  /// Prefixes a collection-literal default with `const`, because an optional
+  /// parameter default must be a constant expression (`this.x = []` does not
+  /// compile; `this.x = const []` does) — issue #1459. Scalars and identifiers
+  /// are already constant and are returned untouched.
+  String _constDefault(String expression) {
+    final e = expression.trim();
+    if (e.startsWith('const ')) return expression;
+    final isCollection =
+        e.startsWith('[') ||
+        e.startsWith('{') ||
+        RegExp(r'^<[^>]*>[\[\{]').hasMatch(e);
+    return isCollection ? 'const $e' : expression;
+  }
+
+  /// A `const` constructor assigning the fields (concrete class constructor).
+  Constructor _constConstructor(
+    List<FreezedField> fields, {
+    required bool preserveForm,
+  }) {
+    return Constructor((cb) {
+      cb.constant = true;
+      _addCtorParameters(
+        cb,
+        fields,
+        preserveForm: preserveForm,
+        thisAssignment: true,
+        withTypes: false,
+      );
+    });
+  }
+
+  /// The reference to a generated variant/root, with type arguments when the
+  /// model is generic (`$Ok` vs `$Ok<T>`, `$$Result` vs `$$Result<T>`).
+  Reference _zorphyRef(String symbol, List<String> typeParameters) {
+    if (typeParameters.isEmpty) return refer(symbol);
+    return TypeReference((b) {
+      b.symbol = symbol;
+      b.types.addAll(typeParameters.map(refer).toList());
+    });
+  }
+
+  /// A redirecting factory on the union root, mirroring the variant's
+  /// parameters (named/positional form and defaults) and pointing at the
+  /// parameterized variant for a generic union.
+  Constructor _redirectingFactory(
+    UnionVariant variant,
+    List<String> typeParameters,
+  ) {
+    return Constructor((cb) {
+      cb.factory = true;
+      final name = variant.factoryName;
+      if (name != null) cb.name = name;
+      cb.redirect = _zorphyRef('\$${variant.className}', typeParameters);
+      _addCtorParameters(
+        cb,
+        variant.fields,
+        preserveForm: true,
+        thisAssignment: false,
+        withTypes: true,
+      );
+    });
+  }
 
   Class _simpleClassSpec(FreezedClassModel model) {
     return Class((c) {
@@ -137,40 +234,43 @@ class ZorphyRenderer {
         ..annotations.add(_annotationFor(model));
       c.docs.addAll(_classDocs(model.docComment));
       for (final field in model.fields) {
-        c.methods.add(_getterSpec(field, convertType(field.type)));
+        final docs = <String>[];
+        final annotations = <Expression>[];
+        _applyFieldAnnotations(docs, annotations, field);
+        c.fields.add(
+          Field(
+            (f) => f
+              ..name = field.name
+              ..type = refer(convertType(field.type))
+              ..modifier = FieldModifier.final$
+              ..docs.addAll(docs)
+              ..annotations.addAll(annotations),
+          ),
+        );
       }
+      // v3: concrete final fields + a const constructor carrying the
+      // defaults — never a getter + a dead @JsonKey(defaultValue:).
+      c.constructors.add(_constConstructor(model.fields, preserveForm: false));
     });
   }
 
-  /// Emits the doc comment and `@JsonKey(...)` / `@Default(...)` annotations
-  /// that a freezed field carries, on a getter or a concrete field.
+  /// Emits the doc comment and the preserved `@JsonKey(...)` annotations a
+  /// freezed field carries, on a concrete final field.
   ///
-  /// Both the plain-class getter path and the concrete union-variant field
-  /// path go through this helper: a union variant is a real `final` field
-  /// (not a getter), but it must keep its wire name / default just like a
-  /// plain class field, otherwise a migrated `@JsonKey(name: 'x')` or
-  /// `@Default(y)` silently changes wire shape.
+  /// A `@Default(expr)` is NOT emitted here: it becomes a `const $Class({ ...
+  /// this.field = expr})` constructor parameter instead. Emitting
+  /// `@JsonKey(defaultValue: expr)` would be a dead annotation — v3's
+  /// `HierarchyResolver` never reads it, so the default would silently
+  /// disappear (issue #1459).
   void _applyFieldAnnotations(
     List<String> docs,
     List<Expression> annotations,
     FreezedField field,
   ) {
-    if (field.docComment != null) docs.add(field.docComment!);
-    final jsonKeys = [...field.jsonKeyAnnotations];
-    // freezed @Default(expr) → @JsonKey(defaultValue: expr): the archetype
-    // keeps the field default as a constructor concern.
-    if (field.defaultExpression != null) {
-      final existing = jsonKeys.indexWhere((k) => k.startsWith('@JsonKey('));
-      if (existing != -1) {
-        jsonKeys[existing] = jsonKeys[existing].replaceFirst(
-          '@JsonKey(',
-          '@JsonKey(defaultValue: ${field.defaultExpression}, ',
-        );
-      } else {
-        jsonKeys.add('@JsonKey(defaultValue: ${field.defaultExpression})');
-      }
+    if (field.docComment != null) {
+      docs.addAll(_sanitizeDoc(field.docComment!).split('\n'));
     }
-    for (final jsonKey in jsonKeys) {
+    for (final jsonKey in field.jsonKeyAnnotations) {
       annotations.add(_annotationExpression(jsonKey));
     }
   }
@@ -185,58 +285,37 @@ class ZorphyRenderer {
     return CodeExpression(Code(body));
   }
 
-  Method _getterSpec(FreezedField field, String type) {
-    final docs = <String>[];
-    final annotations = <Expression>[];
-    _applyFieldAnnotations(docs, annotations, field);
-    return Method((m) {
-      m
-        ..name = field.name
-        ..type = MethodType.getter
-        ..returns = refer(type)
-        ..docs.addAll(docs)
-        ..annotations.addAll(annotations);
-    });
-  }
-
   /// Renders an `@ExchangeableObject()` value object as a `@ZorphyValue()`
-  /// archetype (the v3 zero-preset value surface; wire codecs are emitted
-  /// unconditionally, so there is no `generateJson`/`generateCompareTo`
-  /// toggle to carry).
+  /// archetype with concrete `final` fields and a `const` named constructor
+  /// (defaults carried there, never a dead `@JsonKey(defaultValue:)`), plus
+  /// its preserved static factories.
   Class _exchangeableObjectSpec(FreezedClassModel model) {
     return Class((c) {
       c
         ..name = '\$${model.name}'
         ..abstract = true
+        ..types.addAll(model.typeParameters.map(refer))
         ..annotations.add(refer('ZorphyValue').call([]));
       c.docs.addAll(_classDocs(model.docComment));
       for (final field in model.fields) {
-        c.methods.add(_exchangeableFieldGetter(field));
+        final docs = <String>[];
+        final annotations = <Expression>[];
+        _applyFieldAnnotations(docs, annotations, field);
+        c.fields.add(
+          Field(
+            (f) => f
+              ..name = field.name
+              ..type = refer(_convertExchangeableType(field.type))
+              ..modifier = FieldModifier.final$
+              ..docs.addAll(docs)
+              ..annotations.addAll(annotations),
+          ),
+        );
       }
+      c.constructors.add(_constConstructor(model.fields, preserveForm: false));
       for (final methodSource in model.staticMethods) {
         c.methods.add(_parseStaticFactory(methodSource, model.name));
       }
-    });
-  }
-
-  Method _exchangeableFieldGetter(FreezedField field) {
-    final docs = <String>[];
-    if (field.docComment != null) {
-      docs.addAll(_sanitizeDoc(field.docComment!).split('\n'));
-    }
-    final annotations = <Expression>[
-      if (field.defaultExpression != null)
-        _annotationExpression(
-          '@JsonKey(defaultValue: ${field.defaultExpression})',
-        ),
-    ];
-    return Method((m) {
-      m
-        ..name = field.name
-        ..type = MethodType.getter
-        ..returns = refer(_convertExchangeableType(field.type))
-        ..docs.addAll(docs)
-        ..annotations.addAll(annotations);
     });
   }
 
@@ -395,53 +474,39 @@ class ZorphyRenderer {
     });
   }
 
-  /// Adds the class-level doc comment (sanitized to the working `///X` form)
-  /// to [builder]'s docs.
+  /// Adds the class-level doc comment to [builder]'s docs.
   ///
-  /// The zorphy generator (issue #88) leaks the content of doc-comment
-  /// lines written as `///- X` (or `/// X`) into the generated constructor —
-  /// the `- ` / space after `///` is consumed and the remaining token is
-  /// emitted as code, breaking the build. Normalize such lines to the
-  /// working `///X` form (content preserved, no space after the markers).
+  /// Doc comments are preserved VERBATIM — including the space after `///`,
+  /// which the zorphy emitter itself uses (`/// Some text`); stripping it
+  /// glued the text to the marker and was a bug (issue #1459). The one form
+  /// normalized is the `///-` dash (some generators treat `-` as a list
+  /// marker), which becomes a normal spaced doc comment with the content
+  /// intact.
   List<String> _classDocs(String? doc) =>
       doc == null ? const [] : _sanitizeDoc(doc).split('\n');
 
-  String _sanitizeDoc(String doc) =>
-      doc.replaceAll('///- ', '///').replaceAll('/// ', '///');
+  String _sanitizeDoc(String doc) => doc.replaceAll('///- ', '/// ');
 
   List<Spec> _unionSpecs(FreezedClassModel model) {
     // v3 union: a `@ZorphyUnion()` root carrying redirecting factories, plus
-    // one CONCRETE `@ZorphyValue() class $Variant implements $$Root` per
-    // variant. A redirecting factory cannot target an abstract class, so the
-    // variants are concrete `class` declarations with `final` fields and a
-    // `const` constructor — exactly the shape the v3 generator recovers.
+    // one CONCRETE `@ZorphyValue() class $Variant implements $$Root<T>` per
+    // variant with `final` fields and a `const` constructor. A redirecting
+    // factory cannot target an abstract class, so the variants are concrete
+    // `class` declarations with `final` fields and a `const` constructor.
+    // Variant parameters keep their named/positional form and defaults, and a
+    // generic union keeps `<T>` on the redirects and the `implements`.
     final rootName = '\$\$${model.name}';
+    final typeParameters = model.typeParameters;
     final specs = <Spec>[
       Class((c) {
         c
           ..name = rootName
           ..abstract = true
-          ..types.addAll(model.typeParameters.map(refer))
+          ..types.addAll(typeParameters.map(refer))
           ..annotations.add(refer('ZorphyUnion').call([]));
         c.docs.addAll(_classDocs(model.docComment));
         for (final variant in model.variants) {
-          c.constructors.add(
-            Constructor((cb) {
-              cb
-                ..name = variant.factoryName
-                ..factory = true
-                ..redirect = refer('\$${variant.className}');
-              for (final field in variant.fields) {
-                cb.requiredParameters.add(
-                  Parameter(
-                    (p) => p
-                      ..name = field.name
-                      ..type = refer(convertType(field.type)),
-                  ),
-                );
-              }
-            }),
-          );
+          c.constructors.add(_redirectingFactory(variant, typeParameters));
         }
       }),
     ];
@@ -452,15 +517,15 @@ class ZorphyRenderer {
           c
             ..name = '\$${variant.className}'
             ..annotations.add(refer('ZorphyValue').call([]))
-            ..implements.add(refer(rootName))
-            ..types.addAll(model.typeParameters.map(refer));
+            ..implements.add(_zorphyRef(rootName, typeParameters))
+            ..types.addAll(typeParameters.map(refer));
           for (final field in variant.fields) {
             final docs = <String>[];
             final annotations = <Expression>[];
             // Same annotation-aware path a plain class field takes: the
-            // concrete `final` declaration keeps any @JsonKey / @Default the
-            // freezed factory parameter carried (they used to be dropped
-            // here).
+            // concrete `final` declaration keeps any @JsonKey the freezed
+            // factory parameter carried (never a @Default — that lives in
+            // the constructor now).
             _applyFieldAnnotations(docs, annotations, field);
             c.fields.add(
               Field(
@@ -474,18 +539,7 @@ class ZorphyRenderer {
             );
           }
           c.constructors.add(
-            Constructor((cb) {
-              cb.constant = true;
-              for (final field in variant.fields) {
-                cb.requiredParameters.add(
-                  Parameter(
-                    (p) => p
-                      ..name = field.name
-                      ..toThis = true,
-                  ),
-                );
-              }
-            }),
+            _constConstructor(variant.fields, preserveForm: true),
           );
         }),
       );

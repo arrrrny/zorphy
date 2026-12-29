@@ -56,8 +56,23 @@ List<Map<String, dynamic>> getTools() {
           'extends': {'type': 'string'},
           'outputDir': {'type': 'string'},
           'dryRun': {'type': 'boolean', 'default': false},
+          // Parity with the CLI `create` flags: `--index`, `--subtypes` and
+          // `--generate-subs`. The `archetype` conflict (a `default` on a
+          // required field) is resolved by making it optional with the same
+          // default the CLI and `_createEntity` use.
+          'indexes': {
+            'type': 'array',
+            'description': 'Indexes as "field[,field...][:unique]", e.g. sellerId,channel:unique.',
+            'items': {'type': 'string'},
+          },
+          'subtypes': {
+            'type': 'array',
+            'description': 'Explicit subtype names.',
+            'items': {'type': 'string'},
+          },
+          'generateSubtypes': {'type': 'boolean', 'default': false},
         },
-        'required': ['name', 'archetype'],
+        'required': ['name'],
       },
     },
     {
@@ -72,6 +87,7 @@ List<Map<String, dynamic>> getTools() {
             'items': {'type': 'string'},
           },
           'outputDir': {'type': 'string'},
+          'dryRun': {'type': 'boolean', 'default': false},
         },
         'required': ['name', 'values'],
       },
@@ -85,6 +101,7 @@ List<Map<String, dynamic>> getTools() {
           'name': {'type': 'string'},
           'fields': fieldsSchema,
           'outputDir': {'type': 'string'},
+          'dryRun': {'type': 'boolean', 'default': false},
         },
         'required': ['name', 'fields'],
       },
@@ -153,7 +170,14 @@ List<Map<String, dynamic>> getTools() {
     {
       'name': 'build',
       'description': 'Run build_runner over the project (CLI: zorphy build).',
-      'inputSchema': {'type': 'object', 'properties': <String, dynamic>{}},
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          // Parity with the CLI `build --clean` flag: run `build_runner
+          // clean` before `build`.
+          'clean': {'type': 'boolean', 'default': false},
+        },
+      },
     },
     {
       'name': 'validate',
@@ -163,6 +187,12 @@ List<Map<String, dynamic>> getTools() {
         'type': 'object',
         'properties': {
           'directory': {'type': 'string', 'default': '.'},
+          // Parity with the CLI `validate --source` (default: lib).
+          'sourceDirs': {
+            'type': 'array',
+            'description': 'Source directories to scan (default: lib).',
+            'items': {'type': 'string'},
+          },
         },
       },
     },
@@ -173,6 +203,8 @@ List<Map<String, dynamic>> getTools() {
         'type': 'object',
         'properties': {
           'directory': {'type': 'string', 'default': '.'},
+          // Parity with the CLI `doctor --dry-run` (default: repair).
+          'dryRun': {'type': 'boolean', 'default': false},
         },
       },
     },

@@ -58,7 +58,7 @@ final class ListReplaceAll<E> extends ListPatchOp<E> {
           _listEquality.equals(other.items, items);
 
   @override
-  int get hashCode => Object.hashAll(items);
+  int get hashCode => _listEquality.hash(items);
 
   @override
   String toString() => 'ListPatchOp<$E>.replaceAll($items)';
