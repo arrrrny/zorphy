@@ -2,8 +2,8 @@
 title: Patch Updates
 ---
 
-Patch helpers generate small, composable updates. In v3 every entity archetype
-gets a `<Name>Patch` (value / union / state / intent archetypes get no patch) —
+Patch helpers generate small, composable updates. In v3 every entity and state archetype
+gets a `<Name>Patch` (value / union / intent archetypes get no patch) —
 there is no toggle to turn it off. A patch is
 produced by `diff` and applied with `apply`.
 

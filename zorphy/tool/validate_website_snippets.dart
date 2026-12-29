@@ -5,8 +5,10 @@
 // v3 API that does not compile is a docs bug.
 //
 // Usage:
-//   dart run tool/validate_website_snippets.dart --website <websiteDir> \
-//       --zorphy <zorphy pkg path> --zorphy-annotation <zorphy_annotation pkg path>
+//   dart run tool/validate_website_snippets.dart --website <websiteDir>
+//
+// The harness resolves hosted zorphy / zorphy_annotation ^3.11.8 (the
+// documented version); there are no path-override flags.
 //
 // Pages whose fences import a package the harness does not provide (e.g. an
 // illustrative cross-library `package:app/...`) are reported as EXTERNAL and
@@ -76,10 +78,14 @@ dependencies:
   // Analyze the whole harness in one go.
   final analyze = await Process.run('dart', ['analyze', '--format', 'machine', lib.path]);
   final out = '${analyze.stdout}\n${analyze.stderr}';
+  // `dart analyze --format machine` emits pipe-separated records:
+  //   SEVERITY|CODE|TYPE|FILE|LINE|COLUMN|LENGTH|MESSAGE
+  // The old colon-separated file:line:col: SEVERITY regex never matched this
+  // flag, so errorFiles stayed empty and every page reported OK (false green).
   final errorFiles = <String>{};
   for (final line in out.split('\n')) {
-    final m = RegExp(r'^([^:]+):(\d+):(\d+): (ERROR|WARNING)').firstMatch(line);
-    if (m != null && m.group(4) == 'ERROR') errorFiles.add(m.group(1)!);
+    final f = line.split('|');
+    if (f.length >= 8 && f[0] == 'ERROR') errorFiles.add(f[3]);
   }
 
   for (final page in pages) {

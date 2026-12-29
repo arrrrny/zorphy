@@ -37,9 +37,20 @@ By default the generator infers subtypes from same-library declarations. When a
 subtype lives in another library (or the inference is ambiguous), list it:
 
 ```dart
-@ZorphyState(explicitSubTypes: [FileAttachment, LinkAttachment])
+@ZorphyState(explicitSubTypes: [$FileAttachment, $LinkAttachment])
 abstract class $Attachment {
   String get name;
+}
+
+@ZorphyEntity()
+abstract class $FileAttachment implements $Attachment {
+  String get fileName;
+  String get url;
+}
+
+@ZorphyEntity()
+abstract class $LinkAttachment implements $Attachment {
+  String get url;
 }
 ```
 
@@ -54,8 +65,10 @@ contract on the wire, so changing it breaks stored payloads.
 
 ## Patches
 
-A state root gets a `<Name>Patch` and each concrete state node its own patch
-(leaf patches extend the root patch). A changed nested object inside a state
+A bare `@ZorphyState` root gets a `<Name>Patch` exactly like an entity root,
+and each concrete state node its own patch (leaf patches extend the root
+patch). `@ZorphyValue`, `@ZorphyUnion` and `@ZorphyIntent` roots get no patch
+class. A changed nested object inside a state
 node is a whole-value `PatchValue.set`, not a leaf sub-patch — the same rule as
 entities.
 

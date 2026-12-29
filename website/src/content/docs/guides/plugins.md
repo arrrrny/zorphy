@@ -36,11 +36,41 @@ hook signatures.)
 
 ## Registering a registry
 
-Pass the plugin registry through the build so the composer routes every emitted
-class through it — a union root through `transformUnionRoot`, patches through
+The registry is the builder's FIRST ARGUMENT, not a build option: both
+`zorphyBuilder` and `zorphyBuilderWithPlugins` reject a non-empty
+`BuilderOptions.config`, so `build.yaml` cannot hand the composer a registry
+(the stock builder would get a null one). To route every emitted class through
+a registry — a union root through `transformUnionRoot`, patches through
 `transformPatch`, descriptors through `transformDescriptor`, everything else
-through `transformClass`. An empty or null registry is the identity, so plain
-builds are byte-identical with no plugins configured.
+through `transformClass` — a consumer registers its own builder whose factory
+supplies the registry, mirroring zorphy's own builder entry:
+
+```yaml
+# consumer build.yaml — mirrors zorphy's builder entry, with the
+# registry-supplying factory instead of the stock one
+builders:
+  zorphy_with_plugins:
+    target: "my_package"
+    import: "package:my_package/build.dart"
+    builder_factories: ["zorphyWithPlugins"]
+    build_extensions: { ".dart": [".zorphy.dart"] }
+    auto_apply: dependents
+    build_to: source
+```
+
+The factory lives in the consumer's package and returns
+`zorphyBuilderWithPlugins(registry, options)`, constructing the `PluginRegistry`
+from the plugin classes where the code is — `build.yaml` cannot serialize a
+registry, so the factory closes over it. Register that factory under a distinct
+builder key with the same `.zorphy.dart` output extension and `build_to: source`,
+mirroring zorphy's own `zorphy` entry, and the composer routes every emitted
+class through the registry.
+
+An empty registry is the identity, so a build with no plugins is byte-identical
+to the plain `zorphyBuilder`; a null registry (stock `zorphyBuilder`) behaves
+the same. The plugin API itself (`ZorphyPlugin.transformPatch`,
+`PluginRegistry`) is real — what was not achievable was passing the registry
+through build options.
 
 ## When to use a plugin
 

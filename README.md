@@ -143,8 +143,9 @@ A class is annotated with exactly one archetype that names what the class IS.
 Declarations are `abstract class $<Name>`; the generator emits the concrete
 `<Name>` with the `$` dropped. Every entity gets `copyWith`, equality,
 `toString`, a `<Name>Patch`, `toWire` / `fromWire` and a `<Name>.descriptor` —
-value / union / state / intent archetypes get no patch class (their surface is
-the value/union/state/intent itself); there is no way to opt out of parts of
+value / union / intent archetypes get no patch class (their surface is the
+value/union/intent itself), while state hierarchies get patches like entity
+hierarchies; there is no way to opt out of parts of
 the surface.
 
 ```dart
