@@ -163,7 +163,7 @@ class VersionChecker {
           success: true,
           message:
               'Successfully updated $packageName. '
-              'Run `zorphy_cli --version` to verify.',
+              'Run `zorphy --version` to verify.',
         );
       } else {
         return UpdateResult(
@@ -195,7 +195,7 @@ class VersionChecker {
     final updateResult = await performUpdate();
     if (!updateResult.success) return updateResult;
 
-    // Verify by running zorphy_cli --version
+    // Verify by running zorphy --version
     try {
       final verifyResult = await _runProcess('zorphy', ['--version']);
       if (verifyResult.exitCode == 0) {
@@ -220,7 +220,7 @@ class VersionChecker {
         success: true,
         message:
             'Update applied but could not verify. '
-            'Run `zorphy_cli --version` to check.',
+            'Run `zorphy --version` to check.',
         stackTrace: st.toString(),
       );
     }

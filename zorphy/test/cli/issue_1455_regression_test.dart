@@ -19,6 +19,7 @@ import 'package:zorphy/src/cli/runner.dart' show buildZorphyRunner;
 import 'package:zorphy/src/cli/services/version_checker.dart'
     show VersionChecker;
 import 'package:zorphy/src/utils/naming_utils.dart' show NamingUtils;
+import 'package:zorphy/src/version.dart' show packageVersion;
 
 late Directory tmp;
 
@@ -142,6 +143,15 @@ void main() {
           .readAsString();
       expect(item, contains('@ZorphyValue()'));
       expect(item, isNot(contains('String get id')));
+
+      // Coverage note (review nitpick on #1474): a full compile/analyze of the
+      // generated package is the ideal check, but `from-json` emits no pubspec
+      // and the output lands in a temp dir outside the package, so a standalone
+      // `dart analyze` would need a scaffold + resolve the test does not build.
+      // The string assertions above pin the acceptance item (no phantom
+      // principalKey/id on nested objects); the emitter's structural correctness
+      // is covered by the package's emission suites. Recorded here per the
+      // review body's "or record why string assertions suffice" alternative.
     });
   });
 
@@ -372,7 +382,7 @@ void main() {
         workingDirectory: '.',
       );
       expect(result.exitCode, 0, reason: result.stderr.toString());
-      expect(result.stdout, contains('3.11.8'));
+      expect(result.stdout, contains(packageVersion));
       expect(result.stdout, isNot(contains('migrate_v3 3.0.0')));
     });
   });
