@@ -473,8 +473,8 @@ package:zorphy_annotation/zorphy_annotation.dart:
     fromWire (method: ZorphyBoundaryResult<I> Function(Map<String, Object?>))
     fromWireWith (method: ZorphyBoundaryResult<I> Function(Map<String, Object?>, Map<Type, Object? Function(Object?)>))
   ZorphyIntentDigest (class extends Object, abstract, final):
-    canonicalJson (static method: String Function(String, Map<String, Object?>))
-    compute (static method: String Function(String, Map<String, Object?>))
+    canonicalJson (static method: String Function(String, Map<String, Object?>, {int maxDepth = 64}))
+    compute (static method: String Function(String, Map<String, Object?>, {int maxDepth = 64}))
   ZorphyIntentDigestible (class extends Object, abstract, interface):
     intentDigest (method: String Function())
   ZorphyIsNotNull (class<T> extends ZorphyFilter<T>, final):
