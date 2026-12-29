@@ -494,7 +494,7 @@ class Leaf extends Middle {}
       final result = await runner.run(target: dir.path, apply: true);
       expect(result.exitCode, 0);
       final migrated = File(p.join(dir.path, 'leaves.dart')).readAsStringSync();
-      expect(count(migrated, '@ZorphyEntity(principalKey: #id)'), 2);
+      expect(count(migrated, '@ZorphyEntity()'), 2);
       expect(migrated, isNot(contains('@ZorphyValue()')));
     });
 

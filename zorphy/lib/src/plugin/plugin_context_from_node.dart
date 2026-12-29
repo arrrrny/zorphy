@@ -29,16 +29,75 @@ PluginContext pluginContextFromNode(ZorphyNodeIr node) {
     },
     cleanName: node.cleanName,
     principalKey: node.principalKey,
+    principalKeyFields: node.principalKeyFields,
     fields: List.unmodifiable(
-      node.fields.map(
-        (field) => PluginField(
+      node.fields.map((field) {
+        final type = concreteTypeName(field.type);
+        return PluginField(
           name: field.name,
-          type: concreteTypeName(field.type),
+          type: type,
           isNullable: field.emitsQuestionMark,
-        ),
-      ),
+          wireName: field.wireName,
+          isIgnored: field.isIgnored,
+          isEnum: field.isEnum,
+          isRedacted: field.isRedacted,
+          mockHint: field.mockHint,
+          typeParameters: _typeArguments(type),
+        );
+      }),
     ),
     isUnionRoot: isUnion && node.isSealedRoot,
     isUnionVariant: isUnion && !node.isSealedRoot,
   );
+}
+
+/// The top-level type arguments of [type], in order — `List<Order>` yields
+/// `['Order']`, `Map<String, int>` yields `['String', 'int']`, a nested
+/// `List<Map<String, int>>` yields `['Map<String, int>']` (the outer argument
+/// kept whole), and a non-generic type yields the empty list. Splits on
+/// top-level commas only, so nested generics stay intact.
+List<String> _typeArguments(String type) {
+  final open = type.indexOf('<');
+  if (open < 0) return const <String>[];
+
+  var depth = 0;
+  var close = -1;
+  for (var i = open; i < type.length; i++) {
+    switch (type[i]) {
+      case '<':
+        depth++;
+        break;
+      case '>':
+        depth--;
+        if (depth == 0) {
+          close = i;
+          break;
+        }
+    }
+    if (close >= 0) break;
+  }
+  if (close < 0) return const <String>[];
+
+  final inner = type.substring(open + 1, close);
+  final args = <String>[];
+  var argDepth = 0;
+  var start = 0;
+  for (var i = 0; i < inner.length; i++) {
+    switch (inner[i]) {
+      case '<':
+        argDepth++;
+        break;
+      case '>':
+        argDepth--;
+        break;
+      case ',':
+        if (argDepth == 0) {
+          args.add(inner.substring(start, i).trim());
+          start = i + 1;
+        }
+        break;
+    }
+  }
+  args.add(inner.substring(start).trim());
+  return List.unmodifiable(args.where((a) => a.isNotEmpty));
 }

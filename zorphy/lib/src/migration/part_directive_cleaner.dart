@@ -72,7 +72,9 @@ class _DeclaredAnnotations extends RecursiveAstVisitor<void> {
 
   @override
   void visitAnnotation(Annotation node) {
-    final name = node.name.name;
+    // The last segment names the annotation, so a prefixed spelling
+    // (`@z.ZorphyEntity`) is recognized (issue #1460).
+    final name = node.name.name.split('.').last;
     if (zorphyArchetypeAnnotations.contains(name)) zorphy.add(name);
     if (_nonZorphyCodegenAnnotations.contains(name)) otherCodegen.add(name);
   }

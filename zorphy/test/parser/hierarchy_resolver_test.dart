@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
@@ -5,6 +6,8 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
+
+import '../support/shared_part_builder_harness.dart';
 
 void main() {
   group('@ZorphyRedacted (zorphy#969)', () {
@@ -255,7 +258,7 @@ abstract class \$RetryStrategy {
 
 @ZorphyValue()
 abstract class \$ClientConfig {
-  RetryStrategy? get retry => null;
+  RetryStrategy? get retry;
   String get host;
 }
 ''',
@@ -801,6 +804,336 @@ class \$Thing {
             'sealed non-copyable intermediate must be rejected, not '
             'accepted for a .copyWith write bridge',
       );
+    });
+  });
+
+  group('issue #1448: explicitSubTypes wiring + ancestry refusal', () {
+    /// Resolves [source] through the real analyzer session and returns the IR.
+    Future<PolymorphicIr> resolve(String source) async {
+      final root = Directory('test/.h1448_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final fixture = Directory(root).createTempSync('fixture_');
+      addTearDown(() {
+        if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+      });
+      final path = '${fixture.path}/probe.dart';
+      File(path).writeAsStringSync(source);
+      final collection = AnalysisContextCollection(
+        includedPaths: [fixture.path],
+      );
+      final resolved =
+          await collection
+                  .contextFor(path)
+                  .currentSession
+                  .getResolvedLibrary(path)
+              as ResolvedLibraryResult;
+      final ir = HierarchyResolver.resolveLibrary(resolved.element);
+      await collection.dispose();
+      return ir;
+    }
+
+    ZorphyNodeIr nodeFor(PolymorphicIr ir, String className) {
+      final node = ir.nodeFor(className);
+      if (node == null) {
+        throw StateError(
+          'no IR node for $className; have: '
+          '${ir.nodes.values.map((n) => n.className).toList()}',
+        );
+      }
+      return node;
+    }
+
+    bool hasCode(PolymorphicIr ir, String code) =>
+        ir.diagnostics.any((d) => d.codeName == code);
+
+    test(
+      'a parent\'s explicitSubTypes wires the child and un-leaves the parent',
+      () async {
+        final ir = await resolve(
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          '''
+part 'probe.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id, explicitSubTypes: [\$Child])
+abstract class \$Root {
+  String get id;
+}
+
+// \$Child does NOT implement \$Root in source — the explicitSubTypes annotation
+// on \$Root is the only declaration of the relationship.
+@ZorphyEntity(principalKey: #id)
+abstract class \$Child {
+  String get id;
+  String get extra;
+}
+''',
+        );
+
+        expect(hasCode(ir, 'ZORPHY_E002'), isFalse);
+        final root = nodeFor(ir, r'$Root');
+        expect(
+          root.isConcreteLeaf,
+          isFalse,
+          reason: 'a parent with a declared subtype is not a concrete leaf',
+        );
+        expect(
+          root.directSubTypes.map((n) => n.className),
+          contains(r'$Child'),
+          reason: 'the explicitSubTypes edge is registered as a direct edge',
+        );
+        expect(
+          nodeFor(ir, r'$Child').superTypes.map((n) => n.className),
+          contains(r'$Root'),
+          reason: 'the child resolves \$Root as its ancestor',
+        );
+      },
+    );
+
+    test(
+      'explicitSubTypes agreeing with an implements edge is idempotent',
+      () async {
+        final ir = await resolve(
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          '''
+part 'probe.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id, explicitSubTypes: [\$Child])
+abstract class \$Root {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Child implements \$Root {
+  @override
+  String get id;
+}
+''',
+        );
+
+        expect(
+          hasCode(ir, 'ZORPHY_E002'),
+          isFalse,
+          reason:
+              'the explicitSubTypes edge and the implements edge are the '
+              'same parent; re-linking must not be reported as a refusal '
+              '(the #223 real-consumer shape)',
+        );
+        expect(
+          nodeFor(ir, r'$Root').directSubTypes.map((n) => n.className),
+          contains(r'$Child'),
+          reason: 'the child is wired under the root exactly once',
+        );
+      },
+    );
+
+    test(
+      'explicitSubTypes naming a non-archetype is refused, not dropped',
+      () async {
+        final ir = await resolve(
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          '''
+part 'probe.zorphy.dart';
+
+class NotAnArchetype {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id, explicitSubTypes: [NotAnArchetype])
+abstract class \$Root {
+  String get id;
+}
+''',
+        );
+
+        expect(
+          hasCode(ir, 'ZORPHY_E002'),
+          isTrue,
+          reason:
+              'an explicitSubTypes entry that is not an archetype in the '
+              'resolved hierarchy must be refused, not silently dropped',
+        );
+        expect(
+          ir.diagnostics
+              .where((d) => d.codeName == 'ZORPHY_E002')
+              .single
+              .message,
+          contains('NotAnArchetype'),
+        );
+      },
+    );
+
+    test('a foreign archetype parent outside the graph is refused, not '
+        'dropped', () async {
+      // Foreign package `money` declares \$Parent (and a value, matching the
+      // proven #1262 fixture); the resolved child library (at the fixture root)
+      // has \$Child implementing it. Resolving ONLY the child (as the builder's
+      // same-package closure would) must refuse the foreign ancestry instead
+      // of emitting \$Child standalone.
+      final root = Directory('test/.h1448_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final dir = Directory(root).createTempSync('fixture_');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      Directory('${dir.path}/money/lib').createSync(recursive: true);
+      File('${dir.path}/money/lib/money.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaMoney {
+  int get amountMinor;
+}
+
+final class ZfaMoney implements \$ZfaMoney {
+  @override
+  final int amountMinor;
+  const ZfaMoney(this.amountMinor);
+}
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Parent {
+  String get id;
+}
+''');
+      File('${dir.path}/wallet.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:money/money.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Child implements \$Parent {
+  @override
+  String get id;
+  String get extra;
+}
+''');
+
+      final configFile = File('.dart_tool/package_config.json');
+      final config =
+          jsonDecode(configFile.readAsStringSync()) as Map<String, Object?>;
+      final base = configFile.absolute.parent.uri;
+      final packages = <Map<String, Object?>>[
+        for (final package
+            in (config['packages'] as List).cast<Map<String, Object?>>())
+          {
+            ...package,
+            'rootUri': base.resolve(package['rootUri']! as String).toString(),
+          },
+        {
+          'name': 'money',
+          'rootUri': '${dir.path}/money',
+          'packageUri': 'lib/',
+          'languageVersion': '3.8',
+        },
+      ];
+      File('${dir.path}/.dart_tool/package_config.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(jsonEncode({...config, 'packages': packages}));
+
+      final childLibrary = await resolveSharedPartRoot(dir.path, 'wallet.dart');
+      final ir = HierarchyResolver.resolveLibrary(childLibrary);
+
+      expect(
+        hasCode(ir, 'ZORPHY_E002'),
+        isTrue,
+        reason:
+            'a foreign archetype parent outside the graph must be refused '
+            'with a clear diagnostic, not dropped silently',
+      );
+      final refusal = ir.diagnostics.singleWhere(
+        (d) => d.codeName == 'ZORPHY_E002',
+      );
+      expect(refusal.message, contains('cross-package'));
+      expect(refusal.message, contains('Parent'));
+      expect(
+        nodeFor(ir, r'$Child').superTypes.map((n) => n.className),
+        isNot(contains(r'$Parent')),
+        reason:
+            'the foreign parent is not wired into the graph — the '
+            'diagnostic is what stops the silent standalone emission',
+      );
+    });
+
+    test('a foreign disjoint NON-nearest ancestor is refused with a '
+        'cross-package E002 instead of being silently dropped (review '
+        'finding on #1477)', () async {
+      // Foreign package `money` declares the disjoint archetype $Foreign;
+      // the resolved child library links through a LOCAL parent $Local and
+      // also implements the foreign $Foreign. Only the child library is
+      // resolved (the builder's same-package closure), so $Foreign is
+      // outside the graph. Before the fix the foreign non-nearest parent
+      // was invisible to the refusal and dropped with no diagnostic.
+      final root = Directory('test/.h1448_nonnearest_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final dir = Directory(root).createTempSync('fixture_');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      Directory('${dir.path}/money/lib').createSync(recursive: true);
+      File('${dir.path}/money/lib/money.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Foreign {
+  String get id;
+}
+''');
+      File('${dir.path}/wallet.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:money/money.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Local {
+  String get id;
+}
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$Child extends \$Local implements \$Foreign {
+  @override
+  String get id;
+  String get extra;
+}
+''');
+
+      final configFile = File('.dart_tool/package_config.json');
+      final config =
+          jsonDecode(configFile.readAsStringSync()) as Map<String, Object?>;
+      final base = configFile.absolute.parent.uri;
+      final packages = <Map<String, Object?>>[
+        for (final package
+            in (config['packages'] as List).cast<Map<String, Object?>>())
+          {
+            ...package,
+            'rootUri': base.resolve(package['rootUri']! as String).toString(),
+          },
+        {
+          'name': 'money',
+          'rootUri': '${dir.path}/money',
+          'packageUri': 'lib/',
+          'languageVersion': '3.8',
+        },
+      ];
+      File('${dir.path}/.dart_tool/package_config.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(jsonEncode({...config, 'packages': packages}));
+
+      final childLibrary = await resolveSharedPartRoot(dir.path, 'wallet.dart');
+      final ir = HierarchyResolver.resolveLibrary(childLibrary);
+
+      // The regression: before the fix this was 0 E002 (the foreign parent
+      // dropped silently). After the fix it is refused with a cross-package
+      // E002 naming the foreign parent.
+      expect(
+        hasCode(ir, 'ZORPHY_E002'),
+        isTrue,
+        reason:
+            'a foreign disjoint non-nearest ancestor must be refused with '
+            'E002, not silently dropped',
+      );
+      final refusal = ir.diagnostics.firstWhere(
+        (d) => d.codeName == 'ZORPHY_E002',
+      );
+      expect(refusal.message, contains('cross-package'));
+      expect(refusal.message, contains('Foreign'));
     });
   });
 }

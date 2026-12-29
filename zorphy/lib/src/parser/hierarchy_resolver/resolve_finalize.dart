@@ -23,7 +23,7 @@ void _finalizeNode(
     superTypes: List.unmodifiable(resolvedSuperTypes),
     root: root,
   );
-  resolved[element] = _Declaration(element, stamped);
+  resolved[element] = _Declaration(element, stamped, declaration.declaration);
 
   // Recurse into children, passing this node as their `root`.
   final finalizedChildren = <ZorphyNodeIr>[];
@@ -58,7 +58,7 @@ void _finalizeNode(
     ]),
     variantsWithoutFromTrusted: variantsWithoutFromTrusted,
   );
-  resolved[element] = _Declaration(element, finalNode);
+  resolved[element] = _Declaration(element, finalNode, declaration.declaration);
 }
 
 /// The element whose resolved node is [child], found by className.

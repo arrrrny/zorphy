@@ -1,7 +1,7 @@
 import 'package:meta/meta.dart';
 
 /// Which `@Zorphy*` annotation declared the archetype.
-enum ZorphyArchetypeKind { value, entity, union }
+enum ZorphyArchetypeKind { value, entity, union, state, intent }
 
 /// The type categories the sample synthesizer knows how to build.
 enum ContractFieldTypeKind {
@@ -14,6 +14,7 @@ enum ContractFieldTypeKind {
   duration,
   uri,
   bigInt,
+  uint8List,
   enumType,
   list,
   set,
@@ -39,6 +40,19 @@ final class ZorphyContractFieldSpec {
   final ZorphyContractFieldSpec? keyType;
   final ZorphyContractVariantSpec? nestedVariant;
 
+  /// Whether the field participates in a `@ZorphyIntent`'s `intentDigest()`
+  /// (`@ZorphyField(includeInDigest: false)` excludes it; default true).
+  ///
+  /// Mirrors `ZorphyFieldIr.includeInDigest` so the emitter's digest map and
+  /// the generated digest agree (PR #1472 finding).
+  final bool includeInDigest;
+
+  /// Whether the field is excluded from the wire
+  /// (`@ZorphyField(ignore: true)`); default false.
+  ///
+  /// Mirrors `ZorphyFieldIr.isIgnored`. Independent of [includeInDigest].
+  final bool isIgnored;
+
   const ZorphyContractFieldSpec({
     required this.name,
     required this.dartTypeSource,
@@ -50,6 +64,8 @@ final class ZorphyContractFieldSpec {
     this.elementType,
     this.keyType,
     this.nestedVariant,
+    this.includeInDigest = true,
+    this.isIgnored = false,
   }) : wireKey = wireKey ?? name,
        pointerPath = pointerPath ?? '/${wireKey ?? name}';
 }
@@ -93,6 +109,18 @@ final class ZorphyContractSpec {
   final List<String> extraImports;
   final List<ZorphyContractVariantSpec> variants;
 
+  /// For `@ZorphyIntent`: the payload field names that take part in the digest
+  /// (empty = every payload field), read from the annotation's `identity`.
+  final List<String> digestFieldNames;
+
+  /// For `@ZorphyIntent`: the declared replay-safety, asserted against the
+  /// generated class's `replaySafe` getter.
+  final bool? replaySafe;
+
+  /// For `@ZorphyIntent`: the declared wire/identity name; `null` means the
+  /// generated class name (the annotation default).
+  final String? intentName;
+
   const ZorphyContractSpec({
     required this.sourceLibraryUri,
     required this.archetypeName,
@@ -100,5 +128,8 @@ final class ZorphyContractSpec {
     required this.variants,
     this.discriminatorKey = r'$type',
     this.extraImports = const <String>[],
+    this.digestFieldNames = const <String>[],
+    this.replaySafe,
+    this.intentName,
   });
 }

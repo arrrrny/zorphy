@@ -1,10 +1,12 @@
-import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-part 'input.freezed.dart';
+part 'input.zorphy.dart';
 
 @ZorphyEntity(principalKey: #id)
 abstract class $Account {
-  String get id;
-  @JsonKey(defaultValue: 0)
-  int get loginCount;
+  const $Account({required this.id, this.loginCount = 0});
+
+  final String id;
+
+  final int loginCount;
 }
