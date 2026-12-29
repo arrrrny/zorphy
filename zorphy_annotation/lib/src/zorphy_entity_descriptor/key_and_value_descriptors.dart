@@ -1,4 +1,7 @@
-// The key descriptors, patch-wire decodable and value descriptor of zorphy_entity_descriptor.dart.\///\n//\n// Part of zorphy_entity_descriptor.dart; see the facade for the core entity/type descriptors.
+// The key descriptors, patch-wire decodable and value descriptor of zorphy_entity_descriptor.dart.
+///
+//
+// Part of zorphy_entity_descriptor.dart; see the facade for the core entity/type descriptors.
 part of '../zorphy_entity_descriptor.dart';
 
 abstract interface class ZorphyCompositeKeyDescriptor<

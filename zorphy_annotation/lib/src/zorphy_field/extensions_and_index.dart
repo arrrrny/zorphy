@@ -1,4 +1,4 @@
-// The comparison/collection/string builder extensions and ZorphyIndex of zorphy_field.dart.\///
+// The comparison/collection/string builder extensions and ZorphyIndex of zorphy_field.dart.
 ///
 // Part of zorphy_field.dart; see the facade for ZorphyField itself.
 part of '../zorphy_field.dart';

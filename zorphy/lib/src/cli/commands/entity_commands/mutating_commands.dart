@@ -1,4 +1,7 @@
-// The AddField/FromJson command classes of entity_commands.dart.\///\n//\n// Part of entity_commands.dart; see the facade for the create/new/enum commands.
+// The AddField/FromJson command classes of entity_commands.dart.
+///
+//
+// Part of entity_commands.dart; see the facade for the create/new/enum commands.
 part of '../entity_commands.dart';
 
 class AddFieldCommand extends Command<int> {

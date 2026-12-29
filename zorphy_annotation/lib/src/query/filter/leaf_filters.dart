@@ -1,4 +1,4 @@
-// The leaf filters and builder extensions of filter.dart.\///
+// The leaf filters and builder extensions of filter.dart.
 ///
 // Part of filter.dart; see the facade for the core filters and the
 // structural-equality helpers.

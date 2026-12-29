@@ -172,9 +172,12 @@ void main() {
       final keyFn = script.substring(start, end + 2);
 
       String keyOf(String version) {
-        final r = Process.runSync('bash', ['-c', '$keyFn\nkey "$version"']);
-        expect(r.exitCode, 0, reason: r.stderr);
-        return r.stdout.trim();
+        final ProcessResult r = Process.runSync('bash', <String>[
+          '-c',
+          '$keyFn\nkey "$version"',
+        ]);
+        expect(r.exitCode, 0, reason: r.stderr as String);
+        return (r.stdout as String).trim();
       }
 
       final dev5 = keyOf('3.0.0-dev.5');
@@ -182,14 +185,23 @@ void main() {
       final dev1 = keyOf('3.0.0-dev.1');
       final rc1 = keyOf('3.0.0-rc.1');
       expect(dev5, isNotEmpty);
-      expect(dev5.compareTo(rel), lessThan(0),
-          reason: '3.0.0-dev.5 must be BELOW 3.0.0 (old key inverted this)');
-      expect(dev1, isNot(equals(rc1)),
-          reason: '3.0.0-dev.1 must not equal 3.0.0-rc.1 (old key equated this)');
-      expect(dev1.compareTo(rc1), lessThan(0),
-          reason: '3.0.0-dev.1 < 3.0.0-rc.1');
+      expect(
+        dev5.compareTo(rel),
+        lessThan(0),
+        reason: '3.0.0-dev.5 must be BELOW 3.0.0 (old key inverted this)',
+      );
+      expect(
+        dev1,
+        isNot(equals(rc1)),
+        reason: '3.0.0-dev.1 must not equal 3.0.0-rc.1 (old key equated this)',
+      );
+      expect(
+        dev1.compareTo(rc1),
+        lessThan(0),
+        reason: '3.0.0-dev.1 < 3.0.0-rc.1',
+      );
       expect(rel.compareTo(keyOf('3.0.0')), isZero);
-      expect(keyOf('3.0.0').compareTo(keyOf('3.0.1')), lessThan(0));
+      expect((keyOf('3.0.0')).compareTo(keyOf('3.0.1')), lessThan(0));
     });
   });
 }
