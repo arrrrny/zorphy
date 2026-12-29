@@ -58,6 +58,44 @@ Future<String> _buildInput(FixturePackage pkg, String inputRelative) async {
   return buildStep.written.values.single;
 }
 
+// Review finding 🟡 1 (PR #1485): the reverse closure is import-only, so a
+// cross-library child reachable only through an EXPORT-ONLY barrel (the barrel
+// exports the parent but does not import it, and the child imports the barrel
+// rather than the parent directly) is omitted from the hierarchy component —
+// reintroducing #1399 for that shape: the parent is emitted as a finalized
+// leaf without a chaining constructor. The fix mirrors the forward closure's
+// export-aware edges into the reverse closure; this test is RED before that
+// fix and GREEN after (see specs/1439/tdd/cycle-log.md).
+const _barrelParentSource = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'parent.zorphy.dart';
+
+@ZorphyValue()
+abstract class $Parent {
+  String get id;
+}
+''';
+
+// Export-only barrel: re-exports the parent, imports nothing.
+const _barrelSource = r'''
+export 'parent.dart';
+''';
+
+const _barrelChildSource = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+// Reaches Parent only through the barrel's export — never imports parent.dart.
+import 'barrel.dart';
+
+part 'child.zorphy.dart';
+
+@ZorphyValue()
+abstract class $Child extends $Parent {
+  int get extra;
+}
+''';
+
 void main() {
   test('a cross-library child is seen when building the parent (single resolution)', () async {
     final pkg = await buildFixturePackage(
@@ -87,5 +125,37 @@ void main() {
     expect(childPart, contains('Child'));
     expect(childPart, contains('Base'));
     expect(childPart, contains('Child'));
+  });
+
+  test('a child reachable only through an export-only barrel is seen (barrel gap)', () async {
+    final pkg = await buildFixturePackage(
+      parent: Directory('test/.issue_1439_barrel_tmp').absolute.path,
+      packageName: 'barrelpkg',
+      libFiles: {
+        'lib/parent.dart': _barrelParentSource,
+        'lib/barrel.dart': _barrelSource,
+        'lib/child.dart': _barrelChildSource,
+      },
+    );
+    addTearDown(() {
+      if (pkg.dir.existsSync()) pkg.dir.deleteSync(recursive: true);
+    });
+
+    // Build the PARENT. The child (Child extends Parent) imports the barrel,
+    // which exports the parent but does not import it — so with an
+    // import-only reverse closure the child is invisible and the parent would
+    // be emitted as a finalized leaf (`final class Parent`). With the
+    // export-aware reverse closure the child must be seen and the parent must
+    // NOT be emitted as a finalized leaf.
+    final parentPart = await _buildInput(pkg, 'parent.dart');
+    expect(
+      parentPart,
+      isNot(contains('final class Parent')),
+      reason:
+          'the parent must NOT be emitted as a finalized leaf even though the '
+          'only cross-library child reaches it through an export-only barrel — '
+          'the export-aware reverse closure must supply that child so the '
+          'parent is emitted cross-library-aware (#1399)',
+    );
   });
 }

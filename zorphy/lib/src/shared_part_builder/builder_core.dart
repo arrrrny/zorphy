@@ -184,13 +184,12 @@ class _ZorphySharedPartBuilder extends Builder {
     final rootPath = await _packageRoot(buildStep, packageName);
     if (rootPath == null) {
       // Unresolvable package root: degrade to the downstream-only closure.
-      return _PkgGraph(const <LibraryElement>[], const {});
+      return _PkgGraph(const <LibraryElement>[], const {}, const {});
     }
     final cacheKey = '${inputLibrary.session}|$rootPath';
     final base =
         _packageGraphCache[cacheKey] ??
         await _enumerateLibGraph(buildStep, packageName, rootPath);
-    if (base == null) return _PkgGraph(const <LibraryElement>[], const {});
     _packageGraphCache[cacheKey] = base;
     // The input is normally under lib/ (in the cached graph). A test/ or bin/
     // input is not: add it to a per-call graph so its hierarchy still resolves.
@@ -198,9 +197,10 @@ class _ZorphySharedPartBuilder extends Builder {
     return _withLibrary(base, inputLibrary, buildStep, packageName, rootPath);
   }
 
-  /// Enumerates `lib/` (generated parts filtered) and builds the reverse-import
-  /// edges. Returns null when the package root has no readable `lib/`.
-  Future<_PkgGraph?> _enumerateLibGraph(
+  /// Enumerates `lib/` (generated parts filtered) and builds the reverse
+  /// import/export edges. Returns an empty graph when the package root has no
+  /// readable `lib/` (never null — the graph is non-nullable by contract).
+  Future<_PkgGraph> _enumerateLibGraph(
     BuildStep buildStep,
     String packageName,
     String rootPath,
@@ -210,8 +210,9 @@ class _ZorphySharedPartBuilder extends Builder {
     final byUri = <String, LibraryElement>{};
     final byFileUri = <String, LibraryElement>{};
     final importers = <LibraryElement, List<LibraryElement>>{};
+    final exporters = <LibraryElement, List<LibraryElement>>{};
     final libDir = Directory('$rootPath/lib');
-    if (!libDir.existsSync()) return _PkgGraph(libraries, importers);
+    if (!libDir.existsSync()) return _PkgGraph(libraries, importers, exporters);
     for (final entity in libDir.listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (_isGeneratedPart(entity.path)) continue;
@@ -227,8 +228,8 @@ class _ZorphySharedPartBuilder extends Builder {
       byFileUri[lib.firstFragment.source.uri.toString()] = lib;
       importers[lib] = <LibraryElement>[];
     }
-    _buildEdges(libraries, byUri, byFileUri, importers);
-    return _PkgGraph(libraries, importers);
+    _buildEdges(libraries, byUri, byFileUri, importers, exporters);
+    return _PkgGraph(libraries, importers, exporters);
   }
 
   /// Adds [inputLibrary] (outside `lib/`, e.g. a `test/` input) to [base] and
@@ -248,21 +249,26 @@ class _ZorphySharedPartBuilder extends Builder {
       byFileUri[lib.firstFragment.source.uri.toString()] = lib;
     }
     final importers = <LibraryElement, List<LibraryElement>>{};
-    _buildEdges(libraries, byUri, byFileUri, importers);
-    return _PkgGraph(libraries, importers);
+    final exporters = <LibraryElement, List<LibraryElement>>{};
+    _buildEdges(libraries, byUri, byFileUri, importers, exporters);
+    return _PkgGraph(libraries, importers, exporters);
   }
 
-  /// Builds reverse-import edges (`importers[target] += importer`) from the
-  /// analyzer's resolved imports — no URI string comparison, so the graph edges
-  /// are scheme-correct by construction (#1439).
+  /// Builds reverse import/export edges (`importers[target] += importer`,
+  /// `exporters[target] += exporter`) from the analyzer's resolved imports and
+  /// exports — no URI string comparison, so the graph edges are scheme-correct
+  /// by construction (#1439). Exports are recorded so the reverse closure can
+  /// cross an export-only barrel (#1485).
   void _buildEdges(
     List<LibraryElement> libraries,
     Map<String, LibraryElement> byUri,
     Map<String, LibraryElement> byFileUri,
     Map<LibraryElement, List<LibraryElement>> importers,
+    Map<LibraryElement, List<LibraryElement>> exporters,
   ) {
     for (final lib in libraries) {
       importers.putIfAbsent(lib, () => <LibraryElement>[]);
+      exporters.putIfAbsent(lib, () => <LibraryElement>[]);
       for (final fragment in lib.fragments) {
         for (final import in fragment.libraryImports) {
           final target = import.importedLibrary;
@@ -271,6 +277,17 @@ class _ZorphySharedPartBuilder extends Builder {
               byUri[target.uri.toString()] ?? byFileUri[target.uri.toString()];
           if (targetLib != null) {
             importers.putIfAbsent(targetLib, () => <LibraryElement>[]).add(lib);
+          }
+        }
+        for (final export in fragment.libraryExports) {
+          final target = export.exportedLibrary;
+          if (target == null) continue;
+          final targetLib =
+              byUri[target.uri.toString()] ?? byFileUri[target.uri.toString()];
+          if (targetLib != null) {
+            // [lib] re-exports [targetLib]; the reverse closure must cross this
+            // edge so a child reached through an export-only barrel is found.
+            exporters.putIfAbsent(targetLib, () => <LibraryElement>[]).add(lib);
           }
         }
       }
@@ -290,8 +307,15 @@ class _ZorphySharedPartBuilder extends Builder {
     final queue = <LibraryElement>[...downstream];
     while (queue.isNotEmpty) {
       final lib = queue.removeLast();
-      for (final importer in graph.importers[lib] ?? const <LibraryElement>[]) {
-        if (included.add(importer)) queue.add(importer);
+      // Both reverse edge directions: who imports [lib] AND who re-exports
+      // [lib]. The export edge is what closes the barrel gap — a child that
+      // reaches [lib] through an export-only barrel is found via the barrel
+      // (#1485).
+      for (final neighbor in <LibraryElement>[
+        ...graph.importers[lib] ?? const <LibraryElement>[],
+        ...graph.exporters[lib] ?? const <LibraryElement>[],
+      ]) {
+        if (included.add(neighbor)) queue.add(neighbor);
       }
     }
     return included.toList();
@@ -306,7 +330,7 @@ class _ZorphySharedPartBuilder extends Builder {
       allowSyntaxErrors: true,
     );
     // #1383: resolve the hierarchy COMPONENT (downstream closure + reverse
-    // import closure), not just the downstream closure — the latter misses the
+    // import/export closure), not just the downstream closure — the latter misses the
     // libraries that declare subtypes of the input's classes, so a class with
     // cross-library children was wrongly emitted as a final leaf with no
     // unnamed constructor. The full component gives the resolver correct
@@ -684,9 +708,14 @@ class _ZorphySharedPartBuilder extends Builder {
 /// #1383: the input package's full library set plus reverse import edges,
 /// enumerated once per (analysis session, package root) and cached.
 class _PkgGraph {
-  _PkgGraph(this.libraries, this.importers);
+  _PkgGraph(this.libraries, this.importers, this.exporters);
   final List<LibraryElement> libraries;
 
-  /// Reverse edges: importers[target] = same-package libraries importing target.
+  /// Reverse import edges: importers[target] = same-package libraries importing target.
   final Map<LibraryElement, List<LibraryElement>> importers;
+
+  /// Reverse export edges: exporters[target] = same-package libraries that
+  /// re-export target. The hierarchy closure walks these too so a library
+  /// reached only through an export-only barrel is not dropped (#1485).
+  final Map<LibraryElement, List<LibraryElement>> exporters;
 }
