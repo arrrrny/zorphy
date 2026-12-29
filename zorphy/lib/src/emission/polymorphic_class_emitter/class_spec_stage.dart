@@ -240,10 +240,11 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
       }
 
       // A getter the source COMPUTED (a body, not a stored field) is emitted
-      // verbatim (issue #972): it is the variant's documented invariant and
-      // satisfies an ancestor's abstract declaration without becoming a
-      // constructor parameter or a wire key. No parameters and no generic
-      // parameters exist on a getter, so the body is the whole signature.
+      // verbatim (issue #972) — EXCEPT that a body carrying a `$Variant`
+      // reference is token-aware variant-lowered like every other spliced
+      // fragment (issue #1506): the generated class is `Child`, never
+      // `$Child`, so an unlowered getter body would not compile. The rewriter
+      // skips strings/comments, so prose `$` is untouched.
       for (final getter in node.computedGetters) {
         c.methods.add(
           Method((m) {
@@ -256,7 +257,7 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
               m.annotations.add(refer('override'));
             }
             m.lambda = getter.bodyIsLambda;
-            m.body = Code(getter.bodySource);
+            m.body = Code(_rewriteVariants(getter.bodySource));
           }),
         );
       }

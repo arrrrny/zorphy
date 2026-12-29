@@ -67,21 +67,23 @@ List<ZorphyFieldIr> _declaredFields(
   // generated `fromTrusted` call must supply when a root/body factory omits
   // that field (#291). Read them once per class from the source constructors.
   //
-  // The same walk reads `@ZorphyRedacted()` from a field-formal parameter
-  // (`const $Credential({@ZorphyRedacted() required this.password})`): the
-  // analyzer keeps that annotation on the parameter, never on the field it
-  // initializes, so neither the getter nor [_declaringField] can see it
-  // (zorphy#969 review).
+  // The same walk collects every field-formal parameter element by field name:
+  // the analyzer keeps a parameter's annotations (@ZorphyField,
+  // @ZorphyDomainBool, @ZorphyMock, @JsonKey, and @ZorphyRedacted per #969)
+  // ON THE PARAMETER, never on the field it initializes, so neither the getter
+  // nor [_declaringField] can see them. The field IR below falls back to these
+  // elements (#1506), so a field-formal parameter's annotations reach the
+  // generated wire/seam.
   final constructorDefaults = <String, String>{};
-  final redactedParameters = <String>{};
+  final formalParamsByField = <String, FieldFormalParameterElement>{};
   for (final constructor in element.constructors) {
     for (final fragment in constructor.firstFragment.formalParameters) {
       final parameter = fragment.element;
       var name = parameter.name ?? '';
       if (name.startsWith('this.')) name = name.substring(5);
       if (name.isEmpty) continue;
-      if (parameter is FieldFormalParameterElement && _isRedacted(parameter)) {
-        redactedParameters.add(parameter.field?.name ?? name);
+      if (parameter is FieldFormalParameterElement) {
+        formalParamsByField[parameter.field?.name ?? name] = parameter;
       }
       final code = parameter.defaultValueCode;
       if (code == null) continue;
@@ -142,44 +144,34 @@ List<ZorphyFieldIr> _declaredFields(
       element.library,
     );
     _checkUnknownEnumValueType(getter, type, element.name ?? '', diagnostics);
-    final declaringField = _declaringField(declaredByName, name);
-    if (declaringField != null) {
-      _checkUnknownEnumValueType(declaringField, type, element.name ?? '', diagnostics);
+    final fieldEl = _declaringField(declaredByName, name);
+    if (fieldEl != null) {
+      _checkUnknownEnumValueType(fieldEl, type, element.name ?? '', diagnostics);
     }
+    // A field-formal parameter's annotations live on the parameter, not the
+    // field (#1506): fall back to the parameter element for any annotation the
+    // getter/field does not carry. includeInDigest keeps its AND semantics and
+    // is not extended here (it is not a field-formal parameter annotation).
+    final formal = formalParamsByField[name];
+    bool annAny(bool Function(Element?) t) =>
+        t(getter) || t(fieldEl) || (formal != null && t(formal));
+    T? annFirst<T>(T? Function(Element?) f) =>
+        f(getter) ?? f(fieldEl) ?? (formal == null ? null : f(formal));
     fields.add(
       ZorphyFieldIr(
         name: name,
         type: declared.type,
         isNullable: declared.isNullable,
-        isDomainBool:
-            _isDomainBool(getter) ||
-            _isDomainBool(_declaringField(declaredByName, name)),
-        isRedacted:
-            _isRedacted(getter) ||
-            _isRedacted(_declaringField(declaredByName, name)) ||
-            redactedParameters.contains(name),
-        wireName:
-            _wireName(getter) ??
-            _wireName(_declaringField(declaredByName, name)) ??
-            _jsonKeyName(getter) ??
-            _jsonKeyName(_declaringField(declaredByName, name)),
-        isIgnored:
-            _isIgnored(getter) ||
-            _isIgnored(_declaringField(declaredByName, name)),
-        includeIfNull:
-            _includeIfNull(getter) ??
-            _includeIfNull(_declaringField(declaredByName, name)),
-        unknownEnumValue:
-            _unknownEnumValue(getter) ??
-            _unknownEnumValue(_declaringField(declaredByName, name)),
-        // Two declaration forms can carry the annotation (getter and the real
-        // field behind it): either saying `false` excludes the field.
+        isDomainBool: annAny(_isDomainBool),
+        isRedacted: annAny(_isRedacted),
+        wireName: annFirst(_wireName) ?? annFirst(_jsonKeyName),
+        isIgnored: annAny(_isIgnored),
+        includeIfNull: annFirst(_includeIfNull),
+        unknownEnumValue: annFirst(_unknownEnumValue),
         includeInDigest:
             _includeInDigest(getter) &&
             _includeInDigest(_declaringField(declaredByName, name)),
-        mockHint:
-            _mockHint(getter) ??
-            _mockHint(_declaringField(declaredByName, name)),
+        mockHint: annFirst(_mockHint),
         constructorDefault: constructorDefaults[name],
         staticMemberNames: staticMemberNames,
         isEnum: enumValues.isNotEmpty,
