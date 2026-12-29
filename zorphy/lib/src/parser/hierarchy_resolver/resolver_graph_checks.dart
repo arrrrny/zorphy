@@ -26,6 +26,29 @@ List<ClassElement> _archetypeAncestorsInGraph(
   return result;
 }
 
+/// Every archetype ancestor of [element] — in-graph AND foreign — nearest
+/// first, per `allSupertypes` order. The refusal walk must see foreign
+/// ancestors too: a disjoint non-nearest foreign ancestor is invisible to
+/// `_archetypeAncestorsInGraph` (declaredSet only) and would otherwise be
+/// dropped with no diagnostic (issue #1448 review).
+List<ClassElement> _archetypeAncestorsAll(
+  ClassElement element,
+  Set<ClassElement> declaredSet,
+) {
+  final result = <ClassElement>[];
+  for (final supertype in element.allSupertypes) {
+    final superElement = supertype.element;
+    if (superElement is! ClassElement) continue;
+    if (identical(superElement, element)) continue;
+    if (declaredSet.contains(superElement)) {
+      result.add(superElement);
+      continue;
+    }
+    if (ArchetypeParser.parse(superElement) != null) result.add(superElement);
+  }
+  return result;
+}
+
 /// The nearest archetype-annotated ancestor of [element] (nearest-first per
 /// `allSupertypes`), or `null` when it has none.
 ///

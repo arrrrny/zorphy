@@ -149,17 +149,19 @@ final class HierarchyResolver {
     //    standalone.
     final parents = <ClassElement, ClassElement>{};
     final children = <ClassElement, List<ClassElement>>{};
-    // Records every parent requested for a child that was refused because the
-    // child already carried a different one (a diamond/mixed second parent, or
-    // a union variant that also implements another root). Reported at the end;
-    // with an idempotent `link` the #223 same-root shape is not a refusal.
+    // Records the REFUSED parent for a child that already carries a different
+    // one (a diamond/mixed second parent, or a union variant that also
+    // implements another root). The finalize message names this entry as the
+    // dropped parent, so it must hold the attempted/refused parent, not the
+    // kept one — with an idempotent `link` the #223 same-root shape is not a
+    // refusal.
     final refusedParents = <ClassElement, ClassElement>{};
     void link(ClassElement child, ClassElement parent) {
       if (identical(child, parent)) return;
       final existing = parents[child];
       if (existing != null) {
         if (identical(existing, parent)) return; // idempotent: same edge
-        refusedParents.putIfAbsent(child, () => existing);
+        refusedParents.putIfAbsent(child, () => parent);
         return;
       }
       parents[child] = parent;
@@ -189,26 +191,39 @@ final class HierarchyResolver {
     }
 
     // Then the `extends`/`implements` ancestry: link the nearest in-graph
-    // ancestor, refuse every disjoint one beyond it (diamond/mixed), and
-    // refuse a foreign nearest ancestor the graph does not contain.
+    // ancestor, refuse every disjoint one beyond it (diamond/mixed, or a
+    // foreign ancestor the graph does not contain), and refuse a foreign
+    // nearest ancestor the graph does not contain. The disjoint scan walks
+    // ALL archetype ancestors — foreign ones included — because a foreign
+    // ancestor that is not the nearest is invisible to the in-graph-only
+    // list and would otherwise be dropped with no diagnostic (#1448 review).
     for (final element in declarations.keys) {
       final nearest = _nearestArchetypeAncestor(element);
-      if (nearest != null && !resolvedLibraries.contains(nearest.library)) {
+      final inGraphAncestors = _archetypeAncestorsInGraph(element, declaredSet);
+      final chosenParent =
+          inGraphAncestors.isEmpty ? null : inGraphAncestors.first;
+      if (nearest != null &&
+          (chosenParent == null || !identical(nearest, chosenParent))) {
         diagnostics.add(_crossPackageDiagnostic(element, nearest));
-        continue; // no in-graph parent; the refusal stands
+        continue; // the direct parent is outside the resolved graph
       }
-      final ancestors = _archetypeAncestorsInGraph(element, declaredSet);
-      if (ancestors.isEmpty) continue;
-      final parent = ancestors.first;
-      link(element, parent);
-      for (final other in ancestors.skip(1)) {
+      if (chosenParent == null) continue; // no archetype ancestor at all
+      link(element, chosenParent);
+      for (final other
+          in _archetypeAncestorsAll(element, declaredSet).skip(1)) {
         // An ancestor on the chosen parent's own chain (e.g.
         // `extends $Mid implements $Root` where `$Mid extends $Root`) is the
         // same hierarchy transitively, not a disjoint second parent.
-        if (parent.allSupertypes.any((t) => identical(t.element, other))) {
+        if (chosenParent.allSupertypes.any((t) => identical(t.element, other))) {
           continue;
         }
-        refusedParents.putIfAbsent(element, () => other);
+        if (!resolvedLibraries.contains(other.library)) {
+          // A disjoint foreign ancestor beyond the chosen parent: refuse it
+          // with the cross-package diagnostic instead of dropping it.
+          diagnostics.add(_crossPackageDiagnostic(element, other));
+        } else {
+          refusedParents.putIfAbsent(element, () => other);
+        }
       }
     }
     // Union factory targets are leaves of their union ROOT even though the

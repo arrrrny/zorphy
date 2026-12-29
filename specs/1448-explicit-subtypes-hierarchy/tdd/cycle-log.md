@@ -126,4 +126,68 @@ Full suite deferred to the merge gate (`scripts/local_ci.sh`); this PR runs the 
 slices: `test/parser/hierarchy_resolver_test.dart`,
 `test/parser/hierarchy_resolver/resolver_graph_checks_test.dart`, `test/parser/**`
 (276 passed), `test/archetypes/**` (55 passed), and the #1262 foreign-package test
-(2 passed).
+(2 passed).## 8. Review-findings fixes round (pool task 6b6c7ecf, PR #1477 fixes)
+
+Two review-bot findings on the head were fixed and pinned by regression tests.
+Both changes are to `zorphy/lib/src/parser/hierarchy_resolver.dart` and
+`zorphy/lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart`; their
+paired tests are extended in the two files below. Sliced run only — full suite
+deferred to the merge gate.
+
+### 8a. Foreign disjoint NON-nearest ancestor was silently dropped (major)
+
+The ancestry scan walked only in-graph ancestors (`_archetypeAncestorsInGraph`,
+`declaredSet`), so a foreign ancestor that was not the nearest was invisible
+to the refusal and dropped with no diagnostic. Fix: `_archetypeAncestorsAll`
+adds the foreign archetype ancestors, and the scan refuses each disjoint one
+— `_crossPackageDiagnostic` when the ancestor's library is not in
+`resolvedLibraries`, else the existing `refusedParents` mixed/diamond path —
+keeping the same-chain exemption and the idempotent `link`. A foreign NEAREST
+ancestor (or a foreign direct parent past an in-graph grandparent) still
+refuses without linking a grandparent.
+
+RED before (new regression test, unfixed lib):
+
+```
+00:08 +0 -1: ... a foreign disjoint NON-nearest ancestor is refused with a
+cross-package E002 instead of being silently dropped
+  Expected: true   Actual: <false>
+  a foreign disjoint non-nearest ancestor must be refused with E002, not silently dropped
+```
+
+GREEN after: passes (`hasCode(ir,'ZORPHY_E002')` true, message `cross-package`
++ `Foreign`). Full `hierarchy_resolver_test.dart`: 22/22, incl. the pre-existing
+foreign-nearest refusal and all #1448 wiring tests.
+
+### 8b. E002 link-refusal message named the kept parent as dropped (minor)
+
+`link()` recorded the KEPT parent into `refusedParents` (`putIfAbsent(child,
+() => existing)`), while the finalize loop printed the map value as the REFUSED
+parent — the message duplicated the kept class. Fix: record the attempted
+(refused) parent (`() => parent`), so the finalize names the dropped one.
+Regression tests (both single E002, message must name the refused parent and
+not repeat the kept one):
+
+RED before:
+
+```
+explicitSubTypes case:
+  Expected: contains 'B'
+  Actual: 'Child has multiple archetype supertypes (Root, Root); only Root is
+  used and Root would be silently dropped (mixed/diamond archetypes)'
+
+union-variant case:
+  Actual: 'Circle has multiple archetype supertypes (Other, Other); only Other
+  is used and Other would be silently dropped (mixed/diamond archetypes)'
+```
+
+GREEN after: both pass; message reads e.g. `only Root is used and B would be
+silently dropped` / `only Other is used and Shape would be silently dropped`.
+Full `resolver_graph_checks_test.dart`: 8/8 (existing diamond/chain/mixed green).
+
+### Not run here
+
+Full suite deferred to the merge gate (`scripts/local_ci.sh`). Touched slices:
+`test/parser/hierarchy_resolver_test.dart` (22 passed),
+`test/parser/hierarchy_resolver/resolver_graph_checks_test.dart` (8 passed),
+`dart analyze` on both changed lib files (no issues).
