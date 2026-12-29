@@ -42,10 +42,9 @@ Future<String> _compose(String source) async {
   final path = '${fixture.path}/nodes.dart';
   File(path).writeAsStringSync(source);
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
-  final resolved = await collection
-      .contextFor(path)
-      .currentSession
-      .getResolvedLibrary(path) as ResolvedLibraryResult;
+  final resolved =
+      await collection.contextFor(path).currentSession.getResolvedLibrary(path)
+          as ResolvedLibraryResult;
   final ir = HierarchyResolver.resolveLibrary(resolved.element);
   final out = const ArchetypeComposer().compose(ir);
   await collection.dispose();

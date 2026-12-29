@@ -63,23 +63,20 @@ void main() {
 
   group('allocatePointerConstNames', () {
     test('names <field>Pointer when free', () {
-      expect(
-        allocatePointerConstNames(['id'], ['id'], 'Foo'),
-        {'id': 'idPointer'},
-      );
+      expect(allocatePointerConstNames(['id'], ['id'], 'Foo'), {
+        'id': 'idPointer',
+      });
     });
 
     test('prefixes _ when the name collides with a member or the class', () {
       // A field whose candidate collides with a member gets the _ prefix (#803).
-      expect(
-        allocatePointerConstNames(['idPointer'], ['id'], 'Foo'),
-        {'id': '_idPointer'},
-      );
+      expect(allocatePointerConstNames(['idPointer'], ['id'], 'Foo'), {
+        'id': '_idPointer',
+      });
       // A candidate equal to the class name collides with the class in `taken`.
-      expect(
-        allocatePointerConstNames(const [], ['Foo'], 'FooPointer'),
-        {'Foo': '_FooPointer'},
-      );
+      expect(allocatePointerConstNames(const [], ['Foo'], 'FooPointer'), {
+        'Foo': '_FooPointer',
+      });
     });
 
     test('keeps allocations distinct and deterministic in field order', () {

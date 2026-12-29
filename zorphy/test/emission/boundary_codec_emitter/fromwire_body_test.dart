@@ -37,10 +37,9 @@ Future<String> _compose(String source) async {
   final path = '${fixture.path}/nodes.dart';
   File(path).writeAsStringSync(source);
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
-  final resolved = await collection
-      .contextFor(path)
-      .currentSession
-      .getResolvedLibrary(path) as ResolvedLibraryResult;
+  final resolved =
+      await collection.contextFor(path).currentSession.getResolvedLibrary(path)
+          as ResolvedLibraryResult;
   final ir = HierarchyResolver.resolveLibrary(resolved.element);
   final out = const ArchetypeComposer().compose(ir);
   await collection.dispose();
@@ -48,12 +47,14 @@ Future<String> _compose(String source) async {
 }
 
 void main() {
-  test('a union root emits a fromWire dispatch over the discriminator tags',
-      () async {
-    final out = await _compose(_unionSource);
-    // _dispatchFromWireBody emits `fromWire` with a switch over the leaf
-    // discriminator values, falling back to a BoundaryErr for an unknown tag.
-    expect(out, contains('fromWire'));
-    expect(out, contains('switch'));
-  });
+  test(
+    'a union root emits a fromWire dispatch over the discriminator tags',
+    () async {
+      final out = await _compose(_unionSource);
+      // _dispatchFromWireBody emits `fromWire` with a switch over the leaf
+      // discriminator values, falling back to a BoundaryErr for an unknown tag.
+      expect(out, contains('fromWire'));
+      expect(out, contains('switch'));
+    },
+  );
 }

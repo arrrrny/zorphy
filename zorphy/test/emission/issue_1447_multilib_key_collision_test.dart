@@ -495,61 +495,63 @@ void main() {
     },
   );
 
-  test(
-    'a local union root carrying a resolver-linked cross-library variant '
-    'withholds the foreign variant, the exhaustive when and the morphing '
-    '(issue #1447, #1508 coverage gap)',
-    () async {
-      final root = Directory('test/.issue_1447_tmp').absolute
-        ..createSync(recursive: true);
-      final dir = root.createTempSync('fixture_');
-      addTearDown(() {
-        if (dir.existsSync()) dir.deleteSync(recursive: true);
-      });
-      File('${dir.path}/alpha.dart').writeAsStringSync(_crosslibRootSource);
-      File('${dir.path}/beta.dart').writeAsStringSync(_crosslibForeignSource);
-      final collection = AnalysisContextCollection(includedPaths: [dir.path]);
-      Future<LibraryElement> resolve(String p) async =>
-          (await collection.contextFor(p).currentSession.getResolvedLibrary(p)
-                  as ResolvedLibraryResult)
-              .element;
-      final alpha = await resolve('${dir.path}/alpha.dart');
-      final beta = await resolve('${dir.path}/beta.dart');
-      final ir = HierarchyResolver.resolveLibraries([alpha, beta]);
-      final alphaUri = alpha.uri.toString();
-      final prefix = '$alphaUri#';
-      // The shape under test, straight from the resolver: the LOCAL union root
-      // genuinely carrying a FOREIGN child (linked by the resolver via ancestry
-      // — not grafted and not pruned). The foreign variant is declared in lib
-      // B and implements alpha's root; alpha does not declare it.
-      final stateRoot = ir.roots
-          .where((r) => r.cleanName == 'State' && r.qualifiedName.startsWith(prefix))
-          .first;
-      final foreignChild = stateRoot.directSubTypes
-          .where((c) => !c.qualifiedName.startsWith(prefix))
-          .first;
-      expect(foreignChild.cleanName, 'StateBeta',
-          reason: 'the resolver must link lib B\'s variant into alpha\'s root');
-      final alphaPart = _composeLocalUnpruned(ir, alphaUri);
-      await collection.dispose();
-      File('${dir.path}/alpha.zorphy.dart')
-          .writeAsStringSync("part of 'alpha.dart';\n\n$alphaPart");
+  test('a local union root carrying a resolver-linked cross-library variant '
+      'withholds the foreign variant, the exhaustive when and the morphing '
+      '(issue #1447, #1508 coverage gap)', () async {
+    final root = Directory('test/.issue_1447_tmp').absolute
+      ..createSync(recursive: true);
+    final dir = root.createTempSync('fixture_');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    File('${dir.path}/alpha.dart').writeAsStringSync(_crosslibRootSource);
+    File('${dir.path}/beta.dart').writeAsStringSync(_crosslibForeignSource);
+    final collection = AnalysisContextCollection(includedPaths: [dir.path]);
+    Future<LibraryElement> resolve(String p) async =>
+        (await collection.contextFor(p).currentSession.getResolvedLibrary(p)
+                as ResolvedLibraryResult)
+            .element;
+    final alpha = await resolve('${dir.path}/alpha.dart');
+    final beta = await resolve('${dir.path}/beta.dart');
+    final ir = HierarchyResolver.resolveLibraries([alpha, beta]);
+    final alphaUri = alpha.uri.toString();
+    final prefix = '$alphaUri#';
+    // The shape under test, straight from the resolver: the LOCAL union root
+    // genuinely carrying a FOREIGN child (linked by the resolver via ancestry
+    // — not grafted and not pruned). The foreign variant is declared in lib
+    // B and implements alpha's root; alpha does not declare it.
+    final stateRoot = ir.roots
+        .where(
+          (r) => r.cleanName == 'State' && r.qualifiedName.startsWith(prefix),
+        )
+        .first;
+    final foreignChild = stateRoot.directSubTypes
+        .where((c) => !c.qualifiedName.startsWith(prefix))
+        .first;
+    expect(
+      foreignChild.cleanName,
+      'StateBeta',
+      reason: 'the resolver must link lib B\'s variant into alpha\'s root',
+    );
+    final alphaPart = _composeLocalUnpruned(ir, alphaUri);
+    await collection.dispose();
+    File('${dir.path}/alpha.zorphy.dart')
+        .writeAsStringSync("part of 'alpha.dart';\n\n$alphaPart");
 
-      // (a) alpha's part carries its own variant/fields but never the foreign
-      // variant, its when arm, its morphing extension or its wire case — the
-      // cross-library leak is fully withheld through the unpruned emit tree.
-      expect(alphaPart, contains('StateAlpha'));
-      expect(alphaPart, contains('alphaValue'));
-      expect(alphaPart, isNot(contains('StateBeta')));
-      expect(alphaPart, isNot(contains('betaValue')));
-      expect(alphaPart, isNot(contains('changeToStateBeta')));
-      expect(alphaPart, isNot(contains('StateBetaWhenE')));
-      expect(alphaPart, isNot(contains('state_beta')));
-      // ... and the exhaustive when is withheld for the cross-library root
-      // (fail closed: a partial switch would not be exhaustive here).
-      expect(alphaPart, isNot(contains('StateWhenE')));
-      // (b) the generated lib A code compiles and runs with the when withheld.
-      await _expectRuns(dir, _crosslibProgram);
-    },
-  );
+    // (a) alpha's part carries its own variant/fields but never the foreign
+    // variant, its when arm, its morphing extension or its wire case — the
+    // cross-library leak is fully withheld through the unpruned emit tree.
+    expect(alphaPart, contains('StateAlpha'));
+    expect(alphaPart, contains('alphaValue'));
+    expect(alphaPart, isNot(contains('StateBeta')));
+    expect(alphaPart, isNot(contains('betaValue')));
+    expect(alphaPart, isNot(contains('changeToStateBeta')));
+    expect(alphaPart, isNot(contains('StateBetaWhenE')));
+    expect(alphaPart, isNot(contains('state_beta')));
+    // ... and the exhaustive when is withheld for the cross-library root
+    // (fail closed: a partial switch would not be exhaustive here).
+    expect(alphaPart, isNot(contains('StateWhenE')));
+    // (b) the generated lib A code compiles and runs with the when withheld.
+    await _expectRuns(dir, _crosslibProgram);
+  });
 }
