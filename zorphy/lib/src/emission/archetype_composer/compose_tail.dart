@@ -89,6 +89,8 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     Set<String> knownNodes,
     Set<String>? visibleMockContracts, {
     Set<String> foreignMockContracts = const {},
+    Set<String>? localQualNames,
+    PolymorphicIr? classIr,
     Map<String, Method> resolvePaths = const {},
     Map<String, Field> lensRegistries = const {},
     Map<String, List<Field>> pointerConsts = const {},
@@ -100,12 +102,17 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     // plus their mock-first fixtures: deterministic `<Intent>MockData` seeds
     // across every concrete leaf and `<Intent>WireFixtures.validMap/
     // corruptMaps`, the same surface every non-intent root already receives.
+    // Scope the emitter to the local nodes (arrrrny/zorphy#1447): a
+    // cross-library intent leaf is emitted from its own part, not re-emitted
+    // here, and the walk dedupes by qualifiedName.
     final intents = IntentEmitter(
       emitter: emitter,
       knownNodes: knownNodes,
       resolvePaths: resolvePaths,
       lensRegistries: lensRegistries,
       pointerConsts: pointerConsts,
+      localQualNames: localQualNames,
+      classIr: classIr,
     ).emitIntents(ir);
     if (intents.isNotEmpty) fragments.add(intents);
     for (final root in intentRoots) {
@@ -119,6 +126,11 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
             foreign: foreignMockContracts,
           ),
           interfaceContracts: _mockInterfaceContracts(ir, visibleMockContracts),
+          // Scope the mock/fixtures surface to the local nodes too, so a
+          // cross-library leaf is not mocked or fixture-referenced into this
+          // library's part (arrrrny/zorphy#1447).
+          localQualNames: localQualNames,
+          fullIr: classIr,
         ),
       );
     }
@@ -149,18 +161,32 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     List<String> fragments,
     PolymorphicIr ir,
     Map<String, List<PolymorphicField>> ownFields, {
+    Set<String>? localQualNames,
+    PolymorphicIr? classIr,
     required ZorphyEmitter emitter,
   }) {
     // Issue #231 — the rest of the union contract, unconditional:
     // `when`/`maybeWhen` matchers on the union roots and `changeTo<Sibling>`
     // morphing on every hierarchy with a sibling pair. Neither rides a
-    // `generate*` toggle. Formatted with the consumer's policy (#1372).
-    final matcher = PolymorphicMatcherEmitter.withEmitter(emitter);
+    // `generate*` toggle. Scope to the local nodes (arrrrny/zorphy#1447): a
+    // union with a cross-library variant withholds its exhaustive `when`, and
+    // morphing extensions involving a foreign node are skipped — the foreign
+    // side emits in its own part. A `null` scope (hand-built IR) keeps the
+    // unconditional behavior.
+    final matcher = PolymorphicMatcherEmitter.withEmitter(
+      emitter,
+      localQualNames: localQualNames,
+      classIr: classIr,
+    );
     for (final root in ir.roots) {
       final fragment = matcher.emit(root: root, fields: ownFields);
       if (fragment.isNotEmpty) fragments.add(fragment);
     }
-    final morphing = PolymorphicMorphingEmitter.withEmitter(emitter);
+    final morphing = PolymorphicMorphingEmitter.withEmitter(
+      emitter,
+      localQualNames: localQualNames,
+      classIr: classIr,
+    );
     for (final root in ir.roots) {
       if (root.archetype == ArchetypeKind.intent) continue;
       final fragment = morphing.emit(root: root, fields: ownFields);

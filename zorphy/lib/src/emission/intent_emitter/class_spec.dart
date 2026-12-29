@@ -140,12 +140,12 @@ extension _IntentClassSpec on IntentEmitter {
         ],
       ]);
 
-      final resolvePath = _resolvePaths[node.className];
+      final resolvePath = _resolvePaths[nodeMapKey(node)];
       if (resolvePath != null) c.methods.add(resolvePath);
 
-      final registry = _lensRegistries[node.className];
+      final registry = _lensRegistries[nodeMapKey(node)];
       if (registry != null) c.fields.add(registry);
-      final pointerConsts = _pointerConsts[node.className];
+      final pointerConsts = _pointerConsts[nodeMapKey(node)];
       if (pointerConsts != null) c.fields.addAll(pointerConsts);
 
       // A getter the source COMPUTED (a body, not a stored field) is emitted

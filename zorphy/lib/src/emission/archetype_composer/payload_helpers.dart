@@ -5,7 +5,7 @@ extension _ArchetypePayloadHelpers on ArchetypeComposer {
   /// [PolymorphicClassEmitter] expects (it unions the ancestors itself).
   Map<String, List<PolymorphicField>> _ownFields(PolymorphicIr ir) => {
     for (final node in ir.nodes.values)
-      node.className: <PolymorphicField>[
+      nodeMapKey(node): <PolymorphicField>[
         for (final field in node.fields)
           PolymorphicField(
             name: field.name,
@@ -76,7 +76,7 @@ extension _ArchetypePayloadHelpers on ArchetypeComposer {
           }
         }
       }
-      result[node.className] = payload;
+      result[nodeMapKey(node)] = payload;
     }
     return result;
   }

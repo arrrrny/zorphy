@@ -42,7 +42,7 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
       return patchEmitter.emitStandalone(
         name: root.cleanName,
         fields: _patchFields(root.fields, ir),
-        pointerConstNames: pointerConstNames[root.className] ?? const {},
+        pointerConstNames: pointerConstNames[nodeMapKey(root)] ?? const {},
       );
     }
     final allLeaves = _concreteLeaves(root);
@@ -64,7 +64,7 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
       patchEmitter.emitRoot(
         rootName: root.cleanName,
         fields: _patchFields(root.fields, ir),
-        pointerConstNames: pointerConstNames[root.className] ?? const {},
+        pointerConstNames: pointerConstNames[nodeMapKey(root)] ?? const {},
         subtypeNames: [for (final leaf in leaves) leaf.cleanName],
         subtypeFieldTypes: {
           for (final leaf in leaves)
@@ -123,7 +123,8 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
               fields: _patchFields(_payloadFields(child), ir),
               sharedFields: inheritedFieldNames,
               basePatchName: basePatchName,
-              pointerConstNames: pointerConstNames[child.className] ?? const {},
+              pointerConstNames:
+                  pointerConstNames[nodeMapKey(child)] ?? const {},
             ),
           );
         } else {
@@ -143,7 +144,8 @@ extension _ArchetypePatchSurface on ArchetypeComposer {
               basePatchName: basePatchName,
               fields: _patchFields(_payloadFields(child), ir),
               sharedFields: inheritedFieldNames,
-              pointerConstNames: pointerConstNames[child.className] ?? const {},
+              pointerConstNames:
+                  pointerConstNames[nodeMapKey(child)] ?? const {},
               leafNames: [for (final leaf in childLeaves) leaf.cleanName],
               leafFieldTypes: {
                 for (final leaf in childLeaves)

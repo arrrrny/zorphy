@@ -84,13 +84,39 @@ final class PolymorphicMatcherEmitter {
   /// The injected formatter, or the shared default when none was injected.
   final ZorphyEmitter? _emitterOverride;
 
-  /// Creates the matcher emitter with the default pipeline.
-  const PolymorphicMatcherEmitter() : _emitterOverride = null;
+  /// The locally-declared `qualifiedName`s this matcher may arm, when scoped to
+  /// one library (arrrrny/zorphy#1447). `null` means "every variant is local".
+  final Set<String>? _localQualNames;
 
-  /// Creates the matcher emitter that formats through [emitter], so a composer
-  /// can thread the consumer's formatter policy (arrrrny/zorphy#1372).
-  PolymorphicMatcherEmitter.withEmitter(ZorphyEmitter emitter)
-    : _emitterOverride = emitter;
+  /// The full same-package graph, so the root's complete variant set can be
+  /// inspected for cross-library members (arrrrny/zorphy#1447).
+  final PolymorphicIr? _classIr;
+
+  /// Creates the matcher emitter with the default pipeline.
+  const PolymorphicMatcherEmitter()
+    : _emitterOverride = null,
+      _localQualNames = null,
+      _classIr = null;
+
+  /// Creates the matcher emitter that formats through [emitter] and is scoped
+  /// to [localQualNames] against the full graph [classIr], so a union with a
+  /// cross-library variant withholds its exhaustive `when` instead of emitting
+  /// arms for classes this part cannot resolve (arrrrny/zorphy#1447).
+  PolymorphicMatcherEmitter.withEmitter(
+    ZorphyEmitter emitter, {
+    Set<String>? localQualNames,
+    PolymorphicIr? classIr,
+  }) : this._raw(
+         formatter: emitter,
+         localQualNames: localQualNames,
+         classIr: classIr,
+       );
+
+  PolymorphicMatcherEmitter._raw({
+    ZorphyEmitter? formatter,
+    this._localQualNames,
+    this._classIr,
+  }) : _emitterOverride = formatter;
 
   /// The formatter every matcher fragment is formatted with.
   ZorphyEmitter get _emitter => _emitterOverride ?? _sharedEmitter;
@@ -100,34 +126,67 @@ final class PolymorphicMatcherEmitter {
   /// root with no variants, or a hierarchy whose variant set cannot be armed
   /// exhaustively.
   ///
-  /// [fields] is keyed by a node's `className`, matching
-  /// [ZorphyNodeIr.className] — the same map the class emitter takes. The
-  /// fields themselves are unused here (matchers only name types), but the
-  /// parameter keeps every composer caller uniform.
+  /// [fields] is keyed by a node's `qualifiedName` (with the `className`
+  /// fallback for a hand-built node with an empty `qualifiedName`), matching
+  /// the composer's maps (arrrrny/zorphy#1447). The fields themselves are
+  /// unused here (matchers only name types), but the parameter keeps every
+  /// composer caller uniform.
   String emit({
     required ZorphyNodeIr root,
     required Map<String, List<PolymorphicField>> fields,
   }) {
-    if (!root.isUnion) return '';
+    // Walk the full same-package subtree when one was supplied, so a
+    // cross-library variant is visible to the withholding check below
+    // (arrrrny/zorphy#1447).
+    final effectiveRoot = _classIr?.nodes[root.qualifiedName] ?? root;
+    if (!effectiveRoot.isUnion) return '';
     // A root with no variants is its own concrete leaf — nothing to match on.
-    if (root.isConcreteLeaf) return '';
+    if (effectiveRoot.isConcreteLeaf) return '';
 
-    final arms = _arms(root);
+    // Withhold the exhaustive matcher when any variant is declared in another
+    // library: a partial switch would not be exhaustive in the consuming
+    // library, which cannot name the foreign variant. Fail closed rather than
+    // emit arms for classes this part cannot resolve (arrrrny/zorphy#1447).
+    if (_localQualNames != null) {
+      for (final leaf in _concreteLeaves(effectiveRoot)) {
+        if (!_localQualNames.contains(leaf.qualifiedName)) return '';
+      }
+    }
+
+    final arms = _arms(effectiveRoot);
     if (arms == null || arms.isEmpty) return '';
 
-    final resultType = _resultTypeParameterName(root);
+    final resultType = _resultTypeParameterName(effectiveRoot);
     final extension = Extension((e) {
-      e.name = extensionName(root.cleanName);
-      for (final parameter in root.typeParameters) {
+      e.name = extensionName(effectiveRoot.cleanName);
+      for (final parameter in effectiveRoot.typeParameters) {
         e.types.add(PolymorphicClassEmitter.genericParameterSpec(parameter));
       }
       e.on = referType(
-        '${root.cleanName}${PolymorphicClassEmitter.typeArgumentList(root)}',
+        '${effectiveRoot.cleanName}${PolymorphicClassEmitter.typeArgumentList(effectiveRoot)}',
       );
       e.methods.add(_when(arms, resultType));
       e.methods.add(_maybeWhen(arms, resultType));
     });
     return _emitter.emitSpecs([extension]);
+  }
+
+  /// Every concrete leaf under [root], depth-first — used to decide whether a
+  /// union carries a cross-library variant the matcher must withhold for.
+  List<ZorphyNodeIr> _concreteLeaves(ZorphyNodeIr root) {
+    final out = <ZorphyNodeIr>[];
+    void walk(ZorphyNodeIr node) {
+      if (node.isConcreteLeaf) {
+        out.add(node);
+        return;
+      }
+      for (final child in node.directSubTypes) {
+        walk(child);
+      }
+    }
+
+    walk(root);
+    return out;
   }
 
   /// The extension name holding the matchers for [rootClassName].

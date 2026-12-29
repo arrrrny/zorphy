@@ -78,7 +78,9 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
       final allFields = node.isConcreteLeaf
           ? _withInheritedFields(
               node,
-              fields[node.className] ?? const <PolymorphicField>[],
+              fields[nodeMapKey(node)] ??
+                  fields[node.className] ??
+                  const <PolymorphicField>[],
               fields,
             )
           : null;
@@ -109,8 +111,8 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
             node,
             fields,
             ancestors,
-            extraMethods: extraMethods[node.className] ?? const [],
-            extraFields: extraFields[node.className] ?? const [],
+            extraMethods: extraMethods[nodeMapKey(node)] ?? const [],
+            extraFields: extraFields[nodeMapKey(node)] ?? const [],
             allFields: allFields,
             abstractCopyWith: crosslibBase,
             copyWithOverride: copyWithOverride,
@@ -129,7 +131,9 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
               allFields ??
               _withInheritedFields(
                 node,
-                fields[node.className] ?? const <PolymorphicField>[],
+                fields[nodeMapKey(node)] ??
+                    fields[node.className] ??
+                    const <PolymorphicField>[],
                 fields,
               );
           specs.addAll(

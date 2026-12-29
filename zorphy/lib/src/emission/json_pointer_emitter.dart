@@ -72,7 +72,7 @@ final class JsonPointerEmitter {
       // A node that declares its own `resolvePath` keeps it; emitting the
       // static would be a duplicate member the analyzer rejects.
       if (_declaresOwnResolver(node)) continue;
-      result[node.className] = _buildResolvePath(node);
+      result[nodeMapKey(node)] = _buildResolvePath(node);
     }
     return result;
   }
@@ -97,13 +97,13 @@ final class JsonPointerEmitter {
       // static `resolvePath` METHOD is skipped for such a node (see
       // [resolvePathMethods]), because it would conflict with the instance
       // field — the constants do not.
-      final constNames = allocations[node.className];
+      final constNames = allocations[nodeMapKey(node)];
       if (constNames == null) continue;
       final fields = <String, _Field>{
         ..._visibleFields(node),
         ..._subtypeOnlyFields(node),
       };
-      result[node.className] = <Field>[
+      result[nodeMapKey(node)] = <Field>[
         for (final entry in constNames.entries)
           Field((f) {
             f
@@ -139,7 +139,7 @@ final class JsonPointerEmitter {
       final subtypeOnly = _subtypeOnlyFields(node);
       final all = <String, _Field>{...visible, ...subtypeOnly};
       if (all.isEmpty) continue;
-      result[node.className] = allocatePointerConstNames(
+      result[nodeMapKey(node)] = allocatePointerConstNames(
         visible.keys,
         all.keys,
         node.cleanName,

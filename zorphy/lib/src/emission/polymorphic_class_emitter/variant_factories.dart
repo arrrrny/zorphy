@@ -38,7 +38,10 @@ extension _PolymorphicVariantFactories on PolymorphicClassEmitter {
     ZorphyNodeIr node,
     Map<String, List<PolymorphicField>> fields,
   ) {
-    final taken = _rootBaseNames(node, fields[node.className] ?? const []);
+    final taken = _rootBaseNames(
+      node,
+      fields[nodeMapKey(node)] ?? fields[node.className] ?? const [],
+    );
     // A variant factory may not shadow a user member the root also forwards.
     for (final member in node.userMembers) {
       if (member.name.isNotEmpty) taken.add(member.name);
@@ -54,7 +57,9 @@ extension _PolymorphicVariantFactories on PolymorphicClassEmitter {
           ? const <PolymorphicField>[]
           : _withInheritedFields(
               variant,
-              fields[variant.className] ?? const [],
+              fields[nodeMapKey(variant)] ??
+                  fields[variant.className] ??
+                  const [],
               fields,
             );
       // `fromTrusted` is const unless a collection field is snapshotted in
@@ -223,7 +228,10 @@ extension _PolymorphicVariantFactories on PolymorphicClassEmitter {
     ZorphyNodeIr node,
     Map<String, List<PolymorphicField>> fields,
   ) {
-    final taken = _rootBaseNames(node, fields[node.className] ?? const []);
+    final taken = _rootBaseNames(
+      node,
+      fields[nodeMapKey(node)] ?? fields[node.className] ?? const [],
+    );
     // The generated leaf's `fromTrusted` is the retargeting destination for
     // `$Variant(...)` calls in forwarded bodies (#293). Keep its field order
     // and source defaults so positional args and omitted fields can be bound

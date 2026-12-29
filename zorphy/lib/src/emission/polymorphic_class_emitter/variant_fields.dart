@@ -103,7 +103,7 @@ extension _PolymorphicVariantFields on PolymorphicClassEmitter {
     if (variant != null) {
       return _withInheritedFields(
         variant,
-        fields[variant.className] ?? const [],
+        fields[nodeMapKey(variant)] ?? fields[variant.className] ?? const [],
         fields,
       );
     }

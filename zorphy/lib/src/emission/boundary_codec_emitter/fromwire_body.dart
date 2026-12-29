@@ -159,7 +159,7 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
     Set<String> known,
     List<String> typeParams,
   ) {
-    final own = fields[node.className] ?? const <BoundaryField>[];
+    final own = BoundaryCodecEmitter._fieldsFor(fields, node);
     final clean = node.cleanName;
     // A generic class's boundary result is parameterized by its type
     // parameters (`BoundaryOk<CreateParams<T>>`), so the success/error types
@@ -279,7 +279,12 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
         continue;
       }
       body.addAll(
-        _readField(field, known, paramSet, pointerConstNames[node.className]),
+        _readField(
+          field,
+          known,
+          paramSet,
+          BoundaryCodecEmitter._pointerConstNamesFor(pointerConstNames, node),
+        ),
       );
     }
 

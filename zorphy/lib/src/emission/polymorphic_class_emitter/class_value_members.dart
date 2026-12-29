@@ -183,7 +183,8 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
       if (ownFieldsByClass == null) return false;
       for (final ancestor in node.superTypes) {
         for (final ancestorField
-            in ownFieldsByClass[ancestor.className] ??
+            in ownFieldsByClass[nodeMapKey(ancestor)] ??
+                ownFieldsByClass[ancestor.className] ??
                 const <PolymorphicField>[]) {
           if (ancestorField.name != field.name) continue;
           if (usesSentinel(ancestorField) &&

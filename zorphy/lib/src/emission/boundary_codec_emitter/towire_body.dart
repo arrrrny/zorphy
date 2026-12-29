@@ -12,7 +12,7 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
     List<String> encoders = const [],
     Map<String, String> encoderNames = const {},
   }) {
-    final own = fields[node.className] ?? const <BoundaryField>[];
+    final own = BoundaryCodecEmitter._fieldsFor(fields, node);
     final paramSet = typeParams.toSet();
     final clean = node.cleanName;
     final body = <Code>[];

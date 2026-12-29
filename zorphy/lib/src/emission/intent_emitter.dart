@@ -95,6 +95,15 @@ final class IntentEmitter {
   /// keyed by `className`; the lens registry references them.
   final Map<String, List<Field>> _pointerConsts;
 
+  /// The locally-declared `qualifiedName`s this emitter must emit, when scoped
+  /// to one library (arrrrny/zorphy#1447). `null` means "every node is local"
+  /// (a hand-built IR or an unfiltered composition).
+  final Set<String>? _localQualNames;
+
+  /// The full same-package graph, so a root's subtree can be walked complete
+  /// and then filtered to [ _localQualNames ] (arrrrny/zorphy#1447).
+  final PolymorphicIr? _classIr;
+
   /// Creates an emitter that formats through [ZorphyEmitter] at [pageWidth]
   /// (the shared `defaultPageWidth` by default).
   IntentEmitter({
@@ -104,6 +113,8 @@ final class IntentEmitter {
     this._resolvePaths = const {},
     this._lensRegistries = const {},
     this._pointerConsts = const {},
+    this._localQualNames,
+    this._classIr,
   }) : _emitter = emitter ?? ZorphyEmitter.withPageWidth(pageWidth);
 
   /// Emits every `@ZorphyIntent` node in [ir] as one formatted source block.
@@ -124,7 +135,7 @@ final class IntentEmitter {
     // registry field that references them.
     for (final root in ir.roots) {
       if (root.archetype != ArchetypeKind.intent) continue;
-      for (final node in _walk(root)) {
+      for (final node in _walk(_effectiveRoot(root))) {
         final fieldName = _descriptorFieldName(node);
         if (fieldName == null) continue;
         specs.add(_descriptorClass(node));
@@ -171,7 +182,7 @@ final class IntentEmitter {
   /// A [ListQueue] with a `seen` set drains in O(n) and emits each node once,
   /// so a node reachable from two roots is declared once (not twice).
   Iterable<Spec> _hierarchySpecs(ZorphyNodeIr root) sync* {
-    for (final node in _walk(root)) {
+    for (final node in _walk(_effectiveRoot(root))) {
       yield _classSpec(node);
       // A concrete intent's `copyWith` getter names its carrier pair, so the
       // pair is emitted right after the class (issue #1137, mirroring #432).
@@ -181,13 +192,69 @@ final class IntentEmitter {
     }
   }
 
+  /// The full-graph node for [root] when [classIr] was supplied (issue #1447):
+  /// the composer hands the emitters the complete same-package graph so a
+  /// hierarchy's foreign descendants are visible to the scope filter, not just
+  /// the local forward closure. When scoped to local nodes, the returned tree
+  /// is PRUNED — every cross-library node is removed from `directSubTypes` /
+  /// `allConcreteLeaves` — so no generated surface (class, `fromWire` dispatch,
+  /// descriptor) can reference a class this part does not emit.
+  ZorphyNodeIr _effectiveRoot(ZorphyNodeIr root) {
+    final full = _classIr?.nodes[root.qualifiedName] ?? root;
+    if (_localQualNames == null) return full;
+    // The root is local (the composer only passes local roots), so pruning
+    // always returns it; the fallback is defensive.
+    return _prune(full) ?? full;
+  }
+
+  /// A copy of [node] with every cross-library descendant removed from its
+  /// subtype/leaf lists; local descendants are kept (pruned recursively).
+  ///
+  /// Returns `null` for a foreign node so the caller drops it from the tree.
+  ZorphyNodeIr? _prune(ZorphyNodeIr node) {
+    final local =
+        _localQualNames == null || _localQualNames.contains(node.qualifiedName);
+    if (!local) return null;
+    final keptChildren = <ZorphyNodeIr>[];
+    final keptLeaves = <ZorphyNodeIr>[];
+    for (final child in node.directSubTypes) {
+      final pruned = _prune(child);
+      if (pruned != null) keptChildren.add(pruned);
+    }
+    for (final leaf in node.allConcreteLeaves) {
+      final pruned = _prune(leaf);
+      if (pruned != null) keptLeaves.add(pruned);
+    }
+    // Deduplicate leaves (a node can appear in both lists) preserving order.
+    final seenLeaves = <String>{};
+    return node.copyWith(
+      directSubTypes: keptChildren,
+      allConcreteLeaves: keptLeaves
+          .where((l) => seenLeaves.add(nodeMapKey(l)))
+          .toList(growable: false),
+    );
+  }
+
   /// Every node of [root]'s subtree exactly once, parents before children.
+  ///
+  /// Deduplicates by `qualifiedName` (issue #1447): two libraries can declare
+  /// a class with the same clean name, and the previous `cleanName` key dropped
+  /// one and double-counted the other. When [ _localQualNames ] is scoped, only
+  /// locally-declared nodes are emitted — a cross-library variant/leaf is
+  /// emitted from its own part, not re-emitted into this library's part.
   Iterable<ZorphyNodeIr> _walk(ZorphyNodeIr root) sync* {
     final seen = <String>{};
     final queue = ListQueue<ZorphyNodeIr>.from([root]);
     while (queue.isNotEmpty) {
       final node = queue.removeFirst();
-      if (!seen.add(node.cleanName)) continue;
+      if (!seen.add(nodeMapKey(node))) continue;
+      if (_localQualNames != null &&
+          !_localQualNames.contains(node.qualifiedName)) {
+        // Foreign node: not emitted here, but still descend so a local node
+        // reachable behind it is not missed.
+        queue.addAll(node.directSubTypes);
+        continue;
+      }
       yield node;
       queue.addAll(node.directSubTypes);
     }
