@@ -175,8 +175,12 @@ void main() {
         contains("return _keySegment('sellerId', entity.sellerId) +"),
       );
       expect(code, contains("_keySegment('sku', entity.sku);"));
-      expect(code, contains('if (field.name == name) return field;'));
-      expect(code, contains("'/\$key'"));
+      expect(
+        code,
+        contains('Field<Listing, Object?>? fieldByPath(String jsonPointer)'),
+      );
+      expect(code, contains('return _descriptorByPointer(jsonPointer);'));
+      expect(code, contains('return a.conflictingPaths(b);'));
     });
 
     test('a computed principal key is not writable', () {
