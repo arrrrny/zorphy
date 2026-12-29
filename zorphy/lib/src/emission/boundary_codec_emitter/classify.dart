@@ -146,8 +146,15 @@ extension _BoundaryClassify on BoundaryCodecEmitter {
     // before detecting the record/function shape.
     final text = _strip(type).trim().replaceFirst(r'^\$', '');
     if (_startsAsRecord(text)) return true;
-    // `<returnType> Function(<params>)` — a Function type, not a call.
-    return RegExp(r'^[\w<>?, \[\].?]+\s+Function\s*\(').hasMatch(text);
+    // A Function type, not a call. The return type may be parenthesized (a
+    // Record or a parenthesized generic, e.g. `({int a}) Function()`), and a
+    // function-type constructor may sit anywhere in the type (e.g. nested in
+    // a `List<...>`) — every one is unencodable by the scalar codec. The
+    // `\b` anchors the keyword so a user type like `FooFunction(` is not
+    // mistaken for a Function type. (Review gap: the old anchored regex
+    // excluded a leading `(` and required the Function to lead, so a
+    // parenthesized return slipped through to `_Shape.scalar`.)
+    return RegExp(r'\bFunction\s*\(').hasMatch(text);
   }
 
   /// Whether [text] is a Record type spanning the whole string: a balanced

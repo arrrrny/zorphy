@@ -94,6 +94,46 @@ abstract class \$FnIntent {
     );
   });
 
+  test('a Function returning a parenthesized Record is refused '
+      '(review gap: parenthesized return slips to scalar)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$ParenReturnFnIntent {
+  ({int a}) Function() get cb;
+}
+''',
+    });
+    expect(
+      () => const ArchetypeComposer().compose(ir),
+      _refusesWithClearDiagnostic,
+    );
+  });
+
+  test('a Function returning a parenthesized generic is refused '
+      '(review gap: parenthesized return slips to scalar)', () async {
+    final ir = await _resolve({
+      'intents.dart':
+          '''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$ParenGenericReturnFnIntent {
+  (Map<String, int>) Function() get cb;
+}
+''',
+    });
+    expect(
+      () => const ArchetypeComposer().compose(ir),
+      _refusesWithClearDiagnostic,
+    );
+  });
+
   test('a Record nested as a collection element is refused too', () async {
     final ir = await _resolve({
       'intents.dart':

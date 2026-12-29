@@ -91,13 +91,29 @@ Green after the `_isUnencodableRecordOrFunction` guard in `_shapeOfType`
 control), and the existing `boundary_codec_emitter_test.dart` stays green
 (`00:36 +9: All tests passed!`, no false positives on valid fixtures).
 
+## Cycle 4 — RED/guard: a Function with a parenthesized return slips to scalar (review gap on #1480)
+
+Review finding (`zuraffa-review[bot]` on #1480, confirmed in the issue-thread walkthrough): the classifier's anchored function regex `^[\w<>?, \[\].?]+\s+Function\s*\(` excludes a leading `(`, and `_startsAsRecord` only matches a record spanning the whole string — so a Function whose return type is parenthesized (a Record or a parenthesized generic, e.g. `({int a}) Function()` or `(Map<String, int>) Function()`) matched neither and fell through to `_Shape.scalar`, emitting a codec that cannot round-trip the function instead of refusing.
+
+**RED evidence** (before the fix, `dart test -j 2 test/emission/boundary_codec_emitter/classify_test.dart`) — the two new regression tests fail; the intent composes and emits a codec instead of raising the refusal:
+
+```
+  - a Function returning a parenthesized Record is refused (review gap: parenthesized return slips to scalar)
+  - a Function returning a parenthesized generic is refused (review gap: parenthesized return slips to scalar)
+00:22 +5 -2: Some tests failed.
+```
+
+Green after changing `_isUnencodableRecordOrFunction` to detect a function-type constructor anywhere (`\bFunction\s*\(`), which covers a parenthesized return and a nested constructor while still refusing every covered shape and leaving the scalar control unrefused:
+`00:21 +7: All tests passed!` (7/7). `dart analyze --fatal-infos` and `dart format --set-exit-if-changed` on both touched files: clean.
+
 ## Full-slice result
 
 - `test/ast/type_ref_test.dart` — 9/9 pass
 - `test/helpers/type_text_test.dart` — 8/8 pass
 - `test/parser/declared_type_text_test.dart` — 4/4 pass
-- `test/emission/boundary_codec_emitter/classify_test.dart` — 5/5 pass
+- `test/emission/boundary_codec_emitter/classify_test.dart` — 7/7 pass
 - `test/runtime/type_ref_emitter_test.dart` — 24/24 pass (no regression)
 - `test/runtime/helpers_evaluated_test.dart` — 80/80 pass (no regression)
+- 6-file `test/emission/boundary_codec_emitter/` slice (`boundary_field`, `classify`, `emit_stage`, `encode`, `decode`, `towire_body`) — all green, no regression from the broader matcher.
 - `dart analyze --fatal-infos` and `dart format --set-exit-if-changed` on the
   touched lib+test paths: clean.
