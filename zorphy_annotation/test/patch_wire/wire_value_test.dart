@@ -560,5 +560,4 @@ void main() {
       expect(compact, isEmpty);
     });
   });
-
 }
