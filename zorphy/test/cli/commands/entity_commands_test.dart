@@ -600,6 +600,105 @@ void main() {
       expect(generated, contains(r'List<$PayloadBox> get boxes;'));
       expect(generated, contains(r'List<$PayloadItem> get items;'));
     });
+
+    test('--no-prefix-nested leaves nested entities unprefixed', () async {
+      final file = File('${tmp.path}/noprefix.json');
+      await file.writeAsString(
+        jsonEncode({
+          'id': 1,
+          'address': {'city': 'Izmir'},
+        }),
+      );
+      final code = await _run(FromJsonCommand(), [
+        'from-json',
+        file.path,
+        '--name',
+        'Order',
+        '--output',
+        tmp.path,
+        '--no-prefix-nested',
+      ]);
+      expect(code, 0);
+      final source = await File('${tmp.path}/order/order.dart').readAsString();
+      // The nested entity is `Address`, not the prefixed `OrderAddress`.
+      expect(source, contains(r'$Address get address;'));
+      expect(File('${tmp.path}/address/address.dart').existsSync(), isTrue);
+      expect(
+        File('${tmp.path}/order_address/order_address.dart').existsSync(),
+        isFalse,
+        reason:
+            'the nested entity must not be prefixed under --no-prefix-nested',
+      );
+    });
+
+    test('primitive lists infer the element type, not List<dynamic>', () async {
+      final file = File('${tmp.path}/lists.json');
+      await file.writeAsString(
+        jsonEncode({
+          'scores': [1, 2],
+          'names': ['a', 'b'],
+        }),
+      );
+      final code = await _run(FromJsonCommand(), [
+        'from-json',
+        file.path,
+        '--name',
+        'Lists',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      final source = await File('${tmp.path}/lists/lists.dart').readAsString();
+      expect(source, contains('List<int> get scores;'));
+      expect(source, contains('List<String> get names;'));
+      expect(source, isNot(contains('List<dynamic> get scores;')));
+    });
+
+    test(
+      'non-identifier keys normalize to camelCase with a wire name',
+      () async {
+        final file = File('${tmp.path}/keys.json');
+        await file.writeAsString(
+          jsonEncode({'first-name': 'x', 'default': 1, 'user_id': 2}),
+        );
+        final code = await _run(FromJsonCommand(), [
+          'from-json',
+          file.path,
+          '--name',
+          'Norm',
+          '--output',
+          tmp.path,
+        ]);
+        expect(code, 0);
+        final source = await File('${tmp.path}/norm/norm.dart').readAsString();
+        expect(source, contains('String get firstName;'));
+        expect(source, contains('int get default_;'));
+        expect(source, contains('int get userId;'));
+        // The original JSON keys survive as wire names.
+        expect(source, contains('first-name'));
+        expect(source, contains('user_id'));
+      },
+    );
+
+    test(
+      'a non-object root is a clean typed error, not an uncaught TypeError',
+      () async {
+        final file = File('${tmp.path}/array.json')
+          ..writeAsStringSync(jsonEncode([1, 2, 3]));
+        final err = StringBuffer();
+        final runner = CommandRunner<int>('zorphy_cli', '')
+          ..addCommand(FromJsonCommand(errorOutput: err));
+        final code = await runner.run([
+          'from-json',
+          file.path,
+          '--name',
+          'Bad',
+        ]);
+        expect(code, 1);
+        expect(err.toString(), isNot(contains('TypeError')));
+        expect(err.toString(), contains('object'));
+      },
+    );
   });
 
   group('injected output sinks', () {
