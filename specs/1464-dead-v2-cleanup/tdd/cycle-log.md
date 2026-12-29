@@ -7,18 +7,9 @@ Delete dead v2 string-concatenation codegen (`lib/src/helpers/patch_class.dart`
 coverage; clean the mutation manifests + pairing baseline of the deleted paths;
 add the lib/src deletion changelog entry (guard #358).
 
-## RED evidence (analyze-based, shape 3)
-With the dead sources deleted but the orphaned test files still present, they do
-not analyze — the deleted modules/symbols are undefined:
-
-    $ dart analyze test/generation/function_type_patch_test.dart \
-        test/analysis/cross_entity_import_detector_test.dart \
-        test/runtime/cross_entity_import_detector_evaluated_test.dart
-    84 issues found (deletion-caused: `Undefined name 'CrossEntityImportDetector'`
-      at test/analysis/cross_entity_import_detector_test.dart:20:24, :31:24, :41:26 …
-      and the deleted `getPatchClass` in function_type_patch_test.dart, plus
-      `lib/src/analysis/cross_entity_import_detector.dart`: No such file or
-      directory; the remainder are pre-existing infos in those files)
+**RED evidence (analyze-based):** with the dead sources deleted but the orphaned test files still present, they do not analyze:
+    $ dart analyze test/generation/function_type_patch_test.dart test/analysis/cross_entity_import_detector_test.dart test/runtime/cross_entity_import_detector_evaluated_test.dart
+    84 issues found — deletion-caused: Undefined name 'CrossEntityImportDetector' (test/analysis/cross_entity_import_detector_test.dart:20:24, :31:24, :41:26 …), the deleted getPatchClass, and 'lib/src/analysis/cross_entity_import_detector.dart': No such file or directory (remainder pre-existing infos)
       error - test/analysis/cross_entity_import_detector_test.dart:20:24 - Undefined name 'CrossEntityImportDetector'.
 
 ## GREEN — orphaned coverage removed, live suite intact
