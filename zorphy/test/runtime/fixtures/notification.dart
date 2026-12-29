@@ -7,7 +7,7 @@
 // runtime suite exercises the real emitted patches rather than a hand-written
 // lookalike. Regenerate deliberately when the emission is meant to change.
 
-import 'package:zorphy_annotation/zorphy.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 /// Sentinel for `copyWith`'s nullable parameters, matching the contract
 /// `PolymorphicPatchEmitter` documents: an OMITTED argument keeps the current
@@ -113,8 +113,11 @@ sealed class NotificationPatch implements ZorphyPatch<Notification> {
   }
 
   static ZorphyBoundaryResult<NotificationPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final kind = ZorphyPatchWire.patchKindOf(raw);
     if (kind == null) {
       return BoundaryErr<NotificationPatch>(
@@ -165,7 +168,12 @@ sealed class NotificationPatch implements ZorphyPatch<Notification> {
           'PriceDropNotification',
         ].contains(kind)) {
       final prefix = ZorphyPatchWire.opsPathOf(raw);
-      final decoded = NotificationSharedPatch.fromWire(ops);
+      final decoded = NotificationSharedPatch.fromWire(
+        ops,
+        mode: mode,
+        maxDepth: maxDepth,
+        depth: depth,
+      );
       final sharedKeys = const <String>['id', 'readAt'];
       final unknown = <FieldViolation>[];
       for (final key in ops.keys) {
@@ -317,8 +325,11 @@ final class NotificationSharedPatch extends NotificationPatch {
   }
 
   static ZorphyBoundaryResult<NotificationSharedPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -534,8 +545,11 @@ final class OrderNotificationPatch extends NotificationPatch {
   }
 
   static ZorphyBoundaryResult<OrderNotificationPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -769,8 +783,11 @@ final class PriceDropNotificationPatch extends NotificationPatch {
   }
 
   static ZorphyBoundaryResult<PriceDropNotificationPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);

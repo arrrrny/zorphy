@@ -153,9 +153,14 @@ abstract class \$LooseIntent {
 
     final out = flatSource(IntentEmitter().emitIntents(ir));
 
-    // A nullable field clears on explicit null; a plain dynamic one admits
-    // null without a source `?` (#433) and must NOT widen to `dynamic?`.
-    expect(out, contains('call({String? sku, String? note, dynamic extra})'));
+    // A nullable field clears on explicit null; #1387/#1451 widen a concrete
+    // nullable field to `Object? = _sentinel` in the public copyWith interface
+    // (matching the carrier). A plain dynamic field admits null without a
+    // source `?` (#433) and must NOT widen to `dynamic?`.
+    expect(
+      out,
+      contains('call({String? sku, Object? note = _sentinel, dynamic extra})'),
+    );
     expect(out, contains('Object? note = _sentinel'));
     expect(out, contains('Object? extra = _sentinel'));
     expect(out, contains('note: _zorphyCopyWithIdentical(note, _sentinel)'));

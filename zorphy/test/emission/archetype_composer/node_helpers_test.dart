@@ -36,6 +36,18 @@ PolymorphicIr _ir(List<ZorphyNodeIr> nodes) => PolymorphicIr(
   diagnostics: const [],
 );
 
+/// The emitted `WalletMockData` class body — the seeder the visibility filter
+/// governs. Since #1451 a value node also emits `<Name>WireFixtures`, whose
+/// `validMap()` calls its OWN `<Name>MockData.single(...)`, so the filter is
+/// asserted on `Wallet`'s seeder rather than on the whole composed output.
+String _walletMockData(String out) {
+  final start = out.indexOf('class WalletMockData');
+  final end = out.indexOf('class WalletWireFixtures', start);
+  expect(start, isNonNegative, reason: 'no WalletMockData in:\n$out');
+  expect(end, greaterThan(start), reason: 'no WalletWireFixtures after it');
+  return out.substring(start, end);
+}
+
 void main() {
   test('a foreign contract joins the known contracts', () {
     final out = const ArchetypeComposer().compose(
@@ -62,7 +74,7 @@ void main() {
       visibleMockContracts: <String>{},
     );
 
-    expect(out, isNot(contains('HiddenMockData.single(')));
+    expect(_walletMockData(out), isNot(contains('HiddenMockData.single(')));
   });
 
   test('a visible node is registered', () {
@@ -76,6 +88,6 @@ void main() {
       visibleMockContracts: {'Hidden'},
     );
 
-    expect(out, contains('HiddenMockData.single('));
+    expect(_walletMockData(out), contains('HiddenMockData.single('));
   });
 }
