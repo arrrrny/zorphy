@@ -41,6 +41,14 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
       return _code('$bare.values[${_render(seed)} % $bare.values.length]');
     }
 
+    // #1451: a field synthesized for a collection KEY carries
+    // enumElementTypes but not isEnum/enumValues — seed a bare enum key by
+    // INDEX through its declared type's `.values` (the same parity the
+    // element path uses), so `Map<MyEnum, V>` no longer seeds empty.
+    if (field.enumElementTypes.contains(bare)) {
+      return _code('$bare.values[${_render(seed)} % $bare.values.length]');
+    }
+
     // A field typed as another `$`-declared contract seeds by RECURSION into
     // that contract's own `<Name>MockData` (issue #821) — this emitter already
     // emits one per non-generic node. `$X` is the declared contract and `X` the
@@ -183,7 +191,13 @@ extension _MockDefaultSeeds on MockFixtureEmitter {
         // seeded with a `String` key. An unseedable key seeds EMPTY, for the
         // same #284 reason as an unseedable value.
         final key = _defaultSeedValue(
-          ZorphyFieldIr(name: field.name, type: keyType),
+          ZorphyFieldIr(
+            name: field.name,
+            type: keyType,
+            // #1451: carry enumElementTypes so a `Map<MyEnum, V>` KEY seeds by
+            // index instead of dropping the enum info and seeding empty.
+            enumElementTypes: field.enumElementTypes,
+          ),
           seed,
           unique: unique,
           depthExpression: depthExpression,
