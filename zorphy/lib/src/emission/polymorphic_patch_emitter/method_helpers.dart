@@ -119,33 +119,6 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
     return 'ZorphyPatchWire.mapKeyOf($value)';
   }
 
-  /// The decode expression for one `Map` key of [type].
-  ///
-  /// A JSON transport spells every key as a `String`, so a non-String key
-  /// (`Map<int, V>`) is parsed back through `ZorphyPatchWire.mapKey` instead of
-  /// being read with a bare `as<T>` that would report every entry as corrupt.
-  /// An enum key keeps its name resolution; a nullable key keeps its null.
-  String _readKeyValue(
-    String type,
-    String value,
-    String path,
-    Set<String> enumTypes,
-  ) {
-    if (type.endsWith('?')) {
-      final bare = type.substring(0, type.length - 1).trim();
-      return '($value == null ? null : '
-          '${_readKeyValue(bare, value, path, enumTypes)})';
-    }
-    if (enumTypes.contains(type)) {
-      return 'ZorphyPatchWire.enumByName<$type>('
-          '$type.values, $value, $path, violations)';
-    }
-    if (type == 'String' || type == 'dynamic') {
-      return 'ZorphyPatchWire.as<$type>($value, $path, violations)';
-    }
-    return 'ZorphyPatchWire.mapKey<$type>($value, $path, violations)';
-  }
-
   /// The shape-discriminated decode for a delta-capable `List` field (#1001):
   /// a bare array is a whole value, an `{'ops': [...]}` map a list delta.
   String _listDeltaDecode(
