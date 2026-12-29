@@ -6,7 +6,6 @@ part 'input.freezed.dart';
 @freezed
 class Money with _$Money {
   const factory Money({
-    @JsonConverter<String, int>('fromJson', 'toJson')
-    int cents,
+    @JsonConverter<String, int>('fromJson', 'toJson') int cents,
   }) = _Money;
 }

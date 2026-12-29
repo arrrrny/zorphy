@@ -26,10 +26,14 @@ Future<List<FreezedClassModel>> _detectModels(List<String> files) async {
     includedPaths: roots,
     resourceProvider: PhysicalResourceProvider.INSTANCE,
   );
-  final freezedModels =
-      await FreezedDetector().detect(files, collection: collection);
-  final exchangeableModels = await ExchangeableDetector()
-      .detect(files, collection: collection);
+  final freezedModels = await FreezedDetector().detect(
+    files,
+    collection: collection,
+  );
+  final exchangeableModels = await ExchangeableDetector().detect(
+    files,
+    collection: collection,
+  );
   return [...freezedModels, ...exchangeableModels];
 }
 

@@ -92,39 +92,45 @@ void main() {
       // The dead v2 annotation is gone.
       expect(result.content, isNot(contains('@JsonKey(defaultValue:')));
       // Bullet 5: the import/part were rewritten to the zorphy shape.
-      expect(result.content, contains('package:zorphy_annotation/zorphy_annotation.dart'));
+      expect(
+        result.content,
+        contains('package:zorphy_annotation/zorphy_annotation.dart'),
+      );
       expect(result.content, contains('part \'input.zorphy.dart\';'));
       expect(result.content, isNot(contains('freezed_annotation')));
       expect(result.content, isNot(contains('.freezed.dart')));
     });
 
-    test('a required field with no default stays required in the constructor',
-        () async {
-      final result = await migrate(
-        '$_head'
-        '@freezed\n'
-        'class User with _\$User {\n'
-        '  const factory User({\n'
-        '    required String id,\n'
-        '    required String name,\n'
-        '  }) = _User;\n'
-        '}\n',
-      );
+    test(
+      'a required field with no default stays required in the constructor',
+      () async {
+        final result = await migrate(
+          '$_head'
+          '@freezed\n'
+          'class User with _\$User {\n'
+          '  const factory User({\n'
+          '    required String id,\n'
+          '    required String name,\n'
+          '  }) = _User;\n'
+          '}\n',
+        );
 
-      expect(result.code, MigratorCli.exitClean);
-      expect(result.content, contains('const \$User({'));
-      expect(result.content, contains('required this.id'));
-      expect(result.content, contains('required this.name'));
-      expect(result.content, contains('final String id;'));
-      expect(result.content, contains('final String name;'));
-    });
+        expect(result.code, MigratorCli.exitClean);
+        expect(result.content, contains('const \$User({'));
+        expect(result.content, contains('required this.id'));
+        expect(result.content, contains('required this.name'));
+        expect(result.content, contains('final String id;'));
+        expect(result.content, contains('final String name;'));
+      },
+    );
   });
 
   group('acceptance: Freezed v3 generative constructors + final fields, and '
       'ignoring the empty private const Foo._();', () {
     test('a generative class with final fields and a private empty ctor is '
         'migrated and the private ctor is not a manual item', () async {
-      const source = '$_head'
+      const source =
+          '$_head'
           '@freezed\n'
           'class Point with _\$Point {\n'
           '  const Point._();\n'
@@ -135,10 +141,16 @@ void main() {
       // The detector must read the final fields and NOT flag `const Point._();`.
       final models = await detectSource(source);
       expect(models, hasLength(1));
-      expect(models.single.isMigratable, isTrue,
-          reason: 'the generative class should be migratable');
-      expect(models.single.manualItems, isEmpty,
-          reason: 'the empty private const Point._(); is not a manual item');
+      expect(
+        models.single.isMigratable,
+        isTrue,
+        reason: 'the generative class should be migratable',
+      );
+      expect(
+        models.single.manualItems,
+        isEmpty,
+        reason: 'the empty private const Point._(); is not a manual item',
+      );
       expect(models.single.fields.map((f) => f.name), ['name', 'x']);
 
       final result = await migrate(source);
@@ -156,7 +168,8 @@ void main() {
       'custom factories', () {
     test('a field-level @Assert makes the class manual and leaves the file '
         'untouched', () async {
-      const source = '$_head'
+      const source =
+          '$_head'
           '@freezed\n'
           'class Account with _\$Account {\n'
           '  const factory Account({\n'
@@ -179,35 +192,39 @@ void main() {
       expect(result.content, source);
     });
 
-    test('a @JsonConverter makes the class manual and leaves it untouched',
-        () async {
-      const source = 'import \'package:freezed_annotation/freezed_annotation.dart\';\n'
-          'import \'package:json_annotation/json_annotation.dart\';\n'
-          '\n'
-          'part \'input.freezed.dart\';\n'
-          '\n'
-          '@freezed\n'
-          'class Money with _\$Money {\n'
-          '  const factory Money({\n'
-          '    @JsonConverter<String, int>(\'fromJson\', \'toJson\')\n'
-          '    int cents,\n'
-          '  }) = _Money;\n'
-          '}\n';
+    test(
+      'a @JsonConverter makes the class manual and leaves it untouched',
+      () async {
+        const source =
+            'import \'package:freezed_annotation/freezed_annotation.dart\';\n'
+            'import \'package:json_annotation/json_annotation.dart\';\n'
+            '\n'
+            'part \'input.freezed.dart\';\n'
+            '\n'
+            '@freezed\n'
+            'class Money with _\$Money {\n'
+            '  const factory Money({\n'
+            '    @JsonConverter<String, int>(\'fromJson\', \'toJson\')\n'
+            '    int cents,\n'
+            '  }) = _Money;\n'
+            '}\n';
 
-      final models = await detectSource(source);
-      expect(models.single.isMigratable, isFalse);
-      expect(
-        models.single.manualItems.any((m) => m.construct == 'cents'),
-        isTrue,
-        reason: 'the @JsonConverter field must be a manual item',
-      );
+        final models = await detectSource(source);
+        expect(models.single.isMigratable, isFalse);
+        expect(
+          models.single.manualItems.any((m) => m.construct == 'cents'),
+          isTrue,
+          reason: 'the @JsonConverter field must be a manual item',
+        );
 
-      final result = await migrate(source);
-      expect(result.content, source);
-    });
+        final result = await migrate(source);
+        expect(result.content, source);
+      },
+    );
 
     test('a non-redirecting custom factory body is a manual item', () async {
-      const source = '$_head'
+      const source =
+          '$_head'
           '@freezed\n'
           'class Money with _\$Money {\n'
           '  const factory Money({required int cents}) = _Money;\n'
@@ -221,9 +238,7 @@ void main() {
       // non-redirecting factory (not fromJson wire boilerplate).
       expect(models.single.isMigratable, isFalse);
       expect(
-        models.single.manualItems.any(
-          (m) => m.construct.contains('custom'),
-        ),
+        models.single.manualItems.any((m) => m.construct.contains('custom')),
         isTrue,
         reason: 'the custom non-redirecting factory must be a manual item',
       );
@@ -256,25 +271,27 @@ void main() {
       expect(result.content, contains('T value'));
     });
 
-    test('an unnamed redirecting union variant is preserved, not dropped',
-        () async {
-      final result = await migrate(
-        '$_head'
-        '@freezed\n'
-        'class Result with _\$Result {\n'
-        '  const factory Result(String value) = Ok;\n'
-        '  const factory Result.err(int code) = Err;\n'
-        '}\n',
-      );
+    test(
+      'an unnamed redirecting union variant is preserved, not dropped',
+      () async {
+        final result = await migrate(
+          '$_head'
+          '@freezed\n'
+          'class Result with _\$Result {\n'
+          '  const factory Result(String value) = Ok;\n'
+          '  const factory Result.err(int code) = Err;\n'
+          '}\n',
+        );
 
-      expect(result.code, MigratorCli.exitClean);
-      // The unnamed variant survives as a variant (a redirecting factory on
-      // the root plus a concrete $Ok), not as a silently-dropped field.
-      expect(result.content, contains('class \$Ok'));
-      expect(result.content, contains('final String value;'));
-      expect(result.content, contains('class \$Err'));
-      expect(result.content, contains('final int code;'));
-    });
+        expect(result.code, MigratorCli.exitClean);
+        // The unnamed variant survives as a variant (a redirecting factory on
+        // the root plus a concrete $Ok), not as a silently-dropped field.
+        expect(result.content, contains('class \$Ok'));
+        expect(result.content, contains('final String value;'));
+        expect(result.content, contains('class \$Err'));
+        expect(result.content, contains('final int code;'));
+      },
+    );
   });
 
   group('acceptance: generic classes excluded from principalKey; int id '
@@ -293,22 +310,24 @@ void main() {
       expect(result.content, contains('@ZorphyEntity(principalKey: #id)'));
     });
 
-    test('a generic class with a String id is NOT an entity principal key',
-        () async {
-      final result = await migrate(
-        '$_head'
-        '@freezed\n'
-        'class Wrapper<T> with _\$Wrapper<T> {\n'
-        '  const factory Wrapper({required String id, required T value}) =\n'
-        '      _Wrapper<T>;\n'
-        '}\n',
-      );
+    test(
+      'a generic class with a String id is NOT an entity principal key',
+      () async {
+        final result = await migrate(
+          '$_head'
+          '@freezed\n'
+          'class Wrapper<T> with _\$Wrapper<T> {\n'
+          '  const factory Wrapper({required String id, required T value}) =\n'
+          '      _Wrapper<T>;\n'
+          '}\n',
+        );
 
-      expect(result.code, MigratorCli.exitClean);
-      expect(result.content, contains('abstract class \$Wrapper<T>'));
-      expect(result.content, isNot(contains('principalKey')));
-      expect(result.content, contains('@ZorphyValue()'));
-    });
+        expect(result.code, MigratorCli.exitClean);
+        expect(result.content, contains('abstract class \$Wrapper<T>'));
+        expect(result.content, isNot(contains('principalKey')));
+        expect(result.content, contains('@ZorphyValue()'));
+      },
+    );
   });
 
   group('acceptance: _sanitizeDoc keeps the space after ///', () {

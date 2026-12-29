@@ -26,7 +26,12 @@ const convertibleFixtures = [
 ];
 
 /// Fixtures that must stay untouched and land in the report.
-const reportOnlyFixtures = ['unfreezed', 'custom_method', 'assert_field', 'json_converter_field'];
+const reportOnlyFixtures = [
+  'unfreezed',
+  'custom_method',
+  'assert_field',
+  'json_converter_field',
+];
 
 void main() {
   group('golden fixtures', () {

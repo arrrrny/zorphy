@@ -486,31 +486,28 @@ void main() {
       expect(source, isNot(contains('URLRequest_')));
     });
 
-    test(
-      'an exchangeable field default moves into the const constructor, '
-      'never a dead `@JsonKey(defaultValue:)`',
-      () {
-        final source = ZorphyRenderer().render(
-          exchangeable(
-            fields: const [
-              FreezedField(name: 'url', type: 'String', isRequired: true),
-              FreezedField(
-                name: 'decode',
-                type: 'bool',
-                isRequired: false,
-                defaultExpression: 'false',
-              ),
-            ],
-          ),
-        );
+    test('an exchangeable field default moves into the const constructor, '
+        'never a dead `@JsonKey(defaultValue:)`', () {
+      final source = ZorphyRenderer().render(
+        exchangeable(
+          fields: const [
+            FreezedField(name: 'url', type: 'String', isRequired: true),
+            FreezedField(
+              name: 'decode',
+              type: 'bool',
+              isRequired: false,
+              defaultExpression: 'false',
+            ),
+          ],
+        ),
+      );
 
-        // The default rides the constructor; the field is a plain final with
-        // no dead @JsonKey(defaultValue:) annotation.
-        expect(source, contains('this.decode = false'));
-        expect(source, contains('final bool decode;'));
-        expect(source, isNot(contains('@JsonKey(defaultValue:')));
-      },
-    );
+      // The default rides the constructor; the field is a plain final with
+      // no dead @JsonKey(defaultValue:) annotation.
+      expect(source, contains('this.decode = false'));
+      expect(source, contains('final bool decode;'));
+      expect(source, isNot(contains('@JsonKey(defaultValue:')));
+    });
 
     test('a nullable function-typed parameter keeps its `?`', () {
       final source = ZorphyRenderer().render(

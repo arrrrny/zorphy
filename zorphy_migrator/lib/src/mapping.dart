@@ -150,13 +150,17 @@ class ZorphyRenderer {
       final named = preserveForm ? field.isNamedParam : true;
       final hasDefault = field.defaultExpression != null;
       final isRequired = field.isRequired && !hasDefault;
-      final param = Parameter((p) => p
-        ..name = field.name
-        ..named = named
-        ..toThis = thisAssignment
-        ..required = named && isRequired
-        ..defaultTo = hasDefault ? Code(_constDefault(field.defaultExpression!)) : null
-        ..type = withTypes ? refer(convertType(field.type)) : null);
+      final param = Parameter(
+        (p) => p
+          ..name = field.name
+          ..named = named
+          ..toThis = thisAssignment
+          ..required = named && isRequired
+          ..defaultTo = hasDefault
+              ? Code(_constDefault(field.defaultExpression!))
+              : null
+          ..type = withTypes ? refer(convertType(field.type)) : null,
+      );
       if (named) {
         cb.optionalParameters.add(param);
       } else if (isRequired) {
@@ -243,12 +247,14 @@ class ZorphyRenderer {
         final annotations = <Expression>[];
         _applyFieldAnnotations(docs, annotations, field);
         c.fields.add(
-          Field((f) => f
-            ..name = field.name
-            ..type = refer(convertType(field.type))
-            ..modifier = FieldModifier.final$
-            ..docs.addAll(docs)
-            ..annotations.addAll(annotations)),
+          Field(
+            (f) => f
+              ..name = field.name
+              ..type = refer(convertType(field.type))
+              ..modifier = FieldModifier.final$
+              ..docs.addAll(docs)
+              ..annotations.addAll(annotations),
+          ),
         );
       }
       // v3: concrete final fields + a const constructor carrying the
@@ -305,12 +311,14 @@ class ZorphyRenderer {
         final annotations = <Expression>[];
         _applyFieldAnnotations(docs, annotations, field);
         c.fields.add(
-          Field((f) => f
-            ..name = field.name
-            ..type = refer(_convertExchangeableType(field.type))
-            ..modifier = FieldModifier.final$
-            ..docs.addAll(docs)
-            ..annotations.addAll(annotations)),
+          Field(
+            (f) => f
+              ..name = field.name
+              ..type = refer(_convertExchangeableType(field.type))
+              ..modifier = FieldModifier.final$
+              ..docs.addAll(docs)
+              ..annotations.addAll(annotations),
+          ),
         );
       }
       c.constructors.add(_constConstructor(model.fields, preserveForm: false));
@@ -488,7 +496,7 @@ class ZorphyRenderer {
 
   String _sanitizeDoc(String doc) => doc.replaceAll('///- ', '/// ');
 
-    List<Spec> _unionSpecs(FreezedClassModel model) {
+  List<Spec> _unionSpecs(FreezedClassModel model) {
     // v3 union: a `@ZorphyUnion()` root carrying redirecting factories, plus
     // one CONCRETE `@ZorphyValue() class $Variant implements $$Root<T>` per
     // variant with `final` fields and a `const` constructor. A redirecting
@@ -529,12 +537,14 @@ class ZorphyRenderer {
             // the constructor now).
             _applyFieldAnnotations(docs, annotations, field);
             c.fields.add(
-              Field((f) => f
-                ..name = field.name
-                ..type = refer(convertType(field.type))
-                ..modifier = FieldModifier.final$
-                ..docs.addAll(docs)
-                ..annotations.addAll(annotations)),
+              Field(
+                (f) => f
+                  ..name = field.name
+                  ..type = refer(convertType(field.type))
+                  ..modifier = FieldModifier.final$
+                  ..docs.addAll(docs)
+                  ..annotations.addAll(annotations),
+              ),
             );
           }
           c.constructors.add(

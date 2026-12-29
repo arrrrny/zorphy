@@ -83,8 +83,7 @@ void main() {
       );
     });
 
-    test('a generic class is excluded even with a String id (ZORPHY_E009)',
-        () {
+    test('a generic class is excluded even with a String id (ZORPHY_E009)', () {
       expect(
         _model(
           typeParameters: const ['T'],

@@ -268,22 +268,23 @@ void main() {
       return seen;
     }
 
-    test('a hand-written part with leading comments is kept, not skipped',
-        () async {
-      // Issue #1459: the blanket `part of` skip dropped hand-written parts
-      // holding real models. Only generated parts (banner above `part of`)
-      // are skipped, so this one is collected and scanned.
-      write('user.dart', 'class User {}\n');
-      final shared = write(
-        'shared.dart',
-        '// Copyright header\n// second line\n\n/* block\n   comment */\n'
-            'part of "library.dart";\nclass A {}\n',
-      );
-      expect(await collected(), contains(shared));
-    });
+    test(
+      'a hand-written part with leading comments is kept, not skipped',
+      () async {
+        // Issue #1459: the blanket `part of` skip dropped hand-written parts
+        // holding real models. Only generated parts (banner above `part of`)
+        // are skipped, so this one is collected and scanned.
+        write('user.dart', 'class User {}\n');
+        final shared = write(
+          'shared.dart',
+          '// Copyright header\n// second line\n\n/* block\n   comment */\n'
+              'part of "library.dart";\nclass A {}\n',
+        );
+        expect(await collected(), contains(shared));
+      },
+    );
 
-    test('a generated part with leading comments is still skipped',
-        () async {
+    test('a generated part with leading comments is still skipped', () async {
       // The banner survives the leading-trivia strip, so a generated part is
       // still skipped even with comments above `part of`.
       write('user.dart', 'class User {}\n');

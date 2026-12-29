@@ -45,7 +45,8 @@ class ExchangeableDetector {
 
     final roots = <String>{for (final f in filePaths) p.dirname(f)}.toList();
 
-    final effective = collection ??
+    final effective =
+        collection ??
         AnalysisContextCollection(
           includedPaths: roots,
           resourceProvider: PhysicalResourceProvider.INSTANCE,

@@ -164,6 +164,9 @@ class FreezedClassModel {
   /// `String` OR `int` and is NOT generic. A generic `<T>` class is excluded
   /// even with a String id — a generic type is not a concrete aggregate root
   /// (the ZORPHY_E009 misclassification). Issue #1459.
-  bool get hasEntityId => typeParameters.isEmpty &&
-      fields.any((f) => f.name == 'id' && (f.type == 'String' || f.type == 'int'));
+  bool get hasEntityId =>
+      typeParameters.isEmpty &&
+      fields.any(
+        (f) => f.name == 'id' && (f.type == 'String' || f.type == 'int'),
+      );
 }

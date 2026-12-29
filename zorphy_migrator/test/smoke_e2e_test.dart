@@ -92,7 +92,11 @@ dependency_overrides:
       );
       expect(
         migrated,
-        isNot(contains("import 'package:freezed_annotation/freezed_annotation.dart';")),
+        isNot(
+          contains(
+            "import 'package:freezed_annotation/freezed_annotation.dart';",
+          ),
+        ),
       );
       expect(migrated, contains("part 'input.zorphy.dart';"));
 
@@ -113,7 +117,8 @@ dependency_overrides:
       expect(
         File(p.join(libDir, 'input.dart')).readAsStringSync(),
         contains("part 'input.zorphy.dart';"),
-        reason: 'the migrator repointed the colocated part directive to '
+        reason:
+            'the migrator repointed the colocated part directive to '
             '<library>.zorphy.dart (issue #1459 criterion 5)',
       );
       _run('dart', ['analyze'], root.path);

@@ -146,19 +146,20 @@ void main() {
       expect(model.fields.last.jsonKeyAnnotations, isEmpty);
     });
 
-    group('FreezedDetector — @Assert / @JsonConverter become manual items',
-        () {
-      test('a field-level @Assert is a manual item (not silently dropped)',
-          () async {
-        final model = await detectOne('assert_field');
+    group('FreezedDetector — @Assert / @JsonConverter become manual items', () {
+      test(
+        'a field-level @Assert is a manual item (not silently dropped)',
+        () async {
+          final model = await detectOne('assert_field');
 
-        expect(model.isMigratable, isFalse);
-        expect(
-          model.manualItems.any((m) => m.construct == 'loginCount'),
-          isTrue,
-          reason: 'the @Assert field must be a manual item',
-        );
-      });
+          expect(model.isMigratable, isFalse);
+          expect(
+            model.manualItems.any((m) => m.construct == 'loginCount'),
+            isTrue,
+            reason: 'the @Assert field must be a manual item',
+          );
+        },
+      );
 
       test('a field-level @JsonConverter is a manual item', () async {
         final model = await detectOne('json_converter_field');

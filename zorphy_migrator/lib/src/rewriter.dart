@@ -25,10 +25,9 @@ class Rewriter {
 
   /// Drops replacements overlapping an earlier (lower-offset) one, keeping
   /// the earliest span. Returns the kept spans in ascending offset order.
-  List<SpanReplacement> _dropOverlapping(
-    List<SpanReplacement> replacements,
-  ) {
-    final sorted = [...replacements]..sort((a, b) => a.start.compareTo(b.start));
+  List<SpanReplacement> _dropOverlapping(List<SpanReplacement> replacements) {
+    final sorted = [...replacements]
+      ..sort((a, b) => a.start.compareTo(b.start));
     final kept = <SpanReplacement>[];
     for (final r in sorted) {
       if (kept.isNotEmpty && r.start < kept.last.end) continue; // overlaps

@@ -29,7 +29,8 @@ class FreezedDetector {
 
     final roots = <String>{for (final f in filePaths) p.dirname(f)}.toList();
 
-    final effective = collection ??
+    final effective =
+        collection ??
         AnalysisContextCollection(
           includedPaths: roots,
           resourceProvider: PhysicalResourceProvider.INSTANCE,
@@ -158,7 +159,8 @@ class FreezedDetector {
             filePath: filePath,
             line: lineInfo.getLocation(member.offset).lineNumber,
             construct: '$name.${factoryName ?? '(unnamed)'}',
-            reason: 'non-redirecting custom factory with a body — migrate by hand',
+            reason:
+                'non-redirecting custom factory with a body — migrate by hand',
           ),
         );
         continue;
@@ -266,7 +268,8 @@ class FreezedDetector {
     // Use the type's ELEMENT (the annotation class), not the display string,
     // so generic annotations (`@JsonConverter<String, int>`) still yield the
     // bare class name `JsonConverter` and the right library.
-    final element = type?.element ??
+    final element =
+        type?.element ??
         (annotation.element is ClassElement ? annotation.element : null);
     if (element == null) return null;
     return (
@@ -313,8 +316,7 @@ class FreezedDetector {
           ? element.type.getDisplayString()
           : 'dynamic';
 
-      final isNamedParam =
-          param.isRequiredNamed || param.isOptionalNamed;
+      final isNamedParam = param.isRequiredNamed || param.isOptionalNamed;
 
       String? defaultExpr;
       final jsonKeys = <String>[];
