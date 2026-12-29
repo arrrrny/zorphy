@@ -1,0 +1,14 @@
+name: zorphy_migrator_example
+description: Self-verifying runnable example for zorphy_migrator covering REQ-18.
+publish_to: none
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  path: ^1.9.1
+  zorphy_migrator:
+    path: ../
+
+dev_dependencies:
+  lints: ^6.1.0

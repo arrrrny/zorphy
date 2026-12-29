@@ -53,6 +53,23 @@ final class JsonKey {
   final String? name;
   const JsonKey({this.name});
 }
+
+final class ZorphyField<T extends Object?, V extends Object?> {
+  final String name;
+  final String jsonKey;
+  final String? wireName;
+  final bool ignore;
+  final bool? includeIfNull;
+  final bool includeInDigest;
+  const ZorphyField({
+    this.name = '',
+    this.jsonKey = '',
+    this.wireName,
+    this.ignore = false,
+    this.includeIfNull,
+    this.includeInDigest = true,
+  });
+}
 ''';
 
 Future<List<ZorphyContractSpec>> extract(
@@ -316,7 +333,39 @@ abstract class \$ZfaForeign {
     expect(items.elementType!.typeKind, ContractFieldTypeKind.object);
   });
 
-  test('field: static and private getters are skipped', () async {
+  test('field: carries includeInDigest and ignore from the @ZorphyField annotation', () async {
+    final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaDigestFlags {
+  String get id;
+  @ZorphyField(includeInDigest: false)
+  String get refreshToken;
+  @ZorphyField(ignore: true)
+  String get cacheKey;
+  @ZorphyField(ignore: true, includeInDigest: false)
+  String get both;
+}
+''');
+    // Defaults: an unannotated field digests and is on the wire.
+    expect(_field(specs, 'ZfaDigestFlags', 'id').includeInDigest, isTrue);
+    expect(_field(specs, 'ZfaDigestFlags', 'id').isIgnored, isFalse);
+    // `includeInDigest: false` excludes it from the digest only.
+    expect(
+      _field(specs, 'ZfaDigestFlags', 'refreshToken').includeInDigest,
+      isFalse,
+    );
+    expect(_field(specs, 'ZfaDigestFlags', 'refreshToken').isIgnored, isFalse);
+    // `ignore: true` removes it from the wire; it stays digest-default.
+    expect(_field(specs, 'ZfaDigestFlags', 'cacheKey').isIgnored, isTrue);
+    expect(_field(specs, 'ZfaDigestFlags', 'cacheKey').includeInDigest, isTrue);
+    // The two flags are independent on one field.
+    expect(_field(specs, 'ZfaDigestFlags', 'both').isIgnored, isTrue);
+    expect(_field(specs, 'ZfaDigestFlags', 'both').includeInDigest, isFalse);
+  });
+
+test('field: static and private getters are skipped', () async {
     final specs = await extract('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 

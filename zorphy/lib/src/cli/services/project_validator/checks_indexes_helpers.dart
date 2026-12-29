@@ -30,14 +30,20 @@ List<List<String>>? _indexComponentsOf(ClassDeclaration declaration) {
 (String, bool) _annotationTypeOf(Annotation metadata) {
   // Source spelling covers every AST shape across analyzer versions:
   // `ZorphyIndex`, `z.ZorphyIndex`, `ZorphyIndex.path`, `z.ZorphyIndex.path`.
-  final parts = metadata.name.toSource().trim().split('.');
-  final namedConstructor = metadata.constructorName?.name;
-  if (namedConstructor == 'path' ||
-      (parts.length > 1 && parts.last == 'path')) {
-    return (
-      namedConstructor == 'path' ? parts.last : parts[parts.length - 2],
-      true,
-    );
+  // The form is read from the full annotation source, not `metadata.name`:
+  // for a prefixed constructor `@z.ZorphyIndex.path`, the analyzer's
+  // `metadata.name` spells only the type (`z.ZorphyIndex`) and drops the
+  // `.path` constructor, which would misclassify a path index as a symbol
+  // index. The annotation name never contains `(`, so the argument list's
+  // first paren delimits it (issue #1453).
+  final source = metadata.toSource().trimLeft();
+  final nameSource = source.startsWith('@') ? source.substring(1) : source;
+  final cutoff = nameSource.indexOf('(');
+  final name = (cutoff == -1 ? nameSource : nameSource.substring(0, cutoff))
+      .trim();
+  final parts = name.split('.');
+  if (parts.length >= 2 && parts.last == 'path') {
+    return (parts[parts.length - 2], true);
   }
   return (parts.last, false);
 }

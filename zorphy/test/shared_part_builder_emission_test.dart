@@ -315,4 +315,58 @@ abstract class \$Holder {
       );
     });
   });
+
+  group('fs-root candidate order prefers lib/ (review of #1424)', () {
+    /// Fixture: the walk-up recovers a file root for `test_pkg` from an
+    /// on-disk `.dart_tool/package_config.json`, and BOTH `<root>/nodes.dart`
+    /// (automate decoy) and `<root>/lib/nodes.dart` (preserve) exist. A
+    /// `package:` URI whose rest does not start with `lib/` must prefer the
+    /// lib-relative candidate.
+    PackageConfig assetRootWithDecoys() {
+      Directory('${tempDir.path}/.dart_tool').createSync(recursive: true);
+      File('${tempDir.path}/.dart_tool/package_config.json').writeAsStringSync(
+        '{"version":1,"packages":[{"name":"test_pkg",'
+        '"rootUri":"../","packageUri":"lib/","languageVersion":"3.11"}]}',
+      );
+      // Root-level decoy: automate options + a root-level nodes.dart.
+      File('${tempDir.path}/analysis_options.yaml')
+          .writeAsStringSync('formatter:\n  trailing_commas: automate\n');
+      File('${tempDir.path}/nodes.dart').writeAsStringSync('part of unused;');
+      // The lib/ file: preserve options.
+      Directory('${tempDir.path}/lib').createSync(recursive: true);
+      File('${tempDir.path}/lib/analysis_options.yaml')
+          .writeAsStringSync('formatter:\n  trailing_commas: preserve\n');
+      File('${tempDir.path}/lib/nodes.dart')
+          .writeAsStringSync('part of unused;');
+      // An in-memory asset: root so the walk-up candidates are what resolve.
+      return PackageConfig([
+        Package(
+          'test_pkg',
+          Uri.parse('asset:test_pkg/'),
+          languageVersion: LanguageVersion(3, 11),
+        ),
+      ]);
+    }
+
+    test('a package: URI with a non-lib/ rest prefers <root>/lib/<rest> '
+        'when both exist (review of #1424)', () {
+      final resolved = IOOverrides.runZoned(
+        () => consumerTrailingCommas(
+          assetRootWithDecoys(),
+          AssetId('test_pkg', 'lib/nodes.dart'),
+          Uri.parse('package:test_pkg/nodes.dart'),
+        ),
+        getCurrentDirectory: () => Directory(tempDir.path),
+      );
+      expect(
+        resolved,
+        TrailingCommas.preserve,
+        reason:
+            'when both <root>/nodes.dart (automate) and '
+            '<root>/lib/nodes.dart (preserve) exist, a package: URI with a '
+            'non-lib/ rest must prefer the lib-relative candidate '
+            '(review of #1424)',
+      );
+    });
+  });
 }

@@ -149,4 +149,71 @@ void main() {
       );
     });
   });
+
+  group('AC6 ZorphyBoundaryResult ergonomics (#1445)', () {
+    test('toString describes the error with the target type', () {
+      final err = BoundaryErr<String>(
+        targetType: 'String',
+        violations: [
+          const FieldViolation(path: '/a', expected: 'int', actual: 'String'),
+        ],
+      );
+      expect(err.toString(), contains('Boundary decode failed'));
+      expect(err.toString(), contains('String'));
+    });
+
+    test('getOrThrow message includes a violation code', () {
+      final err = BoundaryErr<String>(
+        targetType: 'String',
+        violations: [
+          const FieldViolation(
+            path: '/a',
+            expected: 'int',
+            actual: 'String',
+            code: 'unknown_field',
+          ),
+        ],
+      );
+      expect(
+        () => err.getOrThrow(),
+        throwsA(
+          isA<StateError>().having(
+            (StateError e) => e.message,
+            'message',
+            contains('unknown_field'),
+          ),
+        ),
+      );
+    });
+
+    test('violations is unmodifiable', () {
+      final err = BoundaryErr<String>(
+        targetType: 'String',
+        violations: [
+          const FieldViolation(path: '/a', expected: 'int', actual: 'String'),
+        ],
+      );
+      expect(
+        () => err.violations.add(
+          const FieldViolation(path: '/b', expected: 'int', actual: 'String'),
+        ),
+        throwsUnsupportedError,
+      );
+    });
+
+    test('hashCode distinguishes the type argument', () {
+      final violations = <FieldViolation>[
+        const FieldViolation(path: '/a', expected: 'int', actual: 'String'),
+      ];
+      final intErr = BoundaryErr<int>(targetType: 'T', violations: violations);
+      final stringErr = BoundaryErr<String>(
+        targetType: 'T',
+        violations: violations,
+      );
+      // == distinguishes the type ...
+      expect(intErr, isNot(stringErr));
+      // ... and hashCode must not collide across it (#1445).
+      expect(intErr.hashCode, isNot(stringErr.hashCode));
+    });
+  });
 }

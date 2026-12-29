@@ -51,6 +51,8 @@ final class ZorphyContractExtractor {
     'ZorphyValue',
     'ZorphyEntity',
     'ZorphyUnion',
+    'ZorphyState',
+    'ZorphyIntent',
   };
 
   /// Every archetype declaration in [library], in declaration order.
@@ -118,6 +120,7 @@ final class ZorphyContractExtractor {
       extraImports: extraImports,
       visited: <String>{rawName},
     );
+    final isIntent = annotation.kind == ZorphyArchetypeKind.intent;
     return ZorphyContractSpec(
       sourceLibraryUri: sourceLibraryUri,
       archetypeName: ContractExtractionHelpers._concreteName(rawName),
@@ -128,6 +131,25 @@ final class ZorphyContractExtractor {
         sourceLibraryUri,
       ),
       variants: <ZorphyContractVariantSpec>[variant],
+      replaySafe: isIntent
+          ? ContractExtractionHelpers._boolField(
+              annotation.constant,
+              'replaySafe',
+            )
+          : null,
+      intentName: isIntent
+          ? (ContractExtractionHelpers._stringField(
+                  annotation.constant,
+                  'name',
+                ) ??
+                ContractExtractionHelpers._concreteName(rawName))
+          : null,
+      digestFieldNames: isIntent
+          ? ContractExtractionHelpers._symbolFieldNames(
+              annotation.constant,
+              'identity',
+            )
+          : const <String>[],
     );
   }
 }

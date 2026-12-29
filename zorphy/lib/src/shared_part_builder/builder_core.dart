@@ -55,8 +55,11 @@ class _ZorphySharedPartBuilder extends Builder {
 
   // #1383: hierarchy-component helpers; _PkgGraph is top-level at the end of this file.
 
-  static final Map<String, _PkgGraph> _packageGraphCache =
-      <String, _PkgGraph>{};
+  // #1438: keyed on the analysis SESSION object — `session.toString()` is a
+  // constant ("Instance of 'AnalysisSessionImpl'"), so the old string key never
+  // invalidated across sessions and leaked/stale. The value maps package root
+  // -> graph, preserving the per-root dimension of the old key.
+  static Expando<Map<String, _PkgGraph>> _packageGraphCache = Expando();
 
   static bool _isGeneratedPart(String path) {
     final base = path.split('/').last;
@@ -166,8 +169,9 @@ class _ZorphySharedPartBuilder extends Builder {
     // Normalize away any trailing slash so libDir.path matches the paths
     // listSync returns and the lib-relative AssetId rel is exact (#1383).
     final rootPath = packageRoot.path.replaceAll(RegExp(r'/+$'), '');
-    final cacheKey = '${inputLibrary.session}|$rootPath';
-    final cached = _packageGraphCache[cacheKey];
+    final perRoot = _packageGraphCache[inputLibrary.session] ??=
+        <String, _PkgGraph>{};
+    final cached = perRoot[rootPath];
     if (cached != null) return cached;
     final resolver = buildStep.resolver;
     final libraries = <LibraryElement>[];
@@ -206,7 +210,7 @@ class _ZorphySharedPartBuilder extends Builder {
       }
     }
     final graph = _PkgGraph(libraries, importers);
-    _packageGraphCache[cacheKey] = graph;
+    perRoot[rootPath] = graph;
     return graph;
   }
 

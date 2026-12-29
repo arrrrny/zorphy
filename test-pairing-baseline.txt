@@ -20,13 +20,10 @@ zorphy/lib/src/cli/services/doctor_service.dart
 zorphy/lib/src/cli/services/project_validator.dart
 zorphy/lib/src/cli/services/project_validator/checks_annotation.dart
 zorphy/lib/src/cli/services/project_validator/checks_legacy_key.dart
-zorphy/lib/src/cli/services/project_validator/checks_parts.dart
 zorphy/lib/src/cli/services/project_validator/checks_prefix.dart
-zorphy/lib/src/cli/services/project_validator/checks_pubspec.dart
 zorphy/lib/src/cli/services/version_checker_hooks.dart
 zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
-zorphy/lib/src/contract_test/zorphy_contract_spec.dart
 zorphy/lib/src/emission/archetype_composer/patch_surface.dart
 zorphy/lib/src/emission/boundary_codec_emitter/classify.dart
 zorphy/lib/src/emission/boundary_codec_emitter/decode_collections.dart
@@ -83,10 +80,6 @@ zorphy/lib/src/plugin/zorphy_plugin.dart
 zorphy_annotation/lib/src/list_patch_op.dart
 zorphy_annotation/lib/src/map_patch_op.dart
 zorphy_annotation/lib/src/patch.dart
-zorphy_annotation/lib/src/patch_base.dart
-zorphy_annotation/lib/src/patch_values.dart
-zorphy_annotation/lib/src/patch_wire/op_decode.dart
-zorphy_annotation/lib/src/patch_wire/patch_decode.dart
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
 zorphy_annotation/lib/src/query/field.dart
 zorphy_annotation/lib/src/query/query_iterables.dart
