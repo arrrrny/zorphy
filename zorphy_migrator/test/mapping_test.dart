@@ -137,7 +137,7 @@ void main() {
 
       expect(source, contains(r'@ZorphyEntity(principalKey: #id)'));
       expect(source, contains(r'abstract class $User'));
-      expect(source, contains('String get id;'));
+      expect(source, contains('final String id;'));
       expect(source, isNot(contains(r'@ZorphyValue()')));
     });
 
@@ -159,7 +159,7 @@ void main() {
       },
     );
 
-    test('a class whose id is not a String is a value, not an entity', () {
+    test('an int id is an entity principal key, not a value', () {
       final source = ZorphyRenderer(siblingClassNames: const {'User'}).render(
         model(
           name: 'User',
@@ -169,8 +169,9 @@ void main() {
         ),
       );
 
-      expect(source, contains(r'@ZorphyValue()'));
-      expect(source, isNot(contains('principalKey')));
+      expect(source, contains(r'@ZorphyEntity(principalKey: #id)'));
+      expect(source, contains('final int id;'));
+      expect(source, isNot(contains(r'@ZorphyValue()')));
     });
 
     test('type parameters are carried onto the `\$` class', () {
@@ -185,12 +186,13 @@ void main() {
       );
 
       expect(source, contains(r'abstract class $Box<T>'));
-      expect(source, contains('T get value;'));
+      expect(source, contains('final T value;'));
     });
   });
 
   group('ZorphyRenderer.render — field annotations', () {
-    test('a `@Default` alone becomes `@JsonKey(defaultValue: …)`', () {
+    test('a `@Default` alone moves into a const constructor, never a dead '
+        '@JsonKey(defaultValue:)', () {
       final source = ZorphyRenderer(siblingClassNames: const {'User'}).render(
         model(
           name: 'User',
@@ -205,11 +207,35 @@ void main() {
         ),
       );
 
-      expect(source, contains("@JsonKey(defaultValue: 'guest')"));
-      expect(source, contains('String get role;'));
+      expect(source, contains("this.role = 'guest'"));
+      expect(source, contains('final String role;'));
+      expect(source, isNot(contains('@JsonKey(defaultValue:')));
     });
 
-    test('a `@JsonKey` and a `@Default` merge into ONE annotation', () {
+    test('a collection-literal default is emitted as const (optional '
+        'defaults must be constant)', () {
+      final source = ZorphyRenderer(siblingClassNames: const {'User'}).render(
+        model(
+          name: 'User',
+          fields: const [
+            FreezedField(
+              name: 'tags',
+              type: 'List<String>',
+              isRequired: false,
+              defaultExpression: '[]',
+            ),
+          ],
+        ),
+      );
+
+      // `this.tags = []` would not compile (an optional default must be a
+      // constant expression); the renderer const-ifies the collection literal.
+      expect(source, contains('this.tags = const []'));
+      expect(source, isNot(contains('this.tags = []')));
+    });
+
+    test('a `@JsonKey` and a `@Default` keep one annotation, the default in '
+        'the constructor', () {
       final source = ZorphyRenderer(siblingClassNames: const {'User'}).render(
         model(
           name: 'User',
@@ -225,9 +251,11 @@ void main() {
         ),
       );
 
-      // The wire name is preserved AND the default is folded in — one
-      // annotation, never two competing `@JsonKey`s.
-      expect(source, contains("@JsonKey(defaultValue: 'guest', name: 'r')"));
+      // The wire name rides the field; the default moves to the const
+      // constructor — still exactly one `@JsonKey`, never a dead default.
+      expect(source, contains("@JsonKey(name: 'r')"));
+      expect(source, contains("this.role = 'guest'"));
+      expect(source, isNot(contains('@JsonKey(defaultValue:')));
       expect(RegExp('@JsonKey\\(').allMatches(source), hasLength(1));
     });
 
@@ -247,8 +275,8 @@ void main() {
         ),
       );
 
-      expect(source, contains('///A user.'));
-      expect(source, contains('///second line.'));
+      expect(source, contains('/// A user.'));
+      expect(source, contains('/// second line.'));
       expect(source, contains('/// the identity'));
       expect(source, isNot(contains('///- ')));
     });
@@ -319,7 +347,7 @@ void main() {
         union(docComment: '///- A result.'),
       );
 
-      expect(source, contains('///A result.'));
+      expect(source, contains('/// A result.'));
     });
 
     test('variant fields keep their `@JsonKey` and `@Default`', () {
@@ -354,8 +382,10 @@ void main() {
             ),
           );
 
-      expect(source, contains("@JsonKey(defaultValue: 0, name: 'c')"));
+      expect(source, contains("@JsonKey(name: 'c')"));
+      expect(source, contains('this.code = 0'));
       expect(source, contains('final int code;'));
+      expect(source, isNot(contains('@JsonKey(defaultValue:')));
     });
   });
 
@@ -377,13 +407,13 @@ void main() {
             ),
           );
 
-      expect(source, contains('URLRequest get request;'));
+      expect(source, contains('final URLRequest request;'));
       expect(source, isNot(contains('URLRequest_')));
       expect(source, contains(r'abstract class $URLResponse'));
-      // The class doc rides the archetype and the field doc its getter, both
-      // normalized to the working `///X` form.
-      expect(source, contains('///A response.'));
-      expect(source, contains('///what was asked'));
+      // The class doc rides the archetype and the field doc its field, both
+      // normalized to the working `/// X` form (leading space preserved).
+      expect(source, contains('/// A response.'));
+      expect(source, contains('/// what was asked'));
       expect(source, isNot(contains('///- ')));
     });
 
@@ -408,7 +438,7 @@ void main() {
       final rendered = ZorphyRenderer().render(source);
 
       expect(rendered, contains('enum Mode {'));
-      expect(rendered, contains('///How fast to go.'));
+      expect(rendered, contains('/// How fast to go.'));
       expect(
         rendered.indexOf('Fast') < rendered.indexOf('Slow'),
         isTrue,
@@ -456,29 +486,28 @@ void main() {
       expect(source, isNot(contains('URLRequest_')));
     });
 
-    test(
-      'an exchangeable field default becomes `@JsonKey(defaultValue: …)`',
-      () {
-        final source = ZorphyRenderer().render(
-          exchangeable(
-            fields: const [
-              FreezedField(name: 'url', type: 'String', isRequired: true),
-              FreezedField(
-                name: 'decode',
-                type: 'bool',
-                isRequired: false,
-                defaultExpression: 'false',
-              ),
-            ],
-          ),
-        );
+    test('an exchangeable field default moves into the const constructor, '
+        'never a dead `@JsonKey(defaultValue:)`', () {
+      final source = ZorphyRenderer().render(
+        exchangeable(
+          fields: const [
+            FreezedField(name: 'url', type: 'String', isRequired: true),
+            FreezedField(
+              name: 'decode',
+              type: 'bool',
+              isRequired: false,
+              defaultExpression: 'false',
+            ),
+          ],
+        ),
+      );
 
-        // Only the field that carries a default is annotated.
-        expect(source, contains('@JsonKey(defaultValue: false)'));
-        expect(RegExp('@JsonKey\\(').allMatches(source), hasLength(1));
-        expect(source, contains('bool get decode;'));
-      },
-    );
+      // The default rides the constructor; the field is a plain final with
+      // no dead @JsonKey(defaultValue:) annotation.
+      expect(source, contains('this.decode = false'));
+      expect(source, contains('final bool decode;'));
+      expect(source, isNot(contains('@JsonKey(defaultValue:')));
+    });
 
     test('a nullable function-typed parameter keeps its `?`', () {
       final source = ZorphyRenderer().render(
