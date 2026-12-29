@@ -39,7 +39,7 @@ $ dart test -j 2 test/cli/services/import_resolver_test.dart --plain-name "NOT i
 00:00 +0 -1: resolveImports — umbrella-provided $-#1421 discovers an umbrella type that is NOT in any old hardcoded list (criterion 4 data-driven scan) [E]
   Expected: not contains 'import \'../zfa_brand_new_archetype/zfa_brand_new_archetype.dart\';'
     Actual: Set:['import \'../zfa_brand_new_archetype/zfa_brand_new_archetype.dart\';']
-00:00 +0 -1: Some tests failed.
+→ 00:00 +0 -1: Some tests failed.
 ```
 
 The old hardcoded list did not contain the archetype, so the resolver treated
@@ -71,6 +71,7 @@ $ dart test -j 2 test/runtime/entity_creator_test.dart --plain-name "unmatched c
 00:00 +0 -1: EntityCreator.addFields an unmatched class yields a typed failure [E]
   Expected: false
     Actual: <true>
+→ 00:00 +0 -1: Some tests failed.
 ```
 
 **GREEN:** `_findEntityClass` now targets only the `$ClassName` archetype (a
@@ -89,6 +90,7 @@ $ dart test -j 2 test/cli/typed_exception_handling_test.dart --plain-name "addFi
 00:00 +0 -1: EntityCreator typed exception handling addFields returns a structured failure with stack trace on error [E]
   Expected: false
     Actual: <true>
+→ 00:00 +0 -1: Some tests failed.
 ```
 
 **GREEN:** the empty-fields short-circuit now runs AFTER the class-existence
