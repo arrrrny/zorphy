@@ -100,3 +100,71 @@ The emitted intent digest map is mirrored from the generated
 `intentDigest()` (digest fields, `wireName ?? name` keys, encoder values) and
 is exercised by the emitter test; a real consumer build is owned by the merge
 gate's clean-checkout run.
+
+---
+
+## Cycle 3 — RED then GREEN: PR #1472 review fixes (digest filter + state mock row)
+
+**Test-first step.** Added, before any lib source change: three emitter tests
+in `test/contract_test/contract_test_ast_emitter/variant_group_test.dart` (an
+intent digest map excludes an `includeInDigest: false` field with no identity;
+the same when a declared `identity` names it; a state spec emitting the
+deterministic mock row) and a paired extractor test
+`test/contract_test/zorphy_contract_extractor/field_extraction_test.dart`
+(the extractor carries `includeInDigest`/`isIgnored` from the `@ZorphyField`
+annotation, and the two flags are independent).
+
+**RED evidence (command run, output excerpted).** Against the pre-fix tree
+(the spec fields were added first so the new tests compile; the extractor and
+emitter still did not honor them):
+
+```
+cd zorphy && dart test -j 2 \
+  test/contract_test/contract_test_ast_emitter/variant_group_test.dart \
+  test/contract_test/zorphy_contract_extractor/field_extraction_test.dart
+```
+
+```
+00:11 +4 -4: Some tests failed.
+
+Failing tests:
+  ...variant_group_test.dart: issue 1472: ... a state emits the deterministic mock row
+  ...variant_group_test.dart: issue 1472: ... an intent digest map excludes an includeInDigest:false field with no identity
+  ...variant_group_test.dart: issue 1472: ... an intent digest map intersects a declared identity with the digest predicate
+  ...field_extraction_test.dart: carries includeInDigest and ignore from the field annotation
+```
+
+Matcher excerpts: the extractor test failed `Expected: false, Actual: <true>`
+on `refreshToken.includeInDigest` (the flag was not extracted); the intent
+tests failed because the emitted compute map still contained the excluded
+field; the state test failed `Which: does not contain 'seeds deterministic,
+list-agreeing mock fixtures'` (the mock row was gated off for state).
+
+**Fix.** `zorphy_contract_spec.dart`: `includeInDigest`/`isIgnored` added to
+`ZorphyContractFieldSpec` (defaults preserve prior behavior). In
+`zorphy_contract_extractor_helpers.dart`: `_digestFlags` reads both from the
+`@ZorphyField` annotation. `field_extraction.dart`: the flags are read per
+getter and threaded onto the spec field. `variant_group.dart`: `_intentRows`
+filters `digestFields` by the same predicate the generated `intentDigest()`
+uses (`!isIgnored && includeInDigest && (identity empty || identity contains
+name)` — mirroring `ZorphyNodeDigest.digests`), and the deterministic-mock row
+gate now includes `ZorphyArchetypeKind.state` (the composer emits
+`<Name>MockData` for state, so the row is valid coverage). Also removed the
+stale `test-pairing-baseline.txt` entry for `zorphy_contract_spec.dart`
+(now paired by its asserting test) and added the trailing newlines the review
+flagged.
+
+**GREEN evidence (command run, output excerpted):**
+
+```
+cd zorphy && dart test -j 2 \
+  test/contract_test/contract_test_ast_emitter/variant_group_test.dart \
+  test/contract_test/zorphy_contract_extractor/field_extraction_test.dart
+→ 00:02 +8: All tests passed!
+
+cd zorphy && dart test -j 2 <contract_test area, two slices>
+→ 111 passed / 11 passed — all green
+
+cd zorphy && dart analyze lib/src/contract_test
+→ No issues found!
+```

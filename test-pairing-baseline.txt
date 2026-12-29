@@ -26,7 +26,6 @@ zorphy/lib/src/cli/services/project_validator/checks_pubspec.dart
 zorphy/lib/src/cli/services/version_checker_hooks.dart
 zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
-zorphy/lib/src/contract_test/zorphy_contract_spec.dart
 zorphy/lib/src/emission/archetype_composer/patch_surface.dart
 zorphy/lib/src/emission/boundary_codec_emitter/classify.dart
 zorphy/lib/src/emission/boundary_codec_emitter/decode_collections.dart

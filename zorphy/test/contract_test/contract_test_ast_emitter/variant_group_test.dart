@@ -27,6 +27,51 @@ ZorphyContractSpec _value(
   ],
 );
 
+ZorphyContractSpec _intentSpec(
+  List<ZorphyContractFieldSpec> fields, {
+  List<String> digestFieldNames = const <String>[],
+}) => ZorphyContractSpec(
+  sourceLibraryUri: 'package:sample/lib/src/intent.dart',
+  archetypeName: 'ZfaRefreshIntent',
+  kind: ZorphyArchetypeKind.intent,
+  discriminatorKey: 'kind',
+  replaySafe: false,
+  intentName: 'RefreshSession',
+  digestFieldNames: digestFieldNames,
+  variants: [
+    ZorphyContractVariantSpec(
+      concreteClassName: 'ZfaRefreshIntent',
+      fields: fields,
+      pointerPaths: <String>[for (final f in fields) f.pointerPath],
+    ),
+  ],
+);
+
+ZorphyContractSpec _stateSpec() => ZorphyContractSpec(
+  sourceLibraryUri: 'package:sample/lib/src/state.dart',
+  archetypeName: 'ZfaStateNode',
+  kind: ZorphyArchetypeKind.state,
+  discriminatorKey: 'kind',
+  variants: [
+    ZorphyContractVariantSpec(
+      concreteClassName: 'ZfaStateNode',
+      fields: <ZorphyContractFieldSpec>[
+        const ZorphyContractFieldSpec(
+          name: 'id',
+          dartTypeSource: 'String',
+          typeKind: ContractFieldTypeKind.string,
+        ),
+        const ZorphyContractFieldSpec(
+          name: 'revision',
+          dartTypeSource: 'int',
+          typeKind: ContractFieldTypeKind.int,
+        ),
+      ],
+      pointerPaths: const <String>['/id', '/revision'],
+    ),
+  ],
+);
+
 void main() {
   const plain = ZorphyContractFieldSpec(
     name: 'count',
@@ -76,7 +121,7 @@ void main() {
     expect(emitted, contains('final updated1'));
     expect(emitted, contains('final bad0 ='));
     expect(emitted, contains('final bad1 ='));
-    expect(emitted, contains('omittedNullable_0Wire.remove(\'cause\')'));
+    expect(emitted, contains("omittedNullable_0Wire.remove('cause')"));
   });
 
   test('fromTrusted rows follow the variant flag', () {
@@ -108,5 +153,66 @@ void main() {
     expect(emitted, contains('Uint8List.fromList'));
     expect(emitted, contains('final trusted ='));
     expect(emitted, contains("'bytes'"));
+  });
+
+  group('issue 1472: intent digest map and state mock gate', () {
+    test('an intent digest map excludes an includeInDigest:false field with no identity', () {
+      final generated = ContractTestAstEmitter().emit(
+        _intentSpec(<ZorphyContractFieldSpec>[
+          const ZorphyContractFieldSpec(
+            name: 'target',
+            dartTypeSource: 'String',
+            typeKind: ContractFieldTypeKind.string,
+          ),
+          const ZorphyContractFieldSpec(
+            name: 'refreshToken',
+            dartTypeSource: 'String',
+            typeKind: ContractFieldTypeKind.string,
+            includeInDigest: false,
+          ),
+        ]),
+      );
+      // The map the generated `intentDigest()` is compared against must carry
+      // the digesting field and omit the excluded one, or the emitted
+      // expectation is false on correct code (review finding, PR #1472).
+      expect(generated, contains("'target': baseline.toWire()['target']"));
+      expect(
+        generated,
+        isNot(contains("'refreshToken': baseline.toWire()['refreshToken']")),
+      );
+    });
+
+    test('an intent digest map intersects a declared identity with the digest predicate', () {
+      final generated = ContractTestAstEmitter().emit(
+        _intentSpec(<ZorphyContractFieldSpec>[
+          const ZorphyContractFieldSpec(
+            name: 'target',
+            dartTypeSource: 'String',
+            typeKind: ContractFieldTypeKind.string,
+          ),
+          const ZorphyContractFieldSpec(
+            name: 'refreshToken',
+            dartTypeSource: 'String',
+            typeKind: ContractFieldTypeKind.string,
+            includeInDigest: false,
+          ),
+        ], digestFieldNames: const <String>['target', 'refreshToken']),
+      );
+      // The identity names refreshToken, but the field does not digest — the
+      // map must still exclude it, the way the generated digest does.
+      expect(generated, contains("'target': baseline.toWire()['target']"));
+      expect(
+        generated,
+        isNot(contains("'refreshToken': baseline.toWire()['refreshToken']")),
+      );
+    });
+
+    test('a state emits the deterministic mock row', () {
+      final generated = ContractTestAstEmitter().emit(_stateSpec());
+      // The composer emits `<Name>MockData` for state, so the mock row is
+      // valid coverage there — the gate must not drop it (review finding,
+      // PR #1472).
+      expect(generated, contains('seeds deterministic, list-agreeing mock fixtures'));
+    });
   });
 }

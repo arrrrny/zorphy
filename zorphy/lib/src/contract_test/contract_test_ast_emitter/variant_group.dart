@@ -308,7 +308,8 @@ extension _ContractVariantGroup on ContractTestAstEmitter {
     if (variant.fields.isNotEmpty &&
         (spec.kind == ZorphyArchetypeKind.entity ||
             spec.kind == ZorphyArchetypeKind.value ||
-            spec.kind == ZorphyArchetypeKind.union)) {
+            spec.kind == ZorphyArchetypeKind.union ||
+            spec.kind == ZorphyArchetypeKind.state)) {
       groups.add(
         _test(
           'seeds deterministic, list-agreeing mock fixtures',
@@ -334,16 +335,23 @@ extension _ContractVariantGroup on ContractTestAstEmitter {
   /// set, keyed by wire name with wire values — the same map the generated
   /// `intentDigest()` builds (digest fields, `wireName ?? name` keys, encoder
   /// values), so a mutant on either side fails here.
+  ///
+  /// The digest set is filtered by the same predicate the generated digest
+  /// uses (PR #1472 finding): an ignored or `includeInDigest: false` field
+  /// never participates, and a declared `identity` allowlist narrows the
+  /// rest — mirroring `ZorphyNodeDigest.digests`.
   List<Code> _intentRows(
     ZorphyContractSpec spec,
     ZorphyContractVariantSpec variant,
   ) {
     final name = spec.intentName ?? spec.archetypeName;
-    final digestFields = spec.digestFieldNames.isEmpty
-        ? variant.fields
-        : variant.fields
-            .where((f) => spec.digestFieldNames.contains(f.name))
-            .toList(growable: false);
+    final digestFields = variant.fields
+        .where((f) =>
+            !f.isIgnored &&
+            f.includeInDigest &&
+            (spec.digestFieldNames.isEmpty ||
+                spec.digestFieldNames.contains(f.name)))
+        .toList(growable: false);
     final entries = <Object, Object>{
       for (final f in digestFields)
         f.wireKey: refer('baseline')

@@ -40,6 +40,19 @@ final class ZorphyContractFieldSpec {
   final ZorphyContractFieldSpec? keyType;
   final ZorphyContractVariantSpec? nestedVariant;
 
+  /// Whether the field participates in a `@ZorphyIntent`'s `intentDigest()`
+  /// (`@ZorphyField(includeInDigest: false)` excludes it; default true).
+  ///
+  /// Mirrors `ZorphyFieldIr.includeInDigest` so the emitter's digest map and
+  /// the generated digest agree (PR #1472 finding).
+  final bool includeInDigest;
+
+  /// Whether the field is excluded from the wire
+  /// (`@ZorphyField(ignore: true)`); default false.
+  ///
+  /// Mirrors `ZorphyFieldIr.isIgnored`. Independent of [includeInDigest].
+  final bool isIgnored;
+
   const ZorphyContractFieldSpec({
     required this.name,
     required this.dartTypeSource,
@@ -51,6 +64,8 @@ final class ZorphyContractFieldSpec {
     this.elementType,
     this.keyType,
     this.nestedVariant,
+    this.includeInDigest = true,
+    this.isIgnored = false,
   }) : wireKey = wireKey ?? name,
        pointerPath = pointerPath ?? '/${wireKey ?? name}';
 }

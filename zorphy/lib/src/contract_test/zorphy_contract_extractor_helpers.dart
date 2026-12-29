@@ -144,6 +144,29 @@ class ContractExtractionHelpers {
     return field.toBoolValue();
   }
 
+  /// The digest/wire flags declared on a field's `@ZorphyField` annotation,
+  /// defaulting to "digests and on the wire" (zorphy#1273).
+  ///
+  /// Mirrors `ZorphyFieldIr.isIgnored`/`includeInDigest` so the contract spec
+  /// can filter the intent digest map the way the generated
+  /// `intentDigest()` does (PR #1472 finding).
+  static ({bool includeInDigest, bool isIgnored}) _digestFlags(
+    GetterElement getter,
+  ) {
+    var includeInDigest = true;
+    var isIgnored = false;
+    for (final annotation in getter.metadata.annotations) {
+      final constant = annotation.computeConstantValue();
+      if (constant == null) continue;
+      if (constant.type?.element?.name != 'ZorphyField') continue;
+      final ignore = _boolField(constant, 'ignore');
+      if (ignore != null) isIgnored = ignore;
+      final inDigest = _boolField(constant, 'includeInDigest');
+      if (inDigest != null) includeInDigest = inDigest;
+    }
+    return (includeInDigest: includeInDigest, isIgnored: isIgnored);
+  }
+
   /// A `Symbol`/`List<Symbol>` annotation field as field names
   /// (`#target` -> `['target']`), mirroring the parser's `_readSymbolFields`
   /// (issues #843/#1273). Non-symbol entries are dropped.
