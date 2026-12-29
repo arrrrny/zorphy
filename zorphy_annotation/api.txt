@@ -511,7 +511,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     name (getter: String?)
     replaySafe (getter: bool)
   ZorphyIntentBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
-  ZorphyIntentDescriptor (class<I extends ZorphyIntentBase> extends Object, abstract, interface):
+  ZorphyIntentDescriptor (class<I extends ZorphyIntentBase> extends Object implements ZorphyWireDescriptor<I>, abstract, interface):
     discriminator (getter: String)
     intentName (getter: String)
     replaySafe (getter: bool)
@@ -664,7 +664,8 @@ package:zorphy_annotation/zorphy_annotation.dart:
     discriminator (getter: String)
     explicitSubTypes (getter: List<Type>)
   ZorphyStateBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
-  ZorphyTypeDescriptor (class<T extends ZorphyPolymorphicBase> extends Object, abstract, interface):
+  ZorphyStateDescriptor (class<T extends ZorphyStateBase> extends Object implements ZorphyWireDescriptor<T>, abstract, interface)
+  ZorphyTypeDescriptor (class<T extends ZorphyPolymorphicBase> extends Object implements ZorphyWireDescriptor<T>, abstract, interface):
     fields (getter: List<Field<T, Object?>>)
     typeName (getter: String)
     fieldByPath (method: Field<T, Object?>? Function(String))
@@ -674,6 +675,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     new (const constructor: ZorphyUnion Function({String discriminator = 'kind'}))
     discriminator (getter: String)
   ZorphyUnionBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
+  ZorphyUnionDescriptor (class<T extends ZorphyUnionBase> extends Object implements ZorphyWireDescriptor<T>, abstract, interface)
   ZorphyValue (class extends Object, final):
     new (const constructor: ZorphyValue Function({String discriminator = 'kind', List<Type> explicitSubTypes = []}))
     discriminator (getter: String)
@@ -693,6 +695,8 @@ package:zorphy_annotation/zorphy_annotation.dart:
     encodeWire (method: Map<String, Object?>? Function(Object?))
     entryFor (method: ZorphyWireCodecEntry<Base>? Function(String))
     typeNameOf (method: String? Function(Object?))
+  ZorphyWireDescriptor (class<T> extends Object, abstract, interface):
+    fromWire (method: ZorphyBoundaryResult<T> Function(Map<String, Object?>))
   ZorphyWireEncodable (class extends Object, abstract, interface):
     toWire (method: Map<String, Object?> Function())
   ZorphyWireMode (enum):
@@ -867,12 +871,15 @@ package:zorphy_annotation/zorphy.dart:
   ZorphySingleKeyDigestible (see above)
   ZorphyState (see above)
   ZorphyStateBase (see above)
+  ZorphyStateDescriptor (see above)
   ZorphyTypeDescriptor (see above)
   ZorphyUnion (see above)
   ZorphyUnionBase (see above)
+  ZorphyUnionDescriptor (see above)
   ZorphyValue (see above)
   ZorphyValueBase (see above)
   ZorphyValueDescriptor (see above)
+  ZorphyWireDescriptor (see above)
   ZorphyWireEncodable (see above)
   ZorphyWireMode (see above)
   CollectionFieldOps (see above)

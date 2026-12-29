@@ -1,5 +1,6 @@
 import 'archetype_bases.dart';
 import 'boundary.dart';
+import 'zorphy_entity_descriptor.dart';
 
 /// A reflection-free, generic runtime seam over a generated `@ZorphyIntent`.
 ///
@@ -21,7 +22,8 @@ import 'boundary.dart';
 /// [I] is the node's OWN generated type, so [fromWire] re-types onto the node's
 /// contract: a sealed root's descriptor dispatches on the discriminator and
 /// returns the leaf it decoded, exactly as the root's static `fromWire` does.
-abstract interface class ZorphyIntentDescriptor<I extends ZorphyIntentBase> {
+abstract interface class ZorphyIntentDescriptor<I extends ZorphyIntentBase>
+    implements ZorphyWireDescriptor<I> {
   /// The intent's declared wire/identity name — `@ZorphyIntent(name: ...)`, or
   /// the generated class name when the annotation sets none.
   ///
@@ -41,6 +43,7 @@ abstract interface class ZorphyIntentDescriptor<I extends ZorphyIntentBase> {
 
   /// Decodes [raw] at the trust boundary — the generic seam over the generated
   /// static `fromWire`, which never leaks a raw [TypeError]/[CastError].
+  @override
   ZorphyBoundaryResult<I> fromWire(Map<String, Object?> raw);
 
   /// Decodes [raw] carrying one decoder per type parameter of a generic intent

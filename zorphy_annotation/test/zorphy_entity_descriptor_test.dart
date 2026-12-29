@@ -311,6 +311,25 @@ void main() {
         ),
       );
     });
+
+    group('common wire-descriptor contract (issue #1462)', () {
+      test('a type descriptor satisfies the shared wire contract', () {
+        final ZorphyWireDescriptor<_Value> asWire = _ValueDescriptor();
+        expect(asWire.fromWire(const {'label': 'y'}).getOrThrow().label, 'y');
+      });
+
+      test('state and union descriptors satisfy the shared wire contract', () {
+        final ZorphyWireDescriptor<_FakeState> stateWire =
+            _FakeStateDescriptor();
+        final ZorphyWireDescriptor<_FakeUnion> unionWire =
+            _FakeUnionDescriptor();
+
+        expect(stateWire.fromWire(const {}).getOrThrow(), isA<_FakeState>());
+        expect(unionWire.fromWire(const {}).getOrThrow(), isA<_FakeUnion>());
+        expect(stateWire, isA<ZorphyWireDescriptor<_FakeState>>());
+        expect(unionWire, isA<ZorphyWireDescriptor<_FakeUnion>>());
+      });
+    });
   });
 }
 
@@ -447,4 +466,31 @@ final class _CapableCompositeDescriptor extends _CompositeDescriptor
 
   @override
   String keyDigestOf(Object? key) => 'composite:$key';
+}
+
+// AC4 (issue #1462): the descriptor strategy for the state and union
+// archetypes — both conform to the common wire-descriptor contract, exactly
+// like the value and intent families.
+final class _FakeState implements ZorphyStateBase {
+  const _FakeState();
+}
+
+final class _FakeUnion implements ZorphyUnionBase {
+  const _FakeUnion();
+}
+
+final class _FakeStateDescriptor implements ZorphyStateDescriptor<_FakeState> {
+  const _FakeStateDescriptor();
+
+  @override
+  ZorphyBoundaryResult<_FakeState> fromWire(Map<String, Object?> raw) =>
+      const BoundaryOk<_FakeState>(_FakeState());
+}
+
+final class _FakeUnionDescriptor implements ZorphyUnionDescriptor<_FakeUnion> {
+  const _FakeUnionDescriptor();
+
+  @override
+  ZorphyBoundaryResult<_FakeUnion> fromWire(Map<String, Object?> raw) =>
+      const BoundaryOk<_FakeUnion>(_FakeUnion());
 }
