@@ -26,7 +26,7 @@ const convertibleFixtures = [
 ];
 
 /// Fixtures that must stay untouched and land in the report.
-const reportOnlyFixtures = ['unfreezed', 'custom_method'];
+const reportOnlyFixtures = ['unfreezed', 'custom_method', 'assert_field', 'json_converter_field'];
 
 void main() {
   group('golden fixtures', () {
@@ -50,7 +50,7 @@ void main() {
           siblingClassNames: models.map((m) => m.name).toSet(),
         );
         final rewriter = Rewriter();
-        final revised = rewriter.applySpans(
+        final revised = rewriter.revise(
           source,
           replacementsFor(models, renderer.render),
         );
@@ -631,6 +631,7 @@ class EmptyBody_ {
         'Usage:\n'
         '  zorphy_migrator migrate <path> [--dry-run] [--apply] '
         '[--report <file>] [--fail-on-manual]\n'
+        '  zorphy_migrator --version\n'
         '\n',
       );
       expect(err, isEmpty);
@@ -718,11 +719,15 @@ class EmptyBody_ {
       expect(err, contains('No migratable Dart files found under'));
     });
 
-    test('a shared part file is not a migration source', () async {
+    test('a generated shared part file is not a migration source', () async {
       final dir = stageFixture('simple_class');
       File(p.join(dir, 'input.dart')).deleteSync();
+      // A real generation banner marks it generated, so it is skipped (issue
+      // #1459) and, with input.dart removed, nothing migratable remains. A
+      // hand-written part with no banner is NOT skipped — covered in
+      // cli_test and v3_correctness_test.
       File(p.join(dir, 'shared.part.dart')).writeAsStringSync(
-        '// a generated shared part\n'
+        '// @generated\n'
         "part of 'library.dart';\n",
       );
 
