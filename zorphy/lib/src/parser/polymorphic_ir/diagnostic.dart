@@ -94,7 +94,20 @@ enum ZorphyDiagnosticCode {
   /// is reported as a warning (zorphy#1060), not `e009InvalidIntentIdentity`
   /// (E009, an *error* for an invalid `@ZorphyIntent(identity: …)` entry):
   /// the generic-entity condition got its own warning code (finding on #1453).
-  w009GenericEntity;
+  w009GenericEntity,
+
+  /// `ZORPHY_E012` — a `@ZorphyField(unknownEnumValue:)` constant whose enum
+  /// does not match the field's enum type (#1452).
+  e012UnknownEnumTypeMismatch,
+
+  /// `ZORPHY_E013` — a mixin that contributes instance fields, or an
+  /// extension-typed field, on an archetype spec (#1452).
+  e013UnsupportedMixInOrExtension,
+
+  /// `ZORPHY_E014` — a private member (`_secret`) on an archetype spec
+  /// (#1452). Renumbered from E011: E011 is the interface-type-parameter
+  /// drop (#1453); no two conditions share a wire code.
+  e014PrivateField;
 
   /// The wire code (`ZORPHY_E001`, ...), stable across releases.
   ///
@@ -120,6 +133,9 @@ enum ZorphyDiagnosticCode {
     lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
     w007LegacyCompositeKeyBase => 'ZORPHY_W007',
     w009GenericEntity => 'ZORPHY_W009',
+    e012UnknownEnumTypeMismatch => 'ZORPHY_E012',
+    e013UnsupportedMixInOrExtension => 'ZORPHY_E013',
+    e014PrivateField => 'ZORPHY_E014',
   };
 }
 

@@ -159,3 +159,118 @@ $ cd zorphy && dart test -j 2 test/release/module_size_test.dart
 - `dart format` on the six contract_test files (two lib files, four tests).
 - Backfilled `specs/1453-diagnostic-code-collisions/tdd/test-list.md` and
   `specs/1454-contract-test-build/tdd/test-list.md`.
+
+## 7. PRISTINE BASE GREEN repair (task d8dfaaf3): module ceiling, #1486 reconciliation, 1448/1461 test-lists, api golden
+
+Concurrent PRs #1477, #1491 and #1486 merged to master (`bdf1f8bc`) after the
+earlier repairs and re-red the repo-wide guards again: `module_size_test`
+(seven modules over the 350-LOC ceiling), `tdd_backfill_completeness_test`
+(specs 1448 and 1461 had no `tdd/test-list.md`), the runtime hierarchy-resolver
+expectations left inconsistent by #1486's merge resolution (the merge adopted
+master's ZORPHY_E011 interface drop in `node_reader_types.dart` and the repro
+test, while one evaluated-test group still asserted "kept"), the `api.txt`
+golden, `dart analyze --fatal-warnings` (unused imports in two plugin tests)
+and `dart format` (six files).
+
+**RED evidence**
+
+```
+$ cd zorphy && dart test -j 2 test/release/module_size_test.dart
+00:00 +0 -1: every module of the nine monoliths is <= 350 LOC [E]
+  Actual: ['zorphy/lib/src/emission/polymorphic_class_emitter.dart: 355',
+    'zorphy/lib/src/parser/hierarchy_resolver.dart: 425',
+    'zorphy/lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart: 416',
+    'zorphy/lib/src/parser/hierarchy_resolver/node_reader_fields.dart: 393',
+    'zorphy/lib/src/parser/hierarchy_resolver/node_reader.dart: 386',
+    'zorphy/lib/src/emission/archetype_composer.dart: 435',
+    'zorphy/lib/src/parser/polymorphic_ir/node_ir.dart: 360']
+→ 00:00 +0 -1: Some tests failed.
+```
+
+```
+$ cd zorphy && dart test -j 2 test/runtime/hierarchy_resolver_evaluated_test.dart
+00:16 +49 -2: Some tests failed.
+
+Failing tests:
+  test/runtime/hierarchy_resolver_evaluated_test.dart: unions a variant implementing a DIFFERENT root keeps that parent and is reported as a dropped union edge
+  test/runtime/hierarchy_resolver_evaluated_test.dart: generic interfaces on intents (E006 member-drop removed) an interface naming the own parameter is kept, not dropped
+→ Some tests failed.
+```
+
+**What changed (behavior-preserving):**
+
+- New same-library part `resolver_checks.dart` (337 LOC) collects the #1448
+  ancestry helpers and E002 diagnostics from `resolver_graph_checks.dart`
+  (416 → 309 LOC), `_checkUnsupportedMixInsAndExtensions` from
+  `node_reader.dart` (386 → 341 LOC), `_checkUnknownEnumValueType` and
+  `_mentionsUnmirrorableMember` from `node_reader_fields.dart` (393 → 308 LOC),
+  the Phase 4 post-resolution checks extracted from `hierarchy_resolver.dart`
+  into `_runResolvedChecks` (425 → 347 LOC), and `snakeCaseName` moved to
+  `resolver_type_helpers.dart` (325 → 331 LOC). No public API move: the
+  library still exports the same `HierarchyResolver` and `snakeCaseName`.
+- `archetype_composer.dart` (435 → 339 LOC): the three plugin-routing methods
+  (`_pluginTransform`, `_routeClass`, `_withImportDiagnostics`) moved verbatim
+  into extension `_ArchetypePluginRouting` in the existing paired part
+  `archetype_composer/compose_tail.dart` (170 → 269 LOC).
+- `polymorphic_class_emitter.dart` (355 → 341 LOC): the private static
+  `_splitTypeArgs` helper became a library-level private function in
+  `polymorphic_class_emitter/class_misc_helpers.dart` (134 → 155 LOC), where
+  its caller `boundSubtype` resolves it unchanged.
+- `polymorphic_ir/node_ir.dart` (360 → 270 LOC): `ZorphyNodeIr.copyWith` moved
+  verbatim to public extension `ZorphyNodeIrCopy` in
+  `polymorphic_ir/field_ir.dart` (222 → 316 LOC) so callers importing
+  `polymorphic_ir.dart` from other libraries keep resolving `.copyWith(...)`.
+- Test reconciliations (no lib behavior change):
+  `hierarchy_resolver_evaluated_test.dart` now asserts master's ZORPHY_E011
+  intent-interface drop (member-declaring interface naming the own type
+  parameter drops; marker kept) and the #1448 refused-parent message
+  (`Stray has multiple archetype supertypes (OtherRoot, AppFailure); ...`).
+  The four unused imports in `plugin_context_enrichment_test.dart` and
+  `composer_plugin_wiring_test.dart` were removed, and `dart format` was run on
+  the six drifted files.
+- Backfilled `specs/1448-explicit-subtypes-hierarchy/tdd/test-list.md` and
+  `specs/1461-plugin-wiring/tdd/test-list.md`; added paired test
+  `test/parser/hierarchy_resolver/resolver_checks_test.dart`; registered
+  `resolver_checks.dart` in `mutation-scope.xml` with its measured weights and
+  bumped `mutationUngradedBudget` 109 → 110; regenerated `zorphy/api.txt`.
+
+## 8. PRISTINE BASE GREEN repair (task d8dfaaf3): #1452 emission leftovers + 1443/1490 test-lists
+
+The full sliced suite on `ed3ba965` (after #1510 merged) surfaced two
+#1486/#1452 leftovers that per-file batches had missed, and concurrent master
+`1ada4f11` (#1479/#1505/#1467) added two more spec dirs with only a
+`tdd/cycle-log.md`.
+
+**RED evidence**
+
+```
+$ cd zorphy && dart test -j 2 test/audit/source_emitter_stringbuffer_audit_test.dart
+00:15 +73 -1: test/audit/source_emitter_stringbuffer_audit_test.dart: Dart-source emitters carry no StringBuffer (#368, #385) lib/src/emission/polymorphic_class_emitter/class_misc_helpers.dart builds source without StringBuffer [E]
+  Expected: empty
+    Actual: [140]
+  ...class_misc_helpers.dart assembles Dart source with StringBuffer (lines 140)
+→ 01:00 +128 -1: Some tests failed.
+```
+
+```
+$ cd zorphy && dart test -j 2 test/generation/issue_231_v3_matchers_morphing_test.dart
+00:12 +39 -1: test/generation/issue_231_v3_matchers_morphing_test.dart: issue #231 — v3 union matchers, morphing and generic hierarchies a variant bound tighter than the root keeps its classes but loses the matcher and the inbound morph [E]
+  Expected: not contains 'changeToWide'
+    Actual: 'sealed class Measure<T extends num>\n' ...
+→ 00:18 +45 -1: Some tests failed.
+```
+
+**What changed (behavior-preserving):**
+
+- `polymorphic_class_emitter/class_misc_helpers.dart` — `_splitTypeArgs` (the
+  bound parser #1452 added) no longer uses `StringBuffer`; it accumulates each
+  top-level argument in a plain string, so the emission tree passes the
+  `source_emitter_stringbuffer_audit_test` rule with identical parsing.
+- `issue_231_v3_matchers_morphing_test.dart` — reconciled the tight-bound
+  expectation to #1452's subtype-aware `typeParameterSatisfies`: the matcher
+  and `changeToNarrow` stay withheld, while `changeToWide` is now valid and
+  asserted present (`Narrow<T extends int>` satisfies `Wide<T extends num>`).
+  Test-only; no lib behavior change.
+- Backfilled `specs/1443-hash-equals-cycle-guards/tdd/test-list.md` and
+  `specs/1490-orphan-part-and-formatter-rethrow/tdd/test-list.md` (the
+  `tdd_backfill_completeness_test` red on `1ada4f11`).

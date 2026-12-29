@@ -21,10 +21,6 @@ import 'package:zorphy/src/shared_part_builder.dart';
 
 import '../support/shared_part_builder_harness.dart';
 
-/// Maps the fixture's resolved libraries to the asset ids the build step uses,
-/// tolerating both the `lib/<file>` and bare `<file>` forms. Used by the
-/// two-session #1438 regression test, which needs several libraries in one
-/// package (a base plus a cross-library subtype added between builds).
 class _FixtureResolver implements Resolver {
   _FixtureResolver(this._libs);
 
@@ -92,6 +88,13 @@ void main() {
   Future<LibraryElement> resolve(String fileName) =>
       resolveSharedPartRoot(tempDir.path, fileName);
 
+  /// Like [resolve] but returns the resolver carrying the resolved
+  /// [CompilationUnit], so the builder's AST-based part-directive checks can
+  /// read the unit (the bare `SingleLibraryResolver` throws on
+  /// `compilationUnitFor` in this harness).
+  Future<SingleLibraryResolver> resolveResolver(String fileName) =>
+      resolveSharedPartRootResolver(tempDir.path, fileName);
+
   // A value archetype with one required field — enough to exercise the whole
   // emit path (class + codec) without tripping any parser edge case.
   const fixture = r'''
@@ -106,10 +109,8 @@ abstract class $Shape {
 
   test('a fixture library emits its colocated shared part', () async {
     write('nodes.dart', fixture);
-    final root = await resolve('nodes.dart');
-    final buildStep = CapturingBuildStep(SingleLibraryResolver(root), {
-      'lib/nodes.dart': 'd1',
-    });
+    final resolver = await resolveResolver('nodes.dart');
+    final buildStep = CapturingBuildStep(resolver, {'lib/nodes.dart': 'd1'});
     await zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep);
     final output = buildStep.written.values.single;
     // The root's `part of` header (via _withLintHeader/_format in the root)
@@ -257,5 +258,51 @@ class \$ShapeTriangle extends \$Shape {
       isFalse,
       reason: 'S1 graph should not gain extra.dart from the S2 build',
     );
+  });
+
+  test('a library without the part directive is refused (--> fix:) and writes no output', () async {
+    write('nodes.dart', r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $Shape {
+  String get id;
+}
+'''); // deliberately no `part 'nodes.zorphy.dart';`
+    final resolver = await resolveResolver('nodes.dart');
+    final buildStep = CapturingBuildStep(resolver, {'lib/nodes.dart': 'd1'});
+
+    await expectLater(
+      zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep),
+      throwsA(
+        predicate(
+          (e) => (e as dynamic).message.toString().contains('--> fix:'),
+          'refusal message mentions --> fix:',
+        ),
+      ),
+    );
+    expect(
+      buildStep.written,
+      isEmpty,
+      reason: 'no orphan .zorphy.dart may be written',
+    );
+  });
+
+  test('a library with the part directive builds and writes its part (negative control)', () async {
+    write('nodes.dart', r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class $Shape {
+  String get id;
+}
+''');
+    final resolver = await resolveResolver('nodes.dart');
+    final buildStep = CapturingBuildStep(resolver, {'lib/nodes.dart': 'd1'});
+
+    await zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep);
+    expect(buildStep.written, isNotEmpty);
+    expect(buildStep.written.values.single, contains("part of 'nodes.dart';"));
   });
 }

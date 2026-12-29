@@ -258,7 +258,7 @@ abstract class \$RetryStrategy {
 
 @ZorphyValue()
 abstract class \$ClientConfig {
-  RetryStrategy? get retry => null;
+  RetryStrategy? get retry;
   String get host;
 }
 ''',
