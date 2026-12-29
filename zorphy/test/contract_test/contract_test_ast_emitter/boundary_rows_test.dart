@@ -68,4 +68,43 @@ void main() {
     expect(emitted, contains('expect(omittedNullable_1.isOk, isTrue);'));
     expect(emitted, contains('expect(nullNullable_1.isOk, isTrue);'));
   });
+
+  test(r'a $type wireName null-row key is escaped, not a bare interpolation (zorphy#1518)', () {
+    // Regression: the null-row key went through raw-less literalString, so a
+    // $type wire name was emitted as a live interpolation and the generated
+    // test did not compile. It must now be escaped via _string.
+    final emitted = ContractTestAstEmitter().emit(
+      const ZorphyContractSpec(
+        sourceLibraryUri: 'package:sample/escaping.dart',
+        archetypeName: 'Escaping',
+        kind: ZorphyArchetypeKind.value,
+        variants: [
+          ZorphyContractVariantSpec(
+            concreteClassName: 'Escaping',
+            fields: [
+              ZorphyContractFieldSpec(
+                name: 'type',
+                wireKey: r'$type',
+                dartTypeSource: 'String?',
+                typeKind: ContractFieldTypeKind.string,
+                isNullable: true,
+              ),
+            ],
+            pointerPaths: <String>['/type'],
+          ),
+        ],
+      ),
+    );
+    expect(
+      emitted,
+      contains(r"'\$type'] = null;"),
+      reason:
+          r'the $type null-row key must be escaped, not a bare interpolation',
+    );
+    expect(
+      emitted,
+      isNot(contains(r"'$type'] = null;")),
+      reason: r'the null-row key must not be a bare interpolation',
+    );
+  });
 }
