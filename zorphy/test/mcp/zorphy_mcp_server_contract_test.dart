@@ -167,12 +167,14 @@ void main() {
           'params': {'name': 'nope', 'arguments': <String, dynamic>{}},
         });
         final unknownTool = await nextResponse();
-        final unknownToolResult = unknownTool['result'] as Map<String, dynamic>;
-        expect(unknownToolResult['isError'], isTrue);
         expect(
-          ((unknownToolResult['content'] as List).single as Map)['text'],
-          'Error: Unknown tool: nope',
+          unknownTool['result'],
+          isNull,
+          reason: 'an unknown tool is a JSON-RPC invalid-params error',
         );
+        final unknownToolError = unknownTool['error'] as Map<String, dynamic>;
+        expect(unknownToolError['code'], -32602);
+        expect(unknownToolError['message'], contains('Unknown tool: nope'));
 
         // A blank line is skipped silently; a batch array is an invalid
         // request answered with -32600 (null id), then id 6 answers.
