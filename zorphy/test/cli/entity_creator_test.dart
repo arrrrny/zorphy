@@ -49,34 +49,61 @@ void main() {
   EntityCreator creator() =>
       EntityCreator(baseOutputDir: '${tmp.path}/lib/src/domain/entities');
 
+  /// Writes an umbrella package [name] declaring [classes] under [root] and
+  /// wires it into [root]'s package config — the fixture for the criterion-4
+  /// pubspec config-hook test (a non-default umbrella the resolver must scan).
+  void writeUmbrellaPackage(String root, String name, List<String> classes) {
+    final libDir = Directory('$root/$name/lib')..createSync(recursive: true);
+    final body = StringBuffer();
+    for (final c in classes) {
+      body.writeln('class $c {');
+      body.writeln('  const $c();');
+      body.writeln('}');
+    }
+    File('${libDir.path}/$name.dart').writeAsStringSync(body.toString());
+    final dotTool = Directory('$root/.dart_tool')..createSync(recursive: true);
+    File('${dotTool.path}/package_config.json').writeAsStringSync('''
+{
+  "packages": [
+    {
+      "name": "$name",
+      "rootUri": "../$name",
+      "packageUri": "lib/",
+      "languageVersion": "2.12"
+    }
+  ]
+}
+''');
+  }
+
   group('add-field wiring', () {
-    test('addFields surfaces the imports it added on EntityResult.imports',
-        () async {
-      writeEntity('Bar', entitySrc('Bar', 'String get id;'));
-      final file = writeEntity('Foo', entitySrc('Foo', 'String get id;'));
+    test(
+      'addFields surfaces the imports it added on EntityResult.imports',
+      () async {
+        writeEntity('Bar', entitySrc('Bar', 'String get id;'));
+        final file = writeEntity('Foo', entitySrc('Foo', 'String get id;'));
 
-      final result = await creator().addFields(
-        'Foo',
-        [const FieldDefinition(name: 'bar', type: r'$Bar')],
-      );
+        final result = await creator().addFields('Foo', [
+          const FieldDefinition(name: 'bar', type: r'$Bar'),
+        ]);
 
-      expect(result.isSuccess, isTrue, reason: result.error);
-      expect(result.imports, contains("import '../bar/bar.dart';"));
-      expect(File(file).readAsStringSync(),
-          contains("import '../bar/bar.dart';"));
-    });
+        expect(result.isSuccess, isTrue, reason: result.error);
+        expect(result.imports, contains("import '../bar/bar.dart';"));
+        expect(
+          File(file).readAsStringSync(),
+          contains("import '../bar/bar.dart';"),
+        );
+      },
+    );
 
-    test('addFields dryRun writes nothing but still reports imports',
-        () async {
+    test('addFields dryRun writes nothing but still reports imports', () async {
       writeEntity('Bar', entitySrc('Bar', 'String get id;'));
       final file = writeEntity('Foo', entitySrc('Foo', 'String get id;'));
       final before = File(file).readAsStringSync();
 
-      final result = await creator().addFields(
-        'Foo',
-        [const FieldDefinition(name: 'bar', type: r'$Bar')],
-        dryRun: true,
-      );
+      final result = await creator().addFields('Foo', [
+        const FieldDefinition(name: 'bar', type: r'$Bar'),
+      ], dryRun: true);
 
       expect(result.isSuccess, isTrue, reason: result.error);
       expect(File(file).readAsStringSync(), before);
@@ -84,35 +111,37 @@ void main() {
     });
 
     test('a missing entity fails cleanly', () async {
-      final result = await creator().addFields(
-        'Ghost',
-        [const FieldDefinition(name: 'x', type: 'String')],
-      );
+      final result = await creator().addFields('Ghost', [
+        const FieldDefinition(name: 'x', type: 'String'),
+      ]);
       expect(result.isSuccess, isFalse);
       expect(result.error, contains('not found'));
     });
 
     test('create emits a scaffold and reports its file', () async {
-      final result = await creator().create(const EntityConfig(name: 'Solo',
-          fields: [FieldDefinition(name: 'id', type: 'String')]));
+      final result = await creator().create(
+        const EntityConfig(
+          name: 'Solo',
+          fields: [FieldDefinition(name: 'id', type: 'String')],
+        ),
+      );
       expect(result.isSuccess, isTrue, reason: result.error);
       expect(result.filePath, endsWith('solo.dart'));
     });
   });
 
   group('remove-field (issue #1456)', () {
-    test('removes the field and prunes the now-unused sibling import',
-        () async {
+    test('removes the field and prunes the now-unused sibling import', () async {
       writeEntity('Bar', entitySrc('Bar', 'String get id;'));
       final foo = writeEntity(
         'Foo',
         '// header\n'
-        'import "package:zorphy_annotation/zorphy_annotation.dart";\n'
-        'import "../bar/bar.dart";\n'
-        'part "foo.zorphy.dart";\n'
-        '/// Foo entity\n'
-        '@ZorphyEntity(principalKey: #id)\n'
-        '${entitySrc('Foo', 'String get id;\n  \$Bar get bar;')}',
+            'import "package:zorphy_annotation/zorphy_annotation.dart";\n'
+            'import "../bar/bar.dart";\n'
+            'part "foo.zorphy.dart";\n'
+            '/// Foo entity\n'
+            '@ZorphyEntity(principalKey: #id)\n'
+            '${entitySrc('Foo', 'String get id;\n  \$Bar get bar;')}',
       );
 
       final result = await creator().removeField('Foo', 'bar');
@@ -123,8 +152,10 @@ void main() {
       expect(updated, contains('String get id;'));
       // The now-unused sibling import is pruned; the annotation import is kept.
       expect(updated, isNot(contains('../bar/bar.dart')));
-      expect(updated,
-          contains("package:zorphy_annotation/zorphy_annotation.dart"));
+      expect(
+        updated,
+        contains("package:zorphy_annotation/zorphy_annotation.dart"),
+      );
       expect(parseString(content: updated).errors, isEmpty);
     });
 
@@ -133,10 +164,10 @@ void main() {
       final path = writeMultiClassAt(
         'Foo',
         '// header\n'
-        'import "package:zorphy_annotation/zorphy_annotation.dart";\n'
-        'part "both.zorphy.dart";\n'
-        '${entitySrc('Foo', 'String get id;\n  String get fooOnly;')}\n'
-        '${entitySrc('Bar', 'String get id;\n  String get barOnly;')}\n',
+            'import "package:zorphy_annotation/zorphy_annotation.dart";\n'
+            'part "both.zorphy.dart";\n'
+            '${entitySrc('Foo', 'String get id;\n  String get fooOnly;')}\n'
+            '${entitySrc('Bar', 'String get id;\n  String get barOnly;')}\n',
       );
 
       final result = await creator().removeField('Foo', 'fooOnly');
@@ -191,14 +222,16 @@ class \$Success implements \$Result {
 ''');
       final result = await creator().addVariant(
         'Result',
-        UnionVariantDefinition(name: 'Failure', fields: [
-          FieldDefinition(name: 'message', type: 'String'),
-        ]),
+        UnionVariantDefinition(
+          name: 'Failure',
+          fields: [FieldDefinition(name: 'message', type: 'String')],
+        ),
       );
 
       expect(result.isSuccess, isTrue, reason: result.error);
-      final updated = File('${tmp.path}/lib/src/domain/entities/result/result.dart')
-          .readAsStringSync();
+      final updated = File(
+        '${tmp.path}/lib/src/domain/entities/result/result.dart',
+      ).readAsStringSync();
       // The new factory redirects to the new variant, with merged fields.
       expect(updated, contains('factory \$Result.failure({'));
       expect(updated, contains('required requestId: String'));
@@ -247,8 +280,10 @@ class \$Success implements \$Result {
         'Foo',
         entitySrc('Foo', 'String get id;\n  String get customerId;'),
       );
-      final result = await creator()
-          .addIndex('Foo', IndexDefinition.parse('customerId:unique'));
+      final result = await creator().addIndex(
+        'Foo',
+        IndexDefinition.parse('customerId:unique'),
+      );
 
       expect(result.isSuccess, isTrue, reason: result.error);
       final updated = File(foo).readAsStringSync();
@@ -274,12 +309,83 @@ class \$Success implements \$Result {
         '@ZorphyEntity()\n@ZorphyIndex(#id)\n${entitySrc('Foo', 'String get id;')}',
       );
       final before = File(foo).readAsStringSync();
-      final result =
-          await creator().addIndex('Foo', IndexDefinition.parse('id'));
+      final result = await creator().addIndex(
+        'Foo',
+        IndexDefinition.parse('id'),
+      );
 
       expect(result.isSuccess, isFalse);
       expect(result.error, contains('already exists'));
       expect(File(foo).readAsStringSync(), before);
+    });
+  });
+
+  group('criterion 4 — pubspec zorphy.umbrella config hook', () {
+    test('reads zorphy.umbrella from the project pubspec and scans that '
+        'umbrella (end-to-end via EntityCreator.create)', () async {
+      final projectRoot = tmp.path;
+      File('$projectRoot/pubspec.yaml').writeAsStringSync('''
+name: demo_pkg
+zorphy:
+  umbrella:
+    package: my_core
+''');
+      writeUmbrellaPackage(projectRoot, 'my_core', ['MyThing']);
+
+      final creator = EntityCreator(
+        baseOutputDir: '$projectRoot/lib/src/domain/entities',
+      );
+      final result = await creator.create(
+        EntityConfig(
+          name: 'Widget',
+          fields: [FieldDefinition(name: 'v', type: r'$MyThing')],
+        ),
+      );
+
+      expect(result.isSuccess, isTrue, reason: result.error);
+      expect(
+        result.content,
+        contains("import 'package:my_core/my_core.dart';"),
+      );
+      expect(
+        result.content,
+        isNot(contains("import 'package:zuraffa_core/zuraffa_core.dart';")),
+        reason:
+            'The pubspec umbrella (my_core) must be the one scanned, not '
+            'the default zuraffa_core.',
+      );
+    });
+
+    test('without the zorphy.umbrella section a non-default \$ type is a '
+        'forward reference, not wrongly umbrellaed', () async {
+      final projectRoot = tmp.path;
+      File('$projectRoot/pubspec.yaml').writeAsStringSync('name: demo_pkg\n');
+      // my_core is installed but NOT configured as the umbrella and not
+      // zuraffa_core: the default scan finds neither, so $MyThing is local.
+      writeUmbrellaPackage(projectRoot, 'my_core', ['MyThing']);
+
+      final creator = EntityCreator(
+        baseOutputDir: '$projectRoot/lib/src/domain/entities',
+      );
+      final result = await creator.create(
+        EntityConfig(
+          name: 'Widget',
+          fields: [FieldDefinition(name: 'v', type: r'$MyThing')],
+        ),
+      );
+
+      expect(result.isSuccess, isTrue, reason: result.error);
+      expect(
+        result.content,
+        contains("import '../my_thing/my_thing.dart';"),
+        reason:
+            'With no zorphy.umbrella and no zuraffa_core installed, the '
+            'default must not umbrella MyThing — it is a forward reference.',
+      );
+      expect(
+        result.content,
+        isNot(contains("import 'package:my_core/my_core.dart';")),
+      );
     });
   });
 }

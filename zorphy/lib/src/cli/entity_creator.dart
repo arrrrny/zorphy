@@ -5,6 +5,7 @@ import 'package:analyzer/dart/ast/ast.dart' as ast;
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import 'models/entity_config.dart';
 import 'services/field_normalizer.dart';
@@ -34,8 +35,63 @@ class SubtypeResult {
 class EntityCreator {
   final String baseOutputDir;
 
-  EntityCreator({String? baseOutputDir})
+  /// Optional umbrella config override (issue #1456, criterion 4). When
+  /// null, the project pubspec's `zorphy.umbrella` (if any) is used, else
+  /// the default zuraffa_core umbrella with types discovered by scanning
+  /// the installed package (no hardcoded type list).
+  final UmbrellaConfig? umbrella;
+
+  /// Optional package config used to locate the umbrella package; when
+  /// null it is derived from the project root (or the cwd default inside
+  /// the resolver).
+  final String? packageConfigPath;
+
+  EntityCreator({String? baseOutputDir, this.umbrella, this.packageConfigPath})
     : baseOutputDir = baseOutputDir ?? 'lib/src/domain/entities';
+
+  /// The effective umbrella config: the explicit override, else the project
+  /// pubspec's `zorphy.umbrella`, else the default zuraffa_core umbrella
+  /// (types discovered by scanning the installed package).
+  UmbrellaConfig get _effectiveUmbrella {
+    if (umbrella != null) return umbrella!;
+    return _pubspecUmbrella() ?? UmbrellaConfig.zuraffaCore;
+  }
+
+  /// The effective package config path for the umbrella scan: the explicit
+  /// override, else the project root's `.dart_tool/package_config.json`
+  /// when present, else null (the resolver falls back to the cwd default).
+  String? get _effectivePackageConfigPath {
+    if (packageConfigPath != null) return packageConfigPath;
+    final root = _packageRootOf(baseOutputDir);
+    if (root == null) return null;
+    final config = p.join(root, '.dart_tool', 'package_config.json');
+    return File(config).existsSync() ? config : null;
+  }
+
+  /// The optional `zorphy.umbrella` section of the project pubspec, or null
+  /// when absent/unreadable — the opt-in config hook.
+  UmbrellaConfig? _pubspecUmbrella() {
+    final root = _packageRootOf(baseOutputDir);
+    if (root == null) return null;
+    final pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return null;
+    try {
+      final doc = loadYaml(pubspec.readAsStringSync());
+      if (doc is! Map) return null;
+      final section = doc['zorphy'];
+      if (section is! Map) return null;
+      final umbrella = section['umbrella'];
+      if (umbrella is! Map) return null;
+      final types = umbrella['types'];
+      return UmbrellaConfig(
+        packageName: umbrella['package']?.toString() ?? 'zuraffa_core',
+        barrelUri: umbrella['barrel']?.toString(),
+        types: types is List ? types.map((e) => e.toString()).toSet() : null,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// The consumer's LOCKED `zuraffa_core` version for the package owning
   /// [baseOutputDir], read from its `pubspec.lock`, or `null` when the package
@@ -192,7 +248,11 @@ class EntityCreator {
           .map((f) => normalizer.normalizeField(f))
           .toList();
 
-      final importResolver = ImportResolver(baseOutputDir: effectiveOutputDir);
+      final importResolver = ImportResolver(
+        baseOutputDir: effectiveOutputDir,
+        umbrella: _effectiveUmbrella,
+        packageConfigPath: _effectivePackageConfigPath,
+      );
       final inserted = _insertFields(
         content,
         className,
@@ -276,7 +336,11 @@ class EntityCreator {
         withoutMember,
         className,
         remaining,
-        ImportResolver(baseOutputDir: effectiveOutputDir),
+        ImportResolver(
+          baseOutputDir: effectiveOutputDir,
+          umbrella: _effectiveUmbrella,
+          packageConfigPath: _effectivePackageConfigPath,
+        ),
       );
       final formatted = DartFormatter(
         languageVersion: DartFormatter.latestLanguageVersion,
@@ -364,7 +428,8 @@ class EntityCreator {
           lastFactory = member;
         }
       }
-      final factoryOffset = lastFactory?.end ??
+      final factoryOffset =
+          lastFactory?.end ??
           (body.members.isEmpty ? body.offset : body.members.first.offset);
       final merged = _splice(content, factoryOffset, '\n$factorySource');
       final formatted = DartFormatter(
@@ -416,16 +481,21 @@ class EntityCreator {
         return EntityResult.failure('Could not find class definition');
       }
 
-      final newAnnotation =
-          EntityTemplateGenerator.generateIndexAnnotation(index);
-      final componentsSource = EntityTemplateGenerator.indexComponentsSource(index);
+      final newAnnotation = EntityTemplateGenerator.generateIndexAnnotation(
+        index,
+      );
+      final componentsSource = EntityTemplateGenerator.indexComponentsSource(
+        index,
+      );
 
       // Duplicate check: an existing @ZorphyIndex on the class carrying the
       // same components (and uniqueness) is a no-op error, not a duplicate.
       for (final annotation in target.metadata) {
         final source = content.substring(annotation.offset, annotation.end);
         if (source.contains('ZorphyIndex') &&
-            source.replaceAll(' ', '').contains(componentsSource.replaceAll(' ', '')) &&
+            source
+                .replaceAll(' ', '')
+                .contains(componentsSource.replaceAll(' ', '')) &&
             source.contains('unique: true') == index.unique) {
           return EntityResult.failure(
             'An identical @ZorphyIndex already exists on $className',
@@ -500,7 +570,11 @@ class EntityCreator {
   }) async {
     final results = <EntityResult>[];
     final effectiveOutputDir = parentConfig.outputDir ?? baseOutputDir;
-    final resolver = ImportResolver(baseOutputDir: effectiveOutputDir);
+    final resolver = ImportResolver(
+      baseOutputDir: effectiveOutputDir,
+      umbrella: _effectiveUmbrella,
+      packageConfigPath: _effectivePackageConfigPath,
+    );
 
     for (final subtype in parentConfig.explicitSubtypes) {
       final spec = parseSubtypeSpec(subtype);

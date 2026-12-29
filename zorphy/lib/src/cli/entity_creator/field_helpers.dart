@@ -18,8 +18,6 @@ part of '../entity_creator.dart';
   List<FieldDefinition> fields,
   ImportResolver importResolver,
 ) {
-  if (fields.isEmpty) return (content: content, addedImports: const <String>[]);
-
   final parsed = parseString(content: content);
   // analyzer 14 always returns a unit; a hard syntax error shows up as an
   // error-severity diagnostic, so reject those instead of editing around
@@ -31,23 +29,26 @@ part of '../entity_creator.dart';
   }
   final unit = parsed.unit;
 
-  // Target the EXACT class declaration: the entity's `$ClassName` archetype
-  // class, falling back to the bare `ClassName` when the file declares no
-  // `$`-prefixed class. A whole-file regex cannot distinguish the two, which
-  // is the reported corruption.
+  // Target the EXACT `$ClassName` archetype declaration. A bare (non-$)
+  // class with the same name is NOT the entity — matching it would silently
+  // edit a non-archetype class — so the lookup fails cleanly instead (the
+  // pre-existing runtime test pins this).
   final target = _findEntityClass(unit, className);
   if (target == null) {
     throw Exception('Could not find class definition');
   }
+
+  // Nothing to add: the class was just validated above, so return the
+  // content unchanged. (Short-circuiting BEFORE the class check would
+  // wrongly succeed on a missing class — typed_exception_handling_test.)
+  if (fields.isEmpty) return (content: content, addedImports: const <String>[]);
 
   // Duplicate check against the TARGET class's members (getters, methods,
   // fields, constructors) — the old code appended a duplicate silently.
   final memberNames = _classMemberNames(target.body);
   for (final field in fields) {
     if (memberNames.contains(field.name)) {
-      throw ArgumentError(
-        'Field "${field.name}" already exists on $className',
-      );
+      throw ArgumentError('Field "${field.name}" already exists on $className');
     }
   }
 
@@ -57,14 +58,18 @@ part of '../entity_creator.dart';
   final existingUris = <String>{};
   for (final directive in unit.directives) {
     if (directive is ast.ImportDirective) {
-      final uri = _importUriOf(content.substring(directive.offset, directive.end));
+      final uri = _importUriOf(
+        content.substring(directive.offset, directive.end),
+      );
       if (uri != null) existingUris.add(uri);
     }
   }
   final addedImports = <String>[];
   for (final import in importResolver.resolveImports(className, fields)) {
     final uri = _importUriOf(import);
-    if (uri != null && !existingUris.contains(uri) && !addedImports.contains(import)) {
+    if (uri != null &&
+        !existingUris.contains(uri) &&
+        !addedImports.contains(import)) {
       addedImports.add(import);
     }
   }
@@ -81,13 +86,18 @@ part of '../entity_creator.dart';
   // Apply the higher offset first so the lower one stays valid; the import
   // edit is below the class, the field edit inside it, so fields first.
   var result = content;
-  final fieldBody = EntityTemplateGenerator.generateFieldInsertions(fields).trim();
+  final fieldBody = EntityTemplateGenerator.generateFieldInsertions(fields)
+      .trim();
   var fieldText = fieldBody;
   if (result[fieldInsertOffset - 1] != '\n') fieldText = '\n$fieldText';
   result = _splice(result, fieldInsertOffset, '$fieldText\n');
 
   if (addedImports.isNotEmpty) {
-    result = _splice(result, importInsertOffset, '${addedImports.join('\n')}\n');
+    result = _splice(
+      result,
+      importInsertOffset,
+      '${addedImports.join('\n')}\n',
+    );
   }
 
   // Normalize the whole file (the repo's formatter engine, same as the
@@ -101,21 +111,23 @@ part of '../entity_creator.dart';
 /// The entity class declaration named [className]: the `$`-prefixed archetype
 /// class first, the bare class as a fallback. `null` when the unit declares
 /// neither (the caller turns that into "Could not find class definition").
-ast.ClassDeclaration? _findEntityClass(ast.CompilationUnit unit, String className) {
-  ast.ClassDeclaration? archetype;
-  ast.ClassDeclaration? bare;
+ast.ClassDeclaration? _findEntityClass(
+  ast.CompilationUnit unit,
+  String className,
+) {
+  // The entity is the `$`-prefixed archetype (e.g. `$Foo` for entity `Foo`).
+  // A bare (non-`$`) class with the same name is NOT the entity — matching
+  // it would silently edit a non-archetype class (issue #1456 regression:
+  // `addFields('other')` on bare `class Other {}` must be a clean failure,
+  // not a silent edit). Pre-existing runtime test pins this.
   for (final declaration in unit.declarations) {
     if (declaration is! ast.ClassDeclaration) continue;
     // analyzer 14: the name lives on `namePart.typeName` (a Token), not a
     // legacy `Identifier.name`.
     final name = declaration.namePart.typeName.lexeme;
-    if (name == '\$$className') {
-      archetype ??= declaration;
-    } else if (name == className) {
-      bare ??= declaration;
-    }
+    if (name == '\$$className') return declaration;
   }
-  return archetype ?? bare;
+  return null;
 }
 
 /// The names of every member declared directly in [body] — getters, methods,
@@ -199,13 +211,15 @@ List<FieldDefinition> _classGetters(ast.ClassBody body) {
     if (member is ast.MethodDeclaration && member.isGetter) {
       final typeSource = member.returnType?.toSource() ?? 'dynamic';
       final nullable = typeSource.endsWith('?');
-      fields.add(FieldDefinition(
-        name: member.name.lexeme,
-        type: nullable
-            ? typeSource.substring(0, typeSource.length - 1)
-            : typeSource,
-        nullable: nullable,
-      ));
+      fields.add(
+        FieldDefinition(
+          name: member.name.lexeme,
+          type: nullable
+              ? typeSource.substring(0, typeSource.length - 1)
+              : typeSource,
+          nullable: nullable,
+        ),
+      );
     }
   }
   return fields;
@@ -223,7 +237,8 @@ String _removeMemberText(String source, ast.ClassMember member) {
   var removeEnd = end;
   // Extend left over the member's indentation when it starts its own line.
   final lineStart = _lineStart(source, start);
-  if (source.substring(lineStart, start).trim().isEmpty) removeStart = lineStart;
+  if (source.substring(lineStart, start).trim().isEmpty)
+    removeStart = lineStart;
   // Extend right over one trailing newline.
   if (end < source.length && source[end] == '\n') removeEnd = end + 1;
   // Pure range removal (NOT the insert-at-offset `_splice`, which would
@@ -235,7 +250,6 @@ int _lineStart(String source, int offset) {
   final i = source.lastIndexOf('\n', offset - 1);
   return i < 0 ? 0 : i + 1;
 }
-
 
 /// The names of every top-level class in [unit], for duplicate-variant checks.
 Set<String> _topLevelClassNames(ast.CompilationUnit unit) {
@@ -273,8 +287,7 @@ String _rewriteImports(
       if (d is ast.ImportDirective) d,
   ];
   final needed = resolver.resolveImports(className, fields).toSet();
-  final neededUris =
-      needed.map(_importUriOf).whereType<String>().toSet();
+  final neededUris = needed.map(_importUriOf).whereType<String>().toSet();
 
   final kept = <String>[];
   final keptUris = <String>{};
@@ -292,10 +305,8 @@ String _rewriteImports(
       if (uri != null) keptUris.add(uri);
     }
   }
-  final missing = needed
-      .where((i) => !keptUris.contains(_importUriOf(i)))
-      .toList()
-    ..sort();
+  final missing =
+      needed.where((i) => !keptUris.contains(_importUriOf(i))).toList()..sort();
 
   if (existing.isEmpty) {
     final insertOffset = _importInsertionOffset(unit);
