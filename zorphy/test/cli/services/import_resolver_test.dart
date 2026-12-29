@@ -349,8 +349,8 @@ void main() {
   group('umbrella scan robustness (review #1497)', () {
     test('an absolute file:// rootUri resolves to the umbrella root (#19)', () {
       final dir = Directory.systemTemp.createTempSync('zorphy_ir_absuri_');
-	final coreLib = Directory('${dir.path}/zuraffa_core/lib')
-      ..createSync(recursive: true);
+      final coreLib = Directory('${dir.path}/zuraffa_core/lib')
+        ..createSync(recursive: true);
       File('${coreLib.path}/zuraffa_core.dart')
           .writeAsStringSync('class ZfaMoney { const ZfaMoney(); }\n');
       final absRoot = Uri.file('${dir.path}/zuraffa_core').toString();
@@ -378,7 +378,8 @@ void main() {
         expect(
           imports,
           contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
-          reason: 'an absolute file:// rootUri must resolve to the umbrella root',
+          reason:
+              'an absolute file:// rootUri must resolve to the umbrella root',
         );
         expect(
           imports,
@@ -389,40 +390,42 @@ void main() {
       }
     });
 
-    test('a syntactically invalid umbrella file is skipped, not fatal (#20)',
-        () {
-      final dir = Directory.systemTemp.createTempSync('zorphy_ir_invalid_');
-      final coreLib = Directory('${dir.path}/zuraffa_core/lib')
-        ..createSync(recursive: true);
-      File('${coreLib.path}/zuraffa_core.dart')
-          .writeAsStringSync('class ZfaMoney { const ZfaMoney(); }\n');
-      File('${coreLib.path}/broken.dart').writeAsStringSync(
-        'class Broken {\n  void m() {\n', // unclosed — a syntax error
-      );
-      Directory('${dir.path}/.dart_tool').createSync(recursive: true);
-      File('${dir.path}/.dart_tool/package_config.json').writeAsStringSync('''
+    test(
+      'a syntactically invalid umbrella file is skipped, not fatal (#20)',
+      () {
+        final dir = Directory.systemTemp.createTempSync('zorphy_ir_invalid_');
+        final coreLib = Directory('${dir.path}/zuraffa_core/lib')
+          ..createSync(recursive: true);
+        File('${coreLib.path}/zuraffa_core.dart')
+            .writeAsStringSync('class ZfaMoney { const ZfaMoney(); }\n');
+        File('${coreLib.path}/broken.dart').writeAsStringSync(
+          'class Broken {\n  void m() {\n', // unclosed — a syntax error
+        );
+        Directory('${dir.path}/.dart_tool').createSync(recursive: true);
+        File('${dir.path}/.dart_tool/package_config.json').writeAsStringSync('''
 {
   "packages": [
     { "name": "zuraffa_core", "rootUri": "../zuraffa_core", "packageUri": "lib/", "languageVersion": "2.12" }
   ]
 }
 ''');
-      try {
-        final resolver = ImportResolver(
-          baseOutputDir: dir.path,
-          packageConfigPath: '${dir.path}/.dart_tool/package_config.json',
-        );
-        final imports = resolver.resolveImports('CartLine', [
-          const FieldDefinition(name: 'total', type: r'$ZfaMoney'),
-        ]);
-        expect(
-          imports,
-          contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
-          reason: 'the invalid file must be skipped, not abort the scan',
-        );
-      } finally {
-        dir.deleteSync(recursive: true);
-      }
-    });
+        try {
+          final resolver = ImportResolver(
+            baseOutputDir: dir.path,
+            packageConfigPath: '${dir.path}/.dart_tool/package_config.json',
+          );
+          final imports = resolver.resolveImports('CartLine', [
+            const FieldDefinition(name: 'total', type: r'$ZfaMoney'),
+          ]);
+          expect(
+            imports,
+            contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+            reason: 'the invalid file must be skipped, not abort the scan',
+          );
+        } finally {
+          dir.deleteSync(recursive: true);
+        }
+      },
+    );
   });
 }

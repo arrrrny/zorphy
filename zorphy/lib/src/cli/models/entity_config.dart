@@ -54,8 +54,8 @@ class IndexDefinition {
 
   /// An index over nested getter paths: `@ZorphyIndex.path([...])`.
   IndexDefinition.paths(List<String> paths, {this.unique = false})
-      : fields = const [],
-        paths = List.unmodifiable(paths);
+    : fields = const [],
+      paths = List.unmodifiable(paths);
 
   /// Parses `field[,field...][:unique]` — the `--index` value.
   static IndexDefinition parse(String raw) {
@@ -451,7 +451,8 @@ class FieldDefinition {
       includeInDigest != null;
 
   /// Whether any field-level annotation beyond `@ZorphyField` is set.
-  bool get hasExtraAnnotations => redacted || domainBool || mockPreset != null || mockExample != null;
+  bool get hasExtraAnnotations =>
+      redacted || domainBool || mockPreset != null || mockExample != null;
 
   /// Parses a field definition:
   ///
@@ -566,8 +567,9 @@ class FieldDefinition {
         } else if (token.startsWith('includeInDigest=')) {
           includeInDigestRaw = _parseBoolMeta(token, definition);
         } else if (token.startsWith('unknownEnumValue=')) {
-          unknownEnumValueRaw =
-              token.substring('unknownEnumValue='.length).trim();
+          unknownEnumValueRaw = token
+              .substring('unknownEnumValue='.length)
+              .trim();
           if (unknownEnumValueRaw.isEmpty) {
             throw ArgumentError(
               'Invalid field meta: "$token". "unknownEnumValue=" requires '

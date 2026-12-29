@@ -434,19 +434,19 @@ class EntityCreator {
       final normalizer = FieldNormalizer(baseOutputDir: effectiveOutputDir);
       final normalizedVariant = UnionVariantDefinition(
         name: variant.name,
-        fields: variant.fields.map((f) => normalizer.normalizeField(f)).toList(),
+        fields: variant.fields
+            .map((f) => normalizer.normalizeField(f))
+            .toList(),
       );
       final resolver = ImportResolver(
         baseOutputDir: effectiveOutputDir,
         umbrella: _effectiveUmbrellaFor(effectiveOutputDir),
         packageConfigPath: _effectivePackageConfigPathFor(effectiveOutputDir),
       );
-      final neededImports = resolver
-          .resolveImports(className, [
-            ...commonFields,
-            ...normalizedVariant.fields,
-          ])
-          .toList();
+      final neededImports = resolver.resolveImports(className, [
+        ...commonFields,
+        ...normalizedVariant.fields,
+      ]).toList();
       final existingUris = <String>{};
       for (final directive in unit.directives) {
         if (directive is ast.ImportDirective) {
@@ -458,7 +458,9 @@ class EntityCreator {
       }
       final newImportLines = <String>[
         for (final i in neededImports)
-          if (_importUriOf(i) != null && !existingUris.contains(_importUriOf(i)!)) i,
+          if (_importUriOf(i) != null &&
+              !existingUris.contains(_importUriOf(i)!))
+            i,
       ]..sort();
 
       final rootConfig = EntityConfig(
@@ -488,7 +490,8 @@ class EntityCreator {
           lastFactory = member;
         }
       }
-      final factoryOffset = lastFactory?.end ??
+      final factoryOffset =
+          lastFactory?.end ??
           (body.members.isEmpty ? body.offset + 1 : body.members.first.offset);
       var result = _splice(content, factoryOffset, '\n$factorySource');
       // Append the variant class after the factory.
@@ -498,8 +501,11 @@ class EntityCreator {
       // valid), preserving the union's existing imports (review #1497, #5).
       if (newImportLines.isNotEmpty) {
         final importOffset = _importInsertionOffset(unit);
-        result =
-            _splice(result, importOffset, '${newImportLines.join('\n')}\n');
+        result = _splice(
+          result,
+          importOffset,
+          '${newImportLines.join('\n')}\n',
+        );
       }
       final formatted = DartFormatter(
         languageVersion: DartFormatter.latestLanguageVersion,

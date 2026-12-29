@@ -33,8 +33,7 @@ void main() {
       expect(f.includeInDigest, isNull); // not set → emitter default
     });
 
-    test('parses unknownEnumValue and mockExample as verbatim expressions',
-        () {
+    test('parses unknownEnumValue and mockExample as verbatim expressions', () {
       final f = FieldDefinition.parse(
         'status:Status:unknownEnumValue=Status.unknown;mockExample=42',
       );
@@ -61,11 +60,13 @@ void main() {
     test('rejects an unknown meta token with a clear message', () {
       expect(
         () => FieldDefinition.parse('x:String:bogusFlag'),
-        throwsA(isA<ArgumentError>().having(
-          (e) => e.message,
-          'message',
-          contains('bogusFlag'),
-        )),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('bogusFlag'),
+          ),
+        ),
       );
     });
 
@@ -83,20 +84,24 @@ void main() {
       );
     });
 
-    test('rejects a bare comma inside a meta token (meta is semicolon-separated)',
-        () {
-      // Review of #1497: `json=a,b` was silently accepted as the wire name
-      // 'a,b'. A bare comma in a token is a typo — split the --field list at
-      // the CLI level instead.
-      expect(
-        () => FieldDefinition.parse('foo:String:json=a,b'),
-        throwsA(isA<ArgumentError>().having(
-          (e) => e.message,
-          'message',
-          allOf(contains('comma'), contains('semicolon')),
-        )),
-      );
-    });
+    test(
+      'rejects a bare comma inside a meta token (meta is semicolon-separated)',
+      () {
+        // Review of #1497: `json=a,b` was silently accepted as the wire name
+        // 'a,b'. A bare comma in a token is a typo — split the --field list at
+        // the CLI level instead.
+        expect(
+          () => FieldDefinition.parse('foo:String:json=a,b'),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('comma'), contains('semicolon')),
+            ),
+          ),
+        );
+      },
+    );
 
     test('preserves colons inside a mockExample URL / map literal', () {
       // Review of #1497: the full split() cut the URL/map into extra parts
@@ -110,18 +115,22 @@ void main() {
     });
 
     test('hasZorphyFieldFlags / hasExtraAnnotations reflect the flags', () {
+      expect(FieldDefinition.parse('a:String').hasZorphyFieldFlags, isFalse);
       expect(
-        FieldDefinition.parse('a:String').hasZorphyFieldFlags,
-        isFalse,
+        FieldDefinition.parse('a:String:ignore').hasZorphyFieldFlags,
+        isTrue,
       );
-      expect(FieldDefinition.parse('a:String:ignore').hasZorphyFieldFlags, isTrue);
-      expect(FieldDefinition.parse('a:String:redacted').hasExtraAnnotations,
-          isTrue);
+      expect(
+        FieldDefinition.parse('a:String:redacted').hasExtraAnnotations,
+        isTrue,
+      );
       expect(FieldDefinition.parse('a:String').hasExtraAnnotations, isFalse);
     });
 
     test('copyWith preserves the v3 flags', () {
-      final f = FieldDefinition.parse('a:String:redacted;includeInDigest=false');
+      final f = FieldDefinition.parse(
+        'a:String:redacted;includeInDigest=false',
+      );
       final copy = f.copyWith(type: 'int', nullable: true);
       expect(copy.type, 'int');
       expect(copy.nullable, true);
@@ -153,9 +162,18 @@ void main() {
     });
 
     test('parsePaths rejects an empty component', () {
-      expect(() => IndexDefinition.parsePaths('a..b'), throwsA(isA<ArgumentError>()));
-      expect(() => IndexDefinition.parsePaths('.a'), throwsA(isA<ArgumentError>()));
-      expect(() => IndexDefinition.parsePaths('a.'), throwsA(isA<ArgumentError>()));
+      expect(
+        () => IndexDefinition.parsePaths('a..b'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => IndexDefinition.parsePaths('.a'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => IndexDefinition.parsePaths('a.'),
+        throwsA(isA<ArgumentError>()),
+      );
     });
 
     test('the path index is not confused with the symbol form', () {

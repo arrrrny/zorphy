@@ -89,8 +89,9 @@ String? _umbrellaRoot(String packageName, String? packageConfigPath) {
     // to a filesystem path — an absolute `file:///` rootUri is not a
     // filesystem path (review of #1497, #19). Relative roots
     // (`../zuraffa_core`) still resolve against the config file.
-    final resolved =
-        Uri.file(p.absolute(configPath)).resolve(rootUri).toFilePath();
+    final resolved = Uri.file(p.absolute(configPath))
+        .resolve(rootUri)
+        .toFilePath();
     return p.canonicalize(resolved);
   }
   return null;

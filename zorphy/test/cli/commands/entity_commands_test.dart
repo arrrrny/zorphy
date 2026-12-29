@@ -873,44 +873,47 @@ void main() {
       expect(content, contains('@ZorphyField(includeInDigest: false)'));
     });
 
-    test('create emits entity schemaVersion/migrateWireName/discriminator', () async {
-      final code = await _run(CreateCommand(), [
-        'create',
-        '--name',
-        'Order',
-        '--field',
-        'id:String',
-        '--schema-version',
-        '2',
-        '--migrate-wire-name',
-        'migrateEntity',
-        '--discriminator',
-        'kind',
-        '--output',
-        tmp.path,
-        '--dry-run',
-      ]);
-      expect(code, 0);
-      // Re-run without dry-run to inspect the written file.
-      final code2 = await _run(CreateCommand(), [
-        'create',
-        '--name',
-        'Order2',
-        '--field',
-        'id:String',
-        '--schema-version',
-        '2',
-        '--migrate-wire-name',
-        'migrateEntity',
-        '--output',
-        tmp.path,
-      ]);
-      expect(code2, 0);
-      final content = File('${tmp.path}/order2/order2.dart')
-          .readAsStringSync();
-      expect(content, contains('schemaVersion: 2'));
-      expect(content, contains('migrateWireName: #migrateEntity'));
-    });
+    test(
+      'create emits entity schemaVersion/migrateWireName/discriminator',
+      () async {
+        final code = await _run(CreateCommand(), [
+          'create',
+          '--name',
+          'Order',
+          '--field',
+          'id:String',
+          '--schema-version',
+          '2',
+          '--migrate-wire-name',
+          'migrateEntity',
+          '--discriminator',
+          'kind',
+          '--output',
+          tmp.path,
+          '--dry-run',
+        ]);
+        expect(code, 0);
+        // Re-run without dry-run to inspect the written file.
+        final code2 = await _run(CreateCommand(), [
+          'create',
+          '--name',
+          'Order2',
+          '--field',
+          'id:String',
+          '--schema-version',
+          '2',
+          '--migrate-wire-name',
+          'migrateEntity',
+          '--output',
+          tmp.path,
+        ]);
+        expect(code2, 0);
+        final content = File('${tmp.path}/order2/order2.dart')
+            .readAsStringSync();
+        expect(content, contains('schemaVersion: 2'));
+        expect(content, contains('migrateWireName: #migrateEntity'));
+      },
+    );
 
     test('create emits intent name and identity symbols', () async {
       final code = await _run(CreateCommand(), [
@@ -932,8 +935,7 @@ void main() {
         tmp.path,
       ]);
       expect(code, 0);
-      final content =
-          File('${tmp.path}/pay/pay.dart').readAsStringSync();
+      final content = File('${tmp.path}/pay/pay.dart').readAsStringSync();
       expect(content, contains("name: 'PayIntent'"));
       expect(content, contains('identity: [#target, #refreshKey]'));
     });
@@ -951,9 +953,11 @@ void main() {
         tmp.path,
       ]);
       expect(code, 0);
-      final content =
-          File('${tmp.path}/order3/order3.dart').readAsStringSync();
-      expect(content, contains("@ZorphyIndex.path(['current.observedAtMillis'])"));
+      final content = File('${tmp.path}/order3/order3.dart').readAsStringSync();
+      expect(
+        content,
+        contains("@ZorphyIndex.path(['current.observedAtMillis'])"),
+      );
     });
 
     test('an invalid --schema-version is a clean argument error', () async {
