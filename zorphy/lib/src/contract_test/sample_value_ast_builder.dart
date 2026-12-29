@@ -109,7 +109,10 @@ final class SampleValueAstBuilder {
   /// is byte-identical — the fix only escapes the characters that would
   /// interpolate. Mirrors the conditional-raw precedent in
   /// `mock_fixture_emitter/type_fit.dart:125` (the #1077 fix).
-  SampleExpressionPair _stringSamplePair(ZorphyContractFieldSpec field, int salt) {
+  SampleExpressionPair _stringSamplePair(
+    ZorphyContractFieldSpec field,
+    int salt,
+  ) {
     final alpha = '${field.name}-alpha-$salt';
     final beta = '${field.name}-beta-${salt + 1}';
     bool needsRaw(String value) => value.contains(r'$') || value.contains(r'\');

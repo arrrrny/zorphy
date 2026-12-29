@@ -98,7 +98,8 @@ void main() {
     expect(
       emitted,
       contains(r"'\$type'] = null;"),
-      reason: r'the $type null-row key must be escaped, not a bare interpolation',
+      reason:
+          r'the $type null-row key must be escaped, not a bare interpolation',
     );
     expect(
       emitted,

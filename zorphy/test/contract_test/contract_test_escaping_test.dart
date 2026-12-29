@@ -21,33 +21,32 @@ ZorphyContractFieldSpec _stringField(
   String name,
   String wireKey, {
   bool nullable = false,
-}) =>
-    ZorphyContractFieldSpec(
-      name: name,
-      wireKey: wireKey,
-      dartTypeSource: nullable ? 'String?' : 'String',
-      typeKind: ContractFieldTypeKind.string,
-      isNullable: nullable,
-    );
+}) => ZorphyContractFieldSpec(
+  name: name,
+  wireKey: wireKey,
+  dartTypeSource: nullable ? 'String?' : 'String',
+  typeKind: ContractFieldTypeKind.string,
+  isNullable: nullable,
+);
 
 /// The issue's reproduction entity: a nullable string whose wire name is
 /// `$type` (null-row key) and a string field named `price$cents` (sample
 /// value). Both carry a literal `$` that must not interpolate.
 ZorphyContractSpec _escapingSpec() => ZorphyContractSpec(
-      sourceLibraryUri: 'package:sample/escaping.dart',
-      archetypeName: 'Escaping',
-      kind: ZorphyArchetypeKind.value,
-      variants: [
-        ZorphyContractVariantSpec(
-          concreteClassName: 'Escaping',
-          fields: [
-            _stringField('type', r'$type', nullable: true),
-            _stringField(r'price$cents', r'price$cents'),
-          ],
-          pointerPaths: <String>['/type', r'/price$cents'],
-        ),
+  sourceLibraryUri: 'package:sample/escaping.dart',
+  archetypeName: 'Escaping',
+  kind: ZorphyArchetypeKind.value,
+  variants: [
+    ZorphyContractVariantSpec(
+      concreteClassName: 'Escaping',
+      fields: [
+        _stringField('type', r'$type', nullable: true),
+        _stringField(r'price$cents', r'price$cents'),
       ],
-    );
+      pointerPaths: <String>['/type', r'/price$cents'],
+    ),
+  ],
+);
 
 /// Renders an expression to source the way the contract emitter does.
 String _source(Expression expression) => expression
@@ -69,16 +68,22 @@ String _source(Expression expression) => expression
   );
   Directory('${dir.path}/lib').createSync();
   File('${dir.path}/lib/probe.dart').writeAsStringSync(source);
-  final pubGet = Process.runSync('dart', ['pub', 'get'], workingDirectory: dir.path);
+  final pubGet = Process.runSync('dart', [
+    'pub',
+    'get',
+  ], workingDirectory: dir.path);
   if (pubGet.exitCode != 0) {
     throw StateError('pub get failed: ${pubGet.stdout}${pubGet.stderr}');
   }
-  final analyze = Process.runSync(
-    'dart',
-    ['analyze', '--fatal-infos', 'lib/probe.dart'],
-    workingDirectory: dir.path,
+  final analyze = Process.runSync('dart', [
+    'analyze',
+    '--fatal-infos',
+    'lib/probe.dart',
+  ], workingDirectory: dir.path);
+  return (
+    exitCode: analyze.exitCode,
+    output: '${analyze.stdout}${analyze.stderr}',
   );
-  return (exitCode: analyze.exitCode, output: '${analyze.stdout}${analyze.stderr}');
 }
 
 void main() {
@@ -89,20 +94,23 @@ void main() {
 
     // Extract the null-row key literal from the real emission:
     // `...Wire['<key>'] = null;` for the nullable $type field.
-    final keyMatch =
-        RegExp(r"\[('(?:[^'\\]|\\.)*')\]\s*=\s*null;").firstMatch(emitted);
+    final keyMatch = RegExp(r"\[('(?:[^'\\]|\\.)*')\]\s*=\s*null;")
+        .firstMatch(emitted);
     expect(keyMatch, isNotNull, reason: 'no null-row key literal in emission');
     final keyLiteral = keyMatch!.group(1)!;
 
     // The sample values, from the sample builder (the same AST the emitter
     // uses for string samples).
-    final pair = builder.buildPair(_stringField(r'price$cents', r'price$cents'));
+    final pair = builder.buildPair(
+      _stringField(r'price$cents', r'price$cents'),
+    );
     final sampleBaseline = _source(pair.baseline);
     final sampleMutated = _source(pair.mutated);
 
     // A bare interpolation (`'$type'`, `'price$cents-alpha-0'`) is exactly the
     // bug: these must analyze clean as faithful string literals.
-    final probe = '''
+    final probe =
+        '''
 const String _k = $keyLiteral;
 const String _s1 = $sampleBaseline;
 const String _s2 = $sampleMutated;
@@ -112,7 +120,8 @@ void main() { print([_k, _s1, _s2]); }
     expect(
       result.exitCode,
       0,
-      reason: r'emitted $type/price$cents literals do not analyze clean under '
+      reason:
+          r'emitted $type/price$cents literals do not analyze clean under '
           '--fatal-infos (the #1518 interpolation bug):\n${result.output}',
     );
 
@@ -122,7 +131,8 @@ void main() { print([_k, _s1, _s2]); }
 
   test(r'a non-nullable string field named a$b also emits a clean sample', () {
     final pair = builder.buildPair(_stringField(r'a$b', r'a$b'));
-    final probe = '''
+    final probe =
+        '''
 const String _s1 = ${_source(pair.baseline)};
 const String _s2 = ${_source(pair.mutated)};
 void main() { print([_s1, _s2]); }
@@ -131,7 +141,9 @@ void main() { print([_s1, _s2]); }
     expect(
       result.exitCode,
       0,
-      reason: r'a$b sample literals do not analyze clean under --fatal-infos:' '\n'
+      reason:
+          r'a$b sample literals do not analyze clean under --fatal-infos:'
+          '\n'
           '${result.output}',
     );
   });
