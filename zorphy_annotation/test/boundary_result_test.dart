@@ -28,7 +28,7 @@ void main() {
       expect(result.valueOrNull, isNull);
     });
 
-    test('carries targetType and violations verbatim', () {
+    test('carries targetType and violations as an unmodifiable snapshot', () {
       const violations = [
         FieldViolation(
           path: '/items[2]/price',
@@ -42,7 +42,11 @@ void main() {
         violations: violations,
       );
       expect(result.targetType, 'String');
-      expect(result.violations, same(violations));
+      // The violations are carried as an unmodifiable snapshot (issue #1445):
+      // content is preserved, but the result no longer exposes the caller's
+      // mutable list by identity. Unmodifiability is asserted in the AC6 group.
+      expect(result.violations, equals(violations));
+      expect(result.violations, isNot(same(violations)));
     });
   });
 

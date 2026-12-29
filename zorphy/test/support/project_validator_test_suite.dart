@@ -158,21 +158,22 @@ $body
         );
       });
 
-      test(
-        'no missing-part finding when only the .zorphy.dart file exists',
-        () {
-          writePubspec(validPubspec);
-          writeFile('lib/product.dart', entitySource('Product'));
-          File('$tempPath/lib/product.zorphy.dart').createSync();
+      test('a generated .zorphy.dart without a part directive is reported', () {
+        writePubspec(validPubspec);
+        writeFile('lib/product.dart', entitySource('Product'));
+        File('$tempPath/lib/product.zorphy.dart').createSync();
 
-          expect(
-            validate().findings.where(
-              (f) => f.message.contains('Missing part directive'),
-            ),
-            isEmpty,
-          );
-        },
-      );
+        // The new part-directive check (checks_parts.dart:41-48) requires the
+        // directive on its own: a generated .zorphy.dart on disk does not
+        // substitute for it, so exactly one missing-directive finding is
+        // reported (finding on #1453).
+        expect(
+          validate().findings.where(
+            (f) => f.message.contains('Missing part directive'),
+          ),
+          hasLength(1),
+        );
+      });
 
       test(
         'a declared .g.dart part alone is reported as a missing directive',
@@ -615,7 +616,7 @@ dev_dependencies:
         );
       });
 
-      test('a lesser-indented key ends an indented section', () {
+      test('an indented section under a scalar is a YAML parse error (finding on #1453)', () {
         writePubspec('''
 name: test_project
   dependencies:
@@ -626,10 +627,15 @@ dev_dependencies:
   build_runner: ^2.0.0
 ''');
 
+        // Indenting `dependencies:` beneath the scalar `name` value is invalid
+        // YAML: the new package:yaml parser reports a parse error and returns
+        // without checking dependencies (checks_pubspec.dart:65-74), so the
+        // missing-dependency message is NOT what surfaces (finding on #1453).
         final messages = validate().findings.map((f) => f.message).toList();
         expect(
-          messages,
-          contains("'zorphy' not found in dependencies or dev_dependencies"),
+          messages.any((m) => m.contains('Failed to parse pubspec.yaml')),
+          isTrue,
+          reason: 'got: $messages',
         );
       });
 
@@ -924,7 +930,7 @@ enum Model { a }
     });
 
     // ---------------------------------------------------------------------
-    // Generic entity (ZORPHY_E009, zorphy#1060).
+    // Generic entity (ZORPHY_W009, zorphy#1060).
     // ---------------------------------------------------------------------
     group('generic entity', () {
       void scaffold(String source) {
@@ -947,14 +953,14 @@ abstract class \$Page<T> {
 ''');
 
         final finding = validate().findings.singleWhere(
-          (f) => f.message.contains('ZORPHY_E009'),
+          (f) => f.message.contains('ZORPHY_W009'),
         );
         final path = '$tempPath/lib/page.dart';
 
         expect(
           finding.message,
           contains(
-            '[ZORPHY_E009] Generic entity '
+            '[ZORPHY_W009] Generic entity '
             '"\$Page<T>" at $path:6:16.',
           ),
         );
@@ -988,14 +994,14 @@ abstract class \$Slice<T> {
 ''');
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E009')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W009')),
           isEmpty,
         );
       });
     });
 
     // ---------------------------------------------------------------------
-    // Concatenated principal key (ZORPHY_E006).
+    // Concatenated principal key (ZORPHY_W006).
     // ---------------------------------------------------------------------
     group('concatenated principal key', () {
       String keyed({
@@ -1027,13 +1033,13 @@ $body
         scaffold(keyed(body: "  String get productKey => '\$sellerId|\$sku';"));
 
         final finding = validate().findings.singleWhere(
-          (f) => f.message.contains('ZORPHY_E006'),
+          (f) => f.message.contains('ZORPHY_W006'),
         );
         final path = '$tempPath/lib/catalog_item.dart';
 
         expect(
           finding.message,
-          '[ZORPHY_E006] \$CatalogItem models a multi-field identity as one '
+          '[ZORPHY_W006] \$CatalogItem models a multi-field identity as one '
           'concatenated String "productKey" (sellerId + sku) at '
           '$path:10:3.\n'
           '  --> fix: declare the components instead — `principalKey: [#sellerId, #sku]`.',
@@ -1068,7 +1074,7 @@ class \$CatalogItemImpl {
 ''');
 
         final finding = validate().findings.singleWhere(
-          (f) => f.message.contains('ZORPHY_E006'),
+          (f) => f.message.contains('ZORPHY_W006'),
         );
         expect(finding.message, contains('sellerId + sku'));
       });
@@ -1088,7 +1094,7 @@ abstract class \$CatalogItem {
 ''');
 
         final finding = validate().findings.singleWhere(
-          (f) => f.message.contains('ZORPHY_E006'),
+          (f) => f.message.contains('ZORPHY_W006'),
         );
         expect(finding.message, contains('sellerId + sku'));
       });
@@ -1099,7 +1105,7 @@ abstract class \$CatalogItem {
         );
 
         final finding = validate().findings.singleWhere(
-          (f) => f.message.contains('ZORPHY_E006'),
+          (f) => f.message.contains('ZORPHY_W006'),
         );
         expect(finding.message, contains('(sellerId + sku)'));
       });
@@ -1110,7 +1116,7 @@ abstract class \$CatalogItem {
         );
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           hasLength(1),
         );
       });
@@ -1121,7 +1127,7 @@ abstract class \$CatalogItem {
         );
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1130,7 +1136,7 @@ abstract class \$CatalogItem {
         scaffold(keyed(body: "  String get productKey => 'id-\$sellerId';"));
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1141,7 +1147,7 @@ abstract class \$CatalogItem {
         );
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1155,7 +1161,7 @@ abstract class \$CatalogItem {
         );
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1179,7 +1185,7 @@ class Impl {
 ''');
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1193,7 +1199,7 @@ class Impl {
         );
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1207,7 +1213,7 @@ class Impl {
         );
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1221,7 +1227,7 @@ class Impl {
         );
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1245,7 +1251,7 @@ class Impl {
 ''');
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           hasLength(1),
         );
       });
@@ -1268,7 +1274,7 @@ class Impl {
 ''');
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           hasLength(1),
         );
       });
@@ -1291,7 +1297,7 @@ class Impl {
 ''');
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           hasLength(1),
         );
       });
@@ -1306,7 +1312,7 @@ class Impl {
         );
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1315,7 +1321,7 @@ class Impl {
         scaffold(keyed(body: '  late String productKey;'));
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1342,7 +1348,7 @@ class Impl {
 ''');
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1351,7 +1357,7 @@ class Impl {
         scaffold(keyed(body: "  String get other => '\$sellerId|\$sku';"));
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1360,7 +1366,7 @@ class Impl {
         scaffold(keyed(body: "  String get productKey => 'sellerId-\$sku';"));
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       });
@@ -1387,7 +1393,7 @@ class Other {
         // declared on the archetype, so the unit-wide candidate set still
         // contains them.
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E006')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W006')),
           hasLength(1),
         );
       });
@@ -1687,7 +1693,7 @@ void query(Object other) {
       });
     });
 
-    // Legacy composite-key base (ZORPHY_E007).
+    // Legacy composite-key base (ZORPHY_W007).
     // ---------------------------------------------------------------------
     group('legacy composite-key base', () {
       void scaffold(String source) {
@@ -1710,7 +1716,7 @@ abstract class \$CatalogItem implements ZorphyEntityBase<Map<String, Object?>> {
 ''');
 
         final finding = validate().findings.singleWhere(
-          (f) => f.message.contains('ZORPHY_E007'),
+          (f) => f.message.contains('ZORPHY_W007'),
         );
 
         expect(finding.severity, ValidationSeverity.warning);
@@ -1734,7 +1740,7 @@ abstract class \$CatalogItem implements ZorphyEntityBase<CatalogItemKey> {
 ''');
 
         expect(
-          validate().findings.where((f) => f.message.contains('ZORPHY_E007')),
+          validate().findings.where((f) => f.message.contains('ZORPHY_W007')),
           isEmpty,
         );
       });

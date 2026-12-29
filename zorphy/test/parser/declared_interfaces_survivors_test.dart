@@ -96,7 +96,7 @@ abstract class \$Money<T> implements Holder<T> {
       // Only an intent has to prove conformance, so the E006 drop is an intent
       // rule: a value type keeps the interface it declared.
       expect(ir.rootFor('Money')!.declaredInterfaces, ['Holder<T>']);
-      expect(_codes(ir), isNot(contains('e006InterfaceTypeParameter')));
+      expect(_codes(ir), isNot(contains('e011InterfaceTypeParameter')));
     });
 
     test('a type parameter nested in a type argument is found', () async {
@@ -118,7 +118,7 @@ abstract class \$Box<T> implements Holder<List<T>> {}
       // `Holder<List<T>>` names the declaration's own `T` one level down; the
       // interface declares members, so it is dropped with E006.
       expect(ir.rootFor('Box')!.declaredInterfaces, isEmpty);
-      expect(_codes(ir), contains('e006InterfaceTypeParameter'));
+      expect(_codes(ir), contains('e011InterfaceTypeParameter'));
     });
 
     test(
@@ -142,7 +142,7 @@ abstract class \$Box<T> implements Plain {}
         // Members alone are not the E006 trigger — the interface must also name
         // the declaration's own type parameter.
         expect(ir.rootFor('Box')!.declaredInterfaces, ['Plain']);
-        expect(_codes(ir), isNot(contains('e006InterfaceTypeParameter')));
+        expect(_codes(ir), isNot(contains('e011InterfaceTypeParameter')));
       },
     );
 
@@ -165,7 +165,7 @@ abstract class \$Box<T> implements Marker<T> {}
         // `Object`'s members are not the declaration's members: a marker interface
         // is safe to emit, so it is neither dropped nor reported.
         expect(ir.rootFor('Box')!.declaredInterfaces, ['Marker<T>']);
-        expect(_codes(ir), isNot(contains('e006InterfaceTypeParameter')));
+        expect(_codes(ir), isNot(contains('e011InterfaceTypeParameter')));
       },
     );
 

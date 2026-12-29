@@ -233,7 +233,7 @@ class \$CatalogItemImpl implements \$CatalogItem {
 
       final result = ProjectValidator(projectDir: tempPath).validate();
       final finding = result.findings.singleWhere(
-        (f) => f.message.contains('ZORPHY_E006'),
+        (f) => f.message.contains('ZORPHY_W006'),
       );
 
       expect(finding.severity.name, 'warning');
@@ -304,7 +304,7 @@ abstract class \$CatalogItem {
 
       final result = ProjectValidator(projectDir: tempPath).validate();
       expect(
-        result.findings.where((f) => f.message.contains('ZORPHY_E006')),
+        result.findings.where((f) => f.message.contains('ZORPHY_W006')),
         isEmpty,
       );
     });
@@ -354,7 +354,7 @@ class \$CatalogItemImpl implements \$CatalogItem {
 
         final result = ProjectValidator(projectDir: tempPath).validate();
         expect(
-          result.findings.where((f) => f.message.contains('ZORPHY_E006')),
+          result.findings.where((f) => f.message.contains('ZORPHY_W006')),
           isEmpty,
         );
       },
