@@ -55,7 +55,7 @@ final class _TaggingPlugin extends z.ZorphyPlugin {
       spec.rebuild((b) => b.docs.add('/// Descriptor: ${context.cleanName}'));
 
   @override
-  List<Directive> extraLibraryDirectives(z.PluginContext context) => [
+  List<Directive> requiredImports(z.PluginContext context) => [
     Directive.import('dart:meta'),
   ];
 }
@@ -357,6 +357,7 @@ abstract class BadIntent {
       isUnionRoot: false,
       isUnionVariant: false,
       principalKey: 'id',
+      principalKeyFields: ['id'],
     );
     const registry = z.PluginRegistry([_TaggingPlugin()]);
     expect(registry.isEmpty, isFalse);
@@ -378,7 +379,7 @@ abstract class BadIntent {
       registry.transformDescriptor(baseClass, context).docs,
       contains('/// Descriptor: Account'),
     );
-    expect(registry.extraLibraryDirectives(context), hasLength(1));
+    expect(registry.requiredImports(context), hasLength(1));
 
     // NamingUtils edge conversions. Matches documented per-uppercase behavior
     // (e.g. HTTPServer -> h_t_t_p_server).

@@ -18,6 +18,7 @@ import 'emission/mock_fixture_emitter.dart';
 import 'parser/archetype_parser.dart';
 import 'parser/hierarchy_resolver.dart';
 import 'parser/polymorphic_ir.dart';
+import 'plugin/zorphy_plugin.dart';
 
 part 'shared_part_builder/builder_core.dart';
 part 'shared_part_builder/contract_visibility.dart';
@@ -39,8 +40,11 @@ part 'shared_part_builder_emission.dart';
 /// regardless of the consumer's `part` directive, which is exactly the mirror
 /// tree #309 retires. A plain output builder writing `<library>.zorphy.dart`
 /// colocated with the source is the v2 shape, carrying the v3 content.
-Builder zorphySharedPartBuilder(BuilderOptions options) {
-  return _ZorphySharedPartBuilder();
+Builder zorphySharedPartBuilder(
+  BuilderOptions options, {
+  PluginRegistry? registry,
+}) {
+  return _ZorphySharedPartBuilder(registry: registry);
 }
 
 @visibleForTesting
