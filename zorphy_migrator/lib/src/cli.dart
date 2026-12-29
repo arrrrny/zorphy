@@ -144,7 +144,7 @@ class MigratorCli {
     final reportPath = args['report'] as String?;
     final failOnManual = args['fail-on-manual'] as bool;
 
-    final files = _MigratorCliInternal._collectDartFiles(target);
+    final files = _collectDartFiles(target);
     if (files.isEmpty) {
       stderr.writeln('No migratable Dart files found under $target');
       return exitAnalysisError;
@@ -229,7 +229,12 @@ class MigratorCli {
       final prepared = <({File temp, File target})>[];
       try {
         for (final entry in planned.entries) {
-          prepared.add(_MigratorCliInternal._prepareTemp(File(entry.key), entry.value.revised));
+          prepared.add(
+            _MigratorCliInternal._prepareTemp(
+              File(entry.key),
+              entry.value.revised,
+            ),
+          );
         }
         for (final entry in prepared) {
           entry.temp.renameSync(entry.target.path);
