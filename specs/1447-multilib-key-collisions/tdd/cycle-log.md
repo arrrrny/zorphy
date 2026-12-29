@@ -30,8 +30,10 @@ with identical clean names but distinct payloads (`alphaValue` vs `betaValue`),
 composes each part against the full graph, and asserts each part carries its
 own payload and not the other's.
 
-**RED evidence (pre-fix, lib at `origin/master`, captured in a clean base
-worktree with the new test file):**
+**RED evidence**
+
+Pre-fix, lib at `origin/master`, captured in a clean base worktree with the new
+test file:
 
 ```
 $ dart test -j 2 test/emission/issue_1447_multilib_key_collision_test.dart
@@ -61,7 +63,7 @@ Test 2 builds a full graph with a foreign union root and a foreign intent leaf
 and asserts alpha's part contains neither beta's variant/root/fields/matcher
 arms nor morphing extensions, and that the alpha program runs.
 
-**RED evidence (pre-fix):** the composed alpha part contained the foreign
+**RED evidence** the composed alpha part contained the foreign
 variant/leaf (and, with an unpruned local root carrying a foreign subtype, the
 class emitter emitted a non-sealed root with a non-exhaustive lens switch / a
 leaf `CopyWith` against a missing base `CopyWith` interface — the #1399
