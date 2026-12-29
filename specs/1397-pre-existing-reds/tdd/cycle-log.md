@@ -233,3 +233,44 @@ Failing tests:
   `test/parser/hierarchy_resolver/resolver_checks_test.dart`; registered
   `resolver_checks.dart` in `mutation-scope.xml` with its measured weights and
   bumped `mutationUngradedBudget` 109 → 110; regenerated `zorphy/api.txt`.
+
+## 8. PRISTINE BASE GREEN repair (task d8dfaaf3): #1452 emission leftovers + 1443/1490 test-lists
+
+The full sliced suite on `ed3ba965` (after #1510 merged) surfaced two
+#1486/#1452 leftovers that per-file batches had missed, and concurrent master
+`1ada4f11` (#1479/#1505/#1467) added two more spec dirs with only a
+`tdd/cycle-log.md`.
+
+**RED evidence**
+
+```
+$ cd zorphy && dart test -j 2 test/audit/source_emitter_stringbuffer_audit_test.dart
+00:15 +73 -1: test/audit/source_emitter_stringbuffer_audit_test.dart: Dart-source emitters carry no StringBuffer (#368, #385) lib/src/emission/polymorphic_class_emitter/class_misc_helpers.dart builds source without StringBuffer [E]
+  Expected: empty
+    Actual: [140]
+  ...class_misc_helpers.dart assembles Dart source with StringBuffer (lines 140)
+→ 01:00 +128 -1: Some tests failed.
+```
+
+```
+$ cd zorphy && dart test -j 2 test/generation/issue_231_v3_matchers_morphing_test.dart
+00:12 +39 -1: test/generation/issue_231_v3_matchers_morphing_test.dart: issue #231 — v3 union matchers, morphing and generic hierarchies a variant bound tighter than the root keeps its classes but loses the matcher and the inbound morph [E]
+  Expected: not contains 'changeToWide'
+    Actual: 'sealed class Measure<T extends num>\n' ...
+→ 00:18 +45 -1: Some tests failed.
+```
+
+**What changed (behavior-preserving):**
+
+- `polymorphic_class_emitter/class_misc_helpers.dart` — `_splitTypeArgs` (the
+  bound parser #1452 added) no longer uses `StringBuffer`; it accumulates each
+  top-level argument in a plain string, so the emission tree passes the
+  `source_emitter_stringbuffer_audit_test` rule with identical parsing.
+- `issue_231_v3_matchers_morphing_test.dart` — reconciled the tight-bound
+  expectation to #1452's subtype-aware `typeParameterSatisfies`: the matcher
+  and `changeToNarrow` stay withheld, while `changeToWide` is now valid and
+  asserted present (`Narrow<T extends int>` satisfies `Wide<T extends num>`).
+  Test-only; no lib behavior change.
+- Backfilled `specs/1443-hash-equals-cycle-guards/tdd/test-list.md` and
+  `specs/1490-orphan-part-and-formatter-rethrow/tdd/test-list.md` (the
+  `tdd_backfill_completeness_test` red on `1ada4f11`).
