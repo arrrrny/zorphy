@@ -52,6 +52,7 @@
     <file>../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_field.dart</file>
     <file>../zorphy_annotation/lib/src/query/filter.dart</file>
+    <file>../zorphy_annotation/lib/src/query/filter/leaf_filters.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_query_predicates.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_predicates_operators.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_predicates_combinators.dart</file>

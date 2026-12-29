@@ -55,7 +55,8 @@ jobs:
 
       - name: Enforce lockfiles (each committed pubspec.lock must match its pubspec.yaml)
         run: |
-          for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
+          for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example \
+                     zorphy_annotation/example zorphy_migrator/example; do
             echo "== $pkg"
             (cd "$pkg" && dart pub get --enforce-lockfile)
           done
@@ -109,12 +110,35 @@ jobs:
         working-directory: zorphy
 
       - name: Run tests (zorphy)
-        run: dart test
+        run: dart test -j 2
         working-directory: zorphy
 
       - name: Analyze (example)
         run: dart analyze
         working-directory: zorphy/example
+      - name: Analyze (zorphy_annotation/example)
+        run: dart analyze
+        working-directory: zorphy_annotation/example
+      - name: Analyze (zorphy_migrator/example)
+        run: dart analyze
+        working-directory: zorphy_migrator/example
+
+  # Formatting gate (issue #1463): every package + example must be clean.
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: stable
+      - name: Check formatting (all packages + examples)
+        run: |
+          set -euo pipefail
+          for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example \
+                     zorphy_annotation/example zorphy_migrator/example; do
+            echo "== format: $pkg"
+            ( cd "$pkg" && dart pub get && dart format --output=none --set-exit-if-changed . )
+          done
 
   # 100% mutation merge gate (issue #423, AC3 of epic #415) — the push twin
   # of ci.yaml's `mutation_gate`: regenerate the scoped report (scope fixed
@@ -333,7 +357,7 @@ jobs:
         working-directory: zorphy/example
 
       - name: Run tests (analyzer ${{ matrix.analyzer }})
-        run: dart test
+        run: dart test -j 2
         working-directory: zorphy
 
   migrator:
@@ -359,7 +383,7 @@ jobs:
         working-directory: zorphy_migrator
 
       - name: Run tests (zorphy_migrator)
-        run: dart test
+        run: dart test -j 2
         working-directory: zorphy_migrator
 
   # Generated-code contract across the supported SDK matrix (#365) — the push

@@ -106,6 +106,7 @@ fi
 LIB_PATHS=(
     "zorphy/lib"
     "zorphy_annotation/lib"
+    "zorphy_migrator/lib"
 )
 
 # The test trees. The behaviour-preserving RED path (below) is only allowed when

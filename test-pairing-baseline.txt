@@ -93,3 +93,4 @@ zorphy_annotation/lib/src/query/field.dart
 zorphy_annotation/lib/src/query/query_iterables.dart
 zorphy_annotation/lib/src/query/sort.dart
 zorphy_annotation/lib/src/zorphy_wire_mode.dart
+zorphy_annotation/lib/src/query/filter/leaf_filters.dart
