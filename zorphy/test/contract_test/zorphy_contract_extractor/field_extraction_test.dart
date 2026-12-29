@@ -365,7 +365,7 @@ abstract class \$ZfaDigestFlags {
     expect(_field(specs, 'ZfaDigestFlags', 'both').includeInDigest, isFalse);
   });
 
-test('field: static and private getters are skipped', () async {
+  test('field: static and private getters are skipped', () async {
     final specs = await extract('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 

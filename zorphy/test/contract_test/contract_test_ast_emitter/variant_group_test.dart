@@ -141,17 +141,20 @@ void main() {
     expect(withoutTrusted, isNot(contains('isA<Record>()')));
   });
 
-  test('a fieldless variant emits no mock-fixtures group and isolates nothing', () {
-    final emitted = ContractTestAstEmitter().emit(
-      _value(const <ZorphyContractFieldSpec>[]),
-    );
+  test(
+    'a fieldless variant emits no mock-fixtures group and isolates nothing',
+    () {
+      final emitted = ContractTestAstEmitter().emit(
+        _value(const <ZorphyContractFieldSpec>[]),
+      );
 
-    expect(emitted, isNot(contains('isolates every field in ==, hashCode')));
-    expect(
-      emitted,
-      isNot(contains('seeds deterministic, list-agreeing mock fixtures')),
-    );
-  });
+      expect(emitted, isNot(contains('isolates every field in ==, hashCode')));
+      expect(
+        emitted,
+        isNot(contains('seeds deterministic, list-agreeing mock fixtures')),
+      );
+    },
+  );
 
   test('the isolation group keeps its baseline declaration', () {
     final emitted = ContractTestAstEmitter().emit(
