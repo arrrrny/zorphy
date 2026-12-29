@@ -143,6 +143,52 @@ class Plain {
       expect(codemod.transform(source), source);
     });
   });
+
+  /// Issue #1460 - `@JsonKey(includeIfNull:/unknownEnumValue:)` are native
+  /// `@ZorphyField` options since #1275; the codemod must carry them instead
+  /// of dropping them into a TODO.
+  group('issue 1460 - JsonKey options carried to ZorphyField (#4)', () {
+    test('includeIfNull is carried to ZorphyField(includeIfNull:)', () {
+      final out = codemap(r'''
+@Zorphy2()
+class $User {
+  @JsonKey(includeIfNull: false)
+  final String? nickname;
+}
+''');
+      expect(out, contains('@ZorphyField(includeIfNull: false)'));
+      expect(out, isNot(contains('not supported by @ZorphyField')));
+    });
+
+    test('unknownEnumValue is carried to ZorphyField(unknownEnumValue:)', () {
+      final out = codemap(r'''
+enum Status { unknown, active }
+
+@Zorphy2()
+class $User {
+  @JsonKey(unknownEnumValue: Status.unknown)
+  final Status state;
+}
+''');
+      expect(out, contains('@ZorphyField(unknownEnumValue: Status.unknown)'));
+      expect(out, isNot(contains('not supported by @ZorphyField')));
+    });
+
+    test('supported and unsupported options are kept and named separately', () {
+      final out = codemap(r'''
+@Zorphy2()
+class $User {
+  @JsonKey(name: 'n', includeIfNull: false, defaultValue: 1)
+  final int n;
+}
+''');
+      expect(
+        out,
+        contains("@ZorphyField(wireName: 'n', includeIfNull: false)"),
+      );
+      expect(out, contains('not supported by @ZorphyField: defaultValue'));
+    });
+  });
 }
 
 /// `transform`, spelled out so the option tests read as one call.

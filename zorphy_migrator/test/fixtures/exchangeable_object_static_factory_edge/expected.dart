@@ -1,7 +1,10 @@
 @ZorphyValue()
 abstract class $Widget {
+  const $Widget({required this.name});
+
   ///Widget name.
-  String get name;
+  final String name;
+
   static Widget get empty => Widget(name: 'empty');
 
   @Deprecated('use make')

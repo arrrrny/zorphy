@@ -60,7 +60,12 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
     patchMap.forEach((key, value) {
       final name = wireNameFor(key);
       final nested = value is PatchNested ? value.patch : null;
-      if (nested is PatchBase) {
+      // A nested patch is expanded through its own leaf pointers whenever it
+      // is a [ZorphyPatch], not only when it is a [PatchBase]: a v3 sub-patch
+      // that is a bare delta (a MapPatchDelta/ListPatchDelta) or a hand-rolled
+      // ZorphyPatch would otherwise report only the field path and lose its
+      // leaves (#1445).
+      if (nested is ZorphyPatch) {
         final child = nested.changedPaths;
         if (child.isEmpty) {
           paths.add('/$name');
@@ -177,7 +182,14 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
     Uri() => value.toString(),
     BigInt() => value.toString(),
     ZorphyWireEncodable() => value.toWire(),
-    Function() => _encodeWireValue(Function.apply(value, const <Object?>[])),
+    // A Function has no wire form: invoking it during serialization (#1445)
+    // would run arbitrary code as a side effect of encoding and is never a
+    // valid patch value, so it is refused loudly instead.
+    Function() => throw ArgumentError.value(
+      value,
+      'value',
+      'a Function has no wire form and cannot be serialized',
+    ),
     Iterable<Object?>() => value.map(_encodeWireValue).toList(growable: false),
     Map<String, Object?>() => <String, Object?>{
       for (final entry in value.entries)

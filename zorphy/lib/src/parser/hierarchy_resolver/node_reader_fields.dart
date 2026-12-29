@@ -104,7 +104,7 @@ List<ZorphyFieldIr> _declaredFields(
     if (name.startsWith('_')) {
       diagnostics?.add(
         ZorphyDiagnostic(
-          code: ZorphyDiagnosticCode.e011PrivateField,
+          code: ZorphyDiagnosticCode.e014PrivateField,
           nodeName: element.name ?? '',
           message: '${element.name ?? ''} has a private member $name; '
               'private fields must be public and are not archetype payload',

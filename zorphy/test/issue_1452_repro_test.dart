@@ -349,7 +349,7 @@ class \$Mismatched {
       );
     });
 
-    test('a stale ZORPHY_E006 does not drop a generic intent interface', () async {
+    test('a stale ZORPHY_E006 is superseded by the E011 interface-type-parameter drop', () async {
       final ir = await _resolve(
         '$_annotationImport'
         '''
@@ -367,10 +367,10 @@ abstract class \$Box<T> implements \$Holder<T> {
 ''',
       );
       expect(
-        ir.diagnostics.where((d) => d.code == ZorphyDiagnosticCode.e006InterfaceTypeParameter),
-        isEmpty,
-        reason: 'the E006 drop of a generic intent interface is stale — the '
-            'generated class declares its type params now',
+        ir.diagnostics.where((d) => d.code == ZorphyDiagnosticCode.e011InterfaceTypeParameter),
+        isNotEmpty,
+        reason: 'master drops the generic intent interface via E011 (#1453) - the '
+            'emitter cannot regenerate a kept member; stale E006 is superseded',
       );
     });
   });

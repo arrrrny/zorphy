@@ -42,11 +42,13 @@ package:zorphy_annotation/zorphy_annotation.dart:
     targetType (getter: String)
     violations (getter: List<FieldViolation>)
     == (method: bool Function(Object))
+    toString (method: String Function())
   BoundaryOk (class<T> extends ZorphyBoundaryResult<T>, final):
     new (const constructor: BoundaryOk<T> Function(T))
     hashCode (getter: int)
     value (getter: T)
     == (method: bool Function(Object))
+    toString (method: String Function())
   Contains (class<TEntity, TValue> extends Filter<TEntity>):
     new (const constructor: Contains<TEntity, TValue> Function(Field<TEntity, TValue>, TValue))
     field (getter: Field<TEntity, TValue>)
@@ -290,7 +292,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     patch (getter: SubPatch)
     == (method: bool Function(Object))
     apply (method: Sub Function(Sub))
-    compose (method: ZorphyPatch<Sub> Function(ZorphyPatch<Sub>))
+    compose (method: PatchNested<Sub, ZorphyPatch<Sub>> Function(ZorphyPatch<Sub>))
     composeNested (method: PatchNested<Sub, SubPatch> Function(PatchNested<Sub, SubPatch>))
     invert (method: ZorphyPatch<Sub> Function(Sub))
     invertNested (method: PatchNested<Sub, ZorphyPatch<Sub>> Function(Sub))
@@ -473,8 +475,8 @@ package:zorphy_annotation/zorphy_annotation.dart:
     fromWire (method: ZorphyBoundaryResult<I> Function(Map<String, Object?>))
     fromWireWith (method: ZorphyBoundaryResult<I> Function(Map<String, Object?>, Map<Type, Object? Function(Object?)>))
   ZorphyIntentDigest (class extends Object, abstract, final):
-    canonicalJson (static method: String Function(String, Map<String, Object?>))
-    compute (static method: String Function(String, Map<String, Object?>))
+    canonicalJson (static method: String Function(String, Map<String, Object?>, {int maxDepth = 64}))
+    compute (static method: String Function(String, Map<String, Object?>, {int maxDepth = 64}))
   ZorphyIntentDigestible (class extends Object, abstract, interface):
     intentDigest (method: String Function())
   ZorphyIsNotNull (class<T> extends ZorphyFilter<T>, final):

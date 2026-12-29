@@ -416,7 +416,7 @@ void main() {
       final ir = await _resolve({'intents.dart': _ownTypeParameterMarker});
       expect(
         ir.diagnostics.map((d) => d.code),
-        isNot(contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter)),
+        isNot(contains(ZorphyDiagnosticCode.e011InterfaceTypeParameter)),
         reason: 'a marker interface only needs the type parameter bound',
       );
       final emitted = IntentEmitter().emitIntents(ir);
@@ -442,26 +442,30 @@ void main() {
     });
 
     test('an interface naming the declaration type parameter and declaring '
-        'members is kept (E006 member-drop removed)', () async {
+        'members is dropped with ZORPHY_E006', () async {
       final ir = await _resolve({'intents.dart': _ownTypeParameterWithMembers});
       expect(
         ir.diagnostics.map((d) => d.code),
-        isNot(contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter)),
-        reason: '#1452 removed the stale E006 member-drop',
+        contains(ZorphyDiagnosticCode.e011InterfaceTypeParameter),
+        reason: 'a silently dropped interface is what #864 is about',
       );
       final emitted = IntentEmitter().emitIntents(ir);
       expect(
         emitted,
-        contains('Holder'),
+        isNot(contains('Holder')),
         reason:
-            'the kept interface is emitted on the generated intent, which '
-            'declares its own type parameters',
+            'the generated intent cannot prove it satisfies Holder<T> '
+            'for every T',
       );
-      // The full round-trip (running the emitted program) is a separate
-      // emitter-library gap — the emitter does not yet generate the kept
-      // interface's member (Holder.value), so the emitted program does not
-      // compile. Not covered by this resolver drop-removal fix; documented in
-      // the PR summary.
+      final out = await _runEmitted(
+        ir,
+        {'intents.dart': _ownTypeParameterWithMembers},
+        '''
+  final BoxIntent<int> box = BoxIntent<int>();
+  stdout.writeln('name=' + box.intentName);
+''',
+      );
+      expect(out, contains('name=BoxIntent'));
     });
 
     test('the descriptor forwards for a plain leaf and binds a generic one '

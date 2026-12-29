@@ -1604,7 +1604,7 @@ abstract class \$Ratio {
         final ir = HierarchyResolver.resolveLibrary(library);
         final e006 = _diags(
           ir,
-          ZorphyDiagnosticCode.e006InterfaceTypeParameter,
+          ZorphyDiagnosticCode.e011InterfaceTypeParameter,
         );
         String messagesOf(String node) => e006
             .where((diagnostic) => diagnostic.nodeName == node)

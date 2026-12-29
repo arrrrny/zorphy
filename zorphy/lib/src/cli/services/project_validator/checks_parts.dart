@@ -5,13 +5,12 @@ part of '../project_validator.dart';
 
 extension _ProjectValidatorParts on ProjectValidator {
   /// Verify that a source file annotated with @Zorphy declares its
-  /// `.zorphy.dart` part directive (or has the generated file).
+  /// `.zorphy.dart` part directive.
   ///
-  /// `zorphy create` emits `part '<name>.zorphy.dart';` and the builder writes
-  /// that file; it is the sole Zorphy generated part (arrrrny/zorphy#1019). A
-  /// `.g.dart` part belongs to source_gen's combining builder and the
-  /// generators behind it (json_serializable, riverpod, freezed, …): it
-  /// neither satisfies this check nor is reported by it.
+  /// The directive is required on its own: a generated `.zorphy.dart` present
+  /// on disk does not substitute for it (issue #1453 — the old
+  /// `!hasZorphyPart && !hasZorphyFile` guard reported a silent pass when the
+  /// directive was missing but a stale file existed).
   List<ValidationFinding> _checkPartDirectives(
     String filePath,
     String content,
@@ -39,10 +38,7 @@ extension _ProjectValidatorParts on ProjectValidator {
           content.contains('part "$zorphyPart"');
     }
 
-    final dir = p.dirname(filePath);
-    final hasZorphyFile = File(p.join(dir, zorphyPart)).existsSync();
-
-    if (!hasZorphyPart && !hasZorphyFile) {
+    if (!hasZorphyPart) {
       findings.add(
         ValidationFinding(
           message: "Missing part directive for '$zorphyPart'",

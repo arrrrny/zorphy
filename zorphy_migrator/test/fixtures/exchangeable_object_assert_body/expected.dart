@@ -1,5 +1,7 @@
 @ZorphyValue()
 abstract class $UIImage {
+  const $UIImage({this.name});
+
   ///The name of the image asset.
-  String? get name;
+  final String? name;
 }

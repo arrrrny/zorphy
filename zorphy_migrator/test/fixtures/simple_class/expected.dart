@@ -1,9 +1,12 @@
-import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-part 'input.freezed.dart';
+part 'input.zorphy.dart';
 
 @ZorphyEntity(principalKey: #id)
 abstract class $User {
-  String get id;
-  String get name;
+  const $User({required this.id, required this.name});
+
+  final String id;
+
+  final String name;
 }

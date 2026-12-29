@@ -245,11 +245,48 @@ Set<String> _reachableFiles(
 
 /// Resolves a directive URI against the directory of [fromFile].
 ///
-/// Returns null for a URI with a scheme (`dart:`, `package:`): its target is
-/// not a file of this tree.
+/// Relative paths resolve against [fromFile]'s directory. A `package:` URI
+/// resolves when its package is the one that owns [fromFile] — the nearest
+/// `pubspec.yaml` walking up from [fromFile] — against that package root, so
+/// same-package `package:` imports and parts reach files of this tree (issue
+/// #1460). Any other scheme (`dart:`, a dependency's `package:`, `http:`) is
+/// not a file of this tree and returns null.
 String? _resolveDirectiveUri(String fromFile, String uri) {
-  if (uri.contains(':')) return null;
-  return p.normalize(p.join(p.dirname(fromFile), uri));
+  if (!uri.contains(':')) {
+    return p.normalize(p.join(p.dirname(fromFile), uri));
+  }
+  if (!uri.startsWith('package:')) return null;
+  final rest = uri.substring('package:'.length);
+  final slash = rest.indexOf('/');
+  if (slash <= 0) return null;
+  final name = rest.substring(0, slash);
+  final path = rest.substring(slash + 1);
+  final root = _packageRootOf(fromFile);
+  if (root == null) return null;
+  if (_pubspecName(root) != name) return null;
+  return p.normalize(p.join(root, path));
+}
+
+/// The directory of the nearest `pubspec.yaml` at or above [file], or null.
+String? _packageRootOf(String file) {
+  var dir = p.dirname(file);
+  while (true) {
+    if (File(p.join(dir, 'pubspec.yaml')).existsSync()) return dir;
+    final parent = p.dirname(dir);
+    if (parent == dir) return null; // reached the filesystem root
+    dir = parent;
+  }
+}
+
+/// The `name:` declared by the `pubspec.yaml` in [packageRoot], or null.
+String? _pubspecName(String packageRoot) {
+  final pubspec = File(p.join(packageRoot, 'pubspec.yaml'));
+  if (!pubspec.existsSync()) return null;
+  final match = RegExp(
+    r'^name:\s*([A-Za-z0-9_]+)',
+    multiLine: true,
+  ).firstMatch(pubspec.readAsStringSync());
+  return match?.group(1);
 }
 
 /// Union-find over the files of a migration tree: a library is one root.
