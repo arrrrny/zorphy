@@ -149,6 +149,7 @@ manifest_delta() {
     # XML fails closed (DIFF), so a gate that cannot read its own manifest
     # never answers "no".
     python3 - "$1" "$2" <<'PY'
+import os
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -157,7 +158,11 @@ base, manifest = sys.argv[1], sys.argv[2]
 
 def canon(element):
     attrs = ' '.join(f'{k}={v}' for k, v in sorted(element.attrib.items()))
-    children = sorted(canon(child) for child in element if isinstance(child.tag, str))
+    # <commands> keeps its document order: the rung ladder is a ladder, and a
+    # reorder changes what runs (review finding on #1530). Every other element
+    # stays order-insensitive.
+    kids = [canon(child) for child in element if isinstance(child.tag, str)]
+    children = kids if element.tag == 'commands' else sorted(kids)
     text = (element.text or '').strip()
     head = element.tag + (f'[{attrs}]' if attrs else '')
     if not children:
@@ -192,32 +197,38 @@ def shape(xml):
         commands.append(canon(commands_el))
         add(commands_el)
     parts.sort()
-    return '\n'.join(parts), files, commands
+    # files compared as a set (order-insensitive) but reported sorted, so a
+    # reorder alone does not masquerade as "different file set" (review).
+    return '\n'.join(parts), sorted(files), commands
 
+# Decide absence from existence, not content: a zero-byte manifest deleted in
+# this diff is a removal (scope change), not "same empty" (review finding).
+base_exists = subprocess.run(
+    ['git', 'cat-file', '-e', f'{base}:{manifest}'],
+    capture_output=True,
+).returncode == 0
+after_exists = os.path.exists(manifest)
+if not base_exists and not after_exists:
+    print('SAME')
+    sys.exit(0)
+if not base_exists or not after_exists:
+    print('DIFF was added or removed')
+    sys.exit(0)
+
+# Both sides exist. A decode failure fails closed instead of reading as an
+# empty side (review finding).
 try:
-    before = subprocess.run(
+    before_run = subprocess.run(
         ['git', 'show', f'{base}:{manifest}'],
         capture_output=True, text=True,
     )
-    before_xml = before.stdout if before.returncode == 0 else ''
-except OSError:
-    before_xml = ''
-
-# The worktree read gets its own handler: a manifest DELETED in this diff must
-# leave before_xml intact and answer DIFF, not blank both sides into SAME
-# (the fail-open the review found). A manifest ADDED in this diff is the same
-# answer the other way round.
-try:
+    if before_run.returncode != 0:
+        raise OSError('git show failed')
+    before_xml = before_run.stdout
     with open(manifest, encoding='utf-8') as handle:
         after_xml = handle.read()
-except OSError:
-    after_xml = ''
-
-if before_xml == '' and after_xml == '':
-    print('SAME')
-    sys.exit(0)
-if before_xml == '' or after_xml == '':
-    print('DIFF was added or removed')
+except (OSError, UnicodeDecodeError):
+    print('DIFF is not valid XML (fail closed)')
     sys.exit(0)
 try:
     before_digest, before_files, before_commands = shape(before_xml)
