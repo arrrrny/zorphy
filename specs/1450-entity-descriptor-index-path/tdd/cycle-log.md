@@ -69,3 +69,34 @@ $ dart test -j 2 test/emission/entity_descriptor_generator/sections_a_test.dart 
 ```
 
 Plus a clean `dart analyze lib` (`No issues found`) and `dart format --set-exit-if-changed` on the touched files (clean).
+---
+
+## Cycle 4 — RED→GREEN: nested `fieldByPath` pointer emitted dotted, not RFC 6901 slash (PR #1509 fixes round)
+
+The review (zuraffa-review[bot], PR #1509) found the nested descriptor pointer built dotted (`/a.b.c`) while the doc, the index emitter and the public contract use slash RFC 6901 (`/a/b/c`), so a nested slash pointer missed and only the dotted/wire alias resolved.
+
+**RED evidence (commands run, output excerpted):**
+
+- `dart test test/runtime/entity_descriptor_generator_test.dart --plain-name "nested fieldByPath slash pointer resolves"` (new regression test: builds a tiny build_runner fixture, runs a probe, asserts `Order.descriptor.fieldByPath('/shipping/city')` resolves):
+```
+01:40 +0 -1: a nested fieldByPath slash pointer resolves (PR #1509 review) [E]
+  Expected: <0>
+    Actual: <1>
+  nested pointer resolution failed:
+  FAIL: fieldByPath(/shipping/city) returned null
+...
+package:matcher  expect
+test/runtime/entity_descriptor_generator_test.dart 840:5  main.<fn>
+...
+00:01 +0 -1: Some tests failed.
+```
+Before the fix the nested leaf is emitted with the dotted pointer `/shipping.city`, so the slash lookup misses.
+
+Fix: emit the Dart pointer slash-separated (`final pointer = '/${path.split('.').join('/')}';` in `zorphy/lib/src/emission/entity_descriptor_generator.dart`) and correct the swapped doc labels; the regression test asserts both the Dart-name slash pointer (`/shipping/city`) and the wire-name slash pointer (`/shipWire/city`) resolve to the nested leaf.
+
+**GREEN evidence (same test after the fix):**
+```
+$ dart test test/runtime/entity_descriptor_generator_test.dart -j 2
+01:30 +29: All tests passed!
+```
+Plus the review-named suites green: `test/emission/entity_descriptor_generator/sections_a_test.dart` + `indexes_class_test.dart` (20 passed) and `test/parser/hierarchy_resolver_test.dart` (26 passed).

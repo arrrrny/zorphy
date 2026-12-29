@@ -313,8 +313,8 @@ typedef _Rebuild = String Function(
 
 /// The descriptor lookup entries (issue #1450): every visible field plus every
 /// nested leaf, as three ALIGNED lists — the field constructor code, its RFC
-/// 6901 Dart pointer and its WIRE dotted pointer (so `fieldByPath` accepts the
-/// wire spelling of a nested key, not just the Dart one).
+/// 6901 pointer with Dart names and its RFC 6901 pointer with WIRE names (both
+/// slash-separated, so `fieldByPath` accepts either spelling of a nested key).
 ///
 /// Parallel lists, not a record type: code_builder's `referType` cannot parse
 /// a named-field record type and emits malformed generated code (which in turn
@@ -411,7 +411,7 @@ void _collectEntries(
       );
       continue;
     }
-    final pointer = '/$path';
+    final pointer = '/${path.split('.').join('/')}';
     final wirePointer = '/${wirePathForField.join('/')}';
     final get = prefix.isEmpty
         ? 'entity.${field.name}'
