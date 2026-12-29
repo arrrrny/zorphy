@@ -1,0 +1,96 @@
+// Paired test for
+// zorphy/lib/src/shared_part_builder/builder_core_support.dart — the
+// same-package graph enumeration, generated-part filter and session cache key
+// helpers behind the shared-part builder (AGENTS.md §3.9).
+
+@Timeout(Duration(minutes: 4))
+library;
+
+import 'dart:io';
+
+import 'package:build/build.dart';
+import 'package:package_config/package_config.dart';
+import 'package:test/test.dart';
+import 'package:zorphy/src/shared_part_builder.dart';
+
+import '../support/shared_part_builder_harness.dart';
+
+void main() {
+  late Directory tempDir;
+
+  setUp(() {
+    SharedPartCacheDebug.reset();
+    tempDir = makeSharedPartFixtureDir('test/.shared_part_builder_support_tmp');
+  });
+
+  tearDown(() {
+    if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+  });
+
+  test(
+    'validFor keys on the analysis session when present, else the root',
+    () async {
+      final libDir = Directory('${tempDir.path}/lib')..createSync();
+      File('${libDir.path}/nodes.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Shape {
+  String get id;
+}
+''');
+      final libs = await resolveLibrariesFromSession(libDir.path, [
+        'nodes.dart',
+      ]);
+      final root = libs.single;
+      final session = root.session;
+      expect(SharedPartCacheDebug.validFor(session, root, session), isTrue);
+      expect(SharedPartCacheDebug.validFor(Object(), root, session), isFalse);
+      expect(SharedPartCacheDebug.validFor(null, root, root), isTrue);
+      expect(SharedPartCacheDebug.validFor(null, root, Object()), isFalse);
+    },
+  );
+
+  test('the package graph enumerates lib/ but skips generated parts', () async {
+    final libDir = Directory('${tempDir.path}/lib')..createSync();
+    File('${libDir.path}/nodes.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Shape {
+  String get id;
+}
+''');
+    File('${libDir.path}/nodes.g.dart').writeAsStringSync('// generated\n');
+    File('${libDir.path}/nodes.zorphy.dart')
+        .writeAsStringSync('// generated\n');
+    final libs = await resolveLibrariesFromSession(libDir.path, ['nodes.dart']);
+    final root = libs.single;
+    final resolver = MultiLibraryResolver({
+      AssetId('test_pkg', 'lib/nodes.dart'): root,
+      AssetId('test_pkg', 'lib/nodes.g.dart'): root,
+      AssetId('test_pkg', 'lib/nodes.zorphy.dart'): root,
+    });
+    final buildStep = CapturingBuildStep(
+      resolver,
+      {'lib/nodes.dart': 'd1'},
+      inputId: AssetId('test_pkg', 'lib/nodes.dart'),
+      packageConfig: PackageConfig([
+        Package('test_pkg', Uri.directory(tempDir.path)),
+      ]),
+    );
+    await zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep);
+    final graph = SharedPartCacheDebug.packageGraphLibrariesFor(
+      root.session,
+      tempDir.path,
+    );
+    expect(
+      graph,
+      hasLength(1),
+      reason: '.g.dart and .zorphy.dart files must be skipped from the graph',
+    );
+    expect(graph.single, endsWith('lib/nodes.dart'));
+  });
+}

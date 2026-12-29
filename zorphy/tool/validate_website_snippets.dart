@@ -48,9 +48,14 @@ dependencies:
 ''');
 
   // Resolve the harness path deps so `dart analyze` sees them.
-  final pubGet = await Process.run('dart', ['pub', 'get'], workingDirectory: harness.path);
+  final pubGet = await Process.run('dart', [
+    'pub',
+    'get',
+  ], workingDirectory: harness.path);
   if (pubGet.exitCode != 0) {
-    stderr.writeln('harness pub get failed:\n${pubGet.stdout}\n${pubGet.stderr}');
+    stderr.writeln(
+      'harness pub get failed:\n${pubGet.stdout}\n${pubGet.stderr}',
+    );
     exit(2);
   }
 
@@ -63,20 +68,26 @@ dependencies:
     final fences = _extractDartFences(text);
     if (fences.isEmpty) continue;
     final body = '$_preamble\n${fences.join('\n\n')}';
-    final slug =
-        '${page.replaceAll('/', '_').replaceAll('.md', '')}.dart';
+    final slug = '${page.replaceAll('/', '_').replaceAll('.md', '')}.dart';
     File('${lib.path}/$slug').writeAsStringSync(body);
 
     // Detect an external package import the harness does not provide.
     if (RegExp(r"package:(?!zorphy|zorphy_annotation)\w+").hasMatch(body)) {
-      results.add('$page\tEXTERNAL\t(imports a package the harness does not provide)');
+      results.add(
+        '$page\tEXTERNAL\t(imports a package the harness does not provide)',
+      );
       external++;
       continue;
     }
   }
 
   // Analyze the whole harness in one go.
-  final analyze = await Process.run('dart', ['analyze', '--format', 'machine', lib.path]);
+  final analyze = await Process.run('dart', [
+    'analyze',
+    '--format',
+    'machine',
+    lib.path,
+  ]);
   final out = '${analyze.stdout}\n${analyze.stderr}';
   // `dart analyze --format machine` emits pipe-separated records:
   //   SEVERITY|CODE|TYPE|FILE|LINE|COLUMN|LENGTH|MESSAGE
@@ -101,10 +112,14 @@ dependencies:
 
   for (final r in results) {
     final parts = r.split('\t');
-    stderr.writeln('${parts[1].padRight(8)} ${parts[0]} ${parts.length > 2 ? parts[2] : ''}');
+    stderr.writeln(
+      '${parts[1].padRight(8)} ${parts[0]} ${parts.length > 2 ? parts[2] : ''}',
+    );
   }
-  stdout.writeln('pages: ${results.length}  ok: ${results.where((r) => r.endsWith('\tOK\t')).length}  '
-      'fail: $failures  external: $external');
+  stdout.writeln(
+    'pages: ${results.length}  ok: ${results.where((r) => r.endsWith('\tOK\t')).length}  '
+    'fail: $failures  external: $external',
+  );
   exit(failures == 0 ? 0 : 1);
 }
 

@@ -378,10 +378,7 @@ void main() {
         },
       );
       final result = await checker.performUpdateAndVerify();
-      expect(calls, [
-        'dart pub global activate zorphy',
-        'zorphy --version',
-      ]);
+      expect(calls, ['dart pub global activate zorphy', 'zorphy --version']);
       expect(result.success, isTrue);
       expect(result.newVersion, '9.9.9');
       expect(result.message, contains('Updated and verified'));
