@@ -104,3 +104,4 @@ zorphy/lib/src/cli/generators/entity_template_generator/entity_template_spec_a.d
 zorphy/lib/src/cli/generators/entity_template_generator/entity_template_spec_b.dart
 zorphy/lib/src/contract_test/sample_value_ast_builder_internal.dart
 zorphy_migrator/lib/src/mapping_internal.dart
+zorphy_migrator/lib/src/exchangeable_detector_internal.dart
