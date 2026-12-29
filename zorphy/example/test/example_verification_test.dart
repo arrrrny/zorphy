@@ -24,9 +24,12 @@ import 'package:zorphy/json_to_entity.dart' as j2e;
 import 'package:zorphy/validator.dart';
 import 'package:zorphy/zorphy.dart' as z;
 import 'package:zorphy/zorphy_cli.dart' as cli;
-// WORKAROUND(crosslib-final-class-extends): https://github.com/arrrrny/zorphy/issues/1383 — .workarounds/crosslib-final-class-extends/workaround.md
-// Cross-library `use_circle.dart` does not compile because generated `Shape` and
-// `Intermediate` are `final class`es without unnamed constructors.
+// Cross-library `crosslib/use_circle.dart` is exercised in REQ-08 now that
+// arrrrny/zorphy#1383 (fixed by #1391) emits extendable cross-library bases.
+import 'package:zorphy_example/crosslib/base_shape.dart' show Shape;
+import 'package:zorphy_example/crosslib/intermediate.dart' show Intermediate;
+import 'package:zorphy_example/crosslib/circle.dart' show Circle;
+import 'package:zorphy_example/crosslib/use_circle.dart' as crosslib;
 import 'package:zorphy_example/main.dart' as main_ex;
 import 'package:zorphy_example/v3_archetypes/v3_archetypes.dart' as v3;
 
@@ -178,15 +181,25 @@ void main() {
       equals('fallback'),
     );
 
-    // WORKAROUND(crosslib-final-class-extends): https://github.com/arrrrny/zorphy/issues/1383 — .workarounds/crosslib-final-class-extends/workaround.md
-    print(
-      '[BLOCKED arrrrny/zorphy#1383] crosslib/use_circle.dart skipped: '
-      'generated cross-library parents are final classes without unnamed '
-      'constructors',
-    );
+    // Cross-library inheritance is live: arrrrny/zorphy#1383 is fixed by #1391,
+    // so use_circle.dart compiles and runs (Circle extends Intermediate extends
+    // Shape across libraries, built with the inherited `color`).
+    final Shape crossShape = crosslib.shape; // exercises use_circle.dart
+    expect(crossShape, isA<Circle>());
+    expect(crossShape, isA<Intermediate>());
+    expect(crossShape, isA<Shape>());
+    expect(crossShape.color, 'red'); // inherited field through the chain
+    expect((crossShape as Circle).radius, 1.0); // Circle's own field
+
+    // The same cross-library construction pattern, built explicitly.
+    final Circle direct = Circle.fromTrusted(color: 'blue', radius: 2.5);
+    expect(direct, isA<Shape>());
+    expect(direct.color, 'blue');
+    expect(direct.radius, 2.5);
+
     markPass(
       'REQ-08',
-      'Generated v3 Archetypes (crosslib blocked on arrrrny/zorphy#1383)',
+      'Generated v3 Archetypes (crosslib/use_circle exercised)',
     );
   });
 
