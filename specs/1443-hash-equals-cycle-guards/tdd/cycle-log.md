@@ -105,3 +105,53 @@ deferred to the merge gate, per the brief's slicing rule.
   test/patch_collections_test.dart` → `00:01 +79: All tests passed!`;
   `dart analyze lib/src/equality.dart` → `No issues found!`
 - Full suite deferred to the merge gate, per the brief's slicing rule.
+
+---
+
+## Follow-up (review round 3, #1467) — coderabbit findings A (memo), B (cycle hash wrap), C (DAG memo)
+
+- Findings (coderabbitai[bot], 2026-12-29T07:55:39Z, head d0a0c1c9 — postdates
+  the round-2 fixes, so unaddressed):
+  - A (minor): the equality memo keyed by pair alone, ignored depth and
+    cycle-assumption context, so cached results were reused across depths and
+    re-entries and Set/Map equality came out order-dependent (`{a,c,b}` vs
+    `{c,e,d}` true one way, false the other).
+  - B (minor): a 1-cycle wrapped in a list hashed differently from the cycle
+    itself (the sentinel was wrapped one extra level) while `equals` said equal
+    — breaking `a == b => a.hashCode == b.hashCode`.
+  - C (major): no memo on clean subtrees, so hashing a shared-subtree DAG was
+    exponential (2^depth node visits).
+
+- Fix (`zorphy_annotation/lib/src/equality.dart`):
+  - A: `_EqMemo` keys entries by `(pair, depth, generation)`; a cycle re-entry
+    bumps the generation and clears the memo, and only PURE results (no re-entry
+    in the subtree) are stored — no depth-stale or assumption-dependent entry is
+    ever reused. `_deepCollections`/`_compareCollections`/`_setEqualsIn` thread
+    the memo.
+  - B: `_isCycleWrap` + a transparency branch in `_deepHashValue`: an acyclic
+    single-element list wrapping a period-1 cycle (transitively) hashes as the
+    cycle, fixing the wrap parity while a 1-cycle still differs from a 2-cycle.
+    The walk is capped at 64 — an unbounded walk recursed to the stack limit on
+    a deep acyclic chain (caught by the existing depth-guard test) and 64
+    covers every real wrap (zorphyWireMaxDepth is 64).
+  - C: `_HashCtx.cleanMemo` (container + depth -> hash) stores only clean (no
+    cycle / no depth-sentinel) subtree hashes, making a shared DAG linear
+    instead of exponential.
+
+- **RED evidence (pre-fix tree, new tests present):**
+  `cd zorphy_annotation && dart test test/equality_test.dart` →
+  - A repro: `Expected: <false> Actual: <true>` (Set symmetry: `equals(left,right)`
+    false while `equals(right,left)` true).
+  - B: `Expected: <258163484> Actual: <379125264>` (wrapped-cycle hash parity).
+  - C: `hashing the shared-subtree DAG did not complete within 15s —
+    exponential, clean-subtree memo missing`.
+  - (A map-order control passed pre-fix; it guards the fix against a regression.)
+
+- **GREEN evidence (fix restored):**
+  `cd zorphy_annotation && dart test test/equality_test.dart test/list_patch_op_test.dart
+  test/list_patch_delta_test.dart test/map_patch_delta_test.dart
+  test/patch_collections_test.dart -j 2` → `00:00 +83: All tests passed!`;
+  `cd zorphy_annotation && dart analyze` → `No issues found!`
+  The 83-test slice covers every file exercising the changed symbols
+  (`equality`, `list_patch_op`, both deltas, `patch_collections`); full suite
+  deferred to the merge gate, per the brief's slicing rule.

@@ -27,7 +27,7 @@ class ListEquality<T> {
   bool equals(List<Object?>? a, List<Object?>? b) {
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
-    return _deepCollections(a, b, <_ObjectPair>[], <_ObjectPair, bool>{}, 0);
+    return _deepCollections(a, b, _EqMemo(), 0);
   }
 
   /// Hash of [list] consistent with [equals].
@@ -53,7 +53,7 @@ class MapEquality<K, V> {
   bool equals(Map<Object?, Object?>? a, Map<Object?, Object?>? b) {
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
-    return _deepCollections(a, b, <_ObjectPair>[], <_ObjectPair, bool>{}, 0);
+    return _deepCollections(a, b, _EqMemo(), 0);
   }
 
   /// Hash of [map] consistent with [equals].
@@ -122,8 +122,7 @@ abstract final class ZorphyCollections {
   static int hash(Object? value) => _deepHash(value);
 }
 
-bool _deepEquals(Object? a, Object? b) =>
-    _deepCollections(a, b, <_ObjectPair>[], <_ObjectPair, bool>{}, 0);
+bool _deepEquals(Object? a, Object? b) => _deepCollections(a, b, _EqMemo(), 0);
 
 /// Identity-keyed pair of objects, used to track collection comparisons.
 class _ObjectPair {
@@ -140,52 +139,82 @@ class _ObjectPair {
   int get hashCode => Object.hash(identityHashCode(a), identityHashCode(b));
 }
 
+/// Per-comparison memo for [_deepCollections]. [completed] is keyed by
+/// `(pair, depth, generation)` and holds only PURE results (no cycle re-entry
+/// in the pair's subtree); [generation] increments and the map is cleared on
+/// every cycle re-entry, so no depth-stale or cycle-assumption-dependent entry
+/// is ever reused. The earlier memo keyed by pair alone, ignored depth, and
+/// kept assumption-dependent entries — which made Set/Map equality
+/// order-dependent (coderabbit review finding A, #1467).
+class _EqMemo {
+  final List<_ObjectPair> inProgress = <_ObjectPair>[];
+  final Map<(_ObjectPair, int, int), bool> completed =
+      <(_ObjectPair, int, int), bool>{};
+  int generation = 0;
+
+  bool? lookup(_ObjectPair pair, int depth) =>
+      completed[(pair, depth, generation)];
+
+  void store(_ObjectPair pair, int depth, int entryGeneration, bool value) {
+    if (entryGeneration == generation) {
+      completed[(pair, depth, generation)] = value;
+    }
+  }
+
+  void onCycleReentry() {
+    generation++;
+    completed.clear();
+  }
+}
+
 /// Deep structural equality with cycle and depth guards (issue #1443).
 ///
 /// Mirrors the proven `query/filter.dart` pattern: a pair already on the
 /// current path is a cycle and is assumed equal (the rest of the comparison can
-/// still falsify it), decided pairs are memoized so shared subtrees cost one
-/// comparison, and nesting past [zorphyWireMaxDepth] answers `false` instead of
-/// recursing to the stack limit. `ListEquality`/`MapEquality` and the shallow
+/// still falsify it), decided pure pairs are memoized (keyed by pair, depth and
+/// cycle-assumption generation) so shared subtrees cost one comparison, and
+/// nesting past [zorphyWireMaxDepth] answers `false` instead of recursing to
+/// the stack limit. `ListEquality`/`MapEquality` and the shallow
 /// `zorphyCollectionEquals` pair route through the same primitives, so every
 /// deep entry point in this library terminates on cyclic input.
-bool _deepCollections(
-  Object? a,
-  Object? b,
-  List<_ObjectPair> inProgress,
-  Map<_ObjectPair, bool> completed,
-  int depth,
-) {
+bool _deepCollections(Object? a, Object? b, _EqMemo memo, int depth) {
   if (identical(a, b)) return true;
   if (depth > zorphyWireMaxDepth) return false;
   if (a is! List && a is! Map && a is! Set) return a == b;
   if (b is! List && b is! Map && b is! Set) return a == b;
   final pair = _ObjectPair(a as Object, b as Object);
-  final decided = completed[pair];
+  final decided = memo.lookup(pair, depth);
   if (decided != null) return decided;
-  final cycleIndex = inProgress.indexOf(pair);
+  final cycleIndex = memo.inProgress.indexOf(pair);
   if (cycleIndex != -1) {
     // Cycle re-entry: the pair is on the current path. The classic
     // pair-assumption (assume equal) is only sound when both sides' sub-cycles
     // have the same minimal period — a 1-cycle compared to a 2-cycle must not
-    // close as equal while hashing differently (review finding, #1467).
+    // close as equal while hashing differently (review finding, #1467). The
+    // re-entry is a cycle assumption: invalidate the memo and bump the
+    // generation so no assumption-dependent or depth-stale entry survives
+    // (coderabbit finding A).
     final leftCycle = <Object>[
-      for (var i = cycleIndex; i < inProgress.length; i++) inProgress[i].a,
+      for (var i = cycleIndex; i < memo.inProgress.length; i++)
+        memo.inProgress[i].a,
     ];
     final rightCycle = <Object>[
-      for (var i = cycleIndex; i < inProgress.length; i++) inProgress[i].b,
+      for (var i = cycleIndex; i < memo.inProgress.length; i++)
+        memo.inProgress[i].b,
     ];
     if (_minimalPeriod(leftCycle) != _minimalPeriod(rightCycle)) return false;
+    memo.onCycleReentry();
     return true; // isomorphic cycle: assume equal, may falsify
   }
-  inProgress.add(pair);
+  memo.inProgress.add(pair);
+  final entryGeneration = memo.generation;
   bool result;
   try {
-    result = _compareCollections(a, b, inProgress, completed, depth);
+    result = _compareCollections(a, b, memo, depth);
   } finally {
-    inProgress.remove(pair);
+    memo.inProgress.remove(pair);
   }
-  completed[pair] = result;
+  memo.store(pair, depth, entryGeneration, result);
   return result;
 }
 
@@ -211,15 +240,9 @@ int _minimalPeriod(List<Object> seq) {
   return n;
 }
 
-bool _compareCollections(
-  Object a,
-  Object b,
-  List<_ObjectPair> inProgress,
-  Map<_ObjectPair, bool> completed,
-  int depth,
-) {
+bool _compareCollections(Object a, Object b, _EqMemo memo, int depth) {
   bool elementEquals(Object? left, Object? right) =>
-      _deepCollections(left, right, inProgress, completed, depth + 1);
+      _deepCollections(left, right, memo, depth + 1);
 
   if (a is List && b is List) {
     if (a.length != b.length) return false;
@@ -237,7 +260,7 @@ bool _compareCollections(
     return true;
   }
   if (a is Set && b is Set) {
-    return _setEqualsIn(a, b, inProgress, completed, depth);
+    return _setEqualsIn(a, b, memo, depth);
   }
   return a == b; // mixed collection types: never equal
 }
@@ -258,13 +281,7 @@ bool _compareCollections(
 ///
 /// Worst case O(n²) — the nested scan runs for every non-scalar element. Fine
 /// for the small sets value fields typically hold.
-bool _setEqualsIn(
-  Set<Object?> a,
-  Set<Object?> b,
-  List<_ObjectPair> inProgress,
-  Map<_ObjectPair, bool> completed,
-  int depth,
-) {
+bool _setEqualsIn(Set<Object?> a, Set<Object?> b, _EqMemo memo, int depth) {
   if (a.length != b.length) return false;
   // Materialize the right-hand side ONCE: the scan needs an indexable view, and
   // rebuilding it inside the element loop turned an O(n) up-front cost into n
@@ -289,13 +306,7 @@ bool _setEqualsIn(
     var found = false;
     for (var i = 0; i < candidates.length; i++) {
       if (consumed.contains(i)) continue;
-      if (_deepCollections(
-        element,
-        candidates[i],
-        inProgress,
-        completed,
-        depth + 1,
-      )) {
+      if (_deepCollections(element, candidates[i], memo, depth + 1)) {
         consumed.add(i);
         found = true;
         break;
@@ -307,8 +318,13 @@ bool _setEqualsIn(
 }
 
 /// Hash consistent with [_deepEquals]: order-independent, deep per element,
-/// with the same cycle and depth guards.
-int _deepHash(Object? value) => _deepHashValue(value, <Object>{}, 0);
+/// with the same cycle and depth guards. A clean-subtree memo (keyed by
+/// container and depth) makes a shared DAG linear instead of exponential
+/// (coderabbit review finding C, #1467), and an acyclic single-element list
+/// that wraps a period-1 cycle is transparent, so it hashes as the cycle
+/// (finding B).
+int _deepHash(Object? value) =>
+    _deepHashValue(value, <Object>{}, 0, _HashCtx()).$1;
 
 /// Sentinels for the guarded hash. A cycle has no finite canonical hash, but
 /// two isomorphic cycles must agree, so a re-entry gets one fixed value; the
@@ -316,45 +332,100 @@ int _deepHash(Object? value) => _deepHashValue(value, <Object>{}, 0);
 const int _cycleHashSentinel = 0x5EEDC0DE;
 const int _depthHashSentinel = 0x5EEDD1A5;
 
-int _deepHashValue(Object? value, Set<Object> active, int depth) {
-  if (depth > zorphyWireMaxDepth) return _depthHashSentinel;
-  if (value is List) {
-    if (active.contains(value)) return _cycleHashSentinel;
-    active.add(value);
-    try {
-      return Object.hashAll(
-        value.map((e) => _deepHashValue(e, active, depth + 1)),
-      );
-    } finally {
-      active.remove(value);
+/// Per-hash-call state: the clean-subtree memo (container + depth -> hash),
+/// populated only for subtrees with no cycle and no depth sentinel, so a shared
+/// DAG subtree is hashed once per call instead of once per path.
+class _HashCtx {
+  final Map<Object, Map<int, int>> cleanMemo = <Object, Map<int, int>>{};
+}
+
+(int, bool) _deepHashValue(
+  Object? value,
+  Set<Object> active,
+  int depth,
+  _HashCtx ctx,
+) {
+  if (depth > zorphyWireMaxDepth) return (_depthHashSentinel, false);
+  // Finding B: an acyclic single-element list wrapping a period-1 cycle is
+  // transparent to equality (equals([c], c) holds for a 1-cycle c), so it must
+  // hash as the cycle — the old code wrapped the sentinel one extra level and
+  // broke a == b => a.hashCode == b.hashCode.
+  if (value is List && !active.contains(value) && value.length == 1) {
+    final e = value[0];
+    if (!identical(e, value) && _isCycleWrap(e, active, <Object>{})) {
+      return _deepHashValue(e, active, depth, ctx);
     }
+  }
+  if (value is List) {
+    if (active.contains(value)) return (_cycleHashSentinel, false);
+    final cached = ctx.cleanMemo[value]?[depth];
+    if (cached != null) return (cached, true);
+    active.add(value);
+    final parts = <(int, bool)>[
+      for (final e in value) _deepHashValue(e, active, depth + 1, ctx),
+    ];
+    active.remove(value);
+    final h = Object.hashAll(parts.map((p) => p.$1));
+    final clean = parts.every((p) => p.$2);
+    if (clean) (ctx.cleanMemo[value] ??= <int, int>{})[depth] = h;
+    return (h, clean);
   }
   if (value is Map) {
-    if (active.contains(value)) return _cycleHashSentinel;
+    if (active.contains(value)) return (_cycleHashSentinel, false);
+    final cached = ctx.cleanMemo[value]?[depth];
+    if (cached != null) return (cached, true);
     active.add(value);
-    try {
-      return Object.hashAllUnordered(
-        value.entries.map(
-          (e) => Object.hash(
-            _deepHashValue(e.key, active, depth + 1),
-            _deepHashValue(e.value, active, depth + 1),
-          ),
-        ),
-      );
-    } finally {
-      active.remove(value);
-    }
+    final parts = <(int, bool)>[
+      for (final e in value.entries) ...[
+        _deepHashValue(e.key, active, depth + 1, ctx),
+        _deepHashValue(e.value, active, depth + 1, ctx),
+      ],
+    ];
+    active.remove(value);
+    final h = Object.hashAllUnordered(parts.map((p) => p.$1));
+    final clean = parts.every((p) => p.$2);
+    if (clean) (ctx.cleanMemo[value] ??= <int, int>{})[depth] = h;
+    return (h, clean);
   }
   if (value is Set) {
-    if (active.contains(value)) return _cycleHashSentinel;
+    if (active.contains(value)) return (_cycleHashSentinel, false);
+    final cached = ctx.cleanMemo[value]?[depth];
+    if (cached != null) return (cached, true);
     active.add(value);
-    try {
-      return Object.hashAllUnordered(
-        value.map((e) => _deepHashValue(e, active, depth + 1)),
-      );
-    } finally {
-      active.remove(value);
-    }
+    final parts = <(int, bool)>[
+      for (final e in value) _deepHashValue(e, active, depth + 1, ctx),
+    ];
+    active.remove(value);
+    final h = Object.hashAllUnordered(parts.map((p) => p.$1));
+    final clean = parts.every((p) => p.$2);
+    if (clean) (ctx.cleanMemo[value] ??= <int, int>{})[depth] = h;
+    return (h, clean);
   }
-  return value?.hashCode ?? 0;
+  return (value?.hashCode ?? 0, true);
+}
+
+/// Whether [e] is a period-1 cycle or an acyclic single-element chain that
+/// wraps one — the shapes [_deepHashValue] treats as transparent list wraps
+/// (finding B). Walks the single-element chain; a cycle that is not a bare
+/// self-loop is not a 1-cycle wrap (false), and acyclic chains terminate. The
+/// walk is bounded (64): a genuine wrap deeper than that is a pathological
+/// edge, and an unbounded walk would recurse to the stack limit on a deep
+/// acyclic chain (zorphyWireMaxDepth is 64, so 64 suffices for every real
+/// wrap and keeps a 100000-deep acyclic chain from overflowing).
+bool _isCycleWrap(
+  Object? e,
+  Set<Object> active,
+  Set<Object> visited, [
+  int depth = 0,
+]) {
+  if (depth > 64) return false;
+  if (e is! List || e.length != 1) return false;
+  if (identical(e[0], e)) return true; // bare 1-cycle (self-loop)
+  if (visited.contains(e) || active.contains(e)) return false;
+  visited.add(e);
+  final inner = e[0];
+  if (inner is List && inner.length == 1) {
+    return _isCycleWrap(inner, active, visited, depth + 1);
+  }
+  return false;
 }

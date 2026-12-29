@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy.dart';
@@ -396,6 +397,101 @@ void main() {
       // {1, 2, 3} and {6} both fold to 6 under the old `+` combining in
       // zorphyCollectionHash; Object.hashAllUnordered separates them.
       expect(zorphyCollectionHash({1, 2, 3}), isNot(zorphyCollectionHash({6})));
+    });
+  });
+
+  group('coderabbit review findings #1467 (A: memo, B: cycle hash wrap, C: DAG memo)', () {
+    test('A: cyclic Set equality is symmetric and hash-consistent (finding A repro)', () {
+      // a<->b, c<->d, e<->f are three isomorphic 2-cycles; {a,c,b} vs {c,e,d}
+      // compared true one way and false the other before the memo fix.
+      final a = <Object?>[];
+      final b = <Object?>[];
+      a.addAll([b, 0]);
+      b.add(a);
+      final c = <Object?>[];
+      final d = <Object?>[];
+      c.addAll([d, 1]);
+      d.add(c);
+      final e = <Object?>[];
+      final f = <Object?>[];
+      e.addAll([f, 0]);
+      f.add(e);
+      final left = {a, c, b};
+      final right = {c, e, d};
+      expect(
+        ZorphyCollections.equals(left, right),
+        ZorphyCollections.equals(right, left),
+        reason: 'cyclic Set equality must be symmetric in its arguments',
+      );
+      if (ZorphyCollections.equals(left, right)) {
+        expect(
+          ZorphyCollections.hash(left),
+          ZorphyCollections.hash(right),
+          reason: 'equals => equal hash',
+        );
+      }
+    });
+
+    test('A: equal Maps with cyclic values in different key orders agree (finding A)', () {
+      final a = <Object?>[];
+      final b = <Object?>[];
+      a.addAll([b, 0]);
+      b.add(a);
+      final m1 = <String, Object?>{
+        'x': a,
+        'y': <Object?>[a],
+        'z': 'k',
+      };
+      final m2 = <String, Object?>{
+        'z': 'k',
+        'y': <Object?>[a],
+        'x': a,
+      };
+      expect(ZorphyCollections.equals(m1, m2), isTrue);
+      expect(ZorphyCollections.equals(m2, m1), isTrue);
+      expect(ZorphyCollections.hash(m1), ZorphyCollections.hash(m2));
+    });
+
+    test(
+      'B: a 1-cycle wrapped in a list hashes equal to the cycle (finding B)',
+      () {
+        final a = <Object?>[];
+        a.add(a); // 1-cycle
+        final c = <Object?>[];
+        c.add(c); // isomorphic 1-cycle
+        final b = <Object?>[c]; // the cycle wrapped in a list
+        expect(ZorphyCollections.equals(a, b), isTrue);
+        expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+        // transitive single-element wrap
+        final b2 = <Object?>[b];
+        expect(ZorphyCollections.equals(a, b2), isTrue);
+        expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b2));
+        // a 1-cycle still differs from a 2-cycle (the #1443 contract holds)
+        final p = <Object?>[];
+        final q = <Object?>[];
+        p.add(q);
+        q.add(p);
+        expect(ZorphyCollections.hash(a), isNot(ZorphyCollections.hash(p)));
+      },
+    );
+
+    test('C: hashing a shared-subtree DAG completes in bounded time (finding C)', () async {
+      var shared = <Object?>[1, 2, 3];
+      for (var i = 0; i < 30; i++) {
+        shared = <Object?>[shared, shared]; // shared node, two parents: a DAG
+      }
+      // Without the clean-subtree memo this is exponential (2^30 node visits).
+      final h1 = await Isolate.run(() => ZorphyCollections.hash(shared))
+          .timeout(
+            const Duration(seconds: 15),
+            onTimeout: () => fail(
+              'hashing the shared-subtree DAG did not '
+              'complete within 15s — exponential, clean-subtree memo missing',
+            ),
+          );
+      final h2 = await Isolate.run(() => ZorphyCollections.hash(shared))
+          .timeout(const Duration(seconds: 15));
+      expect(h1, h2, reason: 'hash must be deterministic');
     });
   });
 }
