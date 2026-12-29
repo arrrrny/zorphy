@@ -118,7 +118,7 @@ abstract class \$BoxIntent<T> implements StaticOnly<T> {
 abstract class \$Doc {
   @ZorphyDomainBool()
   final bool archived;
-  bool get paid => true;
+  bool get paid;
 }
 ''',
       );

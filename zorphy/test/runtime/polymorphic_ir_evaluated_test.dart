@@ -82,6 +82,9 @@ void main() {
         ZorphyDiagnosticCode.lintNoBoolFlags,
         ZorphyDiagnosticCode.w007LegacyCompositeKeyBase,
         ZorphyDiagnosticCode.w009GenericEntity,
+        ZorphyDiagnosticCode.e012UnknownEnumTypeMismatch,
+        ZorphyDiagnosticCode.e013UnsupportedMixInOrExtension,
+        ZorphyDiagnosticCode.e014PrivateField,
       ]);
       expect(ZorphyDiagnosticCode.values.map((code) => code.name), [
         'e001MissingPrincipalKey',
@@ -101,6 +104,9 @@ void main() {
         'lintNoBoolFlags',
         'w007LegacyCompositeKeyBase',
         'w009GenericEntity',
+        'e012UnknownEnumTypeMismatch',
+        'e013UnsupportedMixInOrExtension',
+        'e014PrivateField',
       ]);
     });
   });

@@ -156,6 +156,14 @@ final class ZorphyNodeIr {
   /// author wrote it, resolved against the owning library's imports.
   final List<String> declaredInterfaces;
 
+  /// The node's direct super-types keyed by clean name, with the use-site type
+  /// arguments (`$IntBox implements $Box<int>` records `Box -> ['int']`).
+  ///
+  /// `superTypes` carries the parent NODES but not the `Box<int>` binding, so
+  /// without this a non-generic concrete instantiation of a generic parent was
+  /// pruned with zero diagnostic (#1452).
+  final Map<String, List<String>> superTypeArguments;
+
   /// The redirecting variant factories the `@ZorphyUnion` source declared
   /// (`factory $AppFailure.network(...) = $NetworkFailure;`), in declaration
   /// order. Empty on every node except a union ROOT (issue #271).
@@ -245,6 +253,7 @@ final class ZorphyNodeIr {
     this.fields = const [],
     this.typeParameters = const [],
     this.declaredInterfaces = const [],
+    this.superTypeArguments = const {},
     this.variantFactories = const [],
     this.userMembers = const [],
     this.computedGetters = const [],
@@ -288,6 +297,7 @@ final class ZorphyNodeIr {
     List<ZorphyUserMemberIr>? computedGetters,
     Set<String>? variantsWithoutFromTrusted,
     List<ZorphyNamedConstructorIr>? namedConstructors,
+    Object? superTypeArguments = _unset,
   }) {
     return ZorphyNodeIr(
       className: className,
@@ -336,6 +346,9 @@ final class ZorphyNodeIr {
       // `?? this.constConstructorParams` so a null argument keeps the field.
       constConstructorParams: constConstructorParams,
       namedConstructors: namedConstructors ?? this.namedConstructors,
+      superTypeArguments: identical(superTypeArguments, _unset)
+          ? this.superTypeArguments
+          : superTypeArguments as Map<String, List<String>>,
     );
   }
 
