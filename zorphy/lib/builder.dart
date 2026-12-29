@@ -1,5 +1,6 @@
 import 'package:build/build.dart';
 
+import 'src/plugin/zorphy_plugin.dart';
 import 'src/shared_part_builder.dart';
 
 export 'src/contract_test/zorphy_contract_test_builder.dart'
@@ -27,4 +28,27 @@ Builder zorphyBuilder(BuilderOptions options) {
     );
   }
   return zorphySharedPartBuilder(options);
+}
+
+/// Creates the build_runner builder with a [registry] of [ZorphyPlugin]s
+/// wired into the production pipeline (issue #1461, option A — wire it up).
+///
+/// Every emitted class is routed through the registry's typed hooks and the
+/// registry's required imports are validated against the owning library; an
+/// empty registry produces byte-identical output to [zorphyBuilder].
+/// Non-empty [BuilderOptions.config] is still rejected — plugins are supplied
+/// as the registry argument, not build options.
+Builder zorphyBuilderWithPlugins(
+  PluginRegistry registry,
+  BuilderOptions options,
+) {
+  if (options.config.isNotEmpty) {
+    final names = options.config.keys.join(', ');
+    throw ArgumentError.value(
+      options.config,
+      'options',
+      'Unsupported zorphy builder options: $names',
+    );
+  }
+  return zorphySharedPartBuilder(options, registry: registry);
 }

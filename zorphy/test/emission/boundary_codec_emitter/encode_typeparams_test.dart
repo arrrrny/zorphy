@@ -65,6 +65,18 @@ void main() {
     expect(expression, contains('e.map(encode)'));
   });
 
+  test('the unbounded fallback names an enum element through EnumName, not the instance name', () {
+    const emitter = BoundaryCodecEmitter();
+
+    final expression = emitter.wireExpression(_field, typeParams: const {'T'});
+
+    // The fallback closure's enum arm must route through EnumName so an
+    // enhanced enum's own `name` field cannot leak onto the wire (#1449; the
+    // same rule #1003 applied to the patch path).
+    expect(expression, contains('if (e is Enum) return EnumName(e).name;'));
+    expect(expression, isNot(contains('return e.name')));
+  });
+
   test('the bounded fallback emits the exact bound, depth plumbing, guards and map throws', () {
     const emitter = BoundaryCodecEmitter(maxDepth: 64);
 

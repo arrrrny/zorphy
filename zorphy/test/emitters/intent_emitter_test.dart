@@ -416,7 +416,7 @@ void main() {
       final ir = await _resolve({'intents.dart': _ownTypeParameterMarker});
       expect(
         ir.diagnostics.map((d) => d.code),
-        isNot(contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter)),
+        isNot(contains(ZorphyDiagnosticCode.e011InterfaceTypeParameter)),
         reason: 'a marker interface only needs the type parameter bound',
       );
       final emitted = IntentEmitter().emitIntents(ir);
@@ -446,7 +446,7 @@ void main() {
       final ir = await _resolve({'intents.dart': _ownTypeParameterWithMembers});
       expect(
         ir.diagnostics.map((d) => d.code),
-        contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter),
+        contains(ZorphyDiagnosticCode.e011InterfaceTypeParameter),
         reason: 'a silently dropped interface is what #864 is about',
       );
       final emitted = IntentEmitter().emitIntents(ir);

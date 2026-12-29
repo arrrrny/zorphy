@@ -790,5 +790,73 @@ void main() {
         contains(seedVariance),
       );
     });
+
+    group('issue 1454: intent digest/replaySafe and state rows', () {
+      ZorphyContractSpec buildIntentSpec() => ZorphyContractSpec(
+        sourceLibraryUri: 'package:sample_pkg/lib/src/intent.dart',
+        archetypeName: 'ZfaRefreshIntent',
+        kind: ZorphyArchetypeKind.intent,
+        discriminatorKey: 'kind',
+        replaySafe: false,
+        intentName: 'RefreshSession',
+        digestFieldNames: const <String>['target', 'attempt'],
+        variants: [
+          ZorphyContractVariantSpec(
+            concreteClassName: 'ZfaRefreshIntent',
+            fields: [
+              ZorphyContractFieldSpec(
+                name: 'target',
+                dartTypeSource: 'String',
+                typeKind: ContractFieldTypeKind.string,
+              ),
+              ZorphyContractFieldSpec(
+                name: 'attempt',
+                dartTypeSource: 'int',
+                typeKind: ContractFieldTypeKind.int,
+              ),
+            ],
+            pointerPaths: const <String>['/target', '/attempt'],
+          ),
+        ],
+      );
+
+      test('an intent emits replaySafe and intentDigest rows', () {
+        final generated = ContractTestAstEmitter().emit(buildIntentSpec());
+        expect(generated, contains('replaySafe'));
+        expect(generated, contains('ZorphyIntentDigest.compute'));
+        expect(generated, contains('RefreshSession'));
+      });
+
+      test('a state emits class-level rows without the entity-only Fields registry', () {
+        final spec = ZorphyContractSpec(
+          sourceLibraryUri: 'package:sample_pkg/lib/src/state.dart',
+          archetypeName: 'ZfaStateNode',
+          kind: ZorphyArchetypeKind.state,
+          discriminatorKey: 'kind',
+          variants: [
+            ZorphyContractVariantSpec(
+              concreteClassName: 'ZfaStateNode',
+              fields: [
+                ZorphyContractFieldSpec(
+                  name: 'id',
+                  dartTypeSource: 'String',
+                  typeKind: ContractFieldTypeKind.string,
+                ),
+                ZorphyContractFieldSpec(
+                  name: 'revision',
+                  dartTypeSource: 'int',
+                  typeKind: ContractFieldTypeKind.int,
+                ),
+              ],
+              pointerPaths: const <String>['/id', '/revision'],
+            ),
+          ],
+        );
+        final generated = ContractTestAstEmitter().emit(spec);
+        expect(generated, contains('ZfaStateNode.fromTrusted('));
+        expect(generated, contains('resolvePath'));
+        expect(generated, isNot(contains('ZfaStateNodeFields')));
+      });
+    });
   });
 }

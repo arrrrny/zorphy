@@ -1,10 +1,14 @@
-import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:json_annotation/json_annotation.dart';
 
-part 'input.freezed.dart';
+part 'input.zorphy.dart';
 
 @ZorphyEntity(principalKey: #id)
 abstract class $Event {
-  String get id;
+  const $Event({required this.id, required this.createdAt});
+
+  final String id;
+
   @JsonKey(name: 'created_at')
-  DateTime get createdAt;
+  final DateTime createdAt;
 }

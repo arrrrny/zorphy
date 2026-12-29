@@ -102,7 +102,7 @@ extension _ProjectValidatorAnnotation on ProjectValidator {
       findings.add(
         ValidationFinding(
           message:
-              '[ZORPHY_E009] Generic entity "$name<$parameters>" at '
+              '[ZORPHY_W009] Generic entity "$name<$parameters>" at '
               '$filePath:${location.lineNumber}:${location.columnNumber}.\n'
               '  --> fix: a generic archetype is a value or a state envelope, '
               'not a persisted entity root — declare it as '

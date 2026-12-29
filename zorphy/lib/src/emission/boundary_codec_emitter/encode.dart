@@ -106,13 +106,12 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
             : comparator.isEmpty
             ? '($wire..sort())'
             : '($wire..sort($comparator))';
-        // A nullable Set element (`List<Set<String>?>`) is kept as a null
-        // wire entry: `List.of` requires a non-nullable Iterable, so the
-        // conversion must be guarded or the generated library does not
-        // compile (review finding on #1032).
-        return _strip(type.inner).endsWith('?')
-            ? '$name == null ? null : $sorted'
-            : sorted;
+        // The Set field itself is non-nullable here: a nullable Set field's null is
+        // guarded by the caller (towire_body binds a local), and a nested
+        // nullable Set element is handled by _encodeElement, which keeps a null
+        // wire entry. Guarding on the ELEMENT nullability was wrong (#1449) and
+        // emitted an unnecessary null comparison.
+        return sorted;
       case _Shape.dateTime:
         return '$name.toIso8601String()';
       case _Shape.duration:
@@ -130,8 +129,11 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
       case _Shape.scalar:
         return name;
       case _Shape.enumValue:
-        // This shape is analyzer-proven; dynamic wire values use other paths.
-        return '$name.name';
+        // Name the enum by its identifier, never the instance `name` member:
+        // an enhanced enum may declare its own `name` field, which shadows
+        // the constant (issue #1449; the same rule #1003 applied to the patch
+        // path in PolymorphicPatchEmitter).
+        return 'EnumName($name).name';
     }
   }
 
@@ -178,7 +180,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
       case _Shape.uri:
         return 'e.toString()';
       case _Shape.enumValue:
-        return 'e.name';
+        return 'EnumName(e).name';
       case _Shape.set:
         // A nested Set element still must not reach the wire as a raw Set:
         // its wire form is the same non-growable `List<Object?>` a Set field
@@ -196,7 +198,10 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
         final nullable = nestedInner.endsWith('?');
         final nestedShape = _shapeOfType(nestedInner, enumTypes: enumTypes);
         final conversion = switch (nestedShape) {
-          _Shape.enumValue => nullable ? 'v?.name' : 'v.name',
+          _Shape.enumValue =>
+            nullable
+                ? 'v == null ? null : EnumName(v).name'
+                : 'EnumName(v).name',
           _Shape.dateTime =>
             nullable ? 'v?.toIso8601String()' : 'v.toIso8601String()',
           _Shape.number => nullable ? 'v?.toDouble()' : 'v.toDouble()',

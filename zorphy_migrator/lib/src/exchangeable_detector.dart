@@ -33,19 +33,28 @@ class ExchangeableDetector {
   /// Analyzes [filePaths] (absolute) and returns detected exchangeable
   /// classes/enums as models with [ModelDialect.exchangeableObject] /
   /// [ModelDialect.exchangeableEnum].
-  Future<List<FreezedClassModel>> detect(List<String> filePaths) async {
+  ///
+  /// [collection] lets the caller share one [AnalysisContextCollection] with
+  /// the freezed detector (the CLI passes a single collection for the whole
+  /// run); when null a private collection is built as before.
+  Future<List<FreezedClassModel>> detect(
+    List<String> filePaths, {
+    AnalysisContextCollection? collection,
+  }) async {
     if (filePaths.isEmpty) return const [];
 
     final roots = <String>{for (final f in filePaths) p.dirname(f)}.toList();
 
-    final collection = AnalysisContextCollection(
-      includedPaths: roots,
-      resourceProvider: PhysicalResourceProvider.INSTANCE,
-    );
+    final effective =
+        collection ??
+        AnalysisContextCollection(
+          includedPaths: roots,
+          resourceProvider: PhysicalResourceProvider.INSTANCE,
+        );
 
     final results = <FreezedClassModel>[];
     for (final file in filePaths) {
-      final context = collection.contextFor(file);
+      final context = effective.contextFor(file);
       final unitResult = await context.currentSession.getResolvedUnit(file);
       if (unitResult is! ResolvedUnitResult) continue;
       results.addAll(_detectInUnit(unitResult));

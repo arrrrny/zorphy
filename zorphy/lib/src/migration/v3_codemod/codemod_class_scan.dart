@@ -4,9 +4,12 @@
 part of '../v3_codemod.dart';
 
 /// Whether [declaration] carries a v2 zorphy annotation.
+///
+/// Matched by last segment so a prefixed spelling (`@z.Zorphy2`) counts
+/// (issue #1460).
 bool _hasV2Annotation(ClassDeclaration declaration) {
   for (final meta in declaration.metadata) {
-    final name = meta.name.name;
+    final name = _annotationName(meta);
     if (name == 'Zorphy' || name == 'Zorphy2' || name == 'ZorphySealed') {
       return true;
     }
@@ -23,7 +26,7 @@ bool _isSealed(String name, Map<String, ClassDeclaration> classes) {
   final declaration = classes[name];
   if (declaration == null) return false;
   for (final meta in declaration.metadata) {
-    if (meta.name.name == 'ZorphySealed') return true;
+    if (_annotationName(meta) == 'ZorphySealed') return true;
   }
   return false;
 }
