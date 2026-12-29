@@ -361,9 +361,13 @@ abstract final class ZorphyPatchWire {
   /// The delta [raw] carries for a map field, or `null` when it could not be
   /// decoded in full.
   ///
-  /// A MAP is a replacement (every field key is a literal key); a LIST is an
-  /// ordered step sequence — `MapPatchDelta.toWire()` emits that list, so a
-  /// literal map key named `ops` can no longer be mistaken for a delta (#215).
+  /// A MAP without the `ops` key is a replacement (every field key is a
+  /// literal key); a LIST is an ordered step sequence; and the wrapped
+  /// `{"ops": [...]}` envelope that `MapPatchDelta.toWire()` emits is read as
+  /// its ops sequence, so `toWire()` round-trips instead of collapsing to a
+  /// replacement keyed `ops` (#1445). A literal replacement map is read by
+  /// `mapValue`, not `mapDelta`, which is what keeps a literal `ops` key
+  /// unambiguous (#215).
   ///
   /// [decodeKey] and [decodeValue] decode one `K` and one `V`; the emitted call
   /// site knows both types statically, so no reflection is needed here — a

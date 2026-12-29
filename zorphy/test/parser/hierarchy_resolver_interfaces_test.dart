@@ -112,7 +112,7 @@ abstract class \$BoxIntent<T> implements Holder<T> {
     );
     expect(
       ir.diagnostics.map((d) => d.code),
-      contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter),
+      contains(ZorphyDiagnosticCode.e011InterfaceTypeParameter),
     );
   });
 

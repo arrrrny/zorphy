@@ -168,3 +168,102 @@ extension _ArchetypeComposeTail on ArchetypeComposer {
     }
   }
 }
+
+/// Plugin routing and required-import diagnostics (#1461).
+extension _ArchetypePluginRouting on ArchetypeComposer {
+  /// Routes every emitted [Class] through the registry's typed hooks.
+  ///
+  /// Dispatch follows the plugin contract: a node name is an archetype class
+  /// (union roots additionally through [ZorphyPlugin.transformUnionRoot]); a
+  /// `<Node>Patch` goes to [ZorphyPlugin.transformPatch] and a
+  /// `_<Node>Descriptor` to [ZorphyPlugin.transformDescriptor]; helper
+  /// classes (the sentinel, etc.) are not nodes and pass through untouched.
+  List<Spec> Function(List<Spec> specs)? _pluginTransform(
+    PluginRegistry registry,
+    PolymorphicIr ir,
+  ) {
+    final contexts = <String, PluginContext>{
+      for (final node in ir.nodes.values)
+        node.cleanName: pluginContextFromNode(node),
+    };
+    final nodeNames = contexts.keys.toSet();
+    final unionRootNames = {
+      for (final node in ir.nodes.values)
+        if (node.isUnion && node.isSealedRoot) node.cleanName,
+    };
+
+    return (List<Spec> specs) => [
+      for (final spec in specs)
+        if (spec is Class)
+          _routeClass(registry, spec, contexts, nodeNames, unionRootNames)
+        else
+          spec,
+    ];
+  }
+
+  Spec _routeClass(
+    PluginRegistry registry,
+    Class spec,
+    Map<String, PluginContext> contexts,
+    Set<String> nodeNames,
+    Set<String> unionRootNames,
+  ) {
+    final name = spec.name;
+    // Node names win over the patch/descriptor conventions, so a hypothetical
+    // archetype literally named `FooPatch` is still an archetype class.
+    if (nodeNames.contains(name)) {
+      final context = contexts[name]!;
+      if (unionRootNames.contains(name)) {
+        return registry.transformUnionRoot(
+          registry.transformClass(spec, context),
+          context,
+        );
+      }
+      return registry.transformClass(spec, context);
+    }
+    if (name.endsWith('Patch')) {
+      final base = name.substring(0, name.length - 'Patch'.length);
+      if (nodeNames.contains(base)) {
+        return registry.transformPatch(spec, contexts[base]!);
+      }
+    }
+    if (name.startsWith('_') && name.endsWith('Descriptor')) {
+      final base = name.substring(1, name.length - 'Descriptor'.length);
+      if (nodeNames.contains(base)) {
+        return registry.transformDescriptor(spec, contexts[base]!);
+      }
+    }
+    return spec; // helper class — not an archetype surface
+  }
+
+  /// Prepends a diagnostic comment per required import the owning library
+  /// does not provide (#1461).
+  String _withImportDiagnostics(
+    String output, {
+    required PluginRegistry registry,
+    required PolymorphicIr ir,
+    required Set<String> providedImportUris,
+  }) {
+    final missing = <String>{};
+    for (final node in ir.nodes.values) {
+      final context = pluginContextFromNode(node);
+      for (final plugin in registry.plugins) {
+        for (final directive in plugin.requiredImports(context)) {
+          if (!providedImportUris.contains(directive.url)) {
+            missing.add(
+              'plugin ${plugin.runtimeType} requires import '
+              "'${directive.url}', which the owning library does not "
+              'import; a zorphy part file cannot carry imports — add the '
+              'import to the source library if the generated code needs it.',
+            );
+          }
+        }
+      }
+    }
+    if (missing.isEmpty) return output;
+    final header = missing
+        .map((m) => '// zorphy plugin diagnostic: $m')
+        .join('\n');
+    return '$header\n\n$output';
+  }
+}

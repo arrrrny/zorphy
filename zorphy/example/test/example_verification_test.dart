@@ -55,7 +55,7 @@ final class _TaggingPlugin extends z.ZorphyPlugin {
       spec.rebuild((b) => b.docs.add('/// Descriptor: ${context.cleanName}'));
 
   @override
-  List<Directive> extraLibraryDirectives(z.PluginContext context) => [
+  List<Directive> requiredImports(z.PluginContext context) => [
     Directive.import('dart:meta'),
   ];
 }
@@ -309,7 +309,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyIntent()
 abstract class BadIntent {
-  DateTime get when;
+  Duration get when;
 }
 ''';
     final diags = validator.validateSource(
@@ -317,7 +317,7 @@ abstract class BadIntent {
       filePath: 'lib/bad_intent.dart',
     );
     expect(diags, isNotEmpty);
-    final codes = diags.map((d) => d.code).toSet();
+    final codes = diags.map((d) => d.code.codeName).toSet();
     expect(
       codes,
       containsAll([
@@ -329,7 +329,7 @@ abstract class BadIntent {
     );
     for (final d in diags) {
       expect(d.severity, equals(ZorphyDiagnosticSeverity.error));
-      expect(d.render(), contains(d.code));
+      expect(d.render(), contains(d.codeName));
       expect(d.line, greaterThan(0));
     }
 
@@ -357,6 +357,7 @@ abstract class BadIntent {
       isUnionRoot: false,
       isUnionVariant: false,
       principalKey: 'id',
+      principalKeyFields: ['id'],
     );
     const registry = z.PluginRegistry([_TaggingPlugin()]);
     expect(registry.isEmpty, isFalse);
@@ -378,7 +379,7 @@ abstract class BadIntent {
       registry.transformDescriptor(baseClass, context).docs,
       contains('/// Descriptor: Account'),
     );
-    expect(registry.extraLibraryDirectives(context), hasLength(1));
+    expect(registry.requiredImports(context), hasLength(1));
 
     // NamingUtils edge conversions. Matches documented per-uppercase behavior
     // (e.g. HTTPServer -> h_t_t_p_server).
@@ -446,7 +447,7 @@ final raw = user.toJson();
 
   // ── REQ-14: zorphy_cli.dart Programmatic Entity/Enum Creator API ───────────
   test('REQ-14: programmatic EntityCreator models & packageVersion', () async {
-    expect(cli.packageVersion, equals('3.11.7'));
+    expect(cli.packageVersion, equals('3.11.8'));
     final tempDir = Directory.systemTemp.createTempSync('zorphy_ex_creator_');
     try {
       final entitiesDir = p.join(tempDir.path, 'lib', 'entities');
@@ -524,9 +525,9 @@ name: sample_app
 environment:
   sdk: ">=3.13.0 <4.0.0"
 dependencies:
-  zorphy_annotation: ^3.11.7
+  zorphy_annotation: ^3.11.8
 dev_dependencies:
-  zorphy: ^3.11.7
+  zorphy: ^3.11.8
   build_runner: ^2.17.2
 ''');
         final entityDir = Directory(p.join(tempDir.path, 'lib'))..createSync();
@@ -597,8 +598,8 @@ abstract class $Item {
 
         // Prerelease check probe: 3.11.6-dev.1 is NOT newer than 3.11.6.
         // Use a separate checker pinned to 3.11.6 so the synthetic same-base
-        // prerelease boundary is not coupled to cli.packageVersion (3.11.7),
-        // which would compare 3.11.7 vs 3.11.6-dev.1 instead.
+        // prerelease boundary is not coupled to cli.packageVersion (3.11.8),
+        // which would compare 3.11.8 vs 3.11.6-dev.1 instead.
         final preChecker = cli.VersionChecker(
           currentVersion: '3.11.6',
           fetchJson: fakeFetch,
@@ -638,9 +639,9 @@ name: cli_temp_app
 environment:
   sdk: ">=3.13.0 <4.0.0"
 dependencies:
-  zorphy_annotation: ^3.11.7
+  zorphy_annotation: ^3.11.8
 dev_dependencies:
-  zorphy: ^3.11.7
+  zorphy: ^3.11.8
   build_runner: ^2.17.2
 ''');
       final entitiesDir = p.join(tempDir.path, 'lib', 'entities');

@@ -111,4 +111,93 @@ void main() {
       );
     });
   });
+
+  group('ZorphyIntentDigest UTF-8 key order (#1446)', () {
+    test('sorts map keys by UTF-8 bytes, not UTF-16 code units', () {
+      // U+E000 (BMP) vs U+1F600 (supplementary plane). UTF-16 code units put
+      // the surrogate pair first (0xD83D < 0xE000); UTF-8 bytes put U+E000
+      // first (0xEE 0x80 0x80 < 0xF0 0x9F 0x98 0x80). The documented contract
+      // is UTF-8, so U+E000 must come first in the canonical payload.
+      const supplementary = '\u{1F600}';
+      const bmp = '\uE000';
+      final canonical = ZorphyIntentDigest.canonicalJson('N', {
+        supplementary: 1,
+        bmp: 2,
+      });
+      final bmpIdx = canonical.indexOf(bmp);
+      final supplementaryIdx = canonical.indexOf(supplementary);
+      expect(bmpIdx, greaterThan(-1), reason: 'both keys must appear');
+      expect(
+        bmpIdx,
+        lessThan(supplementaryIdx),
+        reason:
+            'UTF-8 byte order puts U+E000 (EE 80 80) before U+1F600 '
+            '(F0 9F 98 80); UTF-16 order would invert this',
+      );
+    });
+
+    test('BMP-only keys still sort alphabetically (no regression)', () {
+      expect(
+        ZorphyIntentDigest.canonicalJson('N', {'c': 3, 'a': 1, 'b': 2}),
+        '{"fields":{"a":1,"b":2,"c":3},"intentName":"N"}',
+      );
+    });
+  });
+
+  group('ZorphyIntentDigest whole-number double form (#1446)', () {
+    test('a whole double keeps the .0 form and stays distinct from int', () {
+      expect(
+        ZorphyIntentDigest.canonicalJson('N', {'v': 2.0}),
+        contains('"v":2.0'),
+      );
+      expect(
+        ZorphyIntentDigest.canonicalJson('N', {'v': 100.0}),
+        contains('"v":100.0'),
+      );
+      expect(
+        ZorphyIntentDigest.canonicalJson('N', {'v': 2.0}),
+        isNot(ZorphyIntentDigest.canonicalJson('N', {'v': 2})),
+      );
+    });
+
+    test('a non-whole double is unchanged', () {
+      expect(
+        ZorphyIntentDigest.canonicalJson('N', {'v': 2.5}),
+        contains('"v":2.5'),
+      );
+    });
+  });
+
+  group('ZorphyIntentDigest maxDepth exposure (#1446)', () {
+    test('compute accepts an explicit maxDepth, defaulting to zorphyWireMaxDepth', () {
+      final shallow = <String, Object?>{'v': _nested(4)};
+      // an explicit bound the payload exceeds rejects it (the field value
+      // container sits at depth >= 2, deeper than maxDepth 1)
+      expect(
+        () => ZorphyIntentDigest.compute('N', shallow, maxDepth: 1),
+        throwsA(isA<ArgumentError>()),
+      );
+      // the explicit default equals the omitted default and accepts the payload
+      expect(
+        ZorphyIntentDigest.compute('N', shallow, maxDepth: zorphyWireMaxDepth),
+        ZorphyIntentDigest.compute('N', shallow),
+      );
+    });
+
+    test('canonicalJson accepts an explicit maxDepth', () {
+      final shallow = <String, Object?>{'v': _nested(4)};
+      expect(
+        () => ZorphyIntentDigest.canonicalJson('N', shallow, maxDepth: 1),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        ZorphyIntentDigest.canonicalJson(
+          'N',
+          shallow,
+          maxDepth: zorphyWireMaxDepth,
+        ),
+        ZorphyIntentDigest.canonicalJson('N', shallow),
+      );
+    });
+  });
 }

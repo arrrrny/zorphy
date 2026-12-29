@@ -131,6 +131,65 @@ class StreamedResponse extends Response {}
     });
   });
 
+  group('package: URI resolution (issue #1460)', () {
+    test('resolves a same-package package: import via pubspec.yaml', () async {
+      // A same-package `package:` import must be resolved against pubspec.yaml
+      // so a subtype reached through it is still linked to the generated
+      // archetype (previously it was not a file of the tree).
+      write('pubspec.yaml', 'name: migtest\n');
+      write('lib/model.dart', r'''
+import 'package:zorphy/zorphy.dart';
+
+@ZorphyValue()
+abstract class $Response {
+  String get body;
+}
+''');
+      write('lib/streamed.dart', r'''
+import 'package:migtest/lib/model.dart';
+
+class StreamedResponse extends Response {}
+''');
+
+      final result = await const MigrateV3Runner().run(
+        target: p.join(root.path, 'lib'),
+      );
+
+      expect(result.exitCode, 0, reason: result.output);
+      expect(result.output, contains('streamed.dart:3:1:'));
+      expect(
+        result.output,
+        contains('StreamedResponse is a subtype of generated archetype'),
+      );
+    });
+
+    test('a dependency package: URI is still not a file of the tree', () async {
+      write('pubspec.yaml', 'name: migtest\n');
+      write('lib/local.dart', r'''
+import 'package:zorphy/zorphy.dart';
+
+@ZorphyValue()
+abstract class $Local {
+  String get x;
+}
+''');
+      write('lib/uses_dep.dart', r'''
+import 'package:other/lib/dep.dart';
+
+class UsesDep extends Local {}
+''');
+
+      final result = await const MigrateV3Runner().run(
+        target: p.join(root.path, 'lib'),
+      );
+
+      // `package:other/...` is a dependency, not in the tree: no resolution,
+      // so no cross-file link is invented for it.
+      expect(result.exitCode, 0, reason: result.output);
+      expect(result.output, isNot(contains('UsesDep is a subtype')));
+    });
+  });
+
   group('result shape', () {
     test('no Dart files is a usage error naming the target', () async {
       final result = await const MigrateV3Runner().run(target: root.path);

@@ -418,9 +418,11 @@ abstract class \$RetryStrategy {
 
 @ZorphyValue()
 abstract class \$ClientConfig {
-  RetryStrategy? get retry => null;
-  String get host;
-}
+    // Body-less payload getter (a body-carrying getter is COMPUTED now — #1452 —
+    // so the nullable field under test must be a genuine payload member).
+    RetryStrategy? get retry;
+    String get host;
+  }
 ''',
       });
 

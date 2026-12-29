@@ -181,6 +181,7 @@ lib/src/migration/v3_codemod.dart 27
 lib/src/migration/v3_codemod/codemod_ast.dart 16
 lib/src/migration/v3_codemod/codemod_class_scan.dart 42
 lib/src/migration/v3_codemod/codemod_codecs.dart 34
+lib/src/migration/v3_codemod/codemod_codecs_support.dart 43
 lib/src/migration/v3_codemod/codemod_entity_scan.dart 44
 lib/src/migration/v3_codemod/codemod_helpers.dart 12
 lib/src/migration/v3_codemod/codemod_json_key.dart 71
@@ -198,6 +199,7 @@ lib/src/parser/hierarchy_resolver/node_reader_types.dart 97
 lib/src/parser/hierarchy_resolver/node_reader_wire_types.dart 101
 lib/src/parser/hierarchy_resolver/resolve_finalize.dart 96
 lib/src/parser/hierarchy_resolver/resolve_phases.dart 46
+lib/src/parser/hierarchy_resolver/resolver_checks.dart 50
 lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart 50
 lib/src/parser/hierarchy_resolver/resolver_type_helpers.dart 134
 lib/src/parser/hierarchy_resolver/resolver_value_helpers.dart 143
@@ -3171,6 +3173,24 @@ lib/zorphy_cli.dart 0
 # mutant-line lib/src/migration/v3_codemod/codemod_codecs.dart 110 1
 # mutant-line lib/src/migration/v3_codemod/codemod_codecs.dart 121 1
 # mutant-line lib/src/migration/v3_codemod/codemod_codecs.dart 128 2
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 20 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 33 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 41 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 54 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 56 2
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 66 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 70 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 84 8
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 93 4
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 101 2
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 102 7
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 104 7
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 127 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 137 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 148 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 158 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 160 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 164 2
 # mutant-line lib/src/migration/v3_codemod/codemod_entity_scan.dart 10 1
 # mutant-line lib/src/migration/v3_codemod/codemod_entity_scan.dart 33 1
 # mutant-line lib/src/migration/v3_codemod/codemod_entity_scan.dart 37 8
@@ -3588,6 +3608,33 @@ lib/zorphy_cli.dart 0
 # mutant-line lib/src/parser/hierarchy_resolver/resolve_phases.dart 315 1
 # mutant-line lib/src/parser/hierarchy_resolver/resolve_phases.dart 317 1
 # mutant-line lib/src/parser/hierarchy_resolver/resolve_phases.dart 322 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 22 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 41 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 43 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 47 2
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 62 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 64 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 79 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 108 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 110 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 184 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 190 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 193 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 195 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 212 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 213 3
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 230 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 237 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 257 2
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 262 7
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 265 7
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 297 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 305 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 308 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 310 7
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 316 1
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 326 2
+# mutant-line lib/src/parser/hierarchy_resolver/resolver_checks.dart 333 1
 # mutant-line lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart 18 1
 # mutant-line lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart 76 9
 # mutant-line lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart 92 1
@@ -6732,6 +6779,24 @@ lib/zorphy_cli.dart 0
 # mutant-span lib/src/migration/v3_codemod/codemod_codecs.dart 110 110
 # mutant-span lib/src/migration/v3_codemod/codemod_codecs.dart 121 121
 # mutant-span lib/src/migration/v3_codemod/codemod_codecs.dart 128 128
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 20 21
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 33 34
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 41 42
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 54 54
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 56 56
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 66 67
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 70 81
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 84 90
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 93 98
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 101 102
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 102 102
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 104 104
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 127 127
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 137 137
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 148 148
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 158 158
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 160 161
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 164 164
 # mutant-span lib/src/migration/v3_codemod/codemod_entity_scan.dart 10 11
 # mutant-span lib/src/migration/v3_codemod/codemod_entity_scan.dart 33 34
 # mutant-span lib/src/migration/v3_codemod/codemod_entity_scan.dart 37 37
@@ -7149,6 +7214,33 @@ lib/zorphy_cli.dart 0
 # mutant-span lib/src/parser/hierarchy_resolver/resolve_phases.dart 315 316
 # mutant-span lib/src/parser/hierarchy_resolver/resolve_phases.dart 317 324
 # mutant-span lib/src/parser/hierarchy_resolver/resolve_phases.dart 322 322
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 22 37
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 41 43
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 43 44
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 47 59
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 62 76
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 64 64
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 79 79
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 108 108
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 110 110
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 184 192
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 190 192
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 193 197
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 195 195
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 212 214
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 213 213
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 230 231
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 237 237
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 257 260
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 262 265
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 265 274
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 297 297
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 305 306
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 308 310
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 310 310
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 316 318
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 326 327
+# mutant-span lib/src/parser/hierarchy_resolver/resolver_checks.dart 333 335
 # mutant-span lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart 18 35
 # mutant-span lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart 76 85
 # mutant-span lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart 92 94

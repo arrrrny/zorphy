@@ -323,3 +323,9 @@ List<String> _typeArguments(String text) {
       argument.trim(),
   ];
 }
+
+/// PascalCase / camelCase to snake_case, delegating to
+/// `NamingUtils.toSnakeCase` so the resolver and the CLI share ONE source of
+/// truth for the wire value (`ZfaButtonNode` -> `zfa_button_node`,
+/// `Ui_Node` -> `ui_node`).
+String snakeCaseName(String name) => NamingUtils.toSnakeCase(name);

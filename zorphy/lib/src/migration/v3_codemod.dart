@@ -58,6 +58,7 @@ part 'v3_codemod/codemod_entity_scan.dart';
 part 'v3_codemod/codemod_class_scan.dart';
 part 'v3_codemod/codemod_scans.dart';
 part 'v3_codemod/codemod_codecs.dart';
+part 'v3_codemod/codemod_codecs_support.dart';
 part 'v3_codemod/codemod_json_key.dart';
 
 /// One same-file `typedef Name<Params> = Body;` alias.
@@ -155,7 +156,6 @@ class V3Codemod {
     final types = <String>{...knownTypes, ..._zorphyTypes(unit)};
     final classes = _classesIn(unit);
     final typedefs = _typedefsIn(unit);
-    final variables = _zorphyVariables(unit, types);
 
     final spans = <_Span>[];
     _collectAnnotations(
@@ -167,7 +167,7 @@ class V3Codemod {
       inheritanceEdges,
       spans,
     );
-    _collectCodecs(unit, source, types, variables, spans);
+    _collectCodecs(unit, source, types, spans);
     _collectJsonKeys(unit, source, spans);
 
     // Spans apply to the ORIGINAL source; the cleaner then re-parses the

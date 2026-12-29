@@ -49,9 +49,12 @@
     <file>../zorphy_annotation/lib/src/zorphy_wire_mode.dart</file>
     <file>../zorphy_annotation/lib/src/wire_codec_table.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_entity_descriptor/key_and_value_descriptors.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_intent_descriptor.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_field.dart</file>
+    <file>../zorphy_annotation/lib/src/zorphy_field/extensions_and_index.dart</file>
     <file>../zorphy_annotation/lib/src/query/filter.dart</file>
+    <file>../zorphy_annotation/lib/src/query/filter/leaf_filters.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_query_predicates.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_predicates_operators.dart</file>
     <file>../zorphy_annotation/lib/src/zorphy_predicates_combinators.dart</file>
@@ -74,6 +77,7 @@
     <file>lib/src/parser/hierarchy_resolver.dart</file>
     <file>lib/src/parser/hierarchy_resolver/node_reader.dart</file>
     <file>lib/src/parser/hierarchy_resolver/resolve_phases.dart</file>
+    <file>lib/src/parser/hierarchy_resolver/resolver_checks.dart</file>
     <file>lib/src/parser/hierarchy_resolver/resolver_graph_checks.dart</file>
     <file>lib/src/parser/hierarchy_resolver/resolver_type_helpers.dart</file>
     <file>lib/src/parser/hierarchy_resolver/node_reader_fields.dart</file>
@@ -132,6 +136,7 @@
     <file>lib/src/migration/v3_codemod/codemod_ast.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_class_scan.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_codecs.dart</file>
+    <file>lib/src/migration/v3_codemod/codemod_codecs_support.dart</file>
     <file>lib/src/cli/entity_creator.dart</file>
     <file>lib/src/cli/services/project_validator/checks_annotation.dart</file>
     <file>lib/src/cli/services/project_validator/checks_indexes.dart</file>

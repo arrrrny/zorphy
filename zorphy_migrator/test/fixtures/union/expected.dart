@@ -1,6 +1,6 @@
-import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-part 'input.freezed.dart';
+part 'input.zorphy.dart';
 
 @ZorphyUnion()
 abstract class $$Result {

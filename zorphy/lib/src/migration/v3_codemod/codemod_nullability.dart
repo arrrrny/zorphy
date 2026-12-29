@@ -12,11 +12,14 @@ CompilationUnit? _parse(String source) {
   }
 }
 
-/// The concrete type name a v2 declaration generates (`$User` -> `User`).
+/// The concrete type name a v2 declaration generates (`$User` -> `User`,
+/// `$$PaymentMethod` -> `PaymentMethod`).
+///
+/// Every leading `$` is stripped, not just one (issue #1460): a `$$` name
+/// must generate the bare `PaymentMethod`, or its `fromJson` migration,
+/// subtype diagnostics and cross-file linking all miss it.
 String _generatedName(String declarationName) =>
-    declarationName.startsWith(r'$')
-    ? declarationName.substring(1)
-    : declarationName;
+    declarationName.replaceAll(RegExp(r'^\$+'), '');
 
 /// Every class declared in [unit], keyed by its declared name.
 Map<String, ClassDeclaration> _classesIn(CompilationUnit unit) {
@@ -48,86 +51,95 @@ bool _declaresId(
   ClassDeclaration declaration,
   Map<String, _TypedefAlias> typedefs,
 ) {
-  final typeParameters = <String>{
-    for (final parameter
-        in declaration.namePart.typeParameters?.typeParameters ??
-            const <TypeParameter>[])
-      parameter.name.lexeme,
-  };
+  // ZORPHY_E009: a generic class is never a principal-key entity (the v3
+  // validator rejects `@ZorphyEntity` on a class with type parameters), so a
+  // generic class with an `id` is a value, not an entity.
+  if (declaration.namePart.typeParameters?.typeParameters.isNotEmpty ?? false) {
+    return false;
+  }
   for (final member in declaration.body.members) {
-    if (member is FieldDeclaration) {
-      for (final variable in member.fields.variables) {
-        if (variable.name.lexeme != 'id') {
-          continue;
-        }
-        final type = member.fields.type;
-        if (_isTypeParameter(type, typeParameters)) return false;
-        if (_isNullable(type, typedefs)) return false;
-        return true;
-      }
+    final TypeAnnotation? idType;
+    if (member is FieldDeclaration &&
+        member.fields.variables.any(
+          (variable) => variable.name.lexeme == 'id',
+        )) {
+      idType = member.fields.type;
     } else if (member is MethodDeclaration &&
         member.isGetter &&
         member.name.lexeme == 'id') {
-      final type = member.returnType;
-      if (_isTypeParameter(type, typeParameters)) return false;
-      if (_isNullable(type, typedefs)) return false;
-      return true;
+      idType = member.returnType;
+    } else {
+      continue;
     }
+    // ZORPHY_E001: a principal key must be a non-nullable `String` or `int`
+    // (or a same-file typedef resolving to one). Any other type — `DateTime`,
+    // a custom id type, ... — is not a usable identity and must not be
+    // emitted as `@ZorphyEntity(principalKey: #id)`.
+    if (idType == null) return false;
+    if (!_isPrincipalKeyType(idType, typedefs)) return false;
+    return true;
   }
   return false;
 }
 
-/// Whether [type] annotates a NULLABLE type: it carries a `?`, or it names a
-/// same-file typedef whose aliased type (transitively) does.
+/// Whether [type] resolves, through same-file typedef aliases (with generic
+/// type arguments substituted at the use site), to a non-nullable `String` or
+/// `int`.
 ///
-/// Imported typedefs are deliberately not resolved: the codemod works on
-/// syntax only and has no element model, so an alias declared in this unit
-/// is the whole resolvable scope (zorphy #966). A generic alias is expanded
-/// with its use site's type arguments substituted for its parameters
-/// (`typedef Nullable<T> = T?;` used as `Nullable<String>` is nullable), and
-/// a malformed cyclic chain stops at [V3Codemod.maxAliasDepth] (zorphy #968).
-bool _isNullable(TypeAnnotation? type, Map<String, _TypedefAlias> typedefs) {
-  return _isNullableIn(type, typedefs, const <String, TypeAnnotation>{}, 0);
+/// A nullable result, a type parameter, a concrete non-key type (`DateTime`, a
+/// custom id type, `List<int>`, ...) or an unresolvable/imported type is not a
+/// usable principal key (ZORPHY_E001, zorphy #961/#966), so the class must
+/// migrate to `@ZorphyValue()`, not `@ZorphyEntity(principalKey: #id)`. A
+/// generic alias is expanded with its use site's arguments substituted
+/// (`typedef Identity<T> = T;` used as `Identity<String>` is the key
+/// `String`; used as `Identity<String?>` it stays nullable and is not a key).
+bool _isPrincipalKeyType(
+  TypeAnnotation type,
+  Map<String, _TypedefAlias> typedefs,
+) {
+  return _isPrincipalKeyIn(type, typedefs, const <String, TypeAnnotation>{}, 0);
 }
 
-/// [V3Codemod.maxAliasDepth] bounds alias expansion: valid Dart rejects
-/// cyclic typedefs, so a cycle here is malformed input that must not hang.
-bool _isNullableIn(
-  TypeAnnotation? type,
+bool _isPrincipalKeyIn(
+  TypeAnnotation type,
   Map<String, _TypedefAlias> typedefs,
   Map<String, TypeAnnotation> environment,
   int depth,
 ) {
   if (depth > V3Codemod.maxAliasDepth) return false;
-  var current = type;
+  TypeAnnotation? current = type;
   while (current != null) {
-    if (current.question != null) return true;
-    if (current is! NamedType) return false;
+    if (current.question != null) return false; // nullable, not a key
+    if (current is! NamedType) return false; // not a named type
     final name = current.name.lexeme;
+    if (name == 'String' || name == 'int') return true; // concrete key
     final arguments =
         current.typeArguments?.arguments ?? const <TypeAnnotation>[];
     if (arguments.isEmpty && environment.containsKey(name)) {
-      current = environment[name];
+      final bound = environment[name];
+      if (bound == null) return false;
+      current = bound;
+      continue;
+    }
+    final alias = typedefs[name];
+    if (alias == null) return false; // imported/unknown: not a plain key
+    if (alias.parameters.isEmpty) {
+      current = alias.body;
     } else {
-      final alias = typedefs[name];
-      if (alias == null) return false;
-      if (alias.parameters.isEmpty) {
-        current = alias.body;
-      } else {
-        final substituted = <String, TypeAnnotation>{...environment};
-        for (
-          var i = 0;
-          i < alias.parameters.length && i < arguments.length;
-          i++
-        ) {
-          substituted[alias.parameters[i]] = _resolveAlias(
-            arguments[i],
-            environment,
-            0,
-          );
-        }
-        return _isNullableIn(alias.body, typedefs, substituted, depth + 1);
+      if (arguments.isEmpty) return false; // generic alias used bare
+      final substituted = <String, TypeAnnotation>{...environment};
+      for (
+        var i = 0;
+        i < alias.parameters.length && i < arguments.length;
+        i++
+      ) {
+        substituted[alias.parameters[i]] = _resolveAlias(
+          arguments[i],
+          environment,
+          0,
+        );
       }
+      return _isPrincipalKeyIn(alias.body, typedefs, substituted, depth + 1);
     }
     depth++;
     if (depth > V3Codemod.maxAliasDepth) return false;
@@ -155,8 +167,8 @@ TypeAnnotation _resolveAlias(
 /// name.
 ///
 /// Only the `=` form is collected; a function typedef (`typedef F();`) never
-/// denotes an `id` type. The map is threaded into [_isNullable] so a
-/// nullable identity is recognised through its alias (zorphy #966).
+/// denotes an `id` type. The map is threaded into [_isPrincipalKeyType] so a
+/// key type is recognised through its alias (zorphy #966).
 Map<String, _TypedefAlias> _typedefsIn(CompilationUnit unit) {
   final typedefs = <String, _TypedefAlias>{};
   for (final declaration in unit.declarations) {
@@ -172,22 +184,15 @@ Map<String, _TypedefAlias> _typedefsIn(CompilationUnit unit) {
   return typedefs;
 }
 
-/// Whether [type] is a BARE reference to one of [typeParameters] (e.g. `I`
-/// in `class Foo<I>`), as opposed to a concrete type such as `String` or a
-/// parameterized type such as `List<I>`.
-bool _isTypeParameter(TypeAnnotation? type, Set<String> typeParameters) {
-  return type is NamedType &&
-      type.typeArguments == null &&
-      typeParameters.contains(type.name.lexeme);
-}
-
 /// Type names generated by the v2 annotations declared in [unit].
 Set<String> _zorphyTypes(CompilationUnit unit) {
   final types = <String>{};
   for (final declaration in unit.declarations) {
     if (declaration is! ClassDeclaration) continue;
     for (final meta in declaration.metadata) {
-      final name = meta.name.name;
+      // The prefixed spelling (`@z.Zorphy`) carries the import prefix in
+      // `meta.name.name`; only the last segment names the annotation.
+      final name = _annotationName(meta);
       if (name == 'Zorphy' || name == 'Zorphy2' || name == 'ZorphySealed') {
         types.add(_generatedName(declaration.namePart.typeName.lexeme));
       }
