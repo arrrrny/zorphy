@@ -1114,15 +1114,25 @@ abstract class $ZfaRefreshIntent {
           extractor,
           <String, String>{'sample_pkg|lib/src/state_intent.dart': source},
           (resolver) async {
-            final library = await libraryOf(resolver, 'lib/src/state_intent.dart');
+            final library = await libraryOf(
+              resolver,
+              'lib/src/state_intent.dart',
+            );
             final specs = extractor.extractFromLibrary(library);
-            final state = specs.firstWhere((s) => s.archetypeName == 'ZfaStateNode');
-            final intent = specs.firstWhere((s) => s.archetypeName == 'ZfaRefreshIntent');
+            final state = specs.firstWhere(
+              (s) => s.archetypeName == 'ZfaStateNode',
+            );
+            final intent = specs.firstWhere(
+              (s) => s.archetypeName == 'ZfaRefreshIntent',
+            );
             expect(state.kind, equals(ZorphyArchetypeKind.state));
             expect(intent.kind, equals(ZorphyArchetypeKind.intent));
             expect(intent.replaySafe, isFalse);
             expect(intent.intentName, equals('RefreshSession'));
-            expect(intent.digestFieldNames, isEmpty); // no identity -> every field digests
+            expect(
+              intent.digestFieldNames,
+              isEmpty,
+            ); // no identity -> every field digests
           },
         );
       });

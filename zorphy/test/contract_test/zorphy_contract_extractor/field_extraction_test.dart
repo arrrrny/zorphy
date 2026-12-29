@@ -352,7 +352,10 @@ abstract class \$ZfaDigestFlags {
     expect(_field(specs, 'ZfaDigestFlags', 'id').includeInDigest, isTrue);
     expect(_field(specs, 'ZfaDigestFlags', 'id').isIgnored, isFalse);
     // `includeInDigest: false` excludes it from the digest only.
-    expect(_field(specs, 'ZfaDigestFlags', 'refreshToken').includeInDigest, isFalse);
+    expect(
+      _field(specs, 'ZfaDigestFlags', 'refreshToken').includeInDigest,
+      isFalse,
+    );
     expect(_field(specs, 'ZfaDigestFlags', 'refreshToken').isIgnored, isFalse);
     // `ignore: true` removes it from the wire; it stays digest-default.
     expect(_field(specs, 'ZfaDigestFlags', 'cacheKey').isIgnored, isTrue);

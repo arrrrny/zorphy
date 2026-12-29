@@ -184,19 +184,22 @@ void main() {
 
     test('an intent digest map intersects a declared identity with the digest predicate', () {
       final generated = ContractTestAstEmitter().emit(
-        _intentSpec(<ZorphyContractFieldSpec>[
-          const ZorphyContractFieldSpec(
-            name: 'target',
-            dartTypeSource: 'String',
-            typeKind: ContractFieldTypeKind.string,
-          ),
-          const ZorphyContractFieldSpec(
-            name: 'refreshToken',
-            dartTypeSource: 'String',
-            typeKind: ContractFieldTypeKind.string,
-            includeInDigest: false,
-          ),
-        ], digestFieldNames: const <String>['target', 'refreshToken']),
+        _intentSpec(
+          <ZorphyContractFieldSpec>[
+            const ZorphyContractFieldSpec(
+              name: 'target',
+              dartTypeSource: 'String',
+              typeKind: ContractFieldTypeKind.string,
+            ),
+            const ZorphyContractFieldSpec(
+              name: 'refreshToken',
+              dartTypeSource: 'String',
+              typeKind: ContractFieldTypeKind.string,
+              includeInDigest: false,
+            ),
+          ],
+          digestFieldNames: const <String>['target', 'refreshToken'],
+        ),
       );
       // The identity names refreshToken, but the field does not digest — the
       // map must still exclude it, the way the generated digest does.
@@ -212,7 +215,10 @@ void main() {
       // The composer emits `<Name>MockData` for state, so the mock row is
       // valid coverage there — the gate must not drop it (review finding,
       // PR #1472).
-      expect(generated, contains('seeds deterministic, list-agreeing mock fixtures'));
+      expect(
+        generated,
+        contains('seeds deterministic, list-agreeing mock fixtures'),
+      );
     });
   });
 }

@@ -133,3 +133,29 @@ $ cd zorphy && dart test -j 2 test/audit/no_bare_catch_audit_test.dart
 - `class_spec_keys.dart`: `dart format` re-indented the composite key map
   literal's `return` line (whitespace-only; the `mutation_scope_format_test`
   red that would otherwise abort the mutation sweep).
+
+## 6. PRISTINE BASE GREEN repair (task d8dfaaf3): module ceiling, format, 1453/1454 test-lists
+
+Concurrent PRs #1472/#1475 merged to master (bbc91389) after the earlier
+repairs and re-reded three repo-wide guards: `mutation_scope_format_test`
+(six unformatted contract_test files), `module_size_test`
+(`variant_group.dart` at 391 LOC) and `tdd_backfill_completeness_test`
+(specs 1453 and 1454 had no `tdd/test-list.md`).
+
+**RED evidence**
+
+```
+$ cd zorphy && dart test -j 2 test/release/module_size_test.dart
+00:00 +0 -1: every module of the nine monoliths is <= 350 LOC [E]
+  Actual: ['zorphy/lib/src/contract_test/contract_test_ast_emitter/variant_group.dart: 391']
+→ 00:00 +0 -1: Some tests failed.
+```
+
+**What changed (behavior-preserving):**
+
+- Moved `_intentRows` from `variant_group.dart` (391 → 332 LOC) to the
+  same-library part `descriptor_rows.dart` (208 → 269 LOC) as extension
+  `_ContractIntentRows`; both modules sit under the 350-LOC ceiling.
+- `dart format` on the six contract_test files (two lib files, four tests).
+- Backfilled `specs/1453-diagnostic-code-collisions/tdd/test-list.md` and
+  `specs/1454-contract-test-build/tdd/test-list.md`.
