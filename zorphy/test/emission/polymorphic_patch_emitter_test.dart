@@ -179,7 +179,10 @@ void main() {
 
       expect(source, contains('final map = ZorphyPatchWire.asObject('));
       // #1451 item 4: the nested node decode forwards the recursion policy.
-      expect(source, contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'));
+      expect(
+        source,
+        contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'),
+      );
       // The nested decode's violations are re-pathed under the field pointer.
       expect(source, contains('ZorphyPatchWire.prefix(error.violations, '));
       // The atomic-instance read it replaces must be gone for node fields.
@@ -208,7 +211,10 @@ void main() {
       );
 
       expect(source, contains('ZorphyPatchWire.listValue<Tag>('));
-      expect(source, contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'));
+      expect(
+        source,
+        contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'),
+      );
     });
 
     test('without a node set the scalar is-test read stays', () {
@@ -265,7 +271,10 @@ void main() {
         emitter.emitStandalone(name: 'Doc', fields: wireFields()),
       );
 
-      expect(source, contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'));
+      expect(
+        source,
+        contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'),
+      );
       expect(source, contains('ZorphyPatchWire.prefix(error.violations, '));
       expect(
         source,
@@ -296,7 +305,10 @@ void main() {
       );
 
       expect(source, contains('ZorphyPatchWire.listValue<PriceWire>('));
-      expect(source, contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'));
+      expect(
+        source,
+        contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'),
+      );
     });
 
     test('a map value of a wire type decodes entry-wise', () {

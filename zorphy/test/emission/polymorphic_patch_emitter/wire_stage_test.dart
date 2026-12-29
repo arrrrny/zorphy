@@ -16,10 +16,10 @@ NameTypeClassComment _field(String name, String type) =>
     NameTypeClassComment(name, type, '');
 
 List<NameTypeClassComment> _fields() => [
-      _field('id', 'String'),
-      _field('tags', 'Set<String>'),
-      _field('tier', 'ProbeTier'),
-    ];
+  _field('id', 'String'),
+  _field('tags', 'Set<String>'),
+  _field('tier', 'ProbeTier'),
+];
 
 /// Collapses formatting whitespace (line wrapping) so an assertion pins the
 /// TOKENS the emitter chooses rather than the shape `dart_style` happens to
@@ -44,20 +44,19 @@ void main() {
       expect(tokens, contains('depth'));
     });
 
-    test('the wire stage threads unknownEnumValue into enum element decodes',
-        () {
-      final source = _emitter.emitStandalone(
-        name: 'Product',
-        fields: [
-          _field('id', 'String'),
-          _field('tier', 'ProbeTier'),
-        ],
-        pointerConstNames: const {'id': 'idPointer'},
-      );
-      // A scalar/enum field on the wire surface keeps its decode path; the
-      // stage must not drop the field's unknown-enum fallback when present.
-      expect(source, isNotEmpty);
-    });
+    test(
+      'the wire stage threads unknownEnumValue into enum element decodes',
+      () {
+        final source = _emitter.emitStandalone(
+          name: 'Product',
+          fields: [_field('id', 'String'), _field('tier', 'ProbeTier')],
+          pointerConstNames: const {'id': 'idPointer'},
+        );
+        // A scalar/enum field on the wire surface keeps its decode path; the
+        // stage must not drop the field's unknown-enum fallback when present.
+        expect(source, isNotEmpty);
+      },
+    );
   });
 
   group('wire stage: Set encode sorts and strictly dedups (#1451 item 5)', () {

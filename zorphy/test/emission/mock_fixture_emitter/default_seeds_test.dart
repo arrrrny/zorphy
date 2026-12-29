@@ -40,9 +40,8 @@ Future<String> _compose(String source) async {
   File(path).writeAsStringSync(source);
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
   final resolved =
-      await collection.contextFor(path).currentSession.getResolvedLibrary(
-        path,
-      ) as ResolvedLibraryResult;
+      await collection.contextFor(path).currentSession.getResolvedLibrary(path)
+          as ResolvedLibraryResult;
   final ir = HierarchyResolver.resolveLibrary(resolved.element);
   final out = const ArchetypeComposer().compose(ir);
   await collection.dispose();
@@ -51,10 +50,9 @@ Future<String> _compose(String source) async {
 
 String _run(String composed, String body) {
   Directory('example/.dart_tool').createSync(recursive: true);
-  final directory =
-      Directory('example/.dart_tool')
-          .createTempSync('default_seeds_')
-          .absolute;
+  final directory = Directory('example/.dart_tool')
+      .createTempSync('default_seeds_')
+      .absolute;
   addTearDown(() {
     if (directory.existsSync()) directory.deleteSync(recursive: true);
   });
@@ -68,11 +66,10 @@ void main() {
 $body
 }
 ''');
-  final result = Process.runSync(
-    Platform.resolvedExecutable,
-    ['run', file.path],
-    workingDirectory: 'example',
-  );
+  final result = Process.runSync(Platform.resolvedExecutable, [
+    'run',
+    file.path,
+  ], workingDirectory: 'example');
   final output = '${result.stdout}\n${result.stderr}';
   if (result.exitCode != 0) fail('program failed:\n$output');
   return output;

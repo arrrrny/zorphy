@@ -58,8 +58,13 @@ void main() {
       expect(a, b);
       expect(a.hashCode, b.hashCode);
       // A differing metadata field does not break the declared equality subset.
-      final d = NameTypeClassComment('n', 'String', 'C', isGetterOnly: true,
-          unknownEnumValue: 'X.unknown');
+      final d = NameTypeClassComment(
+        'n',
+        'String',
+        'C',
+        isGetterOnly: true,
+        unknownEnumValue: 'X.unknown',
+      );
       expect(a, d);
     });
   });
@@ -70,7 +75,10 @@ void main() {
         name: 'tier',
         unknownEnumValue: 'ProbeTier.unknown',
       );
-      expect(info.toAnnotationString(), contains('unknownEnumValue: ProbeTier.unknown'));
+      expect(
+        info.toAnnotationString(),
+        contains('unknownEnumValue: ProbeTier.unknown'),
+      );
       expect(info.hasAnnotations, isTrue);
       expect(info.params, contains('unknownEnumValue'));
     });

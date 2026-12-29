@@ -49,24 +49,24 @@ extension _IntentCopyWithMembers on IntentEmitter {
             for (final field in fields) {
               m.optionalParameters.add(
                 Parameter((p) {
-                p.name = field.name;
-                p.named = true;
-                if (field.isNullable &&
-                    _stripGeneratorPrefix(field.type).trim() != 'dynamic') {
-                  // #1387: widen a concrete NULLABLE field to
-                  // `Object? = _sentinel` in the PUBLIC interface too
-                  // (matching the carrier) so the interface itself expresses
-                  // "omitted keeps / null clears" instead of typing the
-                  // narrowed nullable with no sentinel default. A `dynamic`
-                  // field stays `dynamic` here (the carrier widens it; #1137
-                  // pins the interface as dynamic), and non-nullable fields
-                  // are untouched.
-                  p.type = refer('Object?');
-                  p.defaultTo = Code(sentinel);
-                } else {
-                  p.type = refer(paramType(field));
-                }
-              }),
+                  p.name = field.name;
+                  p.named = true;
+                  if (field.isNullable &&
+                      _stripGeneratorPrefix(field.type).trim() != 'dynamic') {
+                    // #1387: widen a concrete NULLABLE field to
+                    // `Object? = _sentinel` in the PUBLIC interface too
+                    // (matching the carrier) so the interface itself expresses
+                    // "omitted keeps / null clears" instead of typing the
+                    // narrowed nullable with no sentinel default. A `dynamic`
+                    // field stays `dynamic` here (the carrier widens it; #1137
+                    // pins the interface as dynamic), and non-nullable fields
+                    // are untouched.
+                    p.type = refer('Object?');
+                    p.defaultTo = Code(sentinel);
+                  } else {
+                    p.type = refer(paramType(field));
+                  }
+                }),
               );
             }
           }),

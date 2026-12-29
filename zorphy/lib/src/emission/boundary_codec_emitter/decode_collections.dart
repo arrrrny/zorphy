@@ -261,19 +261,16 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     // The enumByName type argument and `.values` must use the BARE enum type
     // (not the nullable `MyEnum?` — `E extends Enum` can't be nullable), so
     // the nullable arm null-short-circuits and decodes the bare enum by name.
-    final enumBare =
-        inner.endsWith('?') ? inner.substring(0, inner.length - 1).trim() : inner;
+    final enumBare = inner.endsWith('?')
+        ? inner.substring(0, inner.length - 1).trim()
+        : inner;
     // #1451: classify the BARE inner as an enum so a NULLABLE enum element
     // (`MyEnum?`) takes the enum path (the nullable arm below) instead of
     // falling through to a reified `_boundaryAs<MyEnum?>` that fails on a JSON
     // string. Non-enums keep the original shape classification.
     final shape = enumTypes.contains(enumBare)
         ? _Shape.enumValue
-        : _shapeOfType(
-            inner,
-            typeParams: typeParams,
-            enumTypes: enumTypes,
-          );
+        : _shapeOfType(inner, typeParams: typeParams, enumTypes: enumTypes);
     final listVar = 'nestedList_$suffix';
     final sourceVar = 'nestedSource_$suffix';
     final setVar = 'nestedSet_$suffix';

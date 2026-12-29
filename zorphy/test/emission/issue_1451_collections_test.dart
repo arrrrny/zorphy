@@ -24,9 +24,8 @@ Future<String> _compose(String source) async {
   File(path).writeAsStringSync(source);
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
   final resolved =
-      await collection.contextFor(path).currentSession.getResolvedLibrary(
-        path,
-      ) as ResolvedLibraryResult;
+      await collection.contextFor(path).currentSession.getResolvedLibrary(path)
+          as ResolvedLibraryResult;
   final ir = HierarchyResolver.resolveLibrary(resolved.element);
   final out = const ArchetypeComposer().compose(ir);
   await collection.dispose();
@@ -35,10 +34,9 @@ Future<String> _compose(String source) async {
 
 String _run(String composed, String body) {
   Directory('example/.dart_tool').createSync(recursive: true);
-  final directory =
-      Directory('example/.dart_tool')
-          .createTempSync('issue_1451_coll_')
-          .absolute;
+  final directory = Directory('example/.dart_tool')
+      .createTempSync('issue_1451_coll_')
+      .absolute;
   addTearDown(() {
     if (directory.existsSync()) directory.deleteSync(recursive: true);
   });
@@ -52,11 +50,10 @@ void main() {
 $body
 }
 ''');
-  final result = Process.runSync(
-    Platform.resolvedExecutable,
-    ['run', file.path],
-    workingDirectory: 'example',
-  );
+  final result = Process.runSync(Platform.resolvedExecutable, [
+    'run',
+    file.path,
+  ], workingDirectory: 'example');
   final output = '${result.stdout}\n${result.stderr}';
   expect(result.exitCode, 0, reason: 'the composed program failed:\n$output');
   return output;
@@ -102,14 +99,16 @@ void main() {
       expect(
         composed.contains('ZorphyPatchWire.enumByName<MyEnum>'),
         isTrue,
-        reason: 'List<Set<MyEnum?>> must decode the nullable enum element by '
+        reason:
+            'List<Set<MyEnum?>> must decode the nullable enum element by '
             'name with a null short-circuit (not a reified as). '
             'Unfixed tree emits _boundaryAs<MyEnum?>.',
       );
       expect(
         composed.contains('_boundaryAs<MyEnum?>'),
         isFalse,
-        reason: 'the nullable enum element must not decode via a reified '
+        reason:
+            'the nullable enum element must not decode via a reified '
             '_boundaryAs<MyEnum?> (that fails on a JSON string).',
       );
     });
@@ -119,9 +118,7 @@ void main() {
     test('List<MyEnum> falls back to the field unknownEnumValue', () async {
       final composed = await _compose(_collectionUnknownEnumSource);
       // The composer omits the plain (non-Zorphy) enum; declare it in-program.
-      final out = _run(
-        'enum MyEnum { a, b, unknown }\n$composed',
-        '''
+      final out = _run('enum MyEnum { a, b, unknown }\n$composed', '''
 final r = Statuses.fromWire({'statuses': ['a', 'bogus']});
 if (r is BoundaryOk) {
   final s = (r as BoundaryOk<Statuses>).value.statuses;
@@ -129,19 +126,20 @@ if (r is BoundaryOk) {
 } else {
   print('BOUNDARY_ERR');
 }
-''',
-      );
+''');
       expect(
         out.contains('OK hasUnknown=true'),
         isTrue,
-        reason: 'a List<MyEnum> with @ZorphyField(unknownEnumValue: '
+        reason:
+            'a List<MyEnum> with @ZorphyField(unknownEnumValue: '
             'MyEnum.unknown) must fall an unrecognized member back to '
             'MyEnum.unknown instead of a violation. Output:\n$out',
       );
       expect(
         out.contains('BOUNDARY_ERR'),
         isFalse,
-        reason: 'the unknown member must not be a BoundaryErr via the fallback. '
+        reason:
+            'the unknown member must not be a BoundaryErr via the fallback. '
             'Output:\n$out',
       );
     });
