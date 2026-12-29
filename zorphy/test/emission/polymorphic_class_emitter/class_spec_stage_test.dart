@@ -12,6 +12,7 @@ ZorphyNodeIr _node({
   bool isConcreteLeaf = true,
   List<ZorphyNamedConstructorIr> namedConstructors = const [],
   List<ZorphyUserParamIr>? constConstructorParams,
+  List<ZorphyUserMemberIr> computedGetters = const [],
 }) => ZorphyNodeIr(
   className: r'$Route',
   cleanName: 'Route',
@@ -27,6 +28,7 @@ ZorphyNodeIr _node({
   fields: const [],
   namedConstructors: namedConstructors,
   constConstructorParams: constConstructorParams,
+  computedGetters: computedGetters,
 );
 
 ZorphyNamedConstructorIr _named(
@@ -130,6 +132,39 @@ void main() {
 
       expect(code, contains('sealed class Route'));
       expect(code, isNot(contains('Route.named(')));
+    });
+
+    test('computed getter bodies lower archetype references and keep unrelated '
+        r'$ bindings intact', () {
+      final code = _emit(
+        _node(
+          computedGetters: [
+            ZorphyUserMemberIr(
+              name: 'clone',
+              isFactory: false,
+              returnType: 'Route',
+              typeParameters: const [],
+              parameters: const [],
+              bodySource: r'$Route.parse()',
+              bodyIsLambda: true,
+            ),
+            ZorphyUserMemberIr(
+              name: 'label',
+              isFactory: false,
+              returnType: 'String',
+              typeParameters: const [],
+              parameters: const [],
+              bodySource: r"final $value = 1; return 'v=${$value}';",
+              bodyIsLambda: false,
+            ),
+          ],
+        ),
+      );
+
+      expect(code, contains('Route.parse()'));
+      expect(code, isNot(contains(r'$Route')));
+      expect(code, contains(r'final $value = 1;'));
+      expect(code, contains(r"'v=${$value}'"));
     });
 
     test('a root with a cross-library subtype is emitted base, not sealed', () {
