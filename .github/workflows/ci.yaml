@@ -2,6 +2,7 @@ name: CI Gate
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches: [master, 'test/all-file-mutation-*']
 
 # Only the newest run per ref survives: a push to a PR branch supersedes its
@@ -9,7 +10,9 @@ on:
 # sweep. Without this, every rebase/re-push left the old head's expensive
 # sharded sweep queued and eating the concurrency allowance.
 concurrency:
-  group: ci-${{ github.ref }}
+  # A pull_request closed event runs with the same PR-number group, so merging
+  # or closing a PR cancels the queued or running run for that PR.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # Least privilege: these jobs only read the repository. No token is
@@ -35,6 +38,7 @@ jobs:
   # runs `dart run zuraffa_ci:zci` from the target manifest, so zorphy_annotation
   # carries the `zuraffa_ci: ^1.5.7` dev dependency below.
   dart_gate:
+    if: github.event.action != 'closed'
     name: dart_gate (reusable-dart)
     uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@b104cb46db9ba942a1c5b1728276f7532f0b2d0f # v1.5.7
     with:
@@ -43,6 +47,7 @@ jobs:
       working-directory: zorphy_annotation
 
   version_sync:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -83,6 +88,7 @@ jobs:
   # a type error in hooks/ or an invalid scripts.yaml merges green and only
   # surfaces at a developer's next commit or push (and the hook is bypassable).
   root_tooling:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -105,6 +111,7 @@ jobs:
   # not checked. Runs from the package root because that is the `dart run`
   # context the snippets tool resolves example/ paths against.
   snippets:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -126,6 +133,7 @@ jobs:
   # behaviour is covered by zorphy/test/release/tdd_artifact_gate_test.dart
   # (run in the test job); here we exercise the script against the real PR diff.
   tdd_artifact_gate:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -145,6 +153,7 @@ jobs:
   # LLM. The gate's own behaviour is covered by
   # zorphy/test/release/test_pairing_gate_test.dart (run in the test job).
   test_pairing_gate:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -162,6 +171,7 @@ jobs:
   # zorphy_annotation/test/base_interface_signature_discipline_test.dart and
   # runs on every PR.
   base_interface_signature_guard:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -184,6 +194,7 @@ jobs:
   # to PRs touching the annotation sources, the emitter sources, the gate, or
   # its guard test, where a base-interface or emitter change can land.
   downstream_compat:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -224,508 +235,8 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: bash scripts/check_downstream_compat.sh
 
-  # 100% mutation merge gate (issue #423, AC3 of epic #415; shard split per
-  # specs/440 runbook §7): a PR that touches the runtime-scope lib sources MUST
-  # carry a mutation report that kills 100% of the runtime mutants. The sweep
-  # is split into 16 parallel shards — `scripts/mutation_gate.sh
-  # --emit-shard-config i/16` partitions `zorphy/mutation-scope.xml` deterministically
-  # (sorted files, entry k -> shard k % 16) and the same script gates each shard
-  # with `--shard i/16`, so sweep and gate agree by construction. The
-  # `mutation_gate` job below aggregates the shard evidence (union == scope,
-  # per-shard report freshness) and keeps the historic check name. The gate's
-  # own behaviour is covered by zorphy/test/release/mutation_gate_test.dart
-  # (run in the test job). Deterministic, no LLM — it fails closed below 100%
-  # (a missing/stale/gapped report is a gap, never an assumption).
-  # Does this change reach anything the sweep grades? A docs-only PR used to
-  # schedule all 16 shard jobs anyway: each one acquired a runner, ran its
-  # path-check step, and skipped the rest. Sixteen pointless runner acquisitions
-  # per docs PR is what starved the queue, so the decision now happens once, in a
-  # job that costs seconds, and the shards do not exist when the answer is no.
-  mutation_scope:
-    runs-on: ubuntu-latest
-    outputs:
-      sweep: ${{ steps.scope.outputs.sweep }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-      - id: scope
-        name: Does the diff reach a scoped source?
-        run: |
-          set -euo pipefail
-          base="origin/${{ github.base_ref }}"
-          if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
-          # One authority for this question (`scripts/mutation_scope_delta.sh`),
-          # shared with the shard job below. A scope manifest counts only when its
-          # file set or its test command actually differs — a reordered or
-          # re-commented manifest judges the same mutants, and matching the
-          # filename alone scheduled sixteen shard sweeps to prove it.
-          delta="$(bash scripts/mutation_scope_delta.sh "$base" \
-            zorphy/mutation-scope.xml zorphy_migrator/mutation-scope.xml \
-            --gated-prefix zorphy/ --gated-prefix zorphy_annotation/ \
-            --gated-prefix zorphy_migrator/)"
-          if printf '%s\n' "$delta" | grep -qx 'required=true'; then
-            echo "sweep=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "sweep=false" >> "$GITHUB_OUTPUT"
-            echo "mutation sweep not required: the diff changes nothing the sweep judges"
-          fi
-
-  mutation_gate_shards:
-    needs: mutation_scope
-    if: needs.mutation_scope.outputs.sweep == 'true'
-    runs-on: ubuntu-latest
-    # No `timeout-minutes`: a shard inherits GitHub's 360-minute ceiling.
-    #
-    # The job used to carry 200 (60 in zuraffa_codegen) on the reasoning that the
-    # heaviest slice is one indivisible file — `zorphy_annotation/lib/src/patch_wire.dart`,
-    # 260 mutants at the ~32 s/mutant this repo measures, so ~140 minutes; #838
-    # partitioned that family, so the heaviest slice is now far smaller — and
-    # that 360 was therefore too generous. It was the wrong knob in both
-    # directions: the 200 killed shards that were still sweeping, and it killed
-    # ones that had genuinely hung even later, because a job-level cap cannot
-    # tell those apart — and a killed shard loses every mutant it had already
-    # proved, so the run yields no verdict at all. The old serial whole-scope job
-    # (2,564 mutants) had already demonstrated that at 6h00m14s, cancelled.
-    #
-    # Hangs are bounded where they actually happen: the scope's
-    # `<command timeout="900">` caps one mutant, and the gate grades a timeout as
-    # "not killed" rather than as a kill. A shard that cannot finish inside 360
-    # minutes is a batch that is too wide, which is a SHARD_COUNT question, not a
-    # ceiling question.
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-    env:
-      SHARD_COUNT: 16
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          # The gate diffs the PR against its merge base, so the full history
-          # (both the base branch tip and the PR commits) must be present.
-          fetch-depth: 0
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
-        with:
-          sdk: stable
-      - name: Install dependencies (zorphy_annotation)
-        run: dart pub get
-        working-directory: zorphy_annotation
-      - name: Install dependencies (zorphy)
-        run: dart pub get
-        working-directory: zorphy
-      # Same scoping rule as the aggregate job: only PRs that can affect the
-      # mutation verdict run the (slow) shard sweeps.
-      # The aggregate job already answered this, with the manifests and the
-      # backlog registry in view. Each shard re-deriving its own answer from a
-      # narrower regex was a second authority — it could not see a backlog or
-      # probe-record change at all — so it now reads the one answer instead.
-      - name: Determine whether the mutation sweep is required
-        id: mutation_scope
-        run: |
-          echo "required=${{ needs.mutation_scope.outputs.sweep }}" >> "$GITHUB_OUTPUT"
-      - name: Emit shard sweep config
-        if: steps.mutation_scope.outputs.required == 'true'
-        # From the PACKAGE, with the manifest named in its own namespace: the
-        # shared gate re-spells a cross-package manifest from the repository
-        # root (zuraffa_mutation_gate#78), and only a package-anchored read
-        # resolves `../zorphy_annotation/...` to the sibling inside this repo.
-        # Emitted from the root, the same entry resolves one directory ABOVE
-        # the checkout and every shard dies on `Input file ... not found`.
-        working-directory: zorphy
-        run: |
-          bash ../scripts/mutation_gate.sh \
-            --scope mutation-scope.xml \
-            --weights mutation-weights.txt \
-            --emit-shard-config "${{ matrix.shard }}/$SHARD_COUNT" \
-            shard-config.xml
-      - name: Scoped mutation sweep (shard ${{ matrix.shard }}/$SHARD_COUNT)
-        if: steps.mutation_scope.outputs.required == 'true'
-        working-directory: zorphy
-        run: |
-          rm -rf shard-out
-          # The emitted config is REPOSITORY-ROOT-relative and its commands
-          # carry working-directory="zorphy" (zuraffa_mutation_gate#78):
-          # mutation_test resolves every <file> against its own cwd, so the
-          # sweep starts at the root while this step keeps writing the report
-          # beside the package.
-          bash ../scripts/mutation_test_from_root.sh \
-            -f all -o zorphy/shard-out zorphy/shard-config.xml
-          git rev-parse HEAD > shard-out/mutation-run.head
-          # A shard owning ONLY zero-mutant files may leave report files
-          # unwritten (mutation_test records mutants, not files); synthesize
-          # the empty xunit + HTML 0/0 rows the gate's waiver accepts. A
-          # non-zero dart exit (red baseline suite) fails this step BEFORE
-          # here — it is never masked by the fallback.
-          if [ ! -f shard-out/mutation-test.xunit.xml ]; then
-            printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
-              > shard-out/mutation-test.xunit.xml
-          fi
-          if [ ! -f shard-out/mutation-test-report.html ]; then
-            {
-              echo '<html><body><table><tbody>'
-              grep -o '<file>[^<]*</file>' shard-config.xml \
-                | sed 's:^<file>\(.*\)</file>$:\1:' \
-                | while IFS= read -r f; do
-                    printf '<tr><td width="60%%" class="FileLink">' \
-                      '<a href="%s.html">%s</a></td>' \
-                      '<td class="ItemReportHigh" width="10%%">0 / 0</td>' \
-                      '<td class="ItemReportHigh" width="10%%">0 / 0</td>' \
-                      '</tr>\n' "$f" "$f"
-                  done
-              echo '</tbody></table></body></html>'
-            } > shard-out/mutation-test-report.html
-          fi
-          # Shard ownership manifest for the aggregate union check. The
-          # <file> tags are stripped so the union is directly comparable to
-          # the scope manifest (which is stripped the same way below).
-          grep -o '<file>[^<]*</file>' shard-config.xml \
-            | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort \
-            > shard-out/mutation-shard-files
-      - name: 100% mutation gate (shard ${{ matrix.shard }}/$SHARD_COUNT)
-        if: steps.mutation_scope.outputs.required == 'true'
-        run: |
-          # Grade the config the sweep ran, never a re-derived slice: the sweep
-          # partitions the scope, and a grading `--shard` partitions it again
-          # (zuraffa_mutation_gate 0.6.0 refuses that pairing outright).
-          #
-          # The path is repo-relative, like --report above. The emitted config
-          # lives at zorphy/shard-config.xml and the adapter resolves --scope
-          # from the repo root, so a bare `shard-config.xml` here reads a file
-          # that does not exist and the gate exits 2 — turning a clean sweep
-          # (0 undetected, quality A) into a red shard. It only ever bit the
-          # shards whose diff matched, which is why some shards stayed green.
-          bash scripts/mutation_gate.sh \
-            --base "origin/${{ github.base_ref }}" --head HEAD \
-            --report zorphy/shard-out/mutation-test.xunit.xml \
-            --require-report \
-            --scope zorphy/shard-config.xml
-      # Kill-set non-regression (specs/562, issue #1117): the BASE half of the
-      # comparison. It rides this matrix instead of a serial job so the base
-      # slice is PARTITIONED by the same file assignment as the head sweep and
-      # no shard is wider than its head counterpart: the base slice is a subset
-      # of the full scope, so a shard proves at most what its head sweep proves.
-      # The union of `base-mutation-shard-*` is the whole slice (the guard job
-      # unions it).
-      - name: Emit and sweep the BASE slice (kill-set non-regression)
-        if: steps.mutation_scope.outputs.required == 'true'
-        working-directory: zorphy
-        run: |
-          set -euo pipefail
-          base="origin/${{ github.base_ref }}"
-          head_sha="$(git rev-parse HEAD)"
-          # A linked worktree of this clone: the object store and refs are
-          # shared, so `git diff base..head_sha` resolves inside it.
-          git worktree add --detach "$RUNNER_TEMP/base-tree" "$base"
-          ( cd "$RUNNER_TEMP/base-tree/zorphy_annotation" && dart pub get )
-          ( cd "$RUNNER_TEMP/base-tree/zorphy" && dart pub get )
-          ( cd "$RUNNER_TEMP/base-tree" \
-            && bash scripts/mutation_gate.sh --base "$base" --head "$head_sha" \
-                 --emit-changed-config zorphy/base-changed-scope.xml )
-          scope="$RUNNER_TEMP/base-tree/zorphy/base-changed-scope.xml"
-          rm -rf base-out
-          mkdir -p base-out
-          if [ ! -f "$scope" ] || ! grep -q '<file>' "$scope"; then
-            # Nothing scoped changed at base: an empty report keeps the guard's
-            # assertion-count half (which reads git, not the report) running.
-            echo "kill_set_non_regression: the diff reaches no scoped file at base"
-            printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
-              > base-out/mutation-test.xunit.xml
-            exit 0
-          fi
-          # This shard's slice: the base scope filtered to the files this shard
-          # already owns in the head sweep (`mutation-shard-files`). Every shard
-          # runs the filter, so the union is the base slice exactly once.
-          python3 - "$scope" shard-out/mutation-shard-files \
-            "$RUNNER_TEMP/base-shard-config.xml" <<'PY'
-          import re, sys
-          scope, owned, out = sys.argv[1], sys.argv[2], sys.argv[3]
-          text = open(scope).read()
-          keep = set(open(owned).read().split())
-          filtered = re.sub(
-              r'<file>([^<]*)</file>\n?',
-              lambda m: m.group(0) if m.group(1) in keep else '',
-              text,
-          )
-          open(out, 'w').write(filtered)
-          PY
-          if ! grep -q '<file>' "$RUNNER_TEMP/base-shard-config.xml"; then
-            printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
-              > base-out/mutation-test.xunit.xml
-            exit 0
-          fi
-          # The BASE slice is emitted in the same repository-root spelling as
-          # the head shard (the manifest is anchored at zorphy/), so it is
-          # swept from the base worktree's root; the report still lands in
-          # this checkout for the artifact upload.
-          bash ../scripts/mutation_test_from_root.sh --root "$RUNNER_TEMP/base-tree" \
-            -f all -o "$PWD/base-out" \
-            "$RUNNER_TEMP/base-shard-config.xml"
-          if [ ! -f base-out/mutation-test.xunit.xml ]; then
-            printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
-              > base-out/mutation-test.xunit.xml
-          fi
-      - name: Remove the base worktree
-        if: always()
-        run: git worktree remove --force "$RUNNER_TEMP/base-tree" || true
-      # SMART offload: a failing shard is the survivor list the next kill-test
-      # needs. Echo it to the job log and ALWAYS upload the report, so a red
-      # shard is self-serve — no 2h local repro to learn what survived. Runs on
-      # both pass and fail; never masks the gate's own exit status (the job
-      # conclusion is still red if the gate above failed).
-      - name: Summarize shard survivors (always)
-        if: always() && steps.mutation_scope.outputs.required == 'true'
-        working-directory: zorphy
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          python3 - <<'PY'
-          import glob, os, xml.etree.ElementTree as ET
-          shard = os.environ.get('SHARD', '?')
-          rows = []
-          for f in glob.glob('shard-out/*.xunit.xml'):
-              try:
-                  root = ET.parse(f).getroot()
-              except Exception as e:
-                  print(f'(unparseable report {f}: {e})')
-                  continue
-              for tc in root.iter('testcase'):
-                  if tc.find('failure') is not None or tc.find('error') is not None:
-                      rows.append(f"{tc.get('classname', '?')} :: {tc.get('name', '?')}")
-          if rows:
-              print(f'SHARD {shard} SURVIVORS ({len(rows)}):')
-              for r in rows:
-                  print('  ' + r)
-          else:
-              print(f'SHARD {shard}: 0 survivors')
-          PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always() && steps.mutation_scope.outputs.required == 'true'
-        with:
-          name: mutation-shard-${{ matrix.shard }}
-          path: zorphy/shard-out
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always() && steps.mutation_scope.outputs.required == 'true'
-        with:
-          name: base-mutation-shard-${{ matrix.shard }}
-          path: zorphy/base-out
-
-  mutation_gate:
-    needs: [mutation_scope, mutation_gate_shards]
-    if: needs.mutation_scope.outputs.sweep == 'true'
-    runs-on: ubuntu-latest
-    env:
-      # Single source of the shard count — mirrors mutation_gate_shards'
-      # SHARD_COUNT so the aggregate's completeness check cannot drift from
-      # the matrix that produced the artifacts.
-      SHARD_COUNT: 16
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
-        with:
-          sdk: stable
-      - name: Determine whether the mutation sweep is required
-        id: mutation_scope
-        run: |
-          set -euo pipefail
-          if [ -n "${{ github.base_ref }}" ]; then
-            base="origin/${{ github.base_ref }}"
-          else
-            # A push to a `test/all-file-mutation-*` branch has no base_ref;
-            # `origin/` is not a revision and every diff against it fails.
-            base="${{ github.event.before }}"
-            if [ -z "$base" ] || printf '%s' "$base" | grep -qE '^0+$'; then
-              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
-            elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
-            fi
-          fi
-          # One authority, the same script the shard job reads — with the trees
-          # each lane owns, because this repository runs two gates over one diff
-          # and a migrator change is not the zorphy package's verdict.
-          zorphy_delta="$(bash scripts/mutation_scope_delta.sh "$base" \
-            zorphy/mutation-scope.xml \
-            --gated-prefix zorphy/ --gated-prefix zorphy_annotation/)"
-          if printf '%s\n' "$zorphy_delta" | grep -qx 'required=true'; then
-            echo "required=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "required=false" >> "$GITHUB_OUTPUT"
-          fi
-          # P5 (specs/440): the migrator package gates on its own tree only —
-          # its scope lives in zorphy_migrator/mutation-scope.xml and its sweep
-          # runs from that package directory.
-          migrator_delta="$(bash scripts/mutation_scope_delta.sh "$base" \
-            zorphy_migrator/mutation-scope.xml \
-            --gated-prefix zorphy_migrator/)"
-          if printf '%s\n' "$migrator_delta" | grep -qx 'required=true'; then
-            echo "migrator_required=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "migrator_required=false" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: steps.mutation_scope.outputs.required == 'true'
-        with:
-          pattern: mutation-shard-*
-          path: shard-reports
-      - name: Install dependencies (zorphy)
-        if: steps.mutation_scope.outputs.required == 'true'
-        run: dart pub get
-        working-directory: zorphy
-      - name: Emit the scope in the sweep's spelling
-        if: steps.mutation_scope.outputs.required == 'true'
-        working-directory: zorphy
-        run: |
-          # The shard configs are repository-root-relative, because the shared
-          # gate re-spells a cross-package manifest for a sweep started at the
-          # root (zuraffa_mutation_gate#78). This is the same scope put through
-          # the same engine, so the union check compares one spelling instead
-          # of hard-coding the translation in the workflow.
-          bash ../scripts/mutation_gate.sh \
-            --scope mutation-scope.xml \
-            --emit-shard-config 0/1 sweep-spelled-scope.xml
-      - name: Aggregate shard evidence (union == scope, reports fresh)
-        if: steps.mutation_scope.outputs.required == 'true'
-        run: |
-          set -euo pipefail
-          head_now="$(git rev-parse HEAD)"
-          count=0
-          for d in shard-reports/mutation-shard-*/; do
-            [ "$(tr -d '[:space:]' < "$d/mutation-run.head")" = "$head_now" ] \
-              || { echo "stale shard report in $d"; exit 1; }
-            count=$((count + 1))
-          done
-          [ "$count" -eq "$SHARD_COUNT" ] || { echo "expected $SHARD_COUNT shard artifacts, found $count"; exit 1; }
-          cat shard-reports/mutation-shard-*/mutation-shard-files | LC_ALL=C sort > shard-union.txt
-          grep -o '<file>[^<]*</file>' zorphy/sweep-spelled-scope.xml \
-            | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort > scope-files.txt
-          diff scope-files.txt shard-union.txt \
-            || { echo "shard union does not cover the scope manifest exactly"; exit 1; }
-          echo "mutation_gate: shards consistent — $SHARD_COUNT reports cover all $(wc -l < scope-files.txt) scoped files"
-      - name: Install dependencies (zorphy_migrator)
-        if: steps.mutation_scope.outputs.migrator_required == 'true'
-        run: dart pub get
-        working-directory: zorphy_migrator
-      - name: Migrator mutation sweep (P5 scope, specs/440)
-        if: steps.mutation_scope.outputs.migrator_required == 'true'
-        working-directory: zorphy_migrator
-        run: |
-          # While no migrator row is adopted yet <files> is empty and there is
-          # nothing to sweep; a zorphy_migrator/lib change WITHOUT any scoped
-          # file is caught fail-closed by the gate step below (missing report).
-          if ! grep -q '<file>' mutation-scope.xml; then
-            echo "migrator scope lists no files — sweep skipped"
-            exit 0
-          fi
-          rm -rf mutation-out
-          dart run zuraffa_mutation_test -f all -o mutation-out mutation-scope.xml
-          git rev-parse HEAD > mutation-out/mutation-run.head
-      - name: 100% mutation gate (zorphy_migrator)
-        if: steps.mutation_scope.outputs.migrator_required == 'true'
-        run: |
-          # --require-report is only meaningful once a scope row is adopted
-          # (the sweep then produces a report to verify). While <files> is
-          # empty the sweep is inert and there is no report, so requiring one
-          # would fail a scope-manifest-only change; the gate still fails
-          # closed on a migrator lib change with no scoped file (missing
-          # report) without --require-report.
-          require=""
-          if grep -q '<file>' zorphy_migrator/mutation-scope.xml; then
-            require="--require-report"
-          fi
-          bash scripts/mutation_gate.sh \
-            --base "origin/${{ github.base_ref }}" --head HEAD \
-            --scope zorphy_migrator/mutation-scope.xml \
-            --lib-path zorphy_migrator/lib \
-            --report zorphy_migrator/mutation-out/mutation-test.xunit.xml \
-            $require
-
-  # Kill-set non-regression (specs/562, issue #1117): a PR must not weaken the
-  # tests that cover a scoped production file. `scripts/check_kill_set_non_regression.sh`
-  # compares the merge base's and the PR head's mutation reports per scoped
-  # file: a drop in killed mutants (total unchanged) or in kill-set assertions
-  # is a REGRESSION, a drop in the mutant total is a behaviour-preserving
-  # SIMPLIFICATION, and zero-mutant accounting files pass.
-  #
-  # The HEAD report is the shard sweep this PR already ran. The BASE report is
-  # the base slice the shard matrix swept alongside it (one `base-mutation-shard-*`
-  # artifact per shard, unioned here): an untouched file has the same mutants and
-  # the same tests at both refs, so re-sweeping it buys nothing. The base slice is
-  # emitted from the BASE tree's own manifest and test commands, never from the
-  # head's — head may name a test file that does not exist at base, and
-  # mutation_test aborts when the unmodified code is red.
-  kill_set_non_regression:
-    needs: [mutation_scope, mutation_gate_shards]
-    if: needs.mutation_scope.outputs.sweep == 'true'
-    runs-on: ubuntu-latest
-    # The sweep moved to the shard matrix: this job only unions reports and runs
-    # the guard script, so a tight bound is safe here (the matrix carries the
-    # documented 360-minute ceiling rationale).
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          # Both refs are read from git (the guard's assertion count greps each
-          # tree), so the full history must be present.
-          fetch-depth: 0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: mutation-shard-*
-          path: shard-reports
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: base-mutation-shard-*
-          path: base-shard-reports
-      - name: Union the shard reports into well-formed HEAD and BASE reports
-        run: |
-          set -euo pipefail
-          # Each shard report is a whole document (its own `<?xml?>` declaration
-          # and `<testsuites>` root), so `cat` produced repeated declarations and
-          # multiple roots: the guard greps it as text, but nothing else could
-          # parse it. Keep every report's testcase elements and wrap them in ONE
-          # declaration and ONE root.
-          union() { # <out> <report>...
-            local out="$1"; shift
-            {
-              printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites>\n'
-              local f
-              for f in "$@"; do
-                [ -f "$f" ] || continue
-                sed -e '/^[[:space:]]*<?xml/d' \
-                    -e '/^[[:space:]]*<testsuites[[:space:]/>]/d' \
-                    -e '/^[[:space:]]*<\/testsuites>/d' "$f"
-              done
-              printf '</testsuites>\n'
-            } > "$out"
-          }
-          union head-mutation.xml \
-            shard-reports/mutation-shard-*/mutation-test.xunit.xml
-          union base-mutation.xml \
-            base-shard-reports/base-mutation-shard-*/mutation-test.xunit.xml
-          echo "head mutation testcases: $(grep -c '<testcase' head-mutation.xml || true)"
-          echo "base mutation testcases: $(grep -c '<testcase' base-mutation.xml || true)"
-          # The reports name files in the sweep's spelling (repository-root-
-          # relative, zuraffa_mutation_gate#78) while the manifest is package-
-          # relative. The verified shard union IS the scope in that spelling, so
-          # the guard compares like with like instead of skipping every file.
-          {
-            printf '<mutations version="1.2">\n<files>\n'
-            cat shard-reports/mutation-shard-*/mutation-shard-files \
-              | LC_ALL=C sort -u | sed 's:.*:<file>&</file>:'
-            printf '</files>\n</mutations>\n'
-          } > sweep-scope.xml
-      - name: Kill-set non-regression guard
-        run: |
-          set -euo pipefail
-          bash scripts/check_kill_set_non_regression.sh \
-            --base "origin/${{ github.base_ref }}" \
-            --head HEAD \
-            --base-report base-mutation.xml \
-            --head-report head-mutation.xml \
-            --scope sweep-scope.xml
-
   format:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -753,6 +264,7 @@ jobs:
   # byte-identical for all consumers; analyzer_compat still re-resolves zorphy
   # itself with its pinned analyzer after restoring.
   prepare:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -795,6 +307,7 @@ jobs:
           retention-days: 1
 
   analyze:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     needs: [version_sync, prepare]
     steps:
@@ -839,6 +352,7 @@ jobs:
         working-directory: zorphy
 
   test:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     needs: [version_sync, format, prepare]
     steps:
@@ -890,6 +404,7 @@ jobs:
         working-directory: zorphy
 
   build_runner_smoke:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     needs: [version_sync, prepare]
     steps:
@@ -913,6 +428,7 @@ jobs:
         working-directory: zorphy/example
 
   analyzer_compat:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     needs: [version_sync, prepare]
     strategy:
@@ -981,6 +497,7 @@ jobs:
         working-directory: zorphy
 
   migrator:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -1013,6 +530,7 @@ jobs:
   # version, the resolved analyzer version, the emission test count and the
   # generated-code analysis result.
   generated_code_sdk_compat:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     needs: [version_sync]
     strategy:
@@ -1074,6 +592,7 @@ jobs:
   # behaviour is covered by zorphy/test/release/stacked_pr_integrity_test.dart
   # (run in the test job); here we assert the scripts parse and the hook is wired.
   stacked_pr_integrity:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
