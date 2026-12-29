@@ -56,6 +56,8 @@ class ContractExtractionHelpers {
         kind: switch (typeName) {
           'ZorphyUnion' => ZorphyArchetypeKind.union,
           'ZorphyEntity' => ZorphyArchetypeKind.entity,
+          'ZorphyState' => ZorphyArchetypeKind.state,
+          'ZorphyIntent' => ZorphyArchetypeKind.intent,
           _ => ZorphyArchetypeKind.value,
         },
         constant: constant,
@@ -133,6 +135,29 @@ class ContractExtractionHelpers {
   /// `List<$ZfaTaskCheckpoint>` -> `List<ZfaTaskCheckpoint>`.
   static String _rewriteArchetype(String display) =>
       display.replaceAll(r'$', '');
+
+  /// A boolean annotation field, or `null` when absent/null.
+  static bool? _boolField(DartObject? object, String name) {
+    if (object == null) return null;
+    final field = object.getField(name);
+    if (field == null || field.isNull) return null;
+    return field.toBoolValue();
+  }
+
+  /// A `Symbol`/`List<Symbol>` annotation field as field names
+  /// (`#target` -> `['target']`), mirroring the parser's `_readSymbolFields`
+  /// (issues #843/#1273). Non-symbol entries are dropped.
+  static List<String> _symbolFieldNames(DartObject? object, String name) {
+    final entries = object?.getField(name)?.toListValue();
+    if (entries == null) return const <String>[];
+    final names = <String>[];
+    for (final entry in entries) {
+      if (entry.isNull || !(entry.type?.isDartCoreSymbol ?? false)) continue;
+      final symbolName = entry.toSymbolValue();
+      if (symbolName != null) names.add(symbolName);
+    }
+    return List.unmodifiable(names);
+  }
 }
 
 @immutable

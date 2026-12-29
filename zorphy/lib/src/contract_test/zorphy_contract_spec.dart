@@ -1,7 +1,7 @@
 import 'package:meta/meta.dart';
 
 /// Which `@Zorphy*` annotation declared the archetype.
-enum ZorphyArchetypeKind { value, entity, union }
+enum ZorphyArchetypeKind { value, entity, union, state, intent }
 
 /// The type categories the sample synthesizer knows how to build.
 enum ContractFieldTypeKind {
@@ -14,6 +14,7 @@ enum ContractFieldTypeKind {
   duration,
   uri,
   bigInt,
+  uint8List,
   enumType,
   list,
   set,
@@ -93,6 +94,18 @@ final class ZorphyContractSpec {
   final List<String> extraImports;
   final List<ZorphyContractVariantSpec> variants;
 
+  /// For `@ZorphyIntent`: the payload field names that take part in the digest
+  /// (empty = every payload field), read from the annotation's `identity`.
+  final List<String> digestFieldNames;
+
+  /// For `@ZorphyIntent`: the declared replay-safety, asserted against the
+  /// generated class's `replaySafe` getter.
+  final bool? replaySafe;
+
+  /// For `@ZorphyIntent`: the declared wire/identity name; `null` means the
+  /// generated class name (the annotation default).
+  final String? intentName;
+
   const ZorphyContractSpec({
     required this.sourceLibraryUri,
     required this.archetypeName,
@@ -100,5 +113,8 @@ final class ZorphyContractSpec {
     required this.variants,
     this.discriminatorKey = r'$type',
     this.extraImports = const <String>[],
+    this.digestFieldNames = const <String>[],
+    this.replaySafe,
+    this.intentName,
   });
 }

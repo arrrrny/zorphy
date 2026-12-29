@@ -123,6 +123,8 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
         return spec(ContractFieldTypeKind.uri);
       case 'BigInt':
         return spec(ContractFieldTypeKind.bigInt);
+      case 'Uint8List':
+        return spec(ContractFieldTypeKind.uint8List);
     }
 
     final element = dartType.element;
