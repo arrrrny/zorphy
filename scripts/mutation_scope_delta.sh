@@ -57,13 +57,21 @@ if [ ${#manifests_args[@]} -gt 0 ]; then
 else
     # No manifest named: judge every manifest this repository actually has. The
     # three shapes are zorphy's two packages, zuraffa_core's single root manifest
-    # and zuraffa_codegen's catalog / di-bootstrap manifests, and only the ones
-    # present are compared — a missing file would otherwise answer "unchanged".
+    # and zuraffa_codegen's catalog / di-bootstrap manifests. A manifest counts
+    # when it is in the worktree OR in the base: one this diff removed is still
+    # a manifest to judge — its deletion is the scope change, and skipping it
+    # would answer "unchanged" for exactly that PR.
     manifests=()
+    # A manifest that exists in the base but was deleted in this diff is still
+    # a manifest to judge: the deletion is the scope change, and skipping it
+    # would answer required=false for exactly the PR that removed the sweep's
+    # scope (review finding on #1530). Judge it, so the deletion hits DIFF.
     for candidate in mutation-scope.xml zorphy/mutation-scope.xml \
         zorphy_migrator/mutation-scope.xml mutation-scope-catalog.xml \
         mutation-scope-di-bootstrap.xml; do
-        [ -f "$candidate" ] && manifests+=("$candidate")
+        if [ -f "$candidate" ] || git cat-file -e "$base:$candidate" 2>/dev/null; then
+            manifests+=("$candidate")
+        fi
     done
 fi
 
@@ -132,7 +140,10 @@ fi
 # entries and missed `<lines begin end/>` children and every other judged
 # element. The canonical digest below parses the XML (python stdlib, comments
 # and reordering ignored) and fails closed on malformed input; it covers the
-# file set, the commands block, and every other judged element (issue #114).
+# file set, the commands block, and the other element types the canonical
+# schema judges (directories, includes, exclusions, packages, engines) —
+# a fixed list today, so a future schema element would not be seen without a
+# schema test (review nit on #1530).
 manifest_delta() {
     # Prints SAME, or "DIFF <reason>". A non-empty side that is not well-formed
     # XML fails closed (DIFF), so a gate that cannot read its own manifest
@@ -189,10 +200,18 @@ try:
         capture_output=True, text=True,
     )
     before_xml = before.stdout if before.returncode == 0 else ''
+except OSError:
+    before_xml = ''
+
+# The worktree read gets its own handler: a manifest DELETED in this diff must
+# leave before_xml intact and answer DIFF, not blank both sides into SAME
+# (the fail-open the review found). A manifest ADDED in this diff is the same
+# answer the other way round.
+try:
     with open(manifest, encoding='utf-8') as handle:
         after_xml = handle.read()
 except OSError:
-    before_xml, after_xml = '', ''
+    after_xml = ''
 
 if before_xml == '' and after_xml == '':
     print('SAME')
