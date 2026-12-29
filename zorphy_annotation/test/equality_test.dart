@@ -351,23 +351,20 @@ void main() {
       expect(ZorphyCollections.hash(a), ZorphyCollections.hash(c));
     });
 
-    test(
-      'a 1-cycle is not equal to a 2-cycle, and their hashes differ',
-      () {
-        final one = <Object?>[];
-        one.add(one); // self-loop: cycle length 1
-        final p = <Object?>[];
-        final q = <Object?>[];
-        p.add(q);
-        q.add(p); // mutual cycle: length 2
-        // The pair-assumption used to close this as equal while the hashes
-        // differed (equals/hashCode contract violation). Equal cycle lengths
-        // stay equal; differing lengths must not.
-        expect(ZorphyCollections.equals(one, p), isFalse);
-        expect(ZorphyCollections.equals(p, one), isFalse);
-        expect(ZorphyCollections.hash(one), isNot(ZorphyCollections.hash(p)));
-      },
-    );
+    test('a 1-cycle is not equal to a 2-cycle, and their hashes differ', () {
+      final one = <Object?>[];
+      one.add(one); // self-loop: cycle length 1
+      final p = <Object?>[];
+      final q = <Object?>[];
+      p.add(q);
+      q.add(p); // mutual cycle: length 2
+      // The pair-assumption used to close this as equal while the hashes
+      // differed (equals/hashCode contract violation). Equal cycle lengths
+      // stay equal; differing lengths must not.
+      expect(ZorphyCollections.equals(one, p), isFalse);
+      expect(ZorphyCollections.equals(p, one), isFalse);
+      expect(ZorphyCollections.hash(one), isNot(ZorphyCollections.hash(p)));
+    });
 
     test('a cyclic structure is not equal to an acyclic one', () {
       final cyclic = <Object?>[];
