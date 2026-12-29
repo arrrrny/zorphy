@@ -142,7 +142,7 @@ final class ZorphyContractExtractor {
                   annotation.constant,
                   'name',
                 ) ??
-              ContractExtractionHelpers._concreteName(rawName))
+                ContractExtractionHelpers._concreteName(rawName))
           : null,
       digestFieldNames: isIntent
           ? ContractExtractionHelpers._symbolFieldNames(

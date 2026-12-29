@@ -793,32 +793,32 @@ void main() {
 
     group('issue 1454: intent digest/replaySafe and state rows', () {
       ZorphyContractSpec buildIntentSpec() => ZorphyContractSpec(
-            sourceLibraryUri: 'package:sample_pkg/lib/src/intent.dart',
-            archetypeName: 'ZfaRefreshIntent',
-            kind: ZorphyArchetypeKind.intent,
-            discriminatorKey: 'kind',
-            replaySafe: false,
-            intentName: 'RefreshSession',
-            digestFieldNames: const <String>['target', 'attempt'],
-            variants: [
-              ZorphyContractVariantSpec(
-                concreteClassName: 'ZfaRefreshIntent',
-                fields: [
-                  ZorphyContractFieldSpec(
-                    name: 'target',
-                    dartTypeSource: 'String',
-                    typeKind: ContractFieldTypeKind.string,
-                  ),
-                  ZorphyContractFieldSpec(
-                    name: 'attempt',
-                    dartTypeSource: 'int',
-                    typeKind: ContractFieldTypeKind.int,
-                  ),
-                ],
-                pointerPaths: const <String>['/target', '/attempt'],
+        sourceLibraryUri: 'package:sample_pkg/lib/src/intent.dart',
+        archetypeName: 'ZfaRefreshIntent',
+        kind: ZorphyArchetypeKind.intent,
+        discriminatorKey: 'kind',
+        replaySafe: false,
+        intentName: 'RefreshSession',
+        digestFieldNames: const <String>['target', 'attempt'],
+        variants: [
+          ZorphyContractVariantSpec(
+            concreteClassName: 'ZfaRefreshIntent',
+            fields: [
+              ZorphyContractFieldSpec(
+                name: 'target',
+                dartTypeSource: 'String',
+                typeKind: ContractFieldTypeKind.string,
+              ),
+              ZorphyContractFieldSpec(
+                name: 'attempt',
+                dartTypeSource: 'int',
+                typeKind: ContractFieldTypeKind.int,
               ),
             ],
-          );
+            pointerPaths: const <String>['/target', '/attempt'],
+          ),
+        ],
+      );
 
       test('an intent emits replaySafe and intentDigest rows', () {
         final generated = ContractTestAstEmitter().emit(buildIntentSpec());
