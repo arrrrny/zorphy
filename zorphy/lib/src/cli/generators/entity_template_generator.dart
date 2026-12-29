@@ -391,11 +391,26 @@ class EntityTemplateGenerator {
     _annotationSpec(config),
     if (config.effectiveArchetype == ZorphyArchetype.entity)
       for (final index in config.indexes)
-        refer('ZorphyIndex').call(
-          [CodeExpression(Code(_indexComponentsExpression(index.fields)))],
-          {if (index.unique) 'unique': literal(true)},
-        ),
+        index.paths != null
+            ? refer('ZorphyIndex').call(
+                [
+                  CodeExpression(
+                    Code(_indexPathsExpression(index.paths!)),
+                  ),
+                ],
+                {if (index.unique) 'unique': literal(true)},
+              )
+            : refer('ZorphyIndex').call(
+                [CodeExpression(Code(_indexComponentsExpression(index.fields)))],
+                {if (index.unique) 'unique': literal(true)},
+              ),
   ];
+
+  /// The `@ZorphyIndex.path(...)` argument: a list literal of the nested
+  /// getter-path chains (issue #1275), e.g. `['current.observedAtMillis']`
+  /// or `['a.b', 'c.d']`.
+  static String _indexPathsExpression(List<String> paths) =>
+      '[${paths.map((path) => "'${escapeDartStringLiteral(path)}'").join(', ')}]';
 
   /// The `@ZorphyIndex(...)` component argument: `#price` for one field,
   /// `[#sellerId, #sku]` for an ordered composite (issue #996).
@@ -416,6 +431,18 @@ class EntityTemplateGenerator {
       case ZorphyArchetype.entity:
         return refer('ZorphyEntity').call([], {
           'principalKey': CodeExpression(Code(_principalKeyExpression(config))),
+          // Issue #1456: the v3 entity knobs, emitted only when the caller
+          // sets them so the default scaffolds stay byte-identical.
+          if (config.discriminator != null)
+            'discriminator': CodeExpression(
+              Code("'${escapeDartStringLiteral(config.discriminator!)}'"),
+            ),
+          if (config.schemaVersion != null)
+            'schemaVersion': literal(config.schemaVersion!),
+          if (config.migrateWireName != null)
+            'migrateWireName': CodeExpression(
+              Code('#${config.migrateWireName}'),
+            ),
         });
       case ZorphyArchetype.value:
         return refer('ZorphyValue').call([]);
@@ -427,8 +454,21 @@ class EntityTemplateGenerator {
         if (config.replaySafe == null) {
           throw ArgumentError('Intent scaffolds require replaySafe.');
         }
-        return refer('ZorphyIntent')
-            .call([], {'replaySafe': literal(config.replaySafe!)});
+        return refer('ZorphyIntent').call([], {
+          'replaySafe': literal(config.replaySafe!),
+          // Issue #1456: the durable identity name and the digest component
+          // symbols (`identity: [#target, #refreshKey]`, zorphy#1273).
+          if (config.intentName != null)
+            'name': CodeExpression(
+              Code("'${escapeDartStringLiteral(config.intentName!)}'"),
+            ),
+          if (config.intentIdentity != null && config.intentIdentity!.isNotEmpty)
+            'identity': CodeExpression(
+              Code(
+                '[${config.intentIdentity!.map((field) => '#$field').join(', ')}]',
+              ),
+            ),
+        });
     }
   }
 
@@ -611,18 +651,63 @@ class EntityTemplateGenerator {
             ..name = field.name
             ..type = MethodType.getter
             ..returns = refer(field.fullType);
-          if (field.jsonName != null) {
-            m.annotations.add(
-              refer('ZorphyField').call([], {
-                'wireName': CodeExpression(
-                  Code("'${escapeDartStringLiteral(field.jsonName!)}'"),
-                ),
-              }),
-            );
-          }
+          // Issue #1456: the full v3 field surface — one combined
+          // `@ZorphyField(...)` for the wire flags plus the standalone
+          // `@ZorphyRedacted()` / `@ZorphyDomainBool()` / `@ZorphyMock(...)`
+          // annotations the create CLI now accepts in the field meta.
+          m.annotations.addAll(_fieldAnnotations(field));
         }),
       );
     }
+  }
+
+  /// The annotations to emit on [field]'s getter: one combined
+  /// `@ZorphyField(...)` carrying every set wire flag (wireName, ignore,
+  /// includeIfNull, unknownEnumValue, includeInDigest), plus the standalone
+  /// `@ZorphyRedacted()` / `@ZorphyDomainBool()` / `@ZorphyMock(...)` when the
+  /// field declares them. Defaults emit nothing, so the pre-#1456 output for
+  /// a plain field is byte-identical.
+  static List<Expression> _fieldAnnotations(FieldDefinition field) {
+    final annotations = <Expression>[];
+    if (field.hasZorphyFieldFlags) {
+      final args = <String, Expression>{};
+      if (field.jsonName != null) {
+        args['wireName'] = CodeExpression(
+          Code("'${escapeDartStringLiteral(field.jsonName!)}'"),
+        );
+      }
+      if (field.ignore) {
+        args['ignore'] = literal(true);
+      }
+      if (field.includeIfNull != null) {
+        args['includeIfNull'] = literal(field.includeIfNull!);
+      }
+      if (field.unknownEnumValue != null) {
+        args['unknownEnumValue'] = refer(field.unknownEnumValue!);
+      }
+      if (field.includeInDigest != null) {
+        args['includeInDigest'] = literal(field.includeInDigest!);
+      }
+      annotations.add(refer('ZorphyField').call([], args));
+    }
+    if (field.redacted) {
+      annotations.add(refer('ZorphyRedacted').call([]));
+    }
+    if (field.domainBool) {
+      annotations.add(refer('ZorphyDomainBool').call([]));
+    }
+    if (field.mockPreset != null || field.mockExample != null) {
+      final args = <String, Expression>{};
+      if (field.mockPreset != null) {
+        args['preset'] =
+            CodeExpression(Code("'${escapeDartStringLiteral(field.mockPreset!)}'"));
+      }
+      if (field.mockExample != null) {
+        args['example'] = refer(field.mockExample!);
+      }
+      annotations.add(refer('ZorphyMock').call([], args));
+    }
+    return annotations;
   }
 
   /// Emits [fields] as a code_builder-built class body for insertion into an
