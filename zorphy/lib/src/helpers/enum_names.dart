@@ -13,24 +13,3 @@ String enumMemberName(String fieldName) {
   final base = fieldName.startsWith('_') ? fieldName.substring(1) : fieldName;
   return _reservedEnumMemberNames.contains(base) ? '${base}_' : base;
 }
-
-/// Generates abstract property declarations and optional copyWith factory.
-
-String getEnumPropertyList(
-  List<NameTypeClassComment> fields,
-  String className,
-) {
-  if (fields.isEmpty) return '';
-
-  final String classNameTrimmed = className.replaceAll("\$", "");
-  final String enumName = '$classNameTrimmed\$';
-
-  final lines = <String>[];
-
-  // Generate enum
-  lines.add("enum $enumName {");
-  lines.add(fields.map((e) => enumMemberName(e.name)).join(","));
-  lines.add("}");
-  lines.add('');
-  return lines.join('\n');
-}

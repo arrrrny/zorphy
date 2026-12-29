@@ -69,6 +69,9 @@ import 'package:zorphy_annotation/zorphy_annotation.dart' show ZorphyMock;
 
 import '../common/name_type.dart';
 import '../parser/polymorphic_ir.dart';
+import '../plugin/plugin_context.dart';
+import '../plugin/plugin_context_from_node.dart';
+import '../plugin/zorphy_plugin.dart';
 import 'intent_emitter.dart';
 import 'mock_fixture_emitter.dart';
 import 'wire_codec_table_emitter.dart';
@@ -93,9 +96,21 @@ part 'archetype_composer/compose_tail.dart';
 
 /// Composes a resolved [PolymorphicIr] into the v3 source fragment of one
 /// library.
+///
+/// When a [registry] is provided the composer routes every emitted class
+/// through the plugin pipeline (#1461, option A — wire it up): a union root
+/// through [ZorphyPlugin.transformClass] then
+/// [ZorphyPlugin.transformUnionRoot], patches through
+/// [ZorphyPlugin.transformPatch], descriptors through
+/// [ZorphyPlugin.transformDescriptor], and everything else through
+/// [ZorphyPlugin.transformClass]. An empty or null registry is the identity.
 final class ArchetypeComposer {
+  /// The plugin pipeline applied to every emitted class, or `null` for the
+  /// plain emission (the default — byte-identical to no registry).
+  final PluginRegistry? registry;
+
   /// Creates a composer with the default emission pipeline.
-  const ArchetypeComposer();
+  const ArchetypeComposer({this.registry});
 
   /// Emits every hierarchy in [ir] as one formatted source fragment, or an
   /// empty string when the library carries no archetype annotations — so the
@@ -139,7 +154,17 @@ final class ArchetypeComposer {
     Set<String> foreignMockContracts = const {},
     TrailingCommas? trailingCommas,
     Version? languageVersion,
+
+    /// The owning library's imported/exported URIs, used to validate a
+    /// registry's [ZorphyPlugin.requiredImports] (#1461). When `null` (a
+    /// direct composer caller without builder context) the import validation
+    /// is skipped; transforms still apply when [registry] is set.
+    Set<String>? providedImportUris,
   }) {
+    // A local, so the null check promotes (the public `registry` field
+    // cannot be promoted — Dart non-promo public fields).
+    final pluginRegistry = registry;
+
     if (ir.roots.isEmpty) return '';
 
     // Format every fragment with the consumer's formatter policy
@@ -150,6 +175,11 @@ final class ArchetypeComposer {
     final emitter = ZorphyEmitter(
       trailingCommas: trailingCommas ?? TrailingCommas.automate,
       languageVersion: languageVersion,
+      // The plugin seam (#1461): route emitted classes through the registry.
+      // `null` registry = the identity transform (byte-identical emission).
+      transformSpecs: pluginRegistry == null
+          ? null
+          : _pluginTransform(pluginRegistry, ir),
     );
 
     final fragments = <String>[];
@@ -289,6 +319,21 @@ final class ArchetypeComposer {
       emitter: emitter,
     );
 
-    return fragments.where((fragment) => fragment.isNotEmpty).join('\n\n');
+    final composed = fragments
+        .where((fragment) => fragment.isNotEmpty)
+        .join('\n\n');
+
+    // Required-import validation (#1461): a part file cannot carry imports,
+    // so any required import the owning library does not provide becomes a
+    // diagnostic comment in the part instead of a compile error or a silently
+    // ignored directive. Skipped when no registry or no builder-provided
+    // import set is available (direct composer callers).
+    if (pluginRegistry == null || providedImportUris == null) return composed;
+    return _withImportDiagnostics(
+      composed,
+      registry: pluginRegistry,
+      ir: ir,
+      providedImportUris: providedImportUris,
+    );
   }
 }

@@ -196,7 +196,10 @@ void main() {
           isA<UnsupportedError>().having(
             (error) => error.message,
             'message',
-            contains('regenerate its .zorphy.dart part'),
+            allOf(
+              contains('generated before zorphy 3.7.0'),
+              contains('regenerate its .zorphy.dart part'),
+            ),
           ),
         ),
       );
@@ -238,7 +241,10 @@ void main() {
           isA<UnsupportedError>().having(
             (error) => error.message,
             'message',
-            contains('regenerate its .zorphy.dart part'),
+            allOf(
+              contains('generated before zorphy 3.7.0'),
+              contains('regenerate its .zorphy.dart part'),
+            ),
           ),
         ),
       );
@@ -278,7 +284,10 @@ void main() {
           isA<UnsupportedError>().having(
             (error) => error.message,
             'message',
-            contains('regenerate its .zorphy.dart part'),
+            allOf(
+              contains('generated before zorphy 3.7.0'),
+              contains('regenerate its .zorphy.dart part'),
+            ),
           ),
         ),
       );
@@ -293,7 +302,10 @@ void main() {
           isA<UnsupportedError>().having(
             (error) => error.message,
             'message',
-            contains('regenerate its .zorphy.dart part'),
+            allOf(
+              contains('generated before zorphy 3.7.0'),
+              contains('regenerate its .zorphy.dart part'),
+            ),
           ),
         ),
       );

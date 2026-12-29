@@ -12,10 +12,11 @@ FreezedClassModel _model({
   List<UnionVariant> variants = const [],
   bool isUnfreezed = false,
   List<ManualItem> manualItems = const [],
+  List<String> typeParameters = const [],
 }) => FreezedClassModel(
   name: 'Subject',
   filePath: '/abs/subject.dart',
-  typeParameters: const [],
+  typeParameters: typeParameters,
   fields: fields,
   variants: variants,
   hasFromJson: false,
@@ -69,27 +70,37 @@ void main() {
     });
   });
 
-  group('FreezedClassModel.hasStringId', () {
+  group('FreezedClassModel.hasEntityId', () {
     test('id typed String is the aggregate-root signal', () {
-      expect(_model(fields: [_field('id', 'String')]).hasStringId, isTrue);
+      expect(_model(fields: [_field('id', 'String')]).hasEntityId, isTrue);
+    });
+
+    test('id typed int is also an aggregate-root key (issue #1459)', () {
+      expect(
+        _model(fields: [_field('id', 'int'), _field('name', 'String')])
+            .hasEntityId,
+        isTrue,
+      );
+    });
+
+    test('a generic class is excluded even with a String id (ZORPHY_E009)', () {
+      expect(
+        _model(
+          typeParameters: const ['T'],
+          fields: [_field('id', 'String'), _field('value', 'T')],
+        ).hasEntityId,
+        isFalse,
+      );
     });
 
     test('no fields means no id', () {
-      expect(_model().hasStringId, isFalse);
-    });
-
-    test('id with a non-String type does not count', () {
-      expect(
-        _model(fields: [_field('id', 'int'), _field('name', 'String')])
-            .hasStringId,
-        isFalse,
-      );
+      expect(_model().hasEntityId, isFalse);
     });
 
     test('a String field that is not named id does not count', () {
       expect(
         _model(fields: [_field('name', 'String'), _field('label', 'String')])
-            .hasStringId,
+            .hasEntityId,
         isFalse,
       );
     });

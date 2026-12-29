@@ -94,21 +94,23 @@ $_annotationImport
 enum AccountTier { basic, pro, enterprise }
 
 @ZorphyEntity(principalKey: #id, discriminator: 'entityKind')
-class \$Order {
+abstract class \$Order {
   final String id;
   int count;
   static String kind = 'order';
   String? note;
   @ZorphyDomainBool()
   final bool archived;
-  bool get paid => true;
+  // Body-less payload getters: a body-carrying getter is COMPUTED now (#1452),
+  // so the payload members must be genuine stored fields (body-less getters).
+  bool get paid;
   @ZorphyDomainBool()
-  bool get synced => true;
-  AccountTier get tier => AccountTier.basic;
-  List<AccountTier> get tierHistory => const [];
-  List<List<AccountTier>> get tierMatrix => const [];
-  Map<String, AccountTier> get tierByOwner => const {};
-  List<String> get tags => const [];
+  bool get synced;
+  AccountTier get tier;
+  List<AccountTier> get tierHistory;
+  List<List<AccountTier>> get tierMatrix;
+  Map<String, AccountTier> get tierByOwner;
+  List<String> get tags;
   const \$Order(
     this.id, {
     this.count = 0,
@@ -223,41 +225,44 @@ class \$Leaf implements \$Base {
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$Tagged {
-  String get kind => 'kind';
+abstract class \$Tagged {
+  // Body-less payload getter: a body-carrying getter is COMPUTED now (#1452),
+  // so the discriminator field must be a genuine field to be seen/checked.
+  String get kind;
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$Safe {
-  bool get flag => true;
-  int get n => 1;
-  double get d => 1.0;
-  num get nn => 1;
-  String get s => 's';
-  Map<String, Object?> get m => const {};
-  List<String> get ls => const [];
+abstract class \$Safe {
+  bool get flag;
+  int get n;
+  double get d;
+  num get nn;
+  String get s;
+  Map<String, Object?> get m;
+  List<String> get ls;
 }
 
 // The top type and raw collections are NOT canonical (#1287 review): an
 // intent field typed `Object`/`dynamic`/raw `Map`/`List` has no wire form, so
-// it is rejected exactly as `canonical_json.dart` rejects it.
+// it is rejected exactly as `canonical_json.dart` rejects it. Body-less getters
+// so they are fields under #1452 and the E004/unconstrained check sees them.
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$Unsafe {
-  Object get o => 1;
-  Object? get onull => null;
-  dynamic get dyn => 1;
-  Map get raw => const {};
-  List get l => const [];
+abstract class \$Unsafe {
+  Object get o;
+  Object? get onull;
+  dynamic get dyn;
+  Map get raw;
+  List get l;
 }
 ''';
 
 /// #600 — the `@ZorphyIntent` command-payload allowlist: scalars, `DateTime`,
-/// enums, a locally declared `@ZorphyValue` DTO, `ZorphyPatch<StandaloneEntity>`,
-/// and `List`/`Map<String, V>` of those are accepted; a raw `@ZorphyEntity` is
-/// fail-closed, and so are the shapes with no boundary wire codec (`Duration`,
-/// `Uri`, `Set`/`Iterable`, nested collections, generic/hierarchy-leaf patches,
-/// imported values) — issue #606 review narrowed the allowlist to exactly what
-/// the boundary codec round-trips.
+/// `Duration`, `Uri`, enums, a locally declared `@ZorphyValue` DTO,
+/// `ZorphyPatch<StandaloneEntity>`, and `List`/`Map<String, V>` of those are
+/// accepted; a raw `@ZorphyEntity` is fail-closed, and so are the shapes with
+/// no boundary wire codec (`dynamic`, `Set`/`Iterable`, nested collections,
+/// generic/hierarchy-leaf patches, imported values) — issue #606 review
+/// narrowed the allowlist to exactly what the boundary codec round-trips.
 const _commandIntentSource =
     '''
 $_annotationImport
@@ -275,17 +280,19 @@ abstract class \$CommandData {
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$AddProduct {
-  ZorphyPatch<\$Product>? get patch => null;
-  \$CommandData? get data => null;
-  DateTime? get at => null;
-  Tier? get tier => null;
-  List<\$CommandData>? get history => null;
+abstract class \$AddProduct {
+  ZorphyPatch<\$Product>? get patch;
+  \$CommandData? get data;
+  DateTime? get at;
+  Duration? get ttl;
+  Uri? get link;
+  Tier? get tier;
+  List<\$CommandData>? get history;
 }
 
 @ZorphyIntent(replaySafe: false, discriminator: 'kind')
-class \$BadProduct {
-  \$Product? get product => null;
+abstract class \$BadProduct {
+  \$Product? get product;
 }
 ''';
 
@@ -313,43 +320,43 @@ abstract class \$CommandData {
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$RejectDuration {
-  Duration? get ttl => null;
+abstract class \$RejectDynamic {
+  dynamic get value;
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$RejectUri {
-  Uri? get link => null;
+abstract class \$RejectIterable {
+  Iterable<String>? get items;
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$RejectSet {
-  Set<String>? get tags => null;
+abstract class \$RejectSet {
+  Set<String>? get tags;
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$RejectNestedList {
-  List<List<DateTime>>? get matrix => null;
+abstract class \$RejectNestedList {
+  List<List<DateTime>>? get matrix;
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$RejectLeafPatch {
-  ZorphyPatch<\$Child>? get patch => null;
+abstract class \$RejectLeafPatch {
+  ZorphyPatch<\$Child>? get patch;
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$RejectMap {
-  Map<String, Duration>? get ttl => null;
+abstract class \$RejectMap {
+  Map<String, Set<String>>? get ttl;
 }
 
 @ZorphyValue(discriminator: 'kind')
-abstract class \$LocalValueWithDuration {
-  Duration? get ttl => null;
+abstract class \$LocalValueWithSet {
+  Set<String>? get ttl;
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$RejectLocalValueDuration {
-  \$LocalValueWithDuration? get payload => null;
+abstract class \$RejectLocalValueSet {
+  \$LocalValueWithSet? get payload;
 }
 ''';
 
@@ -371,8 +378,8 @@ $_annotationImport
 import 'values.dart';
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-class \$UsesImported {
-  \$ImportedData? get data => null;
+abstract class \$UsesImported {
+  \$ImportedData? get data;
 }
 ''';
 
@@ -1280,24 +1287,22 @@ abstract class \$Ratio {
       });
     });
 
-    test(
-      '#600 accepts ZorphyPatch/@ZorphyValue/scalar command payloads',
-      () async {
-        await _withLibrary({'command.dart': _commandIntentSource}, (
-          library,
-        ) async {
-          final ir = HierarchyResolver.resolveLibrary(library);
-          expect(
-            _diags(
-              ir,
-              ZorphyDiagnosticCode.e004FieldNotEncodable,
-            ).where((d) => d.nodeName == r'$AddProduct'),
-            isEmpty,
-            reason: 'patch/value/DateTime/enum/List<value> are allowed',
-          );
-        });
-      },
-    );
+    test('#600 accepts ZorphyPatch/@ZorphyValue/scalar command payloads', () async {
+      await _withLibrary({'command.dart': _commandIntentSource}, (
+        library,
+      ) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        expect(
+          _diags(
+            ir,
+            ZorphyDiagnosticCode.e004FieldNotEncodable,
+          ).where((d) => d.nodeName == r'$AddProduct'),
+          isEmpty,
+          reason:
+              'patch/value/DateTime/Duration/Uri/enum/List<value> are allowed',
+        );
+      });
+    });
 
     test(
       '#606 review fail-closes the shapes with no boundary wire codec',
@@ -1313,27 +1318,27 @@ abstract class \$Ratio {
           expect(
             rejected,
             containsAll(<String>[
-              r'$RejectDuration',
-              r'$RejectUri',
+              r'$RejectDynamic',
+              r'$RejectIterable',
               r'$RejectSet',
               r'$RejectNestedList',
               r'$RejectLeafPatch',
-              r'$RejectLocalValueDuration',
+              r'$RejectLocalValueSet',
             ]),
             reason:
-                'Duration/Uri/Set/nested collection/hierarchy-leaf patch/local '
-                'value with a non-canonical field have no boundary wire codec '
-                'and must fail closed',
+                'dynamic/Iterable/Set/nested collection/hierarchy-leaf '
+                'patch/local value with a non-canonical field have no '
+                'boundary wire codec and must fail closed',
           );
           final localValueDiag = _diags(
             ir,
             ZorphyDiagnosticCode.e004FieldNotEncodable,
-          ).singleWhere((d) => d.nodeName == r'$RejectLocalValueDuration');
+          ).singleWhere((d) => d.nodeName == r'$RejectLocalValueSet');
           expect(
             localValueDiag.message,
-            contains('LocalValueWithDuration'),
+            contains('LocalValueWithSet'),
             reason:
-                'a local @ZorphyValue carrying a Duration field has no '
+                'a local @ZorphyValue carrying a Set field has no '
                 'canonical wire form (issue #606 review)',
           );
         });
@@ -1411,10 +1416,10 @@ abstract class \$Ratio {
         // the key/value split is the `lastIndexOf(',')` +1 that this pins.
         expect(
           messageFor(r'$RejectMap'),
-          'intent field "ttl" has type "Map<String, Duration>" with no '
+          'intent field "ttl" has type "Map<String, Set<String>>" with no '
           'canonical command wire envelope.\n'
-          '  --> fix: replace `Map<String, Duration>` with '
-          '`Map<String, ZorphyPatch<Duration>>` so the entity element '
+          '  --> fix: replace `Map<String, Set<String>>` with '
+          '`Map<String, ZorphyPatch<Set<String>>>` so the entity element '
           'becomes a patch, or a `@ZorphyValue` command payload.',
         );
       });
@@ -1527,14 +1532,15 @@ abstract class \$Ratio {
         final dropped = _diags(
           ir,
           ZorphyDiagnosticCode.e002MixedArchetypes,
-        ).where((d) => d.message.contains('union edge is dropped'));
+        ).where((d) => d.message.contains('would be silently dropped'));
         expect(dropped, hasLength(1));
         expect(
           dropped.first.message,
-          r'Stray is a variant of AppFailure but also implements OtherRoot; '
-          'the union edge is dropped',
+          'Stray has multiple archetype supertypes (OtherRoot, AppFailure); '
+          'only OtherRoot is used and AppFailure would be silently dropped '
+          '(mixed/diamond archetypes)',
         );
-        expect(dropped.first.nodeName, 'AppFailure');
+        expect(dropped.first.nodeName, 'Stray');
         final other = _root(ir, 'OtherRoot');
         expect(other.directSubTypes.map((n) => n.cleanName), ['Stray']);
         expect(_descendant(ir, 'Stray').isSyntheticLeaf, isTrue);
@@ -1591,25 +1597,27 @@ abstract class \$Ratio {
     );
   });
 
-  group('generic interfaces on intents (ZORPHY_E006)', () {
-    test('only an interface naming the own parameter with members is dropped', () async {
+  group('generic interfaces on intents (ZORPHY_E011 member-drop)', () {
+    test('an interface naming the own parameter with members is dropped; a '
+        'marker is kept', () async {
       await _withLibrary({'interfaces.dart': _interfaceSource}, (
         library,
       ) async {
         final ir = HierarchyResolver.resolveLibrary(library);
-        final e006 = _diags(
+        final drops = _diags(
           ir,
-          ZorphyDiagnosticCode.e006InterfaceTypeParameter,
+          ZorphyDiagnosticCode.e011InterfaceTypeParameter,
         );
-        String messagesOf(String node) => e006
+        String messagesOf(String node) => drops
             .where((diagnostic) => diagnostic.nodeName == node)
             .map((diagnostic) => diagnostic.message)
             .join('\n');
 
-        // `Holder<T>` names the intent's own T and declares a member: dropped.
-        expect(messagesOf(r'$HolderIntent'), contains('Holder'));
-        // The same T through a nested type argument is still found.
-        expect(messagesOf(r'$NestedIntent'), contains('Holder'));
+        // The generated intent cannot prove it conforms to a member-declaring
+        // interface that names its own type parameter (#1453 E011 drop).
+        expect(messagesOf(r'$HolderIntent'), contains('Holder<T>'));
+        // The same T is found through a nested type argument.
+        expect(messagesOf(r'$NestedIntent'), contains('Holder<List<T>>'));
         // A marker interface has no members: nothing is proven unsafe.
         expect(messagesOf(r'$MarkerIntent'), isEmpty);
       });

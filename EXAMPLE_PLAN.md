@@ -2,7 +2,7 @@
 schema_version: 1
 repo: arrrrny/zorphy
 layout: multi-package
-primary_package: zorphy@3.11.7
+primary_package: zorphy@3.11.8
 generated_from_commit: a00ca9da
 existing_example_status: partial
 packages:
@@ -29,14 +29,14 @@ total_requirements: 18
 ## 1. Package Mission, Ecosystem Role & Repo Rules
 
 - **Mission**: `zorphy` is a zero-preset Dart code generator built around five archetypes (`@ZorphyEntity`, `@ZorphyState`, `@ZorphyUnion`, `@ZorphyIntent`, `@ZorphyValue`). Declaring what a class *is* unconditionally generates immutable values, deep-copy `copyWith`, nested patches, boundary-safe wire codecs (`toWire`/`fromWire`), typed query field descriptors, reflection-free entity descriptors, CLI scaffolding, an MCP server, and migration codemods.
-- **Ecosystem role**: Layer 0 foundational stack (`arrrrny/zorphy`) consumed by `zuraffa_core`, `zuraffa_codegen`, `zuraffa`, `zuraffa_flutter`, and every plugin/app in the Zuraffa v8 fleet. Monorepo root (`zorphy_monorepo`, private workspace) contains 3 version-locked publishable packages (`3.11.7`).
+- **Ecosystem role**: Layer 0 foundational stack (`arrrrny/zorphy`) consumed by `zuraffa_core`, `zuraffa_codegen`, `zuraffa`, `zuraffa_flutter`, and every plugin/app in the Zuraffa v8 fleet. Monorepo root (`zorphy_monorepo`, private workspace) contains 3 version-locked publishable packages (`3.11.8`).
 - **Package & barrel inventory**:
-  - `zorphy@3.11.7` (path `zorphy/`, SDK `>=3.13.0 <4.0.0`):
+  - `zorphy@3.11.8` (path `zorphy/`, SDK `>=3.13.0 <4.0.0`):
     - Barrels (5): `builder.dart` (3), `json_to_entity.dart` (3), `validator.dart` (3), `zorphy.dart` (19 + re-exports `zorphy_annotation`), `zorphy_cli.dart` (29)
     - CLI executables (3): `zorphy` (`bin/zorphy_cli.dart`), `zorphy_mcp_server` (`bin/zorphy_mcp_server.dart`), `migrate_v3` (`bin/migrate_v3.dart`)
-  - `zorphy_annotation@3.11.7` (path `zorphy_annotation/`, SDK `>=3.13.0 <4.0.0`, zero CLIs):
+  - `zorphy_annotation@3.11.8` (path `zorphy_annotation/`, SDK `>=3.13.0 <4.0.0`, zero CLIs):
     - Barrels (2): `zorphy.dart` (93 + re-exports `meta`), `zorphy_annotation.dart` (122 + re-exports `meta`)
-  - `zorphy_migrator@3.11.7` (path `zorphy_migrator/`, SDK `>=3.13.0 <4.0.0`):
+  - `zorphy_migrator@3.11.8` (path `zorphy_migrator/`, SDK `>=3.13.0 <4.0.0`):
     - Barrel (1): `zorphy_migrator.dart` (14)
     - CLI executable (1): `zorphy_migrator` (`bin/zorphy_migrator.dart`)
 - **Mandatory repo rules** (from `AGENTS.md` and `~/.agents/AGENTS.md`):
@@ -52,9 +52,9 @@ total_requirements: 18
 | ----- | ------------- | --------------- | ---- |
 | `zorphy/example/` location | Present (`zorphy/example/`); 422 lines across 7 Dart files | Expand with self-verifying harness covering all 5 barrels + 3 CLIs | Yes |
 | `zorphy/example/pubspec.yaml` | Present; `publish_to: "none"`; local `path:` deps to `../` and `../../zorphy_annotation` | Keep `publish_to: none` + local `path:` deps | No |
-| `zorphy/example/README.md` | **Missing** | Full feature × surface × assertion table + CLI/build commands | Yes |
-| `zorphy_annotation/example/` | **Missing** | Pub.dev-discoverable pure-Dart `example/` covering both barrels | Yes |
-| `zorphy_migrator/example/` | **Missing** | Pub.dev-discoverable `example/` covering library API + CLI | Yes |
+| `zorphy/example/README.md` | Present | Full feature × surface × assertion table + CLI/build commands | Yes |
+| `zorphy_annotation/example/` | Present | Pub.dev-discoverable pure-Dart `example/` covering both barrels | Yes |
+| `zorphy_migrator/example/` | Present | Pub.dev-discoverable `example/` covering library API + CLI | Yes |
 | Primary API coverage | `0 / 193` unique primary symbols counted by scanner (untagged by `main.dart` scan across workspace); `v3_archetypes` + `v3_union_runtime_test.dart` exercise runtime archetypes only | 100% of every barrel & CLI across all 3 publishable packages | Yes |
 
 ### Monorepo Sibling Matrix
@@ -69,7 +69,7 @@ total_requirements: 18
 ### Audit of Existing `zorphy/example/`
 
 - **Already present**: `lib/main.dart` (`$Task` entity wire round-trip), `lib/v3_archetypes/v3_archetypes.dart` (`$Notification`, `$OrderNotification`, composite-key `$CatalogItem`, `$Product`, 3-level `$Event`→`$SystemEvent`→`$DeployEvent`, `$UiState`, union `Loading`/`Ready`, etc.), `lib/crosslib/` (cross-library inheritance `base_shape.dart`, `intermediate.dart`, `circle.dart`, `use_circle.dart`), `test/v3_union_runtime_test.dart` (`when`/`maybeWhen`/sibling morphing).
-- **Missing**: `zorphy/example/README.md`, `builder.dart`, `json_to_entity.dart`, `validator.dart`, `zorphy.dart` (plugin + migration API), `zorphy_cli.dart` (programmatic creators/validator/doctor/version checker), all 3 CLI subprocess suites (`zorphy`, `zorphy_mcp_server`, `migrate_v3`), plus the entire `zorphy_annotation/example/` and `zorphy_migrator/example/` packages.
+- **Missing**: `builder.dart`, `json_to_entity.dart`, `validator.dart`, `zorphy.dart` (plugin + migration API), `zorphy_cli.dart` (programmatic creators/validator/doctor/version checker), all 3 CLI subprocess suites (`zorphy`, `zorphy_mcp_server`, `migrate_v3`).
 
 ## 3. Execution & Verification Harness
 
@@ -111,13 +111,13 @@ dart run
 | REQ-05 | `zorphy_annotation` / `zorphy.dart` | Deep Collection Equality & Hashing | `ListEquality`, `MapEquality`, `ZorphyCollections`, `zorphyCollectionEquals`, `zorphyCollectionHash` | Nested list/map equality matches hash codes; order sensitivity | PASS |
 | REQ-06 | `zorphy_annotation` / `zorphy.dart` | Query Filters, Sorts & Iterable Ops | `Field`, `Filter`, `AlwaysMatch`, `Eq`, `Neq`, `Gt`, `Gte`, `Lt`, `Lte`, `Contains`, `InList`, `And`, `Or`, `Nested`, `Not`, `Has`, `FieldOps`, `CollectionFieldOps`, `StringFieldOps`, `NullableStringFieldOps`, `FilterOps`, `Sort`, `FieldSortOps`, `ZorphyQueryIterableExt` | Filter algebra evaluation, nested/boolean ops, multi-key sorting | PASS |
 | REQ-07 | `zorphy_annotation` / `zorphy_annotation.dart` | Extended Filter/Sort Descriptors & `meta` | `ZorphyComparableFieldX`, `ZorphyNullableComparableFieldX`, `ZorphyBoolFieldX`, `ZorphyStringFieldX`, `ZorphyFieldListX`, `ZorphyFilter`, `ZorphyEquals`, `ZorphyNotEquals`, `ZorphyIn`, `ZorphyIsNull`, `ZorphyIsNotNull`, `ZorphyLessThan*`, `ZorphyGreaterThan*`, `ZorphyContains`, `ZorphyStartsWith`, `ZorphyAnd`, `ZorphyOr`, `ZorphyNot`, `ZorphyNested`, `ZorphySort`, `ZorphyKeySort` | Every `ZorphyFilter` & `ZorphySort` AST node constructs and matches; `meta` re-export | PASS |
-| REQ-08 | `zorphy` / generated `v3_archetypes` | Generated Archetypes & Cross-Library | `Task`, `Notification`, `OrderNotification`, `CatalogItem`, `Product`, `Event`/`SystemEvent`/`DeployEvent`, `UiState`, `Loading`/`Ready`, `crosslib/` | Wire round-trip, composite `validateKey`, null-clearing `copyWith`, `when`/`maybeWhen`/morphing | WORKAROUND(#1383) |
+| REQ-08 | `zorphy` / generated `v3_archetypes` | Generated Archetypes & Cross-Library | `Task`, `Notification`, `OrderNotification`, `CatalogItem`, `Product`, `Event`/`SystemEvent`/`DeployEvent`, `UiState`, `Loading`/`Ready`, `crosslib/` | Wire round-trip, composite `validateKey`, null-clearing `copyWith`, `when`/`maybeWhen`/morphing | PASS |
 | REQ-09 | `zorphy` / `builder.dart` | Builder Factories | `zorphyBuilder`, `ZorphyContractTestBuilder`, `zorphyContractTestBuilder` | Builders instantiate with valid `BuilderOptions` and declare expected extensions | PASS |
 | REQ-10 | `zorphy` / `json_to_entity.dart` | JSON-to-Entity Inference | `JsonToEntity`, `JsonEntityResult`, `Field` | Infer nested objects, lists, nullable fields, and generated Dart source | PASS |
 | REQ-11 | `zorphy` / `validator.dart` | AST Archetype Validator | `ZorphyDiagnosticSeverity`, `ZorphyDiagnostic`, `ZorphyArchetypeValidator` | Clean fixture passes; invalid `$`-spec reports typed error diagnostic | PASS |
 | REQ-12 | `zorphy` / `zorphy.dart` | Plugin API & Archetype/Naming Utils | `PluginField`, `PluginContext`, `ZorphyPlugin`, `PluginRegistry`, `ZorphyArchetype`, `NamingUtils` | Register/execute custom plugin, naming conversions, all 5 archetype values | PASS |
 | REQ-13 | `zorphy` / `zorphy.dart` | V2→V3 Codemod Library API | `V3Codemod`, `ArchetypeFacts`, `SubtypeDiagnostic` | Dry-run codemod rewrites `@Zorphy` / `.fromJson` to v3 archetypes | PASS |
-| REQ-14 | `zorphy` / `zorphy_cli.dart` | CLI Models & Entity Creator API | `SubtypeResult`, `EntityCreator`, `ZorphyKind`, `UnionVariantDefinition`, `IndexDefinition`, `EntityConfig`, `FieldDefinition`, `EntityResult`, `EnumConfig`, `EnumResult`, `packageVersion` | Programmatic entity/union/enum generation in temp dir; version matches `3.11.7` | PASS |
+| REQ-14 | `zorphy` / `zorphy_cli.dart` | CLI Models & Entity Creator API | `SubtypeResult`, `EntityCreator`, `ZorphyKind`, `UnionVariantDefinition`, `IndexDefinition`, `EntityConfig`, `FieldDefinition`, `EntityResult`, `EnumConfig`, `EnumResult`, `packageVersion` | Programmatic entity/union/enum generation in temp dir; version matches `3.11.8` | PASS |
 | REQ-15 | `zorphy` / `zorphy_cli.dart` | CLI Validation, Doctor & Version Checker | `UpdateCheckResult`, `UpdateResult`, `ValidationSeverity`, `ValidationFinding`, `ValidationResult`, `DoctorHealth`, `DoctorResult`, `ProjectValidator`, `FetchJsonFunction`, `RunProcessFunction`, `VersionChecker`, `FindGeneratedFilesFunction`, `DeleteFileFunction`, `DoctorProcessRunner`, `ReadFileFunction`, `DoctorService` | Offline fake fetch/process/file seams verify healthy vs stale findings | PASS |
 | REQ-16 | `zorphy` / CLI `zorphy` | `zorphy` CLI Subprocess Suite | `bin/zorphy_cli.dart`: `create`, `new`, `enum`, `add-field`, `from-json`, `build`, `list`, `validate`, `doctor`, `self-update --help` | Temp-project lifecycle exits 0, produces valid files, catches invalid input; from-json nested fixture exercises the `#1385` fix | PASS — #1385 fix landed, nested exercised |
 | REQ-17 | `zorphy` / CLIs `zorphy_mcp_server` & `migrate_v3` | MCP Server & V3 Migration CLIs | `bin/zorphy_mcp_server.dart` (10 tools), `bin/migrate_v3.dart` (`--version`, dry-run, `--apply`) | JSON-RPC stdio lists all 10 tools & calls `list_entities`; `migrate_v3` rewrites fixture | PASS |
@@ -286,7 +286,7 @@ dart run
 - **Scenario to Implement**: Using `EntityCreator` inside a temp directory, programmatically create an entity (`EntityConfig`, `FieldDefinition`, `IndexDefinition`, `ZorphyKind`), a union (`UnionVariantDefinition`), a subtype (`SubtypeResult`), and an enum (`EnumConfig`, `EnumResult`), asserting `EntityResult` and `packageVersion`.
 - **Assertions Required**:
   - Created files contain valid v3 declarations and `part '<name>.zorphy.dart';`.
-  - `packageVersion` equals `3.11.7`.
+  - `packageVersion` equals `3.11.8`.
 - **Battle-Test Probes (Likely Real Gaps)**:
   - `EntityCreator` emitting stale `part 'x.g.dart'` instead of `part 'x.zorphy.dart'`.
 
@@ -359,5 +359,4 @@ Note: `zorphy.dart` (19) and `zorphy_cli.dart` (29) share `ZorphyArchetype`, `Na
 
 | Req ID | Owning Repo | Misfire Summary | Issue (`/oracle-create-issue`) | Workaround / Status |
 | ------ | ----------- | --------------- | ------------------------------ | ------------------- |
-| REQ-08 | `arrrrny/zorphy` | Cross-library `@ZorphyValue` inheritance (`base_shape.dart` → `intermediate.dart` → `circle.dart`) emits `final class` parents without unnamed constructors, causing 4 Dart 3 compile errors in `intermediate.zorphy.dart` and `circle.zorphy.dart` when `crosslib/use_circle.dart` is imported | https://github.com/arrrrny/zorphy/issues/1383 | `WORKAROUND(#1383)` — `.workarounds/crosslib-final-class-extends/workaround.md`; `crosslib/use_circle.dart` skipped loudly in `example_verification_test.dart` |
-| REQ-16 | `arrrrny/zorphy` | CLI `from-json` populates `nested` map list without writing nested entity files (leaving dangling imports and undefined `$OrderAddress`/`$OrderItem`) and emits `dynamic?` for `null` JSON values | https://github.com/arrrrny/zorphy/issues/1385 | `FIXED(#1385)` — `FromJsonCommand` generates nested entity files and emits `Object?` (not `dynamic?`); `REQ-16` exercises a nested fixture and asserts the generated files; workaround retired (see `.workarounds/from-json-nested-entities/workaround.md`) |
+| REQ-16 | `arrrrny/zorphy` | CLI `from-json` populates `nested` map list without writing nested entity files (leaving dangling imports and undefined `$OrderAddress`/`$OrderItem`) and emits `dynamic?` for `null` JSON values | https://github.com/arrrrny/zorphy/issues/1385 | `FIXED(#1385)` — `FromJsonCommand` generates nested entity files and emits `Object?` (not `dynamic?`); `REQ-16` exercises a nested fixture and asserts the generated files; workaround retired. |

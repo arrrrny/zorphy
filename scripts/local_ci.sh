@@ -24,7 +24,7 @@
 #   scripts/local_ci.sh --diff-only      grade only the pushed range instead of
 #                                        the whole scope a PR run judges
 #   scripts/local_ci.sh --step-timeout 30m
-#                                        override the 90m per-step ceiling this
+#                                        override the 2h per-step ceiling this
 #                                        adapter sets by default (issue #1218;
 #                                        the engine default is 45m)
 #   scripts/local_ci.sh --json           machine-readable report
@@ -65,8 +65,16 @@ export ZURAFFA_CI_VERSION
 
 # The full zorphy suite under coverage runs well past the engine's 45-minute
 # per-step default on a loaded host: it was SIGTERM'd at 2700s after 45m of
-# advancing CPU, no hang (issue #1218). Raise the hard ceiling to 90m for the
-# workflow gate. An explicit --step-timeout/--timeout from the caller wins.
+# advancing CPU, no hang (issue #1218). 90m was still too tight: the suite is
+# healthy (CPU advancing, 0 failures) but slow, and a cold start or a loaded
+# host runs past 90m before it finishes - the coverage step was SIGTERM'd
+# mid-suite and the gate could not exit 0 (issue #1499: the reporter watched
+# it at 60m+ with the file counter showing 0/355 while the tests kept passing).
+# The measured healthy runtime is ~50m; the ceiling is a hang-guard, not a
+# target, so it is raised to 2h to let the slow-but-healthy suite finish -
+# the same fix #1218/#1219 applied for the same reason, sized to this host's
+# cold/loaded worst case. An explicit --step-timeout/--timeout from the caller
+# wins.
 # Every invocation reaches the engine's main parser: it dispatches a
 # subcommand only when that is argv[1], and this adapter always passes
 # --repo first.
@@ -86,7 +94,7 @@ for arg in "$@"; do
     esac
 done
 if [ "$timeout_set" -eq 0 ]; then
-    set -- "$@" --step-timeout 90m
+    set -- "$@" --step-timeout 2h
 fi
 
 # The docs build is graded only where this host can build it (issue #1246).

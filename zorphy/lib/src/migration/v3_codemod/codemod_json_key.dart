@@ -31,7 +31,12 @@ void _collectJsonKeys(CompilationUnit unit, String source, List<_Span> spans) {
           final text = argument.toSource();
           if (name == 'name') {
             kept.add('wireName${text.substring(name.length)}');
-          } else if (name == 'ignore') {
+          } else if (name == 'ignore' ||
+              name == 'includeIfNull' ||
+              name == 'unknownEnumValue') {
+            // `includeIfNull` and `unknownEnumValue` are native @ZorphyField
+            // options since #1275 — carry them instead of dropping them into
+            // a TODO (issue #1460).
             kept.add(text);
           } else {
             unsupported.add(name);

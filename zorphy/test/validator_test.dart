@@ -4,7 +4,7 @@ import 'package:zorphy/validator.dart';
 /// A minimal archetype source: `$Nodes` with a matching part directive.
 String _archetypeSource({
   String className = r'$Nodes',
-  String annotation = '@ZorphyEntity()',
+  String annotation = '@ZorphyEntity(principalKey: #id)',
   String members = '  String get id;',
   String part = "part 'nodes.zorphy.dart';",
 }) =>
@@ -20,7 +20,7 @@ void main() {
 
   group('ZorphyDiagnostic', () {
     const diagnostic = ZorphyDiagnostic(
-      code: 'ZORPHY_E004',
+      code: ZorphyDiagnosticCode.e004FieldNotEncodable,
       severity: ZorphyDiagnosticSeverity.error,
       message: 'bad type',
       fixHint: 'change it',
@@ -38,7 +38,7 @@ void main() {
 
     test('render omits the path separator when no file path is set', () {
       const noPath = ZorphyDiagnostic(
-        code: 'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
+        code: ZorphyDiagnosticCode.l0MissingDollarPrefix,
         severity: ZorphyDiagnosticSeverity.warning,
         message: 'm',
         fixHint: 'f',
@@ -96,7 +96,7 @@ void main() {
       );
       expect(diagnostics, hasLength(1));
       final d = diagnostics.single;
-      expect(d.code, 'ZORPHY_L0_MISSING_DOLLAR_PREFIX');
+      expect(d.codeName, 'ZORPHY_L0_MISSING_DOLLAR_PREFIX');
       expect(d.severity, ZorphyDiagnosticSeverity.error);
       expect(d.message, contains('"Nodes"'));
       expect(d.fixHint, r'rename the class to $Nodes');
@@ -107,7 +107,7 @@ void main() {
 
     test('every archetype annotation is recognized', () {
       for (final annotation in [
-        '@ZorphyEntity()',
+        '@ZorphyEntity(principalKey: #id)',
         '@ZorphyState()',
         '@ZorphyUnion()',
         '@ZorphyValue()',
@@ -128,7 +128,7 @@ void main() {
       );
       expect(diagnostics, hasLength(1));
       final d = diagnostics.single;
-      expect(d.code, 'ZORPHY_L0_MISSING_PART_DIRECTIVE');
+      expect(d.codeName, 'ZORPHY_L0_MISSING_PART_DIRECTIVE');
       expect(d.message, contains("'nodes.zorphy.dart'"));
       expect(d.fixHint, contains("part 'nodes.zorphy.dart';"));
     });
@@ -139,7 +139,7 @@ void main() {
         filePath: 'lib/nodes.dart',
       );
       expect(
-        diagnostics.map((d) => d.code),
+        diagnostics.map((d) => d.codeName),
         contains('ZORPHY_L0_MISSING_PART_DIRECTIVE'),
       );
     });
@@ -224,7 +224,7 @@ void main() {
       );
       expect(diagnostics, hasLength(1));
       final d = diagnostics.single;
-      expect(d.code, 'ZORPHY_L0_MISSING_REPLAY_SAFE');
+      expect(d.codeName, 'ZORPHY_L0_MISSING_REPLAY_SAFE');
       expect(d.message, contains(r'$Nodes'));
       expect(d.fixHint, contains('replaySafe'));
     });
@@ -243,7 +243,7 @@ void main() {
         filePath: 'lib/nodes.dart',
       );
       expect(
-        diagnostics.map((d) => d.code),
+        diagnostics.map((d) => d.codeName),
         contains('ZORPHY_L0_MISSING_REPLAY_SAFE'),
       );
     });
@@ -252,15 +252,15 @@ void main() {
       final diagnostics = validator.validateSource(
         _archetypeSource(
           annotation: '@ZorphyIntent(replaySafe: true)',
-          members: '  DateTime when = DateTime(2020);',
+          members: '  Payload when;',
         ),
         filePath: 'lib/nodes.dart',
       );
       expect(diagnostics, hasLength(1));
       final d = diagnostics.single;
-      expect(d.code, 'ZORPHY_E004');
+      expect(d.codeName, 'ZORPHY_E004');
       expect(d.message, contains('"when"'));
-      expect(d.message, contains('"DateTime"'));
+      expect(d.message, contains('"Payload"'));
       expect(d.fixHint, contains('canonical JSON type'));
     });
 
@@ -274,7 +274,12 @@ void main() {
               '  num c = 0;\n'
               '  bool d = false;\n'
               '  Map<String, Object?> e = {};\n'
-              '  List<String> f = [];',
+              '  List<String> f = [];\n'
+              '  DateTime g = DateTime.utc(2020);\n'
+              '  Map<Object, Object?> h = {};\n'
+              '  List<Object?> i = [];\n'
+              '  Duration j = Duration.zero;\n'
+              '  Uri k = Uri();',
         ),
         filePath: 'lib/nodes.dart',
       );
@@ -285,12 +290,12 @@ void main() {
       final diagnostics = validator.validateSource(
         _archetypeSource(
           annotation: '@ZorphyIntent(replaySafe: true)',
-          members: '  DateTime a, b;',
+          members: '  Payload a, b;',
         ),
         filePath: 'lib/nodes.dart',
       );
       expect(diagnostics, hasLength(2));
-      expect(diagnostics.map((d) => d.code), everyElement('ZORPHY_E004'));
+      expect(diagnostics.map((d) => d.codeName), everyElement('ZORPHY_E004'));
       expect(diagnostics[0].message, contains('"a"'));
       expect(diagnostics[1].message, contains('"b"'));
     });
@@ -310,7 +315,7 @@ void main() {
       final diagnostics = validator.validateSource(
         _archetypeSource(
           annotation: '@ZorphyIntent(replaySafe: true)',
-          members: '  DateTime get when;',
+          members: '  Payload get when;',
         ),
         filePath: 'lib/nodes.dart',
       );
@@ -342,7 +347,9 @@ void main() {
 
     test('a non-intent archetype does not check fields', () {
       final diagnostics = validator.validateSource(
-        _archetypeSource(members: '  DateTime when = DateTime(2020);'),
+        _archetypeSource(
+          members: '  String get id;\n  DateTime when = DateTime(2020);',
+        ),
         filePath: 'lib/nodes.dart',
       );
       expect(diagnostics, isEmpty);
@@ -353,16 +360,188 @@ void main() {
         'import \'package:zorphy_annotation/zorphy_annotation.dart\';\n'
         '@ZorphyIntent()\n'
         'abstract class Nodes {\n'
-        '  DateTime when = DateTime(2020);\n'
+        '  Payload when;\n'
         '}\n',
         filePath: 'lib/nodes.dart',
       );
-      expect(diagnostics.map((d) => d.code), [
+      expect(diagnostics.map((d) => d.codeName), [
         'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
         'ZORPHY_L0_MISSING_REPLAY_SAFE',
         'ZORPHY_E004',
         'ZORPHY_L0_MISSING_PART_DIRECTIVE',
       ]);
     });
+  });
+
+  group('principalKey and static-member rules (issue #1453)', () {
+    test('a @ZorphyEntity root without principalKey reports E001', () {
+      final diagnostics = validator.validateSource(
+        _archetypeSource(annotation: '@ZorphyEntity()'),
+        filePath: 'lib/nodes.dart',
+      );
+      final e001 = diagnostics.where((d) => d.codeName == 'ZORPHY_E001');
+      expect(e001, hasLength(1));
+      expect(
+        e001.single.message,
+        contains('missing the required "principalKey"'),
+      );
+    });
+
+    test('a valid principalKey root is clean', () {
+      // default: @ZorphyEntity(principalKey: #id) with a non-nullable String id getter
+      final diagnostics = validator.validateSource(
+        _archetypeSource(),
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics, isEmpty);
+    });
+
+    test('a nullable principalKey field reports E001', () {
+      final diagnostics = validator.validateSource(
+        _archetypeSource(
+          annotation: '@ZorphyEntity(principalKey: #id)',
+          members: '  String? get id;',
+        ),
+        filePath: 'lib/nodes.dart',
+      );
+      expect(
+        diagnostics.where((d) => d.codeName == 'ZORPHY_E001'),
+        hasLength(1),
+      );
+    });
+
+    test('a non-String/int principalKey field reports E001', () {
+      final diagnostics = validator.validateSource(
+        _archetypeSource(
+          annotation: '@ZorphyEntity(principalKey: #id)',
+          members: '  bool get id;',
+        ),
+        filePath: 'lib/nodes.dart',
+      );
+      expect(
+        diagnostics.where((d) => d.codeName == 'ZORPHY_E001'),
+        hasLength(1),
+      );
+    });
+
+    test('a composite principalKey of valid fields is clean', () {
+      final diagnostics = validator.validateSource(
+        _archetypeSource(
+          annotation: '@ZorphyEntity(principalKey: [#a, #b])',
+          members: '  String get a;\n  String get b;',
+        ),
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics, isEmpty);
+    });
+
+    test('a static non-canonical member on an intent is skipped (no E004)', () {
+      final diagnostics = validator.validateSource(
+        _archetypeSource(
+          annotation: '@ZorphyIntent(replaySafe: true)',
+          members: '  static const Object bad = null;\n  String get ok;',
+        ),
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics, isEmpty);
+    });
+
+    test('a prefixed @z.ZorphyIntent is still validated (not skipped)', () {
+      final diagnostics = validator.validateSource(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart' as z;\n"
+        "part 'nodes.zorphy.dart';\n"
+        '@z.ZorphyIntent(replaySafe: true)\n'
+        'abstract class \$Nodes {\n'
+        '  Payload get bad;\n'
+        '}\n',
+        filePath: 'lib/nodes.dart',
+      );
+      expect(
+        diagnostics.where((d) => d.codeName == 'ZORPHY_E004'),
+        hasLength(1),
+      );
+    });
+  });
+
+  group('principalKey root/subtype parity and deferral (finding on #1453)', () {
+    test('a subtype that implements a root does not report E001 (finding on #1453)', () {
+      // $OrderNotification implements $Notification and inherits the key; the
+      // validator must not demand a local principalKey on the subtype.
+      final diagnostics = validator.validateSource(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        "part 'nodes.zorphy.dart';\n"
+        '@ZorphyEntity(principalKey: #id)\n'
+        'abstract class \$Notification {\n'
+        '  String get id;\n'
+        '}\n'
+        '@ZorphyEntity\n'
+        'abstract class \$OrderNotification implements \$Notification {\n'
+        '}\n',
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics.where((d) => d.codeName == 'ZORPHY_E001'), isEmpty);
+    });
+
+    test('a composite principalKey with a nullable component is clean (finding on #1453)', () {
+      // Resolver parity: a composite key may have nullable components; only a
+      // scalar key must be non-nullable.
+      final diagnostics = validator.validateSource(
+        _archetypeSource(
+          annotation: '@ZorphyEntity(principalKey: [#sellerId, #sku])',
+          members: '  String get sellerId;\n  String? get sku;',
+        ),
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics, isEmpty);
+    });
+
+    test('a constant-reference principalKey defers to the resolver (finding on #1453)', () {
+      // `const entityKey = #id;` — Layer 0 cannot evaluate the identifier, so it
+      // defers instead of reporting E001.
+      final diagnostics = validator.validateSource(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        "part 'nodes.zorphy.dart';\n"
+        'const entityKey = #id;\n'
+        '@ZorphyEntity(principalKey: entityKey)\n'
+        'abstract class \$Nodes {\n'
+        '  String get id;\n'
+        '}\n',
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics.where((d) => d.codeName == 'ZORPHY_E001'), isEmpty);
+    });
+
+    test('an inferred-typed principalKey member defers (finding on #1453)', () {
+      // `final id = 'x';` has an inferred type; the member EXISTS so it must not
+      // be reported as "names no field", and the type is the resolver's job.
+      final diagnostics = validator.validateSource(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        "part 'nodes.zorphy.dart';\n"
+        '@ZorphyEntity(principalKey: #id)\n'
+        'abstract class \$Nodes {\n'
+        "  final id = 'x';\n"
+        '}\n',
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics.where((d) => d.codeName == 'ZORPHY_E001'), isEmpty);
+    });
+
+    test(
+      'a scalar nullable principalKey still reports E001 (resolver parity)',
+      () {
+        // A SCALAR key stays non-nullable even though composite keys allow it.
+        final diagnostics = validator.validateSource(
+          _archetypeSource(
+            annotation: '@ZorphyEntity(principalKey: #id)',
+            members: '  String? get id;',
+          ),
+          filePath: 'lib/nodes.dart',
+        );
+        expect(
+          diagnostics.where((d) => d.codeName == 'ZORPHY_E001'),
+          hasLength(1),
+        );
+      },
+    );
   });
 }

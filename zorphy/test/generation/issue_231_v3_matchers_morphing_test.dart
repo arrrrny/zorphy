@@ -566,10 +566,12 @@ void main() {
         // The matcher is withheld whole: a `Narrow<T>` arm would carry the
         // extension's `num`-bounded `T` into an `int` bound.
         expect(composed, isNot(contains('MeasureWhenE')));
-        // The morph into Narrow is withheld for the same reason; the morph
-        // out of it has no sibling method to pair with either way.
+        // The morph INTO Narrow is withheld for the same reason: the source's
+        // `num` bound does not satisfy Narrow's `int` bound. The morph OUT of
+        // Narrow into Wide IS valid under #1452's subtype-aware bounds:
+        // `T extends int` satisfies `Wide<T extends num>`.
         expect(composed, isNot(contains('changeToNarrow')));
-        expect(composed, isNot(contains('changeToWide')));
+        expect(composed, contains('changeToWide'));
       });
 
       test(

@@ -15,8 +15,13 @@ extension _BoundaryClassify on BoundaryCodecEmitter {
       return _FieldType(
         _Shape.list,
         inner: element,
+        // A nullable element (`List<Duration?>`) selects the codec of its bare
+        // type: `_strip` keeps the trailing `?`, and classifying `Duration?`
+        // as a scalar would emit a raw object in `toWire()` that
+        // `intentDigest()` cannot encode (review finding on #1468). The `?`
+        // stays on `inner` so the encoder null-guards the conversion.
         elementShape: _shapeOfType(
-          element,
+          _stripNullable(element),
           known: known,
           typeParams: typeParams,
           enumTypes: field.enumElementTypes,
@@ -30,7 +35,7 @@ extension _BoundaryClassify on BoundaryCodecEmitter {
         _Shape.set,
         inner: element,
         elementShape: _shapeOfType(
-          element,
+          _stripNullable(element),
           known: known,
           typeParams: typeParams,
           enumTypes: field.enumElementTypes,
@@ -46,8 +51,11 @@ extension _BoundaryClassify on BoundaryCodecEmitter {
         _Shape.map,
         inner: value,
         keyType: key,
+        // As with lists: a nullable map VALUE selects its bare codec so the
+        // wire conversion is not a scalar, while `inner` keeps the `?` for
+        // the encoder's null guard (review finding on #1468).
         elementShape: _shapeOfType(
-          value,
+          _stripNullable(value),
           known: known,
           typeParams: typeParams,
           enumTypes: field.enumElementTypes,

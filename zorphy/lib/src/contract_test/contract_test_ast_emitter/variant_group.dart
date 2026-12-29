@@ -305,12 +305,27 @@ extension _ContractVariantGroup on ContractTestAstEmitter {
       );
     }
 
-    groups.add(
-      _test(
-        'seeds deterministic, list-agreeing mock fixtures',
-        _mockRows(cls, variant),
-      ),
-    );
+    if (variant.fields.isNotEmpty &&
+        (spec.kind == ZorphyArchetypeKind.entity ||
+            spec.kind == ZorphyArchetypeKind.value ||
+            spec.kind == ZorphyArchetypeKind.union ||
+            spec.kind == ZorphyArchetypeKind.state)) {
+      groups.add(
+        _test(
+          'seeds deterministic, list-agreeing mock fixtures',
+          _mockRows(cls, variant),
+        ),
+      );
+    }
+
+    if (spec.kind == ZorphyArchetypeKind.intent) {
+      groups.add(
+        _test(
+          'asserts the replaySafe decision and the canonical intentDigest',
+          _intentRows(spec, variant),
+        ),
+      );
+    }
 
     return _group('$cls generated contract', groups);
   }

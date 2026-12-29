@@ -1224,6 +1224,18 @@ final _boundaryFields = <String, List<BoundaryField>>{
       type: 'Child',
       defaultValue: _defaultProbes['nested entity']!.defaultValue,
     ),
+    BoundaryField(
+      name: 'status',
+      type: 'EnhancedStatus',
+      isEnum: true,
+      enumElementTypes: {'EnhancedStatus'},
+      defaultValue: 'EnhancedStatus.active',
+    ),
+    BoundaryField(
+      name: 'nullableSet',
+      type: 'Set<String?>',
+      defaultValue: 'const <String?>{}',
+    ),
   ],
   r'$Box': [
     BoundaryField(name: 'item', type: 'T'),
@@ -1267,6 +1279,8 @@ void main() {
     'scores': <String, Object?>{'x': 1, 'y': 2},
     'labels': <String, Object?>{'primary': 'pro'},
     'child': <String, Object?>{'sku': 'sku-1', 'price': 9.5},
+    'status': 'active',
+    'nullableSet': <Object?>['x', null, 'y'],
   };
 
   final ok = Scalars.fromWire(wire);
@@ -1308,6 +1322,11 @@ void main() {
   check(v.scores['x'] == 1, 'Map<String,int> decoded');
   check(v.labels['primary'] == AccountTier.pro, 'enum map decoded by name');
   check(v.child.sku == 'sku-1', 'nested entity decoded');
+  check(v.status == EnhancedStatus.active, 'enhanced enum decoded by constant name');
+  check(
+    v.nullableSet.length == 3 && v.nullableSet.contains(null),
+    'Set<String?> decoded with a null element',
+  );
   coverage('String');
   coverage('int');
   coverage('bool');
@@ -1339,6 +1358,14 @@ void main() {
     'enum map values encode as names',
   );
   check((encoded['child'] as Map)['sku'] == 'sku-1', 'nested encodes as a map');
+  check(
+    encoded['status'] == 'active',
+    'enhanced enum encodes the constant name, not the custom field',
+  );
+  check(
+    (encoded['nullableSet'] as List).length == 3,
+    'Set<String?> encodes all elements including null',
+  );
   check(
     (encoded['stamps'] as List).single is String,
     'List<DateTime> encodes element-wise to ISO strings',
@@ -1552,6 +1579,16 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 enum AccountTier { free, pro, enterprise }
 
+// Enhanced enum with a custom `name` that shadows the constant identifier
+// (#1449): the boundary codec must encode the constant, not `this.name`.
+enum EnhancedStatus {
+  active('A'),
+  paused('P');
+
+  const EnhancedStatus(this.name);
+  final String name;
+}
+
 final class Child {
   final String sku;
   final double price;
@@ -1581,6 +1618,8 @@ final class Scalars {
   final List<AccountTier> tiers;
   final Map<String, int> scores;
   final Map<String, AccountTier> labels;
+  final EnhancedStatus status;
+  final Set<String?> nullableSet;
   final Child child;
   const Scalars.fromTrusted({
     this.s = 'def-s',
@@ -1603,6 +1642,8 @@ final class Scalars {
     this.tiers = const <AccountTier>[],
     this.scores = const <String, int>{},
     this.labels = const <String, AccountTier>{},
+    this.status = EnhancedStatus.active,
+    this.nullableSet = const <String?>{},
     this.child = const Child.fromTrusted(sku: 'def', price: 0),
   });
 

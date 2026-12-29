@@ -58,18 +58,25 @@ part 'probe.zorphy.dart';
 abstract class \$TickIntent {
   String get id;
   DateTime get at;
-  Duration get every;
+  Duration get ttl;
+  Uri get link;
+  Set<String> get every;
 }
 ''');
 
-    final message = ir.diagnostics
-        .firstWhere(
+    final e004 = ir.diagnostics
+        .where(
           (diagnostic) =>
               diagnostic.code == ZorphyDiagnosticCode.e004FieldNotEncodable,
         )
-        .message;
+        .map((diagnostic) => diagnostic.message)
+        .toList();
+    expect(e004, hasLength(1));
+    final message = e004.single;
     expect(message, contains('"every"'));
     expect(message, isNot(contains('"at"')));
+    expect(message, isNot(contains('"ttl"')));
+    expect(message, isNot(contains('"link"')));
   });
 
   // The interface rule [_singleWireInterface] owns: an explicit interface
@@ -169,6 +176,48 @@ abstract class \$ScrapePageIntent {
       expect(e004(ir), isEmpty);
     });
 
+    test(
+      'a foreign generated class paired by clean name is graded field by field',
+      () async {
+        final ir = await _resolveFiles({
+          'contract.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(discriminator: 'kind')
+abstract class \$\$ForeignPair {
+  String get note;
+}
+
+final class ForeignPair implements \$\$ForeignPair {
+  @override
+  final String note;
+  ForeignPair({required this.note});
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'note': note};
+  static ZorphyBoundaryResult<ForeignPair> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => throw UnimplementedError();
+}
+''',
+          'intents.dart': '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'contract.dart';
+
+part 'probe.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$ForeignPairIntent {
+  ForeignPair get target;
+}
+''',
+        });
+        expect(e004(ir), isEmpty);
+      },
+    );
+
     test('whose own field has no wire codec is still refused', () async {
       final ir = await _resolveFiles({
         'contract.dart': '''
@@ -176,15 +225,15 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyValue(discriminator: 'kind')
 abstract class \$ImportedData {
-  Duration get ttl;
+  Set<String> get ttl;
 }
 
 final class ImportedData implements \$ImportedData {
   @override
-  final Duration ttl;
+  final Set<String> ttl;
   ImportedData({required this.ttl});
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
-      <String, Object?>{'ttl': ttl.inMicroseconds};
+      <String, Object?>{'ttl': ttl.toList()};
   static ZorphyBoundaryResult<ImportedData> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
@@ -536,7 +585,7 @@ abstract class \$I {
 
     // L202: a NON-generic union's plain variant (no archetype declaration) is
     // payload-checked; the `!= null` mutant would treat it as declared. The
-    // plain variant carries a non-encodable Duration so the payload check
+    // plain variant carries a non-encodable Set so the payload check
     // actually refuses and the mutant is distinguishable from the correct
     // refusal.
     test(
@@ -548,13 +597,13 @@ part 'probe.zorphy.dart';
 
 @ZorphyUnion()
 abstract class \$U {
-  factory \$U.ok(Duration ttl) = \$UOk;
+  factory \$U.ok(Set<String> ttl) = \$UOk;
 }
 
 class \$UOk implements \$U {
   const \$UOk(this.ttl);
   @override
-  final Duration ttl;
+  final Set<String> ttl;
 }
 
 @ZorphyIntent(replaySafe: true)
@@ -571,7 +620,7 @@ abstract class \$I {
           isFalse,
           reason:
               'the plain variant is payload-checked (L202) and its '
-              'non-encodable Duration refuses the union',
+              'non-encodable Set refuses the union',
         );
       },
     );
@@ -617,7 +666,7 @@ abstract class \$IString {
 
     // L158: the unannotated impl `ImportedData` recovers the generated spec
     // `$ImportedData` and recurses it field by field; the non-encodable
-    // Duration refuses the value. Skipping the recovery (the `!= null`
+    // Set refuses the value. Skipping the recovery (the `!= null`
     // mutant) would accept it, so the refusal must come from the spec.
     test(
       'an imported generated value with a non-encodable field is refused',
@@ -629,17 +678,17 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 @ZorphyValue(discriminator: 'kind')
 abstract class \$ImportedData {
   String get note;
-  Duration get ttl;
+  Set<String> get ttl;
 }
 
 final class ImportedData implements \$ImportedData {
   @override
   final String note;
   @override
-  final Duration ttl;
+  final Set<String> ttl;
   ImportedData({required this.note, required this.ttl});
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
-      <String, Object?>{'note': note, 'ttl': ttl.inMicroseconds};
+      <String, Object?>{'note': note, 'ttl': ttl.toList()};
   static ZorphyBoundaryResult<ImportedData> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
@@ -663,7 +712,7 @@ abstract class \$I {
         expect(
           ir.diagnostics.map((d) => d.codeName),
           contains('ZORPHY_E004'),
-          reason: 'the imported value is recursed field by field (L158 spec recovery) and the Duration field refuses it',
+          reason: 'the imported value is recursed field by field (L158 spec recovery) and the Set field refuses it',
         );
       },
     );

@@ -42,6 +42,27 @@ Future<LibraryElement> resolveSharedPartRoot(
   return resolved.element;
 }
 
+/// Resolves [fileName] inside [dirPath] and returns a [SingleLibraryResolver]
+/// over it that ALSO carries the resolved [CompilationUnit], so the builder's
+/// AST-based checks (which need the unit to read declared part directives)
+/// work in the unit-test harness (whose Resolver otherwise throws on
+/// `compilationUnitFor`).
+Future<SingleLibraryResolver> resolveSharedPartRootResolver(
+  String dirPath,
+  String fileName,
+) async {
+  final libraryPath = '$dirPath/$fileName';
+  final collection = AnalysisContextCollection(includedPaths: [dirPath]);
+  final resolved =
+      await collection
+              .contextFor(libraryPath)
+              .currentSession
+              .getResolvedLibrary(libraryPath)
+          as ResolvedLibraryResult;
+  final unit = resolved.units.first.unit;
+  return SingleLibraryResolver(resolved.element, unit);
+}
+
 /// A [BuildStep] that records what the builder writes, so a test can assert
 /// on the exact output asset ids and bytes handed to `writeAsString`.
 class CapturingBuildStep implements BuildStep {
@@ -123,10 +144,13 @@ class CapturingBuildStep implements BuildStep {
   Future<LibrarySourceSink?> get librarySourceSink async => null;
 }
 
-/// A [Resolver] over one already-resolved root library.
+/// A [Resolver] over one already-resolved root library, carrying the resolved
+/// [CompilationUnit] so AST-based builder checks work in the unit-test
+/// harness.
 class SingleLibraryResolver implements Resolver {
-  SingleLibraryResolver(this.root);
+  SingleLibraryResolver(this.root, [CompilationUnit? unit]) : _unit = unit;
   final LibraryElement root;
+  CompilationUnit? _unit;
 
   @override
   Future<bool> isLibrary(AssetId assetId) async => true;
@@ -144,7 +168,28 @@ class SingleLibraryResolver implements Resolver {
   Future<CompilationUnit> compilationUnitFor(
     AssetId assetId, {
     bool allowSyntaxErrors = false,
-  }) => throw UnimplementedError('compilationUnitFor');
+  }) async {
+    final cached = _unit;
+    if (cached != null) return cached;
+    // Lazy fallback: callers that build the resolver from a bare LibraryElement
+    // (no unit supplied) still get the root library's unit, so AST-based
+    // builder checks (reading declared part directives) work. Cached on first
+    // resolution. The harness is single-library, so the root unit serves the
+    // builder's input.
+    final libraryPath = root.uri.toFilePath();
+    final collection = AnalysisContextCollection(
+      includedPaths: [Directory(libraryPath).parent.path],
+    );
+    final resolved =
+        await collection
+                .contextFor(libraryPath)
+                .currentSession
+                .getResolvedLibrary(libraryPath)
+            as ResolvedLibraryResult;
+    final resolvedUnit = resolved.units.first.unit;
+    _unit = resolvedUnit;
+    return resolvedUnit;
+  }
 
   @override
   Future<LibraryElement> libraryFor(

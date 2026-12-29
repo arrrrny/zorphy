@@ -117,6 +117,35 @@ class NotArchetype {}
     });
   });
 
+  group('ListCommand parity (issue 1458)', () {
+    test(
+      'lists enums and classes annotated through an import prefix',
+      () async {
+        File('${tmp.path}/color.dart')
+            .writeAsStringSync('enum Color { red, green }\n');
+        File('${tmp.path}/prefixed.dart').writeAsStringSync(
+          "import 'zorphy_annotation/zorphy_annotation.dart' as z;\n"
+          '@z.ZorphyEntity\nclass Prefixed {}\n',
+        );
+        final (_, output, _) = await _run(
+          (out, err) => ListCommand(output: out, errorOutput: err),
+          ['list', '--output', tmp.path],
+        );
+        expect(
+          output,
+          contains('Color'),
+          reason: 'the CLI list must align with MCP and list enums: $output',
+        );
+        expect(
+          output,
+          contains('Prefixed'),
+          reason:
+              'the CLI list must handle a prefixed @z.ZorphyEntity: $output',
+        );
+      },
+    );
+  });
+
   group('ValidateCommand', () {
     test('a missing directory is a runtime failure (exit 1)', () async {
       final (code, _, err) = await _run(
