@@ -27,13 +27,10 @@ abstract class $Grid {
 }
 ''';
 void main() {
-  test('diag', () async {
+  test('diag pins List<Set<MyEnum?>> emission (#1451)', () async {
     final o = await _compose(src5a);
-    final lines = o.split('\n');
-    for (var i = 0; i < lines.length; i++) {
-      if (lines[i].contains('enumByName<MyEnum>') || lines[i].contains('null ?') || (i>0 && lines[i-1].contains('nestedValue_grid') && lines[i].contains('_boundaryAs<MyEnum'))) {
-        print('L${i+1}: ${lines[i].trim()}');
-      }
-    }
+    expect(o, contains('ZorphyPatchWire.enumByName<MyEnum>'));
+    expect(o, contains('grid == null ? _value.grid : grid as List<Set<MyEnum?>>'));
+    expect(o, isNot(contains('_boundaryAs<MyEnum')));
   }, timeout: const Timeout(Duration(minutes: 2)));
 }
