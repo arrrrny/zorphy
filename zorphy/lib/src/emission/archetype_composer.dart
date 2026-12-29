@@ -96,8 +96,6 @@ part 'archetype_composer/compose_tail.dart';
 
 /// Composes a resolved [PolymorphicIr] into the v3 source fragment of one
 /// library.
-/// Composes a resolved [PolymorphicIr] into the v3 source fragment of one
-/// library.
 ///
 /// When a [registry] is provided the composer routes every emitted class
 /// through the plugin pipeline (#1461, option A — wire it up): a union root
