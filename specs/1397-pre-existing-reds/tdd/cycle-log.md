@@ -693,3 +693,66 @@ in all three; `scripts/check_cycle_log_structure.sh` passes.
   per-line/blocks (17 mutants, shifted line numbers) from a measured subset.
 - `specs/1440-record-function-types/tdd/test-list.md` — backfilled test list
   for #1480's cycle-log (every `specs/*/` needs one).
+
+## 13. PRISTINE BASE GREEN repair (task d8dfaaf3): reconcile variant_scanner Record fixtures with #1440's refusal and backfill the #1518 test list
+
+Verify11 (the full sliced suite on `5bbe06e2`) failed the emission slice at
+`test/emission/variant_scanner_test.dart`: #1480 (`4eae0a17`) added the #1440
+boundary-codec guard that throws a `StateError` for a Record/Function-typed
+field, and two long-standing variant-scanner fixtures declared
+`final (int, int) n;` / `final (int, int) pair;` while their assertions only
+target the `$Variant(...)` → `Variant.fromTrusted(...)` argument scanner.
+
+**RED evidence** (verify11 slice on `5bbe06e2`, before the fixture update):
+
+```
+$ dart test -j 2 test/emission/shared_part_builder_format_test.dart test/emission/shared_part_builder_test.dart test/emission/union_root_factories_and_statics_test.dart test/emission/variant_scanner_test.dart test/emission/wire_codec_table_emitter_test.dart test/emission/wire_codec_table_evaluated_test.dart
+00:40 +25 -1: test/emission/variant_scanner_test.dart: nested brackets/braces/parens with commas are not split [E]
+  Bad state: boundary codec: field/element type "(int, int)" is a Record or Function type with no canonical JSON form; the boundary codec cannot encode it — use a canonical JSON type (bool, num, String, Map<String, Object?>, List<...>) or a generated codec
+00:51 +36 -2: test/emission/variant_scanner_test.dart: each nested positional group splits from the next argument [E]
+  Bad state: boundary codec: field/element type "(int, int)" is a Record or Function type with no canonical JSON form; the boundary codec cannot encode it — use a canonical JSON type (bool, num, String, Map<String, Object?>, List<...>) or a generated codec
+→ 01:17 +51 -2: Some tests failed.
+```
+
+The factory calls still pass Record expressions (`n: (1, 2)` and the
+positional `(3, 4)`), so the argument-splitting behavior under test is
+unchanged; only the field declarations switch to `Object?` so the #1440
+refusal does not reject the fixture.
+
+Also on `f9840150` (#1525 `contract-test escaping`, merged while verify11 ran):
+`specs/1518-contract-test-escaping/` carried a `tdd/cycle-log.md` but no
+`tdd/test-list.md`, which `tdd_backfill_completeness_test` requires for every
+`specs/*/`.
+
+**GREEN evidence**
+
+```
+$ dart test -j 2 test/emission/variant_scanner_test.dart
+00:11 +9: All tests passed!
+
+$ dart test -j 2 test/release/dependency_constraints_unchanged_test.dart test/release/mutation_weights_inventory_test.dart test/release/tdd_backfill_completeness_test.dart test/mutation_scope_inventory_test.dart test/release/module_size_test.dart
+00:00 +21: All tests passed!
+
+$ dart test -j 2 test/mcp/zorphy_mcp_server_in_process_test.dart
+00:52 +15: All tests passed!
+```
+
+The verify11 timeout in `zorphy_mcp_server_in_process_test.dart` ("bad tool
+arguments are answered…" at 1:30) was host-load flake while a parallel
+analyze/measure ran; the file passes cleanly in 52 s alone (no code change).
+
+`dart analyze --fatal-infos` is clean in all three packages and
+`dart format --output=none --set-exit-if-changed .` passes in all three;
+`scripts/check_cycle_log_structure.sh` passes.
+
+**What changed:**
+
+- `zorphy/test/emission/variant_scanner_test.dart` — the two Record-typed
+  fixture fields (`(int, int) n`, `(int, int) pair`) become `Object?`, with a
+  comment pointing at the #1440 codec refusal; the factory-call Record
+  expressions and every assertion stay as they were.
+- `specs/1518-contract-test-escaping/tdd/test-list.md` — backfilled test list
+  for #1525's cycle-log.
+- `zorphy/mutation-weights.txt` — refreshed `sample_value_ast_builder.dart`
+  after #1525 changed its shape (82 → 74 mutants; `ast_helpers.dart` 8 and
+  `boundary_rows.dart` 16 re-measured unchanged).
