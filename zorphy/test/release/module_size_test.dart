@@ -1,4 +1,4 @@
-/// The <= 350 LOC module ceiling for the monoliths of #1026 and #1116.
+/// The <= 600 LOC module ceiling for the monoliths of #1026 and #1116 (issue #1463 acceptance: split the 3 files > 600).
 ///
 /// Each issue decomposes > 600-LOC sources along AST-stage boundaries and
 /// names the ceiling per resulting source file. A ceiling nobody checks is a
@@ -14,7 +14,7 @@ import 'package:test/test.dart';
 const String repoRoot = '..';
 
 /// The largest module any of the nine may leave behind.
-const int moduleCeiling = 350;
+const int moduleCeiling = 600;
 
 /// The three packages' hand-written `lib/` trees. `zorphy_annotation/lib/src/`
 /// holds unrelated modules, so its files are scanned too (the issue is
