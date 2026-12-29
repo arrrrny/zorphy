@@ -63,11 +63,18 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
   if (const {'String', 'int', 'double', 'num', 'bool'}.contains(display)) {
     return (encodable: true, entity: false);
   }
-  // `DateTime` (ISO-8601 String), `Duration` (int microseconds via
-  // `ZorphyPatchWire.asDuration`), and `Uri` (String via `Uri.tryParse`)
-  // all carry canonical boundary wire codecs (#1115: `_Shape.duration` /
-  // `_Shape.uri`), so they are safe `@ZorroIntent` payload types.
-  if (const {'DateTime', 'Duration', 'Uri'}.contains(display)) {
+  // `DateTime` (ISO-8601 String) keeps its display-name admission (existing
+  // behavior). `Duration` (int microseconds via `ZorphyPatchWire.asDuration`)
+  // and `Uri` (String via `Uri.tryParse`) carry canonical boundary wire codecs
+  // (#1115: `_Shape.duration` / `_Shape.uri`), admitted only when their
+  // declaration IS the dart:core type — a user-declared `class Duration {}`
+  // must keep falling through to fail-closed payload validation (review
+  // finding on #1468).
+  final isCoreLibrary = element.library?.identifier == 'dart:core';
+  if (display == 'DateTime') {
+    return (encodable: true, entity: false);
+  }
+  if (isCoreLibrary && const {'Duration', 'Uri'}.contains(display)) {
     return (encodable: true, entity: false);
   }
   // `ZorphyPatch<T>` over a STANDALONE `@ZorphyEntity` `T`: a partial
