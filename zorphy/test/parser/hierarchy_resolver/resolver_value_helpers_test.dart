@@ -5,7 +5,7 @@
 //
 // Pinned through the resolver's public entry point: a `@ZorphyValue` payload is
 // a canonical command payload only when its OWN fields are encodable, so a
-// nested `Duration` is still refused (issue #606 review, arrrrny/zorphy#1277).
+// nested `Set` is still refused (issue #606 review, arrrrny/zorphy#1277).
 // A prefix-qualified type is written in source but resolved by element, so the
 // qualifier must be matched to the resolved interface, not read as a type.
 
@@ -55,15 +55,15 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyValue(discriminator: 'kind')
 abstract class \$ImportedData {
-  Duration get ttl;
+  Set<String> get ttl;
 }
 
 final class ImportedData implements \$ImportedData {
   @override
-  final Duration ttl;
+  final Set<String> ttl;
   ImportedData({required this.ttl});
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
-      <String, Object?>{'ttl': ttl.inMicroseconds};
+      <String, Object?>{'ttl': ttl.toList()};
   static ZorphyBoundaryResult<ImportedData> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
@@ -100,7 +100,7 @@ part 'contract.zorphy.dart';
 
 @ZorphyValue(discriminator: 'kind')
 abstract class \$BaseData {
-  Duration get ttl;
+  Set<String> get ttl;
 }
 
 @ZorphyValue(discriminator: 'kind')
@@ -110,12 +110,12 @@ abstract class \$ChildData implements \$BaseData {
 
 final class ChildData implements \$ChildData {
   @override
-  final Duration ttl;
+  final Set<String> ttl;
   @override
   final String note;
   ChildData({required this.ttl, required this.note});
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
-      <String, Object?>{'ttl': ttl.inMicroseconds, 'note': note};
+      <String, Object?>{'ttl': ttl.toList(), 'note': note};
   static ZorphyBoundaryResult<ChildData> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
@@ -141,7 +141,7 @@ abstract class \$ScrapePageIntent {
       contains('ChildData'),
       reason:
           'the generated payload carries ancestor fields, so an inherited '
-          'Duration must refuse exactly like one declared directly',
+          'Set must refuse exactly like one declared directly',
     );
   });
 
