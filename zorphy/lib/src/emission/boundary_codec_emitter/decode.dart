@@ -189,6 +189,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
         wireCodecs: field.wireInterfaceCodecs,
+        unknownEnumValue: field.unknownEnumValue,
       ),
     );
     body
@@ -235,6 +236,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
         wireCodecs: field.wireInterfaceCodecs,
+        unknownEnumValue: field.unknownEnumValue,
       ),
     );
     body
@@ -272,9 +274,13 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         ? keyNullable
               ? 'entry.key == null ? null : '
                     'ZorphyPatchWire.enumByName<$bareKey>('
-                    '$bareKey.values, entry.key, path_$suffix, violations)'
+                    '$bareKey.values, entry.key, path_$suffix, violations, '
+                    'unknownValue: ${field.unknownEnumValue ?? 'null'}, '
+                    'mode: mode)'
               : 'ZorphyPatchWire.enumByName<$bareKey>('
-                    '$bareKey.values, entry.key, path_$suffix, violations)'
+                    '$bareKey.values, entry.key, path_$suffix, violations, '
+                    'unknownValue: ${field.unknownEnumValue ?? 'null'}, '
+                    'mode: mode)'
         : 'ZorphyPatchWire.mapKey<$keyType>('
               'entry.key, path_$suffix, violations)';
     final body = <Code>[
@@ -310,6 +316,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
         wireCodecs: field.wireInterfaceCodecs,
+        unknownEnumValue: field.unknownEnumValue,
       ),
     );
     body.addAll([
