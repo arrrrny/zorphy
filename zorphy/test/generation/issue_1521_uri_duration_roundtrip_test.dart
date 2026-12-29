@@ -225,7 +225,7 @@ void main() {
       expect(lines['json'], contains('"endpoints"'));
       expect(lines['json'], contains('https://a.example/1'));
       expect(lines['json'], contains('"timeouts"'));
-      expect(lines['json'], contains('30000000')); // 30s in ms
+      expect(lines['json'], contains('30000000')); // 30s in µs
       expect(lines['json'], contains('null'));
       expect(lines['json'], contains('2026-01-02T00:00:00.000Z'));
 
