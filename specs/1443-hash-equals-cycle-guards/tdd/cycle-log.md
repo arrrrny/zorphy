@@ -80,3 +80,28 @@ deferred to the merge gate, per the brief's slicing rule.
   the no-crash guarantee and the identical short-circuit, not the cap verdict.
 - Cyclic equals uses the pair-assumption pattern from `query/filter.dart`;
   the hash uses an active-container sentinel so isomorphic cycles hash equal.
+
+---
+
+## Follow-up (review round 2, #1467) — cross-length cycle equality
+
+- Finding: `zuraffa-review[bot]` on `zorphy_annotation/lib/src/equality.dart:285` —
+  `_deepHashValue`'s fixed `_cycleHashSentinel` on re-entry vs
+  `_deepCollections`' pair-assumption made a 1-cycle compare EQUAL to a 2-cycle
+  while hashing differently (equals/hashCode contract violation).
+- Fix: `_deepCollections` now tracks the DFS path as a list and, on re-entry,
+  compares both sides' minimal cycle periods (new `_minimalPeriod` helper under
+  identity); differing periods answer `false` instead of assuming equal.
+  Isomorphic cycles (equal periods) still close equal. Hash unchanged — with
+  the verdict corrected, the `a == b => a.hashCode == b.hashCode` invariant
+  holds (cross-length is now unequal and hashes differ; same-length isomorphic
+  cycles still hash equal).
+- **RED evidence (pre-fix tree, new test present):**
+  `dart test -j 2 test/equality_test.dart --plain-name "1-cycle"`
+  → `Expected: false / Actual: <true>` at `test/equality_test.dart:366`.
+- **GREEN evidence (fix restored):**
+  `dart test -j 2 test/equality_test.dart test/list_patch_op_test.dart
+  test/list_patch_delta_test.dart test/map_patch_delta_test.dart
+  test/patch_collections_test.dart` → `00:01 +79: All tests passed!`;
+  `dart analyze lib/src/equality.dart` → `No issues found!`
+- Full suite deferred to the merge gate, per the brief's slicing rule.

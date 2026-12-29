@@ -27,7 +27,7 @@ class ListEquality<T> {
   bool equals(List<Object?>? a, List<Object?>? b) {
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
-    return _deepCollections(a, b, <_ObjectPair>{}, <_ObjectPair, bool>{}, 0);
+    return _deepCollections(a, b, <_ObjectPair>[], <_ObjectPair, bool>{}, 0);
   }
 
   /// Hash of [list] consistent with [equals].
@@ -53,7 +53,7 @@ class MapEquality<K, V> {
   bool equals(Map<Object?, Object?>? a, Map<Object?, Object?>? b) {
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
-    return _deepCollections(a, b, <_ObjectPair>{}, <_ObjectPair, bool>{}, 0);
+    return _deepCollections(a, b, <_ObjectPair>[], <_ObjectPair, bool>{}, 0);
   }
 
   /// Hash of [map] consistent with [equals].
@@ -123,7 +123,7 @@ abstract final class ZorphyCollections {
 }
 
 bool _deepEquals(Object? a, Object? b) =>
-    _deepCollections(a, b, <_ObjectPair>{}, <_ObjectPair, bool>{}, 0);
+    _deepCollections(a, b, <_ObjectPair>[], <_ObjectPair, bool>{}, 0);
 
 /// Identity-keyed pair of objects, used to track collection comparisons.
 class _ObjectPair {
@@ -152,7 +152,7 @@ class _ObjectPair {
 bool _deepCollections(
   Object? a,
   Object? b,
-  Set<_ObjectPair> inProgress,
+  List<_ObjectPair> inProgress,
   Map<_ObjectPair, bool> completed,
   int depth,
 ) {
@@ -163,7 +163,22 @@ bool _deepCollections(
   final pair = _ObjectPair(a as Object, b as Object);
   final decided = completed[pair];
   if (decided != null) return decided;
-  if (!inProgress.add(pair)) return true; // cycle: assume equal, may falsify
+  final cycleIndex = inProgress.indexOf(pair);
+  if (cycleIndex != -1) {
+    // Cycle re-entry: the pair is on the current path. The classic
+    // pair-assumption (assume equal) is only sound when both sides' sub-cycles
+    // have the same minimal period — a 1-cycle compared to a 2-cycle must not
+    // close as equal while hashing differently (review finding, #1467).
+    final leftCycle = <Object>[
+      for (var i = cycleIndex; i < inProgress.length; i++) inProgress[i].a,
+    ];
+    final rightCycle = <Object>[
+      for (var i = cycleIndex; i < inProgress.length; i++) inProgress[i].b,
+    ];
+    if (_minimalPeriod(leftCycle) != _minimalPeriod(rightCycle)) return false;
+    return true; // isomorphic cycle: assume equal, may falsify
+  }
+  inProgress.add(pair);
   bool result;
   try {
     result = _compareCollections(a, b, inProgress, completed, depth);
@@ -174,10 +189,32 @@ bool _deepCollections(
   return result;
 }
 
+/// Minimal period (1..[seq.length]) of [seq] under identity, or [seq.length]
+/// when no shorter period fits. A closed cycle's component sequence is
+/// periodic under identity because the path revisits the same object
+/// instances; this is what makes a re-entry cycle-length-aware — a length-1
+/// cycle and a length-2 cycle have different minimal periods and must not
+/// compare equal.
+int _minimalPeriod(List<Object> seq) {
+  final n = seq.length;
+  if (n <= 1) return n;
+  for (var p = 1; p < n; p++) {
+    var ok = true;
+    for (var k = 0; k + p < n; k++) {
+      if (!identical(seq[k], seq[k + p])) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return p;
+  }
+  return n;
+}
+
 bool _compareCollections(
   Object a,
   Object b,
-  Set<_ObjectPair> inProgress,
+  List<_ObjectPair> inProgress,
   Map<_ObjectPair, bool> completed,
   int depth,
 ) {
@@ -224,7 +261,7 @@ bool _compareCollections(
 bool _setEqualsIn(
   Set<Object?> a,
   Set<Object?> b,
-  Set<_ObjectPair> inProgress,
+  List<_ObjectPair> inProgress,
   Map<_ObjectPair, bool> completed,
   int depth,
 ) {
