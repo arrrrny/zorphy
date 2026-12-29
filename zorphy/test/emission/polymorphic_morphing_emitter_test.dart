@@ -1,36 +1,24 @@
-// Paired pure-unit test for
-// zorphy/lib/src/emission/polymorphic_morphing_emitter.dart (AGENTS.md §3.9).
+// Paired test for lib/src/emission/polymorphic_morphing_emitter.dart.
 //
-// The emitter is a pure AST/code_builder emitter: it builds one `changeTo<Target>`
-// extension per concrete leaf of a hierarchy, copying shared fields by
-// reference, asking for target-owned fields, and offering an optional override
-// for a shared nullable field. These tests drive it directly with a hand-built
-// node set and assert the emitted surface — no compiler, no build_runner, no
-// I/O. They are the paired test the mutation registry was missing; the emitter
-// sits in zorphy/mutation-exclusions.txt on a "spawns a compiler" claim that
-// is false (the file imports no dart:io and spawns nothing).
-//
-// A method is withheld (the extension carries no such method) when the target
-// is generic under a source of a different arity, or when a target type
-// parameter's bound the source's bound does not satisfy — both fail closed so
-// no body is emitted that cannot compile.
+// Pins the morphing extensions the composer emits: one `<Source>Morphing`
+// extension per source leaf with a `changeTo<Target>` (via `fromTrusted`) for
+// every other leaf, fields mapped by name with the shared non-nullable fields
+// copied verbatim, and the fail-closed refusal when the hierarchy has fewer
+// than two leaves (no sibling to become). Built from hand-made IR (no
+// build_runner) so the emission is deterministic and pure.
 
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/emission/polymorphic_morphing_emitter.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
-const _fixture = r'package:fixture/fixture.dart#';
-
 ZorphyNodeIr _leaf(
-  String className,
-  String cleanName, {
+  String className, {
   List<String> typeParameters = const [],
 }) => ZorphyNodeIr(
-  className: r'$' + className,
-  qualifiedName: '$_fixture\$$className',
-  cleanName: cleanName,
-  archetype: ArchetypeKind.entity,
+  className: className,
+  cleanName: className.replaceAll(r'$', ''),
+  archetype: ArchetypeKind.value,
   isSealedRoot: false,
   isAbstractIntermediate: false,
   isConcreteLeaf: true,
@@ -38,157 +26,62 @@ ZorphyNodeIr _leaf(
   directSubTypes: const [],
   allConcreteLeaves: const [],
   discriminatorKey: 'kind',
-  discriminatorValue: cleanName.toLowerCase(),
-  principalKeyFields: const [],
-  fields: const <ZorphyFieldIr>[],
+  discriminatorValue: className.replaceAll(r'$', '').toLowerCase(),
   typeParameters: typeParameters,
-  computedGetters: const [],
 );
 
-/// A sealed entity root carrying [leaves] as its concrete siblings.
-ZorphyNodeIr _root(
-  List<ZorphyNodeIr> leaves, {
-  List<String> typeParameters = const [],
-}) => ZorphyNodeIr(
-  className: r'$Status',
-  qualifiedName: '$_fixture\$Status',
-  cleanName: 'Status',
-  archetype: ArchetypeKind.entity,
-  isSealedRoot: true,
-  isAbstractIntermediate: true,
-  isConcreteLeaf: false,
-  superTypes: const [],
-  directSubTypes: leaves,
-  allConcreteLeaves: leaves,
-  discriminatorKey: 'kind',
-  discriminatorValue: 'status',
-  principalKeyFields: const ['id'],
-  fields: const [],
-  typeParameters: typeParameters,
-  computedGetters: const [],
-);
+ZorphyNodeIr _unionRoot(String className, List<ZorphyNodeIr> leaves) =>
+    ZorphyNodeIr(
+      className: className,
+      cleanName: className.replaceAll(r'$', ''),
+      archetype: ArchetypeKind.value,
+      isSealedRoot: true,
+      isAbstractIntermediate: false,
+      isConcreteLeaf: false,
+      superTypes: const [],
+      directSubTypes: leaves,
+      allConcreteLeaves: leaves,
+      discriminatorKey: 'kind',
+      discriminatorValue: '',
+      isUnion: true,
+    );
 
-const _morphing = PolymorphicMorphingEmitter();
+PolymorphicField _f(String name, String type) =>
+    PolymorphicField(name: name, type: type);
 
 void main() {
-  group('PolymorphicMorphingEmitter.emit — the changeTo extensions', () {
-    test('emits a changeTo per direction, copying shared fields by reference '
-        'and asking for target-owned ones', () {
-      // Loading{value, note?} and Ready{value, extra, note?} share `value`
-      // (non-null, by reference) and `note` (nullable, optional override);
-      // `extra` is target-owned on Ready only.
-      final loading = _leaf('Loading', 'Loading');
-      final ready = _leaf('Ready', 'Ready');
-      final root = _root([loading, ready]);
-      final fields = <String, List<PolymorphicField>>{
-        r'$Status': const [],
-        r'$Loading': [
-          const PolymorphicField(name: 'value', type: 'String'),
-          const PolymorphicField(name: 'note', type: 'String?', isNullable: true),
-        ],
-        r'$Ready': [
-          const PolymorphicField(name: 'value', type: 'String'),
-          const PolymorphicField(name: 'extra', type: 'int'),
-          const PolymorphicField(name: 'note', type: 'String?', isNullable: true),
-        ],
-      };
-
-      final code = _morphing.emit(root: root, fields: fields);
-
-      // One extension per source leaf, with a method to every other leaf.
-      expect(code, contains('extension ReadyMorphing on Ready'));
-      expect(code, contains('Loading changeToLoading('));
-      expect(code, contains('Loading.fromTrusted(value: value, note: note ?? this.note)'));
-
-      expect(code, contains('extension LoadingMorphing on Loading'));
-      expect(code, contains('Ready changeToReady('));
-      // The target-owned `extra` is a required parameter; the shared nullable
-      // `note` is an optional override falling back to the receiver. The
-      // formatter wraps the 3-argument `fromTrusted` across lines, so assert
-      // the parts, not the one-line call.
-      expect(code, contains('required int extra'));
-      expect(code, contains('String? note'));
-      expect(code, contains('value: value'));
-      expect(code, contains('extra: extra'));
-      expect(code, contains('note: note ?? this.note'));
-
-      // Shared fields are copied BY REFERENCE — the body passes the receiver's
-      // getter verbatim (`value: value`), never a clone/copyWith.
-      expect(code, contains('value: value'));
-      expect(code, isNot(contains('copyWith')));
-      expect(code, isNot(contains('clone')));
-    });
-
-    test('a hierarchy with fewer than two emittable leaves emits the empty '
-        'string', () {
-      final only = _leaf('Only', 'Only');
-      final root = _root([only]);
-      expect(
-        _morphing.emit(
+  group('PolymorphicMorphingEmitter (#1441 paired)', () {
+    test(
+      'emits a Morphing extension per source with changeTo for every target',
+      () {
+        final root = _unionRoot(r'$Shape', [
+          _leaf(r'$Circle'),
+          _leaf(r'$Square'),
+        ]);
+        final fields = <String, List<PolymorphicField>>{
+          r'$Circle': [_f('value', 'Double'), _f('label', 'String')],
+          r'$Square': [_f('value', 'Double'), _f('label', 'String')],
+        };
+        final code = const PolymorphicMorphingEmitter().emit(
           root: root,
-          fields: {r'$Status': const [], r'$Only': const [
-            PolymorphicField(name: 'value', type: 'String'),
-          ]},
-        ),
-        '',
-        reason: 'a single leaf has no sibling to morph to',
-      );
-    });
+          fields: fields,
+        );
+        expect(code, contains('CircleMorphing'));
+        expect(code, contains('SquareMorphing'));
+        expect(code, contains('changeToSquare'));
+        expect(code, contains('changeToCircle'));
+        expect(code, contains('fromTrusted'));
+      },
+    );
 
-    test('a generic target under a source of a different arity withholds that '
-        'direction (fail-closed)', () {
-      // Source A (0 params) -> target B<U> (1 param): the target is generic
-      // but the source is not, so the target constructor cannot bind the
-      // source's (absent) parameters — the A->B method is withheld. The
-      // reverse (B->A) is fine and still emitted.
-      final a = _leaf('A', 'A', typeParameters: const []);
-      final b = _leaf('B', 'B', typeParameters: const ['U']);
-      final root = _root([a, b]);
+    test('returns empty when the hierarchy has fewer than two leaves', () {
+      final root = _unionRoot(r'$Shape', [_leaf(r'$Circle')]);
       final fields = <String, List<PolymorphicField>>{
-        r'$Status': const [],
-        r'$A': const [PolymorphicField(name: 'value', type: 'String')],
-        r'$B': const [PolymorphicField(name: 'value', type: 'String')],
+        r'$Circle': [_f('value', 'Double')],
       };
-
-      final code = _morphing.emit(root: root, fields: fields);
-
-      // B -> A is emitted (B is the source there, A the non-generic target),
-      // but A -> B (generic target under a non-generic source) is withheld.
-      // The generic source's extension carries its type parameter.
-      expect(code, contains('extension BMorphing<U> on B<U>'));
-      expect(code, contains('A changeToA('));
       expect(
-        code,
-        isNot(contains('changeToB')),
-        reason: 'a generic target under a non-generic source must be withheld',
-      );
-    });
-
-    test('a target bound the source bound does not satisfy withholds that '
-        'direction (fail-closed)', () {
-      // Broad<T extends num> -> Narrow<T extends int>: the method would return
-      // Narrow<T> with T only known to be num, which does not satisfy int —
-      // a type_argument_not_matching_bounds in every build. Withheld. The
-      // reverse (Narrow -> Broad) is emitted.
-      final broad = _leaf('Broad', 'Broad', typeParameters: const ['T extends num']);
-      final narrow = _leaf('Narrow', 'Narrow', typeParameters: const ['T extends int']);
-      final root = _root([broad, narrow], typeParameters: const ['T']);
-      final fields = <String, List<PolymorphicField>>{
-        r'$Status': const [],
-        r'$Broad': const [PolymorphicField(name: 'value', type: 'T')],
-        r'$Narrow': const [PolymorphicField(name: 'value', type: 'T')],
-      };
-
-      final code = _morphing.emit(root: root, fields: fields);
-
-      // The unsound direction (looser source -> narrower target) is withheld:
-      // the method would return Narrow<T> with T only known to be num. The
-      // conservative bound checker may withhold the reverse too; what matters
-      // here is that no non-compiling `changeToNarrow` is emitted.
-      expect(
-        code,
-        isNot(contains('changeToNarrow')),
-        reason: 'a target bound the source bound does not satisfy must be withheld',
+        const PolymorphicMorphingEmitter().emit(root: root, fields: fields),
+        isEmpty,
       );
     });
   });

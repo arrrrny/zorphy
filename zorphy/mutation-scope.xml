@@ -250,25 +250,18 @@
     <file>lib/src/emission/intent_emitter/class_members_copy_with.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_scans.dart</file>
     <file>lib/src/emission/entity_descriptor_generator.dart</file>
+    <file>lib/src/emission/construct_mode.dart</file>
   </files>
   <commands>
-    <!-- The sweep ladder, cheapest first (issue #1441). Command 1 is the fast
-         pure-unit script: runtime pure-unit + CLI + the #1303 four files +
-         wire_codec + migration + polymorphic_class_emitter + variant_scanner +
-         the MCP definitions/more_tools rungs + the paired
-         polymorphic_matcher/polymorphic_morphing emitter tests + the pure-AST
-         entity_fields test + the other excluded emitters' tests + the annotation
-         suite. Command 2 is the analyzer-backed const-constructor/intent leg;
-         command 3 is the broad analyzer-tagged pass; commands 4-5 are the heavy
-         contract/compiler suites, strictly last. Every mutant is killed by a
-         cheap pure-unit rung first, so none pays the ~76 s analyzer pass or the
-         ~2 m contract suite before the cheap rungs kill it. The analyzer/heavy
-         are separate commands (not one script) so each stays under the harness
-         per-command timeout in the unmodified baseline. -->
-    <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>
-    <command group="test" expected-return="0" working-directory="." timeout="1800">dart test -j 2 test/parser/bare_identifier_test.dart test/parser/polymorphic_ir_test.dart test/emission/issue_823_const_constructor_test.dart test/runtime/intent_emitter_evaluated_test.dart</command>
-    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 --tags analyzer test/runtime</command>
-    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart</command>
-    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/emission/entity_fields_generator_compiler_test.dart</command>
+    <!-- The ladder lives in scripts/mutation_test_command.sh (issue #1441):
+         Rung 1 (cheap --exclude-tags analyzer pass), the fast pure-unit rungs
+         (CLI, emission unit, migration, MCP unit, annotation suite, and the
+         paired tests of the emitters promoted out of the exclusion registry),
+         then the analyzer pass, then the heavy contract/evaluated suite
+         strictly last. The script runs them in that order with `set -e`, so a
+         mutant a cheap rung kills never pays the analyzer pass or the contract
+         test. One command here; the per-rung rationale and the fast-to-slow
+         order are in the script. -->
+    <command group="test" expected-return="0" working-directory="." timeout="3600">bash ../scripts/mutation_test_command.sh</command>
   </commands>
 </mutations>

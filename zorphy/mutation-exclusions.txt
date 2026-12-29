@@ -26,4 +26,3 @@ lib/src/emission/mock_fixture_emitter.dart	runs build_runner per mutant: the swe
 lib/src/emission/polymorphic_class_emitter.dart	emits the polymorphic class and spawns a compiler: the sweep never returns (measured, no report at 3600s)
 lib/src/emission/polymorphic_matcher_emitter.dart	emits the matcher and spawns a compiler: the sweep never returns (measured, no report at 3600s)
 lib/src/emission/polymorphic_morphing_emitter.dart	emits the morphing surface and spawns a compiler: the sweep never returns (measured, no report at 3600s)
-lib/src/emission/construct_mode.dart	emits the construct-mode dispatch and spawns a compiler while emitting: the cheap ladder does not return (measured: full ladder at 25% after 7m, ETA ~11m/mutant; same category as the sibling compiler-spawn exclusions)

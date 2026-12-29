@@ -514,6 +514,26 @@ void main() {
             '<path>`, then lower the budget:'
             '\n${unmeasured.join('\n')}',
       );
+
+      // A `no-report` probe verdict is INCONCLUSIVE, not a settled measurement:
+      // it means the sweep produced no verdict, so it must not sit behind a
+      // declared exclusion as if it proved the file cannot be swept. Reject it
+      // here so an exclusion can never rest on an inconclusive probe (#1441:
+      // construct_mode.dart used to carry a `no-report 0 0 0` row). The file
+      // must be re-probed to a real verdict (promotable/excluded with counts)
+      // or removed from the registry.
+      final noReportSettle = excludes
+          .where((String path) => rows[path]?.verdict == 'no-report')
+          .toList(growable: false);
+      expect(
+        noReportSettle,
+        isEmpty,
+        reason:
+            'A declared exclusion resting on an inconclusive `no-report` probe '
+            'is not a measurement. Re-probe it to a real verdict or remove it '
+            'from $exclusionRegistryPath:\n'
+            '${noReportSettle.join('\n')}',
+      );
     });
 
     test('the probe record has no stale bookkeeping', () {

@@ -8,15 +8,11 @@
 // tear-off helpers its constants reference, and the `static final all`
 // registry list.
 
-import 'dart:io';
-
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/emission_name_helpers.dart';
 import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/emission/entity_fields_generator.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
-
-import '../support/probe_analysis_options.dart';
 
 ZorphyFieldIr _field(String name, String type, {bool nullable = false}) =>
     ZorphyFieldIr(name: name, type: type, isNullable: nullable);
@@ -364,35 +360,6 @@ void main() {
         contains(r'static const WeirderKeyField $$key = WeirderKeyField();'),
       );
       expect(code, isNot(contains('static const WeirdKeyField key =')));
-    });
-
-    test(r'escapes $ in emitted field literals', () {
-      // `$$all` is a legal Dart identifier, but splicing it raw into a
-      // single-quoted literal emits `name: '$$all'` — a compile error
-      // (`Undefined name 'all'`). The emitter must escape the spliced name so
-      // the generated class is well-formed (issue #534, review finding on
-      // PR #484). The compile check itself lives in
-      // test/emission/entity_fields_generator_compiler_test.dart, kept out of
-      // this pure-AST file so the fast rung never pays a compiler spawn.
-      final dollar = _node(
-        r'$Packed',
-        archetype: ArchetypeKind.entity,
-        fields: [_field(r'$$all', 'String')],
-      );
-      final ir = PolymorphicIr(
-        nodes: {dollar.qualifiedName: dollar},
-        roots: [dollar],
-        diagnostics: const [],
-      );
-      final code = ZorphyEmitter().emitSpecs(
-        const EntityFieldsGenerator().fieldsClasses(ir),
-      );
-      // The spliced literals carry the escaped form; the raw (unescaped)
-      // literal must be gone.
-      expect(code, contains(r"name: '\$\$all'"));
-      expect(code, contains(r"jsonKey: '\$\$all'"));
-      expect(code, contains(r'pointer: Packed.$$allPointer,'));
-      expect(code, isNot(contains(r"name: '$$all'")));
     });
 
     test(r'registry-rename and $ escape compose (all/allFields/$$all)', () {

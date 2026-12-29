@@ -602,4 +602,66 @@ abstract class $ProbeDoc {
       );
     });
   });
+
+  group('zorphy#1441 — the composer always emits the union contract and codec helpers', () {
+    test('a union root gets its matcher and morphing extensions (the union contract)', () async {
+      // Pins that _addUnionContractFragments (archetype_composer.dart:284) runs:
+      // removing it drops these extensions and the test fails. (#1441 survivor)
+      final out = await _compose(
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+@ZorphyUnion()
+abstract class $Shape {}
+@ZorphyValue()
+class $Circle implements $Shape { final double radius; const $Circle(this.radius); }
+@ZorphyValue()
+class $Square implements $Shape { final double side; const $Square(this.side); }
+''',
+      );
+      expect(
+        out,
+        contains('ShapeWhenE'),
+        reason: 'the union matcher extension',
+      );
+      expect(
+        out,
+        contains('CircleMorphing'),
+        reason: 'the union morphing extension',
+      );
+      expect(
+        out,
+        contains('SquareMorphing'),
+        reason: 'the sibling morphing extension',
+      );
+    });
+
+    test('a codec-bearing library emits its codec helper/lens/field fragments', () async {
+      // Pins that _addCodecHelperFragments (archetype_composer.dart:258, fed by
+      // the non-empty codecNodes at :254) runs: clearing codecNodes or removing
+      // the call drops these fragments and the test fails. (#1441 survivors)
+      final out = await _compose(
+        '$_annotationImport'
+        r'''
+part 'nodes.zorphy.dart';
+@ZorphyValue()
+class $Money { final int cents; const $Money(this.cents); }
+@ZorphyUnion()
+abstract class $Ev {}
+@ZorphyValue()
+class $Ping implements $Ev {}
+''',
+      );
+      expect(
+        out,
+        contains('Lenses'),
+        reason: 'the lens fragments from _addCodecHelperFragments',
+      );
+      expect(
+        out,
+        contains('Fields'),
+        reason: 'the fields fragments from _addCodecHelperFragments',
+      );
+    });
+  });
 }

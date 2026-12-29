@@ -87,5 +87,40 @@ void main() {
       expect(mode, isNot(ConstructMode.dispatchLocal));
       expect(mode, ConstructMode.foreignBase);
     });
+
+    test(
+      'descendantLeaves returns only the concrete leaves below the node',
+      () {
+        final leafA = _node('pkg|lib#A', 'A', const []);
+        final leafB = _node('pkg|lib#B', 'B', const []);
+        final mid = _node('pkg|lib#Mid', 'Mid', [leafA, leafB]);
+        final root = _node('pkg|lib#Root', 'Root', [mid]);
+        // Depth-first: the two leaves, not the intermediate Mid. A mutant that
+        // adds a non-leaf or mis-walks changes this list.
+        expect(descendantLeaves(root), [leafA, leafB]);
+      },
+    );
+
+    test('constructMode filters descendants by localQualNames (foreignBase when all foreign)', () {
+      final leafA = _node('pkg|lib#A', 'A', const []);
+      final leafB = _node('pkg|lib#B', 'B', const []);
+      final root = _node('pkg|lib#Root', 'Root', [leafA, leafB]);
+      final full = PolymorphicIr(
+        nodes: {'pkg|lib#Root': root, 'pkg|lib#A': leafA, 'pkg|lib#B': leafB},
+        roots: [root],
+        diagnostics: const [],
+      );
+      // Both descendants are foreign to this part -> stub, not dispatchLocal.
+      // Ignoring the localQualNames filter would say dispatchLocal here.
+      expect(
+        constructMode(root, full, localQualNames: {'pkg|lib|Other'}),
+        ConstructMode.foreignBase,
+      );
+      // One local leaf remains -> dispatchLocal (filter applied, not ignored).
+      expect(
+        constructMode(root, full, localQualNames: {'pkg|lib#A'}),
+        ConstructMode.dispatchLocal,
+      );
+    });
   });
 }
