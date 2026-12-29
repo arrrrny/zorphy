@@ -86,7 +86,13 @@ void main() {
       // The boundary codec already routes it (the #1035 fix): the fixture is
       // a valid wire type and the divergence below is patch-only.
       expect(source, contains('PriceWire.fromWire( map_price'));
-      expect(source, contains('PriceWire.fromWire(map).fold<PriceWire?>('));
+      expect(
+        source,
+        contains(
+          'PriceWire.fromWire( map, mode: mode, maxDepth: maxDepth, '
+          'depth: (depth) + 1, ).fold<PriceWire?>(',
+        ),
+      );
       expect(
         source,
         isNot(contains('ZorphyPatchWire.as<PriceWire>(')),

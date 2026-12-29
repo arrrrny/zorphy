@@ -201,7 +201,7 @@ final class ZorphyWireCodecTable<Base> {
         targetType: typeName,
         violations: <FieldViolation>[
           FieldViolation(
-            path: typeName,
+            path: '',
             expected: 'a registered type name',
             actual: 'unknown',
           ),
@@ -219,7 +219,7 @@ final class ZorphyWireCodecTable<Base> {
           targetType: entry.typeName,
           violations: <FieldViolation>[
             FieldViolation(
-              path: typeName,
+              path: '',
               expected: 'a decodable wire map',
               actual: 'decoder threw',
             ),
@@ -235,7 +235,7 @@ final class ZorphyWireCodecTable<Base> {
               targetType: entry.typeName,
               violations: <FieldViolation>[
                 FieldViolation(
-                  path: typeName,
+                  path: '',
                   expected: 'a decodable wire map',
                   actual: 'rejected',
                 ),
@@ -247,7 +247,7 @@ final class ZorphyWireCodecTable<Base> {
         targetType: entry.typeName,
         violations: <FieldViolation>[
           FieldViolation(
-            path: typeName,
+            path: '',
             expected: 'a decodable wire map',
             actual: 'decoder threw',
           ),

@@ -63,6 +63,12 @@ extension _IntentCopyWithMembers on IntentEmitter {
                     // are untouched.
                     p.type = refer('Object?');
                     p.defaultTo = Code(sentinel);
+                  } else if (superInterface != null &&
+                      !_isTypeParameterField(node, field) &&
+                      _ancestorWidensField(node, field)) {
+                    // Match the ancestor's `Object?` parameter (no default) so
+                    // the inherited override stays valid.
+                    p.type = refer('Object?');
                   } else {
                     p.type = refer(paramType(field));
                   }
@@ -150,6 +156,29 @@ extension _IntentCopyWithMembers on IntentEmitter {
   /// (which admits null without a source `?`, #433).
   bool _usesSentinel(ZorphyFieldIr field) =>
       field.isNullable || _stripGeneratorPrefix(field.type).trim() == 'dynamic';
+
+  /// Whether an ancestor declares [field]'s name with a sentinel-widened
+  /// parameter (nullable/dynamic, not a type-parameter field), so a child
+  /// interface that implements the foreign ancestor interface must stay at
+  /// least `Object?` for that inherited name to remain a valid override.
+  bool _ancestorWidensField(ZorphyNodeIr node, ZorphyFieldIr field) =>
+      node.superTypes.any(
+        (ancestor) => ancestor.fields.any(
+          (f) =>
+              f.name == field.name &&
+              _usesSentinel(f) &&
+              !_isTypeParameterField(ancestor, f),
+        ),
+      );
+
+  /// Whether [field]'s type references any of [node]'s generic type
+  /// parameters (bare, bounded, or inside a compound type).
+  bool _isTypeParameterField(ZorphyNodeIr node, ZorphyFieldIr field) {
+    final parameters = node.typeParameters.map(_bareTypeName).toList();
+    if (parameters.isEmpty) return false;
+    final alternation = parameters.map(RegExp.escape).join('|');
+    return RegExp(r'\b(?:' + alternation + r')\b').hasMatch(field.type);
+  }
 
   /// Whether [field]'s `==`/`hashCode` must go through the dynamic collection
   /// helpers: a declared `List`/`Set`/`Map`, or a type-parameter-typed field.

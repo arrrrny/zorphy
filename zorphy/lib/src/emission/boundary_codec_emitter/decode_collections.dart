@@ -4,13 +4,33 @@
 part of '../boundary_codec_emitter.dart';
 
 extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
+  /// The enum type named by an `unknownEnumValue` fallback expression
+  /// (`E.unknown`, or a prefixed `prefix.E.unknown`), or `null` when it cannot
+  /// be named. An `unknownValue:` argument is only assignable to `E?`, so a
+  /// fallback must be matched against the reader's enum type before it is
+  /// forwarded (a `Map<KeyEnum, ValueEnum>` field carries one fallback for its
+  /// value enum, which must not reach the key reader).
+  String? _fallbackForEnumType(String? unknownEnumValue, String enumType) {
+    if (unknownEnumValue == null) return null;
+    final memberDot = unknownEnumValue.lastIndexOf('.');
+    if (memberDot <= 0) return null;
+    final qualifier = unknownEnumValue.substring(0, memberDot).trim();
+    final prefixDot = qualifier.lastIndexOf('.');
+    final name = prefixDot == -1
+        ? qualifier
+        : qualifier.substring(prefixDot + 1).trim();
+    return name == _stripNullable(enumType).trim() ? unknownEnumValue : null;
+  }
+
   /// The named `enumByName` arguments for a collection element decode: the
-  /// field's `@ZorphyField(unknownEnumValue: …)` fallback when set, always
-  /// threading the decode [mode] (issue #1451 — the scalar path already passes
-  /// both; collections now match). Returns `''` when there is no fallback so
-  /// the emitted call keeps the default mode/unknownValue.
-  String _enumByNameArgs(String? unknownEnumValue) =>
-      unknownEnumValue == null ? '' : 'unknownValue: $unknownEnumValue, ';
+  /// field's `@ZorphyField(unknownEnumValue: …)` fallback when set AND its enum
+  /// type matches [enumType] (always threading the decode `mode` separately —
+  /// issue #1451). Returns `''` when there is no matching fallback so the
+  /// emitted call keeps the default `unknownValue`.
+  String _enumByNameArgs(String? unknownEnumValue, String enumType) {
+    final fallback = _fallbackForEnumType(unknownEnumValue, enumType);
+    return fallback == null ? '' : 'unknownValue: $fallback, ';
+  }
 
   /// The per-element decode statements shared by the list and map loops.
   ///
@@ -201,7 +221,7 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
             '    final $variable = '
             'ZorphyPatchWire.enumByName<$elementType>('
             '$elementType.values, $element, $pathVar, violations, '
-            '${_enumByNameArgs(unknownEnumValue)}'
+            '${_enumByNameArgs(unknownEnumValue, elementType)}'
             'mode: mode);',
           ),
           Code('    if ($variable != null) { $assign }'),
@@ -286,11 +306,11 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         '$raw == null ? null : '
             'ZorphyPatchWire.enumByName<$enumBare>('
             '$enumBare.values, $raw, $pathVarI, violations, '
-            '${_enumByNameArgs(unknownEnumValue)}mode: mode)',
+            '${_enumByNameArgs(unknownEnumValue, enumBare)}mode: mode)',
       _Shape.enumValue =>
         'ZorphyPatchWire.enumByName<$enumBare>('
             '$enumBare.values, $raw, $pathVarI, violations, '
-            '${_enumByNameArgs(unknownEnumValue)}mode: mode)',
+            '${_enumByNameArgs(unknownEnumValue, enumBare)}mode: mode)',
       _Shape.dateTime => '_boundaryDateTime($raw, $pathVarI, violations)',
       _Shape.duration =>
         'ZorphyPatchWire.asDuration($raw, $pathVarI, violations)',

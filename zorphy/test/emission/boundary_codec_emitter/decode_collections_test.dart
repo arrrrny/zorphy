@@ -41,15 +41,23 @@ void main() {
           name: 'sets',
           type: 'List<Set<ProbeTier?>>',
           isEnum: true,
+          enumElementTypes: {'ProbeTier'},
           unknownEnumValue: 'ProbeTier.unknown',
         ),
       ]);
       final tokens = _tokens(code);
 
-      // The nested-set path decodes the nullable enum through the typed helper
-      // (`ProbeTier?`), never a reified `as` that would violation on a JSON
-      // string, and adds to a set with the mode threaded in.
-      expect(tokens, contains('_boundaryAs<ProbeTier?>'));
+      // Collection classification uses `enumElementTypes`, so the nested-set
+      // path decodes the nullable enum by name, never a reified `as` that
+      // would violation on a JSON string, with the null short-circuit, the
+      // fallback and the mode threaded in.
+      expect(tokens, contains('enumByName<ProbeTier>'));
+      expect(tokens, isNot(contains('_boundaryAs<ProbeTier')));
+      expect(
+        tokens,
+        contains('== null ? null : ZorphyPatchWire.enumByName<ProbeTier>('),
+      );
+      expect(tokens, contains('unknownValue: ProbeTier.unknown'));
       expect(tokens, contains('_boundarySetAdd'));
       expect(tokens, contains('mode == ZorphyWireMode.strict'));
       // The recursion policy guard is present on the generated fromWire.
@@ -60,17 +68,20 @@ void main() {
   group(
     'plain collection element decode routes through the element helper',
     () {
-      test(
-        'List<ProbeTier> decodes each element via _boundaryAs<ProbeTier>',
-        () {
-          final code = _emit(const [
-            BoundaryField(name: 'tiers', type: 'List<ProbeTier>', isEnum: true),
-          ]);
-          final tokens = _tokens(code);
-          expect(tokens, contains('_boundaryList'));
-          expect(tokens, contains('_boundaryAs<ProbeTier>'));
-        },
-      );
+      test('List<ProbeTier> decodes each element via enumByName', () {
+        final code = _emit(const [
+          BoundaryField(
+            name: 'tiers',
+            type: 'List<ProbeTier>',
+            isEnum: true,
+            enumElementTypes: {'ProbeTier'},
+          ),
+        ]);
+        final tokens = _tokens(code);
+        expect(tokens, contains('_boundaryList'));
+        expect(tokens, contains('enumByName<ProbeTier>'));
+        expect(tokens, isNot(contains('_boundaryAs<ProbeTier')));
+      });
     },
   );
 }

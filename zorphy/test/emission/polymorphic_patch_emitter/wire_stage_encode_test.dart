@@ -91,12 +91,15 @@ void main() {
   });
 
   group('collection encode arms', () {
-    test('a Set encodes as a JSON List through map(...).toList()', () {
+    test('a Set encodes as a sorted JSON List in a null-safe closure', () {
       expect(
         has(
           src,
-          "wire['setNames'] = this.setNames.valueOrNull ?.map((element) => "
-          'element) .toList();',
+          "wire['setNames'] = (() { final _src = "
+          'this.setNames.valueOrNull?.map((element) => element); '
+          'if (_src == null) return null; '
+          'final _l = List<Object?>.of(_src, growable: false); '
+          '_l.sort(); return _l; })();',
         ),
         isTrue,
       );
@@ -148,15 +151,17 @@ void main() {
   });
 
   group('collection decode arms', () {
-    test('a Set decodes as a list then rebuilds with toSet()', () {
+    test('a Set decodes through setValue with strict duplicate detection', () {
       expect(
         has(
           src,
           "setNamesValue = (() { final setNamesDecoded = "
-          "ZorphyPatchWire.listValue<String>(rawValue, '\$prefix/setNames', "
-          "violations, (element, elementPath, violations) => "
-          "ZorphyPatchWire.as<String>(element, elementPath, violations))"
-          '?.toSet(); return setNamesDecoded == null ? null : '
+          "ZorphyPatchWire.setValue<String>(rawValue, "
+          "'\$prefix/setNames', violations, "
+          'strict: mode == ZorphyWireMode.strict, '
+          'decodeElement: (element, elementPath, violations) => '
+          'ZorphyPatchWire.as<String>(element, elementPath, violations)); '
+          'return setNamesDecoded == null ? null : '
           'PatchValue<Set<String>>.set(setNamesDecoded); })();',
         ),
         isTrue,
@@ -275,8 +280,9 @@ void main() {
       expect(
         has(
           src,
-          'return map == null ? null : Address.fromWire(map).fold<Address?>('
-          '(decoded) => decoded, (error) {',
+          'return map == null ? null : Address.fromWire(map, '
+          'mode: mode, maxDepth: maxDepth, depth: (depth) + 1)'
+          '.fold<Address?>((decoded) => decoded, (error) {',
         ),
         isTrue,
       );

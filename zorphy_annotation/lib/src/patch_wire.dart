@@ -383,7 +383,7 @@ abstract final class ZorphyPatchWire {
         if (!seen.add(list[i])) {
           violations.add(
             FieldViolation(
-              path: '$path[$i]',
+              path: '$path/$i',
               expected: 'unique Set element (strict mode)',
               actual: _describe(list[i]),
               code: 'duplicateElement',

@@ -49,12 +49,44 @@ void main() {
       () {
         final source = _emitter.emitStandalone(
           name: 'Product',
-          fields: [_field('id', 'String'), _field('tier', 'ProbeTier')],
+          fields: [
+            _field('id', 'String'),
+            NameTypeClassComment(
+              'tier',
+              'ProbeTier',
+              '',
+              isEnum: true,
+              unknownEnumValue: 'ProbeTier.unknown',
+            ),
+            NameTypeClassComment(
+              'tiers',
+              'List<ProbeTier>',
+              '',
+              enumElementTypes: {'ProbeTier'},
+              unknownEnumValue: 'ProbeTier.unknown',
+            ),
+          ],
           pointerConstNames: const {'id': 'idPointer'},
         );
-        // A scalar/enum field on the wire surface keeps its decode path; the
-        // stage must not drop the field's unknown-enum fallback when present.
-        expect(source, isNotEmpty);
+        final tokens = _tokens(source);
+        // The scalar enum decode carries the fallback and mode.
+        expect(
+          tokens,
+          contains(
+            'ZorphyPatchWire.enumByName<ProbeTier>( ProbeTier.values, '
+            "rawValue, '\$prefix/tier', violations, "
+            'unknownValue: ProbeTier.unknown, mode: mode, )',
+          ),
+        );
+        // The collection element decode threads the same fallback and mode.
+        expect(
+          tokens,
+          contains(
+            'ZorphyPatchWire.enumByName<ProbeTier>( ProbeTier.values, '
+            'element, elementPath, violations, '
+            'unknownValue: ProbeTier.unknown, mode: mode, )',
+          ),
+        );
       },
     );
   });

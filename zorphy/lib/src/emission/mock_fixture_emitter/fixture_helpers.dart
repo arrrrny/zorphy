@@ -77,12 +77,16 @@ Code _corruptMapsBody(MockFixtureEmitter emitter, ZorphyNodeIr node) {
     for (final field in MockFixtureEmitter.payloadFields(
       targets[targetIndex],
     )) {
+      // An ignored field is omitted from `validMap()` and never read by the
+      // tolerant decoder, so corrupting its (absent) key would still decode as
+      // `BoundaryOk` instead of the `BoundaryErr` the gate expects.
+      if (field.isIgnored) continue;
       // The corruption keys the WIRE map by the field's WIRE name
       // (`@ZorphyField(wireName: …)` / `@JsonKey`), not the Dart field name
       // (issue #1451 — corruptMaps must corrupt the key the wire actually
       // carries, or a renamed field slips through uncorrupted).
       final wireKey = field.wireName ?? field.name;
-      if (!field.isNullable) {
+      if (!field.isNullable && field.constructorDefault == null) {
         corruptions.add(
           Code(
             'maps.add(Map<String, Object?>.of($baseName)'

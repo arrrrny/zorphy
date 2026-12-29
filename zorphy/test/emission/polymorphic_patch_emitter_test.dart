@@ -181,7 +181,10 @@ void main() {
       // #1451 item 4: the nested node decode forwards the recursion policy.
       expect(
         source,
-        contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'),
+        contains(
+          'Address.fromWire( map, mode: mode, maxDepth: maxDepth, '
+          'depth: (depth) + 1, ).fold<Address?>',
+        ),
       );
       // The nested decode's violations are re-pathed under the field pointer.
       expect(source, contains('ZorphyPatchWire.prefix(error.violations, '));
@@ -213,7 +216,10 @@ void main() {
       expect(source, contains('ZorphyPatchWire.listValue<Tag>('));
       expect(
         source,
-        contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'),
+        contains(
+          'Tag.fromWire( map, mode: mode, maxDepth: maxDepth, '
+          'depth: (depth) + 1, ).fold<Tag?>',
+        ),
       );
     });
 
@@ -273,7 +279,10 @@ void main() {
 
       expect(
         source,
-        contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'),
+        contains(
+          'PriceWire.fromWire( map, mode: mode, maxDepth: maxDepth, '
+          'depth: (depth) + 1, ).fold<PriceWire?>',
+        ),
       );
       expect(source, contains('ZorphyPatchWire.prefix(error.violations, '));
       expect(
@@ -307,7 +316,10 @@ void main() {
       expect(source, contains('ZorphyPatchWire.listValue<PriceWire>('));
       expect(
         source,
-        contains('mode: mode, maxDepth: maxDepth, depth: (depth) + 1'),
+        contains(
+          'PriceWire.fromWire( map, mode: mode, maxDepth: maxDepth, '
+          'depth: (depth) + 1, ).fold<PriceWire?>',
+        ),
       );
     });
 
@@ -317,7 +329,21 @@ void main() {
       );
 
       expect(source, contains('ZorphyPatchWire.mapValue<String, PriceWire>('));
-      expect(source, contains('decodeValue: (entry, entryPath, violations)'));
+      expect(
+        source,
+        contains(
+          'decodeKey: (key, keyPath, violations) => '
+          'ZorphyPatchWire.as<String>(key, keyPath, violations)',
+        ),
+      );
+      expect(
+        source,
+        contains(
+          'decodeValue: (entry, entryPath, violations) => (() { '
+          'final map = ZorphyPatchWire.asObject( entry, entryPath, '
+          'violations, )',
+        ),
+      );
     });
   });
 }

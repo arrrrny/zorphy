@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/element/element.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/intent_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
@@ -34,6 +35,7 @@ abstract class \$InspectIntent {
   Object? get payload;
   Object get data;
   String get sku;
+  String? get label;
 }
 ''';
 
@@ -53,6 +55,38 @@ Future<PolymorphicIr> _resolve(String source) async {
                   .getResolvedLibrary(libraryPath)
               as ResolvedLibraryResult;
       return HierarchyResolver.resolveLibrary(resolved.element);
+    } finally {
+      await collection.dispose();
+    }
+  } finally {
+    if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+  }
+}
+
+/// Resolves every library in [sources] as one graph (a cross-library
+/// hierarchy).
+Future<PolymorphicIr> _resolveAll(Map<String, String> sources) async {
+  final root = Directory('test/.intent_copy_with_tmp').absolute;
+  root.createSync(recursive: true);
+  final fixture = root.createTempSync('fixture_');
+  try {
+    for (final entry in sources.entries) {
+      File('${fixture.path}/${entry.key}').writeAsStringSync(entry.value);
+    }
+    final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
+    try {
+      final libraries = <LibraryElement>[];
+      for (final name in sources.keys) {
+        final path = '${fixture.path}/$name';
+        final resolved =
+            await collection
+                    .contextFor(path)
+                    .currentSession
+                    .getResolvedLibrary(path)
+                as ResolvedLibraryResult;
+        libraries.add(resolved.element);
+      }
+      return HierarchyResolver.resolveLibraries(libraries);
     } finally {
       await collection.dispose();
     }
@@ -96,6 +130,46 @@ void main() {
         contains(': sku as String'),
         reason: 'a narrower declared type is still re-applied',
       );
+      // The public interface widens a concrete nullable field to
+      // `Object? = _sentinel` (matching the carrier).
+      expect(source, contains('Object? label = _sentinel'));
     },
   );
+
+  test('a cross-library child keeps a valid Object? override of an '
+      'ancestor-widened field', () async {
+    final ir = await _resolveAll({
+      'base.dart':
+          '''
+$_annotationImport
+@ZorphyIntent(replaySafe: true)
+abstract class \$BaseIntent {
+  String? get label;
+}
+''',
+      'child.dart':
+          '''
+import 'base.dart';
+$_annotationImport
+part 'child.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$ChildIntent implements \$BaseIntent {
+  String get label;
+}
+''',
+    });
+    final source = flatSource(IntentEmitter().emitIntents(ir));
+
+    // The child interface implements the ancestor's copyWith interface, whose
+    // `label` parameter is `Object?`; redeclaring `label` non-nullable must
+    // still emit `Object?` (no default) or the override fails to compile.
+    expect(
+      source,
+      contains('implements BaseIntentCopyWith'),
+      reason: 'the child interface must implement the ancestor interface',
+    );
+    // The non-nullable child emits `Object?` with no sentinel default.
+    expect(source, contains('ChildIntent call({Object? label});'));
+  });
 }

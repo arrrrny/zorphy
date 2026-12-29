@@ -53,4 +53,29 @@ void main() {
     expect(code, contains('unknownValue: ProbeTier.unknown'));
     expect(code, contains('mode: mode'));
   });
+
+  test(
+    'a Map<KeyEnum, ValueEnum> sends the fallback only to its enum type',
+    () {
+      final code = _emit(const [
+        BoundaryField(
+          name: 'statuses',
+          type: 'Map<KeyEnum, ValueEnum>',
+          enumElementTypes: {'KeyEnum', 'ValueEnum'},
+          unknownEnumValue: 'ValueEnum.unknown',
+        ),
+      ]);
+      final tokens = code.replaceAll(RegExp(r'\s+'), ' ');
+      // The value reader is ValueEnum, so it receives the fallback.
+      expect(tokens, contains('ValueEnum.values,'));
+      expect(
+        tokens,
+        contains(
+          'ZorphyPatchWire.enumByName<KeyEnum>(KeyEnum.values, entry.key, '
+          'path_statuses, violations, unknownValue: null, mode: mode)',
+        ),
+      );
+      expect('unknownValue: ValueEnum.unknown'.allMatches(tokens).length, 1);
+    },
+  );
 }

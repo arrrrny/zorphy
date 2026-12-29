@@ -119,6 +119,40 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
     return 'ZorphyPatchWire.mapKeyOf($value)';
   }
 
+  /// The decode expression for one `Map` key of [type].
+  ///
+  /// A JSON transport spells every key as a `String`, so a non-String key
+  /// (`Map<int, V>`) is parsed back through `ZorphyPatchWire.mapKey` instead of
+  /// being read with a bare `as<T>` that would report every entry as corrupt.
+  /// An enum key keeps its name resolution and threads the decode [mode] (and
+  /// the field's `unknownEnumValue` fallback, only when it names that enum);
+  /// a nullable key keeps its null.
+  String _readKeyValue(
+    String type,
+    String value,
+    String path,
+    Set<String> enumTypes, {
+    required String mode,
+    String? unknownEnumValue,
+  }) {
+    if (type.endsWith('?')) {
+      final bare = type.substring(0, type.length - 1).trim();
+      return '($value == null ? null : '
+          '${_readKeyValue(bare, value, path, enumTypes, mode: mode, unknownEnumValue: unknownEnumValue)})';
+    }
+    if (enumTypes.contains(type)) {
+      final fallback = _enumFallbackFor(unknownEnumValue, type);
+      return 'ZorphyPatchWire.enumByName<$type>('
+          '$type.values, $value, $path, violations, '
+          '${fallback != null ? 'unknownValue: $fallback, ' : ''}'
+          'mode: $mode)';
+    }
+    if (type == 'String' || type == 'dynamic') {
+      return 'ZorphyPatchWire.as<$type>($value, $path, violations)';
+    }
+    return 'ZorphyPatchWire.mapKey<$type>($value, $path, violations)';
+  }
+
   /// The shape-discriminated decode for a delta-capable `List` field (#1001):
   /// a bare array is a whole value, an `{'ops': [...]}` map a list delta.
   String _listDeltaDecode(
@@ -142,7 +176,7 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
       wireCodecs: field.wireInterfaceCodecs,
       mode: mode,
       maxDepth: maxDepth,
-      depth: '($depth) + 1',
+      depth: depth,
       unknownEnumValue: unknownEnumValue,
     );
     return '(() { '
@@ -182,16 +216,12 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
     String? unknownEnumValue,
   }) {
     final args = _typeArguments(declared)!;
-    final readKey = _readValue(
+    final readKey = _readKeyValue(
       args[0],
       'key',
       'keyPath',
       enumTypes,
-      wireTypes: field.wireElementTypes,
-      wireCodecs: field.wireInterfaceCodecs,
       mode: mode,
-      maxDepth: maxDepth,
-      depth: '($depth) + 1',
       unknownEnumValue: unknownEnumValue,
     );
     final readValue = _readValue(
@@ -203,7 +233,7 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
       wireCodecs: field.wireInterfaceCodecs,
       mode: mode,
       maxDepth: maxDepth,
-      depth: '($depth) + 1',
+      depth: depth,
       unknownEnumValue: unknownEnumValue,
     );
     return '(() { '

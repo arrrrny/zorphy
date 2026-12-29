@@ -281,6 +281,26 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
   }
 }
 
+/// The `unknownEnumValue` fallback matching [enumType], or `null` when the
+/// fallback names a different enum (or is unqualified). An `unknownValue:`
+/// argument must be assignable to `E?`, so a field-level fallback (`ValueEnum.unknown`)
+/// is only forwarded to readers of its own enum — never to a `Map<KeyEnum, ValueEnum>`
+/// key reader of another enum type.
+String? _enumFallbackFor(String? unknownEnumValue, String enumType) {
+  if (unknownEnumValue == null) return null;
+  final memberDot = unknownEnumValue.lastIndexOf('.');
+  if (memberDot <= 0) return null;
+  final qualifier = unknownEnumValue.substring(0, memberDot).trim();
+  final prefixDot = qualifier.lastIndexOf('.');
+  final name = prefixDot == -1
+      ? qualifier
+      : qualifier.substring(prefixDot + 1).trim();
+  final bareEnum = enumType.endsWith('?')
+      ? enumType.substring(0, enumType.length - 1).trim()
+      : enumType.trim();
+  return name == bareEnum ? unknownEnumValue : null;
+}
+
 extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
   String _readValue(
     String type,
@@ -302,11 +322,12 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
     if (enumTypes.contains(type)) {
       // #1451: honor the field's `@ZorphyField(unknownEnumValue: …)` fallback
       // and the recursion policy, matching the boundary codec (issue #1275 /
-      // #384). The runtime helper already accepts both; the emitter now
-      // threads them.
+      // #384). The fallback is only valid for its own enum type, so a
+      // `Map<KeyEnum, ValueEnum>` field's fallback does not reach a key reader.
+      final fallback = _enumFallbackFor(unknownEnumValue, type);
       return 'ZorphyPatchWire.enumByName<$type>('
           '$type.values, $value, $path, violations, '
-          '${unknownEnumValue != null ? 'unknownValue: $unknownEnumValue, ' : ''}'
+          '${fallback != null ? 'unknownValue: $fallback, ' : ''}'
           'mode: $mode)';
     }
     final args = _typeArguments(type);
@@ -320,7 +341,7 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
         wireCodecs: wireCodecs,
         mode: mode,
         maxDepth: maxDepth,
-        depth: '($depth) + 1',
+        depth: depth,
         unknownEnumValue: unknownEnumValue,
       );
       return 'ZorphyPatchWire.listValue<${args.single}>('
@@ -337,7 +358,7 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
         wireCodecs: wireCodecs,
         mode: mode,
         maxDepth: maxDepth,
-        depth: '($depth) + 1',
+        depth: depth,
         unknownEnumValue: unknownEnumValue,
       );
       // #1451: assemble with `ZorphyPatchWire.setValue` so a STRICT-mode
@@ -350,16 +371,12 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
           'decodeElement: (element, elementPath, violations) => $element)';
     }
     if (args != null && type.startsWith('Map<') && args.length == 2) {
-      final key = _readValue(
+      final key = _readKeyValue(
         args[0],
         'key',
         'keyPath',
         enumTypes,
-        wireTypes: wireTypes,
-        wireCodecs: wireCodecs,
         mode: mode,
-        maxDepth: maxDepth,
-        depth: '($depth) + 1',
         unknownEnumValue: unknownEnumValue,
       );
       final entry = _readValue(
@@ -371,7 +388,7 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
         wireCodecs: wireCodecs,
         mode: mode,
         maxDepth: maxDepth,
-        depth: '($depth) + 1',
+        depth: depth,
         unknownEnumValue: unknownEnumValue,
       );
       return 'ZorphyPatchWire.mapValue<${args[0]}, ${args[1]}>('

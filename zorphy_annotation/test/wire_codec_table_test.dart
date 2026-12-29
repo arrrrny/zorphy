@@ -181,10 +181,36 @@ void main() {
 
     test('an unknown type name is a BoundaryErr, not a throw', () {
       final table = ZorphyWireCodecTable<Object?>([_catEntry()]);
-      expect(
-        table.decodeWireResult('wolf', const <String, Object?>{}),
-        isA<BoundaryErr<Object?>>(),
-      );
+      final result = table.decodeWireResult('wolf', const <String, Object?>{});
+      expect(result, isA<BoundaryErr<Object?>>());
+      final err = result as BoundaryErr<Object?>;
+      expect(err.targetType, 'wolf');
+      expect(err.violations.single.path, '');
+    });
+
+    test('map-level decode failures use the empty root pointer', () {
+      final table = ZorphyWireCodecTable<Object?>([_catEntry()]);
+      final rejected = table.decodeWireResult(
+        'cat',
+        const <String, Object?>{},
+      ) as BoundaryErr<Object?>;
+      expect(rejected.targetType, 'cat');
+      expect(rejected.violations.single.path, '');
+
+      final throwing = ZorphyWireCodecTable<Object?>([
+        ZorphyWireCodecEntry<Object?>(
+          typeName: 'boom',
+          matches: (value) => value is _Cat,
+          encode: (value) => <String, Object?>{},
+          decode: (wire) => throw StateError('boom'),
+        ),
+      ]);
+      final threw = throwing.decodeWireResult(
+        'boom',
+        const <String, Object?>{},
+      ) as BoundaryErr<Object?>;
+      expect(threw.targetType, 'boom');
+      expect(threw.violations.single.path, '');
     });
   });
 }
