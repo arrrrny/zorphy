@@ -84,9 +84,20 @@ String _format(
       languageVersion: version,
       trailingCommas: trailingCommas,
     ).format(source);
-  } on FormatterException {
+  } on FormatterException catch (e) {
+    // #1439: log the failure via package:logging (build's `log`) instead of
+    // silently falling back — a formatter rejection is observable and must
+    // reach the build log, not vanish.
+    log.warning(
+      'zorphy: formatter rejected the generated part; emitting unformatted '
+      'source: $e',
+    );
     return source;
-  } on UnexpectedOutputException {
+  } on UnexpectedOutputException catch (e) {
+    log.warning(
+      'zorphy: formatter unexpected-output check failed; emitting unformatted '
+      'source: $e',
+    );
     return source;
   }
 }
