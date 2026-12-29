@@ -128,11 +128,24 @@ List<Map<String, dynamic>> getTools() {
     {
       'name': 'create_entity_from_json',
       'description':
-          'Scaffold an archetype from a JSON description (CLI: from-json).',
+          // Descriptor mode (a JSON with a `fields` array) is used as-is,
+          // backward-compatible. Sample mode (no `fields` array) infers the
+          // entity schema from the sample instance through the shared engine —
+          // identical to the CLI's from-json (#1457).
+          'Scaffold an archetype from a JSON file. A descriptor '
+          '(name/archetype/fields) is used as-is; otherwise the file is a '
+          'JSON sample instance and its fields are inferred (CLI: from-json).',
       'inputSchema': {
         'type': 'object',
         'properties': {
           'path': {'type': 'string', 'description': 'JSON file to read.'},
+          'prefixNested': {
+            'type': 'boolean',
+            'default': true,
+            'description':
+                'Prefix nested entity names with the parent path (default '
+                'true); false emits bare nested names (CLI: --no-prefix-nested).',
+          },
         },
         'required': ['path'],
       },

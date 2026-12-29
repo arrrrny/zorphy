@@ -22,6 +22,7 @@ import '../cli/entity_creator.dart';
 import '../cli/models/entity_config.dart';
 import '../cli/services/doctor_service.dart';
 import '../cli/services/project_validator.dart';
+import '../json_to_entity/from_json_pipeline.dart';
 import '../migration/migrate_v3_runner.dart';
 import '../utils/string_utils.dart';
 import '../version.dart';
