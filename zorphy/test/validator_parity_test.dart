@@ -45,7 +45,8 @@ Future<PolymorphicIr> _resolve(String source) async {
 const _matrix = <String, String>{
   'id': 'String',
   'at': 'DateTime', // canonical in both after the #1453 reconciliation
-  'every': 'Duration', // non-canonical in both
+  'every': 'Duration', // canonical in both after #1435
+  'link': 'Uri', // canonical in both after #1435
   'dyn': 'dynamic', // non-canonical in both
   'm': 'Map<String, Object?>', // canonical in both
   'mo': 'Map<Object, Object?>', // canonical in both after the fix
@@ -114,31 +115,34 @@ void main() {
     );
   });
 
-  test('specific parity spot-checks: DateTime accepted by both, Duration and '
-      'nested rejected by both (issue #1453)', () async {
+  test('specific parity spot-checks: DateTime/Duration/Uri accepted by both, '
+      'dynamic and nested rejected by both (issue #1453)', () async {
     final source = _intentSource();
     final ir = await _resolve(source);
     final resolverFlagged = _resolverFlagged(ir);
     final layer0Flagged = _layer0Flagged(source);
 
-    // DateTime is canonical in both (the validator used to reject it).
-    expect(resolverFlagged, isNot(contains('at')));
-    expect(layer0Flagged, isNot(contains('at')));
-    // Duration / dynamic / nested / Set / top-level Object? are rejected by both.
-    for (final f in [
-      'every',
-      'dyn',
-      'nested',
-      'mapList',
-      'set',
-      'nestedList',
-      'obj',
-    ]) {
+    // DateTime is canonical in both (the validator used to reject it);
+    // Duration/Uri are canonical in both after #1435.
+    for (final f in ['at', 'every', 'link']) {
+      expect(
+        resolverFlagged,
+        isNot(contains(f)),
+        reason: 'resolver should accept $f',
+      );
+      expect(
+        layer0Flagged,
+        isNot(contains(f)),
+        reason: 'Layer 0 should accept $f',
+      );
+    }
+    // dynamic / nested / Set / top-level Object? are rejected by both.
+    for (final f in ['dyn', 'nested', 'mapList', 'set', 'nestedList', 'obj']) {
       expect(resolverFlagged, contains(f), reason: 'resolver should flag $f');
       expect(layer0Flagged, contains(f), reason: 'Layer 0 should flag $f');
     }
     // The single-level canonical forms are accepted by both.
-    for (final f in ['id', 'm', 'mo', 'l']) {
+    for (final f in ['id', 'm', 'mo', 'l', 'at', 'every', 'link']) {
       expect(
         resolverFlagged,
         isNot(contains(f)),

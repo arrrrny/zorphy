@@ -87,20 +87,25 @@ void main() {
       expect(error['message'], contains('nope'));
     });
 
-    slowTest('an unknown tool is a text error result, not a drop', () async {
-      final response = await request(workdir, {
-        'jsonrpc': '2.0',
-        'id': 4,
-        'method': 'tools/call',
-        'params': {'name': 'nope', 'arguments': <String, dynamic>{}},
-      });
-      final result = response['result'] as Map<String, dynamic>;
-      expect(result['isError'], isTrue);
-      expect(
-        ((result['content'] as List).single as Map)['text'],
-        'Error: Unknown tool: nope',
-      );
-    });
+    slowTest(
+      'an unknown tool answers JSON-RPC invalid-params, not a drop',
+      () async {
+        final response = await request(workdir, {
+          'jsonrpc': '2.0',
+          'id': 4,
+          'method': 'tools/call',
+          'params': {'name': 'nope', 'arguments': <String, dynamic>{}},
+        });
+        expect(
+          response['result'],
+          isNull,
+          reason: 'an unknown tool is a JSON-RPC error',
+        );
+        final error = response['error'] as Map<String, dynamic>;
+        expect(error['code'], -32602);
+        expect(error['message'], contains('Unknown tool: nope'));
+      },
+    );
 
     slowTest('a tool call with missing arguments answers invalid '
         'params', () async {

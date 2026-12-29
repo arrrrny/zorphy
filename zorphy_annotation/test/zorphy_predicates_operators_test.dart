@@ -10,8 +10,9 @@ final class Item {
   final String id;
   final int qty;
   final String? note;
+  final List<String> tags;
 
-  const Item(this.id, this.qty, [this.note]);
+  const Item(this.id, this.qty, [this.note, this.tags = const []]);
 }
 
 final class ItemFields {
@@ -38,16 +39,26 @@ final class ItemFields {
     get: _getNote,
     set: _setNote,
   );
+  static const tags = ZorphyField<Item, List<String>>(
+    name: 'tags',
+    jsonKey: 'tags',
+    pointer: '/tags',
+    get: _getTags,
+    set: _setTags,
+  );
 
   static String _getId(Item instance) => instance.id;
   static Item _setId(Item instance, String value) =>
-      Item(value, instance.qty, instance.note);
+      Item(value, instance.qty, instance.note, instance.tags);
   static int _getQty(Item instance) => instance.qty;
   static Item _setQty(Item instance, int value) =>
-      Item(instance.id, value, instance.note);
+      Item(instance.id, value, instance.note, instance.tags);
   static String? _getNote(Item instance) => instance.note;
   static Item _setNote(Item instance, Object? value) =>
-      Item(instance.id, instance.qty, value as String?);
+      Item(instance.id, instance.qty, value as String?, instance.tags);
+  static List<String> _getTags(Item instance) => instance.tags;
+  static Item _setTags(Item instance, List<String> value) =>
+      Item(instance.id, instance.qty, instance.note, value);
 }
 
 void main() {
@@ -124,5 +135,42 @@ void main() {
     expect(ZorphyLessThan(ItemFields.qty, 1).matches(item), isFalse);
     expect(ZorphyContains(ItemFields.note, 'zzz').matches(item), isFalse);
     expect(ZorphyStartsWith(ItemFields.id, 'z').matches(item), isFalse);
+  });
+
+  test('operators part: equality is deep for collection values', () {
+    final withTags = const Item('a1', 3, 'widget', ['x', 'y']);
+    expect(
+      ZorphyEquals(ItemFields.tags, ['x', 'y']).matches(withTags),
+      isTrue,
+      reason: 'deep equality, not shallow ==',
+    );
+    expect(
+      ZorphyNotEquals(ItemFields.tags, ['x', 'y']).matches(withTags),
+      isFalse,
+      reason: 'deep equality negation',
+    );
+    expect(
+      ZorphyIn(ItemFields.tags, [
+        ['x', 'y'],
+      ]).matches(withTags),
+      isTrue,
+    );
+    expect(
+      ZorphyIn(ItemFields.tags, [
+        ['x'],
+      ]).matches(withTags),
+      isFalse,
+    );
+  });
+
+  test('operators part: ZorphyIn snapshots the input list', () {
+    final values = <int>[1];
+    final filter = ZorphyIn(ItemFields.qty, values);
+    values.add(2);
+    expect(
+      filter.matches(const Item('x', 2)),
+      isFalse,
+      reason: 'snapshot: the appended value is not in the in-list',
+    );
   });
 }

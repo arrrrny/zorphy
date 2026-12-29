@@ -828,4 +828,135 @@ packages:
       },
     );
   });
+
+  group('v3 field and class scaffolding (issue #1456)', () {
+    test('a field emits every set annotation on its getter', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Pay',
+          fields: [
+            FieldDefinition(
+              name: 'ssn',
+              type: 'String',
+              jsonName: 'ssn',
+              redacted: true,
+              includeInDigest: false,
+            ),
+            FieldDefinition(name: 'active', type: 'bool', domainBool: true),
+            FieldDefinition(name: 'email', type: 'String', mockPreset: 'email'),
+            FieldDefinition(name: 'note', type: 'String', includeIfNull: false),
+            FieldDefinition(name: 'raw', type: 'String', ignore: true),
+          ],
+        ),
+        const [],
+      );
+
+      expect(
+        source,
+        contains("@ZorphyField(wireName: 'ssn', includeInDigest: false)"),
+      );
+      expect(source, contains('@ZorphyRedacted()'));
+      expect(source, contains('@ZorphyDomainBool()'));
+      expect(source, contains("@ZorphyMock(preset: 'email')"));
+      expect(source, contains('@ZorphyField(includeIfNull: false)'));
+      expect(source, contains('@ZorphyField(ignore: true)'));
+      // The annotated getters sit on the class.
+      expect(source, contains('String get ssn;'));
+      expect(source, contains('bool get active;'));
+    });
+
+    test('a plain field emits NO annotations (default output unchanged)', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Plain',
+          fields: [FieldDefinition(name: 'id', type: 'String')],
+        ),
+        const [],
+      );
+      expect(source, contains('String get id;'));
+      expect(source, isNot(contains('ZorphyField')));
+      expect(source, isNot(contains('ZorphyRedacted')));
+      expect(source, isNot(contains('ZorphyMock')));
+    });
+
+    test(
+      'entity schemaVersion/migrateWireName/discriminator emit when set',
+      () {
+        final source = EntityTemplateGenerator.generate(
+          const EntityConfig(
+            name: 'Order',
+            discriminator: 'kind',
+            schemaVersion: 2,
+            migrateWireName: 'migrateEntity',
+            fields: [FieldDefinition(name: 'id', type: 'String')],
+          ),
+          const [],
+        );
+        expect(source, contains('schemaVersion: 2'));
+        expect(source, contains('migrateWireName: #migrateEntity'));
+        expect(source, contains("discriminator: 'kind'"));
+      },
+    );
+
+    test('the default entity emits no discriminator/schemaVersion', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Order',
+          fields: [FieldDefinition(name: 'id', type: 'String')],
+        ),
+        const [],
+      );
+      expect(source, contains('@ZorphyEntity(principalKey: #id)'));
+      expect(source, isNot(contains('schemaVersion')));
+      expect(source, isNot(contains('migrateWireName')));
+    });
+
+    test('intent name and identity emit as symbols', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Pay',
+          archetype: ZorphyArchetype.intent,
+          replaySafe: true,
+          intentName: 'PayIntent',
+          intentIdentity: ['target', 'refreshKey'],
+          fields: [
+            FieldDefinition(name: 'target', type: 'String'),
+            FieldDefinition(name: 'refreshKey', type: 'String'),
+          ],
+        ),
+        const [],
+      );
+      expect(source, contains("name: 'PayIntent'"));
+      expect(source, contains('identity: [#target, #refreshKey]'));
+    });
+
+    test(
+      'a path index emits @ZorphyIndex.path and a symbol index the symbol form',
+      () {
+        final source = EntityTemplateGenerator.generate(
+          EntityConfig(
+            name: 'Order',
+            indexes: [
+              IndexDefinition.parse('customerId,orderNo:unique'),
+              IndexDefinition.parsePaths('current.observedAtMillis'),
+            ],
+            fields: [
+              FieldDefinition(name: 'id', type: 'String'),
+              FieldDefinition(name: 'customerId', type: 'String'),
+              FieldDefinition(name: 'orderNo', type: 'String'),
+            ],
+          ),
+          const [],
+        );
+        expect(
+          source,
+          contains('@ZorphyIndex([#customerId, #orderNo], unique: true)'),
+        );
+        expect(
+          source,
+          contains("@ZorphyIndex.path(['current.observedAtMillis'])"),
+        );
+      },
+    );
+  });
 }

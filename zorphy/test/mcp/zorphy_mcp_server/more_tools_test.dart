@@ -145,6 +145,65 @@ void main() {
     });
   });
 
+  group('build --clean runs clean then build (real subprocess)', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_buildclean_');
+      // Fixture: build_runner available offline; build.yaml references a
+      // nonexistent builder, so `clean` succeeds but `build` fails. The buggy
+      // single `clean build` invocation runs clean only and would report
+      // success without ever building.
+      final pkg = Directory('${workdir.path}/pkg')..createSync();
+      File('${pkg.path}/pubspec.yaml').writeAsStringSync('''
+name: fixture_pkg
+environment:
+  sdk: ^3.0.0
+dev_dependencies:
+  build_runner: 2.17.1
+''');
+      File('${pkg.path}/build.yaml').writeAsStringSync('''targets:
+  \$default:
+    builders:
+      ghost:fake:
+        import: package:ghost/pkg.dart
+        builderFactory: ghostBuilder
+''');
+      Directory('${pkg.path}/lib').createSync();
+      File('${pkg.path}/lib/seed.dart').writeAsStringSync('int seed = 1;\n');
+      final get = await Process.run('dart', [
+        'pub',
+        'get',
+        '--offline',
+      ], workingDirectory: pkg.path);
+      expect(
+        get.exitCode,
+        0,
+        reason: 'fixture pub get --offline: ${get.stderr}',
+      );
+      server.workspaceRootOverride = pkg.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    test('build clean:true runs clean then build and surfaces the build failure', () async {
+      // Buggy: one `clean build` invocation -> clean only -> spurious success.
+      // Fixed: clean, then build -> the build failure is surfaced.
+      final response = await _callTool('build', {'clean': true});
+      expect(
+        _isError(response),
+        isTrue,
+        reason:
+            'clean:true must run build and surface its failure, not '
+            'report success from clean alone: ${_text(response)}',
+      );
+      expect(_text(response), isNot(contains('was killed')));
+    });
+  });
+
   group('validate handler (findings rendering)', () {
     late Directory workdir;
     late Directory pkg;
@@ -220,6 +279,163 @@ void main() {
     });
   });
 
+  group('MCP tool parity (issue 1458)', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_parity_');
+      server.workspaceRootOverride = workdir.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    /// A package with the zorphy deps the validator expects, plus the given
+    /// lib/ contents, and an optional extra/ source dir.
+    void pkg({String lib = '', String extra = ''}) {
+      File('${workdir.path}/pubspec.yaml').writeAsStringSync('''
+name: parity_pkg
+dependencies:
+  zorphy: any
+  zorphy_annotation: any
+''');
+      Directory('${workdir.path}/lib').createSync();
+      File('${workdir.path}/lib/lib.dart').writeAsStringSync(lib);
+      if (extra.isNotEmpty) {
+        Directory('${workdir.path}/extra').createSync();
+        File('${workdir.path}/extra/extra.dart').writeAsStringSync(extra);
+      }
+    }
+
+    test('build accepts clean and surfaces the full runner failure', () async {
+      // clean:true is accepted as a flag (not an argument error) and the
+      // runner's diagnostic is surfaced in full (the old code cut it to a
+      // 5-line tail).
+      pkg(lib: 'int add(int a, int b) => a + b;\n');
+      final clean = await _callTool('build', {'clean': true});
+      expect(_isError(clean), isTrue, reason: _text(clean));
+      expect(_text(clean), isNot(contains('was killed')));
+      expect(_text(clean), contains('build_runner exited'));
+      final text = _text(await _callTool('build', {}));
+      expect(text, contains('build_runner exited'), reason: text);
+      // The response carries the runner's diagnostic, not a bare 5-line stub:
+      // the failure text is the full drained output.
+      expect(
+        text.length,
+        greaterThan(80),
+        reason: 'build output must not be truncated to a 5-line stub: $text',
+      );
+    });
+
+    test('validate honors sourceDirs and renders line/fix metadata', () async {
+      // Two entities with no generated files: the validator flags each as a
+      // stale/missing artifact with a line number and a fix suggestion.
+      pkg(
+        lib: '@ZorphyEntity()\nclass LibEntity {}\n',
+        extra: '@ZorphyEntity()\nclass ExtraEntity {}\n',
+      );
+      // sourceDirs = ['lib'] only: the extra/ entity must NOT be reported.
+      final libOnly = await _callTool('validate', {
+        'directory': workdir.path,
+        'sourceDirs': ['lib'],
+      });
+      expect(_isError(libOnly), isFalse, reason: _text(libOnly));
+      expect(_text(libOnly), contains('LibEntity'), reason: _text(libOnly));
+      expect(
+        _text(libOnly),
+        isNot(contains('ExtraEntity')),
+        reason: 'sourceDirs must limit the scan to the listed dirs',
+      );
+
+      // sourceDirs = ['lib', 'extra']: both are scanned and every finding
+      // carries its line number and a fix suggestion.
+      final both = await _callTool('validate', {
+        'directory': workdir.path,
+        'sourceDirs': ['lib', 'extra'],
+      });
+      expect(_isError(both), isFalse, reason: _text(both));
+      final text = _text(both);
+      expect(text, contains('LibEntity'), reason: text);
+      expect(
+        text,
+        contains('ExtraEntity'),
+        reason: 'sourceDirs must scan extra',
+      );
+      expect(
+        text.contains(':'),
+        isTrue,
+        reason: 'finding must carry a line: $text',
+      );
+      expect(
+        text.contains('Fix:'),
+        isTrue,
+        reason: 'finding must carry a fix: $text',
+      );
+    });
+  });
+
+  group('create_entity_from_json sample mode prefixNested', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_json_');
+      server.workspaceRootOverride = workdir.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    /// Generates the root entity for a sample with a nested `address` object
+    /// and returns every generated file's contents. Root is `PersonSample`
+    /// (from the filename); nested `address` is `PersonSampleAddress` when
+    /// prefixNested is on and the bare `Address` when off.
+    Future<String> generate(Map<String, Object?> extra) async {
+      final sample = File('${workdir.path}/PersonSample.json')
+        ..writeAsStringSync('{"name":"Ada","address":{"city":"London"}}');
+      final outDir = Directory(
+        '${workdir.path}/out_${DateTime.now().microsecondsSinceEpoch}',
+      )..createSync();
+      final response = await _callTool('create_entity_from_json', {
+        'path': sample.path,
+        'outputDir': outDir.path,
+        ...extra,
+      });
+      expect(_isError(response), isFalse, reason: _text(response));
+      final files = outDir
+          .listSync(recursive: true)
+          .whereType<File>()
+          .map((f) => f.readAsStringSync())
+          .join('\n');
+      expect(
+        files,
+        isNotEmpty,
+        reason: 'no entity was generated; response: ${_text(response)}',
+      );
+      return files;
+    }
+
+    test('prefixNested false emits the bare nested class name', () async {
+      final generated = await generate({'prefixNested': false});
+      expect(generated, contains('class \$Address'), reason: generated);
+      expect(generated, isNot(contains('PersonSampleAddress')));
+    });
+
+    test(
+      'default (prefixNested omitted) prefixes the nested class name',
+      () async {
+        final generated = await generate(const <String, Object?>{});
+        expect(
+          generated,
+          contains('class \$PersonSampleAddress'),
+          reason: generated,
+        );
+      },
+    );
+  });
   group('create_entity_from_json input guards', () {
     late Directory workdir;
 

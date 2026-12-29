@@ -28,7 +28,7 @@ The annotation affects `toString()` ONLY. The field keeps:
 
 - its wire form (`toWire` writes it, `fromWire` reads it),
 - its equality and `hashCode`,
-- its `copyWith` / `copyWithField` behavior,
+- its `copyWith` behavior,
 - its patch semantics and `changedPaths`.
 
 That split is deliberate: redaction is a display concern, and changing the

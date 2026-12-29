@@ -22,7 +22,7 @@ dependencies:
 
 dev_dependencies:
   zorphy: ^3.11.8
-  build_runner: ^2.4.0
+  build_runner: ^2.17.2
 ```
 
 The CLI and the MCP server ship in the same package:
@@ -114,8 +114,8 @@ Every archetype gets the same unconditional surface.
 
 | Surface | Types | What it gives you |
 | --- | --- | --- |
-| Immutable class | `<Name>` from `abstract class $<Name>` | `copyWith`, `copyWithField`, `==`, `hashCode`, `toString`, `fromTrusted` |
-| Patches | `<Name>Patch` extends `PatchBase<Name, Name$>` | `diff` / `apply`, `compose` / `invert`, `changedPaths` (a changed nested object is a whole-value `PatchValue.set`, not a leaf sub-patch) |
+| Immutable class | `<Name>` from `abstract class $<Name>` | `copyWith`, `==`, `hashCode`, `toString`, `fromTrusted` |
+| Patches | `<Name>Patch` implements `ZorphyPatch<Name>` (a hierarchy leaf's patch extends the root patch) | `diff` / `apply`, `compose` / `invert`, `changedPaths` (a changed nested object is a whole-value `PatchValue.set`, not a leaf sub-patch) |
 | Wire codecs | `toWire()`, `fromWire()` → `ZorphyBoundaryResult<T>` | decode at a trust boundary without leaking a raw `TypeError` |
 | Descriptor | `<Name>.descriptor` → `ZorphyEntityDescriptor<Name>` | principal key, fields, indexes, `diff`, `applyPatch`, wire seams — no reflection |
 | Filters and sorts | `<Name>Fields` (`ZorphyField<E, T>`) | typed predicates, `asc()` / `desc()` |
@@ -227,8 +227,8 @@ Tools: `create_entity`, `create_enum`, `add_field`, `list_entities`,
 `migrate_v3`, `new_entity`, `create_entity_from_json`, `build`, `validate` and
 `doctor`. `watch` and `self-update` are deliberately absent: a blocking watch
 loop never returns a result, and self-update would replace the running binary
-mid-session. `zorphy/build_mcp.sh` compiles the server to a native executable
-for a desktop MCP client.
+mid-session. The MCP server runs from the Dart entry point
+(`dart run zorphy:zorphy_mcp_server`); there is no separate build script.
 
 ## Migrating v2 → v3
 

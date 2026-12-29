@@ -90,6 +90,122 @@ final class \$Seeded {
     });
   });
 
+  group('field-formal annotations across constructors (#1524 review)', () {
+    late PolymorphicIr ir;
+
+    setUpAll(() async {
+      ir = await _resolve(
+        '$_annotationImport'
+        "import 'package:json_annotation/json_annotation.dart';\n"
+        '''
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+final class \$AnnotatedFirst {
+  final String password;
+  final String nick;
+  final bool active;
+
+  \$AnnotatedFirst({
+    @ZorphyRedacted() required this.password,
+    @JsonKey(name: 'nick_name') required this.nick,
+    @ZorphyDomainBool() required this.active,
+  });
+  \$AnnotatedFirst.plain(this.password, this.nick, this.active);
+}
+
+@ZorphyValue()
+final class \$AnnotatedLast {
+  final String password;
+  final String nick;
+  final bool active;
+
+  \$AnnotatedLast.plain(this.password, this.nick, this.active);
+  \$AnnotatedLast({
+    @ZorphyRedacted() required this.password,
+    @JsonKey(name: 'nick_name') required this.nick,
+    @ZorphyDomainBool() required this.active,
+  });
+}
+''',
+      );
+    });
+
+    for (final node in [r'$AnnotatedFirst', r'$AnnotatedLast']) {
+      test(
+        '$node keeps redaction when an unannotated constructor also exists',
+        () {
+          expect(_field(ir, node, 'password').isRedacted, isTrue);
+        },
+      );
+
+      test(
+        '$node keeps @JsonKey wire name and @ZorphyDomainBool union-wise',
+        () {
+          expect(_field(ir, node, 'nick').wireName, 'nick_name');
+          expect(_field(ir, node, 'active').isDomainBool, isTrue);
+        },
+      );
+    }
+  });
+
+  group('field-formal enum fallback validation (#1524 review)', () {
+    test(
+      'an incompatible formal-parameter unknownEnumValue is diagnosed',
+      () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+enum Color { red }
+enum Other { unknown }
+
+@ZorphyValue()
+final class \$Mismatched {
+  final Color color;
+
+  \$Mismatched({@ZorphyField(unknownEnumValue: Other.unknown) this.color});
+}
+''',
+        );
+        expect(
+          ir.diagnostics.map((d) => d.code),
+          contains(ZorphyDiagnosticCode.e012UnknownEnumTypeMismatch),
+        );
+      },
+    );
+
+    test(
+      'a compatible formal-parameter unknownEnumValue is accepted',
+      () async {
+        final ir = await _resolve(
+          '$_annotationImport'
+          '''
+part 'nodes.zorphy.dart';
+
+enum Color { red, unknown }
+
+@ZorphyValue()
+final class \$Matched {
+  final Color color;
+
+  \$Matched({@ZorphyField(unknownEnumValue: Color.unknown) this.color});
+}
+''',
+        );
+        expect(
+          ir.diagnostics.map((d) => d.code),
+          isNot(contains(ZorphyDiagnosticCode.e012UnknownEnumTypeMismatch)),
+        );
+        expect(
+          _field(ir, r'$Matched', 'color').unknownEnumValue,
+          'Color.unknown',
+        );
+      },
+    );
+  });
+
   group('named constructors the parsed AST cannot port', () {
     late PolymorphicIr ir;
 

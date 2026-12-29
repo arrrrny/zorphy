@@ -122,4 +122,43 @@ void main() {
       },
     );
   });
+
+  test('a Record or Function field containing a prefixed type recovers the '
+      'source spelling', () async {
+    // Regression for issue #1440: `_isVisibleUnprefixed` / `_containsInvalidType`
+    // recursed only into `InterfaceType`, so a Record/Function field whose
+    // argument is only visible under a prefix was reported visible and returned
+    // the prefix-dropping display string (`({CommandData a, int b})`), which
+    // does not compile in the declaring library. The recursion into
+    // `RecordType`/`FunctionType` must fall back to the source spelling.
+    await _withLibrary(
+      {
+        'contract.dart': 'class CommandData {}\n',
+        'types.dart':
+            "import 'contract.dart' as p;\n"
+            'class Holder {\n'
+            '  ({p.CommandData a, int b}) record;\n'
+            '  void Function(p.CommandData cb) callback;\n'
+            '}\n',
+      },
+      (library) async {
+        final holder = library.classes.singleWhere((c) => c.name == 'Holder');
+        final record = holder.fields
+            .singleWhere((f) => f.name == 'record')
+            .firstFragment;
+        final callback = holder.fields
+            .singleWhere((f) => f.name == 'callback')
+            .firstFragment;
+
+        expect(
+          declaredTypeText(record.element.type, record),
+          '({p.CommandData a, int b})',
+        );
+        expect(
+          declaredTypeText(callback.element.type, callback),
+          'void Function(p.CommandData cb)',
+        );
+      },
+    );
+  });
 }
