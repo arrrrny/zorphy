@@ -249,5 +249,115 @@ void main() {
         expect(result.stdout, contains('missingTarget=T'));
       },
     );
+
+    test('the generic leaf descriptor pins the root path, the depth bound '
+        'and the decoder presence violation', () async {
+      final ir = await _resolve(_richHierarchy);
+      final out = flatSource(_compose(ir));
+
+      // _boundDecoderLines declares the bounded depth limit the codec contract
+      // carries (issue #384).
+      expect(out, contains('int maxDepth = 64,'));
+      // _genericLeafDecodeBody checks each type parameter's decoder at the
+      // root path.
+      expect(
+        out,
+        contains(
+          "FieldViolation( path: '/', expected: 'a decoder for T', "
+          "actual: 'none', )",
+        ),
+      );
+      // The bound decoder's signal and catch branches report the root path.
+      expect(
+        out,
+        contains(
+          "FieldViolation( path: '/', expected: 'T', "
+          'actual: _boundaryDescribe(value), )',
+        ),
+      );
+      expect(
+        out,
+        contains(
+          "FieldViolation( path: '/', expected: 'T', "
+          'actual: _boundaryDescribe(error), )',
+        ),
+      );
+      // The dispatch node checks the generic leaf's decoder at the
+      // discriminator key path and names every concrete tag.
+      expect(
+        out,
+        contains(
+          "FieldViolation( path: '/kind', expected: 'a decoder for T', "
+          "actual: 'none', )",
+        ),
+      );
+    });
+
+    test('a descriptor-less generic leaf emits the bound decoder at the '
+        'discriminator key path', () async {
+      final ir = await _resolve('''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$RootIntent {
+  String get productId;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$LeafIntent<T> implements \$RootIntent {
+  String get descriptor;
+  String get intentDescriptor;
+  T get item;
+}
+''');
+      final out = flatSource(IntentEmitter().emitIntents(ir));
+
+      expect(
+        out,
+        contains(
+          'ZorphyBoundaryResult<T> boundT( Map<String, Object?> wire, '
+          '{ ZorphyWireMode mode = ZorphyWireMode.tolerant, int depth = 0, '
+          'int maxDepth = 64, })',
+        ),
+      );
+      expect(
+        out,
+        contains(
+          "FieldViolation( path: '/kind', expected: 'a decoder for T', "
+          "actual: 'none', )",
+        ),
+      );
+    });
+
+    test('a generic dispatch node reports the expected tags at the '
+        'discriminator path', () async {
+      final ir = await _resolve('''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: false)
+abstract class \$RootIntent<T> {
+  T get item;
+}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$LeafIntent<T> implements \$RootIntent<T> {
+  T get item;
+}
+''');
+      final out = flatSource(IntentEmitter().emitIntents(ir));
+
+      // The intent's own descriptor emits this violation beside the boundary
+      // codec's dispatch copy, so the intent copy is pinned by counting both.
+      const violation =
+          "FieldViolation( path: '/kind', expected: "
+          "'String (one of: leaf_intent)', actual: _boundaryDescribe(tag), )";
+      expect(violation.allMatches(out).length, 2);
+      expect(
+        'violations: <FieldViolation>[ FieldViolation('.allMatches(out).length,
+        greaterThanOrEqualTo(2),
+      );
+    });
   });
 }

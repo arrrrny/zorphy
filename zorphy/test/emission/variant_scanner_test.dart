@@ -319,4 +319,45 @@ class $V implements $U {
     expect(flat, contains('a:1'), reason: flat);
     expect(flat, contains('b:2'), reason: flat);
   });
+
+  test('each nested positional group splits from the next argument', () async {
+    // L64: a close-chain mutation that stops decrementing on `)`, `]` or `}`
+    // leaves depth positive, so the comma AFTER that group is no longer a
+    // top-level split. Named arguments swallow that silently (the merged
+    // piece forwards verbatim), so positional groups are what expose it:
+    // every later positional would bind to the wrong field.
+    const source =
+        _annotationImport +
+        r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $U {
+  factory $U.make() = $V;
+  factory $U.makePos() {
+    return $V([1, 2], (3, 4), {'a': 1}, 5);
+  }
+}
+
+@ZorphyValue()
+class $V implements $U {
+  final List<int> list;
+  final (int, int) pair;
+  final Map<String, int> map;
+  final int tail;
+  const $V({
+    required this.list,
+    required this.pair,
+    required this.map,
+    required this.tail,
+  });
+}
+''';
+    final flat = (await _compose(source)).replaceAll(RegExp(r'\s+'), '');
+    expect(
+      flat,
+      contains("V.fromTrusted(list:[1,2],pair:(3,4),map:{'a':1},tail:5)"),
+      reason: flat,
+    );
+  });
 }

@@ -31,8 +31,13 @@ List<List<String>>? _indexComponentsOf(ClassDeclaration declaration) {
   // Source spelling covers every AST shape across analyzer versions:
   // `ZorphyIndex`, `z.ZorphyIndex`, `ZorphyIndex.path`, `z.ZorphyIndex.path`.
   final parts = metadata.name.toSource().trim().split('.');
-  if (parts.length >= 2 && parts.last == 'path') {
-    return (parts[parts.length - 2], true);
+  final namedConstructor = metadata.constructorName?.name;
+  if (namedConstructor == 'path' ||
+      (parts.length > 1 && parts.last == 'path')) {
+    return (
+      namedConstructor == 'path' ? parts.last : parts[parts.length - 2],
+      true,
+    );
   }
   return (parts.last, false);
 }

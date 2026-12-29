@@ -160,6 +160,22 @@ void main() {
       expect(_render(_ir([plain])), contains('return null;'));
     });
 
+    test('emits the key digest, field lookup and conflict path bodies', () {
+      final listing = _node(
+        r'$Listing',
+        principalKeyFields: ['sellerId', 'sku'],
+        fields: [_fld('sellerId', 'String'), _fld('sku', 'String')],
+      );
+      final code = _render(_ir([listing]));
+      expect(
+        code,
+        contains("return _keySegment('sellerId', entity.sellerId) +"),
+      );
+      expect(code, contains("_keySegment('sku', entity.sku);"));
+      expect(code, contains('if (field.name == name) return field;'));
+      expect(code, contains("'/\$key'"));
+    });
+
     test('a computed principal key is not writable', () {
       // There is no copyWith parameter for a computed getter, so its write
       // bridge degrades to the entity itself (issue #972).

@@ -59,7 +59,7 @@ Set<String> foreignMockContracts(LibraryElement library, PolymorphicIr ir) {
 }
 
 /// Every identifier in a type spelling (`List<ZfaMoney?>` → `List`, `ZfaMoney`).
-final RegExp _typeIdentifiers = RegExp('[A-Za-z_][A-Za-z0-9_]*');
+final RegExp _typeIdentifiers = RegExp(r'\w+');
 
 /// The zorphy archetype base interfaces every generated concrete carries:
 /// a value, an entity or a union root implements exactly one of them instead

@@ -314,8 +314,9 @@ List<String> _typeArguments(String text) {
   if (source.endsWith('?')) {
     source = source.substring(0, source.length - 1).trim();
   }
+  if (!source.endsWith('>')) return const [];
   final open = source.indexOf('<');
-  if (open < 0 || !source.endsWith('>')) return const [];
+  if (open < 0) return const [];
   return [
     for (final argument in splitTypeArguments(
       source.substring(open + 1, source.length - 1),
