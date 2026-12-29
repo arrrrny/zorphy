@@ -92,4 +92,21 @@ void main() {
     expect(withoutTrusted, isNot(contains('final trusted =')));
     expect(withoutTrusted, isNot(contains('isA<Record>()')));
   });
+
+  test('a uint8List field gets a byte-list sample and round-trips', () {
+    final emitted = ContractTestAstEmitter().emit(
+      _value(<ZorphyContractFieldSpec>[
+        const ZorphyContractFieldSpec(
+          name: 'bytes',
+          dartTypeSource: 'Uint8List',
+          typeKind: ContractFieldTypeKind.uint8List,
+        ),
+      ]),
+    );
+    // The synthesizer emits a real Uint8List sample (not an `object` string),
+    // so the field participates in ==/hashCode/copyWith and the round-trip.
+    expect(emitted, contains('Uint8List.fromList'));
+    expect(emitted, contains('final trusted ='));
+    expect(emitted, contains("'bytes'"));
+  });
 }
