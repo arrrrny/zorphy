@@ -2,8 +2,9 @@
 title: Patch Updates
 ---
 
-Patch helpers generate small, composable updates. In v3 every entity/value
-archetype gets a `<Name>Patch` — there is no toggle to turn it off. A patch is
+Patch helpers generate small, composable updates. In v3 every entity and state archetype
+gets a `<Name>Patch` (value / union / intent archetypes get no patch) —
+there is no toggle to turn it off. A patch is
 produced by `diff` and applied with `apply`.
 
 ## Patch a single entity
@@ -19,7 +20,7 @@ final patched = patch.apply(user);
 ## Nested patching
 
 ```dart
-final personPatch = PersonPatch.diff(before, after); // carries a nested AddressPatch
+final personPatch = PersonPatch.diff(before, after); // carries the nested address as a whole-value PatchValue.set (not a leaf sub-patch)
 final updated = personPatch.apply(person);
 ```
 
@@ -35,14 +36,15 @@ final undo = patch.invert(before);        // captures prior values
 A generated `<Name>Patch` carries the three-way-merge surface (dev.3, #248):
 
 - `changedPaths` — the set of JSON pointers this patch touches, e.g.
-  `{'/price', '/address/city'}`. Nested patches expand to their leaf paths, so
-  two edits under one object conflict only on the leaf they share.
+  `{'/price', '/address'}`. A changed nested object is one whole-value
+  `PatchValue.set`, so the pointer names the object, not its leaves — two edits
+  under one object share that pointer and conflict on it.
 - `conflictingPaths(other)` — the set of paths at which the two patches
   conflict, including **ancestor overlaps**: a whole-value replacement conflicts
-  with any edit beneath it at a JSON-pointer token boundary, so replacing
-  `/address` while the other patch changes `/address/city` reports `/address`.
-  The reported path need not appear in both patches' `changedPaths`. Disjoint
-  edits (sibling leaves under one object) return an empty set.
+  with any other edit beneath it, so replacing `/address` while the other patch
+  also touches `/address` (as a whole value, however deep its nested edit)
+  reports `/address`. The reported path need not appear in both patches'
+  `changedPaths`. Disjoint edits (different objects) return an empty set.
 - `composePatches(next)` — the three-way-merge name for `compose`, with
   identical left-to-right semantics.
 

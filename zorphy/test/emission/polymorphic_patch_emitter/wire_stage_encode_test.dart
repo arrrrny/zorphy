@@ -1,61 +1,285 @@
-// Paired test for
-// lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart
-// (AGENTS.md rule 9) — the wire ENCODE expressions.
+// Mirrored asserting test for
+// lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart (AGENTS.md
+// §3.9).
 //
-// Covers #1451 item 5: a `Set` field encodes through a sorted, deduped path
-// (the encode stage sorts before emitting), so the wire value is order-stable.
+// wire_stage_encode holds the per-field toWire()/fromWire() expression arms of
+// PolymorphicPatchEmitter: the enum identifier encode, the List/Set/Map
+// collection arms, the DateTime/Duration/Uri/Uint8List scalar arms, the
+// nullable read guard, the nullable/dynamic explicit-null clear branch, and
+// the nested-node asObject read. Each assertion pins the exact emitted
+// expression, so an operator/operand mutation (op.eq, and/or, arith.sub/div,
+// function.arg3) changes the emitted tokens and the test fails.
 
 import 'package:test/test.dart';
 import 'package:zorphy/src/common/name_type.dart';
 import 'package:zorphy/src/emission/polymorphic_patch_emitter.dart';
 
-const _emitter = PolymorphicPatchEmitter();
+NameTypeClassComment field(
+  String name,
+  String type, {
+  bool isEnum = false,
+  Set<String> enumElementTypes = const {},
+}) => NameTypeClassComment(
+  name,
+  type,
+  '',
+  isEnum: isEnum,
+  enumElementTypes: enumElementTypes,
+);
 
-NameTypeClassComment _field(String name, String type) =>
-    NameTypeClassComment(name, type, '');
+const _emitter = PolymorphicPatchEmitter(nodeTypes: {'Address'});
 
-List<NameTypeClassComment> _fields() => [
-      _field('id', 'String'),
-      _field('tags', 'Set<String>'),
-      _field('tier', 'ProbeTier'),
-    ];
+/// Whitespace-insensitive, token-exact containment: the builtin mutation rules
+/// flip operators and swap/clear tokens, never whitespace. Formatter-only
+/// wrapping (`( ` and `, )` from an 80-col reflow) is stripped so the
+/// assertion stays token-exact across layouts.
+String _normalize(String s) => s
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .replaceAll(RegExp(r'\(\s'), '(')
+    .replaceAll(RegExp(r',\s*\)'), ')');
 
-/// Collapses formatting whitespace (line wrapping) so an assertion pins the
-/// TOKENS the emitter chooses rather than the shape `dart_style` happens to
-/// produce for a long line.
-String _tokens(String source) => source.replaceAll(RegExp(r'\s+'), ' ');
+bool has(String src, String expected) =>
+    _normalize(src).contains(_normalize(expected));
+
+String _source() => _emitter.emitStandalone(
+  name: 'Doc',
+  fields: [
+    field('name', 'String'),
+    field('opt', 'String?'),
+    field('dyn', 'dynamic'),
+    field('status', 'Status', isEnum: true),
+    field('optStatus', 'Status?', isEnum: true),
+    field('tags', 'List<Status>', enumElementTypes: {'Status'}),
+    field('optTags', 'List<Status?>', enumElementTypes: {'Status'}),
+    field('names', 'List<String?>'),
+    field('setNames', 'Set<String>'),
+    field('optSet', 'Set<Status>?', enumElementTypes: {'Status'}),
+    field('counts', 'Map<String, int>'),
+    field('optCounts', 'Map<String, int>?'),
+    field('date', 'DateTime'),
+    field('dur', 'Duration'),
+    field('uri', 'Uri'),
+    field('bytes', 'Uint8List'),
+    field('addr', 'Address'),
+  ],
+);
 
 void main() {
-  group('wire encode: a Set field is sorted before emission (#1451 item 5)', () {
-    test('the toWire for a Set<String> field sorts the elements', () {
-      final source = _emitter.emitStandalone(
-        name: 'Product',
-        fields: _fields(),
-        pointerConstNames: const {'id': 'idPointer'},
-      );
-      final tokens = _tokens(source);
+  final src = _source();
 
-      // The encode must not emit a bare unordered Set literal; it sorts the
-      // elements so the wire value is deterministic.
-      expect(tokens, contains('Set<String>'));
-      expect(tokens, contains('.sort()'));
-      // And it is reachable through toWire (the encode entry point).
-      expect(tokens, contains('toWire'));
+  group('enum encode arms', () {
+    test('a top-level enum encodes its identifier behind a null guard', () {
+      expect(
+        has(
+          src,
+          "wire['status'] = this.status.valueOrNull == null "
+          '? null : EnumName(this.status.valueOrNull!).name;',
+        ),
+        isTrue,
+      );
+    });
+
+    test('a nullable collection enum null-guards the element', () {
+      expect(
+        has(
+          src,
+          '(element) => element == null ? null : EnumName(element).name',
+        ),
+        isTrue,
+      );
     });
   });
 
-  group('wire encode: enum fields keep their decode/encode pair', () {
-    test('an enum field round-trips through the wire stage', () {
-      final source = _emitter.emitStandalone(
-        name: 'Product',
-        fields: [_field('id', 'String'), _field('tier', 'ProbeTier')],
-        pointerConstNames: const {'id': 'idPointer'},
+  group('collection encode arms', () {
+    test('a Set encodes as a JSON List through map(...).toList()', () {
+      expect(
+        has(
+          src,
+          "wire['setNames'] = this.setNames.valueOrNull ?.map((element) => "
+          'element) .toList();',
+        ),
+        isTrue,
       );
-      final tokens = _tokens(source);
-      expect(tokens, contains('ProbeTier'));
-      // The enum is encoded as its wire name and decoded from it.
-      expect(tokens, contains('toWire'));
-      expect(tokens, contains('fromWire'));
+    });
+
+    test('a Map encodes entries through MapEntry(key, value)', () {
+      expect(
+        has(
+          src,
+          "wire['counts'] = this.counts.valueOrNull?.map((key, value) => "
+          'MapEntry(key, value));',
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('scalar wire type arms', () {
+    test('DateTime encodes to ISO-8601', () {
+      expect(
+        has(src, "wire['date'] = this.date.valueOrNull?.toIso8601String();"),
+        isTrue,
+      );
+    });
+
+    test('Duration encodes to microseconds', () {
+      expect(
+        has(src, "wire['dur'] = this.dur.valueOrNull?.inMicroseconds;"),
+        isTrue,
+      );
+    });
+
+    test('Uri encodes to its string form', () {
+      expect(
+        has(src, "wire['uri'] = this.uri.valueOrNull?.toString();"),
+        isTrue,
+      );
+    });
+
+    test('Uint8List encodes through base64Of', () {
+      expect(
+        has(
+          src,
+          "wire['bytes'] = ZorphyPatchWire.base64Of(this.bytes.valueOrNull);",
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('collection decode arms', () {
+    test('a Set decodes as a list then rebuilds with toSet()', () {
+      expect(
+        has(
+          src,
+          "setNamesValue = (() { final setNamesDecoded = "
+          "ZorphyPatchWire.listValue<String>(rawValue, '\$prefix/setNames', "
+          "violations, (element, elementPath, violations) => "
+          "ZorphyPatchWire.as<String>(element, elementPath, violations))"
+          '?.toSet(); return setNamesDecoded == null ? null : '
+          'PatchValue<Set<String>>.set(setNamesDecoded); })();',
+        ),
+        isTrue,
+      );
+    });
+
+    test('a nullable Map takes the non-delta read branch', () {
+      expect(
+        has(
+          src,
+          "final optCountsDecoded = "
+          "ZorphyPatchWire.mapValue<String, int>(rawValue, "
+          "'\$prefix/optCounts', violations, decodeKey: (key, keyPath, "
+          "violations) => ZorphyPatchWire.as<String>(key, keyPath, "
+          "violations), decodeValue: (entry, entryPath, violations) => "
+          "ZorphyPatchWire.as<int>(entry, entryPath, violations));",
+        ),
+        isTrue,
+      );
+    });
+
+    test('a Map decodes through mapValue with key and value decoders', () {
+      expect(
+        has(
+          src,
+          "final decoded = ZorphyPatchWire.mapValue<String, int>(rawValue, "
+          "'\$prefix/counts', violations, decodeKey: (key, keyPath, violations) "
+          '=> ZorphyPatchWire.as<String>(key, keyPath, violations), '
+          'decodeValue: (entry, entryPath, violations) =>',
+        ),
+        isTrue,
+      );
+      expect(
+        has(
+          src,
+          'return decoded == null ? null : '
+          'PatchValue<Map<String, int>>.set(decoded);',
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('nullable and dynamic decode guards', () {
+    test('a plain field reads without a clear branch', () {
+      expect(
+        has(
+          src,
+          "nameValue = (() { final nameDecoded = ZorphyPatchWire.as<String>("
+          "rawValue, '\$prefix/name', violations); return nameDecoded == null "
+          '? null : PatchValue<String>.set(nameDecoded); })();',
+        ),
+        isTrue,
+      );
+    });
+
+    test('a nullable field emits the explicit-null clear branch', () {
+      expect(
+        has(
+          src,
+          "optValue = (() { if (rawValue == null) return "
+          'PatchValue<String?>.set(null); final optDecoded = '
+          "ZorphyPatchWire.as<String>(rawValue, '\$prefix/opt', violations); "
+          'return optDecoded == null ? null : '
+          'PatchValue<String?>.set(optDecoded); })();',
+        ),
+        isTrue,
+      );
+    });
+
+    test('a dynamic field emits the explicit-null clear branch', () {
+      expect(
+        has(
+          src,
+          "dynValue = (() { if (rawValue == null) return "
+          'PatchValue<dynamic>.set(null); final dynDecoded = '
+          "ZorphyPatchWire.as<dynamic>(rawValue, '\$prefix/dyn', violations, "
+          'nullable: true); return dynDecoded == null ? null : '
+          'PatchValue<dynamic>.set(dynDecoded); })();',
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('nullable element reads', () {
+    test('a nullable List element guards null before the atomic read', () {
+      expect(
+        has(
+          src,
+          "namesValue = (() { final namesDecoded = "
+          'ZorphyPatchWire.listValue<String?>(rawValue, '
+          "'\$prefix/names', violations, (element, elementPath, violations) => "
+          '(element == null ? null : ZorphyPatchWire.as<String>(element, '
+          'elementPath, violations))); return namesDecoded == null ? null : '
+          'PatchValue<List<String?>>.set(namesDecoded); })();',
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('nested node reads', () {
+    test('asObject is called with value, path, violations in order', () {
+      expect(
+        has(
+          src,
+          "final map = ZorphyPatchWire.asObject(rawValue, '\$prefix/addr', "
+          'violations);',
+        ),
+        isTrue,
+      );
+    });
+
+    test('a null object read short-circuits before fromWire', () {
+      expect(
+        has(
+          src,
+          'return map == null ? null : Address.fromWire(map).fold<Address?>('
+          '(decoded) => decoded, (error) {',
+        ),
+        isTrue,
+      );
     });
   });
 }

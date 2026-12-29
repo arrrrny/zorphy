@@ -11,10 +11,11 @@ void main() {
     List<ManualItem> manualItems = const [],
     List<FreezedField> fields = const [],
     List<UnionVariant> variants = const [],
+    List<String> typeParameters = const [],
   }) => FreezedClassModel(
     name: 'User',
     filePath: '/tmp/user.dart',
-    typeParameters: const [],
+    typeParameters: typeParameters,
     fields: fields,
     variants: variants,
     hasFromJson: false,
@@ -156,24 +157,36 @@ void main() {
       expect(value.informationalItems, hasLength(1));
     });
 
-    test('hasStringId is the aggregate-root signal', () {
+    test('hasEntityId is the aggregate-root signal (issue #1459)', () {
       expect(
         model(
           fields: const [
             FreezedField(name: 'id', type: 'String', isRequired: true),
           ],
-        ).hasStringId,
+        ).hasEntityId,
         isTrue,
       );
+      // An int id is handled as an entity key too (was incorrectly false).
       expect(
         model(
           fields: const [
             FreezedField(name: 'id', type: 'int', isRequired: true),
           ],
-        ).hasStringId,
+        ).hasEntityId,
+        isTrue,
+      );
+      // A generic class is excluded even with a String id (ZORPHY_E009).
+      expect(
+        model(
+          typeParameters: const ['T'],
+          fields: const [
+            FreezedField(name: 'id', type: 'String', isRequired: true),
+            FreezedField(name: 'value', type: 'T', isRequired: true),
+          ],
+        ).hasEntityId,
         isFalse,
       );
-      expect(model().hasStringId, isFalse);
+      expect(model().hasEntityId, isFalse);
     });
   });
 }

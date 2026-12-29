@@ -93,8 +93,14 @@ void main() {
       );
     });
 
-    test('a shared part file is skipped', () async {
-      write('shared.part.dart', 'part of "library.dart";\nclass User {}\n');
+    test('a generated shared part file is skipped', () async {
+      // A generation banner above `part of` marks it generated: it is skipped,
+      // leaving nothing migratable (analysis error). A hand-written part with
+      // no banner is NOT skipped (see the next test) — issue #1459.
+      write(
+        'shared.part.dart',
+        '// @generated\npart of "library.dart";\nclass User {}\n',
+      );
       expect(
         await MigratorCli().run(['migrate', root.path]),
         MigratorCli.exitAnalysisError,
@@ -262,14 +268,32 @@ void main() {
       return seen;
     }
 
-    test('leading comments before part of still mark a shared part', () async {
+    test(
+      'a hand-written part with leading comments is kept, not skipped',
+      () async {
+        // Issue #1459: the blanket `part of` skip dropped hand-written parts
+        // holding real models. Only generated parts (banner above `part of`)
+        // are skipped, so this one is collected and scanned.
+        write('user.dart', 'class User {}\n');
+        final shared = write(
+          'shared.dart',
+          '// Copyright header\n// second line\n\n/* block\n   comment */\n'
+              'part of "library.dart";\nclass A {}\n',
+        );
+        expect(await collected(), contains(shared));
+      },
+    );
+
+    test('a generated part with leading comments is still skipped', () async {
+      // The banner survives the leading-trivia strip, so a generated part is
+      // still skipped even with comments above `part of`.
       write('user.dart', 'class User {}\n');
-      final shared = write(
-        'shared.dart',
-        '// Copyright header\n// second line\n\n/* block\n   comment */\n'
+      final generated = write(
+        'generated.dart',
+        '// Copyright header\n// GENERATED CODE - DO NOT EDIT\n\n'
             'part of "library.dart";\nclass A {}\n',
       );
-      expect(await collected(), isNot(contains(shared)));
+      expect(await collected(), isNot(contains(generated)));
     });
 
     test('a large source file is not dropped by the bounded probe', () async {

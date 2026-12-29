@@ -82,6 +82,9 @@ void main() {
         ZorphyDiagnosticCode.lintNoBoolFlags,
         ZorphyDiagnosticCode.w007LegacyCompositeKeyBase,
         ZorphyDiagnosticCode.w009GenericEntity,
+        ZorphyDiagnosticCode.e012UnknownEnumTypeMismatch,
+        ZorphyDiagnosticCode.e013UnsupportedMixInOrExtension,
+        ZorphyDiagnosticCode.e014PrivateField,
       ]);
       expect(ZorphyDiagnosticCode.values.map((code) => code.name), [
         'e001MissingPrincipalKey',
@@ -101,6 +104,9 @@ void main() {
         'lintNoBoolFlags',
         'w007LegacyCompositeKeyBase',
         'w009GenericEntity',
+        'e012UnknownEnumTypeMismatch',
+        'e013UnsupportedMixInOrExtension',
+        'e014PrivateField',
       ]);
     });
   });
@@ -239,8 +245,6 @@ environment:
 dependencies:
   zorphy: ^3.11.0
   zorphy_annotation: ^3.11.0
-dev_dependencies:
-  build_runner: ^2.0.0
 ''');
       Directory('${temp.path}/lib').createSync();
       File('${temp.path}/lib/entities.dart').writeAsStringSync(libSource);

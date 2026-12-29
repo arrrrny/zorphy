@@ -210,6 +210,12 @@ void main() {
     test('the generated-code benchmark passes all four guards (exit 0, green)', () async {
       final root = _packageRoot();
       final analyzerMajor = await _resolvedAnalyzerMajor(root);
+      // CI mode: the authoritative measurement must be decisive — INCONCLUSIVE
+      // and host-overload skips are LOCAL-host conveniences (#359). Under CI=true
+      // they become failures so a dedicated non-skipping job can't be masked by
+      // a skip (issue #1463 finding 10). The analyzer-14 skip stays: it is a
+      // compat-leg guard, not an INCONCLUSIVE verdict.
+      final ciMode = Platform.environment['CI'] == 'true';
       if (analyzerMajor != null && analyzerMajor < 14) {
         markTestSkipped(
           'build_runner 2.17.x requires analyzer 14+ (AnalysisOptionsBuilder); '
@@ -234,7 +240,7 @@ void main() {
         cpuCount: Platform.numberOfProcessors,
         maxLoadPerCore: maxLoadPerCoreFromEnv(),
       );
-      if (!load.admitted) {
+      if (!load.admitted && !ciMode) {
         markTestSkipped(
           'cost guards skipped under host overload (#359): ${load.detail}. '
           'This is environmental, not a code regression; the authoritative '
@@ -262,6 +268,13 @@ void main() {
       // source of that mapping, pinned in cost_guards_reliability_test.dart.
       switch (classifyBenchmarkExit(result.exitCode)) {
         case BenchmarkExitVerdict.inconclusive:
+          if (ciMode) {
+            fail(
+              'cost guards INCONCLUSIVE under CI=true — the authoritative '
+              'measurement must be decisive (host overloaded or too noisy to '
+              "measure), not a silent skip (#359):\n$out",
+            );
+          }
           markTestSkipped(
             'cost guards INCONCLUSIVE on this host (#359) — environmental '
             '(host overloaded or too noisy to measure), not a code '

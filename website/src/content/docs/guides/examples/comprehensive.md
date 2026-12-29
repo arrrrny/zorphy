@@ -48,7 +48,7 @@ abstract class $PaymentMethod {
   String get displayName;
 }
 
-@ZorphyEntity()
+@ZorphyEntity(principalKey: #cardNumber)
 abstract class $CreditCard implements $PaymentMethod {
   String get cardNumber;
   String get expiryDate;

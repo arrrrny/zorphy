@@ -24,7 +24,7 @@ abstract class $Product {
 ```
 
 ```dart
-// Product.descriptor.fields carries a Field<Product, T> per field.
+// Product.descriptor.fields carries a ZorphyField<Product, T> per field.
 final price = Product.descriptor.fields.firstWhere((f) => f.name == 'price');
 ```
 

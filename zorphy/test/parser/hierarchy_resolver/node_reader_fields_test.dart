@@ -103,8 +103,14 @@ class Base {
   const Base({int n = 0});
 }
 
+class \$Other {
+  static const int tag = 1;
+}
+
 @ZorphyValue()
 final class \$Probe extends Base {
+  static const int fallback = 7;
+
   final int id;
   final String secret;
 
@@ -112,6 +118,20 @@ final class \$Probe extends Base {
 
   /// Kept.
   const \$Probe.kept(this.id, this.secret);
+
+  const \$Probe.withInit() : id = 0, secret = 'w';
+
+  const \$Probe.ownStatic({int n = fallback}) : id = n, secret = 'o';
+
+  const \$Probe.archetypeDefault({int n = \$Other.tag})
+      : id = n,
+        secret = 'd';
+
+  const \$Probe.archetypeInit() : id = \$Other.tag, secret = 'i';
+
+  const \$Probe.mentionsSpec() : id = 0, secret = \$Probe;
+
+  const \$Probe.mentionsGenerated() : id = 0, secret = Probe;
 
   const \$Probe.superFormal({
     required this.id,
@@ -134,10 +154,11 @@ final class \$Probe extends Base {
       );
     });
 
-    test('only the reproducible constructor is carried', () {
+    test('only the reproducible constructors are carried', () {
       final named = ir.nodeFor(r'$Probe')!.namedConstructors;
-      expect(named.map((ctor) => ctor.name), ['kept']);
-      expect(named.single.documentation, ['/// Kept.']);
+      expect(named.map((ctor) => ctor.name), ['kept', 'withInit']);
+      expect(named.first.documentation, ['/// Kept.']);
+      expect(named.last.initializers, ['id = 0', "secret = 'w'"]);
     });
   });
 

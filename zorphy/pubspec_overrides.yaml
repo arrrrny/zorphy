@@ -2,6 +2,13 @@ dependency_overrides:
   zorphy_annotation:
     path: ../zorphy_annotation
   analyzer: ^14.0.0
+  # json_serializable is held at git HEAD — not a SHA, not a registry version.
+  # A pubspec_overrides entry cannot SHA-pin a git dependency (only url+path is
+  # expressible), so pinning to a SHA is not possible; dropping this override
+  # breaks build_runner under analyzer 14, which needs the git HEAD. Keep this
+  # entry on git HEAD. Revisit only if build_runner/analyzer 14 no longer needs
+  # the git HEAD or json_serializable is replaced with a registry version.
+  # (resolution of the #1463 acceptance item — arrrrny/zorphy#1519)
   json_serializable:
     git:
       url: https://github.com/google/json_serializable.dart

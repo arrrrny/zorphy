@@ -245,9 +245,16 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
       encoderNames: encoderNames,
     );
     if (element == null) return null;
-    return shape == _Shape.node && inner.endsWith('?')
-        ? 'e == null ? null : $element'
-        : element;
+    // A nullable element (`List<Duration?>`, `Map<String, Uri?>`) must not
+    // dereference null: the classifier selects the element codec from the
+    // `?`-stripped type (review finding on #1468), so every dereferencing
+    // conversion of a nullable element is null-guarded here and the wire value
+    // stays JSON-encodable and round-trippable. A nullable Set element is
+    // already guarded inside its own conversion; scalar/number carry none.
+    if (inner.endsWith('?') && shape != _Shape.set) {
+      return 'e == null ? null : $element';
+    }
+    return element;
   }
 
   /// The sort to apply to a `Set` field's wire list, or null when it keeps

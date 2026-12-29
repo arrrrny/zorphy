@@ -296,7 +296,8 @@ dev_dependencies:
         }),
         _call(41, 'create_entity_from_json', {'path': 'missing.json'}),
         _call(42, 'migrate_v3', {}),
-        // The unknown tool is a tool failure too.
+        // The unknown tool is a JSON-RPC -32602 invalid params (the MCP fix),
+        // not a tool result.
         _call(43, 'no_such_tool', {}),
         // Optional-argument type errors: each reader rejects a wrong type.
         _call(44, 'create_entity', {
@@ -404,7 +405,9 @@ dev_dependencies:
       expect(invalidParams, isNotEmpty);
       expect(invalidParams, isNot(contains(39)));
       expect(invalidParams, isNot(contains(41)));
-      expect(invalidParams, isNot(contains(43)));
+      // id 43 is an unknown tool: per the MCP fix it is a -32602 invalid
+      // params (not a tool result), so it is expected in invalidParams now.
+      expect(invalidParams, contains(43));
       expect(invalidParams, isNot(contains(57)));
       expect(invalidParams, isNot(contains(58)));
       expect(invalidParams, isNot(contains(59)));
@@ -478,6 +481,269 @@ dev_dependencies:
       );
     });
   });
+
+  group('MCP protocol compliance (issue 1458)', () {
+    late Directory workdir;
+    late Directory outside;
+
+    /// In-process stdio runner for this group (the first group scopes its own
+    /// `run`; this one needs its own).
+    Future<({String out, String err})> run(
+      Iterable<String> lines, {
+      Object? stdinError,
+    }) async {
+      final stdin = _ScriptedStdin(lines, error: stdinError);
+      final out = _CapturedStdout();
+      final err = _CapturedStdout();
+      await IOOverrides.runZoned(
+        () => server.main(const <String>[]),
+        stdin: () => stdin,
+        stdout: () => out,
+        stderr: () => err,
+      );
+      await out.close();
+      await err.close();
+      return (out: out.text, err: err.text);
+    }
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_proto_');
+      outside = await Directory.systemTemp.createTemp('zorphy_proto_out_');
+      server.workspaceRootOverride = workdir.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+      await outside.delete(recursive: true);
+    });
+
+    /// Runs initialize + one tool call and returns that call's response.
+    Future<Map<String, dynamic>> call(
+      int id,
+      String tool,
+      Map<String, dynamic> args,
+    ) async {
+      final result = await run([
+        _call(1, 'initialize', {}),
+        _call(id, tool, args),
+      ]);
+      return responses(result.out).byId[id]!;
+    }
+
+    test('ping returns a result instead of -32601 Method not found', () async {
+      // `ping` is a JSON-RPC method, not a tool: send it as a method, not a
+      // tools/call.
+      final result = await run([
+        _call(1, 'initialize', {}),
+        '{"jsonrpc":"2.0","id":2,"method":"ping"}',
+      ]);
+      final ping = responses(result.out).byId[2]!;
+      expect(ping['error'], isNull, reason: ping.toString());
+      expect(ping['result'], isEmpty, reason: 'ping result is an empty object');
+    });
+
+    test(
+      'an unknown tool returns JSON-RPC -32602, not an isError tool result',
+      () async {
+        final resp = await call(2, 'definitely_not_a_tool', {});
+        expect(
+          resp['result'],
+          isNull,
+          reason: 'unknown tool is a JSON-RPC error',
+        );
+        expect((resp['error'] as Map)['code'], -32602);
+      },
+    );
+
+    test('a malformed create_entity indexes spec returns JSON-RPC -32602, not isError', () async {
+      final resp = await call(1001, 'create_entity', {
+        'name': 'BadIndex',
+        'archetype': 'entity',
+        'fields': [
+          {'name': 'id', 'type': 'String'},
+        ],
+        'indexes': ['id,id'],
+      });
+      expect(
+        resp['result'],
+        isNull,
+        reason: 'malformed index params are a JSON-RPC error, not an isError result',
+      );
+      expect((resp['error'] as Map)['code'], -32602);
+    });
+
+    test('notifications/cancelled is accepted and a cancelled call is not executed', () async {
+      final result = await run([
+        _call(1, 'initialize', {}),
+        '{"jsonrpc":"2.0","method":"notifications/cancelled",'
+            '"params":{"requestId":2}}',
+        _call(2, 'create_entity', {
+          'name': 'Cancelled',
+          'archetype': 'entity',
+          'fields': [
+            {'name': 'id', 'type': 'String'},
+          ],
+        }),
+      ]);
+      final parsed = responses(result.out);
+      expect(parsed.byId.containsKey(2), isTrue);
+      final resp = parsed.byId[2]!;
+      // The cancelled call returns an empty result and must NOT have run the
+      // tool (a real create returns a text result with "Created").
+      expect(resp['result'], isEmpty, reason: 'cancelled call not executed');
+    });
+
+    test(
+      'create_entity without archetype defaults to entity (CLI parity)',
+      () async {
+        final resp = await call(2, 'create_entity', {
+          'name': 'NoArch',
+          'fields': [
+            {'name': 'id', 'type': 'String'},
+          ],
+        });
+        expect(resp['error'], isNull, reason: resp.toString());
+        expect(_resultText(resp), contains('Created'));
+      },
+    );
+
+    test(
+      'create_entity exposes indexes/subtypes/generateSubtypes and writes them',
+      () async {
+        final resp = await call(2, 'create_entity', {
+          'name': 'Indexed',
+          'archetype': 'entity',
+          'fields': [
+            {'name': 'id', 'type': 'String'},
+          ],
+          'indexes': ['sellerId,channel:unique'],
+          'subtypes': ['Special'],
+          'generateSubtypes': true,
+        });
+        expect(resp['error'], isNull, reason: resp.toString());
+        final text = _resultText(resp);
+        expect(text, contains('Created'));
+        // The generated file may live in a subtype subdirectory; use the path
+        // the handler reported.
+        final generatedPath = text
+            .split('Path: ')
+            .elementAt(1)
+            .split('\n')
+            .first;
+        final generated = File(generatedPath).readAsStringSync();
+        expect(
+          generated,
+          contains('ZorphyIndex'),
+          reason: 'indexes must be emitted into the scaffold',
+        );
+        // The explicit subtype is generated into the output (base and/or a
+        // subtype file); search the whole output tree for it.
+        final outputDir = Directory(workdir.path);
+        final specialGenerated = outputDir
+            .listSync(recursive: true)
+            .whereType<File>()
+            .any(
+              (f) =>
+                  f.path.endsWith('.dart') &&
+                  f.readAsStringSync().contains('Special'),
+            );
+        expect(
+          specialGenerated,
+          isTrue,
+          reason:
+              'explicit subtypes/generateSubtypes must generate the '
+              'subtype (searched ${outputDir.path})',
+        );
+      },
+    );
+
+    test(
+      'create_enum/add_field accept dryRun and a dry run writes nothing',
+      () async {
+        final enumResp = await call(2, 'create_enum', {
+          'name': 'Color',
+          'values': ['red', 'green'],
+          'dryRun': true,
+        });
+        expect(enumResp['error'], isNull, reason: enumResp.toString());
+        expect(
+          File('${workdir.path}/lib/src/domain/entities/enums/color.dart')
+              .existsSync(),
+          isFalse,
+          reason: 'a dry-run create_enum must not write',
+        );
+
+        // add_field dry run on an existing entity: create it for real first,
+        // then dry-run an add and assert no new field was written.
+        final createResp = await call(3, 'create_entity', {
+          'name': 'Probe',
+          'archetype': 'entity',
+          'fields': [
+            {'name': 'id', 'type': 'String'},
+          ],
+        });
+        expect(createResp['error'], isNull, reason: createResp.toString());
+        final probePath = _resultText(createResp)
+            .split('Path: ')
+            .elementAt(1)
+            .split('\n')
+            .first;
+        final addResp = await call(4, 'add_field', {
+          'name': 'Probe',
+          'fields': [
+            {'name': 'extra', 'type': 'int'},
+          ],
+          'dryRun': true,
+        });
+        expect(addResp['error'], isNull, reason: addResp.toString());
+        final probeFile = File(probePath);
+        expect(probeFile.existsSync(), isTrue);
+        expect(
+          probeFile.readAsStringSync(),
+          isNot(contains('extra')),
+          reason: 'a dry-run add_field must not write the new field',
+        );
+      },
+    );
+
+    test('doctor confines a lib symlinked outside the workspace', () async {
+      Link('${workdir.path}/lib').createSync(outside.path);
+      final resp = await call(2, 'doctor', {'directory': workdir.path});
+      final result = resp['result'] as Map;
+      expect(result, isNotNull, reason: resp.toString());
+      expect(
+        result['isError'],
+        isTrue,
+        reason: 'doctor must confine a lib symlink pointing outside',
+      );
+      final text = _resultText(resp);
+      expect(text, contains('outside the workspace root'), reason: text);
+      expect(File('${outside.path}/marker').existsSync(), isFalse);
+    });
+
+    test(
+      'list_entities lists a class annotated through an import prefix',
+      () async {
+        Directory('${workdir.path}/lib/src/domain/entities')
+            .createSync(recursive: true);
+        File('${workdir.path}/lib/src/domain/entities/prefixed.dart')
+            .writeAsStringSync(
+              "import 'zorphy_annotation/zorphy_annotation.dart' as z;\n"
+              '@z.ZorphyEntity\nclass Prefixed {}\n',
+            );
+        final resp = await call(2, 'list_entities', {
+          'directory': '${workdir.path}/lib/src/domain/entities',
+        });
+        final text = _resultText(resp);
+        expect(
+          text,
+          contains('Prefixed'),
+          reason: 'prefixed @z.ZorphyEntity must be listed: $text',
+        );
+      },
+    );
+  });
 }
 
 String _call(int id, String tool, Map<String, dynamic> arguments) =>
@@ -505,6 +771,14 @@ responses(String out) {
     byId[id as int] = response;
   }
   return (byId: byId, unattributed: unattributed);
+}
+
+/// The single text content of a tool result, safely extracted from the
+/// JSON-decoded envelope (whose content list is `List<dynamic>`, not
+/// `List<Map<String,dynamic>>`, so a typed cast would throw at runtime).
+String _resultText(Map<String, dynamic> resp) {
+  final content = (resp['result'] as Map)['content'] as List;
+  return (content.single as Map)['text'] as String;
 }
 
 /// A [Stdin] over a fixed script of lines (optionally failing at the end),

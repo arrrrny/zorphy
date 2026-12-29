@@ -439,25 +439,32 @@ package:zorphy/zorphy.dart:
     new (const constructor: PatchWireSet Function(Object?))
     value (getter: Object?)
   PluginContext (class extends Object, final):
-    new (const constructor: PluginContext Function({required ZorphyArchetype archetype, required String cleanName, required List<PluginField> fields, required bool isUnionRoot, required bool isUnionVariant, required String? principalKey}))
+    new (const constructor: PluginContext Function({required ZorphyArchetype archetype, required String cleanName, required List<PluginField> fields, required bool isUnionRoot, required bool isUnionVariant, required String? principalKey, required List<String> principalKeyFields}))
     archetype (getter: ZorphyArchetype)
     cleanName (getter: String)
     fields (getter: List<PluginField>)
     isUnionRoot (getter: bool)
     isUnionVariant (getter: bool)
     principalKey (getter: String?)
+    principalKeyFields (getter: List<String>)
     toString (method: String Function())
   PluginField (class extends Object, final):
-    new (const constructor: PluginField Function({required bool isNullable, required String name, required String type}))
+    new (const constructor: PluginField Function({bool isEnum = false, bool isIgnored = false, required bool isNullable, bool isRedacted = false, ZorphyMock? mockHint, required String name, required String type, List<String> typeParameters = [], String? wireName}))
+    isEnum (getter: bool)
+    isIgnored (getter: bool)
     isNullable (getter: bool)
+    isRedacted (getter: bool)
+    mockHint (getter: ZorphyMock?)
     name (getter: String)
     type (getter: String)
+    typeParameters (getter: List<String>)
+    wireName (getter: String?)
     toString (method: String Function())
   PluginRegistry (class extends Object, final):
     new (const constructor: PluginRegistry Function([List<ZorphyPlugin> = []]))
     isEmpty (getter: bool)
     plugins (getter: List<ZorphyPlugin>)
-    extraLibraryDirectives (method: List<Directive> Function(PluginContext))
+    requiredImports (method: List<Directive> Function(PluginContext))
     transformClass (method: Class Function(Class, PluginContext))
     transformDescriptor (method: Class Function(Class, PluginContext))
     transformPatch (method: Class Function(Class, PluginContext))
@@ -657,8 +664,8 @@ package:zorphy/zorphy.dart:
     fromWire (method: ZorphyBoundaryResult<I> Function(Map<String, Object?>))
     fromWireWith (method: ZorphyBoundaryResult<I> Function(Map<String, Object?>, Map<Type, Object? Function(Object?)>))
   ZorphyIntentDigest (class extends Object, abstract, final):
-    canonicalJson (static method: String Function(String, Map<String, Object?>))
-    compute (static method: String Function(String, Map<String, Object?>))
+    canonicalJson (static method: String Function(String, Map<String, Object?>, {int maxDepth = 64}))
+    compute (static method: String Function(String, Map<String, Object?>, {int maxDepth = 64}))
   ZorphyIntentDigestible (class extends Object, abstract, interface):
     intentDigest (method: String Function())
   ZorphyIsNotNull (class<T> extends ZorphyFilter<T>, final):
@@ -781,7 +788,7 @@ package:zorphy/zorphy.dart:
     patchFromWire (method: ZorphyBoundaryResult<ZorphyPatch<T>> Function(Map<String, Object?>))
   ZorphyPlugin (class extends Object, abstract):
     new (const constructor: ZorphyPlugin Function())
-    extraLibraryDirectives (method: List<Directive> Function(PluginContext))
+    requiredImports (method: List<Directive> Function(PluginContext))
     transformClass (method: Class Function(Class, PluginContext))
     transformDescriptor (method: Class Function(Class, PluginContext))
     transformPatch (method: Class Function(Class, PluginContext))
@@ -917,6 +924,7 @@ package:zorphy/zorphy.dart:
     startsWith (method: ZorphyFilter<T> Function(String))
 package:zorphy/builder.dart:
   zorphyBuilder (function: Builder Function(BuilderOptions))
+  zorphyBuilderWithPlugins (function: Builder Function(PluginRegistry, BuilderOptions))
   zorphyContractTestBuilder (function: Builder Function(BuilderOptions))
   ZorphyContractTestBuilder (class extends Builder, final):
     new (constructor: ZorphyContractTestBuilder Function({Map<String, String> typeOverrides = {}}))
@@ -966,6 +974,9 @@ package:zorphy/validator.dart:
     e009InvalidIntentIdentity (enum constant: ZorphyDiagnosticCode)
     e010RedactedInDigest (enum constant: ZorphyDiagnosticCode)
     e011InterfaceTypeParameter (enum constant: ZorphyDiagnosticCode)
+    e012UnknownEnumTypeMismatch (enum constant: ZorphyDiagnosticCode)
+    e013UnsupportedMixInOrExtension (enum constant: ZorphyDiagnosticCode)
+    e014PrivateField (enum constant: ZorphyDiagnosticCode)
     l0MissingDollarPrefix (enum constant: ZorphyDiagnosticCode)
     l0MissingPartDirective (enum constant: ZorphyDiagnosticCode)
     l0MissingReplaySafe (enum constant: ZorphyDiagnosticCode)
