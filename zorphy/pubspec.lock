@@ -613,10 +613,10 @@ packages:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_gate
-      sha256: cc630e33e91ddbfe6c9b9d8a13390090bb880df4c9aca067e1d2368c7a87df82
+      sha256: "2b8a03b00afc0ae1f85b2d009c1776a4ba92fc34f61aa844c2dee6a8a1a301fa"
       url: "https://pub.dev"
     source: hosted
-    version: "0.19.0"
+    version: "0.20.1"
   zuraffa_mutation_test:
     dependency: "direct dev"
     description:
