@@ -220,18 +220,22 @@ void main() {
       expect(r.content, isNot(contains('JsonValue')));
     });
 
-    test('member:wire emits a JsonValue annotation', () async {
-      final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
-        EnumConfig(
-          name: 'Status',
-          values: const ['Active:active'],
-          dryRun: true,
-        ),
-      );
-      expect(r.isSuccess, isTrue);
-      expect(r.content, contains('JsonValue'));
-      expect(r.content, contains('json_annotation'));
-    });
+    test(
+      'member:wire emits the member without a JsonValue annotation',
+      () async {
+        final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
+          EnumConfig(
+            name: 'Status',
+            values: const ['Active:active'],
+            dryRun: true,
+          ),
+        );
+        expect(r.isSuccess, isTrue);
+        expect(r.content, contains('Active'));
+        expect(r.content, isNot(contains('JsonValue')));
+        expect(r.content, isNot(contains('json_annotation')));
+      },
+    );
 
     test('all-pairs equal emits no JsonValue import or annotation', () async {
       final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
@@ -248,7 +252,7 @@ void main() {
     });
 
     test(
-      'any unequal pair emits JsonValue exactly once (L212 pairs check)',
+      'any unequal pair emits no JsonValue and no json_annotation import',
       () async {
         final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
           EnumConfig(
@@ -258,16 +262,17 @@ void main() {
           ),
         );
         expect(r.isSuccess, isTrue);
-        // Count, don't just `contains` — a mutant emitting the import twice
-        // must be killed, which is what "exactly once" in the name promises.
+        // Count, don't just `contains` — a mutant emitting the import or
+        // annotation must be killed.
         expect(
           RegExp(r'package:json_annotation/json_annotation\.dart')
               .allMatches(r.content)
               .length,
-          1,
+          0,
         );
-        expect(r.content, contains("@JsonValue('active')"));
-        expect(r.content, contains("@JsonValue('pending')"));
+        expect(RegExp(r'JsonValue').allMatches(r.content).length, 0);
+        expect(r.content, contains('Active'));
+        expect(r.content, contains('Pending'));
       },
     );
 
