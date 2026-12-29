@@ -219,6 +219,103 @@ void main() {
       await outside.delete(recursive: true);
     });
   });
+
+  group('MCP tool parity (issue 1458)', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_parity_');
+      server.workspaceRootOverride = workdir.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    /// A package with the zorphy deps the validator expects, plus the given
+    /// lib/ contents, and an optional extra/ source dir.
+    void pkg({String lib = '', String extra = ''}) {
+      File('${workdir.path}/pubspec.yaml').writeAsStringSync('''
+name: parity_pkg
+dependencies:
+  zorphy: any
+  zorphy_annotation: any
+''');
+      Directory('${workdir.path}/lib').createSync();
+      File('${workdir.path}/lib/lib.dart').writeAsStringSync(lib);
+      if (extra.isNotEmpty) {
+        Directory('${workdir.path}/extra').createSync();
+        File('${workdir.path}/extra/extra.dart').writeAsStringSync(extra);
+      }
+    }
+
+    test('build accepts clean and surfaces the full runner failure', () async {
+      // clean:true is accepted as a flag (not an argument error) and the
+      // runner's diagnostic is surfaced in full (the old code cut it to a
+      // 5-line tail).
+      pkg(lib: 'int add(int a, int b) => a + b;\n');
+      final clean = await _callTool('build', {'clean': true});
+      expect(_isError(clean), isTrue, reason: _text(clean));
+      expect(_text(clean), isNot(contains('was killed')));
+      expect(_text(clean), contains('build_runner exited'));
+      final text = _text(await _callTool('build', {}));
+      expect(text, contains('build_runner exited'), reason: text);
+      // The response carries the runner's diagnostic, not a bare 5-line stub:
+      // the failure text is the full drained output.
+      expect(
+        text.length,
+        greaterThan(80),
+        reason: 'build output must not be truncated to a 5-line stub: $text',
+      );
+    });
+
+    test('validate honors sourceDirs and renders line/fix metadata', () async {
+      // Two entities with no generated files: the validator flags each as a
+      // stale/missing artifact with a line number and a fix suggestion.
+      pkg(
+        lib: '@ZorphyEntity()\nclass LibEntity {}\n',
+        extra: '@ZorphyEntity()\nclass ExtraEntity {}\n',
+      );
+      // sourceDirs = ['lib'] only: the extra/ entity must NOT be reported.
+      final libOnly = await _callTool('validate', {
+        'directory': workdir.path,
+        'sourceDirs': ['lib'],
+      });
+      expect(_isError(libOnly), isFalse, reason: _text(libOnly));
+      expect(_text(libOnly), contains('LibEntity'), reason: _text(libOnly));
+      expect(
+        _text(libOnly),
+        isNot(contains('ExtraEntity')),
+        reason: 'sourceDirs must limit the scan to the listed dirs',
+      );
+
+      // sourceDirs = ['lib', 'extra']: both are scanned and every finding
+      // carries its line number and a fix suggestion.
+      final both = await _callTool('validate', {
+        'directory': workdir.path,
+        'sourceDirs': ['lib', 'extra'],
+      });
+      expect(_isError(both), isFalse, reason: _text(both));
+      final text = _text(both);
+      expect(text, contains('LibEntity'), reason: text);
+      expect(
+        text,
+        contains('ExtraEntity'),
+        reason: 'sourceDirs must scan extra',
+      );
+      expect(
+        text.contains(':'),
+        isTrue,
+        reason: 'finding must carry a line: $text',
+      );
+      expect(
+        text.contains('Fix:'),
+        isTrue,
+        reason: 'finding must carry a fix: $text',
+      );
+    });
+  });
 }
 
 /// Drives one `tools/call` through the server's own `main` over scripted
