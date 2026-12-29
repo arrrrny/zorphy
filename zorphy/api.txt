@@ -54,11 +54,13 @@ package:zorphy/zorphy.dart:
     targetType (getter: String)
     violations (getter: List<FieldViolation>)
     == (method: bool Function(Object))
+    toString (method: String Function())
   BoundaryOk (class<T> extends ZorphyBoundaryResult<T>, final):
     new (const constructor: BoundaryOk<T> Function(T))
     hashCode (getter: int)
     value (getter: T)
     == (method: bool Function(Object))
+    toString (method: String Function())
   Contains (class<TEntity, TValue> extends Filter<TEntity>):
     new (const constructor: Contains<TEntity, TValue> Function(Field@1<TEntity, TValue>, TValue))
     field (getter: Field@1<TEntity, TValue>)
@@ -401,7 +403,7 @@ package:zorphy/zorphy.dart:
     patch (getter: SubPatch)
     == (method: bool Function(Object))
     apply (method: Sub Function(Sub))
-    compose (method: ZorphyPatch<Sub> Function(ZorphyPatch<Sub>))
+    compose (method: PatchNested<Sub, ZorphyPatch<Sub>> Function(ZorphyPatch<Sub>))
     composeNested (method: PatchNested<Sub, SubPatch> Function(PatchNested<Sub, SubPatch>))
     invert (method: ZorphyPatch<Sub> Function(Sub))
     invertNested (method: PatchNested<Sub, ZorphyPatch<Sub>> Function(Sub))

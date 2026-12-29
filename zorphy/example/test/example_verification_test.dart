@@ -309,7 +309,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyIntent()
 abstract class BadIntent {
-  DateTime get when;
+  Duration get when;
 }
 ''';
     final diags = validator.validateSource(
@@ -317,7 +317,7 @@ abstract class BadIntent {
       filePath: 'lib/bad_intent.dart',
     );
     expect(diags, isNotEmpty);
-    final codes = diags.map((d) => d.code).toSet();
+    final codes = diags.map((d) => d.code.codeName).toSet();
     expect(
       codes,
       containsAll([
@@ -329,7 +329,7 @@ abstract class BadIntent {
     );
     for (final d in diags) {
       expect(d.severity, equals(ZorphyDiagnosticSeverity.error));
-      expect(d.render(), contains(d.code));
+      expect(d.render(), contains(d.codeName));
       expect(d.line, greaterThan(0));
     }
 
