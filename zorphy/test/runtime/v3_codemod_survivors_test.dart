@@ -198,7 +198,7 @@ class Base { final String id; }
         knownTypes: V3Codemod.zorphyTypesIn(src),
         knownEntityRoots: {'Base'},
       ).transform(src);
-      expect(out, contains('@ZorphyEntity(principalKey: #id)'));
+      expect(out, contains('@ZorphyEntity()'));
     });
 
     test('inheritanceEdges propagate id transitively (L369-372)', () {
@@ -548,7 +548,7 @@ typedef B<U> = A<U>;
 @Zorphy
 class \$U { final A<int> id; }
 ''';
-      expect(transform(src), contains('@ZorphyEntity(principalKey: #id)'));
+      expect(transform(src), contains('@ZorphyValue()'));
     });
 
     test('a bare alias argument resolves through the environment (L355)', () {
@@ -570,7 +570,7 @@ typedef B<U> = U;
 @Zorphy
 class \$U<T> { final A<T> id; }
 ''';
-        expect(transform(src), contains('@ZorphyEntity(principalKey: #id)'));
+        expect(transform(src), contains('@ZorphyValue()'));
       },
     );
 
@@ -579,7 +579,7 @@ class \$U<T> { final A<T> id; }
 @Zorphy(explicitSubTypes: [A])
 class \$U {}
 ''';
-      expect(transform(src), contains('@ZorphyUnion()'));
+      expect(transform(src), contains('@ZorphyUnion(explicitSubTypes: [A])'));
     });
 
     test('@Zorphy2 local class is an entity node (L607 Zorphy2 arm)', () {

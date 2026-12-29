@@ -29,8 +29,11 @@ Map<String, Object?>? _opsOf(
   String path,
   List<FieldViolation> violations,
 ) {
-  if (!raw.containsKey(ZorphyPatchWire.patchKindKey) &&
-      !raw.containsKey(ZorphyPatchWire.opsKey)) {
+  // All four reserved envelope keys mark an envelope (#1445); recognizing only
+  // patchKind/ops ignored entityType/principalKey and misread a partial
+  // envelope as a bare patch map.
+  final isEnvelope = ZorphyPatchWire.reservedEnvelopeKeys.any(raw.containsKey);
+  if (!isEnvelope) {
     return raw;
   }
   if (!raw.containsKey(ZorphyPatchWire.opsKey)) {
@@ -52,7 +55,6 @@ Map<String, Object?>? _opsOf(
 
 /// The path prefix a field read sits under. See [ZorphyPatchWire.opsPathOf].
 String _opsPathOf(Map<String, Object?> raw) =>
-    raw.containsKey(ZorphyPatchWire.patchKindKey) ||
-        raw.containsKey(ZorphyPatchWire.opsKey)
+    ZorphyPatchWire.reservedEnvelopeKeys.any(raw.containsKey)
     ? '/${ZorphyPatchWire.opsKey}'
     : '';

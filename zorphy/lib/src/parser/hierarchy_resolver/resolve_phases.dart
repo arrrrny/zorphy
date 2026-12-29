@@ -227,6 +227,7 @@ void _resolveSubtree(
       // the hierarchy as in scope.
       isUnion: node.isUnion || unionVariants.containsKey(declaration.element),
     ),
+    declaration.declaration,
   );
 }
 

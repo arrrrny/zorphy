@@ -1,7 +1,9 @@
 @ZorphyValue()
 abstract class $Repo {
+  const $Repo({required this.name});
+
   ///Repository name.
-  String get name;
+  final String name;
 
   ///Creates a repository, keeping the generic parameter and both comments.
   static Repo make<T>(@Deprecated('use value') T value) {

@@ -59,7 +59,7 @@ extension _ProjectValidatorPrefix on ProjectValidator {
     return findings;
   }
 
-  /// ZORPHY_E006 — a MULTI-FIELD identity modelled as ONE concatenated
+  /// ZORPHY_W006 — a MULTI-FIELD identity modelled as ONE concatenated
   /// `String` field (issue #843).
   ///
   /// The anti-pattern composite keys exist to replace: an identity such as
@@ -121,7 +121,7 @@ extension _ProjectValidatorPrefix on ProjectValidator {
         findings.add(
           ValidationFinding(
             message:
-                '[ZORPHY_E006] ${declaration.namePart.typeName.lexeme} '
+                '[ZORPHY_W006] ${declaration.namePart.typeName.lexeme} '
                 'models a multi-field identity as one concatenated String '
                 '"$key" (${parts.join(' + ')}) at '
                 '$filePath:${location.lineNumber}:${location.columnNumber}.\n'

@@ -42,6 +42,7 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
         if (name == 'hashCode') continue;
         if (name == 'runtimeType') continue;
         if (!seen.add(name)) continue;
+        final digestFlags = ContractExtractionHelpers._digestFlags(getter);
         specs.add(
           _fieldSpec(
             name: name,
@@ -54,6 +55,8 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
             sourceLibraryUri: sourceLibraryUri,
             extraImports: extraImports,
             visited: visited,
+            includeInDigest: digestFlags.includeInDigest,
+            isIgnored: digestFlags.isIgnored,
           ),
         );
       }
@@ -70,6 +73,8 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
     required String sourceLibraryUri,
     required Set<String> extraImports,
     required Set<String> visited,
+    bool includeInDigest = true,
+    bool isIgnored = false,
   }) {
     final isNullable = dartType.nullabilitySuffix == NullabilitySuffix.question;
     // An override replaces the *emitted* type name too: an unresolved field is
@@ -106,6 +111,8 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
           dartTypeSource: display,
           typeKind: kind,
           isNullable: isNullable,
+          includeInDigest: includeInDigest,
+          isIgnored: isIgnored,
         );
 
     if (dartType.isDartCoreString) return spec(ContractFieldTypeKind.string);
@@ -123,6 +130,8 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
         return spec(ContractFieldTypeKind.uri);
       case 'BigInt':
         return spec(ContractFieldTypeKind.bigInt);
+      case 'Uint8List':
+        return spec(ContractFieldTypeKind.uint8List);
     }
 
     final element = dartType.element;
