@@ -40,7 +40,7 @@ void main() {
       expect(usage, contains('comma-separated'));
       expect(usage, contains('Replay-safety'));
       expect(usage, contains('--no-replay-safe'));
-      expect(usage, contains('type-safe'));
+      expect(usage, contains('Preview without writing'));
     });
 
     test('new describes its quick-create shortcut', () {
