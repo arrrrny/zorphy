@@ -338,6 +338,65 @@ class _ZorphySharedPartBuilder extends Builder {
     // `_br_/` mirror tree.
     final libraryFileName = buildStep.inputId.pathSegments.last;
     final outputId = buildStep.inputId.changeExtension('.zorphy.dart');
+
+    // #1490: refuse to write an orphan part. A library zorphy builds must
+    // declare `part '<library>.zorphy.dart';`; otherwise the emitted part is a
+    // file nothing imports (never pulled into any compilation) — the silent
+    // orphan this guards. The expected part URI is derived from the RESOLVED
+    // input library URI so it is scheme/package-consistent. The declared part
+    // directives are read from the RESOLVED COMPILATION UNIT (not a fragment):
+    // the generated part may not exist yet on a first build (it is the output),
+    // and analyzer 14.8.0's fragment API exposes no part URI (the DirectiveUri
+    // is empty and LibraryFragment has no `uri`), so only the AST can read the
+    // declared part regardless of whether the file exists.
+    final expectedPartName = libraryFileName.replaceFirst(
+      RegExp(r'\.dart$'),
+      '.zorphy.dart',
+    );
+    final inputUri = inputLibrary.uri;
+    final lastDot = inputUri.path.lastIndexOf('.');
+    final expectedPartUri = lastDot < 0
+        ? inputUri
+        : inputUri.replace(
+            path: '${inputUri.path.substring(0, lastDot)}.zorphy.dart',
+          );
+    // Reading the declared part URIs needs the AST. Real build_runner resolvers
+    // implement `compilationUnitFor`; a stub that does not (e.g. the emitter
+    // smoke in the downstream-compat gate) cannot inspect declarations at all,
+    // so there is nothing to refuse — but we also must not crash on such a
+    // resolver. Any other error from resolving the unit propagates (fail loudly).
+    var declaresPart = false;
+    var canInspect = false;
+    try {
+      final compilationUnit = await buildStep.resolver.compilationUnitFor(
+        buildStep.inputId,
+      );
+      canInspect = true;
+      for (final directive in compilationUnit.directives) {
+        final uriString = directive is PartDirective
+            ? directive.uri.stringValue
+            : null;
+        if (uriString != null &&
+            inputUri.resolve(uriString) == expectedPartUri) {
+          declaresPart = true;
+          break;
+        }
+      }
+    } on UnsupportedError catch (_) {
+      // UnimplementedError is a subtype of UnsupportedError, so this covers a
+      // resolver with no AST inspection (e.g. an emitter-smoke stub) — there
+      // is nothing to refuse. Any other error from resolving the unit
+      // propagates (fail loudly).
+      canInspect = false;
+    }
+    if (canInspect && !declaresPart) {
+      throw InvalidGenerationSourceError(
+        'Library $libraryFileName is built by zorphy but does not declare '
+        "'part $expectedPartName;' --> fix: add the part directive to the "
+        'library and re-run build_runner.',
+      );
+    }
+
     // Pin the format width in the emitted file itself (#585). The builder
     // formats at the default width (80); a consumer whose formatter config
     // sets `page_width: 120` would otherwise re-wrap generated signatures on

@@ -77,17 +77,24 @@ String _format(
   String source, {
   LanguageVersion? languageVersion,
   TrailingCommas trailingCommas = TrailingCommas.automate,
+  String? sourcePath,
 }) {
   final version = canonicalFormatVersion(languageVersion);
   try {
     return DartFormatter(
       languageVersion: version,
       trailingCommas: trailingCommas,
-    ).format(source);
-  } on FormatterException {
-    return source;
-  } on UnexpectedOutputException {
-    return source;
+    ).format(source, uri: sourcePath);
+  } on FormatterException catch (error) {
+    throw InvalidGenerationSourceError(
+      'zorphy emitted Dart that dart_style cannot parse: ${error.message}'
+      '${sourcePath == null ? '' : ' ($sourcePath)'}',
+    );
+  } on UnexpectedOutputException catch (error) {
+    throw InvalidGenerationSourceError(
+      'zorphy emitted Dart that dart_style rejected: $error'
+      '${sourcePath == null ? '' : ' ($sourcePath)'}',
+    );
   }
 }
 
@@ -101,12 +108,13 @@ String formatSourceForTest(
   String source, {
   LanguageVersion? languageVersion,
   TrailingCommas trailingCommas = TrailingCommas.automate,
-}) =>
-    _format(
-      source,
-      languageVersion: languageVersion,
-      trailingCommas: trailingCommas,
-    );
+  String? sourcePath,
+}) => _format(
+  source,
+  languageVersion: languageVersion,
+  trailingCommas: trailingCommas,
+  sourcePath: sourcePath,
+);
 
 /// The trailing-commas policy the consumer's formatter config asks for.
 ///

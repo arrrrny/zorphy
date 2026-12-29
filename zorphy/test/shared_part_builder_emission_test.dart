@@ -371,14 +371,21 @@ abstract class \$Holder {
   });
 
   group('_format formatter failure (#1490)', () {
-    test('unparseable emitted Dart throws InvalidGenerationSourceError, not the raw source', () {
-      // Before the fix _format returned the raw source; after, it throws.
+    test('unparseable emitted Dart throws InvalidGenerationSourceError naming the file and cause', () {
+      // Before the fix _format returned the raw source; after, it throws with
+      // the file and the dart_style cause.
       expect(
-        () => formatSourceForTest('class { broken ('),
-        throwsA(predicate(
-          (e) => (e as dynamic).message.toString().contains('dart_style'),
-          'formatter failure names the dart_style cause',
-        )),
+        () => formatSourceForTest(
+          'class { broken (',
+          sourcePath: 'lib/nodes.zorphy.dart',
+        ),
+        throwsA(
+          predicate((e) {
+            final msg = (e as dynamic).message.toString();
+            return msg.contains('dart_style') &&
+                msg.contains('lib/nodes.zorphy.dart');
+          }, 'formatter failure names the file and the dart_style cause'),
+        ),
       );
     });
   });
