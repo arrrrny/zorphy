@@ -246,6 +246,34 @@ abstract class \$RightIntent implements \$TreeIntent {}
     expect(left, lessThan(right));
   });
 
+  test('the emitted entry carries a violation-preserving decodeResult that '
+      'forwards mode/maxDepth to the leaf fromWire (#1451 item 6)', () async {
+    final ir = await _resolveFamilies();
+    final flat = flatSource(_emit(ir));
+    expect(flat, contains('decodeResult:'));
+    expect(
+      flat,
+      contains('mode ?? ZorphyWireMode.tolerant'),
+      reason:
+          'the decodeResult must forward the optional mode to the leaf '
+          'fromWire with the tolerant default',
+    );
+    expect(
+      flat,
+      contains('maxDepth ?? 64'),
+      reason:
+          'the decodeResult must forward the optional maxDepth to the '
+          'leaf fromWire with the 64 default',
+    );
+    expect(
+      flat,
+      contains('mode: mode ?? ZorphyWireMode.tolerant'),
+      reason:
+          'the violation-preserving decode must call the leaf fromWire '
+          'with the policy, not just .valueOrNull',
+    );
+  });
+
   test('a re-rooted leaf emits no leaf-named table', () async {
     final ir = await _resolveFamilies();
     final addToCart = ir.nodes.values.singleWhere(
