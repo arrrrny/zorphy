@@ -219,6 +219,67 @@ void main() {
       await outside.delete(recursive: true);
     });
   });
+
+  group('create_entity_from_json sample mode prefixNested', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_json_');
+      server.workspaceRootOverride = workdir.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    /// Generates the root entity for a sample with a nested `address` object
+    /// and returns every generated file's contents. Root is `PersonSample`
+    /// (from the filename); nested `address` is `PersonSampleAddress` when
+    /// prefixNested is on and the bare `Address` when off.
+    Future<String> generate(Map<String, Object?> extra) async {
+      final sample = File('${workdir.path}/PersonSample.json')
+        ..writeAsStringSync('{"name":"Ada","address":{"city":"London"}}');
+      final outDir = Directory(
+        '${workdir.path}/out_${DateTime.now().microsecondsSinceEpoch}',
+      )..createSync();
+      final response = await _callTool('create_entity_from_json', {
+        'path': sample.path,
+        'outputDir': outDir.path,
+        ...extra,
+      });
+      expect(_isError(response), isFalse, reason: _text(response));
+      final files = outDir
+          .listSync(recursive: true)
+          .whereType<File>()
+          .map((f) => f.readAsStringSync())
+          .join('\n');
+      expect(
+        files,
+        isNotEmpty,
+        reason: 'no entity was generated; response: ${_text(response)}',
+      );
+      return files;
+    }
+
+    test('prefixNested false emits the bare nested class name', () async {
+      final generated = await generate({'prefixNested': false});
+      expect(generated, contains('class \$Address'), reason: generated);
+      expect(generated, isNot(contains('PersonSampleAddress')));
+    });
+
+    test(
+      'default (prefixNested omitted) prefixes the nested class name',
+      () async {
+        final generated = await generate(const <String, Object?>{});
+        expect(
+          generated,
+          contains('class \$PersonSampleAddress'),
+          reason: generated,
+        );
+      },
+    );
+  });
 }
 
 /// Drives one `tools/call` through the server's own `main` over scripted
