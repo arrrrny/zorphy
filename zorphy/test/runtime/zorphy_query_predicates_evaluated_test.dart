@@ -291,7 +291,7 @@ void main() {
   });
 
   test(
-    'fromWire preserves caseSensitive false and defaults non-bool to true',
+    'fromWire preserves caseSensitive false and rejects a non-bool flag',
     () {
       final insensitive = build({
         'field': '/id',
@@ -301,13 +301,16 @@ void main() {
       });
       expect(insensitive.matches(product), isTrue);
 
-      final defaulted = build({
-        'field': '/id',
-        'op': 'contains',
-        'value': 'P',
-        'caseSensitive': 'false',
-      });
-      expect(defaulted.matches(product), isFalse);
+      // issue #1444: a non-bool flag is rejected, not defaulted.
+      expect(
+        () => build({
+          'field': '/id',
+          'op': 'contains',
+          'value': 'P',
+          'caseSensitive': 'false',
+        }),
+        throwsFormatException,
+      );
     },
   );
 
@@ -362,12 +365,13 @@ void main() {
       }, fields.byPointer),
       throwsFormatException,
     );
+    // issue #1444: a non-bool flag is rejected, not defaulted.
     expect(
-      ZorphySort.fromWire<_Product>(const {
+      () => ZorphySort.fromWire<_Product>(const {
         'field': '/price',
         'descending': 'true',
-      }, fields.byPointer).descending,
-      isFalse,
+      }, fields.byPointer),
+      throwsFormatException,
     );
   });
 
@@ -575,13 +579,14 @@ void main() {
       }, [note.asObject].byPointer).nullsFirst,
       isFalse,
     );
+    // issue #1444: a non-bool flag is rejected, not defaulted.
     expect(
-      ZorphySort.fromWire<_Listing>({
+      () => ZorphySort.fromWire<_Listing>({
         'field': '/note',
         'descending': false,
         'nullsFirst': 'true',
-      }, [note.asObject].byPointer).nullsFirst,
-      isFalse,
+      }, [note.asObject].byPointer),
+      throwsFormatException,
     );
   });
 
