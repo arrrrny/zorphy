@@ -73,7 +73,7 @@ String _joinPointerPath(String parent, String child) {
     ..._pointerSegments(parent),
     ..._pointerSegments(child),
   ];
-  return '/' + segments.join('/');
+  return '/${segments.join("/")}';
 }
 
 /// The segments of a JSON pointer, without the surrounding slashes.

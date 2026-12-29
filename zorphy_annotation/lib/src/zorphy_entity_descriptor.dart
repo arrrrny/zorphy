@@ -17,6 +17,11 @@ import 'zorphy_wire_mode.dart';
 ///
 /// [T] is bounded by [ZorphyPolymorphicBase] rather than one archetype family's
 /// marker: the descriptor describes whatever generated archetype it belongs to.
+///
+/// /// **Deprecated for v4 (issue #1462):** the [fields] / [fieldByPath]
+/// /// members bind the legacy v2 `Field`. They are retained so existing
+/// /// descriptors keep compiling; the v4 migration moves the descriptor surface
+/// /// to `ZorphyField`, which carries the full wire metadata and accessors.
 abstract interface class ZorphyTypeDescriptor<T extends ZorphyPolymorphicBase> {
   /// The generated type's clean name, e.g. `'Product'`.
   String get typeName;
@@ -93,6 +98,10 @@ abstract interface class ZorphyEntityDescriptor<
   /// the annotation declared, because it is the order [encodeKey], [keyDigest]
   /// and [validateKey] walk — an unordered identity could not round-trip a
   /// digest (issue #843).
+  /// The fields the entity's identity is read from, in DECLARATION order.
+  ///
+  /// /// **Deprecated for v4 (issue #1462):** binds the legacy v2 `Field`; the
+  /// /// v4 migration returns `ZorphyField`.
   List<Field<T, Object?>> get principalKeyFields;
 
   /// The indexes DECLARED over [T], in declaration order (issue #996).
@@ -217,6 +226,9 @@ abstract interface class ZorphySingleKeyDescriptor<
     implements ZorphyEntityDescriptor<T> {
   /// The field the entity's identity is read from — the `principalKey` the
   /// `@ZorphyEntity` annotation named (e.g. `#id`).
+  ///
+  /// Deprecated for v4 (issue #1462): binds the legacy v2 `Field`; the v4
+  /// migration returns a `ZorphyField`.
   Field<T, Object?> get principalKeyField;
 
   /// The principal-key value of [entity], read through [principalKeyField].
