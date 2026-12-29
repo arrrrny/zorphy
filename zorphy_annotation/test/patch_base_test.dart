@@ -87,9 +87,7 @@ void main() {
 
   group('3c (additional evidence item) a Function has no wire form', () {
     test('toWire refuses a Function value instead of invoking it', () {
-      final patch = _TestPatch(<_Field, Object?>{
-        _Field.count: () => 42,
-      });
+      final patch = _TestPatch(<_Field, Object?>{_Field.count: () => 42});
 
       expect(() => patch.toWire(), throwsArgumentError);
     });
