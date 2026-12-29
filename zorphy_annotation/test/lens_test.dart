@@ -226,6 +226,25 @@ void main() {
       expect(composed, isA<ZorphyLens<UiState, double>>());
       expect(composed.path, '/editDraft/price');
     });
+
+    test(
+      'then normalizes the join: no doubled or missing separator (issue #1462)',
+      () {
+        ZorphyLens<Object, Object> lens(String path) =>
+            ZorphyLens<Object, Object>(
+              path: path,
+              get: (Object o) => o,
+              set: (Object o, Object v) => o,
+            );
+        // A parent with a trailing slash and a child with a leading slash must
+        // not produce a doubled separator; a child without a leading slash must
+        // not produce a missing one (#1462).
+        expect(lens('/a/').then(lens('/b')).path, '/a/b');
+        expect(lens('/a').then(lens('/b')).path, '/a/b');
+        expect(lens('/a').then(lens('b')).path, '/a/b');
+        expect(lens('/').then(lens('b')).path, '/b');
+      },
+    );
   });
 }
 

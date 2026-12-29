@@ -1212,6 +1212,36 @@ void main() {
       expect(index.nestedPaths, ['current.observedAtMillis']);
       expect(index.componentSymbols, isEmpty);
     });
+
+    test('reading an annotation-form ZorphyField.get/set throws a descriptive StateError (issue #1462)', () {
+      const annotationForm = ZorphyField<Object?, Object?>(
+        name: 'x',
+        jsonKey: 'x',
+        pointer: '/x',
+      );
+      expect(() => annotationForm.get, throwsA(isA<StateError>()));
+      expect(() => annotationForm.set, throwsA(isA<StateError>()));
+      expect(
+        () => annotationForm.get,
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('no runtime getter'),
+          ),
+        ),
+      );
+      expect(
+        () => annotationForm.set,
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('no runtime setter'),
+          ),
+        ),
+      );
+    });
   });
 }
 

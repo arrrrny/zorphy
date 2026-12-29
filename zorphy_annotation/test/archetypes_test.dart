@@ -48,6 +48,11 @@ void main() {
     test('annotates a class the way a consumer writes it', () {
       expect(_ScopedIntent(), isA<_ScopedIntent>());
     });
+
+    test('an empty principalKey list is rejected (issue #1462)', () {
+      final entity = ZorphyEntity(principalKey: <Symbol>[]);
+      expect(() => entity.principalKeyComponents, throwsA(isA<ArgumentError>()));
+    });
   });
 }
 

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mutations version="1.2">
+  <files>
+    <file>../zorphy_annotation/lib/src/set_patch_op.dart</file>
+    <file>../zorphy_annotation/lib/src/set_patch_delta.dart</file>
+  </files>
+  <commands>
+    <command group="test" expected-return="0" working-directory="." timeout="300">bash -c 'cd ../zorphy_annotation &amp;&amp; dart test -j 2 test/set_patch_delta_test.dart'</command>
+    <command group="test" expected-return="0" working-directory="." timeout="600">bash -c 'cd ../zorphy_annotation &amp;&amp; dart test -j 2 test/patch_values_test.dart test/patch_base_test.dart test/patch_collections_test.dart test/patch_primitives_test.dart'</command>
+  </commands>
+</mutations>
