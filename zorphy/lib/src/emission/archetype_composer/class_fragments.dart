@@ -67,7 +67,8 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
         final registry = lensRegistries[node.className];
         if (registry != null) extraFields[nodeMapKey(node)] = [registry];
         final descriptor =
-            descriptorFields[nodeMapKey(node)] ?? descriptorFields[node.className];
+            descriptorFields[nodeMapKey(node)] ??
+            descriptorFields[node.className];
         if (descriptor != null) {
           extraFields[nodeMapKey(node)] = [
             ...extraFields[nodeMapKey(node)] ?? const [],

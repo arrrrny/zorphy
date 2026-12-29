@@ -92,7 +92,8 @@ final class EntityDescriptorGenerator {
     final name = node.cleanName;
     // The pointer constants the ENTITY class declares for this node, keyed by
     // field name (empty when the emitter was driven without an allocation).
-    final pointerConsts = pointerConstNames[nodeMapKey(node)] ??
+    final pointerConsts =
+        pointerConstNames[nodeMapKey(node)] ??
         pointerConstNames[node.className] ??
         const {};
     final keyFields = node.principalKeyFields;
