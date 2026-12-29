@@ -366,11 +366,14 @@ void main() {
       expect(code, isNot(contains('static const WeirdKeyField key =')));
     });
 
-    test(r'escapes $ in emitted field literals (compile-safe)', () async {
+    test(r'escapes $ in emitted field literals', () {
       // `$$all` is a legal Dart identifier, but splicing it raw into a
       // single-quoted literal emits `name: '$$all'` — a compile error
       // (`Undefined name 'all'`). The emitter must escape the spliced name so
-      // the generated class compiles (issue #534, review finding on PR #484).
+      // the generated class is well-formed (issue #534, review finding on
+      // PR #484). The compile check itself lives in
+      // test/emission/entity_fields_generator_compiler_test.dart, kept out of
+      // this pure-AST file so the fast rung never pays a compiler spawn.
       final dollar = _node(
         r'$Packed',
         archetype: ArchetypeKind.entity,
@@ -390,49 +393,6 @@ void main() {
       expect(code, contains(r"jsonKey: '\$\$all'"));
       expect(code, contains(r'pointer: Packed.$$allPointer,'));
       expect(code, isNot(contains(r"name: '$$all'")));
-
-      // Finding #4: the property #534 actually cares about is that the
-      // generated class compiles — not just that the emitted text looks right.
-      final probe = Directory('test/.fields534_analyze').absolute.path;
-      Directory(probe).createSync(recursive: true);
-      final fixture = Directory(probe).createTempSync('fixture_');
-      addTearDown(() {
-        final rootDir = fixture.parent;
-        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
-      });
-      File('${fixture.path}/pubspec.yaml').writeAsStringSync(
-        'name: probe_534\n'
-        'environment:\n'
-        '  sdk: ">=3.11.0 <4.0.0"\n'
-        'dependencies:\n'
-        '  zorphy_annotation:\n'
-        '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
-      );
-      writeProbeAnalysisOptions(fixture.path);
-      Directory('${fixture.path}/lib').createSync();
-      File('${fixture.path}/lib/emitted.dart').writeAsStringSync(
-        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n"
-        "abstract class Packed {\n"
-        r"  String get $$all;"
-        '\n'
-        r"  Packed copyWith({String? $$all});"
-        '\n'
-        r"  static const String $$allPointer = '/\$\$all';"
-        '\n'
-        "}\n\n"
-        "$code",
-      );
-      final pubGet = Process.runSync('dart', [
-        'pub',
-        'get',
-      ], workingDirectory: fixture.path);
-      expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}${pubGet.stderr}');
-      final analyze = Process.runSync('dart', [
-        'analyze',
-        '--fatal-infos',
-        'lib/emitted.dart',
-      ], workingDirectory: fixture.path);
-      expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
     });
 
     test(r'registry-rename and $ escape compose (all/allFields/$$all)', () {

@@ -533,6 +533,19 @@ void main() {
             '$exclusionRegistryPath',
           );
         }
+        // #1441: `no-report` is NOT a settled exclusion verdict — the sweep
+        // produced no report, so an exclusion resting on one is unproven and
+        // must not be accepted (construct_mode.dart sat behind one). Re-probe
+        // with `zmutation_gate exclusions --probe <path>` and promote the file
+        // (clean) or re-exclude it with a measured reason.
+        if (excludes.contains(row.path) && row.verdict == 'no-report') {
+          problems.add(
+            '${row.path} -> no-report is not a settled exclusion verdict; the '
+            'sweep produced no report, so the exclusion is unproven. Re-probe '
+            'with `zmutation_gate exclusions --probe <path>` and promote it or '
+            're-exclude it with a measured reason.',
+          );
+        }
       }
       expect(problems, isEmpty, reason: problems.join('\n'));
     });
