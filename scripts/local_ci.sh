@@ -24,7 +24,7 @@
 #   scripts/local_ci.sh --diff-only      grade only the pushed range instead of
 #                                        the whole scope a PR run judges
 #   scripts/local_ci.sh --step-timeout 30m
-#                                        override the 2h per-step ceiling this
+#                                        override the 3h per-step ceiling this
 #                                        adapter sets by default (issue #1218;
 #                                        the engine default is 45m)
 #   scripts/local_ci.sh --json           machine-readable report
