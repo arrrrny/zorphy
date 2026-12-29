@@ -7,8 +7,9 @@
 //  2. prefixed annotations skipped        -> _annotationName everywhere
 //  3. invalid id / generic misclassification -> _declaresId + explicitSubTypes
 //                                                + omit redundant principalKey
-//  5. scope-blind codec rewriter          -> _TypedVariableVisitor /
-//                                               _isZorphyCall / v2 API TODOs
+//  5. scope-blind codec rewriter          -> _CodecRewriter (replaces the flat
+//                                               _CodecVisitor / _TypedVariableVisitor)
+//                                               / _isZorphyCall / v2 API TODOs
 //                                               / deterministic span sort
 //
 // The @JsonKey option mapping (#4) lives in codemod_json_key_test.dart and the

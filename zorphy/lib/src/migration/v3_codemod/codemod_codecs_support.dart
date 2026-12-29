@@ -38,8 +38,6 @@ class _ScopeFrame {
 
 /// Collects, per generated type name, its fields and which v2 classes are
 /// unions (a `when` on them is unmigratable).
-/// Collects, per generated type name, its fields and which v2 classes are
-/// unions (a `when` on them is unmigratable).
 class _ClassInfoCollector extends RecursiveAstVisitor<void> {
   _ClassInfoCollector(this.types);
 
