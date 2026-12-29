@@ -87,7 +87,7 @@ abstract class \$OrderIntent implements Marker {
   });
 
   test('a generic interface naming the intent\'s own parameters WITH members '
-      'is dropped with ZORPHY_E006', () async {
+      'is kept (E006 member-drop removed)', () async {
     final ir = await _resolveIr(
       '$header'
       '''
@@ -103,16 +103,12 @@ abstract class \$BoxIntent<T> implements Holder<T> {
     );
     final node = _node(ir, r'$BoxIntent');
 
-    expect(
-      node.declaredInterfaces,
-      isEmpty,
-      reason:
-          'the generated intent declares no type parameters, so `Holder<T>` '
-          'would name an undefined `T`',
-    );
+    // #1452 removed the stale E006 member-drop: the generated intent declares
+    // its own type parameters, so `Holder<T>` is satisfiable and kept.
+    expect(node.declaredInterfaces, ['Holder<T>']);
     expect(
       ir.diagnostics.map((d) => d.code),
-      contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter),
+      isNot(contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter)),
     );
   });
 

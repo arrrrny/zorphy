@@ -57,8 +57,8 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 part 'probe.zorphy.dart';
 """;
 
-  group('_hasMembers', () {
-    test('a generic interface with an INSTANCE member is dropped', () async {
+  group('generic interface with an instance member (E006 member-drop removed)', () {
+    test('a generic interface with an INSTANCE member is kept', () async {
       final ir = await _resolveIr(
         '$header'
         '''
@@ -73,10 +73,12 @@ abstract class \$BoxIntent<T> implements Holder<T> {
 ''',
       );
 
-      expect(_node(ir, r'$BoxIntent').declaredInterfaces, isEmpty);
+      // #1452 removed the stale E006 member-drop: the generated intent declares
+      // its own type parameters, so `Holder<T>` is satisfiable and kept.
+      expect(_node(ir, r'$BoxIntent').declaredInterfaces, ['Holder<T>']);
       expect(
         ir.diagnostics.map((d) => d.code),
-        contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter),
+        isNot(contains(ZorphyDiagnosticCode.e006InterfaceTypeParameter)),
       );
     });
 
@@ -118,7 +120,9 @@ abstract class \$BoxIntent<T> implements StaticOnly<T> {
 abstract class \$Doc {
   @ZorphyDomainBool()
   final bool archived;
-  bool get paid => true;
+  // Body-less getter: a body-carrying getter is COMPUTED now (#1452), so this
+  // unannotated payload member is a genuine field and must not be domain-bool.
+  bool get paid;
 }
 ''',
       );

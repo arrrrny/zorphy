@@ -115,10 +115,10 @@ abstract class \$Box<T> implements Holder<List<T>> {}
 """,
       });
 
-      // `Holder<List<T>>` names the declaration's own `T` one level down; the
-      // interface declares members, so it is dropped with E006.
-      expect(ir.rootFor('Box')!.declaredInterfaces, isEmpty);
-      expect(_codes(ir), contains('e006InterfaceTypeParameter'));
+      // #1452 removed the stale E006 member-drop: `Holder<List<T>>` names the
+      // declaration's own `T` one level down but is satisfiable now, so kept.
+      expect(ir.rootFor('Box')!.declaredInterfaces, ['Holder<List<T>>']);
+      expect(_codes(ir), isNot(contains('e006InterfaceTypeParameter')));
     });
 
     test(
