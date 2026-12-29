@@ -299,4 +299,88 @@ void main() {
       );
     });
   });
+
+  group('ZorphyCollections cycle guards', () {
+    test(
+      'a self-referential list compares and hashes without stack overflow',
+      () {
+        final a = <Object?>[];
+        a.add(a);
+        final b = <Object?>[];
+        b.add(b);
+        expect(ZorphyCollections.equals(a, b), isTrue);
+        expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+      },
+    );
+
+    test(
+      'a self-referential map compares and hashes without stack overflow',
+      () {
+        final a = <String, Object?>{};
+        a['self'] = a;
+        final b = <String, Object?>{};
+        b['self'] = b;
+        expect(ZorphyCollections.equals(a, b), isTrue);
+        expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+      },
+    );
+
+    test(
+      'a self-referential set compares and hashes without stack overflow',
+      () {
+        final a = <Object?>{};
+        a.add(a);
+        final b = <Object?>{};
+        b.add(b);
+        expect(ZorphyCollections.equals(a, b), isTrue);
+        expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+      },
+    );
+
+    test('mutual cycles compare and hash', () {
+      final a = <Object?>[];
+      final b = <Object?>[];
+      a.add(b);
+      b.add(a);
+      final c = <Object?>[];
+      final d = <Object?>[];
+      c.add(d);
+      d.add(c);
+      expect(ZorphyCollections.equals(a, c), isTrue);
+      expect(ZorphyCollections.equals(c, a), isTrue);
+      expect(ZorphyCollections.hash(a), ZorphyCollections.hash(c));
+    });
+
+    test('a cyclic structure is not equal to an acyclic one', () {
+      final cyclic = <Object?>[];
+      cyclic.add(cyclic);
+      expect(ZorphyCollections.equals(cyclic, <Object?>[<Object?>[]]), isFalse);
+      expect(ZorphyCollections.equals(<Object?>[<Object?>[]], cyclic), isFalse);
+    });
+
+    test('nesting deeper than zorphyWireMaxDepth does not stack overflow', () {
+      var a = <Object?>[];
+      for (var i = 0; i < 100000; i++) {
+        a = <Object?>[a];
+      }
+      var b = <Object?>[];
+      for (var i = 0; i < 100000; i++) {
+        b = <Object?>[b];
+      }
+      // The depth guard answers at zorphyWireMaxDepth instead of recursing
+      // to the stack limit; the verdict at the cap is a documented safe
+      // degradation, and the assertion here is the no-crash guarantee.
+      expect(() => ZorphyCollections.equals(a, b), returnsNormally);
+      expect(() => ZorphyCollections.hash(a), returnsNormally);
+      expect(ZorphyCollections.equals(a, a), isTrue); // identical
+    });
+  });
+
+  group('zorphyCollectionHash collision', () {
+    test('sets that collide under integer addition hash differently', () {
+      // {1, 2, 3} and {6} both fold to 6 under the old `+` combining in
+      // zorphyCollectionHash; Object.hashAllUnordered separates them.
+      expect(zorphyCollectionHash({1, 2, 3}), isNot(zorphyCollectionHash({6})));
+    });
+  });
 }
