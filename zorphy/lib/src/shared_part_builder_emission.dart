@@ -200,8 +200,87 @@ String? _resolveConsumerLibraryPath(
       candidates.add('${root.toFilePath()}/${inputId.pathSegments.join('/')}');
     }
   }
+  // build_runner's builder packageConfig maps EVERY root to an `asset:` URI
+  // (build_step_impl `_transformToAssetUris`), so the on-disk-config file root
+  // above is absent in a real build. Recover it by walking up from the build
+  // working directory to the nearest `.dart_tool/package_config.json` (which
+  // carries the FILE roots) and resolving the consumer library through that
+  // root — so the consumer's analysis_options.yaml is still found and its
+  // trailing_commas honored in the build context (arrrrny/zorphy#1372
+  // build-context gap; the cwd walk-up also backs #1383's helper).
+  final fsRoot = _filesystemRootFromCwd(inputId.package);
+  if (fsRoot != null) {
+    final segments = inputLibraryUri.pathSegments;
+    if (segments.isNotEmpty && segments.first == inputId.package) {
+      final rest = segments.skip(1).join('/');
+      if (rest.startsWith('lib/')) {
+        // A path that already starts with lib/ keeps the single
+        // lib-relative candidate.
+        candidates.add('${fsRoot.toFilePath()}/$rest');
+      } else {
+        // Prefer the lib-relative form: when both <root>/<rest> and
+        // <root>/lib/<rest> exist the resolver must pick the package's
+        // lib/ file (review of #1424). The root-level candidate is kept
+        // second so the fallback still resolves when only it exists.
+        candidates.add('${fsRoot.toFilePath()}/lib/$rest');
+        candidates.add('${fsRoot.toFilePath()}/$rest');
+      }
+    } else if (inputId.package.isNotEmpty) {
+      candidates.add(
+        '${fsRoot.toFilePath()}/${inputId.pathSegments.join('/')}',
+      );
+    }
+  }
   for (final candidate in candidates) {
     if (File(candidate).existsSync()) return candidate;
+  }
+  return null;
+}
+
+/// The filesystem root of [packageName] read from the nearest
+/// `.dart_tool/package_config.json` walking up from the build working
+/// directory. Returns null when no config lists the package with a file root.
+Uri? _filesystemRootFromCwd(String packageName) {
+  final Directory start;
+  try {
+    start = Directory.current;
+  } on FileSystemException {
+    // The build working directory was removed mid-build: there is no cwd to
+    // walk up from, so there is no on-disk root to recover (review of #1424).
+    return null;
+  }
+  var dir = start;
+  for (var i = 0; i < 32; i++) {
+    final configFile = File('${dir.path}/.dart_tool/package_config.json');
+    if (configFile.existsSync()) {
+      try {
+        final config =
+            jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
+        for (final raw in (config['packages'] as List<dynamic>? ?? const [])) {
+          final entry = raw as Map<String, dynamic>;
+          if (entry['name'] != packageName) continue;
+          final rootUri = Uri.parse(entry['rootUri'] as String);
+          // rootUri is relative to the directory holding package_config.json
+          // (i.e. <dir>/.dart_tool/); resolve it there, verifying lib/ exists.
+          final base = Uri.file('${dir.path}/.dart_tool/');
+          final root = rootUri.isAbsolute ? rootUri : base.resolveUri(rootUri);
+          if (root.scheme == 'file' &&
+              Directory('${root.toFilePath()}/lib').existsSync()) {
+            return root;
+          }
+          final alt = Uri.file(dir.path).resolveUri(rootUri);
+          if (alt.scheme == 'file' &&
+              Directory('${alt.toFilePath()}/lib').existsSync()) {
+            return alt;
+          }
+        }
+      } catch (_) {
+        // malformed/unreadable config: keep walking up
+      }
+    }
+    final parent = dir.parent;
+    if (parent.path == dir.path) break; // reached the filesystem root
+    dir = parent;
   }
   return null;
 }
