@@ -206,3 +206,64 @@ extension _ContractDescriptorRows on ContractTestAstEmitter {
     ),
   );
 }
+
+extension _ContractIntentRows on ContractTestAstEmitter {
+  /// Intent rows: assert the declared `replaySafe` and that the generated
+  /// `intentDigest()` equals the canonical computation over the digest field
+  /// set, keyed by wire name with wire values — the same map the generated
+  /// `intentDigest()` builds (digest fields, `wireName ?? name` keys, encoder
+  /// values), so a mutant on either side fails here.
+  ///
+  /// The digest set is filtered by the same predicate the generated digest
+  /// uses (PR #1472 finding): an ignored or `includeInDigest: false` field
+  /// never participates, and a declared `identity` allowlist narrows the
+  /// rest — mirroring `ZorphyNodeDigest.digests`.
+  List<Code> _intentRows(
+    ZorphyContractSpec spec,
+    ZorphyContractVariantSpec variant,
+  ) {
+    final name = spec.intentName ?? spec.archetypeName;
+    final digestFields = variant.fields
+        .where(
+          (f) =>
+              !f.isIgnored &&
+              f.includeInDigest &&
+              (spec.digestFieldNames.isEmpty ||
+                  spec.digestFieldNames.contains(f.name)),
+        )
+        .toList(growable: false);
+    final entries = <Object, Object>{
+      for (final f in digestFields)
+        f.wireKey: refer('baseline')
+            .property('toWire')
+            .call(const <Expression>[])
+            .index(_string(f.wireKey)),
+    };
+    return <Code>[
+      declareFinal('baseline')
+          .assign(_samples.buildFromTrusted(variant, useMutated: false))
+          .statement,
+      _expect(
+        refer('baseline').property('replaySafe'),
+        refer('equals').call([literalBool(spec.replaySafe ?? false)]),
+      ),
+      _expect(
+        refer('baseline').property('intentDigest').call(const <Expression>[]),
+        refer('equals').call([
+          refer('ZorphyIntentDigest').property('compute').call(<Expression>[
+            literalString(name),
+            literalMap(
+              entries,
+              refer('String'),
+              TypeReference(
+                (o) => o
+                  ..symbol = 'Object'
+                  ..isNullable = true,
+              ),
+            ),
+          ]),
+        ]),
+      ),
+    ];
+  }
+}

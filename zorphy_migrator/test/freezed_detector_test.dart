@@ -140,10 +140,37 @@ void main() {
       expect(model.manualItems, isEmpty);
       expect(model.fields.map((f) => f.name), ['id', 'loginCount']);
       expect(model.fields.map((f) => f.defaultExpression), [null, '0']);
-      // `@Assert` shares the freezed_annotation library with `@Default` but
-      // is not a default: it must contribute neither a default expression
-      // nor a manual item.
+      // The default lives on the field; the emitted constructor carries it
+      // (never a dead @JsonKey(defaultValue:)). A bare @JsonKey(name: ...)
+      // is preserved verbatim.
       expect(model.fields.last.jsonKeyAnnotations, isEmpty);
+    });
+
+    group('FreezedDetector — @Assert / @JsonConverter become manual items', () {
+      test(
+        'a field-level @Assert is a manual item (not silently dropped)',
+        () async {
+          final model = await detectOne('assert_field');
+
+          expect(model.isMigratable, isFalse);
+          expect(
+            model.manualItems.any((m) => m.construct == 'loginCount'),
+            isTrue,
+            reason: 'the @Assert field must be a manual item',
+          );
+        },
+      );
+
+      test('a field-level @JsonConverter is a manual item', () async {
+        final model = await detectOne('json_converter_field');
+
+        expect(model.isMigratable, isFalse);
+        expect(
+          model.manualItems.any((m) => m.construct == 'cents'),
+          isTrue,
+          reason: 'the @JsonConverter field must be a manual item',
+        );
+      });
     });
 
     test('generic type parameters and their field types are carried', () async {

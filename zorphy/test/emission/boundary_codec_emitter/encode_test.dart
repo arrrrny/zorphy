@@ -56,6 +56,19 @@ String _emitField(BoundaryField field) {
   return source.replaceAll(RegExp(r'\s+'), '');
 }
 
+/// Like [_emitField] but passes the field through untouched (no forced
+/// `wireElementTypes`), so an enum-typed or collection-typed field classifies
+/// on its own `[BoundaryField]`.
+String _emitFieldPlain(BoundaryField field) {
+  const emitter = BoundaryCodecEmitter();
+  final source = ZorphyEmitter().emitSpecs([
+    emitter.toWire(_holder(), {
+      r'$Holder': [field],
+    }),
+  ]);
+  return source.replaceAll(RegExp(r'\s+'), '');
+}
+
 void main() {
   test('List<Node?> element gets a per-element null check in toWire', () {
     final tokens = _emitField(
@@ -100,6 +113,27 @@ void main() {
     // gains no per-element node null check from this fix.
     expect(tokens, contains('List<Object?>.of'));
     expect(tokens, isNot(contains('(e)=>e==null?null:e.toWire')));
+  });
+
+  test('an enhanced enum field encodes EnumName(field).name, not the instance name', () {
+    // An enhanced enum may declare its own `name` field; emitting `field.name`
+    // would leak that custom value instead of the constant identifier (#1449).
+    final tokens = _emitFieldPlain(
+      const BoundaryField(name: 'status', type: 'Status', isEnum: true),
+    );
+    expect(tokens, contains('EnumName(this.status).name'));
+    expect(tokens, isNot(contains('this.status.name')));
+  });
+
+  test('a non-nullable Set<String?> field emits no element-nullability null guard', () {
+    // The guard must key off the SET's nullability (handled by the caller), not
+    // the element's, or a non-nullable Set gets `this.tags == null ? null : …`
+    // — an unnecessary_null_comparison under --fatal-infos (#1449).
+    final tokens = _emitFieldPlain(
+      const BoundaryField(name: 'tags', type: 'Set<String?>'),
+    );
+    expect(tokens, contains('List<Object?>.of'));
+    expect(tokens, isNot(contains('==null?null:')));
   });
 
   // ─── compile proof: the generated library compiles under null-safety ──────

@@ -48,12 +48,16 @@ abstract class ZorphyPlugin {
   /// The default is the identity.
   Class transformDescriptor(Class spec, PluginContext context) => spec;
 
-  /// Directives a plugin contributes to the generated library for [context].
+  /// Imports a plugin requires the generated library to provide.
   ///
-  /// The default contributes nothing. Directives from every plugin are
-  /// concatenated in registry order.
-  List<Directive> extraLibraryDirectives(PluginContext context) =>
-      const <Directive>[];
+  /// A zorphy part file (`part of '<lib>.dart';`) cannot carry import or
+  /// export directives, so the pipeline does NOT splice these into the
+  /// generated part. Instead the composer validates each required import
+  /// against the owning library's imports and emits a diagnostic comment when
+  /// the library does not provide it (issue #1461 — replaces the old
+  /// `extraLibraryDirectives`, which emitted directives that are illegal in a
+  /// part file). Default: no required imports.
+  List<Directive> requiredImports(PluginContext context) => const <Directive>[];
 }
 
 /// An ordered set of [ZorphyPlugin]s applied as one pipeline.
@@ -108,8 +112,11 @@ final class PluginRegistry {
     return result;
   }
 
-  /// Concatenates [extraLibraryDirectives] across every plugin, in order.
-  List<Directive> extraLibraryDirectives(PluginContext context) => <Directive>[
-    for (final plugin in plugins) ...plugin.extraLibraryDirectives(context),
+  /// Concatenates [requiredImports] across every plugin, in order.
+  ///
+  /// The composer validates the result against the owning library's imports
+  /// and diagnoses any it cannot satisfy (a part file cannot carry imports).
+  List<Directive> requiredImports(PluginContext context) => <Directive>[
+    for (final plugin in plugins) ...plugin.requiredImports(context),
   ];
 }

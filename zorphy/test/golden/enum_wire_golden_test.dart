@@ -7,8 +7,10 @@
 //      decode ran a reified `is` test (a wire string recorded a TYPE violation
 //      instead of resolving by name) and encode emitted the raw `Enum`
 //      instance — `jsonEncode(toWire())` then threw for any enum-bearing
-//      entity. The fix mirrors the patch wire path: encode `value.name`,
-//      decode via `ZorphyPatchWire.enumByName`.
+//      entity. The fix mirrors the patch wire path: encode
+//      `EnumName(value).name` (the constant identifier — an enhanced enum's
+//      custom `name` field must not leak onto the wire, #1449), decode via
+//      `ZorphyPatchWire.enumByName`.
 //
 //   2. `MockFixtureEmitter` refused an enum field as unseedable, so a required
 //      enum field made `MockData.single()` throw `UnsupportedError` and
@@ -87,7 +89,7 @@ void main() {
     });
 
     test('encode writes the concrete enum NAME without a runtime guard', () {
-      expect(compact, contains('map[\'tier\']=this.tier.name;'));
+      expect(compact, contains('map[\'tier\']=EnumName(this.tier).name;'));
       expect(compact, isNot(contains('this.tierisEnum')));
     });
 
@@ -147,14 +149,17 @@ void main() {
     });
 
     test('a concrete list element encodes by name without a runtime guard', () {
-      expect(compact, contains('this.tiers.map((e)=>e.name).toList()'));
+      expect(
+        compact,
+        contains('this.tiers.map((e)=>EnumName(e).name).toList()'),
+      );
       expect(compact, isNot(contains('eisEnum?e.name:e')));
     });
 
     test('a concrete map value encodes by name without a runtime guard', () {
       expect(
         compact,
-        contains('this.labels.map((key,e)=>MapEntry(key,e.name))'),
+        contains('this.labels.map((key,e)=>MapEntry(key,EnumName(e).name))'),
       );
       expect(compact, isNot(contains('eisEnum?e.name:e')));
     });

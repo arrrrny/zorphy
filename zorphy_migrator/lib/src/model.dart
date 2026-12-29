@@ -13,6 +13,11 @@ class FreezedField {
   /// parameter, preserved on the generated getter.
   final String? docComment;
 
+  /// Whether the source parameter was a NAMED parameter (vs positional).
+  /// Carried so union variants preserve their named/positional form when
+  /// emitted; plain classes emit a named constructor regardless.
+  final bool isNamedParam;
+
   const FreezedField({
     required this.name,
     required this.type,
@@ -20,16 +25,21 @@ class FreezedField {
     this.defaultExpression,
     this.jsonKeyAnnotations = const [],
     this.docComment,
+    this.isNamedParam = false,
   });
 }
 
-/// One union variant: `factory Foo.ok(T v) = Ok;`
+/// One union variant: `factory Foo.ok(T v) = Ok;` (or an unnamed
+/// `factory Foo(T v) = Ok;`). `factoryName` is null for an unnamed
+/// redirecting factory, which the emitter reproduces as an unnamed root
+/// constructor.
 class UnionVariant {
   /// Variant class name (the redirect target), e.g. `Ok`.
   final String className;
 
-  /// Factory constructor name on the base, e.g. `ok`.
-  final String factoryName;
+  /// Factory constructor name on the base, e.g. `Ok`; `null` when the
+  /// redirecting factory is unnamed (`factory Result(T v) = Ok;`).
+  final String? factoryName;
 
   final List<FreezedField> fields;
 
@@ -149,9 +159,14 @@ class FreezedClassModel {
   /// and is not @unfreezed.
   bool get isMigratable => !isUnfreezed && manualItems.isEmpty;
 
-  /// Whether the class carries a `String id` field — the v3 signal that it
-  /// is an aggregate root, so the migrator annotates it
-  /// `@ZorphyEntity(principalKey: #id)` rather than `@ZorphyValue()`.
-  bool get hasStringId =>
-      fields.any((f) => f.name == 'id' && f.type == 'String');
+  /// Whether the class is an aggregate root annotated
+  /// `@ZorphyEntity(principalKey: #id)`: it carries an `id` field of type
+  /// `String` OR `int` and is NOT generic. A generic `<T>` class is excluded
+  /// even with a String id — a generic type is not a concrete aggregate root
+  /// (the ZORPHY_E009 misclassification). Issue #1459.
+  bool get hasEntityId =>
+      typeParameters.isEmpty &&
+      fields.any(
+        (f) => f.name == 'id' && (f.type == 'String' || f.type == 'int'),
+      );
 }

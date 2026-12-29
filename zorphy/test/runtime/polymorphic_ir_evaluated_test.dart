@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
+import 'package:zorphy/zorphy_cli.dart';
 
 ZorphyNodeIr _node({
   String className = r'$Node',
@@ -67,13 +70,18 @@ void main() {
         ZorphyDiagnosticCode.e003DuplicateDiscriminator,
         ZorphyDiagnosticCode.e004FieldNotEncodable,
         ZorphyDiagnosticCode.e005DiscriminatorCollision,
-        ZorphyDiagnosticCode.e006InterfaceTypeParameter,
+        ZorphyDiagnosticCode.e011InterfaceTypeParameter,
         ZorphyDiagnosticCode.e006DuplicateIntentName,
         ZorphyDiagnosticCode.e007InvalidIndex,
         ZorphyDiagnosticCode.e008DuplicateWireKey,
         ZorphyDiagnosticCode.e009InvalidIntentIdentity,
         ZorphyDiagnosticCode.e010RedactedInDigest,
+        ZorphyDiagnosticCode.l0MissingDollarPrefix,
+        ZorphyDiagnosticCode.l0MissingReplaySafe,
+        ZorphyDiagnosticCode.l0MissingPartDirective,
         ZorphyDiagnosticCode.lintNoBoolFlags,
+        ZorphyDiagnosticCode.w007LegacyCompositeKeyBase,
+        ZorphyDiagnosticCode.w009GenericEntity,
       ]);
       expect(ZorphyDiagnosticCode.values.map((code) => code.name), [
         'e001MissingPrincipalKey',
@@ -81,13 +89,18 @@ void main() {
         'e003DuplicateDiscriminator',
         'e004FieldNotEncodable',
         'e005DiscriminatorCollision',
-        'e006InterfaceTypeParameter',
+        'e011InterfaceTypeParameter',
         'e006DuplicateIntentName',
         'e007InvalidIndex',
         'e008DuplicateWireKey',
         'e009InvalidIntentIdentity',
         'e010RedactedInDigest',
+        'l0MissingDollarPrefix',
+        'l0MissingReplaySafe',
+        'l0MissingPartDirective',
         'lintNoBoolFlags',
+        'w007LegacyCompositeKeyBase',
+        'w009GenericEntity',
       ]);
     });
   });
@@ -99,10 +112,17 @@ void main() {
       ZorphyDiagnosticCode.e003DuplicateDiscriminator: 'ZORPHY_E003',
       ZorphyDiagnosticCode.e004FieldNotEncodable: 'ZORPHY_E004',
       ZorphyDiagnosticCode.e005DiscriminatorCollision: 'ZORPHY_E005',
-      ZorphyDiagnosticCode.e006InterfaceTypeParameter: 'ZORPHY_E006',
       ZorphyDiagnosticCode.e006DuplicateIntentName: 'ZORPHY_E006',
       ZorphyDiagnosticCode.e007InvalidIndex: 'ZORPHY_E007',
       ZorphyDiagnosticCode.e008DuplicateWireKey: 'ZORPHY_E008',
+      ZorphyDiagnosticCode.e009InvalidIntentIdentity: 'ZORPHY_E009',
+      ZorphyDiagnosticCode.e010RedactedInDigest: 'ZORPHY_E010',
+      ZorphyDiagnosticCode.e011InterfaceTypeParameter: 'ZORPHY_E011',
+      ZorphyDiagnosticCode.l0MissingDollarPrefix:
+          'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
+      ZorphyDiagnosticCode.l0MissingReplaySafe: 'ZORPHY_L0_MISSING_REPLAY_SAFE',
+      ZorphyDiagnosticCode.l0MissingPartDirective:
+          'ZORPHY_L0_MISSING_PART_DIRECTIVE',
       ZorphyDiagnosticCode.lintNoBoolFlags: 'ZORPHY_LINT_NO_BOOL_FLAGS',
     };
 
@@ -149,6 +169,150 @@ void main() {
         column: 7,
       );
       expect(columnOnly.render(), r'ZORPHY_E001: $Product — detail');
+    });
+
+    test('the registry is non-colliding: no two conditions share a wire code '
+        '(issue #1453)', () {
+      final wireCodes = ZorphyDiagnosticCode.values
+          .map((c) => c.codeName)
+          .toList();
+      expect(
+        wireCodes.toSet().length,
+        wireCodes.length,
+        reason: 'no two diagnostic conditions may share a wire code',
+      );
+      // The E006 collision is gone: duplicate intent name stays E006, the
+      // interface-type-parameter condition is E011.
+      expect(
+        ZorphyDiagnosticCode.e006DuplicateIntentName.codeName,
+        'ZORPHY_E006',
+      );
+      expect(
+        ZorphyDiagnosticCode.e011InterfaceTypeParameter.codeName,
+        'ZORPHY_E011',
+      );
+      // The Layer 0 validator codes are present in the central registry.
+      expect(
+        ZorphyDiagnosticCode.l0MissingDollarPrefix.codeName,
+        'ZORPHY_L0_MISSING_DOLLAR_PREFIX',
+      );
+      expect(
+        ZorphyDiagnosticCode.l0MissingReplaySafe.codeName,
+        'ZORPHY_L0_MISSING_REPLAY_SAFE',
+      );
+      expect(
+        ZorphyDiagnosticCode.l0MissingPartDirective.codeName,
+        'ZORPHY_L0_MISSING_PART_DIRECTIVE',
+      );
+      // E* errors and the LINT* warning are in separate namespaces.
+      final eCodes = ZorphyDiagnosticCode.values
+          .where((c) => c.codeName.startsWith('ZORPHY_E'))
+          .map((c) => c.codeName)
+          .toSet();
+      final lintCodes = ZorphyDiagnosticCode.values
+          .where((c) => c.codeName.startsWith('ZORPHY_LINT'))
+          .map((c) => c.codeName)
+          .toSet();
+      expect(eCodes.intersection(lintCodes), isEmpty);
+    });
+  });
+
+  /// The `[ZORPHY_...]` wire codes present in [findings] messages.
+  Set<String> emittedCodes(List<ValidationFinding> findings) => findings
+      .map((f) => f.message)
+      .where((m) => m.contains('[ZORPHY_'))
+      .map((m) {
+        final match = RegExp(r'\[(ZORPHY_[A-Z0-9_]+)\]').firstMatch(m);
+        return match?.group(1);
+      })
+      .whereType<String>()
+      .toSet();
+
+  /// Validates [libSource] as a minimal project and returns the emitted codes.
+  Set<String> codesFor(String libSource) {
+    final temp = Directory.systemTemp.createTempSync('zorphy_wcode_');
+    try {
+      File('${temp.path}/pubspec.yaml').writeAsStringSync('''
+name: wcode_probe
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  zorphy: ^3.11.0
+  zorphy_annotation: ^3.11.0
+''');
+      Directory('${temp.path}/lib').createSync();
+      File('${temp.path}/lib/entities.dart').writeAsStringSync(libSource);
+      return emittedCodes(
+        ProjectValidator(projectDir: temp.path).validate().findings,
+      );
+    } finally {
+      temp.deleteSync(recursive: true);
+    }
+  }
+
+  group('W-codes unique and CLI-emitted, not E-aliases (finding on #1453)', () {
+    test(
+      'the registry carries W007/W009, unique and distinct from the E-aliases',
+      () {
+        final names = {
+          for (final c in ZorphyDiagnosticCode.values) c.codeName: c,
+        };
+        expect(names.containsKey('ZORPHY_W007'), isTrue);
+        expect(names.containsKey('ZORPHY_W009'), isTrue);
+        final all = ZorphyDiagnosticCode.values.map((c) => c.codeName).toList();
+        expect(
+          all.toSet().length,
+          all.length,
+          reason: 'no two conditions share a wire code',
+        );
+        expect(names['ZORPHY_W007']!.codeName, isNot('ZORPHY_E007'));
+        expect(names['ZORPHY_W009']!.codeName, isNot('ZORPHY_E009'));
+      },
+    );
+
+    test('the CLI warns W007 for a legacy base and still errors E007 for a bad index', () {
+      // stale untyped composite-key base -> W007 warning (not E007).
+      // The file needs a Zorphy annotation so the CLI scans it (the legacy-base
+      // check only runs on annotated files).
+      expect(
+        codesFor('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Dummy {
+  int get x;
+}
+
+class LegacyBase extends ZorphyEntityBase<Map<String, Object?>> {}
+'''),
+        contains('ZORPHY_W007'),
+      );
+      // a real invalid index is still the E007 error
+      expect(
+        codesFor('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#missing)
+abstract class \$BadIndex {
+  String get id;
+}
+'''),
+        contains('ZORPHY_E007'),
+      );
+    });
+
+    test('the CLI warns W009 for a generic entity, not E009', () {
+      const generic = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity
+abstract class \$GenericEntity<T> {
+  String get id;
+}
+''';
+      expect(codesFor(generic), contains('ZORPHY_W009'));
+      expect(codesFor(generic), isNot(contains('ZORPHY_E009')));
     });
   });
 

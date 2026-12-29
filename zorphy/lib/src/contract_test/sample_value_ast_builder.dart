@@ -97,6 +97,14 @@ final class SampleValueAstBuilder {
       baseline: literalString('${field.name}-alpha-$salt'),
       mutated: literalString('${field.name}-beta-${salt + 1}'),
     ),
+    ContractFieldTypeKind.uint8List => SampleExpressionPair(
+      baseline: refer('Uint8List').newInstanceNamed('fromList', <Expression>[
+        literalList(<Expression>[literalNum(1000 + salt)], refer('int')),
+      ]),
+      mutated: refer('Uint8List').newInstanceNamed('fromList', <Expression>[
+        literalList(<Expression>[literalNum(9000 + salt)], refer('int')),
+      ]),
+    ),
   };
 
   /// Whether a value of [field]'s type can be synthesized at all.

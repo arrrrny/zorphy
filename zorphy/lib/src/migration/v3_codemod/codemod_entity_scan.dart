@@ -3,16 +3,15 @@
 /// Part of `v3_codemod.dart`; see the facade for the codemod.
 part of '../v3_codemod.dart';
 
-/// Variables, parameters and fields declared with a zorphy type, mapped to
-/// that type's name. The type is needed to rewrite a typed instance's
-/// `fromJson` into the static `Type.fromWire(...)` call (#238).
-Map<String, String> _zorphyVariables(CompilationUnit unit, Set<String> types) {
-  final names = <String, String>{};
-  unit.visitChildren(_TypedVariableVisitor(types, names));
-  return names;
-}
-
 /// Rewrites the `@Zorphy` / `@Zorphy2` / `@ZorphySealed` class annotations.
+///
+/// A prefixed spelling (`@z.Zorphy2`) is matched by its last segment
+/// (`_annotationName`), so the import prefix does not hide the annotation
+/// (issue #1460). A v2 base carrying `explicitSubTypes:` is a UNION and keeps
+/// its variants (`@ZorphyUnion(explicitSubTypes: [...])`) instead of being
+/// dropped to an entity or a bare union; an entity subtype omits the redundant
+/// `principalKey:` because it inherits the key from its acyclic root (issue
+/// #1460).
 void _collectAnnotations(
   CompilationUnit unit,
   Map<String, ClassDeclaration> classes,
@@ -32,23 +31,31 @@ void _collectAnnotations(
   for (final declaration in unit.declarations) {
     if (declaration is! ClassDeclaration) continue;
     for (final meta in declaration.metadata) {
-      final name = meta.name.name;
+      final name = _annotationName(meta);
+      final prefix = _annotationPrefix(meta); // preserve the import prefix
       String? replacement;
       if (name == 'Zorphy' || name == 'Zorphy2') {
-        final hasId = entityClasses.contains(
+        final explicitSubTypes = _explicitSubTypesSource(meta);
+        if (explicitSubTypes != null) {
+          replacement =
+              '@${prefix}ZorphyUnion(explicitSubTypes: $explicitSubTypes)';
+        } else if (entityClasses.contains(
           declaration.namePart.typeName.lexeme,
-        );
-        if (hasId) {
-          replacement = '@ZorphyEntity(principalKey: #id)';
-        } else if (_hasExplicitSubTypes(meta)) {
-          // A v2 union base declares its variants through `explicitSubTypes:`
-          // (#961). Without a usable identity it is a union, not a value.
-          replacement = '@ZorphyUnion()';
+        )) {
+          replacement = _entityReplacement(
+            declaration,
+            classes,
+            entityClasses,
+            prefix,
+          );
         } else {
-          replacement = '@ZorphyValue()';
+          replacement = '@${prefix}ZorphyValue()';
         }
       } else if (name == 'ZorphySealed') {
-        replacement = '@ZorphyUnion()';
+        final explicitSubTypes = _explicitSubTypesSource(meta);
+        replacement = explicitSubTypes != null
+            ? '@${prefix}ZorphyUnion(explicitSubTypes: $explicitSubTypes)'
+            : '@${prefix}ZorphyUnion()';
       }
       if (replacement != null) {
         spans.add(_Span(meta.offset, meta.end, replacement));
@@ -57,20 +64,69 @@ void _collectAnnotations(
   }
 }
 
-/// Whether [meta] carries an `explicitSubTypes:` argument.
-///
-/// v2 expressed a sealed union base by listing its variants this way; v3
-/// names the base `@ZorphyUnion()` instead.
-bool _hasExplicitSubTypes(Annotation meta) {
-  final arguments = meta.arguments?.arguments;
-  if (arguments == null) return false;
-  for (final argument in arguments) {
+/// The source text of a v2 annotation's `explicitSubTypes:` argument, or null
+/// when the annotation does not carry one.
+String? _explicitSubTypesSource(Annotation meta) {
+  for (final argument in meta.arguments?.arguments ?? const <Argument>[]) {
     if (argument is NamedArgument &&
         argument.name.lexeme == 'explicitSubTypes') {
-      return true;
+      // The argument source is `explicitSubTypes: <value>`; keep the value so
+      // the union carries its variants (issue #1460).
+      final text = argument.toSource();
+      const prefix = 'explicitSubTypes:';
+      if (text.startsWith(prefix)) return text.substring(prefix.length).trim();
+      return text;
     }
   }
-  return false;
+  return null;
+}
+
+/// The v3 replacement for an entity class: `@ZorphyEntity(principalKey: #id)`
+/// on a root, or a bare `@ZorphyEntity()` on a subtype that inherits the key
+/// from its acyclic root.
+String _entityReplacement(
+  ClassDeclaration declaration,
+  Map<String, ClassDeclaration> classes,
+  Set<String> entityClasses,
+  String prefix,
+) {
+  if (_omitsPrincipalKey(declaration, classes, entityClasses)) {
+    return '@${prefix}ZorphyEntity()';
+  }
+  return '@${prefix}ZorphyEntity(principalKey: #id)';
+}
+
+/// The name of [name]'s extends clause, or null.
+String? _extendsSuper(String name, Map<String, ClassDeclaration> classes) {
+  final declaration = classes[name];
+  final extendsClause = declaration?.extendsClause;
+  return extendsClause?.superclass.name.lexeme;
+}
+
+/// Whether [declaration] is an entity subtype that inherits its root's
+/// principal key: it has an entity ancestor reached through `extends` that
+/// terminates in a root without cycling back to it. A cyclic hierarchy has no
+/// acyclic root, so every member keeps its explicit key (the existing
+/// cyclic-hierarchy expectation).
+bool _omitsPrincipalKey(
+  ClassDeclaration declaration,
+  Map<String, ClassDeclaration> classes,
+  Set<String> entityClasses,
+) {
+  final name = declaration.namePart.typeName.lexeme;
+  final path = <String>{name};
+  var current = name;
+  while (true) {
+    final parent = _extendsSuper(current, classes);
+    if (parent == null) {
+      // No entity superclass above the current node. If the walk moved at
+      // least one hop, we reached an acyclic root -> inherit -> omit.
+      return current != name && entityClasses.contains(current);
+    }
+    if (path.contains(parent)) return false; // cycle back: keep the key
+    path.add(parent);
+    current = parent;
+  }
 }
 
 /// Class names that migrate to `@ZorphyEntity`, decided per LINKED
@@ -102,9 +158,12 @@ Set<String> _entityClasses(
     if (knownEntityRoots.contains(name) || knownTypes.contains(name)) {
       return true;
     }
-    // `knownTypes` carries generated names (`Entity` for `$Entity`); the
-    // hierarchy maps use declaration names.
-    return name.startsWith(r'$') && knownTypes.contains(name.substring(1));
+    // `knownTypes` carries generated names (`Entity` for `$Entity`,
+    // `PaymentMethod` for `$$PaymentMethod`); the hierarchy maps use
+    // declaration names, so strip EVERY leading `$` before matching — a single
+    // `$` left the `$$` case unlinked (issue #1460).
+    final generated = name.replaceAll(RegExp(r'^\$+'), '');
+    return generated != name && knownTypes.contains(generated);
   }
 
   final nodes = <String>{
