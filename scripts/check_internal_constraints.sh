@@ -47,11 +47,51 @@ strip_prefix() { printf '%s' "$1" | sed -E 's/^[^0-9]+//'; }
 # Numeric major.minor.patch base of a version or constraint.
 base() { strip_prefix "$1" | sed -E 's/^([0-9]+[.][0-9]+[.][0-9]+).*/\1/'; }
 
-# Fixed-width sortable key for X.Y.Z[-pre.N] so a string comparison is a
+# Fixed-width (45-digit) sortable SemVer key so a string comparison is a
 # correct numeric comparison without relying on GNU `sort -V` (macOS lacks it).
+# Ordering: major.minor.patch, then PRE-RELEASE BELOW RELEASE, and within a
+# pre-release dev/alpha/beta/rc/numeric in that order, then the numeric
+# identifier. The previous key flattened the pre-release into a numeric 4th
+# group, which inverted `3.0.0-dev.5 > 3.0.0` and equated `-dev.1` with
+# `-rc.1`; this keeps release (rank 9) above every pre-release (ranks 0-4) and
+# separates the pre-release kinds, so a floor can never compare inverted.
 key() {
-    printf '%s' "$1" | sed -E 's/^[^0-9]*//; s/[^0-9]+/ /g' \
-        | awk '{ printf "%09d%09d%09d%09d\n", $1+0, $2+0, $3+0, $4+0 }'
+    local v="$1" core pre ckey rank num rest
+    v="${v%%+*}"                      # drop build metadata
+    if [[ "$v" == *-* ]]; then
+        core="${v%%-*}"
+        pre="${v#*-}"
+    else
+        core="$v"
+        pre=""
+    fi
+    # numeric X.Y.Z core -> three zero-padded 9-digit groups (27 digits)
+    ckey="$(printf '%s' "$core" | sed -E 's/^[^0-9]*//; s/[^0-9]+/ /g' \
+        | awk '{ printf "%09d%09d%09d", $1+0, $2+0, $3+0 }')"
+    if [ -z "$pre" ]; then
+        # release: rank 9, above every pre-release
+        printf '%s%09d%09d\n' "$ckey" 9 0
+        return
+    fi
+    # pre-release: rank by kind, then the leading numeric identifier
+    rank=4
+    num=0
+    case "$pre" in
+        dev.*)    rank=0; num="${pre#dev.}";  num="${num%%.*}" ;;
+        alpha.*)  rank=1; num="${pre#alpha.}"; num="${num%%.*}" ;;
+        beta.*)   rank=2; num="${pre#beta.}";  num="${num%%.*}" ;;
+        rc.*)     rank=3; num="${pre#rc.}";    num="${num%%.*}" ;;
+        *)
+            if [[ "$pre" =~ ^[0-9]+$ ]]; then
+                rank=0; num="$pre"
+            else
+                rank=4; num=0
+            fi
+            ;;
+    esac
+    num="$(printf '%s' "$num" | tr -cd '0-9')"
+    [ -z "$num" ] && num=0
+    printf '%s%09d%09d\n' "$ckey" "$rank" "$num"
 }
 
 VERSION_BASE="$(base "$VERSION")"

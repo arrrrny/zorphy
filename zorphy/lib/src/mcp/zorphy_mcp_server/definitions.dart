@@ -25,13 +25,32 @@ List<FieldDefinition> fieldDefinitions(dynamic rawFields) {
 /// object-form and string-form (`Selected:note:String?`) variants produce the
 /// same optional parameter. `FieldNormalizer` strips the `?` from [type] but
 /// never sets `nullable`, so the flag must be detected here.
+///
+/// Also preserves what the string form carries and the old decoder dropped:
+/// the `!` external marker (`name:!Type` → [FieldDefinition.isExternal]) and
+/// the wire/json name (`jsonName`/`wireName` → [FieldDefinition.jsonName]),
+/// so an object-form field round-trips everything `FieldDefinition.parse`
+/// accepts from a string.
 @visibleForTesting
 FieldDefinition decodeField(Map<String, dynamic> field) {
   final name = field['name'] as String;
-  final rawType = field['type'] as String;
+  var rawType = field['type'] as String;
+  // The `!` external marker (same as the string form `name:!Type`).
+  var isExternal = rawType.startsWith('!');
+  if (isExternal) rawType = rawType.substring(1);
   final isNullable = rawType.endsWith('?');
   final type = isNullable ? rawType.substring(0, rawType.length - 1) : rawType;
-  return FieldDefinition(name: name, type: type, nullable: isNullable);
+  // The wire name: either key, mirroring the string form's `json=`.
+  final jsonName = (field['jsonName'] ?? field['wireName']) as String?;
+  // An explicit external flag, in addition to the `!` marker.
+  if (field['isExternal'] == true) isExternal = true;
+  return FieldDefinition(
+    name: name,
+    type: type,
+    nullable: isNullable,
+    jsonName: jsonName,
+    isExternal: isExternal,
+  );
 }
 
 @visibleForTesting

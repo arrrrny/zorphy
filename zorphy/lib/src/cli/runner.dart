@@ -26,13 +26,16 @@ CommandRunner<int> buildZorphyRunner({
   StringSink? errorOutput,
 }) =>
     CommandRunner<int>(
-        'zorphy_cli',
+        'zorphy',
         'Zorphy Entity Generator for AI Agents & Developers',
       )
       ..addCommand(CreateCommand(output: output, errorOutput: errorOutput))
       ..addCommand(NewCommand(output: output, errorOutput: errorOutput))
       ..addCommand(EnumCommand(output: output, errorOutput: errorOutput))
       ..addCommand(AddFieldCommand(output: output, errorOutput: errorOutput))
+      ..addCommand(RemoveFieldCommand(output: output, errorOutput: errorOutput))
+      ..addCommand(AddVariantCommand(output: output, errorOutput: errorOutput))
+      ..addCommand(AddIndexCommand(output: output, errorOutput: errorOutput))
       ..addCommand(ListCommand(output: output, errorOutput: errorOutput))
       ..addCommand(BuildCommand())
       ..addCommand(WatchCommand())

@@ -3,37 +3,6 @@
 /// Part of `hierarchy_resolver.dart`; see the facade for the resolver.
 part of '../hierarchy_resolver.dart';
 
-/// Validates that an `@ZorphyField(unknownEnumValue:)` constant is a member of
-/// the annotated element's OWN enum (issue #1452). A constant from a different
-/// enum would be emitted as a wrong-typed wire value; refuse it with a
-/// diagnostic instead.
-void _checkUnknownEnumValueType(
-  Element annotated,
-  DartType fieldType,
-  String nodeName,
-  List<ZorphyDiagnostic>? diagnostics,
-) {
-  if (diagnostics == null) return;
-  final fieldEnum = fieldType.element;
-  if (fieldEnum is! EnumElement) return;
-  for (final annotation in zorphyFieldChecker.annotationsOf(annotated)) {
-    final reader = ConstantReader(annotation).peek('unknownEnumValue');
-    if (reader == null || reader.isNull) continue;
-    final constantEnum = reader.objectValue.type?.element;
-    final member = reader.objectValue.variable?.name;
-    if (constantEnum is EnumElement && constantEnum != fieldEnum) {
-      diagnostics.add(
-        ZorphyDiagnostic(
-          code: ZorphyDiagnosticCode.e012UnknownEnumTypeMismatch,
-          nodeName: nodeName,
-          message: 'unknownEnumValue $member is from ${constantEnum.name}, '
-              'not the field enum ${fieldEnum.name}',
-        ),
-      );
-    }
-  }
-}
-
 /// The fields [element] declares itself, in declaration order.
 ///
 /// Getters are the shape every archetype fixture uses (`String get id;`);
@@ -67,27 +36,39 @@ List<ZorphyFieldIr> _declaredFields(
   // generated `fromTrusted` call must supply when a root/body factory omits
   // that field (#291). Read them once per class from the source constructors.
   //
-  // The same walk reads `@ZorphyRedacted()` from a field-formal parameter
-  // (`const $Credential({@ZorphyRedacted() required this.password})`): the
-  // analyzer keeps that annotation on the parameter, never on the field it
-  // initializes, so neither the getter nor [_declaringField] can see it
-  // (zorphy#969 review).
-  final constructorDefaults = <String, String>{};
-  final redactedParameters = <String>{};
+  // The same walk collects every field-formal parameter element by field name:
+  // the analyzer keeps a parameter's annotations (@ZorphyField,
+  // @ZorphyDomainBool, @ZorphyMock, @JsonKey, and @ZorphyRedacted per #969)
+  // ON THE PARAMETER, never on the field it initializes, so neither the getter
+  // nor [_declaringField] can see them. The field IR below falls back to these
+  // elements (#1506), so a field-formal parameter's annotations reach the
+  // generated wire/seam.
+  final unnamedDefaults = <String, String>{};
+  final namedDefaults = <String, String>{};
+  final formalParamsByField = <String, List<FieldFormalParameterElement>>{};
   for (final constructor in element.constructors) {
+    final isUnnamed = constructor.name == null || constructor.name == 'new';
+    final defaults = isUnnamed ? unnamedDefaults : namedDefaults;
     for (final fragment in constructor.firstFragment.formalParameters) {
       final parameter = fragment.element;
       var name = parameter.name ?? '';
       if (name.startsWith('this.')) name = name.substring(5);
       if (name.isEmpty) continue;
-      if (parameter is FieldFormalParameterElement && _isRedacted(parameter)) {
-        redactedParameters.add(parameter.field?.name ?? name);
+      if (parameter is FieldFormalParameterElement) {
+        final fieldName = parameter.field?.name ?? name;
+        (formalParamsByField[fieldName] ??= []).add(parameter);
       }
       final code = parameter.defaultValueCode;
       if (code == null) continue;
-      constructorDefaults.putIfAbsent(name, () => code);
+      defaults.putIfAbsent(name, () => code);
     }
   }
+  // The unnamed constructor's defaults win over a named constructor's
+  // competing default for the same field (#1506 item 5).
+  final constructorDefaults = <String, String>{
+    ...namedDefaults,
+    ...unnamedDefaults,
+  };
   // The leaf's own static-member names (#609). A forwarded field-formal
   // default that names one of these would not resolve in the generated union
   // factory's scope, so the emitter refuses it — while a library-level
@@ -106,7 +87,8 @@ List<ZorphyFieldIr> _declaredFields(
         ZorphyDiagnostic(
           code: ZorphyDiagnosticCode.e014PrivateField,
           nodeName: element.name ?? '',
-          message: '${element.name ?? ''} has a private member $name; '
+          message:
+              '${element.name ?? ''} has a private member $name; '
               'private fields must be public and are not archetype payload',
         ),
       );
@@ -144,42 +126,52 @@ List<ZorphyFieldIr> _declaredFields(
     _checkUnknownEnumValueType(getter, type, element.name ?? '', diagnostics);
     final declaringField = _declaringField(declaredByName, name);
     if (declaringField != null) {
-      _checkUnknownEnumValueType(declaringField, type, element.name ?? '', diagnostics);
+      _checkUnknownEnumValueType(
+        declaringField,
+        type,
+        element.name ?? '',
+        diagnostics,
+      );
     }
+    // A field-formal parameter's annotations live on the parameter, not the
+    // field (#1506): fall back to every parameter element that initializes
+    // this field, so an unannotated constructor never overwrites an annotated
+    // one. Boolean flags are unioned (`any`); value annotations pick the first
+    // non-null, preserving getter/field precedence. includeInDigest keeps its
+    // AND semantics and is not extended here (it is not a field-formal
+    // parameter annotation).
+    final formals =
+        formalParamsByField[name] ?? const <FieldFormalParameterElement>[];
+    for (final formal in formals) {
+      _checkUnknownEnumValueType(formal, type, element.name ?? '', diagnostics);
+    }
+    bool annAny(bool Function(Element?) t) =>
+        t(getter) || t(declaringField) || formals.any(t);
+    T? annFirst<T>(T? Function(Element?) f) {
+      final own = f(getter) ?? f(declaringField);
+      if (own != null) return own;
+      for (final formal in formals) {
+        final value = f(formal);
+        if (value != null) return value;
+      }
+      return null;
+    }
+
     fields.add(
       ZorphyFieldIr(
         name: name,
         type: declared.type,
         isNullable: declared.isNullable,
-        isDomainBool:
-            _isDomainBool(getter) ||
-            _isDomainBool(_declaringField(declaredByName, name)),
-        isRedacted:
-            _isRedacted(getter) ||
-            _isRedacted(_declaringField(declaredByName, name)) ||
-            redactedParameters.contains(name),
-        wireName:
-            _wireName(getter) ??
-            _wireName(_declaringField(declaredByName, name)) ??
-            _jsonKeyName(getter) ??
-            _jsonKeyName(_declaringField(declaredByName, name)),
-        isIgnored:
-            _isIgnored(getter) ||
-            _isIgnored(_declaringField(declaredByName, name)),
-        includeIfNull:
-            _includeIfNull(getter) ??
-            _includeIfNull(_declaringField(declaredByName, name)),
-        unknownEnumValue:
-            _unknownEnumValue(getter) ??
-            _unknownEnumValue(_declaringField(declaredByName, name)),
-        // Two declaration forms can carry the annotation (getter and the real
-        // field behind it): either saying `false` excludes the field.
+        isDomainBool: annAny(_isDomainBool),
+        isRedacted: annAny(_isRedacted),
+        wireName: annFirst(_wireName) ?? annFirst(_jsonKeyName),
+        isIgnored: annAny(_isIgnored),
+        includeIfNull: annFirst(_includeIfNull),
+        unknownEnumValue: annFirst(_unknownEnumValue),
         includeInDigest:
             _includeInDigest(getter) &&
             _includeInDigest(_declaringField(declaredByName, name)),
-        mockHint:
-            _mockHint(getter) ??
-            _mockHint(_declaringField(declaredByName, name)),
+        mockHint: annFirst(_mockHint),
         constructorDefault: constructorDefaults[name],
         staticMemberNames: staticMemberNames,
         isEnum: enumValues.isNotEmpty,
@@ -330,64 +322,4 @@ List<ZorphyNamedConstructorIr> _namedConstructors(ClassElement element) {
     );
   }
   return List.unmodifiable(constructors);
-}
-
-/// Whether [node] references a member the generated class cannot resolve.
-///
-/// Type references are fine: the emitter lowers `$Child` to `Child` and the
-/// generated class exists. A VALUE reference is not: the spec's own members
-/// are not re-declared on the generated class, and another archetype's
-/// constructor/member depends on a mirror decision made for that class.
-///
-/// The AST this walks comes from `getParsedLibraryByElement`, which is
-/// UNRESOLVED: `SimpleIdentifier.element` is always `null`, so ownership is
-/// decided by NAME against the spec's own declarations. [shadowed] names are
-/// excluded because a constructor parameter shadows a member inside its own
-/// initializer list (`: value = value` reads the parameter, not the field).
-bool _mentionsUnmirrorableMember(
-  AstNode node,
-  ClassElement element, {
-  Set<String> shadowed = const {},
-}) {
-  final specName = element.name ?? '';
-  final generatedName = specName.replaceFirst(r'$', '');
-  final ownNames = <String>{
-    for (final field in element.fields) field.name ?? '',
-    for (final getter in element.getters) getter.name ?? '',
-    for (final method in element.methods) method.name ?? '',
-  }..remove('');
-  var found = false;
-  void walk(AstNode current) {
-    if (found) return;
-    if (current is SimpleIdentifier) {
-      // A TYPE reference lowers (`$Child` -> `Child`) and resolves.
-      if (current.parent is NamedType) return;
-      final name = current.name;
-      if (name == specName || name == generatedName) {
-        found = true;
-        return;
-      }
-      // `other.member` is another type's business; a bare name is looked up
-      // in this class's scope first.
-      if (_isQualifiedMember(current)) return;
-      if (shadowed.contains(name)) return;
-      if (ownNames.contains(name)) {
-        found = true;
-        return;
-      }
-      return;
-    }
-    // The field a `field = value` initializer assigns is not a reference: it
-    // is the storage being initialized, and the generated class declares it.
-    if (current is ConstructorFieldInitializer) {
-      walk(current.expression);
-      return;
-    }
-    for (final child in current.childEntities) {
-      if (child is AstNode) walk(child);
-    }
-  }
-
-  walk(node);
-  return found;
 }

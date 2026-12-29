@@ -39,6 +39,7 @@ part 'hierarchy_resolver/node_reader_types.dart';
 part 'hierarchy_resolver/node_reader_wire_types.dart';
 part 'hierarchy_resolver/resolve_phases.dart';
 part 'hierarchy_resolver/resolve_finalize.dart';
+part 'hierarchy_resolver/resolver_checks.dart';
 part 'hierarchy_resolver/resolver_graph_checks.dart';
 part 'hierarchy_resolver/resolver_type_helpers.dart';
 part 'hierarchy_resolver/resolver_value_helpers.dart';
@@ -327,82 +328,9 @@ final class HierarchyResolver {
       for (final root in wiredRoots) resolved[root.element]!.node,
     ];
 
-    // Phase 4 — duplicate discriminator values within one hierarchy.
-    for (final root in resolvedRoots) {
-      _checkDuplicateDiscriminators(root, diagnostics);
-    }
-
-    // Phase 4a — the durable intent name is an identity too: it is folded
-    // into `intentDigest()` and read by descriptor-based registration, so an
-    // empty or shared name makes two intents indistinguishable. Same
-    // uniqueness contract as the wire tag above.
-    for (final root in resolvedRoots) {
-      _checkIntentNames(root, diagnostics);
-    }
-
-    // Phase 4b — intent payload checks. An intent's payload is replayed across
-    // a trust boundary, so a field that cannot be canonicalized, or one whose
-    // name collides with the wire discriminator, must fail GENERATION rather
-    // than emit a method that compiles and then throws (or silently loses the
-    // wire tag) at call time.
-    for (final root in resolvedRoots) {
-      _checkIntentPayload(root, diagnostics);
-    }
-
-    // Phase 4b2 — the intent DIGEST is a persisted identity too (zorphy#1273):
-    // an identity entry that names nothing real, or a redacted secret hashed
-    // into it, must fail generation rather than silently weaken the identity.
-    for (final root in resolvedRoots) {
-      _checkIntentDigestIdentity(root, diagnostics);
-    }
-
-    // Phase 4d — duplicate wire keys within one node's wire surface. The wire
-    // key is user-declared now (`@ZorphyField(wireName:)`), so a typo would
-    // silently make two fields share one key: `toWire` writes it twice (last
-    // wins) and `fromWire` reads both fields from it.
-    for (final root in resolvedRoots) {
-      _checkDuplicateWireKeys(root, diagnostics);
-    }
-
-    // Phase 4c — `ZORPHY_LINT_NO_BOOL_FLAGS` (ISSUE-005, #180). A behavioral
-    // or lifecycle `bool` on a state/intent/union node flattens a polymorphic
-    // variant back into a flag, so it is reported here alongside the other
-    // generation-blocking diagnostics instead of being emitted and discovered
-    // at runtime. The rule itself lives in `lints/no_bool_flags_lint.dart` so
-    // it can be unit-tested without a build step.
-    diagnostics.addAll(
-      NoBoolFlagsLint.check(
-        PolymorphicIr(
-          nodes: const {},
-          roots: List.unmodifiable(resolvedRoots),
-          diagnostics: const [],
-        ),
-      ),
-    );
-
-    // Every remaining refusal is a genuine conflict: a diamond, a mixed
-    // archetype pair, or a union variant that also implements a DIFFERENT
-    // root. The idempotent `link` means the #223 same-root shape is not a
-    // refusal, so each entry names both the chosen parent and the one that
-    // would be silently dropped (issue #1448).
-    for (final entry in refusedParents.entries) {
-      final child = entry.key;
-      final refused = entry.value;
-      final chosen = parents[child]!;
-      diagnostics.add(
-        ZorphyDiagnostic(
-          code: ZorphyDiagnosticCode.e002MixedArchetypes,
-          nodeName: _cleanName(child.name ?? ''),
-          message:
-              '${_cleanName(child.name ?? '')} has multiple archetype '
-              'supertypes (${_cleanName(chosen.name ?? '')}, '
-              '${_cleanName(refused.name ?? '')}); only '
-              '${_cleanName(chosen.name ?? '')} is used and '
-              '${_cleanName(refused.name ?? '')} would be silently dropped '
-              '(mixed/diamond archetypes)',
-        ),
-      );
-    }
+    // Phase 4 — post-wiring checks: duplicate discriminators, intent
+    // identity and payload, wire keys, bool flags, refused parents.
+    _runResolvedChecks(resolvedRoots, parents, refusedParents, diagnostics);
 
     // `nodes` is keyed by qualified name so two libraries may declare
     // same-named classes without one silently winning (finding: keying by
@@ -417,9 +345,3 @@ final class HierarchyResolver {
     );
   }
 }
-
-/// PascalCase / camelCase to snake_case, delegating to
-/// `NamingUtils.toSnakeCase` so the resolver and the CLI share ONE source of
-/// truth for the wire value (`ZfaButtonNode` -> `zfa_button_node`,
-/// `Ui_Node` -> `ui_node`).
-String snakeCaseName(String name) => NamingUtils.toSnakeCase(name);

@@ -14,16 +14,19 @@ void main() {
     isUnionVariant: false,
   );
 
-  test('plugin hook defaults are identity and contribute no required imports', () {
-    const plugin = _IdentityPlugin();
-    final spec = Class((builder) => builder.name = 'Product');
+  test(
+    'plugin hook defaults are identity and contribute no required imports',
+    () {
+      const plugin = _IdentityPlugin();
+      final spec = Class((builder) => builder.name = 'Product');
 
-    expect(plugin.transformClass(spec, context), same(spec));
-    expect(plugin.transformUnionRoot(spec, context), same(spec));
-    expect(plugin.transformPatch(spec, context), same(spec));
-    expect(plugin.transformDescriptor(spec, context), same(spec));
-    expect(plugin.requiredImports(context), isEmpty);
-  });
+      expect(plugin.transformClass(spec, context), same(spec));
+      expect(plugin.transformUnionRoot(spec, context), same(spec));
+      expect(plugin.transformPatch(spec, context), same(spec));
+      expect(plugin.transformDescriptor(spec, context), same(spec));
+      expect(plugin.requiredImports(context), isEmpty);
+    },
+  );
 
   test('empty registry is the identity at every seam', () {
     const registry = PluginRegistry();

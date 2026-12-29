@@ -30,7 +30,12 @@ Future<Map<String, Object?>> _callTool(
       case 'doctor':
         return _text(await _doctor(arguments));
       default:
-        throw ArgumentError('Unknown tool: $name');
+        // An unknown tool is a JSON-RPC invalid-params error (-32602): the
+        // request's `name` matches no tool, so the params are invalid. The
+        // message keeps the `Invalid params` prefix so callers/tests can
+        // distinguish it from a tool failure. `_dispatch` maps `_InvalidParams`
+        // to -32602 via the `on _InvalidParams { rethrow; }` clause below.
+        throw _InvalidParams('Invalid params: Unknown tool: $name');
     }
   } on _InvalidParams {
     // Bad arguments belong to the protocol envelope (-32602), not to a tool
@@ -48,9 +53,11 @@ Future<Map<String, Object?>> _callTool(
 /// carried it.
 ///
 /// Public so a test can assert the failure shape and every declared runtime
-/// prefix directly: the dispatch itself raises only `ArgumentError` and
-/// `StateError`, so the other alternatives would stay unobservable end to end
-/// (`specs/1162-mutation-ratchet-survivors`).
+/// prefix directly: the dispatch raises only `ArgumentError` and `StateError`
+/// for a tool that ran and failed, so the other alternatives would stay
+/// unobservable end to end (`specs/1162-mutation-ratchet-survivors`). An
+/// UNKNOWN tool is different: it raises `_InvalidParams` (not here) so the
+/// dispatch answers `-32602` instead of a tool result.
 Map<String, dynamic> toolErrorResult(Object error) {
   final message = '$error'.replaceFirst(
     RegExp(

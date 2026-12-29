@@ -18,55 +18,12 @@ Map<String, List<String>> _superTypeArguments(ClassElement element) {
     final key = bare.startsWith(r'$') ? bare.substring(1) : bare;
     result[key] = type.typeArguments.map((a) => a.getDisplayString()).toList();
   }
+
   if (element.supertype != null) record(element.supertype!);
   for (final interface in element.interfaces) {
     record(interface);
   }
   return result;
-}
-
-/// Diagnoses the archetype-spec members the model does not support: a mixin
-/// that contributes instance fields (invisible to the field collector, so they
-/// would be silently dropped) and an extension-typed field (no boundary codec
-/// in the archetype model, so it would mis-emit). Both are reported instead of
-/// emitting wrong code (issue #1452, criterion 4).
-void _checkUnsupportedMixInsAndExtensions(
-  ClassElement element,
-  List<ZorphyDiagnostic> diagnostics,
-) {
-  for (final mixin in element.mixins) {
-    final mixinElement = mixin.element;
-    if (mixinElement.fields.any(
-      (f) => !f.isStatic && (f.name ?? '').isNotEmpty,
-    )) {
-      diagnostics.add(
-        ZorphyDiagnostic(
-          code: ZorphyDiagnosticCode.e013UnsupportedMixInOrExtension,
-          nodeName: element.name ?? '',
-          message: '${element.name} uses mixin '
-              '${mixin.getDisplayString()}, which declares '
-              'instance fields; mixin fields are not archetype payload and '
-              'would be dropped — flatten them into the class',
-        ),
-      );
-      return;
-    }
-  }
-  for (final field in element.fields) {
-    if (field.isStatic) continue;
-    if (field.type.element is ExtensionTypeElement) {
-      diagnostics.add(
-        ZorphyDiagnostic(
-          code: ZorphyDiagnosticCode.e013UnsupportedMixInOrExtension,
-          nodeName: element.name ?? '',
-          message: '${element.name} has an extension-typed field '
-              '${field.name}; extension types are not supported as archetype '
-              'payload — flatten it',
-        ),
-      );
-      return;
-    }
-  }
 }
 
 ZorphyNodeIr _nodeFor(
@@ -340,9 +297,7 @@ bool _defaultInvokesArchetypeMember(String code) =>
 /// payload. `_computedGetters` additionally requires the body to be present in
 /// [bodyByName], so a body-less declaration never slips through as computed.
 bool _isComputedGetter(GetterElement getter, ClassElement owner) =>
-    getter.isOriginDeclaration &&
-    !getter.isAbstract &&
-    !getter.isExternal;
+    getter.isOriginDeclaration && !getter.isAbstract && !getter.isExternal;
 
 /// The getters [element] COMPUTES instead of storing, with their original
 /// body source read from [bodyByName] (issue #972).

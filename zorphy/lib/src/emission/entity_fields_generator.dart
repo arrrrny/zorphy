@@ -35,6 +35,8 @@ import '../ast/type_ref.dart';
 import '../parser/polymorphic_ir.dart';
 import 'emission_name_helpers.dart';
 
+part 'entity_fields_generator/entity_fields_generator_internal.dart';
+
 /// Emits the `<Name>Fields` descriptor classes for entity and value nodes.
 final class EntityFieldsGenerator {
   /// Creates a fields emitter.
@@ -51,7 +53,11 @@ final class EntityFieldsGenerator {
       if (fields.isEmpty) continue;
       final keyField = _compositeKeyField(node, fields);
       specs.add(_buildFieldsClass(node.cleanName, fields, keyField: keyField));
-      if (keyField != null) specs.add(_buildKeyFieldClass(node, keyField));
+      if (keyField != null) {
+        specs.add(
+          _EntityFieldsGeneratorInternal._buildKeyFieldClass(node, keyField),
+        );
+      }
     }
     return specs;
   }
@@ -126,8 +132,16 @@ final class EntityFieldsGenerator {
     final helpers = <String, (String, String)>{
       for (final field in fields)
         field.name: (
-          _uniqueHelperName('get', field.name, usedNames),
-          _uniqueHelperName('set', field.name, usedNames),
+          _EntityFieldsGeneratorInternal._uniqueHelperName(
+            'get',
+            field.name,
+            usedNames,
+          ),
+          _EntityFieldsGeneratorInternal._uniqueHelperName(
+            'set',
+            field.name,
+            usedNames,
+          ),
         ),
     };
 
@@ -175,7 +189,7 @@ final class EntityFieldsGenerator {
       }
 
       for (final field in fields) {
-        final fieldType = _emittedType(field);
+        final fieldType = _EntityFieldsGeneratorInternal._emittedType(field);
         final (getter, setter) = helpers[field.name]!;
         final wireNameArg = field.wireName == null
             ? ''
@@ -245,7 +259,7 @@ final class EntityFieldsGenerator {
       }
 
       for (final field in fields) {
-        final fieldType = _emittedType(field);
+        final fieldType = _EntityFieldsGeneratorInternal._emittedType(field);
         final (getter, setter) = helpers[field.name]!;
 
         c.methods.add(
@@ -287,116 +301,5 @@ final class EntityFieldsGenerator {
         );
       }
     });
-  }
-
-  /// The `<Entity>KeyField` class: the typed predicate/sort surface of a
-  /// COMPOSITE principal key (zorphy#997).
-  ///
-  /// `equals` takes one REQUIRED named parameter per component, so a partial
-  /// key does not compile; `isIn` is the disjunction of those predicates, so
-  /// it keeps the ordinary `or`/`and`/`eq` wire form; `asc`/`desc` order
-  /// lexicographically by the declared component order.
-  Class _buildKeyFieldClass(ZorphyNodeIr node, List<ZorphyFieldIr> keyFields) {
-    final className = node.cleanName;
-    final keyType = '${(node.root ?? node).cleanName}Key';
-
-    final fieldsClass = '${node.cleanName}Fields';
-    String components(String Function(ZorphyFieldIr) render) =>
-        keyFields.map(render).join(', ');
-
-    return Class((c) {
-      c.name = '${className}KeyField';
-      c.modifier = ClassModifier.final$;
-      c.docs.add('/// The composite principal-key field of [$className]');
-      c.docs.add('/// (zorphy#997).');
-      c.constructors.add(Constructor((ctor) => ctor.constant = true));
-
-      c.methods.add(
-        Method((m) {
-          m
-            ..name = 'equals'
-            ..returns = referType('ZorphyFilter<$className>')
-            ..optionalParameters.addAll([
-              for (final field in keyFields)
-                Parameter((p) {
-                  p
-                    ..name = field.name
-                    ..named = true
-                    ..required = true
-                    ..type = referType(_emittedType(field));
-                }),
-            ])
-            ..body = Code(
-              'return ZorphyAnd<$className>(<ZorphyFilter<$className>>['
-              '${components((field) => '$fieldsClass.${field.name}.equals(${field.name})')}'
-              ']);',
-            );
-        }),
-      );
-
-      c.methods.add(
-        Method((m) {
-          m
-            ..name = 'isIn'
-            ..returns = referType('ZorphyFilter<$className>')
-            ..requiredParameters.add(
-              Parameter((p) {
-                p
-                  ..name = 'keys'
-                  ..type = referType('Iterable<$keyType>');
-              }),
-            )
-            ..body = Code(
-              'return ZorphyOr<$className>(['
-              'for (final key in keys) '
-              'equals(${components((field) => '${field.name}: key.${field.name}')}),'
-              ']);',
-            );
-        }),
-      );
-
-      for (final descending in const [false, true]) {
-        final method = descending ? 'desc' : 'asc';
-        c.methods.add(
-          Method((m) {
-            m
-              ..name = method
-              ..returns = referType('ZorphyKeySort<$className>')
-              ..optionalParameters.add(
-                Parameter((p) {
-                  p
-                    ..name = 'nullsFirst'
-                    ..named = true
-                    ..type = referType('bool')
-                    ..defaultTo = const Code('false');
-                }),
-              )
-              ..body = Code(
-                'return ZorphyKeySort<$className>('
-                'components: ['
-                '${components((field) => '$fieldsClass.${field.name}.asObject')}'
-                '], '
-                '${descending ? 'descending: true, ' : ''}'
-                'nullsFirst: nullsFirst);',
-              );
-          }),
-        );
-      }
-    });
-  }
-
-  /// The field's declared type, `$`-stripped, nullability spelled out.
-  String _emittedType(ZorphyFieldIr field) =>
-      concreteTypeName(field.emitsQuestionMark ? '${field.type}?' : field.type);
-
-  /// Allocates a helper name (`_get<X>` / `_set<X>`) no member already uses,
-  /// registered in [used] as it is claimed.
-  String _uniqueHelperName(String prefix, String fieldName, Set<String> used) {
-    var candidate = '_$prefix${pascalCase(fieldName)}';
-    while (used.contains(candidate)) {
-      candidate = '_$candidate';
-    }
-    used.add(candidate);
-    return candidate;
   }
 }
