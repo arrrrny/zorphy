@@ -153,13 +153,24 @@ final class ZorphyArchetypeValidator {
         diagnostics,
       );
       if (_annotationSimpleName(annotation) == 'ZorphyEntity') {
-        _validatePrincipalKey(
-          declaration,
-          annotation,
-          lineInfo,
-          filePath,
-          diagnostics,
-        );
+        // A subtype inherits its root's principalKey (the resolver applies the
+        // required-key check only to roots: resolve_phases.dart:97), so only a
+        // root with no supertype clause declares one. Skipping supertypes stops
+        // the false E001 on entities that extend/implement a parent (finding on
+        // #1453: e.g. $OrderNotification implements $Notification).
+        final isRoot =
+            declaration.extendsClause == null &&
+            declaration.implementsClause == null &&
+            declaration.withClause == null;
+        if (isRoot) {
+          _validatePrincipalKey(
+            declaration,
+            annotation,
+            lineInfo,
+            filePath,
+            diagnostics,
+          );
+        }
       }
       _validateIntent(declaration, annotation, lineInfo, filePath, diagnostics);
     }
@@ -343,7 +354,14 @@ final class ZorphyArchetypeValidator {
       );
       return;
     }
-    for (final key in _principalKeyComponents(keyArg.argumentExpression)) {
+    // Resolver parity (resolve_phases.dart:130-140): a COMPOSITE key may have
+    // nullable components; a SCALAR key must be non-nullable. Literal symbol
+    // components are checked; constant expressions Layer 0 cannot evaluate are
+    // deferred to the resolver (findings on #1453).
+    final components = _principalKeyComponents(keyArg.argumentExpression);
+    final composite = components.length > 1;
+    for (final key in components) {
+      if (key == null) continue; // deferred constant reference — resolver's job
       if (key.isEmpty) {
         _principalKeyProblem(
           declaration,
@@ -355,8 +373,8 @@ final class ZorphyArchetypeValidator {
         );
         continue;
       }
-      final typeSrc = _memberTypeSource(declaration, key);
-      if (typeSrc == null) {
+      final member = _memberInfo(declaration, key);
+      if (!member.exists) {
         _principalKeyProblem(
           declaration,
           annotation,
@@ -367,8 +385,20 @@ final class ZorphyArchetypeValidator {
         );
         continue;
       }
+      final typeSrc = member.typeSrc;
+      if (typeSrc == null) continue; // inferred type — resolver resolves it
       final base = typeSrc.replaceAll('?', '').split('<').first.trim();
-      if (typeSrc.contains('?') || (base != 'String' && base != 'int')) {
+      final nullable = typeSrc.contains('?');
+      if (base != 'String' && base != 'int') {
+        _principalKeyProblem(
+          declaration,
+          annotation,
+          lineInfo,
+          filePath,
+          diagnostics,
+          'principalKey "$key" must be a String or int field',
+        );
+      } else if (nullable && !composite) {
         _principalKeyProblem(
           declaration,
           annotation,
@@ -378,6 +408,7 @@ final class ZorphyArchetypeValidator {
           'principalKey "$key" must be a non-nullable String or int field',
         );
       }
+      // nullable composite component, or non-nullable String/int — OK
     }
   }
 
@@ -405,40 +436,49 @@ final class ZorphyArchetypeValidator {
     );
   }
 
-  /// The component names of a `principalKey` argument: a `#field` symbol or a
-  /// `[#a, #b]` list. `['']` when the argument is not a symbol/list.
-  List<String> _principalKeyComponents(Expression expression) {
+  /// The principalKey components as literal symbol names, or `null` for a
+  /// constant expression Layer 0 cannot evaluate (deferred to the resolver, per
+  /// the finding on #1453). A `[#a, #b]` list yields one entry per element; a
+  /// non-list non-symbol yields a single deferred entry.
+  List<String?> _principalKeyComponents(Expression expression) {
     String? nameOf(Expression node) {
-      if (node is! SymbolLiteral) return null;
+      if (node is! SymbolLiteral) return null; // constant reference — defer
       final src = node.toSource().trim();
       return src.startsWith('#') ? src.substring(1) : src;
     }
 
     if (expression is ListLiteral) {
       return [
-        for (final e in expression.elements)
-          e is Expression ? (nameOf(e) ?? '') : '',
+        for (final e in expression.elements) e is Expression ? nameOf(e) : null,
       ];
     }
     final single = nameOf(expression);
-    return single == null ? [''] : [single];
+    return single == null ? [null] : [single];
   }
 
-  /// The declared type source of the member named [name] (field or getter) on
-  /// [declaration], or `null` when no such member exists.
-  String? _memberTypeSource(ClassDeclaration declaration, String name) {
+  /// Whether [name] exists on [declaration] (field or getter) and, when the
+  /// declaration spells its type, that type source. A member that exists with
+  /// an INFERRED type (no annotation, e.g. `final id = 'x';` or `get id =>
+  /// 'x';`) reports `exists: true, typeSrc: null` so the caller defers the type
+  /// check instead of falsely reporting a missing member (finding on #1453).
+  ({bool exists, String? typeSrc}) _memberInfo(
+    ClassDeclaration declaration,
+    String name,
+  ) {
     for (final member in declaration.body.members) {
       if (member is FieldDeclaration) {
         for (final v in member.fields.variables) {
-          if (v.name.lexeme == name) return member.fields.type?.toSource();
+          if (v.name.lexeme == name) {
+            return (exists: true, typeSrc: member.fields.type?.toSource());
+          }
         }
       } else if (member is MethodDeclaration &&
           member.isGetter &&
           member.name.lexeme == name) {
-        return member.returnType?.toSource();
+        return (exists: true, typeSrc: member.returnType?.toSource());
       }
     }
-    return null;
+    return (exists: false, typeSrc: null);
   }
 
   /// A file declaring an archetype must declare the matching part directive.

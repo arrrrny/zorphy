@@ -19,14 +19,21 @@ void canonicalJsonTests() {
   // cases below pin the or-arm on the base name and the false cases pin the
   // exact-text arm as a real membership check, not a negation.
   group('hasCanonicalJsonForm (L36)', () {
+    test('a parametrized container matches on its base name, not its full text', () {
+      // `List` is allowlisted, `List<int>` is not in the set: only `||`
+      // accepts it, `&&` rejects it.
+      expect(hasCanonicalJsonForm('List<int>'), isTrue);
+      expect(hasCanonicalJsonForm('Map<String, int>'), isTrue);
+      // `Iterable` is rejected outright (no Iterable wire shape — the resolver
+      // rejects it too), while `List` stays allowed (finding on #1453).
+      expect(hasCanonicalJsonForm('Iterable<Object?>'), isFalse);
+    });
+
     test(
-      'a parametrized container matches on its base name, not its full text',
+      'Iterable is rejected while List<DateTime> is allowed (finding on #1453)',
       () {
-        // `List` is allowlisted, `List<int>` is not in the set: only `||`
-        // accepts it, `&&` rejects it.
-        expect(hasCanonicalJsonForm('List<int>'), isTrue);
-        expect(hasCanonicalJsonForm('Map<String, int>'), isTrue);
-        expect(hasCanonicalJsonForm('Iterable<Object?>'), isTrue);
+        expect(hasCanonicalJsonForm('List<DateTime>'), isTrue);
+        expect(hasCanonicalJsonForm('Iterable<DateTime>'), isFalse);
       },
     );
 

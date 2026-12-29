@@ -21,18 +21,12 @@ void main() {
     if (temp.existsSync()) temp.deleteSync(recursive: true);
   });
 
-  /// Writes a pubspec.yaml and returns the dependency findings.
-  List<ValidationFinding> depFindings(String pubspecYaml) {
+  /// Writes a pubspec.yaml and returns ALL validation findings (the filter that
+  /// used to select only dependency-related messages hid parser failures, so a
+  /// rejected fixture passed as clean — finding on #1453).
+  List<ValidationFinding> allFindings(String pubspecYaml) {
     File('${temp.path}/pubspec.yaml').writeAsStringSync(pubspecYaml);
-    return ProjectValidator(projectDir: temp.path)
-        .validate()
-        .findings
-        .where(
-          (f) =>
-              f.message.contains('not found in dependencies') ||
-              f.message.contains('No dependencies section'),
-        )
-        .toList();
+    return ProjectValidator(projectDir: temp.path).validate().findings;
   }
 
   test('a column-0 # comment inside dependencies does not hide later keys', () {
@@ -51,7 +45,7 @@ dev_dependencies:
   # another column-0 comment
   build_runner: ^2.0.0
 ''';
-    final findings = depFindings(pubspec);
+    final findings = allFindings(pubspec);
     expect(
       findings,
       isEmpty,
@@ -75,7 +69,7 @@ dependencies:
 dev_dependencies:
   build_runner: ^2.0.0
 ''';
-      final findings = depFindings(pubspec);
+      final findings = allFindings(pubspec);
       expect(
         findings,
         isEmpty,
@@ -94,7 +88,7 @@ dependencies:
 dev_dependencies:
   build_runner: ^2.0.0
 ''';
-    final findings = depFindings(pubspec);
+    final findings = allFindings(pubspec);
     expect(
       findings.any((f) => f.message.contains('zorphy_annotation')),
       isTrue,

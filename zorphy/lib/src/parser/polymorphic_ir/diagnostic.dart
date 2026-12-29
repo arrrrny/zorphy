@@ -81,7 +81,20 @@ enum ZorphyDiagnosticCode {
   ///
   /// A LINT code rather than an `E00N`: the namespace is the rule's, so a
   /// consumer matching on it is not tied to this generator's numbering.
-  lintNoBoolFlags;
+  lintNoBoolFlags,
+
+  /// `ZORPHY_W007` — a source still parameterizes its archetype base with the
+  /// UNTYPED composite key `Map<String, Object?>` (zorphy#997). A warning with
+  /// its own code: it must not reuse `e007InvalidIndex` (E007, an *error* for
+  /// an `@ZorphyIndex` naming an absent field), so the CLI warning no longer
+  /// collides with an error wire code (finding on #1453).
+  w007LegacyCompositeKeyBase,
+
+  /// `ZORPHY_W009` — a generic `@ZorphyEntity` (a class with type parameters)
+  /// is reported as a warning (zorphy#1060), not `e009InvalidIntentIdentity`
+  /// (E009, an *error* for an invalid `@ZorphyIntent(identity: …)` entry):
+  /// the generic-entity condition got its own warning code (finding on #1453).
+  w009GenericEntity;
 
   /// The wire code (`ZORPHY_E001`, ...), stable across releases.
   ///
@@ -105,6 +118,8 @@ enum ZorphyDiagnosticCode {
     l0MissingReplaySafe => 'ZORPHY_L0_MISSING_REPLAY_SAFE',
     l0MissingPartDirective => 'ZORPHY_L0_MISSING_PART_DIRECTIVE',
     lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
+    w007LegacyCompositeKeyBase => 'ZORPHY_W007',
+    w009GenericEntity => 'ZORPHY_W009',
   };
 }
 

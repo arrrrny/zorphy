@@ -460,4 +460,86 @@ void main() {
       );
     });
   });
+
+  group('principalKey root/subtype parity and deferral (finding on #1453)', () {
+    test('a subtype that implements a root does not report E001 (finding on #1453)', () {
+      // $OrderNotification implements $Notification and inherits the key; the
+      // validator must not demand a local principalKey on the subtype.
+      final diagnostics = validator.validateSource(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        "part 'nodes.zorphy.dart';\n"
+        '@ZorphyEntity(principalKey: #id)\n'
+        'abstract class \$Notification {\n'
+        '  String get id;\n'
+        '}\n'
+        '@ZorphyEntity\n'
+        'abstract class \$OrderNotification implements \$Notification {\n'
+        '}\n',
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics.where((d) => d.codeName == 'ZORPHY_E001'), isEmpty);
+    });
+
+    test('a composite principalKey with a nullable component is clean (finding on #1453)', () {
+      // Resolver parity: a composite key may have nullable components; only a
+      // scalar key must be non-nullable.
+      final diagnostics = validator.validateSource(
+        _archetypeSource(
+          annotation: '@ZorphyEntity(principalKey: [#sellerId, #sku])',
+          members: '  String get sellerId;\n  String? get sku;',
+        ),
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics, isEmpty);
+    });
+
+    test('a constant-reference principalKey defers to the resolver (finding on #1453)', () {
+      // `const entityKey = #id;` — Layer 0 cannot evaluate the identifier, so it
+      // defers instead of reporting E001.
+      final diagnostics = validator.validateSource(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        "part 'nodes.zorphy.dart';\n"
+        'const entityKey = #id;\n'
+        '@ZorphyEntity(principalKey: entityKey)\n'
+        'abstract class \$Nodes {\n'
+        '  String get id;\n'
+        '}\n',
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics.where((d) => d.codeName == 'ZORPHY_E001'), isEmpty);
+    });
+
+    test('an inferred-typed principalKey member defers (finding on #1453)', () {
+      // `final id = 'x';` has an inferred type; the member EXISTS so it must not
+      // be reported as "names no field", and the type is the resolver's job.
+      final diagnostics = validator.validateSource(
+        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        "part 'nodes.zorphy.dart';\n"
+        '@ZorphyEntity(principalKey: #id)\n'
+        'abstract class \$Nodes {\n'
+        "  final id = 'x';\n"
+        '}\n',
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics.where((d) => d.codeName == 'ZORPHY_E001'), isEmpty);
+    });
+
+    test(
+      'a scalar nullable principalKey still reports E001 (resolver parity)',
+      () {
+        // A SCALAR key stays non-nullable even though composite keys allow it.
+        final diagnostics = validator.validateSource(
+          _archetypeSource(
+            annotation: '@ZorphyEntity(principalKey: #id)',
+            members: '  String? get id;',
+          ),
+          filePath: 'lib/nodes.dart',
+        );
+        expect(
+          diagnostics.where((d) => d.codeName == 'ZORPHY_E001'),
+          hasLength(1),
+        );
+      },
+    );
+  });
 }

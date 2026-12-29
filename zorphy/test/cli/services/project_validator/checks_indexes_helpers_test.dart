@@ -226,11 +226,13 @@ abstract class \$Root {
   });
 
   test('a qualified non-path index with a symbol argument is not read as a path', () {
-    // `@x.y.ZorroIndex(#a)` (non-path, 3-segment qualified) is not read as a
+    // `@x.y.ZorphyIndex(#a)` (non-path, 3-segment qualified) is not read as a
     // path and emits no E007: `#a` is a declared field, and a non-Value target
     // is fine for a symbol index (unlike a path, which would reject it). The
     // `&&`→`||` mutant does not change that outcome here (no E007 either way),
     // so it is NOT killed by this test — recorded honestly, PR body status.
+    // The annotation is spelled `ZorphyIndex` so the qualified form is actually
+    // read (finding on #1453: the old `ZorroIndex` typo was silently skipped).
     const source = '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -240,13 +242,30 @@ class NotAValue {
 }
 
 @ZorphyEntity(principalKey: #id)
-@x.y.ZorroIndex(#a)
+@x.y.ZorphyIndex(#a)
 abstract class \$Root {
   String get id;
   NotAValue get a;
 }
 ''';
     expect(indexFindings(source), isEmpty);
+  });
+
+  test('a qualified index naming an undeclared symbol reports E007 (finding on #1453)', () {
+    // Control: the qualified form is really read, so an undeclared symbol must
+    // surface as E007 instead of passing silently.
+    const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@x.y.ZorphyIndex(#missing)
+abstract class \$Root {
+  String get id;
+}
+''';
+    final findings = indexFindings(source);
+    expect(findings, hasLength(1));
+    expect(findings.single.message, contains('ZORPHY_E007'));
   });
 
   group('surviving mutants', () {

@@ -76,13 +76,17 @@ bool _hasCanonicalJsonForm(String type, {required bool topLevel}) {
       if (_isCollectionTypeName(value)) return false;
       return _hasCanonicalJsonForm(value, topLevel: false);
     case 'List':
-    case 'Iterable':
       // A single-level sequence: the element must not itself be a collection
       // (no `List<List<T>>`/`List<Map<…>>`), matching the resolver.
       if (arguments.length != 1) return false;
       final element = arguments[0].trim();
       if (_isCollectionTypeName(element)) return false;
       return _hasCanonicalJsonForm(element, topLevel: false);
+    case 'Iterable':
+      // The resolver rejects `Iterable` outright (no Iterable wire shape), so
+      // Layer 0 rejects it too, while still allowing `List<DateTime>` — the
+      // DateTime allowlist must not open Iterable (finding on #1453).
+      return false;
   }
   return false;
 }
