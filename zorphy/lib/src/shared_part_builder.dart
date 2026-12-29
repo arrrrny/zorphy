@@ -82,9 +82,30 @@ class SharedPartCacheDebug {
   static set libraryIrLimit(int value) =>
       _ZorphySharedPartBuilder.libraryIrCacheLimit = value;
 
+  /// Test-visible (#1438): the package-graph cache is keyed per analysis
+  /// session (an `Expando` on the session, then per package root). Returns
+  /// the URIs of the libraries in the graph cached for [rootPath] under
+  /// [session], or empty when that session/root pair has no cached graph.
+  /// A new session must not observe a graph built under a previous session,
+  /// so a test builds in one session, adds a library, builds in a NEW session,
+  /// and asserts the new session's graph contains the library while the old
+  /// session's does not.
+  static List<String> packageGraphLibrariesFor(
+    Object session,
+    String rootPath,
+  ) {
+    final graph =
+        _ZorphySharedPartBuilder._packageGraphCache[session]?[rootPath];
+    return graph?.libraries.map((l) => l.uri.toString()).toList() ??
+        const <String>[];
+  }
+
   static void reset() {
     _ZorphySharedPartBuilder._irCache.clear();
     _ZorphySharedPartBuilder._libraryIrCache.clear();
     _ZorphySharedPartBuilder._irCacheKey = null;
+    // #1438: the per-session _PkgGraph Expando has no in-place clear, so
+    // replace it — drops every session's retained graphs.
+    _ZorphySharedPartBuilder._packageGraphCache = Expando();
   }
 }
