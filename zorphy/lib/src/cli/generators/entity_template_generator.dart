@@ -191,7 +191,7 @@ class EntityTemplateGenerator {
     List<FieldDefinition> fields,
     EntityConfig parentConfig,
   ) {
-    final parentRef = '\$$parentClassName';
+    final parentRef = _genericRootRef(parentConfig);
     return _emit([
       _inlineSubtypeClassSpec(
         subtypeName,
@@ -319,6 +319,25 @@ class EntityTemplateGenerator {
     return Code('$import\n');
   }
 
+  /// The `$Parent` reference for [root], with its type arguments appended when
+  /// the root declares type parameters (issue #1503) — `implements $Box<T>`.
+  /// Emitted as a symbol string via `refer`, the same mechanism the emitter
+  /// already uses for generic field types, so this needs no separate
+  /// type-argument node and leaves non-generic roots byte-identical.
+  static String _genericRootRef(EntityConfig root) {
+    final name = '\$${root.className}';
+    if (root.typeParams.isEmpty) return name;
+    return '$name<${root.typeParams.join(', ')}>';
+  }
+
+  /// Adds [config]'s type parameters to the class being built, in declaration
+  /// order. No-op when the config declares none, so every default scaffold is
+  /// byte-identical to the non-generic form (issue #1503).
+  static void _addTypeParameters(ClassBuilder c, EntityConfig config) {
+    if (config.typeParams.isEmpty) return;
+    c.types.addAll([for (final tp in config.typeParams) Reference(tp)]);
+  }
+
   static Class _classSpec(EntityConfig config) {
     return Class((c) {
       c
@@ -326,6 +345,7 @@ class EntityTemplateGenerator {
         ..abstract = true
         ..docs.add('/// ${config.className} entity')
         ..annotations.addAll(_annotationSpecs(config));
+      _addTypeParameters(c, config);
       if (config.extendsInterface != null) {
         c.implements.add(
           refer(_normalizeExtendsInterface(config.extendsInterface!)),
@@ -353,7 +373,7 @@ class EntityTemplateGenerator {
     String parentClassName,
     bool parentIsSealed,
   ) {
-    final parentRef = '\$$parentClassName';
+    final parentRef = _genericRootRef(parentConfig);
     return Class((c) {
       c
         ..name = '\$${subtypeConfig.className}'
@@ -363,6 +383,7 @@ class EntityTemplateGenerator {
         )
         ..annotations.add(_subtypeArchetypeAnnotation(parentConfig))
         ..implements.add(refer(parentRef));
+      _addTypeParameters(c, parentConfig);
       _addFields(c, subtypeConfig.fields);
     });
   }
@@ -404,6 +425,7 @@ class EntityTemplateGenerator {
         ..docs.add('/// $subtypeName entity (subtype of $parentClassName)')
         ..annotations.add(_subtypeArchetypeAnnotation(parentConfig))
         ..implements.add(refer(parentRef));
+      _addTypeParameters(c, parentConfig);
       if (fields.isNotEmpty) _addFields(c, fields);
     });
   }
@@ -581,7 +603,8 @@ class EntityTemplateGenerator {
         ..name = '\$${variant.className}'
         ..docs.add('/// ${variant.className} variant of ${root.className}')
         ..annotations.add(refer('ZorphyValue').call([]))
-        ..implements.add(refer('\$${root.className}'));
+        ..implements.add(refer(_genericRootRef(root)));
+      _addTypeParameters(c, root);
       for (final field in fields) {
         final annotations = <Expression>[
           if (field.jsonName != null)

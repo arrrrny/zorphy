@@ -219,6 +219,45 @@ void main() {
       expect(code, 0);
     });
 
+    test('a --type-param reaches the generated generic declaration', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Box',
+        '--type-param',
+        'T',
+        '--field',
+        'label:String',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      final generated = File('${tmp.path}/box/box.dart').readAsStringSync();
+      expect(generated, contains(r'class $Box<T>'));
+    });
+
+    test('an invalid --type-param is an invalid argument', () async {
+      await expectLater(
+        _run(CreateCommand(), [
+          'create',
+          '--name',
+          'X',
+          '--type-param',
+          'class',
+          '--output',
+          tmp.path,
+          '--dry-run',
+        ]),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('Invalid --type-param'),
+          ),
+        ),
+      );
+    });
+
     test('a valid variant list parses into union variants', () async {
       final code = await _run(CreateCommand(), [
         'create',
