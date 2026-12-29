@@ -40,3 +40,4 @@ builders:
     auto_apply: none
     build_to: source
     applies_builders: ["zorphy:zorphy"]
+    required_inputs: [".zorphy.dart"]

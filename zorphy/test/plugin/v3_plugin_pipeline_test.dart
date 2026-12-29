@@ -130,7 +130,7 @@ final class _RecordingPlugin extends ZorphyPlugin {
   }
 
   @override
-  List<Directive> extraLibraryDirectives(PluginContext context) {
+  List<Directive> requiredImports(PluginContext context) {
     calls.add('directives:${context.cleanName}');
     return <Directive>[];
   }
@@ -219,7 +219,7 @@ void main() {
         emitter.emitSpecs([registry.transformDescriptor(spec, context)]),
         emitter.emitSpecs([spec]),
       );
-      expect(registry.extraLibraryDirectives(context), isEmpty);
+      expect(registry.requiredImports(context), isEmpty);
     });
   });
 
@@ -293,13 +293,13 @@ void main() {
       expect(second.receivedClassMethods.single, contains('pluginClass'));
     });
 
-    test('extraLibraryDirectives concatenates across plugins', () {
+    test('requiredImports concatenates across plugins', () {
       final a = _DirectivePlugin('a');
       final b = _DirectivePlugin('b');
       final registry = PluginRegistry([a, b]);
       final context = pluginContextFromNode(_unionRoot());
 
-      final directives = registry.extraLibraryDirectives(context);
+      final directives = registry.requiredImports(context);
       expect(directives, hasLength(2));
     });
   });
@@ -312,7 +312,7 @@ final class _DirectivePlugin extends ZorphyPlugin {
   final String name;
 
   @override
-  List<Directive> extraLibraryDirectives(PluginContext context) => <Directive>[
+  List<Directive> requiredImports(PluginContext context) => <Directive>[
     Directive.import('package:example/$name.dart'),
   ];
 }

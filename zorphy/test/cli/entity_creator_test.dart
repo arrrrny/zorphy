@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zorphy/src/cli/entity_creator.dart';
 import 'package:zorphy/src/cli/models/entity_config.dart';
@@ -300,7 +301,10 @@ class \$Success implements \$Result {
 
       expect(result.isSuccess, isTrue, reason: result.error);
       final updated = File(foo).readAsStringSync();
-      expect(updated, contains("@ZorphyIndex.path(['current.observedAtMillis'])"));
+      expect(
+        updated,
+        contains("@ZorphyIndex.path(['current.observedAtMillis'])"),
+      );
     });
 
     test('a duplicate index is a clean failure', () async {
@@ -391,9 +395,10 @@ zorphy:
 
   group('review fixes of #1497', () {
     // #4 — factory-name uniqueness, not just the class name.
-    test('add-variant rejects an existing factory name even without a class',
-        () async {
-      writeEntity('Result', '''
+    test(
+      'add-variant rejects an existing factory name even without a class',
+      () async {
+        writeEntity('Result', '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 part 'result.zorphy.dart';
 
@@ -410,13 +415,14 @@ class \$NoContent implements \$Result {
   String get tag => '';
 }
 ''');
-      final result = await creator().addVariant(
-        'Result',
-        UnionVariantDefinition(name: 'None'),
-      );
-      expect(result.isSuccess, isFalse);
-      expect(result.error, contains('constructor'));
-    });
+        final result = await creator().addVariant(
+          'Result',
+          UnionVariantDefinition(name: 'None'),
+        );
+        expect(result.isSuccess, isFalse);
+        expect(result.error, contains('constructor'));
+      },
+    );
 
     // #6 — empty union body gets the factory INSIDE the body.
     test('add-variant inserts the factory into an empty union body', () async {
@@ -435,42 +441,45 @@ abstract class \$Result {}
         ),
       );
       expect(result.isSuccess, isTrue, reason: result.error);
-      final updated =
-          File('${tmp.path}/lib/src/domain/entities/result/result.dart')
-              .readAsStringSync();
+      final updated = File(
+        '${tmp.path}/lib/src/domain/entities/result/result.dart',
+      ).readAsStringSync();
       expect(updated, contains('factory \$Result.success('));
       expect(updated, contains('class \$Success implements \$Result'));
       expect(parseString(content: updated).errors, isEmpty);
     });
 
     // #9 — second-order $$Foo is a valid target; a bare class is not.
-    test('add-fields targets the second-order \$\$Foo archetype, not a bare class',
-        () async {
-      final path = writeMultiClassAt(
-        'Foo',
-        'abstract class \$\$Foo {\n  String get id;\n}\n',
-      );
-      final ok = await creator().addFields('Foo', [
-        const FieldDefinition(name: 'extra', type: 'String'),
-      ]);
-      expect(ok.isSuccess, isTrue, reason: ok.error);
-      expect(File(path).readAsStringSync(), contains('String get extra;'));
+    test(
+      'add-fields targets the second-order \$\$Foo archetype, not a bare class',
+      () async {
+        final path = writeMultiClassAt(
+          'Foo',
+          'abstract class \$\$Foo {\n  String get id;\n}\n',
+        );
+        final ok = await creator().addFields('Foo', [
+          const FieldDefinition(name: 'extra', type: 'String'),
+        ]);
+        expect(ok.isSuccess, isTrue, reason: ok.error);
+        expect(File(path).readAsStringSync(), contains('String get extra;'));
 
-      final bare = writeMultiClassAt(
-        'Bar',
-        'abstract class Bar {\n  String get id;\n}\n',
-      );
-      final rejected = await creator().addFields('Bar', [
-        const FieldDefinition(name: 'extra', type: 'String'),
-      ]);
-      expect(rejected.isSuccess, isFalse);
-      expect(File(bare).readAsStringSync(), contains('String get id;'));
-    });
+        final bare = writeMultiClassAt(
+          'Bar',
+          'abstract class Bar {\n  String get id;\n}\n',
+        );
+        final rejected = await creator().addFields('Bar', [
+          const FieldDefinition(name: 'extra', type: 'String'),
+        ]);
+        expect(rejected.isSuccess, isFalse);
+        expect(File(bare).readAsStringSync(), contains('String get id;'));
+      },
+    );
 
     // #11 — multi-variable removal removes only the requested variable.
-    test('remove-field removes one variable of a multi-variable declaration',
-        () async {
-      final path = writeEntity('Foo', '''
+    test(
+      'remove-field removes one variable of a multi-variable declaration',
+      () async {
+        final path = writeEntity('Foo', '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 part 'foo.zorphy.dart';
 
@@ -480,15 +489,15 @@ abstract class \$Foo {
   final String a = 'a', b = 'b';
 }
 ''');
-      final r = await creator().removeField('Foo', 'a');
-      expect(r.isSuccess, isTrue, reason: r.error);
-      final updated = File(path).readAsStringSync();
-      expect(updated, contains("final String b = 'b';"));
-      expect(updated, isNot(contains("final String a")));
-      expect(updated, contains('String get id;'));
-      expect(parseString(content: updated).errors, isEmpty);
+        final r = await creator().removeField('Foo', 'a');
+        expect(r.isSuccess, isTrue, reason: r.error);
+        final updated = File(path).readAsStringSync();
+        expect(updated, contains("final String b = 'b';"));
+        expect(updated, isNot(contains("final String a")));
+        expect(updated, contains('String get id;'));
+        expect(parseString(content: updated).errors, isEmpty);
 
-      final path2 = writeEntity('Bar', '''
+        final path2 = writeEntity('Bar', '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 part 'bar.zorphy.dart';
 
@@ -498,18 +507,20 @@ abstract class \$Bar {
   final String a = 'a', b = 'b';
 }
 ''');
-      final r2 = await creator().removeField('Bar', 'b');
-      expect(r2.isSuccess, isTrue, reason: r2.error);
-      final updated2 = File(path2).readAsStringSync();
-      expect(updated2, contains("final String a = 'a';"));
-      expect(updated2, isNot(contains("final String b")));
-      expect(parseString(content: updated2).errors, isEmpty);
-    });
+        final r2 = await creator().removeField('Bar', 'b');
+        expect(r2.isSuccess, isTrue, reason: r2.error);
+        final updated2 = File(path2).readAsStringSync();
+        expect(updated2, contains("final String a = 'a';"));
+        expect(updated2, isNot(contains("final String b")));
+        expect(parseString(content: updated2).errors, isEmpty);
+      },
+    );
 
     // #12 — no spurious enum barrel for a retained external Uri; no loss of a real barrel.
-    test('remove-field adds no enum barrel for a retained external Uri',
-        () async {
-      final path = writeEntity('Foo', '''
+    test(
+      'remove-field adds no enum barrel for a retained external Uri',
+      () async {
+        final path = writeEntity('Foo', '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 part 'foo.zorphy.dart';
 
@@ -519,16 +530,18 @@ abstract class \$Foo {
   Uri get uri;
 }
 ''');
-      final r = await creator().removeField('Foo', 'id');
-      expect(r.isSuccess, isTrue, reason: r.error);
-      final updated = File(path).readAsStringSync();
-      expect(updated, isNot(contains('../enums/index.dart')));
-      expect(parseString(content: updated).errors, isEmpty);
-    });
+        final r = await creator().removeField('Foo', 'id');
+        expect(r.isSuccess, isTrue, reason: r.error);
+        final updated = File(path).readAsStringSync();
+        expect(updated, isNot(contains('../enums/index.dart')));
+        expect(parseString(content: updated).errors, isEmpty);
+      },
+    );
 
-    test('remove-field keeps the enums barrel a real enum still needs',
-        () async {
-      final path = writeEntity('Foo', '''
+    test(
+      'remove-field keeps the enums barrel a real enum still needs',
+      () async {
+        final path = writeEntity('Foo', '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import '../enums/index.dart';
 part 'foo.zorphy.dart';
@@ -540,18 +553,20 @@ abstract class \$Foo {
   Uri get uri;
 }
 ''');
-      final r = await creator().removeField('Foo', 'id');
-      expect(r.isSuccess, isTrue, reason: r.error);
-      final updated = File(path).readAsStringSync();
-      expect(updated, contains('../enums/index.dart'));
-      expect(updated, contains('Status get status;'));
-      expect(parseString(content: updated).errors, isEmpty);
-    });
+        final r = await creator().removeField('Foo', 'id');
+        expect(r.isSuccess, isTrue, reason: r.error);
+        final updated = File(path).readAsStringSync();
+        expect(updated, contains('../enums/index.dart'));
+        expect(updated, contains('Status get status;'));
+        expect(parseString(content: updated).errors, isEmpty);
+      },
+    );
 
     // #13 — umbrella kept with @ZorphyEntity; sibling kept when another class uses it.
-    test('remove-field keeps the zuraffa_core umbrella when @ZorphyEntity remains',
-        () async {
-      final path = writeEntity('Foo', '''
+    test(
+      'remove-field keeps the zuraffa_core umbrella when @ZorphyEntity remains',
+      () async {
+        final path = writeEntity('Foo', '''
 import 'package:zuraffa_core/zuraffa_core.dart';
 part 'foo.zorphy.dart';
 
@@ -561,17 +576,19 @@ abstract class \$Foo {
   String get name;
 }
 ''');
-      final r = await creator().removeField('Foo', 'name');
-      expect(r.isSuccess, isTrue, reason: r.error);
-      final updated = File(path).readAsStringSync();
-      expect(updated, contains('package:zuraffa_core/zuraffa_core.dart'));
-      expect(updated, contains('String get id;'));
-      expect(parseString(content: updated).errors, isEmpty);
-    });
+        final r = await creator().removeField('Foo', 'name');
+        expect(r.isSuccess, isTrue, reason: r.error);
+        final updated = File(path).readAsStringSync();
+        expect(updated, contains('package:zuraffa_core/zuraffa_core.dart'));
+        expect(updated, contains('String get id;'));
+        expect(parseString(content: updated).errors, isEmpty);
+      },
+    );
 
-    test('remove-field keeps a sibling import another class still uses',
-        () async {
-      final path = writeMultiClassAt('Foo', '''
+    test(
+      'remove-field keeps a sibling import another class still uses',
+      () async {
+        final path = writeMultiClassAt('Foo', '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import '../bar/bar.dart';
 part 'both.zorphy.dart';
@@ -587,18 +604,20 @@ class \$Baz {
   \$Bar get ref;
 }
 ''');
-      final r = await creator().removeField('Foo', 'fooOnly');
-      expect(r.isSuccess, isTrue, reason: r.error);
-      final updated = File(path).readAsStringSync();
-      expect(updated, contains('../bar/bar.dart')); // used by $Baz, kept
-      expect(updated, contains(r'$Bar get ref;'));
-      expect(parseString(content: updated).errors, isEmpty);
-    });
+        final r = await creator().removeField('Foo', 'fooOnly');
+        expect(r.isSuccess, isTrue, reason: r.error);
+        final updated = File(path).readAsStringSync();
+        expect(updated, contains('../bar/bar.dart')); // used by $Baz, kept
+        expect(updated, contains(r'$Bar get ref;'));
+        expect(parseString(content: updated).errors, isEmpty);
+      },
+    );
 
     // #14 — exports/comments between imports preserved.
-    test('remove-field preserves exports and comments between imports',
-        () async {
-      final path = writeEntity('Foo', '''
+    test(
+      'remove-field preserves exports and comments between imports',
+      () async {
+        final path = writeEntity('Foo', '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 // keep this comment
 export 'public_api.dart';
@@ -611,32 +630,33 @@ abstract class \$Foo {
   \$Bar get bar;
 }
 ''');
-      final r = await creator().removeField('Foo', 'bar');
-      expect(r.isSuccess, isTrue, reason: r.error);
-      final updated = File(path).readAsStringSync();
-      expect(updated, isNot(contains('../bar/bar.dart')));
-      expect(updated, contains("export 'public_api.dart'"));
-      expect(updated, contains('// keep this comment'));
-      expect(parseString(content: updated).errors, isEmpty);
-    });
+        final r = await creator().removeField('Foo', 'bar');
+        expect(r.isSuccess, isTrue, reason: r.error);
+        final updated = File(path).readAsStringSync();
+        expect(updated, isNot(contains('../bar/bar.dart')));
+        expect(updated, contains("export 'public_api.dart'"));
+        expect(updated, contains('// keep this comment'));
+        expect(parseString(content: updated).errors, isEmpty);
+      },
+    );
 
     // #8 — umbrella resolved from the effective output dir, not baseOutputDir.
-    test('add-fields resolves the umbrella from the effective output dir',
-        () async {
-      final pkgA = Directory('${tmp.path}/pkgA')..createSync(recursive: true);
-      File('${pkgA.path}/pubspec.yaml').writeAsStringSync('name: pkg_a\n');
-      Directory('${pkgA.path}/.dart_tool').createSync(recursive: true);
-      File('${pkgA.path}/.dart_tool/package_config.json').writeAsStringSync(
-        '{"packages": []}',
-      );
-      final pkgB = Directory('${tmp.path}/pkgB')..createSync(recursive: true);
-      File('${pkgB.path}/pubspec.yaml').writeAsStringSync(
-        'name: pkg_b\nzorphy:\n  umbrella:\n    package: my_core\n',
-      );
-      writeUmbrellaPackage(pkgB.path, 'my_core', ['MyThing']);
-      final entityDir = Directory('${pkgB.path}/lib/src/domain/entities/foo')
-        ..createSync(recursive: true);
-      File('${entityDir.path}/foo.dart').writeAsStringSync('''
+    test(
+      'add-fields resolves the umbrella from the effective output dir',
+      () async {
+        final pkgA = Directory('${tmp.path}/pkgA')..createSync(recursive: true);
+        File('${pkgA.path}/pubspec.yaml').writeAsStringSync('name: pkg_a\n');
+        Directory('${pkgA.path}/.dart_tool').createSync(recursive: true);
+        File('${pkgA.path}/.dart_tool/package_config.json')
+            .writeAsStringSync('{"packages": []}');
+        final pkgB = Directory('${tmp.path}/pkgB')..createSync(recursive: true);
+        File('${pkgB.path}/pubspec.yaml').writeAsStringSync(
+          'name: pkg_b\nzorphy:\n  umbrella:\n    package: my_core\n',
+        );
+        writeUmbrellaPackage(pkgB.path, 'my_core', ['MyThing']);
+        final entityDir = Directory('${pkgB.path}/lib/src/domain/entities/foo')
+          ..createSync(recursive: true);
+        File('${entityDir.path}/foo.dart').writeAsStringSync('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 part 'foo.zorphy.dart';
 
@@ -645,30 +665,32 @@ abstract class \$Foo {
   String get id;
 }
 ''');
-      final creator =
-          EntityCreator(baseOutputDir: '${pkgA.path}/lib/src/domain/entities');
-      final result = await creator.addFields(
-        'Foo',
-        [const FieldDefinition(name: 'thing', type: r'$MyThing')],
-        outputDir: '${pkgB.path}/lib/src/domain/entities',
-      );
-      expect(result.isSuccess, isTrue, reason: result.error);
-      final updated = File('${entityDir.path}/foo.dart').readAsStringSync();
-      expect(
-        updated,
-        contains("import 'package:my_core/my_core.dart';"),
-        reason: 'the umbrella comes from the effective output package (pkgB), '
-            'not baseOutputDir (pkgA)',
-      );
-      expect(updated, isNot(contains("import '../my_thing/my_thing.dart'")));
-    });
+        final creator = EntityCreator(
+          baseOutputDir: '${pkgA.path}/lib/src/domain/entities',
+        );
+        final result = await creator.addFields('Foo', [
+          const FieldDefinition(name: 'thing', type: r'$MyThing'),
+        ], outputDir: '${pkgB.path}/lib/src/domain/entities');
+        expect(result.isSuccess, isTrue, reason: result.error);
+        final updated = File('${entityDir.path}/foo.dart').readAsStringSync();
+        expect(
+          updated,
+          contains("import 'package:my_core/my_core.dart';"),
+          reason:
+              'the umbrella comes from the effective output package (pkgB), '
+              'not baseOutputDir (pkgA)',
+        );
+        expect(updated, isNot(contains("import '../my_thing/my_thing.dart'")));
+      },
+    );
 
     // #5 — add-variant normalizes variant fields and adds their imports while
     // preserving the union's existing imports.
-    test('add-variant normalizes the variant and adds its imports (#5)',
-        () async {
-      writeEntity('Bar', entitySrc('Bar', 'String get id;'));
-      writeEntity('Result', '''
+    test(
+      'add-variant normalizes the variant and adds its imports (#5)',
+      () async {
+        writeEntity('Bar', entitySrc('Bar', 'String get id;'));
+        writeEntity('Result', '''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 part 'result.zorphy.dart';
 
@@ -685,25 +707,78 @@ class \$Success implements \$Result {
   final String requestId;
 }
 ''');
-      final result = await creator().addVariant(
-        'Result',
-        UnionVariantDefinition(
-          name: 'FromBar',
-          fields: [FieldDefinition(name: 'bar', type: r'$Bar')],
-        ),
-      );
-      expect(result.isSuccess, isTrue, reason: result.error);
-      final updated =
-          File('${tmp.path}/lib/src/domain/entities/result/result.dart')
-              .readAsStringSync();
-      expect(updated, contains('../bar/bar.dart')); // #5: import added
-      expect(updated, contains(r'final $Bar bar;'));
+        final result = await creator().addVariant(
+          'Result',
+          UnionVariantDefinition(
+            name: 'FromBar',
+            fields: [FieldDefinition(name: 'bar', type: r'$Bar')],
+          ),
+        );
+        expect(result.isSuccess, isTrue, reason: result.error);
+        final updated = File(
+          '${tmp.path}/lib/src/domain/entities/result/result.dart',
+        ).readAsStringSync();
+        expect(updated, contains('../bar/bar.dart')); // #5: import added
+        expect(updated, contains(r'final $Bar bar;'));
+        expect(
+          updated,
+          contains('package:zorphy_annotation/zorphy_annotation.dart'),
+          reason: 'the union\'s existing import is preserved',
+        );
+        expect(parseString(content: updated).errors, isEmpty);
+      },
+    );
+  });
+
+  group('EntityCreator', () {
+    late Directory basicsTmp;
+
+    setUp(() {
+      basicsTmp = Directory.systemTemp.createTempSync('entity_creator_test_');
+      File(p.join(basicsTmp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: app\n');
+    });
+
+    tearDown(() {
+      if (basicsTmp.existsSync()) basicsTmp.deleteSync(recursive: true);
+    });
+
+    test('defaults its output dir to lib/src/domain/entities', () {
+      expect(EntityCreator().baseOutputDir, 'lib/src/domain/entities');
+    });
+
+    test('keeps a custom baseOutputDir verbatim', () {
       expect(
-        updated,
-        contains('package:zorphy_annotation/zorphy_annotation.dart'),
-        reason: 'the union\'s existing import is preserved',
+        EntityCreator(baseOutputDir: basicsTmp.path).baseOutputDir,
+        basicsTmp.path,
       );
-      expect(parseString(content: updated).errors, isEmpty);
+    });
+
+    test(
+      'coreVersion is null when the package has no lock naming zuraffa_core',
+      () {
+        final creator = EntityCreator(baseOutputDir: basicsTmp.path);
+        expect(creator.coreVersion, isNull);
+      },
+    );
+
+    test(
+      'packageRelativeOutputDir strips the package root from an absolute path',
+      () {
+        final out = Directory(p.join(basicsTmp.path, 'lib', 'src', 'entities'))
+          ..createSync(recursive: true);
+        expect(
+          EntityCreator.packageRelativeOutputDir(out.path),
+          'lib/src/entities',
+        );
+      },
+    );
+
+    test('packageRelativeOutputDir returns a relative path unchanged', () {
+      expect(
+        EntityCreator.packageRelativeOutputDir('lib/src/domain/entities'),
+        'lib/src/domain/entities',
+      );
     });
   });
 }

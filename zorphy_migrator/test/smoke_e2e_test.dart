@@ -19,7 +19,7 @@ void main() {
       // 1. Stage the freezed source project.
       final libDir = p.join(root.path, 'lib');
       Directory(libDir).createSync(recursive: true);
-      File(p.join(libDir, 'models.dart')).writeAsStringSync(
+      File(p.join(libDir, 'input.dart')).writeAsStringSync(
         File(
           p.join(
             Directory.current.path,
@@ -64,7 +64,7 @@ dependency_overrides:
       ]);
       expect(code, MigratorCli.exitClean);
 
-      final migrated = File(p.join(libDir, 'models.dart')).readAsStringSync();
+      final migrated = File(p.join(libDir, 'input.dart')).readAsStringSync();
       expect(migrated, isNot(contains('@freezed')));
       expect(migrated, contains('abstract class \$\$PaymentMethod'));
       expect(migrated, contains('implements \$\$PaymentMethod'));
@@ -78,42 +78,48 @@ dependency_overrides:
       expect(report, contains('Converted classes (11)'));
       expect(report, contains('Needs manual attention (0)'));
 
-      // 3. Post-migration step a user would do: drop the freezed import and
-      //    repoint the part directive to the colocated `<library>.zorphy.dart`
-      //    the consumer authors (issue #309 retired the `_br_` mirror tree, so
-      //    the builder no longer inserts a shared-part directive). No `.g.dart`
-      //    part is needed: the v3 wire codecs are generated unconditionally.
-      //    The migrator already added the `json_annotation` import its kept
-      //    `@JsonKey`s need (#1027), so only the freezed import is replaced.
-      final finalized = migrated
-          .replaceAll(
+      // 3. The migrator itself dropped the freezed import, added the zorphy
+      //    import, and repointed the part directive to the colocated
+      //    `<library>.zorphy.dart` (issue #1459 criterion 5) — no manual
+      //    post-step is needed. (issue #309 retired the `_br_` mirror tree, so
+      //    the builder no longer inserts a shared-part directive; no `.g.dart`
+      //    part is needed, the v3 wire codecs are generated unconditionally,
+      //    and the `json_annotation` import the kept `@JsonKey`s need (#1027)
+      //    was already added by the migrator.)
+      expect(
+        migrated,
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+      );
+      expect(
+        migrated,
+        isNot(
+          contains(
             "import 'package:freezed_annotation/freezed_annotation.dart';",
-            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
-          )
-          .replaceAll(
-            "part 'input.freezed.dart';",
-            "part 'models.zorphy.dart';",
-          );
-      File(p.join(libDir, 'models.dart')).writeAsStringSync(finalized);
+          ),
+        ),
+      );
+      expect(migrated, contains("part 'input.zorphy.dart';"));
 
       // 4. Generate with zorphy 3.0 and analyze. The builder emits a colocated
       //    `<library>.zorphy.dart` beside the input (issue #309); the `_br_`
       //    mirror tree is gone.
       _run('dart', ['run', 'build_runner', 'build'], root.path);
       expect(
-        File(p.join(libDir, 'models.zorphy.dart')).existsSync(),
+        File(p.join(libDir, 'input.zorphy.dart')).existsSync(),
         isTrue,
-        reason: 'zorphy 3.0 should generate a colocated lib/models.zorphy.dart',
+        reason: 'zorphy 3.0 should generate a colocated lib/input.zorphy.dart',
       );
       expect(
-        File(p.join(libDir, '_br_', 'models.part.dart')).existsSync(),
+        File(p.join(libDir, '_br_', 'input.part.dart')).existsSync(),
         isFalse,
         reason: 'zorphy 3.0 must not emit the retired lib/_br_/ mirror tree',
       );
       expect(
-        File(p.join(libDir, 'models.dart')).readAsStringSync(),
-        contains("part 'models.zorphy.dart';"),
-        reason: 'the consumer-authored colocated part directive is preserved',
+        File(p.join(libDir, 'input.dart')).readAsStringSync(),
+        contains("part 'input.zorphy.dart';"),
+        reason:
+            'the migrator repointed the colocated part directive to '
+            '<library>.zorphy.dart (issue #1459 criterion 5)',
       );
       _run('dart', ['analyze'], root.path);
     },

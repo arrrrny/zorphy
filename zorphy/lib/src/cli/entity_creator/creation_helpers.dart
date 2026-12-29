@@ -78,8 +78,8 @@ extension _EntityCreatorCreation on EntityCreator {
       final normalizer = FieldNormalizer(baseOutputDir: effectiveOutputDir);
       final resolver = ImportResolver(
         baseOutputDir: effectiveOutputDir,
-        umbrella: this._effectiveUmbrellaFor(effectiveOutputDir),
-        packageConfigPath: this._effectivePackageConfigPathFor(effectiveOutputDir),
+        umbrella: _effectiveUmbrellaFor(effectiveOutputDir),
+        packageConfigPath: _effectivePackageConfigPathFor(effectiveOutputDir),
       );
 
       final normalizedFields = config.fields

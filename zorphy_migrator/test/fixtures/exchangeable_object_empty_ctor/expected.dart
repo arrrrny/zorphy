@@ -1,8 +1,13 @@
 @ZorphyValue()
 abstract class $ActivityButton {
+  const $ActivityButton({
+    required this.templateImage,
+    required this.extensionIdentifier,
+  });
+
   ///The image template for the activity button.
-  String get templateImage;
+  final String templateImage;
 
   ///The extension identifier for the activity button.
-  String get extensionIdentifier;
+  final String extensionIdentifier;
 }

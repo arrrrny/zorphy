@@ -20,6 +20,13 @@ class ZorphyEmitter {
   /// Page width configured for this emitter instance.
   final int pageWidth;
 
+  /// Optional per-spec transform applied by [emitSpecs] before formatting —
+  /// the composer's plugin seam (#1461): when set, every [Class] in the list
+  /// is routed through the registry's typed hook and the list is re-emitted
+  /// with the replacements. `null` (the default) emits the specs unchanged,
+  /// so every existing caller is byte-identical.
+  final List<Spec> Function(List<Spec> specs)? transformSpecs;
+
   /// The underlying formatter instance (created once, reused).
   final DartFormatter _formatter;
 
@@ -36,6 +43,7 @@ class ZorphyEmitter {
     int pageWidth = defaultPageWidth,
     TrailingCommas trailingCommas = TrailingCommas.automate,
     Version? languageVersion,
+    this.transformSpecs,
   }) : pageWidth = pageWidth,
        _formatter = DartFormatter(
          languageVersion:
@@ -52,6 +60,7 @@ class ZorphyEmitter {
     int width, {
     TrailingCommas trailingCommas = TrailingCommas.automate,
     Version? languageVersion,
+    this.transformSpecs,
   }) : pageWidth = width,
        _formatter = DartFormatter(
          languageVersion:
@@ -91,15 +100,20 @@ class ZorphyEmitter {
   String emitSpecs(List<Spec> specs, {bool strict = false}) {
     if (specs.isEmpty) return '';
 
+    // The composer's plugin seam (#1461): route the specs through the
+    // registry transform before formatting. `null` (no registry) is the
+    // identity, so every existing caller is byte-identical.
+    final effective = transformSpecs?.call(specs) ?? specs;
+
     // If there's already a Library spec, use it.
-    final existingLib = specs.whereType<Library>().toList();
-    if (specs.length == 1 && existingLib.length == 1) {
+    final existingLib = effective.whereType<Library>().toList();
+    if (effective.length == 1 && existingLib.length == 1) {
       return emit(existingLib.first, strict: strict);
     }
 
     // Otherwise wrap in a new Library.
     final library = Library((b) {
-      for (final spec in specs) {
+      for (final spec in effective) {
         if (spec is Library) {
           // Merge its directives and body.
           for (final d in spec.directives) {

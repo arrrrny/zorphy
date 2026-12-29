@@ -39,6 +39,35 @@ void main() {
       expect(field.type, 'String');
       expect(field.nullable, isFalse);
     });
+
+    test('an object-form field preserves the external marker and jsonName', () {
+      // The string form parses `url:!WebUri` (external) and
+      // `note:String:json=note` (wire name); the object form must carry the
+      // same information through decodeField instead of dropping it.
+      final field = server.decodeField({
+        'name': 'url',
+        'type': '!WebUri',
+        'jsonName': 'link',
+      });
+      expect(
+        field.isExternal,
+        isTrue,
+        reason: 'the ! prefix must set isExternal',
+      );
+      expect(field.type, 'WebUri', reason: 'the ! prefix must be stripped');
+      expect(field.jsonName, 'link');
+      expect(field.nullable, isFalse);
+    });
+
+    test('an object-form field accepts the wireName alias for jsonName', () {
+      final field = server.decodeField({
+        'name': 'in_',
+        'type': 'String',
+        'wireName': 'in',
+      });
+      expect(field.jsonName, 'in');
+      expect(field.isExternal, isFalse);
+    });
   });
 
   group('variantDefinitions', () {

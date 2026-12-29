@@ -34,6 +34,13 @@ part 'zorphy_mcp_server/more_tools.dart';
 
 const String _version = packageVersion;
 
+/// Request ids a `notifications/cancelled` has cancelled. A `tools/call` whose
+/// id is in this set is not executed: the notification is honored without
+/// needing a scheduler, because the stdio loop already serializes requests and
+/// a cancelled id is dropped before its tool body runs. Reset per `main()` so
+/// in-process test runs start clean (the real server calls `main` once).
+final Set<Object?> _cancelledRequestIds = <Object?>{};
+
 /// Singleton retained for compatibility with the original server lifecycle.
 class SharedResources {
   static SharedResources? _instance;
@@ -61,6 +68,10 @@ Future<void> main(List<String> args) async {
     stdout.writeln('Zorphy MCP Server v$_version');
     return;
   }
+  // Fresh cancellation state per server run (the real server runs once; the
+  // in-process tests call `main` per case and must not see a previous run's
+  // cancelled ids).
+  _cancelledRequestIds.clear();
 
   await SharedResources.instance;
   stderr.writeln('Zorphy MCP Server v$_version starting...');
@@ -248,6 +259,18 @@ Future<Map<String, Object?>> _dispatch(
     return _error(id, -32602, 'Invalid params: expected an object or array');
   }
   switch (method) {
+    case 'ping':
+      // MCP ping: an empty result, not a tool call and not an error.
+      return _success(id, <String, dynamic>{});
+    case 'notifications/cancelled':
+      // A notification: no response. Record the cancelled request id so a
+      // queued tools/call with that id is dropped before it runs.
+      final Object? cancelledParams = request['params'];
+      final Object? cancelledId = cancelledParams is Map
+          ? cancelledParams['requestId']
+          : null;
+      if (cancelledId != null) _cancelledRequestIds.add(cancelledId);
+      return <String, dynamic>{};
     case 'initialize':
       return _success(id, {
         'protocolVersion': '2024-11-05',
@@ -280,6 +303,11 @@ Future<Map<String, Object?>> _dispatch(
       }
       final arguments =
           rawArguments as Map<String, Object?>? ?? const <String, Object?>{};
+      // Honour a cancellation that arrived before this call: drop it, do not
+      // execute the tool.
+      if (_cancelledRequestIds.contains(id)) {
+        return _success(id, <String, dynamic>{});
+      }
       try {
         return _success(id, await _callTool(name, arguments));
       } on _InvalidParams catch (error) {

@@ -17,6 +17,7 @@ part of '../hierarchy_resolver.dart';
 List<ZorphyFieldIr> _declaredFields(
   ClassElement element, {
   bool topLevelPayload = false,
+  List<ZorphyDiagnostic>? diagnostics,
 }) {
   final fields = <ZorphyFieldIr>[];
   final seen = <String>{};
@@ -66,13 +67,27 @@ List<ZorphyFieldIr> _declaredFields(
   };
   for (final getter in element.getters) {
     if (getter.isStatic) continue;
-    // A getter with a body is COMPUTED, not a stored field (issue #972):
-    // `String? get documentId => null;` must stay a getter on the generated
-    // class instead of becoming a constructor parameter and a wire key.
-    // Only a body-less getter (the archetype's `String get id;` contract) or
-    // a field's induced getter is payload.
-    if (_isComputedGetter(getter, element)) continue;
     final name = getter.name ?? '';
+    // A private member is not archetype payload (issue #1452): reject it with
+    // a clear diagnostic instead of silently collecting it as a stored field.
+    if (name.startsWith('_')) {
+      diagnostics?.add(
+        ZorphyDiagnostic(
+          code: ZorphyDiagnosticCode.e014PrivateField,
+          nodeName: element.name ?? '',
+          message:
+              '${element.name ?? ''} has a private member $name; '
+              'private fields must be public and are not archetype payload',
+        ),
+      );
+      continue;
+    }
+    // A getter with a body is COMPUTED, not a stored field (issues #972/#1452):
+    // `String? get documentId => null;` stays a getter on the generated class
+    // instead of becoming a constructor parameter and a wire key. Only a
+    // body-less getter (the archetype's `String get id;` contract) or a
+    // field's induced getter is payload.
+    if (_isComputedGetter(getter, element)) continue;
     if (!seen.add(name)) continue;
     final type = getter.returnType;
     final written = declaredTypeText(type, getter.firstFragment);
@@ -96,6 +111,16 @@ List<ZorphyFieldIr> _declaredFields(
       getter.firstFragment,
       element.library,
     );
+    _checkUnknownEnumValueType(getter, type, element.name ?? '', diagnostics);
+    final declaringField = _declaringField(declaredByName, name);
+    if (declaringField != null) {
+      _checkUnknownEnumValueType(
+        declaringField,
+        type,
+        element.name ?? '',
+        diagnostics,
+      );
+    }
     fields.add(
       ZorphyFieldIr(
         name: name,
@@ -280,64 +305,4 @@ List<ZorphyNamedConstructorIr> _namedConstructors(ClassElement element) {
     );
   }
   return List.unmodifiable(constructors);
-}
-
-/// Whether [node] references a member the generated class cannot resolve.
-///
-/// Type references are fine: the emitter lowers `$Child` to `Child` and the
-/// generated class exists. A VALUE reference is not: the spec's own members
-/// are not re-declared on the generated class, and another archetype's
-/// constructor/member depends on a mirror decision made for that class.
-///
-/// The AST this walks comes from `getParsedLibraryByElement`, which is
-/// UNRESOLVED: `SimpleIdentifier.element` is always `null`, so ownership is
-/// decided by NAME against the spec's own declarations. [shadowed] names are
-/// excluded because a constructor parameter shadows a member inside its own
-/// initializer list (`: value = value` reads the parameter, not the field).
-bool _mentionsUnmirrorableMember(
-  AstNode node,
-  ClassElement element, {
-  Set<String> shadowed = const {},
-}) {
-  final specName = element.name ?? '';
-  final generatedName = specName.replaceFirst(r'$', '');
-  final ownNames = <String>{
-    for (final field in element.fields) field.name ?? '',
-    for (final getter in element.getters) getter.name ?? '',
-    for (final method in element.methods) method.name ?? '',
-  }..remove('');
-  var found = false;
-  void walk(AstNode current) {
-    if (found) return;
-    if (current is SimpleIdentifier) {
-      // A TYPE reference lowers (`$Child` -> `Child`) and resolves.
-      if (current.parent is NamedType) return;
-      final name = current.name;
-      if (name == specName || name == generatedName) {
-        found = true;
-        return;
-      }
-      // `other.member` is another type's business; a bare name is looked up
-      // in this class's scope first.
-      if (_isQualifiedMember(current)) return;
-      if (shadowed.contains(name)) return;
-      if (ownNames.contains(name)) {
-        found = true;
-        return;
-      }
-      return;
-    }
-    // The field a `field = value` initializer assigns is not a reference: it
-    // is the storage being initialized, and the generated class declares it.
-    if (current is ConstructorFieldInitializer) {
-      walk(current.expression);
-      return;
-    }
-    for (final child in current.childEntities) {
-      if (child is AstNode) walk(child);
-    }
-  }
-
-  walk(node);
-  return found;
 }

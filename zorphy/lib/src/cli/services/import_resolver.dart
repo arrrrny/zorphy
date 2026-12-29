@@ -292,6 +292,10 @@ class ImportResolver {
       }
     }
 
+    if (fields.any((f) => f.type.contains('Uint8List'))) {
+      imports.add("import 'dart:typed_data';");
+    }
+
     return imports;
   }
 
@@ -355,6 +359,10 @@ class ImportResolver {
 
     if (needsEnumImport) {
       imports.add("import '../enums/index.dart';");
+    }
+
+    if (fields.any((f) => f.type.contains('Uint8List'))) {
+      imports.add("import 'dart:typed_data';");
     }
 
     return imports;
