@@ -393,15 +393,15 @@ class EntityTemplateGenerator {
       for (final index in config.indexes)
         index.paths != null
             ? refer('ZorphyIndex').call(
-                [
-                  CodeExpression(
-                    Code(_indexPathsExpression(index.paths!)),
-                  ),
-                ],
+                [CodeExpression(Code(_indexPathsExpression(index.paths!)))],
                 {if (index.unique) 'unique': literal(true)},
               )
             : refer('ZorphyIndex').call(
-                [CodeExpression(Code(_indexComponentsExpression(index.fields)))],
+                [
+                  CodeExpression(
+                    Code(_indexComponentsExpression(index.fields)),
+                  ),
+                ],
                 {if (index.unique) 'unique': literal(true)},
               ),
   ];
@@ -462,7 +462,8 @@ class EntityTemplateGenerator {
             'name': CodeExpression(
               Code("'${escapeDartStringLiteral(config.intentName!)}'"),
             ),
-          if (config.intentIdentity != null && config.intentIdentity!.isNotEmpty)
+          if (config.intentIdentity != null &&
+              config.intentIdentity!.isNotEmpty)
             'identity': CodeExpression(
               Code(
                 '[${config.intentIdentity!.map((field) => '#$field').join(', ')}]',
@@ -699,8 +700,9 @@ class EntityTemplateGenerator {
     if (field.mockPreset != null || field.mockExample != null) {
       final args = <String, Expression>{};
       if (field.mockPreset != null) {
-        args['preset'] =
-            CodeExpression(Code("'${escapeDartStringLiteral(field.mockPreset!)}'"));
+        args['preset'] = CodeExpression(
+          Code("'${escapeDartStringLiteral(field.mockPreset!)}'"),
+        );
       }
       if (field.mockExample != null) {
         args['example'] = refer(field.mockExample!);
@@ -762,7 +764,8 @@ class EntityTemplateGenerator {
   /// The components expression source for [index] — `#a`/`[#a, #b]` for a
   /// symbol index or `['a.b', 'c.d']` for a path index (issue #1456).
   /// Public so the `add-index` duplicate guard compares the same emission.
-  static String indexComponentsSource(IndexDefinition index) => index.paths != null
+  static String indexComponentsSource(IndexDefinition index) =>
+      index.paths != null
       ? _indexPathsExpression(index.paths!)
       : _indexComponentsExpression(index.fields);
 
@@ -805,15 +808,14 @@ class EntityTemplateGenerator {
   ) {
     final fields = _mergedVariantFields(root, variant);
     final params = fields
-        .map((f) =>
-            '${f.nullable ? '' : 'required '}${f.name}: ${f.fullType}')
+        .map((f) => '${f.nullable ? '' : 'required '}${f.name}: ${f.fullType}')
         .join(', ');
-    final source = 'factory \$${root.className}.${variant.factoryName}'
+    final source =
+        'factory \$${root.className}.${variant.factoryName}'
         '({ $params}) = \$${variant.className};';
     // Returned unformatted: a factory is class-member-only, so it cannot be
     // formatted standalone (the caller formats the merged file, where it
     // sits inside the union class and the formatter normalizes spacing).
     return source;
   }
-
 }

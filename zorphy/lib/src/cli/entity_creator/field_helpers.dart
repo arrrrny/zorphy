@@ -237,10 +237,13 @@ String _removeMemberText(String source, ast.ClassMember member) {
   var removeEnd = end;
   // Extend left over the member's indentation when it starts its own line.
   final lineStart = _lineStart(source, start);
-  if (source.substring(lineStart, start).trim().isEmpty)
+  if (source.substring(lineStart, start).trim().isEmpty) {
     removeStart = lineStart;
+  }
   // Extend right over one trailing newline.
-  if (end < source.length && source[end] == '\n') removeEnd = end + 1;
+  if (end < source.length && source[end] == '\n') {
+    removeEnd = end + 1;
+  }
   // Pure range removal (NOT the insert-at-offset `_splice`, which would
   // duplicate the tail — issue #1456 removal correctness).
   return source.substring(0, removeStart) + source.substring(removeEnd);

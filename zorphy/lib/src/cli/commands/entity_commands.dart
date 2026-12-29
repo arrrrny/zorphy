@@ -149,10 +149,14 @@ class CreateCommand extends Command<int> {
       generateSubtypes: argResults!['generate-subs'] as bool,
       dryRun: argResults!['dry-run'] as bool,
       discriminator: argResults!['discriminator'] as String?,
-      schemaVersion: _parseSchemaVersion(argResults!['schema-version'] as String?),
+      schemaVersion: _parseSchemaVersion(
+        argResults!['schema-version'] as String?,
+      ),
       migrateWireName: argResults!['migrate-wire-name'] as String?,
       intentName: argResults!['intent-name'] as String?,
-      intentIdentity: _flattenNames(argResults!['intent-identity'] as List<String>?),
+      intentIdentity: _flattenNames(
+        argResults!['intent-identity'] as List<String>?,
+      ),
     );
 
     final creator = EntityCreator(baseOutputDir: output);
@@ -189,7 +193,9 @@ class CreateCommand extends Command<int> {
     if (raw == null) return null;
     final parsed = int.tryParse(raw.trim());
     if (parsed == null) {
-      throw ArgumentError('Invalid --schema-version "$raw": expected an integer');
+      throw ArgumentError(
+        'Invalid --schema-version "$raw": expected an integer',
+      );
     }
     if (parsed < 1) {
       throw ArgumentError(
@@ -387,11 +393,21 @@ class RemoveFieldCommand extends Command<int> {
   final StringSink err;
 
   RemoveFieldCommand({StringSink? output, StringSink? errorOutput})
-      : out = output ?? stdout,
-        err = errorOutput ?? stderr {
-    argParser.addOption('name', abbr: 'n', mandatory: true, help: 'Entity name');
+    : out = output ?? stdout,
+      err = errorOutput ?? stderr {
+    argParser.addOption(
+      'name',
+      abbr: 'n',
+      mandatory: true,
+      help: 'Entity name',
+    );
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
-    argParser.addOption('field', abbr: 'f', mandatory: true, help: 'Field name to remove');
+    argParser.addOption(
+      'field',
+      abbr: 'f',
+      mandatory: true,
+      help: 'Field name to remove',
+    );
     argParser.addFlag('dry-run', help: 'Preview without writing');
   }
 
@@ -408,7 +424,9 @@ class RemoveFieldCommand extends Command<int> {
     );
 
     if (result.isSuccess) {
-      out.writeln('Removed field ${argResults!['field']} from ${result.className}');
+      out.writeln(
+        'Removed field ${argResults!['field']} from ${result.className}',
+      );
       return 0;
     } else {
       err.writeln(result.error);
@@ -432,8 +450,8 @@ class AddVariantCommand extends Command<int> {
   final StringSink err;
 
   AddVariantCommand({StringSink? output, StringSink? errorOutput})
-      : out = output ?? stdout,
-        err = errorOutput ?? stderr {
+    : out = output ?? stdout,
+      err = errorOutput ?? stderr {
     argParser.addOption('name', abbr: 'n', mandatory: true, help: 'Union name');
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
     argParser.addMultiOption(
@@ -513,9 +531,14 @@ class AddIndexCommand extends Command<int> {
   final StringSink err;
 
   AddIndexCommand({StringSink? output, StringSink? errorOutput})
-      : out = output ?? stdout,
-        err = errorOutput ?? stderr {
-    argParser.addOption('name', abbr: 'n', mandatory: true, help: 'Entity name');
+    : out = output ?? stdout,
+      err = errorOutput ?? stderr {
+    argParser.addOption(
+      'name',
+      abbr: 'n',
+      mandatory: true,
+      help: 'Entity name',
+    );
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
     argParser.addMultiOption(
       'index',
@@ -559,9 +582,7 @@ class AddIndexCommand extends Command<int> {
         failed = true;
         break;
       }
-      out.writeln(
-        'Added index $index to ${result.className}',
-      );
+      out.writeln('Added index $index to ${result.className}');
     }
     return failed ? 1 : 0;
   }
