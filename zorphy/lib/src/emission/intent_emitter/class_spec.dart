@@ -143,7 +143,7 @@ extension _IntentClassSpec on IntentEmitter {
       final resolvePath = _resolvePaths[nodeMapKey(node)];
       if (resolvePath != null) c.methods.add(resolvePath);
 
-      final registry = _lensRegistries[nodeMapKey(node)];
+      final registry = _lensRegistries[node.className];
       if (registry != null) c.fields.add(registry);
       final pointerConsts = _pointerConsts[nodeMapKey(node)];
       if (pointerConsts != null) c.fields.addAll(pointerConsts);
