@@ -100,3 +100,39 @@ $ dart test test/runtime/entity_descriptor_generator_test.dart -j 2
 01:30 +29: All tests passed!
 ```
 Plus the review-named suites green: `test/emission/entity_descriptor_generator/sections_a_test.dart` + `indexes_class_test.dart` (20 passed) and `test/parser/hierarchy_resolver_test.dart` (26 passed).
+---
+
+## Cycle 5 — RED→GREEN: nested descriptor getter unguarded for nullable parents (downstream_compat regression)
+
+The #1450 emitter added `_descriptorAllFields`, but its getter closure for a
+nested field under a nullable parent (e.g. `OutboxEntry.checkpoint.id`) was
+emitted unguarded (`(entity) => entity.checkpoint.id`) while the setter
+(`_nestedChainSet`) guarded the nullable intermediate. The unguarded getter
+produced `unchecked_use_of_nullable_value` errors in the generated
+`zuraffa_shapes.zorphy.dart` (id/label/recordedAt), failing the
+`downstream_compat` gate (candidate zorphy 3.11.8 emitter smoke vs published
+zuraffa_core 8.0.0-dev.70). Pristine master 9570c686 passes the same gate, so
+the regression is the PR's emitter, not the base.
+
+**RED evidence (pre-fix, merge result):**
+
+```
+$ bash scripts/check_downstream_compat.sh     # candidate zorphy 3.11.8 emitter smoke
+  error - zuraffa_shapes.zorphy.dart:3752:37 - The property 'id' can't be unconditionally
+          accessed because the receiver can be 'null'. - unchecked_use_of_nullable_value
+  error - zuraffa_shapes.zorphy.dart:3761:37 - ... 'label' ... - unchecked_use_of_nullable_value
+  error - zuraffa_shapes.zorphy.dart:3770:37 - ... 'recordedAt' ... - unchecked_use_of_nullable_value
+  3 issues found.
+check_downstream_compat: the part emitted by candidate zorphy 3.11.8 does not analyze clean under --fatal-infos
+GATE VERDICT: red
+```
+
+Fix: `_nestedChainGet` now takes the segment list and mirrors the setter's
+nullable-intermediate guards, returning `null` when a parent is null
+(`(entity) => (entity.checkpoint != null) ? entity.checkpoint!.id : null`);
+no `?` on non-nullable segments (avoids `unnecessary_question_mark`,
+AGENTS.md rule 2).
+
+**GREEN evidence (post-fix):** the merge gate re-runs `downstream_compat` on the
+fixed merge result and it passes (no `unchecked_use_of_nullable_value`), with
+`tdd_artifact_gate` and `test_pairing_gate` green.

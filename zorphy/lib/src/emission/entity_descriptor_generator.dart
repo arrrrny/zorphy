@@ -413,9 +413,7 @@ void _collectEntries(
     }
     final pointer = '/${path.split('.').join('/')}';
     final wirePointer = '/${wirePathForField.join('/')}';
-    final get = prefix.isEmpty
-        ? 'entity.${field.name}'
-        : _nestedChainGet(segs);
+    final get = prefix.isEmpty ? 'entity.${field.name}' : _nestedChainGet(segs);
     final set = prefix.isEmpty
         ? rebuild(node, field.name, castType, localQualNames: localQualNames)
         : _nestedChainSet(
@@ -441,8 +439,9 @@ void _collectEntries(
     // duplicates no constant).
     final topLevelConst = prefix.isEmpty ? pointerConsts[field.name] : null;
     final wireName = field.wireName ?? field.name;
-    final wireConst =
-        (prefix.isEmpty && wireName == field.name) ? topLevelConst : null;
+    final wireConst = (prefix.isEmpty && wireName == field.name)
+        ? topLevelConst
+        : null;
     outPointers.add(
       topLevelConst != null
           ? '${root.cleanName}.$topLevelConst'
