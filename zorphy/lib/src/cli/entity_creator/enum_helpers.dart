@@ -18,8 +18,7 @@ Future<void> _updateEnumIndexFile(String enumsDir) async {
   final specs = <Spec>[
     Code(
       '// Auto-generated enum barrel file\n'
-      '// Exports all enums for easy importing\n'
-      '// Generated at: ${DateTime.now().toIso8601String()}\n',
+      '// Exports all enums for easy importing\n',
     ),
     for (final enumName in allEnums) Directive.export('$enumName.dart'),
   ];

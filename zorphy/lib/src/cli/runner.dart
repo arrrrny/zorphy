@@ -26,7 +26,7 @@ CommandRunner<int> buildZorphyRunner({
   StringSink? errorOutput,
 }) =>
     CommandRunner<int>(
-        'zorphy_cli',
+        'zorphy',
         'Zorphy Entity Generator for AI Agents & Developers',
       )
       ..addCommand(CreateCommand(output: output, errorOutput: errorOutput))

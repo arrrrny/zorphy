@@ -171,6 +171,11 @@ class FromJsonCommand extends Command<int> {
         name: name,
         outputDir: outputDir,
         fields: fields,
+        // #1455: from-json nested objects are data, not entities — emit them
+        // as @ZorphyValue() with no principalKey/phantom id, so fromWire does
+        // not demand a JSON key the input does not carry (the /address/id
+        // BoundaryErr).
+        archetype: ZorphyArchetype.value,
         generateFilter: generateFilter,
         prefixNested: prefixNested,
         dryRun: dryRun,

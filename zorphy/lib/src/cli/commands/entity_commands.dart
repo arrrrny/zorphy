@@ -37,7 +37,6 @@ class CreateCommand extends Command<int> {
       help: 'Entity name',
     );
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
-    argParser.addOption('package', abbr: 'p', help: 'Package name');
     argParser.addOption(
       'archetype',
       defaultsTo: 'entity',
@@ -57,7 +56,6 @@ class CreateCommand extends Command<int> {
       defaultsTo: false,
       help: 'Replay-safety decision for an intent (use --no-replay-safe for false)',
     );
-    argParser.addFlag('filter', help: 'Enable type-safe filters');
     argParser.addMultiOption(
       'field',
       splitCommas: false,
@@ -94,7 +92,6 @@ class CreateCommand extends Command<int> {
     final config = EntityConfig(
       name: name,
       outputDir: output,
-      packageName: argResults!['package'] as String?,
       fields: fields,
       archetype: ZorphyArchetype.values.byName(
         argResults!['archetype'] as String,
@@ -108,7 +105,6 @@ class CreateCommand extends Command<int> {
         for (final raw in argResults!['index'] as List<String>)
           IndexDefinition.parse(raw),
       ],
-      generateFilter: argResults!['filter'] as bool,
       extendsInterface: argResults!['extends'] as String?,
       explicitSubtypes: argResults!['subtypes'] as List<String>,
       generateSubtypes: argResults!['generate-subs'] as bool,
@@ -173,7 +169,6 @@ class NewCommand extends Command<int> {
       help: 'Entity name',
     );
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
-    argParser.addFlag('filter', help: 'Enable filters');
     argParser.addFlag('dry-run', help: 'Preview without writing');
   }
 
@@ -182,7 +177,6 @@ class NewCommand extends Command<int> {
     final config = EntityConfig(
       name: argResults!['name'] as String,
       outputDir: argResults!['output'] as String?,
-      generateFilter: argResults!['filter'] as bool,
       dryRun: argResults!['dry-run'] as bool,
     );
 
@@ -245,5 +239,3 @@ class EnumCommand extends Command<int> {
     }
   }
 }
-
-/// `zorphy add-field` — grow an existing entity.

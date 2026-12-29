@@ -170,7 +170,7 @@ class VersionChecker {
           success: true,
           message:
               'Successfully updated $packageName. '
-              'Run `zorphy_cli --version` to verify.',
+              'Run `zorphy --version` to verify.',
         );
       } else {
         return UpdateResult(
@@ -202,9 +202,9 @@ class VersionChecker {
     final updateResult = await performUpdate();
     if (!updateResult.success) return updateResult;
 
-    // Verify by running zorphy_cli --version
+    // Verify by running zorphy --version
     try {
-      final verifyResult = await _runProcess('zorphy_cli', ['--version']);
+      final verifyResult = await _runProcess('zorphy', ['--version']);
       if (verifyResult.exitCode == 0) {
         final newVersion = verifyResult.stdout.toString().trim();
         return UpdateResult(
@@ -217,7 +217,7 @@ class VersionChecker {
           success: true,
           message:
               'Update applied but version verification failed. '
-              'Run `zorphy_cli --version` to check manually.',
+              'Run `zorphy --version` to check manually.',
         );
       }
     } on Object catch (e, st) {
@@ -227,7 +227,7 @@ class VersionChecker {
         success: true,
         message:
             'Update applied but could not verify. '
-            'Run `zorphy_cli --version` to check.',
+            'Run `zorphy --version` to check.',
         stackTrace: st.toString(),
       );
     }
