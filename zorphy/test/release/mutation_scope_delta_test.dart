@@ -229,8 +229,9 @@ void main() {
       // the OSError-only handler and exit without a required= line. It must
       // answer DIFF and fail closed instead.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
-      final bytes = <int>[..._manifest(files: ['lib/src/aaa.dart']).codeUnits]
-        ..[0] = 0xff;
+      final bytes = <int>[
+        ..._manifest(files: ['lib/src/aaa.dart']).codeUnits,
+      ]..[0] = 0xff;
       File('${root.path}/zorphy/mutation-scope.xml').writeAsBytesSync(bytes);
       _git(root, ['add', '-A']);
       _git(root, ['commit', '-q', '-m', 'manifest invalid utf8']);
@@ -246,7 +247,8 @@ void main() {
       // The rung ladder is ordered: a reorder changes what runs, so the digest
       // must not ignore it (review finding on #1530).
       commit({
-        'zorphy/mutation-scope.xml': '<mutations version="1.2">\n'
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
             '<files>\n'
             '<file>lib/src/aaa.dart</file>\n'
             '<file>lib/src/mmm.dart</file>\n'
@@ -259,7 +261,8 @@ void main() {
       }, 'rungs in order');
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       commit({
-        'zorphy/mutation-scope.xml': '<mutations version="1.2">\n'
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
             '<files>\n'
             '<file>lib/src/aaa.dart</file>\n'
             '<file>lib/src/mmm.dart</file>\n'
@@ -284,7 +287,8 @@ void main() {
       // (review finding on #1530).
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       commit({
-        'zorphy/mutation-scope.xml': '<mutations version="1.2">\n'
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
             '<files>\n'
             '<file>lib/src/mmm.dart</file>\n'
             '<file>lib/src/aaa.dart</file>\n'
@@ -308,7 +312,8 @@ void main() {
       // digest drops comments, so the manifest still reads SAME.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       commit({
-        'zorphy/mutation-scope.xml': '<mutations version="1.2">\n'
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
             '<files>\n'
             '<file>lib/src/aaa.dart</file>\n'
             '<!-- <file>lib/src/zzz.dart</file> -->\n'
@@ -332,7 +337,8 @@ void main() {
       // the scope/command one, not the file-set one.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       commit({
-        'zorphy/mutation-scope.xml': '<mutations version="1.2">\n'
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
             '<files>\n'
             '<file>lib/src/aaa.dart</file>\n'
             '<file>lib/src/mmm.dart</file>\n'
@@ -356,7 +362,8 @@ void main() {
     test('a manifest that is not valid XML fails closed', () {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       commit({
-        'zorphy/mutation-scope.xml': '<mutations version="1.2">\n'
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
             '<files>\n'
             '<file>lib/src/aaa.dart</file>\n'
             '</files>\n'
@@ -503,9 +510,7 @@ void main() {
 
     test('a pubspec.lock change requires the sweep', () {
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
-      commit({
-        'zorphy/pubspec.lock': '# lock\n',
-      }, 'lockfile touched');
+      commit({'zorphy/pubspec.lock': '# lock\n'}, 'lockfile touched');
 
       final result = delta(base);
 
