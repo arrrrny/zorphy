@@ -383,11 +383,15 @@ void main() {
         _decodeOffer,
       );
 
-      // The upsert appends exactly one element (length 3), so index 5 is
-      // still out of range: the all-or-nothing decoder refuses the delta
-      // instead of letting apply throw a RangeError.
+      // The upsert index 5 is beyond the known length 2, so it is itself a
+      // decode violation and the later updateAt index 5 is still out of
+      // range: the all-or-nothing decoder refuses the delta instead of
+      // letting apply throw a RangeError.
       expect(decoded, isNull);
-      expect(violations.single.path, '/offers/ops/2/index');
+      expect(violations.map((v) => v.path).toList(), [
+        '/offers/ops/1/index',
+        '/offers/ops/2/index',
+      ]);
     });
 
     test('an in-range upsert keeps the length', () {

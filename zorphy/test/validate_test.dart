@@ -270,7 +270,7 @@ abstract class \$CatalogItem implements ZorphyEntityBase<Map<String, Object?>> {
 
       final result = ProjectValidator(projectDir: tempPath).validate();
       final finding = result.findings.singleWhere(
-        (f) => f.message.contains('ZORPHY_E007'),
+        (f) => f.message.contains('ZORPHY_W007'),
       );
 
       expect(finding.severity.name, 'warning');
