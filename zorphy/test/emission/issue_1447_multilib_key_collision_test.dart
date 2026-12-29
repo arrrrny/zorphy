@@ -22,6 +22,15 @@
 // unannotated foreign implementor into a local root (Dart sealed + import
 // direction); the graft is exactly the foreign node the composer would see in
 // a full-graph (`classIr`) composition.
+//
+// Test 3 — the coverage gap raised in review of #1508: a LOCAL union root
+// carrying a genuinely cross-library variant (linked by the resolver via
+// ancestry — the variant is declared in lib B and implements the root, and
+// alpha does NOT declare it). Composed the way the real builder composes a
+// library (unpruned topmost-local roots + the full graph as classIr), the
+// foreign variant and its when/morphing/wire surfaces must be withheld, and
+// the generated lib A code must compile and run. Unlike test 2, nothing is
+// grafted or pruned — the foreign subtype sits in the root's emit tree.
 
 @Timeout(Duration(minutes: 3))
 library;
@@ -165,6 +174,61 @@ void main() {
 }
 ''';
 
+// ---------------------------------------------------------------------------
+// Test 3 — the coverage gap raised in review of #1508: a LOCAL union root
+// carrying a GENUINELY cross-library variant (linked by the resolver through a
+// factory redirect — not grafted, not pruned), the production shape for a
+// cross-library union. Composed the way the real builder composes a library
+// (unpruned topmost-local roots + the full graph as classIr), lib A's part must
+// not re-emit the foreign variant and the program must run with the exhaustive
+// `when` withheld. The grafted+pruned fixture above never put a foreign child
+// into a local root's emit tree.
+// ---------------------------------------------------------------------------
+
+const _crosslibRootSource = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'alpha.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $State {
+  factory $State.alpha(String alphaValue) = $StateAlpha;
+}
+
+class $StateAlpha implements $State {
+  final String alphaValue;
+  const $StateAlpha(this.alphaValue);
+}
+''';
+
+const _crosslibForeignSource = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'alpha.dart';
+
+// Foreign variant of alpha's $State, declared in beta and implementing the
+// root there. Alpha does NOT declare it (no factory, no explicitSubTypes) —
+// the resolver links it into alpha's root via ancestry because it is a
+// declaration (@ZorphyValue) and its parent is in the resolved graph. This is
+// the genuine cross-library-union shape: a local root carrying a foreign
+// subtype, not a graft and not a separate root.
+@ZorphyValue()
+class $StateBeta implements $State {
+  final int betaValue;
+  const $StateBeta(this.betaValue);
+}
+''';
+
+const _crosslibProgram = r'''
+import 'alpha.dart';
+import 'beta.dart';
+
+void main() {
+  final a = $State.alpha('alpha-value') as $StateAlpha;
+  final b = $StateBeta(7);
+  print('alpha=${a.alphaValue} beta=${b.betaValue}');
+}
+''';
+
 /// A copy of [node] with every foreign (non-`prefix`) descendant stripped from
 /// its subtype/leaf lists, recursing. The composer's EMIT tree for one library
 /// must not carry a foreign subtype as a child of a local root: the class
@@ -226,6 +290,44 @@ String _composeLocal(PolymorphicIr ir, String libraryUri) {
       diagnostics: ir.diagnostics,
     ),
     classIr: ir,
+    onlyNodeQualNames: localNames,
+  );
+}
+
+/// Composes ONE library the way the real builder does — re-rooted at the
+/// topmost LOCAL nodes but NOT pruned of their cross-library children, with the
+/// full graph as `classIr`, scoped to local names (the #1439 builder path).
+/// Contrast `_composeLocal`, which strips foreign children from the emit roots;
+/// this is the production shape a cross-library union takes and the one the
+/// #1508 coverage gap asked for.
+String _composeLocalUnpruned(PolymorphicIr ir, String libraryUri) {
+  final prefix = '$libraryUri#';
+  bool isLocal(ZorphyNodeIr node) => node.qualifiedName.startsWith(prefix);
+  final roots = <ZorphyNodeIr>[];
+  for (final root in ir.roots) {
+    void collect(ZorphyNodeIr node, ZorphyNodeIr? parent) {
+      if (isLocal(node)) {
+        if (parent == null || !isLocal(parent)) roots.add(node);
+      }
+      for (final child in node.directSubTypes) {
+        collect(child, node);
+      }
+    }
+
+    collect(root, null);
+  }
+  final localNames = <String>{
+    for (final node in ir.nodes.values)
+      if (isLocal(node)) node.qualifiedName,
+  };
+  final localIr = PolymorphicIr(
+    nodes: ir.nodes,
+    roots: List.unmodifiable(roots),
+    diagnostics: ir.diagnostics,
+  );
+  return const ArchetypeComposer().compose(
+    localIr,
+    classIr: localIr,
     onlyNodeQualNames: localNames,
   );
 }
@@ -390,6 +492,64 @@ void main() {
       expect(alphaPart, isNot(contains('IntentRemoteWhenE')));
       expect(alphaPart, isNot(contains('changeToIntentRemote')));
       await _expectRuns(dir, _leakProgram);
+    },
+  );
+
+  test(
+    'a local union root carrying a resolver-linked cross-library variant '
+    'withholds the foreign variant, the exhaustive when and the morphing '
+    '(issue #1447, #1508 coverage gap)',
+    () async {
+      final root = Directory('test/.issue_1447_tmp').absolute
+        ..createSync(recursive: true);
+      final dir = root.createTempSync('fixture_');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      File('${dir.path}/alpha.dart').writeAsStringSync(_crosslibRootSource);
+      File('${dir.path}/beta.dart').writeAsStringSync(_crosslibForeignSource);
+      final collection = AnalysisContextCollection(includedPaths: [dir.path]);
+      Future<LibraryElement> resolve(String p) async =>
+          (await collection.contextFor(p).currentSession.getResolvedLibrary(p)
+                  as ResolvedLibraryResult)
+              .element;
+      final alpha = await resolve('${dir.path}/alpha.dart');
+      final beta = await resolve('${dir.path}/beta.dart');
+      final ir = HierarchyResolver.resolveLibraries([alpha, beta]);
+      final alphaUri = alpha.uri.toString();
+      final prefix = '$alphaUri#';
+      // The shape under test, straight from the resolver: the LOCAL union root
+      // genuinely carrying a FOREIGN child (linked by the resolver via ancestry
+      // — not grafted and not pruned). The foreign variant is declared in lib
+      // B and implements alpha's root; alpha does not declare it.
+      final stateRoot = ir.roots
+          .where((r) => r.cleanName == 'State' && r.qualifiedName.startsWith(prefix))
+          .first;
+      final foreignChild = stateRoot.directSubTypes
+          .where((c) => !c.qualifiedName.startsWith(prefix))
+          .first;
+      expect(foreignChild.cleanName, 'StateBeta',
+          reason: 'the resolver must link lib B\'s variant into alpha\'s root');
+      final alphaPart = _composeLocalUnpruned(ir, alphaUri);
+      await collection.dispose();
+      File('${dir.path}/alpha.zorphy.dart')
+          .writeAsStringSync("part of 'alpha.dart';\n\n$alphaPart");
+
+      // (a) alpha's part carries its own variant/fields but never the foreign
+      // variant, its when arm, its morphing extension or its wire case — the
+      // cross-library leak is fully withheld through the unpruned emit tree.
+      expect(alphaPart, contains('StateAlpha'));
+      expect(alphaPart, contains('alphaValue'));
+      expect(alphaPart, isNot(contains('StateBeta')));
+      expect(alphaPart, isNot(contains('betaValue')));
+      expect(alphaPart, isNot(contains('changeToStateBeta')));
+      expect(alphaPart, isNot(contains('StateBetaWhenE')));
+      expect(alphaPart, isNot(contains('state_beta')));
+      // ... and the exhaustive when is withheld for the cross-library root
+      // (fail closed: a partial switch would not be exhaustive here).
+      expect(alphaPart, isNot(contains('StateWhenE')));
+      // (b) the generated lib A code compiles and runs with the when withheld.
+      await _expectRuns(dir, _crosslibProgram);
     },
   );
 }
