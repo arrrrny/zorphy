@@ -875,7 +875,19 @@ void _runReq03() {
     ListRemove(1, key: 'c'),
   ]);
   final appliedList = listDelta.apply(baseList);
-  _expect(appliedList.isNotEmpty, 'list delta applied');
+  _expect(
+    const ListEquality<String>().equals(appliedList, ['B', 'Z']),
+    'list delta contents (not masked by later ops)',
+  );
+  // Intermediate: after ListAppend alone the list must contain 'd', so a later
+  // no-op cannot mask an earlier change.
+  _expect(
+    const ListEquality<String>().equals(
+      const ListPatchDelta<String>([ListAppend('d')]).apply(baseList),
+      ['a', 'b', 'c', 'd'],
+    ),
+    'ListAppend intermediate result',
+  );
 
   // Battle-test probe: ListRemoveAt out-of-bounds behavior.
   _expectThrows<RangeError>(
@@ -904,6 +916,23 @@ void _runReq03() {
       mapDelta2.apply(mapDelta1.apply(baseMap)),
     ),
     'map delta composition law',
+  );
+  // Absolute contents, not just the composition law: a no-op MapPut would
+  // satisfy the law above while losing 'c'/'d'.
+  _expect(
+    const MapEquality<String, Object?>().equals(composedMap.apply(baseMap), {
+      'b': 2,
+      'c': 3,
+      'd': 4,
+    }),
+    'composed map contents',
+  );
+  _expect(
+    const MapEquality<String, Object?>().equals(mapDelta1.apply(baseMap), {
+      'b': 2,
+      'c': 3,
+    }),
+    'mapDelta1 intermediate contents',
   );
 
   // PatchBase + PatchNested + ZorphyPatchAlgebra + zorphyConflictPath.
@@ -1252,6 +1281,90 @@ void _runReq07() {
     tags.length == 15,
     'all 15 ZorphyFilter subtypes constructed & matched',
   );
+
+  // Per-filter field+operand assertions (finding: REQ-07 must not only count
+  // tags). Asserts each constructed filter's field pointer and operand via its
+  // wire form, alongside the exhaustive switch above.
+  bool deepEq(Object? a, Object? b) {
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final k in a.keys) {
+        if (!b.containsKey(k) || !deepEq(a[k], b[k])) return false;
+      }
+      return true;
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!deepEq(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    return a == b;
+  }
+
+  final expectedWires = <Map<String, Object?>>[
+    {'field': '/id', 'op': 'eq', 'value': '1'},
+    {'field': '/id', 'op': 'neq', 'value': '2'},
+    {
+      'field': '/id',
+      'op': 'in',
+      'value': ['1', '3'],
+    },
+    {'field': '/note', 'op': 'isNull'},
+    {'field': '/note', 'op': 'isNotNull'},
+    {'field': '/count', 'op': 'lt', 'value': 10},
+    {'field': '/count', 'op': 'lte', 'value': 10},
+    {'field': '/count', 'op': 'gt', 'value': 1},
+    {'field': '/count', 'op': 'gte', 'value': 5},
+    {
+      'op': 'and',
+      'filters': [
+        {'field': '/count', 'op': 'gte', 'value': 1},
+        {'field': '/count', 'op': 'lte', 'value': 10},
+      ],
+    },
+    {'field': '/note', 'op': 'eq', 'value': 'x'},
+    {'field': '/optCount', 'op': 'gte', 'value': 1},
+    {'field': '/active', 'op': 'eq', 'value': true},
+    {
+      'field': '/title',
+      'op': 'contains',
+      'value': 'widget',
+      'caseSensitive': false,
+    },
+    {'field': '/title', 'op': 'startsWith', 'value': 'Alpha'},
+    {
+      'op': 'and',
+      'filters': [
+        {'field': '/id', 'op': 'eq', 'value': '1'},
+        {'field': '/active', 'op': 'eq', 'value': true},
+      ],
+    },
+    {
+      'op': 'or',
+      'filters': [
+        {'field': '/id', 'op': 'eq', 'value': '1'},
+        {'field': '/id', 'op': 'eq', 'value': '2'},
+      ],
+    },
+    {
+      'op': 'not',
+      'filter': {'field': '/active', 'op': 'eq', 'value': false},
+    },
+    {
+      'op': 'nested',
+      'field': '/child',
+      'filter': {'field': '/label', 'op': 'eq', 'value': 'core'},
+    },
+  ];
+  _expect(filters.length == expectedWires.length, 'REQ-07 filter count');
+  for (var i = 0; i < filters.length; i++) {
+    _expect(
+      deepEq(filters[i].toWire(), expectedWires[i]),
+      'REQ-07 filter[$i] field/operand: ${filters[i].toWire()}',
+    );
+  }
 
   // ZorphySort & ZorphyKeySort.
   const e1 = _SampleEntity(id: '1', title: 'B', count: 2, active: true);

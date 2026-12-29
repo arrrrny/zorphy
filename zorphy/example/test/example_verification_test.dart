@@ -257,11 +257,20 @@ void main() {
       containsAll(['OrderAddress', 'OrderItem']),
     );
 
-    // Battle-test probe: mixed numeric list `[1, 2.5]` type inference.
+    // Known limitation (first-element inference, json_to_entity.dart:71-74):
+    // a mixed numeric list [1, 2.5] infers List<int> and silently drops 2.5.
+    // Recorded as a known limitation — not a correctness contract. If inference
+    // ever returns List<num>, update this probe.
     final mixed = converter.parse({
       'values': [1, 2.5],
     }, 'MixedProbe');
-    expect(mixed.fields.single.fullType, equals('List<int>'));
+    expect(
+      mixed.fields.single.fullType,
+      equals('List<int>'),
+      reason:
+          'known limitation: first-element inference drops 2.5 '
+          '(documented in EXAMPLE_PLAN.md; not a correctness contract)',
+    );
     markPass('REQ-10', 'JSON-to-Entity Inference');
   });
 
@@ -574,7 +583,15 @@ abstract class $Item {
         expect(upd.success, isTrue);
 
         // Prerelease check probe: 3.11.6-dev.1 is NOT newer than 3.11.6.
-        final preCheck = checker.checkForUpdateSync(
+        // Use a separate checker pinned to 3.11.6 so the synthetic same-base
+        // prerelease boundary is not coupled to cli.packageVersion (3.11.7),
+        // which would compare 3.11.7 vs 3.11.6-dev.1 instead.
+        final preChecker = cli.VersionChecker(
+          currentVersion: '3.11.6',
+          fetchJson: fakeFetch,
+          processRunner: fakeProc,
+        );
+        final preCheck = preChecker.checkForUpdateSync(
           pubDevResponse: {
             'latest': {'version': '3.11.6-dev.1'},
           },
@@ -676,11 +693,13 @@ dev_dependencies:
           .readAsStringSync();
       expect(bookFile, contains('int get pages;'));
 
-      // WORKAROUND(from-json-nested-entities): https://github.com/arrrrny/zorphy/issues/1385 — .workarounds/from-json-nested-entities/workaround.md
-      // Using a flat JSON payload because `from-json` collects nested objects/arrays
-      // without generating their files, leaving dangling imports, and emits `dynamic?`.
+      // Nested from-json: the #1385 fix landed (FromJsonCommand now generates
+      // nested entity files and maps null to Object?), so exercise the nested
+      // path directly — same fixture shape as the package regression test.
       final jsonFile = File(p.join(tempDir.path, 'review.json'))
-        ..writeAsStringSync('{"id":"r1","stars":5,"comment":"great"}');
+        ..writeAsStringSync(
+          '{"id":"1","address":{"city":"Izmir"},"items":[{"sku":"A1"}],"note":null}',
+        );
       final fromJsonRes = await _runDart([
         cliScript,
         'from-json',
@@ -691,10 +710,24 @@ dev_dependencies:
         entitiesDir,
       ], workingDirectory: tempDir.path);
       expect(fromJsonRes.exitCode, equals(0), reason: '${fromJsonRes.stderr}');
-      print(
-        '[WORKAROUND arrrrny/zorphy#1385] from-json tested with flat JSON; '
-        'nested objects/arrays emit dangling imports and null emits dynamic?',
+      // The nested entities the root imports are generated alongside the root.
+      expect(
+        File(p.join(entitiesDir, 'review_address', 'review_address.dart'))
+            .existsSync(),
+        isTrue,
+        reason: 'review_address/review_address.dart must be generated',
       );
+      expect(
+        File(p.join(entitiesDir, 'review_item', 'review_item.dart'))
+            .existsSync(),
+        isTrue,
+        reason: 'review_item/review_item.dart must be generated',
+      );
+      final reviewSource = File(p.join(entitiesDir, 'review', 'review.dart'))
+          .readAsStringSync();
+      // A null JSON value is an allowed `Object?` inference, never `dynamic?`.
+      expect(reviewSource, contains('Object? get note;'));
+      expect(reviewSource, isNot(contains('dynamic? get note;')));
 
       final listRes = await _runDart([
         cliScript,
@@ -705,14 +738,29 @@ dev_dependencies:
       expect(listRes.exitCode, equals(0), reason: '${listRes.stderr}');
       expect(listRes.stdout.toString(), contains('Book'));
 
-      // Validate runs cleanly (warnings allowed since build_runner wasn't run in temp dir).
+      // Validate: build_runner was not run in the temp dir, so the generated
+      // parts are legitimately missing. Accept exit 0, or exit 1 ONLY with the
+      // expected missing-generated-file finding — never an arbitrary rejection
+      // (finding: REQ-16).
       final validateRes = await _runDart([
         cliScript,
         'validate',
         '--dir',
         tempDir.path,
       ], workingDirectory: tempDir.path);
-      expect(validateRes.exitCode, anyOf(equals(0), equals(1)));
+      if (validateRes.exitCode != 0) {
+        final validateOut = '${validateRes.stdout}${validateRes.stderr}';
+        expect(
+          validateOut,
+          contains('Generated file'),
+          reason: 'validate rejected for an unexpected reason: $validateOut',
+        );
+        expect(
+          validateOut,
+          contains('does not exist'),
+          reason: 'expected the missing-generated-file finding: $validateOut',
+        );
+      }
 
       final doctorRes = await _runDart([
         cliScript,
