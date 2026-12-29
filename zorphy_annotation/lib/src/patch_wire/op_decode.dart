@@ -319,3 +319,111 @@ MapPatchDelta<K, V>? _mapDelta<K, V>(
   if (violations.length != before) return null;
   return MapPatchDelta<K, V>(ops);
 }
+
+/// The delta [raw] carries for a set field. See [ZorphyPatchWire.setDelta].
+///
+/// A bare JSON array is a whole-value replacement (one [SetReplaceAll]); the
+/// wrapped `{'ops': [...]}` envelope that [SetPatchDelta.toWire] emits is the
+/// element-level delta. A set replacement is always an array and a delta always
+/// an object, so the two shapes are unambiguous. All-or-nothing, like
+/// [_listDelta]/[_mapDelta]: a single bad step nullifies the whole read.
+SetPatchDelta<E>? _setDelta<E>(
+  Object? raw,
+  String path,
+  List<FieldViolation> violations,
+  E? Function(Object? value, String path, List<FieldViolation> violations)
+  decodeElement,
+) {
+  final before = violations.length;
+
+  // A bare array (a fluent `with*` builder wrote the set itself) becomes one
+  // replaceAll: applying it produces the same set.
+  if (raw is List) {
+    final values = <E>[];
+    for (var i = 0; i < raw.length; i++) {
+      final elementBefore = violations.length;
+      final decoded = decodeElement(raw[i], '$path/$i', violations);
+      // A clean read of a nullable element answers null too. Track SUCCESS
+      // with the violation count, never the decoded value (#215).
+      if (violations.length == elementBefore) values.add(decoded as E);
+    }
+    if (violations.length != before) return null;
+    return SetPatchDelta<E>(<SetPatchOp<E>>[
+      SetPatchOp<E>.replaceAll(<E>{...values}),
+    ]);
+  }
+
+  final map = _asObject(raw, path, violations);
+  if (map == null) return null;
+  final opsRaw = map[ZorphyPatchWire.opsKey];
+  if (opsRaw is! List) {
+    violations.add(
+      FieldViolation(
+        path: '$path/${ZorphyPatchWire.opsKey}',
+        expected: 'List<Object?> (a set delta) or an array (a replacement)',
+        actual: _describe(opsRaw),
+      ),
+    );
+    return null;
+  }
+
+  final ops = <SetPatchOp<E>>[];
+  for (var i = 0; i < opsRaw.length; i++) {
+    final opPath = '$path/${ZorphyPatchWire.opsKey}/$i';
+    final op = _asObject(opsRaw[i], opPath, violations);
+    if (op == null) continue;
+    switch (op['op']) {
+      case 'replaceAll':
+        if (!_requireMember(op, 'values', opPath, violations)) continue;
+        final valuesRaw = op['values'];
+        if (valuesRaw is! List) {
+          violations.add(
+            FieldViolation(
+              path: '$opPath/values',
+              expected: 'List<Object?>',
+              actual: _describe(valuesRaw),
+            ),
+          );
+          continue;
+        }
+        final values = <E>[];
+        for (var j = 0; j < valuesRaw.length; j++) {
+          final elementBefore = violations.length;
+          final decoded = decodeElement(
+            valuesRaw[j],
+            '$opPath/values/$j',
+            violations,
+          );
+          if (violations.length == elementBefore) values.add(decoded as E);
+        }
+        ops.add(SetPatchOp<E>.replaceAll(<E>{...values}));
+      case 'add':
+        if (!_requireMember(op, 'value', opPath, violations)) continue;
+        final elementBefore = violations.length;
+        final decoded = decodeElement(op['value'], '$opPath/value', violations);
+        if (violations.length != elementBefore) continue;
+        ops.add(SetPatchOp<E>.add(decoded as E));
+      case 'remove':
+        if (!_requireMember(op, 'value', opPath, violations)) continue;
+        final elementBefore = violations.length;
+        final decoded = decodeElement(op['value'], '$opPath/value', violations);
+        if (violations.length != elementBefore) continue;
+        ops.add(SetPatchOp<E>.remove(decoded as E));
+      default:
+        // The OP itself is the offending value, so the pointer the caller
+        // must look at is the step, not a member inside it.
+        violations.add(
+          FieldViolation(
+            path: opPath,
+            expected: 'one of: replaceAll, add, remove',
+            actual: _describe(op['op']),
+          ),
+        );
+    }
+  }
+
+  // All-or-nothing: a partial delta would silently drop the steps that
+  // failed, and a patch that loses an operation is data loss nobody sees.
+  if (violations.length != before) return null;
+  return SetPatchDelta<E>(ops);
+}

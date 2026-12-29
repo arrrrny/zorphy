@@ -192,6 +192,7 @@ final class PatchDelta<V> extends PatchValue<V> {
 Set<String> _deltaChangedPaths(ZorphyPatch<Object?> delta) {
   if (delta is ListPatchDelta<Object?>) return delta.changedPaths;
   if (delta is MapPatchDelta<Object?, Object?>) return delta.changedPaths;
+  if (delta is SetPatchDelta<Object?>) return delta.changedPaths;
   return const <String>{''};
 }
 

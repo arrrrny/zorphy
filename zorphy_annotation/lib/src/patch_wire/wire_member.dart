@@ -41,8 +41,13 @@ List<FieldViolation> _prefix(List<FieldViolation> violations, String path) =>
 
 /// Escapes [key] as one RFC 6901 JSON Pointer token. See
 /// [ZorphyPatchWire.pointerToken].
-String _pointerToken(Object? key) =>
-    key.toString().replaceAll('~', '~0').replaceAll('/', '~1');
+///
+/// A thin delegate over the canonical [zorphyPointerToken] in `patch.dart` —
+/// the implementation lives in exactly one place; this private name exists so
+/// the `patch_wire` parts (which cannot reach `patch.dart`'s top level by the
+/// short name without an import they already have) keep calling one helper
+/// (#1462).
+String _pointerToken(Object? key) => zorphyPointerToken(key);
 
 /// One field's value, unwrapping the explicit-set spelling. See
 /// [ZorphyPatchWire.fieldValue].

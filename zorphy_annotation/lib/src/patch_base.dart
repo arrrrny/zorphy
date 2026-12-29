@@ -78,6 +78,8 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
         _addRelativePaths(paths, name, value.changedPaths);
       } else if (value is MapPatchDelta) {
         _addRelativePaths(paths, name, value.changedPaths);
+      } else if (value is SetPatchDelta) {
+        _addRelativePaths(paths, name, value.changedPaths);
       } else {
         paths.add('/$name');
       }
