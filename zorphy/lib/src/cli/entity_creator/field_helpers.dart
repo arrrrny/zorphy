@@ -493,3 +493,11 @@ String _toSnakeCase(String text) {
     return (index == 0) ? char.toLowerCase() : '_${char.toLowerCase()}';
   });
 }
+
+/// Whether [s] is wrapped in matching single or double quotes.
+bool _isQuoted(String s) =>
+    s.length >= 2 &&
+    ((s.startsWith('"') && s.endsWith('"')) ||
+        (s.startsWith("'") && s.endsWith("'")));
+
+String _unquote(String s) => s.substring(1, s.length - 1);

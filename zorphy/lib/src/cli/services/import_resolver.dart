@@ -75,7 +75,7 @@ String? _umbrellaRoot(String packageName, String? packageConfigPath) {
   try {
     config =
         jsonDecode(File(configPath).readAsStringSync()) as Map<String, dynamic>;
-  } catch (_) {
+  } on Object catch (_) {
     return null;
   }
   final packages = config['packages'];
@@ -126,7 +126,7 @@ Set<String> _scanUmbrellaTypes(String root) {
     final String content;
     try {
       content = File(file).readAsStringSync();
-    } catch (_) {
+    } on Object catch (_) {
       continue;
     }
     // Disable diagnostic throwing so a syntactically invalid umbrella file is

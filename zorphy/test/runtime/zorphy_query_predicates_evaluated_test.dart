@@ -290,26 +290,25 @@ void main() {
     }
   });
 
-  test(
-    'fromWire preserves caseSensitive false and defaults non-bool to true',
-    () {
-      final insensitive = build({
-        'field': '/id',
-        'op': 'contains',
-        'value': 'P',
-        'caseSensitive': false,
-      });
-      expect(insensitive.matches(product), isTrue);
+  test('fromWire preserves caseSensitive false and rejects a non-bool', () {
+    final insensitive = build({
+      'field': '/id',
+      'op': 'contains',
+      'value': 'P',
+      'caseSensitive': false,
+    });
+    expect(insensitive.matches(product), isTrue);
 
-      final defaulted = build({
+    expect(
+      () => build({
         'field': '/id',
         'op': 'contains',
         'value': 'P',
         'caseSensitive': 'false',
-      });
-      expect(defaulted.matches(product), isFalse);
-    },
-  );
+      }),
+      throwsFormatException,
+    );
+  });
 
   test('sort compares values, keeps nulls last, and does not mutate input', () {
     const cheaper = (id: 'a', price: 1.0, note: null);
@@ -363,11 +362,11 @@ void main() {
       throwsFormatException,
     );
     expect(
-      ZorphySort.fromWire<_Product>(const {
+      () => ZorphySort.fromWire<_Product>(const {
         'field': '/price',
         'descending': 'true',
-      }, fields.byPointer).descending,
-      isFalse,
+      }, fields.byPointer),
+      throwsFormatException,
     );
   });
 
@@ -576,12 +575,12 @@ void main() {
       isFalse,
     );
     expect(
-      ZorphySort.fromWire<_Listing>({
+      () => ZorphySort.fromWire<_Listing>({
         'field': '/note',
         'descending': false,
         'nullsFirst': 'true',
-      }, [note.asObject].byPointer).nullsFirst,
-      isFalse,
+      }, [note.asObject].byPointer),
+      throwsFormatException,
     );
   });
 
