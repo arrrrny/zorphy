@@ -99,3 +99,4 @@ zorphy/lib/src/cli/commands/entity_commands/mutating_commands.dart
 zorphy_annotation/lib/src/zorphy_entity_descriptor/key_and_value_descriptors.dart
 zorphy_migrator/lib/src/cli/migrator_cli_internal.dart
 zorphy/lib/src/cli/services/version_checker_internal.dart
+zorphy/lib/src/emission/entity_fields_generator/entity_fields_generator_internal.dart
