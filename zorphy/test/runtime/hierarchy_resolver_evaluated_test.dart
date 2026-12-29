@@ -1497,12 +1497,26 @@ abstract class \$Ratio {
             HierarchyResolver.resolveLibrary(library),
             'AppFailure',
           );
-          expect(root.variantsWithoutFromTrusted, contains('TimeoutFailure'));
+          final timeout = root.directSubTypes.firstWhere(
+            (n) => n.cleanName == 'TimeoutFailure',
+          );
+          final network = root.directSubTypes.firstWhere(
+            (n) => n.cleanName == 'NetworkFailure',
+          );
           expect(
             root.variantsWithoutFromTrusted,
-            isNot(contains('NetworkFailure')),
+            contains(timeout.qualifiedName),
           );
-          expect(root.variantsWithoutFromTrusted, isNot(contains('Stray')));
+          expect(
+            root.variantsWithoutFromTrusted,
+            isNot(contains(network.qualifiedName)),
+          );
+          expect(
+            root.variantsWithoutFromTrusted.any(
+              (identity) => identity.endsWith(r'$Stray'),
+            ),
+            isFalse,
+          );
         });
       },
     );

@@ -199,6 +199,14 @@ class $StateAlpha implements $State {
   final String alphaValue;
   const $StateAlpha(this.alphaValue);
 }
+
+@ZorphyIntent(replaySafe: true)
+abstract class $Command {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class $CommandLocal implements $Command {
+  String get localText;
+}
 ''';
 
 const _crosslibForeignSource = r'''
@@ -215,6 +223,14 @@ import 'alpha.dart';
 class $StateBeta implements $State {
   final int betaValue;
   const $StateBeta(this.betaValue);
+}
+
+// Foreign intent leaf implementing alpha's $Command: the cross-library-intent
+// shape whose subclass edge must be pruned from alpha's part while alpha keeps
+// its own intent declarations.
+@ZorphyIntent(replaySafe: true)
+abstract class $CommandForeign implements $Command {
+  String get foreignText;
 }
 ''';
 
@@ -330,39 +346,6 @@ String _composeLocalUnpruned(PolymorphicIr ir, String libraryUri) {
     classIr: localIr,
     onlyNodeQualNames: localNames,
   );
-}
-
-/// Resolves [source] as one library, composes it against [ir] (the full graph,
-/// possibly carrying foreign grafts), and writes the part. Returns the fixture
-/// directory and the composed fragment.
-Future<String> _composeOne({
-  required String source,
-  required PolymorphicIr Function(PolymorphicIr) graph,
-  required String libraryFileName,
-}) async {
-  final root = Directory('test/.issue_1447_tmp').absolute
-    ..createSync(recursive: true);
-  final dir = root.createTempSync('fixture_');
-  addTearDown(() {
-    if (dir.existsSync()) dir.deleteSync(recursive: true);
-  });
-  final libPath = '${dir.path}/$libraryFileName';
-  File(libPath).writeAsStringSync(source);
-  final collection = AnalysisContextCollection(includedPaths: [dir.path]);
-  final library =
-      (await collection
-                  .contextFor(libPath)
-                  .currentSession
-                  .getResolvedLibrary(libPath)
-              as ResolvedLibraryResult)
-          .element;
-  final base = HierarchyResolver.resolveLibraries([library]);
-  final ir = graph(base);
-  final part = _composeLocal(ir, library.uri.toString());
-  await collection.dispose();
-  File('${libPath.replaceAll('.dart', '.zorphy.dart')}')
-      .writeAsStringSync("part of '$libraryFileName';\n\n$part");
-  return part;
 }
 
 Future<void> _expectRuns(Directory dir, String program) async {
@@ -533,6 +516,20 @@ void main() {
       'StateBeta',
       reason: 'the resolver must link lib B\'s variant into alpha\'s root',
     );
+    // The same genuine cross-library edge exists for alpha's intent root.
+    final commandRoot = ir.roots
+        .where(
+          (r) => r.cleanName == 'Command' && r.qualifiedName.startsWith(prefix),
+        )
+        .first;
+    final foreignIntent = commandRoot.directSubTypes
+        .where((c) => !c.qualifiedName.startsWith(prefix))
+        .first;
+    expect(
+      foreignIntent.cleanName,
+      'CommandForeign',
+      reason: 'the resolver must link lib B\'s intent leaf into alpha\'s root',
+    );
     final alphaPart = _composeLocalUnpruned(ir, alphaUri);
     await collection.dispose();
     File('${dir.path}/alpha.zorphy.dart')
@@ -551,7 +548,13 @@ void main() {
     // ... and the exhaustive when is withheld for the cross-library root
     // (fail closed: a partial switch would not be exhaustive here).
     expect(alphaPart, isNot(contains('StateWhenE')));
-    // (b) the generated lib A code compiles and runs with the when withheld.
+    // (b) alpha keeps its local Intent declarations but never re-emits the
+    // foreign intent leaf in its part.
+    expect(alphaPart, contains('CommandLocal'));
+    expect(alphaPart, contains('localText'));
+    expect(alphaPart, isNot(contains('CommandForeign')));
+    expect(alphaPart, isNot(contains('foreignText')));
+    // (c) the generated lib A code compiles and runs with the when withheld.
     await _expectRuns(dir, _crosslibProgram);
   });
 }

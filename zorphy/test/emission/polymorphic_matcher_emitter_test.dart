@@ -9,8 +9,10 @@ import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
+import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/emission/polymorphic_matcher_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
+import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
 const _unionSource = r'''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -48,6 +50,48 @@ Future<String> _compose(String source) async {
   return out;
 }
 
+ZorphyNodeIr _leaf(String qualifiedName, String cleanName) => ZorphyNodeIr(
+  className: '\$$cleanName',
+  qualifiedName: qualifiedName,
+  cleanName: cleanName,
+  archetype: ArchetypeKind.value,
+  isSealedRoot: false,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: true,
+  superTypes: const [],
+  directSubTypes: const [],
+  allConcreteLeaves: const [],
+  discriminatorKey: 'kind',
+  discriminatorValue: cleanName.toLowerCase(),
+  isUnion: true,
+  isSyntheticLeaf: true,
+);
+
+ZorphyNodeIr _root(List<ZorphyNodeIr> leaves) => ZorphyNodeIr(
+  className: r'$Root',
+  qualifiedName: r'alpha.dart#$Root',
+  cleanName: 'Root',
+  archetype: ArchetypeKind.value,
+  isSealedRoot: true,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: false,
+  superTypes: const [],
+  directSubTypes: leaves,
+  allConcreteLeaves: leaves,
+  discriminatorKey: 'kind',
+  discriminatorValue: 'root',
+  isUnion: true,
+);
+
+PolymorphicIr _fullIr(ZorphyNodeIr root, List<ZorphyNodeIr> leaves) =>
+    PolymorphicIr(
+      nodes: {
+        for (final node in [root, ...leaves]) node.qualifiedName: node,
+      },
+      roots: [root],
+      diagnostics: const [],
+    );
+
 void main() {
   test('a fully-local union emits its when matcher', () async {
     final out = await _compose(_unionSource);
@@ -60,4 +104,36 @@ void main() {
   test('extensionName is the documented <Root>WhenE convention', () {
     expect(PolymorphicMatcherEmitter.extensionName(r'$Color'), 'ColorWhenE');
   });
+
+  test(
+    'withholds the exhaustive matcher when a variant is foreign (#1447)',
+    () {
+      final local = _leaf(r'alpha.dart#$Local', 'Local');
+      final foreign = _leaf(r'beta.dart#$Foreign', 'Foreign');
+      final root = _root([local, foreign]);
+      final classIr = _fullIr(root, [local, foreign]);
+
+      final scoped = PolymorphicMatcherEmitter.withEmitter(
+        ZorphyEmitter(),
+        localQualNames: {r'alpha.dart#$Root', r'alpha.dart#$Local'},
+        classIr: classIr,
+      );
+      expect(scoped.emit(root: root, fields: const {}), isEmpty);
+
+      // Every variant in scope still yields the exhaustive matcher.
+      final allLocal = PolymorphicMatcherEmitter.withEmitter(
+        ZorphyEmitter(),
+        localQualNames: {
+          r'alpha.dart#$Root',
+          r'alpha.dart#$Local',
+          r'beta.dart#$Foreign',
+        },
+        classIr: classIr,
+      );
+      expect(
+        allLocal.emit(root: root, fields: const {}),
+        contains('RootWhenE'),
+      );
+    },
+  );
 }

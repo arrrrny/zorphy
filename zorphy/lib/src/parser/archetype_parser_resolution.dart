@@ -49,10 +49,14 @@ class ArchetypeResolution {
         }
         continue;
       }
+      final targetName = target.name ?? '';
       factories.add(
         ZorphyVariantFactoryIr(
           name: name,
-          variantClassName: target.name ?? '',
+          variantClassName: targetName,
+          variantQualifiedName: targetName.isEmpty
+              ? ''
+              : '${target.library.uri}#$targetName',
           parameters: constructor.firstFragment.formalParameters
               .map(userParam)
               .toList(),
@@ -75,8 +79,8 @@ class ArchetypeResolution {
   /// the emitter. A body factory (`factory $AppFailure.from(...) { ... }`) has
   /// no `redirectedConstructor`; a redirecting factory is a variant, not a user
   /// member.
-  /// The clean names of [variants] whose SOURCE class declares no `fromTrusted`
-  /// constructor (issue #293).
+  /// The qualified identities (`libraryUri#ClassName`) of [variants] whose
+  /// SOURCE class declares no `fromTrusted` constructor (issue #293).
   ///
   /// The variants arrive as the union's hierarchy children — the `implements
   /// $Union` edges — not as redirecting-factory targets, because a union may
@@ -85,6 +89,11 @@ class ArchetypeResolution {
   /// source text. A variant that already declares `fromTrusted` is left out so
   /// its forwarded constructor calls keep the plain `$Variant` → `Variant`
   /// lowering.
+  ///
+  /// The identity is qualified so two libraries declaring the same variant name
+  /// cannot collapse to one bare clean name when the emitter resolves the
+  /// variant's fields (arrrrny/zorphy#1447). A hand-built IR may still carry
+  /// legacy clean names; the emitter accepts both.
   static Set<String> unionVariantsWithoutFromTrusted(
     Iterable<ClassElement> variants,
   ) {
@@ -94,7 +103,8 @@ class ArchetypeResolution {
         (constructor) => constructor.name == 'fromTrusted',
       );
       if (!hasFromTrusted) {
-        names.add((variant.name ?? '').replaceAll(r'$', ''));
+        final name = variant.name ?? '';
+        names.add(name.isEmpty ? '' : '${variant.library.uri}#$name');
       }
     }
     return names;

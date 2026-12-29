@@ -84,15 +84,20 @@ final class IntentEmitter {
   final Set<String> _knownNodes;
 
   /// The `resolvePath` static method per intent node (issue #1137), keyed by
-  /// `className` — the same IR-native resolver every other archetype gets.
+  /// `nodeMapKey(node)` — the qualified name, or the `className` only when
+  /// `qualifiedName` is empty (a hand-built IR) — the same IR-native resolver
+  /// every other archetype gets.
   final Map<String, Method> _resolvePaths;
 
   /// The `static const <Name>Lenses lenses` registry field per intent node
-  /// (issue #1137), keyed by `className`.
+  /// (issue #1137), keyed by `className` (the key `LensEmitter.registryFields`
+  /// publishes).
   final Map<String, Field> _lensRegistries;
 
   /// The per-field JSON-Pointer constants per intent node (issue #1137),
-  /// keyed by `className`; the lens registry references them.
+  /// keyed by `nodeMapKey(node)` — the qualified name, or the `className` only
+  /// when `qualifiedName` is empty (a hand-built IR); the lens registry
+  /// references them.
   final Map<String, List<Field>> _pointerConsts;
 
   /// The locally-declared `qualifiedName`s this emitter must emit, when scoped
@@ -186,8 +191,16 @@ final class IntentEmitter {
       yield _classSpec(node);
       // A concrete intent's `copyWith` getter names its carrier pair, so the
       // pair is emitted right after the class (issue #1137, mirroring #432).
-      if (node.isConcreteLeaf) {
-        yield* _copyWithCarrierSpecs(node, _payloadFields(node));
+      // A cross-library intent base (#1399) also emits its `CopyWith`
+      // interface (interface-only — an abstract type cannot be constructed),
+      // so the cross-library child's interface can implement it.
+      final crosslibBase = _isCrosslibBase(node);
+      if (node.isConcreteLeaf || crosslibBase) {
+        yield* _copyWithCarrierSpecs(
+          node,
+          _payloadFields(node),
+          includeCarrierImpl: node.isConcreteLeaf,
+        );
       }
     }
   }

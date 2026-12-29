@@ -99,9 +99,16 @@ class \$B extends \$Root {
           _class(library, r'$Root'),
         );
         final names = ArchetypeParser.unionVariantsWithoutFromTrusted(variants);
-        // Neither $A nor $B declares fromTrusted, so both are kept (without the
-        // `$` prefix).
-        expect(names, containsAll(['A', 'B']));
+        // Neither $A nor $B declares fromTrusted, so both are kept, keyed by
+        // their qualified identity (`libraryUri#ClassName`, #1447) so two
+        // libraries declaring the same variant name cannot collide.
+        expect(
+          names,
+          containsAll([
+            for (final variant in variants)
+              '${variant.library.uri}#${variant.name}',
+          ]),
+        );
       },
     );
   });

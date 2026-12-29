@@ -187,8 +187,13 @@ final class ZorphyNodeIr {
   /// `isFactory: false`.
   final List<ZorphyUserMemberIr> computedGetters;
 
-  /// The clean names of this union's variants whose SOURCE class declares no
+  /// The identities of this union's variants whose SOURCE class declares no
   /// `fromTrusted` (issue #293).
+  ///
+  /// A resolved node stores each variant's qualified identity
+  /// (`libraryUri#ClassName`) so two libraries declaring the same class name
+  /// stay distinct (arrrrny/zorphy#1447); a hand-built IR may pass legacy bare
+  /// clean names instead.
   ///
   /// A user body factory on the root constructs a variant the way the source
   /// declares it — `$NetworkFailure(message: message)` — because that is the

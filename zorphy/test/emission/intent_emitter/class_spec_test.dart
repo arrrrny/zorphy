@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
+import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/emission/intent_emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
@@ -105,5 +106,83 @@ abstract class \$LeafIntent implements \$RootIntent {
     expect(out, isNot(contains("@override String get label => 'root-' + id;")));
     // The leaf's computed getter redeclares its archetype ancestor's getter.
     expect(out, contains("@override String get label => 'leaf-' + id;"));
+  });
+
+  test('a cross-library intent base is base with an abstract copyWith '
+      'interface', () async {
+    final root = _tmpRoot.absolute;
+    root.createSync(recursive: true);
+    final fixture = root.createTempSync('fixture_');
+    try {
+      File('${fixture.path}/base.dart').writeAsStringSync('''
+$_annotationImport
+part 'base.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$Command {}
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$CommandLocal implements \$Command {
+  String get localText;
+}
+''');
+      File('${fixture.path}/other.dart').writeAsStringSync('''
+import 'base.dart';
+$_annotationImport
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$CommandForeign implements \$Command {
+  String get foreignText;
+}
+''');
+      final collection = AnalysisContextCollection(
+        includedPaths: [fixture.path],
+      );
+      final basePath = '${fixture.path}/base.dart';
+      final otherPath = '${fixture.path}/other.dart';
+      final baseLib =
+          (await collection
+                      .contextFor(basePath)
+                      .currentSession
+                      .getResolvedLibrary(basePath)
+                  as ResolvedLibraryResult)
+              .element;
+      final otherLib =
+          (await collection
+                      .contextFor(otherPath)
+                      .currentSession
+                      .getResolvedLibrary(otherPath)
+                  as ResolvedLibraryResult)
+              .element;
+      final ir = HierarchyResolver.resolveLibraries([baseLib, otherLib]);
+      await collection.dispose();
+      final basePrefix = '${baseLib.uri}#';
+      final localNames = {
+        for (final node in ir.nodes.values)
+          if (node.qualifiedName.startsWith(basePrefix)) node.qualifiedName,
+      };
+      final out = flatSource(
+        const ArchetypeComposer().compose(
+          ir,
+          classIr: ir,
+          onlyNodeQualNames: localNames,
+        ),
+      );
+
+      // A sealed/final type cannot be implemented outside its library, so a
+      // base with a cross-library intent leaf must be `base` and carry the
+      // abstract copyWith contract its cross-library child implements.
+      expect(out, contains('abstract base class Command'));
+      expect(out, contains('CommandCopyWith get copyWith;'));
+      // The base's interface is emitted without a concrete carrier impl: an
+      // abstract intent cannot be constructed.
+      expect(out, isNot(contains('class _CommandCopyWith')));
+      expect(out, contains('implements CommandCopyWith'));
+      // The foreign leaf is still withheld from the local part.
+      expect(out, isNot(contains('CommandForeign')));
+      expect(out, isNot(contains('foreignText')));
+    } finally {
+      if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+    }
   });
 }

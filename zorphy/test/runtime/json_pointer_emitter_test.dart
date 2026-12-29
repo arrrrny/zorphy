@@ -88,7 +88,7 @@ void main() {
         final emitter = JsonPointerEmitter(ir);
 
         // One `static const String <field>Pointer = '/<field>';` per field.
-        final consts = emitter.pointerConstFields()[r'$Product']!;
+        final consts = emitter.pointerConstFields()[nodeMapKey(leaf)]!;
         expect(consts.map((f) => f.name), contains('idPointer'));
         expect(consts.map((f) => f.name), contains('pricePointer'));
 
@@ -119,9 +119,9 @@ void main() {
         final emitter = JsonPointerEmitter(ir);
 
         // The static resolver is still skipped for this node.
-        expect(emitter.resolvePathMethods(), isNot(contains(r'$Weird')));
+        expect(emitter.resolvePathMethods(), isNot(contains(nodeMapKey(leaf))));
         // But the pointer constants are kept, one per field.
-        final consts = emitter.pointerConstFields()[r'$Weird']!;
+        final consts = emitter.pointerConstFields()[nodeMapKey(leaf)]!;
         expect(consts.map((f) => f.name), contains('idPointer'));
         expect(consts.map((f) => f.name), contains('resolvePathPointer'));
       },
@@ -140,7 +140,7 @@ void main() {
         final ir = _ir([leaf]);
         final emitter = JsonPointerEmitter(ir);
 
-        final consts = emitter.pointerConstFields()[r'$Collide']!;
+        final consts = emitter.pointerConstFields()[nodeMapKey(leaf)]!;
         expect(consts.map((f) => f.name), contains('_idPointer'));
         expect(consts.map((f) => f.name), contains('idPointerPointer'));
         // The resolver's `id` arm uses the allocated `_idPointer`, and the

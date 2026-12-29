@@ -15,8 +15,12 @@ extension _IntentCopyWithMembers on IntentEmitter {
   /// explicitly.
   List<Spec> _copyWithCarrierSpecs(
     ZorphyNodeIr node,
-    List<ZorphyFieldIr> fields,
-  ) {
+    List<ZorphyFieldIr> fields, {
+    // A non-leaf cross-library base (#1399) emits its interface but no
+    // carrier impl: an abstract intent cannot be constructed, so the carrier's
+    // rebuild call could never be valid.
+    bool includeCarrierImpl = true,
+  }) {
     final interfaceName = '${node.cleanName}CopyWith';
     final carrierName = '_${node.cleanName}CopyWith';
     final typeArgs = _typeArgumentList(node);
@@ -31,7 +35,7 @@ extension _IntentCopyWithMembers on IntentEmitter {
       return bare == 'dynamic' ? 'dynamic' : '$bare?';
     }
 
-    return [
+    final specs = <Spec>[
       Class((c) {
         c
           ..name = interfaceName
@@ -59,6 +63,9 @@ extension _IntentCopyWithMembers on IntentEmitter {
           }),
         );
       }),
+    ];
+    if (!includeCarrierImpl) return specs;
+    specs.add(
       Class((c) {
         c
           ..name = carrierName
@@ -129,7 +136,8 @@ extension _IntentCopyWithMembers on IntentEmitter {
           }),
         );
       }),
-    ];
+    );
+    return specs;
   }
 
   /// Whether [field]'s `copyWith` parameter defaults to the sentinel: a
@@ -214,13 +222,20 @@ extension _IntentCopyWithMembers on IntentEmitter {
     return true;
   }
 
+  /// The full-graph node for [node] when a classIr was supplied; the pruned
+  /// emit-tree node otherwise. A cross-library child is only visible on the
+  /// full graph — `_prune` strips it from the emit tree before the walk.
+  ZorphyNodeIr _fullNode(ZorphyNodeIr node) =>
+      _classIr?.nodes[node.qualifiedName] ?? node;
+
   /// Whether [node] is a non-leaf base with at least one subtype declared in a
   /// different library — it emits an abstract `copyWith` getter + its
   /// `XCopyWith` interface (but no concrete carrier, #1399) and is therefore
   /// a valid super-interface for a child's `CopyWith`, like a local leaf.
   bool _isCrosslibBase(ZorphyNodeIr node) {
-    if (node.isConcreteLeaf) return false;
-    final prefix = _libraryPrefixOf(node);
-    return node.directSubTypes.any((c) => _libraryPrefixOf(c) != prefix);
+    final full = _fullNode(node);
+    if (full.isConcreteLeaf) return false;
+    final prefix = _libraryPrefixOf(full);
+    return full.directSubTypes.any((c) => _libraryPrefixOf(c) != prefix);
   }
 }
