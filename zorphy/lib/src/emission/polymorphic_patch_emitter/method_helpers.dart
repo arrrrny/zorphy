@@ -153,8 +153,12 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
     String value,
     String path,
     String declared,
-    Set<String> enumTypes,
-  ) {
+    Set<String> enumTypes, {
+    required String mode,
+    required String maxDepth,
+    required String depth,
+    String? unknownEnumValue,
+  }) {
     final element = _listElementType(declared)!;
     final read = _readValue(
       element,
@@ -163,6 +167,10 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
       enumTypes,
       wireTypes: field.wireElementTypes,
       wireCodecs: field.wireInterfaceCodecs,
+      mode: mode,
+      maxDepth: maxDepth,
+      depth: '($depth) + 1',
+      unknownEnumValue: unknownEnumValue,
     );
     return '(() { '
         'if ($value is List) { '
@@ -194,10 +202,25 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
     String value,
     String path,
     String declared,
-    Set<String> enumTypes,
-  ) {
+    Set<String> enumTypes, {
+    required String mode,
+    required String maxDepth,
+    required String depth,
+    String? unknownEnumValue,
+  }) {
     final args = _typeArguments(declared)!;
-    final readKey = _readKeyValue(args[0], 'key', 'keyPath', enumTypes);
+    final readKey = _readValue(
+      args[0],
+      'key',
+      'keyPath',
+      enumTypes,
+      wireTypes: field.wireElementTypes,
+      wireCodecs: field.wireInterfaceCodecs,
+      mode: mode,
+      maxDepth: maxDepth,
+      depth: '($depth) + 1',
+      unknownEnumValue: unknownEnumValue,
+    );
     final readValue = _readValue(
       args[1],
       'entry',
@@ -205,6 +228,10 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
       enumTypes,
       wireTypes: field.wireElementTypes,
       wireCodecs: field.wireInterfaceCodecs,
+      mode: mode,
+      maxDepth: maxDepth,
+      depth: '($depth) + 1',
+      unknownEnumValue: unknownEnumValue,
     );
     return '(() { '
         'if ($value is Map) { '
