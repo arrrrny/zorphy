@@ -12,7 +12,7 @@ import 'package:test/test.dart';
 /// before it finishes, so the coverage step was SIGTERM'd mid-suite and the
 /// gate could not exit 0 (issue #1499 - the reporter watched it at 60m+ with
 /// the file counter stuck at 0/355 while the tests kept passing). The adapter
-/// raises the default to 2h - the same fix #1218/#1219 applied, sized to this
+/// raises the default to 3h - the same fix #1218/#1219 applied, sized to this
 /// host's cold/loaded worst case; an explicit `--step-timeout`/`--timeout`
 /// from the caller still wins. A subcommand is never dispatched through the
 /// adapter (it always passes `--repo` first, and the engine dispatches only
@@ -64,18 +64,18 @@ exit 0
 
   String engineCall() => dartLog.readAsLinesSync().last;
 
-  test('the bare gate carries a 2h step ceiling by default', () {
+  test('the bare gate carries a 3h step ceiling by default', () {
     final result = run(['--plan']);
 
     expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
-    expect(engineCall(), contains('--step-timeout 2h'));
+    expect(engineCall(), contains('--step-timeout 3h'));
   });
 
   test('the zero-argument invocation carries the same default', () {
     final result = run([]);
 
     expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
-    expect(engineCall(), contains('--step-timeout 2h'));
+    expect(engineCall(), contains('--step-timeout 3h'));
   });
 
   test('a local checkout invocation carries the same default', () {
@@ -86,7 +86,7 @@ exit 0
     final result = run(['--plan'], package: package.path);
 
     expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
-    expect(engineCall(), contains('--step-timeout 2h'));
+    expect(engineCall(), contains('--step-timeout 3h'));
   });
 
   for (final explicit in <List<String>>[
@@ -101,7 +101,7 @@ exit 0
       expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
       final call = engineCall();
       expect(call, contains(explicit.join(' ')));
-      expect(call, isNot(contains('--step-timeout 2h')));
+      expect(call, isNot(contains('--step-timeout 3h')));
     });
   }
 
@@ -111,7 +111,7 @@ exit 0
     expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
     final call = engineCall();
     expect(call, contains('--progress-file --timeout'));
-    expect(call, contains('--step-timeout 2h'));
+    expect(call, contains('--step-timeout 3h'));
   });
 
   test(
@@ -122,7 +122,7 @@ exit 0
       expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
       final call = engineCall();
       expect(call, contains('coverage --min 100'));
-      expect(call, contains('--step-timeout 2h'));
+      expect(call, contains('--step-timeout 3h'));
     },
   );
 }

@@ -94,7 +94,7 @@ for arg in "$@"; do
     esac
 done
 if [ "$timeout_set" -eq 0 ]; then
-    set -- "$@" --step-timeout 2h
+    set -- "$@" --step-timeout 3h
 fi
 
 # The docs build is graded only where this host can build it (issue #1246).
