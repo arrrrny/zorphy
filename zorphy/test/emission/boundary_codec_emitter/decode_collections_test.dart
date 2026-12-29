@@ -63,6 +63,21 @@ void main() {
       // The recursion policy guard is present on the generated fromWire.
       expect(tokens, contains('maxDepth = 64'));
     });
+
+    test('List<Set<p.ProbeTier?>> matches its qualified enum fallback', () {
+      final code = _emit(const [
+        BoundaryField(
+          name: 'tiers',
+          type: 'List<Set<p.ProbeTier?>>',
+          enumElementTypes: {'p.ProbeTier'},
+          unknownEnumValue: 'p.ProbeTier.unknown',
+        ),
+      ]);
+      final tokens = _tokens(code);
+
+      expect(tokens, contains('enumByName<p.ProbeTier>'));
+      expect(tokens, contains('unknownValue: p.ProbeTier.unknown'));
+    });
   });
 
   group(

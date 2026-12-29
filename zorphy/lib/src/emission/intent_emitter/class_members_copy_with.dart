@@ -52,6 +52,7 @@ extension _IntentCopyWithMembers on IntentEmitter {
                   p.name = field.name;
                   p.named = true;
                   if (field.isNullable &&
+                      !_isTypeParameterField(node, field) &&
                       _stripGeneratorPrefix(field.type).trim() != 'dynamic') {
                     // #1387: widen a concrete NULLABLE field to
                     // `Object? = _sentinel` in the PUBLIC interface too
@@ -59,8 +60,11 @@ extension _IntentCopyWithMembers on IntentEmitter {
                     // "omitted keeps / null clears" instead of typing the
                     // narrowed nullable with no sentinel default. A `dynamic`
                     // field stays `dynamic` here (the carrier widens it; #1137
-                    // pins the interface as dynamic), and non-nullable fields
-                    // are untouched.
+                    // pins the interface as dynamic), a type-parameter field
+                    // (`List<T>?`) keeps its declared generic type so an
+                    // ancestor interface never leaves a generic child's
+                    // `List<T>?` override invalid, and non-nullable fields are
+                    // untouched.
                     p.type = refer('Object?');
                     p.defaultTo = Code(sentinel);
                   } else if (superInterface != null &&

@@ -7,19 +7,18 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
   /// The enum type named by an `unknownEnumValue` fallback expression
   /// (`E.unknown`, or a prefixed `prefix.E.unknown`), or `null` when it cannot
   /// be named. An `unknownValue:` argument is only assignable to `E?`, so a
-  /// fallback must be matched against the reader's enum type before it is
-  /// forwarded (a `Map<KeyEnum, ValueEnum>` field carries one fallback for its
-  /// value enum, which must not reach the key reader).
+  /// fallback must match the reader's COMPLETE resolved enum identity before
+  /// it is forwarded: `p.E.unknown` matches `p.E` only, never a local `E`, and
+  /// a `Map<KeyEnum, ValueEnum>` field's fallback must not reach a key reader
+  /// of another enum type.
   String? _fallbackForEnumType(String? unknownEnumValue, String enumType) {
     if (unknownEnumValue == null) return null;
     final memberDot = unknownEnumValue.lastIndexOf('.');
     if (memberDot <= 0) return null;
     final qualifier = unknownEnumValue.substring(0, memberDot).trim();
-    final prefixDot = qualifier.lastIndexOf('.');
-    final name = prefixDot == -1
-        ? qualifier
-        : qualifier.substring(prefixDot + 1).trim();
-    return name == _stripNullable(enumType).trim() ? unknownEnumValue : null;
+    return qualifier == _stripNullable(enumType).trim()
+        ? unknownEnumValue
+        : null;
   }
 
   /// The named `enumByName` arguments for a collection element decode: the

@@ -281,24 +281,22 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
   }
 }
 
-/// The `unknownEnumValue` fallback matching [enumType], or `null` when the
-/// fallback names a different enum (or is unqualified). An `unknownValue:`
-/// argument must be assignable to `E?`, so a field-level fallback (`ValueEnum.unknown`)
-/// is only forwarded to readers of its own enum — never to a `Map<KeyEnum, ValueEnum>`
-/// key reader of another enum type.
+/// The `unknownEnumValue` fallback matching [enumType]'s COMPLETE resolved
+/// enum identity, or `null` when the fallback names a different enum (or no
+/// enum at all). An `unknownValue:` argument must be assignable to `E?`, so a
+/// prefixed `p.E.unknown` matches only `p.E` — never a local `E` — and a
+/// field-level fallback (`ValueEnum.unknown`) is only forwarded to readers of
+/// its own enum, never to a `Map<KeyEnum, ValueEnum>` key reader of another
+/// enum type.
 String? _enumFallbackFor(String? unknownEnumValue, String enumType) {
   if (unknownEnumValue == null) return null;
   final memberDot = unknownEnumValue.lastIndexOf('.');
   if (memberDot <= 0) return null;
   final qualifier = unknownEnumValue.substring(0, memberDot).trim();
-  final prefixDot = qualifier.lastIndexOf('.');
-  final name = prefixDot == -1
-      ? qualifier
-      : qualifier.substring(prefixDot + 1).trim();
   final bareEnum = enumType.endsWith('?')
       ? enumType.substring(0, enumType.length - 1).trim()
       : enumType.trim();
-  return name == bareEnum ? unknownEnumValue : null;
+  return qualifier == bareEnum ? unknownEnumValue : null;
 }
 
 extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {

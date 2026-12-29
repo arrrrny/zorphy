@@ -172,4 +172,59 @@ abstract class \$ChildIntent implements \$BaseIntent {
     // The non-nullable child emits `Object?` with no sentinel default.
     expect(source, contains('ChildIntent call({Object? label});'));
   });
+
+  test(
+    'a generic nullable type-parameter field is not widened to Object?',
+    () async {
+      final ir = await _resolve('''
+$_annotationImport
+part 'intents.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$BoxIntent<T> {
+  List<T>? get label;
+}
+''');
+      final source = flatSource(IntentEmitter().emitIntents(ir));
+
+      // A nullable field whose type references a type parameter keeps its
+      // declared generic type in the public interface; widening it to
+      // `Object? = _sentinel` while a generic child stays `List<T>?` is an
+      // `invalid_override`. The carrier keeps its sentinel parameter.
+      expect(source, contains('BoxIntent<T> call({List<T>? label});'));
+      expect(source, contains('call({Object? label = _sentinel})'));
+    },
+  );
+
+  test(
+    'a generic cross-library child keeps its declared List<T>? parameter',
+    () async {
+      final ir = await _resolveAll({
+        'base.dart':
+            '''
+$_annotationImport
+@ZorphyIntent(replaySafe: true)
+abstract class \$BaseIntent<T> {
+  List<T>? get label;
+}
+''',
+        'child.dart':
+            '''
+import 'base.dart';
+$_annotationImport
+part 'child.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+abstract class \$ChildIntent<T> implements \$BaseIntent<T> {
+  List<T> get label;
+}
+''',
+      });
+      final source = flatSource(IntentEmitter().emitIntents(ir));
+
+      expect(source, contains('implements BaseIntentCopyWith<T>'));
+      expect(source, contains('ChildIntent<T> call({List<T>? label});'));
+      expect(source, isNot(contains('Object? label = _sentinel')));
+    },
+  );
 }

@@ -117,3 +117,61 @@ $ dart test -j 2 test/emission/wire_codec_table_emitter_test.dart
 $ cd zorphy_annotation && dart test -j 2 test/wire_codec_table_test.dart
 00:00 +11: All tests passed!
 ```
+
+---
+
+## Review-fix round — qualified enum fallback identity + generic nullable copyWith widening
+
+Two late CodeRabbit findings on `#1507` (`eb2f678d`, review at 20:39Z):
+
+- `_fallbackForEnumType` / `_enumFallbackFor` stripped the import prefix from
+  the `unknownEnumValue` qualifier while `enumType` retained it, so `p.Tier`
+  with `unknownEnumValue: p.Tier.unknown` lost its fallback and
+  `Map<Tier, p.Tier>` could forward `p.Tier.unknown` onto the local `Tier` key.
+  Both helpers now compare the complete resolved enum identity.
+- `class_members_copy_with.dart` widened a nullable type-parameter field
+  (`List<T>?`) to `Object? = _sentinel` in the public interface while a generic
+  child stayed `List<T>?`; the nullable-widening guard now excludes
+  type-parameter fields. The carrier sentinel is unchanged.
+
+**RED evidence (command run before the three lib fixes):**
+
+```
+$ dart test -j 2 \
+    test/emission/boundary_codec_emitter/decode_test.dart \
+    test/emission/boundary_codec_emitter/decode_collections_test.dart \
+    test/emission/polymorphic_patch_emitter/wire_stage_encode_test.dart \
+    test/emission/intent_emitter/class_members_copy_with_test.dart
+...
+00:08 +25 -6: Some tests failed.
+
+Failing tests:
+  test/emission/boundary_codec_emitter/decode_collections_test.dart: ... List<Set<p.ProbeTier?>> matches its qualified enum fallback
+  test/emission/boundary_codec_emitter/decode_test.dart: a Map of a local and a prefixed same-named enum sends the fallback only to the prefixed enum
+  test/emission/boundary_codec_emitter/decode_test.dart: a prefixed enum field matches its qualified fallback identity
+  test/emission/intent_emitter/class_members_copy_with_test.dart: a generic nullable type-parameter field is not widened to Object?
+  test/emission/polymorphic_patch_emitter/wire_stage_encode_test.dart: a Map of a local and a prefixed same-named enum sends the fallback only to the prefixed enum
+  test/emission/polymorphic_patch_emitter/wire_stage_encode_test.dart: a prefixed enum field receives its qualified fallback
+```
+
+The pre-fix interface line for `$BoxIntent<T>` was
+`BoxIntent<T> call({Object? label = _sentinel});`; it is now
+`BoxIntent<T> call({List<T>? label});`.
+
+**GREEN (same four files after the fix):**
+
+```
+$ dart test -j 2 \
+    test/emission/boundary_codec_emitter/decode_test.dart \
+    test/emission/boundary_codec_emitter/decode_collections_test.dart \
+    test/emission/polymorphic_patch_emitter/wire_stage_encode_test.dart \
+    test/emission/polymorphic_patch_emitter/method_helpers_test.dart \
+    test/emission/intent_emitter/class_members_copy_with_test.dart
+00:08 +36: All tests passed!
+```
+
+Supporting slices: emission regression slice `+29: All tests passed!`,
+`wire_capability_matrix_test` `+14: All tests passed!`, and
+`zorphy_annotation` `wire_codec_table_test` + `patch_wire_test`
+`+17: All tests passed!`; `dart analyze` on the touched files reports
+`No issues found!`.

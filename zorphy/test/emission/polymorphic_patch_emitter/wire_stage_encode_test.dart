@@ -19,12 +19,14 @@ NameTypeClassComment field(
   String type, {
   bool isEnum = false,
   Set<String> enumElementTypes = const {},
+  String? unknownEnumValue,
 }) => NameTypeClassComment(
   name,
   type,
   '',
   isEnum: isEnum,
   enumElementTypes: enumElementTypes,
+  unknownEnumValue: unknownEnumValue,
 );
 
 const _emitter = PolymorphicPatchEmitter(nodeTypes: {'Address'});
@@ -287,5 +289,64 @@ void main() {
         isTrue,
       );
     });
+  });
+
+  group('enum fallback identity matching (#1451)', () {
+    test('a prefixed enum field receives its qualified fallback', () {
+      final prefixed = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [
+          field(
+            'tier',
+            'p.Tier',
+            isEnum: true,
+            unknownEnumValue: 'p.Tier.unknown',
+          ),
+        ],
+      );
+      expect(
+        has(
+          prefixed,
+          'ZorphyPatchWire.enumByName<p.Tier>(p.Tier.values, rawValue, '
+          "'\$prefix/tier', violations, unknownValue: p.Tier.unknown, "
+          'mode: mode)',
+        ),
+        isTrue,
+      );
+    });
+
+    test(
+      'a Map of a local and a prefixed same-named enum sends the fallback only '
+      'to the prefixed enum',
+      () {
+        final mapped = _emitter.emitStandalone(
+          name: 'Doc',
+          fields: [
+            field(
+              'tiers',
+              'Map<Tier, p.Tier>',
+              enumElementTypes: {'Tier', 'p.Tier'},
+              unknownEnumValue: 'p.Tier.unknown',
+            ),
+          ],
+        );
+        final normalized = _normalize(mapped);
+        expect(
+          normalized.contains(
+            'ZorphyPatchWire.enumByName<Tier>(Tier.values, key, keyPath, '
+            'violations, mode: mode)',
+          ),
+          isTrue,
+          reason: 'the local Tier key must not receive the p.Tier fallback',
+        );
+        expect(
+          normalized.contains(
+            'ZorphyPatchWire.enumByName<p.Tier>(p.Tier.values, entry, '
+            'entryPath, violations, unknownValue: p.Tier.unknown, mode: mode)',
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 }
