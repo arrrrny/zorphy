@@ -181,6 +181,7 @@ lib/src/migration/v3_codemod.dart 27
 lib/src/migration/v3_codemod/codemod_ast.dart 16
 lib/src/migration/v3_codemod/codemod_class_scan.dart 42
 lib/src/migration/v3_codemod/codemod_codecs.dart 34
+lib/src/migration/v3_codemod/codemod_codecs_support.dart 43
 lib/src/migration/v3_codemod/codemod_entity_scan.dart 44
 lib/src/migration/v3_codemod/codemod_helpers.dart 12
 lib/src/migration/v3_codemod/codemod_json_key.dart 71
@@ -3171,6 +3172,24 @@ lib/zorphy_cli.dart 0
 # mutant-line lib/src/migration/v3_codemod/codemod_codecs.dart 110 1
 # mutant-line lib/src/migration/v3_codemod/codemod_codecs.dart 121 1
 # mutant-line lib/src/migration/v3_codemod/codemod_codecs.dart 128 2
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 20 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 33 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 41 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 54 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 56 2
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 66 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 70 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 84 8
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 93 4
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 101 2
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 102 7
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 104 7
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 127 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 137 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 148 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 158 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 160 1
+# mutant-line lib/src/migration/v3_codemod/codemod_codecs_support.dart 164 2
 # mutant-line lib/src/migration/v3_codemod/codemod_entity_scan.dart 10 1
 # mutant-line lib/src/migration/v3_codemod/codemod_entity_scan.dart 33 1
 # mutant-line lib/src/migration/v3_codemod/codemod_entity_scan.dart 37 8
@@ -6732,6 +6751,24 @@ lib/zorphy_cli.dart 0
 # mutant-span lib/src/migration/v3_codemod/codemod_codecs.dart 110 110
 # mutant-span lib/src/migration/v3_codemod/codemod_codecs.dart 121 121
 # mutant-span lib/src/migration/v3_codemod/codemod_codecs.dart 128 128
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 20 21
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 33 34
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 41 42
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 54 54
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 56 56
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 66 67
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 70 81
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 84 90
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 93 98
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 101 102
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 102 102
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 104 104
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 127 127
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 137 137
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 148 148
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 158 158
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 160 161
+# mutant-span lib/src/migration/v3_codemod/codemod_codecs_support.dart 164 164
 # mutant-span lib/src/migration/v3_codemod/codemod_entity_scan.dart 10 11
 # mutant-span lib/src/migration/v3_codemod/codemod_entity_scan.dart 33 34
 # mutant-span lib/src/migration/v3_codemod/codemod_entity_scan.dart 37 37

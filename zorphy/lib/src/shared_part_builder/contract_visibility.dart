@@ -48,18 +48,32 @@ Set<String> foreignMockContracts(LibraryElement library, PolymorphicIr ir) {
   for (final node in ir.nodes.values) {
     if (!node.qualifiedName.startsWith(prefix)) continue;
     for (final field in MockFixtureEmitter.payloadFields(node)) {
-      for (final match in _typeIdentifiers.allMatches(field.type)) {
-        final name = match.group(0)!;
-        if (known.contains(name)) continue;
-        if (_foreignMockSeeds(library, name)) names.add(name);
+      for (final match in _typeReferences.allMatches(field.type)) {
+        final importPrefix = match.group(2); // null for a bare name
+        final name = match.group(3)!;
+        if (importPrefix == null) {
+          if (known.contains(name)) continue;
+          if (_foreignMockSeeds(library, name)) names.add(name);
+        } else if (_foreignMockSeedsPrefixed(library, importPrefix, name)) {
+          // #1439: register the PREFIXED spelling (`p.ZfaMoney`) so the
+          // emitter seeds `p.ZfaMoneyMockData`; under an import prefix the
+          // bare name is not in scope and would emit an unresolved reference.
+          names.add('$importPrefix.$name');
+        }
       }
     }
   }
   return Set.unmodifiable(names);
 }
 
-/// Every identifier in a type spelling (`List<ZfaMoney?>` → `List`, `ZfaMoney`).
-final RegExp _typeIdentifiers = RegExp(r'\w+');
+/// A type reference with an optional single-identifier import prefix:
+/// `p.ZfaMoney` → prefix `p`, name `ZfaMoney`; `ZfaMoney` → no prefix.
+/// (arrrrny/zorphy#1439: the previous identifier-only scan split `p.ZfaMoney`
+/// into `p` and `ZfaMoney`, losing the prefix and never registering the
+/// prefixed contract.)
+final RegExp _typeReferences = RegExp(
+  r'(([A-Za-z_][A-Za-z0-9_]*)\.)?([A-Za-z_][A-Za-z0-9_]*)',
+);
 
 /// The zorphy archetype base interfaces every generated concrete carries:
 /// a value, an entity or a union root implements exactly one of them instead
@@ -131,6 +145,42 @@ bool _foreignMockSeeds(LibraryElement library, String name) {
       scope.lookup('\$$name').getter ??
       mock.library.firstFragment.scope.lookup('\$$name').getter;
   if (contract is! ClassElement) return false;
+  return _validSeedContract(fieldType, mock, contract, library);
+}
+
+/// The prefixed form: resolve `p.Name`, `p.NameMockData` and the `$Name`
+/// contract through the import prefix `p` (arrrrny/zorphy#1439). The contract
+/// may be hidden by a combinator, so it falls back to the MockData's library.
+bool _foreignMockSeedsPrefixed(
+  LibraryElement library,
+  String prefix,
+  String name,
+) {
+  final prefixElement = library.firstFragment.scope.lookup(prefix).getter;
+  if (prefixElement is! PrefixElement) return false;
+  final scope = prefixElement.scope;
+  final fieldType = scope.lookup(name).getter;
+  final mock = scope.lookup('${name}MockData').getter;
+  if (fieldType is! ClassElement || mock is! ClassElement) return false;
+  // The contract may be hidden by a combinator (as in the bare path), so
+  // fall back to the MockData's own library scope.
+  final contract =
+      scope.lookup('\$$name').getter ??
+      mock.library.firstFragment.scope.lookup('\$$name').getter;
+  if (contract is! ClassElement) return false;
+  return _validSeedContract(fieldType, mock, contract, library);
+}
+
+/// The seed-validity checks shared by the bare and prefixed lookups: the
+/// contract is a parsed archetype co-located with the MockData, the field type
+/// is that contract (or a zorphy-generated concrete subtype), and the
+/// MockData's static seeds are assignable to the field type.
+bool _validSeedContract(
+  ClassElement fieldType,
+  ClassElement mock,
+  ClassElement contract,
+  LibraryElement library,
+) {
   if (ArchetypeParser.parse(contract) == null) return false;
   if (mock.library != contract.library) return false;
   // A zorphy-generated concrete archetype does not implement its `$`

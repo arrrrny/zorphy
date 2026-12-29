@@ -239,8 +239,6 @@ environment:
 dependencies:
   zorphy: ^3.11.0
   zorphy_annotation: ^3.11.0
-dev_dependencies:
-  build_runner: ^2.0.0
 ''');
       Directory('${temp.path}/lib').createSync();
       File('${temp.path}/lib/entities.dart').writeAsStringSync(libSource);

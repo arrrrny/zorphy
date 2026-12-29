@@ -7,6 +7,7 @@ import 'package:build/build.dart' hide UnexpectedOutputException;
 import 'package:dart_style/dart_style.dart';
 import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
+import 'package:path/path.dart' as p;
 import 'package:package_config/package_config.dart';
 import 'package:pub_semver/pub_semver.dart';
 import 'package:source_gen/source_gen.dart';
@@ -17,6 +18,7 @@ import 'emission/mock_fixture_emitter.dart';
 import 'parser/archetype_parser.dart';
 import 'parser/hierarchy_resolver.dart';
 import 'parser/polymorphic_ir.dart';
+import 'plugin/zorphy_plugin.dart';
 
 part 'shared_part_builder/builder_core.dart';
 part 'shared_part_builder/contract_visibility.dart';
@@ -38,8 +40,11 @@ part 'shared_part_builder_emission.dart';
 /// regardless of the consumer's `part` directive, which is exactly the mirror
 /// tree #309 retires. A plain output builder writing `<library>.zorphy.dart`
 /// colocated with the source is the v2 shape, carrying the v3 content.
-Builder zorphySharedPartBuilder(BuilderOptions options) {
-  return _ZorphySharedPartBuilder();
+Builder zorphySharedPartBuilder(
+  BuilderOptions options, {
+  PluginRegistry? registry,
+}) {
+  return _ZorphySharedPartBuilder(registry: registry);
 }
 
 @visibleForTesting

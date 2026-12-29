@@ -7,14 +7,62 @@ import 'model.dart';
 /// offset order over the original source).
 class Rewriter {
   /// Applies [replacements] (spanEnd-exclusive) to [source].
+  ///
+  /// Overlaps are guarded: a replacement that overlaps an earlier (lower
+  /// offset) one would be applied against stale offsets and corrupt the
+  /// file, so it is dropped (detection shouldn't produce overlaps — this is
+  /// the guard that keeps a bad detection from silently corrupting the
+  /// source rather than applying a wrong span).
   String applySpans(String source, List<SpanReplacement> replacements) {
-    final sorted = [...replacements]
+    final sorted = [..._dropOverlapping(replacements)]
       ..sort((a, b) => b.start.compareTo(a.start)); // reverse offset order
     var result = source;
     for (final r in sorted) {
       result = result.replaceRange(r.start, r.end, r.replacement);
     }
     return result;
+  }
+
+  /// Drops replacements overlapping an earlier (lower-offset) one, keeping
+  /// the earliest span. Returns the kept spans in ascending offset order.
+  List<SpanReplacement> _dropOverlapping(List<SpanReplacement> replacements) {
+    final sorted = [...replacements]
+      ..sort((a, b) => a.start.compareTo(b.start));
+    final kept = <SpanReplacement>[];
+    for (final r in sorted) {
+      if (kept.isNotEmpty && r.start < kept.last.end) continue; // overlaps
+      kept.add(r);
+    }
+    return kept;
+  }
+
+  /// Rewrites the file-level directives a migration implies:
+  /// `package:freezed_annotation/...` → `package:zorphy_annotation/...` and
+  /// a `.freezed.dart` part → the matching `.zorphy.dart` part (issue #1459:
+  /// the migrator never rewrote these, so the output kept importing freezed
+  /// and pointing at the v2 part while using zorphy annotations).
+  String rewriteImportsAndParts(String source) {
+    var result = source.replaceAll(
+      'package:freezed_annotation/freezed_annotation.dart',
+      'package:zorphy_annotation/zorphy_annotation.dart',
+    );
+    // part 'x.freezed.dart' / part 'x.freezed.g.dart' → 'x.zorphy.dart'.
+    result = result.replaceAllMapped(
+      RegExp(r"part\s+'([^']*)\.freezed(?:\.g)?\.dart'"),
+      (m) => "part '${m.group(1)}.zorphy.dart'",
+    );
+    return result;
+  }
+
+  /// The full per-file revision: class-span replacements, then the
+  /// import/part rewrite (issue #1459), then the `json_annotation` import
+  /// a preserved `@JsonKey` needs. With no replacements the source is
+  /// returned byte-identical (report-only files stay untouched).
+  String revise(String source, List<SpanReplacement> replacements) {
+    if (replacements.isEmpty) return source;
+    return ensureJsonAnnotationImport(
+      rewriteImportsAndParts(applySpans(source, replacements)),
+    );
   }
 
   /// The explicit `json_annotation` import a migrated library needs once it
