@@ -57,6 +57,7 @@ import '../ast/type_ref.dart';
 import '../parser/polymorphic_ir.dart';
 import '../utils/string_utils.dart';
 import 'polymorphic_class_emitter.dart';
+import 'construct_mode.dart';
 import 'wire_kind.dart';
 
 part 'boundary_codec_emitter/boundary_field.dart';
@@ -137,12 +138,19 @@ class BoundaryCodecEmitter {
   /// literal (the pre-#802 form); an empty map is the whole pre-#802 behaviour.
   final Map<String, Map<String, String>> pointerConstNames;
 
+  /// The locally-declared node qualified names, or null for no filter (#1383).
+  /// The fromWire/toWire dispatch arms reference only these leaves; a
+  /// cross-library leaf is left to the unknown-tag error path (its part does
+  /// not declare it).
+  final Set<String>? localQualNames;
+
   const BoundaryCodecEmitter({
     this.trustedConstructor = 'fromTrusted',
     this.widenNumbers = true,
     this.maxDepth,
     this.migrateWire,
     this.pointerConstNames = const {},
+    this.localQualNames,
   });
 
   // ── Public API ────────────────────────────────────────────────────
@@ -192,7 +200,6 @@ class BoundaryCodecEmitter {
     final shapes = <_Shape>{};
     final elementShapes = <_Shape>{};
     var hasNonStringKeyMap = false;
-    var hasDispatch = false;
     // An interface-delegated wire value is cast back tolerantly through
     // `_boundaryAs`, whatever shape carries it (a node field or a collection
     // element).
@@ -208,7 +215,6 @@ class BoundaryCodecEmitter {
         // must not select a helper. Counting them emitted `_boundaryAs` for a
         // hierarchy whose only stored field is computed by its leaf, where no
         // leaf references it (issue #972).
-        hasDispatch = true;
         continue;
       }
       hasLeaf = true;
@@ -251,10 +257,13 @@ class BoundaryCodecEmitter {
     final usesTypeParam = uses(_Shape.typeParam);
 
     return [
-      // Every typed helper reports a mismatch through `_boundaryDescribe`, a
-      // dispatch node's unknown-tag error does too, and every concrete leaf's
-      // schemaVersion envelope check calls it — so any node with a codec uses it.
-      if (shapes.isNotEmpty || hasDispatch || hasLeaf) _describeHelper(),
+      // Every typed helper reports a mismatch through `_boundaryDescribe`, and
+      // every concrete leaf's schemaVersion envelope check calls it (#542) — so
+      // the helper is emitted when a typed field shape or a local concrete leaf
+      // exists. A leafless abstract root/intermediate throws (or forwards) and
+      // never references it, so it must not be emitted for them (unused_element,
+      // #1415).
+      if (shapes.isNotEmpty || hasLeaf) _describeHelper(),
       if (uses(_Shape.node) || uses(_Shape.patch) || usesTypeParam)
         _prefixHelper(),
       // A nested collection element decodes through the reified `is` test,

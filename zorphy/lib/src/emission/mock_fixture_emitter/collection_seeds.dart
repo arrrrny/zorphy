@@ -64,6 +64,7 @@ extension _MockCollectionSeeds on MockFixtureEmitter {
     required List<ZorphyFieldIr> payload,
     required List<ZorphyNodeIr> leaves,
     required bool isDispatch,
+    required bool isForeignBase,
     required Map<String, ZorphyMock> mockSeeds,
   }) {
     final patchName = '${node.cleanName}Patch';
@@ -73,7 +74,30 @@ extension _MockCollectionSeeds on MockFixtureEmitter {
         ..static = true
         ..returns = referType(patchName);
 
+      if (isForeignBase) {
+        // #1399: an abstract base with no local concrete subtype has no
+        // patch this part can build; throw rather than name a missing patch.
+        m.body = _unsupported(
+          node,
+          'no concrete subtype is emittable in this library '
+          '(a cross-library base with all-foreign subtypes)',
+        );
+        return;
+      }
+
       if (isDispatch) {
+        if (leaves.isEmpty) {
+          // A dispatch node with no emittable concrete leaf in this library has
+          // no samplePatch to build — mirror the isForeignBase guard instead
+          // of crashing on `leaves.first` (generic dispatch child under a
+          // non-generic root, #1399 cross-library bases).
+          m.body = _unsupported(
+            node,
+            'a dispatch node has no concrete leaf that is emittable in this '
+            'library',
+          );
+          return;
+        }
         m.body = Code(
           'return ${MockFixtureEmitter.mockDataName(leaves.first)}.samplePatch();',
         );

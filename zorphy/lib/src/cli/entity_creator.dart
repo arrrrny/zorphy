@@ -34,40 +34,47 @@ class EntityCreator {
   EntityCreator({String? baseOutputDir})
     : baseOutputDir = baseOutputDir ?? 'lib/src/domain/entities';
 
-  /// Resolve an on-disk output dir to the package-relative form the
-  /// template generator needs for the v3 shared-part URI.
+  /// The consumer's LOCKED `zuraffa_core` version for the package owning
+  /// [baseOutputDir], read from its `pubspec.lock`, or `null` when the package
+  /// root has no lock naming it.
   ///
-  /// Filesystem probing lives here at the call site, where the real output
-  /// path is known, so `EntityTemplateGenerator` stays a pure function of
-  /// its inputs. Relative dirs pass through; an absolute dir is resolved
-  /// against the NEAREST ancestor (or itself) holding a `pubspec.yaml` —
-  /// that is the package root, and the package-relative dir is what the
-  /// shared-part URI needs. The last-`lib`-segment rebase is only a
-  /// fallback for a directory no package claims: searching for the package
-  /// root first keeps a `lib` directory ABOVE the package root (e.g.
-  /// `/tmp/lib/app/pubspec.yaml` with output `/tmp/lib/app/domain/entities`)
-  /// from being mistaken for the package's own `lib`.
-  static String packageRelativeOutputDir(String? outputDir) {
-    final path = (outputDir ?? 'lib/src/domain/entities').replaceAll(r'\', '/');
-    if (!p.posix.isAbsolute(path) && !RegExp(r'^[A-Za-z]:').hasMatch(path)) {
-      return path;
-    }
-    final normalized = p.posix.normalize(path);
-    final below = <String>[];
-    var dir = Directory(normalized);
+  /// Drives the scaffold's annotation-import gate (arrrrny/zuraffa_codegen#2004):
+  /// from zuraffa_core dev.68 the umbrella re-exports the zorro surface, so the
+  /// host scaffold imports the umbrella instead of the redundant direct
+  /// annotation package. A null/absent lock answers `null` and keeps the direct
+  /// import — the shape that compiled before the re-export.
+  String? get coreVersion => _lockedCoreVersionOf(baseOutputDir);
+
+  /// The nearest ancestor of [dir] (or itself) holding a `pubspec.yaml` — the
+  /// package root — or `null` when none claims the path.
+  String? _packageRootOf(String dir) {
+    // Resolve to absolute BEFORE walking: a relative dir must be anchored at
+    // the cwd, or the walk stops at "." and never sees a package root above
+    // it (a relative output from a package subdirectory would report no lock).
+    var current = Directory(p.posix.normalize(p.absolute(dir)));
     while (true) {
-      if (File(p.join(dir.path, 'pubspec.yaml')).existsSync()) {
-        return p.posix.joinAll(below);
+      if (File(p.join(current.path, 'pubspec.yaml')).existsSync()) {
+        return current.path;
       }
-      final parent = dir.parent;
-      if (parent.path == dir.path) break; // no package claims this path
-      below.insert(0, p.posix.basename(dir.path));
-      dir = parent;
+      final parent = current.parent;
+      if (parent.path == current.path) return null;
+      current = parent;
     }
-    final segments = p.posix.split(normalized);
-    final libIndex = segments.lastIndexOf('lib');
-    if (libIndex == -1) return '';
-    return p.posix.joinAll(segments.sublist(libIndex));
+  }
+
+  /// Resolve an on-disk output dir to the package-relative form the
+  /// template generator needs for the v3 shared-part URI (see
+  /// `_packageRelativeOutputDir` in `entity_creator/creation_helpers.dart`).
+  static String packageRelativeOutputDir(String? outputDir) =>
+      _packageRelativeOutputDir(outputDir);
+
+  /// The consumer's LOCKED `zuraffa_core` version for the package owning
+  /// [dir]. The effective output dir can name a different package than
+  /// [baseOutputDir] for programmatic callers, and the annotation gate must
+  /// read the lock of the package the scaffold is actually written for.
+  String? _lockedCoreVersionOf(String dir) {
+    final root = _packageRootOf(dir);
+    return root == null ? null : lockedZuraffaCoreVersion(root);
   }
 
   /// Create an entity and return the result
@@ -243,8 +250,9 @@ class EntityCreator {
   /// Generate subtypes as separate files
   Future<List<EntityResult>> generateSubtypeFiles(
     EntityConfig parentConfig,
-    Map<String, List<FieldDefinition>> subtypeFields,
-  ) async {
+    Map<String, List<FieldDefinition>> subtypeFields, {
+    String? coreVersion,
+  }) async {
     final results = <EntityResult>[];
     final effectiveOutputDir = parentConfig.outputDir ?? baseOutputDir;
     final resolver = ImportResolver(baseOutputDir: effectiveOutputDir);
@@ -285,6 +293,7 @@ class EntityCreator {
         parentConfig.className,
         parentConfig.isSealed,
         imports.toList(),
+        coreVersion: coreVersion,
       );
 
       final entityDir = p.join(effectiveOutputDir, snakeName);

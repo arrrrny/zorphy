@@ -953,4 +953,105 @@ void main() {
       },
     );
   });
+
+  group('the annotation import surface (issue #1418 follow-ups)', () {
+    /// Writes a throwaway package rooted at [root] with the given locked
+    /// zuraffa_core version and a lib/src/domain/entities output dir.
+    void writePackage(String root, String coreVersion) {
+      Directory(root).createSync(recursive: true);
+      File(p.join(root, 'pubspec.yaml')).writeAsStringSync('name: test_pkg\n');
+      File(p.join(root, 'pubspec.lock')).writeAsStringSync('''
+packages:
+  zuraffa_core:
+    version: "$coreVersion"
+''');
+      Directory(p.join(root, 'lib/src/domain/entities'))
+          .createSync(recursive: true);
+    }
+
+    test(
+      'a relative output dir resolves the package root above the cwd',
+      () async {
+        final root = Directory.systemTemp.createTempSync('zc68rel_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        writePackage(root.path, '8.0.0-dev.68');
+
+        // The bug: with the cwd inside the package (lib) and a relative output,
+        // the parent walk stopped at "." and never saw the root lock, so the
+        // gate kept the redundant direct annotation import.
+        final previous = Directory.current.path;
+        Directory.current = p.join(root.path, 'lib');
+        addTearDown(() => Directory.current = previous);
+
+        final creator = EntityCreator(baseOutputDir: 'src/domain/entities');
+        final r = await creator.create(
+          EntityConfig(
+            name: 'CartLine',
+            archetype: ZorphyArchetype.entity,
+            fields: [FieldDefinition(name: 'id', type: 'String')],
+          ),
+        );
+        expect(r.isSuccess, isTrue, reason: r.error);
+        final source = File(
+          p.join('src/domain/entities/cart_line/cart_line.dart'),
+        ).readAsStringSync();
+        expect(
+          source,
+          contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+          reason:
+              'the package root above the cwd must drive the umbrella import',
+        );
+        expect(
+          source,
+          isNot(
+            contains(
+              "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'the gate reads the effective output package lock, not baseOutputDir',
+      () async {
+        final root = Directory.systemTemp.createTempSync('zc68eff_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        writePackage(p.join(root.path, 'base'), '8.0.0-dev.67');
+        writePackage(p.join(root.path, 'out'), '8.0.0-dev.68');
+
+        final creator = EntityCreator(
+          baseOutputDir: p.join(root.path, 'base/lib/src/domain/entities'),
+        );
+        final r = await creator.create(
+          EntityConfig(
+            name: 'CartLine',
+            archetype: ZorphyArchetype.entity,
+            fields: [FieldDefinition(name: 'id', type: 'String')],
+            outputDir: p.join(root.path, 'out/lib/src/domain/entities'),
+          ),
+        );
+        expect(r.isSuccess, isTrue, reason: r.error);
+        final source = File(
+          p.join(
+            root.path,
+            'out/lib/src/domain/entities/cart_line/cart_line.dart',
+          ),
+        ).readAsStringSync();
+        expect(
+          source,
+          contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+          reason: 'the effective output package (dev.68) owns the scaffold',
+        );
+        expect(
+          source,
+          isNot(
+            contains(
+              "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+            ),
+          ),
+        );
+      },
+    );
+  });
 }

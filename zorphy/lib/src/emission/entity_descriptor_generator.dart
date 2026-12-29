@@ -65,10 +65,16 @@ final class EntityDescriptorGenerator {
     this.ir, {
     this.migrateWire,
     this.pointerConstNames = const {},
+    this.localQualNames,
   });
 
   /// The whole resolved library graph.
   final PolymorphicIr ir;
+
+  /// When non-null, the descriptor rebuild switches reference only the nodes
+  /// this library declares (issue #1383); a cross-library leaf is left to a
+  /// fallback arm instead of being named here (its part does not declare it).
+  final Set<String>? localQualNames;
 
   /// field name -> `static const String <name>Pointer` member name, per
   /// `className` — the allocation the entity class declares.
@@ -126,7 +132,7 @@ final class EntityDescriptorGenerator {
         "Field<$name, Object?>(${dartStringLiteral(field.name)}, "
         '(entity) => entity.${field.name}, '
         '(entity, value) => '
-        '${writable ? _rebuild(node, field.name, field.type) : 'entity'})';
+        '${writable ? _rebuild(node, field.name, field.type, localQualNames: localQualNames) : 'entity'})';
 
     final fieldsList = '[${fields.map(fieldDescriptor).join(', ')}]';
     // A @ZorphyValue has no identity and no patch: its descriptor carries only

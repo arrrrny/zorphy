@@ -71,6 +71,9 @@ extension _EntityCreatorCreation on EntityCreator {
   Future<EntityResult> _createImpl(EntityConfig config) async {
     try {
       final effectiveOutputDir = config.outputDir ?? baseOutputDir;
+      // The gate reads the lock of the effective output package — for a
+      // programmatic caller that can differ from baseOutputDir.
+      final effectiveCoreVersion = _lockedCoreVersionOf(effectiveOutputDir);
       _validateConfig(config);
       final normalizer = FieldNormalizer(baseOutputDir: effectiveOutputDir);
       final resolver = ImportResolver(baseOutputDir: effectiveOutputDir);
@@ -112,6 +115,7 @@ extension _EntityCreatorCreation on EntityCreator {
       final content = EntityTemplateGenerator.generate(
         generatorConfig,
         imports.toList(),
+        coreVersion: effectiveCoreVersion,
       );
 
       final entityDir = p.join(effectiveOutputDir, normalizedConfig.snakeName);
@@ -123,7 +127,11 @@ extension _EntityCreatorCreation on EntityCreator {
 
         if (normalizedConfig.generateSubtypes &&
             normalizedConfig.explicitSubtypes.isNotEmpty) {
-          await generateSubtypeFiles(normalizedConfig, {});
+          await generateSubtypeFiles(
+            normalizedConfig,
+            {},
+            coreVersion: effectiveCoreVersion,
+          );
         }
       }
 
@@ -143,4 +151,40 @@ extension _EntityCreatorCreation on EntityCreator {
       return EntityResult.failure(e.toString(), stackTrace: st.toString());
     }
   }
+}
+
+/// Resolve an on-disk output dir to the package-relative form the template
+/// generator needs for the v3 shared-part URI.
+///
+/// Filesystem probing lives here at the call site, where the real output path
+/// is known, so `EntityTemplateGenerator` stays a pure function of its inputs.
+/// Relative dirs pass through; an absolute dir is resolved against the NEAREST
+/// ancestor (or itself) holding a `pubspec.yaml` — that is the package root,
+/// and the package-relative dir is what the shared-part URI needs. The
+/// last-`lib`-segment rebase is only a fallback for a directory no package
+/// claims: searching for the package root first keeps a `lib` directory ABOVE
+/// the package root (e.g. `/tmp/lib/app/pubspec.yaml` with output
+/// `/tmp/lib/app/domain/entities`) from being mistaken for the package's own
+/// `lib`.
+String _packageRelativeOutputDir(String? outputDir) {
+  final path = (outputDir ?? 'lib/src/domain/entities').replaceAll(r'\', '/');
+  if (!p.posix.isAbsolute(path) && !RegExp(r'^[A-Za-z]:').hasMatch(path)) {
+    return path;
+  }
+  final normalized = p.posix.normalize(path);
+  final below = <String>[];
+  var dir = Directory(normalized);
+  while (true) {
+    if (File(p.join(dir.path, 'pubspec.yaml')).existsSync()) {
+      return p.posix.joinAll(below);
+    }
+    final parent = dir.parent;
+    if (parent.path == dir.path) break; // no package claims this path
+    below.insert(0, p.posix.basename(dir.path));
+    dir = parent;
+  }
+  final segments = p.posix.split(normalized);
+  final libIndex = segments.lastIndexOf('lib');
+  if (libIndex == -1) return '';
+  return p.posix.joinAll(segments.sublist(libIndex));
 }

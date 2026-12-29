@@ -252,7 +252,10 @@ TrailingCommas? _parseTrailingCommas(File options) {
       'automate' => TrailingCommas.automate,
       _ => null,
     };
-  } catch (_) {
+  } on Object catch (_) {
+    // Genuine boundary: the options file is optional and best-effort — a
+    // missing, unreadable or malformed file means "not set", not a build
+    // error. Naming `Object` keeps the catch explicit at this boundary.
     return null;
   }
 }

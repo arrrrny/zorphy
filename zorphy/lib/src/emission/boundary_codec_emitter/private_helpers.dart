@@ -147,3 +147,15 @@ extension _BoundaryPrivateHelpers on BoundaryCodecEmitter {
     ];
   }
 }
+
+/// A documented throw for a non-leaf base with no local concrete subtype
+/// (#1399): this library cannot deserialize an abstract base, and a
+/// `fromTrusted` call would not compile on it. The signature (knobs, generic
+/// decoders) is the normal `fromWire`'s; only the body throws.
+List<Code> _foreignBaseStub(ZorphyNodeIr node) {
+  final message =
+      '${node.cleanName} is an abstract base with no concrete subtype in '
+              'this library; deserialize a concrete subtype instead.'
+          .replaceAll(r'$', r'\$');
+  return [Code("throw UnsupportedError('$message');")];
+}

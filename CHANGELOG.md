@@ -6,6 +6,14 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.11.8] - 2026-12-29
+
+- Release 3.11.8. Cross-library sealed/abstract bases compile under Dart 3, fromJson nested entities and Object? nulls, CopyWith sentinel default, ImportResolver umbrella imports for $-prefixed types, and emitter dead-code cleanups (#1383, #1385, #1387, #1391, #1399, #1401, #1415, #1418, #1421). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
+## [3.11.7] - 2026-12-27
+
+- Release 3.11.7. Carries the #1372 `List.unmodifiable` langver-3.11 emitter fix and the #1379 build-context analysis_options resolution (#1381). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.11.6] - 2026-12-27
 
 - Release 3.11.6. Generated parts are formatted at the consumer's language

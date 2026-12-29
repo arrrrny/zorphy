@@ -19,9 +19,9 @@ bool _supportsWireFixtures(ZorphyNodeIr node) =>
     node.archetype == ArchetypeKind.entity ||
     node.archetype == ArchetypeKind.intent;
 
-Code _corruptMapsBody(ZorphyNodeIr node) {
+Code _corruptMapsBody(MockFixtureEmitter emitter, ZorphyNodeIr node) {
   final leaves = [
-    for (final leaf in MockFixtureEmitter.leavesOf(node))
+    for (final leaf in emitter._localLeaves(node))
       if (leaf.typeParameters.isEmpty) leaf,
   ];
   final isDispatch = leaves.isNotEmpty && !node.isConcreteLeaf;
@@ -175,7 +175,7 @@ extension _MockFixtureHelpers on MockFixtureEmitter {
             ..name = 'corruptMaps'
             ..static = true
             ..returns = refer('List<Map<String, Object?>>')
-            ..body = _corruptMapsBody(node);
+            ..body = _corruptMapsBody(this, node);
         }),
       );
     });
@@ -230,8 +230,14 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
     Map<String, ZorphyMock> mockSeeds = const {},
     Set<String> knownContracts = const {},
     Map<String, String> interfaceContracts = const {},
+    Set<String>? localQualNames,
+    // #1399: the FULL same-package graph so a non-leaf base whose subtypes
+    // are all foreign is stubbed rather than emitting a `fromTrusted` an
+    // abstract base does not have.
+    PolymorphicIr? fullIr,
   }) {
     final specs = <Spec>[];
+    _localQualNames = localQualNames;
     // Collect the CONCRETE names first: a field may reference a leaf that a
     // depth-first walk has not reached yet, and the seed classifier must know
     // every MockData this call emits before it decides a field is seedable.
@@ -241,7 +247,16 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
     final contracts = <String>{...knownContracts};
     void collect(ZorphyNodeIr node) {
       if (node.typeParameters.isNotEmpty) return;
-      contracts.add(node.cleanName);
+      // A foreign node is seeded only through `knownContracts` when its
+      // MockData is importable (contract_visibility.dart); naming it here
+      // would advertise a MockData this part may not export (e.g. the type is
+      // imported with `show`), so a local sibling could be misclassified as
+      // seedable against it. Local names are still collected, recursing
+      // through foreign nodes so local descendants are not dropped.
+      if (localQualNames == null ||
+          localQualNames.contains(node.qualifiedName)) {
+        contracts.add(node.cleanName);
+      }
       for (final child in node.directSubTypes) {
         collect(child);
       }
@@ -252,7 +267,20 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
     _interfaceContracts = interfaceContracts;
     void walk(ZorphyNodeIr node) {
       if (node.typeParameters.isNotEmpty) return;
-      specs.add(_classSpec(node, mockSeeds));
+      final local = _localQualNames;
+      // Issue #1383: a cross-library node is mocked in its own part; do not
+      // emit it here or descend (its local descendants are their own roots).
+      if (local != null && !local.contains(node.qualifiedName)) return;
+      // #1400: a local abstract root with no local concrete leaf still gets
+      // its MockData namespace (throwing); its leaves mock in their own parts.
+      if (local != null && !node.isConcreteLeaf && _localLeaves(node).isEmpty) {
+        specs.add(_classSpec(node, mockSeeds, fullIr));
+        for (final child in node.directSubTypes) {
+          walk(child);
+        }
+        return;
+      }
+      specs.add(_classSpec(node, mockSeeds, fullIr));
       if (_supportsWireFixtures(node)) {
         specs.add(_wireFixturesClassSpec(node));
       }
@@ -279,14 +307,20 @@ extension MockFixtureEmitterPipeline on MockFixtureEmitter {
     ZorphyNodeIr node, {
     Map<String, ZorphyMock> mockSeeds = const {},
     Map<String, String> interfaceContracts = const {},
+    Set<String>? localQualNames,
+    // #1399: the FULL same-package graph so a non-leaf base whose subtypes
+    // are all foreign is stubbed rather than emitting a `fromTrusted` an
+    // abstract base does not have.
+    PolymorphicIr? fullIr,
   }) {
     if (node.typeParameters.isNotEmpty) return '';
+    _localQualNames = localQualNames;
     // Only this node's MockData is emitted, so a field may recurse into this
     // node alone (a self-reference is depth-guarded); a child's MockData is
     // not in this output and must not be named.
     _knownContracts = {node.cleanName};
     _interfaceContracts = interfaceContracts;
-    final specs = <Spec>[_classSpec(node, mockSeeds)];
+    final specs = <Spec>[_classSpec(node, mockSeeds, fullIr)];
     if (_supportsWireFixtures(node)) {
       specs.add(_wireFixturesClassSpec(node));
     }

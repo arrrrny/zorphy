@@ -17,7 +17,6 @@ zorphy/lib/src/cli/models/entity_config.dart
 zorphy/lib/src/cli/models/update_result.dart
 zorphy/lib/src/cli/models/validation_result.dart
 zorphy/lib/src/cli/services/doctor_service.dart
-zorphy/lib/src/cli/services/import_resolver.dart
 zorphy/lib/src/cli/services/project_validator.dart
 zorphy/lib/src/cli/services/project_validator/checks_annotation.dart
 zorphy/lib/src/cli/services/project_validator/checks_legacy_key.dart
@@ -40,7 +39,6 @@ zorphy/lib/src/emission/entity_descriptor_generator/diff_helpers.dart
 zorphy/lib/src/emission/entity_descriptor_generator/key_helpers.dart
 zorphy/lib/src/emission/entity_descriptor_generator/public_api.dart
 zorphy/lib/src/emission/entity_descriptor_generator/statics.dart
-zorphy/lib/src/emission/intent_emitter/decode.dart
 zorphy/lib/src/emission/intent_emitter/descriptor.dart
 zorphy/lib/src/emission/intent_emitter/type_helpers.dart
 zorphy/lib/src/emission/mock_fixture_emitter/class_spec.dart
