@@ -117,7 +117,8 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
   ///
   /// Ops are ordered so [apply] folds them in one pass: removals first, from
   /// the end of [previous] backwards (so each remaining index stays valid),
-  /// then one upsert per element that is new, at a different position, or
+  /// then one append or upsert per element that is new — a new element past
+  /// the accumulated end appends, one in a slot or moved upserts — or
   /// content-changed. The vocabulary has no move step, so a reordering costs
   /// one upsert per moved element.
   ///
