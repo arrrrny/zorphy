@@ -150,8 +150,8 @@ abstract class \$Node {
       expect(out, isNot(contains('@ZorphyEntity')));
     });
 
-    test('an explicitSubTypes union base becomes @ZorphyUnion(), variants '
-        'become values', () {
+    test('an explicitSubTypes union base becomes @ZorphyUnion carrying its '
+        'variants, variants become values', () {
       // #961: the v2 union base carries `explicitSubTypes:`; its variants
       // implement it. With a nullable (unusable) id the base is a union and
       // every variant a value, never a principal-key entity.
@@ -168,7 +168,12 @@ abstract class \$ButtonNode implements \$ShadNode {}
 abstract class \$TextNode implements \$ShadNode {}
 ''';
       final out = codemod.transform(source);
-      expect(out, contains('@ZorphyUnion()'));
+      // Acceptance #1460 item 3: the union base preserves explicitSubTypes
+      // (variants are named, not dropped).
+      expect(
+        out,
+        contains(r'@ZorphyUnion(explicitSubTypes: [$ButtonNode, $TextNode])'),
+      );
       expect('@ZorphyValue()'.allMatches(out), hasLength(2));
       expect(out, isNot(contains('@ZorphyEntity')));
       expect(out, isNot(contains('@Zorphy(')));
@@ -348,7 +353,8 @@ abstract class \$Child extends \$Base {
 }
 ''';
       final out = codemod.transform(source);
-      expect(out, contains('@ZorphyUnion()'));
+      // Acceptance #1460 item 3: the union base preserves explicitSubTypes.
+      expect(out, contains(r'@ZorphyUnion(explicitSubTypes: [$Child])'));
       expect('@ZorphyValue()'.allMatches(out), hasLength(1));
       expect(out, isNot(contains('@ZorphyEntity')));
     });
@@ -365,7 +371,11 @@ abstract class \$Base {
 abstract class \$Child extends \$Base {}
 ''';
       final out = codemod.transform(source);
-      expect('@ZorphyEntity(principalKey: #id)'.allMatches(out), hasLength(2));
+      // Acceptance #1460 item 3: both stay entities, but the subtype omits its
+      // redundant principalKey (it inherits $Base's).
+      expect('@ZorphyEntity'.allMatches(out), hasLength(2));
+      expect('@ZorphyEntity(principalKey: #id)'.allMatches(out), hasLength(1));
+      expect('@ZorphyEntity()'.allMatches(out), hasLength(1));
     });
 
     test('a sealed base with a non-null id demotes the whole hierarchy', () {
