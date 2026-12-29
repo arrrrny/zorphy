@@ -127,3 +127,37 @@ paired test.
 - `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server_in_process_test.dart test/mcp/zorphy_mcp_server/definitions_test.dart test/mcp/zorphy_mcp_server/more_tools_test.dart` → `+34: All tests passed!` (all 7 new protocol tests green: ping, `-32602` unknown tool, notifications/cancelled not executed, archetype default, indexes/subtypes/generateSubtypes emitted, create_enum/add_field dryRun writes nothing, doctor confines a lib symlink, list_entities lists a prefixed `@z.ZorphyEntity`; plus the pre-existing suite and the bad-tool-args `-32602` classification)
 - `cd zorphy && dart test test/cli/commands/inspect_commands_test.dart` → `+25: All tests passed!` (includes the new `ListCommand parity lists enums and classes annotated through an import prefix`)
 - Sliced (not the whole suite): the full suite is deferred to the merge gate.
+
+
+## Review-fix round — PR #1484 review findings (pool task be866aa1-fffd-4bd3-bf28-692c2160863c)
+
+Four findings from the `zuraffa-review[bot]` review on #1484 (head 407f809a).
+Fixes land on `fix/issue-1458`; no new PR (findings were on the open PR).
+
+**Findings:**
+1. 🟠 `more_tools.dart:117` `build --clean` ran one `clean build` invocation (build_runner runs clean only, never builds). The CLI `build_commands.dart:49` had the identical latent bug.
+2. 🟡 `entity_tools.dart:303` malformed `indexes` threw `ArgumentError` → isError instead of -32602 (`subtypes` sibling throws `_InvalidParams`).
+3. 🔵 `more_tools.dart:114` MCP build omitted `--delete-conflicting-outputs` (CLI parity).
+4. 🔵 `more_tools.dart:227` `list_entities` missing enums — **stale at head**: the `EnumDeclaration` branch (more_tools.dart:223) and its test (more_tools_test.dart:76) already exist; skipped.
+
+**RED evidence (commands run on buggy head, before the fix):**
+
+- `cd zorphy && dart test -j 2 test/cli/commands/build_commands_test.dart -n "two separate invocations|failing clean short-circuits"` → both FAIL: single invocation `['run','build_runner','clean','build','--delete-conflicting-outputs']` (the bug); short-circuit returned 7 (build ran after clean) instead of 3.
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server/more_tools_test.dart -n "clean:true runs clean then build"` → FAIL: "clean:true must run build and surface its failure...: Build succeeded." (buggy single invocation = clean only → spurious success).
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server_in_process_test.dart -n "malformed create_entity indexes"` → FAIL: got an isError tool result (`Duplicate --index component "id"`) instead of JSON-RPC -32602.
+
+**Implementation.** Three lib sources fixed (each with its paired test):
+- `more_tools.dart` `_build`: clean and build as two invocations; build gets `--delete-conflicting-outputs`; clean failure short-circuits with a `(clean)`-marked error.
+- `build_commands.dart` `BuildCommand.run`: same two-invocation fix + clean short-circuit (the latent CLI bug the reviewer named).
+- `entity_tools.dart` `_indexDefinition`: wraps `IndexDefinition.parse`, rethrows malformed specs as `_InvalidParams` → -32602.
+Tests: `build_commands_test.dart` (two-invocation + short-circuit), `more_tools_test.dart` (real-subprocess clean-then-build via an offline fixture: build_runner 2.17.1, `pub get --offline`, a `build.yaml` pointing at a nonexistent builder so clean=0 / build≠0), `in_process_test.dart` (malformed indexes → -32602).
+
+**GREEN evidence (commands run, after the fix):**
+
+- `cd zorphy && dart test -j 2 test/cli/commands/build_commands_test.dart` → `+11: All tests passed!`
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server/more_tools_test.dart` → `+9: All tests passed!` (incl. the new clean-then-build real-subprocess test)
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server/entity_tools_test.dart` → `+11: All tests passed!`
+- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server_in_process_test.dart -n "malformed create_entity indexes|indexes/subtypes/generateSubtypes"` → `+2: All tests passed!` (malformed→-32602 and the valid path still green)
+- `dart analyze` on all touched lib+test files → `No issues found!`
+
+Sliced (not the whole suite): ran the touched pairs + the indexes protocol tests; full suite deferred to the merge gate (`scripts/local_ci.sh`).

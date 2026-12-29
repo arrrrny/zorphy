@@ -145,6 +145,58 @@ void main() {
     });
   });
 
+  group('build --clean runs clean then build (real subprocess)', () {
+    late Directory workdir;
+
+    setUp(() async {
+      workdir = await Directory.systemTemp.createTemp('zorphy_mt_buildclean_');
+      // Fixture: build_runner available offline; build.yaml references a
+      // nonexistent builder, so `clean` succeeds but `build` fails. The buggy
+      // single `clean build` invocation runs clean only and would report
+      // success without ever building.
+      final pkg = Directory('${workdir.path}/pkg')..createSync();
+      File('${pkg.path}/pubspec.yaml').writeAsStringSync('''
+name: fixture_pkg
+environment:
+  sdk: ^3.0.0
+dev_dependencies:
+  build_runner: 2.17.1
+''');
+      File('${pkg.path}/build.yaml').writeAsStringSync('''targets:
+  \$default:
+    builders:
+      ghost:fake:
+        import: package:ghost/pkg.dart
+        builderFactory: ghostBuilder
+''');
+      Directory('${pkg.path}/lib').createSync();
+      File('${pkg.path}/lib/seed.dart').writeAsStringSync('int seed = 1;\n');
+      final get = await Process.run('dart', ['pub', 'get', '--offline'],
+          workingDirectory: pkg.path);
+      expect(get.exitCode, 0, reason: 'fixture pub get --offline: ${get.stderr}');
+      server.workspaceRootOverride = pkg.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await workdir.delete(recursive: true);
+    });
+
+    test('build clean:true runs clean then build and surfaces the build failure',
+        () async {
+      // Buggy: one `clean build` invocation -> clean only -> spurious success.
+      // Fixed: clean, then build -> the build failure is surfaced.
+      final response = await _callTool('build', {'clean': true});
+      expect(
+        _isError(response),
+        isTrue,
+        reason: 'clean:true must run build and surface its failure, not '
+            'report success from clean alone: ${_text(response)}',
+      );
+      expect(_text(response), isNot(contains('was killed')));
+    });
+  });
+
   group('validate handler (findings rendering)', () {
     late Directory workdir;
     late Directory pkg;

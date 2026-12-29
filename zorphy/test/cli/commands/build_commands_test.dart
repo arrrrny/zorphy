@@ -59,7 +59,7 @@ void main() {
       ]);
     });
 
-    test('--clean inserts clean before build', () async {
+    test('--clean runs clean then build as two separate invocations', () async {
       final seen = <List<String>>[];
       await _run(
         BuildCommand(
@@ -70,12 +70,31 @@ void main() {
         ),
         ['build', '--clean'],
       );
-      expect(seen.single, [
-        'run',
-        'build_runner',
-        'clean',
-        'build',
-        '--delete-conflicting-outputs',
+      // The bug ran a single `clean build` invocation; build_runner dispatches
+      // on the first subcommand and never builds. Two invocations are required:
+      // clean, then build with the parity flag.
+      expect(seen, [
+        ['run', 'build_runner', 'clean'],
+        ['run', 'build_runner', 'build', '--delete-conflicting-outputs'],
+      ]);
+    });
+
+    test('a failing clean short-circuits and does not run build', () async {
+      final seen = <List<String>>[];
+      final code = await _run(
+        BuildCommand(
+          buildRunner: (args) async {
+            seen.add(args);
+            final isCleanOnly =
+                args.contains('clean') && !args.contains('build');
+            return isCleanOnly ? 3 : 7;
+          },
+        ),
+        ['build', '--clean'],
+      );
+      expect(code, 3, reason: 'clean failure is returned, not masked by build');
+      expect(seen, [
+        ['run', 'build_runner', 'clean'],
       ]);
     });
 

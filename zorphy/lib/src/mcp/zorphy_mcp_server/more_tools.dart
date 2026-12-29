@@ -111,13 +111,27 @@ Future<({int exitCode, String output})> runProcessCapturingOutput(
 
 Future<String> _build(Map<String, Object?> arguments) async {
   final bool clean = _optionalBool(arguments, 'clean') ?? false;
-  final args = <String>['run', 'build_runner', 'build'];
-  // Parity with the CLI `build --clean`: insert the clean subcommand before
-  // `build`, exactly as the CLI does.
-  if (clean) args.insert(2, 'clean');
+  if (clean) {
+    // build_runner dispatches on the first subcommand, so `clean build` in a
+    // single invocation runs clean only and never builds (the CLI had the same
+    // latent bug). Run clean and build as two invocations; surface a clean
+    // failure instead of masking it behind the build.
+    final cleanResult = await runProcessCapturingOutput(
+      'dart',
+      ['run', 'build_runner', 'clean'],
+      timeout: _buildTimeout,
+      workingDirectory: _workspaceRoot,
+    );
+    if (cleanResult.exitCode != 0) {
+      throw StateError(
+        'build_runner exited ${cleanResult.exitCode} (clean):\n'
+        '${cleanResult.output.trim()}',
+      );
+    }
+  }
   final result = await runProcessCapturingOutput(
     'dart',
-    args,
+    ['run', 'build_runner', 'build', '--delete-conflicting-outputs'],
     timeout: _buildTimeout,
     workingDirectory: _workspaceRoot,
   );

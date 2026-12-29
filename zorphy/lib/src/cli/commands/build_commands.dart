@@ -40,15 +40,20 @@ class BuildCommand extends Command<int> {
   Future<int> run() async {
     final isClean = argResults!['clean'] as bool;
 
-    final args = [
+    if (isClean) {
+      // build_runner dispatches on the first subcommand, so `clean build` in
+      // one invocation runs clean only. Run clean, then build as two
+      // invocations; a clean failure short-circuits before building.
+      final cleanCode = await _buildRunner(['run', 'build_runner', 'clean']);
+      if (cleanCode != 0) return cleanCode;
+    }
+
+    return _buildRunner([
       'run',
       'build_runner',
       'build',
       '--delete-conflicting-outputs',
-    ];
-    if (isClean) args.insert(2, 'clean');
-
-    return _buildRunner(args);
+    ]);
   }
 }
 

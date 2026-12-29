@@ -300,7 +300,15 @@ IndexDefinition _indexDefinition(Object? raw) {
   if (raw is! String) {
     throw _InvalidParams('Invalid params: "indexes" entries must be strings');
   }
-  return IndexDefinition.parse(raw);
+  try {
+    return IndexDefinition.parse(raw);
+  } on ArgumentError catch (error) {
+    // Malformed specs must be -32602, matching the `subtypes` sibling, not
+    // the catch-all isError result (tool_dispatch.dart).
+    throw _InvalidParams(
+      'Invalid params: malformed "indexes" spec "$raw": $error',
+    );
+  }
 }
 
 /// Confines the paths a creator DERIVES from an already-confined directory:
