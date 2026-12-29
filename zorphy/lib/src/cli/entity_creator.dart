@@ -1,6 +1,9 @@
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart' as ast;
 import 'package:code_builder/code_builder.dart';
+import 'package:dart_style/dart_style.dart';
 import 'package:path/path.dart' as p;
 
 import 'models/entity_config.dart';
@@ -189,20 +192,23 @@ class EntityCreator {
           .map((f) => normalizer.normalizeField(f))
           .toList();
 
-      final updatedContent = _insertFields(
+      final importResolver = ImportResolver(baseOutputDir: effectiveOutputDir);
+      final inserted = _insertFields(
         content,
         className,
         normalizedFields,
+        importResolver,
       );
 
       if (!dryRun) {
-        await file.writeAsString(updatedContent);
+        await file.writeAsString(inserted.content);
       }
 
       return EntityResult(
         className: className,
         filePath: filePath,
-        content: updatedContent,
+        content: inserted.content,
+        imports: inserted.addedImports,
         fields: normalizedFields,
         created: true,
       );

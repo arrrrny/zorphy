@@ -650,10 +650,13 @@ abstract class \$Todo {
             [const FieldDefinition(name: 'count', type: 'int')],
           );
           expect(result.isSuccess, isTrue, reason: result.error);
-          // The field lands at the top of the class body, before the method.
+          // The field lands at the END of the class body, after the existing
+          // member — issue #1456 replaces the regex "insert at the top when
+          // no getter exists" anchor with an AST end-of-body insertion, so
+          // new fields accumulate in order instead of jumping to the top.
           expect(
-            result.content.indexOf('get count'),
-            lessThan(result.content.indexOf('void run() {')),
+            result.content.indexOf('void run() {'),
+            lessThan(result.content.indexOf('get count')),
           );
           expect(parseString(content: result.content).errors, isEmpty);
         },
