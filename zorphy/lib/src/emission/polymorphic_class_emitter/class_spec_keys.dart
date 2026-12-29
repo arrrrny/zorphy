@@ -23,7 +23,7 @@ String _principalKeyBody(List<String> keyFields) {
   // #1392). The explicit type argument keeps the literal assignable to the
   // getter's `Map<String, Object?>` return regardless of component
   // nullability; the literal is not `const` (its values are instance getters).
-  return '<String, Object?>{${keyFields.map((key) => "${dartStringLiteral(key)}: $key").join(', ')}}';
+return '<String, Object?>{${keyFields.map((key) => "${dartStringLiteral(key)}: $key").join(', ')}}';
 }
 
 /// The generated key-type name of [node]'s hierarchy: the ROOT's
