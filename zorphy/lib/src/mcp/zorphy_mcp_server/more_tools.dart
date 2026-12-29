@@ -29,7 +29,7 @@ Future<String> _newEntity(Map<String, Object?> arguments) async {
 }
 
 Future<String> _createEntityFromJson(Map<String, Object?> arguments) async {
-  final String path = confineWorkspacePath(
+  final path = confineWorkspacePath(
     _requireString(arguments, 'path'),
     argument: 'path',
   );
@@ -38,15 +38,40 @@ Future<String> _createEntityFromJson(Map<String, Object?> arguments) async {
     throw StateError('JSON file not found: $path');
   }
   final decoded = jsonDecode(file.readAsStringSync());
-  if (decoded is! Map<String, Object?>) {
-    throw StateError('Expected a JSON object in $path');
+
+  // Descriptor mode (backward-compatible): the JSON is an entity descriptor
+  // ({name, archetype, fields}) and is passed through unchanged — this keeps
+  // existing callers working. A sample is clearly distinguished by the
+  // absence of a `fields` array.
+  if (decoded is Map<String, Object?> && decoded['fields'] is List) {
+    return _createEntity(<String, Object?>{'archetype': 'entity', ...decoded});
   }
-  // The tool schema requires only `path`, so a description without
-  // `archetype` is valid input — default it to `entity` (mirroring
-  // `new_entity`) instead of surfacing a raw `Null is not a subtype of
-  // String` cast error from `_createEntity`.
-  final entityArguments = <String, Object?>{'archetype': 'entity', ...decoded};
-  return _createEntity(entityArguments);
+
+  // Sample mode: the JSON is a sample instance. Infer the schema through the
+  // shared engine and generate the entity — identical to the CLI's from-json.
+  // `prefixNested` mirrors the CLI's --prefix-nested (default on): when false,
+  // nested entities get bare names instead of the cumulative parent prefix.
+  final prefixNested = arguments['prefixNested'] is bool
+      ? arguments['prefixNested'] as bool
+      : true;
+  final result = await FromJsonPipeline.generate(
+    sample: decoded,
+    name: p.basenameWithoutExtension(path),
+    outputDir: _confinedOutputDir(arguments),
+    prefixNested: prefixNested,
+    generateFilter: false,
+    dryRun: false,
+    confineDerived: (dir, file) {
+      confineWorkspacePath(dir, argument: 'outputDir');
+      confineWorkspacePath(file, argument: 'outputDir');
+    },
+  );
+  if (!result.isSuccess) {
+    throw StateError(result.error ?? 'Failed to create entity');
+  }
+  return 'Created entity: ${result.className}\n'
+      'Path: ${result.filePath}\n'
+      'Fields: ${result.fieldCount}';
 }
 
 /// Hard ceiling on a `build_runner` run before the child is killed.
