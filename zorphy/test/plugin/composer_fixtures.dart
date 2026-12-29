@@ -30,6 +30,7 @@ Future<String> composeFixture(
   void cleanup() {
     if (fixture.existsSync()) fixture.deleteSync(recursive: true);
   }
+
   addTearDown(cleanup);
   try {
     File('${fixture.path}/nodes.dart').writeAsStringSync(source);
