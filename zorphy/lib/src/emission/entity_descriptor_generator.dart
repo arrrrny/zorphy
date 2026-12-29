@@ -197,6 +197,7 @@ final class EntityDescriptorGenerator {
         node,
         ir,
         localQualNames: localQualNames,
+        pointerConsts: pointerConsts,
         rebuild:
             (
               n,
@@ -327,6 +328,7 @@ _descriptorLookupEntriesWithWire(
   ZorphyNodeIr root,
   PolymorphicIr ir, {
   required Set<String>? localQualNames,
+  required Map<String, String> pointerConsts,
   required _Rebuild rebuild,
 }) {
   final fields = <String>[];
@@ -344,6 +346,7 @@ _descriptorLookupEntriesWithWire(
     fields,
     pointers,
     wire,
+    pointerConsts,
     rebuild,
   );
   return (fieldConstructors: fields, pointers: pointers, wirePointers: wire);
@@ -361,6 +364,7 @@ void _collectEntries(
   List<String> outFields,
   List<String> outPointers,
   List<String> outWire,
+  Map<String, String> pointerConsts,
   _Rebuild rebuild,
 ) {
   for (final field in node.fields) {
@@ -402,6 +406,7 @@ void _collectEntries(
         outFields,
         outPointers,
         outWire,
+        pointerConsts,
         rebuild,
       );
       continue;
@@ -424,15 +429,30 @@ void _collectEntries(
     // value), so emit them as such — a bare expression here would not
     // type-check against the Field slots (issue #1450).
     final getClosure = '(entity) => $get';
-    final setClosure = prefix.isEmpty
-        ? '(entity, value) => $set'
-        : '(entity, value) => {\n$set\n}';
+    final setClosure = '(entity, value) => $set';
     outFields.add(
       '(Field<${root.cleanName}, Object?>('
       '${dartStringLiteral(field.name)}, $getClosure, $setClosure))',
     );
-    outPointers.add(dartStringLiteral(pointer));
-    outWire.add(dartStringLiteral(wirePointer));
+    // Reference the entity's own `#802` pointer constant for a top-level
+    // field instead of re-emitting the literal (#803: exactly one '/id'
+    // literal in the composed library, in the declaration). Nested leaves
+    // have no composite constant, so they keep the literal (correct — it
+    // duplicates no constant).
+    final topLevelConst = prefix.isEmpty ? pointerConsts[field.name] : null;
+    final wireName = field.wireName ?? field.name;
+    final wireConst =
+        (prefix.isEmpty && wireName == field.name) ? topLevelConst : null;
+    outPointers.add(
+      topLevelConst != null
+          ? '${root.cleanName}.$topLevelConst'
+          : dartStringLiteral(pointer),
+    );
+    outWire.add(
+      wireConst != null
+          ? '${root.cleanName}.$wireConst'
+          : dartStringLiteral(wirePointer),
+    );
   }
 }
 
@@ -446,6 +466,13 @@ String _nestedChainGet(String prefix, String leaf) {
 
 /// The write bridge for a nested leaf at [segments]: rebuild the containers
 /// outward through `copyWith` then the root (mirrors `_nestedSetter`).
+///
+/// Emitted as a single expression so the setter closure stays expression-bodied
+/// like the flat ones (a block-bodied arrow with `return` does not type-check
+/// against the `Field.set` slot — regression from the #1450 fix, see
+/// `test/emission/issue_821_nested_contract_mock_seed_test.dart`). Nullable
+/// intermediates are guarded with an inline `cond ? rebuilt : entity` instead
+/// of locals + early `return`.
 String _nestedChainSet(
   ZorphyNodeIr root,
   List<ZorphyIndexPathSegment> segments,
@@ -461,33 +488,31 @@ String _nestedChainSet(
       localQualNames: localQualNames,
     );
   }
-  final lines = <String>[];
   final containers = <String>[];
-  final locals = <String>{};
-  var current = 'entity';
+  final guards = <String>[];
+  var path = 'entity';
   for (var i = 0; i < segments.length - 1; i++) {
-    final expression = '$current.${segments[i].name}';
+    final expression = '$path.${segments[i].name}';
     if (segments[i].isNullable) {
-      var local = '_${segments[i].name}';
-      while (!locals.add(local)) {
-        local = '_$local';
-      }
-      lines
-        ..add('final $local = $expression;')
-        ..add('if ($local == null) return entity;');
-      containers.add(local);
-      current = local;
+      containers.add('$expression!');
+      guards.add('$expression != null');
     } else {
       containers.add(expression);
-      current = expression;
     }
+    path = expression;
   }
   var inner = 'value as $leafType';
   for (var i = segments.length - 2; i >= 0; i--) {
     inner = '${containers[i]}.copyWith(${segments[i + 1].name}: $inner)';
   }
-  lines.add(
-    'return ${rebuild(root, segments.first.name, segments.first.type, value: inner, cast: false, localQualNames: localQualNames)};',
+  final rebuilt = rebuild(
+    root,
+    segments.first.name,
+    segments.first.type,
+    value: inner,
+    cast: false,
+    localQualNames: localQualNames,
   );
-  return lines.join('\n');
+  if (guards.isEmpty) return rebuilt;
+  return '${guards.join(' && ')} ? $rebuilt : entity';
 }
