@@ -119,8 +119,7 @@ abstract class $Other extends Node {
     expect(otherPart, contains('Other'));
   });
 
-  test('an asset:-scoped package root is not treated as a filesystem dir',
-      () async {
+  test('an asset:-scoped package root is not treated as a filesystem dir', () async {
     // #1439: the old code passed a root through Uri.path / a raw substring and
     // would treat an asset: root as a bogus relative filesystem directory.
     // The guard must skip a non-file: root and degrade to the closure (or the
