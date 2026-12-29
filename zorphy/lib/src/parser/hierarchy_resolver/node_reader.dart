@@ -3,6 +3,72 @@
 /// Part of `hierarchy_resolver.dart`; see the facade for the resolver.
 part of '../hierarchy_resolver.dart';
 
+/// The node's direct super-types keyed by clean name, with the use-site type
+/// arguments (`$IntBox implements $Box<int>` records `Box -> ['int']`).
+///
+/// This is what lets `PolymorphicClassEmitter.isEmittableChild` tell a
+/// concrete instantiation of a generic parent apart from an unrelated node
+/// (#1452): `superTypes` alone carries the parent NODES, not the `Box<int>`
+/// binding, so a non-generic child of a generic parent was pruned silently.
+Map<String, List<String>> _superTypeArguments(ClassElement element) {
+  final result = <String, List<String>>{};
+  void record(InterfaceType type) {
+    final display = type.getDisplayString();
+    final bare = display.replaceAll(RegExp(r'<.*>'), '');
+    final key = bare.startsWith(r'$') ? bare.substring(1) : bare;
+    result[key] = type.typeArguments.map((a) => a.getDisplayString()).toList();
+  }
+  if (element.supertype != null) record(element.supertype!);
+  for (final interface in element.interfaces) {
+    record(interface);
+  }
+  return result;
+}
+
+/// Diagnoses the archetype-spec members the model does not support: a mixin
+/// that contributes instance fields (invisible to the field collector, so they
+/// would be silently dropped) and an extension-typed field (no boundary codec
+/// in the archetype model, so it would mis-emit). Both are reported instead of
+/// emitting wrong code (issue #1452, criterion 4).
+void _checkUnsupportedMixInsAndExtensions(
+  ClassElement element,
+  List<ZorphyDiagnostic> diagnostics,
+) {
+  for (final mixin in element.mixins) {
+    final mixinElement = mixin.element;
+    if (mixinElement.fields.any(
+      (f) => !f.isStatic && (f.name ?? '').isNotEmpty,
+    )) {
+      diagnostics.add(
+        ZorphyDiagnostic(
+          code: ZorphyDiagnosticCode.e013UnsupportedMixInOrExtension,
+          nodeName: element.name ?? '',
+          message: '${element.name} uses mixin '
+              '${mixin.getDisplayString()}, which declares '
+              'instance fields; mixin fields are not archetype payload and '
+              'would be dropped — flatten them into the class',
+        ),
+      );
+      return;
+    }
+  }
+  for (final field in element.fields) {
+    if (field.isStatic) continue;
+    if (field.type.element is ExtensionTypeElement) {
+      diagnostics.add(
+        ZorphyDiagnostic(
+          code: ZorphyDiagnosticCode.e013UnsupportedMixInOrExtension,
+          nodeName: element.name ?? '',
+          message: '${element.name} has an extension-typed field '
+              '${field.name}; extension types are not supported as archetype '
+              'payload — flatten it',
+        ),
+      );
+      return;
+    }
+  }
+}
+
 ZorphyNodeIr _nodeFor(
   ClassElement element,
   ArchetypeDeclaration declaration, {
@@ -24,6 +90,7 @@ ZorphyNodeIr _nodeFor(
   final userMembers = declaration.isUnion
       ? ArchetypeParser.unionUserMembers(element, memberBodies)
       : const <ZorphyUserMemberIr>[];
+  _checkUnsupportedMixInsAndExtensions(element, diagnostics);
   return ZorphyNodeIr(
     className: className,
     cleanName: cleanName,
@@ -57,6 +124,7 @@ ZorphyNodeIr _nodeFor(
     fields: _declaredFields(
       element,
       topLevelPayload: declaration.kind == ArchetypeKind.intent,
+      diagnostics: diagnostics,
     ),
     typeParameters: List.unmodifiable(
       element.typeParameters.map((parameter) => parameter.toString()),
@@ -66,6 +134,7 @@ ZorphyNodeIr _nodeFor(
       declaration.kind,
       diagnostics,
     ),
+    superTypeArguments: _superTypeArguments(element),
     variantFactories: variantFactories,
     userMembers: userMembers,
     computedGetters: _computedGetters(element, memberBodies),
@@ -256,36 +325,24 @@ bool _defaultInvokesArchetypeMember(String code) =>
     archetypeMemberReference.hasMatch(code);
 
 /// Whether [getter] is COMPUTED (declared with a body) rather than a
-/// payload field (issue #972).
+/// payload field (issue #972, widened by #1452).
 ///
 /// A field's induced getter is synthetic and an archetype's contract
 /// (`String get id;`) is abstract; only an explicit getter with a body is
 /// neither. An `external` getter has no body in this library either, so it
 /// stays payload.
 ///
-/// The body alone is not enough: `bool get paid => true;` on an entity that
-/// inherits no `paid` is a payload member the archetype chooses to spell as a
-/// getter, and every long-standing fixture in `test/runtime/` declares
-/// payload that way. #972 is about a member that **overrides** one the type
-/// already inherits — the union variant that answers its root's getter with a
-/// constant. That override adds no wire key of its own (the root already
-/// declares the key), so it is computed; a fresh name is not.
+/// #972 treated a getter as computed only when it OVERROOK an inherited one,
+/// which silently turned a standalone body getter — `String get fullName =>
+/// '$first $last';` — into a required stored field with the body discarded
+/// (#1452). The body alone decides it: a getter with a body computes, a
+/// body-less (abstract) redeclaration still promises the value and stays
+/// payload. `_computedGetters` additionally requires the body to be present in
+/// [bodyByName], so a body-less declaration never slips through as computed.
 bool _isComputedGetter(GetterElement getter, ClassElement owner) =>
     getter.isOriginDeclaration &&
     !getter.isAbstract &&
-    !getter.isExternal &&
-    _overridesInheritedGetter(getter, owner);
-
-/// Whether [getter]'s name is already declared by one of [owner]'s
-/// supertypes, so the body is an override rather than a new member.
-bool _overridesInheritedGetter(GetterElement getter, ClassElement owner) {
-  final name = getter.name;
-  if (name == null || name.isEmpty) return false;
-  for (final supertype in owner.allSupertypes) {
-    if (supertype.getGetter(name) != null) return true;
-  }
-  return false;
-}
+    !getter.isExternal;
 
 /// The getters [element] COMPUTES instead of storing, with their original
 /// body source read from [bodyByName] (issue #972).

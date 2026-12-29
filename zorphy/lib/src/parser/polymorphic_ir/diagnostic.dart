@@ -60,6 +60,25 @@ enum ZorphyDiagnosticCode {
   /// persisted digest, so the author has to exclude it explicitly.
   e010RedactedInDigest,
 
+  /// `ZORPHY_E011` — a private member (`_secret`) on an archetype spec.
+  /// Private fields are not archetype payload; they are rejected with a clear
+  /// diagnostic instead of being silently collected as stored wire fields
+  /// (issue #1452).
+  e011PrivateField,
+
+  /// `ZORPHY_E012` — a `@ZorphyField(unknownEnumValue:)` constant whose enum
+  /// does not match the field's enum type. Emitting it would write a
+  /// wrong-typed constant; the author has to fix the annotation
+  /// (issue #1452).
+  e012UnknownEnumTypeMismatch,
+
+  /// `ZORPHY_E013` — a mixin that contributes instance fields, or an
+  /// extension-typed field, on an archetype spec. Neither is supported in the
+  /// archetype spec model today; mixin fields would be silently dropped and an
+  /// extension-typed field would mis-emit, so the author is asked to flatten
+  /// them explicitly rather than get wrong code (issue #1452).
+  e013UnsupportedMixInOrExtension,
+
   /// `ZORPHY_LINT_NO_BOOL_FLAGS` — a behavioral or lifecycle `bool` on a
   /// `@ZorphyState` / `@ZorphyIntent` / polymorphic variant (ISSUE-005, #180).
   ///
@@ -106,6 +125,9 @@ final class ZorphyDiagnostic {
     ZorphyDiagnosticCode.e008DuplicateWireKey => 'ZORPHY_E008',
     ZorphyDiagnosticCode.e009InvalidIntentIdentity => 'ZORPHY_E009',
     ZorphyDiagnosticCode.e010RedactedInDigest => 'ZORPHY_E010',
+    ZorphyDiagnosticCode.e011PrivateField => 'ZORPHY_E011',
+    ZorphyDiagnosticCode.e012UnknownEnumTypeMismatch => 'ZORPHY_E012',
+    ZorphyDiagnosticCode.e013UnsupportedMixInOrExtension => 'ZORPHY_E013',
     ZorphyDiagnosticCode.lintNoBoolFlags => 'ZORPHY_LINT_NO_BOOL_FLAGS',
   };
 

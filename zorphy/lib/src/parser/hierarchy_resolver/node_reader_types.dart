@@ -32,7 +32,6 @@ List<String> _declaredInterfaces(
 ) {
   final resolved = element.interfaces;
   final sourceTexts = _implementsClauseTexts(element);
-  final ownTypeParameters = element.typeParameters.toSet();
   final interfaces = <String>[];
   for (var i = 0; i < resolved.length; i++) {
     final interface = resolved[i];
@@ -44,23 +43,9 @@ List<String> _declaredInterfaces(
     final text = i < sourceTexts.length
         ? sourceTexts[i]
         : interface.getDisplayString();
-    if (kind == ArchetypeKind.intent) {
-      final named = _typeParameterNamed(interface, ownTypeParameters);
-      if (named != null && _hasMembers(interface)) {
-        diagnostics.add(
-          ZorphyDiagnostic(
-            code: ZorphyDiagnosticCode.e006InterfaceTypeParameter,
-            nodeName: element.name ?? '',
-            message:
-                '${_cleanName(element.name ?? '')} implements $text, which '
-                'names its own type parameter $named and declares members; '
-                'the generated intent cannot prove it conforms, so the '
-                'interface is dropped',
-          ),
-        );
-        continue;
-      }
-    }
+    // #1452: the stale E006 drop is gone. The generated intent class declares
+    // its own type parameters (class_spec.dart), so an interface naming them
+    // (`Holder<T>` on `$Box<T>`) is valid and is KEPT, not dropped.
     interfaces.add(text);
   }
   return List.unmodifiable(interfaces);
@@ -98,23 +83,6 @@ List<String> _implementsClauseTexts(ClassElement element) {
 
 /// The name of the first type parameter of [element] that [type] names,
 /// directly or inside a type argument (`Holder<List<T>>`), or `null`.
-String? _typeParameterNamed(
-  DartType type,
-  Set<TypeParameterElement> parameters,
-) {
-  if (type is TypeParameterType) {
-    final parameter = type.element;
-    return parameters.contains(parameter) ? parameter.name : null;
-  }
-  if (type is InterfaceType) {
-    for (final argument in type.typeArguments) {
-      final named = _typeParameterNamed(argument, parameters);
-      if (named != null) return named;
-    }
-  }
-  return null;
-}
-
 /// The member names of [type] when it is an `enum`, in declaration order, or
 /// `const []` for any other type (issue #313).
 ///

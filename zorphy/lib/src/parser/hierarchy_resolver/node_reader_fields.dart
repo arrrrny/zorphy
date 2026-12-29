@@ -3,6 +3,37 @@
 /// Part of `hierarchy_resolver.dart`; see the facade for the resolver.
 part of '../hierarchy_resolver.dart';
 
+/// Validates that an `@ZorphyField(unknownEnumValue:)` constant is a member of
+/// the annotated element's OWN enum (issue #1452). A constant from a different
+/// enum would be emitted as a wrong-typed wire value; refuse it with a
+/// diagnostic instead.
+void _checkUnknownEnumValueType(
+  Element annotated,
+  DartType fieldType,
+  String nodeName,
+  List<ZorphyDiagnostic>? diagnostics,
+) {
+  if (diagnostics == null) return;
+  final fieldEnum = fieldType.element;
+  if (fieldEnum is! EnumElement) return;
+  for (final annotation in zorphyFieldChecker.annotationsOf(annotated)) {
+    final reader = ConstantReader(annotation).peek('unknownEnumValue');
+    if (reader == null || reader.isNull) continue;
+    final constantEnum = reader.objectValue.type?.element;
+    final member = reader.objectValue.variable?.name;
+    if (constantEnum is EnumElement && constantEnum != fieldEnum) {
+      diagnostics.add(
+        ZorphyDiagnostic(
+          code: ZorphyDiagnosticCode.e012UnknownEnumTypeMismatch,
+          nodeName: nodeName,
+          message: 'unknownEnumValue $member is from ${constantEnum.name}, '
+              'not the field enum ${fieldEnum.name}',
+        ),
+      );
+    }
+  }
+}
+
 /// The fields [element] declares itself, in declaration order.
 ///
 /// Getters are the shape every archetype fixture uses (`String get id;`);
@@ -17,6 +48,7 @@ part of '../hierarchy_resolver.dart';
 List<ZorphyFieldIr> _declaredFields(
   ClassElement element, {
   bool topLevelPayload = false,
+  List<ZorphyDiagnostic>? diagnostics,
 }) {
   final fields = <ZorphyFieldIr>[];
   final seen = <String>{};
@@ -66,13 +98,26 @@ List<ZorphyFieldIr> _declaredFields(
   };
   for (final getter in element.getters) {
     if (getter.isStatic) continue;
-    // A getter with a body is COMPUTED, not a stored field (issue #972):
-    // `String? get documentId => null;` must stay a getter on the generated
-    // class instead of becoming a constructor parameter and a wire key.
-    // Only a body-less getter (the archetype's `String get id;` contract) or
-    // a field's induced getter is payload.
-    if (_isComputedGetter(getter, element)) continue;
     final name = getter.name ?? '';
+    // A private member is not archetype payload (issue #1452): reject it with
+    // a clear diagnostic instead of silently collecting it as a stored field.
+    if (name.startsWith('_')) {
+      diagnostics?.add(
+        ZorphyDiagnostic(
+          code: ZorphyDiagnosticCode.e011PrivateField,
+          nodeName: element.name ?? '',
+          message: '${element.name ?? ''} has a private member $name; '
+              'private fields must be public and are not archetype payload',
+        ),
+      );
+      continue;
+    }
+    // A getter with a body is COMPUTED, not a stored field (issues #972/#1452):
+    // `String? get documentId => null;` stays a getter on the generated class
+    // instead of becoming a constructor parameter and a wire key. Only a
+    // body-less getter (the archetype's `String get id;` contract) or a
+    // field's induced getter is payload.
+    if (_isComputedGetter(getter, element)) continue;
     if (!seen.add(name)) continue;
     final type = getter.returnType;
     final written = declaredTypeText(type, getter.firstFragment);
@@ -96,6 +141,11 @@ List<ZorphyFieldIr> _declaredFields(
       getter.firstFragment,
       element.library,
     );
+    _checkUnknownEnumValueType(getter, type, element.name ?? '', diagnostics);
+    final declaringField = _declaringField(declaredByName, name);
+    if (declaringField != null) {
+      _checkUnknownEnumValueType(declaringField, type, element.name ?? '', diagnostics);
+    }
     fields.add(
       ZorphyFieldIr(
         name: name,

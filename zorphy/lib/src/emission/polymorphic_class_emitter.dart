@@ -122,7 +122,23 @@ final class PolymorphicClassEmitter {
   /// takes no arguments, so any child is emittable under it.
   static bool isEmittableChild(ZorphyNodeIr child, ZorphyNodeIr parent) =>
       parent.typeParameters.isEmpty ||
-      child.typeParameters.length == parent.typeParameters.length;
+      child.typeParameters.length == parent.typeParameters.length ||
+      _isConcreteInstantiation(child, parent);
+
+  /// Whether [child] is a concrete instantiation of the generic [parent]:
+  /// non-generic itself, but its recorded super-type binding for [parent]
+  /// supplies concrete (non-type-parameter) arguments — an IntBox implementing
+  /// Box-of-int under Box-of-a-type-param (#1452). Without the binding recorded
+  /// on the node, a non-generic child of a generic parent was pruned with zero
+  /// diagnostic.
+  static bool _isConcreteInstantiation(ZorphyNodeIr child, ZorphyNodeIr parent) {
+    if (child.typeParameters.isNotEmpty) return false;
+    final args = child.superTypeArguments[parent.cleanName];
+    if (args == null || args.isEmpty) return false;
+    if (args.length != parent.typeParameters.length) return false;
+    final paramNames = bareParameterNames(parent.typeParameters).toSet();
+    return args.every((arg) => !paramNames.contains(arg));
+  }
 
   /// The bare names of [typeParameters] (`T extends num` -> `T`), in order.
   static List<String> bareParameterNames(List<String> typeParameters) => [
@@ -157,19 +173,70 @@ final class PolymorphicClassEmitter {
   /// [target] is declared: the target's bound must be satisfied by the
   /// source's bound.
   ///
-  /// Bounds are compared textually — the emission pipeline has no type system
-  /// to ask — so the check is deliberately conservative: an unbounded target
-  /// always accepts, a bounded target accepts only the SAME bound, and a
-  /// bounded target under an unbounded source refuses. A subtype bound that
-  /// would satisfy (`int` under `num`) refuses too; refusing withholds the
-  /// dependent surface (a matcher, a morph method) instead of emitting an
-  /// argument that violates `type_argument_not_matching_bounds`.
+  /// Bounds are compared by subtyping (issue #1452): the old textual equality
+  /// refused `int <: num`. [boundSubtype] knows the numeric hierarchy and
+  /// generic covariance; anything it does not know falls back to equality, so
+  /// an unknown relation still refuses rather than emits an invalid argument.
   static bool typeParameterSatisfies(String source, String target) {
     final targetBound = _boundOf(target);
     if (targetBound == null) return true;
     final sourceBound = _boundOf(source);
     if (sourceBound == null) return false;
-    return sourceBound == targetBound;
+    return boundSubtype(sourceBound, targetBound);
+  }
+
+  /// Whether [sub] is a [super_] type, by source text: exact equality, the
+  /// numeric hierarchy (`int` and `double` are subtypes of `num`, both of
+  /// `Object`), and generic covariance (`List` of `int` is a subtype of
+  /// `List` of `num`). Bounds are compared without a full type system — the
+  /// known relations are the ones the pipeline emits; an unknown relation
+  /// refuses (fails closed).
+  static bool boundSubtype(String sub, String super_) {
+    if (sub == super_) return true;
+    const numericSupertypes = <String, List<String>>{
+      'int': ['num', 'Object', 'Object?'],
+      'double': ['num', 'Object', 'Object?'],
+      'num': ['Object', 'Object?'],
+    };
+    for (final candidate in numericSupertypes[sub] ?? const <String>[]) {
+      if (candidate == super_) return true;
+    }
+    final subOpen = sub.indexOf('<');
+    final superOpen = super_.indexOf('<');
+    if (subOpen >= 0 && superOpen >= 0) {
+      final subBase = sub.substring(0, subOpen).trim();
+      final superBase = super_.substring(0, superOpen).trim();
+      if (subBase != superBase) return false;
+      final subArgs = _splitTypeArgs(sub.substring(subOpen + 1, sub.lastIndexOf('>')));
+      final superArgs = _splitTypeArgs(super_.substring(superOpen + 1, super_.lastIndexOf('>')));
+      if (subArgs.length != superArgs.length) return false;
+      for (var i = 0; i < subArgs.length; i++) {
+        if (!boundSubtype(subArgs[i], superArgs[i])) return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /// Split a type-argument list on top-level commas (one level of nesting is
+  /// enough for bounds; a nested generic is compared as its own text).
+  static List<String> _splitTypeArgs(String inner) {
+    final parts = <String>[];
+    final buffer = StringBuffer();
+    var depth = 0;
+    for (final char in inner.split('')) {
+      if (char == '<') depth++;
+      if (char == '>') depth--;
+      if (char == ',' && depth == 0) {
+        parts.add(buffer.toString().trim());
+        buffer.clear();
+      } else {
+        buffer.write(char);
+      }
+    }
+    final last = buffer.toString().trim();
+    if (last.isNotEmpty) parts.add(last);
+    return parts;
   }
 
   /// [type] with every identifier in [from] replaced by the name at the same
