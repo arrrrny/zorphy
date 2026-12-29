@@ -84,10 +84,6 @@ zorphy/lib/src/plugin/zorphy_plugin.dart
 zorphy_annotation/lib/src/list_patch_op.dart
 zorphy_annotation/lib/src/map_patch_op.dart
 zorphy_annotation/lib/src/patch.dart
-zorphy_annotation/lib/src/patch_base.dart
-zorphy_annotation/lib/src/patch_values.dart
-zorphy_annotation/lib/src/patch_wire/op_decode.dart
-zorphy_annotation/lib/src/patch_wire/patch_decode.dart
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
 zorphy_annotation/lib/src/query/field.dart
 zorphy_annotation/lib/src/query/query_iterables.dart
