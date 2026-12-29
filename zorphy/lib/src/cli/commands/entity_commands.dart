@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 
-import '../../utils/naming_utils.dart';
+import '../../json_to_entity/from_json_pipeline.dart';
 import '../entity_creator.dart';
 import '../models/entity_config.dart';
 import '../utils/field_parser.dart';
@@ -340,179 +340,27 @@ class FromJsonCommand extends Command<int> {
       return 1;
     }
 
-    final json = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    final json = jsonDecode(await file.readAsString());
     final name =
         argResults!['name'] as String? ?? p.basenameWithoutExtension(file.path);
 
-    final fields = <FieldDefinition>[];
-    final nested = <Map<String, dynamic>>[];
-
-    _parseJsonFields(json, fields, nested, prefix: name);
-
-    final config = EntityConfig(
+    // Infer + generate through the shared engine/pipeline so the CLI and the
+    // MCP `create_entity_from_json` (sample mode) produce identical output.
+    final result = await FromJsonPipeline.generate(
+      sample: json,
       name: name,
       outputDir: argResults!['output'] as String?,
-      fields: fields,
-      generateFilter: argResults!['filter'] as bool,
       prefixNested: argResults!['prefix-nested'] as bool,
+      generateFilter: argResults!['filter'] as bool,
       dryRun: argResults!['dry-run'] as bool,
     );
-
-    final creator = EntityCreator(
-      baseOutputDir: argResults!['output'] as String?,
-    );
-
-    // Generate every nested entity the root (and its descendants) references
-    // before the root, so the root's imports resolve to real files (#1385).
-    // A nested failure aborts before the root is emitted: the root would
-    // otherwise import missing files while exiting 0 (#1389).
-    for (final entry in nested) {
-      final code = await _generateNestedTree(
-        creator,
-        entry['json'] as Map<String, dynamic>,
-        entry['name'] as String,
-        outputDir: argResults!['output'] as String?,
-        prefixNested: argResults!['prefix-nested'] as bool,
-        generateFilter: argResults!['filter'] as bool,
-        dryRun: argResults!['dry-run'] as bool,
-      );
-      if (code != 0) return code;
-    }
-
-    final result = await creator.create(config);
 
     if (result.isSuccess) {
       out.writeln('Created entity: ${result.filePath}');
       return 0;
     } else {
-      err.writeln('${result.error}');
+      err.writeln('Error: ${result.error ?? 'Failed to create entity'}');
       return 1;
     }
-  }
-
-  /// Generates [name] and, recursively, every nested object / object-array
-  /// entity reachable from [json], each written as
-  /// `<outputDir>/<snakeName>/<snakeName>.dart` — the files the referencing
-  /// entity imports (#1385).
-  Future<int> _generateNestedTree(
-    EntityCreator creator,
-    Map<String, dynamic> json,
-    String name, {
-    required String? outputDir,
-    required bool prefixNested,
-    required bool generateFilter,
-    required bool dryRun,
-  }) async {
-    final fields = <FieldDefinition>[];
-    final children = <Map<String, dynamic>>[];
-    _parseJsonFields(json, fields, children, prefix: name);
-
-    final result = await creator.create(
-      EntityConfig(
-        name: name,
-        outputDir: outputDir,
-        fields: fields,
-        generateFilter: generateFilter,
-        prefixNested: prefixNested,
-        dryRun: dryRun,
-      ),
-    );
-
-    if (!result.isSuccess) {
-      err.writeln(result.error);
-      return 1;
-    }
-
-    for (final child in children) {
-      final code = await _generateNestedTree(
-        creator,
-        child['json'] as Map<String, dynamic>,
-        child['name'] as String,
-        outputDir: outputDir,
-        prefixNested: prefixNested,
-        generateFilter: generateFilter,
-        dryRun: dryRun,
-      );
-      if (code != 0) return code;
-    }
-    return 0;
-  }
-
-  void _parseJsonFields(
-    Map<String, dynamic> json,
-    List<FieldDefinition> fields,
-    List<Map<String, dynamic>> nested, {
-    required String prefix,
-  }) {
-    for (final entry in json.entries) {
-      final key = entry.key;
-      final value = entry.value;
-
-      final isNullable = key.endsWith('?');
-      final fieldName = isNullable ? key.substring(0, key.length - 1) : key;
-
-      if (value is Map<String, dynamic>) {
-        final nestedName = NamingUtils.toPascalCase(fieldName);
-        nested.add({'name': '$prefix$nestedName', 'json': value});
-        fields.add(
-          FieldDefinition(
-            name: fieldName,
-            type: '\$$prefix$nestedName',
-            nullable: isNullable,
-          ),
-        );
-      } else if (value is List && value.isNotEmpty && value.first is Map) {
-        final nestedName = NamingUtils.toPascalCase(_singularize(fieldName));
-        nested.add({
-          'name': '$prefix$nestedName',
-          'json': value.first as Map<String, dynamic>,
-        });
-        fields.add(
-          FieldDefinition(
-            name: fieldName,
-            type: 'List<\$$prefix$nestedName>',
-            nullable: isNullable,
-          ),
-        );
-      } else {
-        final type = _inferType(value);
-        // A null JSON value has no concrete type. Emit `Object?` rather than
-        // `dynamic`: the build_runner builder re-emits a `dynamic` field as
-        // `dynamic?` in the generated part, an `unnecessary_question_mark`
-        // that fails the clean-build acceptance (#1385). `Object?` is an
-        // allowed inference for null and stays clean through the builder.
-        // Non-null values keep their inferred kind; a non-null `dynamic` (not
-        // reachable from JSON) is not marked nullable.
-        final isNull = value == null;
-        final resolvedType = isNull ? 'Object' : type;
-        final nullable = isNullable || isNull;
-        fields.add(
-          FieldDefinition(
-            name: fieldName,
-            type: resolvedType,
-            nullable: nullable,
-          ),
-        );
-      }
-    }
-  }
-
-  String _inferType(dynamic value) {
-    if (value == null) return 'dynamic';
-    if (value is String) {
-      return DateTime.tryParse(value) != null ? 'DateTime' : 'String';
-    }
-    if (value is int) return 'int';
-    if (value is double) return 'double';
-    if (value is bool) return 'bool';
-    if (value is List) return 'List<dynamic>';
-    return 'dynamic';
-  }
-
-  String _singularize(String s) {
-    if (s.endsWith('ies')) return '${s.substring(0, s.length - 3)}y';
-    if (s.endsWith('es')) return s.substring(0, s.length - 2);
-    if (s.endsWith('s')) return s.substring(0, s.length - 1);
-    return s;
   }
 }
