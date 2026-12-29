@@ -1,5 +1,7 @@
-/// CLI entry point - only imports what's needed for entity creation
-/// This avoids pulling in heavy dependencies like analyzer, source_gen, etc.
+/// CLI entry point - exports the entity-creation / CLI API (entity creator,
+/// models, project validator, version checker, doctor service, naming utils).
+/// Note: this barrel exports `project_validator.dart`, which pulls in `analyzer`,
+/// so loading this entrypoint does load analyzer (it is not analyzer-free).
 library;
 
 export 'src/cli/entity_creator.dart';

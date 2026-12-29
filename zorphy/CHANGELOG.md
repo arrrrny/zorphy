@@ -14,8 +14,22 @@
   and `lib/src/common/name_type.dart` (core symbols are live — 54 `lib/` and
   112/263 test references), `lib/src/cli/entity_creator/creation_helpers.dart`
   (`_packageRelativeOutputDir` is called from `cli/entity_creator.dart:69`),
-  and `UpdateCheckResult.statusCode` (public API, outside this cleanup's scope).
+  and `UpdateCheckResult.statusCode` (public API, outside this cleanup's scope.)
 
+### Removed
+
+- Dead v2 scripts (`zorphy/publish.sh`, `zorphy_annotation/publish.sh` — which
+  bypassed the monorepo lockstep gates — `zorphy/fix_test.sh`,
+  `zorphy/test_cli.sh`, `zorphy/test_cli_nested_objects.sh` — which invoked
+  removed CLI flags, and `zorphy/build_mcp.sh`, duplicated by
+  `scripts/build-binaries.sh`) plus `zorphy/MEMORY_OPTIMIZATION.md` and the
+  empty `SharedResources` busy-wait singleton in
+  `lib/src/mcp/zorphy_mcp_server.dart`, and the retired
+  `.workarounds/crosslib-final-class-extends/` + `.workarounds/from-json-nested-entities/`.
+- Stale doc comments: `scripts/check_version_sync.sh` (pre-#1226 two-pin text),
+  `zorphy/lib/zorphy_cli.dart` (claimed analyzer-free despite exporting
+  `project_validator.dart`), and `AGENTS.md` §3.9 (claimed
+  `zorphy_migrator/lib/src/rewriter.dart` had no test — it has one).
 ## [3.11.8] - 2026-12-29
 
 ### Fixed

@@ -24,3 +24,10 @@ Live suite:
 
 `dart analyze --fatal-infos` on the changed lib/test files: No issues found.
 Mutation inventory: 12/12 pass. Test-pairing gate: OK (baseline clean, shrank-only).
+
+## Note — SharedResources compat-shim removal (criterion #2)
+Also removed the empty `SharedResources` busy-wait singleton from
+`lib/src/mcp/zorphy_mcp_server.dart`, its `await` in `main`, and its group in
+`zorphy/test/mcp/zorphy_mcp_server_contract_test.dart` (behavior-preserving:
+the await was a no-op lazy init). The MCP contract suite still passes 6/6 on the
+remaining groups; `dart analyze --fatal-infos` clean on the edited files.

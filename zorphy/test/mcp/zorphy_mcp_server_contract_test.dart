@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zorphy/src/mcp/zorphy_mcp_server.dart';
 import 'package:zorphy/src/version.dart';
 
 import '../support/mcp_harness.dart';
@@ -18,19 +17,6 @@ import '../support/mcp_harness.dart';
 /// end-to-end tool flows; duplicating them here would only make every mutant
 /// pay for them again.
 void main() {
-  group('SharedResources', () {
-    test('instance is one singleton', () async {
-      final concurrent = await Future.wait([
-        SharedResources.instance,
-        SharedResources.instance,
-        SharedResources.instance,
-      ]);
-      expect(identical(concurrent[0], concurrent[1]), isTrue);
-      expect(identical(concurrent[1], concurrent[2]), isTrue);
-      expect(identical(concurrent[0], await SharedResources.instance), isTrue);
-    });
-  });
-
   group('stdio contract', () {
     late Directory workdir;
 

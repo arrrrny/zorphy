@@ -5,24 +5,18 @@
 # Usage: ./scripts/check_version_sync.sh
 # Exit code: 0 = in sync, 1 = diverged.
 #
-# Two pins are admissible, because a release has two legitimate shapes and this
-# script has to be runnable in both (issue #1104 shipped with them contradicting
-# each other):
-#
-#   * `^<current version>` — the POST-publish shape publish.sh writes once the
-#     new versions are on pub.dev;
-#   * `^<previously published version>` — the PRE-publish shape a release commit
-#     carries, because the version it names is not on the registry yet. The
-#     `^<version>` bump cannot land in the same commit as the version bump: the
-#     pristine clone the pre-publish gate resolves has no such version to
-#     resolve against.
-#
-# `check_internal_constraints.sh` holds the other half of the same invariant (a
-# pin must ADMIT the previously published release and stay on its base line), so
-# between them exactly the two shapes above are legal and a pin two releases
-# stale is still rejected. The previously published version is read from the
-# `annotation-v*` tags, the same source that script uses, so the two cannot
-# disagree about what "previously published" means.
+# The strict invariant is enforced by `check_internal_constraints.sh` (issue
+# #1226): each internal `zorphy_annotation` constraint must NAME the release
+# being cut — its base matches the version and its floor EQUALS the release
+# version (`^<version>`), because zorphy's generator emits code referencing
+# annotation APIs from the same synchronized release. The older rule (merely
+# ADMITTING the previously published release) is superseded: it let a stale
+# floor ship. This script complements it — it checks the three packages are
+# version-locked and that each `zorphy_annotation` dependency is a local path or
+# an admissible pin (a caret on the current or the previously published
+# version, or `path`) that the pre-publish pristine clone can resolve. The
+# previously published version is read from the `annotation-v*` tags, the same
+# source `check_internal_constraints.sh` uses.
 
 set -euo pipefail
 
