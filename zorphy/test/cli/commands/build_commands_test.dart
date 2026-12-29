@@ -51,15 +51,10 @@ void main() {
         ['build'],
       );
       expect(code, 0);
-      expect(seen.single, [
-        'run',
-        'build_runner',
-        'build',
-        '--delete-conflicting-outputs',
-      ]);
+      expect(seen.single, ['run', 'build_runner', 'build']);
     });
 
-    test('--clean inserts clean before build', () async {
+    test('--clean runs clean then build as separate processes', () async {
       final seen = <List<String>>[];
       await _run(
         BuildCommand(
@@ -70,12 +65,9 @@ void main() {
         ),
         ['build', '--clean'],
       );
-      expect(seen.single, [
-        'run',
-        'build_runner',
-        'clean',
-        'build',
-        '--delete-conflicting-outputs',
+      expect(seen, [
+        ['run', 'build_runner', 'clean'],
+        ['run', 'build_runner', 'build'],
       ]);
     });
 
@@ -110,12 +102,7 @@ void main() {
         ['watch'],
       );
       expect(code, 0);
-      expect(seen.single, [
-        'run',
-        'build_runner',
-        'watch',
-        '--delete-conflicting-outputs',
-      ]);
+      expect(seen.single, ['run', 'build_runner', 'watch']);
     });
 
     test('the child exit code is returned', () async {

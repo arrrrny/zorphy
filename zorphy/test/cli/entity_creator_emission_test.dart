@@ -337,16 +337,15 @@ abstract class \$Todo {
       );
 
       expect(result.isSuccess, isTrue, reason: result.error);
-      expect(
-        result.content,
-        contains("import 'package:json_annotation/json_annotation.dart';"),
-      );
+      // #1455: the dead @JsonValue emission is gone — the boundary codec
+      // addresses enum values by their Dart member (.name), so no
+      // json_annotation import and no @JsonValue annotation is emitted, even
+      // for member:wire inputs.
+      expect(result.content, isNot(contains('json_annotation')));
       expect(result.content, contains('enum Status {'));
-      expect(result.content, contains("@JsonValue('INACTIVE')"));
-      // A reserved word is escaped as a member but keeps its wire name.
+      expect(result.content, contains('inactive'));
       expect(result.content, contains('as_'));
-      expect(result.content, contains("@JsonValue('as')"));
-      expect(result.content, isNot(contains('@JsonValue(\'active\')')));
+      expect(result.content, isNot(contains('@JsonValue')));
 
       final index = await File(p.join(tmp.path, 'enums', 'index.dart'))
           .readAsString();

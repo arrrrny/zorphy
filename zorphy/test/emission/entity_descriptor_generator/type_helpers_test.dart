@@ -117,6 +117,50 @@ void main() {
       expect(_fields(_ir([root, leaf])).keys, [r'$Base']);
     });
 
+    test('a hierarchy root with a local leaf is described when filtered', () {
+      final leafRefs = <ZorphyNodeIr>[];
+      final rootRefs = <ZorphyNodeIr>[];
+      final leaf = _node(
+        r'$Child',
+        superTypes: rootRefs,
+        fields: [_fld('id', 'String')],
+      );
+      final root = _node(
+        r'$Base',
+        concreteLeaf: false,
+        directSubTypes: leafRefs,
+      );
+      rootRefs.add(root);
+      leafRefs.add(leaf);
+      final fields = EntityDescriptorGenerator(
+        _ir([root, leaf]),
+        localQualNames: {r'test.dart#$Child'},
+      ).descriptorFields();
+      expect(fields.keys, [r'$Base']);
+    });
+
+    test('a hierarchy root whose leaf is foreign is not described', () {
+      final leafRefs = <ZorphyNodeIr>[];
+      final rootRefs = <ZorphyNodeIr>[];
+      final leaf = _node(
+        r'$Child',
+        superTypes: rootRefs,
+        fields: [_fld('id', 'String')],
+      );
+      final root = _node(
+        r'$Base',
+        concreteLeaf: false,
+        directSubTypes: leafRefs,
+      );
+      rootRefs.add(root);
+      leafRefs.add(leaf);
+      final fields = EntityDescriptorGenerator(
+        _ir([root, leaf]),
+        localQualNames: {r'test.dart#$Other'},
+      ).descriptorFields();
+      expect(fields, isEmpty);
+    });
+
     test('a root whose only leaf is under a generic node is not described', () {
       // `_hasLocalPatch` gates on `_concreteLeavesBelow(node)` (the patch-walk
       // leaf set, which prunes generic children), so a root whose only concrete

@@ -4,6 +4,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 
 import 'model.dart';
+part 'mapping_internal.dart';
 
 /// Renders a [FreezedClassModel] as zorphy v3 source text.
 ///
@@ -66,16 +67,6 @@ class ZorphyRenderer {
     // migrator's output byte-for-byte and CI runs `dart format --set-exit-if-
     // changed .`).
     return _emit(specs).trimRight();
-  }
-
-  /// Formats [specs] as one Dart library, formatted once.
-  String _emit(List<Spec> specs) {
-    final library = Library((b) => b.body.addAll(specs));
-    final raw = library
-        .accept(DartEmitter(useNullSafetySyntax: true))
-        .toString();
-    return DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
-        .format(raw);
   }
 
   /// Rewrites a field type for the exchangeable dialect: references to
@@ -325,6 +316,27 @@ class ZorphyRenderer {
       for (final methodSource in model.staticMethods) {
         c.methods.add(_parseStaticFactory(methodSource, model.name));
       }
+    });
+  }
+
+  Method _exchangeableFieldGetter(FreezedField field) {
+    final docs = <String>[];
+    if (field.docComment != null) {
+      docs.addAll(_sanitizeDoc(field.docComment!).split('\n'));
+    }
+    final annotations = <Expression>[
+      if (field.defaultExpression != null)
+        _annotationExpression(
+          '@JsonKey(defaultValue: ${field.defaultExpression})',
+        ),
+    ];
+    return Method((m) {
+      m
+        ..name = field.name
+        ..type = MethodType.getter
+        ..returns = refer(_convertExchangeableType(field.type))
+        ..docs.addAll(docs)
+        ..annotations.addAll(annotations);
     });
   }
 

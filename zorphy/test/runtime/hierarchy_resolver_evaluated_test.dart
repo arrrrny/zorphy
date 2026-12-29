@@ -1532,14 +1532,15 @@ abstract class \$Ratio {
         final dropped = _diags(
           ir,
           ZorphyDiagnosticCode.e002MixedArchetypes,
-        ).where((d) => d.message.contains('union edge is dropped'));
+        ).where((d) => d.message.contains('would be silently dropped'));
         expect(dropped, hasLength(1));
         expect(
           dropped.first.message,
-          r'Stray is a variant of AppFailure but also implements OtherRoot; '
-          'the union edge is dropped',
+          'Stray has multiple archetype supertypes (OtherRoot, AppFailure); '
+          'only OtherRoot is used and AppFailure would be silently dropped '
+          '(mixed/diamond archetypes)',
         );
-        expect(dropped.first.nodeName, 'AppFailure');
+        expect(dropped.first.nodeName, 'Stray');
         final other = _root(ir, 'OtherRoot');
         expect(other.directSubTypes.map((n) => n.cleanName), ['Stray']);
         expect(_descendant(ir, 'Stray').isSyntheticLeaf, isTrue);
@@ -1596,26 +1597,27 @@ abstract class \$Ratio {
     );
   });
 
-  group('generic interfaces on intents (E006 member-drop removed)', () {
-    test('an interface naming the own parameter is kept, not dropped', () async {
+  group('generic interfaces on intents (ZORPHY_E011 member-drop)', () {
+    test('an interface naming the own parameter with members is dropped; a '
+        'marker is kept', () async {
       await _withLibrary({'interfaces.dart': _interfaceSource}, (
         library,
       ) async {
         final ir = HierarchyResolver.resolveLibrary(library);
-        final e006 = _diags(
+        final drops = _diags(
           ir,
           ZorphyDiagnosticCode.e011InterfaceTypeParameter,
         );
-        String messagesOf(String node) => e006
+        String messagesOf(String node) => drops
             .where((diagnostic) => diagnostic.nodeName == node)
             .map((diagnostic) => diagnostic.message)
             .join('\n');
 
-        // #1452 removed the stale E006 member-drop: an interface naming the
-        // intent's own type parameter is kept, not dropped.
-        expect(messagesOf(r'$HolderIntent'), isEmpty);
-        // The same T through a nested type argument is kept too.
-        expect(messagesOf(r'$NestedIntent'), isEmpty);
+        // The generated intent cannot prove it conforms to a member-declaring
+        // interface that names its own type parameter (#1453 E011 drop).
+        expect(messagesOf(r'$HolderIntent'), contains('Holder<T>'));
+        // The same T is found through a nested type argument.
+        expect(messagesOf(r'$NestedIntent'), contains('Holder<List<T>>'));
         // A marker interface has no members: nothing is proven unsafe.
         expect(messagesOf(r'$MarkerIntent'), isEmpty);
       });

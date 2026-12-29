@@ -364,4 +364,169 @@ abstract class \$ZfaDigestFlags {
     expect(_field(specs, 'ZfaDigestFlags', 'both').isIgnored, isTrue);
     expect(_field(specs, 'ZfaDigestFlags', 'both').includeInDigest, isFalse);
   });
+
+  test('field: static and private getters are skipped', () async {
+    final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaVisibility {
+  String get id;
+  static final String serverVersion = '1';
+  String get _secret => 'x';
+}
+''');
+    final names = specs.single.variants.single.fields.map((f) => f.name);
+    expect(names, contains('id'));
+    expect(names, isNot(contains('serverVersion')));
+    expect(names, isNot(contains('_secret')));
+  });
+
+  test(
+    'field: a non-Set single-argument generic is not read as a Set',
+    () async {
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class ZfaBox<T> {}
+
+@ZorphyValue()
+abstract class \$ZfaGenerics {
+  ZfaBox<int> boxed;
+}
+''');
+      final boxed = _field(specs, 'ZfaGenerics', 'boxed');
+      expect(boxed.typeKind, ContractFieldTypeKind.object);
+      expect(boxed.dartTypeSource, 'ZfaBox<int>');
+    },
+  );
+
+  test('field: a non-Map two-argument generic is not read as a Map', () async {
+    final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class ZfaPair<K, V> {}
+
+@ZorphyValue()
+abstract class \$ZfaPairs {
+  ZfaPair<int, String> pair;
+}
+''');
+    final pair = _field(specs, 'ZfaPairs', 'pair');
+    expect(pair.typeKind, ContractFieldTypeKind.object);
+    expect(pair.dartTypeSource, 'ZfaPair<int, String>');
+  });
+
+  test(
+    'field: a shadowed List or Set type keeps its spelling under an override',
+    () async {
+      const overriding = ZorphyContractExtractor(
+        typeOverrides: {
+          'ZfaShadow.listy': 'String',
+          'ZfaShadow.setty': 'String',
+        },
+      );
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+class List<T> {}
+
+class Set<T> {}
+
+@ZorphyValue()
+abstract class \$ZfaShadow {
+  List<int> listy;
+  Set<int> setty;
+}
+''', extractor: overriding);
+      final listy = _field(specs, 'ZfaShadow', 'listy');
+      expect(listy.dartTypeSource, 'List<int>');
+      final setty = _field(specs, 'ZfaShadow', 'setty');
+      expect(setty.dartTypeSource, 'Set<int>');
+    },
+  );
+
+  test(
+    'field: a type-parameter field is not resolved to a same-named archetype',
+    () async {
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaLeaf {
+  String get leafId;
+}
+
+@ZorphyValue()
+abstract class \$ZfaBase<ZfaLeaf> {
+  ZfaLeaf get value;
+}
+
+@ZorphyValue()
+abstract class \$ZfaHolder extends \$ZfaBase<\$ZfaLeaf> {}
+''');
+      final value = _field(specs, 'ZfaHolder', 'value');
+      expect(value.typeKind, ContractFieldTypeKind.object);
+      expect(value.dartTypeSource, 'ZfaLeaf');
+    },
+  );
+
+  test(
+    'field: a generated concrete class resolves to its annotated archetype',
+    () async {
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaChild {
+  String get name;
+}
+
+class ZfaChild extends \$ZfaChild {}
+
+@ZorphyValue()
+abstract class \$ZfaParent {
+  ZfaChild child;
+}
+''');
+      final child = _field(specs, 'ZfaParent', 'child');
+      expect(child.typeKind, ContractFieldTypeKind.nestedZorphy);
+      expect(child.nestedVariant, isNotNull);
+    },
+  );
+
+  test(
+    'field: a map key sub-field inherits the owner.field override',
+    () async {
+      const overriding = ZorphyContractExtractor(
+        typeOverrides: {'ZfaOverride.lookup': 'int'},
+      );
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaOverride {
+  Map<String, int> lookup;
+}
+''', extractor: overriding);
+      final lookup = _field(specs, 'ZfaOverride', 'lookup');
+      expect(lookup.keyType!.dartTypeSource, 'int');
+      expect(lookup.dartTypeSource, 'Map<int, int>');
+    },
+  );
+
+  test(
+    'field: a field type from another library is recorded as an extra import',
+    () async {
+      final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaImports {
+  Future<int> pending;
+}
+''');
+      expect(specs.single.extraImports, contains('dart:async'));
+    },
+  );
 }

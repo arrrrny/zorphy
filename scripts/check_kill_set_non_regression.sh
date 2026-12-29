@@ -79,14 +79,48 @@ count_total() {
 }
 
 # count_assertions <ref> <file> — FR-003 kill-set assertion count: the `test(` +
-# `expect(` occurrences across the test files under zorphy/test whose source
-# references the scoped production file. A drop with the mutant total unchanged
-# is the silent-reduction case (A5). Uses `git grep` at the given ref so the
-# base and head counts are read from their own trees, deterministically.
+# `expect(` occurrences across the test files under the three test trees whose
+# source references the scoped production file; its assertion count is the
+# `test(` + `expect(` occurrences across those files. A drop with the mutant
+# total unchanged is a silent reduction (A5).
+#
+# The scoped file arrives in the sweep's repository-root-relative spelling
+# (`zorphy/lib/src/foo.dart`, what the mutation manifests and the xunit reports
+# use — zuraffa_mutation_gate#78), but test sources reference it as a package
+# URI (`package:zorphy/src/foo.dart`), where the `lib/` segment is stripped. A
+# root-relative needle therefore never matches an import and the kill set reads
+# 0 — the silent no-op. So search all three test trees for EITHER spelling and
+# union the hits. Package URIs are `package:<pkg>/<rest>` for a file at
+# `<pkg>/lib/<rest>`.
 count_assertions() { # <ref> <file>
-  local ref="$1" file="$2" tests
-  tests=$(git -C "$REPO" grep -lF "$file" "$ref" -- 'zorphy/test' 2>/dev/null \
-    | sed 's/^[^:]*://' | grep -E '\.dart$' || true)
+  local ref="$1" file="$2" pkg pkgrest package_spec needles tests
+  needles="$file"
+  case "$file" in
+    */lib/*)
+      pkg="${file%%/lib/*}"
+      pkgrest="${file#*/lib/}"
+      package_spec="package:${pkg}/${pkgrest}"
+      needles="$file
+$package_spec"
+      ;;
+    package:*)
+      # already a package URI: package:<pkg>/<rest> -> <pkg>/lib/<rest>
+      local rest="${file#package:}"
+      pkg="${rest%%/*}"
+      pkgrest="${rest#*/}"
+      package_spec="$file"
+      needles="$file
+${pkg}/lib/${pkgrest}"
+      ;;
+  esac
+  # All three test trees — the kill set of a scoped file can live in any of them
+  # (zorphy_annotation/test and zorphy_migrator/test carry pairs too).
+  tests=$(
+    for needle in $needles; do
+      git -C "$REPO" grep -lF -- "$needle" "$ref" \
+        -- 'zorphy/test' 'zorphy_annotation/test' 'zorphy_migrator/test' 2>/dev/null || true
+    done | sed 's/^[^:]*://' | grep -E '\.dart$' | sort -u
+  )
   [ -z "$tests" ] && { echo 0; return; }
   git -C "$REPO" grep -hE '(^|[^A-Za-z0-9_])(test|expect)\(' "$ref" -- $tests 2>/dev/null \
     | wc -l | tr -d ' ' || true

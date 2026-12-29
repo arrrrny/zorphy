@@ -130,8 +130,7 @@ Future<String> _build(Map<String, Object?> arguments) async {
       .split('\n')
       .where((line) => line.isNotEmpty)
       .toList();
-  final tail = (lines.length > 5 ? lines.sublist(lines.length - 5) : lines)
-      .join('\n');
+  final tail = lines.reversed.take(5).toList().reversed.join('\n');
   if (result.exitCode != 0) {
     throw StateError('build_runner exited ${result.exitCode}:\n$tail');
   }
