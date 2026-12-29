@@ -415,7 +415,7 @@ void _collectEntries(
     final wirePointer = '/${wirePathForField.join('/')}';
     final get = prefix.isEmpty
         ? 'entity.${field.name}'
-        : _nestedChainGet(prefix, field.name);
+        : _nestedChainGet(segs);
     final set = prefix.isEmpty
         ? rebuild(node, field.name, castType, localQualNames: localQualNames)
         : _nestedChainSet(
@@ -456,12 +456,25 @@ void _collectEntries(
   }
 }
 
-String _nestedChainGet(String prefix, String leaf) {
-  var expr = 'entity';
-  for (final h in prefix.split('.')) {
-    expr = '$expr.$h';
+String _nestedChainGet(List<ZorphyIndexPathSegment> segs) {
+  final leaf = segs.last.name;
+  final intermediates = segs.sublist(0, segs.length - 1);
+  final containers = <String>[];
+  final guards = <String>[];
+  var path = 'entity';
+  for (final s in intermediates) {
+    final expression = '$path.${s.name}';
+    if (s.isNullable) {
+      containers.add('$expression!');
+      guards.add('$expression != null');
+    } else {
+      containers.add(expression);
+    }
+    path = expression;
   }
-  return '$expr.$leaf';
+  final chain = '${containers.join('.')}.$leaf';
+  if (guards.isEmpty) return chain;
+  return '${guards.join(' && ')} ? $chain : null';
 }
 
 /// The write bridge for a nested leaf at [segments]: rebuild the containers
