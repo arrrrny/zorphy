@@ -105,3 +105,31 @@ $ cd zorphy && dart test -j 2 test/release/module_size_test.dart
   `polymorphic_patch_emitter/method_helpers_test.dart`.
 - Backfilled `tdd/test-list.md` for specs 1383, 1400, 1415 and 1421 (the
   `tdd_backfill_completeness_test` red).
+
+## 5. PRISTINE BASE GREEN repair (task d8dfaaf3): bare catch in shared_part_builder_emission.dart
+
+Base master 5e1673c6 was still red after PR #1424 merged: the full suite's
+bare-catch audit flagged one bare `catch (_)` clause that survived the merge in
+`lib/src/shared_part_builder_emission.dart` (line 277), introduced by the
+review fixes in d81c7425.
+
+**RED evidence**
+
+```
+$ cd zorphy && dart test -j 2 test/audit/no_bare_catch_audit_test.dart
+00:01 +0 -1: no bare catch clause remains in any package lib/ [E]
+  Expected: empty
+    Actual: ['zorphy/lib/src/shared_part_builder_emission.dart:277']
+→ 00:01 +0 -1: Some tests failed.
+```
+
+**What changed (behavior-preserving):**
+
+- `shared_part_builder_emission.dart`: the bare `catch (_)` at line 277 became
+  `on Object catch (_)`, matching the sibling catches in
+  `shared_part_builder/builder_core.dart` (section 4 above). A bare catch and
+  `on Object` both catch every thrown object; the malformed
+  `package_config.json` fallback semantics are unchanged.
+- `class_spec_keys.dart`: `dart format` re-indented the composite key map
+  literal's `return` line (whitespace-only; the `mutation_scope_format_test`
+  red that would otherwise abort the mutation sweep).
