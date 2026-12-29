@@ -170,8 +170,14 @@ extension _IntentCopyWithMembers on IntentEmitter {
   /// `copyWith` getter the child's getter overrides).
   String? _superCopyWithInterface(ZorphyNodeIr node) {
     for (final candidate in node.superTypes) {
-      if (_isLocalLeaf(candidate)) {
-        // The supertype's `copyWith` getter returns
+      // A superclass exposes a `copyWith` getter when it is a local leaf
+      // (concrete leaf in its own library) OR a cross-library base (an
+      // abstract `copyWith` getter with its `XCopyWith` interface, #1399).
+      // A cross-library base that also carries a same-library subtype is not a
+      // local leaf, so only accepting local leaves left the child's interface
+      // un-implemented and failed `invalid_override` on the inherited
+      // `copyWith` getter.
+      if (_isLocalLeaf(candidate) || _isCrosslibBase(candidate)) {
         // `ParentCopyWith<... parent's own type arguments ...>`, so the
         // child's interface must implement exactly that instantiation. The
         // IR does not record which child type argument was written for each
@@ -206,5 +212,15 @@ extension _IntentCopyWithMembers on IntentEmitter {
       if (_libraryPrefixOf(child) == prefix) return false;
     }
     return true;
+  }
+
+  /// Whether [node] is a non-leaf base with at least one subtype declared in a
+  /// different library — it emits an abstract `copyWith` getter + its
+  /// `XCopyWith` interface (but no concrete carrier, #1399) and is therefore
+  /// a valid super-interface for a child's `CopyWith`, like a local leaf.
+  bool _isCrosslibBase(ZorphyNodeIr node) {
+    if (node.isConcreteLeaf) return false;
+    final prefix = _libraryPrefixOf(node);
+    return node.directSubTypes.any((c) => _libraryPrefixOf(c) != prefix);
   }
 }
