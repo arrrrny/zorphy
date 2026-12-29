@@ -341,7 +341,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     parameterDefined (getter: String?)
     reason (getter: String)
   ZorphyAnd (class<T> extends ZorphyFilter<T>, final):
-    new (const constructor: ZorphyAnd<T> Function(List<ZorphyFilter<T>>))
+    new (constructor: ZorphyAnd<T> Function(List<ZorphyFilter<T>>))
     filters (getter: List<ZorphyFilter<T>>)
     matches (method: bool Function(T))
     toWire (method: Map<String, Object?> Function())
@@ -442,7 +442,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     matches (method: bool Function(T))
     toWire (method: Map<String, Object?> Function())
   ZorphyIn (class<T, V> extends ZorphyFilter<T>, final):
-    new (const constructor: ZorphyIn<T, V> Function(ZorphyField<T, V>, List<V>))
+    new (constructor: ZorphyIn<T, V> Function(ZorphyField<T, V>, List<V>))
     field (getter: ZorphyField<T, V>)
     values (getter: List<V>)
     matches (method: bool Function(T))
@@ -542,7 +542,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     matches (method: bool Function(T))
     toWire (method: Map<String, Object?> Function())
   ZorphyOr (class<T> extends ZorphyFilter<T>, final):
-    new (const constructor: ZorphyOr<T> Function(List<ZorphyFilter<T>>))
+    new (constructor: ZorphyOr<T> Function(List<ZorphyFilter<T>>))
     filters (getter: List<ZorphyFilter<T>>)
     matches (method: bool Function(T))
     toWire (method: Map<String, Object?> Function())
