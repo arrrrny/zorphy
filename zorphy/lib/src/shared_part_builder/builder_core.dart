@@ -8,6 +8,12 @@ final class _CachedIr {
 }
 
 class _ZorphySharedPartBuilder extends Builder {
+  /// The plugin pipeline wired into every composed part (#1461), or `null`
+  /// for the plain emission (the default — `zorphyBuilder`).
+  final PluginRegistry? registry;
+
+  _ZorphySharedPartBuilder({this.registry});
+
   @override
   Map<String, List<String>> get buildExtensions => const {
     '.dart': ['.zorphy.dart'],
@@ -313,7 +319,17 @@ class _ZorphySharedPartBuilder extends Builder {
       inputLibrary,
       localRoots,
     );
-    final output = const ArchetypeComposer().compose(
+    final providedImportUris = registry == null
+        ? null
+        : <String>{
+            for (final fragment in inputLibrary.fragments)
+              for (final import in fragment.libraryImports)
+                import.uri.toString(),
+            for (final fragment in inputLibrary.fragments)
+              for (final export in fragment.libraryExports)
+                export.uri.toString(),
+          };
+    final output = ArchetypeComposer(registry: registry).compose(
       localIr,
       // #1399: the CLASS emitter gets the full same-package graph (with
       // cross-library children) so a parent extended from another library is
@@ -328,6 +344,7 @@ class _ZorphySharedPartBuilder extends Builder {
       foreignMockContracts: foreignMockContracts(inputLibrary, localIr),
       trailingCommas: trailingCommas,
       languageVersion: canonicalFormatVersion(languageVersion),
+      providedImportUris: providedImportUris,
     );
     if (output.isEmpty) return;
 
