@@ -12,9 +12,12 @@ extension _ContractAstHelpers on ContractTestAstEmitter {
   /// name the key, not interpolate an undefined identifier. Escaping keeps the
   /// emitted literal byte-identical to the wire key, and leaves ordinary names
   /// (`/streamId`) untouched. Sample *values* are the one exception: they are
-  /// emitted with `literalString(..., raw: true)` (see
-  /// `sample_value_ast_builder.dart`) because a raw literal is the faithful
-  /// form for a value that may contain `$` and no `'`/`\` from an identifier.
+  /// emitted with conditional `raw` — `raw: needsRaw(value)` is true only when
+  /// the value contains `$` or `\` (see
+  /// `sample_value_ast_builder.dart::_stringSamplePair`) — because a raw
+  /// literal is the faithful form for a value that may contain `$` and no
+  /// `'`/`\` from an identifier; a value with neither stays a plain literal,
+  /// so existing emitted output is byte-identical.
   Expression _string(String value) =>
       CodeExpression(Code(dartStringLiteral(value)));
 

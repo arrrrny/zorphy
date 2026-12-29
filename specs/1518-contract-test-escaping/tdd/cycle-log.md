@@ -72,3 +72,37 @@ path-derived values with no literal `$`/`\`). The five unsafe sites
 (`boundary_rows.dart:118` now `_string`; `sample_value_ast_builder.dart` string/
 object samples now conditional raw) are deliberately not pinned. A new raw-less
 call fails the guard.
+
+## Fixes round (review findings 1–2, head f1e2cbce + fixes)
+
+Finding 1 (ast_helpers.dart:15): the `_string` doc said sample values are emitted
+with unconditional `literalString(..., raw: true)`; the mechanism is conditional
+`raw: needsRaw(value)` (true only when the value contains `$` or `\`). Reworded
+to the conditional form, and the guard header's stale `:31/32/97/98` refs and
+inaccurate "now pass `raw: true`" claim corrected to name `_stringSamplePair` and
+the conditional raw.
+
+Finding 2 (raw_string_literal_guard_test.dart:30): the line-number pin format
+false-fails on any line added/removed above a pinned site (measured below, RED).
+Replaced with content-based pins — `lib/path` + an 8-hex FNV-1a 32 fingerprint
+of the pinned line's trimmed source text (Dart `String.codeUnits`, i.e. UTF-16
+code units — a Python generator must hash UTF-16, not UTF-8, or lines containing
+non-ASCII characters such as the `…` in helper_specs.dart:56 mismatch). The line
+number is display data only; a change to a pinned call's own line still flips
+its fingerprint and forces a deliberate re-pin.
+
+**RED evidence (old line-number pins, false failure on a benign shift):** with
+the pre-change guard and a scratch comment line inserted above the pinned
+`descriptor_rows.dart:254` call (the call itself untouched and still safe):
+
+```
+dart test test/contract_test/raw_string_literal_guard_test.dart
+→ 0/1: Some tests failed. (old pin `descriptor_rows.dart:254` missing and
+  `:255` unexpected — a false failure caused only by the line shift)
+```
+
+**GREEN evidence (content-based pins, same shift):** re-ran the same shifted
+tree with the new guard — `All tests passed!` — and a negative control (a
+genuinely unsafe raw-less `literalString` with `$`) still fails the guard as
+`unexpected`. Also green: `contract_test_escaping_test.dart` (2/2) and the
+`ast_helpers_test.dart` mirror of the touched doc-comment file (4/4).
