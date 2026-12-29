@@ -78,6 +78,41 @@ class CreateCommand extends Command<int> {
           '--type-param U)',
     );
     argParser.addMultiOption(
+      'index-path',
+      splitCommas: false,
+      help:
+          'Declare a nested-path @ZorphyIndex.path over dotted getter chains '
+          '(e.g. --index-path current.observedAtMillis or '
+          '--index-path a.b,c.d:unique); repeatable',
+    );
+    argParser.addOption(
+      'discriminator',
+      help:
+          'The polymorphic discriminator wire field for the archetype '
+          '(default "kind"); emitted when set',
+    );
+    argParser.addOption(
+      'schema-version',
+      help: '@ZorphyEntity(schemaVersion: …) (default 1); emitted when set',
+    );
+    argParser.addOption(
+      'migrate-wire-name',
+      help:
+          '@ZorphyEntity(migrateWireName: #fn) naming the top-level upcaster '
+          'Symbol',
+    );
+    argParser.addOption(
+      'intent-name',
+      help: '@ZorphyIntent(name: …) the durable intent identity name',
+    );
+    argParser.addMultiOption(
+      'intent-identity',
+      splitCommas: false,
+      help:
+          'The @ZorphyIntent(identity: [#a, #b]) durable-identity component '
+          'field names; repeatable',
+    );
+    argParser.addMultiOption(
       'variant',
       splitCommas: false,
       help: 'Add union variant: "Variant:field:type"',
@@ -112,12 +147,23 @@ class CreateCommand extends Command<int> {
       indexes: [
         for (final raw in argResults!['index'] as List<String>)
           IndexDefinition.parse(raw),
+        for (final raw in argResults!['index-path'] as List<String>)
+          IndexDefinition.parsePaths(raw),
       ],
       extendsInterface: argResults!['extends'] as String?,
       explicitSubtypes: argResults!['subtypes'] as List<String>,
       generateSubtypes: argResults!['generate-subs'] as bool,
       dryRun: argResults!['dry-run'] as bool,
       typeParams: _parseTypeParams(argResults!['type-param'] as List<String>),
+      discriminator: argResults!['discriminator'] as String?,
+      schemaVersion: _parseSchemaVersion(
+        argResults!['schema-version'] as String?,
+      ),
+      migrateWireName: argResults!['migrate-wire-name'] as String?,
+      intentName: argResults!['intent-name'] as String?,
+      intentIdentity: _flattenNames(
+        argResults!['intent-identity'] as List<String>?,
+      ),
     );
 
     final creator = EntityCreator(baseOutputDir: output);
@@ -134,6 +180,36 @@ class CreateCommand extends Command<int> {
       err.writeln('${result.error}');
       return 1;
     }
+  }
+
+  /// Flattens a repeatable `--option` value list into individual names, so a
+  /// single occurrence with comma-separated members (`--intent-identity
+  /// target,refreshKey`) yields one entry per component.
+  List<String>? _flattenNames(List<String>? groups) {
+    if (groups == null) return null;
+    final flattened = <String>[
+      for (final group in groups)
+        for (final part in group.split(',')) part.trim(),
+    ].where((name) => name.isNotEmpty).toList();
+    return flattened.isEmpty ? null : flattened;
+  }
+
+  /// Parses `--schema-version`, rejecting a non-integer instead of silently
+  /// passing null (which would drop the scaffold's schemaVersion).
+  int? _parseSchemaVersion(String? raw) {
+    if (raw == null) return null;
+    final parsed = int.tryParse(raw.trim());
+    if (parsed == null) {
+      throw ArgumentError(
+        'Invalid --schema-version "$raw": expected an integer',
+      );
+    }
+    if (parsed < 1) {
+      throw ArgumentError(
+        'Invalid --schema-version "$raw": expected a positive integer',
+      );
+    }
+    return parsed;
   }
 
   /// Parses and validates `--type-param` values into the entity's

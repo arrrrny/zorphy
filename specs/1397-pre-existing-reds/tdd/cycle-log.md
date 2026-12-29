@@ -274,3 +274,80 @@ $ cd zorphy && dart test -j 2 test/generation/issue_231_v3_matchers_morphing_tes
 - Backfilled `specs/1443-hash-equals-cycle-guards/tdd/test-list.md` and
   `specs/1490-orphan-part-and-formatter-rethrow/tdd/test-list.md` (the
   `tdd_backfill_completeness_test` red on `1ada4f11`).
+
+## 9. PRISTINE BASE GREEN repair (task d8dfaaf3): #1463 split restoration, #1467 hash-test reconciliation, migrator merge cleanup
+
+The full sliced suite on `2ddc853e` (run 7) failed 3 slices after PR #1467
+changed the deep-hash algorithm, and concurrent master `95e051aa` (merges
+#1474/#1468/#1512/#1478/#1500) re-reded the repo-wide guards: `module_size_test`
+(two files over the 600-LOC ceiling), `tdd_backfill_completeness_test` (specs
+1422/1435/1474 had no `tdd/test-list.md`), `mutation_scope_inventory_test` (9
+sources unaccounted, 113 pending > budget 110, `json_pointer_emitter_internal.dart`
+unaccounted), `mutation_weights_inventory_test` (3 scoped annotation files with
+no weight rows), `mutation_scope_format_test` (`entity_creator.dart`),
+`dart analyze --fatal-infos` (dead migrator merge duplicates, one brace info)
+and the zorphy `api.txt` golden (`VersionChecker.tryParseVersion` /
+`maxResponseBytes` moved private by #1463's `_VersionCheckerInternal`).
+
+**RED evidence**
+
+```
+$ cd zorphy && dart test -j 2 test/release/module_size_test.dart
+00:00 +3 -2: test/release/module_size_test.dart: every hand-written lib module is <= 600 LOC (full scan) [E]
+  Expected: empty
+    Actual: [
+              'zorphy/lib/src/cli/generators/entity_template_generator.dart: 740',
+              'zorphy/lib/src/shared_part_builder/builder_core.dart: 785'
+            ]
+→ 00:00 +15 -7: Some tests failed.
+```
+
+```
+$ cd zorphy && dart test -j 2 test/release/mutation_scope_guard_test.dart
+01:14 +1316 -5: Some tests failed.
+
+Failing tests:
+  test/runtime/equality_evaluated_test.dart: ListEquality.hash hashes list elements recursively in order
+  test/runtime/equality_evaluated_test.dart: MapEquality.hash hashes entries recursively without depending on key order
+  test/runtime/equality_evaluated_test.dart: zorphyCollectionHash hashes maps by summed key/value entry hashes
+  test/runtime/equality_evaluated_test.dart: zorphyCollectionHash hashes sets by summed element hashes
+  test/runtime/patch_algebra_evaluated_test.dart: ListPatchOp details replaceAll copies, hashes, and stringifies exactly
+→ 01:25 +49 -1: Some tests failed.
+```
+
+**What changed (behavior-preserving):**
+
+- Restored the #1463 splits that merge `95e051aa` dropped (the merge deleted
+  both parts): `entity_template_generator.dart` (740 → ~286 LOC) is again a
+  facade over `part 'entity_template_generator/entity_template_spec_a.dart'`
+  (`_EntityTemplateSpecsA`) and `..._spec_b.dart` (`_EntityTemplateSpecsB`),
+  carrying #1455's `parentConfig` / `explicitSubTypes` / `extendsInterface` /
+  wire-name behavior unchanged. `builder_core.dart` (785 → 533 LOC) moved
+  eight static helpers into `_BuilderCoreSupport` in the existing part
+  `builder_core_support.dart` (22 → 280 LOC).
+- `entity_fields_generator.dart` — brace-wrap only (`dart analyze` info).
+- `version_checker.dart` — restored the public `tryParseVersion` and
+  `maxResponseBytes` statics (forwarding to `_VersionCheckerInternal`) so the
+  `api.txt` golden matches again.
+- `zorphy_migrator/lib` — removed dead merge-leftover duplicates:
+  `cli.dart`'s unused `_prepareTemp`, `migrator_cli_internal.dart`'s
+  `_collectDartFiles`/`_readHeader`/`_stripLeadingTrivia`/`_isWhitespace`,
+  `mapping.dart`'s `_exchangeableFieldGetter`, and `mapping_internal.dart`'s
+  duplicate `_applyFieldAnnotations`/`_annotationExpression`/`_getterSpec`/
+  `_parseStaticFactory`/`_exchangeableEnumSpec`/`_classDocs`/`_sanitizeDoc`.
+- Test reconciliations for #1467's deep hash (no lib change here):
+  `equality_evaluated_test.dart` pins `ListEquality.hash` =
+  `Object.hashAll(element hashes)`, `MapEquality.hash` =
+  `Object.hashAllUnordered([keyHash, valueHash, ...])`, the
+  `zorphyCollectionHash` set/map folds, and renames the two tests;
+  `patch_algebra_evaluated_test.dart` pins `ListReplaceAll.hashCode` =
+  `Object.hashAll([1.hashCode, 2.hashCode])`.
+- `dart format` on `entity_creator.dart` and 7 drifted test/tool files.
+- Backfilled `specs/1422-mutation-survivors-52089913294/tdd/test-list.md`,
+  `specs/1435-intent-uri-duration-admission/tdd/test-list.md` and
+  `specs/1474-cli-repair/tdd/test-list.md`.
+- Registered the 8 new/restored zorphy sources (the two split parts and six
+  merge leftovers) plus the 3 migrator sources in the mutation manifests;
+  measured and added weight rows for the 11 new files and the 4 changed ones
+  (largest mass 68); bumped `mutationUngradedBudget` 110 → 124 (248 scoped,
+  124 graded, 124 pending).

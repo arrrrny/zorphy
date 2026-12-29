@@ -885,4 +885,133 @@ void main() {
       expect(err.toString(), contains('File not found'));
     });
   });
+
+  group('v3 scaffolding flags (issue #1456)', () {
+    test('create emits field annotations from the meta grammar', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Payment2',
+        '--field',
+        'id:String',
+        '--field',
+        'ssn:String:json=ssn;redacted',
+        '--field',
+        'active:bool:domainBool',
+        '--field',
+        'score:int:includeInDigest=false',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      final file = File('${tmp.path}/payment2/payment2.dart');
+      final content = file.readAsStringSync();
+      expect(content, contains("@ZorphyField(wireName: 'ssn')"));
+      expect(content, contains('@ZorphyRedacted()'));
+      expect(content, contains('@ZorphyDomainBool()'));
+      expect(content, contains('@ZorphyField(includeInDigest: false)'));
+    });
+
+    test(
+      'create emits entity schemaVersion/migrateWireName/discriminator',
+      () async {
+        final code = await _run(CreateCommand(), [
+          'create',
+          '--name',
+          'Order',
+          '--field',
+          'id:String',
+          '--schema-version',
+          '2',
+          '--migrate-wire-name',
+          'migrateEntity',
+          '--discriminator',
+          'kind',
+          '--output',
+          tmp.path,
+          '--dry-run',
+        ]);
+        expect(code, 0);
+        // Re-run without dry-run to inspect the written file.
+        final code2 = await _run(CreateCommand(), [
+          'create',
+          '--name',
+          'Order2',
+          '--field',
+          'id:String',
+          '--schema-version',
+          '2',
+          '--migrate-wire-name',
+          'migrateEntity',
+          '--output',
+          tmp.path,
+        ]);
+        expect(code2, 0);
+        final content = File('${tmp.path}/order2/order2.dart')
+            .readAsStringSync();
+        expect(content, contains('schemaVersion: 2'));
+        expect(content, contains('migrateWireName: #migrateEntity'));
+      },
+    );
+
+    test('create emits intent name and identity symbols', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Pay',
+        '--archetype',
+        'intent',
+        '--replay-safe',
+        '--intent-name',
+        'PayIntent',
+        '--intent-identity',
+        'target,refreshKey',
+        '--field',
+        'target:String',
+        '--field',
+        'refreshKey:String',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      final content = File('${tmp.path}/pay/pay.dart').readAsStringSync();
+      expect(content, contains("name: 'PayIntent'"));
+      expect(content, contains('identity: [#target, #refreshKey]'));
+    });
+
+    test('create emits a path index with @ZorphyIndex.path', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Order3',
+        '--field',
+        'id:String',
+        '--index-path',
+        'current.observedAtMillis',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      final content = File('${tmp.path}/order3/order3.dart').readAsStringSync();
+      expect(
+        content,
+        contains("@ZorphyIndex.path(['current.observedAtMillis'])"),
+      );
+    });
+
+    test('an invalid --schema-version is a clean argument error', () async {
+      await expectLater(
+        _run(CreateCommand(), [
+          'create',
+          '--name',
+          'Bad',
+          '--schema-version',
+          'two',
+          '--output',
+          tmp.path,
+        ]),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
 }

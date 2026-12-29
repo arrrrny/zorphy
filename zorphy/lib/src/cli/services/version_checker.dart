@@ -233,7 +233,20 @@ class VersionChecker {
     }
   }
 
-  /// Extract the latest stable version from the pub.dev API response JSON.
+  /// Parses [version] into a semver [Version], tolerating the CLI's shorthand:
+  /// a leading `v` is stripped and missing numeric parts are padded with zero
+  /// (`3.8` → `3.8.0`, `3.8-dev.1` → `3.8.0-dev.1`). Returns null when the text
+  /// is not a version at all.
+  static Version? tryParseVersion(String version) =>
+      _VersionCheckerInternal.tryParseVersion(version);
+
+  /// The most response bytes this checker buffers.
+  ///
+  /// The real `/api/packages/zorphy` document is ~120 KB at 109 versions, so
+  /// 1 MiB leaves ~8x headroom while bounding what a malformed or hostile
+  /// response can make the CLI hold in memory.
+  static const int maxResponseBytes = _VersionCheckerInternal.maxResponseBytes;
+
   /// Fetch JSON from a URL.
   Future<String> _doFetchJson(String url) async {
     if (fetchJson != null) {

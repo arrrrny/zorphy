@@ -188,17 +188,20 @@ void main() {
       expect(out, contains('placeholder.dart'), reason: out);
     });
 
-    test('a new file may be grandfathered via a new baseline entry (split part)', () {
-      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
-      final head = commit({
-        'zorphy/lib/src/split_part.dart': 'class SplitPart {}\n',
-        'test-pairing-baseline.txt':
-            '# grandfathered\nzorphy/lib/src/split_part.dart\n',
-      }, 'chore: grandfather a new split part');
+    test(
+      'a new file may be grandfathered via a new baseline entry (split part)',
+      () {
+        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+        final head = commit({
+          'zorphy/lib/src/split_part.dart': 'class SplitPart {}\n',
+          'test-pairing-baseline.txt':
+              '# grandfathered\nzorphy/lib/src/split_part.dart\n',
+        }, 'chore: grandfather a new split part');
 
-      final result = runGate(base: base, head: head);
-      expect(result.exitCode, 0, reason: output(result));
-    });
+        final result = runGate(base: base, head: head);
+        expect(result.exitCode, 0, reason: output(result));
+      },
+    );
 
     test(
       'the baseline may not grow: an existing source gaining an entry FAILS',
@@ -219,7 +222,11 @@ void main() {
         final out = output(result);
 
         expect(result.exitCode, isNot(0), reason: out);
-        expect(out, contains('gained an entry for an existing source'), reason: out);
+        expect(
+          out,
+          contains('gained an entry for an existing source'),
+          reason: out,
+        );
       },
     );
 
