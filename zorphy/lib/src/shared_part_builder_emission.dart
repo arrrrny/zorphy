@@ -77,30 +77,44 @@ String _format(
   String source, {
   LanguageVersion? languageVersion,
   TrailingCommas trailingCommas = TrailingCommas.automate,
+  String? sourcePath,
 }) {
   final version = canonicalFormatVersion(languageVersion);
   try {
     return DartFormatter(
       languageVersion: version,
       trailingCommas: trailingCommas,
-    ).format(source);
-  } on FormatterException catch (e) {
-    // #1439: log the failure via package:logging (build's `log`) instead of
-    // silently falling back — a formatter rejection is observable and must
-    // reach the build log, not vanish.
-    log.warning(
-      'zorphy: formatter rejected the generated part; emitting unformatted '
-      'source: $e',
+    ).format(source, uri: sourcePath);
+  } on FormatterException catch (error) {
+    throw InvalidGenerationSourceError(
+      'zorphy emitted Dart that dart_style cannot parse: ${error.message}'
+      '${sourcePath == null ? '' : ' ($sourcePath)'}',
     );
-    return source;
-  } on UnexpectedOutputException catch (e) {
-    log.warning(
-      'zorphy: formatter unexpected-output check failed; emitting unformatted '
-      'source: $e',
+  } on UnexpectedOutputException catch (error) {
+    throw InvalidGenerationSourceError(
+      'zorphy emitted Dart that dart_style rejected: $error'
+      '${sourcePath == null ? '' : ' ($sourcePath)'}',
     );
-    return source;
   }
 }
+
+/// Test seam exposing [_format] so its formatter-failure path can be driven
+/// directly ([_format] is private; the repo's other emission seams —
+/// [languageVersionOf], [canonicalFormatVersion] — follow this
+/// @visibleForTesting pattern). Added for issue #1490's regression test; the
+/// rethrow itself lives in [_format].
+@visibleForTesting
+String formatSourceForTest(
+  String source, {
+  LanguageVersion? languageVersion,
+  TrailingCommas trailingCommas = TrailingCommas.automate,
+  String? sourcePath,
+}) => _format(
+  source,
+  languageVersion: languageVersion,
+  trailingCommas: trailingCommas,
+  sourcePath: sourcePath,
+);
 
 /// The trailing-commas policy the consumer's formatter config asks for.
 ///
