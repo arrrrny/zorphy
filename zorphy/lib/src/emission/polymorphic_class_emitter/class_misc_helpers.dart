@@ -137,19 +137,20 @@ String _libraryPrefix(ZorphyNodeIr node) {
 /// enough for bounds; a nested generic is compared as its own text).
 List<String> _splitTypeArgs(String inner) {
   final parts = <String>[];
-  final buffer = StringBuffer();
+  var buffer = '';
   var depth = 0;
-  for (final char in inner.split('')) {
+  for (var i = 0; i < inner.length; i++) {
+    final char = inner[i];
     if (char == '<') depth++;
     if (char == '>') depth--;
     if (char == ',' && depth == 0) {
-      parts.add(buffer.toString().trim());
-      buffer.clear();
+      parts.add(buffer.trim());
+      buffer = '';
     } else {
-      buffer.write(char);
+      buffer += char;
     }
   }
-  final last = buffer.toString().trim();
+  final last = buffer.trim();
   if (last.isNotEmpty) parts.add(last);
   return parts;
 }

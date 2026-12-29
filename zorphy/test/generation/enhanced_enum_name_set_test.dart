@@ -52,7 +52,7 @@ ZorphyNodeIr _item() => ZorphyNodeIr(
       name: 'status',
       type: 'EnhancedStatus',
       isEnum: true,
-      enumValues: const ['active', 'paused'],
+      enumValues: ['active', 'paused'],
     ),
     ZorphyFieldIr(name: 'tags', type: 'Set<String?>'),
   ],

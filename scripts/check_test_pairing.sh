@@ -258,7 +258,18 @@ else
         if paired_asserting "$source"; then
             continue
         fi
-        in_baseline "$source" && continue
+        if in_baseline "$source"; then
+            if git cat-file -e "$MERGE_BASE:$source" 2>/dev/null; then
+                # A source that existed at the merge base and is STILL grandfathered
+                # while being changed must be un-grandfathered by this PR: AGENTS.md
+                # §3.9 — the PR that touches an unpaired source is the one that
+                # un-grandfathers it (add the pair and drop the baseline entry).
+                # Skipping it here let a modified grandfathered file dodge the rule.
+                violation "modified source is still grandfathered and unpaired: $source — un-grandfather it (add the pair $(pair_path "$source") and remove the baseline entry, or revert the change to it)"
+            fi
+            # A NEW file grandfathered in the baseline (e.g. a split part) is fine.
+            continue
+        fi
         violation "unpaired source: $source (expected $(pair_path "$source"))"
     done < <(git diff --name-only "$MERGE_BASE" "$HEAD")
 fi
@@ -280,19 +291,30 @@ while IFS= read -r entry; do
     fi
 done < <(baseline_entries)
 
-# The baseline may only shrink: relative to the merge base no entry may be
-# new. Without this, a PR could add a brand-new unpaired source AND its
-# baseline line in the same change and pass (the staleness loop above only
-# validates entries that already exist).
+# The baseline may only shrink as a SET: no entry may be gained for a file
+# that existed at the merge base (a 1-for-1 swap of one unpaired file for
+# another would pass a cardinality check but is exactly the growth this
+# forbids). A brand-new file may be grandfathered (a split part), so the
+# set-subset is applied to existing sources: every baseline entry that is new
+# relative to the merge base must name a file that did not exist there.
+# comm -23 HEAD BASE prints the entries only in HEAD (the candidate growths).
 if [ "$ALL" -eq 0 ]; then
     BASELINE_REL="${BASELINE#"$ROOT_DIR"/}"
     if [ "$BASELINE_REL" != "$BASELINE" ]; then
-        BASE_ENTRIES="$(git show "$MERGE_BASE:$BASELINE_REL" 2>/dev/null \
-            | grep -v '^[[:space:]]*#' | grep -c . || true)"
-        HEAD_ENTRIES="$(baseline_count "$BASELINE")"
-        if [ "${HEAD_ENTRIES:-0}" -gt "${BASE_ENTRIES:-0}" ]; then
-            violation "baseline grew (${BASE_ENTRIES:-0} -> ${HEAD_ENTRIES:-0} entries): it may only shrink"
-        fi
+        BASE_ENTRIES_SORTED="$(
+            git show "$MERGE_BASE:$BASELINE_REL" 2>/dev/null \
+            | grep -v '^[[:space:]]*#' | grep -v '^[[:space:]]*$' | sort -u || true
+        )"
+        HEAD_ONLY_SORTED="$(baseline_entries | sort -u)"
+        NEW_ENTRIES="$(
+            comm -23 <(printf '%s\n' "$HEAD_ONLY_SORTED") <(printf '%s\n' "$BASE_ENTRIES_SORTED") 2>/dev/null || true
+        )"
+        while IFS= read -r entry; do
+            [ -n "$entry" ] || continue
+            if git cat-file -e "$MERGE_BASE:$entry" 2>/dev/null; then
+                violation "baseline gained an entry for an existing source (it may only shrink, no swaps): $entry"
+            fi
+        done <<< "$NEW_ENTRIES"
     fi
 fi
 

@@ -195,7 +195,7 @@ String _mapKeyOf<K>(K key) {
   if (key is Duration) return key.inMicroseconds.toString();
   if (key is Uri) return key.toString();
   if (key is DateTime) return key.toIso8601String();
-  if (key is int || key is double || key is num || key is bool) {
+  if (key is num || key is bool) {
     return key.toString();
   }
   throw ArgumentError.value(

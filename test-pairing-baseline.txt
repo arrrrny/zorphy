@@ -8,12 +8,8 @@ zorphy/lib/builder.dart
 zorphy/lib/src/archetype.dart
 zorphy/lib/src/ast/type_ref.dart
 zorphy/lib/src/canonical_json.dart
-zorphy/lib/src/cli/entity_creator.dart
-zorphy/lib/src/cli/entity_creator/creation_helpers.dart
 zorphy/lib/src/cli/entity_creator/enum_helpers.dart
-zorphy/lib/src/cli/entity_creator/field_helpers.dart
 zorphy/lib/src/cli/models/doctor_result.dart
-zorphy/lib/src/cli/models/entity_config.dart
 zorphy/lib/src/cli/models/update_result.dart
 zorphy/lib/src/cli/models/validation_result.dart
 zorphy/lib/src/cli/services/doctor_service.dart
@@ -59,7 +55,6 @@ zorphy/lib/src/emission/polymorphic_patch_emitter/member_stage_apply.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/member_stage_envelope.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/subtype_stage.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/wire_stage.dart
-zorphy/lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart
 zorphy/lib/src/helpers.dart
 zorphy/lib/src/helpers/enum_names.dart
 zorphy/lib/src/helpers/type_text.dart
@@ -77,7 +72,6 @@ zorphy/lib/src/parser/polymorphic_ir/variant_factory_ir.dart
 zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/plugin_context_from_node.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
-zorphy_annotation/lib/src/list_patch_op.dart
 zorphy_annotation/lib/src/map_patch_op.dart
 zorphy_annotation/lib/src/patch.dart
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
@@ -85,3 +79,11 @@ zorphy_annotation/lib/src/query/field.dart
 zorphy_annotation/lib/src/query/query_iterables.dart
 zorphy_annotation/lib/src/query/sort.dart
 zorphy_annotation/lib/src/zorphy_wire_mode.dart
+zorphy_annotation/lib/src/query/filter/leaf_filters.dart
+zorphy_annotation/lib/src/zorphy_field/extensions_and_index.dart
+zorphy_annotation/lib/src/zorphy_entity_descriptor/key_and_value_descriptors.dart
+zorphy/lib/src/cli/services/version_checker_internal.dart
+zorphy/lib/src/emission/entity_fields_generator/entity_fields_generator_internal.dart
+zorphy/lib/src/contract_test/sample_value_ast_builder_internal.dart
+zorphy_migrator/lib/src/exchangeable_detector_internal.dart
+zorphy/lib/src/emission/json_pointer_emitter_internal.dart

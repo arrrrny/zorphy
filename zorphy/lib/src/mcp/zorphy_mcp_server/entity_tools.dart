@@ -188,7 +188,10 @@ String _resolveExisting(String path) {
 }
 
 ZorphyArchetype _archetype(Map<String, Object?> arguments) {
-  final String name = _requireString(arguments, 'archetype');
+  // Optional: the CLI `create` defaults archetype to 'entity' and the MCP
+  // schema now advertises that default, so an omitted archetype must default
+  // here too instead of throwing.
+  final String name = _optionalString(arguments, 'archetype') ?? 'entity';
   try {
     return ZorphyArchetype.values.byName(name);
   } on ArgumentError {
@@ -203,6 +206,14 @@ Future<String> _createEntity(Map<String, Object?> arguments) async {
   final fields = _fieldDefinitions(arguments, 'fields');
   final variants = _variantDefinitions(arguments);
   final bool dryRun = _optionalBool(arguments, 'dryRun') ?? false;
+  // CLI `create` parity: --index, --subtypes, --generate-subs.
+  final List<IndexDefinition> indexes = [
+    for (final raw in _optionalList(arguments, 'indexes') ?? const <Object?>[])
+      _indexDefinition(raw),
+  ];
+  final List<String> subtypes = _stringList(arguments, 'subtypes');
+  final bool generateSubtypes =
+      _optionalBool(arguments, 'generateSubtypes') ?? false;
   final config = EntityConfig(
     name: name,
     outputDir: outputDir,
@@ -213,6 +224,9 @@ Future<String> _createEntity(Map<String, Object?> arguments) async {
     variants: variants,
     extendsInterface: _optionalString(arguments, 'extends'),
     dryRun: dryRun,
+    indexes: indexes,
+    explicitSubtypes: subtypes,
+    generateSubtypes: generateSubtypes,
   );
   _confineDerivedTargets(p.join(outputDir, config.snakeName), config.snakeName);
   final result = await EntityCreator(baseOutputDir: outputDir).create(config);
@@ -231,7 +245,13 @@ Future<String> _createEnum(Map<String, Object?> arguments) async {
   final String name = _requireString(arguments, 'name');
   final List<String> values = _requireStrings(arguments, 'values');
   final String outputDir = _confinedOutputDir(arguments);
-  final config = EnumConfig(name: name, outputDir: outputDir, values: values);
+  final bool dryRun = _optionalBool(arguments, 'dryRun') ?? false;
+  final config = EnumConfig(
+    name: name,
+    outputDir: outputDir,
+    values: values,
+    dryRun: dryRun,
+  );
   final String enumsDir = p.join(outputDir, 'enums');
   _confineDerivedTargets(enumsDir, config.snakeName, extra: 'index.dart');
   final result = await EntityCreator(baseOutputDir: outputDir)
@@ -246,15 +266,49 @@ Future<String> _addField(Map<String, Object?> arguments) async {
   final String name = _requireString(arguments, 'name');
   final fields = _fieldDefinitions(arguments, 'fields', required: true);
   final String outputDir = _confinedOutputDir(arguments);
+  final bool dryRun = _optionalBool(arguments, 'dryRun') ?? false;
   final String snakeName = EntityConfig(name: name).snakeName;
   _confineDerivedTargets(p.join(outputDir, snakeName), snakeName);
   final result = await EntityCreator(baseOutputDir: outputDir)
-      .addFields(name, fields, outputDir: outputDir);
+      .addFields(name, fields, outputDir: outputDir, dryRun: dryRun);
   if (!result.isSuccess) {
     final reason = result.error ?? 'Unknown Zorphy creation error';
     throw StateError('$reason (entity: $name)');
   }
   return 'Added ${fields.length} field(s) to ${result.className}';
+}
+
+/// Reads a required array-of-strings argument, validating each entry, so a
+/// malformed `subtypes` is `-32602` rather than a raw cast error.
+List<String> _stringList(Map<String, Object?> arguments, String name) {
+  final List<Object?>? raw = _optionalList(arguments, name);
+  if (raw == null) return const <String>[];
+  return [
+    for (final item in raw)
+      if (item is String)
+        item
+      else
+        throw _InvalidParams(
+          'Invalid params: "$name" must be an array of strings',
+        ),
+  ];
+}
+
+/// Parses one CLI-style index spec (`field[,field...][:unique]`) via the CLI's
+/// own `IndexDefinition.parse`, so the MCP and CLI accept the same syntax.
+IndexDefinition _indexDefinition(Object? raw) {
+  if (raw is! String) {
+    throw _InvalidParams('Invalid params: "indexes" entries must be strings');
+  }
+  try {
+    return IndexDefinition.parse(raw);
+  } on ArgumentError catch (error) {
+    // Malformed specs must be -32602, matching the `subtypes` sibling, not
+    // the catch-all isError result (tool_dispatch.dart).
+    throw _InvalidParams(
+      'Invalid params: malformed "indexes" spec "$raw": $error',
+    );
+  }
 }
 
 /// Confines the paths a creator DERIVES from an already-confined directory:

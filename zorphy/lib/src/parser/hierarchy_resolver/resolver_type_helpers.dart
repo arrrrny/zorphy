@@ -63,12 +63,20 @@ const _boundaryResultChecker = TypeChecker.fromUrl(
   if (const {'String', 'int', 'double', 'num', 'bool'}.contains(display)) {
     return (encodable: true, entity: false);
   }
-  // `DateTime` is the only temporal type with a boundary wire codec (an
-  // ISO-8601 String). `Duration`/`Uri` are deliberately NOT on the allowlist:
-  // the boundary `_Shape` classifier has no wire form for them, so an
-  // accepted value would `toWire()` as a raw instance `jsonEncode` cannot
-  // serialize and `fromWire` could not reconstruct (issue #606 review).
-  if (display == 'DateTime') return (encodable: true, entity: false);
+  // `DateTime` (ISO-8601 String) keeps its display-name admission (existing
+  // behavior). `Duration` (int microseconds via `ZorphyPatchWire.asDuration`)
+  // and `Uri` (String via `Uri.tryParse`) carry canonical boundary wire codecs
+  // (#1115: `_Shape.duration` / `_Shape.uri`), admitted only when their
+  // declaration IS the dart:core type — a user-declared `class Duration {}`
+  // must keep falling through to fail-closed payload validation (review
+  // finding on #1468).
+  final isCoreLibrary = element.library?.identifier == 'dart:core';
+  if (display == 'DateTime') {
+    return (encodable: true, entity: false);
+  }
+  if (isCoreLibrary && const {'Duration', 'Uri'}.contains(display)) {
+    return (encodable: true, entity: false);
+  }
   // `ZorphyPatch<T>` over a STANDALONE `@ZorphyEntity` `T`: a partial
   // aggregate mutation whose patch implements `ZorphyPatch<T>` directly, so
   // the boundary decoder's `<T>Patch.fromWire` is assignable to the declared
@@ -314,8 +322,9 @@ List<String> _typeArguments(String text) {
   if (source.endsWith('?')) {
     source = source.substring(0, source.length - 1).trim();
   }
+  if (!source.endsWith('>')) return const [];
   final open = source.indexOf('<');
-  if (open < 0 || !source.endsWith('>')) return const [];
+  if (open < 0) return const [];
   return [
     for (final argument in splitTypeArguments(
       source.substring(open + 1, source.length - 1),
