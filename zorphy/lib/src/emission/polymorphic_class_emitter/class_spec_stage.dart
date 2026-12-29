@@ -273,7 +273,19 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
           Method((m) {
             m.type = MethodType.getter;
             m.name = 'principalKey';
-            m.returns = referType(_principalKeyType(node, fields));
+            // A composite key getter yields the ordered component MAP the
+            // store addresses rows by (issue #1392); a scalar keeps its own
+            // component type. The CLASS BASE stays parameterized with the
+            // typed record typedef (see _archetypeBase / _principalKeyType) —
+            // the marker is pure and the record `KeyField` predicates are the
+            // typed path — while the getter itself is the map, so
+            // `store.read(descriptor, entity.principalKey)` type-checks and
+            // round-trips.
+            m.returns = referType(
+              node.principalKeyFields.length > 1
+                  ? 'Map<String, Object?>'
+                  : _principalKeyType(node, fields),
+            );
             // NOT `@override`: `ZorphyEntityBase<Id>` is a pure marker that
             // declares no members, so there is nothing to override. The
             // getter is the archetype's documented contract, not an

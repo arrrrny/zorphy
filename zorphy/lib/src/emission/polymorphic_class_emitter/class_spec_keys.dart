@@ -5,21 +5,25 @@ part of '../polymorphic_class_emitter.dart';
 
 /// The `principalKey` getter's body for [keyFields].
 ///
-/// One component reads itself; several compose the KEY RECORD that IS a
-/// composite identity (`(sellerId: sellerId, sku: sku)`) — never a
-/// `'$seller|$sku'` concatenation, which is untyped and opaque on the wire
-/// (issue #843), and since zorphy#997 never the loose component map either.
+/// One component reads itself; several compose the ordered COMPONENT MAP
+/// (`<String, Object?>{'sellerId': sellerId, 'sku': sku}`) — the shape
+/// `ZorphyEntityDescriptor.encodeKey` and `zfaEncodePrincipalKey` produce and
+/// the only form `ZfaStore.read`/`delete`/`patch`/`compareAndSet` accept
+/// (issue #1392). A Dart record cannot be a store key: its fields cannot be
+/// enumerated without `dart:mirrors`, so the store rejects it with
+/// `key.unsupported`. The record `typedef <Root>Key` and the `<Root>KeyField`
+/// predicates stay for the typed-predicate path; the getter itself is the map.
 ///
-/// The record literal is NOT `const`: its values are instance getters, so a
+/// The map literal is NOT `const`: its values are instance getters, so a
 /// `const` literal is a compile error (`non_constant_map_value`) — caught by
 /// the AOT probe, not by a text assertion.
 String _principalKeyBody(List<String> keyFields) {
   if (keyFields.length == 1) return keyFields.single;
-  // A composite identity is the KEY RECORD in declaration order (zorphy#997):
-  // `(sellerId: sellerId, sku: sku)`. The record literal is not `const` (its
-  // values are instance getters), and the key TYPE is the root's generated
-  // typedef, so the getter and `ZorphyEntityBase<Id>` can never disagree.
-  return '(${keyFields.map((key) => '$key: $key').join(', ')})';
+  // A composite identity is the component map in declaration order (issue
+  // #1392). The explicit type argument keeps the literal assignable to the
+  // getter's `Map<String, Object?>` return regardless of component
+  // nullability; the literal is not `const` (its values are instance getters).
+return '<String, Object?>{${keyFields.map((key) => "${dartStringLiteral(key)}: $key").join(', ')}}';
 }
 
 /// The generated key-type name of [node]'s hierarchy: the ROOT's
