@@ -892,25 +892,23 @@ abstract class \$Child implements \$Parent {
       );
     });
 
-    test(
-      'a foreign disjoint NON-nearest ancestor is refused with a '
-      'cross-package E002 instead of being silently dropped (review '
-      'finding on #1477)',
-      () async {
-        // Foreign package `money` declares the disjoint archetype $Foreign;
-        // the resolved child library links through a LOCAL parent $Local and
-        // also implements the foreign $Foreign. Only the child library is
-        // resolved (the builder's same-package closure), so $Foreign is
-        // outside the graph. Before the fix the foreign non-nearest parent
-        // was invisible to the refusal and dropped with no diagnostic.
-        final root = Directory('test/.h1448_nonnearest_tmp').absolute.path;
-        Directory(root).createSync(recursive: true);
-        final dir = Directory(root).createTempSync('fixture_');
-        addTearDown(() {
-          if (dir.existsSync()) dir.deleteSync(recursive: true);
-        });
-        Directory('${dir.path}/money/lib').createSync(recursive: true);
-        File('${dir.path}/money/lib/money.dart').writeAsStringSync('''
+    test('a foreign disjoint NON-nearest ancestor is refused with a '
+        'cross-package E002 instead of being silently dropped (review '
+        'finding on #1477)', () async {
+      // Foreign package `money` declares the disjoint archetype $Foreign;
+      // the resolved child library links through a LOCAL parent $Local and
+      // also implements the foreign $Foreign. Only the child library is
+      // resolved (the builder's same-package closure), so $Foreign is
+      // outside the graph. Before the fix the foreign non-nearest parent
+      // was invisible to the refusal and dropped with no diagnostic.
+      final root = Directory('test/.h1448_nonnearest_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final dir = Directory(root).createTempSync('fixture_');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      Directory('${dir.path}/money/lib').createSync(recursive: true);
+      File('${dir.path}/money/lib/money.dart').writeAsStringSync('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyEntity(principalKey: #id)
@@ -918,7 +916,7 @@ abstract class \$Foreign {
   String get id;
 }
 ''');
-        File('${dir.path}/wallet.dart').writeAsStringSync('''
+      File('${dir.path}/wallet.dart').writeAsStringSync('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:money/money.dart';
 
@@ -935,47 +933,46 @@ abstract class \$Child extends \$Local implements \$Foreign {
 }
 ''');
 
-        final configFile = File('.dart_tool/package_config.json');
-        final config =
-            jsonDecode(configFile.readAsStringSync()) as Map<String, Object?>;
-        final base = configFile.absolute.parent.uri;
-        final packages = <Map<String, Object?>>[
-          for (final package
-              in (config['packages'] as List).cast<Map<String, Object?>>())
-            {
-              ...package,
-              'rootUri': base.resolve(package['rootUri']! as String).toString(),
-            },
+      final configFile = File('.dart_tool/package_config.json');
+      final config =
+          jsonDecode(configFile.readAsStringSync()) as Map<String, Object?>;
+      final base = configFile.absolute.parent.uri;
+      final packages = <Map<String, Object?>>[
+        for (final package
+            in (config['packages'] as List).cast<Map<String, Object?>>())
           {
-            'name': 'money',
-            'rootUri': '${dir.path}/money',
-            'packageUri': 'lib/',
-            'languageVersion': '3.8',
+            ...package,
+            'rootUri': base.resolve(package['rootUri']! as String).toString(),
           },
-        ];
-        File('${dir.path}/.dart_tool/package_config.json')
-          ..createSync(recursive: true)
-          ..writeAsStringSync(jsonEncode({...config, 'packages': packages}));
+        {
+          'name': 'money',
+          'rootUri': '${dir.path}/money',
+          'packageUri': 'lib/',
+          'languageVersion': '3.8',
+        },
+      ];
+      File('${dir.path}/.dart_tool/package_config.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(jsonEncode({...config, 'packages': packages}));
 
-        final childLibrary = await resolveSharedPartRoot(dir.path, 'wallet.dart');
-        final ir = HierarchyResolver.resolveLibrary(childLibrary);
+      final childLibrary = await resolveSharedPartRoot(dir.path, 'wallet.dart');
+      final ir = HierarchyResolver.resolveLibrary(childLibrary);
 
-        // The regression: before the fix this was 0 E002 (the foreign parent
-        // dropped silently). After the fix it is refused with a cross-package
-        // E002 naming the foreign parent.
-        expect(
-          hasCode(ir, 'ZORPHY_E002'),
-          isTrue,
-          reason:
-              'a foreign disjoint non-nearest ancestor must be refused with '
-              'E002, not silently dropped',
-        );
-        final refusal = ir.diagnostics.firstWhere(
-          (d) => d.codeName == 'ZORPHY_E002',
-        );
-        expect(refusal.message, contains('cross-package'));
-        expect(refusal.message, contains('Foreign'));
-      },
-    );
+      // The regression: before the fix this was 0 E002 (the foreign parent
+      // dropped silently). After the fix it is refused with a cross-package
+      // E002 naming the foreign parent.
+      expect(
+        hasCode(ir, 'ZORPHY_E002'),
+        isTrue,
+        reason:
+            'a foreign disjoint non-nearest ancestor must be refused with '
+            'E002, not silently dropped',
+      );
+      final refusal = ir.diagnostics.firstWhere(
+        (d) => d.codeName == 'ZORPHY_E002',
+      );
+      expect(refusal.message, contains('cross-package'));
+      expect(refusal.message, contains('Foreign'));
+    });
   });
 }

@@ -200,8 +200,9 @@ final class HierarchyResolver {
     for (final element in declarations.keys) {
       final nearest = _nearestArchetypeAncestor(element);
       final inGraphAncestors = _archetypeAncestorsInGraph(element, declaredSet);
-      final chosenParent =
-          inGraphAncestors.isEmpty ? null : inGraphAncestors.first;
+      final chosenParent = inGraphAncestors.isEmpty
+          ? null
+          : inGraphAncestors.first;
       if (nearest != null &&
           (chosenParent == null || !identical(nearest, chosenParent))) {
         diagnostics.add(_crossPackageDiagnostic(element, nearest));
@@ -209,12 +210,16 @@ final class HierarchyResolver {
       }
       if (chosenParent == null) continue; // no archetype ancestor at all
       link(element, chosenParent);
-      for (final other
-          in _archetypeAncestorsAll(element, declaredSet).skip(1)) {
+      for (final other in _archetypeAncestorsAll(
+        element,
+        declaredSet,
+      ).skip(1)) {
         // An ancestor on the chosen parent's own chain (e.g.
         // `extends $Mid implements $Root` where `$Mid extends $Root`) is the
         // same hierarchy transitively, not a disjoint second parent.
-        if (chosenParent.allSupertypes.any((t) => identical(t.element, other))) {
+        if (chosenParent.allSupertypes.any(
+          (t) => identical(t.element, other),
+        )) {
           continue;
         }
         if (!resolvedLibraries.contains(other.library)) {

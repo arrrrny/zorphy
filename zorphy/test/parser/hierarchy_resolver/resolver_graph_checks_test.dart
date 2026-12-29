@@ -255,8 +255,16 @@ abstract class \$Child implements \$B {
         // first) and the disjoint $B is the refused parent. The message must
         // name $B as the one dropped, not repeat the kept $Root — review
         // finding on #1477: link() recorded the kept parent as refused.
-        expect(refusal.message, contains('Root'), reason: 'names the kept parent');
-        expect(refusal.message, contains('B'), reason: 'names the refused parent');
+        expect(
+          refusal.message,
+          contains('Root'),
+          reason: 'names the kept parent',
+        );
+        expect(
+          refusal.message,
+          contains('B'),
+          reason: 'names the refused parent',
+        );
         expect(
           refusal.message,
           contains('B would be silently dropped'),
@@ -270,13 +278,11 @@ abstract class \$Child implements \$B {
       },
     );
 
-    test(
-      'the E002 link-refusal message names the refused union root, not the '
-      'kept parent (union variant implementing a different root)',
-      () async {
-        final ir = await _resolveIr(
-          '$header'
-          '''
+    test('the E002 link-refusal message names the refused union root, not the '
+        'kept parent (union variant implementing a different root)', () async {
+      final ir = await _resolveIr(
+        '$header'
+        '''
 @ZorphyUnion()
 abstract class \$Shape {
   factory \$Shape.circle() = \$Circle;
@@ -292,28 +298,35 @@ class \$Circle implements \$Other {
   int get n;
 }
 ''',
-        );
+      );
 
-        final refusal = ir.diagnostics.singleWhere(
-          (d) => d.codeName == 'ZORPHY_E002',
-        );
-        // $Circle is a $Shape variant (the union mechanism links it
-        // explicitly) but also implements the disjoint $Other, which wins
-        // the first link — the union root $Shape is the refused parent the
-        // message must name, not the kept $Other. Same link() bug as above.
-        expect(refusal.message, contains('Other'), reason: 'names the kept parent');
-        expect(refusal.message, contains('Shape'), reason: 'names the refused union root');
-        expect(
-          refusal.message,
-          contains('Shape would be silently dropped'),
-          reason: 'the refused union root \$Shape is named as the one dropped',
-        );
-        expect(
-          refusal.message,
-          isNot(contains('Other would be silently dropped')),
-          reason: 'the kept parent \$Other is not misreported as dropped',
-        );
-      },
-    );
+      final refusal = ir.diagnostics.singleWhere(
+        (d) => d.codeName == 'ZORPHY_E002',
+      );
+      // $Circle is a $Shape variant (the union mechanism links it
+      // explicitly) but also implements the disjoint $Other, which wins
+      // the first link — the union root $Shape is the refused parent the
+      // message must name, not the kept $Other. Same link() bug as above.
+      expect(
+        refusal.message,
+        contains('Other'),
+        reason: 'names the kept parent',
+      );
+      expect(
+        refusal.message,
+        contains('Shape'),
+        reason: 'names the refused union root',
+      );
+      expect(
+        refusal.message,
+        contains('Shape would be silently dropped'),
+        reason: 'the refused union root \$Shape is named as the one dropped',
+      );
+      expect(
+        refusal.message,
+        isNot(contains('Other would be silently dropped')),
+        reason: 'the kept parent \$Other is not misreported as dropped',
+      );
+    });
   });
 }
