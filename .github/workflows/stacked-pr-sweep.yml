@@ -36,10 +36,19 @@ jobs:
           # master, which a depth-1 checkout cannot satisfy — a known master
           # ancestor would be reported as orphaned (issue #322).
           fetch-depth: 0
-      - name: Ensure the base ref (master) exists locally
-        # A tag / release checkout has no local master; create it from the
-        # fetched remote-tracking ref so the ancestry sweep has a base.
-        run: git rev-parse -q --verify master >/dev/null || git branch master origin/master
+      - name: Refresh master to the live remote tip
+        # A scheduled run's checkout is pinned to the github.sha recorded when
+        # the run was CREATED, and actions/checkout fetches that SHA onto
+        # refs/remotes/origin/master (rewinding it: the log reads
+        # `+ <live>...<pinned> -> origin/master (forced update)`). After a
+        # queue delay, master has moved on, so every PR merged since looks
+        # orphaned (#1260-#1261, #1426-#1432). A release checkout is likewise
+        # pinned to the tagged commit. Fetch the live branch tip immediately
+        # before the sweep — this also creates the local base a tag / release
+        # checkout lacks.
+        run: |
+          git fetch origin "+refs/heads/master:refs/remotes/origin/master"
+          git checkout -B master origin/master
       - name: Sweep merged PRs for orphaned content
         env:
           GH_TOKEN: ${{ github.token }}
