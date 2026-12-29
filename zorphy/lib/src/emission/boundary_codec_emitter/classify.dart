@@ -132,9 +132,72 @@ extension _BoundaryClassify on BoundaryCodecEmitter {
         : base;
     if (wireTypes.contains(wireBase)) return _Shape.node;
     if (known != null && known.contains(base)) return _Shape.node;
+    // A Record or Function type has no scalar codec: encoding it would emit
+    // `jsonEncode` code that crashes at run time (issue #1440). Refuse it with
+    // a clear message instead of emitting the crash.
+    if (_isUnencodableRecordOrFunction(base)) {
+      throw StateError(
+        'boundary codec: field/element type "$type" is a Record or Function '
+        'type with no canonical JSON form; the boundary codec cannot encode '
+        'it — use a canonical JSON type (bool, num, String, '
+        'Map<String, Object?>, List<...>) or a generated codec',
+      );
+    }
     return _Shape.scalar;
   }
 
+  /// Whether [type] is a Dart 3 Record (`(A, B)` / `({A a, B b})`) or a
+  /// Function type (`R Function(...)`) — the type forms the scalar codec
+  /// cannot JSON-encode (issue #1440).
+  bool _isUnencodableRecordOrFunction(String type) {
+    // A leading `$` is the archetype-name marker, not part of the type; strip it
+    // before detecting the record/function shape.
+    final text = _strip(type).trim().replaceFirst(r'^\$', '');
+    if (_startsAsRecord(text)) return true;
+    // A Function type, not a call. The return type may be parenthesized (a
+    // Record or a parenthesized generic, e.g. `({int a}) Function()`), and a
+    // function-type constructor may sit anywhere in the type (e.g. nested in
+    // a `List<...>`) — every one is unencodable by the scalar codec. The
+    // `\b` anchors the keyword so a user type like `FooFunction(` is not
+    // mistaken for a Function type. (Review gap: the old anchored regex
+    // excluded a leading `(` and required the Function to lead, so a
+    // parenthesized return slipped through to `_Shape.scalar`.)
+    return RegExp(r'\bFunction\s*\(').hasMatch(text);
+  }
+
+  /// Whether [text] is a Record type spanning the whole string: a balanced
+  /// paren group to the end containing a top-level comma or a named-field
+  /// brace, at angle depth 0. Tracking angle depth keeps a parenthesized
+  /// generic such as `(Map<String, int>)` from being mistaken for a record.
+  bool _startsAsRecord(String text) {
+    if (!text.startsWith('(')) return false;
+    var paren = 0;
+    var angle = 0;
+    var sawRecordComma = false;
+    var sawNamedBrace = false;
+    for (var i = 0; i < text.length; i++) {
+      final char = text[i];
+      if (char == '(') {
+        paren++;
+      } else if (char == ')') {
+        paren--;
+        if (paren == 0) {
+          return i == text.length - 1 && (sawRecordComma || sawNamedBrace);
+        }
+      } else if (char == '<') {
+        angle++;
+      } else if (char == '>') {
+        if (angle > 0) angle--;
+      } else if (paren == 1 && angle == 0) {
+        if (char == ',') {
+          sawRecordComma = true;
+        } else if (char == '{') {
+          sawNamedBrace = true;
+        }
+      }
+    }
+    return false;
+  }
   // ── Formatting helpers ───────────────────────────────────────────
 }
 
