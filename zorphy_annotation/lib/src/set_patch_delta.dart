@@ -178,9 +178,15 @@ final class SetPatchDelta<E> implements ZorphyPatch<Set<E>> {
   };
 
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is SetPatchDelta<E> && ZorphyCollections.equals(other.ops, ops);
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! SetPatchDelta<E>) return false;
+    if (other.ops.length != ops.length) return false;
+    for (var i = 0; i < ops.length; i++) {
+      if (ops[i] != other.ops[i]) return false;
+    }
+    return true;
+  }
 
   @override
   int get hashCode => ZorphyCollections.hash(ops);

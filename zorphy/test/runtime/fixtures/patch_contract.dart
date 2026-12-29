@@ -813,6 +813,8 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           : this.statusLabels.valueOrNull,
       statusSet: this.statusSet.isUnchanged
           ? target.statusSet
+          : this.statusSet.isDelta
+          ? this.statusSet.deltaOrNull!.apply(target.statusSet)
           : this.statusSet.valueOrNull,
       optionalStatus: this.optionalStatus.isUnchanged
           ? target.optionalStatus
@@ -904,7 +906,19 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
                 this.statusLabels.valueOrNull!,
               ),
             ),
-      statusSet: next.statusSet.isUnchanged ? this.statusSet : next.statusSet,
+      statusSet: next.statusSet.isUnchanged
+          ? this.statusSet
+          : next.statusSet.isSet
+          ? next.statusSet
+          : this.statusSet.isUnchanged
+          ? next.statusSet
+          : this.statusSet.isDelta
+          ? PatchValue.delta(
+              this.statusSet.deltaOrNull!.compose(next.statusSet.deltaOrNull!),
+            )
+          : PatchValue.set(
+              next.statusSet.deltaOrNull!.apply(this.statusSet.valueOrNull!),
+            ),
       optionalStatus: next.optionalStatus.isUnchanged
           ? this.optionalStatus
           : next.optionalStatus,
@@ -1002,6 +1016,10 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
           : PatchValue.set(before.statusLabels),
       statusSet: this.statusSet.isUnchanged
           ? const PatchValue.unchanged()
+          : this.statusSet.isDelta
+          ? PatchValue.delta(
+              this.statusSet.deltaOrNull!.invert(before.statusSet),
+            )
           : PatchValue.set(before.statusSet),
       optionalStatus: this.optionalStatus.isUnchanged
           ? const PatchValue.unchanged()
@@ -1088,6 +1106,11 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       wire['statusSet'] = this.statusSet.valueOrNull
           ?.map((element) => EnumName(element).name)
           .toList();
+    if (this.statusSet.isDelta)
+      wire['statusSet'] =
+          (this.statusSet.deltaOrNull! as SetPatchDelta<PatchProbeStatus>)
+              .mapElements((element) => EnumName(element).name)
+              .toWire();
     if (this.optionalStatus.isSet)
       wire['optionalStatus'] = this.optionalStatus.valueOrNull == null
           ? null
@@ -1190,7 +1213,9 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         : const PatchValue<Map<String, PatchProbeStatus>>.unchanged();
     final patch_statusSet =
         !zorphyCollectionEquals(previous.statusSet, next.statusSet)
-        ? PatchValue<Set<PatchProbeStatus>>.set(next.statusSet)
+        ? PatchValue<Set<PatchProbeStatus>>.delta(
+            SetPatchDelta.diff(previous.statusSet, next.statusSet),
+          )
         : const PatchValue<Set<PatchProbeStatus>>.unchanged();
     final patch_optionalStatus = previous.optionalStatus != next.optionalStatus
         ? PatchValue<PatchProbeStatus?>.set(next.optionalStatus)
@@ -1544,21 +1569,48 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
         violations,
       );
       statusSetValue = (() {
-        final statusSetDecoded = ZorphyPatchWire.listValue<PatchProbeStatus>(
-          rawValue,
-          '$prefix/statusSet',
-          violations,
-          (element, elementPath, violations) =>
-              ZorphyPatchWire.enumByName<PatchProbeStatus>(
-                PatchProbeStatus.values,
-                element,
-                elementPath,
-                violations,
-              ),
-        )?.toSet();
-        return statusSetDecoded == null
-            ? null
-            : PatchValue<Set<PatchProbeStatus>>.set(statusSetDecoded);
+        if (rawValue is List) {
+          final decoded = ZorphyPatchWire.listValue<PatchProbeStatus>(
+            rawValue,
+            '$prefix/statusSet',
+            violations,
+            (element, elementPath, violations) =>
+                ZorphyPatchWire.enumByName<PatchProbeStatus>(
+                  PatchProbeStatus.values,
+                  element,
+                  elementPath,
+                  violations,
+                ),
+          )?.toSet();
+          return decoded == null
+              ? null
+              : PatchValue<Set<PatchProbeStatus>>.set(decoded);
+        }
+        if (rawValue is Map) {
+          final decoded = ZorphyPatchWire.setDelta<PatchProbeStatus>(
+            rawValue,
+            '$prefix/statusSet',
+            violations,
+            (element, elementPath, violations) =>
+                ZorphyPatchWire.enumByName<PatchProbeStatus>(
+                  PatchProbeStatus.values,
+                  element,
+                  elementPath,
+                  violations,
+                ),
+          );
+          return decoded == null
+              ? null
+              : PatchValue<Set<PatchProbeStatus>>.delta(decoded);
+        }
+        violations.add(
+          FieldViolation(
+            path: '$prefix/statusSet',
+            expected: 'Set<Object?> or a set delta',
+            actual: ZorphyPatchWire.describe(rawValue),
+          ),
+        );
+        return null;
       })();
     }
     PatchValue<PatchProbeStatus?>? optionalStatusValue;

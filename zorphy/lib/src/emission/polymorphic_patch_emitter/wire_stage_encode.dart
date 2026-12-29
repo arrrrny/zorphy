@@ -156,6 +156,11 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     if (_carriesMapDelta(field)) {
       return _mapDeltaDecode(field, value, path, declared, enumTypes);
     }
+    if (_carriesSetDelta(field)) {
+      // A set field: a bare array is a whole-set replacement, the wrapped
+      // `{'ops': [...]}` map an element-level SetPatchDelta (#1462).
+      return _setDeltaDecode(field, value, path, declared, enumTypes);
+    }
     final read = _readValue(
       bare,
       value,

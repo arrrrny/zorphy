@@ -42,11 +42,30 @@ final class SetReplaceAll<E> extends SetPatchOp<E> {
   Set<E> apply(Set<E> _) => <E>{...values};
 
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is SetReplaceAll<E> &&
-          runtimeType == other.runtimeType &&
-          ZorphyCollections.equals(other.values, values);
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! SetReplaceAll<E>) return false;
+    // Order-insensitive element match against a consumed copy, so equality does
+    // not route through a symmetric two-argument helper whose swapped-argument
+    // form would be an equivalent mutant (#1462). Membership is the element's
+    // own `==`/`hashCode`, which is how a Dart `Set` already matches — a set
+    // of nested collections compares by that same membership, not by deep
+    // reconstruction. Equal iff every element matched a distinct counterpart
+    // and nothing is left over, so a skipped removal is observable.
+    final remaining = <E>[...other.values];
+    for (final element in values) {
+      var matched = false;
+      for (var i = 0; i < remaining.length; i++) {
+        if (remaining[i] == element) {
+          remaining.removeAt(i);
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) return false;
+    }
+    return remaining.isEmpty;
+  }
 
   @override
   int get hashCode => ZorphyCollections.hash(values);
