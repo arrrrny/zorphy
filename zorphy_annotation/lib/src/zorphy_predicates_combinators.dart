@@ -7,7 +7,8 @@ part of 'zorphy_query_predicates.dart';
 final class ZorphyAnd<T> extends ZorphyFilter<T> {
   final List<ZorphyFilter<T>> filters;
 
-  const ZorphyAnd(this.filters);
+  ZorphyAnd(List<ZorphyFilter<T>> filters)
+    : filters = List<ZorphyFilter<T>>.unmodifiable(filters);
 
   @override
   bool matches(T instance) => filters.every((f) => f.matches(instance));
@@ -22,7 +23,8 @@ final class ZorphyAnd<T> extends ZorphyFilter<T> {
 final class ZorphyOr<T> extends ZorphyFilter<T> {
   final List<ZorphyFilter<T>> filters;
 
-  const ZorphyOr(this.filters);
+  ZorphyOr(List<ZorphyFilter<T>> filters)
+    : filters = List<ZorphyFilter<T>>.unmodifiable(filters);
 
   @override
   bool matches(T instance) => filters.any((f) => f.matches(instance));
@@ -121,12 +123,10 @@ final class ZorphySort<T> {
         'Invalid ZorphySort wire (unknown field pointer): $wire',
       );
     }
-    final descending = wire['descending'];
-    final nullsFirst = wire['nullsFirst'];
     return ZorphySort<T>(
       field: field,
-      descending: descending is bool && descending,
-      nullsFirst: nullsFirst is bool && nullsFirst,
+      descending: _wireBoolFlag(wire['descending'], wire, 'descending'),
+      nullsFirst: _wireBoolFlag(wire['nullsFirst'], wire, 'nullsFirst'),
     );
   }
 
@@ -145,7 +145,8 @@ final class ZorphySort<T> {
     if (valB == null) return nullsFirst ? 1 : -1;
     var result = 0;
     if (valA is Comparable && valB is Comparable) {
-      result = valA.compareTo(valB);
+      final order = compareComparable(valA, valB);
+      if (order != null) result = order;
     } else if (valA is bool && valB is bool) {
       result = valA == valB ? 0 : (valA ? 1 : -1);
     } else if (valA is Enum && valB is Enum) {
@@ -164,10 +165,7 @@ final class ZorphySort<T> {
 /// operand. Callers treat that as *no match*: a `null` is absence, never a
 /// value that compares equal to 0, so `nextRefreshAtMillis.lessOrEqual(now)`
 /// cannot select an entity whose millis were never set (issue #845).
-int? _cmp(Object? a, Object? b) {
-  if (a is Comparable && b is Comparable) return a.compareTo(b);
-  return null;
-}
+int? _cmp(Object? a, Object? b) => compareComparable(a, b);
 
 /// A typed ordering over an entity's COMPOSITE principal key (zorphy#997).
 ///
@@ -205,7 +203,8 @@ final class ZorphyKeySort<T> {
       if (valB == null) return nullsFirst ? 1 : -1;
       var result = 0;
       if (valA is Comparable && valB is Comparable) {
-        result = valA.compareTo(valB);
+        final order = compareComparable(valA, valB);
+        if (order != null) result = order;
       } else if (valA is bool && valB is bool) {
         result = valA == valB ? 0 : (valA ? 1 : -1);
       } else if (valA is Enum && valB is Enum) {

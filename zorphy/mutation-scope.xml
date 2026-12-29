@@ -29,6 +29,7 @@
   <files>
     <file>../zorphy_annotation/lib/src/boundary.dart</file>
     <file>../zorphy_annotation/lib/src/equality.dart</file>
+    <file>../zorphy_annotation/lib/src/query/compare.dart</file>
     <file>../zorphy_annotation/lib/src/intent.dart</file>
     <file>../zorphy_annotation/lib/src/lens.dart</file>
     <file>../zorphy_annotation/lib/src/patch.dart</file>
