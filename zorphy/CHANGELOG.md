@@ -1,3 +1,21 @@
+## [Unreleased]
+
+### Changed
+
+- **Removed dead v2 string-concatenation codegen and the analyzer-13
+  cross-import detector (#1464)**: deleted `lib/src/helpers/patch_class.dart`
+  (`getPatchClass`, v2 `List<String>`-join emission — superseded by the v3
+  polymorphic patch emitter in `lib/src/emission/polymorphic_patch_emitter/`),
+  the `getDistinctFields`/`getEnumPropertyList` helpers, and
+  `lib/src/analysis/cross_entity_import_detector.dart` (dead v2 helper, zero
+  `lib/` callers, references analyzer 13 and the retired v2 `../x/x.dart`
+  layout — removed with no live replacement). Removed their now-orphaned test
+  coverage. Audited but intentionally retained: `lib/src/common/classes.dart`
+  and `lib/src/common/name_type.dart` (core symbols are live — 54 `lib/` and
+  112/263 test references), `lib/src/cli/entity_creator/creation_helpers.dart`
+  (`_packageRelativeOutputDir` is called from `cli/entity_creator.dart:69`),
+  and `UpdateCheckResult.statusCode` (public API, outside this cleanup's scope).
+
 ## [3.11.8] - 2026-12-29
 
 ### Fixed
