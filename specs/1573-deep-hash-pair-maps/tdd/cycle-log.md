@@ -35,4 +35,36 @@ two failures are the reported defects, exactly.
 
 ## **GREEN evidence (command run, output excerpted — fix restored):**
 
-(filled after the fix lands and the slice re-runs green)
+Core slice (after the lib fixes + corrected expectations):
+- `cd zorphy_annotation && dart test -j 2 test/equality_test.dart test/boundary_test.dart`
+  → `00:00 +48: All tests passed!` — both new regression tests green (the
+  two RED failures from the pre-fix run now pass; 46 pre-existing + 2 new).
+- `cd zorphy && dart test -j 2 test/runtime/equality_evaluated_test.dart`
+  → `00:00 +29: All tests passed!` — the two corrected expectations pass.
+
+Blast-radius slice (mirrors + caller tests + goldens, `-j 2` per invocation,
+one area each):
+- `zorphy_annotation` (boundary_result_test, legacy_part_compat_test,
+  set_equality_materialization_test, zorphy_intent_descriptor_test,
+  zorphy_entity_descriptor_test) → `00:00 +50: All tests passed!`
+- `zorphy/test/release` (wire_capability_matrix_test,
+  downstream_compat_guard_test, generated_amplification_guard_test) →
+  `01:41 +27: All tests passed!` (includes the ~70s emitter smoke)
+- `zorphy/test/golden` (boundary_codec_golden_test,
+  issue_284_generated_defects_test) → `00:01 +45: All tests passed!`
+
+Repo gates:
+- `dart format --output=none --set-exit-if-changed <the 5 touched paths>` → clean (FORMAT_CLEAN).
+- `dart analyze --fatal-warnings` in `zorphy_annotation` → `No issues found!`.
+  In `zorphy`: 100 issues — verified PRE-EXISTING (identical count on pristine
+  master via stash; none in any touched file). Not fixed (out of scope, #1184
+  owns the full gate).
+- Mutation (both files are in `zorphy/mutation-scope.xml`): assertion-based
+  verification per the brief's allowed route — the changed lines' only
+  reachable mutants are (a) reverting the Map branch to the flat fold and
+  (b) restoring `Object.hash(BoundaryOk, value)`; each is exactly what the RED
+  run failed on before the fix (equal hashes 138977697 / 82774593), so both
+  are killed by the new regression assertions.
+
+Sliced: ran the touched mirrors, the corrected sibling expectations, the
+caller/golden slice above; full suite deferred to the merge gate (#1184).
