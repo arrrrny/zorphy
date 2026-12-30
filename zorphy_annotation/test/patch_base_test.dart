@@ -101,10 +101,199 @@ void main() {
       expect(patch.toWire(), {'name': 'x', 'count': 3});
     });
   });
+
+  group('4a cycle and depth guards on the patch wire (#1550)', () {
+    /// A list nested [depth] levels deep, ending in a scalar.
+    Object? nested(int depth) =>
+        depth == 0 ? <Object?>[0] : <Object?>[nested(depth - 1)];
+
+    test(
+      'a self-referential list throws ArgumentError, not StackOverflowError',
+      () {
+        final list = <Object?>[];
+        list.add(list);
+        final patch = _TestPatch(<_Field, Object?>{_Field.payload: list});
+        expect(
+          () => patch.toWire(),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('cyclic'),
+            ),
+          ),
+        );
+      },
+    );
+
+    test('a self-referential map throws ArgumentError', () {
+      final map = <String, Object?>{};
+      map['self'] = map;
+      final patch = _TestPatch(<_Field, Object?>{_Field.payload: map});
+      expect(
+        () => patch.toWire(),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('cyclic'),
+          ),
+        ),
+      );
+    });
+
+    test('a mutual list<->map cycle throws ArgumentError', () {
+      final list = <Object?>[];
+      final map = <String, Object?>{'l': list};
+      list.add(map);
+      final patch = _TestPatch(<_Field, Object?>{_Field.payload: list});
+      expect(() => patch.toWire(), throwsA(isA<ArgumentError>()));
+    });
+
+    test('a shared subtree is not a cycle and still encodes', () {
+      final shared = <Object?>[1, 2];
+      final patch = _TestPatch(<_Field, Object?>{
+        _Field.payload: <String, Object?>{'a': shared, 'b': shared},
+      });
+      expect(patch.toWire(), {
+        'payload': {
+          'a': [1, 2],
+          'b': [1, 2],
+        },
+      });
+    });
+
+    test('a payload deeper than zorphyWireMaxDepth throws ArgumentError', () {
+      final patch = _TestPatch(<_Field, Object?>{
+        _Field.payload: nested(zorphyWireMaxDepth + 1),
+      });
+      expect(
+        () => patch.toWire(),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('maxDepth'),
+          ),
+        ),
+      );
+    });
+
+    test('nesting at the accepted bound encodes (pins depth > vs >=)', () {
+      final patch = _TestPatch(<_Field, Object?>{
+        _Field.payload: nested(zorphyWireMaxDepth),
+      });
+      expect(() => patch.toWire(), returnsNormally);
+    });
+
+    test('a shallow payload still encodes (control)', () {
+      final patch = _TestPatch(<_Field, Object?>{
+        _Field.payload: <Object?>[1, 2, 3],
+      });
+      expect(patch.toWire(), {
+        'payload': [1, 2, 3],
+      });
+    });
+
+    // CodeRabbit follow-up on #1608: the shared-subtree control above reused a
+    // list, so the two map arms' `path.remove` cleanups (patch_base.dart:246
+    // and :261) were uncovered — dropping either still left the group green.
+    // These pin both map arms with a shared map.
+    test('a shared String-keyed map is not a cycle and still encodes', () {
+      final shared = <String, Object?>{'x': 1};
+      final patch = _TestPatch(<_Field, Object?>{
+        _Field.payload: <String, Object?>{'a': shared, 'b': shared},
+      });
+      expect(patch.toWire(), {
+        'payload': {
+          'a': {'x': 1},
+          'b': {'x': 1},
+        },
+      });
+    });
+
+    test('a shared non-String-keyed map is not a cycle and still encodes', () {
+      final shared = <int, Object?>{1: 'x'};
+      final patch = _TestPatch(<_Field, Object?>{
+        _Field.payload: <String, Object?>{'a': shared, 'b': shared},
+      });
+      expect(patch.toWire(), {
+        'payload': {
+          'a': {'1': 'x'},
+          'b': {'1': 'x'},
+        },
+      });
+    });
+
+    // CodeRabbit follow-up on #1608: the ZorphyWireEncodable arm called a
+    // no-argument toWire(), restarting the traversal at depth 0 with a fresh
+    // active set, so a list holding a patch that holds that list recursed to
+    // StackOverflowError instead of throwing ArgumentError. This is the
+    // regression test for that reset.
+    test(
+      'a list holding a patch that holds that list throws ArgumentError',
+      () {
+        final list = <Object?>[];
+        final inner = _TestPatch(<_Field, Object?>{_Field.payload: list});
+        list.add(inner); // list -> patch
+        final root = _TestPatch(<_Field, Object?>{
+          _Field.payload: list,
+        }); // root -> list -> patch -> list
+        expect(
+          () => root.toWire(),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('cyclic'),
+            ),
+          ),
+        );
+      },
+    );
+
+    // CodeRabbit follow-up on #1608: a bounded archetype reached the encoder
+    // through the no-argument toWire(), restarting the depth bound at 0. A
+    // bounded encodable that reports the depth it was handed proves the bound
+    // is threaded across the archetype boundary instead of restarted.
+    test(
+      'a bounded archetype nested in a list receives the threaded depth',
+      () {
+        final depthBounded = _DepthBounded();
+        final patch = _TestPatch(<_Field, Object?>{
+          _Field.payload: <Object?>[
+            <Object?>[
+              <Object?>[depthBounded],
+            ],
+          ],
+        });
+        expect(patch.toWire(), {
+          'payload': [
+            [
+              [
+                {'depth': 3},
+              ],
+            ],
+          ],
+        });
+      },
+    );
+  });
 }
 
 /// A minimal leaf value the patch map can carry (not a patch/delta).
 class _Plain {
   const _Plain(this.value);
   final String value;
+}
+
+/// A bounded wire encodable that reports the depth it was encoded at, so a
+/// test can prove the depth bound is threaded across the archetype boundary
+/// instead of restarted at 0 by the no-argument `toWire()`.
+class _DepthBounded implements ZorphyBoundedWireEncodable {
+  @override
+  Map<String, Object?> toWire({
+    int depth = 0,
+    int maxDepth = zorphyWireMaxDepth,
+  }) => {'depth': depth};
 }
