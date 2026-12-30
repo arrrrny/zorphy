@@ -23,9 +23,7 @@ after a JSON transport hop, with int/double collections as negative controls.
 
 Run against the unfixed `encode.dart`:
 
-- `dart test -j 2 test/release/wire_capability_matrix_test.dart --name "num collection widening"` →
-  `00:02 +0 -1: num collection widening (#1565) List<num>/Map<String,num> widen to double on encode and round-trip [E]`
-  (`Expected: <0> Actual: <255>` — generated program failed)
+- `dart test -j 2 test/release/wire_capability_matrix_test.dart --name "num collection widening"` → `00:02 +0 -1: num collection widening (#1565) List<num>/Map<String,num> widen to double on encode and round-trip [E]` — `Bad state: FAIL: List<num> elements widen to double on encode` (`Expected: <0> Actual: <255>`)
 
 ```
 Unhandled exception:
