@@ -16,10 +16,11 @@
 //
 // It also covers the migrator's renderer
 // (`zorphy_migrator/lib/src/mapping.dart`), which lives in the sibling
-// `zorphy_migrator` package; this test reaches it by a bounded relative path
-// from the package root, and SKIPS that half (loudly) when the sibling
-// checkout is absent — the migrator package carries the same audit for its own
-// file, so the invariant is still gated where it runs.
+// `zorphy_migrator` package; this test discovers it by walking up from the
+// package root and FAILS when it is not resolvable — a missing sibling is a
+// broken workspace invariant, not a silent skip (the migrator package carries
+// the same audit for its own file, so the invariant is still gated where it
+// runs).
 
 import 'dart:io';
 
